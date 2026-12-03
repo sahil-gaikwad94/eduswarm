@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { apiGet, apiPost, greeting, type Page, type Topic } from '../lib/api';
+import { apiGet, apiPost, greeting, type Page, type Topic } from '../../lib/api';
 import { Avatar } from '../components/ui';
 
 /**

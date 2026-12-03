@@ -6,8 +6,8 @@ import {
 } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { Brand } from '../components/ui';
-import { Mascot, Sparkles, type MascotMood } from '../components/Mascot';
-import { apiGet } from '../lib/api';
+import { Mascot, Sparkles, type MascotMood } from '../../components/Mascot';
+import { apiGet } from '../../lib/api';
 
 /**
  * The EduSwarm landing page — a small film, not a brochure.

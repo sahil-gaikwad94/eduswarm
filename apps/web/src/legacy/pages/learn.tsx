@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Icon, Diamond } from '../components/Icon';
 import confetti from 'canvas-confetti';
-import { API, apiGet, apiPost, apiPut, type Pack, type Page, type Topic } from '../lib/api';
+import { API, apiGet, apiPost, apiPut, type Pack, type Page, type Topic } from '../../lib/api';
 import { Avatar, Empty, JobCard, Mermaid, RichText } from '../components/ui';
 import { ArticleReader } from '../components/Reader';
 

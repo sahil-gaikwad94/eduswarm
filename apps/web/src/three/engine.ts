@@ -1,0 +1,206 @@
+/**
+ * One WebGL context for the whole app.
+ *
+ * A single renderer, scene, camera and environment are created once and the
+ * canvas is re-parented into whichever <Stage> is currently mounted, so page
+ * changes never pay for a new context. Rendering is on demand: it pauses when
+ * the stage is off-screen, the tab is hidden, or motion is reduced.
+ */
+import {
+  DirectionalLight, HemisphereLight, NeutralToneMapping, PMREMGenerator, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer,
+} from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildScene, disposeScene, type SceneKey, type StageScene } from './scenes';
+
+const FOV = 32;
+
+class StageEngine {
+  private renderer: WebGLRenderer | null = null;
+  private failed = false;
+  private scene = new Scene();
+  private camera = new PerspectiveCamera(FOV, 1, 0.1, 200);
+  private key = new DirectionalLight('#ffffff', 2.3);
+  private rim = new DirectionalLight('#ffffff', 1.9);
+  private hemi = new HemisphereLight('#ffffff', '#9fb0e6', 0.75);
+  private host: HTMLElement | null = null;
+  private instance: StageScene | null = null;
+  private sceneKey: SceneKey | null = null;
+  private accent = '#2563ff';
+  private startedAt = performance.now();
+  private frame = 0;
+  private visible = true;
+  private dirty = true;
+  private lost = false;
+  private reduced = false;
+  private onReady: (() => void) | null = null;
+  private pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+  private themeObserver: MutationObserver | null = null;
+
+  constructor() {
+    this.camera.position.set(0, 0, 8);
+    this.key.position.set(3.5, 5, 6);
+    this.rim.position.set(-5, 2.5, -4);
+    this.scene.add(this.hemi, this.key, this.rim);
+    this.reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', (event) => {
+      this.reduced = event.matches;
+      this.dirty = true;
+    });
+    window.addEventListener('pointermove', (event) => {
+      this.pointer.tx = (event.clientX / window.innerWidth) * 2 - 1;
+      this.pointer.ty = (event.clientY / window.innerHeight) * 2 - 1;
+    }, { passive: true });
+    document.addEventListener('visibilitychange', () => { this.dirty = true; });
+  }
+
+  get supported(): boolean {
+    return this.ensure();
+  }
+
+  /** Create the context on first use. Returns false when WebGL is unavailable. */
+  private ensure(): boolean {
+    if (this.renderer) return true;
+    if (this.failed) return false;
+    try {
+      const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      renderer.outputColorSpace = SRGBColorSpace;
+      renderer.toneMapping = NeutralToneMapping;
+      renderer.toneMappingExposure = 1.02;
+      renderer.setClearColor(0x000000, 0);
+      const canvas = renderer.domElement;
+      canvas.className = 'stage-canvas';
+      canvas.setAttribute('aria-hidden', 'true');
+      canvas.addEventListener('webglcontextlost', (event) => { event.preventDefault(); this.lost = true; });
+      canvas.addEventListener('webglcontextrestored', () => {
+        this.lost = false;
+        this.applyEnvironment();
+        this.dirty = true;
+      });
+      this.renderer = renderer;
+      this.applyEnvironment();
+      this.applyTheme();
+      this.themeObserver = new MutationObserver(() => { this.applyTheme(); this.dirty = true; });
+      this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-universe'] });
+      return true;
+    } catch {
+      this.failed = true;
+      this.renderer = null;
+      return false;
+    }
+  }
+
+  private applyEnvironment(): void {
+    if (!this.renderer) return;
+    const pmrem = new PMREMGenerator(this.renderer);
+    const target = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment?.dispose();
+    this.scene.environment = target.texture;
+    pmrem.dispose();
+  }
+
+  private applyTheme(): void {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    this.scene.environmentIntensity = dark ? 0.6 : 0.85;
+    this.rim.intensity = dark ? 2.7 : 1.9;
+    this.key.intensity = dark ? 2.0 : 2.3;
+  }
+
+  /** Attach the canvas to `host` and play `key`. Returns false without WebGL. */
+  mount(host: HTMLElement, key: SceneKey, accent: string, onReady?: () => void): boolean {
+    if (!this.ensure()) return false;
+    const renderer = this.renderer!;
+    this.host = host;
+    this.onReady = onReady ?? null;
+
+    if (this.sceneKey !== key || this.accent !== accent || !this.instance) {
+      if (this.instance) {
+        this.scene.remove(this.instance.root);
+        disposeScene(this.instance);
+      }
+      this.instance = buildScene(key, accent);
+      this.scene.add(this.instance.root);
+      this.sceneKey = key;
+      this.accent = accent;
+      this.rim.color.set(accent);
+      this.startedAt = performance.now();
+    }
+    if (renderer.domElement.parentElement !== host) host.appendChild(renderer.domElement);
+    this.resize();
+    if (!this.frame) this.frame = requestAnimationFrame(this.tick);
+    return true;
+  }
+
+  unmount(host: HTMLElement): void {
+    if (this.host !== host) return;
+    this.host = null;
+    this.onReady = null;
+    if (this.frame) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+    }
+  }
+
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    if (visible) this.dirty = true;
+  }
+
+  invalidate(): void {
+    this.dirty = true;
+  }
+
+  resize(): void {
+    const host = this.host;
+    if (!host || !this.renderer || !this.instance) return;
+    const width = host.clientWidth;
+    const height = host.clientHeight;
+    if (!width || !height) return;
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarse ? 1.75 : 2));
+    this.renderer.setSize(width, height, false);
+
+    const aspect = width / height;
+    const vertical = (FOV * Math.PI) / 360;
+    const horizontal = Math.atan(Math.tan(vertical) * aspect);
+    const distance = this.instance.radius / Math.sin(Math.min(vertical, horizontal));
+    this.camera.aspect = aspect;
+    this.camera.position.set(0, 0, distance);
+    this.camera.lookAt(0, 0, 0);
+    this.camera.updateProjectionMatrix();
+    this.dirty = true;
+  }
+
+  private tick = (now: number): void => {
+    this.frame = requestAnimationFrame(this.tick);
+    const { renderer, host, instance } = this;
+    if (!renderer || !host || !instance || this.lost || !this.visible || document.hidden) return;
+    if (this.reduced && !this.dirty) return;
+
+    const time = (now - this.startedAt) / 1000;
+    if (this.reduced) {
+      instance.update(0, true);
+      instance.root.rotation.set(0.06, -0.18, 0);
+    } else {
+      this.pointer.x += (this.pointer.tx - this.pointer.x) * 0.05;
+      this.pointer.y += (this.pointer.ty - this.pointer.y) * 0.05;
+      instance.update(time, false);
+      instance.root.rotation.set(0.04 + this.pointer.y * 0.1, this.pointer.x * 0.24, 0);
+    }
+    renderer.render(this.scene, this.camera);
+    this.dirty = false;
+    if (this.onReady) {
+      const notify = this.onReady;
+      this.onReady = null;
+      notify();
+    }
+  };
+}
+
+let engine: StageEngine | null = null;
+
+export function stageEngine(): StageEngine {
+  if (!engine) engine = new StageEngine();
+  return engine;
+}
+
+export type { SceneKey };

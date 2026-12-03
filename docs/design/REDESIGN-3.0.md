@@ -1,0 +1,185 @@
+# EduSwarm — Redesign 3.0: "A living study world"
+
+**Status:** approved direction, implementation in progress.
+**Mandate (user, 2026-12-03):** "redesign the complete eduSwarm UI/UX and whole experience… modern, layered, great art & visual direction, great animations, great motions, great components, best interface, great 3d assets (use three.js), great graphics, perfect color palette (selection/theme)… take more time to explore, research, gather data, think, brainstorm and plan the build, then implement everything end-to-end one by one."
+
+---
+
+## 1. What we are designing
+
+EduSwarm is not a content library with a chatbot attached. It is a **study operating system**:
+
+- a Dean-led agent team (Dean → Researcher → Notes → Practice → Fact-Checker → Publisher) writes evidence-gated kits,
+- a deterministic intelligence engine tracks mastery, schedules SM-2 reviews, ranks the next action, plans the day and grades mocks,
+- three learning universes (GATE CSE · Full-stack · AI/ML), 259 authored topics, a PYQ bank, mocks, a Reading Room and a public discussion feed,
+- a guest reverse-trial: everything is readable without an account.
+
+The redesign must make that intelligence **visible, tactile and beautiful** — without becoming a circus.
+
+### Design principles (order of precedence)
+
+1. **One screen, one job.** Every page answers "what am I doing right now?" Secondary goals live one tap away.
+2. **Read like a magazine, act like a game.** Editorial lesson typography; a game loop of streak → XP → mastery.
+3. **Color is information.** One accent per universe, one spark (flame), one reward (lime). Never color alone. AA everywhere.
+4. **Depth is layered, not decorated.** A vivid *stage* (gradient + 3D), *glass* cards over it, crisp *surface* cards below. Three layers, no more.
+5. **Motion confirms, never performs.** Springs on things the user moves; 150–250 ms on state changes; nothing plays without a trigger. `prefers-reduced-motion` is a first-class path.
+6. **3D is a hero, never a toll.** One shared WebGL renderer, lazy-loaded, DPR-capped, paused off-screen, with a CSS poster fallback.
+7. **Zero orphaned states.** Every empty state teaches, every loading state has shape, every error has a next step.
+8. **A11y is correctness.** Keyboard, focus rings, 44 px targets, labels, contrast, reduced motion.
+
+---
+
+## 2. Research inputs
+
+| Source | What we took |
+|---|---|
+| **User's reference screens** (rewards app, blue gradient + 3D objects) | Vivid gradient stage with glossy 3D objects, big white numerals, glass pills, overlapping content cards, floating white dock with an active tab, dark CTA card, filter chips |
+| **recent.design — Interface** (60+ items reviewed) | Liquid steppers & pill buttons, physics-based motion, hold-to-confirm, morphing controls, bending nav indicator, mood-reactive border beam, flip cards, route-map cards, 3D bar charts, interactive empty states, onboarding card flows, processing-state cards, dark-mode toggle as a moment |
+| **2026 UI trend reports** | Prompt-bar AI surfaces, trust states for AI output (source, confidence, undo, graceful failure), liquid glass control layers, progressive blur, expressive shapes, view transitions, dark-first tokens, component states designed up-front |
+| **Three.js practice guides (2026)** | Single hero-scale asset, one key light + environment map, render-on-demand, DPR cap, lazy init, poster first, reduced-motion gate, WebGL fallback, a11y text beside the canvas |
+| **Color research (Pantone Cloud Dancer, 2026 palettes)** | Warm/soft off-whites instead of pure white, gradients as *ambient light* not decoration, saturation inversion in dark mode, neon only as micro-accents |
+| **EdTech teardown** (Duolingo, Brilliant, Khan, DataCamp, Linear, Ramp) | Mascot as emotional engine, streak loss-aversion, one-question-one-action rhythm, progress baked into layout, dopamine hierarchy of three, neutral-derivative premium register |
+
+---
+
+## 3. Art direction
+
+**Concept: "A living study world."** Each universe is a *world* with its own sky (gradient), its own objects (3D), and its own accent — while the brand's constants (the flame spark, lime rewards, crisp white surfaces) keep the product recognizable. Switching universe visibly changes the world.
+
+**Voice:** vivid calm. Saturated skies, quiet surfaces, confident numerals, soft clay 3D.
+
+### 3.1 Palette (contrast-verified)
+
+**Constants — light** (`data-theme="light"`)
+
+| Token | Value | Notes |
+|---|---|---|
+| `--bg` | `#F3F5FB` | cool cloud, never pure white |
+| `--surface` / `--surface-2` / `--surface-3` | `#FFFFFF` / `#F8FAFF` / `#EDF1FA` | card, inset, pressed |
+| `--ink` / `--ink-2` / `--ink-3` | `#0C1222` / `#434D68` / `#636D88` | 18.7 : 1 · 8.4 : 1 · 5.2 : 1 on surface |
+| `--line` / `--line-2` | `rgba(12,18,34,.09)` / `rgba(12,18,34,.16)` | hairline workhorse |
+| `--flame` / `--flame-deep` / `--flame-soft` | `#FF5B2E` / `#D93F14` / `#FFE9E0` | spark, streak, mascot. Deep = small text (4.5 : 1) |
+| `--lime` / `--lime-ink` / `--lime-soft` | `#B9F440` / `#1B2A05` / `#EEFBD0` | XP, earned, correct (14.3 : 1 with lime-ink) |
+| `--gold` / `--gold-soft` | `#FFC53D` / `#FFF4D6` | achievements only |
+| success / warning / error / info | `#18B76B`·`#0E7A45` / `#F5A524`·`#B54708` / `#F04438`·`#B42318` / `#0EA5E9`·`#0369A1` | fill · text |
+
+**Universe accents** — each sets `--accent`, `--accent-strong`, `--accent-soft`, `--accent-on-soft`, `--stage-1..3`, `--glow`
+
+| Universe | World | Accent (white text) | Stage gradient |
+|---|---|---|---|
+| `gate-cs` | **Azure** — exam sky | `#2563FF` (4.88 : 1) | `#1746D9 → #2E6BFF → #5AA2FF` |
+| `web-dev` | **Aqua** — build flow | `#087A8C` (5.03 : 1) | `#00718A → #0A9DB5 → #3CC8D8` |
+| `ai-ml` | **Violet** — neural dusk | `#7A3CF0` (5.63 : 1) | `#4B22C9 → #7A3CF0 → #A970FF` |
+
+Stage rule: text sits on the dark end of the gradient (≥ 4.5 : 1); the light end is reserved for 3D objects. Small stage text always lives in a glass chip.
+
+**Dark — "night study"** (`data-theme="dark"`)
+
+`--bg #060A14` · `--surface #0D1322` · `--surface-2 #131B2E` · `--surface-3 #1B2540` · `--ink #EDF1FF` · `--ink-2 #A7B2CF` · `--ink-3 #7C88A8`; accents lift and de-saturate (`#5C8DFF` / `#2FD3E0` / `#A27BFF`) with dark ink on accent fills; stage gradients deepen and gain a glow. Authored, never inverted.
+
+**Theme selection:** Light · Dark · System, persisted, FOUC-free boot script, and a view-transition circle reveal when the browser supports it.
+
+### 3.2 Typography
+
+| Role | Family | Use |
+|---|---|---|
+| Display | **Bricolage Grotesque** (variable, optical size) | headlines, big numerals, section titles; tracking −0.03 → −0.045em |
+| UI / body | **Plus Jakarta Sans** (variable) | interface, long-form reading (72ch measure, 1.7 line-height) |
+| Editorial accent | **Instrument Serif** italic | one or two words per headline — the "magazine" voice |
+| Code / data | **JetBrains Mono** (variable) | code, timers, keyboard hints, tabular data |
+
+All self-hosted via Fontsource (latin subsets, woff2) — no third-party requests. Numerals use `tabular-nums` wherever they tick.
+
+### 3.3 Shape, depth, motion
+
+- **Radii:** 10 inner · 16 card · 24 stage · 32 sheet · pill. **Shadows:** ink-tinted, three levels, plus an accent glow for primary actions.
+- **Layers:** `stage` (gradient mesh + grain + 3D) → `glass` (blur + saturate, hairline highlight) → `surface` cards.
+- **Springs:** `snappy` (400/30) for controls, `bouncy` (300/18) for rewards, `gentle` (160/26) for layout. Durations 150 / 250 / 400 / 700 ms.
+- **Signature motions:** liquid tab indicator (shared layout), staggered card reveals, number tickers, 3D card flip, draggable sheets, swipe-to-grade flashcards, hold-to-submit mocks, XP pop + confetti on milestones, page crossfade with a 12 px rise, pointer-reactive 3D parallax.
+
+---
+
+## 4. The 3D system (three.js)
+
+**Architecture:** one persistent `WebGLRenderer` (singleton) whose canvas is re-parented into whichever `Stage` is mounted — one WebGL context for the whole app, one environment map, shaders compiled once. Render-on-demand: pauses when the stage is off-screen, the tab is hidden, or the user prefers reduced motion (static pose, re-rendered on resize).
+
+- Neutral tone mapping (keeps brand colors true), sRGB output, MSAA, DPR ≤ 2 (≤ 1.75 on phones), adaptive quality that steps DPR down if frames run long.
+- `RoomEnvironment` PMREM for reflections + one key light + a colored rim light from the universe hue.
+- Pointer parallax: the whole composition tilts a few degrees toward the cursor; objects bob on independent sine phases.
+- Lazy chunk: three.js never enters the main bundle; a CSS gradient poster shows until the first frame.
+- Everything is **procedural** (no external models): rounded boxes, lathes, capsules, extrusions, instancing.
+
+**Object library:** Doddly the flame (3D mascot with tracking eyes, blink, arms, feet, gradient body) · book · flashcard stack · pencil · graduation cap · trophy · lightbulb · atom · neural cluster · tensor cube grid · code brackets · browser window · cursor · sparkle star · coin.
+
+**Scenes:** landing hero (Doddly + orbit) · universe stage ×3 (objects per world) · universe preview switcher (onboarding + landing) · loader (Doddly) · job pipeline (agent orbs, optional).
+
+---
+
+## 5. Information architecture
+
+**Primary (dock + sidebar):** Home (universe syllabus) · Mission (today) · Practice · Reading · Discuss.
+**Practice modes:** Sprint (PYQ) · Mocks · Cards (SRS) · Mistakes.
+**You (sidebar / avatar menu):** Progress · Mistake notebook · Profile.
+**Contextual:** Lesson, Search palette (⌘K), Sign-in sheet, Guest banner.
+
+Guests can read Home, Lesson, Practice (Sprint), Reading and Discussions; any write raises the sign-in sheet.
+
+---
+
+## 6. Screen specs
+
+1. **Landing** — hero: display headline with serif-italic rotating word, Doddly 3D with orbiting study objects and floating proof chips; stats ticker; topic marquee; feature bento; "how the swarm works" pipeline; three universe cards with a live 3D preview; Reading Room shelf; CTA.
+2. **Onboarding** — three-step stepper: name → universe (3D preview reacts to selection) → daily budget (slider), target date, level (optional 60-second diagnostic) → launch.
+3. **App shell** — desktop sidebar with universe switcher + progress; top bar with search pill, streak, XP, theme, avatar; mobile floating glass dock with a liquid indicator; route transitions; toasts; guest banner.
+4. **Home** — stage with universe 3D, greeting, XP numeral, level bar, stat chips; overlapping glass "Continue" card; universe switcher cards; syllabus with search, module cards (mastery bar, done/total), topic rows; shortcut bento.
+5. **Mission** — time-boxed plan timeline with a working focus timer per block; ranked next actions; daily challenge MCQ; mastery map; insights; weekly momentum.
+6. **Lesson** — scroll-progress bar, verification stamp, numbered section spine, code blocks with copy, diagrams, checkable cheat sheet, "Ask the swarm" doubt box with prompt chips and brain attribution, auto-saving notes, sticky rail (section spy, AI expansion, depth picker), prev/next pager, complete → XP pop + confetti.
+7. **Practice** — Sprint: filter panel, keyboard 1–4 options, instant feedback, adaptive "next best question", session streak. Mocks: timer ring, palette, flags, hold-to-submit, score ring + review. Mistakes: notebook + repair lesson.
+8. **Flashcards** — 3D flip card, swipe or 1–4 to grade, interval hints, progress, session summary.
+9. **Reading Room** — search, module chips, resource cards, in-app reader sheet with progress and type size.
+10. **Discussions** — composer, kind tabs, search, feed with streak badges and topic anchors, replies, resolve; rail with rules and trending topics.
+11. **Progress** — stat bento, weekly chart, achievements grid, solved questions with step-by-step solutions.
+12. **Profile** — 3D cover, avatar customizer, level ring, stats, tabs, settings sheet.
+13. **Search palette**, **Sign-in sheet**, **Loading**, **Error** — designed states.
+
+---
+
+## 7. Frontend architecture
+
+```
+apps/web/src
+  design/      tokens.css · base.css · components.css · shell.css · stage.css   (@layer)
+  three/       engine.ts · materials.ts · objects/*.ts · scenes.ts · Stage.tsx
+  motion/      primitives.tsx · celebrate.ts
+  components/  primitives · overlays · feedback · Brand · RichText · Mermaid · Reader · SwarmPipeline …
+  app/         store.tsx (context + actions) · shell/{Sidebar,Topbar,Dock,AvatarMenu}.tsx
+  pages/       landing · onboarding · home · mission · lesson · practice · flashcards · library · discussions · progress · profile  (+ co-located CSS)
+  lib/         api.ts (unchanged contracts) · theme.ts · format.ts · haptics.ts
+```
+
+- API contracts are untouched; this is a frontend redesign. One small server-side nicety: the landing page is now the front door in demo mode too (a fresh demo learner sees Landing → Onboarding → App).
+- State stays in React context (`useApp()`); pages are pure views over it.
+- Iconography: **Lucide** (tree-shaken). The 2D Doddly SVG stays for avatars and small moments; the 3D Doddly stars on stages.
+
+## 8. Build order (each phase ends with a green build + screenshots)
+
+| Phase | Scope |
+|---|---|
+| 0 | Deps, tokens, base, fonts, theme + universe system, primitives, motion kit |
+| 1 | three.js engine, object library, scenes, Stage with fallback — verified in headless Chromium |
+| 2 | App store, shell (sidebar, topbar, dock), loading, toasts, sign-in sheet, palette |
+| 3 | Home → Mission → Lesson |
+| 4 | Practice (sprint, mocks, mistakes) → Flashcards |
+| 5 | Reading Room + Reader → Discussions → Progress → Profile |
+| 6 | Landing → Onboarding |
+| 7 | Polish: 390 / 768 / 1440 passes, dark mode, a11y, perf, docs, cleanup of legacy files |
+
+## 9. Risks
+
+| Risk | Mitigation |
+|---|---|
+| WebGL perf on low-end phones | Lazy chunk, DPR cap, adaptive quality, pause off-screen, CSS poster fallback |
+| Glass + 3D + motion cost | Glass only on stage-overlap and chrome; one blur layer per surface; no animated blur |
+| Three universes × two themes | Tokens are data-driven; QA matrix scripted with headless screenshots |
+| Scope | API untouched; pages are rebuilt one at a time behind a green build |
+| "Circus" | Dopamine hierarchy of three: streak, XP, mastery |

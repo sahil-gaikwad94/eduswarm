@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { apiGet, apiPost, type Page, type Topic } from '../lib/api';
-import { Mascot, MascotFace, Sparkles, type MascotMood } from './Mascot';
+import { apiGet, apiPost, type Page, type Topic } from '../../lib/api';
+import { Mascot, MascotFace, Sparkles, type MascotMood } from '../../components/Mascot';
 import { Diamond, Icon } from './Icon';
 
 export function Brand() {

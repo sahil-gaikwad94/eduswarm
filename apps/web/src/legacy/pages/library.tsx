@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Icon, Diamond } from '../components/Icon';
-import { apiGet, type Page } from '../lib/api';
+import { apiGet, type Page } from '../../lib/api';
 import { ArticleReader } from '../components/Reader';
 
 /**

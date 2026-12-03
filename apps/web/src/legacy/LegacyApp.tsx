@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { API, apiGet, apiPatch, apiPost, getToken, setToken, type Page, type Topic } from './lib/api';
+import { API, apiGet, apiPatch, apiPost, getToken, setToken, type Page, type Topic } from '../lib/api';
 import { Avatar, AvatarMenu, Brand, LoadingScreen, Nav, Onboarding, SearchPalette, SignInSheet } from './components/ui';
 import { ThemeToggle } from './components/ThemeToggle';
 import { Icon } from './components/Icon';
@@ -10,6 +10,7 @@ import { PracticeHub } from './pages/drills';
 import { Mistakes, Profile, Progress } from './pages/insight';
 import { Library } from './pages/library';
 import { Discussions } from './pages/discussions';
+import './styles.css';
 
 export const UNIVERSES = [
   { id: 'gate-cs', title: 'GATE CSE', short: 'GATE CSE', blurb: 'PYQ-first exam preparation across all 12 GATE CS subjects.' },

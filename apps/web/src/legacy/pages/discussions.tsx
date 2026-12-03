@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiGet, apiPost, type Topic } from '../lib/api';
+import { apiGet, apiPost, type Topic } from '../../lib/api';
 import { Empty } from '../components/ui';
 import { Diamond } from '../components/Icon';
 import { Icon } from '../components/Icon';

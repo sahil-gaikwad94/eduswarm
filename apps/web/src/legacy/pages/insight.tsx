@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Icon, Diamond } from '../components/Icon';
-import { API, apiDelete, apiGet, apiPatch, apiPost, setToken, type Topic } from '../lib/api';
-import { AvatarFace, AVATAR_COLORS } from '../components/Mascot';
+import { API, apiDelete, apiGet, apiPatch, apiPost, setToken, type Topic } from '../../lib/api';
+import { AvatarFace, AVATAR_COLORS } from '../../components/Mascot';
 
 const opts = { credentials: 'include' as const };
 

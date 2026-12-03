@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon, Diamond } from '../components/Icon';
-import { API, apiGet, apiPost } from '../lib/api';
+import { API, apiGet, apiPost } from '../../lib/api';
 import { Empty } from '../components/ui';
 import { Mistakes } from './insight';
 

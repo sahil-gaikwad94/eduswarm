@@ -627,11 +627,15 @@ app.post('/api/learning/progress', async (req: Request, res: Response) => {
   if (!user) return;
   const topicId = String(req.body?.topicId || '');
   if (!getTopic(topicId)) return res.status(400).json({ error: 'Unknown topic' });
+  // Marking a topic complete must never erase the practice history behind it:
+  // fields the caller omits keep their stored value.
+  const current = await store.getProgress(user.id, topicId);
   const progress = await store.saveProgress({
     id: `${user.id}:${topicId}`, ownerId: user.id, topicId,
     completed: Boolean(req.body?.completed),
-    solvedQuestions: Number(req.body?.solvedQuestions || 0),
-    reviewedFlashcards: Number(req.body?.reviewedFlashcards || 0),
+    solvedQuestions: Number(req.body?.solvedQuestions ?? current?.solvedQuestions ?? 0),
+    reviewedFlashcards: Number(req.body?.reviewedFlashcards ?? current?.reviewedFlashcards ?? 0),
+    attempts: current?.attempts || [],
     updatedAt: now(),
   });
   res.json(progress);
