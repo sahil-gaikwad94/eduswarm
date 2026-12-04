@@ -145,9 +145,11 @@
 }
 
 /* ====================================================== UNIVERSE ACCENTS */
+/* Any element may carry data-universe: a preview stage can show another
+   universe's palette without re-tinting the page. */
 /* gate-cs — Azure: the exam sky (default) */
 :root,
-:root[data-universe='gate-cs'] {
+[data-universe='gate-cs'] {
   --accent: #2563ff;
   --accent-strong: #1d55e6;
   --accent-soft: #dce9ff;
@@ -161,7 +163,7 @@
 }
 
 /* web-dev — Aqua: build flow */
-:root[data-universe='web-dev'] {
+[data-universe='web-dev'] {
   --accent: #087a8c;
   --accent-strong: #066473;
   --accent-soft: #ddf6f9;
@@ -175,7 +177,7 @@
 }
 
 /* ai-ml — Violet: neural dusk */
-:root[data-universe='ai-ml'] {
+[data-universe='ai-ml'] {
   --accent: #7a3cf0;
   --accent-strong: #6427db;
   --accent-soft: #efe7ff;
@@ -246,7 +248,8 @@
 
 /* dark universe accents: lifted + de-saturated, dark ink on fills */
 :root[data-theme='dark'],
-:root[data-theme='dark'][data-universe='gate-cs'] {
+[data-theme='dark'][data-universe='gate-cs'],
+[data-theme='dark'] [data-universe='gate-cs'] {
   --accent: #5c8dff;
   --accent-strong: #7ba4ff;
   --accent-soft: #16224a;
@@ -259,7 +262,8 @@
   --shadow-glow: 0 10px 34px -8px rgba(92, 141, 255, 0.5);
 }
 
-:root[data-theme='dark'][data-universe='web-dev'] {
+[data-theme='dark'][data-universe='web-dev'],
+[data-theme='dark'] [data-universe='web-dev'] {
   --accent: #2fd3e0;
   --accent-strong: #5fe0ea;
   --accent-soft: #0c2f3a;
@@ -272,7 +276,8 @@
   --shadow-glow: 0 10px 34px -8px rgba(47, 211, 224, 0.42);
 }
 
-:root[data-theme='dark'][data-universe='ai-ml'] {
+[data-theme='dark'][data-universe='ai-ml'],
+[data-theme='dark'] [data-universe='ai-ml'] {
   --accent: #a27bff;
   --accent-strong: #b99aff;
   --accent-soft: #241a52;

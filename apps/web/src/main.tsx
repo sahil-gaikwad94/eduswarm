@@ -7,6 +7,7 @@ import './design/base.css';
 import './design/components.css';
 import './design/shell.css';
 import './design/pages.css';
+import './design/landing.css';
 
 // The previous front end stays reachable at /?legacy until every page has
 // been rebuilt; it is removed in the cleanup phase.

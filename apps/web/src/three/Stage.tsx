@@ -4,7 +4,9 @@
  * its first frame is drawn. Without WebGL the poster simply stays.
  *
  * The canvas is decorative: it is aria-hidden and never takes pointer events,
- * so every interaction has a DOM equivalent.
+ * so every interaction has a DOM equivalent. The engine hands the one canvas
+ * to whichever mounted stage is most on screen; this component only has to
+ * notice when the canvas arrives in (or leaves) its own host.
  */
 import { useEffect, useRef, useState } from 'react';
 import { stageEngine } from './engine';
@@ -15,9 +17,11 @@ export type StageProps = Omit<StageShellProps, 'hostRef' | 'live'> & {
   accent?: string;
 };
 
-function resolveAccent(accent?: string): string {
+function resolveAccent(host: HTMLElement, accent?: string): string {
   if (accent) return accent;
-  const value = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  // A stage inside a [data-universe] preview shows that universe's accent.
+  const scope = host.closest('[data-universe]') || document.documentElement;
+  const value = getComputedStyle(scope).getPropertyValue('--accent').trim();
   return value || '#2563ff';
 }
 
@@ -29,20 +33,17 @@ export default function Stage({ scene, accent, ...shell }: StageProps) {
     const host = hostRef.current;
     if (!host) return undefined;
     const engine = stageEngine();
-    const mounted = engine.mount(host, scene, resolveAccent(accent), () => setLive(true));
+    const mounted = engine.mount(host, scene, resolveAccent(host, accent), () => setLive(true));
     if (!mounted) return undefined;
 
     const resize = new ResizeObserver(() => engine.resize());
     resize.observe(host);
-    const visible = new IntersectionObserver(([entry]) => engine.setVisible(entry.isIntersecting), { threshold: 0.01 });
-    visible.observe(host);
-    // Another stage can claim the single shared canvas; fall back to the poster.
+    // Another stage claimed the shared canvas: fall back to the poster.
     const canvas = new MutationObserver(() => { if (!host.querySelector('canvas')) setLive(false); });
     canvas.observe(host, { childList: true });
 
     return () => {
       resize.disconnect();
-      visible.disconnect();
       canvas.disconnect();
       engine.unmount(host);
     };

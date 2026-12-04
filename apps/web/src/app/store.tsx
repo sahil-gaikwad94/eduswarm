@@ -5,7 +5,7 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { API, apiGet, apiPatch, apiPost, getToken, setToken } from '../lib/api';
-import { applyUniverse, readUniverse } from '../lib/theme';
+import { applyUniverse, readUniverse, universeById } from '../lib/theme';
 import type {
   AuthStatus, Dashboard, Job, OnboardingPayload, Pack, Page, ProgressRow, StudyPlan, Topic, TopicMastery, UniverseId, User,
 } from './types';
@@ -54,6 +54,8 @@ export type AppState = {
   guest: boolean;
   auth: AuthStatus | null;
   goal: UniverseId;
+  /** A universe chosen on the landing page, before onboarding confirms it. */
+  preferred: UniverseId | null;
   page: Page;
   topics: Topic[];
   progress: ProgressRow[];
@@ -76,6 +78,7 @@ export type AppState = {
   start: (topic: Topic, depth?: string, regenerate?: boolean) => Promise<void>;
   complete: (topic: Topic) => Promise<void>;
   switchUniverse: (id: string) => Promise<void>;
+  preferUniverse: (id: string) => void;
   refresh: () => Promise<void>;
   requireAccount: () => boolean;
   openPalette: (open: boolean) => void;
@@ -102,6 +105,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [guest, setGuest] = useState(false);
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [goal, setGoalState] = useState<UniverseId>(readUniverse);
+  const [preferred, setPreferred] = useState<UniverseId | null>(null);
   const [page, setPageState] = useState<Page>((stored(PAGE_KEY, 'dashboard') as Page) || 'dashboard');
   const [topics, setTopics] = useState<Topic[]>([]);
   const [progress, setProgress] = useState<ProgressRow[]>([]);
@@ -452,6 +456,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setView('app');
   }, [setPage, user]);
 
+  /** The landing page's universe cards: tint the page and remember the pick. */
+  const preferUniverse = useCallback((next: string) => {
+    const safe = universeById(next).id;
+    setPreferred(safe);
+    setGoalState(safe);
+    applyUniverse(safe);
+  }, []);
+
   const enterApp = useCallback(() => setView('app'), []);
   const beginOnboarding = useCallback(() => setView('onboarding'), []);
 
@@ -484,16 +496,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<AppState>(() => ({
-    status, error, view, user, guest, auth, goal, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
+    status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
     switching, palette, signInOpen, guestNote, completed, mastery,
-    retry, navigate, choose, start, complete, switchUniverse, refresh, requireAccount,
+    retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
     openPalette: setPalette, openSignIn: setSignInOpen, dismissGuestNote: () => setGuestNote(false),
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding, setUser,
     clearJobError: () => setJobError(''),
   }), [
-    status, error, view, user, guest, auth, goal, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
+    status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
     switching, palette, signInOpen, guestNote, completed, mastery,
-    retry, navigate, choose, start, complete, switchUniverse, refresh, requireAccount,
+    retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding,
   ]);
 

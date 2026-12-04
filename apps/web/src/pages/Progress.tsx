@@ -69,6 +69,7 @@ export function Progress() {
   const max = Math.max(1, ...days.map((day) => day[metric]));
   const total = days.reduce((sum, day) => sum + day[metric], 0);
   const today = new Date().toISOString().slice(0, 10);
+  const activeDays = days.filter((day) => day.attempts > 0 || day.reviews > 0).length;
   const unlocked = achievements.filter((item) => item.unlocked).length;
   const cardsReviewed = progress.reduce((sum, row) => sum + (row.reviewedFlashcards || 0), 0);
   const unit = METRICS.find((item) => item.id === metric)?.unit || '';
@@ -139,7 +140,9 @@ export function Progress() {
             </div>
           ) : <Skeleton kind="card" />}
           <div className="progress-week-foot">
-            <span className="muted">{days.filter((day) => day.attempts > 0 || day.reviews > 0).length} active days</span>
+            <span className="muted">
+              {activeDays} active {activeDays === 1 ? 'day' : 'days'}
+            </span>
             <button type="button" className="link" onClick={() => navigate('practice')}>Keep the rhythm →</button>
           </div>
         </Card>

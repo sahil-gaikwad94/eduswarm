@@ -163,16 +163,24 @@ apps/web/src
 
 ## 8. Build order (each phase ends with a green build + screenshots)
 
-| Phase | Scope |
-|---|---|
-| 0 | Deps, tokens, base, fonts, theme + universe system, primitives, motion kit |
-| 1 | three.js engine, object library, scenes, Stage with fallback — verified in headless Chromium |
-| 2 | App store, shell (sidebar, topbar, dock), loading, toasts, sign-in sheet, palette |
-| 3 | Home → Mission → Lesson |
-| 4 | Practice (sprint, mocks, mistakes) → Flashcards |
-| 5 | Reading Room + Reader → Discussions → Progress → Profile |
-| 6 | Landing → Onboarding |
-| 7 | Polish: 390 / 768 / 1440 passes, dark mode, a11y, perf, docs, cleanup of legacy files |
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Deps, tokens, base, fonts, theme + universe system, primitives, motion kit | shipped `d88f404` |
+| 1 | three.js engine, object library, scenes, Stage with fallback — verified in headless Chromium | shipped `d88f404` |
+| 2 | App store, shell (sidebar, topbar, dock), loading, toasts, sign-in sheet, palette | shipped `d88f404` |
+| 3 | Home → Mission → Lesson | shipped `d88f404` |
+| 4 | Practice (sprint, mocks, mistakes) → Flashcards | shipped `7a7ad8d` |
+| 5 | Reading Room + Reader → Discussions → Progress → Profile | shipped `76c5534` |
+| 6 | Landing → Onboarding | shipped |
+| 7 | Polish: 390 / 768 / 1440 passes, dark mode, a11y, perf, docs, cleanup of legacy files | next |
+
+### Phase 6 notes (Landing → Onboarding)
+
+- **Landing** (`pages/Landing.tsx`, `design/landing.css`): nav, 3D hero with a rotating promise, proof chips, live stat ticker fed by `GET /api/universes` (with fallbacks), marquee, feature bento, three-step explainer, universe cards with a live 3D preview, Reading Room shelf, finale CTA and footer. Section anchors: `#why`, `#how`, `#universes`, `#reading`.
+- **Onboarding** (`pages/Onboarding.tsx`): three steps — name + Doddly look, universe, plan (daily budget, optional target date, level, optional 3-question diagnostic). Finishes through `POST /api/onboarding` and lands in the app on the chosen universe.
+- **One canvas, many stages**: `three/engine.ts` became a registry. Each stage observes its own intersection ratio; `elect()` hands the single WebGL canvas to the most visible stage, so the hero and the universe preview can both be live without a second context. Accent colours resolve from the nearest `[data-universe]` ancestor, which is why universe tokens now apply to any element, not only `<html>`.
+- **Routing**: `View = landing | onboarding | app`. A signed-out visitor sees Landing; "Start learning free" opens the sign-in sheet, the guest link goes straight to the app, and a signed-in learner without goals is sent through Onboarding. A returning learner skips both.
+- Verified headless at 1440 / 768 / 390, light + dark, reduced-motion and animated, guest and fresh-learner sessions: no horizontal overflow, the canvas follows the visible stage, and a full onboarding run switches the learner to the chosen universe.
 
 ## 9. Risks
 

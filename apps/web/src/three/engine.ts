@@ -2,9 +2,12 @@
  * One WebGL context for the whole app.
  *
  * A single renderer, scene, camera and environment are created once and the
- * canvas is re-parented into whichever <Stage> is currently mounted, so page
- * changes never pay for a new context. Rendering is on demand: it pauses when
- * the stage is off-screen, the tab is hidden, or motion is reduced.
+ * canvas is re-parented into whichever <Stage> is currently on screen, so page
+ * changes never pay for a new context. A page may hold several stages (the
+ * landing page pairs a hero with a universe preview): every mounted stage
+ * registers, and the one that occupies most of the viewport gets the canvas
+ * while the others fall back to their CSS poster. Rendering is on demand: it
+ * pauses when no stage is visible, the tab is hidden, or motion is reduced.
  */
 import {
   DirectionalLight, HemisphereLight, NeutralToneMapping, PMREMGenerator, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer,
@@ -13,6 +16,11 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { buildScene, disposeScene, type SceneKey, type StageScene } from './scenes';
 
 const FOV = 32;
+/** Scenes are framed a touch inside the viewport so nothing clips at the edges. */
+const FIT = 1.08;
+const RATIOS = [0, 0.05, 0.15, 0.3, 0.5, 0.7, 0.85, 1];
+
+type Mounted = { key: SceneKey; accent: string; onReady: (() => void) | null; ratio: number; order: number };
 
 class StageEngine {
   private renderer: WebGLRenderer | null = null;
@@ -35,6 +43,10 @@ class StageEngine {
   private onReady: (() => void) | null = null;
   private pointer = { x: 0, y: 0, tx: 0, ty: 0 };
   private themeObserver: MutationObserver | null = null;
+  private mounts = new Map<HTMLElement, Mounted>();
+  private observer: IntersectionObserver | null = null;
+  private active: HTMLElement | null = null;
+  private order = 0;
 
   constructor() {
     this.camera.position.set(0, 0, 8);
@@ -105,44 +117,81 @@ class StageEngine {
     this.key.intensity = dark ? 2.0 : 2.3;
   }
 
-  /** Attach the canvas to `host` and play `key`. Returns false without WebGL. */
+  /** Register `host` to play `key`. Returns false without WebGL. */
   mount(host: HTMLElement, key: SceneKey, accent: string, onReady?: () => void): boolean {
     if (!this.ensure()) return false;
-    const renderer = this.renderer!;
-    this.host = host;
-    this.onReady = onReady ?? null;
-
-    if (this.sceneKey !== key || this.accent !== accent || !this.instance) {
-      if (this.instance) {
-        this.scene.remove(this.instance.root);
-        disposeScene(this.instance);
-      }
-      this.instance = buildScene(key, accent);
-      this.scene.add(this.instance.root);
-      this.sceneKey = key;
-      this.accent = accent;
-      this.rim.color.set(accent);
-      this.startedAt = performance.now();
+    // Optimistic until the observer reports: a stage that has just mounted is
+    // assumed to be on screen, so the first paint is never a poster flash.
+    this.mounts.set(host, { key, accent, onReady: onReady ?? null, ratio: 1, order: ++this.order });
+    if (!this.observer) {
+      this.observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const mounted = this.mounts.get(entry.target as HTMLElement);
+          if (mounted) mounted.ratio = entry.isIntersecting ? entry.intersectionRatio : 0;
+        }
+        this.elect();
+      }, { threshold: RATIOS });
     }
-    if (renderer.domElement.parentElement !== host) host.appendChild(renderer.domElement);
-    this.resize();
-    if (!this.frame) this.frame = requestAnimationFrame(this.tick);
+    this.observer.observe(host);
+    this.elect();
     return true;
   }
 
   unmount(host: HTMLElement): void {
-    if (this.host !== host) return;
+    if (!this.mounts.has(host)) return;
+    this.mounts.delete(host);
+    this.observer?.unobserve(host);
+    if (this.active !== host) return;
+    // The canvas leaves with its host; hand the next visible stage its turn.
+    this.active = null;
     this.host = null;
     this.onReady = null;
+    this.renderer?.domElement.remove();
+    this.elect();
+  }
+
+  /** Give the canvas to the stage that fills most of the viewport. */
+  private elect(): void {
+    let best: HTMLElement | null = null;
+    let bestScore = 0;
+    for (const [host, mounted] of this.mounts) {
+      if (mounted.ratio <= 0) continue;
+      const score = mounted.ratio + mounted.order * 1e-6;
+      if (!best || score > bestScore) { best = host; bestScore = score; }
+    }
+    this.visible = Boolean(best);
+    this.dirty = true;
+    if (best === this.active) return;
+    this.active = best;
+    if (best) { this.attach(best); return; }
+    // Nothing on screen: keep the canvas where it is and stop drawing.
     if (this.frame) {
       cancelAnimationFrame(this.frame);
       this.frame = 0;
     }
   }
 
-  setVisible(visible: boolean): void {
-    this.visible = visible;
-    if (visible) this.dirty = true;
+  private attach(host: HTMLElement): void {
+    const mounted = this.mounts.get(host);
+    if (!mounted || !this.renderer) return;
+    this.host = host;
+    this.onReady = mounted.onReady;
+
+    if (this.sceneKey !== mounted.key || this.accent !== mounted.accent || !this.instance) {
+      if (this.instance) {
+        this.scene.remove(this.instance.root);
+        disposeScene(this.instance);
+      }
+      this.instance = buildScene(mounted.key, mounted.accent);
+      this.scene.add(this.instance.root);
+      this.sceneKey = mounted.key;
+      this.accent = mounted.accent;
+      this.rim.color.set(mounted.accent);
+      this.startedAt = performance.now();
+    }
+    if (this.renderer.domElement.parentElement !== host) host.appendChild(this.renderer.domElement);
+    this.resize();
+    if (!this.frame) this.frame = requestAnimationFrame(this.tick);
   }
 
   invalidate(): void {
@@ -162,7 +211,7 @@ class StageEngine {
     const aspect = width / height;
     const vertical = (FOV * Math.PI) / 360;
     const horizontal = Math.atan(Math.tan(vertical) * aspect);
-    const distance = this.instance.radius / Math.sin(Math.min(vertical, horizontal));
+    const distance = (this.instance.radius * FIT) / Math.sin(Math.min(vertical, horizontal));
     this.camera.aspect = aspect;
     this.camera.position.set(0, 0, distance);
     this.camera.lookAt(0, 0, 0);
