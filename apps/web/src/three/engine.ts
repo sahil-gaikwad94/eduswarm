@@ -8,6 +8,8 @@
  * registers, and the one that occupies most of the viewport gets the canvas
  * while the others fall back to their CSS poster. Rendering is on demand: it
  * pauses when no stage is visible, the tab is hidden, or motion is reduced.
+ * Quality adapts too: on a high-density screen that cannot hold ~30 fps the
+ * render scale steps down towards 1x instead of dropping frames.
  */
 import {
   DirectionalLight, HemisphereLight, NeutralToneMapping, PMREMGenerator, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer,
@@ -47,6 +49,9 @@ class StageEngine {
   private observer: IntersectionObserver | null = null;
   private active: HTMLElement | null = null;
   private order = 0;
+  private lastTick = 0;
+  private slowFrames = 0;
+  private scale = 1;
 
   constructor() {
     this.camera.position.set(0, 0, 8);
@@ -176,6 +181,8 @@ class StageEngine {
     if (!mounted || !this.renderer) return;
     this.host = host;
     this.onReady = mounted.onReady;
+    this.lastTick = 0;
+    this.slowFrames = 0;
 
     if (this.sceneKey !== mounted.key || this.accent !== mounted.accent || !this.instance) {
       if (this.instance) {
@@ -205,7 +212,7 @@ class StageEngine {
     const height = host.clientHeight;
     if (!width || !height) return;
     const coarse = window.matchMedia?.('(pointer: coarse)').matches;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarse ? 1.75 : 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarse ? 1.75 : 2) * this.scale);
     this.renderer.setSize(width, height, false);
 
     const aspect = width / height;
@@ -224,6 +231,20 @@ class StageEngine {
     const { renderer, host, instance } = this;
     if (!renderer || !host || !instance || this.lost || !this.visible || document.hidden) return;
     if (this.reduced && !this.dirty) return;
+
+    // Adaptive quality: a sustained sub-30 fps on a high-density screen gives
+    // up resolution one step at a time, never below 1x where it would blur.
+    const elapsed = this.lastTick ? now - this.lastTick : 0;
+    this.lastTick = now;
+    if (!this.reduced && elapsed > 0 && elapsed < 250) {
+      this.slowFrames = elapsed > 34 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 2);
+      const base = renderer.getPixelRatio() / this.scale;
+      if (this.slowFrames > 40 && base * this.scale > 1) {
+        this.scale = Math.max(1 / base, this.scale - 0.25);
+        this.slowFrames = 0;
+        this.resize();
+      }
+    }
 
     const time = (now - this.startedAt) / 1000;
     if (this.reduced) {

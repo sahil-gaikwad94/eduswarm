@@ -513,11 +513,14 @@
     border-radius: var(--r-lg);
     border: 1px solid var(--line);
     background: var(--surface);
-    opacity: 0.7;
     transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
   }
+  /* Locked badges mute the frame and the icon, never the text: dimmed copy
+     would drop below the 4.5:1 contrast floor. */
+  .badge:not(.unlocked) { background: var(--surface-2); }
+  .badge:not(.unlocked) b { color: var(--ink-2); }
+  .badge:not(.unlocked) .badge-icon { opacity: 0.6; }
   .badge.unlocked {
-    opacity: 1;
     border-color: color-mix(in srgb, var(--gold) 55%, transparent);
     background: linear-gradient(180deg, var(--gold-soft), var(--surface) 72%);
   }

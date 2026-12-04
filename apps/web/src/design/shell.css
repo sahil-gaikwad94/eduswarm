@@ -620,6 +620,7 @@
   .palette-hit small { display: block; font-size: var(--text-xs); color: var(--ink-3); }
   .palette-hit.active { background: var(--accent-soft); color: var(--accent-on-soft); }
   .palette-hit.active b { color: var(--accent-on-soft); }
+  .palette-hit.active small { color: var(--ink-2); }
   .palette-hit .palette-go { opacity: 0; transition: opacity var(--dur-1) var(--ease-out), transform var(--dur-2) var(--ease-out); }
   .palette-hit.active .palette-go { opacity: 1; transform: translateX(2px); }
   .palette-empty { padding: var(--s-6) 12px; text-align: center; color: var(--ink-3); font-size: var(--text-sm); }

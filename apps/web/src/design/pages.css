@@ -44,7 +44,7 @@
     background: linear-gradient(135deg, var(--stage-1), var(--stage-2) 60%, var(--stage-3));
     box-shadow: var(--shadow-glow);
   }
-  .continue-card h3 { font-size: var(--text-lg); }
+  .continue-card h2 { font-size: var(--text-lg); }
   .continue-card .muted { font-size: var(--text-xs); margin-top: 2px; }
   .continue-actions { display: flex; gap: var(--s-2); flex: none; }
   @media (max-width: 680px) {
@@ -412,13 +412,13 @@
     font-weight: 800;
     letter-spacing: -0.04em;
     line-height: 1.1;
-    color: var(--line-2);
+    color: color-mix(in srgb, var(--ink) 50%, transparent); /* decorative, but still ≥3:1 */
   }
   .section-body { display: grid; gap: var(--s-4); min-width: 0; }
   .section-body h2 { font-size: var(--text-2xl); letter-spacing: var(--tracking-snug); }
   @media (max-width: 640px) {
     .lesson-section { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
-    .section-number { position: static; font-size: var(--text-sm); color: var(--accent); }
+    .section-number { position: static; font-size: var(--text-sm); color: var(--accent-strong); }
   }
 
   .companion { padding: var(--s-6); display: grid; gap: var(--s-3); }
@@ -535,7 +535,7 @@
   .rail-link span { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--ink-3); padding-top: 1px; }
   .rail-link:hover { background: var(--surface-2); color: var(--ink); }
   .rail-link.active { background: var(--accent-soft); color: var(--accent-on-soft); }
-  .rail-link.active span { color: var(--accent); }
+  .rail-link.active span { color: var(--accent-on-soft); }
   .rail-progress { display: flex; align-items: center; gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
   .rail-progress > div { display: grid; gap: 1px; }
   .rail-progress b { font-size: var(--text-sm); }
@@ -557,6 +557,7 @@
   .depth-option:hover { border-color: var(--accent); }
   .depth-option.active { border-color: var(--accent); background: var(--accent-soft); }
   .depth-option.active b { color: var(--accent-on-soft); }
+  .depth-option.active small { color: var(--ink-2); }
 
   /* =============================================================== READER */
   .reader-sheet .sheet-body { --reader-pad: clamp(var(--s-5), 6vw, var(--s-12)); padding-inline: var(--reader-pad); }
@@ -809,7 +810,7 @@
   .flashcard-done { display: grid; gap: var(--s-4); max-width: 760px; width: 100%; margin-inline: auto; }
   .flashcard-done .row { justify-content: center; }
   .deck-picker { padding: var(--s-5); display: grid; gap: var(--s-3); }
-  .deck-picker h3 { font-size: var(--text-lg); letter-spacing: var(--tracking-snug); }
+  .deck-picker h2 { font-size: var(--text-lg); letter-spacing: var(--tracking-snug); }
   .deck-picker .btn { justify-self: start; }
 }
 
@@ -870,7 +871,7 @@
   .resource-head { display: flex; align-items: center; gap: var(--s-2); }
   .resource-save { position: relative; z-index: 1; }
   .resource-save.active { color: var(--gold-text); }
-  .resource-card h3 { font-family: var(--font-display); font-size: var(--text-lg); line-height: var(--leading-snug); letter-spacing: var(--tracking-snug); }
+  .resource-card h2 { font-family: var(--font-display); font-size: var(--text-lg); line-height: var(--leading-snug); letter-spacing: var(--tracking-snug); }
   .resource-title { text-align: left; font: inherit; letter-spacing: inherit; }
   .resource-title:focus-visible { outline: none; }
   /* The title button stretches over the card so the whole card is one target. */
@@ -904,7 +905,7 @@
   .post-meta b { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); }
   .post-meta small { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--ink-3); }
   .post-streak { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: var(--flame-deep); }
-  .post-card h3 { font-family: var(--font-display); font-size: var(--text-lg); line-height: var(--leading-snug); letter-spacing: var(--tracking-snug); }
+  .post-card h2 { font-family: var(--font-display); font-size: var(--text-lg); line-height: var(--leading-snug); letter-spacing: var(--tracking-snug); }
   .post-body { font-size: var(--text-sm); line-height: var(--leading-relaxed); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
   .post-anchor { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
   .post-anchor .link { font-size: var(--text-xs); }

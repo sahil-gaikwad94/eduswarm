@@ -172,7 +172,7 @@ apps/web/src
 | 4 | Practice (sprint, mocks, mistakes) → Flashcards | shipped `7a7ad8d` |
 | 5 | Reading Room + Reader → Discussions → Progress → Profile | shipped `76c5534` |
 | 6 | Landing → Onboarding | shipped |
-| 7 | Polish: 390 / 768 / 1440 passes, dark mode, a11y, perf, docs, cleanup of legacy files | next |
+| 7 | Polish: 390 / 768 / 1440 passes, dark mode, a11y, perf, docs, cleanup of legacy files | shipped |
 
 ### Phase 6 notes (Landing → Onboarding)
 
@@ -181,6 +181,14 @@ apps/web/src
 - **One canvas, many stages**: `three/engine.ts` became a registry. Each stage observes its own intersection ratio; `elect()` hands the single WebGL canvas to the most visible stage, so the hero and the universe preview can both be live without a second context. Accent colours resolve from the nearest `[data-universe]` ancestor, which is why universe tokens now apply to any element, not only `<html>`.
 - **Routing**: `View = landing | onboarding | app`. A signed-out visitor sees Landing; "Start learning free" opens the sign-in sheet, the guest link goes straight to the app, and a signed-in learner without goals is sent through Onboarding. A returning learner skips both.
 - Verified headless at 1440 / 768 / 390, light + dark, reduced-motion and animated, guest and fresh-learner sessions: no horizontal overflow, the canvas follows the visible stage, and a full onboarding run switches the learner to the chosen universe.
+
+### Phase 7 notes (polish, a11y, perf, docs, cleanup)
+
+- **Legacy removed.** `/?legacy` and `src/legacy/` are gone; `main.tsx` renders the app directly.
+- **Accessibility.** Every screen was audited with axe-core (WCAG 2 A/AA rules) at 1440 and 390 in light and dark, plus landing and onboarding in guest and fresh-learner sessions — all clean. Fixes along the way: flame and accent text darkened to the 4.5:1 floor, locked badges no longer dim their own text, heading levels made sequential, side rails and the sidebar labelled as distinct landmarks, scrollable code blocks focusable, and buttons whose `aria-label` hid their visible text rewritten so speech input still matches what is on screen.
+- **Performance.** Vendor code is split into cached chunks (the entry dropped from 625 kB to about 210 kB); three.js stays in the lazily loaded Stage chunk. The stage engine now steps its render scale down on high-density screens that cannot hold ~30 fps, and never below 1x.
+- **Docs.** `README.md` describes the new front end, the local run and the quality gates; `docs/PLATFORM.md` links the design plan.
+- **Small fixes.** Progress footer pluralises active days; the Doddly SVG ref no longer needs a cast.
 
 ## 9. Risks
 

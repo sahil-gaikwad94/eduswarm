@@ -470,7 +470,7 @@ export function Lesson() {
             </nav>
           </article>
 
-          <aside className="lesson-rail">
+          <aside className="lesson-rail" aria-label="Lesson tools">
             <Card className="rail-card">
               <p className="eyebrow">In this lesson</p>
               <nav aria-label="Sections">

@@ -79,7 +79,7 @@ export function Empty({ icon, title, text, action }: { icon?: React.ReactNode; t
   return (
     <div className="empty">
       {icon && <div className="empty-icon">{icon}</div>}
-      <h3>{title}</h3>
+      <h2>{title}</h2>
       {text && <p>{text}</p>}
       {action}
     </div>

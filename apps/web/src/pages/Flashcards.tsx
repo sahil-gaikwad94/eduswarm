@@ -227,7 +227,7 @@ export function Flashcards() {
 
           <Card className="deck-picker">
             <p className="eyebrow">Study a topic now</p>
-            <h3>Pull a chapter’s cards into this session</h3>
+            <h2>Pull a chapter’s cards into this session</h2>
             <label className="field">
               <span className="field-label">Topic</span>
               <select className="select" value={deckTopic} onChange={(event) => setDeckTopic(event.target.value)}>

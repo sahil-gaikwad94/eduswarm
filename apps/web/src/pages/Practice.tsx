@@ -334,7 +334,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
         )}
       </div>
 
-      <aside className="practice-side">
+      <aside className="practice-side" aria-label="Practice details">
         <Card className="filter-card">
           <p className="eyebrow">Filter</p>
           <Filter label="Subject" value={subject} onChange={(value) => select('subject', value)} options={filters.subjects} all="All subjects" />
@@ -566,7 +566,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
             </div>
           </Card>
 
-          <aside className="mock-palette card">
+          <aside className="mock-palette card" aria-label="Question palette">
             <p className="eyebrow">Palette</p>
             <div className="palette-grid">
               {questions.map((question, i) => (
@@ -699,7 +699,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
         )}
       </div>
 
-      <aside className="practice-side">
+      <aside className="practice-side" aria-label="Practice details">
         <Card className="mock-history">
           <p className="eyebrow">History</p>
           {list.length === 0 ? (
@@ -758,6 +758,8 @@ function KitPractice() {
     if (correct) haptic('success');
     else haptic('error');
     if (guest) return;
+    // Kit questions are authored with the lesson, not in the question bank, so
+    // the attempt carries its own text, key and solution for the server to grade.
     void apiPost('/api/practice/attempts', {
       topicId: selected.id,
       questionId: `${selected.id}:${index}`,

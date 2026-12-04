@@ -84,7 +84,7 @@ export function Home() {
             <span className="continue-icon"><BookOpen size={22} /></span>
             <div className="grow">
               <p className="eyebrow">{done ? 'Continue where you left off' : 'Start here'}</p>
-              <h3>{resume.title}</h3>
+              <h2>{resume.title}</h2>
               <p className="muted">{resume.module} · {resume.minutes} min · {BAND_LABEL[masteryBand(mastery.get(resume.id)?.score ?? 0)]}</p>
             </div>
             <div className="continue-actions">
@@ -195,7 +195,7 @@ export function Home() {
         {!modules.length && (
           <Card className="empty">
             <div className="empty-icon"><Search size={22} /></div>
-            <h3>No topic matches “{filter}”</h3>
+            <h2>No topic matches “{filter}”</h2>
             <p>Try a broader word, or clear the filter to see the whole syllabus.</p>
             <Button variant="secondary" onClick={() => setFilter('')}>Clear filter</Button>
           </Card>

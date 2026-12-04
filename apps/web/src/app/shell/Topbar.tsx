@@ -29,11 +29,12 @@ export function Topbar() {
         <Brand />
       </button>
 
+      {/* The label repeats the visible copy so it still names the button on phones, where the copy is hidden. */}
       {!guest && (
-        <button type="button" className="search-trigger" onClick={() => openPalette(true)} aria-label="Search (Command K)">
+        <button type="button" className="search-trigger" onClick={() => openPalette(true)} aria-label="Search topics, questions, saved lessons (Command K)">
           <Search size={17} />
           <span>Search topics, questions, saved lessons…</span>
-          <kbd className="kbd">⌘K</kbd>
+          <kbd className="kbd" aria-hidden>⌘K</kbd>
         </button>
       )}
 
@@ -41,15 +42,17 @@ export function Topbar() {
 
       {!guest && (
         <>
-          <button type="button" className="metric-chip flame" onClick={() => navigate('progress')} aria-label={`${streak}-day streak`}>
+          <button type="button" className="metric-chip flame" onClick={() => navigate('progress')}>
             <Flame size={16} />
             {streak}
             <span className="metric-label">{streak === 1 ? 'day' : 'days'}</span>
+            <span className="sr-only"> streak</span>
           </button>
-          <button type="button" className="metric-chip lime" onClick={() => navigate('progress')} aria-label={`${xp} experience points`}>
+          <button type="button" className="metric-chip lime" onClick={() => navigate('progress')}>
             <Zap size={16} />
             <NumberTicker value={xp} />
             <span className="metric-label">XP</span>
+            <span className="sr-only"> experience points</span>
           </button>
         </>
       )}

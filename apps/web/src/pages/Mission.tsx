@@ -295,7 +295,7 @@ export function Mission() {
             ) : null}
           </div>
 
-          <aside className="mission-side">
+          <aside className="mission-side" aria-label="Mission details">
             <DailyChallenge goal={goal} />
 
             {dashboard?.week?.length ? <Momentum week={dashboard.week} /> : null}

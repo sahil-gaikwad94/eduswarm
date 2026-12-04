@@ -148,12 +148,12 @@ export function CodeBlock({ title, language, code, explanation }: { title?: stri
       <div className="code">
         <div className="code-head">
           <b>{title || `example.${language || 'txt'}`}</b>
-          <button type="button" className="code-copy" onClick={() => void copy()} aria-label={copied ? 'Copied' : 'Copy code'}>
+          <button type="button" className="code-copy" onClick={() => void copy()} aria-label={copied ? 'Copied' : `Copy ${language || ''} code`.replace('  ', ' ')}>
             {copied ? <Check size={13} /> : <Copy size={13} />}
             {copied ? 'Copied' : language || 'Copy'}
           </button>
         </div>
-        <pre><code>{code}</code></pre>
+        <pre tabIndex={0} role="region" aria-label={`Code example${language ? ` in ${language}` : ''}`}><code>{code}</code></pre>
       </div>
       {explanation && <figcaption>{explanation}</figcaption>}
     </figure>
@@ -194,6 +194,6 @@ export function Mermaid({ chart, chartId }: { chart: string; chartId: string }) 
     return () => { cancelled = true; };
   }, [chart, chartId, theme]);
 
-  if (failed) return <pre className="mermaid-fallback"><code>{chart}</code></pre>;
+  if (failed) return <pre className="mermaid-fallback" tabIndex={0} role="region" aria-label="Diagram source"><code>{chart}</code></pre>;
   return <div className="mermaid-chart" ref={ref} role="img" aria-label="Concept diagram" />;
 }

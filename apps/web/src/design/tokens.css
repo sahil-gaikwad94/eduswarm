@@ -100,7 +100,7 @@
 
   /* brand constants */
   --flame: #ff5b2e;
-  --flame-deep: #d93f14;
+  --flame-deep: #c6360e; /* ≥4.5:1 on white, --flame-soft and --surface-2 */
   --flame-soft: #ffe9e0;
   --on-flame: #ffffff;
   --lime: #b9f440;

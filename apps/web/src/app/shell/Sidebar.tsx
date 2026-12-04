@@ -45,7 +45,8 @@ function UniverseSwitcher() {
       align="left"
       className="universe-menu"
       trigger={({ toggle }) => (
-        <button type="button" className="universe-switcher" onClick={toggle} aria-label={`Learning universe: ${universe.title}. Switch universe`}>
+        <button type="button" className="universe-switcher" onClick={toggle}>
+          <span className="sr-only">Switch learning universe: </span>
           <span className="universe-switcher-top">
             <span className="universe-orb">{universe.glyph}</span>
             <span className="grow">
@@ -79,7 +80,7 @@ function UniverseSwitcher() {
 export function Sidebar() {
   const { page, selected, dashboard, guest, signIn, navigate } = useApp();
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" aria-label="Primary navigation">
       <button type="button" className="brand-button" onClick={() => navigate('dashboard')} aria-label="eduSwarm home">
         <Brand />
       </button>

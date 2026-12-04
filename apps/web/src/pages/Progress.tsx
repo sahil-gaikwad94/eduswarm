@@ -120,7 +120,7 @@ export function Progress() {
           <div className="section-head">
             <div>
               <p className="eyebrow">Last 7 days</p>
-              <h3>{total} {unit}</h3>
+              <h2>{total} {unit}</h2>
             </div>
             <Segmented
               label="Chart metric"
@@ -151,7 +151,7 @@ export function Progress() {
           <div className="section-head">
             <div>
               <p className="eyebrow">Mastery</p>
-              <h3>By module</h3>
+              <h2>By module</h2>
             </div>
             <button type="button" className="link" onClick={() => navigate('dashboard')}>Syllabus</button>
           </div>

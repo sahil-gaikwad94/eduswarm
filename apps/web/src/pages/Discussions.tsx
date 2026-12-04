@@ -286,7 +286,7 @@ export function Discussions() {
                     ) : <span className="pill">{KIND_LABEL[post.kind]}</span>}
                   </header>
 
-                  <h3>{post.title}</h3>
+                  <h2>{post.title}</h2>
                   <p className="post-body">{post.body}</p>
                   {post.topicId && (
                     <div className="post-anchor">
@@ -298,8 +298,8 @@ export function Discussions() {
                   )}
 
                   <footer className="post-foot">
-                    <button type="button" className={cx('post-action', post.upvotedByMe && 'active')} aria-pressed={Boolean(post.upvotedByMe)} aria-label={`Upvote (${post.upvotes})`} onClick={() => void upvote(post)}>
-                      <ArrowUp size={16} /> <b>{post.upvotes}</b>
+                    <button type="button" className={cx('post-action', post.upvotedByMe && 'active')} aria-pressed={Boolean(post.upvotedByMe)} onClick={() => void upvote(post)}>
+                      <ArrowUp size={16} /> <span className="sr-only">Upvote </span><b>{post.upvotes}</b>
                     </button>
                     <button type="button" className="post-action" aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? null : post.id)}>
                       <MessageSquare size={15} /> {post.commentCount || post.comments.length} {post.commentCount === 1 ? 'reply' : 'replies'}
@@ -345,7 +345,7 @@ export function Discussions() {
           )}
         </div>
 
-        <aside className="discuss-rail">
+        <aside className="discuss-rail" aria-label="Discussion details">
           <Card className="rail-card">
             <p className="eyebrow">Community rules</p>
             <ol className="rules">

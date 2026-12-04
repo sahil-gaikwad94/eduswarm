@@ -147,9 +147,9 @@ export function Reading() {
                     <Star size={16} />
                   </button>
                 </div>
-                <h3>
+                <h2>
                   <button type="button" className="resource-title" onClick={() => setOpen(resource)}>{resource.title}</button>
-                </h3>
+                </h2>
                 <p className="resource-publisher">{resource.publisher}</p>
                 <p className="resource-blurb clamp-3">{resource.blurb}</p>
                 <div className="resource-foot">

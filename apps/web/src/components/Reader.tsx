@@ -109,10 +109,10 @@ export function ArticleReader({
               type="button"
               className={cx('reader-size', size === item.id && 'active')}
               aria-pressed={size === item.id}
-              aria-label={`${item.name} text`}
               onClick={() => setSize(item.id)}
             >
-              {item.label}
+              <span aria-hidden>{item.label}</span>
+              <span className="sr-only">{item.name} text</span>
             </button>
           ))}
         </div>

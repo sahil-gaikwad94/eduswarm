@@ -34,11 +34,12 @@ flowchart LR
   API -.->|outage?| Fallback[Local fallback kits<br/>same contract]
 ```
 
-- `apps/web`: modular React app (`lib/`, `components/`, `pages/`, `App`) — home
-  (universe switcher + full syllabus + XP strip), lessons (with a guest-readable
-  curated baseline), SRS flashcards, unified practice hub (PYQ sprints + timed mocks
-  + spaced mistake repair), discussions feed, reading room, progress, profile, command
-  palette. Mobile keeps a clean 4-tab dock: Home · Practice · Reading · Discussions.
+- `apps/web`: React app with a token-driven design system (`src/design`), a
+  three.js stage (`src/three`), a motion kit (`src/motion`) and one page per
+  screen (`src/pages`): landing → onboarding → Home · Mission · Lesson ·
+  Practice (sprint, mocks, flashcards, mistake notebook) · Reading Room with an
+  in-app reader · Discussions · Progress · Profile. Below 1080px the sidebar
+  becomes a five-item dock: Home · Mission · Practice · Reading · Discuss.
 - `apps/api`: Express API — Google OAuth + signed sessions, curriculum, **question
   bank**, jobs + SSE, content/progress, **dashboard, study plans, SRS, mocks,
   doubts (three-tier: runtime RAG → direct model → curriculum), diagnostics,
@@ -47,6 +48,8 @@ flowchart LR
   hybrid retrieval, structured generation, evidence gating, plus doubt-solving
   and study-plan endpoints.
 - `packages/contracts`: shared TypeScript contracts for every API shape.
+- `docs/design/REDESIGN-3.0.md`: the approved design and build plan for the
+  current front end (palette, type, motion, 3D system, screen specs).
 - `infra`: Docker Compose topology + Render Blueprint (`render.yaml`).
 - `services/agent-runtime/seed_knowledge.py`: seeds Qdrant with curated briefs; its opt-in, robots-aware reference mode ingests permitted public source text for every live curriculum topic.
 
@@ -55,6 +58,24 @@ in production. Embeddings are local and deterministic, so retrieval never needs 
 second model API. The API stores users, sessions, jobs, reviews, mocks, and
 activities in MongoDB; Redis carries cross-instance job events. Runtime graph
 checkpoints use `EDUSWARM_STATE_DIR`.
+
+## The front end
+
+A signed-out visitor lands on a marketing page with a live 3D hero; "Start
+learning free" opens sign-in, the guest link drops straight into the app, and a
+signed-in learner without a goal is walked through a three-step onboarding
+(name and Doddly look → universe → daily budget, target date and an optional
+diagnostic). Returning learners skip both.
+
+| Layer | Where | Notes |
+|---|---|---|
+| Tokens | `src/design/tokens.css` | Every colour, radius, shadow, font and duration. Light and dark are authored siblings; each universe re-tints the accent through `[data-universe]`. |
+| Components | `src/design/components.css`, `src/components/primitives.tsx` | Buttons, cards, chips, fields, sheets, toasts, empty states. |
+| Motion | `src/motion/primitives.tsx` | `Reveal`, `Stagger`, `PageTransition`, `NumberTicker`, `HoldButton`… every one honours `prefers-reduced-motion`. |
+| 3D | `src/three/` | One WebGL context for the whole app. Stages register with the engine; the most visible one gets the canvas, the rest show a CSS poster. Rendering pauses off-screen and in background tabs, and the render scale steps down on slow high-density screens. |
+| Shell | `src/app/shell/` | Sidebar, top bar, dock, command palette (Ctrl/⌘ K), avatar menu. |
+
+`apps/web/stage-gallery.html` (dev only) renders every 3D scene in isolation.
 
 ## The intelligence engine (works offline)
 
@@ -68,7 +89,7 @@ checkpoints use `EDUSWARM_STATE_DIR`.
   and target-date intensity (steady/focused/sprint). The agent runtime can upgrade
   the plan when online; the deterministic plan is always the floor.
 - **Mock grading** — GATE scheme (+marks / −marks/3 / 0 on skip).
-- **Achievements** — 11 badges from first steps to rank material.
+- **Achievements** — 19 badges from first steps to rank material.
 
 See [`docs/PLATFORM.md`](docs/PLATFORM.md) for the agent design, evidence gating,
 mastery math, and roadmap.
@@ -79,7 +100,7 @@ mastery math, and roadmap.
 2. `npm install`
 3. `npm run dev:api` (port 4000)
 4. In another terminal: `npm run dev:web` (port 5173)
-5. Open `http://localhost:5173` — onboarding creates your first goal.
+5. Open `http://localhost:5173` — the landing page; pick a universe and onboarding creates your first goal. "Explore without an account" enters guest mode.
 
 Local development defaults to `AUTH_MODE=demo`. Production requires
 `AUTH_MODE=google`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
@@ -174,6 +195,7 @@ Runtime: `POST /v1/topic-jobs`, `GET /v1/topic-jobs/:id`, `/trace`, `/resume`,
 
 ```bash
 npm test                                   # API test suite (jobs, regen, SRS, mocks, doubts, auth, discussions, guest reads)
+npm run check:lessons                      # every curriculum topic has an authored lesson
 npm run build                              # API + web production builds
 npm run lint                               # strict TypeScript everywhere
 cd services/agent-runtime && python -m pytest test_main.py   # 14 runtime tests
