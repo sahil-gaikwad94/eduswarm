@@ -131,6 +131,12 @@
   .grow { flex: 1 1 auto; min-width: 0; }
   .center { display: grid; place-items: center; }
   .stack > * + * { margin-top: var(--s-4); }
+
+  /* Superscripts and subscripts never push a line apart. */
+  sup, sub { position: relative; vertical-align: baseline; font-size: 0.72em; line-height: 0; }
+  sup { top: -0.46em; }
+  sub { bottom: -0.2em; }
+  .frac { white-space: nowrap; }
 }
 
 /* Motion is opt-out everywhere, not opt-in. */

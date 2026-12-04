@@ -713,8 +713,13 @@ app.get('/api/practice/adaptive', async (req: Request, res: Response) => {
   const subject = String(req.query.subject || 'all');
   const topic = String(req.query.topic || 'all');
   const attempts = (await store.listProgress(user.id)).flatMap((item: any) => item.attempts || []);
-  const candidates = filterQuestions({ course, source: 'all', subject, topic });
+  let candidates = filterQuestions({ course, source: 'all', subject, topic });
   if (!candidates.length) return res.json({ question: null, reason: 'No questions match these filters.' });
+  // Questions the learner just saw in this sitting are skipped so the next
+  // best question is always a new one; the full pool returns when all are spent.
+  const exclude = new Set(String(req.query.exclude || '').split(',').filter(Boolean));
+  const fresh = candidates.filter((q: any) => !exclude.has(q.id));
+  if (fresh.length) candidates = fresh;
   const stats = new Map<string, { wrong: number; seen: number; recent: number }>();
   for (const attempt of attempts) {
     const stat = stats.get(attempt.questionId) || { wrong: 0, seen: 0, recent: 0 };
@@ -1165,6 +1170,14 @@ function stripMock(mock: any) {
   };
 }
 
+/** Merge a paper's stored grade into its questions so every review row is complete. */
+function reviewOf(mock: any) {
+  return (mock.questions || []).map((q: any) => {
+    const row = (mock.result?.perQuestion || []).find((r: any) => r.id === q.id) || {};
+    return { ...q, selected: row.selected ?? null, isCorrect: Boolean(row.isCorrect), delta: row.delta ?? 0 };
+  });
+}
+
 app.post('/api/mock-exams', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
@@ -1210,14 +1223,7 @@ app.get('/api/mock-exams/:id', async (req: Request, res: Response) => {
   const mock = await store.getMock(param(req.params.id));
   if (!mock || mock.ownerId !== user.id) return res.status(404).json({ error: 'Mock exam not found' });
   if (mock.status !== 'submitted') return res.json(stripMock(mock));
-  res.json({
-    ...stripMock(mock),
-    answers: mock.answers,
-    review: (mock.questions || []).map((q: any) => {
-      const row = (mock.result?.perQuestion || []).find((r: any) => r.id === q.id) || {};
-      return { ...q, selected: row.selected ?? null, isCorrect: Boolean(row.isCorrect), delta: row.delta ?? 0 };
-    }),
-  });
+  res.json({ ...stripMock(mock), answers: mock.answers, review: reviewOf(mock) });
 });
 
 app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
@@ -1225,7 +1231,7 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
   if (!user) return;
   const mock = await store.getMock(param(req.params.id));
   if (!mock || mock.ownerId !== user.id) return res.status(404).json({ error: 'Mock exam not found' });
-  if (mock.status === 'submitted') return res.json({ result: mock.result, review: mock.questions });
+  if (mock.status === 'submitted') return res.json({ result: mock.result, review: reviewOf(mock) });
   const answers = (req.body?.answers || {}) as Record<string, number | null>;
   const timeUsedSec = Math.max(0, Number(req.body?.timeUsedSec || 0));
   const grade = gradeMock(
@@ -1245,7 +1251,8 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
     if (!canonical) continue;
     seen.add(row.id);
     await store.saveMistake({
-      id: randomUUID(), ownerId: user.id, questionId: canonical.id, topicId: 'algo-complexity',
+      id: randomUUID(), ownerId: user.id, questionId: canonical.id,
+      topicId: topicIdForQuestion(canonical.course, canonical.topic),
       subject: canonical.subject, topic: canonical.topic, question: canonical.question,
       learnerAnswer: row.selected === null ? '(skipped)' : canonical.options[row.selected] || '(invalid)',
       correctAnswer: canonical.options[canonical.answer],
@@ -1256,8 +1263,8 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
   res.json({
     result,
     review: (mock.questions || []).map((q: any) => {
-      const row = grade.perQuestion.find((r) => r.id === q.id) || {};
-      return { ...q, selected: (row as any).selected ?? null, isCorrect: Boolean((row as any).isCorrect), delta: (row as any).delta ?? 0 };
+      const row = grade.perQuestion.find((r) => r.id === q.id) || ({} as any);
+      return { ...q, selected: row.selected ?? null, isCorrect: Boolean(row.isCorrect), delta: row.delta ?? 0 };
     }),
   });
 });

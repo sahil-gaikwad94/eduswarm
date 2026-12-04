@@ -329,14 +329,36 @@ export function Sheet({
   const reduced = useReducedMotion();
   const desktop = useMediaQuery('(min-width: 720px)');
   const controls = useDragControls();
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
   useLockBody(open);
 
+  // A modal dialog owns focus: move it in, keep Tab inside, hand it back on close.
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    const node = panel.current;
+    const focusable = () => (node
+      ? Array.from(node.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+      : []);
+    const previous = document.activeElement as HTMLElement | null;
+    focusable()[0]?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { close.current(); return; }
+      if (event.key !== 'Tab') return;
+      const items = focusable();
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      previous?.focus?.({ preventScroll: true });
+    };
+  }, [open]);
 
   const from = reduced ? { opacity: 0 } : desktop ? { opacity: 0, scale: 0.96, y: 14 } : { y: '100%' };
   const to = reduced ? { opacity: 1 } : desktop ? { opacity: 1, scale: 1, y: 0 } : { y: 0 };
@@ -355,6 +377,7 @@ export function Sheet({
           onClick={onClose}
         >
           <motion.div
+            ref={panel}
             className={cx('sheet', size, className)}
             role="dialog"
             aria-modal="true"

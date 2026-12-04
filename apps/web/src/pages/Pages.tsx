@@ -3,8 +3,11 @@ import { useApp } from '../app/store';
 import type { Page } from '../app/types';
 import { Empty } from '../components/primitives';
 import { Stage3D } from '../components/Stage3D';
+import { Flashcards } from './Flashcards';
 import { Home } from './Home';
 import { Lesson } from './Lesson';
+import { Mistakes } from './Mistakes';
+import { Practice } from './Practice';
 import { Mission } from './Mission';
 import type { SceneKey } from '../three/scenes';
 
@@ -28,6 +31,9 @@ export function Pages() {
   if (page === 'dashboard') return <Home />;
   if (page === 'plan') return <Mission />;
   if (page === 'lesson') return <Lesson />;
+  if (page === 'practice' || page === 'kit-practice') return <Practice />;
+  if (page === 'flashcards') return <Flashcards />;
+  if (page === 'mistakes') return <Mistakes />;
   const info = INFO[page] || INFO.dashboard;
   return (
     <>

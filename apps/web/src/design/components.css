@@ -30,7 +30,7 @@
       opacity var(--dur-2) var(--ease-out);
   }
   .btn:active:not(:disabled) { transform: scale(0.96); }
-  .btn:disabled { opacity: 0.48; }
+  .btn:disabled, .btn[aria-disabled='true'] { opacity: 0.48; }
   .btn svg { flex: none; }
   .btn:focus-visible { outline: none; box-shadow: var(--focus-ring), var(--shadow-1); }
 
@@ -611,9 +611,9 @@
     line-height: var(--leading-normal);
     transition: border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out), transform var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
   }
-  .option:hover:not(:disabled) { border-color: var(--accent); background: var(--surface-2); }
-  .option:active:not(:disabled) { transform: scale(0.99); }
-  .option:disabled { cursor: default; }
+  .option:hover:not(:disabled):not([aria-disabled='true']) { border-color: var(--accent); background: var(--surface-2); }
+  .option:active:not(:disabled):not([aria-disabled='true']) { transform: scale(0.99); }
+  .option:disabled, .option[aria-disabled='true'] { cursor: default; }
   .option-key {
     width: 30px; height: 30px; flex: none;
     display: grid; place-items: center;

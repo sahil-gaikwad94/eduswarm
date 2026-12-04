@@ -17,6 +17,7 @@ import { haptic } from '../lib/haptics';
 import { celebrate } from '../motion/celebrate';
 import { Bar, Ring, Stagger, StaggerItem } from '../motion/primitives';
 import { Button, Card, Skeleton, useToast } from '../components/primitives';
+import { PlainText } from '../components/RichText';
 import { Stage3D } from '../components/Stage3D';
 
 const DONE_KEY = 'eduswarm.mission';
@@ -402,15 +403,15 @@ function DailyChallenge({ goal }: { goal: string }) {
         <p className="eyebrow">Daily challenge</p>
         <span className="pill pill-gold">{q.difficulty}</span>
       </div>
-      <h3>{q.question}</h3>
+      <h3><PlainText text={q.question} /></h3>
       <p className="muted">{q.subject} · {q.topic}{q.year ? ` · ${q.year}` : ''}</p>
       <div className="daily-options" role="group" aria-label="Answer options">
         {q.options.map((option, i) => {
           const state = picked === null ? '' : i === picked ? (result?.correct ? 'correct' : result?.correct === false ? 'incorrect' : 'selected') : '';
           return (
-            <button key={option} type="button" className={cx('option', state)} disabled={picked !== null} onClick={() => void answer(i)}>
+            <button key={option} type="button" className={cx('option', state)} aria-disabled={picked !== null} onClick={() => void answer(i)}>
               <span className="option-key">{String.fromCharCode(65 + i)}</span>
-              {option}
+              <PlainText text={option} />
             </button>
           );
         })}
@@ -418,7 +419,7 @@ function DailyChallenge({ goal }: { goal: string }) {
       {result && result.correct !== null && (
         <p className={cx('daily-feedback', result.correct ? 'good' : 'bad')} role="status">
           <b>{result.correct ? 'Correct — XP banked, streak fed.' : 'Not quite — logged to your mistake notebook.'}</b>
-          {result.why && <span>{result.why}</span>}
+          {result.why && <span><PlainText text={result.why} /></span>}
         </p>
       )}
       {result && result.correct === null && <p className="daily-feedback bad" role="status">We could not save that attempt. Try again in a moment.</p>}

@@ -157,7 +157,7 @@ apps/web/src
   lib/         api.ts (unchanged contracts) · theme.ts · format.ts · haptics.ts
 ```
 
-- API contracts are untouched; this is a frontend redesign. One small server-side nicety: the landing page is now the front door in demo mode too (a fresh demo learner sees Landing → Onboarding → App).
+- API contracts stay backward compatible; the redesign is frontend-first. Server-side touches so far are small and additive: the landing page is the front door in demo mode too (a fresh demo learner sees Landing → Onboarding → App); `POST /api/learning/progress` keeps stored fields the client omits; a re-opened or re-submitted mock returns fully graded review rows and mock mistakes carry their real `topicId`; `GET /api/practice/adaptive` accepts an optional `exclude` list.
 - State stays in React context (`useApp()`); pages are pure views over it.
 - Iconography: **Lucide** (tree-shaken). The 2D Doddly SVG stays for avatars and small moments; the 3D Doddly stars on stages.
 

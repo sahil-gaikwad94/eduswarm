@@ -206,7 +206,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     apiGet('/api/auth/status').then(setAuth).catch(() => {});
 
-    if (!session) {
+    // Signed out (401) or a session without a user: the landing door decides next.
+    if (!session?.user) {
       setUser(null);
       setGuest(false);
       setView('landing');

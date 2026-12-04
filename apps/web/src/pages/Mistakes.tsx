@@ -1,0 +1,176 @@
+/**
+ * Mistakes — the notebook. Every wrong answer becomes a repair: see what you
+ * chose, why it was wrong, and the three-minute lesson that fixes the pattern.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Check, Lock, Trash2, Wrench } from 'lucide-react';
+import { useApp } from '../app/store';
+import { apiDelete, apiGet, apiPost } from '../lib/api';
+import { loadCatalog, type CatalogQuestion } from '../lib/catalog';
+import { timeAgo } from '../lib/format';
+import { haptic } from '../lib/haptics';
+import { Sheet } from '../motion/primitives';
+import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
+import { PlainText } from '../components/RichText';
+import { Stage3D } from '../components/Stage3D';
+
+type Mistake = {
+  id: string; questionId: string; topicId: string; subject: string; topic: string; question: string;
+  learnerAnswer: string; correctAnswer: string; explanation: string; misconception?: string; createdAt: string; source?: string;
+};
+type Repair = { title: string; steps: string[]; questionId: string; topic: string };
+
+export function Mistakes() {
+  const { goal, guest, openSignIn, navigate } = useApp();
+  const { toast } = useToast();
+  const [mistakes, setMistakes] = useState<Mistake[]>([]);
+  const [bank, setBank] = useState<CatalogQuestion[]>([]);
+  const [loading, setLoading] = useState(!guest);
+  const [repair, setRepair] = useState<Repair | null>(null);
+  const [repairBusy, setRepairBusy] = useState(false);
+
+  const load = useCallback(() => {
+    if (guest) return;
+    setLoading(true);
+    apiGet('/api/mistakes')
+      .then((data) => setMistakes(data.mistakes || []))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [guest]);
+
+  useEffect(() => { load(); }, [load]);
+  // The bank carries the authored explanation; older entries may hold a generic one.
+  useEffect(() => { loadCatalog(goal).then(setBank).catch(() => {}); }, [goal]);
+
+  const groups = useMemo(() => {
+    const map = new Map<string, Mistake[]>();
+    for (const mistake of mistakes) {
+      const key = mistake.subject || 'General';
+      map.set(key, [...(map.get(key) || []), mistake]);
+    }
+    return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
+  }, [mistakes]);
+
+  const remove = async (id: string) => {
+    setMistakes((items) => items.filter((item) => item.id !== id));
+    haptic('select');
+    await apiDelete(`/api/mistakes/${id}`).catch(() => {});
+    toast({ text: 'Removed from the notebook.', icon: <Check size={16} /> });
+  };
+
+  const openRepair = async (mistake: Mistake) => {
+    if (repairBusy) return;
+    setRepairBusy(true);
+    try {
+      setRepair(await apiPost(`/api/mistakes/${mistake.id}/repair`));
+    } catch (e) {
+      toast({ text: (e as Error).message || 'We could not build that repair lesson.', tone: 'error' });
+    } finally {
+      setRepairBusy(false);
+    }
+  };
+
+  const why = (mistake: Mistake) => bank.find((question) => question.id === mistake.questionId)?.explanation || mistake.explanation;
+
+  return (
+    <>
+      <Stage3D scene="mistakes" view="right" className="practice-stage">
+        <div className="stage-content practice-hero">
+          <div className="practice-hero-text">
+            <p className="stage-eyebrow">Repair, not regret</p>
+            <h1 className="stage-title">Mistake notebook</h1>
+            <p className="stage-sub">Every wrong answer becomes a targeted next step: name the assumption that failed, try a smaller example, retry the pattern.</p>
+          </div>
+          <div className="stage-chips">
+            <span className="stage-chip"><Wrench size={15} /> {mistakes.length} to repair</span>
+            <span className="stage-chip"><Check size={15} /> {groups.length} subject{groups.length === 1 ? '' : 's'}</span>
+          </div>
+        </div>
+      </Stage3D>
+
+      {guest ? (
+        <Card>
+          <Empty
+            icon={<Lock size={26} />}
+            title="The notebook needs an account"
+            text="Sign in and every wrong answer from sprints and mocks lands here with a repair lesson."
+            action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
+          />
+        </Card>
+      ) : loading ? (
+        <div className="mistake-list" aria-busy="true" aria-label="Loading your notebook">
+          <Skeleton kind="card" /><Skeleton kind="card" /><Skeleton kind="card" />
+        </div>
+      ) : mistakes.length === 0 ? (
+        <Card>
+          <Empty
+            icon={<Check size={26} />}
+            title="Nothing to repair"
+            text="Miss a question in a sprint or a mock and it will wait here with the fix."
+            action={<Button onClick={() => navigate('practice')}>Open the sprint</Button>}
+          />
+        </Card>
+      ) : (
+        <div className="mistake-groups">
+          {groups.map(([subject, items]) => (
+            <section key={subject} aria-label={subject}>
+              <div className="section-head">
+                <div>
+                  <p className="eyebrow">{items.length} mistake{items.length === 1 ? '' : 's'}</p>
+                  <h2>{subject}</h2>
+                </div>
+              </div>
+              <div className="mistake-list">
+                {items.map((mistake) => (
+                  <Card className="mistake-card" key={mistake.id}>
+                    <div className="mistake-head">
+                      <span className="pill pill-accent">{mistake.topic}</span>
+                      {mistake.source === 'mock-exam' && <span className="pill pill-warning">From a mock</span>}
+                      <span className="grow" />
+                      <small className="dim">{timeAgo(mistake.createdAt)}</small>
+                    </div>
+                    <h3><PlainText text={mistake.question} /></h3>
+                    <div className="mistake-answers">
+                      <div className="answer wrong">
+                        <small>You chose</small>
+                        <b><PlainText text={mistake.learnerAnswer} /></b>
+                      </div>
+                      <div className="answer right">
+                        <small>Correct</small>
+                        <b><PlainText text={mistake.correctAnswer} /></b>
+                      </div>
+                    </div>
+                    <p className="mistake-why"><b>Why:</b> <PlainText text={why(mistake)} /></p>
+                    {mistake.misconception && <p className="muted mistake-trap"><b>Watch for:</b> <PlainText text={mistake.misconception} /></p>}
+                    <div className="mistake-actions">
+                      <Button size="sm" variant="soft" icon={<Wrench size={15} />} aria-disabled={repairBusy} onClick={() => void openRepair(mistake)}>Repair lesson</Button>
+                      <Button size="sm" variant="ghost" icon={<Trash2 size={15} />} onClick={() => void remove(mistake.id)}>Remove</Button>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      <Sheet
+        open={Boolean(repair)}
+        onClose={() => setRepair(null)}
+        title={repair?.title}
+        eyebrow="Three-minute repair"
+        footer={(
+          <Button iconRight={<ArrowRight size={16} />} onClick={() => { setRepair(null); navigate('practice'); }}>
+            Practise this pattern
+          </Button>
+        )}
+      >
+        {repair && (
+          <ol className="repair-steps">
+            {repair.steps.map((step) => <li key={step}><PlainText text={step} /></li>)}
+          </ol>
+        )}
+      </Sheet>
+    </>
+  );
+}

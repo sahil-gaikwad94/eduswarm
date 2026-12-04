@@ -1,0 +1,245 @@
+/**
+ * Flashcards — spaced repetition. One card, one honest grade. The scheduler
+ * only works when the grade is honest, so the screen stays out of the way:
+ * recall, flip, grade, next.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Check, Layers, Lock, RotateCcw, Sparkles } from 'lucide-react';
+import { useApp } from '../app/store';
+import { apiGet, apiPost } from '../lib/api';
+import { cx } from '../lib/format';
+import { haptic } from '../lib/haptics';
+import { Bar } from '../motion/primitives';
+import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
+import { PlainText } from '../components/RichText';
+import { Stage3D } from '../components/Stage3D';
+
+type Card = {
+  cardKey: string; topicId: string; question: string; answer: string; fresh: boolean;
+  efactor?: number; intervalDays?: number; repetitions?: number;
+};
+
+const GRADES = [
+  { quality: 1, label: 'Again', hint: 'Forgot it', key: '1', tone: 'again' },
+  { quality: 3, label: 'Hard', hint: 'Struggled', key: '2', tone: 'hard' },
+  { quality: 4, label: 'Good', hint: 'Recalled', key: '3', tone: 'good' },
+  { quality: 5, label: 'Easy', hint: 'Instant', key: '4', tone: 'easy' },
+];
+
+/** Mirrors the server's SM-2 so the learner sees when a card comes back. */
+function nextInterval(card: Card, quality: number): string {
+  if (quality < 3) return '1 hour';
+  const efactor = Math.max(1.3, (card.efactor ?? 2.5) + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02)));
+  const repetitions = (card.repetitions ?? 0) + 1;
+  if (repetitions === 1) return '1 day';
+  if (repetitions === 2) return '6 days';
+  return `${Math.round((card.intervalDays || 6) * efactor * (quality === 5 ? 1.3 : 1))} days`;
+}
+
+export function Flashcards() {
+  const { topics, selected, guest, openSignIn, navigate, refresh } = useApp();
+  const { toast } = useToast();
+  const [queue, setQueue] = useState<Card[]>([]);
+  const [total, setTotal] = useState(0);
+  const [done, setDone] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [loading, setLoading] = useState(!guest);
+  const [busy, setBusy] = useState(false);
+  const [deckTopic, setDeckTopic] = useState(selected?.id || topics[0]?.id || '');
+  const [deckBusy, setDeckBusy] = useState(false);
+
+  const load = useCallback(() => {
+    if (guest) return;
+    setLoading(true);
+    setDone(0);
+    setFlipped(false);
+    apiGet('/api/flashcards/due?limit=30')
+      .then((data) => {
+        setQueue(data.due || []);
+        setTotal((data.dueCount || 0) + (data.freshCount || 0));
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [guest]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (selected?.id) setDeckTopic(selected.id); }, [selected?.id]);
+
+  const card = queue[0];
+  const topicTitle = useMemo(() => topics.find((topic) => topic.id === card?.topicId)?.title, [topics, card?.topicId]);
+
+  const grade = useCallback(async (quality: number) => {
+    if (!card || busy || !flipped) return;
+    setBusy(true);
+    setQueue((prev) => prev.slice(1));
+    setDone((value) => value + 1);
+    setFlipped(false);
+    haptic(quality < 3 ? 'medium' : 'success');
+    try {
+      await apiPost('/api/flashcards/review', { cardKey: card.cardKey, topicId: card.topicId, question: card.question, answer: card.answer, quality });
+      void refresh();
+    } catch (e) {
+      toast({ text: (e as Error).message || 'That grade did not save.', tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, card, flipped, refresh, toast]);
+
+  // Space flips; 1–4 grade, but only once the answer is on screen.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || !card) return;
+      if (event.key === ' ' || event.key === 'Enter') {
+        if (target?.closest('button, a')) return;
+        event.preventDefault();
+        setFlipped((value) => !value);
+        return;
+      }
+      const choice = GRADES.find((item) => item.key === event.key);
+      if (choice && flipped) { event.preventDefault(); void grade(choice.quality); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [card, flipped, grade]);
+
+  /** Pull a topic's authored cards into this session when the queue is empty. */
+  const studyTopic = async () => {
+    if (!deckTopic || deckBusy) return;
+    setDeckBusy(true);
+    try {
+      const pack = await apiGet(`/api/learning/content/${encodeURIComponent(deckTopic)}`);
+      const cards: Card[] = (pack.flashcards || []).map((item: { question: string; answer: string }) => ({
+        cardKey: `${deckTopic}:${item.question}`, topicId: deckTopic, question: item.question, answer: item.answer, fresh: true,
+      }));
+      if (!cards.length) { toast({ text: 'That topic has no cards yet.', tone: 'error' }); return; }
+      setQueue(cards);
+      setTotal(cards.length);
+      setDone(0);
+      setFlipped(false);
+    } catch (e) {
+      toast({ text: (e as Error).message || 'We could not open that deck.', tone: 'error' });
+    } finally {
+      setDeckBusy(false);
+    }
+  };
+
+  const progress = total ? done / total : 0;
+
+  return (
+    <>
+      <Stage3D scene="cards" view="right" className="practice-stage">
+        <div className="stage-content practice-hero">
+          <div className="practice-hero-text">
+            <p className="stage-eyebrow">Spaced repetition</p>
+            <h1 className="stage-title">Recall, then grade honestly</h1>
+            <p className="stage-sub">Say the answer before you flip. The scheduler brings each card back right before you would forget it.</p>
+          </div>
+          <div className="stage-chips">
+            <span className="stage-chip"><Layers size={15} /> {queue.length} remaining</span>
+            <span className="stage-chip"><Check size={15} /> {done} graded</span>
+            <span className="stage-chip"><Sparkles size={15} /> +{done * 4} XP</span>
+          </div>
+        </div>
+      </Stage3D>
+
+      {guest ? (
+        <Card>
+          <Empty
+            icon={<Lock size={26} />}
+            title="Flashcards need an account"
+            text="Sign in and the cards from your lessons come back on a spaced schedule."
+            action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
+          />
+        </Card>
+      ) : loading ? (
+        <Card className="flashcard-shell" aria-busy="true" aria-label="Loading your review queue">
+          <Skeleton kind="pill" />
+          <Skeleton kind="card" />
+          <Skeleton />
+        </Card>
+      ) : card ? (
+        <div className="flashcard-shell">
+          <div className="flashcard-progress">
+            <span className={cx('pill', card.fresh ? 'pill-accent' : 'pill-gold')}>{card.fresh ? 'New card' : 'Due review'}</span>
+            {topicTitle && <span className="dim">{topicTitle}</span>}
+            <span className="grow" />
+            <span className="num">{done} / {Math.max(total, done + queue.length)}</span>
+          </div>
+          <Bar value={progress} label="Session progress" />
+
+          <button
+            type="button"
+            className={cx('flashcard', flipped && 'flipped')}
+            onClick={() => { haptic('select'); setFlipped((value) => !value); }}
+          >
+            <span className="flashcard-inner">
+              <span className={cx('flashcard-face front', card.question.length > 140 && 'long')} aria-hidden={flipped}>
+                <small>Question</small>
+                <strong><PlainText text={card.question} /></strong>
+                <em>Tap or press Space to reveal</em>
+              </span>
+              <span className={cx('flashcard-face back', card.answer.length > 140 && 'long')} aria-hidden={!flipped}>
+                <small>Answer</small>
+                <strong><PlainText text={card.answer} /></strong>
+                <em>Grade your recall below</em>
+              </span>
+            </span>
+          </button>
+
+          <div className="srs-grades" role="group" aria-label="Grade your recall">
+            {GRADES.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                className={cx('srs-grade', item.tone)}
+                disabled={!flipped || busy}
+                onClick={() => void grade(item.quality)}
+              >
+                <span className="srs-key" aria-hidden>{item.key}</span>
+                <b>{item.label}</b>
+                <small>{item.hint} · {nextInterval(card, item.quality)}</small>
+              </button>
+            ))}
+          </div>
+          <p className="muted keys-hint">
+            <kbd className="kbd">Space</kbd> flip · <kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> grade{!flipped ? ' (flip the card first)' : ''}
+          </p>
+        </div>
+      ) : (
+        <div className="flashcard-done">
+          <Card>
+            <Empty
+              icon={<Check size={26} />}
+              title={done ? 'All caught up — superb recall.' : 'Your review queue is empty'}
+              text={done
+                ? `You graded ${done} card${done === 1 ? '' : 's'} this session. They will return right before you forget.`
+                : 'Nothing is due right now. Study a topic’s cards anyway, or open a lesson to add new ones.'}
+              action={(
+                <div className="row wrap">
+                  <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={load}>Check again</Button>
+                  <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={() => navigate('lesson')}>Back to lesson</Button>
+                </div>
+              )}
+            />
+          </Card>
+
+          <Card className="deck-picker">
+            <p className="eyebrow">Study a topic now</p>
+            <h3>Pull a chapter’s cards into this session</h3>
+            <label className="field">
+              <span className="field-label">Topic</span>
+              <select className="select" value={deckTopic} onChange={(event) => setDeckTopic(event.target.value)}>
+                {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.module} · {topic.title}</option>)}
+              </select>
+            </label>
+            <Button variant="soft" icon={<Layers size={16} />} disabled={deckBusy || !deckTopic} onClick={() => void studyTopic()}>
+              {deckBusy ? 'Loading cards…' : 'Load cards'}
+            </Button>
+          </Card>
+        </div>
+      )}
+    </>
+  );
+}

@@ -16,7 +16,7 @@ import { celebrate, originOf } from '../motion/celebrate';
 import { Ring } from '../motion/primitives';
 import { Banner, Button, Card, Empty, Skeleton, XpPop, useToast } from '../components/primitives';
 import { ArticleReader } from '../components/Reader';
-import { CodeBlock, Mermaid, RichText } from '../components/RichText';
+import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText';
 
 const STAGES = ['Dean', 'Researcher', 'Notes Author', 'Practice Team', 'Fact-Checker', 'Publisher'];
 const DEPTHS = [
@@ -442,7 +442,7 @@ export function Lesson() {
                     <div className="doubt-answer" role="status">
                       <RichText text={doubtAnswer.answer} />
                       {(doubtAnswer.related || []).map((item) => (
-                        <p className="muted" key={item.id}><b>Related:</b> {item.question} — {item.explanation}</p>
+                        <p className="muted" key={item.id}><b>Related:</b> <PlainText text={item.question} /> — <PlainText text={item.explanation} /></p>
                       ))}
                     </div>
                   )}

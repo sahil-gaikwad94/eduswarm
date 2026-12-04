@@ -4,18 +4,73 @@
  * article extractor produce — headings, paragraphs, lists, quotes, tables,
  * fenced code and rules.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { cx } from '../lib/format';
+
+/**
+ * Study text is full of Unicode scripts and fractions (x⁻¹, a₀, ⅓). No single
+ * font carries all of them, so they are turned into real <sup>/<sub> markup —
+ * which renders correctly on every machine, with or without a symbol font.
+ */
+const SUP: Record<string, string> = {
+  '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
+  '⁺': '+', '⁻': '−', '⁼': '=', '⁽': '(', '⁾': ')', 'ⁿ': 'n', 'ⁱ': 'i',
+};
+const SUB: Record<string, string> = {
+  '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9',
+  '₊': '+', '₋': '−', '₌': '=', '₍': '(', '₎': ')', 'ₐ': 'a', 'ₑ': 'e', 'ₒ': 'o', 'ₓ': 'x', 'ₕ': 'h',
+  'ₖ': 'k', 'ₗ': 'l', 'ₘ': 'm', 'ₙ': 'n', 'ₚ': 'p', 'ₛ': 's', 'ₜ': 't',
+};
+const FRAC: Record<string, [string, string]> = {
+  '¼': ['1', '4'], '½': ['1', '2'], '¾': ['3', '4'], '⅓': ['1', '3'], '⅔': ['2', '3'], '⅕': ['1', '5'], '⅖': ['2', '5'],
+  '⅗': ['3', '5'], '⅘': ['4', '5'], '⅙': ['1', '6'], '⅚': ['5', '6'], '⅛': ['1', '8'], '⅜': ['3', '8'], '⅝': ['5', '8'], '⅞': ['7', '8'],
+};
+const SCRIPT = new RegExp(`[${Object.keys(SUP).join('')}${Object.keys(SUB).join('')}${Object.keys(FRAC).join('')}]`);
+
+/** Plain text with Unicode scripts and vulgar fractions set as real markup. */
+export function MathText({ text }: { text: string }) {
+  const source = String(text ?? '');
+  const nodes: ReactNode[] = [];
+  let plain = '';
+  let i = 0;
+  const flush = () => { if (plain) { nodes.push(plain); plain = ''; } };
+  while (i < source.length) {
+    const char = source[i];
+    if (SUP[char] || SUB[char]) {
+      const table = SUP[char] ? SUP : SUB;
+      const Tag = SUP[char] ? 'sup' : 'sub';
+      flush();
+      let run = '';
+      while (i < source.length && table[source[i]]) { run += table[source[i]]; i += 1; }
+      nodes.push(<Tag key={`s${i}`}>{run}</Tag>);
+    } else if (FRAC[char]) {
+      flush();
+      const [top, bottom] = FRAC[char];
+      nodes.push(<span className="frac" key={`f${i}`}><sup>{top}</sup>/<sub>{bottom}</sub></span>);
+      i += 1;
+    } else {
+      plain += char;
+      i += 1;
+    }
+  }
+  flush();
+  return <>{nodes}</>;
+}
+
+/** Plain text that needs no markup at all — the common, cheap path. */
+export function PlainText({ text }: { text: string }) {
+  return SCRIPT.test(text) ? <MathText text={text} /> : <>{text}</>;
+}
 
 function Inline({ text }: { text: string }) {
   const parts = String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return (
     <>
       {parts.map((part, i) => {
-        if (part.startsWith('**') && part.endsWith('**')) return <strong key={i}>{part.slice(2, -2)}</strong>;
+        if (part.startsWith('**') && part.endsWith('**')) return <strong key={i}><PlainText text={part.slice(2, -2)} /></strong>;
         if (part.startsWith('`') && part.endsWith('`')) return <code key={i} className="inline-code">{part.slice(1, -1)}</code>;
-        return <span key={i}>{part}</span>;
+        return <PlainText key={i} text={part} />;
       })}
     </>
   );
