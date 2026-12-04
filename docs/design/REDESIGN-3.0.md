@@ -213,6 +213,10 @@ Renders whose shadow is tinted by the prop itself (the cream scroll) cannot be m
 
 **Still to render:** `landing`, `tidewater`, `grove`, `dusk`, `win`, `retreat`, `trail`, `party`. Until they exist, `ArtStage` substitutes the closest prop (`welcome → campfire`, `trail → quest`, `win → medal`, `retreat → rematch`, `tidewater → arena`, `grove → books`, `dusk → journey`).
 
+### Screens
+
+`docs/design/shots/` — Camp, Arena and the landing page at 1440×900 (light).
+
 ### Verification
 
 - `npm run lint`, `npm test` (59) and `vite build` green.
