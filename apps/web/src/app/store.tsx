@@ -231,7 +231,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     const curriculum = await apiGet(`/api/curriculum/${serverGoal}`).catch(() => null);
-    if (!curriculum?.topics?.length) throw new Error('The syllabus service is still waking up. Please try again in a few seconds.');
+    if (!curriculum?.topics?.length) throw new Error('The map service is still waking up. Please try again in a few seconds.');
     setTopics(curriculum.topics);
 
     const hasGoals = Boolean(me.goals?.length);
@@ -342,14 +342,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // Keep the local chapter on screen while the optional AI expansion runs.
     setJob({
       id: '', topicId: topic.id, status: 'queued', stage: 'Dean',
-      message: regenerate ? 'The team is re-researching this topic…' : 'The learning team is starting…',
+      message: regenerate ? 'The party is re-researching this place…' : 'The party is setting out…',
     });
     let created: Job;
     try {
       created = await apiPost('/api/jobs', { topicId: topic.id, depth, regenerate });
     } catch (e) {
       setJob(null);
-      setJobError((e as Error)?.message || 'Unable to start this tutorial.');
+      setJobError((e as Error)?.message || 'Unable to open this place.');
       return;
     }
     setJob(created);
@@ -359,7 +359,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       stream.current = null;
       if (state.status === 'failed') {
         setJob(null);
-        setJobError(state.message || 'The learning team could not complete this topic.');
+        setJobError(state.message || 'The party could not finish this place.');
         void refresh().catch(() => {});
         return;
       }
@@ -392,7 +392,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (checks < 900) { setJob(state || created); window.setTimeout(recover, 1000); }
         else {
           setJob(state || created);
-          setJobError('This study kit is taking longer than usual. Keep this lesson open or return later — the job is still saved and will continue safely.');
+          setJobError('This chapter is taking longer than usual. Keep this place open or return later — the job is still saved and will continue safely.');
         }
       };
       void recover();
@@ -408,7 +408,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const data = await apiGet(`/api/dashboard?goal=${encodeURIComponent(goalRef.current)}`).catch(() => null);
       if (data) setDashboard(data);
     } catch (e) {
-      setError((e as Error)?.message || 'Could not mark this topic complete.');
+      setError((e as Error)?.message || 'Could not light this place.');
     }
   }, [requireAccount]);
 
@@ -444,7 +444,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (user) return;
     const activeGoal = goalRef.current;
     const curriculum = await apiGet(`/api/curriculum/${activeGoal}`).catch(() => null);
-    if (!curriculum?.topics?.length) { setError('The syllabus service is still waking up. Please try again in a few seconds.'); return; }
+    if (!curriculum?.topics?.length) { setError('The map service is still waking up. Please try again in a few seconds.'); return; }
     remember(GUEST_KEY, '1');
     setGuest(true);
     setUser(GUEST_USER);

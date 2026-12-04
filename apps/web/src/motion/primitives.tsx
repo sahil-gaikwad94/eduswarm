@@ -50,7 +50,7 @@ export function PageTransition({ children, className }: { children: React.ReactN
   return (
     <motion.div
       className={cx('page', className)}
-      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 16 }}
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={reduced ? { opacity: 0 } : { opacity: 0, y: -10 }}
       transition={{ duration: 0.34, ease: EASE_OUT }}
@@ -80,8 +80,8 @@ const staggerVariants = (reduced: boolean | null) => ({
   show: { transition: { staggerChildren: reduced ? 0 : 0.055, delayChildren: 0.04 } },
 });
 const itemVariants = (reduced: boolean | null) => ({
-  hidden: reduced ? { opacity: 0 } : { opacity: 0, y: 18 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: EASE_OUT } },
+  hidden: reduced ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 },
+  show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.5, ease: EASE_OUT } },
 });
 
 export function Stagger({ children, className }: { children: React.ReactNode; className?: string }) {

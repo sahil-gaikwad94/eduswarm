@@ -88,8 +88,8 @@ export function masteryBand(score: number): 'nascent' | 'developing' | 'strong' 
 }
 
 export const BAND_LABEL: Record<string, string> = {
-  nascent: 'Nascent',
-  developing: 'Developing',
-  strong: 'Strong',
+  nascent: 'Unexplored',
+  developing: 'Scouted',
+  strong: 'Familiar',
   mastered: 'Mastered',
 };

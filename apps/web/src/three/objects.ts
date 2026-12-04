@@ -13,13 +13,15 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { clay, glass, gloss, glow, haloPlane, matte, metal, paintGradient } from './materials';
 
-export const INK = '#0c1222';
-export const CREAM = '#fff7ea';
-export const FLAME = '#ff5b2e';
-export const GOLD = '#ffc53d';
-export const LIME = '#b9f440';
-export const SKY = '#38bdf8';
-export const VIOLET = '#8b5cf6';
+// The same pigments the CSS tokens use, so the 3D props sit on the page
+// instead of glowing on it. Deep and chalky, never neon.
+export const INK = '#1d2236';
+export const CREAM = '#fbf6ea';
+export const FLAME = '#cf5f3a';
+export const GOLD = '#e2ae4a';
+export const LIME = '#a9c46a';
+export const SKY = '#3d82ad';
+export const VIOLET = '#75569f';
 
 type V3 = [number, number, number];
 
@@ -81,7 +83,7 @@ export function doddly(): Group {
   const body = lathe([
     [0, -0.92], [0.58, -0.88], [0.92, -0.55], [1.0, -0.05], [0.9, 0.4], [0.66, 0.78], [0.4, 1.05], [0.2, 1.25], [0.07, 1.4], [0, 1.48],
   ]);
-  paintGradient(body, [[0, '#e2360f'], [0.42, FLAME], [0.78, '#ff8a3d'], [1, GOLD]]);
+  paintGradient(body, [[0, '#a13f20'], [0.42, FLAME], [0.78, '#dd8a5f'], [1, GOLD]]);
   const skin = clay('#ffffff', { roughness: 0.5, clearcoat: 0.5 });
   skin.vertexColors = true;
   const root = group(part(body, skin));
@@ -101,13 +103,13 @@ export function doddly(): Group {
 
   root.add(part(new SphereGeometry(0.1, 20, 16), clay(GOLD), [0, -0.14, 0.97], [0, 0, 0], [1.1, 0.75, 0.9]));
 
-  const limbs = clay('#e8431a', { roughness: 0.55 });
+  const limbs = clay('#b5502f', { roughness: 0.55 });
   for (const side of [-1, 1]) {
     root.add(part(new SphereGeometry(0.2, 24, 18), limbs, [side * 0.93, -0.2, 0.12], [0, 0, side * -0.5], [0.62, 1.25, 0.95]));
     root.add(part(new SphereGeometry(0.22, 24, 18), limbs, [side * 0.36, -0.93, 0.3], [0, 0, 0], [1, 0.5, 1.5]));
   }
 
-  const tip = part(new ConeGeometry(0.15, 0.44, 24), glow('#ffb347', 0.9), [0, 1.4, 0]);
+  const tip = part(new ConeGeometry(0.15, 0.44, 24), glow('#e2ae4a', 0.9), [0, 1.4, 0]);
   root.add(tip);
 
   root.userData = { eyes, tip, baseY: 0 };
@@ -116,10 +118,10 @@ export function doddly(): Group {
 
 /* ------------------------------------------------------------ study props */
 
-export function book(cover = '#2563ff', accent = FLAME): Group {
+export function book(cover = '#2b6a90', accent = FLAME): Group {
   const root = group(
     part(rbox(1.5, 0.34, 1.12, 0.07), clay(cover, { roughness: 0.5 })),
-    part(new BoxGeometry(1.4, 0.24, 1.04), matte('#fffaf0'), [0.03, 0, 0]),
+    part(new BoxGeometry(1.4, 0.24, 1.04), matte('#fbf6ea'), [0.03, 0, 0]),
     part(rbox(0.12, 0.36, 1.14, 0.05), clay(accent), [-0.71, 0, 0]),
     part(rbox(0.62, 0.02, 0.16, 0.01), clay('#ffffff', { roughness: 0.4 }), [0.12, 0.176, -0.18]),
     part(rbox(0.4, 0.02, 0.1, 0.01), clay('#ffffff', { roughness: 0.4, clearcoat: 0 }), [0.02, 0.176, 0.08]),
@@ -128,9 +130,9 @@ export function book(cover = '#2563ff', accent = FLAME): Group {
   return root;
 }
 
-export function cardStack(accent = '#2563ff'): Group {
+export function cardStack(accent = '#2b6a90'): Group {
   const root = new Group();
-  const tones = ['#e9edf7', '#f4f6fc', '#ffffff', '#ffffff'];
+  const tones = ['#e7dcc5', '#f3ebd8', '#fbf6ea', '#fbf6ea'];
   tones.forEach((tone, index) => {
     const card = group(
       part(rbox(1.5, 0.05, 1.02, 0.024), clay(tone, { roughness: 0.55 })),
@@ -142,7 +144,7 @@ export function cardStack(accent = '#2563ff'): Group {
   const top = root.children[root.children.length - 1];
   top.add(part(rbox(0.42, 0.02, 0.42, 0.01), clay(accent), [-0.4, 0.035, -0.18]));
   top.add(part(rbox(0.8, 0.02, 0.09, 0.01), clay(INK, { roughness: 0.6, clearcoat: 0 }), [0, 0.035, 0.24]));
-  top.add(part(rbox(0.56, 0.02, 0.09, 0.01), clay('#c9d1e6', { roughness: 0.6, clearcoat: 0 }), [-0.12, 0.035, 0.4]));
+  top.add(part(rbox(0.56, 0.02, 0.09, 0.01), clay('#c9cfdd', { roughness: 0.6, clearcoat: 0 }), [-0.12, 0.035, 0.4]));
   root.userData = { cards: root.children, baseY: 0 };
   return root;
 }
@@ -154,7 +156,7 @@ export function pencil(body = GOLD): Group {
     part(new ConeGeometry(0.13, 0.3, 6), matte('#f1d3a8'), [0, 0.9, 0]),
     part(new ConeGeometry(0.05, 0.12, 12), clay(INK, { roughness: 0.5 }), [0, 1.03, 0]),
     part(new CylinderGeometry(0.135, 0.135, 0.12, 16), metal('#c9ced9', 0.3), [0, -0.8, 0]),
-    part(new CylinderGeometry(0.13, 0.13, 0.2, 16), clay('#ff9db0', { roughness: 0.7 }), [0, -0.95, 0]),
+    part(new CylinderGeometry(0.13, 0.13, 0.2, 16), clay('#d98a98', { roughness: 0.7 }), [0, -0.95, 0]),
   );
   root.userData = { baseY: 0 };
   return root;
@@ -162,7 +164,7 @@ export function pencil(body = GOLD): Group {
 
 export function gradCap(accent = GOLD): Group {
   const board = part(rbox(1.7, 0.09, 1.7, 0.04), clay('#ffffff', { roughness: 0.4, clearcoat: 0.6 }), [0, 0.42, 0], [0, Math.PI / 4, 0]);
-  const crown = part(new CylinderGeometry(0.46, 0.54, 0.42, 40), clay('#1a2440', { roughness: 0.6 }), [0, 0.2, 0]);
+  const crown = part(new CylinderGeometry(0.46, 0.54, 0.42, 40), clay('#262d47', { roughness: 0.6 }), [0, 0.2, 0]);
   const band = part(new CylinderGeometry(0.55, 0.55, 0.08, 40), clay(accent, { roughness: 0.4 }), [0, 0.02, 0]);
   const button = part(new SphereGeometry(0.07, 16, 12), clay(accent), [0, 0.49, 0]);
   const cord = rod(new Vector3(0, 0.47, 0), new Vector3(0.8, 0.45, 0.48), 0.03, clay(accent));
@@ -177,7 +179,7 @@ export function gradCap(accent = GOLD): Group {
 
 export function trophy(): Group {
   const cup = lathe([[0, 0.25], [0.2, 0.26], [0.3, 0.34], [0.34, 0.6], [0.52, 0.98], [0.6, 1.2], [0.56, 1.24], [0.46, 1.0], [0.28, 0.62], [0, 0.5]]);
-  const gold = metal('#ffc53d', 0.2);
+  const gold = metal('#e2ae4a', 0.2);
   const root = group(
     part(cup, gold),
     part(new CylinderGeometry(0.09, 0.12, 0.3, 20), gold, [0, 0.12, 0]),
@@ -193,15 +195,15 @@ export function trophy(): Group {
 
 export function bulb(): Group {
   const root = group(
-    part(new SphereGeometry(0.62, 40, 32), glass('#fff0b8', 0.58)),
-    part(new SphereGeometry(0.3, 24, 18), glow('#ffd76a', 2.6), [0, -0.05, 0]),
+    part(new SphereGeometry(0.62, 40, 32), glass('#f8ecd0', 0.58)),
+    part(new SphereGeometry(0.3, 24, 18), glow('#edc46a', 2.6), [0, -0.05, 0]),
     part(new CylinderGeometry(0.3, 0.34, 0.36, 32), metal('#aeb6c8', 0.35), [0, -0.72, 0]),
     part(new CylinderGeometry(0.2, 0.14, 0.16, 24), metal('#8b93a7', 0.4), [0, -0.96, 0]),
   );
   const filament = new Group();
-  filament.add(rod(new Vector3(-0.14, -0.5, 0), new Vector3(-0.12, -0.02, 0), 0.016, glow('#ffb347', 1.2)));
-  filament.add(rod(new Vector3(0.14, -0.5, 0), new Vector3(0.12, -0.02, 0), 0.016, glow('#ffb347', 1.2)));
-  filament.add(rod(new Vector3(-0.12, -0.02, 0), new Vector3(0.12, -0.02, 0), 0.016, glow('#ffb347', 1.2)));
+  filament.add(rod(new Vector3(-0.14, -0.5, 0), new Vector3(-0.12, -0.02, 0), 0.016, glow('#e2ae4a', 1.2)));
+  filament.add(rod(new Vector3(0.14, -0.5, 0), new Vector3(0.12, -0.02, 0), 0.016, glow('#e2ae4a', 1.2)));
+  filament.add(rod(new Vector3(-0.12, -0.02, 0), new Vector3(0.12, -0.02, 0), 0.016, glow('#e2ae4a', 1.2)));
   root.add(filament);
   root.userData = { core: root.children[1], baseY: 0 };
   return root;
@@ -275,7 +277,7 @@ function chevron(direction: 1 | -1): ExtrudeGeometry {
   return geometry;
 }
 
-export function codeBrackets(accent = '#2563ff'): Group {
+export function codeBrackets(accent = '#2b6a90'): Group {
   const material = clay(accent, { roughness: 0.3, clearcoat: 0.9 });
   const root = group(
     part(chevron(-1), material, [-0.62, 0, 0]),
@@ -286,16 +288,16 @@ export function codeBrackets(accent = '#2563ff'): Group {
   return root;
 }
 
-export function browserWindow(accent = '#087a8c'): Group {
+export function browserWindow(accent = '#2f8a8f'): Group {
   const root = group(
     part(rbox(1.9, 1.3, 0.12, 0.1), clay('#ffffff', { roughness: 0.35, clearcoat: 0.7 })),
-    part(rbox(1.9, 0.26, 0.13, 0.06), clay('#e9edf7', { roughness: 0.5 }), [0, 0.52, 0.005]),
+    part(rbox(1.9, 0.26, 0.13, 0.06), clay('#ece4d2', { roughness: 0.5 }), [0, 0.52, 0.005]),
     part(rbox(0.7, 0.1, 0.03, 0.03), clay(accent, { roughness: 0.4 }), [-0.38, -0.02, 0.07]),
-    part(rbox(1.3, 0.07, 0.03, 0.02), clay('#c9d1e6', { roughness: 0.6, clearcoat: 0 }), [-0.08, -0.22, 0.07]),
-    part(rbox(0.9, 0.07, 0.03, 0.02), clay('#c9d1e6', { roughness: 0.6, clearcoat: 0 }), [-0.28, -0.38, 0.07]),
+    part(rbox(1.3, 0.07, 0.03, 0.02), clay('#c9cfdd', { roughness: 0.6, clearcoat: 0 }), [-0.08, -0.22, 0.07]),
+    part(rbox(0.9, 0.07, 0.03, 0.02), clay('#c9cfdd', { roughness: 0.6, clearcoat: 0 }), [-0.28, -0.38, 0.07]),
     part(rbox(0.36, 0.36, 0.04, 0.05), clay(FLAME, { roughness: 0.4 }), [0.6, -0.18, 0.07]),
   );
-  ['#ff6b5e', '#ffc53d', '#18b76b'].forEach((color, index) => {
+  ['#c0493a', '#e2ae4a', '#2f7a4f'].forEach((color, index) => {
     root.add(part(new SphereGeometry(0.045, 16, 12), clay(color, { roughness: 0.4 }), [-0.78 + index * 0.15, 0.52, 0.07]));
   });
   root.userData = { baseY: 0 };
@@ -339,11 +341,11 @@ export function sparkle(color = GOLD, size = 0.5): Group {
 export function coin(): Group {
   const disc = lathe([[0, -0.1], [0.52, -0.1], [0.58, -0.04], [0.58, 0.04], [0.52, 0.1], [0, 0.1]], 64);
   const root = group(
-    part(disc, metal('#ffc53d', 0.22)),
+    part(disc, metal('#e2ae4a', 0.22)),
     part(new CircleGeometry(0.42, 48), clay(GOLD, { roughness: 0.35, clearcoat: 0.6 }), [0, 0.101, 0], [-Math.PI / 2, 0, 0]),
     part(new CircleGeometry(0.42, 48), clay(GOLD, { roughness: 0.35, clearcoat: 0.6 }), [0, -0.101, 0], [Math.PI / 2, 0, 0]),
   );
-  const mark = sparkle('#fff3c4', 0.24);
+  const mark = sparkle('#f8ecd0', 0.24);
   mark.rotation.x = -Math.PI / 2;
   mark.position.y = 0.12;
   root.add(mark);
@@ -375,7 +377,7 @@ export function stopwatch(accent = FLAME): Group {
   const root = group(
     part(new CylinderGeometry(0.82, 0.82, 0.26, 64), clay('#ffffff', { roughness: 0.35, clearcoat: 0.7 }), [0, 0, 0], [Math.PI / 2, 0, 0]),
     part(new TorusGeometry(0.82, 0.075, 16, 64), clay(accent, { roughness: 0.4 }), [0, 0, 0.1]),
-    part(new CircleGeometry(0.72, 48), matte('#fffaf0'), [0, 0, 0.135]),
+    part(new CircleGeometry(0.72, 48), matte('#fbf6ea'), [0, 0, 0.135]),
     part(rbox(0.3, 0.16, 0.2, 0.05), clay(accent, { roughness: 0.4 }), [0, 0.9, 0]),
     part(new CylinderGeometry(0.11, 0.11, 0.2, 20), clay(accent, { roughness: 0.4 }), [0, 1.04, 0], [0, 0, 0]),
     part(rbox(0.14, 0.14, 0.16, 0.04), clay(accent, { roughness: 0.4 }), [0.66, 0.66, 0], [0, 0, -Math.PI / 4]),
@@ -425,12 +427,12 @@ export function target(accent = FLAME): Group {
   return root;
 }
 
-export function speechBubbles(accent = '#2563ff'): Group {
+export function speechBubbles(accent = '#2b6a90'): Group {
   const left = group(
     part(rbox(1.2, 0.8, 0.2, 0.2, 6), clay('#ffffff', { roughness: 0.35, clearcoat: 0.7 })),
     part(rbox(0.22, 0.22, 0.16, 0.05), clay('#ffffff', { roughness: 0.35, clearcoat: 0.7 }), [-0.36, -0.44, 0], [0, 0, Math.PI / 4]),
-    part(rbox(0.7, 0.08, 0.04, 0.02), clay('#c9d1e6', { roughness: 0.6, clearcoat: 0 }), [-0.1, 0.1, 0.1]),
-    part(rbox(0.46, 0.08, 0.04, 0.02), clay('#c9d1e6', { roughness: 0.6, clearcoat: 0 }), [-0.22, -0.1, 0.1]),
+    part(rbox(0.7, 0.08, 0.04, 0.02), clay('#c9cfdd', { roughness: 0.6, clearcoat: 0 }), [-0.1, 0.1, 0.1]),
+    part(rbox(0.46, 0.08, 0.04, 0.02), clay('#c9cfdd', { roughness: 0.6, clearcoat: 0 }), [-0.22, -0.1, 0.1]),
   );
   left.position.set(-0.42, 0.26, 0);
   left.rotation.set(0, 0.22, 0.05);
@@ -448,8 +450,8 @@ export function speechBubbles(accent = '#2563ff'): Group {
   return root;
 }
 
-export function bookStack(accent = '#2563ff'): Group {
-  const tones: Array<[string, string]> = [[accent, FLAME], ['#ffffff', accent], [FLAME, '#ffffff'], ['#1a2440', GOLD]];
+export function bookStack(accent = '#2b6a90'): Group {
+  const tones: Array<[string, string]> = [[accent, FLAME], ['#ffffff', accent], [FLAME, '#ffffff'], ['#262d47', GOLD]];
   const root = new Group();
   tones.forEach(([cover, spine], index) => {
     const item = book(cover, spine);
@@ -462,7 +464,7 @@ export function bookStack(accent = '#2563ff'): Group {
   return root;
 }
 
-export function clipboard(accent = '#2563ff'): Group {
+export function clipboard(accent = '#2b6a90'): Group {
   const root = group(
     part(rbox(1.36, 1.76, 0.14, 0.1), clay('#ffffff', { roughness: 0.4, clearcoat: 0.6 })),
     part(rbox(1.5, 1.9, 0.1, 0.1), clay(accent, { roughness: 0.5 }), [0, 0, -0.06]),
@@ -471,8 +473,8 @@ export function clipboard(accent = '#2563ff'): Group {
   const checks = new Group();
   [0.42, 0.08, -0.26].forEach((y, index) => {
     const row = group(
-      part(rbox(0.2, 0.2, 0.05, 0.05), clay(index === 2 ? '#e9edf7' : LIME, { roughness: 0.4 }), [-0.42, y, 0.08]),
-      part(rbox(0.62, 0.09, 0.04, 0.03), clay(index === 2 ? '#c9d1e6' : INK, { roughness: 0.6, clearcoat: 0 }), [0.1, y, 0.08]),
+      part(rbox(0.2, 0.2, 0.05, 0.05), clay(index === 2 ? '#ece4d2' : LIME, { roughness: 0.4 }), [-0.42, y, 0.08]),
+      part(rbox(0.62, 0.09, 0.04, 0.03), clay(index === 2 ? '#c9cfdd' : INK, { roughness: 0.6, clearcoat: 0 }), [0.1, y, 0.08]),
     );
     checks.add(row);
   });

@@ -1,7 +1,7 @@
 /**
- * Reading Room — curated free resources, tagged against the live syllabus and
- * readable without leaving the app. The publisher is always credited and the
- * original is always one tap away.
+ * Archive — curated free reads, tagged against the live map and readable
+ * without leaving the app. The publisher is always credited and the original
+ * is always one tap away.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, Search, Star } from 'lucide-react';
@@ -12,7 +12,7 @@ import { haptic } from '../lib/haptics';
 import { universeById } from '../lib/theme';
 import { Button, Card, Chip, Empty, Skeleton } from '../components/primitives';
 import { ArticleReader } from '../components/Reader';
-import { Stage3D } from '../components/Stage3D';
+import { ArtStage } from '../components/ArtStage';
 
 type Resource = {
   id: string; title: string; publisher: string; url: string;
@@ -77,19 +77,20 @@ export function Reading() {
 
   return (
     <>
-      <Stage3D scene="reading" view="right" className="hub-stage">
+      <ArtStage art="books" view="right" className="hub-stage">
         <div className="stage-content hub-hero">
           <div className="hub-hero-text">
-            <p className="stage-eyebrow">The Reading Room · {universe.short}</p>
+            <p className="stage-eyebrow">The Archive · {universe.short}</p>
             <h1 className="stage-title">Read it inside</h1>
-            <p className="stage-sub">Free, genuinely good reads matched to this syllabus. Every piece opens in the in-app reader with its author credited — leaving is always your choice.</p>
+            <p className="stage-sub">Free, genuinely good reads matched to this map. Every piece opens in the in-app reader with its author credited — leaving is always your choice.</p>
           </div>
+          <p className="stage-num">{resources.length}<span>free reads</span></p>
           <div className="stage-chips">
             <span className="stage-chip"><BookOpen size={15} /> {resources.length} free reads</span>
             <span className="stage-chip"><Star size={15} /> {saved.length} saved</span>
           </div>
         </div>
-      </Stage3D>
+      </ArtStage>
 
       <Card className="room-toolbar">
         <div className="input-icon room-search">
@@ -98,15 +99,15 @@ export function Reading() {
             className="input input-pill"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={`Search ${resources.length} free resources…`}
-            aria-label="Search resources"
+            placeholder={`Search ${resources.length} free reads…`}
+            aria-label="Search the archive"
             type="search"
           />
         </div>
-        <div className="chip-row" role="group" aria-label="Filter by module">
+        <div className="chip-row" role="group" aria-label="Filter by region">
           <Chip active={!module && !listOnly} onClick={reset}>All</Chip>
           <Chip active={listOnly} onClick={() => setListOnly((value) => !value)}>
-            <Star size={14} /> My list{saved.length ? ` · ${saved.length}` : ''}
+            <Star size={14} /> Saved{saved.length ? ` · ${saved.length}` : ''}
           </Chip>
           {modules.map((name) => (
             <Chip key={name} active={module === name} onClick={() => setModule(module === name ? '' : name)}>{name}</Chip>
@@ -122,8 +123,8 @@ export function Reading() {
         <Card>
           <Empty
             icon={<BookOpen size={26} />}
-            title={listOnly ? 'Your reading list is empty' : 'Nothing on this shelf'}
-            text={listOnly ? 'Star any resource to keep it here for later.' : 'Try another module or clear the search.'}
+            title={listOnly ? 'Your saved shelf is empty' : 'Nothing on this shelf'}
+            text={listOnly ? 'Star any read to keep it here for later.' : 'Try another region or clear the search.'}
             action={<Button variant="secondary" onClick={reset}>Show everything</Button>}
           />
         </Card>
@@ -141,7 +142,7 @@ export function Reading() {
                     type="button"
                     className={cx('icon-btn', 'resource-save', isSaved && 'active')}
                     aria-pressed={isSaved}
-                    aria-label={isSaved ? `Remove ${resource.title} from your reading list` : `Save ${resource.title} to your reading list`}
+                    aria-label={isSaved ? `Remove ${resource.title} from your saved shelf` : `Save ${resource.title} to your saved shelf`}
                     onClick={() => toggleSave(resource.id)}
                   >
                     <Star size={16} />

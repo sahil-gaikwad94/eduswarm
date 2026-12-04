@@ -1,11 +1,11 @@
 /**
- * Home — the learner's universe. One screen, one job: see where you are and
- * pick the next topic. The stage carries the headline numbers; the syllabus
- * below is the map.
+ * Home — the camp. One screen, one job: see where you stand in the world and
+ * pick the next place. The stage carries the headline numbers; below it the
+ * world map lays every region out as a route of stops.
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight, BookOpen, Check, CheckCircle2, ChevronDown, Clock, Flame, Layers, MessagesSquare, NotebookPen, Search, Target, Zap,
+  ArrowRight, BookOpen, Check, ChevronDown, Clock, Flag, Flame, Layers, MapPin, MessagesSquare, NotebookPen, Search, Swords, Target, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
@@ -14,7 +14,7 @@ import { UNIVERSES, universeById } from '../lib/theme';
 import { BAND_LABEL, cx, firstName, formatMinutes, formatNumber, greeting, longDate, masteryBand } from '../lib/format';
 import { Bar, Collapse, NumberTicker, Ring, Stagger, StaggerItem } from '../motion/primitives';
 import { Button, Card } from '../components/primitives';
-import { Stage3D } from '../components/Stage3D';
+import { ArtStage } from '../components/ArtStage';
 
 const PAGE_SIZE = 6;
 
@@ -52,7 +52,7 @@ export function Home() {
 
   return (
     <>
-      <Stage3D scene="home" view="right" className="home-stage">
+      <ArtStage art="camp" view="right" className="home-stage">
         <div className="stage-content home-hero">
           <div className="home-hero-text">
             <p className="stage-eyebrow">{greeting()}, {firstName(user?.name)} · {longDate()}</p>
@@ -65,43 +65,43 @@ export function Home() {
               <Bar value={level?.progress ?? 0} tone="on-stage" label="Progress to next level" />
               <small>
                 Level {level?.level ?? 1}
-                {level ? ` · ${formatNumber(Math.max(0, level.needed - level.into))} XP to level ${level.level + 1}` : ' · finish a topic to earn XP'}
+                {level ? ` · ${formatNumber(Math.max(0, level.needed - level.into))} XP to level ${level.level + 1}` : ' · light a place to earn XP'}
               </small>
             </div>
           </div>
           <div className="stage-chips home-hero-chips">
             <span className="stage-chip"><Flame size={15} /> {streak}-day streak</span>
-            <span className="stage-chip"><Target size={15} /> {dashboard?.totalAttempts ? `${dashboard.accuracy}% accuracy` : 'No attempts yet'}</span>
-            <span className="stage-chip"><Layers size={15} /> {dashboard?.dueReviews ?? 0} cards due</span>
-            <span className="stage-chip"><CheckCircle2 size={15} /> {done}/{topics.length} done</span>
+            <span className="stage-chip"><Target size={15} /> {dashboard?.totalAttempts ? `${dashboard.accuracy}% accuracy` : 'No strikes yet'}</span>
+            <span className="stage-chip"><Layers size={15} /> {dashboard?.dueReviews ?? 0} loot due</span>
+            <span className="stage-chip"><MapPin size={15} /> {done}/{topics.length} places lit</span>
           </div>
         </div>
-      </Stage3D>
+      </ArtStage>
 
       {resume && (
         <div className="stage-overlap">
           <Card className="continue-card">
             <span className="continue-icon"><BookOpen size={22} /></span>
             <div className="grow">
-              <p className="eyebrow">{done ? 'Continue where you left off' : 'Start here'}</p>
+              <p className="eyebrow">{done ? 'Next stop' : 'Start here'}</p>
               <h2>{resume.title}</h2>
               <p className="muted">{resume.module} · {resume.minutes} min · {BAND_LABEL[masteryBand(mastery.get(resume.id)?.score ?? 0)]}</p>
             </div>
             <div className="continue-actions">
-              <Button variant="secondary" onClick={() => navigate('plan')}>Today’s mission</Button>
-              <Button iconRight={<ArrowRight size={17} />} onClick={() => choose(resume)}>Open lesson</Button>
+              <Button variant="secondary" onClick={() => navigate('plan')}>Today’s quest</Button>
+              <Button iconRight={<ArrowRight size={17} />} onClick={() => choose(resume)}>Set out</Button>
             </div>
           </Card>
         </div>
       )}
 
-      <section className="home-universes" aria-label="Learning universes">
+      <section className="home-universes" aria-label="Worlds">
         <div className="section-head">
           <div>
-            <p className="eyebrow">Universes</p>
-            <h2>Switch what you are studying</h2>
+            <p className="eyebrow">Worlds</p>
+            <h2>Choose your world</h2>
           </div>
-          {switching && <span className="muted row-tight"><span className="spinner" /> Loading syllabus…</span>}
+          {switching && <span className="muted row-tight"><span className="spinner" /> Unrolling the map…</span>}
         </div>
         <div className="universe-cards">
           {UNIVERSES.map((item) => {
@@ -120,8 +120,8 @@ export function Home() {
                   <small>{item.blurb}</small>
                 </span>
                 <span className="universe-foot">
-                  <span className="num">{counts[item.id] ?? (active ? topics.length : '—')} topics</span>
-                  <span className={cx('pill', active ? 'pill-accent' : '')}>{active ? 'Active' : 'Switch'}</span>
+                  <span className="num">{counts[item.id] ?? (active ? topics.length : '—')} places</span>
+                  <span className={cx('pill', active ? 'pill-accent' : '')}>{active ? 'Here' : 'Travel'}</span>
                 </span>
               </button>
             );
@@ -129,12 +129,12 @@ export function Home() {
         </div>
       </section>
 
-      <section className="syllabus" aria-label="Syllabus">
+      <section className="syllabus" aria-label="World map">
         <div className="section-head">
           <div>
-            <p className="eyebrow">Syllabus</p>
-            <h2>{topics.length} topics across {new Set(topics.map((topic) => topic.module)).size} modules</h2>
-            <p className="muted">Every topic is open. Mastery grows as you read, practise and review.</p>
+            <p className="eyebrow">World map</p>
+            <h2>{topics.length} places across {new Set(topics.map((topic) => topic.module)).size} regions</h2>
+            <p className="muted">Every place is open. Mastery grows as you read, practise and review.</p>
           </div>
           <label className="input-icon syllabus-search">
             <Search size={17} />
@@ -142,8 +142,8 @@ export function Home() {
               className="input input-pill"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
-              placeholder={`Filter ${universe.short} topics…`}
-              aria-label="Filter topics"
+              placeholder={`Find a place in ${universe.short}…`}
+              aria-label="Filter places"
             />
           </label>
         </div>
@@ -169,7 +169,7 @@ export function Home() {
                     <span className="module-index">{String(index + 1).padStart(2, '0')}</span>
                     <span className="module-title">
                       <b>{module}</b>
-                      <small>{doneInModule} of {group.length} done · {formatMinutes(minutes)}</small>
+                      <small>{doneInModule} of {group.length} lit · {formatMinutes(minutes)}</small>
                     </span>
                     <Ring value={score / 100} size={46} stroke={5} tone={masteryBand(score)} label={`${module} mastery ${score}%`}>
                       <b>{score}</b>
@@ -177,11 +177,20 @@ export function Home() {
                     <ChevronDown className={cx('module-chevron', expanded && 'open')} size={20} />
                   </button>
                   <Collapse open={expanded}>
-                    <div className="topic-list">
-                      {shown.map((topic) => <TopicRow key={topic.id} topic={topic} onOpen={choose} done={completed.has(topic.id)} score={mastery.get(topic.id)?.score ?? 0} />)}
+                    <div className="route">
+                      {shown.map((topic) => (
+                        <Stop
+                          key={topic.id}
+                          topic={topic}
+                          onOpen={choose}
+                          done={completed.has(topic.id)}
+                          score={mastery.get(topic.id)?.score ?? 0}
+                          next={resume?.id === topic.id}
+                        />
+                      ))}
                       {group.length > shown.length && (
                         <button type="button" className="module-more" onClick={() => setCap((prev) => ({ ...prev, [module]: shown.length + PAGE_SIZE }))}>
-                          Show {Math.min(PAGE_SIZE, group.length - shown.length)} more of {group.length}
+                          Show {Math.min(PAGE_SIZE, group.length - shown.length)} more places
                         </button>
                       )}
                     </div>
@@ -195,35 +204,35 @@ export function Home() {
         {!modules.length && (
           <Card className="empty">
             <div className="empty-icon"><Search size={22} /></div>
-            <h2>No topic matches “{filter}”</h2>
-            <p>Try a broader word, or clear the filter to see the whole syllabus.</p>
+            <h2>No place matches “{filter}”</h2>
+            <p>Try a broader word, or clear the filter to see the whole map.</p>
             <Button variant="secondary" onClick={() => setFilter('')}>Clear filter</Button>
           </Card>
         )}
       </section>
 
-      <section className="home-shortcuts" aria-label="Shortcuts">
+      <section className="home-shortcuts" aria-label="Quick travel">
         <button type="button" className="shortcut card card-interactive" onClick={() => navigate('practice')}>
-          <span className="shortcut-icon flame"><Zap size={20} /></span>
-          <b>Practice</b>
-          <small>{dashboard?.totalAttempts ? `${dashboard.accuracy}% accuracy over ${dashboard.totalAttempts} attempts` : 'PYQ sprints and timed mocks'}</small>
+          <span className="shortcut-icon flame"><Swords size={20} /></span>
+          <b>Arena</b>
+          <small>{dashboard?.totalAttempts ? `${dashboard.accuracy}% accuracy over ${dashboard.totalAttempts} strikes` : 'Skirmishes and boss fights'}</small>
           <ArrowRight className="shortcut-go" size={16} />
         </button>
         <button type="button" className="shortcut card card-interactive" onClick={() => navigate('flashcards')}>
           <span className="shortcut-icon accent"><Layers size={20} /></span>
-          <b>Flashcards</b>
-          <small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due right now` : 'Nothing due — review anyway'}</small>
+          <b>Loot</b>
+          <small>{dashboard?.dueReviews ? `${dashboard.dueReviews} chests due right now` : 'Nothing due — crack a stash anyway'}</small>
           <ArrowRight className="shortcut-go" size={16} />
         </button>
         <button type="button" className="shortcut card card-interactive" onClick={() => navigate('library')}>
           <span className="shortcut-icon gold"><NotebookPen size={20} /></span>
-          <b>Reading Room</b>
+          <b>Archive</b>
           <small>Curated depth, read in-app</small>
           <ArrowRight className="shortcut-go" size={16} />
         </button>
         <button type="button" className="shortcut card card-interactive" onClick={() => navigate('discussions')}>
           <span className="shortcut-icon lime"><MessagesSquare size={20} /></span>
-          <b>Discussions</b>
+          <b>Campfire</b>
           <small>Ask, answer and compare approaches</small>
           <ArrowRight className="shortcut-go" size={16} />
         </button>
@@ -232,24 +241,27 @@ export function Home() {
   );
 }
 
-function TopicRow({ topic, done, score, onOpen }: { topic: Topic; done: boolean; score: number; onOpen: (topic: Topic) => void }) {
+/** One place on the route: a token on the trail and the card that names it. */
+function Stop({ topic, done, score, next, onOpen }: { topic: Topic; done: boolean; score: number; next: boolean; onOpen: (topic: Topic) => void }) {
   const band = masteryBand(score);
   return (
-    <button type="button" className={cx('topic-row', done && 'done')} onClick={() => onOpen(topic)}>
-      <span className={cx('topic-status', done ? 'done' : band)} aria-hidden>
-        {done ? <Check size={15} /> : <i />}
+    <button type="button" className={cx('stop', done ? 'done' : band, next && 'next')} onClick={() => onOpen(topic)}>
+      <span className="stop-node" aria-hidden>
+        {done ? <Check size={20} /> : next ? <Flag size={18} /> : <MapPin size={18} />}
       </span>
-      <span className="topic-copy">
-        <b>{topic.title}</b>
-        <small className="clamp-2">{topic.description}</small>
-      </span>
-      <span className="topic-meta">
-        <span className={cx('pill', done ? 'pill-success' : band === 'mastered' || band === 'strong' ? 'pill-lime' : '')}>
-          {done ? 'Done' : score > 0 ? `${BAND_LABEL[band]} ${score}` : 'New'}
+      <span className="stop-card">
+        <span className="stop-copy">
+          <b>{topic.title}</b>
+          <small>{topic.description}</small>
         </span>
-        <span className="topic-minutes"><Clock size={13} /> {topic.minutes}m</span>
+        <span className="stop-meta">
+          <span className={cx('pill', done ? 'pill-success' : band === 'mastered' || band === 'strong' ? 'pill-lime' : '')}>
+            {done ? 'Lit' : score > 0 ? `${BAND_LABEL[band]} ${score}` : 'Unexplored'}
+          </span>
+          <span className="stop-minutes"><Clock size={13} /> {topic.minutes}m</span>
+          <ArrowRight className="stop-go" size={16} />
+        </span>
       </span>
-      <ArrowRight className="topic-go" size={16} />
     </button>
   );
 }

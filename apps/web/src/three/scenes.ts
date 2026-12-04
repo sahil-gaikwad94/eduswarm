@@ -25,9 +25,9 @@ export interface StageScene {
 }
 
 const WHITE = '#ffffff';
-const GOLD = '#ffc53d';
-const LIME = '#b9f440';
-const FLAME = '#ff5b2e';
+const GOLD = '#e2ae4a';
+const LIME = '#a9c46a';
+const FLAME = '#cf5f3a';
 
 interface FloatSpec { amp: number; speed: number; phase: number; yaw: number; sway: number; turn: number; roll: number }
 let floatCounter = 0;

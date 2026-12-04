@@ -13,7 +13,7 @@ export function celebrate(kind: Kind = 'complete', origin?: { x: number; y: numb
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if (reduced) { haptic('success'); return; }
 
-  const palette = [token('--accent', '#2563ff'), token('--flame', '#ff5b2e'), token('--lime', '#b9f440'), token('--gold', '#ffc53d'), '#ffffff'];
+  const palette = [token('--accent', '#2b6a90'), token('--flame', '#cf5f3a'), token('--lime', '#a9c46a'), token('--gold', '#e2ae4a'), '#ffffff'];
   const at = origin || { x: 0.5, y: 0.62 };
 
   if (kind === 'correct') {
@@ -22,7 +22,7 @@ export function celebrate(kind: Kind = 'complete', origin?: { x: number; y: numb
     return;
   }
   if (kind === 'streak') {
-    const warm = [token('--flame', '#ff5b2e'), token('--gold', '#ffc53d'), '#ffffff'];
+    const warm = [token('--flame', '#cf5f3a'), token('--gold', '#e2ae4a'), '#ffffff'];
     confetti({ particleCount: 60, spread: 62, startVelocity: 26, origin: at, colors: warm, ticks: 150 });
     haptic('celebrate');
     return;

@@ -3,11 +3,10 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../store';
 import { Brand } from '../../components/Brand';
 import { Button, Card } from '../../components/primitives';
-import { Stage3D } from '../../components/Stage3D';
 
 const LINES = [
-  'Waking the swarm…',
-  'The Dean is opening your syllabus…',
+  'Waking the party…',
+  'The Dean is unrolling your map…',
   'The fact-checker is warming up…',
 ];
 
@@ -20,7 +19,7 @@ export function BootScreen() {
   return (
     <div className="loader" role="status" aria-live="polite">
       <div className="loader-inner">
-        <Stage3D scene="welcome" className="loader-stage" bare />
+        <img className="loader-hero" src={`${import.meta.env.BASE_URL}art/campfire.webp`} width={552} height={466} alt="" />
         <h1>eduSwarm</h1>
         <p>{LINES[step]}</p>
         <div className="loader-track" aria-hidden><i /></div>

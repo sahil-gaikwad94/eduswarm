@@ -1,5 +1,5 @@
 /**
- * Mistakes — the notebook. Every wrong answer becomes a repair: see what you
+ * Mistakes — rematches. Every wrong answer becomes a repair: see what you
  * chose, why it was wrong, and the three-minute lesson that fixes the pattern.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -12,7 +12,7 @@ import { haptic } from '../lib/haptics';
 import { Sheet } from '../motion/primitives';
 import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
-import { Stage3D } from '../components/Stage3D';
+import { ArtStage } from '../components/ArtStage';
 
 type Mistake = {
   id: string; questionId: string; topicId: string; subject: string; topic: string; question: string;
@@ -55,7 +55,7 @@ export function Mistakes() {
     setMistakes((items) => items.filter((item) => item.id !== id));
     haptic('select');
     await apiDelete(`/api/mistakes/${id}`).catch(() => {});
-    toast({ text: 'Removed from the notebook.', icon: <Check size={16} /> });
+    toast({ text: 'Removed from rematches.', icon: <Check size={16} /> });
   };
 
   const openRepair = async (mistake: Mistake) => {
@@ -74,26 +74,27 @@ export function Mistakes() {
 
   return (
     <>
-      <Stage3D scene="mistakes" view="right" className="practice-stage">
+      <ArtStage art="rematch" view="right" className="practice-stage">
         <div className="stage-content practice-hero">
           <div className="practice-hero-text">
-            <p className="stage-eyebrow">Repair, not regret</p>
-            <h1 className="stage-title">Mistake notebook</h1>
+            <p className="stage-eyebrow">Rematch, not regret</p>
+            <h1 className="stage-title">Rematches</h1>
             <p className="stage-sub">Every wrong answer becomes a targeted next step: name the assumption that failed, try a smaller example, retry the pattern.</p>
           </div>
+          <p className="stage-num">{mistakes.length}<span>to rematch</span></p>
           <div className="stage-chips">
-            <span className="stage-chip"><Wrench size={15} /> {mistakes.length} to repair</span>
+            <span className="stage-chip"><Wrench size={15} /> {mistakes.length} to rematch</span>
             <span className="stage-chip"><Check size={15} /> {groups.length} subject{groups.length === 1 ? '' : 's'}</span>
           </div>
         </div>
-      </Stage3D>
+      </ArtStage>
 
       {guest ? (
         <Card>
           <Empty
             icon={<Lock size={26} />}
-            title="The notebook needs an account"
-            text="Sign in and every wrong answer from sprints and mocks lands here with a repair lesson."
+            title="Rematches need an account"
+            text="Sign in and every wrong answer from skirmishes and boss fights lands here with a repair lesson."
             action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
           />
         </Card>
@@ -105,9 +106,9 @@ export function Mistakes() {
         <Card>
           <Empty
             icon={<Check size={26} />}
-            title="Nothing to repair"
-            text="Miss a question in a sprint or a mock and it will wait here with the fix."
-            action={<Button onClick={() => navigate('practice')}>Open the sprint</Button>}
+            title="No rematches pending"
+            text="Miss a question in a skirmish or a boss fight and it will wait here with the fix."
+            action={<Button onClick={() => navigate('practice')}>Open the arena</Button>}
           />
         </Card>
       ) : (
@@ -116,7 +117,7 @@ export function Mistakes() {
             <section key={subject} aria-label={subject}>
               <div className="section-head">
                 <div>
-                  <p className="eyebrow">{items.length} mistake{items.length === 1 ? '' : 's'}</p>
+                  <p className="eyebrow">{items.length} missed</p>
                   <h2>{subject}</h2>
                 </div>
               </div>
@@ -125,7 +126,7 @@ export function Mistakes() {
                   <Card className="mistake-card" key={mistake.id}>
                     <div className="mistake-head">
                       <span className="pill pill-accent">{mistake.topic}</span>
-                      {mistake.source === 'mock-exam' && <span className="pill pill-warning">From a mock</span>}
+                      {mistake.source === 'mock-exam' && <span className="pill pill-warning">From a boss fight</span>}
                       <span className="grow" />
                       <small className="dim">{timeAgo(mistake.createdAt)}</small>
                     </div>

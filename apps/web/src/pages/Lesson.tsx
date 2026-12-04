@@ -1,8 +1,8 @@
 /**
- * Lesson — the study kit. One screen, one job: read this topic and mark it
- * done. The rail carries orientation (section spy, mastery, optional AI
- * expansion); everything that writes — notes, doubts, completion — sits with
- * the content it belongs to.
+ * Lesson — a place. One screen, one job: read this chapter and light it. The
+ * rail carries orientation (section spy, mastery, optional AI expansion);
+ * everything that writes — notes, doubts, completion — sits with the content
+ * it belongs to.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -132,9 +132,9 @@ export function Lesson() {
       <Card>
         <Empty
           icon={<BookOpen size={26} />}
-          title="Pick a topic to study"
-          text="Every topic in the syllabus is open. Start with the next one and the kit opens instantly."
-          action={first ? <Button onClick={() => choose(first)}>Open {first.title}</Button> : <Button variant="secondary" onClick={() => navigate('dashboard')}>Browse the syllabus</Button>}
+          title="Pick a place to visit"
+          text="Every place on the map is open. Start with the next one and its chapter opens instantly."
+          action={first ? <Button onClick={() => choose(first)}>Open {first.title}</Button> : <Button variant="secondary" onClick={() => navigate('dashboard')}>Browse the map</Button>}
         />
       </Card>
     );
@@ -169,7 +169,7 @@ export function Lesson() {
     window.setTimeout(() => setXpPop(false), 1500);
     celebrate('complete', originOf(completeRef.current));
     void complete(selected);
-    toast({ text: 'Topic complete · +40 XP', tone: 'success', icon: <Check size={16} /> });
+    toast({ text: 'Place lit · +40 XP', tone: 'success', icon: <Check size={16} /> });
   };
 
   const stageIndex = Math.max(0, STAGES.findIndex((stage) => stage.toLowerCase() === String(job?.stage || '').toLowerCase()));
@@ -185,7 +185,7 @@ export function Lesson() {
 
       <header className="lesson-head">
         <button type="button" className="back-link" onClick={() => navigate('dashboard')}>
-          <ArrowLeft size={16} /> Syllabus
+          <ArrowLeft size={16} /> Map
         </button>
         <p className="eyebrow">{selected.module}</p>
         <h1>{selected.title}</h1>
@@ -199,7 +199,7 @@ export function Lesson() {
             <span><Clock size={14} /> {pack.readingMinutes || selected.minutes} min read</span>
             <span><List size={14} /> {sections.length} sections</span>
             <span><Layers size={14} /> {depthLabel}</span>
-            <span className={cx('pill', isComplete ? 'pill-success' : '')}>{isComplete ? 'Completed' : BAND_LABEL[masteryBand(score)]}</span>
+            <span className={cx('pill', isComplete ? 'pill-success' : '')}>{isComplete ? 'Lit' : BAND_LABEL[masteryBand(score)]}</span>
           </div>
         )}
       </header>
@@ -221,7 +221,7 @@ export function Lesson() {
               </li>
             ))}
           </ol>
-          <p className="muted">The chapter below stays readable while the team works.</p>
+          <p className="muted">The chapter below stays readable while the party works.</p>
         </Card>
       )}
 
@@ -386,7 +386,7 @@ export function Lesson() {
               </div>
               {guest ? (
                 <div className="guest-box">
-                  <p className="muted">Sign in to write notes that stay with this topic.</p>
+                  <p className="muted">Sign in to write notes that stay with this place.</p>
                   <Button size="sm" onClick={() => requireAccount()}>Sign in free</Button>
                 </div>
               ) : (
@@ -396,7 +396,7 @@ export function Lesson() {
                   onChange={(event) => { setNotes(event.target.value); setNoteState('dirty'); }}
                   rows={5}
                   placeholder="Summarise the core idea in your own words — retrieval beats re-reading."
-                  aria-label="Your notes for this topic"
+                  aria-label="Your notes for this place"
                 />
               )}
             </Card>
@@ -404,14 +404,14 @@ export function Lesson() {
             <Card className="doubt-box">
               <div className="section-head">
                 <div>
-                  <p className="eyebrow">Ask the swarm</p>
-                  <h2>Stuck on this lesson?</h2>
+                  <p className="eyebrow">Ask the party</p>
+                  <h2>Stuck on this place?</h2>
                 </div>
                 <span className="brain-tag"><Brain size={15} /> Grounded in this chapter</span>
               </div>
               {guest ? (
                 <div className="guest-box">
-                  <p className="muted">The Dean answers doubts anchored to this exact lesson for signed-in learners.</p>
+                  <p className="muted">The Dean answers doubts anchored to this exact place for signed-in learners.</p>
                   <Button size="sm" onClick={() => requireAccount()}>Sign in free</Button>
                 </div>
               ) : (
@@ -431,7 +431,7 @@ export function Lesson() {
                       className="input"
                       value={doubt}
                       onChange={(event) => setDoubt(event.target.value)}
-                      placeholder="Ask anything about this topic…"
+                      placeholder="Ask anything about this place…"
                       aria-label="Your question"
                     />
                     <Button type="submit" disabled={doubtBusy || doubt.trim().length < 3}>
@@ -451,18 +451,18 @@ export function Lesson() {
             </Card>
 
             <div className="lesson-actions">
-              <Button variant="secondary" icon={<Zap size={16} />} onClick={() => navigate('kit-practice')}>Practice this topic</Button>
-              <Button variant="secondary" icon={<Layers size={16} />} onClick={() => navigate('flashcards')}>Flashcards</Button>
-              <Button variant="secondary" icon={<NotebookPen size={16} />} onClick={() => navigate('library')}>Reading Room</Button>
+              <Button variant="secondary" icon={<Zap size={16} />} onClick={() => navigate('kit-practice')}>Quiz this place</Button>
+              <Button variant="secondary" icon={<Layers size={16} />} onClick={() => navigate('flashcards')}>Loot</Button>
+              <Button variant="secondary" icon={<NotebookPen size={16} />} onClick={() => navigate('library')}>Archive</Button>
             </div>
 
             <nav className="lesson-pager" aria-label="Lesson navigation">
               {prev ? <Pager topic={prev} direction="prev" onOpen={choose} /> : <span />}
               <div className="complete-wrap" ref={completeRef}>
                 {isComplete ? (
-                  <span className="complete-done"><Check size={15} /> Completed</span>
+                  <span className="complete-done"><Check size={15} /> Lit</span>
                 ) : (
-                  <Button variant="lime" icon={<Check size={16} />} onClick={markComplete}>Mark complete · +40 XP</Button>
+                  <Button icon={<Check size={16} />} onClick={markComplete}>Light this place · +40 XP</Button>
                 )}
                 <XpPop amount={40} show={xpPop} />
               </div>
@@ -472,7 +472,7 @@ export function Lesson() {
 
           <aside className="lesson-rail" aria-label="Lesson tools">
             <Card className="rail-card">
-              <p className="eyebrow">In this lesson</p>
+              <p className="eyebrow">In this place</p>
               <nav aria-label="Sections">
                 {sections.map((section, i) => (
                   <button key={section.heading} type="button" className={cx('rail-link', active === i && 'active')} onClick={() => goTo(i)} aria-current={active === i ? 'true' : undefined}>
@@ -496,8 +496,8 @@ export function Lesson() {
               <p className="eyebrow">{isLocal ? 'Optional · AI expansion' : 'Regenerate with AI'}</p>
               <p className="muted">
                 {isLocal
-                  ? 'The chapter is complete on its own. Run the team for a second, cited angle.'
-                  : 'Run the team again for a fresh, cited version. This chapter stays saved.'}
+                  ? 'The chapter is complete on its own. Send the party for a second, cited angle.'
+                  : 'Send the party again for a fresh, cited version. This chapter stays saved.'}
               </p>
               <div className="depth-picker" role="radiogroup" aria-label="Explanation depth">
                 {DEPTHS.map((option) => (
@@ -517,7 +517,7 @@ export function Lesson() {
               <Button variant="soft" block icon={<Sparkles size={16} />} disabled={Boolean(job)} onClick={() => void start(selected, depth, true)}>
                 {isLocal ? 'Generate AI expansion' : 'Regenerate chapter'}
               </Button>
-              <small className="muted">If the team is offline, the chapter you are reading stays available.</small>
+              <small className="muted">If the party is offline, the chapter you are reading stays available.</small>
             </Card>
           </aside>
         </div>

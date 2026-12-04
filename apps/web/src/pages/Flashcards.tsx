@@ -1,7 +1,7 @@
 /**
- * Flashcards — spaced repetition. One card, one honest grade. The scheduler
- * only works when the grade is honest, so the screen stays out of the way:
- * recall, flip, grade, next.
+ * Flashcards — loot. One chest, one honest grade. The scheduler only works
+ * when the grade is honest, so the screen stays out of the way: recall, open,
+ * grade, next.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, Layers, Lock, RotateCcw, Sparkles } from 'lucide-react';
@@ -12,7 +12,7 @@ import { haptic } from '../lib/haptics';
 import { Bar } from '../motion/primitives';
 import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
-import { Stage3D } from '../components/Stage3D';
+import { ArtStage } from '../components/ArtStage';
 
 type Card = {
   cardKey: string; topicId: string; question: string; answer: string; fresh: boolean;
@@ -113,7 +113,7 @@ export function Flashcards() {
       const cards: Card[] = (pack.flashcards || []).map((item: { question: string; answer: string }) => ({
         cardKey: `${deckTopic}:${item.question}`, topicId: deckTopic, question: item.question, answer: item.answer, fresh: true,
       }));
-      if (!cards.length) { toast({ text: 'That topic has no cards yet.', tone: 'error' }); return; }
+      if (!cards.length) { toast({ text: 'That place has no cards yet.', tone: 'error' }); return; }
       setQueue(cards);
       setTotal(cards.length);
       setDone(0);
@@ -129,27 +129,28 @@ export function Flashcards() {
 
   return (
     <>
-      <Stage3D scene="cards" view="right" className="practice-stage">
+      <ArtStage art="loot" view="right" className="practice-stage">
         <div className="stage-content practice-hero">
           <div className="practice-hero-text">
-            <p className="stage-eyebrow">Spaced repetition</p>
-            <h1 className="stage-title">Recall, then grade honestly</h1>
-            <p className="stage-sub">Say the answer before you flip. The scheduler brings each card back right before you would forget it.</p>
+            <p className="stage-eyebrow">Loot · spaced repetition</p>
+            <h1 className="stage-title">Recall, then grade the haul</h1>
+            <p className="stage-sub">Say the answer before you open the chest. The scheduler brings each card back right before you would forget it.</p>
           </div>
+          <p className="stage-num">{queue.length}<span>chests left</span></p>
           <div className="stage-chips">
-            <span className="stage-chip"><Layers size={15} /> {queue.length} remaining</span>
-            <span className="stage-chip"><Check size={15} /> {done} graded</span>
+            <span className="stage-chip"><Layers size={15} /> {queue.length} chests left</span>
+            <span className="stage-chip"><Check size={15} /> {done} opened</span>
             <span className="stage-chip"><Sparkles size={15} /> +{done * 4} XP</span>
           </div>
         </div>
-      </Stage3D>
+      </ArtStage>
 
       {guest ? (
         <Card>
           <Empty
             icon={<Lock size={26} />}
-            title="Flashcards need an account"
-            text="Sign in and the cards from your lessons come back on a spaced schedule."
+            title="Loot needs an account"
+            text="Sign in and the cards from your places come back on a spaced schedule."
             action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
           />
         </Card>
@@ -162,7 +163,7 @@ export function Flashcards() {
       ) : card ? (
         <div className="flashcard-shell">
           <div className="flashcard-progress">
-            <span className={cx('pill', card.fresh ? 'pill-accent' : 'pill-gold')}>{card.fresh ? 'New card' : 'Due review'}</span>
+            <span className={cx('pill', card.fresh ? 'pill-accent' : 'pill-gold')}>{card.fresh ? 'New chest' : 'Due chest'}</span>
             {topicTitle && <span className="dim">{topicTitle}</span>}
             <span className="grow" />
             <span className="num">{done} / {Math.max(total, done + queue.length)}</span>
@@ -178,7 +179,7 @@ export function Flashcards() {
               <span className={cx('flashcard-face front', card.question.length > 140 && 'long')} aria-hidden={flipped}>
                 <small>Question</small>
                 <strong><PlainText text={card.question} /></strong>
-                <em>Tap or press Space to reveal</em>
+                <em>Tap or press Space to open</em>
               </span>
               <span className={cx('flashcard-face back', card.answer.length > 140 && 'long')} aria-hidden={!flipped}>
                 <small>Answer</small>
@@ -212,30 +213,30 @@ export function Flashcards() {
           <Card>
             <Empty
               icon={<Check size={26} />}
-              title={done ? 'All caught up — superb recall.' : 'Your review queue is empty'}
+              title={done ? 'Stash cleared — superb recall.' : 'No loot is due'}
               text={done
-                ? `You graded ${done} card${done === 1 ? '' : 's'} this session. They will return right before you forget.`
-                : 'Nothing is due right now. Study a topic’s cards anyway, or open a lesson to add new ones.'}
+                ? `You opened ${done} chest${done === 1 ? '' : 's'} this session. They will return right before you forget.`
+                : 'Nothing is due right now. Crack a place’s stash anyway, or set out to a new place to add more.'}
               action={(
                 <div className="row wrap">
                   <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={load}>Check again</Button>
-                  <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={() => navigate('lesson')}>Back to lesson</Button>
+                  <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={() => navigate('lesson')}>Back to the trail</Button>
                 </div>
               )}
             />
           </Card>
 
           <Card className="deck-picker">
-            <p className="eyebrow">Study a topic now</p>
-            <h2>Pull a chapter’s cards into this session</h2>
+            <p className="eyebrow">Crack a stash now</p>
+            <h2>Pull a place’s cards into this session</h2>
             <label className="field">
-              <span className="field-label">Topic</span>
+              <span className="field-label">Place</span>
               <select className="select" value={deckTopic} onChange={(event) => setDeckTopic(event.target.value)}>
                 {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.module} · {topic.title}</option>)}
               </select>
             </label>
             <Button variant="soft" icon={<Layers size={16} />} disabled={deckBusy || !deckTopic} onClick={() => void studyTopic()}>
-              {deckBusy ? 'Loading cards…' : 'Load cards'}
+              {deckBusy ? 'Opening…' : 'Open the stash'}
             </Button>
           </Card>
         </div>

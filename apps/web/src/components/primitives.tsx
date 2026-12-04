@@ -105,9 +105,15 @@ export function Banner({ tone, icon, title, children, action }: {
 /* --------------------------------------------------------------- avatars */
 
 export function Avatar({ name, src, size = '', hue, className }: { name?: string | null; src?: React.ReactNode; size?: '' | 'sm' | 'lg' | 'xl'; hue?: number; className?: string }) {
-  const background = hue === undefined ? undefined : `linear-gradient(135deg, hsl(${hue} 72% 56%), hsl(${(hue + 40) % 360} 78% 62%))`;
+  // One flat pastel per person, with the same dark ink as the cards: readable in
+  // both themes and never a dark disc on a light rail.
+  const background = hue === undefined ? undefined : `hsl(${hue} 48% 84%)`;
   return (
-    <span className={cx('avatar', size && `avatar-${size}`, className)} style={background ? { background } : undefined} aria-hidden>
+    <span
+      className={cx('avatar', size && `avatar-${size}`, className)}
+      style={background ? { background, color: '#1d2133' } : undefined}
+      aria-hidden
+    >
       {src || initials(name)}
     </span>
   );

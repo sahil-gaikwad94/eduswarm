@@ -970,12 +970,12 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
   const nextNew = topics.find((t) => !snap.progress.some((p) => p.topicId === t.id && p.completed));
   const weakModule = [...modules].sort((a, b) => a.score - b.score).find((m) => m.score < 80);
   const nextActions: any[] = [];
-  if (totalDue > 0) nextActions.push({ kind: 'review', icon: '▤', title: `Review ${totalDue} due card${totalDue === 1 ? '' : 's'}`, detail: 'Spaced repetition keeps recall sharp.', page: 'flashcards' });
-  if (snap.mistakes.length > 0) nextActions.push({ kind: 'repair', icon: '!', title: `Repair ${snap.mistakes.length} mistake${snap.mistakes.length === 1 ? '' : 's'}`, detail: `Start with ${snap.mistakes[0].topic || 'your latest miss'}.`, page: 'mistakes' });
-  if (nextNew) nextActions.push({ kind: 'learn', icon: '◈', title: `Continue: ${nextNew.title}`, detail: nextNew.module, page: 'lesson', topicId: nextNew.id });
-  if (weakModule && snap.attempts.length > 0) nextActions.push({ kind: 'drill', icon: '✓', title: `Drill ${weakModule.module}`, detail: `Mastery ${weakModule.score}% — adaptive questions first.`, page: 'practice' });
-  if (snap.progress.filter((p) => p.completed).length >= 3) nextActions.push({ kind: 'mock', icon: '◷', title: 'Take a mini mock', detail: 'Timed, with GATE negative marking.', page: 'practice' });
-  if (!nextActions.length) nextActions.push({ kind: 'explore', icon: '▦', title: 'Explore the syllabus', detail: 'Pick any topic to generate your first kit.', page: 'dashboard' });
+  if (totalDue > 0) nextActions.push({ kind: 'review', icon: '▤', title: `Crack ${totalDue} due chest${totalDue === 1 ? '' : 's'}`, detail: 'Spaced repetition keeps recall sharp.', page: 'flashcards' });
+  if (snap.mistakes.length > 0) nextActions.push({ kind: 'repair', icon: '!', title: `Rematch ${snap.mistakes.length} miss${snap.mistakes.length === 1 ? '' : 'es'}`, detail: `Start with ${snap.mistakes[0].topic || 'your latest miss'}.`, page: 'mistakes' });
+  if (nextNew) nextActions.push({ kind: 'learn', icon: '◈', title: `Set out for ${nextNew.title}`, detail: nextNew.module, page: 'lesson', topicId: nextNew.id });
+  if (weakModule && snap.attempts.length > 0) nextActions.push({ kind: 'drill', icon: '✓', title: `Skirmish in ${weakModule.module}`, detail: `Mastery ${weakModule.score}% — adaptive questions first.`, page: 'practice' });
+  if (snap.progress.filter((p) => p.completed).length >= 3) nextActions.push({ kind: 'mock', icon: '◷', title: 'Challenge a boss', detail: 'Timed, with GATE negative marking.', page: 'practice' });
+  if (!nextActions.length) nextActions.push({ kind: 'explore', icon: '▦', title: 'Scout the map', detail: 'Pick any place to open your first chapter.', page: 'dashboard' });
 
   const bySubject = new Map<string, { correct: number; total: number }>();
   for (const a of snap.attempts) {
@@ -989,18 +989,18 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
   const insights: string[] = [];
   const completedCount = snap.progress.filter((p) => p.completed).length;
   insights.push(completedCount === 0
-    ? 'Generate your first study kit to activate mastery tracking.'
-    : `You have completed ${completedCount} of ${topics.length} tutorials in this universe.`);
+    ? 'Light your first place to switch on the mastery map.'
+    : `You have lit ${completedCount} of ${topics.length} places in this world.`);
   if (snap.attempts.length >= 5) {
-    insights.push(`Practice accuracy is ${accuracyOf(snap.attempts)}% across ${snap.attempts.length} attempts.`);
+    insights.push(`Strike accuracy is ${accuracyOf(snap.attempts)}% across ${snap.attempts.length} attempts.`);
     if (weakSubject) insights.push(`Weakest area with real volume: ${weakSubject[0]} (${Math.round((weakSubject[1].correct / weakSubject[1].total) * 100)}%).`);
   } else if (snap.attempts.length > 0) {
     insights.push('Answer a few more questions to unlock weak-area detection.');
   } else {
-    insights.push('Attempt the PYQ lab once — adaptive picks improve with every answer.');
+    insights.push('Run one skirmish — adaptive picks improve with every answer.');
   }
   insights.push(streak.current >= 2
-    ? `You are on a ${streak.current}-day streak. Protect it with a 15-minute review.`
+    ? `You are on a ${streak.current}-day streak. Protect it with a 15-minute loot run.`
     : 'Short daily sessions beat weekend marathons — consistency builds recall.');
 
   const week: any[] = [];

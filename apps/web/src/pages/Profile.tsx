@@ -1,6 +1,6 @@
 /**
- * Profile — your corner of the swarm: avatar, level, the numbers that matter,
- * and the settings that shape the plan.
+ * Profile — your hero sheet: avatar, level, the numbers that matter, and the
+ * settings that shape the quest.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Award, BookOpen, Check, ExternalLink, Flame, LogOut, Star, Target, User as UserIcon } from 'lucide-react';
@@ -12,7 +12,7 @@ import { Bar, Ring, Segmented, Tabs } from '../motion/primitives';
 import { Button, Card, Empty, Field, Switch, useToast } from '../components/primitives';
 import { ACCESSORY_IDS, AVATAR_COLORS, avatarColorById } from '../components/Mascot';
 import { UserAvatar } from '../components/UserAvatar';
-import { Stage3D } from '../components/Stage3D';
+import { ArtStage } from '../components/ArtStage';
 import type { SkillLevel } from '../app/types';
 
 type Resource = { id: string; title: string; publisher: string; url: string; kind: string };
@@ -111,20 +111,21 @@ export function Profile() {
 
   return (
     <>
-      <Stage3D scene="profile" view="right" className="hub-stage">
+      <ArtStage art="medal" view="right" className="hub-stage">
         <div className="stage-content hub-hero">
           <div className="hub-hero-text">
-            <p className="stage-eyebrow">Your corner of the swarm</p>
+            <p className="stage-eyebrow">Your hero sheet</p>
             <h1 className="stage-title">{user.name}</h1>
             <p className="stage-sub">{user.bio || 'No bio yet — say what you are studying and why.'}</p>
           </div>
+          <p className="stage-num">{dashboard?.level.level ?? 1}<span>level</span></p>
           <div className="stage-chips">
             <span className="stage-chip"><UserIcon size={15} /> @{user.handle || 'learner'}</span>
             <span className="stage-chip"><Flame size={15} /> {dashboard?.streak.current ?? 0}-day streak</span>
-            <span className="stage-chip"><Award size={15} /> {unlocked.length} achievements</span>
+            <span className="stage-chip"><Award size={15} /> {unlocked.length} medals</span>
           </div>
         </div>
-      </Stage3D>
+      </ArtStage>
 
       <Card className="profile-card">
         <div className="profile-identity">
@@ -133,8 +134,8 @@ export function Profile() {
             <h2>{user.name}</h2>
             <p className="muted">@{user.handle || 'learner'}{joined ? ` · joined ${joined}` : ''}</p>
             <div className="profile-stats">
-              <span><b>{dashboard?.completedTopics ?? 0}</b> topics</span>
-              <span><b>{dashboard?.totalAttempts ?? 0}</b> attempts</span>
+              <span><b>{dashboard?.completedTopics ?? 0}</b> places lit</span>
+              <span><b>{dashboard?.totalAttempts ?? 0}</b> strikes</span>
               <span><b>{dashboard?.accuracy ?? 0}%</b> accuracy</span>
               <span><b>{dashboard?.xp ?? 0}</b> XP</span>
             </div>
@@ -146,19 +147,19 @@ export function Profile() {
           </Ring>
           <div>
             <b>Level {dashboard?.level.level ?? 1}</b>
-            <small className="muted">{dashboard ? `${dashboard.level.needed - dashboard.level.into} XP to level ${dashboard.level.level + 1}` : 'XP grows with every attempt'}</small>
+            <small className="muted">{dashboard ? `${dashboard.level.needed - dashboard.level.into} XP to level ${dashboard.level.level + 1}` : 'XP grows with every strike'}</small>
           </div>
         </div>
       </Card>
 
       <Tabs
-        label="Profile sections"
+        label="Hero sections"
         value={tab}
         onChange={(id) => setTab(id as Tab)}
         items={[
           { id: 'overview', label: 'Overview' },
           { id: 'settings', label: 'Settings' },
-          { id: 'saved', label: 'Saved reads', count: savedResources.length },
+          { id: 'saved', label: 'Saved shelf', count: savedResources.length },
         ]}
       />
 
@@ -170,7 +171,7 @@ export function Profile() {
                 <p className="eyebrow">This week</p>
                 <h3>{week.reduce((sum, day) => sum + day.xp, 0)} XP</h3>
               </div>
-              <span className="pill pill-lime">{week.reduce((sum, day) => sum + day.attempts, 0)} attempts</span>
+              <span className="pill pill-lime">{week.reduce((sum, day) => sum + day.attempts, 0)} strikes</span>
             </div>
             <div className="week-bars tall" role="img" aria-label={`XP over the last 7 days: ${week.map((day) => `${day.date} ${day.xp}`).join(', ')}`}>
               {week.map((day) => (
@@ -186,7 +187,7 @@ export function Profile() {
             <div className="section-head">
               <div>
                 <p className="eyebrow">Proof of work</p>
-                <h3>Achievements</h3>
+                <h3>Medals</h3>
               </div>
               <button type="button" className="link" onClick={() => navigate('progress')}>See all</button>
             </div>
@@ -198,7 +199,7 @@ export function Profile() {
                   <small>{item.desc}</small>
                 </div>
               ))}
-              {unlocked.length === 0 && <p className="muted">Finish a lesson or answer a few questions — the first badge is close.</p>}
+              {unlocked.length === 0 && <p className="muted">Light a place or land a few strikes — the first medal is close.</p>}
             </div>
           </Card>
 
@@ -259,7 +260,7 @@ export function Profile() {
                 <span className="field-label">Level</span>
                 <Segmented label="Skill level" value={form.skillLevel} onChange={(id) => setForm({ ...form, skillLevel: id as SkillLevel })} items={LEVELS} />
               </div>
-              <Field label={`Daily budget · ${form.dailyMinutes} min`} hint="The mission plan is built to fit this.">
+              <Field label={`Daily budget · ${form.dailyMinutes} min`} hint="The quest is built to fit this.">
                 <input className="range" type="range" min={15} max={240} step={5} value={form.dailyMinutes} onChange={(event) => setForm({ ...form, dailyMinutes: Number(event.target.value) })} />
               </Field>
               <Field label="Target date" hint="Optional — the plan paces itself to it.">
@@ -268,7 +269,7 @@ export function Profile() {
               <div className="settings-switch settings-wide">
                 <div>
                   <b>Private profile</b>
-                  <small className="muted">Hide your handle and stats from the community.</small>
+                  <small className="muted">Hide your handle and stats from the campfire.</small>
                 </div>
                 <Switch checked={form.private} onChange={(next) => setForm({ ...form, private: next })} label="Private profile" />
               </div>
@@ -289,8 +290,8 @@ export function Profile() {
             <Empty
               icon={<BookOpen size={26} />}
               title="No saved reads yet"
-              text="Star a resource in the Reading Room and it waits here."
-              action={<Button variant="secondary" onClick={() => navigate('library')}>Open the Reading Room</Button>}
+              text="Star a read in the Archive and it waits here."
+              action={<Button variant="secondary" onClick={() => navigate('library')}>Open the Archive</Button>}
             />
           </Card>
         ) : (
@@ -313,10 +314,10 @@ export function Profile() {
       <Card className="profile-goal">
         <span className="link-icon"><Target size={18} /></span>
         <span className="link-copy">
-          <b>Studying {dashboard?.totalTopics ?? 0} topics in this universe</b>
-          <small>Switch universes from the sidebar; progress is kept per universe.</small>
+          <b>{dashboard?.totalTopics ?? 0} places in this world</b>
+          <small>Switch worlds from the rail; progress is kept per world.</small>
         </span>
-        <Bar value={(dashboard?.completedTopics || 0) / Math.max(1, dashboard?.totalTopics || 1)} label="Universe progress" />
+        <Bar value={(dashboard?.completedTopics || 0) / Math.max(1, dashboard?.totalTopics || 1)} label="World progress" />
       </Card>
     </>
   );

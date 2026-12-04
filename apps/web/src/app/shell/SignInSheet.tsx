@@ -8,7 +8,7 @@ import { MascotFace } from '../../components/Mascot';
 const PERKS = [
   { icon: <Flame size={18} />, text: 'Daily streak and XP that survive a closed tab' },
   { icon: <Trophy size={18} />, text: 'Mastery per topic, mock scores and achievements' },
-  { icon: <Sparkles size={18} />, text: 'Mistake notebook and spaced-repetition cards' },
+  { icon: <Sparkles size={18} />, text: 'Rematches and spaced-repetition loot' },
 ];
 
 function GoogleMark() {

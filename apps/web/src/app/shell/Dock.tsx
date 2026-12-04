@@ -7,11 +7,11 @@ import { cx } from '../../lib/format';
 import { SPRING } from '../../motion/primitives';
 
 const ITEMS: Array<{ page: Page; label: string; icon: React.ReactNode; active: (current: Page) => boolean }> = [
-  { page: 'dashboard', label: 'Home', icon: <Home />, active: (current) => current === 'dashboard' || current === 'lesson' },
-  { page: 'plan', label: 'Mission', icon: <Target />, active: (current) => current === 'plan' },
-  { page: 'practice', label: 'Practice', icon: <Zap />, active: (current) => ['practice', 'kit-practice', 'flashcards', 'mistakes'].includes(current) },
-  { page: 'library', label: 'Reading', icon: <NotebookPen />, active: (current) => current === 'library' },
-  { page: 'discussions', label: 'Discuss', icon: <MessagesSquare />, active: (current) => current === 'discussions' },
+  { page: 'dashboard', label: 'Camp', icon: <Home />, active: (current) => current === 'dashboard' || current === 'lesson' },
+  { page: 'plan', label: 'Quest', icon: <Target />, active: (current) => current === 'plan' },
+  { page: 'practice', label: 'Arena', icon: <Zap />, active: (current) => ['practice', 'kit-practice', 'flashcards', 'mistakes'].includes(current) },
+  { page: 'library', label: 'Archive', icon: <NotebookPen />, active: (current) => current === 'library' },
+  { page: 'discussions', label: 'Campfire', icon: <MessagesSquare />, active: (current) => current === 'discussions' },
 ];
 
 export function Dock() {

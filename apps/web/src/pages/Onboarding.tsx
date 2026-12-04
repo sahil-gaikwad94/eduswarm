@@ -1,7 +1,7 @@
 /**
  * Onboarding — three calm steps between the landing page and the app:
- * who you are, which universe you are entering, and the daily budget the
- * mission plan is built around. The 3D stage reacts to every choice.
+ * who you are, which world you are entering, and the daily budget the quest is
+ * built around. The 3D stage reacts to every choice.
  */
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Sparkles, Target } from 'lucide-react';
@@ -14,19 +14,19 @@ import { Segmented } from '../motion/primitives';
 import { Button, Card, Field } from '../components/primitives';
 import { ACCESSORY_IDS, AVATAR_COLORS } from '../components/Mascot';
 import { PlainText } from '../components/RichText';
-import { Stage3D } from '../components/Stage3D';
-import type { SceneKey } from '../three/scenes';
+import { ArtStage } from '../components/ArtStage';
+import type { ArtKey } from '../components/ArtStage';
 import type { AvatarSpec, SkillLevel } from '../app/types';
 
 const STEPS = [
-  { title: 'What should the swarm call you?', short: 'You' },
-  { title: 'Pick your universe', short: 'Universe' },
-  { title: 'Shape your plan', short: 'Plan' },
+  { title: 'What should the party call you?', short: 'You' },
+  { title: 'Pick your world', short: 'World' },
+  { title: 'Shape your quest', short: 'Quest' },
 ];
 const GOAL_TITLE: Record<UniverseId, string> = {
   'gate-cs': 'Clear GATE CS', 'web-dev': 'Become job-ready full-stack', 'ai-ml': 'Ship real AI systems',
 };
-const UNIVERSE_SCENE: Record<UniverseId, SceneKey> = { 'gate-cs': 'exam', 'web-dev': 'code', 'ai-ml': 'ai' };
+const UNIVERSE_ART: Record<UniverseId, ArtKey> = { 'gate-cs': 'tidewater', 'web-dev': 'grove', 'ai-ml': 'dusk' };
 const ACCESSORY_LABEL: Record<string, string> = {
   none: 'Bare', glasses: 'Glasses', cap: 'Cap', headband: 'Headband', star: 'Star', antenna: 'Antenna',
 };
@@ -142,23 +142,23 @@ export function Onboarding() {
     }
   };
 
-  const scene: SceneKey = step === 0 ? 'welcome' : step === 1 ? UNIVERSE_SCENE[form.goal] : 'mission';
+  const art: ArtKey = step === 0 ? 'welcome' : step === 1 ? UNIVERSE_ART[form.goal] : 'quest';
 
   return (
     <main className="onboarding">
       <div className="onboarding-stage" data-universe={form.goal}>
-        <Stage3D key={`${step}-${form.goal}`} scene={scene} className="onboarding-stage-3d">
+        <ArtStage key={`${step}-${form.goal}`} art={art} className="onboarding-stage-3d">
           <div className="stage-content onboarding-stage-content">
             <p className="stage-eyebrow">Step {step + 1} of {STEPS.length}</p>
-            <h2 className="stage-title">{step === 0 ? `Hello, ${form.name.trim() || 'learner'}.` : step === 1 ? universe.title : 'One mission a day.'}</h2>
+            <h2 className="stage-title">{step === 0 ? `Hello, ${form.name.trim() || 'learner'}.` : step === 1 ? universe.title : 'One quest a day.'}</h2>
             <div className="stage-chips">
               {step === 0 && <span className="stage-chip"><Sparkles size={15} /> Your Doddly grows with you</span>}
               {step === 1 && <span className="stage-chip">{universe.world} world</span>}
               {step === 2 && <span className="stage-chip"><Target size={15} /> {form.dailyMinutes} min a day</span>}
-              {step === 2 && <span className="stage-chip">≈ {weeklyLessons} lessons a week</span>}
+              {step === 2 && <span className="stage-chip">≈ {weeklyLessons} places a week</span>}
             </div>
           </div>
-        </Stage3D>
+        </ArtStage>
       </div>
 
       <div className="onboarding-panel">
@@ -176,7 +176,7 @@ export function Onboarding() {
 
           {step === 0 && (
             <div className="onboarding-body">
-              <Field label="Your name" hint="The swarm uses it in lessons, notes and discussions.">
+              <Field label="Your name" hint="The party uses it in chapters, notes and the campfire.">
                 <input
                   className="input"
                   value={form.name}
@@ -225,7 +225,7 @@ export function Onboarding() {
 
           {step === 1 && (
             <div className="onboarding-body">
-              <div className="onboarding-universes" role="radiogroup" aria-label="Learning universe">
+              <div className="onboarding-universes" role="radiogroup" aria-label="Learning world">
                 {UNIVERSES.map((item) => (
                   <button
                     key={item.id}
@@ -243,7 +243,7 @@ export function Onboarding() {
                   </button>
                 ))}
               </div>
-              <p className="muted onboarding-note">You can switch universes any time; progress is kept per universe.</p>
+              <p className="muted onboarding-note">You can switch worlds any time; progress is kept per world.</p>
             </div>
           )}
 
@@ -273,7 +273,7 @@ export function Onboarding() {
                   aria-label="Daily study minutes"
                   onChange={(event) => setForm({ ...form, dailyMinutes: Number(event.target.value) })}
                 />
-                <span className="field-hint">About {weeklyLessons} lessons a week. The mission plan is built to fit this.</span>
+                <span className="field-hint">About {weeklyLessons} places a week. The quest is built to fit this.</span>
               </div>
 
               <div className="onboarding-row">
@@ -330,11 +330,11 @@ export function Onboarding() {
             <span className="grow" />
             {step < STEPS.length - 1
               ? <Button size="lg" onClick={next} iconRight={<ArrowRight size={18} />}>Continue</Button>
-              : <Button size="lg" onClick={() => { void launch(); }} disabled={busy} iconRight={<ArrowRight size={18} />}>{busy ? 'Launching…' : 'Launch my universe'}</Button>}
+              : <Button size="lg" onClick={() => { void launch(); }} disabled={busy} iconRight={<ArrowRight size={18} />}>{busy ? 'Entering…' : 'Enter my world'}</Button>}
           </div>
         </Card>
 
-        <p className="onboarding-foot muted">Everything here can be changed later in Profile.</p>
+        <p className="onboarding-foot muted">Everything here can be changed later in Hero.</p>
       </div>
     </main>
   );

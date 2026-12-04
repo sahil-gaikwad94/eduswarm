@@ -1,17 +1,17 @@
 /**
- * Progress — the honest picture: what you have finished, how accurate you
- * are, where the week went, and every question you solved with its
- * step-by-step solution.
+ * Progress — the journey: the route you have walked, how accurate you are,
+ * where the week went, and every question you solved with its step-by-step
+ * solution.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Award, Check, Flame, Lock, Star, Target, TrendingUp, X } from 'lucide-react';
+import { Award, Check, Flag, Flame, Lock, Star, Target, TrendingUp, X } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { cx, masteryBand, shortWeekday } from '../lib/format';
 import { Bar, Ring, Segmented } from '../motion/primitives';
 import { Button, Card, Empty, Skeleton } from '../components/primitives';
 import { PlainText } from '../components/RichText';
-import { Stage3D } from '../components/Stage3D';
+import { ArtStage } from '../components/ArtStage';
 
 type Attempt = {
   id: string; questionId: string; subject: string; topic: string; question: string;
@@ -23,13 +23,13 @@ type Day = { date: string; label: string; attempts: number; correct: number; xp:
 type Metric = 'attempts' | 'xp' | 'reviews';
 
 const METRICS: Array<{ id: Metric; label: string; unit: string }> = [
-  { id: 'attempts', label: 'Attempts', unit: 'attempts' },
+  { id: 'attempts', label: 'Strikes', unit: 'strikes' },
   { id: 'xp', label: 'XP', unit: 'XP' },
-  { id: 'reviews', label: 'Card reviews', unit: 'reviews' },
+  { id: 'reviews', label: 'Chests', unit: 'chests' },
 ];
 
 export function Progress() {
-  const { dashboard, progress, navigate } = useApp();
+  const { dashboard, progress, topics, completed, navigate } = useApp();
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [days, setDays] = useState<Day[]>([]);
@@ -66,6 +66,25 @@ export function Progress() {
     return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
   }, [attempts]);
 
+  /** The route: one leg per region, in curriculum order, with the one you are in. */
+  const legs = useMemo(() => {
+    const order = [...new Set(topics.map((topic) => topic.module))];
+    const byModule = new Map((dashboard?.mastery || []).map((item) => [item.module, item]));
+    const here = order.find((module) => topics.some((topic) => topic.module === module && !completed.has(topic.id)));
+    return order.map((module, index) => {
+      const item = byModule.get(module);
+      const group = topics.filter((topic) => topic.module === module);
+      const total = item?.topics ?? group.length;
+      const lit = item?.completed ?? group.filter((topic) => completed.has(topic.id)).length;
+      const score = item?.score ?? 0;
+      const cleared = total > 0 && lit >= total;
+      return { module, index, lit, total, score, cleared, here: module === here, band: cleared ? 'mastered' : masteryBand(score) };
+    });
+  }, [completed, dashboard?.mastery, topics]);
+  const litPlaces = legs.reduce((sum, leg) => sum + leg.lit, 0);
+  const allPlaces = legs.reduce((sum, leg) => sum + leg.total, 0);
+  const hereLeg = legs.find((leg) => leg.here);
+
   const max = Math.max(1, ...days.map((day) => day[metric]));
   const total = days.reduce((sum, day) => sum + day[metric], 0);
   const today = new Date().toISOString().slice(0, 10);
@@ -76,42 +95,66 @@ export function Progress() {
 
   return (
     <>
-      <Stage3D scene="progress" view="right" className="hub-stage">
+      <ArtStage art="journey" view="right" className="hub-stage">
         <div className="stage-content hub-hero">
           <div className="hub-hero-text">
-            <p className="stage-eyebrow">Your learning rhythm</p>
-            <h1 className="stage-title">Progress you can see</h1>
-            <p className="stage-sub">Finished topics, accuracy, the week’s momentum and every solved question — with the reasoning that got you there.</p>
+            <p className="stage-eyebrow">Your journey</p>
+            <h1 className="stage-title">The road so far</h1>
+            <p className="stage-sub">Lit places, accuracy, the week’s momentum and every solved question — with the reasoning that got you there.</p>
           </div>
+          <p className="stage-num">{dashboard?.completedTopics ?? 0}<span>places lit</span></p>
           <div className="stage-chips">
             <span className="stage-chip"><TrendingUp size={15} /> Level {dashboard?.level.level ?? 1}</span>
             <span className="stage-chip"><Flame size={15} /> {dashboard?.streak.current ?? 0}-day streak</span>
             <span className="stage-chip"><Target size={15} /> {dashboard?.accuracy ?? 0}% accuracy</span>
           </div>
         </div>
-      </Stage3D>
+      </ArtStage>
+
+      <Card className="journey">
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">The journey</p>
+            <h2>{litPlaces} of {allPlaces} places lit across {legs.length} regions</h2>
+          </div>
+          <span className="pill pill-accent">{hereLeg ? `Now in ${hereLeg.module}` : 'Every region lit'}</span>
+        </div>
+        <div className="journey-track" role="list" aria-label="Journey through the regions" tabIndex={0}>
+          {legs.map((leg) => (
+            <div key={leg.module} role="listitem" className={cx('journey-leg', leg.here ? 'here' : leg.band)}>
+              <span className="journey-node" aria-hidden>
+                {leg.cleared ? <Check size={20} /> : leg.here ? <Flag size={18} /> : leg.index + 1}
+              </span>
+              <span className="journey-label">
+                <b>{leg.module}</b>
+                <small>{leg.here ? 'You are here' : `${leg.lit}/${leg.total} lit`} · {leg.score}%</small>
+              </span>
+            </div>
+          ))}
+        </div>
+      </Card>
 
       <div className="progress-stats">
         <Card className="stat-card">
-          <span className="stat-label">Topics complete</span>
+          <span className="stat-label">Places lit</span>
           <b className="stat-value">{dashboard?.completedTopics ?? 0}</b>
-          <Bar value={(dashboard?.completedTopics || 0) / Math.max(1, dashboard?.totalTopics || 1)} label="Syllabus completed" />
-          <small className="muted">of {dashboard?.totalTopics ?? 0} in this universe</small>
+          <Bar value={(dashboard?.completedTopics || 0) / Math.max(1, dashboard?.totalTopics || 1)} label="World lit" />
+          <small className="muted">of {dashboard?.totalTopics ?? 0} in this world</small>
         </Card>
         <Card className="stat-card">
-          <span className="stat-label">Questions attempted</span>
+          <span className="stat-label">Strikes landed</span>
           <b className="stat-value">{dashboard?.totalAttempts ?? 0}</b>
-          <small className="muted">{dashboard?.accuracy ?? 0}% correct · {dashboard?.mistakes ?? 0} in the notebook</small>
+          <small className="muted">{dashboard?.accuracy ?? 0}% correct · {dashboard?.mistakes ?? 0} rematches</small>
         </Card>
         <Card className="stat-card">
-          <span className="stat-label">Cards reviewed</span>
+          <span className="stat-label">Chests opened</span>
           <b className="stat-value">{cardsReviewed}</b>
           <small className="muted">{dashboard?.dueReviews ?? 0} due right now</small>
         </Card>
         <Card className="stat-card">
-          <span className="stat-label">Mocks submitted</span>
+          <span className="stat-label">Boss fights fought</span>
           <b className="stat-value">{mocks}</b>
-          <small className="muted">{unlocked} of {achievements.length} achievements</small>
+          <small className="muted">{unlocked} of {achievements.length} medals</small>
         </Card>
       </div>
 
@@ -151,9 +194,9 @@ export function Progress() {
           <div className="section-head">
             <div>
               <p className="eyebrow">Mastery</p>
-              <h2>By module</h2>
+              <h2>By region</h2>
             </div>
-            <button type="button" className="link" onClick={() => navigate('dashboard')}>Syllabus</button>
+            <button type="button" className="link" onClick={() => navigate('dashboard')}>Map</button>
           </div>
           <div className="mastery-rows">
             {(dashboard?.mastery || []).map((item) => (
@@ -163,7 +206,7 @@ export function Progress() {
                 </Ring>
                 <div>
                   <b>{item.module}</b>
-                  <small>{item.completed}/{item.topics} topics done</small>
+                  <small>{item.completed}/{item.topics} places lit</small>
                 </div>
               </div>
             ))}
@@ -175,7 +218,7 @@ export function Progress() {
         <div className="section-head">
           <div>
             <p className="eyebrow">Proof of work</p>
-            <h2>Achievements</h2>
+            <h2>Medals</h2>
           </div>
           <span className="pill pill-gold"><Award size={14} /> {unlocked} unlocked</span>
         </div>
@@ -211,8 +254,8 @@ export function Progress() {
             <Empty
               icon={<Target size={26} />}
               title="Your solved questions will appear here"
-              text="Answer a sprint or a kit quiz and EduSwarm saves the question, your result and the step-by-step solution for revision."
-              action={<Button onClick={() => navigate('practice')}>Open the sprint</Button>}
+              text="Land a strike in a skirmish or a place quiz and EduSwarm saves the question, your result and the step-by-step solution for revision."
+              action={<Button onClick={() => navigate('practice')}>Open the arena</Button>}
             />
           </Card>
         ) : (

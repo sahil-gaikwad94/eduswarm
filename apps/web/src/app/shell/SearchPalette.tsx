@@ -1,4 +1,4 @@
-/** ⌘K palette: one input that searches topics, questions and saved lessons. */
+/** ⌘K palette: one input that searches places, questions and saved lessons. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Bookmark, BookOpen, CircleHelp, Search } from 'lucide-react';
@@ -53,18 +53,18 @@ export function SearchPalette() {
       const list: Hit[] = [];
       if (selected) list.push({ key: `continue-${selected.id}`, group: 'Jump to', title: `Continue: ${selected.title}`, meta: selected.module, icon: <BookOpen />, run: () => go('lesson', selected.id) });
       list.push(
-        jump('mission', 'Today’s mission', 'Time-boxed plan', 'plan'),
-        jump('practice', 'Practice', 'PYQ sprint and mocks', 'practice'),
-        jump('cards', 'Flashcards', 'Spaced repetition', 'flashcards'),
-        jump('reading', 'Reading Room', 'Curated resources', 'library'),
-        jump('discuss', 'Discussions', 'Ask the community', 'discussions'),
-        jump('progress', 'Progress', 'Mastery, XP and achievements', 'progress'),
+        jump('mission', 'Today’s quest', 'Time-boxed plan', 'plan'),
+        jump('practice', 'Arena', 'Skirmishes and boss fights', 'practice'),
+        jump('cards', 'Loot', 'Spaced repetition', 'flashcards'),
+        jump('reading', 'Archive', 'Curated resources', 'library'),
+        jump('discuss', 'Campfire', 'Ask the community', 'discussions'),
+        jump('progress', 'Journey', 'Mastery, XP and medals', 'progress'),
       );
       return list;
     }
     return [
       ...data.topics.slice(0, 6).map((topic): Hit => ({
-        key: `topic-${topic.id}`, group: 'Topics', title: topic.title, meta: `${topic.module} · ${topic.minutes} min`, icon: <BookOpen />, run: () => go('lesson', topic.id),
+        key: `topic-${topic.id}`, group: 'Places', title: topic.title, meta: `${topic.module} · ${topic.minutes} min`, icon: <BookOpen />, run: () => go('lesson', topic.id),
       })),
       ...data.questions.slice(0, 5).map((question): Hit => ({
         key: `question-${question.id}`, group: 'Questions', title: question.question, meta: `${question.subject} · ${question.topic} · ${question.difficulty}`, icon: <CircleHelp />, run: () => go('practice'),

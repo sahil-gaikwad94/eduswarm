@@ -1,11 +1,12 @@
 /**
- * Practice — retrieval. Sprint is the daily loop, Mocks are exam temperament,
- * and the lesson's own quiz opens when you arrive from a kit. One question is
- * always the centre of the screen; everything else is a filter or a result.
+ * Practice — the arena. Skirmish is the daily loop, boss fights are exam
+ * temperament, and a place's own quiz opens when you arrive from its chapter.
+ * One question is always the centre of the screen; everything else is a
+ * filter or a result.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, Check, Clock, Eraser, Flag, Flame, Layers, Lock, Sparkles, Target, Timer, Wrench, X, Zap,
+  ArrowLeft, ArrowRight, Check, Clock, Eraser, Flag, Flame, Layers, Lock, Sparkles, Swords, Target, Timer, Wrench, X, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet, apiPost } from '../lib/api';
@@ -14,10 +15,10 @@ import { cx, formatClock, timeAgo } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { universeById } from '../lib/theme';
 import { celebrate } from '../motion/celebrate';
-import { HoldButton, Ring, Segmented } from '../motion/primitives';
+import { Bar, HoldButton, Ring, Segmented } from '../motion/primitives';
 import { Banner, Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
-import { Stage3D } from '../components/Stage3D';
+import { ArtStage } from '../components/ArtStage';
 
 type Session = { answered: number; correct: number; streak: number; best: number };
 const EMPTY_SESSION: Session = { answered: 0, correct: 0, streak: 0, best: 0 };
@@ -55,23 +56,27 @@ function Hub() {
   return (
     <>
       {!exam && (
-        <Stage3D scene={sprint ? 'sprint' : 'mocks'} view="right" className="practice-stage">
+        <ArtStage art={sprint ? 'arena' : 'boss'} view="right" className="practice-stage">
           <div className="stage-content practice-hero">
             <div className="practice-hero-text">
-              <p className="stage-eyebrow">Retrieval practice · {universe.short}</p>
-              <h1 className="stage-title">{sprint ? 'Sprint' : 'Timed mocks'}</h1>
+              <p className="stage-eyebrow">The arena · {universe.short}</p>
+              <h1 className="stage-title">{sprint ? 'Skirmish' : 'Boss fights'}</h1>
               <p className="stage-sub">
                 {sprint
-                  ? 'Answer, learn why, move on. Every attempt feeds mastery, XP and the mistake notebook.'
-                  : 'A real paper with a clock and negative marking. Wrong answers become repairs.'}
+                  ? 'Strike, learn why, move on. Every hit feeds mastery, XP and your rematch list.'
+                  : 'A real paper with a clock and negative marking. Every miss becomes a rematch.'}
               </p>
             </div>
+            <p className="stage-num">
+              {sprint ? session.answered : 60}
+              <span>{sprint ? 'strikes' : '% to win'}</span>
+            </p>
             <div className="stage-chips">
               {sprint ? (
                 <>
-                  <span className="stage-chip"><Target size={15} /> {session.answered} answered</span>
+                  <span className="stage-chip"><Target size={15} /> {session.answered} strikes</span>
                   <span className="stage-chip"><Flame size={15} /> {session.streak} in a row</span>
-                  <span className="stage-chip"><Check size={15} /> {session.answered ? `${accuracy}% accuracy` : 'No attempts yet'}</span>
+                  <span className="stage-chip"><Check size={15} /> {session.answered ? `${accuracy}% accuracy` : 'No strikes yet'}</span>
                 </>
               ) : (
                 <>
@@ -82,38 +87,38 @@ function Hub() {
               )}
             </div>
           </div>
-        </Stage3D>
+        </ArtStage>
       )}
 
       {!exam && (
         <div className="practice-modes">
           <Segmented
-            label="Practice mode"
+            label="Arena mode"
             value={mode}
             onChange={(id) => setMode(id as 'sprint' | 'mocks')}
             items={[
-              { id: 'sprint', label: 'Sprint', icon: <Zap size={16} /> },
-              { id: 'mocks', label: 'Mocks', icon: <Timer size={16} /> },
+              { id: 'sprint', label: 'Skirmish', icon: <Zap size={16} /> },
+              { id: 'mocks', label: 'Boss fights', icon: <Swords size={16} /> },
             ]}
           />
         </div>
       )}
 
-      {/* The dock has no room for cards and mistakes — the hub links to them instead. */}
+      {/* The dock has no room for loot and rematches — the hub links to them instead. */}
       {!exam && (
         <div className="practice-shortcuts">
           <button type="button" className="shortcut" onClick={() => navigate('flashcards')}>
             <Layers size={18} />
             <span>
-              <b>Flashcards</b>
+              <b>Loot</b>
               <small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due now` : 'Spaced review'}</small>
             </span>
           </button>
           <button type="button" className="shortcut" onClick={() => navigate('mistakes')}>
             <Wrench size={18} />
             <span>
-              <b>Mistakes</b>
-              <small>{dashboard?.mistakes ? `${dashboard.mistakes} to repair` : 'Notebook'}</small>
+              <b>Rematches</b>
+              <small>{dashboard?.mistakes ? `${dashboard.mistakes} to rematch` : 'All clear'}</small>
             </span>
           </button>
         </div>
@@ -257,7 +262,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
             title="Guest preview — the question bank is open."
             action={<Button size="sm" onClick={() => openSignIn(true)}>Sign in free</Button>}
           >
-            Sign in to save attempts, earn XP, keep a streak and build your mistake notebook.
+            Sign in to save strikes, earn XP, keep a streak and build your rematch list.
           </Banner>
         )}
 
@@ -287,7 +292,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
             {adaptive && (
               <p className="adaptive-note">
                 <Sparkles size={14} />
-                {adaptive === 'repair-repeated-mistake' ? 'Repairing a question you missed before.' : 'Chosen to build recall in this filter.'}
+                {adaptive === 'repair-repeated-mistake' ? 'Rematch: a question you missed before.' : 'Chosen to build recall in this filter.'}
               </p>
             )}
             <h2 className="question-text"><PlainText text={q.question} /></h2>
@@ -306,7 +311,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
               <div className={cx('feedback', picked === q.answer ? 'good' : 'bad')} role="status">
                 <b>{picked === q.answer ? 'Correct.' : 'Not quite — here is why.'}</b>
                 <p><PlainText text={q.explanation} /></p>
-                {picked !== q.answer && !guest && <small>Logged to your mistake notebook.</small>}
+                {picked !== q.answer && !guest && <small>Filed for a rematch.</small>}
                 {guest && (
                   <small>
                     <button type="button" className="link" onClick={() => openSignIn(true)}>Sign in</button> to save this attempt.
@@ -345,12 +350,12 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
           <small className="muted">Adaptive: the question that helps most right now.</small>
         </Card>
 
-        <Card className="session-card">
-          <p className="eyebrow">This session</p>
+        <Card>
+          <p className="eyebrow">This skirmish</p>
           <div className="session-stats">
-            <div><b>{session.answered}</b><small>answered</small></div>
+            <div><b>{session.answered}</b><small>strikes</small></div>
             <div><b>{session.answered ? `${accuracy}%` : '—'}</b><small>accuracy</small></div>
-            <div><b>{session.best}</b><small>best streak</small></div>
+            <div><b>{session.best}</b><small>best run</small></div>
           </div>
           <p className="muted keys-hint">
             Keys: <kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> answer · <kbd className="kbd"><ArrowLeft size={11} /></kbd> <kbd className="kbd"><ArrowRight size={11} /></kbd> move
@@ -506,11 +511,12 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
   if (active && current && !result) {
     const answeredCount = questions.filter((question) => answers[question.id] !== undefined && answers[question.id] !== null).length;
     const low = secondsLeft < 60;
+    const standing = questions.length - answeredCount;
     return (
       <div className="mock-exam">
         <div className="mock-top">
           <button type="button" className="back-link" onClick={() => { setActive(null); loadList(); }}>
-            <ArrowLeft size={16} /> Leave mock (answers are not submitted)
+            <ArrowLeft size={16} /> Retreat (answers are not submitted)
           </button>
           <div className="mock-clock">
             <Ring value={secondsLeft / Math.max(1, total)} size={56} stroke={6} tone={low ? 'flame' : ''} label="Time remaining" />
@@ -519,6 +525,21 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
               <small>Question {index + 1} of {questions.length} · {answeredCount} answered</small>
             </div>
           </div>
+        </div>
+
+        <div className="boss">
+          <span className="boss-face" aria-hidden>
+            <img src={`${import.meta.env.BASE_URL}art/boss.webp`} width={549} height={538} alt="" />
+          </span>
+          <div className="boss-copy">
+            <b>{universeById(active.course).title} boss</b>
+            <small>
+              {standing
+                ? `${standing} question${standing === 1 ? '' : 's'} still standing · ${flagged.length} flagged`
+                : `Every question answered · ${flagged.length} flagged — submit to see the damage`}
+            </small>
+          </div>
+          <Bar className="boss-hp" value={standing / Math.max(1, questions.length)} label="Boss health: questions still standing" />
         </div>
 
         <div className="mock-layout">
@@ -606,8 +627,23 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
     return (
       <div className="mock-result">
         <button type="button" className="back-link" onClick={() => { setActive(null); setResult(null); setReview([]); loadList(); }}>
-          <ArrowLeft size={16} /> Back to mocks
+          <ArrowLeft size={16} /> Back to the arena
         </button>
+        <ArtStage art={result.pct >= 60 ? 'win' : 'retreat'} view="right" className="result-stage">
+          <div className="stage-content result-hero">
+            <div>
+              <p className="stage-eyebrow">Fight result</p>
+              <h1 className="stage-title">{result.pct >= 60 ? 'Boss defeated' : 'The boss still stands'}</h1>
+              <p className="stage-sub">
+                {result.pct >= 60
+                  ? `${result.score} of ${result.maxMarks} marks — the paper is yours.`
+                  : `${Math.max(1, Math.round(result.maxMarks * 0.6 - result.score))} marks short of the 60% line.`}
+              </p>
+            </div>
+            <p className="stage-num">{result.pct}<span>%</span></p>
+            <Bar className="boss-hp" tone="on-stage" value={Math.max(0, 1 - result.pct / 60)} label="Boss health left before the 60% line" />
+          </div>
+        </ArtStage>
         <Card className="result-card">
           <Ring value={result.pct / 100} size={132} stroke={12} tone={result.pct >= 60 ? 'mastered' : result.pct >= 35 ? 'developing' : 'nascent'} label={`Score ${result.pct}%`}>
             <div className="result-ring-label">
@@ -616,15 +652,15 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
             </div>
           </Ring>
           <div className="result-copy">
-            <p className="eyebrow">Mock result · {result.pct}%</p>
-            <h2>{result.pct >= 60 ? 'Solid paper.' : result.pct >= 35 ? 'Getting there.' : 'This is where the marks are.'}</h2>
+            <p className="eyebrow">Scorecard</p>
+            <h2>{result.pct >= 60 ? 'Solid paper.' : result.pct >= 35 ? 'The boss is wounded.' : 'This is where the marks are.'}</h2>
             <p className="muted">
               {result.correct} correct · {result.wrong} wrong · {result.skipped} skipped · {result.accuracy}% accuracy
-              {result.timeUsedSec ? ` · ${formatClock(result.timeUsedSec)} used` : ''}. Wrong answers joined your mistake notebook.
+              {result.timeUsedSec ? ` · ${formatClock(result.timeUsedSec)} used` : ''}. Wrong answers joined your rematch list.
             </p>
             <div className="row wrap">
-              <Button variant="secondary" onClick={() => { setActive(null); setResult(null); setReview([]); loadList(); }}>Back to mocks</Button>
-              <Button variant="soft" onClick={() => { setActive(null); setResult(null); setReview([]); }}>New paper</Button>
+              <Button variant="secondary" onClick={() => { setActive(null); setResult(null); setReview([]); loadList(); }}>Back to the arena</Button>
+              <Button variant="soft" onClick={() => { setActive(null); setResult(null); setReview([]); }}>New boss</Button>
             </div>
           </div>
         </Card>
@@ -672,14 +708,14 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
           <Card>
             <Empty
               icon={<Lock size={26} />}
-              title="Mocks need an account"
-              text="Timed papers write attempts, XP and mistakes. Sign in to take one."
+              title="Boss fights need an account"
+              text="Timed papers write strikes, XP and rematches. Sign in to take one."
               action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
             />
           </Card>
         ) : (
           <Card className="mock-setup">
-            <p className="eyebrow">Build a paper</p>
+            <p className="eyebrow">Summon a boss</p>
             <h2>Exam temperament, on demand</h2>
             <p className="muted">GATE negative marking applies: one-third of the marks for a wrong answer. Skipping is free.</p>
             <div className="mock-setup-grid">
@@ -687,23 +723,23 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
               <label className="field">
                 <span className="field-label">Questions</span>
                 <select className="select" value={count} onChange={(event) => setCount(Number(event.target.value))}>
-                  <option value={5}>5 · sprint</option>
+                  <option value={5}>5 · warm-up</option>
                   <option value={10}>10 · standard</option>
                   <option value={15}>15 · deep</option>
                   <option value={25}>25 · full stretch</option>
                 </select>
               </label>
             </div>
-            <Button icon={<Timer size={16} />} disabled={busy} onClick={() => void create()}>{busy ? 'Building paper…' : 'Start timed mock'}</Button>
+            <Button icon={<Timer size={16} />} disabled={busy} onClick={() => void create()}>{busy ? 'Summoning…' : 'Start the fight'}</Button>
           </Card>
         )}
       </div>
 
       <aside className="practice-side" aria-label="Practice details">
         <Card className="mock-history">
-          <p className="eyebrow">History</p>
+          <p className="eyebrow">Past fights</p>
           {list.length === 0 ? (
-            <p className="muted">No mocks yet — your first paper is one click away.</p>
+            <p className="muted">No fights yet — your first boss is one click away.</p>
           ) : (
             <div className="mock-list">
               {list.map((mock) => (
@@ -743,8 +779,8 @@ function KitPractice() {
     return (
       <Card>
         <Empty
-          title="Practice unlocks with a lesson"
-          text="Open a topic and its quiz will be waiting here."
+          title="The quiz unlocks with a place"
+          text="Open a place and its quiz will be waiting here."
           action={first ? <Button onClick={() => navigate('lesson', first.id)}>Open {first.title}</Button> : undefined}
         />
       </Card>
@@ -790,11 +826,11 @@ function KitPractice() {
     <>
       <div className="page-head">
         <div>
-          <p className="eyebrow">Retrieval practice · {selected.module}</p>
+          <p className="eyebrow">Place quiz · {selected.module}</p>
           <h1>{selected.title}</h1>
           <p className="lead">Questions from the chapter you just read. Immediate feedback, full explanation.</p>
         </div>
-        <Button variant="secondary" icon={<ArrowLeft size={16} />} onClick={() => navigate('lesson')}>Back to lesson</Button>
+        <Button variant="secondary" icon={<ArrowLeft size={16} />} onClick={() => navigate('lesson')}>Back to the place</Button>
       </div>
 
       <Card className="question-card">
@@ -835,8 +871,8 @@ function KitPractice() {
       {Object.keys(answers).length === quiz.length && (
         <Card className="kit-summary">
           <Clock size={18} />
-          <p><b>{correctCount} of {quiz.length} correct.</b> {correctCount === quiz.length ? 'Full marks — recall is solid.' : 'Re-read the sections behind the misses, then try the PYQ sprint.'}</p>
-          <Button variant="soft" onClick={() => navigate('practice')}>Open the sprint</Button>
+          <p><b>{correctCount} of {quiz.length} correct.</b> {correctCount === quiz.length ? 'Full marks — recall is solid.' : 'Re-read the sections behind the misses, then run a skirmish.'}</p>
+          <Button variant="soft" onClick={() => navigate('practice')}>Open the arena</Button>
         </Card>
       )}
     </>

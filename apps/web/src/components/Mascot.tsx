@@ -14,8 +14,8 @@ import { motion, useMotionValue, useSpring, type MotionValue } from 'framer-moti
 export type MascotMood =
   | 'idle' | 'watching' | 'wave' | 'dance' | 'think' | 'cheer' | 'gusto' | 'angry' | 'upset' | 'walk';
 
-const BODY = '#f04e2c';
-const INK = '#241d2b';
+const BODY = '#cf5f3a';
+const INK = '#262d47';
 
 /* The flame silhouette, drawn to match the reference: two slim tips (left one
    curling left, the tall main tip leaning right), a small right shoulder nub,
@@ -305,14 +305,14 @@ export function Sparkles({ radius = 150, count = 5 }: { radius?: number; count?:
 /* ============ Avatar system — personalize Doddly ============ */
 
 export const AVATAR_COLORS: Array<{ id: string; name: string; fill: string; cheek: string }> = [
-  { id: 'ember', name: 'Ember', fill: '#f04e2c', cheek: '#7a2410' },
-  { id: 'cobalt', name: 'Cobalt', fill: '#2563eb', cheek: '#122f78' },
-  { id: 'mango', name: 'Mango', fill: '#f59e0b', cheek: '#7a4a05' },
-  { id: 'rose', name: 'Rose', fill: '#f43f5e', cheek: '#7a1730' },
-  { id: 'jade', name: 'Jade', fill: '#10b981', cheek: '#065f46' },
-  { id: 'violet', name: 'Violet', fill: '#8b5cf6', cheek: '#5b21b6' },
-  { id: 'teal', name: 'Teal', fill: '#0e9aa7', cheek: '#0a5d66' },
-  { id: 'midnight', name: 'Midnight', fill: '#475569', cheek: '#1e293b' },
+  { id: 'ember', name: 'Ember', fill: '#cf5f3a', cheek: '#7a2f18' },
+  { id: 'cobalt', name: 'Cobalt', fill: '#2b6a90', cheek: '#143548' },
+  { id: 'mango', name: 'Mango', fill: '#d9a03c', cheek: '#6c4a09' },
+  { id: 'rose', name: 'Rose', fill: '#c25b6e', cheek: '#6e2434' },
+  { id: 'jade', name: 'Jade', fill: '#3f8a63', cheek: '#1d4a33' },
+  { id: 'violet', name: 'Violet', fill: '#75569f', cheek: '#3f2a5f' },
+  { id: 'teal', name: 'Teal', fill: '#2f8a8f', cheek: '#134e52' },
+  { id: 'midnight', name: 'Midnight', fill: '#4b5270', cheek: '#262d47' },
 ];
 
 const ACCESSORIES: Record<string, (ink: string) => React.ReactNode> = {
@@ -328,7 +328,7 @@ const ACCESSORIES: Record<string, (ink: string) => React.ReactNode> = {
     <g>
       <path d="M52 78 Q110 30 168 78 L168 63 Q110 15 52 63 Z" fill={ink} />
       <rect x="40" y="73" width="140" height="10" rx="5" fill={ink} />
-      <circle cx="110" cy="30" r="6" fill="#ffe285" stroke={ink} strokeWidth="3" />
+      <circle cx="110" cy="30" r="6" fill="#f0cf7a" stroke={ink} strokeWidth="3" />
     </g>
   ),
   headband: (ink) => (
@@ -339,13 +339,13 @@ const ACCESSORIES: Record<string, (ink: string) => React.ReactNode> = {
   ),
   star: (ink) => (
     <g transform="translate(150,148)">
-      <path d="M0 -10 L2.6 -3.2 L10 -3.2 L4 1.4 L6.2 8.4 L0 4.4 L-6.2 8.4 L-4 1.4 L-10 -3.2 L-2.6 -3.2 Z" fill="#ffd84d" stroke={ink} strokeWidth="2.4" strokeLinejoin="round"/>
+      <path d="M0 -10 L2.6 -3.2 L10 -3.2 L4 1.4 L6.2 8.4 L0 4.4 L-6.2 8.4 L-4 1.4 L-10 -3.2 L-2.6 -3.2 Z" fill="#e2ae4a" stroke={ink} strokeWidth="2.4" strokeLinejoin="round"/>
     </g>
   ),
   antenna: (ink) => (
     <g stroke={ink} strokeWidth="4.5" strokeLinecap="round">
       <path d="M110 22 Q112 4 122 -2" fill="none" />
-      <circle cx="125" cy="-4" r="5.5" fill="#ffe285" stroke={ink} strokeWidth="3.5" />
+      <circle cx="125" cy="-4" r="5.5" fill="#f0cf7a" stroke={ink} strokeWidth="3.5" />
     </g>
   ),
 };
@@ -365,10 +365,10 @@ export function AvatarFace({ color = 'ember', accessory = 'none', size = 96, cla
       <path d={FLAME} fill={fill} />
       <circle cx={EYE_L.cx} cy={EYE_L.cy} r={EYE_RR} fill="#fff" />
       <circle cx={EYE_R.cx} cy={EYE_R.cy} r={EYE_RR} fill="#fff" />
-      <circle cx={EYE_L.cx + 1.5} cy={EYE_L.cy + 2.5} r="7" fill="#241d2b" />
-      <circle cx={EYE_R.cx + 1.5} cy={EYE_R.cy + 2.5} r="7" fill="#241d2b" />
-      <path d="M98 147 Q109 157 120 147" fill="none" stroke="#241d2b" strokeWidth="4.5" strokeLinecap="round" />
-      {acc('#241d2b')}
+      <circle cx={EYE_L.cx + 1.5} cy={EYE_L.cy + 2.5} r="7" fill="#262d47" />
+      <circle cx={EYE_R.cx + 1.5} cy={EYE_R.cy + 2.5} r="7" fill="#262d47" />
+      <path d="M98 147 Q109 157 120 147" fill="none" stroke="#262d47" strokeWidth="4.5" strokeLinecap="round" />
+      {acc('#262d47')}
     </svg>
   );
 }

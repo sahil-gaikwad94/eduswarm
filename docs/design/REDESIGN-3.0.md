@@ -190,7 +190,37 @@ apps/web/src
 - **Docs.** `README.md` describes the new front end, the local run and the quality gates; `docs/PLATFORM.md` links the design plan.
 - **Small fixes.** Progress footer pluralises active days; the Doddly SVG ref no longer needs a cast.
 
-## 9. Risks
+## 9. Skin: Playdeck (replaces the first pass)
+
+The first skin (beige "Wayfinder", atlas lines, dashed rules) was rejected: too editorial, too flat, nothing to hold in your hands. The reference boards set a different target — a light canvas, chunky pastel cards with muted dusty gradients, and glossy toy-like 3D props rendered as still images. That is the skin that shipped, and everything below follows from it.
+
+- **Canvas and cards.** `--bg #f3f4f9`, white surfaces, ink `#1d2133`. Each card owns one colour world (`--grad-sky/sage/peach/rose/lilac/butter/mint`); no card mixes two. Gradients are low-contrast on purpose, so the prop is the loudest thing on the card.
+- **Type.** Fredoka Variable for display (giant numerals, short titles), Nunito Variable for body, JetBrains Mono for code, Noto Sans Math for the maths in lessons. Hero numerals run to `clamp(3rem, 6vw, 4.5rem)`.
+- **One bright CTA per screen.** `.btn-primary` uses the world's `--cta` on `--cta-ink`; everything else is secondary, soft or ghost.
+- **Game mechanics as UI.** Streak and XP chips live in the top bar, the party dock sits in the sidebar, the mission's next stop rides up over the hero like the top of a deck, and every page opens on a poster-scale hero card.
+- **Static art, not a live canvas.** `components/ArtStage.tsx` renders one matted WebP per screen (`view="right"` keeps half the card for copy). Every `Stage3D` call site was replaced; the three.js scenes now only run in the dev gallery.
+
+### Art pipeline
+
+Renders land in `apps/web/art-src/` (git-ignored) and are turned into alpha-matted props by `apps/web/scripts/art-matte.py` (Pillow + numpy):
+
+1. flat-field the near-white studio backdrop (plane + radial clamped to the backdrop's first percentile);
+2. split backdrop / shadow / prop by chroma and brightness, closing small gaps so eye whites and glasses survive, then flood-fill the backdrop from the border and take back the pale pockets it encloses;
+3. inpaint a rim a few pixels past the silhouette so no white halo shows on a pastel card, blur the alpha, and paint the contact shadow as translucent black;
+4. crop to the prop, feather the shadow at the crop edge, and write WebP (≤1040 px, q92).
+
+Renders whose shadow is tinted by the prop itself (the cream scroll) cannot be matted by colour alone; they ship as `*.multiply.png`, keep their white behind them, and are blended with `mix-blend-mode: multiply`. A per-image `FLOOR_BOUNCE` table covers the one render whose floor caught so much bounce light that no colour rule could reach it.
+
+**Still to render:** `landing`, `tidewater`, `grove`, `dusk`, `win`, `retreat`, `trail`, `party`. Until they exist, `ArtStage` substitutes the closest prop (`welcome → campfire`, `trail → quest`, `win → medal`, `retreat → rematch`, `tidewater → arena`, `grove → books`, `dusk → journey`).
+
+### Verification
+
+- `npm run lint`, `npm test` (59) and `vite build` green.
+- Headless Chromium: 1440 / 768 / 390, light and dark, reduced motion; no horizontal overflow at any width (`docW === vw` after the top-bar fix).
+- axe-core: app (12 views), landing (7), onboarding (4) and mobile (8) — zero violations in light and dark.
+- Fixed during this pass: success/warning pills and accent text below 4.5:1 (deepened `--success`/`--warning`, text now uses the theme-aware `--link`), avatar initials on dark hues (pastel tile + dark ink), a `⌘K` badge leaking out of the phone search button (`.kbd` lived in `@layer utilities`, which beat every component rule), the top bar overflowing the viewport by 23 px on tablets, the landing proof chips colliding with the headline, band sections starting on a different left edge than the tinted ones, the finale mascot standing in for a render, the onboarding prop covering its own chip, and the native range track rendering a dark remainder.
+
+## 10. Risks
 
 | Risk | Mitigation |
 |---|---|

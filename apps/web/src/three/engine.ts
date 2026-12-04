@@ -31,11 +31,11 @@ class StageEngine {
   private camera = new PerspectiveCamera(FOV, 1, 0.1, 200);
   private key = new DirectionalLight('#ffffff', 2.3);
   private rim = new DirectionalLight('#ffffff', 1.9);
-  private hemi = new HemisphereLight('#ffffff', '#9fb0e6', 0.75);
+  private hemi = new HemisphereLight('#ffffff', '#a9b6cf', 0.75);
   private host: HTMLElement | null = null;
   private instance: StageScene | null = null;
   private sceneKey: SceneKey | null = null;
-  private accent = '#2563ff';
+  private accent = '#2b6a90';
   private startedAt = performance.now();
   private frame = 0;
   private visible = true;

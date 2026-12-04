@@ -1,6 +1,6 @@
 /**
- * Discuss — doubts anchored to the exact topic, answered by learners who just
- * mastered it and by the Dean. Reading is open to everyone; posting needs an
+ * Campfire — doubts anchored to the exact place, answered by travellers who
+ * just lit it and by the Dean. Reading is open to everyone; posting needs an
  * account.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -11,7 +11,7 @@ import { cx, hueFromId, timeAgo } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { Segmented, useMediaQuery } from '../motion/primitives';
 import { Avatar, Banner, Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
-import { Stage3D } from '../components/Stage3D';
+import { ArtStage } from '../components/ArtStage';
 
 type PostKind = 'doubt' | 'thought' | 'shared-kit';
 type Comment = { id: string; authorId: string; authorName: string; body: string; createdAt: string };
@@ -30,7 +30,7 @@ const KIND_TABS: Array<{ id: 'all' | PostKind; label: string }> = [
 ];
 const KIND_LABEL: Record<PostKind, string> = { doubt: 'Doubt', thought: 'Thought', 'shared-kit': 'Shared kit' };
 const RULES = [
-  ['Tag the exact topic.', 'Doubts anchored to a syllabus topic get answered first.'],
+  ['Tag the exact place.', 'Doubts anchored to a place get answered first.'],
   ['Show your attempt.', 'Say what you tried and where it broke — “I don’t get it” gets ignored.'],
   ['One doubt per post.', 'Split big questions; merge small ones.'],
   ['No links for answers.', 'Explain the reasoning, then cite.'],
@@ -103,7 +103,7 @@ export function Discussions() {
       setComposer({ kind: composer.kind, title: '', body: '', topicId: composer.topicId });
       setExpanded(created.id);
       haptic('success');
-      toast({ text: 'Posted to the community.', icon: <Check size={16} /> });
+      toast({ text: 'Posted to the campfire.', icon: <Check size={16} /> });
     } catch (e) {
       setNotice((e as Error).message || 'That post could not be saved.');
     } finally {
@@ -148,20 +148,21 @@ export function Discussions() {
 
   return (
     <>
-      <Stage3D scene="discuss" view="right" className="hub-stage">
+      <ArtStage art="campfire" view="right" className="hub-stage">
         <div className="stage-content hub-hero">
           <div className="hub-hero-text">
-            <p className="stage-eyebrow">Community · high-signal only</p>
-            <h1 className="stage-title">Discuss together</h1>
-            <p className="stage-sub">Doubts anchored to the exact topic, answered by learners who just mastered it and by the Dean. No noise, no endless scroll.</p>
+            <p className="stage-eyebrow">Campfire · high-signal only</p>
+            <h1 className="stage-title">Pull up a log</h1>
+            <p className="stage-sub">Doubts anchored to the exact place, answered by travellers who just lit it and by the Dean. No noise, no endless scroll.</p>
           </div>
+          <p className="stage-num">{posts.length}<span>posts</span></p>
           <div className="stage-chips">
             <span className="stage-chip"><MessagesSquare size={15} /> {posts.length} posts</span>
             <span className="stage-chip"><Check size={15} /> {posts.filter((post) => post.isResolved).length} resolved</span>
-            <span className="stage-chip"><Flame size={15} /> {trending.length} active topics</span>
+            <span className="stage-chip"><Flame size={15} /> {trending.length} active places</span>
           </div>
         </div>
-      </Stage3D>
+      </ArtStage>
 
       {guest ? (
         <Banner
@@ -186,9 +187,9 @@ export function Discussions() {
                 ]}
               />
               <label className="field composer-topic">
-                <span className="sr-only">Anchor to a topic (optional)</span>
+                <span className="sr-only">Anchor to a place (optional)</span>
                 <select className="select" value={composer.topicId} onChange={(event) => setComposer((prev) => ({ ...prev, topicId: event.target.value }))}>
-                  <option value="">Anchor to a topic (optional)</option>
+                  <option value="">Anchor to a place (optional)</option>
                   {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.module} · {topic.title}</option>)}
                 </select>
               </label>
@@ -215,8 +216,8 @@ export function Discussions() {
               />
             </label>
             <div className="composer-actions">
-              {notice ? <small className="composer-notice" role="alert">{notice}</small> : <small className="muted">At most two links. The Dean answers when the community is quiet.</small>}
-              <Button type="submit" iconRight={<Send size={15} />} disabled={posting}>{posting ? 'Posting…' : 'Post to the community'}</Button>
+              {notice ? <small className="composer-notice" role="alert">{notice}</small> : <small className="muted">At most two links. The Dean answers when the campfire is quiet.</small>}
+              <Button type="submit" iconRight={<Send size={15} />} disabled={posting}>{posting ? 'Posting…' : 'Post to the campfire'}</Button>
             </div>
           </form>
         </Card>
@@ -230,7 +231,7 @@ export function Discussions() {
             className="input input-pill"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search doubts, topics, people…"
+            placeholder="Search doubts, places, people…"
             aria-label="Search discussions"
             type="search"
           />
@@ -257,7 +258,7 @@ export function Discussions() {
               <Empty
                 icon={<MessagesSquare size={26} />}
                 title={search || topicFilter || kind !== 'all' ? 'Nothing matches — yet' : 'The floor is yours'}
-                text={search || topicFilter || kind !== 'all' ? 'Try a broader phrase, or clear the filters.' : 'Be the first to post a doubt — the Dean answers within minutes when the community is awake.'}
+                text={search || topicFilter || kind !== 'all' ? 'Try a broader phrase, or clear the filters.' : 'Be the first to post a doubt — the Dean answers within minutes when the campfire is awake.'}
                 action={(search || topicFilter || kind !== 'all') ? <Button variant="secondary" onClick={() => { setSearch(''); setTopicFilter(''); setKind('all'); }}>Clear filters</Button> : undefined}
               />
             </Card>
@@ -292,7 +293,7 @@ export function Discussions() {
                     <div className="post-anchor">
                       <button type="button" className="chip" onClick={() => setTopicFilter(post.topicId || '')}>#{post.topicTitle || topicName(post.topicId) || post.topicId}</button>
                       {topics.some((topic) => topic.id === post.topicId) && (
-                        <button type="button" className="link" onClick={() => navigate('lesson', post.topicId)}>Open the lesson →</button>
+                        <button type="button" className="link" onClick={() => navigate('lesson', post.topicId)}>Visit the place →</button>
                       )}
                     </div>
                   )}
@@ -347,7 +348,7 @@ export function Discussions() {
 
         <aside className="discuss-rail" aria-label="Discussion details">
           <Card className="rail-card">
-            <p className="eyebrow">Community rules</p>
+            <p className="eyebrow">Campfire rules</p>
             <ol className="rules">
               {RULES.map(([rule, why]) => (
                 <li key={rule}><b>{rule}</b> {why}</li>
@@ -355,7 +356,7 @@ export function Discussions() {
             </ol>
           </Card>
           <Card className="rail-card">
-            <p className="eyebrow">Trending topics</p>
+            <p className="eyebrow">Busy places</p>
             {trending.length ? (
               <div className="rail-topics">
                 {trending.map((topic) => (
@@ -369,7 +370,7 @@ export function Discussions() {
           </Card>
           <Card className="rail-card">
             <p className="eyebrow">Earn +20 XP</p>
-            <p className="muted">Answer a doubt in your strong subject, or share a question that tripped you up. The community notices both.</p>
+            <p className="muted">Answer a doubt in your strong subject, or share a question that tripped you up. The campfire notices both.</p>
           </Card>
         </aside>
       </div>

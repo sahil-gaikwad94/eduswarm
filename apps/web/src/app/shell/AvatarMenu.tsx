@@ -28,11 +28,11 @@ export function AvatarMenu() {
     >
       <div className="menu-head">
         <b>{user.name}</b>
-        <small>{user.handle ? `@${user.handle}` : 'Learner'}</small>
+        <small>{user.handle ? `@${user.handle}` : 'Hero'}</small>
       </div>
-      <MenuItem icon={<User />} onClick={() => navigate('profile')}>Profile</MenuItem>
-      <MenuItem icon={<Trophy />} onClick={() => navigate('progress')}>Progress</MenuItem>
-      <MenuItem icon={<Wrench />} onClick={() => navigate('mistakes')}>Mistake notebook</MenuItem>
+      <MenuItem icon={<User />} onClick={() => navigate('profile')}>Hero</MenuItem>
+      <MenuItem icon={<Trophy />} onClick={() => navigate('progress')}>Journey</MenuItem>
+      <MenuItem icon={<Wrench />} onClick={() => navigate('mistakes')}>Rematches</MenuItem>
       <div className="menu-sep" />
       <div className="menu-theme">
         <Segmented items={MODES} value={mode} onChange={(id) => setMode(id as ThemeMode)} label="Theme" />

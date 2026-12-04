@@ -1,4 +1,4 @@
-/** Sticky top bar: search pill, streak, XP, theme and the account menu. */
+/** Sticky top bar: search, streak, XP, theme and the account menu. */
 import { useEffect, useState } from 'react';
 import { Flame, Search, Zap } from 'lucide-react';
 import { useApp } from '../store';
@@ -25,15 +25,15 @@ export function Topbar() {
 
   return (
     <header className={cx('topbar', scrolled && 'scrolled')}>
-      <button type="button" className="brand-button topbar-mobile-brand" onClick={() => navigate('dashboard')} aria-label="eduSwarm home">
+      <button type="button" className="brand-button topbar-mobile-brand" onClick={() => navigate('dashboard')} aria-label="eduSwarm camp">
         <Brand />
       </button>
 
       {/* The label repeats the visible copy so it still names the button on phones, where the copy is hidden. */}
       {!guest && (
-        <button type="button" className="search-trigger" onClick={() => openPalette(true)} aria-label="Search topics, questions, saved lessons (Command K)">
+        <button type="button" className="search-trigger" onClick={() => openPalette(true)} aria-label="Search places, questions, saved lessons… ⌘K">
           <Search size={17} />
-          <span>Search topics, questions, saved lessons…</span>
+          <span>Search places, questions, saved lessons…</span>
           <kbd className="kbd" aria-hidden>⌘K</kbd>
         </button>
       )}

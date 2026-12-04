@@ -1,7 +1,7 @@
 /**
- * Mission — today, time-boxed. One screen, one job: start the next block and
- * finish it. Ranked actions, the daily challenge and the mastery map support
- * that; they never compete with it.
+ * Mission — today's quest, time-boxed. One screen, one job: start the next leg
+ * and finish it. Ranked actions, the daily skirmish and the mastery map
+ * support that; they never compete with it.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -18,7 +18,7 @@ import { celebrate } from '../motion/celebrate';
 import { Bar, Ring, Stagger, StaggerItem } from '../motion/primitives';
 import { Button, Card, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
-import { Stage3D } from '../components/Stage3D';
+import { ArtStage } from '../components/ArtStage';
 
 const DONE_KEY = 'eduswarm.mission';
 
@@ -41,6 +41,10 @@ function writeDone(goal: string, date: string, value: Record<string, boolean>): 
 
 const ACTION_ICON: Record<NextAction['kind'], typeof Zap> = {
   review: Layers, repair: Wrench, learn: BookOpen, drill: Zap, mock: Timer, explore: Compass,
+};
+/** The same kinds, named the way the world names them. */
+const KIND_LABEL: Record<string, string> = {
+  review: 'loot', repair: 'rematch', learn: 'place', drill: 'skirmish', mock: 'boss', explore: 'scout', recall: 'recite',
 };
 
 type Daily = {
@@ -81,7 +85,7 @@ export function Mission() {
   const { focus, start, toggle, reset, stop } = useFocus((key) => {
     markDone(key);
     celebrate('streak');
-    toast({ text: 'Block complete — that is the day won.', tone: 'success', icon: <Check size={16} /> });
+    toast({ text: 'Leg complete — the day is won.', tone: 'success', icon: <Check size={16} /> });
   });
 
   const doneCount = blocks.filter((_, i) => done[blockKey(i)]).length;
@@ -95,31 +99,32 @@ export function Mission() {
 
   return (
     <>
-      <Stage3D scene="mission" view="right" className="mission-stage">
+      <ArtStage art="quest" view="right" className="mission-stage">
         <div className="stage-content mission-hero">
           <div className="mission-hero-text">
             <p className="stage-eyebrow">The Dean’s briefing · {longDate()}</p>
-            <h1 className="stage-title">Today’s mission</h1>
+            <h1 className="stage-title">Today’s quest</h1>
             <p className="stage-sub">
               {plan
-                ? `${totalMinutes} minutes at a ${plan.intensity || 'steady'} pace. Finish the first block and the day counts.`
-                : 'A ranked plan for today, built from what you missed, what is due and what comes next.'}
+                ? `A ${plan.intensity || 'steady'} pace. Finish the first leg and the day counts.`
+                : 'A ranked route for today, built from what you missed, what is due and what comes next.'}
             </p>
           </div>
+          <p className="stage-num">{plan ? totalMinutes : blocks.length}<span>{plan ? 'min today' : 'legs'}</span></p>
           <div className="stage-chips">
-            <span className="stage-chip"><Timer size={15} /> {blocks.length} blocks</span>
+            <span className="stage-chip"><Timer size={15} /> {blocks.length} legs</span>
             <span className="stage-chip"><CheckCircle2 size={15} /> {doneCount}/{blocks.length} done</span>
             <span className="stage-chip"><Flame size={15} /> {streak}-day streak</span>
           </div>
         </div>
-      </Stage3D>
+      </ArtStage>
 
       <div className="stage-overlap mission-overlap">
         <Card className="mission-console">
           {activeBlock && focus ? (
             <>
               <div className="console-clock">
-                <p className="eyebrow">Focus · {activeBlock.kind || 'block'}</p>
+                <p className="eyebrow">Focus · {KIND_LABEL[activeBlock.kind || ''] || 'leg'}</p>
                 <p className="console-time" aria-live="off">{formatClock(focus.remaining)}</p>
                 <Bar value={1 - focus.remaining / Math.max(1, focus.total)} label="Block progress" />
               </div>
@@ -127,7 +132,7 @@ export function Mission() {
                 <b>{activeBlock.title}</b>
                 <small>{activeBlock.detail}</small>
                 <div className="console-actions">
-                  <Button variant="lime" icon={focus.running ? <Pause size={16} /> : <Play size={16} />} onClick={toggle}>
+                  <Button variant={focus.running ? 'secondary' : undefined} icon={focus.running ? <Pause size={16} /> : <Play size={16} />} onClick={toggle}>
                     {focus.running ? 'Pause' : 'Resume'}
                   </Button>
                   <Button variant="secondary" icon={<RotateCcw size={15} />} onClick={reset}>Reset</Button>
@@ -140,7 +145,7 @@ export function Mission() {
                       celebrate('streak');
                     }}
                   >
-                    Finish block
+                    Finish leg
                   </Button>
                 </div>
               </div>
@@ -149,15 +154,15 @@ export function Mission() {
             <>
               <div className="console-clock">
                 <p className="eyebrow">Up next · {nextBlock.minutes || 15} min</p>
-                <p className="console-time idle">{nextBlock.minutes || 15}<span>min</span></p>
-                <Bar value={doneCount / Math.max(1, blocks.length)} label="Mission progress" />
+                <p className="console-time">{nextBlock.minutes || 15}<span>min</span></p>
+                <Bar value={doneCount / Math.max(1, blocks.length)} label="Quest progress" />
               </div>
               <div className="console-copy">
                 <b>{nextBlock.title}</b>
                 <small>{nextBlock.detail}</small>
                 <div className="console-actions">
-                  <Button variant="lime" icon={<Play size={16} />} onClick={() => { haptic('medium'); start(blockKey(nextIndex), nextBlock.minutes || 15); }}>
-                    Start focus
+                  <Button icon={<Play size={16} />} onClick={() => { haptic('medium'); start(blockKey(nextIndex), nextBlock.minutes || 15); }}>
+                    Set out
                   </Button>
                   {nextBlock.page && <Button variant="secondary" onClick={() => openBlock(nextBlock)}>Open</Button>}
                 </div>
@@ -165,10 +170,10 @@ export function Mission() {
             </>
           ) : (
             <div className="console-copy">
-              <b>Everything is done for today.</b>
-              <small>Rest, or explore a new topic while the streak is warm.</small>
+              <b>Every leg is run for today.</b>
+              <small>Rest, or scout a new place while the streak is warm.</small>
               <div className="console-actions">
-                <Button variant="secondary" onClick={() => navigate('dashboard')}>Back to syllabus</Button>
+                <Button variant="secondary" onClick={() => navigate('dashboard')}>Back to the map</Button>
               </div>
             </div>
           )}
@@ -179,16 +184,16 @@ export function Mission() {
         <Card className="mission-guest">
           <div className="empty">
             <div className="empty-icon"><Timer size={26} /></div>
-            <h3>Your mission needs an account</h3>
-            <p>Sign in to get a ranked plan, a focus timer that remembers your blocks, and a daily challenge that feeds your streak.</p>
+            <h3>Your quest needs an account</h3>
+            <p>Sign in to get a ranked route, a focus timer that remembers your legs, and a daily skirmish that feeds your streak.</p>
             <div className="row">
               <Button onClick={() => openSignIn(true)}>Sign in free</Button>
-              <Button variant="secondary" onClick={() => navigate('dashboard')}>Browse the syllabus</Button>
+              <Button variant="secondary" onClick={() => navigate('dashboard')}>Browse the map</Button>
             </div>
           </div>
         </Card>
       ) : !plan && !dashboard ? (
-        <div className="mission-grid" aria-busy="true" aria-label="Building today’s mission">
+        <div className="mission-grid" aria-busy="true" aria-label="Building today’s quest">
           <div className="mission-main">
             <Skeleton kind="card" /><Skeleton kind="card" />
           </div>
@@ -200,11 +205,11 @@ export function Mission() {
         <div className="mission-grid">
           <div className="mission-main">
             {blocks.length > 0 && (
-              <section aria-label="Time-boxed plan">
+              <section aria-label="The route">
                 <div className="section-head">
                   <div>
-                    <p className="eyebrow">Time-boxed plan</p>
-                    <h2>{totalMinutes} minutes, {blocks.length} blocks</h2>
+                    <p className="eyebrow">The route</p>
+                    <h2>{totalMinutes} minutes, {blocks.length} legs</h2>
                   </div>
                   <span className="pill pill-accent">{String(plan?.intensity || 'steady')} pace</span>
                 </div>
@@ -226,7 +231,7 @@ export function Mission() {
                             {isDone ? <Check size={15} /> : <i />}
                           </button>
                           <div className="plan-copy">
-                            <span className="pill">{block.kind || 'block'}</span>
+                            <span className="pill">{KIND_LABEL[block.kind || ''] || 'leg'}</span>
                             <b>{block.title}</b>
                             {block.detail && <small>{block.detail}</small>}
                             {isActive && focus && <Bar value={1 - focus.remaining / Math.max(1, focus.total)} label="Block progress" />}
@@ -301,13 +306,13 @@ export function Mission() {
             {dashboard?.week?.length ? <Momentum week={dashboard.week} /> : null}
 
             {dashboard?.mastery?.length ? (
-              <Card className="mission-mastery">
+              <Card>
                 <div className="section-head">
                   <div>
                     <p className="eyebrow">Mastery map</p>
                     <h3>Where you stand</h3>
                   </div>
-                  <button type="button" className="link" onClick={() => navigate('dashboard')}>Syllabus</button>
+                  <button type="button" className="link" onClick={() => navigate('dashboard')}>Map</button>
                 </div>
                 <div className="mastery-rows">
                   {dashboard.mastery.slice(0, 8).map((item) => (
@@ -317,7 +322,7 @@ export function Mission() {
                       </Ring>
                       <div>
                         <b>{item.module}</b>
-                        <small>{item.completed}/{item.topics} topics done</small>
+                        <small>{item.completed}/{item.topics} places lit</small>
                       </div>
                     </div>
                   ))}
@@ -327,11 +332,11 @@ export function Mission() {
 
             {topics.length > 0 && (
               <Card className="mission-next-topic">
-                <p className="eyebrow">Next best topic</p>
+                <p className="eyebrow">Next best place</p>
                 <h3>{(topics.find((topic) => !completed.has(topic.id)) || topics[0]).title}</h3>
                 <p className="muted">{(topics.find((topic) => !completed.has(topic.id)) || topics[0]).description}</p>
                 <Button variant="secondary" iconRight={<ArrowRight size={15} />} onClick={() => choose(topics.find((topic) => !completed.has(topic.id)) || topics[0])}>
-                  Open lesson
+                  Set out
                 </Button>
               </Card>
             )}
@@ -342,7 +347,7 @@ export function Mission() {
   );
 }
 
-/** One MCQ a day. Answering is a real attempt: it earns XP and feeds the mistake notebook. */
+/** One MCQ a day. Answering is a real strike: it earns XP and files a rematch when it misses. */
 function DailyChallenge({ goal }: { goal: string }) {
   const { requireAccount, refresh } = useApp();
   const [daily, setDaily] = useState<Daily | null>(null);
@@ -400,7 +405,7 @@ function DailyChallenge({ goal }: { goal: string }) {
   return (
     <Card className="daily-card">
       <div className="daily-head">
-        <p className="eyebrow">Daily challenge</p>
+        <p className="eyebrow">Daily skirmish</p>
         <span className="pill pill-gold">{q.difficulty}</span>
       </div>
       <h3><PlainText text={q.question} /></h3>
@@ -418,7 +423,7 @@ function DailyChallenge({ goal }: { goal: string }) {
       </div>
       {result && result.correct !== null && (
         <p className={cx('daily-feedback', result.correct ? 'good' : 'bad')} role="status">
-          <b>{result.correct ? 'Correct — XP banked, streak fed.' : 'Not quite — logged to your mistake notebook.'}</b>
+          <b>{result.correct ? 'Correct — XP banked, streak fed.' : 'Not quite — filed for a rematch.'}</b>
           {result.why && <span><PlainText text={result.why} /></span>}
         </p>
       )}
@@ -432,13 +437,13 @@ function Momentum({ week }: { week: Array<{ date: string; attempts: number; corr
   const total = week.reduce((sum, day) => sum + day.xp, 0);
   const today = new Date().toISOString().slice(0, 10);
   return (
-    <Card className="mission-momentum">
+    <Card>
       <div className="section-head">
         <div>
           <p className="eyebrow">This week</p>
           <h3>{total} XP</h3>
         </div>
-        <span className="pill pill-lime">{week.reduce((sum, day) => sum + day.attempts, 0)} attempts</span>
+        <span className="pill pill-lime">{week.reduce((sum, day) => sum + day.attempts, 0)} strikes</span>
       </div>
       <div className="week-bars" role="img" aria-label={`XP over the last 7 days: ${week.map((day) => `${day.date} ${day.xp}`).join(', ')}`}>
         {week.map((day) => (

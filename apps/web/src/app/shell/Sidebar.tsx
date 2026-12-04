@@ -1,4 +1,4 @@
-/** Desktop sidebar: brand, universe switcher, navigation and the team card. */
+/** Desktop rail: brand, world switcher, navigation and the party card. */
 import { motion } from 'framer-motion';
 import {
   BookOpen, ChevronDown, FileText, GraduationCap, Home, Layers, MessagesSquare, NotebookPen, Search, Send, ShieldCheck,
@@ -46,22 +46,22 @@ function UniverseSwitcher() {
       className="universe-menu"
       trigger={({ toggle }) => (
         <button type="button" className="universe-switcher" onClick={toggle}>
-          <span className="sr-only">Switch learning universe: </span>
+          <span className="sr-only">Switch world: </span>
           <span className="universe-switcher-top">
             <span className="universe-orb">{universe.glyph}</span>
             <span className="grow">
               <b>{universe.short}</b>
-              <small>{topics.length} topics · {completed.size} done</small>
+              <small>{topics.length} places · {completed.size} lit</small>
             </span>
             <ChevronDown size={16} />
           </span>
-          <Bar value={topics.length ? completed.size / topics.length : 0} label="Universe progress" />
+          <Bar value={topics.length ? completed.size / topics.length : 0} label="World progress" />
         </button>
       )}
     >
       <div className="menu-head">
-        <b>Switch universe</b>
-        <small>Progress is kept per universe.</small>
+        <b>Switch world</b>
+        <small>Progress is kept per world.</small>
       </div>
       {UNIVERSES.map((item) => (
         <MenuItem
@@ -81,52 +81,52 @@ export function Sidebar() {
   const { page, selected, dashboard, guest, signIn, navigate } = useApp();
   return (
     <aside className="sidebar" aria-label="Primary navigation">
-      <button type="button" className="brand-button" onClick={() => navigate('dashboard')} aria-label="eduSwarm home">
+      <button type="button" className="brand-button" onClick={() => navigate('dashboard')} aria-label="eduSwarm camp">
         <Brand />
       </button>
 
       <UniverseSwitcher />
 
-      <nav className="nav-group" aria-label="Study">
-        <p className="nav-group-label">Study</p>
-        <NavItem page="dashboard" icon={<Home />} label="Home" active={(current) => current === 'dashboard'} />
-        <NavItem page="plan" icon={<Target />} label="Mission" active={(current) => current === 'plan'} />
-        {selected && <NavItem page="lesson" icon={<BookOpen />} label="Current lesson" active={(current) => current === 'lesson'} />}
+      <nav className="nav-group" aria-label="Set out">
+        <p className="nav-group-label">Set out</p>
+        <NavItem page="dashboard" icon={<Home />} label="Camp" active={(current) => current === 'dashboard'} />
+        <NavItem page="plan" icon={<Target />} label="Quest" active={(current) => current === 'plan'} />
+        {selected && <NavItem page="lesson" icon={<BookOpen />} label="Current trail" active={(current) => current === 'lesson'} />}
       </nav>
 
-      <nav className="nav-group" aria-label="Practice">
-        <p className="nav-group-label">Practice</p>
-        <NavItem page="practice" icon={<Zap />} label="Practice" active={(current) => current === 'practice' || current === 'kit-practice'} />
-        <NavItem page="flashcards" icon={<Layers />} label="Flashcards" badge={dashboard?.dueReviews} active={(current) => current === 'flashcards'} />
-        <NavItem page="mistakes" icon={<Wrench />} label="Mistakes" badge={dashboard?.mistakes} active={(current) => current === 'mistakes'} />
+      <nav className="nav-group" aria-label="Battle">
+        <p className="nav-group-label">Battle</p>
+        <NavItem page="practice" icon={<Zap />} label="Arena" active={(current) => current === 'practice' || current === 'kit-practice'} />
+        <NavItem page="flashcards" icon={<Layers />} label="Loot" badge={dashboard?.dueReviews} active={(current) => current === 'flashcards'} />
+        <NavItem page="mistakes" icon={<Wrench />} label="Rematches" badge={dashboard?.mistakes} active={(current) => current === 'mistakes'} />
       </nav>
 
       <nav className="nav-group" aria-label="Explore">
         <p className="nav-group-label">Explore</p>
-        <NavItem page="library" icon={<NotebookPen />} label="Reading" active={(current) => current === 'library'} />
-        <NavItem page="discussions" icon={<MessagesSquare />} label="Discuss" active={(current) => current === 'discussions'} />
+        <NavItem page="library" icon={<NotebookPen />} label="Archive" active={(current) => current === 'library'} />
+        <NavItem page="discussions" icon={<MessagesSquare />} label="Campfire" active={(current) => current === 'discussions'} />
       </nav>
 
       <nav className="nav-group" aria-label="You">
         <p className="nav-group-label">You</p>
-        <NavItem page="progress" icon={<Trophy />} label="Progress" active={(current) => current === 'progress'} />
-        <NavItem page="profile" icon={<User />} label="Profile" active={(current) => current === 'profile'} />
+        <NavItem page="progress" icon={<Trophy />} label="Journey" active={(current) => current === 'progress'} />
+        <NavItem page="profile" icon={<User />} label="Hero" active={(current) => current === 'profile'} />
       </nav>
 
       <div className="sidebar-foot">
         {guest ? (
           <div className="swarm-mini">
             <b>Reading is free</b>
-            <small>Sign in to save progress, streaks and mistake repairs.</small>
-            <Button variant="lime" size="sm" onClick={signIn}>Sign in</Button>
+            <small>Sign in to save your map, streak and rematches.</small>
+            <Button size="sm" onClick={signIn}>Sign in</Button>
           </div>
         ) : (
           <div className="swarm-mini">
             <div className="swarm-dots" aria-hidden>
               {TEAM.map((agent) => <i key={agent.id} title={agent.name}>{agent.icon}</i>)}
             </div>
-            <b>Your team is ready</b>
-            <small>Six agents research, write, practise and fact-check every kit.</small>
+            <b>Your party is ready</b>
+            <small>Six companions scout, write, drill and fact-check every place.</small>
           </div>
         )}
         <span className="sr-only">Current page: {page}</span>
