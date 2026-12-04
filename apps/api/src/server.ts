@@ -166,7 +166,7 @@ function defaultUser(id: string, overrides: Partial<StoredUser> = {}): StoredUse
   return {
     id, name: 'Demo Learner', skillLevel: 'beginner', dailyMinutes: 60,
     handle: profileHandle('Demo Learner', id), bio: '',
-    avatar: { base: 'owl', color: 'yellow', accessory: 'glasses' },
+    avatar: { base: 'owl', color: 'ember', accessory: 'glasses' },
     goals: [], createdAt: now(), updatedAt: now(), ...overrides,
   };
 }
@@ -287,7 +287,7 @@ app.get('/auth/google/callback', async (req: Request, res: Response) => {
     const user = await store.upsertUser(defaultUser(existing?.id || `google:${profile.sub}`, {
       ...existing, provider: 'google', providerSubject: profile.sub, email: profile.email,
       name: profile.name || profile.email || 'Learner',
-      avatar: existing?.avatar || { base: 'owl', color: 'yellow', accessory: 'glasses' },
+      avatar: existing?.avatar || { base: 'owl', color: 'ember', accessory: 'glasses' },
     }));
     const sessionId = randomBytes(32).toString('base64url');
     await store.createSession({ id: sessionId, userId: user.id, expiresAt: new Date(Date.now() + sessionTtlMs) });

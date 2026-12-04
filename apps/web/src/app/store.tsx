@@ -16,7 +16,7 @@ type Status = 'booting' | 'ready' | 'error';
 const GUEST_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'library', 'discussions']);
 const GUEST_USER: User = {
   id: 'guest', name: 'Explorer', skillLevel: 'beginner', dailyMinutes: 60,
-  avatar: { base: 'owl', color: 'yellow', accessory: 'glasses' }, goals: [],
+  avatar: { base: 'owl', color: 'ember', accessory: 'glasses' }, goals: [],
   createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(),
 };
 

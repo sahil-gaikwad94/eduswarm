@@ -2,7 +2,7 @@
  * In-app reader. The API fetches and extracts the article; we render it with
  * the publisher and author credited, and keep the original one tap away.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Star } from 'lucide-react';
 import { apiGet } from '../lib/api';
 import { cx } from '../lib/format';
@@ -15,6 +15,20 @@ type Article = {
   excerpt: string; markdown: string; wordCount: number; readingMinutes: number;
   extracted: boolean; fetchedAt: string;
 };
+
+/** Extracted pages usually repeat their title as the first heading; the sheet header already shows it. */
+function stripLeadingTitle(markdown: string, title: string): string {
+  const match = markdown.match(/^\s*#\s+(.+?)\s*\n+/);
+  if (!match) return markdown;
+  const norm = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  return norm(match[1]) === norm(title) ? markdown.slice(match[0].length) : markdown;
+}
+
+const SIZES = [
+  { id: 'sm', label: 'A−', name: 'small' },
+  { id: 'md', label: 'A', name: 'default' },
+  { id: 'lg', label: 'A+', name: 'large' },
+] as const;
 
 export function ArticleReader({
   url, fallbackTitle, fallbackPublisher, saved, onToggleSave, onClose,
@@ -29,18 +43,37 @@ export function ArticleReader({
   const [article, setArticle] = useState<Article | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [size, setSize] = useState<(typeof SIZES)[number]['id']>('md');
+  const [progress, setProgress] = useState(0);
+  const content = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
     setError('');
     setArticle(null);
+    setProgress(0);
     apiGet(`/api/reader?url=${encodeURIComponent(url)}`)
       .then((data) => { if (alive) setArticle(data); })
       .catch((e: Error) => { if (alive) setError(e?.message || 'The in-app reader could not open that page.'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [url]);
+
+  // Reading progress follows the sheet's own scroller, not the page behind it.
+  useEffect(() => {
+    const scroller = content.current?.closest('.sheet-body') as HTMLElement | null;
+    if (!scroller) return undefined;
+    const update = () => {
+      const max = scroller.scrollHeight - scroller.clientHeight;
+      setProgress(max > 0 ? Math.min(1, scroller.scrollTop / max) : 0);
+    };
+    update();
+    scroller.addEventListener('scroll', update, { passive: true });
+    const observer = new ResizeObserver(update);
+    if (content.current) observer.observe(content.current);
+    return () => { scroller.removeEventListener('scroll', update); observer.disconnect(); };
+  }, [article, error, loading]);
 
   const title = article?.title || fallbackTitle || 'Reading';
   const publisher = article?.publisher || fallbackPublisher || 'the publisher';
@@ -67,38 +100,60 @@ export function ArticleReader({
         </div>
       )}
     >
-      {loading && (
-        <div className="reader-skeleton" aria-label="Loading article">
-          <Skeleton kind="pill" /><Skeleton kind="title" /><Skeleton kind="title" className="short" />
-          <Skeleton /><Skeleton /><Skeleton /><Skeleton className="short" />
+      <div className="reader-tools">
+        <div className="reader-progress" aria-hidden><i style={{ transform: `scaleX(${progress})` }} /></div>
+        <div className="reader-sizes" role="group" aria-label="Text size">
+          {SIZES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={cx('reader-size', size === item.id && 'active')}
+              aria-pressed={size === item.id}
+              aria-label={`${item.name} text`}
+              onClick={() => setSize(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
-      )}
+        <span className="reader-percent num" aria-hidden>{Math.round(progress * 100)}%</span>
+      </div>
 
-      {!loading && error && (
-        <div className="reader-fallback">
-          <p className="eyebrow">This page won’t open in-app</p>
-          <h3>{fallbackTitle || 'Read the original'}</h3>
-          <p>{error} You can still open the publisher’s page — the author keeps their layout, citations and media there.</p>
-        </div>
-      )}
+      <div ref={content}>
+        {loading && (
+          <div className="reader-skeleton" aria-label="Loading article">
+            <Skeleton kind="pill" /><Skeleton kind="title" /><Skeleton kind="title" className="short" />
+            <Skeleton /><Skeleton /><Skeleton /><Skeleton className="short" />
+          </div>
+        )}
 
-      {!loading && article && (
-        <article className="reader-article">
-          {article.byline && <p className="reader-byline">By {article.byline}</p>}
-          {!article.extracted && (
-            <p className="banner banner-warning">
-              <span>
-                <b>Partial extraction.</b> The publisher did not expose the full text to the reader, so this is the summary they provide.
-              </span>
+        {!loading && error && (
+          <div className="reader-fallback">
+            <p className="eyebrow">This page won’t open in-app</p>
+            <h3>{fallbackTitle || 'Read the original'}</h3>
+            <p>We couldn’t pull the text of this page into the reader. You can still open it at the publisher — the author keeps their layout, citations and media there.</p>
+            <p className="muted reader-reason">Reason: {error}</p>
+          </div>
+        )}
+
+        {!loading && article && (
+          <article className={cx('reader-article', `reader-${size}`)}>
+            {article.byline && <p className="reader-byline">By {article.byline}</p>}
+            {!article.extracted && (
+              <p className="banner banner-warning">
+                <span>
+                  <b>Partial extraction.</b> The publisher did not expose the full text to the reader, so this is the summary they provide.
+                </span>
+              </p>
+            )}
+            <RichText text={stripLeadingTitle(article.markdown, title)} />
+            <p className={cx('reader-copyright', 'muted')}>
+              This page remains the property of {article.publisher}. EduSwarm presents an extracted reading view for study, with the original author
+              and publisher credited. All rights belong to the original creator.
             </p>
-          )}
-          <RichText text={article.markdown} />
-          <p className={cx('reader-copyright', 'muted')}>
-            This page remains the property of {article.publisher}. EduSwarm presents an extracted reading view for study, with the original author
-            and publisher credited. All rights belong to the original creator.
-          </p>
-        </article>
-      )}
+          </article>
+        )}
+      </div>
     </Sheet>
   );
 }
