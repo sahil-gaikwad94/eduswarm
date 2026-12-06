@@ -18,7 +18,10 @@ import { HoldButton, Ring } from '../motion/primitives';
 import { Banner, Button, Card, Empty, Mood, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
 import { ArticleReader } from '../components/Reader';
 import { BookCover } from '../components/SubjectShelf';
+import { artSrc } from '../components/ArtStage';
 import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText';
+import { StudyText } from '../components/StudyText';
+import { sectionTerms } from '../lib/study';
 
 const STAGES = ['Dean', 'Researcher', 'Notes Author', 'Practice Team', 'Fact-Checker', 'Publisher'];
 const DEPTHS = [
@@ -87,9 +90,7 @@ export function Lesson() {
   };
 
   /** Bolded ideas inside one part, used as recall prompts. */
-  const partTerms = (body: string) => [
-    ...new Set([...String(body).matchAll(/\*\*([^*\n]{2,40})\*\*/g)].map((match) => match[1].trim())),
-  ].slice(0, 4);
+  const partTerms = (body: string) => sectionTerms(body, 4);
 
   /** Rough reading time for a section: 220 words a minute, rounded up. */
   const sectionMinutes = (body: string) => Math.max(1, Math.round(String(body).split(/\s+/).length / 220));
@@ -255,6 +256,7 @@ export function Lesson() {
       <ScrollProgress />
 
       <header className="chapter-spine">
+        <div className="stage-bg" style={{ backgroundImage: `url("${artSrc('books')}")` }} aria-hidden="true" />
         <div className="spine-body">
           <div className="spine-crumb">
             <button type="button" className="back-link" onClick={() => navigate('dashboard')}>
@@ -462,19 +464,17 @@ export function Lesson() {
                   <h2>{section.heading}</h2>
                   <span className="part-time"><Clock size={12} /> {sectionMinutes(section.body)} min</span>
                 </header>
-                <div className="chapter-prose">
-                  <RichText text={String(section.body)} />
-                </div>
                 {partTerms(section.body).length >= 2 && (
-                  <div className="part-recall">
-                    <span className="part-recall-label"><Brain size={13} /> Check yourself</span>
+                  <div className="part-terms" aria-label="Terms introduced in this part">
+                    <span className="part-terms-label"><Brain size={12} /> Key terms</span>
                     {partTerms(section.body).map((term) => (
-                      <button key={term} type="button" className="recall-chip" onClick={() => askAbout(term)}>
-                        Explain “{term}”
+                      <button key={term} type="button" className="part-term" onClick={() => askAbout(term)}>
+                        {term}
                       </button>
                     ))}
                   </div>
                 )}
+                <StudyText body={String(section.body)} />
               </section>
             ))}
 

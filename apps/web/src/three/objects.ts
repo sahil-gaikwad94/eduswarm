@@ -73,49 +73,6 @@ export function contactShadow(radius = 1, opacity = 0.22): Mesh {
   return shadow;
 }
 
-/* ------------------------------------------------------------- the mascot */
-
-/**
- * Doddly — the eduSwarm owl-flame. A teardrop body that fades from flame to
- * gold, round eyes behind glasses, two little feet and a flickering tip.
- */
-export function doddly(): Group {
-  const body = lathe([
-    [0, -0.92], [0.58, -0.88], [0.92, -0.55], [1.0, -0.05], [0.9, 0.4], [0.66, 0.78], [0.4, 1.05], [0.2, 1.25], [0.07, 1.4], [0, 1.48],
-  ]);
-  paintGradient(body, [[0, '#a13f20'], [0.42, FLAME], [0.78, '#dd8a5f'], [1, GOLD]]);
-  const skin = clay('#ffffff', { roughness: 0.5, clearcoat: 0.5 });
-  skin.vertexColors = true;
-  const root = group(part(body, skin));
-
-  const white = gloss('#ffffff');
-  const dark = gloss(INK);
-  const frame = clay(INK, { roughness: 0.3, clearcoat: 0.8 });
-  const eyes = new Group();
-  for (const side of [-1, 1]) {
-    eyes.add(part(new SphereGeometry(0.23, 32, 24), white, [side * 0.31, 0.12, 0.8]));
-    eyes.add(part(new SphereGeometry(0.115, 24, 18), dark, [side * 0.32, 0.12, 0.98]));
-    eyes.add(part(new SphereGeometry(0.036, 12, 10), white, [side * 0.35, 0.19, 1.07]));
-    eyes.add(part(new TorusGeometry(0.275, 0.032, 16, 48), frame, [side * 0.31, 0.12, 0.93], [0.12, side * 0.22, 0]));
-  }
-  eyes.add(part(rbox(0.18, 0.055, 0.055, 0.02), frame, [0, 0.19, 0.97]));
-  root.add(eyes);
-
-  root.add(part(new SphereGeometry(0.1, 20, 16), clay(GOLD), [0, -0.14, 0.97], [0, 0, 0], [1.1, 0.75, 0.9]));
-
-  const limbs = clay('#b5502f', { roughness: 0.55 });
-  for (const side of [-1, 1]) {
-    root.add(part(new SphereGeometry(0.2, 24, 18), limbs, [side * 0.93, -0.2, 0.12], [0, 0, side * -0.5], [0.62, 1.25, 0.95]));
-    root.add(part(new SphereGeometry(0.22, 24, 18), limbs, [side * 0.36, -0.93, 0.3], [0, 0, 0], [1, 0.5, 1.5]));
-  }
-
-  const tip = part(new ConeGeometry(0.15, 0.44, 24), glow('#e2ae4a', 0.9), [0, 1.4, 0]);
-  root.add(tip);
-
-  root.userData = { eyes, tip, baseY: 0 };
-  return root;
-}
-
 /* ------------------------------------------------------------ study props */
 
 export function book(cover = '#2b6a90', accent = FLAME): Group {

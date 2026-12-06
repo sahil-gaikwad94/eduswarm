@@ -77,7 +77,7 @@ export function BookCover({
   glyph: string;
   universe: string;
   total?: number;
-  size?: 'xs' | 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
 }) {
   return (
     <span className={cx('cover', size !== 'md' && `cover-${size}`)} data-ed={editionFor(module)} data-mt={motifFor(module)}>

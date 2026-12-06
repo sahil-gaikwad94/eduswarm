@@ -78,6 +78,11 @@ function Inline({ text }: { text: string }) {
   );
 }
 
+/** Inline markdown (**bold**, `code`) for callers that lay out their own blocks. */
+export function InlineText({ text }: { text: string }) {
+  return <Inline text={text} />;
+}
+
 export function RichText({ text, className }: { text: string; className?: string }) {
   const blocks = String(text || '').replace(/\r/g, '').split('\n\n');
   return (

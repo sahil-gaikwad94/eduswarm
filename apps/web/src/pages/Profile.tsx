@@ -10,8 +10,7 @@ import { cx, shortWeekday } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { Bar, Ring, Segmented, Tabs } from '../motion/primitives';
 import { Button, Card, Empty, Field, Switch, useToast } from '../components/primitives';
-import { ACCESSORY_IDS, AVATAR_COLORS, avatarColorById } from '../components/Mascot';
-import { UserAvatar } from '../components/UserAvatar';
+import { PhotoPicker, UserAvatar } from '../components/UserAvatar';
 import { ArtStage } from '../components/ArtStage';
 import type { SkillLevel } from '../app/types';
 
@@ -19,9 +18,6 @@ type Resource = { id: string; title: string; publisher: string; url: string; kin
 type Achievement = { id: string; title: string; desc: string; current: number; target: number; unlocked: boolean };
 type Tab = 'overview' | 'settings' | 'saved';
 
-const ACCESSORY_LABEL: Record<string, string> = {
-  none: 'Bare Doddly', glasses: 'Scholar glasses', cap: 'Topper cap', headband: 'Grinder headband', star: 'Star pin', antenna: 'Spark antenna',
-};
 const LEVELS: Array<{ id: SkillLevel; label: string }> = [
   { id: 'beginner', label: 'Beginner' },
   { id: 'intermediate', label: 'Intermediate' },
@@ -59,12 +55,17 @@ export function Profile() {
     return () => { alive = false; };
   }, [goal]);
 
-  const saveAvatar = async (color: string, accessory: string) => {
+  const savePhoto = async (photo: string | undefined) => {
     if (!user) return;
     haptic('select');
-    const optimistic = { ...user, avatar: { ...user.avatar, color, accessory } };
+    const optimistic = { ...user, avatar: { ...user.avatar, photo } };
     setUser(optimistic);
-    try { setUser(await apiPatch('/api/me', { avatar: optimistic.avatar })); } catch { /* the picker stays in sync until the next save */ }
+    try {
+      setUser(await apiPatch('/api/me', { avatar: optimistic.avatar }));
+      toast({ text: photo ? 'Photo saved' : 'Photo removed' });
+    } catch {
+      toast({ text: 'That photo did not save — try a smaller image.', tone: 'error' });
+    }
   };
 
   const saveSettings = async (event: React.FormEvent) => {
@@ -129,7 +130,7 @@ export function Profile() {
 
       <Card className="profile-card">
         <div className="profile-identity">
-          <UserAvatar avatar={user.avatar} size={96} className="profile-avatar" />
+          <UserAvatar avatar={user.avatar} name={user.name} size={96} className="profile-avatar" />
           <div>
             <h2>{user.name}</h2>
             <p className="muted">@{user.handle || 'learner'}{joined ? ` · joined ${joined}` : ''}</p>
@@ -206,39 +207,14 @@ export function Profile() {
           <Card className="profile-look">
             <div className="section-head">
               <div>
-                <p className="eyebrow">Your Doddly</p>
-                <h3>Colour and accessory</h3>
+                <p className="eyebrow">Your photo</p>
+                <h3>Profile picture</h3>
               </div>
             </div>
-            <div className="swatches" role="radiogroup" aria-label="Avatar colour">
-              {AVATAR_COLORS.map((color) => (
-                <button
-                  key={color.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={user.avatar.color === color.id}
-                  aria-label={color.name}
-                  title={color.name}
-                  className={cx('swatch', user.avatar.color === color.id && 'active')}
-                  style={{ background: color.fill }}
-                  onClick={() => void saveAvatar(color.id, user.avatar.accessory || 'none')}
-                />
-              ))}
-            </div>
-            <div className="chip-row" role="radiogroup" aria-label="Avatar accessory">
-              {ACCESSORY_IDS.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={(user.avatar.accessory || 'none') === id}
-                  className={cx('chip', (user.avatar.accessory || 'none') === id && 'active')}
-                  onClick={() => void saveAvatar(avatarColorById(user.avatar.color).id, id)}
-                >
-                  {ACCESSORY_LABEL[id] || id}
-                </button>
-              ))}
-            </div>
+            <PhotoPicker value={user.avatar.photo} name={user.name} onChange={(photo) => void savePhoto(photo)} onError={(message) => toast({ text: message, tone: 'error' })} />
+            <p className="fine-print">
+              Used in the sidebar, the top bar and on this page. Without one we show your initials.
+            </p>
           </Card>
         </div>
       )}

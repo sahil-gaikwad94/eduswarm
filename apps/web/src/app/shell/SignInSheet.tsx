@@ -3,7 +3,6 @@ import { Check, Flame, Sparkles, Trophy } from 'lucide-react';
 import { useApp } from '../store';
 import { Sheet } from '../../motion/primitives';
 import { Button } from '../../components/primitives';
-import { MascotFace } from '../../components/Mascot';
 
 const PERKS = [
   { icon: <Flame size={18} />, text: 'Daily streak and XP that survive a closed tab' },
@@ -34,7 +33,6 @@ export function SignInSheet() {
       footer={!demo ? <p className="fine-print">Free forever. No card, no trial clock.</p> : undefined}
     >
       <div className="signin">
-        <div className="signin-mascot"><MascotFace /></div>
         {demo ? (
           <>
             <p className="lead">

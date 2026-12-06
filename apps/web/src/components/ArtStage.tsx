@@ -1,13 +1,13 @@
 /**
- * <ArtStage> — the hero surface: one dusty gradient card, one rendered 3D
- * prop, giant type.
+ * <ArtStage> — the header surface every page shares.
  *
- * The props are pre-rendered stills (public/art/*.webp), matted by
- * scripts/art-matte.py: the studio backdrop is removed and its contact shadow
- * kept as translucent black, so the prop sits *in* the gradient card rather
- * than on a white box. One render (quest) has shadows tinted by the prop
- * itself; it keeps its white backdrop and is blended with multiply instead.
- * No WebGL, no runtime cost: a hero is one image.
+ * The header of a page is a picture, not a colour: a wide matte-3D render
+ * (public/art/bg-*.webp) fills the card edge to edge, and a paper-coloured
+ * scrim fades it out under the copy so type never sits on texture. The pastel
+ * gradient stays underneath as the paint before the image decodes (and the
+ * only thing that shows if an image ever fails to load).
+ *
+ * No WebGL, no runtime cost: a page header is one image and one gradient.
  */
 import { cx } from '../lib/format';
 
@@ -17,56 +17,46 @@ export type ArtKey =
   | 'welcome' | 'trail' | 'win' | 'retreat'
   | 'tidewater' | 'grove' | 'dusk';
 
-type Art = { src: string; width: number; height: number };
+/** Which rendered backdrop stands behind each page. */
+const BG: Record<ArtKey, string> = {
+  camp: 'bg-camp',
+  quest: 'bg-quest',
+  arena: 'bg-arena',
+  boss: 'bg-boss',
+  loot: 'bg-loot',
+  rematch: 'bg-arena',
+  journey: 'bg-journey',
+  medal: 'bg-medal',
+  books: 'bg-books',
+  campfire: 'bg-campfire',
+  welcome: 'bg-camp',
+  trail: 'bg-quest',
+  win: 'bg-win',
+  retreat: 'bg-boss',
+  tidewater: 'bg-books',
+  grove: 'bg-camp',
+  dusk: 'bg-campfire',
+};
 
 const base = import.meta.env.BASE_URL;
 
-const ART: Record<ArtKey, Art> = {
-  camp: { src: `${base}art/camp.webp`, width: 952, height: 569 },
-  quest: { src: `${base}art/quest.webp`, width: 1305, height: 768 },
-  arena: { src: `${base}art/arena.webp`, width: 532, height: 559 },
-  boss: { src: `${base}art/boss.webp`, width: 549, height: 538 },
-  loot: { src: `${base}art/loot.webp`, width: 685, height: 657 },
-  rematch: { src: `${base}art/rematch.webp`, width: 496, height: 613 },
-  journey: { src: `${base}art/journey.webp`, width: 653, height: 618 },
-  medal: { src: `${base}art/medal.webp`, width: 528, height: 656 },
-  books: { src: `${base}art/books.webp`, width: 798, height: 598 },
-  campfire: { src: `${base}art/campfire.webp`, width: 552, height: 466 },
-  // Dedicated renders for these are still to come; the nearest prop stands in.
-  welcome: { src: `${base}art/campfire.webp`, width: 552, height: 466 },
-  trail: { src: `${base}art/quest.webp`, width: 1305, height: 768 },
-  win: { src: `${base}art/medal.webp`, width: 528, height: 656 },
-  retreat: { src: `${base}art/rematch.webp`, width: 496, height: 613 },
-  tidewater: { src: `${base}art/arena.webp`, width: 532, height: 559 },
-  grove: { src: `${base}art/books.webp`, width: 798, height: 598 },
-  dusk: { src: `${base}art/journey.webp`, width: 653, height: 618 },
-};
-
-/** Props matted from a render whose shadows were tinted by the prop itself. */
-const MULTIPLY: Partial<Record<ArtKey, boolean>> = { quest: true, trail: true };
+/** The backdrop file for a page, for surfaces that draw their own header. */
+export function artSrc(key: ArtKey): string {
+  return `${base}art/${BG[key]}.webp`;
+}
 
 export type ArtStageProps = {
   art: ArtKey;
-  /** 'right' keeps the left half of the card for copy; 'full' centres the prop. */
+  /** 'right' keeps the left half of the card for copy; 'full' centres it. */
   view?: 'full' | 'right';
   className?: string;
   children?: React.ReactNode;
 };
 
 export function ArtStage({ art, view = 'full', className, children }: ArtStageProps) {
-  const { src, width, height } = ART[art];
   return (
-    <div className={cx('stage', className)} data-art={art}>
-      <div className={cx('stage-view', view === 'right' && 'right')} aria-hidden="true">
-        <img
-          className={cx('stage-art', MULTIPLY[art] && 'multiply')}
-          src={src}
-          width={width}
-          height={height}
-          alt=""
-          decoding="async"
-        />
-      </div>
+    <div className={cx('stage', className)} data-art={art} data-view={view}>
+      <div className="stage-bg" style={{ backgroundImage: `url("${artSrc(art)}")` }} aria-hidden="true" />
       {children}
     </div>
   );

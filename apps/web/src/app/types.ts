@@ -6,7 +6,7 @@ export type { Pack, Page, Topic };
 export type UniverseId = 'gate-cs' | 'web-dev' | 'ai-ml';
 export type SkillLevel = 'beginner' | 'intermediate' | 'advanced';
 
-export type AvatarSpec = { base: string; color: string; accessory?: string };
+export type AvatarSpec = { base: string; color: string; accessory?: string; /** Uploaded profile picture, JPEG data URL (≤512 px). */ photo?: string };
 
 export type Goal = { id: string; type: string; title: string; progress: number; paused: boolean };
 

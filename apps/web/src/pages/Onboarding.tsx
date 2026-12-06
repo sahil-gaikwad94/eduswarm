@@ -12,7 +12,6 @@ import { loadCatalog, type CatalogQuestion } from '../lib/catalog';
 import { UNIVERSES, universeById, type UniverseId } from '../lib/theme';
 import { Segmented } from '../motion/primitives';
 import { Button, Card, Field } from '../components/primitives';
-import { ACCESSORY_IDS, AVATAR_COLORS } from '../components/Mascot';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
 import type { ArtKey } from '../components/ArtStage';
@@ -27,9 +26,6 @@ const GOAL_TITLE: Record<UniverseId, string> = {
   'gate-cs': 'Clear GATE CS', 'web-dev': 'Become job-ready full-stack', 'ai-ml': 'Ship real AI systems',
 };
 const UNIVERSE_ART: Record<UniverseId, ArtKey> = { 'gate-cs': 'tidewater', 'web-dev': 'grove', 'ai-ml': 'dusk' };
-const ACCESSORY_LABEL: Record<string, string> = {
-  none: 'Bare', glasses: 'Glasses', cap: 'Cap', headband: 'Headband', star: 'Star', antenna: 'Antenna',
-};
 const LEVELS: Array<{ id: SkillLevel; label: string }> = [
   { id: 'beginner', label: 'Beginner' },
   { id: 'intermediate', label: 'Intermediate' },
@@ -64,7 +60,7 @@ export function Onboarding() {
     skillLevel: (user?.skillLevel || 'beginner') as SkillLevel,
     dailyMinutes: user?.dailyMinutes || 60,
     targetDate: '',
-    avatar: (user?.avatar || { base: 'owl', color: 'ember', accessory: 'glasses' }) as AvatarSpec,
+    avatar: (user?.avatar || {}) as AvatarSpec,
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -152,7 +148,7 @@ export function Onboarding() {
             <p className="stage-eyebrow">Step {step + 1} of {STEPS.length}</p>
             <h2 className="stage-title">{step === 0 ? `Hello, ${form.name.trim() || 'learner'}.` : step === 1 ? universe.title : 'One quest a day.'}</h2>
             <div className="stage-chips">
-              {step === 0 && <span className="stage-chip"><Sparkles size={15} /> Your Doddly grows with you</span>}
+              {step === 0 && <span className="stage-chip"><Sparkles size={15} /> Your progress lives on this device</span>}
               {step === 1 && <span className="stage-chip">{universe.world} world</span>}
               {step === 2 && <span className="stage-chip"><Target size={15} /> {form.dailyMinutes} min a day</span>}
               {step === 2 && <span className="stage-chip">≈ {weeklyLessons} places a week</span>}
@@ -188,38 +184,6 @@ export function Onboarding() {
                   placeholder="Ada Lovelace"
                 />
               </Field>
-              <div className="field">
-                <span className="field-label">Your Doddly</span>
-                <div className="swatches" role="radiogroup" aria-label="Avatar colour">
-                  {AVATAR_COLORS.map((color) => (
-                    <button
-                      key={color.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={form.avatar.color === color.id}
-                      aria-label={color.name}
-                      title={color.name}
-                      className={cx('swatch', form.avatar.color === color.id && 'active')}
-                      style={{ background: color.fill }}
-                      onClick={() => setForm({ ...form, avatar: { ...form.avatar, color: color.id } })}
-                    />
-                  ))}
-                </div>
-                <div className="chip-row onboarding-accessories" role="radiogroup" aria-label="Avatar accessory">
-                  {ACCESSORY_IDS.map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      role="radio"
-                      aria-checked={(form.avatar.accessory || 'none') === id}
-                      className={cx('chip', (form.avatar.accessory || 'none') === id && 'active')}
-                      onClick={() => setForm({ ...form, avatar: { ...form.avatar, accessory: id } })}
-                    >
-                      {ACCESSORY_LABEL[id] || id}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
           )}
 

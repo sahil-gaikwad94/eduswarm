@@ -1,17 +1,184 @@
-/** The learner's Doddly avatar. */
+/**
+ * The learner's picture — a real photo, uploaded by them.
+ *
+ * Everything here is local-first: the file is cropped square and re-encoded in
+ * the browser (canvas, 512 px, JPEG) before it ever reaches the profile API, so
+ * a 6 MB phone photo becomes ~40 KB. If nobody has uploaded one yet we fall
+ * back to a monogram disc — never a cartoon.
+ */
+import { useRef, useState } from 'react';
+import { Camera, Trash2, UserRound } from 'lucide-react';
 import { cx } from '../lib/format';
-import { AvatarFace, avatarColorById } from './Mascot';
 import type { AvatarSpec } from '../app/types';
 
-export function UserAvatar({ avatar, size = 34, className }: { avatar?: AvatarSpec; size?: number; className?: string }) {
-  const color = avatarColorById(avatar?.color);
+const MAX_PX = 512;
+
+/** Crop to a centred square and re-encode in the browser. */
+export function readPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      reject(new Error('That file is not an image.'));
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = MAX_PX;
+      canvas.height = MAX_PX;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        URL.revokeObjectURL(url);
+        reject(new Error('The browser could not read that image.'));
+        return;
+      }
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#fdfbf6';
+      ctx.fillRect(0, 0, MAX_PX, MAX_PX);
+      const scale = Math.max(MAX_PX / image.width, MAX_PX / image.height);
+      const width = image.width * scale;
+      const height = image.height * scale;
+      ctx.drawImage(image, (MAX_PX - width) / 2, (MAX_PX - height) / 2, width, height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', 0.82));
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('That image could not be opened.'));
+    };
+    image.src = url;
+  });
+}
+
+/** Two letters at most: "Ada Lovelace" → "AL", "cx" → "CX". */
+export function monogram(name?: string): string {
+  const words = (name || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  const letters = words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0].slice(0, 2);
+  return letters.toUpperCase();
+}
+
+const MONOGRAM_TONES = ['#cfe4c0', '#f6cbb2', '#cdc1ec', '#b9d8f0', '#f4dfa2', '#b5e1d5'];
+
+/** Stable tone per person, so the monogram keeps its colour between visits. */
+function toneFor(name?: string): string {
+  let hash = 0;
+  for (const char of name || '') hash = (hash * 31 + char.charCodeAt(0)) % 997;
+  return MONOGRAM_TONES[hash % MONOGRAM_TONES.length];
+}
+
+export function UserAvatar({
+  avatar,
+  name,
+  size = 34,
+  className,
+}: {
+  avatar?: AvatarSpec;
+  name?: string;
+  size?: number;
+  className?: string;
+}) {
+  if (avatar?.photo) {
+    return (
+      <img
+        className={cx('user-avatar has-photo', className)}
+        src={avatar.photo}
+        width={size}
+        height={size}
+        style={{ width: size, height: size }}
+        alt=""
+      />
+    );
+  }
   return (
     <span
       className={cx('user-avatar', className)}
-      style={{ width: size, height: size, background: `color-mix(in srgb, ${color.fill} 16%, var(--surface-3))` }}
-      aria-hidden
+      style={{ width: size, height: size, background: toneFor(name), fontSize: Math.round(size * 0.38) }}
+      aria-hidden="true"
     >
-      <AvatarFace color={color.id} accessory={avatar?.accessory || 'none'} size={size * 0.86} />
+      {monogram(name)}
     </span>
+  );
+}
+
+/**
+ * <PhotoPicker> — drop a photo, or pick one. Used on the profile and in
+ * onboarding; both save the same `avatar.photo` data URL.
+ */
+export function PhotoPicker({
+  value,
+  name,
+  onChange,
+  onError,
+}: {
+  value?: string;
+  name?: string;
+  onChange: (photo: string | undefined) => void;
+  onError?: (message: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const take = async (file?: File | null) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      onChange(await readPhoto(file));
+    } catch (error) {
+      onError?.(error instanceof Error ? error.message : 'That photo could not be used.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className={cx('photo-pick', over && 'over', busy && 'busy')}
+      onDragOver={(event) => { event.preventDefault(); setOver(true); }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setOver(false);
+        void take(event.dataTransfer.files?.[0]);
+      }}
+    >
+      <button
+        type="button"
+        className="photo-slot"
+        onClick={() => input.current?.click()}
+        aria-label={value ? 'Change your photo' : 'Upload a photo'}
+      >
+        {value ? <img src={value} alt="" /> : <UserRound size={34} />}
+        <span className="photo-slot-badge" aria-hidden="true"><Camera size={13} /></span>
+      </button>
+      <div className="photo-copy">
+        <b>{value ? 'Looking sharp' : 'Add your photo'}</b>
+        <small>
+          {busy ? 'Cropping…' : 'Drop an image here or pick a file. Cropped square and saved to your profile only.'}
+        </small>
+        <div className="photo-actions">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => input.current?.click()}>
+            <Camera size={15} /> {value ? 'Change photo' : 'Upload photo'}
+          </button>
+          {value && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange(undefined)}>
+              <Trash2 size={15} /> Remove
+            </button>
+          )}
+        </div>
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        aria-label="Upload your profile picture"
+        className="photo-input"
+        onChange={(event) => {
+          void take(event.target.files?.[0]);
+          event.target.value = '';
+        }}
+      />
+    </div>
   );
 }

@@ -5,29 +5,26 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight, BookOpen, Check, ChevronDown, Clock, Flag, Flame, Layers, MapPin, MessagesSquare, NotebookPen, Search, Swords, Target, Zap,
+  ArrowRight, BookOpen, ChevronDown, Flame, Layers, MapPin, MessagesSquare, NotebookPen, Search, Swords, Target, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
 import { apiGet } from '../lib/api';
 import { UNIVERSES, universeById } from '../lib/theme';
-import { BAND_LABEL, cx, firstName, formatMinutes, formatNumber, greeting, longDate, masteryBand } from '../lib/format';
+import { BAND_LABEL, cx, firstName, formatNumber, greeting, longDate, masteryBand } from '../lib/format';
 import { Bar, NumberTicker } from '../motion/primitives';
 import { Button, Card } from '../components/primitives';
-import { BookCover, SubjectShelf, buildSubjects } from '../components/SubjectShelf';
+import { SubjectShelf, buildSubjects } from '../components/SubjectShelf';
 import { ArtStage } from '../components/ArtStage';
+import { BookPage } from './Book';
 
-const PAGE_SIZE = 6;
-/** Sentinel: the reader closed the book on purpose, so don't reopen the resume one. */
-const STOWED = '-';
 
 export function Home() {
   const { user, goal, topics, completed, mastery, dashboard, progress, switching, switchUniverse, choose, navigate } = useApp();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState('');
-  // '' follows the resume card; STOWED keeps every book closed.
-  const [openBook, setOpenBook] = useState<string>('');
-  const [cap, setCap] = useState<Record<string, number>>({});
+  // A pulled book takes over the screen (its own page); the shelf is the hub.
+  const [openBook, setOpenBook] = useState<string | null>(null);
 
   useEffect(() => {
     apiGet('/api/universes')
@@ -52,14 +49,31 @@ export function Home() {
   const done = completed.size;
 
   const subjects = useMemo(() => buildSubjects(visible, completed, mastery), [visible, completed, mastery]);
-  const activeBook = openBook || resume?.module || '';
-  const openSubject = subjects.find((item) => item.module === activeBook) || null;
-  const shownInBook = openSubject ? openSubject.topics.slice(0, cap[openSubject.module] ?? PAGE_SIZE) : [];
-  const nextInBook = openSubject ? openSubject.topics.find((topic) => !completed.has(topic.id)) || openSubject.topics[0] : null;
-  const pullBook = (module: string) => {
-    setOpenBook(activeBook === module ? STOWED : module);
-    setCap({});
-  };
+  const openSubject = subjects.find((item) => item.module === openBook) || null;
+  const openIndex = openSubject ? subjects.indexOf(openSubject) : 0;
+  const pullBook = (module: string) => setOpenBook(module);
+  const stowBook = () => setOpenBook(null);
+
+  // Opening a book is a screen change, even though the page stays Home.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [openBook]);
+
+  if (openSubject) {
+    return (
+      <BookPage
+        subject={openSubject}
+        index={openIndex}
+        glyph={universe.glyph}
+        universe={universe.short}
+        resumeId={resume?.id}
+        completed={completed}
+        mastery={mastery}
+        onOpen={choose}
+        onBack={stowBook}
+      />
+    );
+  }
 
   return (
     <>
@@ -162,7 +176,6 @@ export function Home() {
         {subjects.length ? (
           <SubjectShelf
             subjects={subjects}
-            active={activeBook || undefined}
             glyph={universe.glyph}
             universe={universe.short}
             onSelect={pullBook}
@@ -176,56 +189,6 @@ export function Home() {
           </Card>
         )}
 
-        {openSubject && (
-          <div className="book-open">
-            <div className="book-open-head">
-              <BookCover
-                size="xs"
-                module={openSubject.module}
-                index={Math.max(0, subjects.findIndex((item) => item.module === openSubject.module))}
-                glyph={universe.glyph}
-                universe={universe.short}
-              />
-              <div className="book-open-copy">
-                <p className="eyebrow">Contents</p>
-                <h3>{openSubject.module}</h3>
-                <small>
-                  {openSubject.done} of {openSubject.total} lit · {formatMinutes(openSubject.minutes)} · {openSubject.score}% mastery
-                </small>
-              </div>
-              <div className="book-open-actions">
-                {nextInBook && (
-                  <Button size="sm" iconRight={<ArrowRight size={16} />} onClick={() => choose(nextInBook)}>
-                    {openSubject.done ? 'Continue reading' : 'Start this book'}
-                  </Button>
-                )}
-                <Button size="sm" variant="ghost" onClick={() => { setOpenBook(STOWED); setCap({}); }}>Stow</Button>
-              </div>
-            </div>
-
-            <div className="route">
-              {shownInBook.map((topic) => (
-                <Stop
-                  key={topic.id}
-                  topic={topic}
-                  onOpen={choose}
-                  done={completed.has(topic.id)}
-                  score={mastery.get(topic.id)?.score ?? 0}
-                  next={resume?.id === topic.id}
-                />
-              ))}
-              {openSubject.topics.length > shownInBook.length && (
-                <button
-                  type="button"
-                  className="module-more"
-                  onClick={() => setCap((prev) => ({ ...prev, [openSubject.module]: shownInBook.length + PAGE_SIZE }))}
-                >
-                  Show {Math.min(PAGE_SIZE, openSubject.topics.length - shownInBook.length)} more chapters
-                </button>
-              )}
-            </div>
-          </div>
-        )}
       </section>
 
       <section className="home-shortcuts" aria-label="Quick travel">
@@ -255,30 +218,5 @@ export function Home() {
         </button>
       </section>
     </>
-  );
-}
-
-/** One place on the route: a token on the trail and the card that names it. */
-function Stop({ topic, done, score, next, onOpen }: { topic: Topic; done: boolean; score: number; next: boolean; onOpen: (topic: Topic) => void }) {
-  const band = masteryBand(score);
-  return (
-    <button type="button" className={cx('stop', done ? 'done' : band, next && 'next')} onClick={() => onOpen(topic)}>
-      <span className="stop-node" aria-hidden>
-        {done ? <Check size={20} /> : next ? <Flag size={18} /> : <MapPin size={18} />}
-      </span>
-      <span className="stop-card">
-        <span className="stop-copy">
-          <b>{topic.title}</b>
-          <small>{topic.description}</small>
-        </span>
-        <span className="stop-meta">
-          <span className={cx('pill', done ? 'pill-success' : band === 'mastered' || band === 'strong' ? 'pill-lime' : '')}>
-            {done ? 'Lit' : score > 0 ? `${BAND_LABEL[band]} ${score}` : 'Unexplored'}
-          </span>
-          <span className="stop-minutes"><Clock size={13} /> {topic.minutes}m</span>
-          <ArrowRight className="stop-go" size={16} />
-        </span>
-      </span>
-    </button>
   );
 }

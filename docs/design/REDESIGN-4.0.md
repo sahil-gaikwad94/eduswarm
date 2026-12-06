@@ -113,9 +113,14 @@ A subject used to be an accordion row. It is now a book you pull off a shelf:
 - **Object rules.** Covers carry their own ink (`--card-ink`) and a hard shadow, so they
   stay physical in dark mode; hover picks the book up (`translate + rotate`), and the
   open volume gets a coral bookmark ribbon.
-- **Opened book.** The contents page replaces the accordion: header (mini cover, title,
-  `n of m lit · time · mastery`), *Continue reading* and *Stow*, then the chapter list.
-- **Search** filters both the shelf and the open contents list.
+- **Pulling a book is a screen change.** Clicking a cover no longer drops a panel under
+  the shelf. The shelf gives way and the volume opens as its own page (`pages/Book.tsx`):
+  a printed header with the book's own cover standing on a rendered backdrop, the volume's
+  numbers as chips, *Continue reading* / *Back to shelf*, then a real table of contents —
+  outline numerals that fill in as chapters are lit, a one-line description, reading time,
+  state and mastery per row, plus *Show more chapters*. The aside holds mastery, reading
+  time, chapter count and the book's working vocabulary.
+- **Search** filters the shelf; the book page lists the whole volume.
 - **Everywhere a module is named** it keeps its book: the chapter crumb carries the
   miniature, and the mastery map on Quest shows each region as a 34 px cover beside its
   score, so the shelf, the reader and the map agree at a glance.
@@ -135,9 +140,17 @@ Status: **built** (`src/pages/Lesson.tsx`, lesson block in `pages.css`).
   expansion panel. Sticky, internally scrollable, collapses to a card at ≤1080 px.
 - **Reading size**: `TEXT aa aa-sm|md|lg` in the rail sets prose to 0.98/1.0/1.16 rem and
   remembers the choice in `localStorage['eduswarm.read']`.
-- **Prose**: 40em measure, 17 px/1.75, drop cap on the opening paragraph, lime square list
-  markers, pull quotes with a coral spine, code plates with ink borders, tables as plates,
-  squiggle dividers.
+- **Prose is blocked, not poured** (`lib/study.ts` + `components/StudyText.tsx`). Authored
+  chapters are dense prose, so each section is split into typed blocks: a display lead for
+  the opening, paragraphs capped at three sentences / 70 words, example cards for
+  "for example…" sentences, and note / exam-tip / watch-out callouts for sentences that
+  start that way. Ordinal runs become numbered points. Authored markdown (headings, lists,
+  quotes, tables, code fences) is detected and handed to `RichText` untouched, so real
+  structure is never flattened. Nothing is invented: the blocks are the author's sentences.
+- **Landing points**: the subject of each definition sentence is bolded at render time
+  ("**A set** is…"), and the section header carries its *key terms* as chips — the same
+  words the reader just met, which double as "explain this" buttons in the Socratic pane.
+- **Measure**: 68ch, 17 px/1.75 with 16 px between blocks, a dashed rule between parts.
 - **Break-outs**: worked code, diagram plates, a two-column tickable cheat sheet, "Elsewhere"
   link plates, recap and key-terms strips.
 - **Derived depth** (no invented content): per-part reading time from the word count, a
@@ -158,15 +171,39 @@ fallback. On phones the plate keeps a 460 px floor and pans inside the card rath
 shrinking the type away.
 
 ### Screens
-`docs/design/shots/arcade-shelf.png`, `arcade-chapter.png`, `arcade-recap.png`, `arcade-diagram.png`, `arcade-mastery.png`.
+`docs/design/shots/arcade-home.png` (header picture), `arcade-shelf.png`, `arcade-book.png`,
+`arcade-chapter.png`, `arcade-recap.png`, `arcade-diagram.png`, `arcade-mastery.png`.
 
-## 8. Verification (this pass)
+## 8. Headers are pictures; the avatar is yours
 
-- `tsc` clean · 59/59 tests · `vite build` ✓ 20.2 s.
+Status: **built** (`components/ArtStage.tsx`, `pages/Book.tsx`, `Lesson.tsx`, `UserAvatar.tsx`).
+
+- **Every page header is an image.** Ten wide matte-clay renders (`public/art/bg-*.webp`,
+  1600 px, ~50 KB each) back the page surfaces: camp, quest, arena, boss, loot, medal,
+  journey, books, campfire, win. `ArtStage` maps the page's art key to its backdrop and lays
+  a paper scrim over it — a horizontal fade on `view="right"` headers so copy sits on paper
+  while the picture stays readable on the other side, a bottom fade on `view="full"`, and a
+  vertical fade on phones. The old pastel gradient stays underneath as the paint before the
+  image decodes and as the only thing that shows if an image ever fails.
+- **Chapter and book headers follow the same rule**, so the shell, the reader and the book
+  page all open on a picture; the mastery plate on the spine sits on its own paper card so
+  it never lands on a bookshelf.
+- **The mascot is gone.** Doddly, the colour/accessory picker and the sign-in mascot were
+  removed from the UI, the 3D object library and the scenes. An account now shows a
+  **profile picture the learner uploads** (`PhotoPicker`): drag-drop or pick, cropped square
+  and re-encoded in the browser to a 512 px JPEG (~40 KB) before it is saved to
+  `avatar.photo`; without one we show a monogram disc in a stable pastel tone.
+
+## 9. Verification (this pass)
+
+- `tsc` clean · 59/59 tests · `vite build` ✓ 19.6 s.
 - axe **0 violations**: app 12 views light + dark, mobile 8 views, onboarding 4, landing 7,
-  chapter top/mid/end light + dark, chapter mobile.
+  book page + contents, chapter top/mid/end light + dark.
 - `docW == vw` at 390 / 768 / 1024 / 1280 / 1440.
-- Fixed on the way: mastery percentages were multiplied by 100 (`1400%` on the chapter
+- Fixed on the way: a file input with no label and an avatar button whose accessible name
+  dropped its monogram; lime `pop` stamps and monogram discs used theme ink and failed
+  contrast in dark mode; `ArtStage` kept the prop `<img>` after the switch to backdrops.
+  Previously fixed: mastery percentages were multiplied by 100 (`1400%` on the chapter
   plate) — the API's score is already 0–100; the hold-to-light buttons exposed a label that
   dropped their visible text; `.crumb-fact` and the dark TOC pill failed contrast; the dock
   covered page ends at 1024.

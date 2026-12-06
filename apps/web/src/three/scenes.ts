@@ -10,7 +10,7 @@
 import { Group, MathUtils, type Object3D } from 'three';
 import {
   atom, bars, blob, bolt, book, bookStack, bulb, capsule, cardStack, clipboard, codeBrackets, coin, contactShadow, cursor,
-  doddly, gradCap, neuralCluster, pencil, ring, sparkle, speechBubbles, stopwatch, target, tensorCubes, trophy, browserWindow,
+  gradCap, neuralCluster, pencil, ring, sparkle, speechBubbles, stopwatch, target, tensorCubes, trophy, browserWindow,
 } from './objects';
 import { disposeTree, haloPlane, tint } from './materials';
 
@@ -74,16 +74,6 @@ function tickFloaters(root: Object3D, time: number, reduced: boolean): void {
   });
 }
 
-function animateDoddly(mascot: Group, time: number, reduced: boolean): void {
-  const { eyes, tip } = mascot.userData as { eyes: Group; tip: Object3D };
-  if (reduced) return;
-  const blink = time % 3.6;
-  const lid = blink > 3.42 ? Math.sin(((blink - 3.42) / 0.18) * Math.PI) : 0;
-  eyes.scale.y = 1 - lid * 0.92;
-  tip.scale.set(1 + Math.sin(time * 9) * 0.08, 1 + Math.sin(time * 7.3) * 0.16, 1 + Math.cos(time * 8.1) * 0.08);
-  mascot.rotation.z = Math.sin(time * 1.1) * 0.04;
-}
-
 function base(radius: number, update?: (time: number, reduced: boolean) => void, lift = 0): StageScene {
   const root = new Group();
   root.position.y = lift;
@@ -114,13 +104,10 @@ const star = (color: string, size: number, x: number, y: number, z = -0.2, roll 
 
 function landing(accent: string): StageScene {
   const pop = tint(accent, 0.5);
-  const mascot = at(doddly(), 0, -0.5, 0.2, 1.55);
-  const scene = base(2.9, (time, reduced) => {
-    animateDoddly(mascot, time, reduced);
-    if (!reduced) mascot.position.y = -0.5 + Math.sin(time * 1.2) * 0.08;
-  });
+  const hero = at(bookStack(pop), 0, -0.5, 0.2, 1.5);
+  const scene = base(2.9);
   scene.root.add(
-    mascot,
+    hero,
     floater(pose(book(pop, FLAME), -2.15, 0.9, -0.3, 0.5, 0.5, 0.15), { amp: 0.13, yaw: 0.35 }),
     floater(pose(pencil(GOLD), 2.2, 1.0, -0.2, 0, 0, -0.55), { amp: 0.15, yaw: 0.5 }),
     floater(pose(gradCap(GOLD), 2.0, -1.25, 0.1, 0.25, -0.3, 0.1), { amp: 0.12, yaw: 0.4 }),
@@ -137,13 +124,10 @@ function landing(accent: string): StageScene {
 
 function welcome(accent: string): StageScene {
   const pop = tint(accent, 0.5);
-  const mascot = at(doddly(), 0, -0.5, 0, 1.5);
-  const scene = base(2.6, (time, reduced) => {
-    animateDoddly(mascot, time, reduced);
-    if (!reduced) mascot.position.y = -0.5 + Math.sin(time * 1.2) * 0.08;
-  });
+  const hero = at(bookStack(pop), 0, -0.5, 0, 1.45);
+  const scene = base(2.6);
   scene.root.add(
-    mascot,
+    hero,
     floater(pose(book(pop, FLAME), -2.0, 0.55, 0, 0.5, 0.5, 0.12), { amp: 0.16, speed: 1.2, yaw: 0.35, phase: 0 }),
     floater(at(bulb(), 2.0, 0.8, 0.1, 0.62), { amp: 0.18, speed: 1.1, yaw: 0.4, phase: 2.1 }),
     floater(at(coin(), 1.55, -1.35, 0.3, 0.55), { amp: 0.14, turn: 1.2, phase: 4.2 }),
@@ -156,10 +140,10 @@ function welcome(accent: string): StageScene {
 
 function home(accent: string): StageScene {
   const pop = tint(accent, 0.5);
-  const mascot = at(doddly(), 0.2, -0.5, 0.2, 1.45);
-  const scene = base(2.3, (time, reduced) => animateDoddly(mascot, time, reduced), 0.3);
+  const hero = at(bookStack(pop), 0.2, -0.5, 0.2, 1.4);
+  const scene = base(2.3, undefined, 0.3);
   scene.root.add(
-    mascot,
+    hero,
     floater(pose(book(pop, FLAME), -1.7, -0.95, 0.4, 0.5, 0.5, 0.12), { amp: 0.11, yaw: 0.35 }),
     star(GOLD, 0.3, -1.4, 1.4),
     floater(at(coin(), 1.65, 0.95, 0.1, 0.58), { amp: 0.14, turn: 1.2 }),

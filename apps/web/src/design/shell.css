@@ -270,13 +270,6 @@
 
   /* ------------------------------------------------------ sign-in sheet */
   .signin { display: grid; gap: 18px; }
-  .signin-mascot {
-    width: 104px; height: 104px; justify-self: center;
-    display: grid; place-items: center;
-    border-radius: 50%;
-    background: var(--grad-lilac);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
-  }
   .signin-perks { display: grid; gap: 10px; }
   .signin-perks li { display: flex; align-items: flex-start; gap: 12px; font-weight: 600; }
   .signin-perks li > svg { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--success); }

@@ -19,9 +19,10 @@ export function AvatarMenu() {
   return (
     <Menu
       trigger={({ toggle }) => (
-        <button type="button" className="avatar-trigger" onClick={toggle} aria-label={`Account menu for ${user.name}`}>
-          <UserAvatar avatar={user.avatar} size={34} />
+        <button type="button" className="avatar-trigger" onClick={toggle}>
+          <UserAvatar avatar={user.avatar} name={user.name} size={34} />
           <b>{user.name}</b>
+          <span className="sr-only">Account menu</span>
           <ChevronDown size={15} />
         </button>
       )}
