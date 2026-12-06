@@ -11,11 +11,13 @@ import {
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
 import { apiGet, apiPost, apiPut } from '../lib/api';
+import { universeById } from '../lib/theme';
 import { BAND_LABEL, clamp, cx, masteryBand } from '../lib/format';
 import { celebrate, originOf } from '../motion/celebrate';
 import { HoldButton, Ring } from '../motion/primitives';
 import { Banner, Button, Card, Empty, Mood, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
 import { ArticleReader } from '../components/Reader';
+import { BookCover } from '../components/SubjectShelf';
 import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText';
 
 const STAGES = ['Dean', 'Researcher', 'Notes Author', 'Practice Team', 'Fact-Checker', 'Publisher'];
@@ -33,7 +35,7 @@ function readChecks(topicId: string): number[] {
 }
 
 export function Lesson() {
-  const { selected, pack, job, jobError, topics, completed, mastery, guest, start, complete, choose, navigate, requireAccount, clearJobError } = useApp();
+  const { selected, pack, job, jobError, topics, completed, mastery, guest, goal, start, complete, choose, navigate, requireAccount, clearJobError } = useApp();
   const { toast } = useToast();
   const articleRef = useRef<HTMLElement>(null);
   const completeRef = useRef<HTMLDivElement>(null);
@@ -42,6 +44,9 @@ export function Lesson() {
   const [depth, setDepth] = useState('standard');
   const [bannerOpen, setBannerOpen] = useState(true);
   const [checks, setChecks] = useState<number[]>([]);
+  const [readSize, setReadSize] = useState<'sm' | 'md' | 'lg'>(() => {
+    try { const saved = localStorage.getItem('eduswarm.read'); return saved === 'sm' || saved === 'lg' ? saved : 'md'; } catch { return 'md'; }
+  });
   const [notes, setNotes] = useState('');
   const [noteState, setNoteState] = useState<'idle' | 'dirty' | 'saving' | 'saved'>('idle');
   const [doubt, setDoubt] = useState('');
@@ -74,6 +79,17 @@ export function Lesson() {
   }, [topics, selected?.module, topicId]);
 
   const chapterNo = String(book.chapter).padStart(2, '0');
+  const universe = universeById(goal);
+
+  const pickReadSize = (size: 'sm' | 'md' | 'lg') => {
+    setReadSize(size);
+    try { localStorage.setItem('eduswarm.read', size); } catch { /* private mode */ }
+  };
+
+  /** Bolded ideas inside one part, used as recall prompts. */
+  const partTerms = (body: string) => [
+    ...new Set([...String(body).matchAll(/\*\*([^*\n]{2,40})\*\*/g)].map((match) => match[1].trim())),
+  ].slice(0, 4);
 
   /** Rough reading time for a section: 220 words a minute, rounded up. */
   const sectionMinutes = (body: string) => Math.max(1, Math.round(String(body).split(/\s+/).length / 220));
@@ -120,7 +136,8 @@ export function Lesson() {
       setProgress(span <= 0 ? 1 : clamp((window.innerHeight * 0.25 - rect.top) / span));
       let index = 0;
       el.querySelectorAll<HTMLElement>('[data-section]').forEach((section, i) => {
-        if (section.getBoundingClientRect().top <= 150) index = i;
+        // A heading counts as "current" once it clears the topbar + a line of air.
+        if (section.getBoundingClientRect().top <= 190) index = i;
       });
       setActive(index);
     };
@@ -195,6 +212,13 @@ export function Lesson() {
     });
   };
 
+  /** A recall chip drops the question into the doubt panel and walks you there. */
+  const askAbout = (term: string) => {
+    if (!requireAccount()) return;
+    setDoubt(`Explain “${term}” using this chapter's own wording.`);
+    document.querySelector('.desk-doubt')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
   const ask = async (question: string) => {
     const clean = question.trim();
     if (clean.length < 3 || doubtBusy) return;
@@ -237,7 +261,7 @@ export function Lesson() {
               <ArrowLeft size={15} /> Map
             </button>
             <span aria-hidden className="crumb-slash">/</span>
-            <span className="spine-book" data-cover={book.cover} aria-hidden><b>{String(book.index + 1).padStart(2, '0')}</b></span>
+            <BookCover size="xs" module={selected.module} index={book.index} glyph={universe.glyph} universe={universe.short} />
             <span className="crumb">{selected.module}</span>
             <span className="crumb-fact">Vol. {String(book.index + 1).padStart(2, '0')} · Ch. {String(book.chapter).padStart(2, '0')} of {book.total}</span>
           </div>
@@ -268,8 +292,8 @@ export function Lesson() {
 
         <div className="spine-plate">
           <div className="plate-ring">
-            <Ring value={score} size={96} stroke={8} label={`Mastery ${Math.round(score * 100)} percent`}>
-              <b>{Math.round(score * 100)}<small>%</small></b>
+            <Ring value={score} size={96} stroke={8} label={`Mastery ${Math.round(score)} percent`}>
+              <b>{Math.round(score)}<small>%</small></b>
             </Ring>
             <div className="plate-copy">
               <span className="eyebrow">Mastery</span>
@@ -281,7 +305,7 @@ export function Lesson() {
             {isComplete ? (
               <span className="lit-stamp"><Check size={15} /> Place lit</span>
             ) : (
-              <HoldButton className="btn-primary" onConfirm={markComplete} disabled={Boolean(job)}>
+              <HoldButton className="btn-primary" onConfirm={markComplete} disabled={Boolean(job)} label="Hold to light">
                 <Check size={16} /> Hold to light
               </HoldButton>
             )}
@@ -373,13 +397,30 @@ export function Lesson() {
                   </button>
                 ))}
               </nav>
+              <div className="rail-tools">
+                <span className="rail-tools-label">Text</span>
+                <div className="read-size" role="group" aria-label="Reading text size">
+                  {(['sm', 'md', 'lg'] as const).map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      className={cx('read-size-btn', readSize === size && 'active')}
+                      aria-pressed={readSize === size}
+                      aria-label={size === 'sm' ? 'Smaller text' : size === 'lg' ? 'Larger text' : 'Default text size'}
+                      onClick={() => pickReadSize(size)}
+                    >
+                      <span className={`aa aa-${size}`} aria-hidden>A</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="rail-progress">
                 <Ring value={progress} size={44} stroke={5} label={`Read ${Math.round(progress * 100)} percent`}>
                   <b>{Math.round(progress * 100)}</b>
                 </Ring>
                 <div>
                   <b>{Math.round(progress * 100)}% read</b>
-                  <small>{BAND_LABEL[masteryBand(score)]} · {Math.round(score * 100)}% mastery</small>
+                  <small>{BAND_LABEL[masteryBand(score)]} · {Math.round(score)}% mastery</small>
                 </div>
               </div>
             </div>
@@ -413,7 +454,7 @@ export function Lesson() {
             </div>
           </aside>
 
-          <article className="chapter-main" ref={articleRef}>
+          <article className={cx('chapter-main', `read-${readSize}`)} ref={articleRef}>
             {sections.map((section, i) => (
               <section className="chapter-section" key={section.heading} data-section={i}>
                 <header className="part-head">
@@ -424,6 +465,16 @@ export function Lesson() {
                 <div className="chapter-prose">
                   <RichText text={String(section.body)} />
                 </div>
+                {partTerms(section.body).length >= 2 && (
+                  <div className="part-recall">
+                    <span className="part-recall-label"><Brain size={13} /> Check yourself</span>
+                    {partTerms(section.body).map((term) => (
+                      <button key={term} type="button" className="recall-chip" onClick={() => askAbout(term)}>
+                        Explain “{term}”
+                      </button>
+                    ))}
+                  </div>
+                )}
               </section>
             ))}
 
@@ -649,13 +700,13 @@ export function Lesson() {
               <span className="end-mark" aria-hidden>◆</span>
               <div className="end-copy">
                 <span className="eyebrow">End of chapter</span>
-                <p>{sections.length} parts · {Math.round(progress * 100)}% read · {Math.round(score * 100)}% mastery</p>
+                <p>{sections.length} parts · {Math.round(progress * 100)}% read · {Math.round(score)}% mastery</p>
               </div>
               <div className="end-actions">
                 {isComplete ? (
                   <span className="lit-stamp"><Check size={15} /> Place lit</span>
                 ) : (
-                  <HoldButton className="btn-ink btn-sm" onConfirm={markComplete}>
+                  <HoldButton className="btn-ink btn-sm" onConfirm={markComplete} label="Hold to light · +40 XP">
                     <Check size={15} /> Hold to light · +40 XP
                   </HoldButton>
                 )}

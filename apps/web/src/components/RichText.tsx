@@ -7,6 +7,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { cx } from '../lib/format';
+import { normalizeMermaid } from '../lib/mermaid';
+import { FlowDiagram, parseFlowchart } from './FlowDiagram';
 
 /**
  * Study text is full of Unicode scripts and fractions (x⁻¹, a₀, ⅓). No single
@@ -165,7 +167,14 @@ export function CodeBlock({ title, language, code, explanation }: { title?: stri
  * bundle. Re-renders when the theme flips so text never lands on the wrong
  * background; falls back to the diagram source if rendering fails.
  */
-export function Mermaid({ chart, chartId }: { chart: string; chartId: string }) {
+export function Mermaid(props: { chart: string; chartId: string; title?: string }) {
+  // Plain flowcharts get the in-app layout; everything else stays on Mermaid.
+  if (parseFlowchart(props.chart)) return <FlowDiagram chart={props.chart} title={props.title} />;
+  return <MermaidRaw {...props} />;
+}
+
+function MermaidRaw({ chart: source, chartId }: { chart: string; chartId: string; title?: string }) {
+  const chart = normalizeMermaid(source);
   const ref = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [theme, setTheme] = useState(() => (typeof document === 'undefined' ? 'light' : document.documentElement.dataset.theme || 'light'));
@@ -187,7 +196,16 @@ export function Mermaid({ chart, chartId }: { chart: string; chartId: string }) 
         if (cancelled) return;
         // suppressErrorRendering stops mermaid from appending its giant error
         // bomb to <body> when a chart fails to parse — we show our own fallback.
-        mermaid.initialize({ startOnLoad: false, theme: theme === 'dark' ? 'dark' : 'neutral', securityLevel: 'strict', suppressErrorRendering: true });
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: theme === 'dark' ? 'dark' : 'neutral',
+          securityLevel: 'strict',
+          suppressErrorRendering: true,
+          // SVG text labels are measured deterministically; HTML labels inherit
+          // the page's typography and blow the layout up to thousands of pixels.
+          flowchart: { htmlLabels: false, nodeSpacing: 30, rankSpacing: 38, padding: 10, useMaxWidth: true },
+          fontFamily: 'inherit',
+        });
         return mermaid.render(`mmd-${chartId}-${theme}`, chart).then(({ svg }) => {
           if (!cancelled && ref.current) ref.current.innerHTML = svg;
         });

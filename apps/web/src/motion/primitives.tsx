@@ -420,8 +420,8 @@ export function Sheet({
  * held, and the action fires only on completion. Used for irreversible moments.
  */
 export function HoldButton({
-  onConfirm, children, className, holdMs = 900, disabled,
-}: { onConfirm: () => void; children: React.ReactNode; className?: string; holdMs?: number; disabled?: boolean }) {
+  onConfirm, children, className, holdMs = 900, disabled, label,
+}: { onConfirm: () => void; children: React.ReactNode; className?: string; holdMs?: number; disabled?: boolean; label?: string }) {
   const reduced = useReducedMotion();
   const [holding, setHolding] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -462,7 +462,7 @@ export function HoldButton({
       onKeyDown={(event) => { if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) begin(); }}
       onKeyUp={stop}
       onBlur={stop}
-      aria-label={`Hold to confirm: ${typeof children === 'string' ? children : 'submit'}`}
+      aria-label={`${label || (typeof children === 'string' ? children : 'Confirm')} — hold to confirm`}
     >
       <span className="hold-fill" style={{ transform: `scaleX(${progress})` }} aria-hidden />
       <span className="hold-label">{children}</span>

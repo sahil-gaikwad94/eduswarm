@@ -276,9 +276,10 @@
   }
 
   .segmented {
-    display: inline-flex; gap: 4px; padding: 5px;
+    display: inline-flex; gap: 4px; padding: 4px;
     border-radius: var(--r-pill);
     background: var(--surface-3);
+    border: 1.5px solid var(--line-2);
     max-width: 100%; overflow-x: auto;
     scrollbar-width: none;
   }
@@ -299,7 +300,8 @@
     position: absolute; inset: 0; z-index: -1;
     border-radius: var(--r-pill);
     background: var(--surface);
-    box-shadow: var(--shadow-xs), 0 8px 16px -10px rgba(29, 33, 51, 0.3);
+    border: 1.5px solid var(--outline);
+    box-shadow: 2px 2px 0 var(--outline);
   }
 
   /* ------------------------------------------------------ rings + bars */
@@ -454,6 +456,28 @@
   sub { bottom: -0.26em; }
   .frac { white-space: nowrap; }
   .mermaid-chart { display: grid; place-items: center; padding: 14px; border-radius: var(--r-md); background: var(--surface-2); overflow-x: auto; }
+  /* Chapter flowcharts drawn in-app: ink boxes on paper, sized to the column. */
+  .flow-svg {
+    display: block; width: 100%; height: auto;
+    max-height: 520px;
+    color: var(--ink-3);
+    font-family: var(--font-body);
+    overflow: visible;
+  }
+  .fd-edge { fill: none; stroke: var(--ink-3); stroke-width: 1.5; opacity: .75; }
+  .fd-edge-label { font-size: 11px; font-weight: 700; fill: var(--ink-3); }
+  .fd-shape { fill: var(--surface); stroke: var(--outline); stroke-width: 1.6; }
+  .fd-label { font-size: 13px; font-weight: 650; fill: var(--ink); letter-spacing: -0.005em; }
+  .fd-node.entry .fd-shape { fill: var(--pop-lime); stroke: var(--outline); }
+  .fd-node.exit .fd-shape { fill: var(--pop-coral); stroke: var(--outline); }
+  .fd-node.decision .fd-shape { fill: var(--pop-sun); }
+  .fd-node.entry .fd-label, .fd-node.exit .fd-label, .fd-node.decision .fd-label { fill: #191622; }
+  /* Phones: pan the plate rather than shrinking the type into nothing. */
+  @media (max-width: 620px) {
+    .diagram-card { overflow-x: auto; }
+    .flow-svg { min-width: 460px; }
+  }
+
   .mermaid-chart svg { max-width: 100%; height: auto; }
   .mermaid-fallback { padding: 16px; border-radius: var(--r-md); background: var(--surface-2); font-size: 13px; overflow-x: auto; }
 
@@ -491,11 +515,12 @@
     display: flex; align-items: center; gap: 14px; width: 100%;
     min-height: 62px; padding: 12px 20px 12px 12px;
     border-radius: var(--r-lg);
-    background: var(--surface); border: 2px solid var(--line);
+    background: var(--surface); border: 1.5px solid var(--line-2);
     font-size: var(--text-md); font-weight: 700; line-height: 1.4; text-align: left;
-    transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+    box-shadow: 0 1px 0 var(--line-2);
+    transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), transform var(--dur-2) var(--ease-spring), box-shadow var(--dur-2) var(--ease-out);
   }
-  .option:hover { border-color: var(--link); transform: translateX(3px); }
+  .option:hover { border-color: var(--outline); transform: translate(-1px, -1px); box-shadow: var(--lift-sm); }
   .option:focus-visible { outline: none; box-shadow: var(--focus); }
   .option[aria-disabled='true'] { cursor: default; transform: none; }
   .option-key {
@@ -504,7 +529,7 @@
     border-radius: 14px; background: var(--surface-3); color: var(--ink-2);
     font-family: var(--font-display); font-size: var(--text-base); font-weight: 600;
   }
-  .option.selected { border-color: var(--link); background: var(--accent-soft); }
+  .option.selected { border-color: var(--outline); background: var(--accent-soft); box-shadow: var(--lift-sm); }
   .option.selected .option-key { background: var(--accent); color: var(--accent-ink); }
   .option.correct, .option.good { border-color: var(--success); background: var(--success-soft); }
   .option.correct .option-key, .option.good .option-key { background: var(--success); color: var(--surface); }
@@ -610,7 +635,8 @@
     border-radius: var(--r-2xl);
     background: var(--hero-grad);
     color: var(--card-ink);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), var(--shadow-hero);
+    border: 2px solid var(--outline);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), var(--lift-lg);
   }
   .stage::before {
     content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;

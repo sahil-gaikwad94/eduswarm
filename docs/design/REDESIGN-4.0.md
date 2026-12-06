@@ -98,10 +98,18 @@ Status: **built** (`src/components/SubjectShelf.tsx`, `pages/Home.tsx`, `.shelf`
 
 A subject used to be an accordion row. It is now a book you pull off a shelf:
 
-- **Cover.** 3:4 plate, printed spine (13 px, two tooling rules), volume chip (`Vol. 07`),
-  the universe glyph, the subject name in Bricolage at the foot, chapters/percent and a
-  progress rule. Six duotone stocks and six procedural patterns (dots, diagonals, arcs,
-  rules, grid, chevron) keep twelve subjects reading as one set.
+- **Cover.** A printed 3:4 hardback: 2 px ink chassis, 5 px hard shadow, a 15 px printed
+  spine, a 7 px page block on the fore edge, and a `rotateY(-15deg)` tilt inside a 780 px
+  perspective so the shelf reads as objects rather than cards. On the plate: the universe
+  kicker, an outline volume numeral watermark (`01`…`12`), a coloured title rule, the
+  subject name in Bricolage, `Vol. 02 · 7 ch.` in mono, and an `OPEN` ribbon on the book
+  you are reading.
+- **Cover identity.** Eight printed stocks (cream, cobalt, coral, lime, violet, ink, sky,
+  sun) crossed with six motifs (dots, checker, grid, waves, rings, hatch) = 48 liveries.
+  The stock comes from an FNV-1a hash of the module name and the motif from its own seed,
+  so a subject keeps the same face on the shelf, in the opened book and on the chapter
+  spine, while neighbours stay distinct. `BookCover` is shared by all three; sizes `md`
+  (shelf), `sm`, `xs` (chapter crumb, 44 px).
 - **Object rules.** Covers carry their own ink (`--card-ink`) and a hard shadow, so they
   stay physical in dark mode; hover picks the book up (`translate + rotate`), and the
   open volume gets a coral bookmark ribbon.
@@ -122,6 +130,8 @@ Status: **built** (`src/pages/Lesson.tsx`, lesson block in `pages.css`).
   **hold-to-light** commit button.
 - **Contents rail**: numbered scroll-spy with an ink active plate, progress ring, and the AI
   expansion panel. Sticky, internally scrollable, collapses to a card at ≤1080 px.
+- **Reading size**: `TEXT aa aa-sm|md|lg` in the rail sets prose to 0.98/1.0/1.16 rem and
+  remembers the choice in `localStorage['eduswarm.read']`.
 - **Prose**: 40em measure, 17 px/1.75, drop cap on the opening paragraph, lime square list
   markers, pull quotes with a coral spine, code plates with ink borders, tables as plates,
   squiggle dividers.
@@ -133,15 +143,28 @@ Status: **built** (`src/pages/Lesson.tsx`, lesson block in `pages.css`).
 - **End matter**: next/previous plates with the chapter numeral between them, then the
   end-of-chapter plate with the second hold-to-light.
 
-Mermaid failures now render a labelled fallback with the diagram source instead of the
-library's error bomb (`suppressErrorRendering`).
+**Diagrams are drawn in-app.** The authored chapters describe diagrams as Mermaid
+flowcharts, but Mermaid's runtime layout turns a nine-node chart into a 3400 × 5300 canvas
+with 4 px type. `components/FlowDiagram.tsx` parses the same source (the tokenizer in
+`lib/mermaid.ts` rebuilds statements from the single-line authoring style) and lays it out
+itself — layered rows, barycentre pass to untangle crossings, ink-outlined boxes, lime
+entry nodes, gold decision diamonds, coral exits, arrowheads in the app's own grey. 235 of
+237 authored charts render this way; the state diagram (and one nested-bracket edge case)
+still falls through to Mermaid, which keeps `suppressErrorRendering` and a labelled source
+fallback. On phones the plate keeps a 460 px floor and pans inside the card rather than
+shrinking the type away.
 
 ### Screens
-`docs/design/shots/arcade-shelf.png`, `arcade-chapter.png`, `arcade-recap.png`.
+`docs/design/shots/arcade-shelf.png`, `arcade-chapter.png`, `arcade-recap.png`, `arcade-diagram.png`.
 
 ## 8. Verification (this pass)
 
-- `tsc` clean · 59/59 tests · `vite build` ✓ 19.9 s.
-- axe **0 violations**: app 12 views light + dark, mobile 8 views, onboarding 4, landing 7.
-- `docW == vw` at 390 / 768 / 1024 / 1440.
+- `tsc` clean · 59/59 tests · `vite build` ✓ 20.2 s.
+- axe **0 violations**: app 12 views light + dark, mobile 8 views, onboarding 4, landing 7,
+  chapter top/mid/end light + dark, chapter mobile.
+- `docW == vw` at 390 / 768 / 1024 / 1280 / 1440.
+- Fixed on the way: mastery percentages were multiplied by 100 (`1400%` on the chapter
+  plate) — the API's score is already 0–100; the hold-to-light buttons exposed a label that
+  dropped their visible text; `.crumb-fact` and the dark TOC pill failed contrast; the dock
+  covered page ends at 1024.
 - Dev style guide at `/?kit` (dev builds only).

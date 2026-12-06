@@ -89,6 +89,10 @@
   --card-ink: #191622;
   --card-ink-2: #45404f;
   --card-ink-3: #5d5767;
+  /* A solid surface that stays dark in both themes (pressed states, active
+     pills on ghost layouts) — --ink flips on dark, this does not. */
+  --solid: #191622;
+  --solid-ink: #f7f4ec;
   --glass: rgba(255, 255, 255, 0.55);
   --glass-strong: rgba(255, 255, 255, 0.86);
 
@@ -197,6 +201,9 @@
   --line: rgba(255, 255, 255, 0.09);
   --line-2: rgba(255, 255, 255, 0.17);
   --edge: rgba(0, 0, 0, 0.3);
+
+  --solid: #f5f2fb;
+  --solid-ink: #191622;
 
   /* Hard shadows read as mud on a dark canvas: keep the outline, soften the
      cast so a pressed button still moves without a grey slab. */

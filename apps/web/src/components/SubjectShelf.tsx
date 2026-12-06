@@ -1,9 +1,10 @@
 /**
  * The shelf — every subject is a book you can pull off it.
  *
- * A subject is not a filter chip: it has a cover, a volume number, a spine and
- * a progress bar at the foot. Opening one shows its contents page instead of
- * dumping ninety chapter rows onto the camp screen.
+ * A subject is not a filter chip: it has a printed cover, a volume number, a
+ * spine and a page block. Covers are generated, not drawn per subject: the
+ * module name picks a stable edition (stock + motif) so a subject keeps the
+ * same face everywhere it appears — shelf, opened contents, chapter spine.
  */
 import type { Topic } from '../app/types';
 import { cx, formatMinutes } from '../lib/format';
@@ -41,10 +42,69 @@ export function buildSubjects(
   });
 }
 
-export function Book({
-  subject, index, glyph, open, onOpen,
+/** Stable cover identity per subject: same name, same cover, on every screen.
+ *  FNV-1a spreads similar names apart; stock (palette) and motif come from
+ *  different bits, so two subjects on the same stock still differ. */
+function hashOf(module: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < module.length; i += 1) {
+    hash ^= module.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+export function editionFor(module: string): number {
+  return hashOf(module) % 8;
+}
+
+export function motifFor(module: string): number {
+  // Its own seed, so a shared stock does not imply a shared pattern.
+  return hashOf(`motif:${module}`) % 6;
+}
+
+const volOf = (index: number) => String(index + 1).padStart(2, '0');
+
+/**
+ * The cover itself. `size` only changes type scale and ornament density —
+ * the composition is identical, which is what makes a shelf read as a set.
+ */
+export function BookCover({
+  module, index, glyph, universe, total, size = 'md',
 }: {
-  subject: ShelfSubject; index: number; glyph: string; open?: boolean; onOpen: () => void;
+  module: string;
+  index: number;
+  glyph: string;
+  universe: string;
+  total?: number;
+  size?: 'xs' | 'sm' | 'md';
+}) {
+  return (
+    <span className={cx('cover', size !== 'md' && `cover-${size}`)} data-ed={editionFor(module)} data-mt={motifFor(module)}>
+      <span className="cover-art" aria-hidden />
+      <span className="cover-frame" aria-hidden />
+      <span className="cover-num" aria-hidden>{volOf(index)}</span>
+      <span className="cover-inner">
+        <span className="cover-kicker">
+          <span className="cover-glyph" aria-hidden>{glyph}</span>
+          <span>{universe}</span>
+        </span>
+        <span className="cover-title">{module}</span>
+        <span className="cover-foot">
+          <span>Vol. {volOf(index)}</span>
+          {typeof total === 'number' && <span>{total} ch.</span>}
+        </span>
+      </span>
+      <span className="cover-spine" aria-hidden />
+      <span className="cover-pages" aria-hidden />
+    </span>
+  );
+}
+
+export function Book({
+  subject, index, glyph, universe, open, onOpen,
+}: {
+  subject: ShelfSubject; index: number; glyph: string; universe: string; open?: boolean; onOpen: () => void;
 }) {
   const pct = Math.round((subject.done / Math.max(1, subject.total)) * 100);
   return (
@@ -54,39 +114,24 @@ export function Book({
       onClick={onOpen}
       aria-pressed={Boolean(open)}
     >
-      <span className="book-cover" data-cover={index % 6}>
-        <span className="book-art" aria-hidden />
-        <span className="book-spine" aria-hidden />
-        <span className="book-face">
-          <span className="book-top">
-            <span className="book-code">Vol. {String(index + 1).padStart(2, '0')}</span>
-            <span className="book-glyph" aria-hidden>{glyph}</span>
-          </span>
-          <span className="book-title">{subject.module}</span>
-          <span className="book-foot">
-            <span>{subject.total} chapters</span>
-            <span>{pct}%</span>
-          </span>
-          <span className="book-bar" aria-hidden><i style={{ width: `${pct}%` }} /></span>
-        </span>
+      <span className="book-cover">
+        <BookCover module={subject.module} index={index} glyph={glyph} universe={universe} total={subject.total} />
         {open && <span className="book-ribbon" aria-hidden>Open</span>}
       </span>
       <span className="book-meta">
-        <span>{subject.done}/{subject.total} lit</span>
-        <span className="book-dot" aria-hidden />
-        <span>{formatMinutes(subject.minutes)}</span>
+        <span className="book-sub">{subject.done}/{subject.total} lit · {formatMinutes(subject.minutes)}</span>
+        <span className="book-track" aria-hidden><i style={{ width: `${pct}%` }} /></span>
       </span>
-      {/* The visible cover is the name; this only adds the progress a screen
-          reader cannot infer from the printed numbers. */}
-      <span className="sr-only"> — {subject.done} of {subject.total} chapters lit</span>
+      {/* The cover prints the name; this adds the progress a reader cannot see. */}
+      <span className="sr-only"> — {subject.done} of {subject.total} chapters lit, {formatMinutes(subject.minutes)}</span>
     </button>
   );
 }
 
 export function SubjectShelf({
-  subjects, active, glyph, onSelect,
+  subjects, active, glyph, universe, onSelect,
 }: {
-  subjects: ShelfSubject[]; active?: string; glyph: string; onSelect: (module: string) => void;
+  subjects: ShelfSubject[]; active?: string; glyph: string; universe: string; onSelect: (module: string) => void;
 }) {
   return (
     <div className="shelf" role="list">
@@ -96,6 +141,7 @@ export function SubjectShelf({
             subject={subject}
             index={i}
             glyph={glyph}
+            universe={universe}
             open={active === subject.module}
             onOpen={() => onSelect(subject.module)}
           />

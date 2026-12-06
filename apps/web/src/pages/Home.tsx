@@ -14,7 +14,7 @@ import { UNIVERSES, universeById } from '../lib/theme';
 import { BAND_LABEL, cx, firstName, formatMinutes, formatNumber, greeting, longDate, masteryBand } from '../lib/format';
 import { Bar, NumberTicker } from '../motion/primitives';
 import { Button, Card } from '../components/primitives';
-import { SubjectShelf, buildSubjects } from '../components/SubjectShelf';
+import { BookCover, SubjectShelf, buildSubjects } from '../components/SubjectShelf';
 import { ArtStage } from '../components/ArtStage';
 
 const PAGE_SIZE = 6;
@@ -160,7 +160,13 @@ export function Home() {
         </div>
 
         {subjects.length ? (
-          <SubjectShelf subjects={subjects} active={activeBook || undefined} glyph={universe.glyph} onSelect={pullBook} />
+          <SubjectShelf
+            subjects={subjects}
+            active={activeBook || undefined}
+            glyph={universe.glyph}
+            universe={universe.short}
+            onSelect={pullBook}
+          />
         ) : (
           <Card className="empty">
             <div className="empty-icon"><Search size={22} /></div>
@@ -173,10 +179,12 @@ export function Home() {
         {openSubject && (
           <div className="book-open">
             <div className="book-open-head">
-              <span
-                className="book-swatch"
-                data-cover={Math.max(0, subjects.findIndex((item) => item.module === openSubject.module)) % 6}
-                aria-hidden
+              <BookCover
+                size="xs"
+                module={openSubject.module}
+                index={Math.max(0, subjects.findIndex((item) => item.module === openSubject.module))}
+                glyph={universe.glyph}
+                universe={universe.short}
               />
               <div className="book-open-copy">
                 <p className="eyebrow">Contents</p>

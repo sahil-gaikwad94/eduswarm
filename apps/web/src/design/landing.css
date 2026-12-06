@@ -50,7 +50,7 @@
     padding-right: 0.14em;
     font-style: normal;
     white-space: nowrap;
-    background: linear-gradient(transparent 62%, color-mix(in srgb, var(--accent-strong) 46%, transparent) 62%, color-mix(in srgb, var(--accent-strong) 46%, transparent) 92%, transparent 92%);
+    background: linear-gradient(transparent 60%, var(--marker) 60%, var(--marker) 94%, transparent 94%);
   }
   .landing-lead { max-width: 32rem; font-size: clamp(1rem, 1.35vw, 1.125rem); font-weight: 600; line-height: 1.65; color: var(--card-ink-2); }
   .landing-cta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
@@ -260,13 +260,13 @@
     padding: var(--s-3);
     border-radius: var(--r-md);
     background: var(--surface);
-    border: 1.5px solid var(--line);
+    border: 1.5px solid var(--line-2);
     font-family: var(--font-display);
     font-size: var(--text-xs); font-weight: 600; color: var(--ink-3);
     transition: border-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
   }
   .onboarding-steps li span { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--surface-3); font-family: var(--font-body); font-size: 0.6875rem; font-weight: 800; }
-  .onboarding-steps li.active { border-color: var(--accent); color: var(--ink); box-shadow: var(--shadow-xs); }
+  .onboarding-steps li.active { border-color: var(--outline); color: var(--ink); box-shadow: var(--lift-sm); }
   .onboarding-steps li.active span { background: var(--cta); color: var(--cta-ink); }
   .onboarding-steps li.done { color: var(--ink-2); }
   .onboarding-steps li.done span { background: var(--success); color: #fff; }
