@@ -8,6 +8,8 @@ import {
   ArrowRight, BookOpen, Check, CheckCircle2, Compass, Flame, Layers, Pause, Play, RotateCcw, Sparkles, Timer, Wrench, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
+import { BookCover } from '../components/SubjectShelf';
+import { universeById } from '../lib/theme';
 import type { NextAction, PlanBlock } from '../app/types';
 import { useFocus } from '../app/useFocus';
 import { apiGet, apiPost } from '../lib/api';
@@ -315,14 +317,19 @@ export function Mission() {
                   <button type="button" className="link" onClick={() => navigate('dashboard')}>Map</button>
                 </div>
                 <div className="mastery-rows">
-                  {dashboard.mastery.slice(0, 8).map((item) => (
+                  {dashboard.mastery.slice(0, 8).map((item, i) => (
                     <div key={item.module} className="mastery-row">
-                      <Ring value={item.score / 100} size={38} stroke={5} tone={masteryBand(item.score)} label={`${item.module} mastery ${item.score}%`}>
-                        <b>{item.score}</b>
-                      </Ring>
+                      <BookCover
+                        module={item.module}
+                        index={i}
+                        glyph={universeById(goal).glyph}
+                        universe={universeById(goal).short}
+                        total={item.topics}
+                        size="xs"
+                      />
                       <div>
                         <b>{item.module}</b>
-                        <small>{item.completed}/{item.topics} places lit</small>
+                        <small>{item.score}% mastery · {item.completed}/{item.topics} places lit</small>
                       </div>
                     </div>
                   ))}

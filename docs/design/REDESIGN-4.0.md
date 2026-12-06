@@ -116,6 +116,9 @@ A subject used to be an accordion row. It is now a book you pull off a shelf:
 - **Opened book.** The contents page replaces the accordion: header (mini cover, title,
   `n of m lit · time · mastery`), *Continue reading* and *Stow*, then the chapter list.
 - **Search** filters both the shelf and the open contents list.
+- **Everywhere a module is named** it keeps its book: the chapter crumb carries the
+  miniature, and the mastery map on Quest shows each region as a 34 px cover beside its
+  score, so the shelf, the reader and the map agree at a glance.
 
 Reference: [fanout.sh](https://fanout.sh) — course covers as a grid of printed objects with
 a title, three promises and a `modules · lessons` line. EduSwarm keeps the object-ness and
@@ -155,7 +158,7 @@ fallback. On phones the plate keeps a 460 px floor and pans inside the card rath
 shrinking the type away.
 
 ### Screens
-`docs/design/shots/arcade-shelf.png`, `arcade-chapter.png`, `arcade-recap.png`, `arcade-diagram.png`.
+`docs/design/shots/arcade-shelf.png`, `arcade-chapter.png`, `arcade-recap.png`, `arcade-diagram.png`, `arcade-mastery.png`.
 
 ## 8. Verification (this pass)
 
