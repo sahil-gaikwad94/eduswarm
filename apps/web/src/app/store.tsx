@@ -1,0 +1,519 @@
+/**
+ * App store — one context that owns session, universe, navigation and the
+ * learner's server state. Pages are pure views over `useApp()`; the API
+ * contracts are untouched.
+ */
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { API, apiGet, apiPatch, apiPost, getToken, setToken } from '../lib/api';
+import { applyUniverse, readUniverse, universeById } from '../lib/theme';
+import type {
+  AuthStatus, Dashboard, Job, OnboardingPayload, Pack, Page, ProgressRow, StudyPlan, Topic, TopicMastery, UniverseId, User,
+} from './types';
+
+export type View = 'landing' | 'onboarding' | 'app';
+type Status = 'booting' | 'ready' | 'error';
+
+const GUEST_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'library', 'discussions']);
+const GUEST_USER: User = {
+  id: 'guest', name: 'Explorer', skillLevel: 'beginner', dailyMinutes: 60,
+  avatar: { base: 'owl', color: 'ember', accessory: 'glasses' }, goals: [],
+  createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(),
+};
+
+const PAGE_KEY = 'eduswarm.page';
+const TOPIC_KEY = 'eduswarm.topic';
+const ONBOARDED_KEY = 'eduswarm.onboarded';
+const ONBOARDING_KEY = 'eduswarm.onboarding';
+const GUEST_KEY = 'eduswarm.guest';
+
+function stored(key: string, fallback = ''): string {
+  try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
+}
+function remember(key: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch { /* private mode */ }
+}
+
+function isUnauthorized(error: unknown): boolean {
+  const e = error as { status?: number; message?: string };
+  return e?.status === 401 || String(e?.message || '').includes('401');
+}
+
+function withStatus(topics: Topic[], progress: ProgressRow[]): Topic[] {
+  const done = new Set(progress.filter((row) => row.completed).map((row) => row.topicId));
+  return topics.map((topic) => ({ ...topic, status: done.has(topic.id) ? 'complete' : 'available' }));
+}
+
+export type AppState = {
+  status: Status;
+  error: string;
+  view: View;
+  user: User | null;
+  guest: boolean;
+  auth: AuthStatus | null;
+  goal: UniverseId;
+  /** A universe chosen on the landing page, before onboarding confirms it. */
+  preferred: UniverseId | null;
+  page: Page;
+  topics: Topic[];
+  progress: ProgressRow[];
+  dashboard: Dashboard | null;
+  plan: StudyPlan | null;
+  selected: Topic | null;
+  pack: Pack | null;
+  job: Job | null;
+  jobError: string;
+  switching: boolean;
+  palette: boolean;
+  signInOpen: boolean;
+  guestNote: boolean;
+  completed: Set<string>;
+  mastery: Map<string, TopicMastery>;
+  // actions
+  retry: () => void;
+  navigate: (page: Page, topicId?: string) => void;
+  choose: (topic: Topic) => void;
+  start: (topic: Topic, depth?: string, regenerate?: boolean) => Promise<void>;
+  complete: (topic: Topic) => Promise<void>;
+  switchUniverse: (id: string) => Promise<void>;
+  preferUniverse: (id: string) => void;
+  refresh: () => Promise<void>;
+  requireAccount: () => boolean;
+  openPalette: (open: boolean) => void;
+  openSignIn: (open: boolean) => void;
+  dismissGuestNote: () => void;
+  signIn: () => void;
+  proceed: () => void;
+  signOut: () => Promise<void>;
+  enterGuest: () => Promise<void>;
+  enterApp: () => void;
+  beginOnboarding: () => void;
+  finishOnboarding: (payload: OnboardingPayload) => Promise<void>;
+  setUser: (user: User) => void;
+  clearJobError: () => void;
+};
+
+const AppContext = createContext<AppState | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [status, setStatus] = useState<Status>('booting');
+  const [error, setError] = useState('');
+  const [view, setView] = useState<View>('app');
+  const [user, setUser] = useState<User | null>(null);
+  const [guest, setGuest] = useState(false);
+  const [auth, setAuth] = useState<AuthStatus | null>(null);
+  const [goal, setGoalState] = useState<UniverseId>(readUniverse);
+  const [preferred, setPreferred] = useState<UniverseId | null>(null);
+  const [page, setPageState] = useState<Page>((stored(PAGE_KEY, 'dashboard') as Page) || 'dashboard');
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [progress, setProgress] = useState<ProgressRow[]>([]);
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [plan, setPlan] = useState<StudyPlan | null>(null);
+  const [selected, setSelected] = useState<Topic | null>(null);
+  const [pack, setPack] = useState<Pack | null>(null);
+  const [job, setJob] = useState<Job | null>(null);
+  const [jobError, setJobError] = useState('');
+  const [switching, setSwitching] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [guestNote, setGuestNote] = useState(true);
+
+  const goalRef = useRef(goal);
+  goalRef.current = goal;
+  const guestRef = useRef(guest);
+  guestRef.current = guest;
+  const packTopic = useRef('');
+  const stream = useRef<EventSource | null>(null);
+  const booting = useRef(false);
+
+  const setPage = useCallback((next: Page) => {
+    remember(PAGE_KEY, next);
+    setPageState(next);
+  }, []);
+
+  /** Everything that isn't needed to draw the universe streams in behind it. */
+  const hydrate = useCallback(async (activeGoal: string, list: Topic[]) => {
+    const results = await Promise.allSettled([
+      apiGet('/api/learning/content'),
+      apiGet(`/api/dashboard?goal=${encodeURIComponent(activeGoal)}`),
+      apiGet(`/api/study-plan?goal=${encodeURIComponent(activeGoal)}`),
+    ]);
+    const learning = results[0].status === 'fulfilled' ? results[0].value : { content: [], progress: [] };
+    const rows: ProgressRow[] = learning.progress || [];
+    setProgress(rows);
+    setTopics(withStatus(list, rows));
+    if (results[1].status === 'fulfilled') setDashboard(results[1].value);
+    if (results[2].status === 'fulfilled') setPlan(results[2].value);
+
+    const savedTopic = stored(TOPIC_KEY);
+    if (!savedTopic) return;
+    const restored = list.find((topic) => topic.id === savedTopic);
+    if (!restored) return;
+    setSelected((prev) => prev || restored);
+    const saved = (learning.content || []).find((item: { topicId: string }) => item.topicId === savedTopic);
+    if (saved) {
+      packTopic.current = savedTopic;
+      setPack((prev) => prev || saved.package);
+      return;
+    }
+    // No AI kit saved yet — pull the authored chapter so the lesson is
+    // instantly studyable instead of showing "Not generated".
+    apiGet(`/api/learning/content/${encodeURIComponent(savedTopic)}`)
+      .then((baseline) => { if (packTopic.current === savedTopic || !packTopic.current) { packTopic.current = savedTopic; setPack((prev) => prev || baseline); } })
+      .catch(() => {});
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const activeGoal = goalRef.current;
+    const [learning, dash] = await Promise.allSettled([
+      apiGet('/api/learning/content'),
+      apiGet(`/api/dashboard?goal=${encodeURIComponent(activeGoal)}`),
+    ]);
+    if (learning.status === 'fulfilled') {
+      const rows: ProgressRow[] = learning.value.progress || [];
+      setProgress(rows);
+      setTopics((prev) => withStatus(prev, rows));
+    }
+    if (dash.status === 'fulfilled') setDashboard(dash.value);
+  }, []);
+
+  const boot = useCallback(async (activeGoal: string) => {
+    setStatus('booting');
+    setError('');
+
+    // A Google sign-in lands here with a single-use code. Exchange it for a
+    // Bearer token — cookies are blocked as third-party on Safari/Firefox.
+    const params = new URLSearchParams(window.location.search);
+    const loginCode = params.get('loginCode');
+    if (loginCode) {
+      params.delete('loginCode');
+      const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`;
+      window.history.replaceState(null, '', clean);
+      try {
+        const data = await apiPost('/api/auth/exchange', { code: loginCode });
+        setToken(data.token);
+      } catch (e) {
+        setToken(null);
+        setError((e as Error)?.message || 'That sign-in link expired. Please sign in again.');
+      }
+    }
+    const wantLanding = params.has('landing');
+
+    let session: { user: User } | null = null;
+    try {
+      session = await apiGet('/api/session');
+    } catch (e) {
+      if (!isUnauthorized(e)) throw new Error('EduSwarm services are waking up or unavailable. Please wait a few seconds and try again.');
+      setToken(null);
+    }
+    apiGet('/api/auth/status').then(setAuth).catch(() => {});
+
+    // Signed out (401) or a session without a user: the landing door decides next.
+    if (!session?.user) {
+      setUser(null);
+      setGuest(false);
+      setView('landing');
+      setStatus('ready');
+      return;
+    }
+
+    const me = session.user;
+    setUser(me);
+    setGuest(false);
+    remember(GUEST_KEY, null);
+
+    const serverGoal = (me.activeGoal || activeGoal || 'gate-cs') as UniverseId;
+    if (serverGoal !== activeGoal) {
+      setGoalState(serverGoal);
+      applyUniverse(serverGoal);
+    }
+
+    const curriculum = await apiGet(`/api/curriculum/${serverGoal}`).catch(() => null);
+    if (!curriculum?.topics?.length) throw new Error('The map service is still waking up. Please try again in a few seconds.');
+    setTopics(curriculum.topics);
+
+    const hasGoals = Boolean(me.goals?.length);
+    const onboarded = stored(ONBOARDED_KEY) === '1';
+    if (!hasGoals && !onboarded) {
+      setView('landing');
+    } else if (!hasGoals && onboarded) {
+      // The server forgot (demo store restarted): replay the saved choices.
+      const saved = stored(ONBOARDING_KEY);
+      if (saved) {
+        try { setUser(await apiPost('/api/onboarding', JSON.parse(saved))); } catch { /* the local flag still stands */ }
+      }
+      setView(wantLanding ? 'landing' : 'app');
+    } else {
+      setView(wantLanding ? 'landing' : 'app');
+    }
+    setStatus('ready');
+    void hydrate(serverGoal, curriculum.topics);
+  }, [hydrate]);
+
+  useEffect(() => {
+    if (booting.current) return;
+    booting.current = true;
+    boot(goalRef.current)
+      .catch((e: Error) => { setError(e.message); setStatus('error'); })
+      .finally(() => { booting.current = false; });
+    return () => { stream.current?.close(); };
+    // Boot runs once; universe switches go through switchUniverse().
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (!guestRef.current) setPalette((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const retry = useCallback(() => { void boot(goalRef.current); }, [boot]);
+
+  /** Guests may read; any write raises the sign-in sheet. */
+  const requireAccount = useCallback(() => {
+    if (guestRef.current) { setSignInOpen(true); return false; }
+    return true;
+  }, []);
+
+  const choose = useCallback((topic: Topic) => {
+    remember(TOPIC_KEY, topic.id);
+    setSelected(topic);
+    setPack(null);
+    setJob(null);
+    setError('');
+    setJobError('');
+    setPage('lesson');
+    packTopic.current = topic.id;
+    apiGet(`/api/learning/content/${encodeURIComponent(topic.id)}`)
+      .then((next: Pack) => { if (packTopic.current === topic.id) setPack(next); })
+      .catch(() => {});
+  }, [setPage]);
+
+  const navigate = useCallback((next: Page, topicId?: string) => {
+    if (guestRef.current && !GUEST_PAGES.has(next)) { setSignInOpen(true); return; }
+    if (topicId) {
+      const found = topics.find((topic) => topic.id === topicId);
+      if (found && next === 'lesson') { choose(found); return; }
+      if (found) setSelected(found);
+    }
+    setPage(next);
+  }, [choose, setPage, topics]);
+
+  const switchUniverse = useCallback(async (next: string) => {
+    if (next === goalRef.current || switching) return;
+    setSwitching(true);
+    remember(TOPIC_KEY, null);
+    setGoalState(next as UniverseId);
+    applyUniverse(next);
+    setSelected(null);
+    setPack(null);
+    setJob(null);
+    setDashboard(null);
+    setPlan(null);
+    packTopic.current = '';
+    setPage('dashboard');
+    if (!guestRef.current) {
+      try { setUser(await apiPatch('/api/me', { activeGoal: next })); }
+      catch { /* the local switch still works; it just will not persist */ }
+    }
+    setSwitching(false);
+    const curriculum = await apiGet(`/api/curriculum/${next}`).catch(() => null);
+    if (curriculum?.topics?.length) {
+      setTopics(curriculum.topics);
+      if (guestRef.current) setTopics(curriculum.topics.map((topic: Topic) => ({ ...topic, status: 'available' })));
+      else void hydrate(next, curriculum.topics);
+    }
+  }, [hydrate, setPage, switching]);
+
+  /** Ask the swarm to research and publish a fresh kit for a topic. */
+  const start = useCallback(async (topic: Topic, depth = 'standard', regenerate = false) => {
+    if (!requireAccount()) return;
+    setSelected(topic);
+    setPage('lesson');
+    setError('');
+    setJobError('');
+    // Keep the local chapter on screen while the optional AI expansion runs.
+    setJob({
+      id: '', topicId: topic.id, status: 'queued', stage: 'Dean',
+      message: regenerate ? 'The party is re-researching this place…' : 'The party is setting out…',
+    });
+    let created: Job;
+    try {
+      created = await apiPost('/api/jobs', { topicId: topic.id, depth, regenerate });
+    } catch (e) {
+      setJob(null);
+      setJobError((e as Error)?.message || 'Unable to open this place.');
+      return;
+    }
+    setJob(created);
+
+    const finish = async (state: Job) => {
+      stream.current?.close();
+      stream.current = null;
+      if (state.status === 'failed') {
+        setJob(null);
+        setJobError(state.message || 'The party could not finish this place.');
+        void refresh().catch(() => {});
+        return;
+      }
+      try {
+        const next = await apiGet(`/api/content/${created.id}`);
+        if (packTopic.current === topic.id || !packTopic.current) { packTopic.current = topic.id; setPack(next); }
+      } catch { /* the job view keeps polling state */ }
+      setJob(null);
+      await refresh().catch(() => {});
+    };
+
+    // EventSource cannot send headers, so the token rides along as a parameter.
+    const token = getToken();
+    const url = `${API}/api/jobs/${created.id}/events${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+    const source = new EventSource(url, { withCredentials: true } as EventSourceInit);
+    stream.current = source;
+    source.onmessage = (event) => {
+      const state: Job = JSON.parse(event.data);
+      setJob(state);
+      if (state.status === 'completed' || state.status === 'failed') void finish(state);
+    };
+    source.onerror = () => {
+      source.close();
+      let checks = 0;
+      const recover = async () => {
+        checks += 1;
+        const state: Job | null = await apiGet(`/api/jobs/${created.id}`).catch(() => null);
+        if (state?.status === 'completed' && state.package) { await finish(state); return; }
+        if (state?.status === 'failed') { await finish(state); return; }
+        if (checks < 900) { setJob(state || created); window.setTimeout(recover, 1000); }
+        else {
+          setJob(state || created);
+          setJobError('This chapter is taking longer than usual. Keep this place open or return later — the job is still saved and will continue safely.');
+        }
+      };
+      void recover();
+    };
+  }, [refresh, requireAccount, setPage]);
+
+  const complete = useCallback(async (topic: Topic) => {
+    if (!requireAccount()) return;
+    try {
+      await apiPost('/api/learning/progress', { topicId: topic.id, completed: true });
+      setProgress((prev) => [...prev.filter((row) => row.topicId !== topic.id), { topicId: topic.id, completed: true }]);
+      setTopics((prev) => prev.map((item) => (item.id === topic.id ? { ...item, status: 'complete' } : item)));
+      const data = await apiGet(`/api/dashboard?goal=${encodeURIComponent(goalRef.current)}`).catch(() => null);
+      if (data) setDashboard(data);
+    } catch (e) {
+      setError((e as Error)?.message || 'Could not light this place.');
+    }
+  }, [requireAccount]);
+
+  /** Signed-in learners go straight in; first-timers meet the onboarding stepper. */
+  const proceed = useCallback(() => {
+    setSignInOpen(false);
+    const ready = Boolean(user?.goals?.length) || stored(ONBOARDED_KEY) === '1';
+    setView(ready ? 'app' : 'onboarding');
+  }, [user]);
+
+  const signIn = useCallback(() => {
+    if (auth?.mode === 'demo') { proceed(); return; }
+    remember('eduswarm.auth.attemptedAt', String(Date.now()));
+    window.location.assign(`${API}/auth/google`);
+  }, [auth, proceed]);
+
+  const signOut = useCallback(async () => {
+    setToken(null);
+    try { await apiPost('/auth/logout', {}); } catch { /* cookie clearing is best-effort */ }
+    setUser(null);
+    setDashboard(null);
+    setPlan(null);
+    setProgress([]);
+    setGuest(false);
+    remember(GUEST_KEY, null);
+    remember(PAGE_KEY, 'dashboard');
+    remember('eduswarm.auth.attemptedAt', null);
+    setPageState('dashboard');
+    setView('landing');
+  }, []);
+
+  const enterGuest = useCallback(async () => {
+    if (user) return;
+    const activeGoal = goalRef.current;
+    const curriculum = await apiGet(`/api/curriculum/${activeGoal}`).catch(() => null);
+    if (!curriculum?.topics?.length) { setError('The map service is still waking up. Please try again in a few seconds.'); return; }
+    remember(GUEST_KEY, '1');
+    setGuest(true);
+    setUser(GUEST_USER);
+    setProgress([]);
+    setDashboard(null);
+    setPlan(null);
+    setTopics(curriculum.topics.map((topic: Topic) => ({ ...topic, status: 'available' })));
+    setPage('dashboard');
+    setView('app');
+  }, [setPage, user]);
+
+  /** The landing page's universe cards: tint the page and remember the pick. */
+  const preferUniverse = useCallback((next: string) => {
+    const safe = universeById(next).id;
+    setPreferred(safe);
+    setGoalState(safe);
+    applyUniverse(safe);
+  }, []);
+
+  const enterApp = useCallback(() => setView('app'), []);
+  const beginOnboarding = useCallback(() => setView('onboarding'), []);
+
+  const finishOnboarding = useCallback(async (payload: OnboardingPayload) => {
+    const updated: User = await apiPost('/api/onboarding', payload);
+    remember(ONBOARDING_KEY, JSON.stringify(payload));
+    remember(ONBOARDED_KEY, '1');
+    remember(TOPIC_KEY, null);
+    setUser(updated);
+    setGoalState(payload.goal);
+    applyUniverse(payload.goal);
+    setSelected(null);
+    setPack(null);
+    setDashboard(null);
+    setPlan(null);
+    packTopic.current = '';
+    setPage('dashboard');
+    setView('app');
+    const curriculum = await apiGet(`/api/curriculum/${payload.goal}`).catch(() => null);
+    if (curriculum?.topics?.length) {
+      setTopics(curriculum.topics);
+      void hydrate(payload.goal, curriculum.topics);
+    }
+  }, [hydrate, setPage]);
+
+  const completed = useMemo(() => new Set(progress.filter((row) => row.completed).map((row) => row.topicId)), [progress]);
+  const mastery = useMemo(
+    () => new Map<string, TopicMastery>((dashboard?.topicMastery || []).map((item) => [item.topicId, item])),
+    [dashboard],
+  );
+
+  const value = useMemo<AppState>(() => ({
+    status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
+    switching, palette, signInOpen, guestNote, completed, mastery,
+    retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
+    openPalette: setPalette, openSignIn: setSignInOpen, dismissGuestNote: () => setGuestNote(false),
+    signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding, setUser,
+    clearJobError: () => setJobError(''),
+  }), [
+    status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
+    switching, palette, signInOpen, guestNote, completed, mastery,
+    retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
+    signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding,
+  ]);
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppState {
+  const value = useContext(AppContext);
+  if (!value) throw new Error('useApp must be used inside <AppProvider>');
+  return value;
+}

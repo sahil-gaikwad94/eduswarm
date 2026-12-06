@@ -16,4 +16,19 @@ export default defineConfig({
       '/ready': { target: 'http://localhost:4000', changeOrigin: true },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Vendor code that never changes is cached separately from app code.
+        // three.js stays inside the lazily loaded Stage chunk.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
+          if (/node_modules\/(framer-motion|motion-dom|motion-utils)\//.test(id)) return 'motion';
+          if (id.includes('node_modules/lucide-react/')) return 'icons';
+          return undefined;
+        },
+      },
+    },
+  },
 });

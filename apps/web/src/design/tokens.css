@@ -1,189 +1,259 @@
-/* EduSwarm design tokens — the single source of truth for every visual value.
-   Light is the default; dark is a first-class sibling set under [data-theme="dark"].
-   Nothing outside this file may declare a color, radius, shadow, duration or font. */
+/* ============================================================================
+   Sticker Arcade — the eduSwarm skin.
+
+   Warm paper, glossy 3D props, and an interface built like a table of physical
+   objects: anything you can touch wears an ink outline and casts a hard offset
+   shadow, and pressing it drops it into that shadow. Colour cards stay pastel
+   so the props read; the pop palette is reserved for stickers, markers and
+   focus, never for a page background.
+   ========================================================================== */
+
+@layer reset, base, components, shell, pages, utilities;
 
 :root {
-  color-scheme: light;
+  /* ------------------------------------------------------------- type */
+  --font-display: 'Bricolage Grotesque Variable', 'Instrument Sans Variable', 'Noto Sans Math', system-ui, sans-serif;
+  --font-body: 'Instrument Sans Variable', 'Noto Sans Math', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* grounds */
-  --color-background-root: #fffdf9;
-  --color-background-surface: #ffffff;
-  --color-background-raised: #f7f6f1;
-  --color-background-sunken: #eceae3;
-  --color-overlay: rgba(24, 19, 35, 0.42);
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-md: 1.125rem;
+  --text-lg: 1.375rem;
+  --text-xl: 1.75rem;
+  --text-2xl: 2.35rem;
+  --text-3xl: 3.15rem;
+  --text-4xl: 4.25rem;
+  --text-5xl: 5.5rem;
 
-  /* ink */
-  --color-text-primary: #1e1b2e;
-  --color-text-secondary: #575469;
-  --color-text-muted: #8a8699;
-  --color-text-inverse: #ffffff;
+  /* ------------------------------------------------------------ space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+  --s-10: 72px;
 
-  /* structure */
-  --color-border: #e7e4db;
-  --color-border-emphasized: #cfc9bb;
-  --color-focus: #6d3df0;
+  /* ----------------------------------------------------------- radius */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 18px;
+  --r-lg: 24px;
+  --r-xl: 32px;
+  --r-2xl: 40px;
+  --r-pill: 999px;
 
-  /* accent — violet, the app's primary signal */
-  --color-accent: #6d3df0;
-  --color-accent-strong: #5328dd;
-  --color-accent-2: #a78dff;
-  --color-accent-soft: #ede7fe;
-  --color-accent-soft-strong: #ddd3fd;
-  --color-on-accent: #ffffff;
+  /* ----------------------------------------------------------- motion */
+  --dur-1: 140ms;
+  --dur-2: 220ms;
+  --dur-3: 380ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* pop — lime, celebration-only (streak, XP, milestone) */
-  --color-pop: #b7f14b;
-  --color-pop-ink: #23310d;
-  --color-pop-soft: #edfbd2;
+  /* ----------------------------------------------------------- layout */
+  --sidebar-w: 272px;
+  --topbar-h: 76px;
+  --dock-h: 76px;
+  --content-max: 1180px;
+  --gutter: clamp(16px, 3vw, 36px);
+  --card-pad: clamp(20px, 2.4vw, 28px);
 
-  /* supporting warm trio — heroes and banners */
-  --color-peach: #ffd8c2;
-  --color-peach-soft: #ffeddc;
-  --color-yellow: #ffe285;
-  --color-yellow-soft: #fff7cf;
+  --z-sticky: 20;
+  --z-dock: 30;
+  --z-menu: 40;
+  --z-backdrop: 50;
+  --z-sheet: 60;
+  --z-toast: 70;
+  --z-loader: 80;
 
-  /* semantics */
-  --color-success: #18a957;
-  --color-success-soft: #e9f9ee;
-  --color-warning: #b95f0b;
-  --color-warning-soft: #fff4e0;
-  --color-error: #d0342c;
-  --color-error-soft: #ffefec;
-  --color-info: #2563eb;
-  --color-info-soft: #e7eeff;
+  /* ------------------------------------------------- neutral · daylight */
+  --bg: #f6f4ee;
+  --bg-2: #eeeade;
+  --surface: #fffdf8;
+  --surface-2: #f8f5ec;
+  --surface-3: #efeadd;
+  --chrome-bg: rgba(255, 253, 248, 0.84);
+  --ink: #191622;
+  --ink-2: #48434f;
+  --ink-3: #635d6e;
+  --line: rgba(25, 22, 34, 0.1);
+  --line-2: rgba(25, 22, 34, 0.18);
+  --edge: rgba(25, 22, 34, 0.06);
 
-  /* shadows — low, medium, high; reserved for genuinely floating elements */
-  --shadow-low: 0 1px 2px rgba(30, 27, 46, 0.08), 0 1px 8px rgba(30, 27, 46, 0.06);
-  --shadow-medium: 0 2px 4px rgba(30, 27, 46, 0.1), 0 12px 32px rgba(30, 27, 46, 0.1);
-  --shadow-high: 0 4px 8px rgba(30, 27, 46, 0.12), 0 24px 64px rgba(30, 27, 46, 0.18);
+  /* Colour cards are light in every theme, so they carry their own ink. */
+  --card-ink: #191622;
+  --card-ink-2: #45404f;
+  --card-ink-3: #5d5767;
+  /* A solid surface that stays dark in both themes (pressed states, active
+     pills on ghost layouts) — --ink flips on dark, this does not. */
+  --solid: #191622;
+  --solid-ink: #f7f4ec;
+  --glass: rgba(255, 255, 255, 0.55);
+  --glass-strong: rgba(255, 255, 255, 0.86);
 
-  /* radii */
-  --radius-none: 0;
-  --radius-inner: 6px;
-  --radius-element: 10px;
-  --radius-container: 18px;
-  --radius-pill: 999px;
+  /* ------------------------------------------------------ arcade · pop */
+  /* Stickers, markers, focus and highlights only — never a page background. */
+  --pop-lime: #d8f36b;
+  --pop-blue: #4b5ef2;
+  --pop-coral: #ff6f4d;
+  --pop-sun: #ffc83d;
+  --pop-violet: #8b6cf6;
+  --pop-mint: #59d3ab;
+  --marker: #f9e46b;
 
-  /* spacing scale (4 px base) */
-  --space-0: 0;
-  --space-0_5: 2px;
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --space-10: 40px;
-  --space-12: 48px;
-  --space-16: 64px;
+  /* Physicality: what you can touch wears the outline and casts the shadow. */
+  --outline: var(--ink);
+  --lift-sm: 3px 3px 0 var(--outline);
+  --lift: 5px 5px 0 var(--outline);
+  --lift-lg: 8px 8px 0 var(--outline);
+  --press: translate(2px, 2px);
 
-  /* type */
-  --font-body: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Space Grotesk', 'DM Sans', system-ui, sans-serif;
-  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  --text-display: clamp(2.5rem, 7vw, 4rem);
-  --text-heading: clamp(1.75rem, 4.5vw, 2.5rem);
-  --text-title: clamp(1.375rem, 3.2vw, 1.75rem);
-  --text-body: 1rem;
-  --text-small: 0.875rem;
-  --text-caption: 0.75rem;
+  /* --------------------------------------------------------- semantic */
+  --success: #276c47;
+  --success-soft: #dff3e6;
+  --warning: #8f5d0f;
+  --warning-soft: #fbeed2;
+  --error: #b93a34;
+  --error-soft: #fbe1df;
+  --info: #2f6f9e;
+  --info-soft: #dcecf8;
 
-  /* motion */
-  --duration-fast: 150ms;
-  --duration-medium: 250ms;
-  --duration-slow: 400ms;
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-entrance: cubic-bezier(0.05, 0.7, 0.1, 1);
-  --ease-expressive: cubic-bezier(0.2, 1.4, 0.4, 1);
+  /* -------------------------------------------- dusty gradient cards */
+  --grad-sky: linear-gradient(135deg, #dcebf8 0%, #bcd6ee 100%);
+  --grad-sage: linear-gradient(135deg, #e2f0df 0%, #c0dcc5 100%);
+  --grad-peach: linear-gradient(135deg, #fde8d8 0%, #f6cbb2 100%);
+  --grad-rose: linear-gradient(135deg, #fadfe2 0%, #f0bcc4 100%);
+  --grad-lilac: linear-gradient(135deg, #e9e1f8 0%, #cdc1ec 100%);
+  --grad-butter: linear-gradient(135deg, #fdf3d3 0%, #f4dfa2 100%);
+  --grad-mint: linear-gradient(135deg, #daf2ea 0%, #b5e1d5 100%);
+  --grad-sand: linear-gradient(135deg, #f8f1e4 0%, #ecdcbf 100%);
+
+  /* --------------------------------------------- world · Tidewater (default) */
+  --accent: #9cc3e4;
+  --accent-strong: #6c9fca;
+  --accent-ink: #17324a;
+  --accent-soft: #e3eff9;
+  --accent-text: #17324a;
+  --link: #2c6793;
+  --on-accent: #17324a;
+  --hero-grad: var(--grad-sky);
+  --cta: #3572a8;
+  --cta-ink: #ffffff;
+  --flame-soft: #fbe4d6;
+  --flame-ink: #8a3d1c;
+
+  /* legacy aliases still read by a few components */
+  --gold: #e2ae4a;
+  --flame: #e58a6a;
+  --lime: #9ccfae;
+
+  /* -------------------------------------------------------- elevation */
+  --shadow-xs: 0 1px 2px rgba(25, 22, 34, 0.06);
+  --shadow-sm: 0 2px 6px -2px rgba(25, 22, 34, 0.08), 0 12px 26px -16px rgba(25, 22, 34, 0.18);
+  --shadow-md: 0 4px 10px -4px rgba(25, 22, 34, 0.09), 0 24px 46px -24px rgba(25, 22, 34, 0.24);
+  --shadow-lg: 0 34px 80px -34px rgba(25, 22, 34, 0.38);
+  --shadow-hero: 0 30px 64px -34px rgba(25, 40, 70, 0.44);
+  /* Focus is an ink ring with a paper gap: visible on any card colour. */
+  --focus: 0 0 0 3px var(--bg), 0 0 0 5px var(--outline);
 }
 
+/* ------------------------------------------------------------ worlds */
+[data-universe='web-dev'] {
+  --accent: #a5cfae;
+  --accent-strong: #74a982;
+  --accent-ink: #1a3a26;
+  --accent-soft: #e4f2e6;
+  --accent-text: #1a3a26;
+  --link: #35724c;
+  --on-accent: #1a3a26;
+  --hero-grad: var(--grad-sage);
+  --cta: #3f8259;
+}
+
+[data-universe='ai-ml'] {
+  --accent: #bca9e2;
+  --accent-strong: #9279c6;
+  --accent-ink: #2e2156;
+  --accent-soft: #ece6f8;
+  --accent-text: #2e2156;
+  --link: #6348a3;
+  --on-accent: #2e2156;
+  --hero-grad: var(--grad-lilac);
+  --cta: #6a4fb0;
+}
+
+/* ------------------------------------------------------------- night */
 [data-theme='dark'] {
-  color-scheme: dark;
+  --bg: #141118;
+  --bg-2: #0e0c11;
+  --surface: #1c1823;
+  --surface-2: #221d2b;
+  --surface-3: #2b2536;
+  --chrome-bg: rgba(28, 24, 35, 0.86);
+  --ink: #f5f2fb;
+  --ink-2: #c3bdd0;
+  --ink-3: #9a94a8;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-2: rgba(255, 255, 255, 0.17);
+  --edge: rgba(0, 0, 0, 0.3);
 
-  --color-background-root: #131118;
-  --color-background-surface: #1c1a24;
-  --color-background-raised: #252330;
-  --color-background-sunken: #100e16;
-  --color-overlay: rgba(6, 5, 10, 0.62);
+  --solid: #f5f2fb;
+  --solid-ink: #191622;
 
-  --color-text-primary: #f2eff7;
-  --color-text-secondary: #b9b5ca;
-  --color-text-muted: #8a8699;
-  --color-text-inverse: #16121e;
+  /* Hard shadows read as mud on a dark canvas: keep the outline, soften the
+     cast so a pressed button still moves without a grey slab. */
+  --outline: rgba(255, 255, 255, 0.2);
+  --lift-sm: 3px 3px 0 rgba(0, 0, 0, 0.45);
+  --lift: 5px 5px 0 rgba(0, 0, 0, 0.5);
+  --lift-lg: 8px 8px 0 rgba(0, 0, 0, 0.55);
 
-  --color-border: #2c2a38;
-  --color-border-emphasized: #453f57;
-  --color-focus: #a78bfa;
+  --success: #6fcf97;
+  --success-soft: #17301f;
+  --warning: #e7b45a;
+  --warning-soft: #33270f;
+  --error: #f08a84;
+  --error-soft: #3a1a19;
+  --info: #86b9e0;
+  --info-soft: #152634;
 
-  --color-accent: #a78bfa;
-  --color-accent-strong: #bfa8fd;
-  --color-accent-2: #8b5cf6;
-  --color-accent-soft: #2c2447;
-  --color-accent-soft-strong: #3d325f;
-  --color-on-accent: #16121e;
+  --accent: #9cc3e4;
+  --accent-strong: #7fb0d8;
+  --accent-ink: #10283c;
+  --accent-soft: #1b2a38;
+  --accent-text: #9cc9ea;
+  --link: #9cc9ea;
+  --on-accent: #10283c;
+  --flame-soft: #3a2218;
+  --flame-ink: #f3b79a;
 
-  --color-pop: #c6ff5e;
-  --color-pop-ink: #182408;
-  --color-pop-soft: #2b3316;
-
-  --color-peach: #f6b393;
-  --color-peach-soft: #3b2a22;
-  --color-yellow: #f3d874;
-  --color-yellow-soft: #332f1a;
-
-  --color-success: #5fd39a;
-  --color-success-soft: #1c2b21;
-  --color-warning: #f0a24b;
-  --color-warning-soft: #332614;
-  --color-error: #ff7a6c;
-  --color-error-soft: #3a1e1a;
-  --color-info: #7aa7ff;
-  --color-info-soft: #1e2738;
-
-  --shadow-low: 0 1px 2px rgba(0, 0, 0, 0.45), 0 1px 8px rgba(0, 0, 0, 0.35);
-  --shadow-medium: 0 2px 4px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.45);
-  --shadow-high: 0 4px 8px rgba(0, 0, 0, 0.55), 0 24px 64px rgba(0, 0, 0, 0.6);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 2px 6px -2px rgba(0, 0, 0, 0.4), 0 12px 26px -16px rgba(0, 0, 0, 0.6);
+  --shadow-md: 0 4px 10px -4px rgba(0, 0, 0, 0.4), 0 24px 46px -24px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 34px 80px -34px rgba(0, 0, 0, 0.8);
+  --shadow-hero: 0 30px 64px -34px rgba(0, 0, 0, 0.75);
 }
 
-/* honor OS preference when the user has never chosen */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    color-scheme: dark;
-    --color-background-root: #131118;
-    --color-background-surface: #1c1a24;
-    --color-background-raised: #252330;
-    --color-background-sunken: #100e16;
-    --color-overlay: rgba(6, 5, 10, 0.62);
-    --color-text-primary: #f2eff7;
-    --color-text-secondary: #b9b5ca;
-    --color-text-muted: #8a8699;
-    --color-text-inverse: #16121e;
-    --color-border: #2c2a38;
-    --color-border-emphasized: #453f57;
-    --color-focus: #a78bfa;
-    --color-accent: #a78bfa;
-    --color-accent-strong: #bfa8fd;
-    --color-accent-soft: #2c2447;
-    --color-accent-soft-strong: #3d325f;
-    --color-on-accent: #16121e;
-    --color-pop: #c6ff5e;
-    --color-pop-ink: #182408;
-    --color-pop-soft: #2b3316;
-    --color-peach: #f6b393;
-    --color-peach-soft: #3b2a22;
-    --color-yellow: #f3d874;
-    --color-yellow-soft: #332f1a;
-    --color-success: #5fd39a;
-    --color-success-soft: #1c2b21;
-    --color-warning: #f0a24b;
-    --color-warning-soft: #332614;
-    --color-error: #ff7a6c;
-    --color-error-soft: #3a1e1a;
-    --color-info: #7aa7ff;
-    --color-info-soft: #1e2738;
-    --shadow-low: 0 1px 2px rgba(0, 0, 0, 0.45), 0 1px 8px rgba(0, 0, 0, 0.35);
-    --shadow-medium: 0 2px 4px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.45);
-    --shadow-high: 0 4px 8px rgba(0, 0, 0, 0.55), 0 24px 64px rgba(0, 0, 0, 0.6);
-  }
+[data-theme='dark'][data-universe='web-dev'] {
+  --accent: #a5cfae;
+  --accent-strong: #86bd93;
+  --accent-ink: #102a19;
+  --accent-soft: #1a2c20;
+  --accent-text: #a8d6b1;
+  --link: #a8d6b1;
+  --on-accent: #102a19;
+}
+
+[data-theme='dark'][data-universe='ai-ml'] {
+  --accent: #bca9e2;
+  --accent-strong: #a893d8;
+  --accent-ink: #22183f;
+  --accent-soft: #241f36;
+  --accent-text: #c5b4e8;
+  --link: #c5b4e8;
+  --on-accent: #22183f;
 }

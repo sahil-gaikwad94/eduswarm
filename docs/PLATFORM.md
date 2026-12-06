@@ -197,6 +197,12 @@ interface so tests and demos run dependency-free.
 
 ## 7b. Sessions, the Reading Room, and switching universes
 
+**Front end.** The browser app is a single-page React application described in
+`docs/design/REDESIGN-3.0.md`: landing → onboarding → the study shell (Home,
+Mission, Lesson, Practice, Reading Room, Discussions, Progress, Profile). It
+owns no intelligence of its own — every number it shows comes from the
+endpoints above — and it degrades to a CSS poster when WebGL is unavailable.
+
 **Token sessions.** The web app and API are on different domains, so a session
 cookie is third-party and gets blocked by Safari/Firefox/Chrome — the cause of
 the repeated "sign in with Google" loop. `apps/api/src/auth.ts` signs a

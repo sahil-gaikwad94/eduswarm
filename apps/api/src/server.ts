@@ -166,7 +166,7 @@ function defaultUser(id: string, overrides: Partial<StoredUser> = {}): StoredUse
   return {
     id, name: 'Demo Learner', skillLevel: 'beginner', dailyMinutes: 60,
     handle: profileHandle('Demo Learner', id), bio: '',
-    avatar: { base: 'owl', color: 'yellow', accessory: 'glasses' },
+    avatar: { base: 'owl', color: 'ember', accessory: 'glasses' },
     goals: [], createdAt: now(), updatedAt: now(), ...overrides,
   };
 }
@@ -287,7 +287,7 @@ app.get('/auth/google/callback', async (req: Request, res: Response) => {
     const user = await store.upsertUser(defaultUser(existing?.id || `google:${profile.sub}`, {
       ...existing, provider: 'google', providerSubject: profile.sub, email: profile.email,
       name: profile.name || profile.email || 'Learner',
-      avatar: existing?.avatar || { base: 'owl', color: 'yellow', accessory: 'glasses' },
+      avatar: existing?.avatar || { base: 'owl', color: 'ember', accessory: 'glasses' },
     }));
     const sessionId = randomBytes(32).toString('base64url');
     await store.createSession({ id: sessionId, userId: user.id, expiresAt: new Date(Date.now() + sessionTtlMs) });
@@ -627,11 +627,15 @@ app.post('/api/learning/progress', async (req: Request, res: Response) => {
   if (!user) return;
   const topicId = String(req.body?.topicId || '');
   if (!getTopic(topicId)) return res.status(400).json({ error: 'Unknown topic' });
+  // Marking a topic complete must never erase the practice history behind it:
+  // fields the caller omits keep their stored value.
+  const current = await store.getProgress(user.id, topicId);
   const progress = await store.saveProgress({
     id: `${user.id}:${topicId}`, ownerId: user.id, topicId,
     completed: Boolean(req.body?.completed),
-    solvedQuestions: Number(req.body?.solvedQuestions || 0),
-    reviewedFlashcards: Number(req.body?.reviewedFlashcards || 0),
+    solvedQuestions: Number(req.body?.solvedQuestions ?? current?.solvedQuestions ?? 0),
+    reviewedFlashcards: Number(req.body?.reviewedFlashcards ?? current?.reviewedFlashcards ?? 0),
+    attempts: current?.attempts || [],
     updatedAt: now(),
   });
   res.json(progress);
@@ -709,8 +713,13 @@ app.get('/api/practice/adaptive', async (req: Request, res: Response) => {
   const subject = String(req.query.subject || 'all');
   const topic = String(req.query.topic || 'all');
   const attempts = (await store.listProgress(user.id)).flatMap((item: any) => item.attempts || []);
-  const candidates = filterQuestions({ course, source: 'all', subject, topic });
+  let candidates = filterQuestions({ course, source: 'all', subject, topic });
   if (!candidates.length) return res.json({ question: null, reason: 'No questions match these filters.' });
+  // Questions the learner just saw in this sitting are skipped so the next
+  // best question is always a new one; the full pool returns when all are spent.
+  const exclude = new Set(String(req.query.exclude || '').split(',').filter(Boolean));
+  const fresh = candidates.filter((q: any) => !exclude.has(q.id));
+  if (fresh.length) candidates = fresh;
   const stats = new Map<string, { wrong: number; seen: number; recent: number }>();
   for (const attempt of attempts) {
     const stat = stats.get(attempt.questionId) || { wrong: 0, seen: 0, recent: 0 };
@@ -961,12 +970,12 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
   const nextNew = topics.find((t) => !snap.progress.some((p) => p.topicId === t.id && p.completed));
   const weakModule = [...modules].sort((a, b) => a.score - b.score).find((m) => m.score < 80);
   const nextActions: any[] = [];
-  if (totalDue > 0) nextActions.push({ kind: 'review', icon: '▤', title: `Review ${totalDue} due card${totalDue === 1 ? '' : 's'}`, detail: 'Spaced repetition keeps recall sharp.', page: 'flashcards' });
-  if (snap.mistakes.length > 0) nextActions.push({ kind: 'repair', icon: '!', title: `Repair ${snap.mistakes.length} mistake${snap.mistakes.length === 1 ? '' : 's'}`, detail: `Start with ${snap.mistakes[0].topic || 'your latest miss'}.`, page: 'mistakes' });
-  if (nextNew) nextActions.push({ kind: 'learn', icon: '◈', title: `Continue: ${nextNew.title}`, detail: nextNew.module, page: 'lesson', topicId: nextNew.id });
-  if (weakModule && snap.attempts.length > 0) nextActions.push({ kind: 'drill', icon: '✓', title: `Drill ${weakModule.module}`, detail: `Mastery ${weakModule.score}% — adaptive questions first.`, page: 'practice' });
-  if (snap.progress.filter((p) => p.completed).length >= 3) nextActions.push({ kind: 'mock', icon: '◷', title: 'Take a mini mock', detail: 'Timed, with GATE negative marking.', page: 'practice' });
-  if (!nextActions.length) nextActions.push({ kind: 'explore', icon: '▦', title: 'Explore the syllabus', detail: 'Pick any topic to generate your first kit.', page: 'dashboard' });
+  if (totalDue > 0) nextActions.push({ kind: 'review', icon: '▤', title: `Crack ${totalDue} due chest${totalDue === 1 ? '' : 's'}`, detail: 'Spaced repetition keeps recall sharp.', page: 'flashcards' });
+  if (snap.mistakes.length > 0) nextActions.push({ kind: 'repair', icon: '!', title: `Rematch ${snap.mistakes.length} miss${snap.mistakes.length === 1 ? '' : 'es'}`, detail: `Start with ${snap.mistakes[0].topic || 'your latest miss'}.`, page: 'mistakes' });
+  if (nextNew) nextActions.push({ kind: 'learn', icon: '◈', title: `Set out for ${nextNew.title}`, detail: nextNew.module, page: 'lesson', topicId: nextNew.id });
+  if (weakModule && snap.attempts.length > 0) nextActions.push({ kind: 'drill', icon: '✓', title: `Skirmish in ${weakModule.module}`, detail: `Mastery ${weakModule.score}% — adaptive questions first.`, page: 'practice' });
+  if (snap.progress.filter((p) => p.completed).length >= 3) nextActions.push({ kind: 'mock', icon: '◷', title: 'Challenge a boss', detail: 'Timed, with GATE negative marking.', page: 'practice' });
+  if (!nextActions.length) nextActions.push({ kind: 'explore', icon: '▦', title: 'Scout the map', detail: 'Pick any place to open your first chapter.', page: 'dashboard' });
 
   const bySubject = new Map<string, { correct: number; total: number }>();
   for (const a of snap.attempts) {
@@ -980,18 +989,18 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
   const insights: string[] = [];
   const completedCount = snap.progress.filter((p) => p.completed).length;
   insights.push(completedCount === 0
-    ? 'Generate your first study kit to activate mastery tracking.'
-    : `You have completed ${completedCount} of ${topics.length} tutorials in this universe.`);
+    ? 'Light your first place to switch on the mastery map.'
+    : `You have lit ${completedCount} of ${topics.length} places in this world.`);
   if (snap.attempts.length >= 5) {
-    insights.push(`Practice accuracy is ${accuracyOf(snap.attempts)}% across ${snap.attempts.length} attempts.`);
+    insights.push(`Strike accuracy is ${accuracyOf(snap.attempts)}% across ${snap.attempts.length} attempts.`);
     if (weakSubject) insights.push(`Weakest area with real volume: ${weakSubject[0]} (${Math.round((weakSubject[1].correct / weakSubject[1].total) * 100)}%).`);
   } else if (snap.attempts.length > 0) {
     insights.push('Answer a few more questions to unlock weak-area detection.');
   } else {
-    insights.push('Attempt the PYQ lab once — adaptive picks improve with every answer.');
+    insights.push('Run one skirmish — adaptive picks improve with every answer.');
   }
   insights.push(streak.current >= 2
-    ? `You are on a ${streak.current}-day streak. Protect it with a 15-minute review.`
+    ? `You are on a ${streak.current}-day streak. Protect it with a 15-minute loot run.`
     : 'Short daily sessions beat weekend marathons — consistency builds recall.');
 
   const week: any[] = [];
@@ -1161,6 +1170,14 @@ function stripMock(mock: any) {
   };
 }
 
+/** Merge a paper's stored grade into its questions so every review row is complete. */
+function reviewOf(mock: any) {
+  return (mock.questions || []).map((q: any) => {
+    const row = (mock.result?.perQuestion || []).find((r: any) => r.id === q.id) || {};
+    return { ...q, selected: row.selected ?? null, isCorrect: Boolean(row.isCorrect), delta: row.delta ?? 0 };
+  });
+}
+
 app.post('/api/mock-exams', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
@@ -1206,14 +1223,7 @@ app.get('/api/mock-exams/:id', async (req: Request, res: Response) => {
   const mock = await store.getMock(param(req.params.id));
   if (!mock || mock.ownerId !== user.id) return res.status(404).json({ error: 'Mock exam not found' });
   if (mock.status !== 'submitted') return res.json(stripMock(mock));
-  res.json({
-    ...stripMock(mock),
-    answers: mock.answers,
-    review: (mock.questions || []).map((q: any) => {
-      const row = (mock.result?.perQuestion || []).find((r: any) => r.id === q.id) || {};
-      return { ...q, selected: row.selected ?? null, isCorrect: Boolean(row.isCorrect), delta: row.delta ?? 0 };
-    }),
-  });
+  res.json({ ...stripMock(mock), answers: mock.answers, review: reviewOf(mock) });
 });
 
 app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
@@ -1221,7 +1231,7 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
   if (!user) return;
   const mock = await store.getMock(param(req.params.id));
   if (!mock || mock.ownerId !== user.id) return res.status(404).json({ error: 'Mock exam not found' });
-  if (mock.status === 'submitted') return res.json({ result: mock.result, review: mock.questions });
+  if (mock.status === 'submitted') return res.json({ result: mock.result, review: reviewOf(mock) });
   const answers = (req.body?.answers || {}) as Record<string, number | null>;
   const timeUsedSec = Math.max(0, Number(req.body?.timeUsedSec || 0));
   const grade = gradeMock(
@@ -1241,7 +1251,8 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
     if (!canonical) continue;
     seen.add(row.id);
     await store.saveMistake({
-      id: randomUUID(), ownerId: user.id, questionId: canonical.id, topicId: 'algo-complexity',
+      id: randomUUID(), ownerId: user.id, questionId: canonical.id,
+      topicId: topicIdForQuestion(canonical.course, canonical.topic),
       subject: canonical.subject, topic: canonical.topic, question: canonical.question,
       learnerAnswer: row.selected === null ? '(skipped)' : canonical.options[row.selected] || '(invalid)',
       correctAnswer: canonical.options[canonical.answer],
@@ -1252,8 +1263,8 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
   res.json({
     result,
     review: (mock.questions || []).map((q: any) => {
-      const row = grade.perQuestion.find((r) => r.id === q.id) || {};
-      return { ...q, selected: (row as any).selected ?? null, isCorrect: Boolean((row as any).isCorrect), delta: (row as any).delta ?? 0 };
+      const row = grade.perQuestion.find((r) => r.id === q.id) || ({} as any);
+      return { ...q, selected: row.selected ?? null, isCorrect: Boolean(row.isCorrect), delta: row.delta ?? 0 };
     }),
   });
 });

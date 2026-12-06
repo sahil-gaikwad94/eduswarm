@@ -351,8 +351,8 @@ export function generateStudyPlan(input: {
   if (input.dueReviews > 0 && remaining >= 10) {
     blocks.push({
       kind: 'review',
-      title: `Spaced review · ${input.dueReviews} due card${input.dueReviews === 1 ? '' : 's'}`,
-      detail: 'Recall before you re-read. Grade honestly so the scheduler adapts.',
+      title: `Loot run · ${input.dueReviews} due chest${input.dueReviews === 1 ? '' : 's'}`,
+      detail: 'Recall before you re-read. Grade each chest honestly so the scheduler adapts.',
       minutes: take(Math.min(20, 5 + input.dueReviews * 2)),
       page: 'flashcards',
     });
@@ -360,7 +360,7 @@ export function generateStudyPlan(input: {
   if (input.mistakeTopics.length > 0 && remaining >= 10) {
     blocks.push({
       kind: 'repair',
-      title: `Repair weak spot · ${input.mistakeTopics[0]}`,
+      title: `Rematch · ${input.mistakeTopics[0]}`,
       detail: 'Re-solve one missed pattern with a smaller example first.',
       minutes: take(12),
       page: 'mistakes',
@@ -370,8 +370,8 @@ export function generateStudyPlan(input: {
   if (nextNew && remaining >= 20) {
     blocks.push({
       kind: 'learn',
-      title: `New study kit · ${nextNew.title}`,
-      detail: `${nextNew.module} — generate notes, then attempt the practice quiz.`,
+      title: `New place · ${nextNew.title}`,
+      detail: `${nextNew.module} — read the chapter, then attempt its quiz.`,
       minutes: take(Math.min(nextNew.minutes, remaining >= 45 ? 40 : remaining)),
       topicId: nextNew.id,
       page: 'lesson',
@@ -383,7 +383,7 @@ export function generateStudyPlan(input: {
   if (weak && remaining >= 10) {
     blocks.push({
       kind: 'drill',
-      title: 'Adaptive drill · weakest topic first',
+      title: 'Skirmish · weakest place first',
       detail: 'Timed questions biased to your repeated misses.',
       minutes: take(Math.min(20, remaining)),
       topicId: weak.topicId,
@@ -393,7 +393,7 @@ export function generateStudyPlan(input: {
   if (remaining >= 10 && input.completedIds.size >= 3) {
     blocks.push({
       kind: 'mock',
-      title: 'Mini mock · exam temperament',
+      title: 'Boss fight · exam temperament',
       detail: 'Mixed questions with negative marking and a countdown.',
       minutes: take(remaining),
       page: 'practice',
@@ -401,7 +401,7 @@ export function generateStudyPlan(input: {
   } else if (remaining >= 5 && nextNew) {
     blocks.push({
       kind: 'recall',
-      title: 'Write-back recall',
+      title: 'Recite from memory',
       detail: 'Explain today’s key idea from memory in two sentences.',
       minutes: take(remaining),
       topicId: nextNew.id,

@@ -1,0 +1,880 @@
+/**
+ * Practice — the arena. Skirmish is the daily loop, boss fights are exam
+ * temperament, and a place's own quiz opens when you arrive from its chapter.
+ * One question is always the centre of the screen; everything else is a
+ * filter or a result.
+ */
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft, ArrowRight, Check, Clock, Eraser, Flag, Flame, Layers, Lock, Sparkles, Swords, Target, Timer, Wrench, X, Zap,
+} from 'lucide-react';
+import { useApp } from '../app/store';
+import { apiGet, apiPost } from '../lib/api';
+import { loadCatalog, topicForQuestion, type CatalogFilters, type CatalogQuestion } from '../lib/catalog';
+import { cx, formatClock, timeAgo } from '../lib/format';
+import { haptic } from '../lib/haptics';
+import { universeById } from '../lib/theme';
+import { celebrate } from '../motion/celebrate';
+import { Bar, HoldButton, Ring, Segmented } from '../motion/primitives';
+import { Banner, Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
+import { PlainText } from '../components/RichText';
+import { ArtStage } from '../components/ArtStage';
+
+type Session = { answered: number; correct: number; streak: number; best: number };
+const EMPTY_SESSION: Session = { answered: 0, correct: 0, streak: 0, best: 0 };
+
+type MockSummary = {
+  id: string; course: string; status: string; totalQuestions: number;
+  score: number | null; maxMarks: number | null; accuracy: number | null; createdAt: string; submittedAt: string | null;
+};
+type Mock = {
+  id: string; course: string; status: string; createdAt: string;
+  config: { count: number; minutes: number; totalMarks: number; negative: string };
+  questions: CatalogQuestion[];
+};
+type MockResult = { score: number; maxMarks: number; correct: number; wrong: number; skipped: number; accuracy: number; pct: number; timeUsedSec: number };
+type ReviewRow = CatalogQuestion & { selected: number | null; isCorrect: boolean; delta: number };
+
+export function Practice() {
+  const { page } = useApp();
+  if (page === 'kit-practice') return <KitPractice />;
+  return <Hub />;
+}
+
+/* ------------------------------------------------------------------- hub */
+
+function Hub() {
+  const { goal, dashboard, navigate } = useApp();
+  const [mode, setMode] = useState<'sprint' | 'mocks'>('sprint');
+  const [session, setSession] = useState<Session>(EMPTY_SESSION);
+  const [exam, setExam] = useState(false);
+  const universe = universeById(goal);
+  const accuracy = session.answered ? Math.round((session.correct / session.answered) * 100) : 0;
+  const sprint = mode === 'sprint';
+
+  // A paper in progress owns the whole screen: no stage, no mode switcher.
+  return (
+    <>
+      {!exam && (
+        <ArtStage art={sprint ? 'arena' : 'boss'} view="right" className="practice-stage">
+          <div className="stage-content practice-hero">
+            <div className="practice-hero-text">
+              <p className="stage-eyebrow">The arena · {universe.short}</p>
+              <h1 className="stage-title">{sprint ? 'Skirmish' : 'Boss fights'}</h1>
+              <p className="stage-sub">
+                {sprint
+                  ? 'Strike, learn why, move on. Every hit feeds mastery, XP and your rematch list.'
+                  : 'A real paper with a clock and negative marking. Every miss becomes a rematch.'}
+              </p>
+            </div>
+            <p className="stage-num">
+              {sprint ? session.answered : 60}
+              <span>{sprint ? 'strikes' : '% to win'}</span>
+            </p>
+            <div className="stage-chips">
+              {sprint ? (
+                <>
+                  <span className="stage-chip"><Target size={15} /> {session.answered} strikes</span>
+                  <span className="stage-chip"><Flame size={15} /> {session.streak} in a row</span>
+                  <span className="stage-chip"><Check size={15} /> {session.answered ? `${accuracy}% accuracy` : 'No strikes yet'}</span>
+                </>
+              ) : (
+                <>
+                  <span className="stage-chip"><Timer size={15} /> <PlainText text="−⅓ for a wrong answer" /></span>
+                  <span className="stage-chip"><Clock size={15} /> The clock submits for you</span>
+                  <span className="stage-chip"><Check size={15} /> Skipping is free</span>
+                </>
+              )}
+            </div>
+          </div>
+        </ArtStage>
+      )}
+
+      {!exam && (
+        <div className="practice-modes">
+          <Segmented
+            label="Arena mode"
+            value={mode}
+            onChange={(id) => setMode(id as 'sprint' | 'mocks')}
+            items={[
+              { id: 'sprint', label: 'Skirmish', icon: <Zap size={16} /> },
+              { id: 'mocks', label: 'Boss fights', icon: <Swords size={16} /> },
+            ]}
+          />
+        </div>
+      )}
+
+      {/* The dock has no room for loot and rematches — the hub links to them instead. */}
+      {!exam && (
+        <div className="practice-shortcuts">
+          <button type="button" className="shortcut" onClick={() => navigate('flashcards')}>
+            <Layers size={18} />
+            <span>
+              <b>Loot</b>
+              <small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due now` : 'Spaced review'}</small>
+            </span>
+          </button>
+          <button type="button" className="shortcut" onClick={() => navigate('mistakes')}>
+            <Wrench size={18} />
+            <span>
+              <b>Rematches</b>
+              <small>{dashboard?.mistakes ? `${dashboard.mistakes} to rematch` : 'All clear'}</small>
+            </span>
+          </button>
+        </div>
+      )}
+
+      {sprint ? <Sprint onSession={setSession} /> : <Mocks onExam={setExam} />}
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- sprint */
+
+function Sprint({ onSession }: { onSession: (session: Session) => void }) {
+  const { goal, topics, selected, guest, openSignIn, requireAccount, refresh } = useApp();
+  const [questions, setQuestions] = useState<CatalogQuestion[]>([]);
+  const [filters, setFilters] = useState<CatalogFilters>({ subjects: [], topics: [], years: [], difficulties: [] });
+  const [subject, setSubject] = useState('all');
+  const [topic, setTopic] = useState('all');
+  const [year, setYear] = useState('all');
+  const [difficulty, setDifficulty] = useState('all');
+  const [index, setIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [adaptive, setAdaptive] = useState<string | null>(null);
+  const [adaptiveSeen, setAdaptiveSeen] = useState<string[]>([]);
+  const [session, setSession] = useState<Session>(EMPTY_SESSION);
+
+  useEffect(() => { onSession(session); }, [session, onSession]);
+
+  const load = useCallback(async (next: { subject: string; topic: string; year: string; difficulty: string }) => {
+    setLoading(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({ course: goal, source: 'all', subject: next.subject, topic: next.topic, year: next.year, difficulty: next.difficulty });
+      const data = await apiGet(`/api/quiz/catalog?${params}`);
+      setQuestions(data.questions || []);
+      setFilters(data.filters || { subjects: [], topics: [], years: [], difficulties: [] });
+      setIndex(0);
+      setAnswers({});
+      setAdaptive(null);
+    } catch (e) {
+      setError((e as Error).message || 'Unable to load questions.');
+    } finally {
+      setLoading(false);
+    }
+  }, [goal]);
+
+  useEffect(() => {
+    setSubject('all');
+    setTopic('all');
+    setYear('all');
+    setDifficulty('all');
+    void load({ subject: 'all', topic: 'all', year: 'all', difficulty: 'all' });
+  }, [load]);
+
+  const q = questions[index];
+  const picked = q ? answers[q.id] : undefined;
+
+  const go = useCallback((delta: number) => {
+    setIndex((current) => Math.min(questions.length - 1, Math.max(0, current + delta)));
+  }, [questions.length]);
+
+  const answer = useCallback((option: number) => {
+    if (!q || picked !== undefined) return;
+    const correct = option === q.answer;
+    const streak = correct ? session.streak + 1 : 0;
+    setAnswers((prev) => ({ ...prev, [q.id]: option }));
+    setSession((prev) => ({ answered: prev.answered + 1, correct: prev.correct + (correct ? 1 : 0), streak, best: Math.max(prev.best, streak) }));
+    if (correct) haptic('success');
+    else haptic('error');
+    if (correct && (streak === 3 || streak === 5 || streak === 10)) celebrate('streak');
+    if (guest) return;
+    void apiPost('/api/practice/attempts', {
+      topicId: topicForQuestion(q, topics, selected?.id),
+      questionId: q.id,
+      selectedAnswer: q.options[option],
+      explanation: q.explanation,
+    }).then(() => refresh()).catch(() => {});
+  }, [guest, picked, q, refresh, selected?.id, session.streak, topics]);
+
+  const nextBest = async () => {
+    if (!requireAccount()) return;
+    setLoading(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({ course: goal, subject, topic });
+      if (adaptiveSeen.length) params.set('exclude', adaptiveSeen.join(','));
+      const data = await apiGet(`/api/practice/adaptive?${params}`);
+      if (!data.question) {
+        setQuestions([]);
+        setError(data.reason || 'No adaptive question is available for these filters.');
+        return;
+      }
+      setQuestions([data.question]);
+      setAdaptiveSeen((prev) => [...prev, data.question.id]);
+      setIndex(0);
+      setAnswers({});
+      setAdaptive(data.strategy || 'build-recall');
+    } catch (e) {
+      setError((e as Error).message || 'Unable to find a next question.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 1–4 answer, arrows move. Never while the learner is typing or choosing a filter.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || !q) return;
+      const number = Number(event.key);
+      if (number >= 1 && number <= q.options.length) { event.preventDefault(); answer(number - 1); return; }
+      if (event.key === 'Enter' && target?.closest('button, a')) return; // let the focused control act
+      if (event.key === 'ArrowRight' || event.key === 'Enter') { event.preventDefault(); go(1); }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); go(-1); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [answer, go, q]);
+
+  const select = (kind: 'subject' | 'topic' | 'year' | 'difficulty', value: string) => {
+    const next = { subject, topic, year, difficulty, [kind]: value };
+    if (kind === 'subject') next.topic = 'all';
+    setSubject(next.subject);
+    setTopic(next.topic);
+    setYear(next.year);
+    setDifficulty(next.difficulty);
+    void load(next);
+  };
+
+  const accuracy = session.answered ? Math.round((session.correct / session.answered) * 100) : 0;
+
+  return (
+    <div className="practice-layout">
+      <div className="practice-main">
+        {guest && (
+          <Banner
+            icon={<Lock size={18} />}
+            title="Guest preview — the question bank is open."
+            action={<Button size="sm" onClick={() => openSignIn(true)}>Sign in free</Button>}
+          >
+            Sign in to save strikes, earn XP, keep a streak and build your rematch list.
+          </Banner>
+        )}
+
+        {error && !loading ? (
+          <Card>
+            <Empty
+              title="Questions could not load"
+              text={error}
+              action={<Button variant="secondary" onClick={() => void load({ subject, topic, year, difficulty })}>Try again</Button>}
+            />
+          </Card>
+        ) : loading ? (
+          <Card className="question-card" aria-busy="true" aria-label="Loading questions">
+            <Skeleton kind="pill" />
+            <Skeleton kind="title" />
+            <Skeleton /><Skeleton /><Skeleton /><Skeleton />
+          </Card>
+        ) : q ? (
+          <Card className="question-card">
+            <div className="question-meta">
+              <span className={cx('pill', q.source === 'gate-pyq' ? 'pill-accent' : '')}>{q.source === 'gate-pyq' ? `PYQ ${q.year || ''}`.trim() : 'Practice'}</span>
+              <span>{q.subject} · {q.topic}</span>
+              <span>{q.marks || 1} mark{(q.marks || 1) > 1 ? 's' : ''}</span>
+              <span className={cx('pill', q.difficulty === 'hard' ? 'pill-flame' : q.difficulty === 'medium' ? 'pill-gold' : 'pill-success')}>{q.difficulty}</span>
+              <span className="question-count">{index + 1} / {questions.length}</span>
+            </div>
+            {adaptive && (
+              <p className="adaptive-note">
+                <Sparkles size={14} />
+                {adaptive === 'repair-repeated-mistake' ? 'Rematch: a question you missed before.' : 'Chosen to build recall in this filter.'}
+              </p>
+            )}
+            <h2 className="question-text"><PlainText text={q.question} /></h2>
+            <div className="options" role="group" aria-label="Answer options">
+              {q.options.map((option, i) => {
+                const state = picked === undefined ? '' : i === q.answer ? 'correct' : i === picked ? 'incorrect' : '';
+                return (
+                  <button key={option} type="button" className={cx('option', state)} aria-disabled={picked !== undefined} onClick={() => answer(i)}>
+                    <span className="option-key">{i + 1}</span>
+                    <PlainText text={option} />
+                  </button>
+                );
+              })}
+            </div>
+            {picked !== undefined && (
+              <div className={cx('feedback', picked === q.answer ? 'good' : 'bad')} role="status">
+                <b>{picked === q.answer ? 'Correct.' : 'Not quite — here is why.'}</b>
+                <p><PlainText text={q.explanation} /></p>
+                {picked !== q.answer && !guest && <small>Filed for a rematch.</small>}
+                {guest && (
+                  <small>
+                    <button type="button" className="link" onClick={() => openSignIn(true)}>Sign in</button> to save this attempt.
+                  </small>
+                )}
+              </div>
+            )}
+            <div className="question-actions">
+              <Button variant="secondary" icon={<ArrowLeft size={16} />} disabled={index === 0} onClick={() => go(-1)}>Previous</Button>
+              {adaptive ? (
+                <Button icon={<Sparkles size={16} />} onClick={() => void nextBest()}>Next best question</Button>
+              ) : (
+                <Button iconRight={<ArrowRight size={16} />} disabled={index >= questions.length - 1} onClick={() => go(1)}>Next</Button>
+              )}
+            </div>
+          </Card>
+        ) : (
+          <Card>
+            <Empty
+              title="No questions match these filters"
+              text="Try another subject, topic or difficulty."
+              action={<Button variant="secondary" onClick={() => select('subject', 'all')}>Reset filters</Button>}
+            />
+          </Card>
+        )}
+      </div>
+
+      <aside className="practice-side" aria-label="Practice details">
+        <Card className="filter-card">
+          <p className="eyebrow">Filter</p>
+          <Filter label="Subject" value={subject} onChange={(value) => select('subject', value)} options={filters.subjects} all="All subjects" />
+          <Filter label="Topic" value={topic} onChange={(value) => select('topic', value)} options={filters.topics} all="All topics" />
+          <Filter label="Year" value={year} onChange={(value) => select('year', value)} options={filters.years.map(String)} all="All years" />
+          <Filter label="Difficulty" value={difficulty} onChange={(value) => select('difficulty', value)} options={filters.difficulties} all="All levels" />
+          <Button variant="soft" block icon={<Sparkles size={16} />} onClick={() => void nextBest()}>Next best question</Button>
+          <small className="muted">Adaptive: the question that helps most right now.</small>
+        </Card>
+
+        <Card>
+          <p className="eyebrow">This skirmish</p>
+          <div className="session-stats">
+            <div><b>{session.answered}</b><small>strikes</small></div>
+            <div><b>{session.answered ? `${accuracy}%` : '—'}</b><small>accuracy</small></div>
+            <div><b>{session.best}</b><small>best run</small></div>
+          </div>
+          <p className="muted keys-hint">
+            Keys: <kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> answer · <kbd className="kbd"><ArrowLeft size={11} /></kbd> <kbd className="kbd"><ArrowRight size={11} /></kbd> move
+          </p>
+        </Card>
+      </aside>
+    </div>
+  );
+}
+
+function Filter({ label, value, onChange, options, all }: { label: string; value: string; onChange: (value: string) => void; options: string[]; all: string }) {
+  const id = useId();
+  return (
+    <label className="field" htmlFor={id}>
+      <span className="field-label">{label}</span>
+      <select id={id} className="select" value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="all">{all}</option>
+        {options.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/* ----------------------------------------------------------------- mocks */
+
+function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
+  const { goal, guest, openSignIn, requireAccount, refresh } = useApp();
+  const { toast } = useToast();
+  const [list, setList] = useState<MockSummary[]>([]);
+  const [subjects, setSubjects] = useState<string[]>([]);
+  const [subject, setSubject] = useState('all');
+  const [count, setCount] = useState(10);
+  const [active, setActive] = useState<Mock | null>(null);
+  const [answers, setAnswers] = useState<Record<string, number | null>>({});
+  const [flagged, setFlagged] = useState<string[]>([]);
+  const [index, setIndex] = useState(0);
+  const [deadline, setDeadline] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [result, setResult] = useState<MockResult | null>(null);
+  const [review, setReview] = useState<ReviewRow[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const autoSubmitted = useRef(false);
+
+  const loadList = useCallback(() => {
+    if (guest) return;
+    apiGet('/api/mock-exams').then((data) => setList(data.mocks || [])).catch(() => {});
+  }, [guest]);
+
+  useEffect(() => {
+    loadList();
+    loadCatalog(goal)
+      .then((questions) => setSubjects([...new Set(questions.map((question) => question.subject))].sort()))
+      .catch(() => {});
+  }, [goal, loadList]);
+
+  const begin = (mock: Mock) => {
+    autoSubmitted.current = false;
+    setActive(mock);
+    setAnswers({});
+    setFlagged([]);
+    setIndex(0);
+    setResult(null);
+    setReview([]);
+    setOpen(null);
+    const total = (mock.config?.minutes || 20) * 60;
+    setDeadline(Date.now() + total * 1000);
+    setSecondsLeft(total);
+  };
+
+  // The latest answers and the clock live in refs so the ticking interval can
+  // auto-submit at zero without being torn down and rebuilt every second.
+  const answersRef = useRef(answers);
+  answersRef.current = answers;
+  const leftRef = useRef(secondsLeft);
+  leftRef.current = secondsLeft;
+  const submitting = useRef(false);
+
+  const submit = useCallback(async () => {
+    if (!active || result || submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    try {
+      const total = (active.config?.minutes || 20) * 60;
+      const data = await apiPost(`/api/mock-exams/${active.id}/submit`, { answers: answersRef.current, timeUsedSec: total - leftRef.current });
+      setResult(data.result);
+      setReview(data.review || []);
+      loadList();
+      void refresh();
+      if (data.result?.pct >= 60) celebrate('level');
+      else haptic('success');
+    } catch (e) {
+      autoSubmitted.current = false;
+      toast({ text: (e as Error).message || 'We could not submit that paper.', tone: 'error' });
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }, [active, loadList, refresh, result, toast]);
+
+  useEffect(() => {
+    if (!active || result) return undefined;
+    const timer = window.setInterval(() => {
+      const left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left <= 0 && !autoSubmitted.current) {
+        autoSubmitted.current = true;
+        void submit();
+      }
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [active, deadline, result, submit]);
+
+  const create = async () => {
+    if (!requireAccount()) return;
+    setBusy(true);
+    try {
+      const mock: Mock = await apiPost('/api/mock-exams', { course: goal, subject, count });
+      begin(mock);
+    } catch (e) {
+      toast({ text: (e as Error).message || 'We could not build that paper.', tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openPast = async (id: string) => {
+    const data = await apiGet(`/api/mock-exams/${id}`).catch(() => null);
+    if (!data) return;
+    if (data.status === 'submitted') {
+      setActive(data);
+      setResult(data.result);
+      setReview(data.review || []);
+      setAnswers(data.answers || {});
+      setIndex(0);
+      setOpen(null);
+    } else {
+      begin(data);
+    }
+  };
+
+  const questions = active?.questions || [];
+  const current = questions[index];
+  const total = (active?.config?.minutes || 20) * 60;
+
+  // Tell the hub to clear the stage while a paper (or its result) is on screen.
+  useEffect(() => {
+    onExam(Boolean(active));
+    return () => onExam(false);
+  }, [active, onExam]);
+
+  /* ---- an exam in progress: one question, one clock, no distractions ---- */
+  if (active && current && !result) {
+    const answeredCount = questions.filter((question) => answers[question.id] !== undefined && answers[question.id] !== null).length;
+    const low = secondsLeft < 60;
+    const standing = questions.length - answeredCount;
+    return (
+      <div className="mock-exam">
+        <div className="mock-top">
+          <button type="button" className="back-link" onClick={() => { setActive(null); loadList(); }}>
+            <ArrowLeft size={16} /> Retreat (answers are not submitted)
+          </button>
+          <div className="mock-clock">
+            <Ring value={secondsLeft / Math.max(1, total)} size={56} stroke={6} tone={low ? 'flame' : ''} label="Time remaining" />
+            <div>
+              <b className={cx(low && 'danger')}>{formatClock(secondsLeft)}</b>
+              <small>Question {index + 1} of {questions.length} · {answeredCount} answered</small>
+            </div>
+          </div>
+        </div>
+
+        <div className="boss">
+          <span className="boss-face" aria-hidden>
+            <img src={`${import.meta.env.BASE_URL}art/boss.webp`} width={549} height={538} alt="" />
+          </span>
+          <div className="boss-copy">
+            <b>{universeById(active.course).title} boss</b>
+            <small>
+              {standing
+                ? `${standing} question${standing === 1 ? '' : 's'} still standing · ${flagged.length} flagged`
+                : `Every question answered · ${flagged.length} flagged — submit to see the damage`}
+            </small>
+          </div>
+          <Bar className="boss-hp" value={standing / Math.max(1, questions.length)} label="Boss health: questions still standing" />
+        </div>
+
+        <div className="mock-layout">
+          <Card className="question-card">
+            <div className="question-meta">
+              <span>{current.subject} · {current.topic}</span>
+              <span>{current.marks || 1} mark{(current.marks || 1) > 1 ? 's' : ''}</span>
+              <span className="pill pill-warning"><PlainText text="−⅓ if wrong" /></span>
+            </div>
+            <h2 className="question-text">{current.question}</h2>
+            <div className="options" role="radiogroup" aria-label="Answer options">
+              {current.options.map((option, i) => (
+                <button
+                  key={option}
+                  type="button"
+                  role="radio"
+                  aria-checked={answers[current.id] === i}
+                  className={cx('option', answers[current.id] === i && 'selected')}
+                  onClick={() => { haptic('select'); setAnswers((prev) => ({ ...prev, [current.id]: i })); }}
+                >
+                  <span className="option-key">{String.fromCharCode(65 + i)}</span>
+                  <PlainText text={option} />
+                </button>
+              ))}
+            </div>
+            <div className="question-actions">
+              <Button
+                variant="ghost"
+                icon={<Eraser size={16} />}
+                disabled={answers[current.id] === undefined || answers[current.id] === null}
+                onClick={() => setAnswers((prev) => ({ ...prev, [current.id]: null }))}
+              >
+                Clear
+              </Button>
+              <Button
+                variant="secondary"
+                icon={<Flag size={16} />}
+                onClick={() => setFlagged((prev) => (prev.includes(current.id) ? prev.filter((id) => id !== current.id) : [...prev, current.id]))}
+              >
+                {flagged.includes(current.id) ? 'Flagged' : 'Flag for review'}
+              </Button>
+              <span className="grow" />
+              <Button variant="secondary" icon={<ArrowLeft size={16} />} disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>Previous</Button>
+              <Button iconRight={<ArrowRight size={16} />} disabled={index >= questions.length - 1} onClick={() => setIndex((i) => i + 1)}>Save & next</Button>
+            </div>
+          </Card>
+
+          <aside className="mock-palette card" aria-label="Question palette">
+            <p className="eyebrow">Palette</p>
+            <div className="palette-grid">
+              {questions.map((question, i) => (
+                <button
+                  key={question.id}
+                  type="button"
+                  className={cx(
+                    'palette-dot',
+                    i === index && 'current',
+                    answers[question.id] !== undefined && answers[question.id] !== null && 'answered',
+                    flagged.includes(question.id) && 'flagged',
+                  )}
+                  onClick={() => setIndex(i)}
+                  aria-label={`Question ${i + 1}${flagged.includes(question.id) ? ', flagged' : ''}`}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+            <ul className="palette-legend">
+              <li><i className="answered" /> Answered</li>
+              <li><i className="flagged" /> Flagged</li>
+              <li><i /> Not visited</li>
+            </ul>
+            <HoldButton className="btn-ink" onConfirm={() => void submit()} disabled={busy}>
+              {busy ? 'Submitting…' : 'Hold to submit'}
+            </HoldButton>
+            <small className="muted">{questions.length - answeredCount} unanswered · the clock submits for you at zero.</small>
+          </aside>
+        </div>
+      </div>
+    );
+  }
+
+  /* ------------------------------- result ------------------------------- */
+  if (active && result) {
+    return (
+      <div className="mock-result">
+        <button type="button" className="back-link" onClick={() => { setActive(null); setResult(null); setReview([]); loadList(); }}>
+          <ArrowLeft size={16} /> Back to the arena
+        </button>
+        <ArtStage art={result.pct >= 60 ? 'win' : 'retreat'} view="right" className="result-stage">
+          <div className="stage-content result-hero">
+            <div>
+              <p className="stage-eyebrow">Fight result</p>
+              <h1 className="stage-title">{result.pct >= 60 ? 'Boss defeated' : 'The boss still stands'}</h1>
+              <p className="stage-sub">
+                {result.pct >= 60
+                  ? `${result.score} of ${result.maxMarks} marks — the paper is yours.`
+                  : `${Math.max(1, Math.round(result.maxMarks * 0.6 - result.score))} marks short of the 60% line.`}
+              </p>
+            </div>
+            <p className="stage-num">{result.pct}<span>%</span></p>
+            <Bar className="boss-hp" tone="on-stage" value={Math.max(0, 1 - result.pct / 60)} label="Boss health left before the 60% line" />
+          </div>
+        </ArtStage>
+        <Card className="result-card">
+          <Ring value={result.pct / 100} size={132} stroke={12} tone={result.pct >= 60 ? 'mastered' : result.pct >= 35 ? 'developing' : 'nascent'} label={`Score ${result.pct}%`}>
+            <div className="result-ring-label">
+              <b>{result.score}</b>
+              <small>of {result.maxMarks}</small>
+            </div>
+          </Ring>
+          <div className="result-copy">
+            <p className="eyebrow">Scorecard</p>
+            <h2>{result.pct >= 60 ? 'Solid paper.' : result.pct >= 35 ? 'The boss is wounded.' : 'This is where the marks are.'}</h2>
+            <p className="muted">
+              {result.correct} correct · {result.wrong} wrong · {result.skipped} skipped · {result.accuracy}% accuracy
+              {result.timeUsedSec ? ` · ${formatClock(result.timeUsedSec)} used` : ''}. Wrong answers joined your rematch list.
+            </p>
+            <div className="row wrap">
+              <Button variant="secondary" onClick={() => { setActive(null); setResult(null); setReview([]); loadList(); }}>Back to the arena</Button>
+              <Button variant="soft" onClick={() => { setActive(null); setResult(null); setReview([]); }}>New boss</Button>
+            </div>
+          </div>
+        </Card>
+
+        <div className="review-list">
+          {review.map((row, i) => (
+            <Card className="review-row" key={row.id}>
+              <button type="button" className="review-toggle" aria-expanded={open === row.id} onClick={() => setOpen(open === row.id ? null : row.id)}>
+                <span className={cx('result-dot', row.isCorrect ? 'correct' : row.selected === null ? 'skipped' : 'wrong')}>
+                  {row.isCorrect ? <Check size={15} /> : row.selected === null ? '–' : <X size={15} />}
+                </span>
+                <span className="review-copy">
+                  <b>Q{i + 1}. <PlainText text={row.question} /></b>
+                  <small>
+                    {row.isCorrect ? `+${row.marks || 1}` : row.selected === null ? 'Skipped · 0' : `${row.delta} (negative marking)`} · {row.subject} · {row.topic}
+                  </small>
+                </span>
+                <ArrowRight className={cx('review-chevron', open === row.id && 'open')} size={16} />
+              </button>
+              {open === row.id && (
+                <div className="review-detail">
+                  <div className="options">
+                    {row.options.map((option, j) => (
+                      <div key={option} className={cx('option', j === row.answer && 'correct', j === row.selected && j !== row.answer && 'incorrect')}>
+                        <span className="option-key">{String.fromCharCode(65 + j)}</span>
+                        <PlainText text={option} />
+                      </div>
+                    ))}
+                  </div>
+                  <p className="review-why"><b>Why:</b> <PlainText text={row.explanation} /></p>
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  /* --------------------------------- hub -------------------------------- */
+  return (
+    <div className="practice-layout">
+      <div className="practice-main">
+        {guest ? (
+          <Card>
+            <Empty
+              icon={<Lock size={26} />}
+              title="Boss fights need an account"
+              text="Timed papers write strikes, XP and rematches. Sign in to take one."
+              action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
+            />
+          </Card>
+        ) : (
+          <Card className="mock-setup">
+            <p className="eyebrow">Summon a boss</p>
+            <h2>Exam temperament, on demand</h2>
+            <p className="muted">GATE negative marking applies: one-third of the marks for a wrong answer. Skipping is free.</p>
+            <div className="mock-setup-grid">
+              <Filter label="Subject" value={subject} onChange={setSubject} options={subjects} all="All subjects (mixed)" />
+              <label className="field">
+                <span className="field-label">Questions</span>
+                <select className="select" value={count} onChange={(event) => setCount(Number(event.target.value))}>
+                  <option value={5}>5 · warm-up</option>
+                  <option value={10}>10 · standard</option>
+                  <option value={15}>15 · deep</option>
+                  <option value={25}>25 · full stretch</option>
+                </select>
+              </label>
+            </div>
+            <Button icon={<Timer size={16} />} disabled={busy} onClick={() => void create()}>{busy ? 'Summoning…' : 'Start the fight'}</Button>
+          </Card>
+        )}
+      </div>
+
+      <aside className="practice-side" aria-label="Practice details">
+        <Card className="mock-history">
+          <p className="eyebrow">Past fights</p>
+          {list.length === 0 ? (
+            <p className="muted">No fights yet — your first boss is one click away.</p>
+          ) : (
+            <div className="mock-list">
+              {list.map((mock) => (
+                <button key={mock.id} type="button" className="mock-row" onClick={() => void openPast(mock.id)}>
+                  <span>
+                    <b>{mock.course.toUpperCase()} · {mock.totalQuestions} questions</b>
+                    <small>{timeAgo(mock.createdAt)} · {mock.status === 'submitted' ? 'submitted' : 'in progress'}</small>
+                  </span>
+                  <span className="mock-score">{mock.score === null || mock.score === undefined ? 'Resume' : `${mock.score}/${mock.maxMarks}`}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </Card>
+      </aside>
+    </div>
+  );
+}
+
+/* ----------------------------------------------------------- kit practice */
+
+type KitQuestion = { question: string; options: string[]; answer: number; explanation: string };
+
+/** The quiz that ships inside the lesson you just read. */
+function KitPractice() {
+  const { selected, pack, topics, guest, openSignIn, refresh, navigate } = useApp();
+  const [index, setIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<number, number>>({});
+  const quiz: KitQuestion[] = useMemo(() => pack?.quiz || [], [pack]);
+  const q = quiz[index];
+  const picked = answers[index];
+
+  useEffect(() => { setIndex(0); setAnswers({}); }, [pack?.topicId]);
+
+  if (!selected || !quiz.length) {
+    const first = topics.find((topic) => topic.id === selected?.id) || topics[0];
+    return (
+      <Card>
+        <Empty
+          title="The quiz unlocks with a place"
+          text="Open a place and its quiz will be waiting here."
+          action={first ? <Button onClick={() => navigate('lesson', first.id)}>Open {first.title}</Button> : undefined}
+        />
+      </Card>
+    );
+  }
+
+  const answer = (option: number) => {
+    if (picked !== undefined) return;
+    const correct = option === q.answer;
+    setAnswers((prev) => ({ ...prev, [index]: option }));
+    if (correct) haptic('success');
+    else haptic('error');
+    if (guest) return;
+    // Kit questions are authored with the lesson, not in the question bank, so
+    // the attempt carries its own text, key and solution for the server to grade.
+    void apiPost('/api/practice/attempts', {
+      topicId: selected.id,
+      questionId: `${selected.id}:${index}`,
+      subject: selected.module,
+      topic: selected.title,
+      question: q.question,
+      selectedAnswer: q.options[option],
+      correctAnswer: q.options[q.answer],
+      correct,
+      explanation: q.explanation,
+      solution: {
+        approach: 'Read the question, identify the governing definition or invariant, then eliminate choices that violate it.',
+        stepByStep: [
+          'Restate what the question is asking in your own words.',
+          'List the definition, invariant or constraint that determines the answer.',
+          'Test each option against that rule and a small edge case.',
+          'Choose the surviving option and explain why the distractors fail.',
+        ],
+        whyItWorks: q.explanation,
+        commonMistake: 'Skipping the precondition or selecting an option because it sounds familiar.',
+      },
+    }).then(() => refresh()).catch(() => {});
+  };
+
+  const correctCount = Object.entries(answers).filter(([i, option]) => quiz[Number(i)]?.answer === option).length;
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <p className="eyebrow">Place quiz · {selected.module}</p>
+          <h1>{selected.title}</h1>
+          <p className="lead">Questions from the chapter you just read. Immediate feedback, full explanation.</p>
+        </div>
+        <Button variant="secondary" icon={<ArrowLeft size={16} />} onClick={() => navigate('lesson')}>Back to the place</Button>
+      </div>
+
+      <Card className="question-card">
+        <div className="question-meta">
+          <span className="pill pill-accent">Kit quiz</span>
+          <span>Question {index + 1} / {quiz.length}</span>
+          <span>{Object.keys(answers).length} answered · {correctCount} correct</span>
+        </div>
+        <h2 className="question-text"><PlainText text={q.question} /></h2>
+        <div className="options" role="group" aria-label="Answer options">
+          {q.options.map((option, i) => {
+            const state = picked === undefined ? '' : i === q.answer ? 'correct' : i === picked ? 'incorrect' : '';
+            return (
+              <button key={option} type="button" className={cx('option', state)} aria-disabled={picked !== undefined} onClick={() => answer(i)}>
+                <span className="option-key">{String.fromCharCode(65 + i)}</span>
+                {option}
+              </button>
+            );
+          })}
+        </div>
+        {picked !== undefined && (
+          <div className={cx('feedback', picked === q.answer ? 'good' : 'bad')} role="status">
+            <b>{picked === q.answer ? 'Nice work.' : 'Not quite yet.'}</b>
+            <p><PlainText text={q.explanation} /></p>
+            {guest && (
+              <small>
+                <button type="button" className="link" onClick={() => openSignIn(true)}>Sign in</button> to save this attempt.
+              </small>
+            )}
+          </div>
+        )}
+        <div className="question-actions">
+          <Button variant="secondary" icon={<ArrowLeft size={16} />} disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>Previous</Button>
+          <Button iconRight={<ArrowRight size={16} />} disabled={index >= quiz.length - 1} onClick={() => setIndex((i) => i + 1)}>Next</Button>
+        </div>
+      </Card>
+
+      {Object.keys(answers).length === quiz.length && (
+        <Card className="kit-summary">
+          <Clock size={18} />
+          <p><b>{correctCount} of {quiz.length} correct.</b> {correctCount === quiz.length ? 'Full marks — recall is solid.' : 'Re-read the sections behind the misses, then run a skirmish.'}</p>
+          <Button variant="soft" onClick={() => navigate('practice')}>Open the arena</Button>
+        </Card>
+      )}
+    </>
+  );
+}
