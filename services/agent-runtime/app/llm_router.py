@@ -57,7 +57,7 @@ LAST_RESORT_MODEL = "openrouter/free"
 # Verified against the live catalogue before use — this is only a starting
 # order, never a requirement. Snapshot taken July 2026.
 CURATED_MODELS = [
-    "qwen/qwen3-next-80b-a3b-instruct:free",
+    "deepseek-v4.1-flash-free",
     "meta-llama/llama-3.3-70b-instruct:free",
     "openai/gpt-oss-120b:free",
     "google/gemma-4-31b-it:free",
