@@ -1,7 +1,7 @@
 /** Desktop rail: brand, world switcher, navigation and the party card. */
 import { motion } from 'framer-motion';
 import {
-  BookOpen, ChevronDown, FileText, GraduationCap, Home, Layers, MessagesSquare, NotebookPen, Search, Send, ShieldCheck,
+  BookOpen, ChevronDown, FileText, GraduationCap, Home, Layers, NotebookPen, Search, Send, ShieldCheck,
   Sparkles, Target, Trophy, User, Wrench, Zap, CheckCircle2,
 } from 'lucide-react';
 import { useApp } from '../store';
@@ -105,7 +105,6 @@ export function Sidebar() {
         <p className="nav-group-label">Explore</p>
         <NavItem page="chat" icon={<Sparkles />} label="The Dean" active={(current) => current === 'chat'} />
         <NavItem page="library" icon={<NotebookPen />} label="Archive" active={(current) => current === 'library'} />
-        <NavItem page="discussions" icon={<MessagesSquare />} label="Campfire" active={(current) => current === 'discussions'} />
       </nav>
 
       <nav className="nav-group" aria-label="You">

@@ -1,6 +1,5 @@
 import { MongoClient } from 'mongodb';
 import { createClient, RedisClientType } from 'redis';
-import { buildDiscussionSeeds } from './discussionSeeds.js';
 
 export type StoredUser = {
   id: string; provider?: string; providerSubject?: string; email?: string; name: string;
@@ -35,9 +34,28 @@ export type DiscussionsFilter = {
 export type StoredActivity = {
   id: string; ownerId: string; kind: string; date: string; createdAt: string; xp?: number;
 } & Record<string, any>;
+export type StoredChatAttachmentKind = 'text' | 'code' | 'json' | 'image';
+export type StoredChatAttachment = {
+  id: string; ownerId: string; name: string; kind: StoredChatAttachmentKind;
+  mime: string; size: number;
+  extractedText?: string; extractedChars?: number;
+  imageDataUrl?: string; width?: number; height?: number;
+  createdAt: string; expiresAt: string;
+};
+export type StoredChatMessageAttachment = {
+  id: string; name: string; kind: StoredChatAttachmentKind; mime: string; size: number;
+  extractedChars: number; extractedText?: string;
+  imageDataUrl?: string; width?: number; height?: number;
+};
 export type StoredChatMessage = {
   id: string; role: 'user' | 'assistant'; content: string; mode?: string;
   widgets?: any[]; createdAt: string;
+  /** File refs copied from staging on consume (extracted text persisted for previews). */
+  attachments?: StoredChatMessageAttachment[];
+  /** Tutorial refs only — excerpts are rebuilt per turn, never stored. */
+  tutorials?: Array<{ topicId: string; title: string }>;
+  /** True when the learner stopped generation mid-answer (partial text kept). */
+  stopped?: boolean;
 };
 export type StoredChatSession = {
   id: string; ownerId: string; title: string; mode: string; topicId?: string | null;
@@ -87,6 +105,11 @@ export interface Store {
   getChatSession(ownerId: string, id: string): Promise<StoredChatSession | null>;
   listChatSessions(ownerId: string, limit?: number): Promise<StoredChatSession[]>;
   deleteChatSession(ownerId: string, id: string): Promise<void>;
+  saveChatAttachment(attachment: StoredChatAttachment): Promise<StoredChatAttachment>;
+  getChatAttachment(ownerId: string, id: string): Promise<StoredChatAttachment | null>;
+  deleteChatAttachment(ownerId: string, id: string): Promise<void>;
+  /** Lazily deletes expired staged attachments; resolves to the live count left for the owner. */
+  pruneChatAttachments(ownerId: string, now?: string | Date | number): Promise<number>;
   publish(jobId: string, event: unknown): Promise<void>;
   subscribe(jobId: string, handler: (event: any) => void): Promise<() => Promise<void>>;
 }
@@ -116,15 +139,11 @@ class MemoryStore implements Store {
   private discussions = new Map<string, StoredDiscussion>();
   private mistakes = new Map<string, StoredMistake>();
 
-  constructor() {
-    // Curated editorial threads ship with the product so the feed is never
-    // empty on day one. Insert-if-missing: user upvotes and comments survive.
-    void this.seedDiscussions(buildDiscussionSeeds());
-  }
   private reviews = new Map<string, StoredReview>();
   private mocks = new Map<string, StoredMock>();
   private activities: StoredActivity[] = [];
   private chatSessions = new Map<string, StoredChatSession>();
+  private chatAttachments = new Map<string, StoredChatAttachment>();
   private listeners = new Map<string, Set<(event: any) => void>>();
 
   async connect() {}
@@ -228,6 +247,27 @@ class MemoryStore implements Store {
   async deleteChatSession(ownerId: string, id: string) {
     this.chatSessions.delete(`${ownerId}:${id}`);
   }
+  async saveChatAttachment(attachment: StoredChatAttachment) {
+    this.chatAttachments.set(`${attachment.ownerId}:${attachment.id}`, attachment);
+    return attachment;
+  }
+  async getChatAttachment(ownerId: string, id: string) {
+    return this.chatAttachments.get(`${ownerId}:${id}`) || null;
+  }
+  async deleteChatAttachment(ownerId: string, id: string) {
+    this.chatAttachments.delete(`${ownerId}:${id}`);
+  }
+  async pruneChatAttachments(ownerId: string, now: string | Date | number = new Date()) {
+    const cutoff = now instanceof Date ? now.getTime() : typeof now === 'number' ? now : new Date(now).getTime();
+    let live = 0;
+    for (const [key, attachment] of this.chatAttachments) {
+      if (attachment.ownerId !== ownerId) continue;
+      const expires = new Date(attachment.expiresAt).getTime();
+      if (Number.isFinite(expires) && expires <= cutoff) this.chatAttachments.delete(key);
+      else live += 1;
+    }
+    return live;
+  }
   async publish(id: string, event: unknown) { this.listeners.get(id)?.forEach((h) => h(event)); }
   async subscribe(id: string, h: (event: any) => void) {
     const set = this.listeners.get(id) || new Set();
@@ -262,7 +302,7 @@ class MongoRedisStore implements Store {
     await this.database.collection('discussions').createIndex({ kind: 1, createdAt: -1 });
     await this.database.collection('discussions').createIndex({ authorId: 1, createdAt: -1 });
     await this.database.collection('chat_sessions').createIndex({ ownerId: 1, updatedAt: -1 });
-    await this.seedDiscussions(buildDiscussionSeeds());
+    await this.database.collection('chat_attachments').createIndex({ ownerId: 1, expiresAt: 1 });
     this.publisher = createClient({ url: this.redisUrl });
     await this.publisher.connect();
   }
@@ -358,6 +398,21 @@ class MongoRedisStore implements Store {
   }
   async deleteChatSession(ownerId: string, id: string) {
     await this.database.collection<StoredChatSession>('chat_sessions').deleteOne({ ownerId, id });
+  }
+  async saveChatAttachment(attachment: StoredChatAttachment) {
+    await this.database.collection<StoredChatAttachment>('chat_attachments').replaceOne({ ownerId: attachment.ownerId, id: attachment.id }, attachment, { upsert: true });
+    return attachment;
+  }
+  async getChatAttachment(ownerId: string, id: string) {
+    return await this.database.collection<StoredChatAttachment>('chat_attachments').findOne({ ownerId, id }, { projection: { _id: 0 } });
+  }
+  async deleteChatAttachment(ownerId: string, id: string) {
+    await this.database.collection<StoredChatAttachment>('chat_attachments').deleteOne({ ownerId, id });
+  }
+  async pruneChatAttachments(ownerId: string, now: string | Date | number = new Date()) {
+    const cutoff = now instanceof Date ? now.toISOString() : typeof now === 'number' ? new Date(now).toISOString() : now;
+    await this.database.collection<StoredChatAttachment>('chat_attachments').deleteMany({ ownerId, expiresAt: { $lte: cutoff } });
+    return await this.database.collection<StoredChatAttachment>('chat_attachments').countDocuments({ ownerId });
   }
   async publish(id: string, event: unknown) { await this.publisher.publish(channel(id), JSON.stringify(event)); }
   async subscribe(id: string, h: (event: any) => void) {

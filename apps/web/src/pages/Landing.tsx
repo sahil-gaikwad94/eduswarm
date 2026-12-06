@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowRight, BookOpen, Check, Clock, Flame, Layers, MessageSquare, ShieldCheck, Sparkles, Users,
+  ArrowRight, BookOpen, Check, Clock, Flame, Layers, ShieldCheck, Sparkles, Users,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet } from '../lib/api';
@@ -50,8 +50,8 @@ const FEATURES = [
     chips: [],
   },
   {
-    icon: MessageSquare, span: 'minor', tone: 'accent', title: 'Campfire with the Dean',
-    copy: 'Doubts tagged to the exact place — answered by travellers who just lit it and by the Dean. No endless scroll, no noise.',
+    icon: Sparkles, span: 'minor', tone: 'accent', title: 'Ask the Dean',
+    copy: 'Attach a file or a tutorial, keep every chat, get hints at your level. Persistent sessions, streaming replies, no endless scroll, no noise.',
     chips: [],
   },
   {
@@ -338,7 +338,7 @@ export function Landing() {
       <section className="landing-finale">
         <Reveal className="landing-finale-card">
           <div className="landing-finale-mascot" aria-hidden>
-            {/* Stand-in for the party render: the campfire is the warmest prop we have. */}
+            {/* Stand-in for the party render: the warmest prop we have. */}
             <img src={`${import.meta.env.BASE_URL}art/campfire.webp`} width={552} height={466} alt="" />
           </div>
           <div>

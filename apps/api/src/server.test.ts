@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { app } from './server.js';
+import { app, store } from './server.js';
 import http from 'node:http';
 
 function request(path: string, options: any = {}) { return new Promise<{status:number; body:any; raw:string}>((resolve, reject) => { const server = app.listen(0, () => { const address = server.address() as any; const req = http.request({ hostname: '127.0.0.1', port: address.port, path, method: options.method || 'GET', headers: { 'content-type': 'application/json', ...(options.headers || {}) } }, res => { let data=''; res.on('data', c => data+=c); res.on('end', () => { server.close(); let body: any = null; try { body = data ? JSON.parse(data) : null; } catch { body = null; } resolve({ status: res.statusCode || 0, body, raw: data }); }); }); req.on('error', reject); if (options.body) req.write(JSON.stringify(options.body)); req.end(); }); }); }
@@ -462,46 +462,34 @@ test('a missing authored lesson fails loudly instead of fabricating one', async 
   );
 });
 
-// ------------------------------------------------------- discussions (Sprint 1)
+// ------------------------------------------------------- discussions removed (Phase 4)
 
-test('discussions feed is public and ships with curated cold-start threads', async () => {
-  const result = await request('/api/discussions');
-  assert.equal(result.status, 200);
-  assert.equal(result.body.discussions.length >= 8, true);
-  const deadlock = result.body.discussions.find((d: any) => d.id === 'seed-deadlock-one-more-mutex');
-  assert.equal(Boolean(deadlock), true);
-  assert.equal(typeof deadlock.upvotes, 'number');
-  assert.equal(deadlock.comments.length >= 1, true);
-  assert.equal('upvoterIds' in deadlock, false, 'serialized posts must not leak upvoter internals');
+test('discussion routes are gone (404)', async () => {
+  const headers = { 'x-demo-user': 'phase4-removed' };
+  const feed = await request('/api/discussions');
+  assert.equal(feed.status, 404);
+  const created = await request('/api/discussions', { method: 'POST', headers, body: { kind: 'doubt', title: 'should be gone', body: 'the community surface was removed in Phase 4' } });
+  assert.equal(created.status, 404);
+  for (const suffix of ['upvote', 'comments', 'resolve']) {
+    const result = await request(`/api/discussions/some-post/${suffix}`, { method: 'POST', headers, body: { body: 'gone' } });
+    assert.equal(result.status, 404, `${suffix} route should be gone`);
+  }
 });
 
-test('discussions support posting, upvoting, commenting and resolving', async () => {
-  const headers = { 'x-demo-user': 'discuss-learner' };
-  const created = await request('/api/discussions', { method: 'POST', headers, body: { kind: 'doubt', title: 'Why does LRU beat FIFO on stack algorithms?', body: 'Belady says stack algorithms cannot have the anomaly — but WHY is LRU a stack algorithm and FIFO is not?', topicId: 'gate-cs-operating-systems-memory-management-paging-virtual-memory-page-replacement' } });
-  assert.equal(created.status, 201);
-  assert.equal(created.body.isResolved, false);
-  const up = await request(`/api/discussions/${created.body.id}/upvote`, { method: 'POST', headers });
-  assert.equal(up.body.upvoted, true);
-  const upAgain = await request(`/api/discussions/${created.body.id}/upvote`, { method: 'POST', headers });
-  assert.equal(upAgain.body.upvoted, false);
-  assert.equal(upAgain.body.upvotes < up.body.upvotes, true);
-  const comment = await request(`/api/discussions/${created.body.id}/comments`, { method: 'POST', headers, body: { body: 'LRU keeps the m most recent pages — a new frame never evicts a recently used page for an older one.' } });
-  assert.equal(comment.status, 201);
-  assert.equal(comment.body.comments.length, 1);
-  const resolved = await request(`/api/discussions/${created.body.id}/resolve`, { method: 'POST', headers });
-  assert.equal(resolved.body.isResolved, true);
-  const filter = await request('/api/discussions?kind=doubt&topicId=gate-cs-operating-systems-memory-management-paging-virtual-memory-page-replacement');
-  assert.equal(filter.body.discussions.some((d: any) => d.id === created.body.id), true);
-});
-
-test('discussions reject bad input and non-author resolves', async () => {
-  const headers = { 'x-demo-user': 'discuss-guard' };
-  const bad = await request('/api/discussions', { method: 'POST', headers, body: { kind: 'rant', title: 'x-y', body: 'y-z' } });
-  assert.equal(bad.status, 400);
-  const spam = await request('/api/discussions', { method: 'POST', headers, body: { kind: 'thought', title: 'check this out', body: 'go to https://a.com https://b.com https://c.com now' } });
-  assert.equal(spam.status, 400);
-  const resolveForbidden = await request('/api/discussions/seed-deadlock-one-more-mutex/resolve', { method: 'POST', headers });
-  assert.equal(resolveForbidden.status, 403);
+test('dashboard XP freeze: a pre-existing stored discussion still counts', async () => {
+  const authorId = 'xp-freeze-learner';
+  const now = new Date().toISOString();
+  await store.saveDiscussion({
+    id: 'phase4-xp-freeze-post', kind: 'doubt', authorId, authorName: 'XP Freeze',
+    title: 'Stored before removal', body: 'Pre-existing stored discussion.',
+    upvoterIds: ['voter-a', 'voter-b', 'voter-c'], seededVotes: 2, comments: [],
+    isResolved: false, createdAt: now, updatedAt: now,
+  } as any);
+  const headers = { 'x-demo-user': authorId };
+  const dashboard = await request('/api/dashboard?goal=gate-cs', { headers });
+  assert.equal(dashboard.status, 200);
+  // (3 upvoters + 2 seeded votes) * 2 XP each; a fresh user has no other XP sources.
+  assert.equal(dashboard.body.xp, 10);
 });
 
 // --------------------------------------------------------------- guest mode
@@ -517,9 +505,9 @@ test('guest reads are public, curated and never persisted', async () => {
     assert.equal(pack.body.guest, true);
     assert.equal(pack.body.notes.sections.length >= 5, true);
     const feed = await request('/api/discussions');
-    assert.equal(feed.status, 200);
+    assert.equal(feed.status, 404, 'the discussion surface was removed in Phase 4');
     const created = await request('/api/discussions', { method: 'POST', body: { kind: 'doubt', title: 'guest post attempt', body: 'should be rejected' } });
-    assert.equal(created.status, 401);
+    assert.equal(created.status, 404);
   } finally {
     if (saved === undefined) delete process.env.AUTH_MODE; else process.env.AUTH_MODE = saved;
   }
@@ -601,4 +589,148 @@ test('a chat rejects an unknown topic and an empty message', async () => {
   const created = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
   const empty = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: '   ' } });
   assert.equal(empty.status, 400);
+});
+
+// ------------------------------------------------------- chat attachments
+
+test('chat attachments stage text with extracted preview metadata', async () => {
+  const headers = { 'x-demo-user': 'attach-happy' };
+  const text = '# Binary search\nHalve the range each step.';
+  const result = await request('/api/chat/attachments', { method: 'POST', headers, body: { name: 'notes.md', mime: 'text/markdown', dataBase64: Buffer.from(text).toString('base64') } });
+  assert.equal(result.status, 201);
+  assert.equal(result.body.kind, 'text');
+  assert.equal(result.body.size, Buffer.byteLength(text));
+  assert.equal(result.body.extractedChars, text.length);
+  assert.equal(result.body.preview.startsWith('# Binary search'), true);
+  assert.equal(result.body.image, null);
+  assert.equal(result.body.id.startsWith('att_'), true);
+  assert.equal(new Date(result.body.expiresAt).getTime() > Date.now() + 3_600_000, true);
+});
+
+test('chat attachments accept a PNG and report its dimensions', async () => {
+  const headers = { 'x-demo-user': 'attach-image' };
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+  const result = await request('/api/chat/attachments', { method: 'POST', headers, body: { name: 'diagram.png', mime: 'image/png', dataBase64: png } });
+  assert.equal(result.status, 201);
+  assert.equal(result.body.kind, 'image');
+  assert.equal(result.body.extractedChars, 0);
+  assert.equal(result.body.image.width, 1);
+  assert.equal(result.body.image.height, 1);
+  assert.equal(result.body.image.dataUrl.startsWith('data:image/png;base64,'), true);
+});
+
+test('chat attachments reject pdf, zip and exe by type', async () => {
+  const headers = { 'x-demo-user': 'attach-types' };
+  const cases: Array<[string, string, Buffer]> = [
+    ['slides.pdf', 'application/pdf', Buffer.from('%PDF-1.4 fake')],
+    ['bundle.zip', 'application/zip', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00])],
+    ['app.exe', 'application/x-msdownload', Buffer.from([0x4d, 0x5a, 0x00, 0x00])],
+  ];
+  for (const [name, mime, bytes] of cases) {
+    const result = await request('/api/chat/attachments', { method: 'POST', headers, body: { name, mime, dataBase64: bytes.toString('base64') } });
+    assert.equal(result.status, 400, name);
+    assert.equal(result.body.code, 'ATTACHMENT_TYPE_NOT_ALLOWED', name);
+  }
+});
+
+test('chat attachments reject oversize decoded text beyond the scoped parser', async () => {
+  const headers = { 'x-demo-user': 'attach-oversize' };
+  const result = await request('/api/chat/attachments', { method: 'POST', headers, body: { name: 'big.txt', mime: 'text/plain', dataBase64: Buffer.from('a'.repeat(1_500_000)).toString('base64') } });
+  assert.equal(result.status, 400);
+  assert.equal(result.body.code, 'ATTACHMENT_TOO_LARGE');
+});
+
+test('chat attachments reject corrupt base64 and bad image magic', async () => {
+  const headers = { 'x-demo-user': 'attach-corrupt' };
+  for (const body of [
+    { name: 'notes.txt', mime: 'text/plain', dataBase64: 'data:text/plain;base64,aGVsbG8=' },
+    { name: 'notes.txt', mime: 'text/plain', dataBase64: 'not!base64!!' },
+    { name: 'fake.png', mime: 'image/png', dataBase64: Buffer.from('hello, not a png').toString('base64') },
+  ]) {
+    const result = await request('/api/chat/attachments', { method: 'POST', headers, body });
+    assert.equal(result.status, 400, body.name);
+    assert.equal(result.body.code, 'ATTACHMENT_CORRUPT', body.name);
+  }
+});
+
+test('chat messages reject foreign or expired attachment ids', async () => {
+  const headers = { 'x-demo-user': 'attach-owner' };
+  const staged = await request('/api/chat/attachments', { method: 'POST', headers, body: { name: 'mine.txt', mime: 'text/plain', dataBase64: Buffer.from('my notes').toString('base64') } });
+  assert.equal(staged.status, 201);
+  const foreignHeaders = { 'x-demo-user': 'attach-thief' };
+  const foreignSession = await request('/api/chat/sessions', { method: 'POST', headers: foreignHeaders, body: {} });
+  const foreign = await request(`/api/chat/sessions/${foreignSession.body.id}/messages`, { method: 'POST', headers: foreignHeaders, body: { content: 'hi', attachmentIds: [staged.body.id] } });
+  assert.equal(foreign.status, 400);
+  assert.equal(foreign.body.code, 'ATTACHMENT_NOT_FOUND');
+
+  const { store } = await import('./server.js');
+  const past = new Date(Date.now() - 1000).toISOString();
+  await store.saveChatAttachment({ id: 'att_expired_test', ownerId: 'attach-owner', name: 'old.txt', kind: 'text', mime: 'text/plain', size: 3, extractedText: 'old', extractedChars: 3, createdAt: past, expiresAt: past } as any);
+  const created = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  const expired = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: 'hi', attachmentIds: ['att_expired_test'] } });
+  assert.equal(expired.status, 400);
+  assert.equal(expired.body.code, 'ATTACHMENT_NOT_FOUND');
+});
+
+test('chat message with attachment and tutorial persists refs and consumes staging', async () => {
+  const headers = { 'x-demo-user': 'attach-msg' };
+  const staged = await request('/api/chat/attachments', { method: 'POST', headers, body: { name: 'notes.txt', mime: 'text/plain', dataBase64: Buffer.from('Invariant: the answer stays in range.').toString('base64') } });
+  assert.equal(staged.status, 201);
+  const created = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  const sent = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: 'Explain my attached notes', attachmentIds: [staged.body.id], tutorialIds: ['algo-complexity'] } });
+  assert.equal(sent.status, 200);
+  const reloaded = await request(`/api/chat/sessions/${created.body.id}`, { headers });
+  const userMessage = reloaded.body.messages.find((message: any) => message.role === 'user');
+  assert.equal(userMessage.attachments[0].name, 'notes.txt');
+  assert.equal(userMessage.attachments[0].extractedChars > 0, true);
+  assert.equal(userMessage.tutorials[0].topicId, 'algo-complexity');
+  assert.equal(typeof userMessage.tutorials[0].title === 'string' && userMessage.tutorials[0].title.length > 0, true);
+  assert.equal('excerpt' in userMessage.tutorials[0], false, 'only tutorial refs persist, never excerpts');
+  const reused = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: 'again', attachmentIds: [staged.body.id] } });
+  assert.equal(reused.status, 400);
+  assert.equal(reused.body.code, 'ATTACHMENT_NOT_FOUND', 'staging rows are consumed on send');
+});
+
+test('chat regenerate replays the last user message without duplicating it', async () => {
+  const headers = { 'x-demo-user': 'chat-regen' };
+  const created = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  const fresh = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { regenerate: true } });
+  assert.equal(fresh.status, 400, 'nothing to regenerate in an empty chat');
+  const sent = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: 'Why is binary search O(log n)?' } });
+  assert.equal(sent.status, 200);
+  const regenerated = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { regenerate: true } });
+  assert.equal(regenerated.status, 200);
+  const reloaded = await request(`/api/chat/sessions/${created.body.id}`, { headers });
+  const users = reloaded.body.messages.filter((message: any) => message.role === 'user');
+  assert.equal(users.length, 1, 'regenerate must not duplicate the user message');
+  assert.equal(users[0].content, 'Why is binary search O(log n)?');
+});
+
+test('chat allows empty content only with an attachment or a tutorial', async () => {
+  const headers = { 'x-demo-user': 'chat-empty-content' };
+  const staged = await request('/api/chat/attachments', { method: 'POST', headers, body: { name: 'q.txt', mime: 'text/plain', dataBase64: Buffer.from('What breaks here?').toString('base64') } });
+  assert.equal(staged.status, 201);
+  const created = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  const withAttachment = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: '', attachmentIds: [staged.body.id] } });
+  assert.equal(withAttachment.status, 200);
+  const reloaded = await request(`/api/chat/sessions/${created.body.id}`, { headers });
+  const userMessage = reloaded.body.messages.find((message: any) => message.role === 'user');
+  assert.equal(userMessage.content, '');
+  assert.equal(userMessage.attachments[0].name, 'q.txt');
+  const without = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: '   ' } });
+  assert.equal(without.status, 400);
+  const withTutorial = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: '', tutorialIds: ['algo-complexity'] } });
+  assert.equal(withTutorial.status, 200);
+});
+
+test('chat rejects more than three tutorials and unknown tutorial ids', async () => {
+  const headers = { 'x-demo-user': 'chat-tutorial-cap' };
+  const catalog = await request('/api/curriculum/gate-cs');
+  const ids = catalog.body.topics.slice(0, 4).map((topic: any) => topic.id);
+  const created = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  const tooMany = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: 'hi', tutorialIds: ids } });
+  assert.equal(tooMany.status, 400);
+  const unknown = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: 'hi', tutorialIds: ['not-a-tutorial'] } });
+  assert.equal(unknown.status, 400);
+  assert.equal(unknown.body.code, 'TUTORIAL_NOT_FOUND');
 });

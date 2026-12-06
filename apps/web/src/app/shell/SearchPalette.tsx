@@ -57,7 +57,7 @@ export function SearchPalette() {
         jump('practice', 'Arena', 'Skirmishes and boss fights', 'practice'),
         jump('cards', 'Loot', 'Spaced repetition', 'flashcards'),
         jump('reading', 'Archive', 'Curated resources', 'library'),
-        jump('discuss', 'Campfire', 'Ask the community', 'discussions'),
+        jump('dean', 'Ask the Dean', 'Chat with files and tutorials', 'chat'),
         jump('progress', 'Journey', 'Mastery, XP and medals', 'progress'),
       );
       return list;

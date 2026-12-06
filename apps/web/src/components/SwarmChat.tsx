@@ -6,13 +6,21 @@
  * lazily on the first message and its id is remembered per surface, so closing
  * the drawer never loses the thread.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUp, Brain, GraduationCap, Paperclip, RotateCcw, Sparkles, Square, Wrench, X, Zap } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, BookOpen, Brain, Check, Copy, GraduationCap, Paperclip, RotateCcw, Sparkles, Square, Wrench, X, Zap } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
 import { postSse } from '../lib/sse';
 import { cx } from '../lib/format';
+import { useApp } from '../app/store';
 import { RichText } from './RichText';
 import { ChatWidgetCard, type ChatWidget } from './ChatWidgets';
+import { ChatDropOverlay, MessageAttachments, StagedFileChips, StagedTutorialChips } from './ChatAttachments';
+import { TutorialPicker } from './TutorialPicker';
+import {
+  ATTACH_ACCEPT, MAX_ATTACHMENTS_PER_MESSAGE, attachmentErrorMessage, classifyFile,
+  dragCarriesFiles, filesFromDataTransfer, uploadAttachment,
+  type DeanAttachmentRef, type DeanTutorialRef, type StagedFile,
+} from '../lib/chatFiles';
 
 export type ChatMode = 'coach' | 'solve' | 'quiz';
 export type DeanMessage = {
@@ -22,6 +30,10 @@ export type DeanMessage = {
   widgets?: ChatWidget[];
   streaming?: boolean;
   error?: boolean;
+  stopped?: boolean;
+  regenerating?: boolean;
+  attachments?: DeanAttachmentRef[];
+  tutorials?: DeanTutorialRef[];
 };
 
 const MODES: Array<{ id: ChatMode; label: string; hint: string; icon: React.ReactNode }> = [
@@ -46,8 +58,30 @@ const PROMPTS: Record<ChatMode, string[]> = {
 let localId = 0;
 const nextId = () => `m-${Date.now()}-${(localId += 1)}`;
 
+/** Raw-markdown copy, the lesson CodeBlock pattern (RichText.tsx:168-174). */
+function CopyMessageButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  if (!text) return null;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch { /* clipboard blocked — the text stays selectable */ }
+  };
+  return (
+    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copy()} aria-label={copied ? 'Copied' : 'Copy message'}>
+      {copied ? <Check size={12} /> : <Copy size={12} />}
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  );
+}
+
+type StreamState = { sawEvent: boolean; firstDelta: boolean; errorEvent: boolean; text: string };
+
 export function DeanChat({
   topicId, passage, sessionId, onSession, onClearPassage, className, autoFocus,
+  topicTitle: topicTitleProp, initialTutorialIds, onClearContext, onTutorialsChange,
 }: {
   topicId?: string;
   passage?: string;
@@ -56,7 +90,12 @@ export function DeanChat({
   onClearPassage?: () => void;
   className?: string;
   autoFocus?: boolean;
+  topicTitle?: string;
+  initialTutorialIds?: string[];
+  onClearContext?: () => void;
+  onTutorialsChange?: (ids: string[]) => void;
 }) {
+  const { topics } = useApp();
   const [messages, setMessages] = useState<DeanMessage[]>([]);
   const [mode, setMode] = useState<ChatMode>('coach');
   const [hintLevel, setHintLevel] = useState(1);
@@ -65,11 +104,40 @@ export function DeanChat({
   const [activity, setActivity] = useState<string[]>([]);
   const [consultant, setConsultant] = useState<{ strategy?: string; misconception?: string } | null>(null);
   const [error, setError] = useState('');
+  const [announce, setAnnounce] = useState('');
+  const [stagedFiles, setStagedFilesState] = useState<StagedFile[]>([]);
+  const [stagedTutorials, setStagedTutorials] = useState<DeanTutorialRef[]>([]);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const session = useRef<string | null>(sessionId || null);
   const loadedFor = useRef<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const prevCount = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const attachButtonRef = useRef<HTMLButtonElement>(null);
+  const attachMenuRef = useRef<HTMLDivElement>(null);
+  const stagedFilesRef = useRef<StagedFile[]>([]);
+  const activeAssistantRef = useRef<string | null>(null);
+  const dragCounter = useRef(0);
+  const liveObjectUrls = useRef<Set<string>>(new Set());
+
+  const topicTitle = topicTitleProp || topics.find((topic) => topic.id === topicId)?.title;
+
+  const updateStagedFiles = (next: StagedFile[] | ((prev: StagedFile[]) => StagedFile[])) => {
+    const value = typeof next === 'function' ? (next as (prev: StagedFile[]) => StagedFile[])(stagedFilesRef.current) : next;
+    stagedFilesRef.current = value;
+    setStagedFilesState(value);
+  };
+
+  const revokeIfOrphaned = () => {
+    const stagedUrls = new Set(stagedFilesRef.current.map((file) => file.objectUrl).filter(Boolean));
+    for (const url of [...liveObjectUrls.current]) {
+      if (!stagedUrls.has(url)) { URL.revokeObjectURL(url); liveObjectUrls.current.delete(url); }
+    }
+  };
 
   useEffect(() => {
     // A session created by this very surface arrives via onSession while its
@@ -77,10 +145,12 @@ export function DeanChat({
     if (sessionId && loadedFor.current === sessionId) { session.current = sessionId; return; }
     session.current = sessionId || null;
     loadedFor.current = null;
+    revokeIfOrphaned();
     setMessages([]);
     setError('');
     setActivity([]);
     setConsultant(null);
+    setAnnounce('');
     if (!sessionId) return;
     let alive = true;
     apiGet(`/api/chat/sessions/${encodeURIComponent(sessionId)}`)
@@ -88,10 +158,26 @@ export function DeanChat({
         if (!alive) return;
         loadedFor.current = sessionId;
         setMode((data.mode as ChatMode) || 'coach');
-        setMessages((data.messages || []).map((message: any) => ({ id: message.id, role: message.role, content: message.content, widgets: message.widgets || [] })));
+        // Whitelist persisted refs only — extractedText never enters state.
+        setMessages((data.messages || []).map((message: any) => ({
+          id: message.id,
+          role: message.role,
+          content: message.content || '',
+          widgets: message.widgets || [],
+          stopped: message.stopped === true,
+          attachments: (message.attachments || []).map((attachment: any) => ({
+            id: attachment.id, name: attachment.name, kind: attachment.kind, mime: attachment.mime,
+            size: attachment.size, extractedChars: attachment.extractedChars,
+            imageDataUrl: attachment.imageDataUrl, width: attachment.width, height: attachment.height,
+          })),
+          tutorials: (message.tutorials || []).map((tutorial: any) => ({
+            topicId: tutorial.topicId, title: tutorial.title, module: tutorial.module,
+          })),
+        })));
       })
       .catch(() => { if (alive) setError('That chat could not be loaded.'); });
     return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
   useEffect(() => {
@@ -102,84 +188,341 @@ export function DeanChat({
 
   useEffect(() => {
     const node = scroller.current;
-    if (node) node.scrollTop = node.scrollHeight;
+    if (!node) return;
+    const nearBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 160;
+    const grew = messages.length > prevCount.current;
+    const firstLoad = grew && prevCount.current === 0;
+    prevCount.current = messages.length;
+    const lastUser = messages[messages.length - 1]?.role === 'user';
+    // Only follow the stream when the reader is already at the bottom (their
+    // own send and the first load always land there).
+    if (nearBottom || firstLoad || (grew && lastUser)) node.scrollTop = node.scrollHeight;
   }, [messages, activity]);
 
-  useEffect(() => () => { abort.current?.abort(); }, []);
+  useEffect(() => () => {
+    abort.current?.abort();
+    for (const url of liveObjectUrls.current) URL.revokeObjectURL(url);
+    liveObjectUrls.current.clear();
+  }, []);
 
-  const ensureSession = useCallback(async (): Promise<string> => {
+  // Tutorials handed in via the store context (Lesson share, drawer→page hop)
+  // stage once per distinct id set; removals/sends sync back through the caller.
+  const initialKey = (initialTutorialIds || []).join('|');
+  useEffect(() => {
+    if (!initialKey) return;
+    const ids = initialKey.split('|');
+    setStagedTutorials((prev) => {
+      const merged = [...prev];
+      for (const id of ids) {
+        if (!id || merged.some((item) => item.topicId === id)) continue;
+        if (merged.length >= 3) break;
+        const found = topics.find((topic) => topic.id === id);
+        merged.push({
+          topicId: id,
+          title: found?.title || (id === topicId ? topicTitle : undefined) || id,
+          module: found?.module,
+        });
+      }
+      return merged;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialKey]);
+
+  // Close the attach menu on an outside press.
+  useEffect(() => {
+    if (!attachOpen) return undefined;
+    const onDown = (event: MouseEvent) => {
+      if (attachMenuRef.current && !attachMenuRef.current.contains(event.target as Node)) setAttachOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [attachOpen]);
+
+  const ensureSession = async (): Promise<string> => {
     if (session.current) return session.current;
     const created = await apiPost('/api/chat/sessions', { topicId, mode });
     session.current = created.id;
     loadedFor.current = created.id;
     onSession?.(created.id);
     return created.id;
-  }, [mode, onSession, topicId]);
+  };
 
-  const send = useCallback(async (text: string) => {
+  const syncTutorials = (next: DeanTutorialRef[]) => {
+    setStagedTutorials(next);
+    onTutorialsChange?.(next.map((tutorial) => tutorial.topicId));
+  };
+
+  const stageFiles = async (files: File[]) => {
+    if (!files.length) return;
+    for (const file of files) {
+      const clientId = nextId();
+      const objectUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
+      if (objectUrl) liveObjectUrls.current.add(objectUrl);
+      const verdict = classifyFile(file.name, file.type, file.size);
+      if (!verdict.ok) {
+        updateStagedFiles((prev) => [...prev, {
+          clientId, name: file.name, kind: null, mime: file.type, size: file.size,
+          status: 'error', objectUrl, error: verdict.error,
+        }]);
+        continue;
+      }
+      if (stagedFilesRef.current.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+        updateStagedFiles((prev) => [...prev, {
+          clientId, name: file.name, kind: verdict.kind, mime: file.type, size: file.size,
+          status: 'error', objectUrl,
+          error: `Attach at most ${MAX_ATTACHMENTS_PER_MESSAGE} files to one message — remove one first.`,
+        }]);
+        continue;
+      }
+      updateStagedFiles((prev) => [...prev, {
+        clientId, name: file.name, kind: verdict.kind, mime: file.type, size: file.size,
+        status: 'uploading', objectUrl,
+      }]);
+      try {
+        const uploaded = await uploadAttachment(file);
+        updateStagedFiles((prev) => prev.map((chip) => (chip.clientId === clientId
+          ? {
+              ...chip, status: 'ready' as const, attachmentId: uploaded.id,
+              name: uploaded.name, kind: uploaded.kind, mime: uploaded.mime, size: uploaded.size,
+            }
+          : chip)));
+      } catch (caught) {
+        updateStagedFiles((prev) => prev.map((chip) => (chip.clientId === clientId
+          ? { ...chip, status: 'error' as const, error: attachmentErrorMessage(caught) }
+          : chip)));
+      }
+    }
+  };
+
+  const removeStagedFile = (clientId: string) => {
+    const chip = stagedFilesRef.current.find((file) => file.clientId === clientId);
+    if (chip?.objectUrl) { URL.revokeObjectURL(chip.objectUrl); liveObjectUrls.current.delete(chip.objectUrl); }
+    updateStagedFiles((prev) => prev.filter((file) => file.clientId !== clientId));
+  };
+
+  /** One SSE turn into `assistantId`; `ghost` swaps a kept answer on first delta. */
+  const streamInto = async (
+    assistantId: string,
+    path: string,
+    body: unknown,
+    state: StreamState,
+    ghost: boolean,
+    signal: AbortSignal,
+  ) => {
+    const patchAssistant = (patch: (message: DeanMessage) => DeanMessage) => {
+      setMessages((prev) => prev.map((message) => (message.id === assistantId ? patch(message) : message)));
+    };
+    await postSse(path, body, ({ event, data }) => {
+      state.sawEvent = true;
+      switch (event) {
+        case 'consultant':
+          setConsultant({ strategy: data?.strategy, misconception: data?.misconception });
+          break;
+        case 'tool_start':
+          setActivity((prev) => [...prev, `Using ${String(data?.tool || 'a tool').replace(/_/g, ' ')}…`]);
+          break;
+        case 'tool_result':
+          setActivity((prev) => [...prev.slice(0, -1), data?.summary || 'Tool finished']);
+          break;
+        case 'ui_widget':
+          if (data?.widget) patchAssistant((message) => ({ ...message, widgets: [...(message.widgets || []), data.widget] }));
+          break;
+        case 'text_delta':
+          if (data?.text) {
+            state.firstDelta = true;
+            state.text += String(data.text);
+            patchAssistant((message) => ({
+              ...message,
+              content: ghost ? state.text : message.content + data.text,
+              streaming: true, regenerating: false, stopped: false, error: false,
+            }));
+          }
+          break;
+        case 'error':
+          state.errorEvent = true;
+          setError(String(data?.message || 'The Dean could not answer right now.'));
+          break;
+        case 'done':
+          patchAssistant((message) => ({ ...message, streaming: false, error: !message.content }));
+          break;
+        default:
+          break;
+      }
+    }, signal);
+  };
+
+  const sendMessage = async ({ text, includeStaged = true }: { text: string; includeStaged?: boolean }) => {
+    if (busy) return;
     const content = text.trim();
-    if (!content || busy) return;
+    const snapshotFiles = stagedFilesRef.current;
+    const ready = includeStaged ? snapshotFiles.filter((file) => file.status === 'ready' && file.attachmentId) : [];
+    const tuts = includeStaged ? stagedTutorials : [];
+    if (includeStaged && snapshotFiles.some((file) => file.status === 'uploading')) return;
+    if (!content && !ready.length && !tuts.length) return;
+    const snapshotTutorials = stagedTutorials;
+
     setInput('');
     setError('');
     setActivity([]);
     setConsultant(null);
     setBusy(true);
-    const userMessage: DeanMessage = { id: nextId(), role: 'user', content };
+    setAnnounce('Dean is answering…');
+    const userMessage: DeanMessage = {
+      id: nextId(), role: 'user', content,
+      attachments: ready.map((file) => ({
+        id: file.attachmentId as string, name: file.name, kind: file.kind || 'text',
+        mime: file.mime, size: file.size, objectUrl: file.objectUrl,
+      })),
+      tutorials: tuts,
+    };
     const assistantId = nextId();
-    setMessages((prev) => [...prev, userMessage, { id: assistantId, role: 'assistant', content: '', streaming: true }]);
+    activeAssistantRef.current = assistantId;
+    setMessages((prev) => [...prev, userMessage, { id: assistantId, role: 'assistant', content: '', streaming: true, widgets: [] }]);
     const controller = new AbortController();
     abort.current = controller;
-
-    const patchAssistant = (patch: (message: DeanMessage) => DeanMessage) => {
+    const streamState: StreamState = { sawEvent: false, firstDelta: false, errorEvent: false, text: '' };
+    const patchById = (patch: (message: DeanMessage) => DeanMessage) => {
       setMessages((prev) => prev.map((message) => (message.id === assistantId ? patch(message) : message)));
     };
 
     try {
       const id = await ensureSession();
-      await postSse(
+      // Dispatch point: sent files/tutorials leave the staged row (error
+      // chips stay so their reason can be read and removed).
+      if (includeStaged) {
+        updateStagedFiles((prev) => prev.filter((file) => file.status === 'error'));
+        setStagedTutorials([]);
+        if (onClearContext) onClearContext();
+        else { onClearPassage?.(); onTutorialsChange?.([]); }
+      }
+      await streamInto(
+        assistantId,
         `/api/chat/sessions/${encodeURIComponent(id)}/messages`,
-        { content, mode, hintLevel, passage: passage || undefined },
-        ({ event, data }) => {
-          switch (event) {
-            case 'consultant':
-              setConsultant({ strategy: data?.strategy, misconception: data?.misconception });
-              break;
-            case 'tool_start':
-              setActivity((prev) => [...prev, `Using ${String(data?.tool || 'a tool').replace(/_/g, ' ')}…`]);
-              break;
-            case 'tool_result':
-              setActivity((prev) => [...prev.slice(0, -1), data?.summary || 'Tool finished']);
-              break;
-            case 'ui_widget':
-              if (data?.widget) patchAssistant((message) => ({ ...message, widgets: [...(message.widgets || []), data.widget] }));
-              break;
-            case 'text_delta':
-              if (data?.text) patchAssistant((message) => ({ ...message, content: message.content + data.text }));
-              break;
-            case 'error':
-              setError(String(data?.message || 'The Dean could not answer right now.'));
-              break;
-            case 'done':
-              patchAssistant((message) => ({ ...message, streaming: false, error: !message.content }));
-              break;
-            default:
-              break;
-          }
+        {
+          content, mode, hintLevel, passage: passage || undefined,
+          ...(ready.length ? { attachmentIds: ready.map((file) => file.attachmentId) } : {}),
+          ...(tuts.length ? { tutorialIds: tuts.map((tutorial) => tutorial.topicId) } : {}),
         },
-        controller.signal,
+        streamState, false, controller.signal,
       );
+      patchById((message) => ({ ...message, streaming: false, error: !message.content }));
+      setAnnounce(streamState.errorEvent && !streamState.text ? 'Dean’s reply failed — Retry available' : 'Reply complete');
     } catch (caught: any) {
-      if (caught?.name !== 'AbortError') setError(String(caught?.message || 'The Dean is offline right now. Please retry.'));
-      patchAssistant((message) => ({ ...message, streaming: false, error: !message.content }));
+      if (caught?.name === 'AbortError') {
+        patchById((message) => ({ ...message, streaming: false, stopped: true }));
+        setAnnounce('Dean stopped');
+        inputRef.current?.focus();
+      } else if (!streamState.sawEvent) {
+        // Nothing reached the model: restore the composer + staged context
+        // and drop the local pair (re-sending must not duplicate the turn).
+        updateStagedFiles(snapshotFiles);
+        setStagedTutorials(snapshotTutorials);
+        setInput(text);
+        setMessages((prev) => prev.filter((message) => message.id !== userMessage.id && message.id !== assistantId));
+        setError(String(caught?.message || 'The Dean is offline right now. Please retry.'));
+        setAnnounce('Dean’s reply failed — Retry available');
+      } else {
+        setError(String(caught?.message || 'The Dean is offline right now. Please retry.'));
+        patchById((message) => ({ ...message, streaming: false, error: !message.content }));
+        setAnnounce('Dean’s reply failed — Retry available');
+      }
     } finally {
       setBusy(false);
       setActivity([]);
       abort.current = null;
-      patchAssistant((message) => ({ ...message, streaming: false }));
+      if (activeAssistantRef.current === assistantId) activeAssistantRef.current = null;
+      patchById((message) => ({ ...message, streaming: false }));
     }
-  }, [busy, ensureSession, hintLevel, mode, passage]);
+  };
 
-  const stop = () => { abort.current?.abort(); abort.current = null; setBusy(false); };
+  const regenerate = async () => {
+    if (busy) return;
+    const lastUserIndex = messages.map((message) => message.role).lastIndexOf('user');
+    if (lastUserIndex < 0) return;
+    const lastUser = messages[lastUserIndex];
+    const ghost = lastUserIndex + 1 < messages.length && messages[lastUserIndex + 1].role === 'assistant'
+      ? messages[lastUserIndex + 1]
+      : null;
+
+    if (!session.current) {
+      // No session was ever created (its creation failed): resend the last
+      // learner message fresh instead of replaying a turn the server lacks.
+      const pairIds = new Set([lastUser.id, ...(ghost ? [ghost.id] : [])]);
+      setMessages((prev) => prev.filter((message) => !pairIds.has(message.id)));
+      await sendMessage({ text: lastUser.content, includeStaged: true });
+      return;
+    }
+
+    const assistantId = ghost?.id || nextId();
+    activeAssistantRef.current = assistantId;
+    setError('');
+    setActivity([]);
+    setConsultant(null);
+    setBusy(true);
+    setAnnounce('Dean is answering…');
+    if (ghost) {
+      setMessages((prev) => prev.map((message) => (message.id === ghost.id
+        ? { ...message, regenerating: true, streaming: true, stopped: false }
+        : message)));
+    } else {
+      setMessages((prev) => [...prev, { id: assistantId, role: 'assistant', content: '', streaming: true, widgets: [] }]);
+    }
+    const controller = new AbortController();
+    abort.current = controller;
+    const streamState: StreamState = { sawEvent: false, firstDelta: false, errorEvent: false, text: '' };
+    const patchById = (patch: (message: DeanMessage) => DeanMessage) => {
+      setMessages((prev) => prev.map((message) => (message.id === assistantId ? patch(message) : message)));
+    };
+
+    try {
+      await streamInto(
+        assistantId,
+        `/api/chat/sessions/${encodeURIComponent(session.current)}/messages`,
+        { regenerate: true, mode, hintLevel, passage: passage || undefined },
+        streamState, Boolean(ghost), controller.signal,
+      );
+      if (ghost && !streamState.firstDelta) {
+        // Hard failure after the server popped the old answer: the ghost is
+        // display-only locally, Retry stays available.
+        patchById((message) => ({ ...message, streaming: false, regenerating: false }));
+        setError('Regenerating didn’t come back — try Retry again.');
+        setAnnounce('Dean’s reply failed — Retry available');
+      } else {
+        patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !message.content }));
+        setAnnounce(streamState.errorEvent && !streamState.text ? 'Dean’s reply failed — Retry available' : 'Reply complete');
+      }
+    } catch (caught: any) {
+      if (caught?.name === 'AbortError') {
+        patchById((message) => ({ ...message, streaming: false, regenerating: false, stopped: true }));
+        setAnnounce('Dean stopped');
+        inputRef.current?.focus();
+      } else {
+        setError(String(caught?.message || 'The Dean is offline right now. Please retry.'));
+        patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !message.content ? true : message.error }));
+        setAnnounce('Dean’s reply failed — Retry available');
+      }
+    } finally {
+      setBusy(false);
+      setActivity([]);
+      abort.current = null;
+      if (activeAssistantRef.current === assistantId) activeAssistantRef.current = null;
+      patchById((message) => ({ ...message, streaming: false }));
+    }
+  };
+
+  const stop = () => {
+    const id = activeAssistantRef.current;
+    abort.current?.abort();
+    abort.current = null;
+    setBusy(false);
+    setAnnounce('Dean stopped');
+    if (id) {
+      setMessages((prev) => prev.map((message) => (message.id === id
+        ? { ...message, streaming: false, regenerating: false, stopped: true }
+        : message)));
+    }
+    inputRef.current?.focus();
+  };
 
   const reset = () => {
     abort.current?.abort();
@@ -190,12 +533,67 @@ export function DeanChat({
     setError('');
     setActivity([]);
     setConsultant(null);
+    setAnnounce('');
+    for (const file of stagedFilesRef.current) {
+      if (file.objectUrl && liveObjectUrls.current.has(file.objectUrl)) {
+        URL.revokeObjectURL(file.objectUrl);
+        liveObjectUrls.current.delete(file.objectUrl);
+      }
+    }
+    updateStagedFiles([]);
+    setStagedTutorials([]);
+    if (onClearContext) onClearContext();
+    else onClearPassage?.();
   };
 
   const modeInfo = MODES.find((item) => item.id === mode) || MODES[0];
+  const anyUploading = stagedFiles.some((file) => file.status === 'uploading');
+  const readyFiles = stagedFiles.filter((file) => file.status === 'ready' && file.attachmentId);
+  const canSend = !anyUploading && Boolean(input.trim() || readyFiles.length || stagedTutorials.length);
+  const stagedNames = [
+    ...stagedFiles.map((file) => file.name),
+    ...stagedTutorials.map((tutorial) => tutorial.title),
+  ];
+  const composerHint = anyUploading
+    ? 'Attaching your files…'
+    : stagedNames.length
+      ? `Attached: ${stagedNames.join(', ')}. Ask about them, or press Send.`
+      : modeInfo.hint;
+  const topicPrompts = topicTitle
+    ? [`Explain ${topicTitle} with a worked example`, `What’s the usual exam trap in ${topicTitle}?`]
+    : [];
+  const lastAssistantIndex = messages.map((message) => message.role).lastIndexOf('assistant');
+
+  const closeAttachMenu = () => {
+    setAttachOpen(false);
+    attachButtonRef.current?.focus();
+  };
 
   return (
-    <div className={cx('dean-chat', className)}>
+    <div
+      className={cx('dean-chat', className)}
+      onDragEnter={(event) => {
+        if (!dragCarriesFiles(event)) return;
+        event.preventDefault();
+        dragCounter.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(event) => { if (dragCarriesFiles(event)) event.preventDefault(); }}
+      onDragLeave={(event) => {
+        if (!dragCarriesFiles(event)) return;
+        dragCounter.current -= 1;
+        if (dragCounter.current <= 0) { dragCounter.current = 0; setDragging(false); }
+      }}
+      onDrop={(event) => {
+        dragCounter.current = 0;
+        setDragging(false);
+        const files = filesFromDataTransfer(event.dataTransfer);
+        if (!files.length) return;
+        event.preventDefault();
+        void stageFiles(files);
+      }}
+    >
+      <div className="sr-only" role="status">{announce}</div>
       <header className="dean-head">
         <div className="dean-modes" role="tablist" aria-label="How the Dean should answer">
           {MODES.map((item) => (
@@ -246,28 +644,43 @@ export function DeanChat({
         </div>
       )}
 
-      <div className="dean-stream" ref={scroller} aria-live="polite" aria-busy={busy}>
+      <div className="dean-stream" ref={scroller} aria-busy={busy}>
         {messages.length === 0 && (
           <div className="dean-empty">
             <span className="dean-orb" aria-hidden><GraduationCap size={22} /></span>
             <b>Ask the Dean anything.</b>
             <small>{modeInfo.hint}. It answers from your 259 authored chapters, your progress and the question bank.</small>
             <div className="chip-row">
-              {PROMPTS[mode].map((prompt) => (
-                <button key={prompt} type="button" className="chip chip-sm" onClick={() => void send(prompt)}>{prompt}</button>
+              {[...topicPrompts, ...PROMPTS[mode]].map((prompt) => (
+                <button key={prompt} type="button" className="chip chip-sm" onClick={() => void sendMessage({ text: prompt, includeStaged: false })}>{prompt}</button>
               ))}
             </div>
           </div>
         )}
 
-        {messages.map((message) => (
+        {messages.map((message, index) => (
           <article key={message.id} className={cx('dean-msg', message.role, message.error && 'error')}>
             {message.role === 'assistant' && <span className="dean-avatar" aria-hidden><GraduationCap size={14} /></span>}
-            <div className="dean-bubble">
-              {message.content ? <RichText text={message.content} /> : message.streaming ? <span className="dean-typing" aria-label="Writing"><i /><i /><i /></span> : message.error ? <p className="muted">No answer came back. Try again.</p> : null}
-              {(message.widgets || []).map((widget, index) => (
-                <ChatWidgetCard key={`${message.id}-w-${index}`} widget={widget} topicId={topicId} />
-              ))}
+            <div className="dean-msg-main">
+              <div className="dean-bubble">
+                <MessageAttachments attachments={message.attachments} tutorials={message.tutorials} />
+                {message.regenerating && <p className="dean-regen-note">Regenerating…</p>}
+                {message.content ? <RichText text={message.content} /> : message.streaming ? <span className="dean-typing" aria-label="Writing"><i /><i /><i /></span> : message.error ? <p className="muted">No answer came back. Try again.</p> : null}
+                {(message.widgets || []).map((widget, widgetIndex) => (
+                  <ChatWidgetCard key={`${message.id}-w-${widgetIndex}`} widget={widget} topicId={topicId} />
+                ))}
+              </div>
+              {(message.content || message.error || message.stopped) && (
+                <div className="dean-msg-actions">
+                  {message.stopped && <span className="dean-stopped">Stopped</span>}
+                  <CopyMessageButton text={message.content} />
+                  {message.role === 'assistant' && index === lastAssistantIndex && !busy && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void regenerate()}>
+                      <RotateCcw size={12} /> {message.error || message.stopped ? 'Retry' : 'Regenerate'}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </article>
         ))}
@@ -284,15 +697,33 @@ export function DeanChat({
 
       <form
         className="dean-compose"
-        onSubmit={(event) => { event.preventDefault(); void send(input); }}
+        onSubmit={(event) => { event.preventDefault(); void sendMessage({ text: input }); }}
       >
+        {(stagedFiles.length > 0 || stagedTutorials.length > 0) && (
+          <div className="dean-staged-row">
+            <StagedFileChips files={stagedFiles} onRemove={removeStagedFile} />
+            <StagedTutorialChips
+              tutorials={stagedTutorials}
+              onRemove={(id) => syncTutorials(stagedTutorials.filter((tutorial) => tutorial.topicId !== id))}
+            />
+          </div>
+        )}
         <textarea
           ref={inputRef}
           className="textarea dean-input"
           value={input}
           onChange={(event) => setInput(event.target.value)}
+          onPaste={(event) => {
+            const files = filesFromDataTransfer(event.clipboardData);
+            if (!files.length) return;
+            event.preventDefault();
+            void stageFiles(files);
+          }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(input); }
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+              event.preventDefault();
+              void sendMessage({ text: input });
+            }
           }}
           rows={2}
           maxLength={4000}
@@ -300,16 +731,75 @@ export function DeanChat({
           aria-label="Message the Dean"
         />
         <div className="dean-compose-foot">
-          <small className="muted">{modeInfo.hint}</small>
+          <div className="dean-compose-left">
+            <div className="dean-attach" ref={attachMenuRef}>
+              <button
+                ref={attachButtonRef}
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-haspopup="menu"
+                aria-expanded={attachOpen}
+                disabled={busy}
+                onClick={() => setAttachOpen((open) => !open)}
+              >
+                <Paperclip size={14} /> Attach
+              </button>
+              {attachOpen && (
+                <div
+                  className="dean-attach-menu"
+                  role="menu"
+                  aria-label="Attach"
+                  onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeAttachMenu(); } }}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setAttachOpen(false); fileInputRef.current?.click(); }}
+                  >
+                    <Paperclip size={14} /> Attach a file…
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setAttachOpen(false); attachButtonRef.current?.focus(); setPickerOpen(true); }}
+                  >
+                    <BookOpen size={14} /> Attach a tutorial…
+                  </button>
+                </div>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept={ATTACH_ACCEPT}
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(event) => {
+                  void stageFiles(event.target.files ? [...event.target.files] : []);
+                  event.target.value = '';
+                }}
+              />
+            </div>
+            <small className="muted">{composerHint}</small>
+          </div>
           {busy ? (
             <button type="button" className="btn btn-secondary btn-sm" onClick={stop}><Square size={13} /> Stop</button>
           ) : (
-            <button type="submit" className="btn btn-primary btn-sm" disabled={!input.trim()} aria-label="Send">
+            <button type="submit" className="btn btn-primary btn-sm" disabled={!canSend} aria-label="Send">
               <ArrowUp size={15} /> Send
             </button>
           )}
         </div>
+        <TutorialPicker
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          initialSelected={stagedTutorials}
+          onConfirm={(tutorials) => syncTutorials(tutorials)}
+        />
       </form>
+
+      <ChatDropOverlay visible={dragging} />
     </div>
   );
 }

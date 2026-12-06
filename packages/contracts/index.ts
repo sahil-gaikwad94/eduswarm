@@ -39,21 +39,3 @@ export interface MockResult {
 export interface Achievement { id: string; title: string; desc: string; unlocked: boolean; current: number; target: number; }
 export interface FlashcardDue { cardKey: string; topicId: string; question: string; answer: string; fresh: boolean; }
 
-// -------------------------------------------------------------- discussions
-export type DiscussionKind = 'doubt' | 'thought' | 'shared-kit';
-export interface DiscussionComment {
-  id: string; postId: string; authorId: string; authorName: string;
-  body: string; createdAt: string; helpful?: boolean;
-}
-export interface DiscussionPost {
-  id: string; kind: DiscussionKind;
-  authorId: string; authorName: string;
-  title: string; body: string;
-  topicId?: string; topicTitle?: string; questionId?: string;
-  /** Denormalized author streak for the badge next to their name. */
-  authorStreak?: number;
-  upvotes: number; commentCount: number;
-  comments: DiscussionComment[];
-  isResolved: boolean; seeded?: boolean;
-  createdAt: string;
-}

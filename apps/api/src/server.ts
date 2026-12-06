@@ -3,7 +3,7 @@
  *
  * Sections:
  *  1. App setup, auth + sessions
- *  2. Curriculum, quiz catalog, guest reads, discussions (public read)
+ *  2. Curriculum, quiz catalog, guest reads
  *  3. Topic jobs (agent runtime + local recovery) with SSE progress
  *  4. Learning content, progress, practice, adaptive engine, mistakes
  *  5. Intelligence: dashboard, search, study plans, SRS flashcards
@@ -74,16 +74,35 @@ const oauthStateCookie = 'eduswarm_oauth_state';
 const sessionTtlMs = 1000 * 60 * 60 * 24 * 30;
 
 app.use(cors({ origin: (origin, cb) => cb(null, !origin || allowedOrigins.has(origin)), credentials: true }));
-app.use(express.json({ limit: '1mb' }));
+// The global 1mb parser skips the attachment upload route; it gets its own
+// scoped 9mb parser below (images up to 2MB decode to ~2.8MB of base64).
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.path === '/api/chat/attachments') return next();
+  return express.json({ limit: '1mb' })(req, res, next);
+});
+app.use('/api/chat/attachments', (req: Request, res: Response, next: NextFunction) => {
+  const length = Number(req.headers['content-length'] || 0);
+  if (Number.isFinite(length) && length > 9 * 1024 * 1024) {
+    return res.status(400).json({ error: 'That file is too large to attach.', code: 'ATTACHMENT_TOO_LARGE' });
+  }
+  next();
+}, express.json({ limit: '9mb' }));
+app.use('/api/chat/attachments', (error: any, _req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) return next(error);
+  if (error?.type === 'entity.too.large') {
+    return res.status(400).json({ error: 'That file is too large to attach.', code: 'ATTACHMENT_TOO_LARGE' });
+  }
+  if (error) return res.status(400).json({ error: 'That attachment could not be read.', code: 'ATTACHMENT_CORRUPT' });
+  next();
+});
 
 // ------------------------------------------------------------ rate limiting
 
 const buckets = new Map<string, { count: number; resetAt: number }>();
 const RATE_LIMITS: Array<[RegExp, number]> = [
   [/^\/api\/jobs$/, 60],
-  [/^\/api\/discussions$/, 30],
-  [/^\/api\/discussions\/[^/]+\/comments$/, 40],
   [/^\/api\/chat\/sessions\/[^/]+\/messages$/, 60],
+  [/^\/api\/chat\/attachments$/, 30],
   [/^\/api\//, 1200],
 ];
 const MAX_BUCKETS = 5000;
@@ -784,115 +803,7 @@ app.post('/api/mistakes/:id/repair', async (req: Request, res: Response) => {
   });
 });
 
-// ---------------------------------------------------------------- discussions
-
 registerChatRoutes(app, { store, requireUser, param, runtime, now });
-const DISCUSSION_KINDS = new Set(['doubt', 'thought', 'shared-kit']);
-const MAX_POSTS_PER_USER_PER_DAY = 20;
-const MAX_COMMENTS_PER_USER_PER_DAY = 60;
-const URL_PATTERN = /https?:\/\/\S+/gi;
-
-function publicDiscussion(post: any, viewerId: string | null) {
-  const { upvoterIds, seededVotes, ...rest } = post;
-  return {
-    ...rest,
-    upvotes: (upvoterIds?.length || 0) + (seededVotes || 0),
-    upvotedByMe: viewerId ? (upvoterIds || []).includes(viewerId) : false,
-    commentCount: (post.comments || []).length,
-  };
-}
-const publicDiscussionList = (posts: any[], viewerId: string | null) => posts.map((post) => publicDiscussion(post, viewerId));
-
-/** Count user posts/comments created today (UTC) to keep the shared feed high-signal. */
-async function actionsToday(userId: string, kind: 'post' | 'comment') {
-  const today = dateKey();
-  const mine = await store.listDiscussions({ authorId: userId, limit: 100 }).catch(() => []);
-  if (kind === 'post') return mine.filter((post) => String(post.createdAt || '').startsWith(today)).length;
-  return mine.reduce((sum, post) => sum + (post.comments || []).filter((comment: any) => comment.authorId === userId && String(comment.createdAt || '').startsWith(today)).length, 0);
-}
-
-async function discussionStreak(userId: string) {
-  const activities = await store.listActivities(userId, 90).catch(() => [] as any[]);
-  return streakInfo(activities.map((activity: any) => String(activity.date || '')).filter(Boolean)).current;
-}
-
-app.get('/api/discussions', async (req: Request, res: Response) => {
-  const viewer = await userFor(req);
-  const limit = Math.min(Math.max(Number(req.query.limit) || 30, 1), 50);
-  const posts = await store.listDiscussions({
-    kind: req.query.kind ? String(req.query.kind) : undefined,
-    topicId: req.query.topicId ? String(req.query.topicId) : undefined,
-    questionId: req.query.questionId ? String(req.query.questionId) : undefined,
-    search: req.query.search ? String(req.query.search).slice(0, 120) : undefined,
-    limit,
-  });
-  res.json({ discussions: publicDiscussionList(posts, viewer?.id || null) });
-});
-
-app.post('/api/discussions', async (req: Request, res: Response) => {
-  const user = await requireUser(req, res);
-  if (!user) return;
-  const kind = String(req.body?.kind || 'doubt');
-  if (!DISCUSSION_KINDS.has(kind)) return res.status(400).json({ error: 'kind must be one of doubt | thought | shared-kit' });
-  const title = String(req.body?.title || '').trim();
-  const body = String(req.body?.body || '').trim();
-  if (title.length < 3 || title.length > 160) return res.status(400).json({ error: 'Title must be 3-160 characters.' });
-  if (body.length < 3 || body.length > 4000) return res.status(400).json({ error: 'Body must be 3-4000 characters.' });
-  const topicId = req.body?.topicId ? String(req.body.topicId) : undefined;
-  if (topicId && !getTopic(topicId)) return res.status(400).json({ error: 'Unknown topic' });
-  const questionId = req.body?.questionId ? String(req.body.questionId).slice(0, 120) : undefined;
-  const urls = body.match(URL_PATTERN) || [];
-  if (urls.length > 2) return res.status(400).json({ error: 'Keep it focused: at most two links per post.' });
-  if (await actionsToday(user.id, 'post') >= MAX_POSTS_PER_USER_PER_DAY) {
-    return res.status(429).json({ error: 'Daily posting limit reached - quality over quantity. Come back tomorrow.' });
-  }
-  const createdAt = now();
-  const post = await store.saveDiscussion({
-    id: randomUUID(), kind: kind as 'doubt' | 'thought' | 'shared-kit',
-    authorId: user.id, authorName: user.name, authorStreak: await discussionStreak(user.id),
-    title, body, topicId, questionId,
-    topicTitle: topicId ? getTopic(topicId)?.title : undefined,
-    upvoterIds: [], comments: [],
-    isResolved: false, createdAt, updatedAt: createdAt,
-  } as any);
-  void logActivity(user.id, 'discussion', { kind, topicId });
-  res.status(201).json(publicDiscussion(post, user.id));
-});
-
-app.post('/api/discussions/:id/upvote', async (req: Request, res: Response) => {
-  const user = await requireUser(req, res);
-  if (!user) return;
-  const result = await store.toggleDiscussionUpvote(param(req.params.id), user.id);
-  if (!result) return res.status(404).json({ error: 'Post not found' });
-  res.json({ upvoted: result.upvoted, upvotes: (result.post.upvoterIds?.length || 0) + (result.post.seededVotes || 0) });
-});
-
-app.post('/api/discussions/:id/comments', async (req: Request, res: Response) => {
-  const user = await requireUser(req, res);
-  if (!user) return;
-  const body = String(req.body?.body || '').trim();
-  if (body.length < 2 || body.length > 2000) return res.status(400).json({ error: 'Comment must be 2-2000 characters.' });
-  if (await actionsToday(user.id, 'comment') >= MAX_COMMENTS_PER_USER_PER_DAY) {
-    return res.status(429).json({ error: 'Daily comment limit reached - take a review day, then come back.' });
-  }
-  const comment = {
-    id: randomUUID(), postId: param(req.params.id),
-    authorId: user.id, authorName: user.name, body, createdAt: now(),
-  };
-  const post = await store.addDiscussionComment(comment.postId, comment);
-  if (!post) return res.status(404).json({ error: 'Post not found' });
-  res.status(201).json(publicDiscussion(post, user.id));
-});
-
-app.post('/api/discussions/:id/resolve', async (req: Request, res: Response) => {
-  const user = await requireUser(req, res);
-  if (!user) return;
-  const post = await store.getDiscussion(param(req.params.id));
-  if (!post) return res.status(404).json({ error: 'Post not found' });
-  if (post.authorId !== user.id) return res.status(403).json({ error: 'Only the author can mark a doubt resolved.' });
-  const updated = await store.setDiscussionResolved(post.id, !post.isResolved);
-  res.json(publicDiscussion(updated, user.id));
-});
 
 // ------------------------------------------------------------= INTELLIGENCE
 

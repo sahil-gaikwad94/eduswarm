@@ -52,6 +52,7 @@ export async function postSse(
     const detail = await response.json().catch(() => ({}));
     const error = new Error(String((detail as any)?.error || `Chat failed (${response.status})`));
     (error as any).status = response.status;
+    (error as any).code = (detail as any)?.code;
     throw error;
   }
   if (!response.body) throw new Error('This browser cannot stream chat replies.');

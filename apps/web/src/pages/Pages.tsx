@@ -1,6 +1,5 @@
 /** Page router. Each destination is a pure view over the store. */
 import { useApp } from '../app/store';
-import { Discussions } from './Discussions';
 import { Flashcards } from './Flashcards';
 import { Home } from './Home';
 import { SwarmChatPage } from './Chat';
@@ -23,7 +22,6 @@ export function Pages() {
     case 'flashcards': return <Flashcards />;
     case 'mistakes': return <Mistakes />;
     case 'library': return <Reading />;
-    case 'discussions': return <Discussions />;
     case 'chat': return <SwarmChatPage />;
     case 'progress': return <Progress />;
     case 'profile': return <Profile />;

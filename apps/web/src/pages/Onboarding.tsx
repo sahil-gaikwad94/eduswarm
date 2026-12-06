@@ -172,7 +172,7 @@ export function Onboarding() {
 
           {step === 0 && (
             <div className="onboarding-body">
-              <Field label="Your name" hint="The party uses it in chapters, notes and the campfire.">
+              <Field label="Your name" hint="The party uses it in chapters, notes and your chats with the Dean.">
                 <input
                   className="input"
                   value={form.name}

@@ -657,6 +657,9 @@ export function Lesson() {
                   <Button size="sm" variant="soft" icon={<Sparkles size={14} />} onClick={() => openChat({ topicId, passage: selText || undefined })}>
                     {selText ? 'Ask Dean about selection' : 'Ask the Dean in Swarm Chat'}
                   </Button>
+                  <Button size="sm" variant="soft" icon={<BookOpen size={14} />} onClick={() => openChat({ topicId, tutorialIds: [topicId] })}>
+                    Ask with this chapter attached
+                  </Button>
                 </div>
                 {guest ? (
                   <div className="guest-box">

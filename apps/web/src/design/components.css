@@ -716,7 +716,7 @@
   .stage[data-art='arena'], .stage[data-art='rematch'], .stage[data-art='retreat'] { --hero-grad: var(--grad-rose); }
   .stage[data-art='boss'], .stage[data-art='dusk'] { --hero-grad: var(--grad-lilac); }
   .stage[data-art='loot'] { --hero-grad: var(--grad-mint); }
-  .stage[data-art='campfire'], .stage[data-art='welcome'] { --hero-grad: var(--grad-peach); }
+  .stage[data-art='welcome'] { --hero-grad: var(--grad-peach); }
   .stage[data-art='books'], .stage[data-art='tidewater'] { --hero-grad: var(--grad-sky); }
 
   /* The prop is decorative, sits behind the copy and never takes a pointer.

@@ -245,7 +245,7 @@ export function Profile() {
               <div className="settings-switch settings-wide">
                 <div>
                   <b>Private profile</b>
-                  <small className="muted">Hide your handle and stats from the campfire.</small>
+                  <small className="muted">Hide your handle and stats from other learners.</small>
                 </div>
                 <Switch checked={form.private} onChange={(next) => setForm({ ...form, private: next })} label="Private profile" />
               </div>

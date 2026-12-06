@@ -306,6 +306,157 @@
   .chat-flaw-reveal.ok { color: var(--success); }
   .chat-flaw-reveal.bad { color: var(--warning); }
 
+  /* ------------------------------------------- attachments + tutorials */
+
+  .dean-chat { position: relative; }
+  .dean-compose { position: relative; }
+  .dean-compose-left { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+
+  .dean-msg-main { display: grid; gap: var(--s-1); max-width: 88%; min-width: 0; }
+  .dean-msg-main .dean-bubble { max-width: 100%; }
+  .dean-msg.user .dean-msg-main { justify-items: end; }
+  .dean-msg-actions { display: flex; align-items: center; gap: var(--s-1); flex-wrap: wrap; }
+  .dean-stopped {
+    padding: 2px 8px; border-radius: var(--r-pill);
+    background: var(--warning-soft); color: var(--warning);
+    font-size: var(--text-xs); font-weight: 700;
+  }
+  .dean-regen-note { margin: 0 0 var(--s-1); font-size: var(--text-xs); font-weight: 700; color: var(--ink-3); }
+
+  .dean-staged-row { display: grid; gap: var(--s-1); }
+  .dean-staged { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+  .dean-attach-chip {
+    display: inline-flex; align-items: center; gap: var(--s-1);
+    padding: var(--s-1) var(--s-2);
+    background: var(--accent-soft); color: var(--accent-text);
+    border-radius: var(--r-md);
+    font-size: var(--text-sm);
+    max-width: 100%;
+  }
+  .dean-attach-chip.error { background: var(--error-soft); color: var(--error); }
+  .dean-attach-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+  .dean-attach-meta { font-size: var(--text-xs); opacity: 0.75; white-space: nowrap; }
+  .dean-attach-reason { font-size: var(--text-xs); max-width: 260px; }
+  .dean-attach-thumb {
+    width: 28px; height: 28px; object-fit: cover; flex: none;
+    border-radius: var(--r-xs); border: 1px solid var(--line-2);
+  }
+  .dean-attach-spinner { width: 12px; height: 12px; border-width: 2px; }
+  .dean-attach-remove { padding: 2px; flex: none; }
+
+  .dean-msg-attachments { display: flex; flex-wrap: wrap; gap: var(--s-1); margin-bottom: var(--s-2); }
+  .dean-msg-attach {
+    display: inline-flex; align-items: center; gap: var(--s-1);
+    padding: var(--s-1) var(--s-2);
+    background: var(--surface); color: var(--ink);
+    border: 1px solid var(--line-2); border-radius: var(--r-md);
+    font-size: var(--text-sm);
+    max-width: 100%;
+  }
+  .dean-msg-attach-meta { font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; }
+  .dean-msg-attach-img {
+    display: block; max-width: 180px; max-height: 140px;
+    border-radius: var(--r-sm); border: 1px solid var(--line-2);
+  }
+
+  .dean-drop-overlay {
+    position: absolute; inset: var(--s-2);
+    z-index: var(--z-menu);
+    display: grid; place-items: center;
+    border: 2px dashed var(--ink); border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    color: var(--ink); font-weight: 700; font-size: var(--text-md);
+    pointer-events: none;
+  }
+
+  .dean-attach { position: relative; flex: none; }
+  .dean-attach-menu {
+    position: absolute; left: 0; bottom: calc(100% + var(--s-1));
+    z-index: var(--z-menu);
+    display: grid; min-width: 215px;
+    padding: var(--s-1);
+    background: var(--surface);
+    border: 2px solid var(--ink); border-radius: var(--r-md);
+    box-shadow: var(--lift-sm, 0 2px 0 var(--line-2));
+  }
+  .dean-attach-menu button {
+    display: flex; align-items: center; gap: var(--s-2);
+    padding: var(--s-2) var(--s-3);
+    background: none; border: 0; border-radius: var(--r-sm);
+    color: var(--ink); font: inherit; font-size: var(--text-sm); font-weight: 600;
+    text-align: left; cursor: pointer;
+  }
+  .dean-attach-menu button:hover { background: var(--bg-2); }
+
+  .tutorial-picker {
+    position: absolute; left: 0; bottom: calc(100% + var(--s-2));
+    z-index: var(--z-menu);
+    width: min(430px, calc(100vw - var(--s-4)));
+    max-height: min(480px, 70vh);
+    display: flex; flex-direction: column; gap: var(--s-2);
+    padding: var(--s-3);
+    background: var(--surface);
+    border: 2px solid var(--ink); border-radius: var(--r-lg);
+    box-shadow: var(--shadow-lg);
+  }
+  .tutorial-picker-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+  .tutorial-tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+  .tutorial-tab.active { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+  .tutorial-search .input { width: 100%; }
+  .tutorial-list { display: grid; gap: var(--s-3); overflow-y: auto; padding-right: 2px; min-height: 60px; }
+  .tutorial-picker-note { display: flex; align-items: center; gap: var(--s-2); margin: 0; padding: var(--s-2); }
+  .tutorial-group-title { margin: 0 0 var(--s-1); font-size: var(--text-xs); font-weight: 700; color: var(--ink-3); }
+  .tutorial-row {
+    display: flex; align-items: center; gap: var(--s-2);
+    width: 100%; padding: var(--s-2) var(--s-3);
+    text-align: left;
+    background: var(--surface); color: var(--ink);
+    border: 1px solid var(--line-2); border-radius: var(--r-md);
+    cursor: pointer; font: inherit;
+  }
+  .tutorial-row:hover:not(:disabled) { border-color: var(--ink-3); }
+  .tutorial-row.selected { border-color: var(--ink); background: var(--accent-soft); }
+  .tutorial-row:disabled { opacity: 0.5; cursor: default; }
+  .tutorial-row-check { width: 18px; flex: none; display: grid; place-items: center; color: var(--accent-text); }
+  .tutorial-row-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .tutorial-row-title { font-size: var(--text-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tutorial-row-main small { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tutorial-picker-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
+    border-top: 1px solid var(--line); padding-top: var(--s-2);
+  }
+  .tutorial-picker-actions { display: inline-flex; gap: var(--s-1); }
+
+  /* --------------------------------------------------------- rail extras */
+
+  .chat-rail-body { display: grid; gap: var(--s-3); }
+  .chat-rail-head-actions { display: inline-flex; align-items: center; gap: var(--s-1); }
+  .chat-rail-toggle { display: none; }
+  .chat-session-group { margin: var(--s-1) 0 0; font-size: var(--text-xs); font-weight: 700; color: var(--ink-3); }
+  .chat-session-item { display: grid; gap: var(--s-1); }
+  .chat-session-action { opacity: 0.55; }
+  .chat-session-row:hover .chat-session-action,
+  .chat-session-row:focus-within .chat-session-action { opacity: 1; }
+  .chat-row-error {
+    margin: 0; padding: var(--s-1) var(--s-2);
+    background: var(--error-soft); color: var(--error);
+    border-radius: var(--r-sm);
+    font-size: var(--text-xs); font-weight: 600;
+  }
+  .chat-delete-confirm {
+    margin: 0; padding: var(--s-1) var(--s-2);
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1);
+    font-size: var(--text-sm); font-weight: 600;
+  }
+  .chat-rename-form { flex: 1; min-width: 0; padding: var(--s-1); }
+  .chat-rename-input { width: 100%; }
+
+  @media (max-width: 900px) {
+    .chat-rail-toggle { display: inline-flex; }
+    .chat-rail-body { display: none; }
+    .chat-rail.open .chat-rail-body { display: grid; }
+  }
+
   /* ------------------------------------------------------------- mobile */
 
   @media (max-width: 720px) {
@@ -316,6 +467,10 @@
       border-radius: var(--r-2xl) var(--r-2xl) 0 0;
     }
     .dean-bubble { max-width: 94%; }
+    .dean-msg-main { max-width: 94%; }
     .dean-mode { padding: 6px 10px; }
+    .dean-compose-foot { flex-wrap: wrap; }
+    .dean-staged { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--s-1); }
+    .dean-attach-chip { flex: none; }
   }
 }

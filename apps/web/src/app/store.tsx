@@ -13,7 +13,7 @@ import type {
 export type View = 'landing' | 'onboarding' | 'app';
 type Status = 'booting' | 'ready' | 'error';
 
-const GUEST_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'library', 'discussions']);
+const GUEST_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'library']);
 const GUEST_USER: User = {
   id: 'guest', name: 'Explorer', skillLevel: 'beginner', dailyMinutes: 60,
   avatar: { base: 'owl', color: 'ember', accessory: 'glasses' }, goals: [],
@@ -28,9 +28,9 @@ const GUEST_KEY = 'eduswarm.guest';
 const CHAT_SESSION_KEY = 'eduswarm.chat.session';
 
 /** Reading surfaces where the Dean drawer is allowed. */
-const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'kit-practice', 'flashcards', 'mistakes', 'library', 'discussions', 'progress', 'chat']);
+const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'kit-practice', 'flashcards', 'mistakes', 'library', 'progress', 'chat']);
 
-export type ChatContext = { topicId?: string; passage?: string };
+export type ChatContext = { topicId?: string; passage?: string; tutorialIds?: string[] };
 
 function stored(key: string, fallback = ''): string {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
@@ -96,6 +96,8 @@ export type AppState = {
   openChat: (context?: ChatContext) => void;
   closeChat: () => void;
   clearChatPassage: () => void;
+  clearChatContext: () => void;
+  setChatTutorials: (ids: string[]) => void;
   setChatSession: (id: string) => void;
   dismissGuestNote: () => void;
   signIn: () => void;
@@ -120,7 +122,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [goal, setGoalState] = useState<UniverseId>(readUniverse);
   const [preferred, setPreferred] = useState<UniverseId | null>(null);
-  const [page, setPageState] = useState<Page>((stored(PAGE_KEY, 'dashboard') as Page) || 'dashboard');
+  const [page, setPageState] = useState<Page>(() => {
+    const raw = stored(PAGE_KEY, 'dashboard');
+    // Removed surface: a stored legacy page value boots into chat instead.
+    if (raw === 'discussions') { remember(PAGE_KEY, 'chat'); return 'chat'; }
+    return (raw as Page) || 'dashboard';
+  });
   const [topics, setTopics] = useState<Topic[]>([]);
   const [progress, setProgress] = useState<ProgressRow[]>([]);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
@@ -524,7 +531,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const openChat = useCallback((context?: ChatContext) => {
     if (guestRef.current) { setSignInOpen(true); return; }
     const passage = context?.passage ? context.passage.slice(0, 3000) : undefined;
-    setChatContext({ passage, topicId: context?.topicId || selectedRef.current?.id });
+    // Tutorial ids are deduped and capped client-side as UX only; the server
+    // re-validates count and existence on the message POST.
+    const tutorialIds = context?.tutorialIds?.length
+      ? [...new Set(context.tutorialIds)].slice(0, 3)
+      : undefined;
+    setChatContext({ passage, tutorialIds, topicId: context?.topicId || selectedRef.current?.id });
     setChatOpen(true);
   }, []);
 
@@ -532,6 +544,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const clearChatPassage = useCallback(() => {
     setChatContext((prev) => (prev ? { ...prev, passage: undefined } : prev));
+  }, []);
+
+  /** Staged passage + tutorials clear together on send (the chip lifecycle). */
+  const clearChatContext = useCallback(() => {
+    setChatContext((prev) => (prev ? { ...prev, passage: undefined, tutorialIds: undefined } : prev));
+  }, []);
+
+  const setChatTutorials = useCallback((ids: string[]) => {
+    const tutorialIds = [...new Set(ids || [])].slice(0, 3);
+    setChatContext((prev) => ({ ...prev, tutorialIds: tutorialIds.length ? tutorialIds : undefined }));
   }, []);
 
   const setChatSession = useCallback((id: string) => {
@@ -549,7 +571,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
     retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
-    openPalette: setPalette, openSignIn: setSignInOpen, openChat, closeChat, clearChatPassage, setChatSession,
+    openPalette: setPalette, openSignIn: setSignInOpen, openChat, closeChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
     dismissGuestNote: () => setGuestNote(false),
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding, setUser,
     clearJobError: () => setJobError(''),
@@ -557,7 +579,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
     retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
-    openChat, closeChat, clearChatPassage, setChatSession,
+    openChat, closeChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding,
   ]);
 

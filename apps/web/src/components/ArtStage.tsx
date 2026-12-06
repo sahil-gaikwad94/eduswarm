@@ -13,7 +13,7 @@ import { cx } from '../lib/format';
 
 export type ArtKey =
   | 'camp' | 'quest' | 'arena' | 'boss' | 'loot' | 'rematch'
-  | 'journey' | 'medal' | 'books' | 'campfire'
+  | 'journey' | 'medal' | 'books'
   | 'welcome' | 'trail' | 'win' | 'retreat'
   | 'tidewater' | 'grove' | 'dusk';
 
@@ -28,14 +28,13 @@ const BG: Record<ArtKey, string> = {
   journey: 'bg-journey',
   medal: 'bg-medal',
   books: 'bg-books',
-  campfire: 'bg-campfire',
   welcome: 'bg-camp',
   trail: 'bg-quest',
   win: 'bg-win',
   retreat: 'bg-boss',
   tidewater: 'bg-books',
   grove: 'bg-camp',
-  dusk: 'bg-campfire',
+  dusk: 'bg-boss',
 };
 
 const base = import.meta.env.BASE_URL;

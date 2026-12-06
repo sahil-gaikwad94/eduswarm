@@ -11,7 +11,8 @@ import { SPRING } from '../motion/primitives';
 import { DeanChat } from './SwarmChat';
 
 export function SwarmChatDrawer() {
-  const { chatOpen, chatContext, closeChat, clearChatPassage, chatSessionId, setChatSession, navigate, guest, requireAccount } = useApp();
+  const { chatOpen, chatContext, closeChat, clearChatPassage, clearChatContext, setChatTutorials, chatSessionId, setChatSession, navigate, guest, requireAccount, topics } = useApp();
+  const topicTitle = chatContext?.topicId ? topics.find((topic) => topic.id === chatContext.topicId)?.title : undefined;
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -59,10 +60,14 @@ export function SwarmChatDrawer() {
           ) : (
             <DeanChat
               topicId={chatContext?.topicId}
+              topicTitle={topicTitle}
               passage={chatContext?.passage}
+              initialTutorialIds={chatContext?.tutorialIds}
               sessionId={chatSessionId}
               onSession={setChatSession}
               onClearPassage={clearChatPassage}
+              onClearContext={clearChatContext}
+              onTutorialsChange={setChatTutorials}
               autoFocus={chatOpen}
               className="chat-drawer-body"
             />

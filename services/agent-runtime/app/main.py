@@ -881,6 +881,10 @@ class ChatRequest(BaseModel):
     learner_context: dict[str, Any] = Field(default_factory=dict)
     pyq_pool: list[dict[str, Any]] = Field(default_factory=list)
     hint_level: int = Field(default=1, ge=1, le=4)
+    # Current-turn learner attachments / server-built tutorial excerpts (§8).
+    # Optional so older Express payloads still validate.
+    attachments: list[dict[str, Any]] = Field(default_factory=list)
+    tutorial_context: list[dict[str, Any]] = Field(default_factory=list)
 
 
 @app.post("/v1/chat")
@@ -897,6 +901,7 @@ def chat(request: ChatRequest):
                 lesson_context=request.lesson_context, passage=request.passage,
                 learner_context=request.learner_context, pyq_pool=request.pyq_pool[:20],
                 hint_level=request.hint_level,
+                attachments=request.attachments, tutorial_context=request.tutorial_context,
             )
             for event in run_chat(turn, OpenRouterRag()):
                 yield f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"

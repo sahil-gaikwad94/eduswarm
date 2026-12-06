@@ -10,7 +10,7 @@ export const API = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? '' : '
 
 export type Page =
   | 'dashboard' | 'plan' | 'lesson' | 'flashcards' | 'practice' | 'kit-practice'
-  | 'library' | 'progress' | 'mistakes' | 'profile' | 'discussions' | 'chat';
+  | 'library' | 'progress' | 'mistakes' | 'profile' | 'chat';
 
 export type Topic = {
   id: string; module: string; title: string; description: string;
@@ -56,6 +56,7 @@ async function request(path: string, init: RequestInit = {}, timeoutMs = 20000):
     if (!response.ok) {
       const error = new Error(String((data as any)?.error || (data as any)?.message || `Request failed (${response.status})`));
       (error as any).status = response.status;
+      (error as any).code = (data as any)?.code;
       throw error;
     }
     return data;

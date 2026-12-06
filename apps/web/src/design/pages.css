@@ -295,7 +295,7 @@
   }
 
   /* Home quick-travel shortcuts removed: the dock already covers Arena, Loot,
-     Archive and Campfire, and the cards collided with Practice's `.shortcut`
+     Archive and the Dean, and the cards collided with Practice's `.shortcut`
      flex rules (crushed icons, truncated copy, overlapping arrows). */
 }
 
@@ -1436,74 +1436,7 @@
   .resource-origin svg { transition: transform var(--dur-2) var(--ease-out); }
   .resource-origin:hover svg { transform: translate(2px, -2px); }
 
-  /* ========================================================== DISCUSSIONS */
-  .composer { padding: var(--s-5); }
-  .composer form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
-  .composer-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); min-width: 0; }
-  .composer-top > * { max-width: 100%; min-width: 0; }
-  .composer-topic { flex: 1 1 260px; min-width: 0; }
-  .composer-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
-  .composer-actions .muted { font-size: var(--text-xs); }
   .composer-notice { font-size: var(--text-xs); font-weight: 800; color: var(--error); }
-
-  .discuss-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s-5); align-items: start; }
-  @media (max-width: 980px) { .discuss-layout { grid-template-columns: minmax(0, 1fr); } }
-  .discuss-feed, .discuss-skeleton { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); min-width: 0; }
-  .discuss-rail { display: grid; gap: var(--s-4); position: sticky; top: calc(var(--topbar-h) + 24px); }
-  @media (max-width: 980px) { .discuss-rail { position: static; } }
-  .rail-card .muted { font-size: var(--text-sm); line-height: 1.55; }
-
-  .post-card { padding: var(--s-5); display: grid; gap: var(--s-3); }
-  .post-head { display: flex; align-items: center; gap: var(--s-3); }
-  .post-meta { flex: 1; min-width: 0; display: grid; gap: 1px; }
-  .post-meta b { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); }
-  .post-meta small { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--ink-3); }
-  .post-streak { display: inline-flex; align-items: center; gap: 3px; font-weight: 800; color: var(--flame-ink); }
-  .post-card h2 { font-family: var(--font-display); font-size: var(--text-lg); font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
-  .post-body { font-size: var(--text-sm); line-height: 1.7; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .post-anchor { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
-  .post-anchor .link { font-size: var(--text-xs); }
-  .post-anchor .chip { max-width: 100%; height: auto; min-height: 38px; padding-block: 6px; white-space: normal; text-align: left; overflow-wrap: anywhere; }
-  .post-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding-top: var(--s-3); border-top: 2px solid var(--line); }
-  .post-action {
-    display: inline-flex; align-items: center; gap: 6px;
-    height: 36px; padding: 0 12px;
-    border-radius: var(--r-pill);
-    border: 1.5px solid var(--line-2);
-    background: var(--surface);
-    font-size: var(--text-xs); font-weight: 800;
-    color: var(--ink-2);
-    transition: border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), transform var(--dur-1) var(--ease-out);
-  }
-  .post-action:hover { border-color: var(--ink-3); color: var(--ink); }
-  .post-action:active { transform: translateY(1px); }
-  .post-action.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, var(--accent-soft)); color: var(--accent-text); }
-  .post-resolve { margin-left: auto; font-size: var(--text-xs); }
-  .post-replies { display: grid; gap: var(--s-3); padding-top: var(--s-3); border-top: 2px solid var(--line); }
-  .post-replies > .muted { font-size: var(--text-sm); }
-  .reply { display: flex; gap: var(--s-3); }
-  .reply > div { display: grid; gap: 2px; min-width: 0; }
-  .reply small { font-size: var(--text-xs); color: var(--ink-3); }
-  .reply small b { color: var(--ink-2); }
-  .reply p { font-size: var(--text-sm); line-height: 1.55; overflow-wrap: anywhere; }
-  .reply-box { display: flex; align-items: center; gap: var(--s-2); }
-  .rules { display: grid; gap: var(--s-2); padding-left: var(--s-5); list-style: decimal; }
-  .rules li { font-size: var(--text-sm); line-height: 1.55; color: var(--ink-2); }
-  .rules li b { color: var(--ink); }
-  .rules li::marker { color: var(--link); font-weight: 800; }
-  .rail-topics { display: grid; gap: 2px; }
-  .rail-topic {
-    display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
-    padding: 8px 10px;
-    border-radius: var(--r-md);
-    text-align: left;
-    transition: background-color var(--dur-1) var(--ease-out);
-  }
-  .rail-topic:hover { background: var(--surface-2); }
-  .rail-topic.active { background: var(--accent-soft); color: var(--accent-text); }
-  .rail-topic span { min-width: 0; font-size: var(--text-sm); font-weight: 700; }
-  .rail-topic small { font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; }
-  .rail-topic.active small { color: var(--ink-2); }
 
   /* ============================================================= PROGRESS */
   .progress-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
