@@ -206,7 +206,9 @@ Status: **built** (`components/Brand.tsx`, `public/brand/*`, `public/favicon.svg
   where the thinking goes — is now the mark. It is drawn as **paper on ink**: a `#191622`
   tile (the fixed card ink, so it stays dark in both themes), a 1.5 px paper hairline so the
   tile still reads on the dark theme, and the head knocked out in `#fdfbf6` with the asterisk
-  as negative space.
+  as negative space. The rail shows a 40 px tile; the phone topbar shows a 44 px tile so it
+  sits at the same height as the round controls beside it (`align-self: center` — the rail's
+  `flex-start` used to pin the tile to the top edge of the bar).
 - The artwork ships once as an **alpha mask** (`brand/logo-mark.png`, 482×512, trimmed). CSS
   paints it with `mask-image`, so the mark takes its colour from the stylesheet instead of
   being baked into a bitmap — no second asset for dark mode, and it stays crisp at 24 px.
@@ -220,11 +222,13 @@ Status: **built** (`components/Brand.tsx`, `public/brand/*`, `public/favicon.svg
 
 ## 10. Verification (this pass)
 
-- `tsc` clean · 59/59 tests · `vite build` ✓ 18.5 s.
+- `tsc` clean · 59/59 tests · `vite build` ✓ 18.1 s.
 - axe **0 violations**: app 12 views light + dark, mobile 8 views, onboarding 4, landing 7,
   book page + contents, chapter top/mid/end light + dark.
 - `docW == vw` at 390 / 768 / 1024 / 1280 / 1440.
-- Fixed on the way: a file input with no label and an avatar button whose accessible name
+- Fixed on the way: the mark's tile was pinned to the top of the phone topbar (the rail's
+  `align-self: flex-start` leaked into the bar) and read one size smaller than the controls
+  it sits between; a file input with no label and an avatar button whose accessible name
   dropped its monogram; lime `pop` stamps and monogram discs used theme ink and failed
   contrast in dark mode; `ArtStage` kept the prop `<img>` after the switch to backdrops.
   Previously fixed: mastery percentages were multiplied by 100 (`1400%` on the chapter

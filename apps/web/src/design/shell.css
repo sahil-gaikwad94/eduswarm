@@ -27,7 +27,10 @@
     overscroll-behavior: contain;
   }
 
-  .brand-button { display: inline-flex; border-radius: var(--r-md); align-self: flex-start; }
+  .brand-button { display: inline-flex; border-radius: var(--r-md); }
+  /* The rail stacks top-down, so its brand sits at the start edge. The phone
+     topbar is a centred row — inheriting that would pin the tile to the top. */
+  .sidebar .brand-button { align-self: flex-start; }
   .brand-button:focus-visible { outline: none; box-shadow: var(--focus); }
   .brand {
     display: inline-flex; align-items: center; gap: 11px;
@@ -323,7 +326,11 @@
   @media (max-width: 1080px) {
     .app { grid-template-columns: minmax(0, 1fr); padding: 0; gap: 0; }
     .sidebar { display: none; }
-    .topbar-mobile-brand { display: inline-flex; }
+    .topbar-mobile-brand { display: inline-flex; align-self: center; }
+    /* Match the height of the round controls it sits beside, so the tile reads
+       as part of the row instead of a smaller badge pinned to it. */
+    .topbar-mobile-brand .brand-mark { width: 44px; height: 44px; border-radius: 14px; }
+    .topbar-mobile-brand .logo-mark { width: 26px; height: 27px; }
     .dock { display: flex; }
     #main { padding-bottom: calc(var(--dock-h) + 34px); }
   }
