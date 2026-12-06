@@ -18,7 +18,7 @@
   table { border-collapse: collapse; }
   fieldset { border: 0; padding: 0; }
   [hidden] { display: none !important; }
-  ::selection { background: color-mix(in srgb, var(--accent-strong) 38%, transparent); }
+  ::selection { background: var(--marker); color: var(--ink); }
 }
 
 @layer base {
@@ -29,26 +29,55 @@
   body {
     font-family: var(--font-body);
     font-size: var(--text-base);
-    font-weight: 500;
+    font-weight: 440;
     color: var(--ink);
     overflow-x: hidden;
+    /* Paper, not screen: a warm wash plus two soft blobs of colour, both static.
+       Fixed so the page scrolls over a still surface instead of dragging it. */
+    background-image:
+      radial-gradient(58% 46% at 12% -4%, color-mix(in srgb, var(--pop-lime) 26%, transparent), transparent 70%),
+      radial-gradient(52% 42% at 92% 2%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 72%),
+      radial-gradient(60% 50% at 50% 104%, color-mix(in srgb, var(--pop-coral) 16%, transparent), transparent 72%);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
   }
+  /* Grain: one repeating SVG turbulence, 3.5% opacity, non-interactive. */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    pointer-events: none;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  [data-theme='dark'] body::before { opacity: 0.06; }
+  .app, .landing, .onboarding, .screen { position: relative; z-index: 1; }
 
   h1, h2, h3, h4, .display {
     font-family: var(--font-display);
-    font-weight: 600;
-    line-height: 1.08;
-    letter-spacing: -0.012em;
+    font-weight: 700;
+    line-height: 1.02;
+    letter-spacing: -0.028em;
+    font-variation-settings: 'wght' 700;
   }
   h1 { font-size: var(--text-3xl); }
-  h2 { font-size: var(--text-xl); }
-  h3 { font-size: var(--text-lg); }
-  h4 { font-size: var(--text-md); }
-  b, strong { font-weight: 800; }
+  h2 { font-size: var(--text-xl); letter-spacing: -0.022em; }
+  h3 { font-size: var(--text-lg); letter-spacing: -0.018em; }
+  h4 { font-size: var(--text-md); letter-spacing: -0.012em; }
+  b, strong { font-weight: 700; }
   small { font-size: var(--text-sm); }
   a { text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 
-  :focus-visible { outline: 2.5px solid var(--link); outline-offset: 2px; border-radius: 8px; }
+  /* Micro label: the small caps line that labels every block in the arcade. */
+  .eyebrow {
+    font-family: var(--font-body);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  :focus-visible { outline: 2.5px solid var(--link); outline-offset: 2px; border-radius: 10px; }
 
   #main:focus { outline: none; }
 
@@ -93,15 +122,7 @@
   .strong { font-weight: 800; }
   .fine-print { font-size: var(--text-xs); color: var(--ink-3); }
 
-  .eyebrow {
-    font-size: var(--text-xs);
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--ink-3);
-  }
-
-  .num { font-family: var(--font-display); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .num { font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
   .mono { font-family: var(--font-mono); }
   .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .clamp-2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

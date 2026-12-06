@@ -185,7 +185,9 @@ export function Mermaid({ chart, chartId }: { chart: string; chartId: string }) 
     import('mermaid')
       .then(({ default: mermaid }) => {
         if (cancelled) return;
-        mermaid.initialize({ startOnLoad: false, theme: theme === 'dark' ? 'dark' : 'neutral', securityLevel: 'strict' });
+        // suppressErrorRendering stops mermaid from appending its giant error
+        // bomb to <body> when a chart fails to parse — we show our own fallback.
+        mermaid.initialize({ startOnLoad: false, theme: theme === 'dark' ? 'dark' : 'neutral', securityLevel: 'strict', suppressErrorRendering: true });
         return mermaid.render(`mmd-${chartId}-${theme}`, chart).then(({ svg }) => {
           if (!cancelled && ref.current) ref.current.innerHTML = svg;
         });
@@ -194,6 +196,13 @@ export function Mermaid({ chart, chartId }: { chart: string; chartId: string }) 
     return () => { cancelled = true; };
   }, [chart, chartId, theme]);
 
-  if (failed) return <pre className="mermaid-fallback" tabIndex={0} role="region" aria-label="Diagram source"><code>{chart}</code></pre>;
+  if (failed) {
+    return (
+      <div className="diagram-fail">
+        <p className="diagram-fail-label"><span aria-hidden>◆</span> Diagram unavailable — the source is below.</p>
+        <pre className="mermaid-fallback" tabIndex={0} role="region" aria-label="Diagram source"><code>{chart}</code></pre>
+      </div>
+    );
+  }
   return <div className="mermaid-chart" ref={ref} role="img" aria-label="Concept diagram" />;
 }

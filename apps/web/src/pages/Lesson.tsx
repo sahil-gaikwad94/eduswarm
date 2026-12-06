@@ -13,8 +13,8 @@ import type { Topic } from '../app/types';
 import { apiGet, apiPost, apiPut } from '../lib/api';
 import { BAND_LABEL, clamp, cx, masteryBand } from '../lib/format';
 import { celebrate, originOf } from '../motion/celebrate';
-import { Ring } from '../motion/primitives';
-import { Banner, Button, Card, Empty, Skeleton, XpPop, useToast } from '../components/primitives';
+import { HoldButton, Ring } from '../motion/primitives';
+import { Banner, Button, Card, Empty, Mood, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
 import { ArticleReader } from '../components/Reader';
 import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText';
 
@@ -57,6 +57,53 @@ export function Lesson() {
   const sourceRefs = (pack?.verification?.sourceRefs || []).filter((ref: { url?: string }) => /^https?:/i.test(String(ref.url || '')));
   const score = mastery.get(topicId)?.score ?? 0;
   const isComplete = completed.has(topicId);
+  // The chapter's place in the whole map — the big number on the spine.
+  // The chapter sits inside a book (its subject): volume number, cover stock and
+  // the chapter's place in that book.
+  const book = useMemo(() => {
+    const modules = [...new Set(topics.map((topic) => topic.module))];
+    const bookIndex = modules.indexOf(selected?.module || '');
+    const siblingsInBook = topics.filter((topic) => topic.module === selected?.module);
+    const chapterInBook = siblingsInBook.findIndex((topic) => topic.id === topicId) + 1;
+    return {
+      index: Math.max(0, bookIndex),
+      chapter: Math.max(1, chapterInBook),
+      total: siblingsInBook.length,
+      cover: Math.max(0, bookIndex) % 6,
+    };
+  }, [topics, selected?.module, topicId]);
+
+  const chapterNo = String(book.chapter).padStart(2, '0');
+
+  /** Rough reading time for a section: 220 words a minute, rounded up. */
+  const sectionMinutes = (body: string) => Math.max(1, Math.round(String(body).split(/\s+/).length / 220));
+
+  // Key terms and a one-line recap, both derived from the chapter itself.
+  const terms = useMemo(() => {
+    const found = new Set<string>();
+    sections.forEach((section) => {
+      String(section.body).replace(/\*\*([^*\n]{2,40})\*\*/g, (_match, term: string) => {
+        found.add(term.trim());
+        return '';
+      });
+    });
+    return [...found].slice(0, 20);
+  }, [sections]);
+
+  const recap = useMemo(
+    () =>
+      sections.map((section) => {
+        const clean = String(section.body)
+          .replace(/```[\s\S]*?```/g, ' ')
+          .replace(/\*\*|`|^#+\s*/gm, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const stop = clean.indexOf('. ');
+        const line = stop > 40 ? clean.slice(0, stop + 1) : clean.slice(0, 160);
+        return { heading: section.heading, line };
+      }),
+    [sections],
+  );
 
   const siblings = useMemo(() => (selected ? topics.filter((topic) => topic.module === selected.module) : []), [topics, selected]);
   const position = siblings.findIndex((topic) => topic.id === topicId);
@@ -181,27 +228,67 @@ export function Lesson() {
 
   return (
     <>
-      <div className="lesson-progress" aria-hidden><i style={{ transform: `scaleX(${progress})` }} /></div>
+      <ScrollProgress />
 
-      <header className="lesson-head">
-        <button type="button" className="back-link" onClick={() => navigate('dashboard')}>
-          <ArrowLeft size={16} /> Map
-        </button>
-        <p className="eyebrow">{selected.module}</p>
-        <h1>{selected.title}</h1>
-        <p className="lead">{selected.description}</p>
-        {pack && (
-          <div className="lesson-meta">
-            <span className={cx('stamp', isLocal ? 'local' : 'ai')}>
-              <ShieldCheck size={15} />
-              {isLocal ? 'EduSwarm authored chapter' : `Fact-checked · ${pack.verification?.claimsChecked || 0} claims`}
-            </span>
-            <span><Clock size={14} /> {pack.readingMinutes || selected.minutes} min read</span>
-            <span><List size={14} /> {sections.length} sections</span>
-            <span><Layers size={14} /> {depthLabel}</span>
-            <span className={cx('pill', isComplete ? 'pill-success' : '')}>{isComplete ? 'Lit' : BAND_LABEL[masteryBand(score)]}</span>
+      <header className="chapter-spine">
+        <div className="spine-body">
+          <div className="spine-crumb">
+            <button type="button" className="back-link" onClick={() => navigate('dashboard')}>
+              <ArrowLeft size={15} /> Map
+            </button>
+            <span aria-hidden className="crumb-slash">/</span>
+            <span className="spine-book" data-cover={book.cover} aria-hidden><b>{String(book.index + 1).padStart(2, '0')}</b></span>
+            <span className="crumb">{selected.module}</span>
+            <span className="crumb-fact">Vol. {String(book.index + 1).padStart(2, '0')} · Ch. {String(book.chapter).padStart(2, '0')} of {book.total}</span>
           </div>
-        )}
+
+          <h1 className="spine-title">
+            <span aria-hidden className="spine-num">{chapterNo}</span>
+            <span>{selected.title}</span>
+          </h1>
+          <p className="spine-lead">{selected.description}</p>
+
+          <div className="spine-meta">
+            {pack && (
+              <>
+                <span className={cx('stamp', isLocal ? 'local' : 'ai')}>
+                  <ShieldCheck size={14} />
+                  {isLocal ? 'Authored chapter' : `Fact-checked · ${pack.verification?.claimsChecked || 0} claims`}
+                </span>
+                <Mood tone={isComplete ? 'success' : 'blue'} live={!isComplete}>
+                  {isComplete ? 'Lit' : BAND_LABEL[masteryBand(score)]}
+                </Mood>
+                <span className="meta-fact"><Clock size={14} /> {pack.readingMinutes || selected.minutes} min</span>
+                <span className="meta-fact"><List size={14} /> {sections.length} parts</span>
+                <span className="meta-fact"><Layers size={14} /> {depthLabel}</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="spine-plate">
+          <div className="plate-ring">
+            <Ring value={score} size={96} stroke={8} label={`Mastery ${Math.round(score * 100)} percent`}>
+              <b>{Math.round(score * 100)}<small>%</small></b>
+            </Ring>
+            <div className="plate-copy">
+              <span className="eyebrow">Mastery</span>
+              <b>{BAND_LABEL[masteryBand(score)]}</b>
+              <small>{sections.length} parts to read</small>
+            </div>
+          </div>
+          <div className="plate-action" ref={completeRef}>
+            {isComplete ? (
+              <span className="lit-stamp"><Check size={15} /> Place lit</span>
+            ) : (
+              <HoldButton className="btn-primary" onConfirm={markComplete} disabled={Boolean(job)}>
+                <Check size={16} /> Hold to light
+              </HoldButton>
+            )}
+            <XpPop amount={40} show={xpPop} />
+          </div>
+          <p className="plate-hint">{isComplete ? 'Lit. Re-read anytime — mastery still moves.' : 'Read, then hold the button to bank +40 XP.'}</p>
+        </div>
       </header>
 
       {job && (
@@ -243,256 +330,61 @@ export function Lesson() {
       )}
 
       {pack && isLocal && bannerOpen && (
-        <Banner
-          icon={<Sparkles size={18} />}
-          title={guest ? 'Free chapter — no account needed.' : 'Authored chapter, ready instantly.'}
-          action={(
-            <div className="row-tight">
-              {guest ? (
-                <Button size="sm" onClick={() => requireAccount()}>Sign in free</Button>
-              ) : (
-                <Button size="sm" variant="soft" icon={<Sparkles size={14} />} onClick={() => void start(selected, depth, true)}>AI expansion</Button>
-              )}
-              <Button size="sm" variant="ghost" onClick={() => setBannerOpen(false)}>Keep reading</Button>
-            </div>
-          )}
-        >
-          {guest
-            ? 'Written and reviewed by our curriculum team. Sign in to save progress, notes, flashcards and your streak.'
-            : `${sections.length} sections, worked examples, a cheat sheet and practice — no model call needed. Want another angle? Generate an AI expansion.`}
-        </Banner>
+        <div className="chapter-note">
+          <span className="note-mark" aria-hidden><Sparkles size={16} /></span>
+          <div className="note-copy">
+            <b>{guest ? 'Free chapter — no account needed.' : 'Authored chapter, ready instantly.'}</b>
+            <small>
+              {guest
+                ? 'Written and reviewed by our curriculum team. Sign in to save progress, notes, flashcards and your streak.'
+                : `${sections.length} parts, worked examples, a cheat sheet and practice — no model call needed. Want another angle? Generate an AI expansion.`}
+            </small>
+          </div>
+          <div className="note-actions">
+            {guest ? (
+              <Button size="sm" onClick={() => requireAccount()}>Sign in free</Button>
+            ) : (
+              <Button size="sm" variant="soft" icon={<Sparkles size={14} />} onClick={() => void start(selected, depth, true)}>AI expansion</Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => setBannerOpen(false)}>Keep reading</Button>
+          </div>
+        </div>
       )}
 
       {pack && (
-        <div className="lesson-layout">
-          <article className="lesson-article" ref={articleRef}>
-            {sections.map((section, i) => (
-              <section className="lesson-section" key={section.heading} data-section={i}>
-                <span className="section-number" aria-hidden>{String(i + 1).padStart(2, '0')}</span>
-                <div className="section-body">
-                  <h2>{section.heading}</h2>
-                  <RichText text={String(section.body)} />
-                </div>
-              </section>
-            ))}
-
-            {pack.localCompanion && (
-              <Card className="companion">
-                <p className="eyebrow">Reference companion</p>
-                <h2>{pack.localCompanion.title}</h2>
-                <p className="muted">{pack.localCompanion.summary}</p>
-                {(pack.localCompanion.sections || []).map((section: { heading: string; body: string }) => (
-                  <details key={section.heading}>
-                    <summary>{section.heading}</summary>
-                    <RichText text={String(section.body)} />
-                  </details>
-                ))}
-              </Card>
-            )}
-
-            {pack.codeExamples?.length ? (
-              <section className="lesson-extra">
-                <p className="eyebrow">Worked code</p>
-                <h2>Read the invariant before the syntax</h2>
-                {pack.codeExamples.map((example: { title?: string; language?: string; code: string; explanation?: string }, i: number) => (
-                  <CodeBlock key={example.title || i} {...example} />
-                ))}
-              </section>
-            ) : null}
-
-            {pack.diagrams?.length ? (
-              <section className="lesson-extra">
-                <p className="eyebrow">Visual maps</p>
-                <h2>Redraw these from memory</h2>
-                {pack.diagrams.map((diagram: { title?: string; caption?: string; mermaid: string }, i: number) => (
-                  <figure className="diagram-card card" key={diagram.title || i}>
-                    <figcaption>
-                      <b>{diagram.title}</b>
-                      {diagram.caption && <small>{diagram.caption}</small>}
-                    </figcaption>
-                    <Mermaid chart={diagram.mermaid} chartId={`${topicId}-${i}`} />
-                  </figure>
-                ))}
-              </section>
-            ) : null}
-
-            {pack.cheatSheet?.length ? (
-              <Card className="cheatsheet">
-                <div className="section-head">
-                  <div>
-                    <p className="eyebrow">Cheat sheet</p>
-                    <h2>Tick what you can recall</h2>
-                  </div>
-                  <span className="pill pill-lime">{checks.length}/{pack.cheatSheet.length}</span>
-                </div>
-                <ul>
-                  {pack.cheatSheet.map((line: string, i: number) => (
-                    <li key={i} className={cx(checks.includes(i) && 'checked')}>
-                      <button type="button" onClick={() => toggleCheck(i)} aria-pressed={checks.includes(i)}>
-                        <span className="check-box" aria-hidden>{checks.includes(i) ? <Check size={13} /> : null}</span>
-                        <span>{line}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-            ) : null}
-
-            {videos.length > 0 && (
-              <section className="lesson-extra">
-                <p className="eyebrow">Recommended videos</p>
-                <h2>Watch after the chapter</h2>
-                <div className="link-list">
-                  {videos.map((video) => (
-                    <a key={video.url} href={video.url} target="_blank" rel="noreferrer noopener" className="link-row">
-                      <span className="link-icon"><Play size={15} /></span>
-                      <span className="link-copy">
-                        <b>{video.title}</b>
-                        <small>{video.publisher}{video.kind ? ` · ${video.kind}` : ''}</small>
-                      </span>
-                      <ExternalLink size={15} />
-                    </a>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {sourceRefs.length > 0 && (
-              <section className="lesson-extra">
-                <p className="eyebrow">Source reading</p>
-                <h2>Open inside EduSwarm</h2>
-                <div className="link-list">
-                  {sourceRefs.slice(0, 8).map((ref: { url: string; title: string; publisher?: string; kind?: string }) => (
-                    <button key={ref.url} type="button" className="link-row" onClick={() => setSource(ref)}>
-                      <span className="link-icon"><BookOpen size={15} /></span>
-                      <span className="link-copy">
-                        <b>{ref.title}</b>
-                        <small>{ref.publisher}{ref.kind ? ` · ${ref.kind}` : ''}</small>
-                      </span>
-                      <ArrowRight size={15} />
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            <Card className="notes-box">
-              <div className="section-head">
-                <div>
-                  <p className="eyebrow">Your notes</p>
-                  <h2>Write it in your own words</h2>
-                </div>
-                {!guest && <span className="note-state" aria-live="polite">{noteState === 'saving' ? 'Saving…' : noteState === 'saved' ? 'Saved' : noteState === 'dirty' ? 'Unsaved' : 'Private to you'}</span>}
+        <div className="chapter-body">
+          <aside className="chapter-rail" aria-label="Chapter contents and tools">
+            <div className="rail-block">
+              <div className="rail-head">
+                <p className="eyebrow">In this place</p>
+                <span className="pill">{sections.length}</span>
               </div>
-              {guest ? (
-                <div className="guest-box">
-                  <p className="muted">Sign in to write notes that stay with this place.</p>
-                  <Button size="sm" onClick={() => requireAccount()}>Sign in free</Button>
-                </div>
-              ) : (
-                <textarea
-                  className="textarea"
-                  value={notes}
-                  onChange={(event) => { setNotes(event.target.value); setNoteState('dirty'); }}
-                  rows={5}
-                  placeholder="Summarise the core idea in your own words — retrieval beats re-reading."
-                  aria-label="Your notes for this place"
-                />
-              )}
-            </Card>
-
-            <Card className="doubt-box">
-              <div className="section-head">
-                <div>
-                  <p className="eyebrow">Ask the party</p>
-                  <h2>Stuck on this place?</h2>
-                </div>
-                <span className="brain-tag"><Brain size={15} /> Grounded in this chapter</span>
-              </div>
-              {guest ? (
-                <div className="guest-box">
-                  <p className="muted">The Dean answers doubts anchored to this exact place for signed-in learners.</p>
-                  <Button size="sm" onClick={() => requireAccount()}>Sign in free</Button>
-                </div>
-              ) : (
-                <>
-                  <div className="chip-row">
-                    {PROMPTS.map((prompt) => (
-                      <button key={prompt} type="button" className="chip" onClick={() => { setDoubt(prompt); void ask(prompt); }} disabled={doubtBusy}>
-                        {prompt}
-                      </button>
-                    ))}
-                  </div>
-                  <form
-                    className="doubt-form"
-                    onSubmit={(event) => { event.preventDefault(); void ask(doubt); }}
-                  >
-                    <input
-                      className="input"
-                      value={doubt}
-                      onChange={(event) => setDoubt(event.target.value)}
-                      placeholder="Ask anything about this place…"
-                      aria-label="Your question"
-                    />
-                    <Button type="submit" disabled={doubtBusy || doubt.trim().length < 3}>
-                      {doubtBusy ? <><span className="spinner" /> Solving</> : 'Ask'}
-                    </Button>
-                  </form>
-                  {doubtAnswer && (
-                    <div className="doubt-answer" role="status">
-                      <RichText text={doubtAnswer.answer} />
-                      {(doubtAnswer.related || []).map((item) => (
-                        <p className="muted" key={item.id}><b>Related:</b> <PlainText text={item.question} /> — <PlainText text={item.explanation} /></p>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </Card>
-
-            <div className="lesson-actions">
-              <Button variant="secondary" icon={<Zap size={16} />} onClick={() => navigate('kit-practice')}>Quiz this place</Button>
-              <Button variant="secondary" icon={<Layers size={16} />} onClick={() => navigate('flashcards')}>Loot</Button>
-              <Button variant="secondary" icon={<NotebookPen size={16} />} onClick={() => navigate('library')}>Archive</Button>
-            </div>
-
-            <nav className="lesson-pager" aria-label="Lesson navigation">
-              {prev ? <Pager topic={prev} direction="prev" onOpen={choose} /> : <span />}
-              <div className="complete-wrap" ref={completeRef}>
-                {isComplete ? (
-                  <span className="complete-done"><Check size={15} /> Lit</span>
-                ) : (
-                  <Button icon={<Check size={16} />} onClick={markComplete}>Light this place · +40 XP</Button>
-                )}
-                <XpPop amount={40} show={xpPop} />
-              </div>
-              {next ? <Pager topic={next} direction="next" onOpen={choose} /> : <span />}
-            </nav>
-          </article>
-
-          <aside className="lesson-rail" aria-label="Lesson tools">
-            <Card className="rail-card">
-              <p className="eyebrow">In this place</p>
-              <nav aria-label="Sections">
+              <nav className="toc" aria-label="Sections">
                 {sections.map((section, i) => (
-                  <button key={section.heading} type="button" className={cx('rail-link', active === i && 'active')} onClick={() => goTo(i)} aria-current={active === i ? 'true' : undefined}>
-                    <span>{String(i + 1).padStart(2, '0')}</span>
-                    {section.heading}
+                  <button
+                    key={section.heading}
+                    type="button"
+                    className={cx('toc-link', active === i && 'active')}
+                    onClick={() => goTo(i)}
+                    aria-current={active === i ? 'true' : undefined}
+                  >
+                    <span className="toc-num">{String(i + 1).padStart(2, '0')}</span>
+                    <span className="toc-label">{section.heading}</span>
                   </button>
                 ))}
               </nav>
               <div className="rail-progress">
-                <Ring value={progress} size={44} stroke={5} label="Reading progress">
+                <Ring value={progress} size={44} stroke={5} label={`Read ${Math.round(progress * 100)} percent`}>
                   <b>{Math.round(progress * 100)}</b>
                 </Ring>
                 <div>
                   <b>{Math.round(progress * 100)}% read</b>
-                  <small>Mastery {score} · {BAND_LABEL[masteryBand(score)]}</small>
+                  <small>{BAND_LABEL[masteryBand(score)]} · {Math.round(score * 100)}% mastery</small>
                 </div>
               </div>
-            </Card>
+            </div>
 
-            <Card className="rail-card rail-ai">
+            <div className="rail-block rail-ai">
               <p className="eyebrow">{isLocal ? 'Optional · AI expansion' : 'Regenerate with AI'}</p>
               <p className="muted">
                 {isLocal
@@ -518,8 +410,258 @@ export function Lesson() {
                 {isLocal ? 'Generate AI expansion' : 'Regenerate chapter'}
               </Button>
               <small className="muted">If the party is offline, the chapter you are reading stays available.</small>
-            </Card>
+            </div>
           </aside>
+
+          <article className="chapter-main" ref={articleRef}>
+            {sections.map((section, i) => (
+              <section className="chapter-section" key={section.heading} data-section={i}>
+                <header className="part-head">
+                  <span className="part-num" aria-hidden>{String(i + 1).padStart(2, '0')}</span>
+                  <h2>{section.heading}</h2>
+                  <span className="part-time"><Clock size={12} /> {sectionMinutes(section.body)} min</span>
+                </header>
+                <div className="chapter-prose">
+                  <RichText text={String(section.body)} />
+                </div>
+              </section>
+            ))}
+
+            {pack.localCompanion && (
+              <section className="breakout">
+                <header className="breakout-head">
+                  <span className="eyebrow">Reference companion</span>
+                  <h2>{pack.localCompanion.title}</h2>
+                  <p className="muted">{pack.localCompanion.summary}</p>
+                </header>
+                <div className="companion-list">
+                  {(pack.localCompanion.sections || []).map((section: { heading: string; body: string }) => (
+                    <details key={section.heading} className="companion-item">
+                      <summary>{section.heading}</summary>
+                      <RichText text={String(section.body)} />
+                    </details>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {pack.codeExamples?.length ? (
+              <section className="breakout">
+                <header className="breakout-head">
+                  <span className="eyebrow">Worked code</span>
+                  <h2>Read the invariant before the syntax</h2>
+                </header>
+                {pack.codeExamples.map((example: { title?: string; language?: string; code: string; explanation?: string }, i: number) => (
+                  <CodeBlock key={example.title || i} {...example} />
+                ))}
+              </section>
+            ) : null}
+
+            {pack.diagrams?.length ? (
+              <section className="breakout">
+                <header className="breakout-head">
+                  <span className="eyebrow">Visual maps</span>
+                  <h2>Redraw these from memory</h2>
+                </header>
+                {pack.diagrams.map((diagram: { title?: string; caption?: string; mermaid: string }, i: number) => (
+                  <figure className="diagram-card" key={diagram.title || i}>
+                    <figcaption>
+                      <b>{diagram.title}</b>
+                      {diagram.caption && <small>{diagram.caption}</small>}
+                    </figcaption>
+                    <Mermaid chart={diagram.mermaid} chartId={`${topicId}-${i}`} />
+                  </figure>
+                ))}
+              </section>
+            ) : null}
+
+            {pack.cheatSheet?.length ? (
+              <section className="breakout">
+                <header className="breakout-head breakout-head-row">
+                  <div>
+                    <span className="eyebrow">Cheat sheet</span>
+                    <h2>Tick what you can recall</h2>
+                  </div>
+                  <span className="pill pill-lime">{checks.length}/{pack.cheatSheet.length}</span>
+                </header>
+                <ul className="cheat-grid">
+                  {pack.cheatSheet.map((line: string, i: number) => (
+                    <li key={i} className={cx(checks.includes(i) && 'checked')}>
+                      <button type="button" onClick={() => toggleCheck(i)} aria-pressed={checks.includes(i)}>
+                        <span className="check-box" aria-hidden>{checks.includes(i) ? <Check size={13} /> : null}</span>
+                        <span>{line}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            {(videos.length > 0 || sourceRefs.length > 0) && (
+              <section className="breakout">
+                <header className="breakout-head">
+                  <span className="eyebrow">Elsewhere</span>
+                  <h2>Go deeper after this chapter</h2>
+                </header>
+                <div className="elsewhere">
+                  {videos.map((video) => (
+                    <a key={video.url} href={video.url} target="_blank" rel="noreferrer noopener" className="link-row">
+                      <span className="link-icon"><Play size={15} /></span>
+                      <span className="link-copy">
+                        <b>{video.title}</b>
+                        <small>{video.publisher}{video.kind ? ` · ${video.kind}` : ''}</small>
+                      </span>
+                      <ExternalLink size={15} />
+                    </a>
+                  ))}
+                  {sourceRefs.slice(0, 8).map((ref: { url: string; title: string; publisher?: string; kind?: string }) => (
+                    <button key={ref.url} type="button" className="link-row" onClick={() => setSource(ref)}>
+                      <span className="link-icon"><BookOpen size={15} /></span>
+                      <span className="link-copy">
+                        <b>{ref.title}</b>
+                        <small>{ref.publisher}{ref.kind ? ` · ${ref.kind}` : ''}</small>
+                      </span>
+                      <ArrowRight size={15} />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {recap.length ? (
+              <section className="breakout recap">
+                <header className="breakout-head">
+                  <span className="eyebrow">Recap</span>
+                  <h2>What you just read, in {recap.length} lines</h2>
+                </header>
+                <ol className="recap-list">
+                  {recap.map((item, i) => (
+                    <li key={item.heading}>
+                      <span className="recap-num" aria-hidden>{String(i + 1).padStart(2, '0')}</span>
+                      <span className="recap-copy">
+                        <b>{item.heading}</b>
+                        <small>{item.line}</small>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
+
+            {terms.length >= 3 ? (
+              <section className="breakout terms">
+                <header className="breakout-head">
+                  <span className="eyebrow">Key terms</span>
+                  <h2>{terms.length} ideas this chapter names</h2>
+                </header>
+                <ul className="term-strip">
+                  {terms.map((term) => <li key={term}><span className="term-chip">{term}</span></li>)}
+                </ul>
+              </section>
+            ) : null}
+
+            <div className="desk">
+              <section className="desk-panel">
+                <header className="desk-head">
+                  <div>
+                    <span className="eyebrow">Your notes</span>
+                    <h2>Write it in your own words</h2>
+                  </div>
+                  {!guest && <span className="note-state" aria-live="polite">{noteState === 'saving' ? 'Saving…' : noteState === 'saved' ? 'Saved' : noteState === 'dirty' ? 'Unsaved' : 'Private to you'}</span>}
+                </header>
+                {guest ? (
+                  <div className="guest-box">
+                    <p className="muted">Sign in to write notes that stay with this place.</p>
+                    <Button size="sm" onClick={() => requireAccount()}>Sign in free</Button>
+                  </div>
+                ) : (
+                  <textarea
+                    className="textarea"
+                    value={notes}
+                    onChange={(event) => { setNotes(event.target.value); setNoteState('dirty'); }}
+                    rows={6}
+                    placeholder="Summarise the core idea in your own words — retrieval beats re-reading."
+                    aria-label="Your notes for this place"
+                  />
+                )}
+              </section>
+
+              <section className="desk-panel desk-doubt">
+                <header className="desk-head">
+                  <div>
+                    <span className="eyebrow">Ask the party</span>
+                    <h2>Stuck on this place?</h2>
+                  </div>
+                  <span className="brain-tag"><Brain size={14} /> Grounded here</span>
+                </header>
+                {guest ? (
+                  <div className="guest-box">
+                    <p className="muted">The Dean answers doubts anchored to this exact place for signed-in learners.</p>
+                    <Button size="sm" onClick={() => requireAccount()}>Sign in free</Button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="chip-row">
+                      {PROMPTS.map((prompt) => (
+                        <button key={prompt} type="button" className="chip" onClick={() => { setDoubt(prompt); void ask(prompt); }} disabled={doubtBusy}>
+                          {prompt}
+                        </button>
+                      ))}
+                    </div>
+                    <form className="doubt-form" onSubmit={(event) => { event.preventDefault(); void ask(doubt); }}>
+                      <input
+                        className="input"
+                        value={doubt}
+                        onChange={(event) => setDoubt(event.target.value)}
+                        placeholder="Ask anything about this place…"
+                        aria-label="Your question"
+                      />
+                      <Button type="submit" disabled={doubtBusy || doubt.trim().length < 3}>
+                        {doubtBusy ? <><span className="spinner" /> Solving</> : 'Ask'}
+                      </Button>
+                    </form>
+                    {doubtAnswer && (
+                      <div className="doubt-answer" role="status">
+                        <RichText text={doubtAnswer.answer} />
+                        {(doubtAnswer.related || []).map((item) => (
+                          <p className="muted" key={item.id}><b>Related:</b> <PlainText text={item.question} /> — <PlainText text={item.explanation} /></p>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </section>
+            </div>
+
+            <div className="lesson-actions">
+              <Button variant="secondary" icon={<Zap size={16} />} onClick={() => navigate('kit-practice')}>Quiz this place</Button>
+              <Button variant="secondary" icon={<Layers size={16} />} onClick={() => navigate('flashcards')}>Loot</Button>
+              <Button variant="secondary" icon={<NotebookPen size={16} />} onClick={() => navigate('library')}>Archive</Button>
+            </div>
+
+            <nav className="chapter-pager" aria-label="Chapter navigation">
+              {prev ? <Pager topic={prev} direction="prev" onOpen={choose} /> : <span className="pager-gap" />}
+              <span className="pager-mid" aria-hidden>{chapterNo}</span>
+              {next ? <Pager topic={next} direction="next" onOpen={choose} /> : <span className="pager-gap" />}
+            </nav>
+
+            <footer className="chapter-end">
+              <span className="end-mark" aria-hidden>◆</span>
+              <div className="end-copy">
+                <span className="eyebrow">End of chapter</span>
+                <p>{sections.length} parts · {Math.round(progress * 100)}% read · {Math.round(score * 100)}% mastery</p>
+              </div>
+              <div className="end-actions">
+                {isComplete ? (
+                  <span className="lit-stamp"><Check size={15} /> Place lit</span>
+                ) : (
+                  <HoldButton className="btn-ink btn-sm" onConfirm={markComplete}>
+                    <Check size={15} /> Hold to light · +40 XP
+                  </HoldButton>
+                )}
+              </div>
+            </footer>
+          </article>
         </div>
       )}
 

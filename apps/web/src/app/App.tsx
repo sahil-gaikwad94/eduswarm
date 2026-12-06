@@ -10,9 +10,12 @@ import { SearchPalette } from './shell/SearchPalette';
 import { Pages } from '../pages/Pages';
 import { Landing } from '../pages/Landing';
 import { Onboarding } from '../pages/Onboarding';
+import { KitGallery } from '../pages/KitGallery';
 
 function Root() {
   const { status, view, page, selected } = useApp();
+  // Dev-only living style guide: /?kit
+  if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('kit')) return <KitGallery />;
   if (status === 'booting') return <BootScreen />;
   if (status === 'error') return <ErrorScreen />;
   return (

@@ -1,18 +1,19 @@
 /* ============================================================================
-   Playdeck — the eduSwarm skin.
+   Sticker Arcade — the eduSwarm skin.
 
-   A light canvas, soft dusty gradient cards, glossy 3D props, giant numerals
-   and one pill action per screen. Colour never shouts: every hue is a muted
-   jewel tone, text on a colour card is always ink, and the only strong darks
-   are the ink itself and the night canvas.
+   Warm paper, glossy 3D props, and an interface built like a table of physical
+   objects: anything you can touch wears an ink outline and casts a hard offset
+   shadow, and pressing it drops it into that shadow. Colour cards stay pastel
+   so the props read; the pop palette is reserved for stickers, markers and
+   focus, never for a page background.
    ========================================================================== */
 
 @layer reset, base, components, shell, pages, utilities;
 
 :root {
   /* ------------------------------------------------------------- type */
-  --font-display: 'Fredoka Variable', 'Nunito Variable', 'Noto Sans Math', system-ui, sans-serif;
-  --font-body: 'Nunito Variable', 'Noto Sans Math', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Instrument Sans Variable', 'Noto Sans Math', system-ui, sans-serif;
+  --font-body: 'Instrument Sans Variable', 'Noto Sans Math', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --text-xs: 0.75rem;
@@ -21,9 +22,10 @@
   --text-md: 1.125rem;
   --text-lg: 1.375rem;
   --text-xl: 1.75rem;
-  --text-2xl: 2.25rem;
-  --text-3xl: 3rem;
-  --text-4xl: 4rem;
+  --text-2xl: 2.35rem;
+  --text-3xl: 3.15rem;
+  --text-4xl: 4.25rem;
+  --text-5xl: 5.5rem;
 
   /* ------------------------------------------------------------ space */
   --s-1: 4px;
@@ -70,25 +72,42 @@
   --z-loader: 80;
 
   /* ------------------------------------------------- neutral · daylight */
-  --bg: #f3f4f9;
-  --bg-2: #e9ebf3;
-  --surface: #ffffff;
-  --surface-2: #f6f7fb;
-  --surface-3: #eceef6;
-  --chrome-bg: rgba(255, 255, 255, 0.82);
-  --ink: #1d2133;
-  --ink-2: #454b62;
-  --ink-3: #616780;
-  --line: rgba(29, 33, 51, 0.08);
-  --line-2: rgba(29, 33, 51, 0.14);
-  --edge: rgba(29, 33, 51, 0.05);
+  --bg: #f6f4ee;
+  --bg-2: #eeeade;
+  --surface: #fffdf8;
+  --surface-2: #f8f5ec;
+  --surface-3: #efeadd;
+  --chrome-bg: rgba(255, 253, 248, 0.84);
+  --ink: #191622;
+  --ink-2: #48434f;
+  --ink-3: #635d6e;
+  --line: rgba(25, 22, 34, 0.1);
+  --line-2: rgba(25, 22, 34, 0.18);
+  --edge: rgba(25, 22, 34, 0.06);
 
   /* Colour cards are light in every theme, so they carry their own ink. */
-  --card-ink: #1d2133;
-  --card-ink-2: #41475e;
-  --card-ink-3: #5a6078;
-  --glass: rgba(255, 255, 255, 0.58);
+  --card-ink: #191622;
+  --card-ink-2: #45404f;
+  --card-ink-3: #5d5767;
+  --glass: rgba(255, 255, 255, 0.55);
   --glass-strong: rgba(255, 255, 255, 0.86);
+
+  /* ------------------------------------------------------ arcade · pop */
+  /* Stickers, markers, focus and highlights only — never a page background. */
+  --pop-lime: #d8f36b;
+  --pop-blue: #4b5ef2;
+  --pop-coral: #ff6f4d;
+  --pop-sun: #ffc83d;
+  --pop-violet: #8b6cf6;
+  --pop-mint: #59d3ab;
+  --marker: #f9e46b;
+
+  /* Physicality: what you can touch wears the outline and casts the shadow. */
+  --outline: var(--ink);
+  --lift-sm: 3px 3px 0 var(--outline);
+  --lift: 5px 5px 0 var(--outline);
+  --lift-lg: 8px 8px 0 var(--outline);
+  --press: translate(2px, 2px);
 
   /* --------------------------------------------------------- semantic */
   --success: #276c47;
@@ -130,12 +149,13 @@
   --lime: #9ccfae;
 
   /* -------------------------------------------------------- elevation */
-  --shadow-xs: 0 1px 2px rgba(29, 33, 51, 0.05);
-  --shadow-sm: 0 2px 6px -2px rgba(29, 33, 51, 0.07), 0 12px 26px -16px rgba(29, 33, 51, 0.16);
-  --shadow-md: 0 4px 10px -4px rgba(29, 33, 51, 0.08), 0 24px 46px -24px rgba(29, 33, 51, 0.22);
-  --shadow-lg: 0 34px 80px -34px rgba(29, 33, 51, 0.36);
-  --shadow-hero: 0 30px 64px -34px rgba(29, 58, 85, 0.42);
-  --focus: 0 0 0 3px color-mix(in srgb, var(--accent-strong) 45%, transparent);
+  --shadow-xs: 0 1px 2px rgba(25, 22, 34, 0.06);
+  --shadow-sm: 0 2px 6px -2px rgba(25, 22, 34, 0.08), 0 12px 26px -16px rgba(25, 22, 34, 0.18);
+  --shadow-md: 0 4px 10px -4px rgba(25, 22, 34, 0.09), 0 24px 46px -24px rgba(25, 22, 34, 0.24);
+  --shadow-lg: 0 34px 80px -34px rgba(25, 22, 34, 0.38);
+  --shadow-hero: 0 30px 64px -34px rgba(25, 40, 70, 0.44);
+  /* Focus is an ink ring with a paper gap: visible on any card colour. */
+  --focus: 0 0 0 3px var(--bg), 0 0 0 5px var(--outline);
 }
 
 /* ------------------------------------------------------------ worlds */
@@ -165,18 +185,25 @@
 
 /* ------------------------------------------------------------- night */
 [data-theme='dark'] {
-  --bg: #0f1117;
-  --bg-2: #0b0d12;
-  --surface: #181b24;
-  --surface-2: #1e222d;
-  --surface-3: #272c39;
-  --chrome-bg: rgba(24, 27, 36, 0.84);
-  --ink: #f2f3f8;
-  --ink-2: #bcc1d2;
-  --ink-3: #9097ab;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-2: rgba(255, 255, 255, 0.15);
+  --bg: #141118;
+  --bg-2: #0e0c11;
+  --surface: #1c1823;
+  --surface-2: #221d2b;
+  --surface-3: #2b2536;
+  --chrome-bg: rgba(28, 24, 35, 0.86);
+  --ink: #f5f2fb;
+  --ink-2: #c3bdd0;
+  --ink-3: #9a94a8;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-2: rgba(255, 255, 255, 0.17);
   --edge: rgba(0, 0, 0, 0.3);
+
+  /* Hard shadows read as mud on a dark canvas: keep the outline, soften the
+     cast so a pressed button still moves without a grey slab. */
+  --outline: rgba(255, 255, 255, 0.2);
+  --lift-sm: 3px 3px 0 rgba(0, 0, 0, 0.45);
+  --lift: 5px 5px 0 rgba(0, 0, 0, 0.5);
+  --lift-lg: 8px 8px 0 rgba(0, 0, 0, 0.55);
 
   --success: #6fcf97;
   --success-soft: #17301f;

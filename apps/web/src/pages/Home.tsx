@@ -12,17 +12,21 @@ import type { Topic } from '../app/types';
 import { apiGet } from '../lib/api';
 import { UNIVERSES, universeById } from '../lib/theme';
 import { BAND_LABEL, cx, firstName, formatMinutes, formatNumber, greeting, longDate, masteryBand } from '../lib/format';
-import { Bar, Collapse, NumberTicker, Ring, Stagger, StaggerItem } from '../motion/primitives';
+import { Bar, NumberTicker } from '../motion/primitives';
 import { Button, Card } from '../components/primitives';
+import { SubjectShelf, buildSubjects } from '../components/SubjectShelf';
 import { ArtStage } from '../components/ArtStage';
 
 const PAGE_SIZE = 6;
+/** Sentinel: the reader closed the book on purpose, so don't reopen the resume one. */
+const STOWED = '-';
 
 export function Home() {
   const { user, goal, topics, completed, mastery, dashboard, progress, switching, switchUniverse, choose, navigate } = useApp();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState('');
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  // '' follows the resume card; STOWED keeps every book closed.
+  const [openBook, setOpenBook] = useState<string>('');
   const [cap, setCap] = useState<Record<string, number>>({});
 
   useEffect(() => {
@@ -37,8 +41,6 @@ export function Home() {
     () => (query ? topics.filter((topic) => `${topic.title} ${topic.module} ${topic.description}`.toLowerCase().includes(query)) : topics),
     [topics, query],
   );
-  const modules = useMemo(() => [...new Set(visible.map((topic) => topic.module))], [visible]);
-
   const resume = useMemo(() => {
     const touched = progress.length ? topics.find((topic) => topic.id === progress[progress.length - 1].topicId) : null;
     return touched || topics.find((topic) => !completed.has(topic.id)) || topics[0] || null;
@@ -48,7 +50,16 @@ export function Home() {
   const streak = dashboard?.streak?.current || 0;
   const xp = dashboard?.xp || 0;
   const done = completed.size;
-  const isOpen = (module: string, index: number) => (query ? true : open[module] ?? index === 0);
+
+  const subjects = useMemo(() => buildSubjects(visible, completed, mastery), [visible, completed, mastery]);
+  const activeBook = openBook || resume?.module || '';
+  const openSubject = subjects.find((item) => item.module === activeBook) || null;
+  const shownInBook = openSubject ? openSubject.topics.slice(0, cap[openSubject.module] ?? PAGE_SIZE) : [];
+  const nextInBook = openSubject ? openSubject.topics.find((topic) => !completed.has(topic.id)) || openSubject.topics[0] : null;
+  const pullBook = (module: string) => {
+    setOpenBook(activeBook === module ? STOWED : module);
+    setCap({});
+  };
 
   return (
     <>
@@ -129,12 +140,12 @@ export function Home() {
         </div>
       </section>
 
-      <section className="syllabus" aria-label="World map">
+      <section className="syllabus" aria-label="Your shelf">
         <div className="section-head">
           <div>
-            <p className="eyebrow">World map</p>
-            <h2>{topics.length} places across {new Set(topics.map((topic) => topic.module)).size} regions</h2>
-            <p className="muted">Every place is open. Mastery grows as you read, practise and review.</p>
+            <p className="eyebrow">Your shelf</p>
+            <h2>{subjects.length} books · {visible.length} chapters</h2>
+            <p className="muted">Every subject is a book. Pull one off the shelf to read its contents.</p>
           </div>
           <label className="input-icon syllabus-search">
             <Search size={17} />
@@ -142,72 +153,70 @@ export function Home() {
               className="input input-pill"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
-              placeholder={`Find a place in ${universe.short}…`}
-              aria-label="Filter places"
+              placeholder={`Find a chapter in ${universe.short}…`}
+              aria-label="Filter chapters"
             />
           </label>
         </div>
 
-        <Stagger className="module-list">
-          {modules.map((module, index) => {
-            const group = visible.filter((topic) => topic.module === module);
-            const expanded = isOpen(module, index);
-            const shown = group.slice(0, cap[module] ?? PAGE_SIZE);
-            const doneInModule = group.filter((topic) => completed.has(topic.id)).length;
-            const summary = dashboard?.mastery?.find((item) => item.module === module);
-            const score = summary?.score ?? Math.round(group.reduce((sum, topic) => sum + (mastery.get(topic.id)?.score ?? 0), 0) / Math.max(1, group.length));
-            const minutes = group.reduce((sum, topic) => sum + (topic.minutes || 0), 0);
-            return (
-              <StaggerItem key={module}>
-                <Card className={cx('module-card', expanded && 'open')}>
-                  <button
-                    type="button"
-                    className="module-head"
-                    aria-expanded={expanded}
-                    onClick={() => setOpen((prev) => ({ ...prev, [module]: !expanded }))}
-                  >
-                    <span className="module-index">{String(index + 1).padStart(2, '0')}</span>
-                    <span className="module-title">
-                      <b>{module}</b>
-                      <small>{doneInModule} of {group.length} lit · {formatMinutes(minutes)}</small>
-                    </span>
-                    <Ring value={score / 100} size={46} stroke={5} tone={masteryBand(score)} label={`${module} mastery ${score}%`}>
-                      <b>{score}</b>
-                    </Ring>
-                    <ChevronDown className={cx('module-chevron', expanded && 'open')} size={20} />
-                  </button>
-                  <Collapse open={expanded}>
-                    <div className="route">
-                      {shown.map((topic) => (
-                        <Stop
-                          key={topic.id}
-                          topic={topic}
-                          onOpen={choose}
-                          done={completed.has(topic.id)}
-                          score={mastery.get(topic.id)?.score ?? 0}
-                          next={resume?.id === topic.id}
-                        />
-                      ))}
-                      {group.length > shown.length && (
-                        <button type="button" className="module-more" onClick={() => setCap((prev) => ({ ...prev, [module]: shown.length + PAGE_SIZE }))}>
-                          Show {Math.min(PAGE_SIZE, group.length - shown.length)} more places
-                        </button>
-                      )}
-                    </div>
-                  </Collapse>
-                </Card>
-              </StaggerItem>
-            );
-          })}
-        </Stagger>
-
-        {!modules.length && (
+        {subjects.length ? (
+          <SubjectShelf subjects={subjects} active={activeBook || undefined} glyph={universe.glyph} onSelect={pullBook} />
+        ) : (
           <Card className="empty">
             <div className="empty-icon"><Search size={22} /></div>
-            <h2>No place matches “{filter}”</h2>
-            <p>Try a broader word, or clear the filter to see the whole map.</p>
+            <h2>No book matches “{filter}”</h2>
+            <p>Try a broader word, or clear the filter to see the whole shelf.</p>
             <Button variant="secondary" onClick={() => setFilter('')}>Clear filter</Button>
           </Card>
+        )}
+
+        {openSubject && (
+          <div className="book-open">
+            <div className="book-open-head">
+              <span
+                className="book-swatch"
+                data-cover={Math.max(0, subjects.findIndex((item) => item.module === openSubject.module)) % 6}
+                aria-hidden
+              />
+              <div className="book-open-copy">
+                <p className="eyebrow">Contents</p>
+                <h3>{openSubject.module}</h3>
+                <small>
+                  {openSubject.done} of {openSubject.total} lit · {formatMinutes(openSubject.minutes)} · {openSubject.score}% mastery
+                </small>
+              </div>
+              <div className="book-open-actions">
+                {nextInBook && (
+                  <Button size="sm" iconRight={<ArrowRight size={16} />} onClick={() => choose(nextInBook)}>
+                    {openSubject.done ? 'Continue reading' : 'Start this book'}
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" onClick={() => { setOpenBook(STOWED); setCap({}); }}>Stow</Button>
+              </div>
+            </div>
+
+            <div className="route">
+              {shownInBook.map((topic) => (
+                <Stop
+                  key={topic.id}
+                  topic={topic}
+                  onOpen={choose}
+                  done={completed.has(topic.id)}
+                  score={mastery.get(topic.id)?.score ?? 0}
+                  next={resume?.id === topic.id}
+                />
+              ))}
+              {openSubject.topics.length > shownInBook.length && (
+                <button
+                  type="button"
+                  className="module-more"
+                  onClick={() => setCap((prev) => ({ ...prev, [openSubject.module]: shownInBook.length + PAGE_SIZE }))}
+                >
+                  Show {Math.min(PAGE_SIZE, openSubject.topics.length - shownInBook.length)} more chapters
+                </button>
+              )}
+            </div>
+          </div>
         )}
       </section>
 

@@ -36,8 +36,26 @@ export function IconButton({ label, className, children, ...rest }: React.Button
 
 /* ----------------------------------------------------------------- cards */
 
-export function Card({ className, inset, children, ...rest }: React.HTMLAttributes<HTMLDivElement> & { inset?: boolean }) {
-  return <div className={cx('card', inset && 'card-inset', className)} {...rest}>{children}</div>;
+export function Card({
+  className, inset, pop, spotlight, children, ...rest
+}: React.HTMLAttributes<HTMLDivElement> & { inset?: boolean; pop?: boolean; spotlight?: boolean }) {
+  // Spotlight cards track the pointer in CSS variables; no re-render involved.
+  const onPointerMove = spotlight
+    ? (e: React.PointerEvent<HTMLDivElement>) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`);
+        e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
+      }
+    : undefined;
+  return (
+    <div
+      className={cx('card', inset && 'card-inset', pop && 'card-pop', spotlight && 'spotlight', className)}
+      onPointerMove={onPointerMove}
+      {...rest}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function Chip({ active, className, children, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean }) {
@@ -45,6 +63,89 @@ export function Chip({ active, className, children, ...rest }: React.ButtonHTMLA
     <button type="button" className={cx('chip', active && 'active', className)} aria-pressed={active} {...rest}>
       {children}
     </button>
+  );
+}
+
+/* --------------------------------------------------------------- objects */
+
+/** A chip that has been slapped on the page: tilted, ringed, louder. */
+export function Sticker({ tone, tilt, className, children }: {
+  tone?: 'sun' | 'lime' | 'coral' | 'blue' | 'violet';
+  tilt?: boolean; className?: string; children: React.ReactNode;
+}) {
+  return (
+    <span className={cx('sticker', tone && tone !== 'sun' && `sticker-${tone}`, tilt && 'sticker-tilt', className)}>{children}</span>
+  );
+}
+
+/** Status label where the hue lives in the dot and the text always stays ink. */
+export function Mood({ tone, live, className, children }: {
+  tone?: 'success' | 'warning' | 'error' | 'blue' | 'coral' | 'violet';
+  live?: boolean; className?: string; children: React.ReactNode;
+}) {
+  return (
+    <span className={cx('mood', tone && `mood-${tone}`, live && 'mood-live', className)}>
+      <i aria-hidden />
+      {children}
+    </span>
+  );
+}
+
+/** A label that morphs into a two-line card on hover or keyboard focus. */
+export function Tooltip({ label, hint, className, children }: {
+  label: string; hint?: string; className?: string; children: React.ReactNode;
+}) {
+  const id = React.useId();
+  return (
+    <span className={cx('tip', className)}>
+      {React.isValidElement(children)
+        ? React.cloneElement(children as React.ReactElement<any>, { 'aria-describedby': id })
+        : children}
+      <span role="tooltip" id={id} className="tip-card">
+        {label}
+        {hint && <small>{hint}</small>}
+      </span>
+    </span>
+  );
+}
+
+/** Infinite strip. The second copy is decoration only, hidden from readers. */
+export function Marquee({ duration = 42, className, children }: {
+  duration?: number; className?: string; children: React.ReactNode;
+}) {
+  return (
+    <div className={cx('marquee', className)} style={{ '--marquee-dur': `${duration}s` } as React.CSSProperties}>
+      <div className="marquee-track">
+        <div className="marquee-set">{children}</div>
+        <div className="marquee-set" aria-hidden>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Reading progress for the chapter column. */
+export function ScrollProgress({ target }: { target?: React.RefObject<HTMLElement | null> }) {
+  const [pct, setPct] = useState(0);
+  React.useEffect(() => {
+    const read = () => {
+      const el = target?.current;
+      const total = el ? el.scrollHeight - el.clientHeight : document.documentElement.scrollHeight - window.innerHeight;
+      const top = el ? el.scrollTop : window.scrollY;
+      setPct(total > 0 ? Math.min(1, Math.max(0, top / total)) : 0);
+    };
+    read();
+    const node: HTMLElement | Window = target?.current ?? window;
+    node.addEventListener('scroll', read, { passive: true });
+    window.addEventListener('resize', read);
+    return () => {
+      node.removeEventListener('scroll', read);
+      window.removeEventListener('resize', read);
+    };
+  }, [target]);
+  return (
+    <div className="progress-line" aria-hidden>
+      {pct > 0.005 && <i style={{ width: `${pct * 100}%` }} />}
+    </div>
   );
 }
 

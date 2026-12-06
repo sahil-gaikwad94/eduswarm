@@ -1,0 +1,147 @@
+# EduSwarm — Redesign 4.0: "Sticker Arcade"
+
+The Playdeck skin was correct in colour but polite: soft shadows, uniform pills, one rhythm everywhere. It reads as a tidy dashboard, not as a place you want to spend an evening in. 4.0 keeps the pastel 3D props (they are the toy box) and rebuilds the *interface* around them with a harder, more physical language — and rebuilds the chapter page as an editorial object rather than a document dump.
+
+Two rules govern every decision below:
+
+1. **Everything that can be touched looks touchable.** Interactive surfaces carry an ink outline and a hard offset shadow; pressing one moves it into its own shadow.
+2. **Reading is laid out, not poured.** Long-form content is composed (spine, sticky contents, break-out cards, margin notes), never a single 68ch column of paragraphs.
+
+---
+
+## 1. References studied
+
+`recent.design` (Web · Interface · Motion feeds). The feed is poster-first, so what follows is the *pattern* each post is named for, and where it lands in EduSwarm:
+
+| Post | Pattern | Where it goes |
+|---|---|---|
+| Pool — Hold To Confirm | press-and-hold commit action | "Set out", "Light this place", practice submit |
+| Morphing Tooltips | label collapses/expands into a detail card | rail + toolbar icon buttons, stat chips |
+| Micro AI Cards | small cards that expand in place | doubt chips, party cards |
+| Fabric Map Component | draggable canvas of nodes | world map (phase 4) |
+| Moody Status Badges | dot + label, tone via hue only | mastery bands, streak, verification stamps |
+| Aave Website Navigation | mega-menu with staggered reveal | command palette |
+| Variable Font Motion Studies | weight/width shifts under scroll | chapter titles, numerals |
+| Coin Flip / Prismatic Forms | physical 3D motion on small objects | flashcard flip, XP pop |
+| Helix Type Animation | display type as the hero | landing + chapter hero |
+| Outcome Profile Cards | profile as a stack of plates | hero page |
+| AI Face cursor interaction | cursor-driven attention | spotlight cards |
+
+## 2. Design tokens
+
+- **Type.** *Bricolage Grotesque* (variable, quirky grotesque) for display and numerals; *Instrument Sans* for UI and long-form; JetBrains Mono and Noto Sans Math unchanged. Latin + latin-ext so diacritics and `₹` never fall back.
+- **Ink.** `#191622` on `#f6f4ee` paper (light) and `#15131c` (dark). Cards stay light in both themes.
+- **Pop palette** (used as stickers, markers, focus, never as page background): lime `#d8f36b`, blue `#4b5ef2`, coral `#ff6f4d`, sun `#ffc83d`, violet `#8b6cf6`, mint `#59d3ab`.
+- **Physicality.** `--outline` (ink), `--lift` = `5px 5px 0 var(--outline)`, `--lift-lg` = `8px 8px 0`. Hover lifts by 2px and grows the shadow; active drops into it.
+- **Texture.** A 3.5% grain over the paper plus two soft mesh blobs behind the shell — both static, no animation cost.
+- **Motion.** `--ease-out` for layout, `--ease-spring` for small objects. Nothing animates for longer than 420 ms except marquees and the loader.
+
+## 3. Component kit v2 (`design/kit.css`)
+
+| Component | Structure change |
+|---|---|
+| `Button` | label + icon slots, `lift`/`flat`/`ghost` physicality, `hold` mode for commit actions, icon slides on hover |
+| `IconButton` | circle with ink outline, tooltip on hover/focus |
+| `Card` | `plate` (default, soft), `pop` (ink outline + lift), `spotlight` (cursor radial), `sticker` (rotated tag) |
+| `Chip` | uppercase micro type, pressed state sinks |
+| `Pill` / `StatusDot` | tone via dot + tint, text always ink |
+| `Field` | floating label, focus grows a 2px ink ring |
+| `Segmented` | inset track, active plate with lift |
+| `Tooltip` | morphing card: one line → detail |
+| `Marquee` | CSS-only infinite strip, pauses on hover |
+| `ScrollProgress` | 3px lime rule pinned to the top of the reading column |
+| `Sticker` | rotated call-out used for asides and "new" marks |
+
+## 4. Chapter page (the notes/tutorial object)
+
+The chapter stops being `header + sections + widgets`. New composition:
+
+```
+┌ chapter spine ──────────────────────────────────────────────┐
+│ kicker · region · depth        large title (variable)       │
+│ lead paragraph (larger, 2–3 lines)        mastery ring · CTA│
+├───────────────┬─────────────────────────────────────────────┤
+│ sticky        │  § 01 heading                               │
+│ contents      │  prose (66ch) with margin notes             │
+│ ▸ 01 …        │  ┌ break-out: concept card / diagram ┐      │
+│ ▸ 02 …        │  ┌ callout (insight / pitfall / exam)┐      │
+│ progress ring │  § 02 …                                     │
+│ mastery       │  cheat-sheet as tickable sticker grid       │
+│               │  notes · doubts · pager                     │
+└───────────────┴─────────────────────────────────────────────┘
+```
+
+- **Spine**: chapter number in outline type behind the title, mastery ring, estimated read, "light this place" hold button.
+- **Contents**: scroll-spy with a lime progress rail and numbered ticks; collapses to a "contents" pill on phones.
+- **Prose**: 66ch measure, 1.75 line-height, drop-cap on the lead, `::marker` colour, underlined links with a marker swipe, pull quotes in Bricolage.
+- **Break-outs**: cards that bleed wider than the measure (concept grid, diagram frame with caption, annotated code, formula plate).
+- **Callouts**: `insight`, `pitfall`, `exam`, `aside` — pastel plate + ink icon + label.
+- **Reading aids**: key-term chips, margin notes on wide screens, "recall this" sticker at section end.
+
+## 5. Phases
+
+| Phase | Scope | Gate |
+|---|---|---|
+| A | Tokens, type, texture, base layer | build + screenshots at 1440/390 |
+| B | Kit v2 + `/kit.html` gallery | gallery screenshots, axe clean |
+| C | Shell: rail, top bar, dock, palette | 1440/1024/768/390 |
+| D | Chapter page composition | lesson screenshots, axe, 390 reflow |
+| E | Remaining pages adopt the kit | full flow + axe |
+
+Each phase ships complete: lint, tests, build, screenshots, axe, and a commit.
+
+---
+
+## 6. The shelf — subjects as books
+
+Status: **built** (`src/components/SubjectShelf.tsx`, `pages/Home.tsx`, `.shelf` in `pages.css`).
+
+A subject used to be an accordion row. It is now a book you pull off a shelf:
+
+- **Cover.** 3:4 plate, printed spine (13 px, two tooling rules), volume chip (`Vol. 07`),
+  the universe glyph, the subject name in Bricolage at the foot, chapters/percent and a
+  progress rule. Six duotone stocks and six procedural patterns (dots, diagonals, arcs,
+  rules, grid, chevron) keep twelve subjects reading as one set.
+- **Object rules.** Covers carry their own ink (`--card-ink`) and a hard shadow, so they
+  stay physical in dark mode; hover picks the book up (`translate + rotate`), and the
+  open volume gets a coral bookmark ribbon.
+- **Opened book.** The contents page replaces the accordion: header (mini cover, title,
+  `n of m lit · time · mastery`), *Continue reading* and *Stow*, then the chapter list.
+- **Search** filters both the shelf and the open contents list.
+
+Reference: [fanout.sh](https://fanout.sh) — course covers as a grid of printed objects with
+a title, three promises and a `modules · lessons` line. EduSwarm keeps the object-ness and
+drops the marketing copy; the meta line is real progress.
+
+## 7. Chapter page — reading as composition
+
+Status: **built** (`src/pages/Lesson.tsx`, lesson block in `pages.css`).
+
+- **Spine** (`.chapter-spine`): outline chapter numeral, title, lead, stamp + mastery mood +
+  minutes/parts/depth, a mini cover with `Vol. · Ch. x of y`, a mastery ring, and a
+  **hold-to-light** commit button.
+- **Contents rail**: numbered scroll-spy with an ink active plate, progress ring, and the AI
+  expansion panel. Sticky, internally scrollable, collapses to a card at ≤1080 px.
+- **Prose**: 40em measure, 17 px/1.75, drop cap on the opening paragraph, lime square list
+  markers, pull quotes with a coral spine, code plates with ink borders, tables as plates,
+  squiggle dividers.
+- **Break-outs**: worked code, diagram plates, a two-column tickable cheat sheet, "Elsewhere"
+  link plates, recap and key-terms strips.
+- **Derived depth** (no invented content): per-part reading time from the word count, a
+  one-line recap built from each part's opening sentence, and a key-terms strip built from
+  the chapter's own bolded terms.
+- **End matter**: next/previous plates with the chapter numeral between them, then the
+  end-of-chapter plate with the second hold-to-light.
+
+Mermaid failures now render a labelled fallback with the diagram source instead of the
+library's error bomb (`suppressErrorRendering`).
+
+### Screens
+`docs/design/shots/arcade-shelf.png`, `arcade-chapter.png`, `arcade-recap.png`.
+
+## 8. Verification (this pass)
+
+- `tsc` clean · 59/59 tests · `vite build` ✓ 19.9 s.
+- axe **0 violations**: app 12 views light + dark, mobile 8 views, onboarding 4, landing 7.
+- `docW == vw` at 390 / 768 / 1024 / 1440.
+- Dev style guide at `/?kit` (dev builds only).
