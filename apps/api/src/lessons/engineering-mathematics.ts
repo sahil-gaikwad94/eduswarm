@@ -1,1154 +1,781 @@
-import type { TopicLesson } from "../topicLessons.js"; /** * Engineering Mathematics — 13 authored topic lessons. * * Written as a standalone chapter per topic. No shared module essay, no * study-coach preamble. The subject starts in the first sentence. */
+import type { TopicLesson } from "../topicLessons.js"; /** * Engineering Mathematics — 4 authored topic lessons rewritten from the * Notion tutorials (01 Discrete Mathematics, 02 Linear Algebra, * 03 Calculus, 04 Probability & Statistics). * * One topic = one lesson. The subject starts in the first sentence. */
 export const engineeringMathematics: Record<string, TopicLesson> = {
-  "gate-cs-engineering-mathematics-sets-relations-and-functions": {
-    intro: `A set is a collection of distinct objects, called its elements. We write x ∈ A when x belongs to A and x ∉ A otherwise. The order in which elements are listed does not matter, and repetition does not create a new element: {1, 2, 3} and {3, 1, 2, 2} are the same set. A set can be described by listing its elements, as in A = {1, 2, 3}, or by a rule, as in B = {n ∈ ℕ : n is even and n < 10}. The empty set ∅ contains no elements, and the universal set U contains every object under discussion. A is a subset of B, written A ⊆ B, when every element of A is an element of B. If A ⊆ B and B ⊆ A, then A = B; this is the standard way to prove two sets equal. The power set P(A) is the set of all subsets of A, and its size is 2^|A|.`,
-    foundations: `The basic operations on sets mirror logical connectives. The union A ∪ B contains everything in A or B; the intersection A ∩ B contains everything in both; the difference A \\ B contains elements of A that are not in B; the symmetric difference A △ B contains elements in exactly one of the two sets. The complement A^c is U \\ A. These operations satisfy De Morgan's laws: (A ∪ B)^c = A^c ∩ B^c and (A ∩ B)^c = A^c ∪ B^c. They also distribute: A ∩ (B ∪ C) = (A ∩ B) ∪ (A ∩ C), and A ∪ (B ∩ C) = (A ∪ B) ∩ (A ∪ C). The inclusion-exclusion principle counts unions: |A ∪ B| = |A| + |B| − |A ∩ B|, and for three sets |A ∪ B ∪ C| = |A| + |B| + |C| − |A ∩ B| − |A ∩ C| − |B ∩ C| + |A ∩ B ∩ C|.`,
+  "gate-cs-engineering-mathematics-discrete-mathematics-logic-relations-graphs-counting": {
+    intro: `Think of a light switch that is either on or off, and a row of labelled boxes you can sort, link and count. That everyday picture — on/off choices, tidy collections and links between things — is the whole subject in miniature. Discrete mathematics studies objects that come in separate, countable pieces: truth values, sets, relations, graphs, arrangements and sequences. A proposition is a declarative sentence that is simply true or false, and logic is the truth machine that combines such sentences with NOT, AND, OR, implication and biconditional. Sets are labelled collections and relations are rules recording which pairs are connected; a function is the stricter case where every input has exactly one output. Partial orders rank items that may remain incomparable, groups are operations where every move can be undone, and graphs model networks of vertices joined by edges. Counting then asks how many arrangements, selections or structures satisfy a condition, answered by splitting outcomes into disjoint, exhaustive cases. This matters for computer science because program conditions are logic, database links are relations, networks are graphs, and algorithm analysis counts finite possibilities.`,
+    foundations: `Notation used throughout: p, q, r are propositions; ¬p is NOT p; p ∧ q is AND; p ∨ q is inclusive OR; p → q is implication, false exactly when p is true and q is false; p ↔ q is the biconditional. ∀x P(x) means every allowed x satisfies P; ∃x P(x) means at least one allowed x satisfies P; the domain of discourse must be stated. x ∈ A means x belongs to set A; A ⊆ B means every element of A is in B; A ∪ B is union, A ∩ B is intersection, and A − B is difference. R(a, b) means the pair (a, b) belongs to relation R. C(n, k) counts unordered selections of k from n. Three rules recur everywhere: negating a quantifier swaps ∀ and ∃ and negates the body; counting partitions an outcome set into disjoint cases that cover everything; and one counterexample disproves a universal claim while a proof needs a general argument.`,
     concepts: [
       {
-        title: "Cartesian products and binary relations",
-        body: `The Cartesian product A × B is the set of all ordered pairs (a, b) with a ∈ A and b ∈ B. Its size is |A| · |B|. A binary relation R from A to B is any subset of A × B. When A = B, R is a relation on A. We write a R b instead of (a, b) ∈ R. A relation can be represented by a Boolean matrix whose rows are elements of A and columns are elements of B, or by a directed graph whose vertices are elements of A and whose edges are the pairs in R. The inverse relation R⁻¹ reverses every pair: (b, a) ∈ R⁻¹ exactly when (a, b) ∈ R. The composition S ∘ R consists of pairs (a, c) for which some b satisfies (a, b) ∈ R and (b, c) ∈ S. Composition is associative but not generally commutative.`,
+        title: "True-or-false sentences, and the promise inside if...then",
+        body: `Picture a light switch that is ON or OFF, never half-on. A proposition works like that switch: it is a sentence that must land on exactly one truth value, true or false. "7 is prime" is ON (true) and "10 is odd" is OFF (false). "Close the door" and "Is the server available?" flip neither way, so they are not propositions at all. A predicate such as "x is greater than 5" is looser still: it becomes a proposition only after x is assigned a value or quantified. Implication is the connective students misread. Think of the rule "If you submit the assignment, you receive feedback": the rule is broken only when someone submits and receives no feedback, and someone who never submits tells us nothing. So p → q is false in exactly one row, p true and q false, and the equivalent form p → q ≡ ¬p ∨ q can be checked row by row. The converse q → p and the inverse ¬p → ¬q are not equivalent to p → q; only the contrapositive ¬q → ¬p is. A biconditional p ↔ q is true exactly when both sides agree. Why does the shortcut p → q ≡ ¬p ∨ q work? Only one row breaks the promise: p true and q false. Every other row keeps it. That includes p false, where no promise was triggered. Learners often call this surprising case vacuous truth, meaning true because the risky case never arose. So here "if" is a promise about one bad case. It is not a claim that p causes q.`,
       },
       {
-        title: "Properties of relations on a set",
-        body: `A relation R on A is reflexive when (a, a) ∈ R for every a ∈ A. It is symmetric when (a, b) ∈ R implies (b, a) ∈ R. It is antisymmetric when (a, b) ∈ R and (b, a) ∈ R together imply a = b. It is transitive when (a, b) ∈ R and (b, c) ∈ R imply (a, c) ∈ R. These four properties are independent: a relation can have any combination of them. A relation that is reflexive, symmetric, and transitive is an equivalence relation. A relation that is reflexive, antisymmetric, and transitive is a partial order. The reflexive closure adds every missing diagonal pair; the symmetric closure adds every missing reverse pair; the transitive closure adds every pair reachable by a directed path. For a relation on a finite set of size n, the transitive closure can be computed by repeated Boolean matrix multiplication or by Warshall's algorithm in O(n³) time.`,
+        title: "Standard filing shapes for logic: CNF, DNF and resolution",
+        body: `Every propositional formula can be filed in two standard shapes. A disjunction of conjunctions is DNF (disjunctive normal form): ORs of AND-groups, such as (p ∧ q) ∨ (¬p ∧ r) ∨ q. A conjunction of disjunctions is CNF (conjunctive normal form): ANDs of OR-groups, called clauses, such as (p ∨ q) ∧ (¬p ∨ r) ∧ (¬q ∨ r). Intuition: DNF lists the ways to make the formula true, one complete recipe per term, while CNF lists the conditions that must all hold, one forbidden pattern per clause. Converting between shapes is mechanical. Push negations inward with De Morgan, remove double negations, then distribute AND over OR for CNF or OR over AND for DNF. Example: (p ∧ q) ∨ r becomes CNF by distributing ∨ over ∧, giving (p ∨ r) ∧ (q ∨ r), and it is already DNF. Resolution works only on CNF clauses, treating each clause as a set of literals. One resolution step takes complementary literals p in one clause and ¬p in another, removes both, and keeps the union of the rest. To prove premises entail a conclusion, add the negation of the conclusion as a unit clause and resolve until the empty clause appears, meaning no assignment satisfies everything. The premises (p ∨ q), (¬p ∨ r) and (¬q ∨ r) entail r: resolving the first two on p gives (q ∨ r), resolving that with the third on q gives (r), and resolving (r) with (¬r) gives the empty clause. Edge case: resolution is complete for propositional logic, so an unsatisfiable set always has a refutation, but the search can explode; a satisfiable set saturates without ever producing the empty clause, and a resolvent containing both a literal and its negation is a tautology that helps nothing.`,
       },
       {
-        title: "Equivalence relations and partitions",
-        body: `An equivalence relation groups elements that behave as if they were the same for some purpose. The equivalence class of a is [a] = {x ∈ A : x R a}. Reflexivity puts a in its own class, symmetry makes membership mutual, and transitivity ensures that two classes are either identical or disjoint. Therefore the equivalence classes form a partition of A: a collection of nonempty, pairwise disjoint subsets whose union is A. Conversely, every partition defines an equivalence relation by declaring two elements related when they lie in the same block. This one-to-one correspondence is why counting equivalence relations is the same as counting partitions, given by the Bell numbers. Congruence modulo n is the standard example: a ≡ b (mod n) when n divides a − b. The equivalence classes are the residue classes 0, 1, ..., n − 1, and there are exactly n of them.`,
+        title: "For every, there exists, and why word order matters",
+        body: `The universal quantifier ∀x demands that every allowed x pass the test, while ∃x demands only that at least one x pass. Order therefore changes meaning: ∀x ∃y R(x, y) lets each x have its own witness y, as in "every student has solved a problem", whereas ∃y ∀x R(x, y) requires one shared y, as in "there is one problem every student has solved". To negate a quantified sentence, swap each quantifier and negate the innermost body: the negation of ∃x ∀y P(x, y) is ∀x ∃y ¬P(x, y), because one counterexample already destroys an "all" claim and "all fail" destroys a "someone passes" claim. Mini-example: with domain {1, 2} and R(x, y) meaning x = y, ∀x ∃y R(x, y) is true (choose y = x) but ∃y ∀x R(x, y) is false, since no single y equals both 1 and 2. Edge case: statements here assume a non-empty domain, the assumption the GATE quantifier questions state explicitly. Read quantifiers from left to right as choices in a game. ∀x means an opponent hands you any x. A following ∃y means you may then choose a witness (a suitable y) for that x. Reversing the order reverses who must commit first. That one shared y is a much stronger demand.`,
       },
       {
-        title: "Partial orders, Hasse diagrams, and lattices",
-        body: `A partial order is reflexive, antisymmetric, and transitive. We usually write a ≤ b instead of (a, b) ∈ R. Two elements are comparable when a ≤ b or b ≤ a; a total order makes every pair comparable. A Hasse diagram draws each element once, omits self-loops, and omits edges implied by transitivity, leaving only the cover relations: a is covered by b when a < b and no element lies strictly between them. In a finite poset, a minimal element has nothing strictly below it, and a maximal element has nothing strictly above it. A least element is below every element; a greatest element is above every element. A lattice is a poset in which every pair of elements has a least upper bound (join) and a greatest lower bound (meet). The power set of a set, ordered by inclusion, is a distributive lattice: union is join and intersection is meet.`,
+        title: "Collections, counting overlaps once, and one-output rules",
+        body: `A set is a collection; union means "in A or B", intersection means "in both", and difference means "in A but not B". Membership and subset ask different questions: x ∈ A checks an object, while A ⊆ B checks that every element of A appears in B. Each element of a 12-element set is independently in or out of a subset, so there are 2^12 = 4096 subsets. When counting a union, inclusion-exclusion corrects double-counting: |A ∪ B| = |A| + |B| − |A ∩ B|, subtracting overlaps once. A function assigns exactly one output to every input; it is injective (collision-free) when distinct inputs never share an output, surjective when every value in the codomain (the allowed output set) is attained, and bijective (both, hence reversible) when both hold, giving an inverse. A relation allows an input to point nowhere or to several outputs; a function allows neither, which is the single most tested distinction in this area. Inclusion-exclusion works for a simple reason. An element in both sets was counted twice, once in each single count. Subtract the overlap once. Now it is counted exactly once. With three sets, continue the same idea: add singles, subtract pairwise overlaps, then add the triple overlap back, because it was subtracted too many times. Edge case for functions: a constant function sends every input to one output, so with more than one input it is never injective (collision-free), however neatly it is defined.`,
       },
       {
-        title: "Functions: injection, surjection, bijection",
-        body: `A function f : A → B assigns exactly one element of B to each element of A. A is the domain, B is the codomain, and the image f(A) is the set of values actually attained. A function is injective (one-to-one) when f(a₁) = f(a₂) implies a₁ = a₂; different inputs never collide. It is surjective (onto) when every b ∈ B equals f(a) for some a ∈ A; the image equals the codomain. It is bijective when it is both, which means it has an inverse function f⁻¹ : B → A. Composition preserves injectivity and surjectivity: if f and g are injective, then g ∘ f is injective; if both are surjective, then g ∘ f is surjective. If A and B are finite and |A| = |B| = n, the number of bijections is n!. If |A| = m and |B| = n, the number of functions is n^m, and the number of injections is n(n − 1) ··· (n − m + 1) when m ≤ n.`,
+        title: "How many infinities are there? Cardinality and countability",
+        body: `Counting stops working literally at infinity, so size becomes a pairing question: two sets have the same cardinality when a bijection (a perfect one-to-one pairing both ways) exists between them. A set is countably infinite when it pairs perfectly with the natural numbers, which means its elements can be listed one after another with none left over. The integers qualify by the listing 0, 1, −1, 2, −2, 3, −3, …. The rationals qualify too, although no single formula lists them: arrange all fractions p/q in a grid, read the grid diagonally skipping repeats (0/1 equals 0/2) and zeroes in denominators, and every rational is reached after finitely many steps. Finite strings over a finite alphabet are countable for a similar reason: list the empty string, then all strings of length 1, then length 2, and so on, with finitely many at each length. The reals do not qualify. Cantor diagonal argument: suppose every real between 0 and 1 appeared in a list, and build a new number whose first decimal digit is 1 or 2 chosen to differ from the first listed number first digit, whose second digit differs from the second listed number second digit, and so on. Using only digits 1 and 2 avoids the 0.999… ambiguity, and the built number differs from every listed number in at least one place, so the list was never complete. The same idea proves a set can never match its power set (all its subsets): for any proposed pairing, the set of elements paired with a set not containing themselves is a subset nobody is paired with. Hence the subsets of the naturals, equivalently all infinite binary strings, are uncountable. Edge case: countable does not mean finite or even small in density, and a subset of a countable set is always countable, while a subset of an uncountable set may be either.`,
       },
       {
-        title: "Cardinality and countability",
-        body: `Two sets have the same cardinality when there is a bijection between them. A set is finite when it has n elements for some natural number n, countably infinite when it can be put in bijection with ℕ, and uncountable otherwise. The integers, the rationals, and the set of all finite strings over a finite alphabet are all countably infinite. The real numbers are not: Cantor's diagonal argument assumes a list of all reals between 0 and 1, constructs a number whose k-th digit differs from the k-th digit of the k-th listed number, and obtains a real missing from the list. More generally, |P(A)| > |A| for every set A, because no function from A to P(A) can be surjective. The set of all subsets of ℕ is therefore uncountable, and so is the set of all infinite binary sequences.`,
+        title: "Grouping alike things, and ranking unlike things",
+        body: `A relation is a rule connecting pairs, like rows of a two-column spreadsheet: courses linked to prerequisites, or integers linked when they share a remainder modulo 5. That modulo example groups integers into five families, and it works because the relation is reflexive (every a relates to a), symmetric (a related to b forces b related to a) and transitive (a to b and b to c force a to c): an equivalence relation. Its classes [a] = {x : x relates to a} are either identical or disjoint, so they partition the set into non-overlapping buckets. Testing symmetric against antisymmetric is a classic trap: symmetry requires the reverse pair, antisymmetry forbids both directions unless the elements are equal, so test both directions plus equality explicitly. A relation that is reflexive, antisymmetric and transitive is instead a partial order, where incomparable elements are allowed.`,
+      },
+      {
+        title: "Rankings with gaps, and moves that can be undone",
+        body: `Subset inclusion shows a partial order that is not a total ranking: {a} ⊆ {a, b} and {b} ⊆ {a, b}, yet {a} and {b} are incomparable. A Hasse diagram draws only immediate "who is directly below whom" links, deleting arrows already implied by transitivity. For two elements, a lower bound lies below both and an upper bound lies above both, but the words greatest and least matter: the meet is the greatest (largest) shared lower bound and the join is the least (smallest) shared upper bound. A lattice is a poset where every pair has a unique meet and join. Algebraically, integer addition illustrates a group: 0 changes nothing, addition associates, every a is undone by −a, and closure holds. A monoid keeps closure, associativity and identity but drops inverses — and inverses can genuinely fail: modulo 8, multiplying by 2 never yields remainder 1, so 2 has no multiplicative inverse even though it is non-zero. Subsets give a concrete lattice. For two sets, their meet (greatest shared lower bound) is their intersection, and their join (least shared upper bound) is their union. Intersection is the largest set inside both. Union is the smallest set containing both. A total order is the special edge case with no gaps at all: every pair is comparable, unlike subsets {a} and {b}.`,
+      },
+      {
+        title: "Lattices with complements: Boolean algebras you can compute in",
+        body: `A lattice is a partial order where every pair has a meet (greatest lower bound, the largest element below both) and a join (least upper bound, the smallest element above both). A Boolean algebra is a lattice with three extra gifts: a bottom element 0 below everything, a top element 1 above everything, every element a has a complement a′ with a ∧ a′ = 0 and a ∨ a′ = 1, and the distributive laws a ∧ (b ∨ c) = (a ∧ b) ∨ (a ∧ c) and its dual. Subsets give the model to memorise: under ⊆, meet is intersection, join is union, 0 is the empty set, 1 is the whole set, and complement is set difference from the whole set; the De Morgan identities (a ∪ b)′ = a′ ∩ b′ and (a ∩ b)′ = a′ ∪ b′ are then ordinary set facts. Divisors of a number under divisibility form a lattice that is usually not Boolean: meet is gcd (greatest common divisor) and join is lcm (least common multiple), so for 12 the meet of 4 and 6 is 2 and their join is 12. But in that lattice candidate complements for 2 fail: a complement x needs gcd(2, x) = 1, forcing x to be 1 or 3, yet lcm(2, x) = 12 needs x to be a multiple of 6, and no divisor is both. Facts worth keeping: complements are unique in a distributive lattice, every finite Boolean algebra has a number of elements that is a power of two (it is isomorphic to the power set of its atoms, the minimal nonzero elements), and propositional logic is a Boolean algebra with ∨ as join, ∧ as meet and ¬ as complement. Edge case: a lattice can have 0 and 1 without complements, and can have complements without distributivity; Boolean means all the gifts together, not any one of them.`,
+      },
+      {
+        title: "Networks, trees, two-colouring, and pairing up",
+        body: `A graph joins vertices by edges; always ask what an edge means, since undirected edges work both ways, directed edges carry direction, and weighted edges carry cost. A path is a route, a cycle returns to its start, and a connected component is one island of mutually reachable vertices. A tree is a connected graph with no cycle, and a tree on n vertices has exactly n − 1 edges because each new vertex needs exactly one edge to attach without closing a cycle; thus a 12-vertex tree has 11 edges. Summing degrees counts every edge twice, once at each endpoint. A graph is bipartite exactly when it has no odd cycle, since alternating two colours around an odd cycle forces the last edge to join equal colours. A matching is a set of edges sharing no endpoint; maximal means no edge can be added locally, while maximum means largest cardinality globally, and the two often differ.`,
+      },
+      {
+        title: "Pairing two sides without a bottleneck: Hall and König",
+        body: `Picture assigning students on the left to distinct projects on the right, with an edge whenever a student is willing and able to take a project. A matching that saturates the left side (every student assigned) is exactly what a timetable needs. Hall condition says when one exists: for every subset S of students, the projects they collectively want, written N(S), must be at least as many as the students, |N(S)| ≥ |S|. Necessity is immediate, since S students need |S| distinct projects among their wants. Sufficiency is the theorem: if the condition holds for all S, a left-saturating matching always exists. A failure is equally concrete: two students who both want only project 1 form S of size 2 with N(S) of size 1, so no assignment can satisfy both, and Hall failure is a certificate, not a suspicion. König theorem then prices bipartite matchings from the other side: in a bipartite graph, the size of a maximum matching equals the size of a minimum vertex cover, where a vertex cover touches every edge. In the two-student failure, the maximum matching has size 1 and the single project vertex {1} is a vertex cover of size 1, so equality holds. The defect form of Hall generalises the certificate: the maximum matching size is |L| minus the largest shortfall |S| − |N(S)| over all subsets S of the left side. Edge cases: maximum means largest overall, while maximal means only that no edge can be added locally, and a maximal matching can be smaller; König equality is a bipartite theorem and fails on a triangle, where the maximum matching has size 1 but every vertex cover needs 2 vertices.`,
+      },
+      {
+        title: "Colouring with few colours: the chromatic number chi",
+        body: `A proper colouring gives adjacent vertices different colours, and the chromatic number χ(G) is the smallest number of colours that suffices for that graph. Two colours suffice exactly for bipartite graphs, which is the no-odd-cycle test already seen. Lower bounds come from cliques: a clique (a set of pairwise adjacent vertices) needs a distinct colour per vertex, so the clique number ω(G), the size of the largest clique, satisfies ω(G) ≤ χ(G). That bound is not always tight. An odd cycle has no triangle, so ω = 2, yet around the cycle colours must alternate and the odd closing edge forces a third colour, giving χ = 3. A complete graph Kₙ needs all n colours, so χ(Kₙ) = n. A wheel formed by a 5-cycle rim plus one hub joined to every rim vertex needs 4 colours: the rim needs 3, the hub is adjacent to rim vertices of all three colours, so it needs a fourth, and four clearly suffice. Upper bounds come from degree: greedy colouring one vertex at a time never needs more than Δ + 1 colours, where Δ is the maximum degree, because a vertex has at most Δ already-coloured neighbours; Brooks theorem improves this to Δ colours except for complete graphs and odd cycles. Planar graphs (drawable without crossings) need at most 4 colours by the four-colour theorem. Edge case: greedy colouring depends on order and can waste colours, so the number a greedy pass uses is an upper bound on χ, never a proof that fewer colours are impossible; proving χ ≥ k needs a structural argument such as a clique, an odd cycle for k = 3, or the wheel argument above for k = 4.`,
+      },
+      {
+        title: "Drawing without crossings: planarity and Euler's formula",
+        body: `A graph is planar when it can be drawn in the plane with edges as curves that never cross except at endpoints. Crossings in one particular drawing prove nothing, because edges can often be routed around the other way; planarity is about whether some drawing avoids crossings. For a connected planar drawing, faces are the regions into which the edges divide the plane, counting the unbounded outer face, and Euler formula says V − E + F = 2 for vertices, edges and faces. Example: the tetrahedron graph K₄ has V = 4, E = 6 and F = 4 triangular faces, and 4 − 6 + 4 = 2 checks. Counting edge-face incidences gives the sharp bounds used in exams. In a simple planar graph with V ≥ 3 every face has at least 3 edges, and each edge borders at most 2 faces, so 3F ≤ 2E; substituting F from Euler formula yields E ≤ 3V − 6. The complete graph K₅ has V = 5 and E = 10, but the bound allows only 9, so K₅ is nonplanar. If the graph is bipartite (hence triangle-free), every face has at least 4 edges, giving E ≤ 2V − 4; K₃,₃ has V = 6 and E = 9 against a bound of 8, so K₃,₃ is nonplanar. Kuratowski theorem upgrades these two tests: a graph is nonplanar exactly when it contains a subdivision (edge-splitting) of K₅ or of K₃,₃. Edge case: the edge bounds are necessary, not sufficient. Subdividing one edge of K₅ gives V = 6 and E = 11, which passes E ≤ 12, yet the graph is still nonplanar because it contains a K₅ subdivision. Failing a bound proves nonplanarity; passing it proves nothing until a drawing or a Kuratowski check is produced.`,
+      },
+      {
+        title: "Visiting every vertex once and coming home: Hamiltonicity tests",
+        body: `A Hamiltonian cycle visits every vertex exactly once and returns to its start, so it uses vertex-visiting where an Euler circuit uses edge-visiting, and the resemblance ends there: Hamiltonicity has no simple degree-count characterisation and deciding it in general is NP-complete. The exam-usable results are sufficient degree conditions. Dirac theorem: a graph with n ≥ 3 vertices, where every vertex has degree at least n/2, has a Hamiltonian cycle. Ore theorem: a graph on n vertices where every pair of nonadjacent vertices has degree sum at least n also has a Hamiltonian cycle. Both are one-way guarantees. A 5-cycle has every degree equal to 2, below the Dirac threshold of 2.5, yet it is plainly Hamiltonian, so failing Dirac proves nothing. Completeness is the other confusion: Kₙ satisfies both conditions trivially and is Hamiltonian, but many sparse graphs are Hamiltonian without satisfying either test. A useful way to certify Hamiltonicity is to exhibit the cycle: in the triangular prism (two triangles 1-2-3 and 4-5-6 joined by matching edges 1-4, 2-5, 3-6), every vertex has degree 3, meeting the Dirac bound for n = 6, and the cycle 1-2-5-4-6-3-1 uses only real edges. Sufficient tests are valuable because they settle existence without exhibiting anything, and exhibiting a cycle settles it without any degree test. Edge case: degree conditions stated for cycles do not transfer word-for-word to Hamiltonian paths, which need endpoints and have their own variants, and all of these theorems assume simple graphs with the stated minimum degree, so check n and the smallest degree before quoting either name.`,
+      },
+      {
+        title: "Counting labelled trees and spotting bridges: Cayley",
+        body: `A bridge is an edge whose removal disconnects its graph. Equivalently, an edge is a bridge exactly when it lies on no cycle, because a cycle gives its edges an alternative route after removal. In a tree every edge is a bridge, since the unique path between its endpoints uses that edge and no other route exists; in a plain cycle no edge is a bridge. The vertex analogue is a cut vertex, whose removal disconnects the graph. Cayley formula counts trees on labelled vertices: the number of trees whose vertices are the distinct labels 1 to n is n raised to n − 2, written n^(n−2) for n ≥ 2. So labelled trees on 4 vertices number 4² = 16, and on 5 vertices number 5³ = 125. The Prüfer code proves it bijectively: repeatedly delete the smallest-labelled leaf and record its neighbour, producing a sequence of length n − 2 over the labels, and every such sequence decodes back to exactly one labelled tree, so trees and length-(n−2) sequences are in perfect pairing. For instance the code (1, 2) on labels 1 to 4 decodes to the path 3-1-2-4, while the code (2, 2) decodes to the star centred at 2. The word labelled is load-bearing: vertices must be distinguishable individuals, like named computers, not anonymous positions. Counting unlabelled tree shapes on 5 vertices gives only 3 shapes, a completely different question. Edge case: n = 1 has exactly one tree (the single vertex) even though the formula exponent n − 2 would be negative, so quote Cayley for n ≥ 2 and handle the trivial tree separately.`,
+      },
+      {
+        title: "Counting without double-counting, one last step at a time",
+        body: `Before choosing any formula, answer three questions: are the objects distinct, does order matter, and can an object be reused? A committee {A, B, C} is the same as {C, B, A}, so order does not matter; a password ABC differs from CBA, so it does — that, not formula familiarity, is the real difference between combinations and permutations. Hard counts become reliable when outcomes split into disjoint cases covering everything, with case counts added; recurrence relations are exactly this discipline applied recursively, defining a_n from smaller values by an endpoint decision. A generating function packages a whole sequence as a power series whose coefficient of x^n stores a_n, so algebraic operations reveal coefficient patterns. Edge case: the empty selection is often a valid outcome and must be counted unless the problem explicitly requires non-empty choices; forgetting it is a standard way to be off by one. The split must be disjoint, meaning no outcome fits two cases. If cases overlap, adding counts the overlap twice unless you correct for it. They must also be exhaustive, meaning every outcome fits somewhere. A generating function helps because multiplying two series combines choices: the coefficient that lands on x^n collects every way the sizes can add to n. It fails as a shortcut when the choices are not independent, because then the parts cannot be combined freely.`,
+      },
+      {
+        title: "Grouping into unlabelled teams: Bell, Stirling and derangements",
+        body: `A partition of a set splits it into nonempty blocks that are pairwise disjoint and cover everything, with the blocks themselves unlabelled: the team {A, B} plus {C} is the same partition as {C} plus {A, B}. The Stirling number of the second kind S(n, k) counts partitions of an n-element set into exactly k blocks. Its recurrence comes from placing element n last: either it joins one of the k existing blocks, giving k choices and S(n − 1, k) partitions before it, or it forms a singleton block of its own, requiring an S(n − 1, k − 1) partition of the rest into k − 1 blocks. Hence S(n, k) = k·S(n − 1, k) + S(n − 1, k − 1). Small values build quickly: S(4, 1) = 1, S(4, 2) = 7, S(4, 3) = 6 and S(4, 4) = 1, where S(4, 2) = 7 splits by block sizes into 4 partitions of type 3 + 1 (choose the singleton) plus 3 of type 2 + 2 (pairings). The Bell number Bₙ totals all block counts, Bₙ = S(n, 1) + … + S(n, n), so B₄ = 1 + 7 + 6 + 1 = 15. Labelling the blocks converts partitions to surjections: k!·S(n, k) counts onto functions from n inputs to k named outputs, since each block can be assigned a distinct output in k! ways. A derangement is a permutation with no fixed point, counted by inclusion-exclusion as Dₙ = n!·(1 − 1 + 1/2! − 1/3! + … + (−1)ⁿ/n!), giving D₄ = 24 − 24 + 12 − 4 + 1 = 9. Edge cases: Stirling blocks must be nonempty and unlabelled, so multiplying by k! is exactly the step that distinguishes named teams from unlabelled ones, and the derangement sum alternates because inclusion-exclusion alternately subtracts and restores the over-excluded permutations.`,
+      },
+      {
+        title: "Sequences packed into one series: generating functions that solve",
+        body: `A generating function packs a whole sequence a₀, a₁, a₂, … into one power series A(x) = a₀ + a₁x + a₂x² + …, so the coefficient of xⁿ is the term aₙ and algebra on the series becomes statements about the sequence. Think of x as a labelled slot counter: multiplying two series combines two independent choices, and the coefficient landing on xⁿ collects every way the sizes can split as i + (n − i), a convolution sum. Standard entries carry most exam work: 1/(1 − x) has every coefficient 1; 1/(1 − 2x) has coefficient 2ⁿ; and 1/(1 − x)² has coefficient n + 1. Shifting indices relates A(x) minus its first terms to a series in the shifted sequence, which is how a recurrence involving aₙ₋₁ and aₙ₋₂ turns into an equation for A(x) itself. For Fibonacci numbers F₀ = 0, F₁ = 1 with Fₙ = Fₙ₋₁ + Fₙ₋₂, the generating function satisfies F(x) = x + xF(x) + x²F(x), hence F(x) = x/(1 − x − x²), and partial fractions then split it into geometric pieces whose coefficients give the closed form. The method fails as a shortcut in two familiar ways. It assumes the pieces combine independently, so a constraint coupling the parts (such as no adjacent 1s across the boundary) must first be encoded in the recurrence, not wished into the product. And indexing is load-bearing: whether the series starts at n = 0 or n = 1 changes every shift formula, so state the starting term before manipulating anything. For GATE purposes the series is a formal coefficient device; convergence questions are set aside and the algebra of coefficients is what is tested.`,
+      },
+      {
+        title: "When a recurrence has a forcing term, and Catalan convolution",
+        body: `A nonhomogeneous recurrence equates a linear combination of earlier terms to a forcing term f(n), as in aₙ − 3aₙ₋₁ = 2ⁿ. The solution method is homogeneous plus particular: first solve the homogeneous equation aₙ − 3aₙ₋₁ = 0, giving A·3ⁿ, then guess one particular solution shaped like the forcing term. Trying D·2ⁿ and substituting gives D·2ⁿ − 3D·2ⁿ⁻¹ = −D·2ⁿ⁻¹, and matching coefficients against 2ⁿ = 2·2ⁿ⁻¹ forces D = −2, so the general solution is A·3ⁿ − 2·2ⁿ and initial conditions fix A. Resonance is the exception that matters: if the guessed shape already solves the homogeneous equation (for forcing 3ⁿ here, since 3 is the characteristic root), multiply the guess by n, giving Dn·3ⁿ instead. Catalan numbers arise from a different, nonlinear shape: C₀ = 1 and Cₙ = C₀Cₙ₋₁ + C₁Cₙ₋₂ + … + Cₙ₋₁C₀, a convolution sum over every split point. The values run 1, 1, 2, 5, 14, 42, and the closed form is Cₙ = (1/(n + 1))·C(2n, n), where the second C is a binomial coefficient. Catalan objects include balanced parenthesis strings, Dyck paths that never dip below the axis, full binary trees, and triangulations of convex polygons; each decomposes at a first-return or root split into two independent Catalan pieces, which is why the convolution appears. Edge case: convolution recurrences are nonlinear, so characteristic-equation methods do not apply, and the index bookkeeping (Cₙ splits into sizes summing to n − 1, not n) is the usual off-by-one trap.`,
       },
     ],
     worked: [
       {
-        title: "Counting relations on a three-element set",
-        body: `Let A = {1, 2, 3}. There are 3² = 9 ordered pairs in A × A, so there are 2⁹ = 512 binary relations on A. A reflexive relation must contain (1,1), (2,2), and (3,3), and may choose freely among the other six pairs, giving 2⁶ = 64 reflexive relations. A symmetric relation is determined by the diagonal pairs (three independent choices) and by each unordered pair {i, j} with i ≠ j: either both (i,j) and (j,i) are present or neither is, giving three independent choices. The total is 2³ · 2³ = 64. An antisymmetric relation allows, for each unordered pair {i, j}, three possibilities: neither direction, i R j only, or j R i only. The three diagonal pairs are independent, so the count is 3³ · 2³ = 216. An equivalence relation is a partition of A. The five partitions are {123}, {1}{23}, {2}{13}, {3}{12}, and {1}{2}{3}, so there are exactly five equivalence relations on A. These are the Bell numbers B₃ = 5.`,
+        title: "Prove a quantified statement, then negate it",
+        body: `Statement: for every integer x there exists an integer y with x + y = 0. Proof: take an arbitrary integer x and choose the witness y = −x; the integers are closed under negation, and x + (−x) = 0 holds, so the statement is true. Negation: swap quantifiers and negate the body to get "there exists an integer x such that for every integer y, x + y ≠ 0". This negation is false: whatever x is proposed, the choice y = −x gives x + y = 0. The lesson is mechanical and safe: existence claims are proved by producing a witness, universal claims by an arbitrary-instance argument, and negation never leaves a quantifier unswapped.`,
       },
       {
-        title: "Counting functions and testing bijectivity",
-        body: `Let A = {1, 2, 3} and B = {x, y}. The number of functions from A to B is 2³ = 8: each of the three inputs chooses one of two outputs independently. No function from A to B can be injective, because three inputs cannot map to two distinct outputs without a collision; the pigeonhole principle guarantees it. A function is surjective when both outputs are used. There are two constant functions that use only one output, so the number of surjective functions is 8 − 2 = 6. Now let B = {x, y, z}. The number of bijections from A to B is 3! = 6. One explicit bijection is 1 ↦ x, 2 ↦ y, 3 ↦ z; every permutation of the three outputs gives another. If f(1) = x, f(2) = y, and f(3) = y, the function is neither injective nor surjective, because y has two preimages and z has none.`,
+        title: "Test a relation for equivalence",
+        body: `Let A = {1, 2, 3} and R = {(1,1), (2,2), (3,3), (1,2), (2,1)}. Reflexive: (1,1), (2,2) and (3,3) are all present, so every element relates to itself. Symmetric: the only off-diagonal pairs are (1,2) and (2,1), and both appear, so reversal never leaves R. Transitive: the only nontrivial compositions are (1,2) followed by (2,1), giving (1,1), and (2,1) followed by (1,2), giving (2,2); both results are already in R, and all other compositions use diagonal pairs and stay inside R. Hence R is reflexive, symmetric and transitive: an equivalence relation. Its classes are [1] = [2] = {1, 2} and [3] = {3}, a partition of A into two buckets.`,
+      },
+      {
+        title: "Derive a recurrence: binary strings with no adjacent 1s",
+        body: `Let a_n be the number of length-n binary strings with no two adjacent 1s. Split by the last symbol. If the last symbol is 0, the first n − 1 symbols form any valid string, giving a_{n−1} possibilities. If the last symbol is 1, the symbol before it must be 0 (for n ≥ 2), and the first n − 2 symbols form any valid string, giving a_{n−2} possibilities. The cases are disjoint and exhaustive, so a_n = a_{n−1} + a_{n−2}. Base cases: a_0 = 1 (the empty string) and a_1 = 2 (0 and 1). The table runs 1, 2, 3, 5, 8, 13, so length 5 gives 13 strings. The method — define the count, split on a disjoint endpoint decision, fix base cases — is the reliable recurrence pattern.`,
+      },
+      {
+        title: "Generating function of the constant sequence",
+        body: `For a_n = 1 for every n ≥ 0, define A(x) = a_0 + a_1 x + a_2 x² + … = 1 + x + x² + x³ + … . Multiply by (1 − x): (1 − x)A(x) = A(x) − xA(x). In the difference, every power x^n with n ≥ 1 appears once positively and once negatively, so all intermediate terms cancel and only the constant term 1 survives. Hence (1 − x)A(x) = 1 and A(x) = 1 / (1 − x). The coefficient of x^n in this series is 1 for every n, recovering the sequence. Two warnings travel with the method: check the indexing (does the series start at n = 0?) and verify base cases before trusting the algebra.`,
+      },
+      {
+        title: "Variant with forced ends: no adjacent 1s, starts with 1 and ends with 0",
+        body: `Use a_n from the recurrence worked example, where a_n counts length-n binary strings with no adjacent 1s and starts a_0 = 1, a_1 = 2, a_2 = 3, a_3 = 5, a_4 = 8. Now count length-6 strings with no adjacent 1s that must start with 1 and end with 0. Step 1: write the forced symbols as 1 _ _ _ _ 0. Why this step first? The two ends are the twist. Fixing them removes choices instead of restarting the whole count. Step 2: because position 2 follows a leading 1, position 2 must be 0. Step 3: the four middle positions do not form a free length-4 block, because position 2 is already forced to 0. So do not count them as a_4. Only positions 3, 4 and 5 remain genuinely free, subject to the no-adjacent-1s rule among themselves. The forced 0 at position 2 acts as a wall, and the forced 0 at position 6 lets position 5 be 1. So the free block has length 3 and contributes a_3 = 5 possibilities. Step 4: list the five endings for positions 3 to 5: 000, 001, 010, 100 and 101. Each gives one full string, so the answer is 5. Small-case check: for length 2 the only such string is 10, matching a_0 = 1 for the empty free block. The slip this guards against is treating the forced ends as just another recurrence level and overcounting strings that begin 11 or forget the final 0.`,
+      },
+      {
+        title: "CNF conversion and a resolution refutation to the empty clause",
+        body: `Step 1: convert F = (p ∧ q) ∨ r to CNF. Distribute ∨ over ∧: (p ∧ q) ∨ r becomes (p ∨ r) ∧ (q ∨ r). Check it by a truth-table row: p true, q false, r false makes F false, and the CNF gives (true ∨ false) ∧ (false ∨ false) = true ∧ false = false, agreeing. The DNF of the same formula is (p ∧ q) ∨ r itself, already a disjunction of conjunctions. Step 2: refute by resolution. Clauses as sets are {p, q}, {p, r} is not present here, so use the standard entailment clauses from the concept: {p, q}, {¬p, r}, {¬q, r}, plus the negated conclusion {¬r}. Step 3: resolve {p, q} with {¬p, r} on p to get {q, r}. Step 4: resolve {q, r} with {¬q, r} on q to get {r}. Step 5: resolve {r} with {¬r} to get the empty clause. The empty clause is unsatisfiable, so the premises together with ¬r cannot all hold, which means the premises entail r. The slip this guards against is resolving on a literal whose complement is absent, or forgetting to add the negated conclusion, without which deriving (r) alone proves nothing about entailment.`,
+      },
+      {
+        title: "Finite strings are countable, infinite strings are not",
+        body: `Step 1: list all finite binary strings by length. Length 0: the empty string (1 string). Length 1: 0, 1 (2 strings). Length 2: 00, 01, 10, 11 (4 strings). Each length contributes finitely many strings, so concatenating these finite blocks gives a single list containing every finite binary string exactly once, a bijection with the naturals up to position counting. Step 2: now suppose, for contradiction, that all infinite binary sequences appeared in a list s₁, s₂, s₃, …. Step 3: build the diagonal sequence t whose i-th bit is the opposite of the i-th bit of sᵢ. Step 4: t differs from s₁ in bit 1, from s₂ in bit 2, and in general from sᵢ in bit i, so t is in no position of the list. Step 5: conclude no list exhausts the infinite sequences, so they are uncountable, and the same argument with subset indicator sequences shows the power set of the naturals is uncountable. The contrast is the lesson: finite length is what made Step 1 work, because only finitely many strings share each length. Removing the length bound destroys the listing, and diagonalisation is the certificate.`,
+      },
+      {
+        title: "Divisor lattice of 12: joins, meets, and why it is not Boolean",
+        body: `Step 1: list the positive divisors of 12: 1, 2, 3, 4, 6, 12, ordered by divisibility, with 1 as bottom and 12 as top. Step 2: joins are least common multiples and meets are greatest common divisors. Meet of 4 and 6 is gcd(4, 6) = 2, the largest divisor dividing both; join of 4 and 6 is lcm(4, 6) = 12, the smallest divisor divisible by both. Meet of 2 and 3 is gcd(2, 3) = 1; join of 2 and 3 is lcm(2, 3) = 6. Every pair lands back in the divisor list, so this is a lattice drawn by the Hasse diagram with cover edges 1-2, 1-3, 2-4, 2-6, 3-6, 4-12 and 6-12. Step 3: test whether 2 has a complement. A complement x would need meet(2, x) = 1 and join(2, x) = 12. The meet condition forces gcd(2, x) = 1, so x is odd, leaving only x = 1 or x = 3 among divisors. But lcm(2, 1) = 2 and lcm(2, 3) = 6, neither equals 12. Step 4: conclude 2 has no complement, so the divisor lattice of 12 is a lattice with bounds but not a Boolean algebra. The tempting shortcut, calling every bounded lattice Boolean, fails exactly here.`,
+      },
+      {
+        title: "Hall failure, maximum matching, and a König cover",
+        body: `Left side students A, B, C; right side projects 1, 2. Edges: A wants only 1, B wants only 1, C wants 1 or 2. Step 1: test Hall on S = {A, B}. Their collective wants are N(S) = {1}, of size 1, but |S| = 2, so |N(S)| ≥ |S| fails and no matching can saturate the left side. Step 2: find a maximum matching by hand: match A to 1 and C to 2, giving size 2, and no matching of size 3 exists because only 2 projects exist, so 2 is maximum. Step 3: apply the defect check: the worst shortfall is |S| − |N(S)| = 2 − 1 = 1 for S = {A, B}, and |L| − 1 = 3 − 1 = 2, agreeing with Step 2. Step 4: exhibit a minimum vertex cover of the same size, as König promises: {1, C} covers every edge (project 1 touches A-1, B-1 and C-1; student C touches C-2), and no single vertex covers all edges, since project 1 misses C-2 and every student vertex misses some edge. Step 5: conclude maximum matching size = minimum vertex cover size = 2. The standard slip is reporting the maximal matching {A-1} as maximum; maximal only means nothing can be added without moving existing matches.`,
+      },
+      {
+        title: "Odd wheel needs four colours; Euler bounds exclude K5 and K3,3",
+        body: `Step 1: colour the odd wheel. Rim vertices v₁ to v₅ form a 5-cycle and hub h joins every rim vertex. Colour the rim v₁ = A, v₂ = B, v₃ = A, v₄ = B, v₅ = C; check the closing edge v₅-v₁ joins C to A, fine. Step 2: prove 3 colours do not suffice. The odd rim needs 3 distinct colours somewhere on it, and h is adjacent to vertices of all 3 rim colours, so h can reuse none of them and needs a fourth colour D. Four colours suffice by the construction, so χ = 4 even though the largest clique (a triangle hub plus two adjacent rim vertices) has size only 3. Step 3: test K₅ for planarity. Euler bound for simple planar graphs: E ≤ 3V − 6 = 3·5 − 6 = 9, but K₅ has E = 10, so K₅ is nonplanar. Step 4: test K₃,₃. It is bipartite, so every face has at least 4 edges and E ≤ 2V − 4 = 2·6 − 4 = 8, but K₃,₃ has E = 9, so it is nonplanar. Passing either bound would not have proved planarity; failing them settles it.`,
+      },
+      {
+        title: "Dirac guarantees a Hamiltonian cycle; Cayley counts; tree edges are bridges",
+        body: `Step 1: take the triangular prism on 6 vertices: triangles 1-2-3 and 4-5-6 plus matching edges 1-4, 2-5, 3-6. Every vertex has degree 3, and 3 ≥ 6/2, so Dirac theorem guarantees a Hamiltonian cycle. Step 2: exhibit it anyway as a check: 1-2-5-4-6-3-1 uses triangle edges 1-2, 4-5, 4-6, 3-1 and matching edges 2-5, 3-6, visiting all six vertices once. Step 3: count labelled trees. Cayley gives 6⁴ = 1296 labelled trees on vertices 1 to 6 (here n^(n−2) with n = 6, so 6⁴), each edge of any such tree being a bridge because a tree has a unique path between its endpoints. Step 4: spot bridges in the prism: none. Removing matching edge 1-4 still leaves the route 1-2-5-4 through other edges, and every triangle edge lies on its triangle, so no single deletion disconnects the prism. The contrast to memorise: failing Dirac (as a 5-cycle does) never disproves Hamiltonicity, while containing a cycle through an edge always clears that edge of being a bridge. Note the Cayley arithmetic: 6^(6−2) = 6⁴ = 1296.`,
+      },
+      {
+        title: "Stirling split for 4 students, and deranged hats",
+        body: `Step 1: count partitions of 4 students into exactly 2 unlabelled nonempty teams by block sizes. Type 3 + 1: choose the singleton student, 4 choices. Type 2 + 2: choose the partner of student A among the other 3, giving the 3 pairings AB|CD, AC|BD and AD|BC, with no double-count because A is in exactly one block. Total S(4, 2) = 4 + 3 = 7. Step 2: total all block counts for the Bell number: S(4, 1) = 1 (all together), S(4, 2) = 7, S(4, 3) = 6 (choose the pair: 6 choices), S(4, 4) = 1 (all singletons), so B₄ = 1 + 7 + 6 + 1 = 15. Step 3: derange 4 hats returned to 4 owners with nobody getting their own hat, by inclusion-exclusion over fixed points: total permutations 24, subtract those fixing at least one named hat: choose the fixed hat in 4 ways and permute the rest in 3! = 6 ways, giving 24; add back choose 2 fixed hats C(4, 2) = 6 times 2! = 2, giving 12; subtract choose 3 fixed hats 4 times 1! = 1, giving 4; add back all 4 fixed 1 way. Result D₄ = 24 − 24 + 12 − 4 + 1 = 9. Step 4: naming the 2 teams in Step 1 would multiply 7 by 2! = 14, the surjection count; teams here are unlabelled, so no multiplication.`,
+      },
+      {
+        title: "Generating function solves a_n = 2a_(n−1) + 1",
+        body: `Let a₀ = 1 and aₙ = 2aₙ₋₁ + 1 for n ≥ 1, so the sequence begins 1, 3, 7, 15. Step 1: write A(x) = a₀ + a₁x + a₂x² + … and sum the recurrence over n ≥ 1. The left side gives A(x) − a₀ = A(x) − 1. Step 2: the right side gives 2x·A(x) plus the sum of xⁿ over n ≥ 1, which is x/(1 − x). Step 3: equate and collect A(x): A(x) − 1 − x/(1 − x) = 2xA(x), so A(x)(1 − 2x) = 1 + x/(1 − x) = 1/(1 − x). Step 4: hence A(x) = 1/((1 − x)(1 − 2x)). Step 5: partial fractions: 1/((1 − x)(1 − 2x)) = 2/(1 − 2x) − 1/(1 − x), which checks because 2(1 − x) − (1 − 2x) = 1. Step 6: read coefficients: the coefficient of xⁿ is 2·2ⁿ − 1 = 2ⁿ⁺¹ − 1. Verification: n = 0 gives 2 − 1 = 1, n = 1 gives 4 − 1 = 3, n = 2 gives 8 − 1 = 7, matching the recurrence values. The slip this guards against is changing the index start mid-derivation; every shift above kept the n ≥ 1 range explicit.`,
+      },
+      {
+        title: "Nonhomogeneous recurrence solved, then a Catalan count",
+        body: `Step 1: solve aₙ − 3aₙ₋₁ = 2ⁿ for n ≥ 1 with a₀ = 1. The homogeneous part A·3ⁿ solves aₙ − 3aₙ₋₁ = 0. Try particular D·2ⁿ: substituting gives D·2ⁿ − 3D·2ⁿ⁻¹ = −D·2ⁿ⁻¹, and matching 2ⁿ = 2·2ⁿ⁻¹ gives −D = 2, so D = −2. General solution: aₙ = A·3ⁿ − 2ⁿ⁺¹. Step 2: impose a₀ = 1: A − 2 = 1, so A = 3 and aₙ = 3ⁿ⁺¹ − 2ⁿ⁺¹. Check n = 1: 9 − 4 = 5, and 5 − 3·1 = 2 = 2¹, correct. Step 3: count balanced parenthesis strings with 4 pairs, the Catalan number C₄, by the convolution first: C₄ = C₀C₃ + C₁C₂ + C₂C₁ + C₃C₀ = 5 + 2 + 2 + 5 = 14, using C₀ = 1, C₁ = 1, C₂ = 2, C₃ = 5. Step 4: check by the closed form: C₄ = (1/5)·C(8, 4) = 70/5 = 14, where C(8, 4) is the binomial coefficient 70. The two routes agree because the convolution split at the first return to the axis is exactly what the closed form encodes. The resonance warning still applies: had the forcing term been 3ⁿ instead of 2ⁿ, the guess D·3ⁿ would have failed and Dn·3ⁿ would be needed.`,
       },
     ],
     exam: [
       {
-        question: `Let A be a set with n elements. How many relations on A are both reflexive and symmetric?`,
-        answer: `A relation on A is a subset of A × A, which has n² pairs. Reflexivity forces the n diagonal pairs into the relation. Symmetry pairs each off-diagonal pair (i, j) with (j, i), so the remaining n² − n pairs form (n² − n)/2 independent two-element groups. Each group is either entirely included or entirely excluded. The number is therefore 2^((n² − n)/2). For n = 3 this gives 2³ = 8, not 64; 64 counts reflexive relations with no symmetry constraint.`,
+        question: `PYQ — GATE CSE 2017, Session 1, Q11, 1-mark MCQ. Which statements are equivalent to (¬p) → (¬q)? I. p → q. II. q → p. III. p ∨ ¬q. IV. (¬p) ∨ q. Official answer: Option D, II and III only.`,
+        answer: `Rewrite with implication expansion: (¬p) → (¬q) ≡ ¬(¬p) ∨ ¬q ≡ p ∨ ¬q, which is statement III (OR is commutative, so the order is irrelevant). Take the contrapositive: the contrapositive of (¬p) → (¬q) is ¬(¬q) → ¬(¬p), i.e. q → p, which is statement II. Statements I and IV both equal ¬p ∨ q, which differs from p ∨ ¬q: take p false and q true — the given form becomes (true) → (false), false, while p → q becomes false → true, true. So I fails because it is (up to rewriting) the inverse-shaped form, IV fails for the same truth values, and only the contrapositive and the expansion survive. Fast rewriting beats a four-row table here provided the contrapositive equivalence is known cold.`,
       },
       {
-        question: `Prove that if f : A → B and g : B → C are both injective, then g ∘ f is injective. Does the same hold for surjectivity?`,
-        answer: `Suppose (g ∘ f)(a₁) = (g ∘ f)(a₂). Then g(f(a₁)) = g(f(a₂)). Since g is injective, f(a₁) = f(a₂). Since f is injective, a₁ = a₂. Therefore g ∘ f is injective. For surjectivity, take any c ∈ C. Since g is surjective, there is b ∈ B with g(b) = c. Since f is surjective, there is a ∈ A with f(a) = b. Then (g ∘ f)(a) = g(b) = c, so g ∘ f is surjective. Injectivity alone does not give surjectivity, and surjectivity alone does not give injectivity; each property is preserved separately.`,
+        question: `PYQ — GATE CSE 2017, Session 1, Q12, 1-mark MCQ. Let F = ∀x ∃y R(x, y) over a non-empty domain. Which statements are implied by F? I. ∃y ∃x R(x, y). II. ∃y ∀x R(x, y). III. ∀y ∃x R(x, y). IV. ¬∃x ∀y ¬R(x, y). Official answer: Option B, I and IV only.`,
+        answer: `F says every x has at least one working y, possibly different for different x. Statement I follows: pick any x (the domain is non-empty) and F supplies a y, so at least one pair exists. Statement IV is F itself after negation: ¬∃x ∀y ¬R(x, y) ≡ ∀x ∃y R(x, y) by swapping quantifiers and negating the body. Statement II fails: on domain {1, 2} with R(x, y) meaning x = y, F is true but no single y works for all x. Statement III fails: with R(x, y) meaning y = 1, F is true, yet for y = 2 no x works. So II is wrong because it promotes a per-x witness into one shared witness, and III is wrong because it hands the universal quantifier to the wrong variable; a two-element domain counterexample settles both.`,
       },
       {
-        question: `How many equivalence relations are there on a four-element set?`,
-        answer: `Equivalence relations on a set correspond exactly to partitions of the set, so the answer is the Bell number B₄. Count partitions by block sizes. One block: 1 partition. Two blocks: either 3 + 1 (choose the singleton in 4 ways) or 2 + 2 (choose the two pairs in 3 ways), giving 7. Three blocks: one pair and two singletons; choose the pair in C(4,2) = 6 ways, giving 6. Four blocks: 1. The total is 1 + 7 + 6 + 1 = 15.`,
+        question: `PYQ — GATE CSE 2026, Session 1 (CS1), Q57, 2-mark NAT. Find the number of matchings in an undirected path with eight vertices (empty matching included). Official answer: 34.`,
+        answer: `Let M(n) be the number of matchings in path P_n, including the empty matching, and inspect the last vertex. Case 1, it is unmatched: any matching of the remaining P_{n−1} works, giving M(n−1). Case 2, it is matched: it has one neighbour, that edge is forced, both endpoints become unavailable, and the rest is P_{n−2}, giving M(n−2). The cases are disjoint and exhaustive, so M(n) = M(n−1) + M(n−2), with M(1) = 1 (only the empty matching) and M(2) = 2 (empty or the single edge). The table is 1, 2, 3, 5, 8, 13, 21, 34, hence M(8) = 34. Counting only non-empty matchings gives 33 and is the standard off-by-one failure: the empty matching is a genuine matching unless the question excludes it.`,
       },
       {
-        question: `Show that the set of all finite subsets of ℕ is countable.`,
-        answer: `For each n, let Fₙ be the set of subsets of {0, 1, ..., n − 1}. Each Fₙ is finite, with 2ⁿ elements. The set of all finite subsets of ℕ is the union of F₀, F₁, F₂, .... A countable union of finite sets is countable: list the elements of F₀, then F₁, then F₂, skipping duplicates. Every finite subset appears at some finite stage, so the union is countable. The set of all subsets of ℕ, by contrast, is uncountable by Cantor's theorem.`,
+        question: `Practice: (a) How many edges are in a tree with 12 vertices? (b) Can a graph containing an odd cycle be bipartite?`,
+        answer: `(a) A tree on n vertices has n − 1 edges: start from one vertex and attach each further vertex with exactly one edge, which keeps the graph connected and cycle-free, and no further edge can be added without either creating a cycle or leaving the tree class. For n = 12 the answer is 11. (b) No. A bipartite graph admits a proper 2-colouring, and colouring around any cycle must alternate colours; after an odd number of steps the alternation returns to the start vertex with the same colour the path began with, so the closing edge would join two vertices of one colour — impossible. That is why "bipartite if and only if no odd cycle" is the practical test, and why merely failing to 2-colour one drawing proves nothing until an odd cycle is exhibited.`,
+      },
+      {
+        question: `Practice: In a class of 40 students, 25 like tea, 20 like coffee, and 10 like both. How many like at least one drink, and how many like neither?`,
+        answer: `Step 1: add the two single counts. 25 + 20 = 45. Step 2: why subtract? The 10 students who like both were counted twice, once as tea drinkers and once as coffee drinkers. Subtract that overlap once: 45 − 10 = 35. So 35 students like at least one drink. Step 3: use the whole class for the rest. 40 − 35 = 5 students like neither. The tempting answer 45 is wrong because it double-counts the both-drink students. The answer 25, from subtracting 10 twice, is also wrong: the overlap needs one removal, not two. Short check: 35 at least one plus 5 neither rebuilds the class, 35 + 5 = 40.`,
+      },
+      {
+        question: `Practice: (a) Write (p ∧ q) ∨ r in CNF. (b) Clauses {p, q}, {¬p, r}, {¬q, r} are given with conclusion r. Complete the resolution refutation.`,
+        answer: `(a) Distribute ∨ over ∧: (p ∧ q) ∨ r ≡ (p ∨ r) ∧ (q ∨ r), a conjunction of two clauses, hence CNF. Writing (p ∧ q) ∨ r itself as CNF is wrong because its top connective is ∨, making it DNF shape instead. (b) Add the negated conclusion {¬r}. Resolve {p, q} with {¬p, r} on p to get {q, r}; resolve {q, r} with {¬q, r} on q to get {r}; resolve {r} with {¬r} to get the empty clause. The empty clause certifies unsatisfiability of premises plus ¬r, so the premises entail r. Stopping at {r} without the final step proves nothing, since {r} is satisfiable.`,
+      },
+      {
+        question: `Practice: Which set is uncountable? (A) Integers (B) Rationals (C) Finite binary strings (D) Subsets of the naturals`,
+        answer: `The correct answer is D. The integers list as 0, 1, −1, 2, −2, …, the rationals list by diagonalising a fraction grid, and finite binary strings list length by length with finitely many per length, so A, B and C are each wrong as answers because each is countably infinite. Subsets of the naturals correspond to infinite binary strings (bit i records whether i is in the subset), and Cantor diagonalisation shows no list exhausts them: any proposed list misses the sequence built to differ from the i-th listed sequence at position i. Option D is therefore the sole uncountable set.`,
+      },
+      {
+        question: `Practice: In the divisor lattice of 12, what are meet(4, 6) and join(4, 6), and can this lattice be Boolean?`,
+        answer: `Meet is gcd(4, 6) = 2 and join is lcm(4, 6) = 12. Swapping them (meet 12, join 2) reverses the order: a meet must divide both numbers and a join must be divisible by both, and 12 does not divide 4 while 2 is not divisible by 4. The lattice is not Boolean: element 2 would need a complement x with gcd(2, x) = 1 and lcm(2, x) = 12, but gcd forcing x odd leaves x = 1 or 3, whose lcms with 2 are 2 and 6, never 12. Having a top and bottom does not make a lattice Boolean; complements for every element are additionally required.`,
+      },
+      {
+        question: `Practice: Students A and B want only project 1; student C wants project 1 or 2. What is the maximum matching size, and what does König give for the minimum vertex cover? (A) 1 and 1 (B) 2 and 2 (C) 3 and 2 (D) 2 and 3`,
+        answer: `The correct answer is B. Hall fails on S = {A, B} with N(S) = {1}, so no matching saturates the left side, ruling out 3 in options C and D size pairings. A matching of size 2 exists (A-1, C-2), and 2 is clearly maximum with only 2 projects, so option A undersells it. By König theorem the minimum vertex cover has the same size 2, witnessed by {project 1, student C}. Option D fails because a minimum cover cannot exceed the maximum matching in a bipartite graph; equality is the theorem.`,
+      },
+      {
+        question: `Practice: (a) What is χ(C₇), the chromatic number of a 7-cycle? (b) A simple planar graph has V = 8. What is the largest possible number of edges?`,
+        answer: `(a) χ(C₇) = 3. The largest clique is just an edge, so ω = 2, but alternating two colours around an odd cycle returns to the start with a clash on the closing edge, forcing a third colour; 3 colours clearly suffice. Answering 2 ignores the oddness, and answering 7 confuses vertices with colours. (b) The planar bound E ≤ 3V − 6 gives 3·8 − 6 = 18, so 18 is the largest possible edge count for a simple planar graph on 8 vertices. Answering 28 (the complete graph K₈ edge count) ignores planarity, and 19 or more would violate the bound outright.`,
+      },
+      {
+        question: `Practice: (a) A graph on 6 vertices has minimum degree 3. What does Dirac theorem guarantee? (b) How many labelled trees are on 5 vertices? (c) Is every edge of a tree a bridge?`,
+        answer: `(a) Dirac guarantees a Hamiltonian cycle, because every degree is at least n/2 = 3. It guarantees existence only; it does not exhibit the cycle, and failing the degree bound in another graph would prove nothing either way. (b) Cayley: 5^(5−2) = 5³ = 125 labelled trees. Answering 3 confuses labelled trees with the 3 unlabelled shapes on 5 vertices. (c) Yes. Removing any tree edge destroys the unique path between its endpoints, disconnecting the tree, so every tree edge is a bridge; equivalently no tree edge lies on a cycle.`,
+      },
+      {
+        question: `Practice: (a) Find S(5, 2). (b) Find the derangement number D₅. (c) Find Bell number B₄.`,
+        answer: `(a) Partitions of 5 elements into 2 unlabelled nonempty blocks count S(5, 2) = 2⁴ − 1 = 15: either sizes 4 + 1 (5 choices) or 3 + 2 (C(5, 3) = 10 choices), and 5 + 10 = 15. Multiplying by 2! gives 30 surjections, which is a different question because the blocks are then labelled. (b) Inclusion-exclusion: D₅ = 120 − 120 + 60 − 20 + 5 − 1 = 44. (c) B₄ = S(4, 1) + S(4, 2) + S(4, 3) + S(4, 4) = 1 + 7 + 6 + 1 = 15. Note (a) and (c) both give 15 by coincidence of small numbers; they count different things, and conflating S(5, 2) with B₄ in general would be wrong.`,
+      },
+      {
+        question: `Practice: (a) Coefficient of x³ in 1/(1 − 2x)². (b) Solve aₙ − 2aₙ₋₁ = 3ⁿ with a₀ = 0. (c) Find Catalan number C₅.`,
+        answer: `(a) Since 1/(1 − 2x)² has coefficient (n + 1)·2ⁿ at xⁿ, at n = 3 the coefficient is 4·8 = 32. Answering 8 forgets the (n + 1) factor from the squared denominator. (b) Homogeneous part A·2ⁿ; try D·3ⁿ, substitution gives D·3ⁿ⁻¹(3 − 2) = D·3ⁿ⁻¹, matching 3ⁿ = 3·3ⁿ⁻¹ gives D = 3, so aₙ = A·2ⁿ + 3ⁿ⁺¹. The condition a₀ = 0 gives A + 3 = 0, so aₙ = 3ⁿ⁺¹ − 3·2ⁿ; check n = 1: 9 − 6 = 3, correct. (c) C₅ = (1/6)·C(10, 5) = 252/6 = 42. Answering 252 forgets the division by n + 1 = 6 that defines the Catalan correction to the binomial count.`,
       },
     ],
     cheat: [
-      "Set identities: De Morgan, distributivity, A \\ B = A ∩ B^c, A △ B = (A \\ B) ∪ (B \\ A).",
-      "|A ∪ B| = |A| + |B| − |A ∩ B|; three-set inclusion-exclusion adds back the triple intersection.",
-      "|P(A)| = 2^|A|; the number of binary relations on an n-element set is 2^(n²).",
-      "Reflexive relations: 2^(n²−n); symmetric: 2^((n²+n)/2); antisymmetric: 3^(n(n−1)/2) · 2ⁿ.",
-      "Equivalence relations on n elements are the Bell numbers: B₀=1, B₁=1, B₂=2, B₃=5, B₄=15.",
-      "Partial orders on n labeled elements: 1, 3, 19, 219 for n = 1, 2, 3, 4.",
-      "Functions A → B: |B|^|A| total; n! bijections when |A| = |B| = n; injections = P(|B|, |A|).",
-      "Cantor: |P(A)| > |A| for every A; ℕ is countable, ℝ and P(ℕ) are uncountable.",
+      "p → q ≡ ¬p ∨ q ≡ ¬q → ¬p. Converse and inverse are NOT equivalent.",
+      "Quantifier negation swaps ∀ and ∃ and negates the body: ¬∀x P ≡ ∃x ¬P.",
+      "∀x ∃y lets the witness depend on x; ∃y ∀x demands one shared witness.",
+      "Equivalence = reflexive + symmetric + transitive; partial order = reflexive + antisymmetric + transitive.",
+      "Equivalence classes partition the set; maximal element is local, maximum dominates everything.",
+      "Monoid = associative + identity; group adds inverses (mod 8: 2 has no inverse).",
+      "Tree on n vertices has n − 1 edges; degree sum = 2|E|; bipartite iff no odd cycle.",
+      "Counting: decide order, distinctness, repetition first; recurrence = disjoint exhaustive split + base cases.",
+      "Generating functions: coefficient of xⁿ is aₙ; 1/(1−x) → 1, 1/(1−2x) → 2ⁿ, 1/(1−x)² → n+1. State the starting index first.",
+      "Lattice: every pair has a unique meet and join. Boolean adds 0, 1, complements and distributivity; for subsets meet is intersection, join is union.",
+      "Hall: a left-saturating matching exists iff |N(S)| ≥ |S| for every subset S. König (bipartite only): max matching = min vertex cover.",
+      "Colouring: χ ≥ ω, but an odd cycle has ω = 2, χ = 3. Planar simple graph: E ≤ 3V−6 (bipartite: E ≤ 2V−4); failing proves nonplanar, passing proves nothing.",
+      "Stirling S(n, k) = k·S(n−1, k) + S(n−1, k−1) counts unlabelled blocks; ×k! labels them (surjections). Bell sums S(n, k); derangements have no fixed point.",
     ],
-    recap: `Sets provide the language, relations provide structure, and functions provide transformation. The three ideas are linked: a function is a special relation, an equivalence relation is a partition in disguise, and a partial order is a relation that lets you compare elements without forcing every pair to be comparable. Counting questions usually reduce to one of three moves: count the underlying pairs and use powers of two, count partitions and use Bell numbers, or count functions with the multiplication and pigeonhole principles.`,
+    recap: `Discrete mathematics is the discipline of turning informal statements into precise models — truth values for logic, sets and relations for collections and connections, functions for input-output rules, graphs for networks, and case splits for counts. The recurring moves are: write the definition down, test a tiny example or two-element domain, split into disjoint exhaustive cases, and never confuse a local property (maximal, witness-for-each) with its global strengthening (maximum, one-witness-for-all).`,
     code: {
-      title: "Enumerate relations on a small set and classify their properties",
+      title: "Verify implication equivalences by enumeration",
       language: "python",
-      code: `from itertools import product A = [1, 2, 3]
-pairs = [(a, b) for a in A for b in A] def is_reflexive(r): return all((a, a) in r for a in A) def is_symmetric(r): return all((b, a) in r for (a, b) in r) def is_transitive(r): return all((a, c) in r for (a, b) in r for (b2, c) in r if b == b2) counts = {"reflexive": 0, "symmetric": 0, "equivalence": 0}
-for mask in range(2 ** len(pairs)): r = {pairs[i] for i in range(len(pairs)) if mask & (1 << i)} if is_reflexive(r): counts["reflexive"] += 1 if is_symmetric(r): counts["symmetric"] += 1 if is_reflexive(r) and is_symmetric(r) and is_transitive(r): counts["equivalence"] += 1
-print(counts) # 64, 64, 5`,
-      explanation:
-        "Brute force is a useful sanity check for the counting formulas. On three elements there are 512 relations; the script confirms 64 reflexive, 64 symmetric, and 5 equivalence relations. The formulas scale, the enumeration does not.",
+      code: `def implies(p, q):
+    return (not p) or q
+
+for p in (False, True):
+    for q in (False, True):
+        given = implies(not p, not q)
+        expansion = p or (not q)
+        contrapositive = implies(q, p)
+        inverse_form = implies(p, q)
+        print(p, q, given, expansion, contrapositive, inverse_form)`,
+      explanation: "Enumeration checks the invariant that (¬p) → (¬q), its expansion p ∨ ¬q and its contrapositive q → p agree on all four rows, while p → q disagrees on the row p false, q true. Formulas scale; brute force on two variables is a reliable sanity check before trusting memory.",
     },
     diagram: {
-      title: "The relation hierarchy",
-      caption:
-        "Reflexivity, symmetry, antisymmetry, and transitivity combine into equivalence relations and partial orders.",
-      mermaid: `flowchart TD R[Binary relation on A] --> P{Which properties hold?} P --> E[Reflexive + symmetric + transitive] P --> O[Reflexive + antisymmetric + transitive] E --> EQ[Equivalence relation] EQ --> PART[Partition of A] O --> POS[Partial order] POS --> HASSE[Hasse diagram] POS --> LAT[Lattice if joins and meets exist]`,
+      title: "Choosing a discrete model",
+      caption: "Translate first, then let the structure dictate the method.",
+      mermaid: `flowchart TD S[Statement or finite structure] --> Q{What is being asked?} Q --> L[Logic: truth table] Q --> R[Set, relation or function] Q --> G[Graph model] Q --> C[Count outcomes] R --> E[Equivalence or partial order] G --> T[Trees and bipartiteness] C --> REC[Disjoint cases and recurrence]`,
     },
   },
-  "gate-cs-engineering-mathematics-propositional-and-predicate-logic": {
-    intro: `Propositional logic studies statements that are either true or false and the ways they combine. A proposition is a declarative sentence with a definite truth value: "2 + 2 = 4" is true, "7 is even" is false, and "x > 3" is not a proposition until x is fixed. The connectives are negation (¬), conjunction (∧), disjunction (∨), implication (→), and biconditional (↔). Their meanings are fixed by truth tables, not by English intuition. In particular, p → q is false only when p is true and q is false; when p is false, the implication is vacuously true. This single convention explains most of the confusion in the subject.`,
-    foundations: `A formula is built from propositional variables and connectives. A truth assignment gives each variable a value in {T, F}; a formula is satisfiable when at least one assignment makes it true, a tautology when every assignment makes it true, and a contradiction when no assignment does. Two formulas are logically equivalent when they have the same truth value under every assignment. Standard equivalences include double negation ¬¬p ≡ p, De Morgan's laws ¬(p ∧ q) ≡ ¬p ∨ ¬q and ¬(p ∨ q) ≡ ¬p ∧ ¬q, contraposition p → q ≡ ¬q → ¬p, and the implication expansion p → q ≡ ¬p ∨ q. A set of formulas entails a formula when every assignment satisfying all the premises also satisfies the conclusion.`,
+  "gate-cs-engineering-mathematics-linear-algebra-matrices-systems-rank-eigenvalues-lu": {
+    intro: `Picture a recipe that turns one list of numbers into another: stretch it, turn it, or squash it flat. A tiny example is only doubling a pair (2, 3) to (4, 6), and a matrix is the shorthand that records every such turning. Linear algebra studies vectors, the matrices that transform them, and the systems Ax = b that arise when a transformation must produce a prescribed output. A matrix is at once a table of numbers, a linear transformation, and a compact encoding of a system of linear equations, and fluency means moving between those three readings without confusion. Gaussian elimination solves systems by recording pivots; rank counts the independent directions that survive a transformation; the determinant detects collapse and invertibility; eigenvalues name the special directions a transformation merely scales; and LU factorisation stores elimination work so many systems with one matrix cost almost nothing extra. For GATE CSE these are scored directly and also underpin algorithms, graphics and machine learning.`,
+    foundations: `Notation: vectors are columns in R^n; an m × n matrix A has m rows and n columns; Ax = b is the system with coefficient matrix A and constant vector b; λ denotes an eigenvalue with eigenvector v satisfying Av = λv and v nonzero. Four vocabulary items carry the subject. A pivot is the leading nonzero entry of a row in echelon form, and rank equals the number of pivots. The column space is every output Ax can produce; the null space is every input x sent to 0; nullity is its dimension, and rank + nullity = n, the number of columns. Linear independence means no vector is a combination of the others; a basis is an independent spanning set. Rules: matrix products need matching inner dimensions, row operations preserve a system solution set, and a square matrix is invertible exactly when its determinant is nonzero, equivalently when rank is full.`,
     concepts: [
       {
-        title: "Truth tables and the meaning of implication",
-        body: `A truth table lists every assignment of truth values to the variables and the resulting value of the formula. For two variables there are four rows; for n variables there are 2ⁿ rows. The implication p → q has the table T→T = T, T→F = F, F→T = T, F→F = T. The only false row is the one where the antecedent is true and the consequent is false. The converse q → p is not equivalent to p → q. The inverse ¬p → ¬q is also not equivalent. The contrapositive ¬q → ¬p is equivalent. Confusing an implication with its converse is the most common error in proofs and in multiple-choice logic questions.`,
+        title: "Arrows you can add and stretch: span, independence and basis",
+        body: `Picture two arrows on a map: one step east and one step north. Adding arrows tip-to-tail gives a diagonal walk. Stretching an arrow doubles its length. A vector is that idea made precise. It is not merely a list of numbers; it is an element of a vector space (a set where adding and stretching stay inside the set) equipped with addition and scalar multiplication, which is why combining vectors by their effects makes sense. A linear combination c1 v1 + c2 v2 + … reaches exactly the span, everything the vectors can generate. Vectors are linearly dependent when some nontrivial combination gives zero, equivalently when one vector adds no new direction: (1, 2) and (2, 4) are dependent because the second is twice the first, while (1, 0) and (0, 1) are independent. A basis is a minimal independent spanning set, and its size, the dimension, is fixed for the space. Edge case: the zero vector belongs to every span and makes any set containing it dependent, since 1 times the zero vector plus zeros gives zero.`,
       },
       {
-        title: "Normal forms and logical equivalence",
-        body: `Every formula can be rewritten as a disjunction of conjunctions of literals (disjunctive normal form, DNF) or as a conjunction of disjunctions of literals (conjunctive normal form, CNF). A literal is a variable or its negation. DNF is useful for satisfiability: the formula is satisfiable exactly when at least one conjunction is satisfiable. CNF is useful for resolution: the formula is unsatisfiable exactly when the empty clause can be derived. Any formula can be converted mechanically using implication elimination, De Morgan's laws, double negation, and distributivity. The conversion can blow up exponentially in the worst case, which is one reason satisfiability is hard in general.`,
+        title: "Matrices act in order: why AB is usually not BA",
+        body: `Multiplying A by x computes each row of A dotted with x, and the columns of A tell the geometric story: column j is where the j-th basis vector lands, so the column picture shows the transformation directly. Dimensions must agree before anything else: an m × n matrix times an n-vector gives an m-vector, and (AB)x = A(Bx) says the rightmost transformation acts first. Matrix multiplication composes transformations, and order generally matters — AB and BA usually differ, unlike ordinary scalar multiplication. The failure mode in exams is silent dimension mismatch or reversing the action order. Sanity check worth keeping: for a 2 × 3 times 3 × 4 product the result is 2 × 4, and any answer of a different shape is wrong before arithmetic begins. Why does order matter? The first transformation changes the vector that the second transformation sees. Tiny example: stretch horizontally with diag(2, 1), then shear with [[1, 1], [0, 1]]. Reversing them gives a different top-right entry. So AB and BA can differ even for square matrices. Read every product right to left: B acts first, then A.`,
       },
       {
-        title: "Inference rules and proofs",
-        body: `A proof system takes premises and derives conclusions by syntactic rules. Modus ponens derives q from p and p → q. Modus tollens derives ¬p from ¬q and p → q. Hypothetical syllogism derives p → r from p → q and q → r. Disjunctive syllogism derives q from p ∨ q and ¬p. Resolution derives a new clause from two clauses that contain complementary literals. A proof is sound when every derivable conclusion is entailed, and complete when every entailment is derivable. Propositional resolution is both sound and complete for refutation: to prove that premises entail q, add ¬q and derive the empty clause.`,
+        title: "Solving by tidy row steps: pivots and free variables",
+        body: `A system of equations is a geometry problem — each equation is a hyperplane, and solving means finding their common intersection — encoded compactly as Ax = b. Gaussian elimination applies row operations that preserve the solution set: swap rows, scale a row by a nonzero constant, or add a multiple of one row to another. Forward elimination reaches echelon form, where each pivot starts a new column further right; back-substitution then reads off unknowns. Three outcomes exhaust the possibilities: a row 0 … 0 | nonzero signals inconsistency (no solution); a pivot in every unknown column gives exactly one solution; a missing pivot creates a free variable and infinitely many solutions, parametrised by assigning the free variable arbitrarily. Homogeneous systems Ax = 0 always admit x = 0, and admit nonzero solutions exactly when free variables exist.`,
       },
       {
-        title: "Predicate logic: quantifiers and scope",
-        body: `Predicate logic adds variables, predicates, and quantifiers. A predicate P(x) is a statement whose truth depends on x. The universal quantifier ∀x P(x) means P holds for every x in the domain; the existential quantifier ∃x P(x) means P holds for at least one x. Negation swaps quantifiers: ¬∀x P(x) ≡ ∃x ¬P(x), and ¬∃x P(x) ≡ ∀x ¬P(x). The order of quantifiers matters: ∀x ∃y Loves(x, y) says everyone loves someone, while ∃y ∀x Loves(x, y) says there is one person whom everyone loves. The domain of discourse must be stated explicitly; a formula can be true in one domain and false in another.`,
+        title: "Rank: how many directions survive, and how many collapse",
+        body: `Rank is the number of independent pivot directions — not the number of nonzero entries, the most common misreading. The column space collects all reachable outputs Ax; the row space collects the independent equation directions; the null space collects inputs crushed to zero. Rank-nullity balances the books: for an m × n matrix, rank + nullity = n, using columns because nullity counts input dimensions. Concretely, a 4 × 6 matrix of rank 3 has nullity 6 − 3 = 3: three input directions survive as independent outputs and three collapse to zero. The complete solution of Ax = b is then particular solution plus null space, which explains infinite families geometrically. Edge case that traps candidates: a singular (det 0) square matrix does not force infinitely many solutions for every b — a given system may instead be inconsistent, because b might lie outside the column space. Tiny check: [[1, 1], [1, 1]] has three nonzero entries but rank 1. Why? The second row repeats the first. Elimination leaves one pivot. Nonzero entries count ink. Pivots count independent directions. That is why rank is defined by pivots after elimination, not by looking at the original entries.`,
       },
       {
-        title: "Validity, satisfiability, and compactness",
-        body: `A formula is valid when it is true in every interpretation; satisfiable when it is true in at least one. Validity and satisfiability are dual: φ is valid exactly when ¬φ is unsatisfiable. In propositional logic, both questions are decidable by truth tables, although the table has 2ⁿ rows. In predicate logic, validity is undecidable in general (Church–Turing), but semi-decidable: if a formula is valid, a proof search can eventually find a proof. The compactness theorem says a set of first-order sentences has a model if every finite subset has a model; it is a powerful tool for constructing nonstandard models.`,
+        title: "Four rooms attached to a matrix: rank-nullity in every direction",
+        body: `Every matrix A (m rows, n columns) carries four subspaces, two living in the input space and two in the output space. The column space is all outputs Ax in R^m; its dimension is the rank r. The row space is the span of the rows in R^n; its dimension is also r, a nontrivial equality that elimination makes visible because pivots count both. The null space is all inputs x with Ax = 0 in R^n; by rank-nullity its dimension is n − r, because each of the n input directions either survives as an independent output or collapses into the null space, and the two counts exhaust n. The fourth room is the left null space, all y in R^m with yᵀA = 0, equivalently the null space of Aᵀ; its dimension is m − r by applying rank-nullity to the transpose. Dimension bookkeeping example: a 4 × 6 matrix of rank 3 has column space dimension 3 and left null space dimension 4 − 3 = 1 in the output space (3 + 1 = 4, the full row count), and row space dimension 3 with null space dimension 6 − 3 = 3 in the input space (3 + 3 = 6, the full column count). The complete solution of Ax = b is one particular solution plus the whole null space, which is why free variables parametrise families: each free variable is one null-space direction. Edge cases: rank belongs to both spaces, but nullity uses columns while left nullity uses rows, and swapping m and n is the standard error; for a square singular matrix both nullities are positive and equal, while for a wide matrix the null space is automatically nontrivial because n − r ≥ n − m ≥ 1 when n exceeds m.`,
+      },
+      {
+        title: "Determinant: does the transformation squash space flat?",
+        body: `The determinant measures signed volume scaling: det 2 × 2 matrix [[a, b], [c, d]] = ad − bc, and determinant zero means the transformation collapses a dimension, which is exactly why no inverse can exist — an inverse would have to restore the lost direction. Row swaps flip the sign, scaling a row scales the determinant, and adding a multiple of one row to another leaves it unchanged, so elimination computes determinants efficiently. For 2 × 2 matrices the inverse is (1/det) [[d, −b], [−c, a]] whenever det ≠ 0; for larger systems Gauss-Jordan elimination augments A with I and reduces A to I while the right block becomes A⁻¹. Cramer rule exists but is limited to tiny systems. Mini-check: [[2, 1], [1, 2]] has det 3 and inverse (1/3)[[2, −1], [−1, 2]], verified by multiplication returning I. Why does adding a multiple of one row to another leave the determinant unchanged? Picture a parallelogram being sheared sideways. Its base stays put. Its height stays put. So its area stays put. The picture slants. It does not grow. Scaling a row is different: scaling stretches that base, so the determinant scales by the same factor. Swapping rows flips orientation, so only the sign flips.`,
+      },
+      {
+        title: "Determinant zero means lost information: invertibility tests",
+        body: `Invertibility can be tested from several directions and they all agree: for a square matrix A, det(A) ≠ 0 exactly when A has an inverse, exactly when its columns are linearly independent, exactly when its rank is n, exactly when Ax = 0 has only the zero solution, and exactly when 0 is not an eigenvalue. The determinant also carries usable algebra. It is multiplicative, det(AB) = det(A)·det(B), and unchanged by transposition, det(Aᵀ) = det(A). Row swaps flip its sign, scaling one row by c scales it by c, and adding a multiple of one row to another leaves it unchanged, so elimination to triangular form computes it as the product of the pivots times (−1) per swap. Triangular matrices are the fast case: det is the product of diagonal entries, so diag(2, 3, 5) has determinant 30 with no expansion at all. Scaling the whole n × n matrix scales every row, hence det(cA) = cⁿ·det(A); for a 3 × 3 matrix with det(A) = 2, det(2A) = 8·2 = 16, not 4. Cofactor expansion along the first row, det = Σ a₁ⱼ·(signed minor), is reliable for 2 × 2 and small 3 × 3 work but grows factorially and is never the practical algorithm for large systems, where LU factorisation does the job. Edge cases that trap candidates: det(A) ≠ 0 does not mean volume-preserving (diag(2, 1) doubles area yet is invertible), det(A) = 1 does not imply orthogonality, and a zero entry in A says nothing by itself, since a permutation matrix has mostly zero entries and determinant ±1. Signed volume is the unifying picture: zero means the transformation flattened a direction away, and no inverse can resurrect a lost dimension.`,
+      },
+      {
+        title: "Directions that only stretch: eigenvalues in plain words",
+        body: `An eigenvector is a special direction a transformation merely scales: Av = λv with v nonzero. Setting det(A − λI) = 0 gives the characteristic equation whose roots are the eigenvalues. Algebraic multiplicity counts how often λ is a root; geometric multiplicity is the dimension of the eigenspace {v : (A − λI)v = 0}, found as a null space — the two need not agree. Eigenvectors for distinct eigenvalues are always linearly independent, so n distinct eigenvalues guarantee diagonalisation A = PDP⁻¹ with eigenvectors as columns of P. Useful checks: eigenvalues counted with algebraic multiplicity sum to trace(A) and multiply to det(A), and A is singular exactly when 0 is an eigenvalue. Edge case: every nonzero scalar multiple of an eigenvector is again an eigenvector for the same λ, so eigenvectors are never unique — only their directions (eigenspaces) are.`,
+      },
+      {
+        title: "Enough eigenvectors to rebuild the matrix: diagonalizability, carefully",
+        body: `A matrix is diagonalisable when A = PDP⁻¹ with D diagonal: the columns of P are eigenvectors of A and the diagonal entries of D are the matching eigenvalues in the same order. The certificate can be checked column by column as AP = PD, which says each column v of P satisfies Av = λv for its paired λ. The exact criterion compares multiplicities: algebraic multiplicity counts how often λ is a root of the characteristic polynomial, geometric multiplicity is the dimension of its eigenspace, geometric never exceeds algebraic, and A is diagonalisable exactly when they are equal for every eigenvalue, equivalently when n linearly independent eigenvectors exist in total. Distinct eigenvalues always give independent eigenvectors, so n distinct eigenvalues guarantee diagonalisability, but the converse fails: the identity matrix has the single eigenvalue 1 with algebraic multiplicity n and geometric multiplicity n, and it is already diagonal. The defective case is a repeated eigenvalue with too few directions: [[2, 1], [0, 2]] has λ = 2 twice algebraically but only the direction (1, 0), so no invertible P exists. Consequences worth using: powers become cheap through Aᵏ = PDᵏP⁻¹, similar matrices PDP⁻¹ share trace, determinant, rank and eigenvalues, and real symmetric matrices are the best case via the spectral theorem, A = QΛQᵀ with Q orthogonal and all eigenvalues real. Edge cases: the ordering of D must match the columns of P or AP = PD fails even with correct eigenvectors, and over the reals a matrix with complex eigenvalues cannot be diagonalised over the reals at all, which is a field question, not an arithmetic slip.`,
+      },
+      {
+        title: "Repeated multiplication finds the dominant direction: power iteration and Markov chains",
+        body: `Power iteration grows an eigenvector by repeated multiplication: start with any vector v₀, form v₁ = Av₀, v₂ = Av₁, and normalise each step to stop the numbers exploding. If one eigenvalue λ₁ is strictly largest in magnitude and v₀ has a component along its eigenvector, the iterates directionally converge to that dominant eigenvector, at a rate governed by the ratio |λ₂/λ₁| per step, so a close second eigenvalue means slow convergence. Markov chains are the showcase application. With a column-stochastic transition matrix P (columns are distributions over next states and sum to 1), a state distribution evolves as v ← Pv, and a stationary distribution π satisfies Pπ = π: it is the eigenvector for eigenvalue 1, normalised to sum to 1. Example: P = [[0.8, 0.3], [0.2, 0.7]] has stationary distribution (0.6, 0.4), since P(3, 2) = (3, 2), and the second eigenvalue 0.5 makes the error halve roughly each step, as power iteration from (1, 0) shows: (0.8, 0.2), then (0.7, 0.3), then (0.65, 0.35), heading to (0.6, 0.4). Eigenvalue 1 is always present for stochastic matrices, and when every other eigenvalue is smaller than 1 in magnitude the chain converges to stationarity from any start. Edge cases: two eigenvalues tied for largest magnitude (for example λ and −λ) make power iteration oscillate instead of settling, a start exactly orthogonal to the dominant eigenvector never acquires that component in exact arithmetic, and normalisation is not optional numerically even though direction alone is what matters mathematically.`,
+      },
+      {
+        title: "LU: record the elimination once, reuse it many times",
+        body: `LU factorisation remembers elimination work: running Gaussian elimination once while recording multipliers m21, m31, m32 below the diagonal of a unit lower-triangular L produces an upper-triangular U with A = LU. Solving then splits into two triangular systems: forward substitution Ly = b, then back substitution Ux = y. The payoff is reuse — many right-hand sides b against one matrix cost only the cheap triangular solves after a single factorisation. The caveat is pivoting: a zero (or dangerously small) pivot blocks elimination at that step, fixed by row swaps giving PA = LU with a permutation matrix P recording the swaps. A factorisation claim should always be verified by multiplying L and U back together and comparing with A; most student errors die at exactly that multiplication. Why does storing just the multipliers suffice? Each multiplier records one row-subtraction step. L is therefore a receipt for the elimination. Replaying the receipt on a new b redoes the same row steps cheaply. The shortcut fails when a pivot is zero, because dividing by it is impossible. Then swap rows first. P, the permutation matrix (a row-swap record), gives PA = LU.`,
+      },
+      {
+        title: "Solving by successive improvement: iterative solvers and conditioning",
+        body: `Direct elimination finishes in a fixed number of steps; iterative solvers instead improve a guess x₀ repeatedly, which suits large sparse systems where elimination fills in zeros but simple updates stay cheap. Jacobi iteration computes every new coordinate from the previous iterate only, while Gauss-Seidel uses each freshly computed coordinate immediately in the same sweep, usually converging in fewer sweeps. A reliable sufficient condition for both is strict diagonal dominance: in every row, the diagonal entry exceeds the sum of the magnitudes of the off-diagonal entries in that row. For symmetric positive definite systems (all eigenvalues positive), Gauss-Seidel is guaranteed to converge. The convergence question behind both methods is whether the iteration matrix shrinks errors, which is a spectral-radius-below-1 statement, so invertibility of A alone does not guarantee that any particular iteration converges. Conditioning is the separate half of the story: the condition number κ(A) = ‖A‖·‖A⁻¹‖ measures how much relative errors in the data can be amplified in the solution, and a large κ means the problem itself is sensitive, no matter how carefully it is solved. Nearly dependent rows create large κ: for A = [[1, 1], [1, 1.0001]] the determinant is 0.0001 and κ in the max norm is about 40004, and indeed changing the second right-hand side from 2.0001 to 2.0002 moves the exact solution from (1, 1) to (0, 2). Edge cases: a zero pivot can stall plain elimination where row swaps (pivoting) rescue it, an iterative method can diverge on a perfectly invertible system, and checking the residual Ax − b is the honest stop test rather than counting sweeps.`,
+      },
+      {
+        title: "Closest point in a subspace: projections and least squares",
+        body: `The orthogonal projection of a vector b onto a subspace W is the closest point of W to b, equivalently the point p in W whose residual b − p is perpendicular to every vector in W. For a line fit y = a + bx through data points, the design matrix A has columns of ones and of x-values, a candidate coefficient vector gives predictions Ax, and least squares chooses the coefficients minimising the sum of squared residuals ‖b − Ax‖². Perpendicularity of the residual to every column of A converts that geometry into algebra: Aᵀ(b − Ax) = 0, the normal equations AᵀAx = Aᵀb. When the columns of A are linearly independent, AᵀA is invertible and the solution is unique, x = (AᵀA)⁻¹Aᵀb. The projection matrix P = A(AᵀA)⁻¹Aᵀ maps b to its closest point and satisfies P² = P (projecting twice changes nothing) and Pᵀ = P (it is an orthogonal projection, not an oblique one). Solving the 2-column case by hand is routine: for points (0, 1), (1, 2), (2, 2) the normal equations are 3a + 3b = 5 and 3a + 5b = 6, giving b = 1/2 and a = 7/6, and the residual vector (1, 2, 2) minus predictions (7/6, 5/3, 13/6) is (−1/6, 1/3, −1/6), which sums to zero against both design columns as required. Edge cases: an inconsistent system Ax = b may have no exact solution while least squares still returns the best approximation; if the columns are dependent then AᵀA is singular and solutions are non-unique; and forming AᵀA squares the condition number, which is why serious numerics prefer orthogonal factorisations, even though the normal equations are the GATE-exam formulation.`,
       },
     ],
     worked: [
       {
-        title: "Testing an argument with a truth table",
-        body: `Test whether the premises p → q and q → r entail p → r. Build the truth table for the conjunction (p → q) ∧ (q → r) and for p → r. The only row in which both premises are true is p = T, q = T, r = T, where the conclusion is also true. In every other row at least one premise is false, so the implication from the premises to the conclusion is vacuously true. The argument is valid; this is hypothetical syllogism. A shorter proof: assume p. From p → q, derive q by modus ponens. From q → r, derive r. Therefore p → r by conditional proof.`,
+        title: "Solve a 3-variable system by elimination",
+        body: `Solve 2x + y − z = 8, −3x − y + 2z = −11, −2x + y + 2z = −3. Augmented matrix: rows [2, 1, −1 | 8], [−3, −1, 2 | −11], [−2, 1, 2 | −3]. Eliminate x: replace row 2 by 2·row2 + 3·row1, giving [0, 1, 1 | 2], and row 3 by row3 + row1, giving [0, 2, 1 | 5]. Eliminate y: row 3 becomes row3 − 2·row2 = [0, 0, −1 | 1]. Back-substitute: −z = 1 gives z = −1; y + z = 2 gives y = 3; 2x + y − z = 8 gives 2x + 3 + 1 = 8, so x = 2. Solution (2, 3, −1). Verify in the untouched equations: 4 + 3 + 1 = 8, −6 − 3 − 2 = −11, −4 + 3 − 2 = −3. All three check, and three pivots in three unknowns confirmed uniqueness in advance.`,
       },
       {
-        title: "Translating English into quantified logic",
-        body: `Translate: "Every student who studies hard passes, but some student does not study hard." Let S(x) mean x is a student, H(x) mean x studies hard, and P(x) mean x passes. The first clause is ∀x ((S(x) ∧ H(x)) → P(x)). The second is ∃x (S(x) ∧ ¬H(x)). The whole statement is the conjunction of the two. A common mistake is to write ∀x (S(x) → (H(x) → P(x))) for the first clause; that is equivalent by exportation, so it is acceptable. A more serious mistake is to write ∃x (S(x) → ¬H(x)), which is true whenever there is a non-student, and therefore does not say what the English sentence says.`,
+        title: "Eigenvalues and eigenvectors of [[4, 1], [2, 3]]",
+        body: `Characteristic equation: det(A − λI) = det [[4−λ, 1], [2, 3−λ]] = (4−λ)(3−λ) − 2 = λ² − 7λ + 10 = (λ − 5)(λ − 2), so λ = 5 and λ = 2. For λ = 5, solve (A − 5I)v = 0 with A − 5I = [[−1, 1], [2, −2]]: the first row gives −x + y = 0, so y = x and one eigenvector is (1, 1). Check: A(1, 1) = (5, 5) = 5(1, 1). For λ = 2, A − 2I = [[2, 1], [2, 1]] gives 2x + y = 0, so y = −2x and one eigenvector is (1, −2). Check: A(1, −2) = (2, −4) = 2(1, −2). Independent verifications: trace 4 + 3 = 7 = 5 + 2 and det 12 − 2 = 10 = 5 × 2. Two distinct eigenvalues also certify diagonalisability.`,
       },
       {
-        title: "Resolution refutation",
-        body: `Show that (p ∨ q), (¬p ∨ r), and (¬q ∨ r) entail r. Add the negation of the conclusion, ¬r, and convert to clauses: {p, q}, {¬p, r}, {¬q, r}, {¬r}. Resolve {p, q} with {¬p, r} to get {q, r}. Resolve {q, r} with {¬q, r} to get {r}. Resolve {r} with {¬r} to get the empty clause. The empty clause is unsatisfiable, so the original set plus ¬r is unsatisfiable, which means the original premises entail r. Each resolution step eliminates exactly one complementary pair.`,
+        title: "Eigenvalues of [[2, 1], [1, 2]] and diagonalisation",
+        body: `Characteristic equation: det [[2−λ, 1], [1, 2−λ]] = (2−λ)² − 1 = (λ − 3)(λ − 1) up to sign conventions, giving λ = 3 and λ = 1. For λ = 3: (A − 3I) = [[−1, 1], [1, −1]] forces y = x, eigenvector (1, 1); check A(1, 1) = (3, 3). For λ = 1: (A − I) = [[1, 1], [1, 1]] forces x + y = 0, eigenvector (1, −1); check A(1, −1) = (1, −1), the vector unchanged. The vectors (1, 1) and (1, −1) are linearly independent, so with P having them as columns and D = diag(3, 1), A = PDP⁻¹: the matrix is diagonalisable, and powers become trivial since A^k = PD^kP⁻¹. Distinct eigenvalues always supply independent eigenvectors — the subtle case is a repeated eigenvalue, handled in the exam practice below.`,
+      },
+      {
+        title: "LU factorisation and solving with reuse",
+        body: `Factor A = [[2, 1, −1], [4, 3, −1], [−2, 1, 5]]. First pivot 2: multipliers m21 = 4/2 = 2 and m31 = −2/2 = −1; applying row2 − 2·row1 and row3 + row1 gives [[2, 1, −1], [0, 1, 1], [0, 2, 4]]. Second pivot 1: multiplier m32 = 2/1 = 2; row3 − 2·row2 gives U = [[2, 1, −1], [0, 1, 1], [0, 0, 2]], and L = [[1, 0, 0], [2, 1, 0], [−1, 2, 1]]. Multiplying LU returns A exactly, as it must. Now solve Ax = b with b = (2, 7, 5): forward substitution Ly = b gives y1 = 2, 2y1 + y2 = 7 so y2 = 3, −y1 + 2y2 + y3 = 5 so y3 = 1. Back substitution Ux = y gives 2z = 1 so z = 1/2, y + z = 3 so the second variable is 5/2, and 2x + 5/2 − 1/2 = 2 so x = 0. Solution (0, 5/2, 1/2), confirmed by Ax = (2, 7, 5).`,
+      },
+      {
+        title: "Variant with a free variable: elimination that leaves a choice open",
+        body: `Solve x + 2y − z = 3 and 2x + 4y − 2z = 6. Step 1: write the rows as [1, 2, −1 | 3] and [2, 4, −2 | 6]. Step 2: eliminate x from row 2 by row2 − 2·row1. The result is [0, 0, 0 | 0]. Why this step matters: a learner often panics here and calls the system inconsistent. It is not. Step 3: read the zero row carefully. A row 0 … 0 | nonzero would mean no solution. Here the right-hand side is also 0, so the row says nothing new. It is a repeat of row 1 in disguise. Step 4: back-substitute from the one real equation, x + 2y − z = 3. There is only one pivot, for x. Columns y and z have no pivots. So y and z are free variables. Call them y = s and z = t. Step 5: solve for the pivot variable last: x = 3 − 2s + t. Every pair (s, t) gives a solution, written as (3 − 2s + t, s, t). Check s = 0, t = 0: (3, 0, 0) works. Check s = 1, t = 0: (1, 1, 0) gives 1 + 2 = 3 in the first equation and 2 + 4 = 6 in the second. The slip this variant guards against is treating every zero row as failure. Zero with a nonzero right side is inconsistency. Zero with a zero right side is redundancy, and redundancy is exactly where free variables come from.`,
+      },
+      {
+        title: "Determinant by expansion, and the scaling trap det(2A)",
+        body: `Let A = [[2, 1, −1], [0, 3, 2], [1, 0, 1]]. Step 1: expand along the first row with alternating signs. The (1,1) term is 2·det[[3, 2], [0, 1]] = 2·3 = 6. The (1,2) term carries a minus sign: −1·det[[0, 2], [1, 1]] = −1·(0·1 − 2·1) = −1·(−2) = 2. The (1,3) term is positive: (−1)·det[[0, 3], [1, 0]] = (−1)·(0·0 − 3·1) = (−1)·(−3) = 3. Step 2: add: det(A) = 6 + 2 + 3 = 11. Step 3: since 11 ≠ 0, A is invertible, its columns are independent, and Ax = b has exactly one solution for every b. Step 4: scaling trap: det(2A) multiplies each of the 3 rows by 2, so det(2A) = 2³·11 = 88. Answering 22 scales once instead of per row, and answering 11 forgets that every row was scaled. Cross-check by row operations: replacing row 3 by row 3 minus (1/2)row 1 (det unchanged) gives row [0, −1/2, 3/2], then adding (1/6) of row 2 zeroes the (3,2) entry and leaves (3,3) entry 3/2 + 1/3 = 11/6, so the triangular pivot product 2·3·(11/6) = 11 confirms the expansion.`,
+      },
+      {
+        title: "Four subspaces of a concrete 3 × 4 matrix",
+        body: `Let A have rows [1, 2, 0, 1], [0, 1, 1, 0] and [1, 3, 1, 1]. Step 1: row 3 equals row 1 plus row 2, and rows 1 and 2 are independent, so rank r = 2. Step 2: dimensions first: column space and row space both have dimension 2; null space lies in R⁴ with dimension 4 − 2 = 2; left null space lies in R³ with dimension 3 − 2 = 1. Step 3: exhibit the null space basis by solving Ax = 0: the equations are x₁ + 2x₂ + x₄ = 0 and x₂ + x₃ = 0. Taking free variables x₂ = s and x₄ = t gives x₁ = −2s − t and x₃ = −s, so basis vectors are (−2, 1, −1, 0) for s and (−1, 0, 0, 1) for t. Step 4: exhibit the left null vector y with yᵀA = 0: column conditions give y₃ = −y₁ and y₂ = y₁, and the remaining columns check, so y = (1, 1, −1) spans the left null space. Step 5: sanity sums: 2 + 2 = 4 = n for the input side and 2 + 1 = 3 = m for the output side. The recurring slip is giving nullity 1 (= m − r) or left nullity 2 (= n − r); rows pair with the left null space, columns with the null space.`,
+      },
+      {
+        title: "Diagonalisation certificate AP = PD, and a defective contrast",
+        body: `Let A = [[4, 2], [1, 3]]. Step 1: characteristic polynomial λ² − (trace)λ + det = λ² − 7λ + 10 = (λ − 5)(λ − 2), so eigenvalues are 5 and 2. Step 2: eigenvectors: for λ = 5, A − 5I = [[−1, 2], [1, −2]] forces x = 2y, giving v = (2, 1). For λ = 2, A − 2I = [[2, 2], [1, 1]] forces x + y = 0, giving w = (1, −1). Step 3: assemble P with columns v, w and D = diag(5, 2), then verify AP = PD columnwise instead of computing P⁻¹: A(2, 1) = (10, 5) = 5(2, 1) and A(1, −1) = (2, −2) = 2(1, −1). The equality holding columnwise certifies A = PDP⁻¹ with P invertible because its columns are independent. Step 4: contrast with B = [[2, 1], [0, 2]]: eigenvalue 2 has algebraic multiplicity 2, but B − 2I = [[0, 1], [0, 0]] has null space spanned by (1, 0) alone, geometric multiplicity 1, so B is defective and no such P exists. Distinct eigenvalues in Step 1 settled diagonalisability before any eigenvector was computed; the repeated case always needs the geometric count.`,
+      },
+      {
+        title: "Least-squares line through (0, 1), (1, 2), (2, 2), recomputed",
+        body: `Step 1: build the normal equations. With design columns (1, 1, 1) and (0, 1, 2), AᵀA = [[3, 3], [3, 5]] and Aᵀb = (1 + 2 + 2, 0 + 2 + 4) = (5, 6). Step 2: solve 3a + 3b = 5 and 3a + 5b = 6. Subtract the first from the second: 2b = 1, so b = 1/2. Substitute back: 3a + 3/2 = 5, so 3a = 7/2 and a = 7/6. The least-squares line is y = 7/6 + x/2. Step 3: predictions are 7/6 at x = 0, 7/6 + 1/2 = 5/3 at x = 1, and 7/6 + 1 = 13/6 at x = 2. Residuals b minus predictions are (−1/6, 1/3, −1/6). Step 4: verify orthogonality, the defining property: the residual sums to −1/6 + 1/3 − 1/6 = 0 against the ones column, and 0·(−1/6) + 1·(1/3) + 2·(−1/6) = 0 against the x column. Step 5: squared-error total is 1/36 + 1/9 + 1/36 = 6/36 = 1/6. Note that a = 7/6, not 5/6: each normal equation must be solved against the other, and the residual-orthogonality check in Step 4 catches exactly that arithmetic slip.`,
+      },
+      {
+        title: "Gauss-Seidel steps, and conditioning with nearly equal rows",
+        body: `Part 1, iteration. Solve 4x + y = 6 and x + 3y = 5 (strictly diagonally dominant: 4 exceeds 1, and 3 exceeds 1). Exact solution by determinant 11: x = 13/11 ≈ 1.182, y = 14/11 ≈ 1.273. Gauss-Seidel from (0, 0) solves for x first using current y, then y using the new x: sweep 1 gives x = 6/4 = 1.5, then y = (5 − 1.5)/3 ≈ 1.167. Sweep 2 gives x = (6 − 1.167)/4 ≈ 1.208, then y = (5 − 1.208)/3 ≈ 1.264. The iterates close on the exact pair, and reuse of the fresh x is what distinguishes Gauss-Seidel from Jacobi, which would update y from the old x = 0 in sweep 1. Part 2, conditioning. For A = [[1, 1], [1, 1.0001]] and b = (2, 2.0001), subtracting equations gives 0.0001y = 0.0001, so y = 1 and x = 1. Perturb b₂ to 2.0002, a relative change of about 0.005 percent: now 0.0001y = 0.0002, so y = 2 and x = 0. A data change in the fourth decimal moved the solution completely, which is ill-conditioning in action (here κ in the max norm is about 40004). Part 3, moral: iteration convergence and conditioning are different questions; this system iterates happily yet is sensitive, because its rows are nearly parallel.`,
+      },
+      {
+        title: "Power iteration converging to a Markov stationary distribution",
+        body: `Let P = [[0.8, 0.3], [0.2, 0.7]], column-stochastic (each column sums to 1). Step 1: solve stationarity directly. Pπ = π with π = (π₁, π₂) gives 0.8π₁ + 0.3π₂ = π₁, i.e. 0.3π₂ = 0.2π₁, so π₁ : π₂ = 3 : 2 and normalising to sum 1 gives π = (0.6, 0.4). Step 2: run power iteration from v₀ = (1, 0) without renormalising (P preserves the sum, so normalisation is automatic): v₁ = (0.8, 0.2); v₂ = (0.8·0.8 + 0.3·0.2, 0.2·0.8 + 0.7·0.2) = (0.70, 0.30); v₃ = (0.8·0.70 + 0.3·0.30, 0.2·0.70 + 0.7·0.30) = (0.65, 0.35); v₄ = (0.625, 0.375). Step 3: errors against (0.6, 0.4) shrink by about half each step (0.2, 0.1, 0.05, 0.025 in the first coordinate), matching the second eigenvalue 0.5: characteristic λ² − 1.5λ + 0.5 = 0 gives λ = 1 and λ = 0.5. The eigenvalue 1 direction is the stationary distribution itself; the 0.5 eigenvalue is pure transient decay. Forgetting column-versus-row convention is the trap: transposing P gives a different stationary vector, here (0.5, 0.5) is not it, and the convention must be stated with the matrix.`,
       },
     ],
     exam: [
       {
-        question: `Which of the following is logically equivalent to p → q? (A) q → p (B) ¬p → ¬q (C) ¬q → ¬p (D) p ∧ ¬q`,
-        answer: `The correct answer is C, the contrapositive. p → q is false only when p is true and q is false. The contrapositive ¬q → ¬p is false only when ¬q is true and ¬p is false, which is the same row q = false, p = true. Option A is the converse, which differs when p is false and q is true. Option B is the inverse, which also differs on that row. Option D is the negation of the implication, true exactly when the implication is false.`,
+        question: `Practice: A is 4 × 6 with rank 3. What is its nullity? (A) 1 (B) 2 (C) 3 (D) 4`,
+        answer: `The correct answer is C. Rank-nullity says rank + nullity = n, where n is the number of columns because the null space lives in the input space R^6. Hence nullity = 6 − 3 = 3: three independent input directions survive as outputs and three collapse to zero. Option A and B fail the arithmetic once the column count is used. Option D is the trap answer: 4 is the row count, and rank-nullity never uses rows — nullity counts input dimensions, full stop. Rank itself is pivot count (3), not a count of nonzero entries, which is the related misconception this question is hunting.`,
       },
       {
-        question: `Negate the formula ∀x ∃y (P(x, y) → Q(y)).`,
-        answer: `Apply the quantifier negations from the outside in. ¬∀x ∃y (P → Q) becomes ∃x ¬∃y (P → Q), then ∃x ∀y ¬(P → Q). Since P → Q is equivalent to ¬P ∨ Q, its negation is P ∧ ¬Q. The result is ∃x ∀y (P(x, y) ∧ ¬Q(y)). The key moves are swapping each quantifier and negating the body; do not negate the predicate names themselves.`,
+        question: `Practice: Let A be square with det(A) = 0. For Ax = b, which statement is correct? (A) Always infinitely many solutions (B) Always exactly one solution (C) No solution, or infinitely many solutions — never exactly one (D) Solutions exist only when b = 0`,
+        answer: `The correct answer is C. Determinant zero means singular: A has no inverse, so the unique-solution option B is impossible, and a unique solution would force full rank and nonzero determinant. Option A fails because b may lie outside the column space, making the system inconsistent — singularity says outputs are restricted, not that every restricted system is solvable. Option D overshoots in the other direction: homogeneous systems always have the zero solution (and nonzero ones when nullity is positive), but inhomogeneous systems with b in the column space still have infinitely many solutions. So det = 0 narrows the world to "none or infinitely many", and consistency of b with the column space decides which.`,
       },
       {
-        question: `Is the set of propositions {p → q, q → r, r → ¬p, p} satisfiable?`,
-        answer: `Assume p is true. From p → q, q is true. From q → r, r is true. From r → ¬p, ¬p is true. But p and ¬p cannot both be true, so the set is unsatisfiable. Equivalently, the four formulas entail both p and ¬p, which is a contradiction. A truth table would show that no row makes all four premises true.`,
+        question: `Practice: Is A = [[2, 1], [0, 2]] diagonalisable? (A) Yes, it has eigenvalue 2 twice (B) Yes, repeated eigenvalues are harmless (C) No (D) Only if it is symmetric`,
+        answer: `The correct answer is C. The characteristic equation is (2 − λ)² = 0, so λ = 2 has algebraic multiplicity 2. But A − 2I = [[0, 1], [0, 0]] has rank 1, hence nullity 1: every eigenvector is a multiple of (1, 0), geometric multiplicity 1. Diagonalisation needs 2 linearly independent eigenvectors; only one direction exists, so no invertible P works. Option A is precisely the trap — counting algebraic multiplicity as if it supplied eigenvectors. Option B repeats the same error. Option D names an irrelevant sufficient condition: symmetry guarantees diagonalisability, but non-symmetric matrices with distinct eigenvalues diagonalise fine, as the worked examples show. Always compare geometric with algebraic multiplicity for repeated values.`,
       },
       {
-        question: `Express "there is exactly one student who passed" in predicate logic using S(x) and P(x).`,
-        answer: `Exactly one means at least one and at most one: ∃x (S(x) ∧ P(x) ∧ ∀y ((S(y) ∧ P(y)) → y = x)). The first conjunct asserts existence; the universal clause says any other passing student must be the same object. An alternative is ∃x (S(x) ∧ P(x)) ∧ ∀y ∀z ((S(y) ∧ P(y) ∧ S(z) ∧ P(z)) → y = z). The identity predicate is essential; without it, "exactly one" cannot be expressed.`,
+        question: `Practice: Factor A = [[2, 1], [4, 3]] as LU with unit-diagonal L. (A) L = [[1, 0], [2, 1]], U = [[2, 1], [0, 1]] (B) L = [[1, 0], [2, 1]], U = [[2, 1], [0, 3]] (C) L = [[2, 0], [1, 1]], U = [[1, 1], [0, 1]] (D) No such factorisation exists`,
+        answer: `The correct answer is A. Eliminate the 4 below pivot 2: multiplier m21 = 4/2 = 2, and row2 − 2·row1 turns row 2 into [0, 1], giving U = [[2, 1], [0, 1]] and L = [[1, 0], [2, 1]]. Multiplying back: row 2 of LU is 2·[2, 1] + [0, 1] = [4, 3], recovering A. Option B fails the product check — its second row would be [4, 5]. Option C puts the pivot and multiplier in the wrong matrices and its product is not A; multipliers belong below the diagonal of unit L, pivots on the diagonal of U. Option D is false because a nonzero first pivot makes plain LU work; pivoting (PA = LU) is needed only when a pivot is zero.`,
+      },
+      {
+        question: `Practice: Find the rank and determinant of A = [[1, 2], [2, 4]].`,
+        answer: `Step 1: look for a repeat before counting anything. Row 2 is exactly 2 times row 1. Step 2: eliminate below the first pivot: row2 − 2·row1 gives a zero row. Only one pivot survives, so rank = 1. Step 3: use the 2 × 2 determinant formula: det(A) = 1·4 − 2·2 = 4 − 4 = 0. So A is singular and has no inverse. The wrong answer rank = 2 comes from counting nonzero entries instead of pivots. There are four nonzero entries here, yet only one independent direction. The wrong answer det ≠ 0 comes from assuming a matrix with no zero entry must be invertible. Determinant zero is exactly the repeat-row case: the transformation squashes the plane onto a line, so a lost direction cannot be restored.`,
+      },
+      {
+        question: `Practice: A is 3 × 3 with det(A) = 2. What is det(2A)? (A) 4 (B) 6 (C) 16 (D) 18`,
+        answer: `The correct answer is C. Multiplying by 2 scales each of the 3 rows, and each row scaling multiplies the determinant by that factor, so det(2A) = 2³·det(A) = 8·2 = 16. Option A scales only once, as if the matrix had one row, and option B adds the factor once per matrix in the wrong way (2 + 2 + 2). Option D adds 16 to 2 by the same once-not-thrice confusion. The exponent is always the dimension n in det(cA) = cⁿ det(A).`,
+      },
+      {
+        question: `Practice: A is 5 × 4 with rank 2. What are the dimensions of its column space, row space, null space and left null space? (A) 2, 2, 2, 3 (B) 2, 2, 3, 2 (C) 3, 3, 2, 2 (D) 2, 2, 2, 1`,
+        answer: `The correct answer is A. Rank 2 gives both column space and row space dimension 2. Nullity uses columns: 4 − 2 = 2. Left nullity uses rows: 5 − 2 = 3, and the checks 2 + 3 = 5 (output side) and 2 + 2 = 4 (input side) both close. Option B swaps the two nullities, which is the exact rows-versus-columns confusion this question hunts. Option C invents rank 3, and option D uses 3 − 2 = 1 by subtracting from the wrong side count for the left null space.`,
+      },
+      {
+        question: `Practice: Which matrices are diagonalisable? (A) [[2, 1], [1, 2]] (B) [[2, 1], [0, 2]] (C) [[7, 0], [0, 7]] (D) [[0, 1], [0, 0]]`,
+        answer: `The correct answers are A and C. In A the eigenvalues 3 and 1 are distinct, supplying two independent eigenvectors. In C the eigenvalue 7 has algebraic multiplicity 2 and geometric multiplicity 2 (the whole plane is the eigenspace), so the matrix is already diagonal; repeated eigenvalues alone never disqualify a matrix. Option B fails because eigenvalue 2 has geometric multiplicity 1 against algebraic 2. Option D fails the same way: eigenvalue 0 twice algebraically, but only the direction (1, 0) as an eigenvector. Compare geometric with algebraic multiplicity for every repeated value before deciding.`,
+      },
+      {
+        question: `Practice: The least-squares line y = a + bx for points (0, 0), (1, 1), (2, 1) is: (A) y = 1/6 + x/2 (B) y = 1/2 + x/2 (C) y = x/2 (D) y = 1/3 + x/3`,
+        answer: `The correct answer is A. Normal equations: AᵀA = [[3, 3], [3, 5]] and Aᵀb = (0 + 1 + 1, 0 + 1 + 2) = (2, 3). Solving 3a + 3b = 2 and 3a + 5b = 3 gives 2b = 1, so b = 1/2, and 3a = 2 − 3/2 = 1/2, so a = 1/6. Option C is the line through the first two points with the third ignored, and options B and D fail the residual-orthogonality check: for A the residuals are (−1/6, 1/3, −1/6), summing to zero against both design columns.`,
+      },
+      {
+        question: `Practice: For which systems is Gauss-Seidel iteration guaranteed to converge (sufficiency)? (A) Any invertible system (B) Strictly diagonally dominant systems (C) Systems with det(A) ≠ 0 and integer entries (D) Square systems only`,
+        answer: `The correct answer is B. Strict diagonal dominance (each diagonal entry exceeding the sum of off-diagonal magnitudes in its row) guarantees convergence of both Jacobi and Gauss-Seidel, as does symmetric positive definiteness for Gauss-Seidel. Option A is the trap: invertibility gives a unique solution but says nothing about whether an iteration contracts towards it, and iterations can diverge on invertible systems. Option C adds irrelevant integrality, and option D is true of the setting but far too weak to guarantee anything. Convergence is a property of the iteration, not merely of the equation.`,
+      },
+      {
+        question: `Practice: P = [[0.9, 0.2], [0.1, 0.8]] is column-stochastic. Its stationary distribution π with Pπ = π and π₁ + π₂ = 1 is: (A) (0.5, 0.5) (B) (2/3, 1/3) (C) (1/3, 2/3) (D) (0.9, 0.1)`,
+        answer: `The correct answer is B. Stationarity in the first coordinate gives 0.9π₁ + 0.2π₂ = π₁, i.e. 0.2π₂ = 0.1π₁, so π₁ = 2π₂; with π₁ + π₂ = 1 this gives π = (2/3, 1/3). Option A is the stationary vector of the transposed matrix, the convention trap. Option C reverses the ratio, and option D is merely the first column of P, one power-iteration step from a corner start, not the limit. Power iteration converges here because the second eigenvalue, 0.7, is below 1 in magnitude.`,
       },
     ],
     cheat: [
-      "p → q ≡ ¬p ∨ q ≡ ¬q → ¬p. The converse and inverse are not equivalent.",
-      "De Morgan: ¬(p ∧ q) ≡ ¬p ∨ ¬q; ¬(p ∨ q) ≡ ¬p ∧ ¬q.",
-      "Quantifier negation: ¬∀x P ≡ ∃x ¬P; ¬∃x P ≡ ∀x ¬P.",
-      "∀x (P(x) → Q(x)) means every P is a Q; ∃x (P(x) ∧ Q(x)) means some P is a Q.",
-      "Resolution: derive a clause from two clauses with complementary literals; empty clause = contradiction.",
-      "DNF = OR of ANDs; CNF = AND of ORs. Every formula has both.",
-      "Valid ⇔ negation unsatisfiable. Satisfiable ⇔ some row of the truth table is true.",
-      "Compactness: a first-order set has a model iff every finite subset has a model.",
+      "Rank = number of pivots. Rank + nullity = number of columns (inputs), never rows.",
+      "Row ops preserve solutions. Row 0…0 | nonzero = no solution; free variable = infinitely many.",
+      "Complete solution = particular solution + null space. Ax = 0 always has the zero solution.",
+      "det = 0 iff singular iff no inverse iff 0 is an eigenvalue. A singular Ax = b: none or infinitely many.",
+      "2×2 inverse = (1/det) [[d, −b], [−c, a]]. Sum of eigenvalues = trace; product = det.",
+      "Eigen: det(A − λI) = 0 first, then null space of A − λI. Distinct λ give independent eigenvectors.",
+      "Repeated λ: compare algebraic vs geometric multiplicity before claiming diagonalisable.",
+      "LU: multipliers go in unit L, pivots in U. Solve Ly = b forward, then Ux = y back. Check by multiplying LU.",
+      "Four subspaces: rank r, nullity n−r (columns), left nullity m−r (rows). Rank-nullity uses columns, never rows.",
+      "Diagonalisable iff geometric multiplicity equals algebraic for every λ; certificate AP = PD. Symmetric: A = QΛQᵀ, all λ real.",
+      "Least squares: residual is perpendicular to every column, so AᵀAx = Aᵀb. Projection P = A(AᵀA)⁻¹Aᵀ has P² = P; dependent columns make AᵀA singular.",
+      "Iterative solvers: Jacobi uses the old iterate only, Gauss-Seidel uses fresh values at once. Invertibility alone does not guarantee convergence; large κ(A) means sensitive data, however carefully solved.",
+      "Power iteration: multiply and normalise; a tied dominant magnitude can oscillate instead. Markov stationary π satisfies Pπ = π (eigenvalue 1).",
     ],
-    recap: `Propositional logic is truth-table arithmetic; predicate logic adds objects, predicates, and quantifiers. The two skills that matter most are translating English into precise formulas and manipulating those formulas without changing their truth value. Implication, contraposition, quantifier negation, and resolution cover the overwhelming majority of exam questions.`,
+    recap: `Linear algebra is three readings of one object: Ax = b as equations, A as a transformation, and A as data to be factored. Elimination reveals pivots; pivot count is rank; rank and nullity split the input dimensions between surviving outputs and collapse to zero; determinant zero marks the collapse; eigenvalues isolate directions that merely scale; and LU stores elimination so new right-hand sides are nearly free. Most errors are category errors — rows for columns, algebraic for geometric multiplicity, order-free for ordered multiplication — and each has a one-line correction.`,
     code: {
-      title: "Truth-table checker for propositional formulas",
+      title: "Gaussian elimination on the worked 3-variable system",
       language: "python",
-      code: `from itertools import product def implies(p, q): return (not p) or q def check(formula, variables): rows = [] for values in product([False, True], repeat=len(variables)): env = dict(zip(variables, values)) rows.append((env, formula(env))) return rows # (p -> q) and (q -> r) entails (p -> r)
-variables = ["p", "q", "r"]
-valid = True
-for env, _ in check(lambda e: True, variables): premise = implies(env["p"], env["q"]) and implies(env["q"], env["r"]) conclusion = implies(env["p"], env["r"]) if premise and not conclusion: valid = False
-print("valid" if valid else "invalid") # valid`,
-      explanation:
-        "The checker enumerates all eight assignments. The argument is invalid only if some row makes the premises true and the conclusion false; no such row exists, so hypothetical syllogism is valid.",
+      code: `A = [
+    [2.0, 1.0, -1.0, 8.0],
+    [-3.0, -1.0, 2.0, -11.0],
+    [-2.0, 1.0, 2.0, -3.0],
+]
+n = 3
+for col in range(n):
+    piv = A[col][col]
+    for r in range(col + 1, n):
+        m = A[r][col] / piv
+        for c in range(col, n + 1):
+            A[r][c] -= m * A[col][c]
+x = [0.0] * n
+for r in range(n - 1, -1, -1):
+    s = A[r][n] - sum(A[r][c] * x[c] for c in range(r + 1, n))
+    x[r] = s / A[r][r]
+print(x)  # [2.0, 3.0, -1.0]`,
+      explanation: "Forward elimination zeroes entries below each pivot without changing the solution set, and back-substitution reads unknowns from the last row upward. The pivot invariant — operations preserve solutions — is what licenses every step, and the printed (2, 3, -1) matches the hand elimination exactly.",
     },
     diagram: {
-      title: "Implication and its relatives",
-      caption: "Only the contrapositive has the same truth table as p → q.",
-      mermaid: `flowchart LR I[p → q] --> C[Contrapositive: ¬q → ¬p] I -.-> V[Converse: q → p] I -.-> N[Inverse: ¬p → ¬q] I --> E[Expansion: ¬p ∨ q] C --> S[Same truth table] E --> S`,
+      title: "From Ax = b to the solution count",
+      caption: "Echelon form decides everything: consistency first, then pivots versus unknowns.",
+      mermaid: `flowchart TD S[System Ax = b] --> E[Echelon form] E --> Q{Row 0...0 | nonzero?} Q -->|Yes| N[No solution] Q -->|No| R{Rank vs columns} R -->|Equal| U[Exactly one solution] R -->|Less| I[Infinitely many: particular + null space]`,
     },
   },
-  "gate-cs-engineering-mathematics-combinatorics-and-counting": {
-    intro: `Combinatorics answers the question "how many?" without listing every object. The two primitive rules are the sum rule and the product rule. If a choice can be made in m ways or in n disjoint ways, the total is m + n. If a task consists of a first step with m choices and, for each of them, a second step with n choices, the total is m · n. Almost every counting argument is a careful application of these two rules, often after splitting a problem into disjoint cases or counting the complement.`,
-    foundations: `A permutation is an ordered arrangement. The number of permutations of n distinct objects is n!, and the number of r-permutations chosen from n objects is P(n, r) = n!/(n−r)!. A combination is an unordered selection: C(n, r) = n!/(r!(n−r)!). The identity C(n, r) = C(n, n−r) and Pascal's rule C(n, r) = C(n−1, r−1) + C(n−1, r) follow by choosing whether a distinguished element is included. Permutations with repetition allowed are n^r; combinations with repetition are counted by stars and bars. The binomial theorem (x + y)^n = Σ C(n, k) x^k y^(n−k) is itself a counting statement: choose which k factors contribute x.`,
+  "gate-cs-engineering-mathematics-calculus-limits-continuity-differentiability-extrema-integration": {
+    intro: `Follow a cyclist up and down a hill: where are you heading next, how steep is the climb right here, and how far have you travelled overall. Calculus answers those three everyday questions about a changing quantity, in that order. Calculus studies what happens near a point, how fast something changes, and how quantities accumulate, by asking three questions of a function: what is it approaching, how fast is it changing there, and how much has accumulated over an interval. A limit asks what output values approach as inputs close in, without requiring the value at the point itself. Continuity demands that value agree with the nearby behaviour, and differentiability demands a single smooth local rate of change. Maxima and minima locate the high and low points, the Mean Value Theorem connects average speed to an instantaneous speed somewhere, and integration accumulates tiny contributions exactly through the Fundamental Theorem. GATE CSE tests this material mainly through piecewise joins, extrema classification and definite integrals.`,
+    foundations: `Notation: f(a) is the value at a; lim as x → a f(x) is the limit; f′(x) or df/dx is the derivative; a critical point has derivative zero or undefined with f defined there; ∫ from a to b of f is the definite integral, while ∫ f dx + C denotes an antiderivative family. Governing rules: a two-sided limit exists exactly when both one-sided limits exist and agree; continuity at a requires f(a) to exist, the limit to exist, and the two to be equal; differentiability implies continuity but not conversely; trigonometric standard limits assume radians. The Mean Value Theorem needs continuity on [a, b] and differentiability on (a, b) — hypotheses are part of the theorem, not decoration. Definite integrals are signed accumulation: F(b) − F(a) for any antiderivative F.`,
     concepts: [
       {
-        title: "Permutations, combinations, and arrangements with restrictions",
-        body: `When order matters, count permutations; when it does not, count combinations. A useful test is to ask whether swapping two chosen objects produces a different outcome. For arrangements with repeated objects, divide by the factorials of the repetition counts: the number of distinct strings from the letters of MISSISSIPPI is 11!/(4!4!2!). For circular arrangements, fix one object to break the rotation symmetry, giving (n−1)! arrangements of n distinct objects around a circle. If reflections are also considered identical, divide by 2, unless the arrangement is symmetric. Restrictions are handled by counting the complement or by placing the restricted objects first.`,
+        title: "Approaching a point: what the values get close to",
+        body: `Picture walking toward a gate in a fence. You can get closer and closer to the gate. You might never need to stand exactly in it. A limit is that idea for a function. As x creeps toward a point, watch the output values. Where are they heading? A limit asks what the output is approaching as x closes in on a point; getting arbitrarily close does not mean eventually equalling. The value at the point is a separate question, answered later under continuity. One-sided limits separate the two approaches: for |x|/x at 0 the left limit is −1 and the right limit is 1, so the two-sided limit does not exist. Removable behaviour (limit exists, value differs or is missing), jump behaviour (one-sided limits differ) and infinite behaviour are the three failure shapes, and the domain must be checked first. Indeterminate forms like 0/0 become tractable after factoring or recognising standard patterns near zero: sin x / x → 1, (1 − cos x)/x² → 1/2, (e^x − 1)/x → 1, ln(1 + x)/x → 1, and (1 + x)^(1/x) → e, all with x in radians for the trigonometric pair. The squeeze theorem traps an oscillating function between two functions sharing a limit, and L'Hôpital rule applies only under its conditions — an indeterminate form with differentiable pieces — never as a universal simplifier. Why can L'Hôpital rule work at all? Near the point both top and bottom are heading to 0. So compare how fast each one vanishes, using derivatives. That comparison is valid only for an indeterminate form such as 0/0 or ∞/∞. Check the form first, every time. For (x + 1)/(x + 2) as x → 0, direct substitution gives 1/2. Differentiating top and bottom would wrongly give 1. The rule was never licensed there.`,
       },
       {
-        title: "The pigeonhole principle",
-        body: `If n objects are placed into m boxes and n > m, at least one box contains at least two objects. More generally, if n objects are placed into m boxes, some box contains at least ⌈n/m⌉ objects. The generalized form follows by contradiction: if every box contained at most k − 1 objects, the total would be at most m(k − 1). Pigeonhole arguments are existence proofs; they tell you that a collision must happen without identifying which objects collide. Classic applications include showing that two people in a group share a birthday month, that a graph has two vertices of the same degree, and that any sequence of n² + 1 distinct numbers contains an increasing or decreasing subsequence of length n + 1.`,
+        title: "Continuity: when the value matches the approach",
+        body: `Continuity at a point bundles three separate checks: f(a) exists (the point is in the domain), the two-sided limit at a exists (both sides agree), and the limit equals f(a). Failing the first is a domain problem, failing the second is a jump, and failing only the third is removable. A piecewise function is continuous exactly when values and limits agree at every join, which is why the workflow is mechanical: evaluate each piece at the join, evaluate each relevant one-sided limit, compare. Globally on an interval, continuity must hold at every interior point plus the endpoint one-sided limits. Edge case: a function can be perfectly well-behaved on both sides of a point and still be discontinuous there simply because its defined value disagrees — the classic removable trap, and the reason "the limit exists" is never the whole continuity test.`,
       },
       {
-        title: "Inclusion–exclusion",
-        body: `To count a union without double-counting, add the sizes of the sets, subtract the sizes of all pairwise intersections, add back the sizes of triple intersections, and continue alternating. For three sets, |A ∪ B ∪ C| = |A| + |B| + |C| − |A ∩ B| − |A ∩ C| − |B ∩ C| + |A ∩ B ∩ C|. The principle is most powerful when the complement is easier to count: the number of objects with none of a list of properties is the total minus the union of the property sets. Derangements, surjective functions, and strings avoiding forbidden patterns are standard applications.`,
+        title: "Instant speed, not trip average: derivatives",
+        body: `The derivative is the limit of the average rate of change, the difference quotient (f(x + h) − f(x))/h as h → 0, turning an average slope into an instantaneous one — a speedometer rather than a trip average. From first principles, x² has derivative 2x because ((x + h)² − x²)/h = 2x + h → 2x, and similarly x³ expands to 3x². Three rules handle composed structure: the product rule (uv)′ = u′v + uv′ because both factors change; the quotient rule for ratios; and the chain rule, where differentiating an outer function leaves an inner derivative factor that must be multiplied in, since the inner variable itself moves. Equivalently the derivative is the best local linear approximation, f(a) + f′(a)(x − a) near a. Edge case: rules require the pieces to be differentiable where applied; a formula manipulated across a corner proves nothing. Why does the chain rule multiply? Follow a tiny change through gears. A small push in x moves the inner function by a small amount. That small amount then moves the outer function. The total effect is the product of the two step effects, like converting through two currencies in a row. If either gear sticks because that piece is not differentiable there, the chain rule gives no permission to multiply.`,
       },
       {
-        title: "Stars and bars: distributing identical objects",
-        body: `The number of nonnegative integer solutions to x₁ + x₂ + ... + x_k = n is C(n + k − 1, k − 1). Picture n stars in a row and k − 1 bars separating them into k groups; every arrangement of stars and bars corresponds to exactly one solution. The number of positive integer solutions is C(n − 1, k − 1), obtained by giving each variable one star first. If each variable must be at least aᵢ, subtract the minimums and apply the nonnegative formula. If the bins are distinguishable, the variables are labeled; if the bins are identical, the problem becomes a partition problem and needs Stirling numbers or a separate case analysis.`,
+        title: "Beyond the tangent line: Taylor approximation with a controlled error",
+        body: `The tangent line is the best linear approximation near a point, and Taylor expansion extends that idea order by order: the quadratic term adds curvature, the cubic adds how the curvature itself is changing, and each term uses the next derivative at the centre. Around a point a, f(x) ≈ f(a) + f′(a)(x − a) + f″(a)(x − a)²/2! + f‴(a)(x − a)³/3! + …, with the factorials coming from repeatedly matching derivatives. Taylor theorem makes the error honest: after the degree-n polynomial, the remainder is Rₙ = f⁽ⁿ⁺¹⁾(ξ)·(x − a)ⁿ⁺¹/(n + 1)! for some ξ between a and x, so bounding the next derivative bounds the error. Around 0 the exponential gives eˣ ≈ 1 + x + x²/2, and at x = 0.1 this equals 1.105 while the true value is about 1.10517; the Lagrange remainder bound uses e^0.1·(0.1)³/6 ≈ 0.000185, and indeed the error of about 0.00017 sits inside it. A polynomial of degree d is reproduced exactly once the expansion reaches degree d, with all higher remainders zero, which is why Taylor methods are exact on polynomial tests. Standard expansions near 0 are worth recognising on sight: sin x ≈ x − x³/6, cos x ≈ 1 − x²/2, ln(1 + x) ≈ x − x²/2 + x³/3, and 1/(1 − x) ≈ 1 + x + x² + x³, the last two only for |x| below 1. Edge cases: the remainder point ξ is unknown, so rigorous bounds maximise or bound the derivative over the whole interval rather than evaluating at a guessed point; the geometric series for 1/(1 − x) diverges at and beyond |x| = 1 even though each finite polynomial still computes a number there; and evaluating far from a is extrapolation, where a formally correct formula gives a practically useless answer.`,
       },
       {
-        title: "Recurrences and Catalan numbers",
-        body: `A recurrence defines a sequence by earlier values. The Fibonacci recurrence Fₙ = Fₙ₋₁ + Fₙ₋₂ counts, among other things, binary strings with no two consecutive ones and tilings of a 2 × n board by dominoes. The Catalan recurrence Cₙ = Σ Cᵢ Cₙ₋₁₋ᵢ with C₀ = 1 has the closed form Cₙ = C(2n, n)/(n + 1). Catalan numbers count balanced parenthesis strings, full binary trees with n internal nodes, Dyck paths that never go below the axis, and triangulations of a convex polygon. Recognizing the recurrence is usually more important than memorizing the closed form.`,
+        title: "Smooth joins versus corners",
+        body: `Differentiability is a smooth local fit: one-sided derivatives exist and are equal. It implies continuity, but the converse is false — |x| is continuous at 0 yet its left derivative is −1 and right derivative is 1, a corner that no single tangent fits. At a piecewise join, differentiability needs two independent conditions: values agree (continuity) and one-sided derivatives agree. A subtlety worth memorising: when two formulas cross, the joined function need not be non-differentiable — if the crossing branches also share the same derivative there, the join is smooth. Non-differentiability at a crossing is therefore always a slope comparison, never a mere intersection report. Boundary checklist at any join: piece values at the point, left limit, right limit, left derivative, right derivative — five quantities, two equalities required.`,
       },
       {
-        title: "Partitions and Stirling numbers",
-        body: `A partition of a set divides it into nonempty, pairwise disjoint blocks; the order of the blocks does not matter. The number of partitions of an n-element set into exactly k blocks is the Stirling number of the second kind S(n, k), and the total number of partitions is the Bell number Bₙ = Σ S(n, k). The recurrence S(n, k) = k S(n−1, k) + S(n−1, k−1) follows by considering whether the new element joins one of the k existing blocks or starts a new block. An ordered partition into k nonempty blocks is counted by k! S(n, k), which is also the number of surjective functions from an n-element set onto a k-element set.`,
+        title: "Hunting highs and lows: turning points and endpoints",
+        body: `Critical points are candidates, not guaranteed extrema: they are where f′ = 0 or f′ is undefined (with f defined). The first derivative test reads the sign change — positive to negative gives a local maximum, negative to positive a local minimum, no sign change gives neither (a stationary inflection). The second derivative test shortcuts when f″ exists and is nonzero at the critical point: negative means local maximum, positive local minimum, zero means inconclusive and sends you back to the sign test. Local and global differ crucially: a cubic can have both a local maximum and local minimum while having neither a global maximum nor a global minimum over all reals. On a closed interval, global extrema occur at interior critical points or endpoints, so endpoints are always extra candidates. Mini-example: f(x) = x² − 4x + 1 has f′ = 2x − 4, critical point x = 2, f″ = 2 > 0, a (global) minimum of −3. Why does the second derivative test work? At a flat turning point, f″ tells which way the curve bends. Bend upward like a cup and you are near a low point. Bend downward like a hilltop and you are near a high point. When f″ = 0, there is no bend to read. Then x⁴ has a minimum at 0 while x³ only crosses there. Same zero second derivative. Different outcomes. Send those cases back to the sign test.`,
+      },
+      {
+        title: "Optimising in several variables, and on a curved fence: Lagrange multipliers",
+        body: `In several variables the derivative splits into partial derivatives, one per direction holding the others fixed, assembled into the gradient ∇f, the vector of steepest increase. At an interior local extremum of a function of two variables both partials vanish, ∇f = 0, and the Hessian matrix of second partials classifies the point: positive definite gives a local minimum, negative definite a local maximum, and indefinite (eigenvalues of both signs, for f(x, y) = x² − y² at the origin) a saddle point that is extremal in neither direction. Constrained optimisation adds a fence g(x, y) = 0 that the point must stay on. Maximise f = xy subject to the fence x + y = 10: at an optimum the level curve of f is tangent to the fence, which algebraically becomes ∇f = λ∇g, i.e. y = λ and x = λ together with x + y = 10, giving x = y = 5 and maximum value 25, the square of fixed perimeter intuition made exact. The multiplier carries meaning: λ = 5 here is the rate at which the optimal value grows per unit relaxation of the constraint constant. The workflow is always the same: write ∇f = λ∇g plus the constraint, solve the simultaneous system, and evaluate f at every candidate. Edge cases are where exams bite. Lagrange equations require ∇g ≠ 0 at the optimum (the constraint qualification); singular points of the fence where ∇g = 0 must be checked separately because the tangent argument fails there. Inequality constraints and closed bounded domains add boundary candidates exactly as endpoints do in one variable, and a stationary point found by Lagrange conditions is a candidate requiring a max/min comparison, not a conclusion by itself.`,
+      },
+      {
+        title: "Somewhere, instant speed equals average speed",
+        body: `The Mean Value Theorem promises that for f continuous on [a, b] and differentiable on (a, b), some c strictly inside satisfies f′(c) = (f(b) − f(a))/(b − a): the average slope is attained instantaneously somewhere. The hypotheses are part of the theorem — differentiability is required only on the open interval, but continuity must reach the closed endpoints, and a function like 1/x on [−1, 1] fails outright because it is undefined, hence discontinuous, at 0. After computing a candidate c, always verify it lies in (a, b); a value outside the interval exposes an algebra error, not a counterexample. A key consequence: if f′ = 0 everywhere on an interval, f is constant there, since every secant slope is then attained by a zero derivative. The theorem also proves inequalities by comparing a function against its tangent or secant line.`,
+      },
+      {
+        title: "Adding tiny slices: integration and undoing differentiation",
+        body: `Integration accumulates tiny contributions: definite integrals are signed area, so parts below the axis count negatively and geometric area requires splitting at zeros. The Fundamental Theorem, ∫ from a to b of f = F(b) − F(a) for any antiderivative F, is why differentiation and integration undo each other. Substitution reverses the chain rule — pick u as the inner function, track du, and for definite integrals change the limits with the variable or convert back before evaluating. Integration by parts reverses the product rule, ∫ u dv = uv − ∫ v du, and pays off when differentiating one factor simplifies it; always verify by differentiating the result. Partial fractions split rational functions with factorable denominators before integrating. Symmetry shortcuts: an odd function integrated over a symmetric interval gives zero, an even function gives twice the half-interval integral. Why does substitution work? Differentiation of a composite function produces an inner derivative factor. Substitution is that film run backwards. You spot the inner function, name it u, and let du supply the missing factor. It fails when that factor is truly absent and cannot be manufactured from constants in the integrand. Symmetry shortcuts also fail if the limits are not symmetric: oddness alone, over lopsided limits, gives no zero.`,
+      },
+      {
+        title: "Hunting a root without a formula: bisection, Newton and secant",
+        body: `Many equations have no usable closed form, so numerical root-finding iterates towards a solution of f(x) = 0 instead. Bisection is the guaranteed baseline: if f is continuous on [a, b] and f(a), f(b) have opposite signs, the Intermediate Value Theorem puts a root inside, and evaluating the midpoint then keeping the half with the sign change halves the uncertainty every step. After n steps the error is at most (b − a)/2ⁿ, so width 1 needs 10 steps to pass below 0.001, slow but unconditional once continuity and the sign bracket are verified. Newton method uses the tangent line at the current guess: x ← x − f(x)/f′(x), the x-intercept of the tangent as the next guess. Near a simple root (where f′ at the root is nonzero) convergence is quadratic, correct digits roughly doubling per step, as x² − 2 from x₀ = 1 shows: 1.5, then about 1.4167, then 1.41422. Far from the root, or where f′ is near zero, Newton can overshoot, cycle, or diverge outright, so the starting point is part of the method, not a detail. The secant method replaces the exact derivative with the slope between the last two guesses, x ← x − f(x)·(x − x_prev)/(f(x) − f(x_prev)), needing no derivative formula and converging superlinearly, between linear and quadratic speed. Edge cases unify the three: bisection needs continuity, because a sign change across a vertical asymptote (1/x across 0) brackets no root; Newton stalls at multiple roots where f′ vanishes at the solution and slows to linear; and every method needs a stopping test on step size or residual, because iteration count alone certifies nothing.`,
+      },
+      {
+        title: "Guessing between points and adding areas numerically: interpolation and quadrature",
+        body: `Interpolation asks for a function of known simple type passing through known points, then reads values between them. Given n + 1 points with distinct x-coordinates, exactly one polynomial of degree at most n passes through all of them, assembled in Lagrange form as a sum yᵢLᵢ(x) where each basis polynomial Lᵢ equals 1 at xᵢ and 0 at every other node. The interpolation error for a smooth f has the memorable shape f(x) − P(x) = f⁽ⁿ⁺¹⁾(ξ)·(x − x₁)⋯(x − xₙ₊₁)/(n + 1)!, which explains both facts students observe: error vanishes at the nodes and grows away from them, and distinctness of nodes is non-negotiable. Quadrature turns the same idea into area: the trapezoidal rule replaces f by its chord, exact for linear functions, while Simpson rule replaces f by the quadratic through three equally spaced points and integrates that. On [0, 2] for f(x) = x², trapezoid with the single panel gives (0 + 4)/2·2 = 4 against the true 8/3, while Simpson gives (2/6)(f(0) + 4f(1) + f(2)) = (1/3)(0 + 4 + 4) = 8/3 exactly, and Simpson is in fact exact for cubics as well. Composite versions subdivide: trapezoid error shrinks like h² and Simpson like h⁴ in the panel width h, for smooth integrands. Edge cases matter more than formulas. High-degree polynomial interpolation at equally spaced nodes can oscillate violently near the ends (Runge phenomenon), which is why splines (piecewise low-degree fits) handle large datasets; Simpson composite needs an even number of panels; and interpolation inside the node range is guarded guessing, while extrapolation beyond it is unguarded, however perfectly the polynomial fits the given points.`,
       },
     ],
     worked: [
       {
-        title: "Counting surjective functions",
-        body: `How many functions from A = {1, 2, 3, 4} onto B = {x, y, z}? The total number of functions is 3⁴ = 81. Subtract the functions that miss at least one target. There are C(3,1) = 3 choices of a missing target, and for each, 2⁴ = 16 functions into the remaining two targets. Add back the functions that miss two targets, because they were subtracted twice: C(3,2) = 3 choices, and 1⁴ = 1 function for each. By inclusion–exclusion the answer is 81 − 3·16 + 3·1 = 36. Equivalently, 36 = 3! S(4, 3) = 6 · 6, since each surjection partitions the four inputs into three nonempty preimage blocks and then assigns the three blocks to the three outputs.`,
+        title: "Mean Value Theorem on x² over [1, 3]",
+        body: `Take f(x) = x² on [1, 3]. Hypotheses: f is continuous on the closed interval [1, 3] and differentiable on (1, 3), so the Mean Value Theorem applies and guarantees some c in (1, 3) with f′(c) equal to the average slope. Average slope: (f(3) − f(1))/(3 − 1) = (9 − 1)/2 = 4. Derivative: f′(x) = 2x. Solve 2c = 4, giving c = 2. Membership check: 2 lies strictly inside (1, 3), as required. The theorem guaranteed at least one such point; the calculation found it. The common exam slip is reporting c without the interval membership check — hypotheses in, conclusion out, membership verified, in that order.`,
       },
       {
-        title: "Stars and bars with lower bounds",
-        body: `Count the nonnegative integer solutions of x₁ + x₂ + x₃ + x₄ = 12 with x₁ ≥ 2 and x₃ ≥ 1. Set y₁ = x₁ − 2 and y₃ = x₃ − 1; the other variables stay as they are. Then y₁ + x₂ + y₃ + x₄ = 9 with all variables nonnegative. Stars and bars gives C(9 + 4 − 1, 4 − 1) = C(12, 3) = 220. Without the lower bounds the count would be C(15, 3) = 455. If instead every variable had to be positive, the substitution zᵢ = xᵢ − 1 would reduce the sum to 8 and give C(11, 3) = 165.`,
+        title: "Classify the critical point of x² − 4x + 1",
+        body: `Let f(x) = x² − 4x + 1 for all real x. First derivative f′(x) = 2x − 4, which vanishes only at x = 2, the sole critical point. Second derivative f″(x) = 2 > 0 everywhere, in particular at x = 2, so the second derivative test classifies x = 2 as a local minimum. Value: f(2) = 4 − 8 + 1 = −3. Sign check confirming it: f′ is negative for x < 2 and positive for x > 2, the − to + pattern of a minimum. Since the parabola opens upward and this is its only critical point, the local minimum is also global, with minimum value −3, and there is no global maximum on all of R. Endpoint discipline would matter on a closed interval; on R the asymptotics settle it.`,
       },
       {
-        title: "Derangements of four objects",
-        body: `A derangement is a permutation with no fixed point. Count derangements of {1, 2, 3, 4} by inclusion–exclusion. Start with 4! = 24 permutations. Subtract permutations fixing at least one element: C(4,1) · 3! = 4 · 6 = 24. Add back those fixing at least two: C(4,2) · 2! = 6 · 2 = 12. Subtract those fixing at least three: C(4,3) · 1! = 4 · 1 = 4. Add those fixing all four: C(4,4) · 0! = 1. The result is 24 − 24 + 12 − 4 + 1 = 9. The general formula is !n = n! Σ_{k=0}^{n} (−1)^k / k!, which is the nearest integer to n!/e for n ≥ 1.`,
+        title: "Definite integral by substitution with changed limits",
+        body: `Evaluate ∫ from 0 to 1 of 2x(x² + 1)³ dx. Substitute u = x² + 1, so du = 2x dx — exactly the remaining factor. Change the limits with the variable: x = 0 gives u = 1, and x = 1 gives u = 2. The integral becomes ∫ from 1 to 2 of u³ du = [u⁴/4] from 1 to 2 = (16 − 1)/4 = 15/4. The consistency rule: changing the variable while keeping the old limits mixes two coordinate systems and is never valid; either transport the limits (done here) or convert the antiderivative back to x before evaluating. A magnitude sanity check agrees: the integrand rises from 0 to 16 on [0, 1] convexly, and 15/4 = 3.75 sits plausibly below the secant-triangle estimate.`,
+      },
+      {
+        title: "Integration by parts: ∫ x eˣ dx",
+        body: `The product rule (uv)′ = u′v + uv′ rearranges to ∫ u dv = uv − ∫ v du. For ∫ x eˣ dx choose u = x and dv = eˣ dx, so du = dx and v = eˣ; differentiating the polynomial factor is what simplifies the remainder. Then ∫ x eˣ dx = x eˣ − ∫ eˣ dx = x eˣ − eˣ + C = eˣ(x − 1) + C. Verification by differentiation: the derivative of eˣ(x − 1) is eˣ(x − 1) + eˣ·1 = x eˣ, exactly the integrand, so the antiderivative is correct. The same one-line check catches sign errors in boundary terms on definite versions. Choosing u = eˣ instead would complicate rather than simplify, which is the whole strategic content of the method.`,
+      },
+      {
+        title: "Variant with two answers: Mean Value Theorem on x³ over [-1, 1]",
+        body: `Take f(x) = x³ on [-1, 1]. Step 1: check the hypotheses. The polynomial is continuous on the closed interval and differentiable on the open interval, so the theorem applies. Step 2: compute the average slope: (f(1) − f(−1))/(1 − (−1)) = (1 − (−1))/2 = 1. Step 3: set the derivative equal to that average. Since f′(x) = 3x², solve 3c² = 1. Why two solutions now? Squaring-type equations can give a positive and a negative root. Here c² = 1/3, so c = 1/√3 or c = −1/√3. Step 4: check membership, the step learners skip. Both values are about 0.577 and −0.577. Both lie strictly inside (−1, 1). So both points work: f′(1/√3) = 3·(1/3) = 1 and f′(−1/√3) = 1 too. Step 5: read the theorem correctly. It promises at least one such c. It never promises exactly one. The slip this variant guards against is stopping after the first root found. In the x² worked example there happened to be one root in the interval. That was luck of the equation, not part of the theorem. Always solve fully, then filter by the open interval.`,
+      },
+      {
+        title: "Taylor bound for e^0.1, with the error certificate",
+        body: `Step 1: expand eˣ about 0 and truncate after the quadratic term: at x = 0.1 the approximation is 1 + 0.1 + (0.1)²/2 = 1 + 0.1 + 0.005 = 1.105. Step 2: bound the remainder instead of estimating it from the next term alone. Taylor theorem with Lagrange remainder gives error = e^ξ·(0.1)³/6 for some ξ between 0 and 0.1, and since e^ξ ≤ e^0.1 ≈ 1.1052, the error is at most 1.1052·0.001/6 ≈ 0.000185. Step 3: compare with the true value e^0.1 ≈ 1.10517, whose error against 1.105 is about 0.00017, inside the bound as the theorem promises. Step 4: read the certificate correctly: the bound says the approximation is accurate to under 0.0002, and the next-term guess (0.1)³/6 ≈ 0.000167 happens to be close because e^ξ is near 1 here, but only the maximised derivative version is a proof. The contrasting slip is quoting 1.105 as if exact, or worse, expanding about 0 and evaluating at x = 5, where the same three terms give 1 + 5 + 12.5 = 18.5 against e⁵ ≈ 148.4; the remainder factor (x − a)ⁿ⁺¹ is what punishes distance from the centre.`,
+      },
+      {
+        title: "Lagrange multipliers maximise xy on x + y = 10; saddle in two variables",
+        body: `Step 1: set up ∇f = λ∇g for f(x, y) = xy and constraint g(x, y) = x + y − 10 = 0. The gradient of f is (y, x) and of g is (1, 1), so the equations are y = λ, x = λ and x + y = 10. Step 2: solve: x = y = λ, hence 2λ = 10 and λ = 5, so the unique candidate is (5, 5) with f = 25. Step 3: confirm it is a maximum, not merely a candidate: along the constraint y = 10 − x turns f into 10x − x², a downward parabola maximised at x = 5, and ∇g = (1, 1) is never zero so no singular fence points were skipped. Step 4: classify an unconstrained point for contrast: f(x, y) = x² − y² has ∇f = (2x, −2y) = 0 only at (0, 0), with Hessian diag(2, −2), indefinite, so (0, 0) is a saddle, a minimum along the x-direction and a maximum along the y-direction. Step 5: read λ = 5 marginally: relaxing the constraint to x + y = 10 + ε raises the optimum to ((10 + ε)/2)² ≈ 25 + 5ε, a rate of 5 per unit, matching λ. The exam slip is reporting the Lagrange candidate without the comparison step; solving ∇f = λ∇g finds candidates, values decide.`,
+      },
+      {
+        title: "Bisection and Newton side by side for the square root of 2",
+        body: `Step 1: bracket with f(x) = x² − 2 on [1, 2]: f(1) = −1 and f(2) = 2, opposite signs. Step 2: bisect. Midpoint 1.5 gives f = 0.25 positive, keep [1, 1.5]. Midpoint 1.25 gives f = −0.4375, keep [1.25, 1.5]. Midpoint 1.375 gives f = −0.109375, keep [1.375, 1.5]. Midpoint 1.4375 gives f ≈ 0.0664 positive, keep [1.375, 1.4375]. After 4 steps the width is 1/16 = 0.0625, and the root √2 ≈ 1.4142 sits inside as promised. Step 3: Newton from x₀ = 1 with iteration (x + 2/x)/2: x₁ = 1.5, x₂ = (1.5 + 2/1.5)/2 ≈ 1.41667, x₃ ≈ (1.41667 + 1.41176)/2 ≈ 1.41422. Step 4: compare guarantees: bisection needed a sign bracket and four halvings to know the root within ±0.03125 with certainty, while Newton reached a comparable accuracy in two steps but only because the start was close and f′ = 2x stayed safely nonzero. Step 5: the secant variant from starts 1 and 1.5 uses midpoint-free updating: next guess 1.5 − 0.25·(0.5/2.5) = 1.4, then slope 2.9 between 1.4 and 1.5 gives about 1.4138, between bisection certainty and Newton speed.`,
+      },
+      {
+        title: "Quadratic interpolation, then Simpson beats trapezoid on x²",
+        body: `Step 1: interpolate (0, 0), (1, 1) and (2, 5). Let P(x) = ax² + bx + c. The first point gives c = 0; the second gives a + b = 1; the third gives 4a + 2b = 5. Doubling the second equation and subtracting from the third gives 2a = 3, so a = 3/2 and b = −1/2. Thus P(x) = (3/2)x² − (1/2)x, and P(1) = 1, P(2) = 5 check. Step 2: interpolate between nodes at x = 1.5: P(1.5) = (3/2)(2.25) − 0.75 = 3.375 − 0.75 = 2.625. The error formula explains why this is trusted inside [0, 2] and distrusted at, say, x = 10, where the product (x − 0)(x − 1)(x − 2) is huge. Step 3: integrate f(x) = x² on [0, 2] numerically. Trapezoid on one panel: ((f(0) + f(2))/2)·2 = (0 + 4)/2·2 = 4, an overestimate because the chord lies above the convex curve. Step 4: Simpson with midpoint 1: ((2 − 0)/6)·(f(0) + 4f(1) + f(2)) = (1/3)(0 + 4 + 4) = 8/3 ≈ 2.6667, matching the exact integral ∫₀² x² dx = 8/3. Step 5: moral: Simpson is exact here because the integrand is a quadratic (and it remains exact for cubics), while trapezoid pays for replacing a curved graph by a chord. Composite trapezoid would converge only as panels multiply, at the h² rate.`,
+      },
+      {
+        title: "Secant iteration for x² − 2 from two starting guesses",
+        body: `Step 1: start secant iteration for f(x) = x² − 2 at x₀ = 1 and x₁ = 1.5, with f values −1 and 0.25. The secant line through these points has slope (0.25 − (−1))/(1.5 − 1) = 1.25/0.5 = 2.5. Step 2: its x-intercept is x₂ = 1.5 − 0.25/2.5 = 1.5 − 0.1 = 1.4, with f(1.4) = 1.96 − 2 = −0.04. Step 3: update using the two most recent guesses (1.5, 1.4): slope = (0.25 − (−0.04))/(1.5 − 1.4) = 0.29/0.1 = 2.9, giving x₃ = 1.4 − (−0.04)/2.9 ≈ 1.4 + 0.0138 = 1.4138, against √2 ≈ 1.41421. Step 4: note what was never needed: no derivative f′(x) = 2x was evaluated, which is the secant selling point when derivative formulas are unavailable or costly. Step 5: note the failure guard: if two successive f values coincide the slope divides by zero, and a poor opening pair can send secant iterates wandering, so a sign bracket kept in reserve (the false-position hybrid idea) is the practical safety net. Accuracy went from errors 0.414, 0.086, 0.014, 0.0004 across the iterates, faster than bisection and without Newton tangent risk.`,
       },
     ],
     exam: [
       {
-        question: `How many ways are there to distribute 10 identical balls into 4 distinct boxes?`,
-        answer: `This is the number of nonnegative integer solutions to x₁ + x₂ + x₃ + x₄ = 10. Stars and bars gives C(10 + 4 − 1, 4 − 1) = C(13, 3) = 286. If every box must receive at least one ball, substitute yᵢ = xᵢ − 1; then y₁ + y₂ + y₃ + y₄ = 6 and the count is C(9, 3) = 84.`,
+        question: `PYQ — GATE CSE 2024, Session 1, Q11, 1-mark MCQ. Let f(x) = max{x, x³}. Where is f not differentiable? Official answer: Option D, {−1, 0, 1}.`,
+        answer: `The active formula can change only where the branches are equal: x = x³ gives x(x − 1)(x + 1) = 0, candidates −1, 0, 1. Branch comparison: for x < −1, x³ < x so f = x; for −1 < x < 0, x³ > x so f = x³; for 0 < x < 1, f = x; for x > 1, f = x³. Derivatives are 1 for branch x and 3x² for branch x³. One-sided slopes: at −1, left 1 versus right 3; at 0, left 0 versus right 1; at 1, left 1 versus right 3. Slopes differ at every switching point, so f is non-differentiable at all three, giving {−1, 0, 1}. Any option omitting one point fails because the slope mismatch there is direct; and the tempting shortcut "non-differentiable exactly at intersections" is wrong in general — matching branch derivatives at a crossing would leave the join differentiable.`,
       },
       {
-        question: `How many 5-card hands from a standard 52-card deck contain at least one ace?`,
-        answer: `Count the complement: hands with no ace. There are C(48, 5) such hands, since the deck has 48 non-aces. The total number of hands is C(52, 5). The answer is C(52, 5) − C(48, 5) = 2,598,960 − 1,712,304 = 886,656. A common wrong answer is 4 · C(51, 4), which counts hands with two aces twice.`,
+        question: `PYQ — GATE CSE 2025, Session 1, Q31, 1-mark NAT. Let f(x) = ax + b for x < 1 and f(x) = x³ + x² + 1 for x ≥ 1. If f is differentiable everywhere, find b. Official answer: −2.`,
+        answer: `Differentiability at the join x = 1 needs two conditions. Derivative match: the left derivative is a, while the right derivative is 3x² + 2x, which at x = 1 equals 3 + 2 = 5, so a = 5. Continuity: the left limit a + b must equal the right-side value at x = 1, namely 1 + 1 + 1 = 3, giving a + b = 3. Substituting a = 5 yields b = 3 − 5 = −2. The two failure modes are instructive: matching derivatives alone leaves b free (a one-parameter family of functions with a corner in value), and matching values alone leaves the corner in slope; only both equalities together pin down (a, b) = (5, −2). This values-then-derivatives order is the reliable piecewise workflow.`,
       },
       {
-        question: `Show that among any 25 people, at least three share a birth month.`,
-        answer: `There are 12 birth months. If no month contained three people, each month would contain at most two, for a total of at most 24 people. With 25 people, the pigeonhole principle forces some month to contain at least ⌈25/12⌉ = 3 people. The argument is an existence proof; it does not identify the month or the people.`,
+        question: `PYQ — GATE CSE 2023, Q28, 1-mark MSQ. For f(x) = x³ + 15x² − 33x − 36, the true statements include that f has a local maximum and a local minimum. Official key: options B and D.`,
+        answer: `Differentiate: f′(x) = 3x² + 30x − 33 = 3(x + 11)(x − 1), so critical points are x = −11 and x = 1. Second derivative f″(x) = 6x + 30: at x = −11, f″ = −66 + 30 = −36 < 0, a local maximum; at x = 1, f″ = 36 > 0, a local minimum. Those are statements B and D, the official key. Statements claiming a global maximum or global minimum over all reals fail: as x → +∞ the cubic tends to +∞ and as x → −∞ to −∞, so neither global extremum exists. The trap is reading "local" loosely — the second derivative test classifies neighbourhoods only, and the word local in the stem is load-bearing.`,
       },
       {
-        question: `How many binary strings of length 8 contain exactly three 1s and no two 1s adjacent?`,
-        answer: `First place the three 1s so that no two are adjacent. Think of the five 0s as creating six gaps: before the first 0, between consecutive 0s, and after the last 0. At most one 1 can go in each gap, so choose 3 of the 6 gaps: C(6, 3) = 20. Equivalently, the number of length-n binary strings with k nonadjacent 1s is C(n − k + 1, k); here C(8 − 3 + 1, 3) = C(6, 3) = 20.`,
+        question: `Practice: (a) Find the left and right limits of |x|/x at 0. (b) Is |x| differentiable at 0?`,
+        answer: `(a) For x < 0, |x| = −x so |x|/x = −1 constantly, left limit −1. For x > 0, |x| = x so |x|/x = 1, right limit 1. The one-sided limits exist but disagree, so the two-sided limit does not exist. (b) |x| is continuous at 0 (value 0, both one-sided limits 0), but its left derivative is −1 and right derivative is 1, so it is not differentiable at 0. Together these miniatures carry the two big distinctions: a limit needs agreement of approaches, not merely good behaviour on each side, and continuity does not imply differentiability — the corner at 0 is the permanent counterexample.`,
+      },
+      {
+        question: `Practice: For f(x) = x³ − 3x on the closed interval [0, 2], find the global maximum and global minimum.`,
+        answer: `Step 1: differentiate. f′(x) = 3x² − 3 = 3(x − 1)(x + 1), so the only critical point inside [0, 2] is x = 1. Step 2: evaluate every candidate, including endpoints. f(0) = 0. f(1) = 1 − 3 = −2. f(2) = 8 − 6 = 2. Step 3: compare the values. The largest candidate value is 2 at the endpoint x = 2, so that is the global maximum. The smallest is −2 at x = 1, so that is the global minimum. The tempting answer misses the global maximum entirely: it reports only the turning point x = 1 and forgets that endpoints are candidates on a closed interval. A critical point can classify a local low while an endpoint quietly holds the global high. Always list candidates first, evaluate second, compare third.`,
+      },
+      {
+        question: `Practice: (a) Quadratic Taylor approximation to e^0.1 about 0 is: (A) 1.105 (B) 1.1 (C) 1.10517 exactly (D) 1.15. (b) True or false: the remainder after the quadratic term is zero.`,
+        answer: `(a) The approximation is 1 + 0.1 + 0.01/2 = 1.105, option A. Option B stops at the linear term. Option C is wrong because 1.10517 is the true value to five decimals, not the quadratic polynomial, whose error is about 0.00017. Option D has no derivation. (b) False. The remainder is e^ξ·(0.1)³/6 for the full exponential, nonzero here, merely small. The remainder vanishes identically only when all higher derivatives vanish, i.e. for polynomials already exhausted by the retained terms, not for eˣ.`,
+      },
+      {
+        question: `Practice: (a) Maximise xy subject to x + y = 10 using Lagrange multipliers; give the point and value. (b) Classify (0, 0) for f(x, y) = x² − y².`,
+        answer: `(a) ∇f = (y, x) and ∇g = (1, 1), so y = λ, x = λ with x + y = 10 gives x = y = 5 and maximum value 25. The candidate becomes a maximum because substituting y = 10 − x gives the downward parabola 10x − x², and λ = 5 is also the marginal rate of the optimum under relaxing the constraint. (b) (0, 0) is a saddle point: both partials vanish but the Hessian diag(2, −2) is indefinite, a minimum along x and a maximum along y. Calling it a minimum because x² dominates the first read, or a maximum by symmetry, both miss that the two directions disagree.`,
+      },
+      {
+        question: `Practice: (a) Bisection on an interval of width 1: how many steps guarantee width below 0.001? (b) First Newton iterate for x² − 2 starting at x₀ = 1? (c) Why does bisection fail on 1/x over [−1, 1]?`,
+        answer: `(a) Width after n steps is 1/2ⁿ, and 2¹⁰ = 1024, so 10 steps guarantee width below 0.001. Nine steps give width about 0.00195, which does not meet the target. (b) x₁ = 1 − (1 − 2)/2 = 1.5. Answering 1.4142 reports the limit, not the first iterate. (c) The endpoint values are −1 and 1, an apparent sign bracket, but 1/x is discontinuous at 0 and has no root anywhere; bisection hypotheses require continuity on the whole interval, and the midpoint steps would chase the asymptote rather than a zero.`,
+      },
+      {
+        question: `Practice: (a) Linear interpolation between (0, 0) and (4, 5) at x = 1 gives what? (b) Simpson with one panel on [0, 2] for x² gives what, and trapezoid gives what?`,
+        answer: `(a) The chord is P(x) = (5/4)x, so P(1) = 1.25. The midpoint of the y-values, 2.5, answers x = 2 instead and is the common slip here. (b) Simpson: (2/6)(f(0) + 4f(1) + f(2)) = (1/3)(0 + 4 + 4) = 8/3 ≈ 2.667, the exact integral. Trapezoid: ((0 + 4)/2)·2 = 4, overestimating because the chord lies above the convex parabola. Simpson needs the midpoint evaluation, and composite Simpson in general needs an even number of panels.`,
       },
     ],
     cheat: [
-      "P(n, r) = n!/(n−r)!; C(n, r) = n!/(r!(n−r)!); C(n, r) = C(n, n−r).",
-      "Permutations with repetition: n^r. Distinct arrangements with repeated letters: n!/(n₁!n₂!···).",
-      "Stars and bars: x₁+...+x_k = n, xᵢ ≥ 0 → C(n+k−1, k−1); xᵢ ≥ 1 → C(n−1, k−1).",
-      "Pigeonhole: n objects in m boxes → some box has ⌈n/m⌉; if n > m, a collision.",
-      "Inclusion–exclusion: |∪Aᵢ| = Σ|Aᵢ| − Σ|Aᵢ∩Aⱼ| + Σ|Aᵢ∩Aⱼ∩Aₖ| − ...",
-      "Derangements: !n = n! Σ_{k=0}^{n} (−1)^k/k!; !4 = 9.",
-      "Surjections from n-set to k-set: k! S(n,k) = Σ_{i=0}^{k} (−1)^i C(k,i)(k−i)^n.",
-      "Catalan: Cₙ = C(2n,n)/(n+1); counts balanced parentheses, full binary trees, Dyck paths.",
+      "Two-sided limit exists iff left and right limits exist and agree. Standard: sin x / x → 1 (radians).",
+      "Continuity at a: f(a) exists, limit exists, and they are equal. Removable, jump, infinite failures differ.",
+      "Differentiable implies continuous; converse false (|x| at 0). Join needs values AND one-sided derivatives equal.",
+      "Derivative = limit of difference quotient. Critical point: f′ = 0 or undefined, f defined.",
+      "Sign test: + → − maximum, − → + minimum. f″ < 0 max, f″ > 0 min, f″ = 0 inconclusive.",
+      "Closed interval global extrema: interior critical points plus endpoints. Local is not global (cubics).",
+      "MVT: continuous on [a, b], differentiable on (a, b); verify c inside the open interval.",
+      "FTC: ∫ₐᵇ f = F(b) − F(a). Odd on symmetric interval = 0; even = twice the half. Signed area: split at zeros.",
+      "Taylor at a: f(a) + f′(a)(x−a) + f″(a)(x−a)²/2! + …; bound the next derivative for the error. Near 0: sin x ≈ x − x³/6, cos x ≈ 1 − x²/2.",
+      "Several variables: interior extremum needs ∇f = 0; Hessian positive definite = min, negative definite = max, indefinite = saddle. Lagrange: ∇f = λ∇g plus the constraint (check ∇g = 0 separately).",
+      "Roots numerically: bisection keeps the sign-change half, error at most width/2ⁿ. Newton x ← x − f(x)/f′(x) is fast near a simple root but can cycle far away; secant needs no derivative.",
+      "Reverse rules: substitution undoes the chain rule (change the limits too); by parts ∫u dv = uv − ∫v du — verify by differentiating.",
+      "Quadrature: trapezoid uses chords, Simpson uses quadratics (exact for cubics, needs an even number of panels). Interpolation inside the nodes is guarded; extrapolation outside is not.",
     ],
-    recap: `Counting is the art of choosing the right representation. Order versus no order selects permutations versus combinations; identical versus distinct bins selects stars and bars versus Stirling numbers; forbidden properties select inclusion–exclusion. When a direct count is messy, count the complement, split into disjoint cases, or build a recurrence. The formulas are short, but the exam difficulty is almost always in translating the English into the correct model.`,
+    recap: `Four ideas organise the subject: limits describe approach and need one-sided agreement; continuity adds agreement with the value; differentiability adds a single local slope and fails exactly at corners and jumps; and integration reverses differentiation through the Fundamental Theorem. Extrema are found by hunting critical points and endpoints, classified by sign change or second derivative, with local and global kept strictly apart. At every piecewise join, check values first and one-sided derivatives second — two separate equalities, both mandatory.`,
     code: {
-      title: "Brute-force verification of two counting formulas",
+      title: "Difference quotients converging to a derivative",
       language: "python",
-      code: `from itertools import product, permutations
-from math import comb # Nonnegative solutions of x1 + x2 + x3 = 5: stars and bars says C(7, 2) = 21
-solutions = [(a, b, c) for a in range(6) for b in range(6) for c in range(6) if a + b + c == 5]
-print(len(solutions), comb(5 + 3 - 1, 3 - 1)) # 21 21 # Derangements of 4 elements: formula says 9
-derangements = [p for p in permutations(range(4)) if all(p[i] != i for i in range(4))]
-print(len(derangements)) # 9`,
-      explanation:
-        "The enumeration confirms the stars-and-bars count and the derangement count on small inputs. Use brute force to check a formula when the exam question is small enough, then use the formula for the large case.",
+      code: `def quotient(f, x, h):
+    return (f(x + h) - f(x)) / h
+
+cube = lambda t: t ** 3
+for h in (0.1, 0.01, 0.001, 0.0001):
+    print(h, quotient(cube, 2.0, h))`,
+      explanation: "For f(t) = t³ at t = 2 the difference quotient approaches 3·2² = 12 as h shrinks, exhibiting the derivative as a limit of average rates rather than a formula by fiat. Numeric convergence is a sanity check on the power rule, never a substitute for the limit argument.",
     },
     diagram: {
-      title: "Choosing a counting model",
-      caption:
-        "Order, repetition, and whether the bins are distinct determine the formula.",
-      mermaid: `flowchart TD Q[Counting problem] --> O{Does order matter?} O -->|Yes| P[Permutations] O -->|No| C[Combinations] P --> PR{Repetition allowed?} C --> CR{Repetition allowed?} PR -->|Yes| N[ n^r ] PR -->|No| NP[ n!/(n-r)! ] CR -->|Yes| SB[Stars and bars] CR -->|No| NC[ C(n,r) ] SB --> B{Distinct bins?} B -->|Yes| SBY[ C(n+k-1,k-1) ] B -->|No| STIR[Stirling / partition count]`,
+      title: "The four calculus questions in order",
+      caption: "Each property strengthens the previous one; failures localise at joins and corners.",
+      mermaid: `flowchart TD F[Function f] --> L{Limit at a?} L -->|Both sides agree| C{Continuous at a?} C -->|Value agrees| D{Differentiable at a?} D -->|One-sided slopes agree| E[Extrema via critical points] E --> I[Integration: FTC] D -.->|Corner, e.g. |x|| X[Continuous, not differentiable]`,
     },
   },
-  "gate-cs-engineering-mathematics-graph-theory": {
-    intro: `A graph G = (V, E) consists of a set of vertices V and a set of edges E, where each edge joins two vertices. In a simple undirected graph, there is at most one edge between any pair of vertices and no self-loops. A directed graph replaces each edge with an ordered pair (u, v). The degree of a vertex is the number of edges incident to it; in a directed graph, the in-degree and out-degree count incoming and outgoing edges separately. Graphs model roads, friendships, dependencies, state transitions, and networks, and almost every graph question begins by choosing the right representation: adjacency list, adjacency matrix, or edge list.`,
-    foundations: `A walk is a sequence of vertices and edges; a trail has no repeated edge; a path has no repeated vertex. A cycle is a closed path with at least three edges. A graph is connected when every pair of vertices is joined by a path; the connected components are its maximal connected subgraphs. A tree is a connected acyclic graph. For a tree on n vertices, there are exactly n − 1 edges, every pair of vertices has a unique path, and adding any missing edge creates exactly one cycle. A spanning tree of a connected graph is a tree containing every vertex. A graph is bipartite when its vertices can be split into two independent sets; equivalently, it contains no odd cycle.`,
+  "gate-cs-engineering-mathematics-probability-statistics-conditional-probability-distributions-expectation": {
+    intro: `Imagine drawing one ticket from a drum, or rolling a die before it lands. You cannot say which ticket appears, but you can say exactly how likely each outcome is — that is the subject in one draw. Probability models uncertainty by assigning numbers to events in a sample space, where an experiment produces outcomes, events are sets of outcomes, and probabilities obey fixed axioms. Conditional probability zooms into the smaller world where an event is known to have occurred, and Bayes theorem reverses the conditioning to infer hidden causes from observed evidence. A random variable labels outcomes with numbers, and its distribution — PMF, PDF or CDF — describes the labelling; expectation is the long-run weighted average and variance measures spread around it. The named distributions are recognised by their stories: fixed independent trials give binomial, counts in an interval give Poisson, waiting times give exponential, equal likelihood gives uniform, and μ and σ describe the normal. Statistics then summarises data by centre and spread, with mean, median and mode reacting differently to outliers.`,
+    foundations: `Notation: S is the sample space; P(A) is the probability of event A; P(A|B) = P(A ∩ B)/P(B) needs P(B) > 0; X is a random variable; P(X = x) is its PMF mass in the discrete case; f(x) is a PDF density in the continuous case, where probability is area, not height; F(x) = P(X ≤ x) is the CDF. Core rules: probabilities lie in [0, 1] and P(S) = 1; disjoint events add; P(Aᶜ) = 1 − P(A); expectation E[X] = Σ x·P(X = x) discretely; Var(X) = E[X²] − (E[X])² with SD = √Var(X). Two distinctions guard everything: independence P(A ∩ B) = P(A)P(B) means learning one event tells nothing about the other, while mutual exclusivity means the events cannot co-occur — different claims, rarely both true.`,
     concepts: [
       {
-        title: "Degrees and the handshake lemma",
-        body: `Every undirected edge contributes 1 to the degree of each of its two endpoints, so the sum of all degrees is 2|E|. This is the handshake lemma. It immediately implies that the number of odd-degree vertices is even, because the sum of the degrees is even and the even-degree vertices already contribute an even amount. In a directed graph, the sum of in-degrees equals the sum of out-degrees, and both equal |E|. A graph is k-regular when every vertex has degree k; a 3-regular graph on n vertices has 3n/2 edges, so n must be even. Degree sequences are not arbitrary: the Erdős–Gallai theorem gives necessary and sufficient conditions, but exam questions usually use the handshake lemma and the even-odd parity argument.`,
+        title: "Listing every outcome: when counting tickets works",
+        body: `Picture a raffle drum holding numbered tickets. You draw one ticket without looking. Probability is the disciplined way to talk about that draw before it happens. It begins with a well-defined experiment: list every possible outcome (the sample space, meaning the full list), group outcomes into events (an event is a set of outcomes you care about), and assign probabilities respecting non-negativity, total mass 1, and additivity over disjoint events (disjoint means no shared outcomes). Counting favourable over total outcomes is valid only when outcomes are equally likely — the assumption hidden inside most elementary questions and the first thing to verify. The complement rule P(Aᶜ) = 1 − P(A) and the union rule P(A ∪ B) = P(A) + P(B) − P(A ∩ B) handle most bookkeeping, with the subtraction preventing double-counting of the overlap. Mini-example: a fair die has sample space {1,…,6} each with probability 1/6, so P(even) = 3/6 and every later conditional calculation inherits this equal-likelihood structure. Edge case: when outcomes are not equally likely, counting ratios silently break, and weights must be carried explicitly. Tiny failure case: suppose a die makes 6 twice as likely as each other face. Counting faces still says P(even) = 3/6 = 1/2. That is now wrong. Give faces 1 to 5 weight 1 each and face 6 weight 2. Total weight is 7. Even faces weigh 1 + 1 + 2 = 4. So P(even) = 4/7. Counting only works when the tickets in the drum are equally likely tickets.`,
       },
       {
-        title: "Connectivity, trees, and spanning trees",
-        body: `A connected graph has one component; a disconnected graph has at least two. Removing a vertex can disconnect a graph; such a vertex is a cut vertex. Removing an edge can disconnect a graph; such an edge is a bridge. A tree has no cycles and no bridges other than its edges, and every edge is a bridge. A connected graph on n vertices is a tree exactly when it has n − 1 edges. Cayley's formula says there are n^(n−2) labeled trees on n vertices: for n = 4, there are 16 labeled trees. A spanning tree can be found by BFS, DFS, Kruskal, or Prim; the last two produce minimum spanning trees when the edges carry weights.`,
+        title: "Given that it happened: inside a smaller world",
+        body: `Conditional probability P(A|B) = P(A ∩ B)/P(B) restricts attention to the world where B occurred; the denominator is a new, smaller universe, not a formality. It is not symmetric: P(A|B) and P(B|A) generally differ, because each zooms into a different sub-world. Mini-example: on a fair die, given the result is even — outcomes {2, 4, 6} — the probability it exceeds 3 is 2/3, since the favourable conditioned outcomes are {4, 6}. The computation is trustworthy when done by renormalising the conditioned sample space rather than by intuition about the original one. Edge cases: conditioning on an impossible event (P(B) = 0) is undefined, and sequential draws without replacement change the conditioned universe at every step, which is exactly dependence in action.`,
       },
       {
-        title: "Euler and Hamiltonian graphs",
-        body: `An Euler circuit traverses every edge exactly once and returns to the start. A connected undirected graph has an Euler circuit exactly when every vertex has even degree. It has an Euler path (not necessarily closed) exactly when exactly zero or two vertices have odd degree; if two are odd, the path starts at one and ends at the other. The directed version requires every vertex to have equal in-degree and out-degree for a circuit. A Hamiltonian cycle visits every vertex exactly once and returns to the start. Unlike Eulericity, Hamiltonicity has no simple degree characterization; deciding whether a Hamiltonian cycle exists is NP-complete. Sufficient conditions include Dirac's theorem (every vertex has degree at least n/2) and Ore's theorem (every nonadjacent pair has degree sum at least n).`,
+        title: "No information gained, versus cannot happen together",
+        body: `Events A and B are independent when P(A ∩ B) = P(A)P(B), equivalently P(A|B) = P(A): learning B occurred does not move A. Two fair coin tosses illustrate it: B = first toss heads and C = second toss heads satisfy P(B ∩ C) = P({HH}) = 1/4 = (1/2)(1/2), so they are independent. Mutual exclusivity instead means A ∩ B is empty — the events cannot co-occur at all. The two notions conflict except degenerately: genuinely mutually exclusive events with positive probabilities are always dependent, since P(A ∩ B) = 0 ≠ P(A)P(B) > 0. For three or more events, pairwise independence (every pair independent) is weaker than mutual independence (every subcollection factorizes), a distinction exams probe with coin-toss constructions. Testing independence is always the product check, never a vibe about physical separateness. Pairwise independence can still fool you. With two fair coins, let B be first heads, C be second heads, and D be both outcomes the same (HH or TT). Every pair passes the product check. Yet P(B ∩ C ∩ D) = P(HH) = 1/4, while (1/2)(1/2)(1/2) = 1/8. So the three together are not mutually independent. Checking pairs one at a time was necessary. It was not sufficient for the whole collection.`,
       },
       {
-        title: "Planarity and Euler’s formula",
-        body: `A graph is planar when it can be drawn in the plane without crossing edges. For a connected planar graph with V vertices, E edges, and F faces (including the unbounded outer face), Euler's formula states V − E + F = 2. For a simple planar graph with V ≥ 3, every face has at least three edges, and counting edge-face incidences gives 3F ≤ 2E, which combines with Euler's formula to give E ≤ 3V − 6. If the graph is bipartite, every face has at least four edges, so E ≤ 2V − 4. The complete graph K₅ and the complete bipartite graph K₃,₃ are nonplanar; every nonplanar graph contains a subdivision of one of them (Kuratowski's theorem).`,
+        title: "From evidence back to hidden cause: Bayes in reverse",
+        body: `When evidence can arise from several hidden causes, split by those causes: the law of total probability writes P(A) = Σᵢ P(A|Bᵢ)P(Bᵢ) over a partition of causes Bᵢ. Bayes theorem then reverses the conditioning, P(Bⱼ|A) = P(A|Bⱼ)P(Bⱼ) / Σᵢ P(A|Bᵢ)P(Bᵢ), turning "how likely is this evidence under each cause" into "how likely is each cause given this evidence". Priors P(Bⱼ) matter decisively: a rare cause needs overwhelming evidence, which is the base-rate phenomenon behind surprising posteriors. Preview with the fake-coin structure: prior fake probability 1/5 rises after two heads because the fake coin produces HH with probability 1 against a regular coin likelihood of 1/4 — the full calculation is an exam item below. Failure analysis: swapping P(A|B) with P(B|A) is the canonical Bayes error; draw the cause-to-evidence tree or a count table whenever direction matters.`,
       },
       {
-        title: "Coloring and bipartiteness",
-        body: `A proper coloring assigns colors to vertices so that adjacent vertices receive different colors. The chromatic number χ(G) is the minimum number of colors needed. A graph is 2-colorable exactly when it is bipartite, which holds exactly when it has no odd cycle. Every graph with maximum degree Δ can be colored with Δ + 1 colors by the greedy algorithm; Brooks' theorem improves this to Δ colors unless the graph is complete or an odd cycle. The clique number ω(G) is a lower bound on χ(G), but the gap can be large: there are triangle-free graphs with arbitrarily high chromatic number. Planar graphs are 4-colorable (the four-color theorem), and every planar graph has a vertex of degree at most 5.`,
+        title: "Turning outcomes into numbers: three views of a variable",
+        body: `A random variable X is a measurement rule mapping outcomes to numbers — for a die, X = the number shown. In the discrete case the PMF assigns masses P(X = x) ≥ 0 summing to 1 over the possible values; for a fair die every mass is 1/6. The CDF F(x) = P(X ≤ x) accumulates mass left to right, so for the die it is a staircase jumping by 1/6 at each integer: 0 below 1, then 1/6, 2/6, …, 1 from 6 onward. In the continuous case the PDF f is a density: probabilities are areas under f, P(a ≤ X ≤ b) = ∫ from a to b of f, and the CDF accumulates area with slope f where differentiable. Uniform on [0, 1] shows all three at once: constant density 1, CDF equal to x on [0, 1]. Edge case: PDF values are densities, not probabilities, and may exceed 1; PMF values may not.`,
       },
       {
-        title: "Matchings and Hall’s theorem",
-        body: `A matching is a set of edges with no shared endpoints. A maximum matching has as many edges as possible; a perfect matching covers every vertex. In bipartite graphs, Hall's marriage theorem gives a necessary and sufficient condition for a matching that saturates one side: for every subset S of the left side, the neighborhood N(S) must have size at least |S|. The defect version says the maximum matching size is |L| − max_S (|S| − |N(S)|). König's theorem connects matchings and vertex covers in bipartite graphs: the size of a maximum matching equals the size of a minimum vertex cover. Both are polynomial-time computable, unlike the general matching problem's more intricate theory.`,
+        title: "Two variables at once: joint tables, marginals and covariance",
+        body: `One variable may not be enough: dice rolls come in pairs, prices move together, and the dependence between variables is often the real question. The joint distribution records them together: a joint PMF p(x, y) = P(X = x, Y = y) in the discrete case, or a joint density f(x, y) whose integrals over regions give probabilities. Marginals recover each variable alone by summing or integrating out the other: P(X = x) = Σ_y p(x, y), summed over every y. Independence is the strong statement that the table factorises, p(x, y) = P(X = x)·P(Y = y) at every cell, equivalently at every pair of events about X and Y separately. Covariance measures only linear co-movement: Cov(X, Y) = E[(X − μ_X)(Y − μ_Y)] = E[XY] − μ_Xμ_Y, in squared mixed units, positive when the variables tend to rise together. Its key algebraic payoff is Var(X + Y) = Var(X) + Var(Y) + 2Cov(X, Y), so dependence enters variance through exactly this term. Independence implies covariance zero, since factorising makes E[XY] = E[X]E[Y]. The converse is false: let X take values −1, 0, 1 equally and Y = X²; then E[XY] = E[X³] = 0 and E[X] = 0, so Cov(X, Y) = 0, yet Y is determined by X. Edge cases: marginals always exist by summing out, a zero cell pattern or a single impossible combination can kill independence even when marginals look ordinary, and conditional distributions P(X = x | Y = y) come from renormalising one row or column of the joint table inside the conditioned variable.`,
+      },
+      {
+        title: "Centre and spread: weighted average, typical distance",
+        body: `Expectation E[X] = Σ x·P(X = x) is the probability-weighted long-run average — weighted being the operative word, so it need neither equal the plain average of values nor be a value X can take. Linearity, E[aX + b] = aE[X] + b and expectations of sums splitting termwise, makes computation tractable without joint distributions. Variance Var(X) = E[X²] − (E[X])² measures spread around the centre, with standard deviation σ = √Var(X) restoring the original units. For independent summands variances add, which is why the binomial variance accumulates trial by trial. Mini-example: the head count in two fair tosses has PMF 1/4, 1/2, 1/4 on 0, 1, 2, mean 1, E[X²] = 0 + 1/2 + 1 = 3/2, so Var = 3/2 − 1 = 1/2. Confusing E[X²] with (E[X])², or averaging support values with equal weights, are the two standard slips. Why does linearity always work, even without independence? Averages add term by term. The average of a sum is the sum of the averages, whatever the joint behaviour. Variance is stricter. Variances add cleanly only for independent summands. Edge case: adding a die to itself gives 2X, whose variance is 4·Var(X), not 2·Var(X). The two copies move together, so the spread doubles instead of merely accumulating.`,
+      },
+      {
+        title: "Middle, most frequent, typical spread: median, mode and standard deviation",
+        body: `Data summaries answer three different questions that are easy to conflate. The mean is the balance point, the sum divided by the count, and it feels every outlier. The median is the middle value after sorting (with an even count, the average of the two middle values), and it feels only ranks, so replacing the largest value by a far larger one leaves it unchanged. The mode is the most frequent value, which may not exist (all values distinct), may be unique, or may be several values at once in a multimodal set. Standard deviation σ is the root-mean-square distance from the mean: square each deviation from the mean, average those squares for the variance, then take the square root to return to the original units. Worked micro-example: the data 2, 3, 3, 4, 9 have mean 21/5 = 4.2, median 3, mode 3, and squared deviations 4.84, 1.44, 1.44, 0.04, 23.04 summing to 30.8, so population variance is 30.8/5 = 6.16 and σ ≈ 2.48. Replacing 9 by 99 leaves median and mode at 3 while the mean jumps to 21.8 and σ explodes; that differential sensitivity is the entire point. Shape language follows: for a right-skewed distribution (long right tail) the mean is typically pulled above the median, and for symmetric distributions mean and median coincide. Two SD conventions must not be mixed: describing a given list uses the average squared deviation (denominator n), while estimating a population SD from a sample conventionally divides by n − 1 to correct bias, a distinction estimation questions exploit. Edge case: median and mode resist outliers only individually; the mode of continuous rounded data can be an artefact of binning, and a single summary never replaces looking at the sorted data.`,
+      },
+      {
+        title: "Matching the story to the distribution",
+        body: `Choose the model by telling the story. Binomial(n, p) counts successes in a fixed number n of independent trials with common success probability p: P(X = k) = C(n, k) p^k (1 − p)^(n−k), mean np, variance np(1 − p). Poisson(λ) counts events in an interval at steady average rate, with mean = variance = λ and λ scaled by interval length — rate 3 per minute over 2 minutes gives λ = 6, not 3. Exponential with rate λ models waiting time until the next such event, survival probability e^(−λt), mean 1/λ, variance 1/λ², and memorylessness. Uniform on [a, b] spreads probability evenly, density 1/(b − a), mean (a + b)/2, variance (b − a)²/12. Normal variables are compared after standardising Z = (X − μ)/σ. For data, mean is the arithmetic centre, median the middle value, mode the most frequent; in 1, 2, 2, 3, 100 the median and mode stay 2 while the mean is dragged to 21.6 by the outlier — robustness differences exams love to probe. Standardising a normal variable has a plain job. Subtracting μ (the Greek letter for the mean) recentres it at 0. Dividing by σ (the letter for standard deviation) rescales it so one unit means one typical spread. After both steps, different normal variables can be compared on one shared Z scale. Edge case: that shared scale is a property of the normal shape. Rescaling does not make a skewed variable normal.`,
+      },
+      {
+        title: "Adding random variables, and waiting times that forget the past",
+        body: `Sums of random variables follow clean rules when the summands are independent. Independent Poisson counts add their rates: Poisson(λ₁) + Poisson(λ₂) is Poisson(λ₁ + λ₂), because counts in disjoint intervals simply accumulate. Independent Binomial variables with the same success probability p add their trial counts, Binomial(n₁, p) + Binomial(n₂, p) = Binomial(n₁ + n₂, p), since the trials pool into one longer run. Independent normals add means and variances: Normal(μ₁, σ₁²) + Normal(μ₂, σ₂²) is Normal(μ₁ + μ₂, σ₁² + σ₂²). In general the distribution of a sum is a convolution of the joint or marginal distributions, which is why the dice-sum table (probabilities 1/36, 2/36, …, 6/36 at sum 7, …, 1/36) has its triangular shape. Expectation of a sum always splits by linearity, with no independence needed, while variance of a sum splits only after covariance terms vanish, so independence (or mere uncorrelatedness) is the licence for Var(X + Y) = Var(X) + Var(Y). Memorylessness belongs to waiting-time variables: an exponential waiting time T with rate λ satisfies P(T > s + t | T > s) = P(T > t) = e^(−λt) for all s, t ≥ 0, because the survival ratio e^(−λ(s+t))/e^(−λs) cancels the already-waited s. The discrete twin is the geometric count of trials until success. Edge cases: adding a variable to itself is perfect dependence, so Var(2X) = 4Var(X), not 2Var(X); unequal-p binomials do not pool under one p; and memorylessness characterises the exponential (continuous) and geometric (discrete) laws, so a normal or uniform waiting time genuinely ages, and conditioning on survival then changes the remaining distribution.`,
+      },
+      {
+        title: "Averages settle down, fluctuations turn bell-shaped: LLN and CLT",
+        body: `Two limit theorems describe what large samples do. The law of large numbers (LLN) says the sample mean of independent identically distributed variables converges to the population mean μ as the sample size n grows: with more rolls, the average of a fair die settles near 3.5, not because any roll is biased, but because deviations average out. The central limit theorem (CLT) adds the shape of the remaining fluctuations: the standardised sample mean (X̄ − μ)/(σ/√n) converges in distribution to a standard normal, provided the variance σ² is finite. Equivalently, for large n the sample mean is approximately Normal(μ, σ²/n), with standard error σ/√n shrinking like 1/√n, so quadrupling n halves the typical error. A die computation shows the scale: Var of one roll is 35/12 ≈ 2.92, so with n = 36 rolls the mean has standard deviation about 0.285, and the CLT puts the sample mean between 3 and 4 with probability near 0.92. Chebyshev inequality gives the distribution-free companion bound P(|X̄ − μ| ≥ kσ/√n) ≤ 1/k², loose but assumption-light. Edge cases separate theorem from folklore in exams: the CLT needs finite variance (a Cauchy-like heavy tail can defeat the standard form), strongly skewed populations need larger n before the normal approximation is trustworthy, and n ≥ 30 is a rule of thumb, not a theorem. The CLT also does not make individual observations normal; it normalises only the standardised average, a distinction questions repeatedly probe.`,
+      },
+      {
+        title: "Guessing a fixed parameter from data: estimators and maximum likelihood",
+        body: `Estimation reverses the probability direction. A parameter θ (a true coin bias, a population mean) is fixed but unknown; an estimator θ̂ is a statistic, a function of the sample, hence itself random across repeated samples. Quality is judged over that repetition: bias is E[θ̂] − θ, variance is the estimator spread, and mean squared error decomposes as MSE = Var(θ̂) + Bias(θ̂)², which permits a small bias in exchange for a large variance reduction. Consistency asks the estimator to converge to θ as n grows. Maximum likelihood estimation picks the parameter value making the observed data most probable (or, with densities, giving the highest likelihood). For n Bernoulli trials with k successes and unknown p, the likelihood is L(p) = p^k(1 − p)^(n−k), the log-likelihood is k·ln p + (n − k)·ln(1 − p), and differentiating gives k/p − (n − k)/(1 − p) = 0, hence p̂ = k/n, the sample proportion, with negative second derivative confirming a maximum. MLEs are usually consistent and, at large samples, approximately normal with a variance the CLT machinery describes. Edge cases expose the method limits: the normal-variance MLE divides by n rather than n − 1 and is biased for small samples; for a Uniform(0, θ) sample the likelihood is maximised at the sample maximum by boundary logic, not by setting any derivative to zero, because calculus interior optima do not cover boundary maxima; and an MLE at the edge of the parameter space needs the candidate set compared directly rather than a derivative test alone.`,
+      },
+      {
+        title: "Intervals from a procedure, and tests with two kinds of error",
+        body: `A confidence interval converts an estimate into a range with a long-run guarantee. For a population mean with known σ, a 95% interval is X̄ ± 1.96σ/√n; with σ unknown and a small normal sample, σ is replaced by the sample SD s and 1.96 by the t critical value on n − 1 degrees of freedom. The correct interpretation is procedural: 95% of intervals built this way over repeated samples contain the fixed μ. A single realised interval either contains μ or it does not, and saying μ lies inside with 95% probability smuggles in a posterior the frequentist interval never computed. Width shrinks like σ/√n, and wider intervals trade precision for confidence. Hypothesis testing runs the same machinery as a decision: state a null H₀ (typically no effect, μ = μ₀) against an alternative, compute a test statistic, and find the p-value, the probability under H₀ of data at least as extreme as observed. Reject H₀ when p ≤ α, the significance level. A Type I error rejects a true H₀ with probability α; a Type II error fails to reject a false H₀ with probability β; power 1 − β is the chance of catching a real effect. Two-sided tests split α across both tails, one-sided tests spend it in the predicted direction. Edge cases are the standard traps: a p-value is not P(H₀ is true | data), statistical significance with huge n can accompany a trivial effect size, and shrinking α at fixed n usually inflates β unless the sample grows or the effect is large.`,
+      },
+      {
+        title: "Measuring a straight-line partnership: correlation and regression",
+        body: `Covariance has units and a scale set by the variables, so correlation normalises it: r = Cov(X, Y)/(σ_Xσ_Y), a unitless number in [−1, 1]. Values near 1 or −1 mean points hug a line with positive or negative slope; near 0 means no linear association, which is not the same as no association, since a perfect U-shaped relationship can have r = 0. In a simple linear regression the slope is Cov(X, Y)/Var(X) and the intercept is Ȳ − slope·X̄, so the fitted line always passes through the centroid (X̄, Ȳ) and minimises the sum of squared vertical residuals. The coefficient r² is then the fraction of Y-variance explained by the linear fit in that sample. Micro-example: points (1, 2), (2, 3), (3, 5) give X̄ = 2, Ȳ = 10/3, slope 3/2, intercept 1/3, and r = 3/√(28/3) ≈ 0.98, with residuals (1/6, −1/3, 1/6) summing to zero. Correlation never implies causation: a lurking third variable can drive both, the arrow can run backward, and a handful of outliers can manufacture or destroy a correlation, which is why residual plots and scatterplots precede quoted numbers. Spearman rank correlation, computed on ranks instead of values, captures monotone (not only linear) association and resists outliers better. Edge case for exams: regressing Y on X and X on Y give different lines unless |r| = 1, since only the first minimises vertical Y-residuals, and swapping them is a reliable distractor.`,
       },
     ],
     worked: [
       {
-        title: "Using the handshake lemma",
-        body: `A graph has 10 vertices and 15 edges. What is the sum of its degrees? By the handshake lemma the sum is 2 · 15 = 30. Can the graph be 3-regular? A 3-regular graph on 10 vertices would have degree sum 30, which matches 2|E| = 30, so the numbers are consistent. Can a graph with 10 vertices have exactly three vertices of odd degree? No: the number of odd-degree vertices must be even, because the degree sum is even. This parity argument answers many existence questions without constructing the graph.`,
+        title: "Build a PMF and CDF for a fair die",
+        body: `Roll a fair die and let X be the number shown. The PMF is P(X = x) = 1/6 for x in {1, 2, 3, 4, 5, 6}, and the masses sum to 6 × (1/6) = 1 as required. The CDF F(x) = P(X ≤ x) accumulates from the left: F(x) = 0 for x < 1; 1/6 for 1 ≤ x < 2; 2/6 for 2 ≤ x < 3; 3/6 for 3 ≤ x < 4; 4/6 for 4 ≤ x < 5; 5/6 for 5 ≤ x < 6; 1 for x ≥ 6. Graphically this is a staircase with jumps of height 1/6 exactly at the support points, each jump size equal to the PMF mass there. In the continuous case the picture smooths into accumulated area under the density, with CDF slope equal to the PDF. Reading probabilities off the wrong view — treating a density height as a mass, or a CDF value as a point probability — is the error this example inoculates against.`,
       },
       {
-        title: "Euler’s formula and a planarity bound",
-        body: `A connected simple planar graph has 8 vertices and 12 edges. How many faces does it have? Euler's formula gives F = 2 − V + E = 2 − 8 + 12 = 6. The simple planar bound E ≤ 3V − 6 gives 12 ≤ 18, so the graph passes the necessary condition. If the graph were bipartite, the stronger bound E ≤ 2V − 4 would give 12 ≤ 12, which is tight; a bipartite planar graph with 8 vertices and 12 edges must have every face of length exactly 4.`,
+        title: "Conditional probability on a die, renormalised",
+        body: `A fair die is rolled. Given that the result is even, find P(result > 3). Condition on the event E = {2, 4, 6}, with P(E) = 1/2. The favourable event F = {result > 3} = {4, 5, 6} meets E in F ∩ E = {4, 6}, with P(F ∩ E) = 2/6. By definition P(F|E) = P(F ∩ E)/P(E) = (2/6)/(1/2) = 2/3. Equivalently, renormalise the conditioned universe {2, 4, 6} to three equally likely outcomes, of which two ({4, 6}) are favourable. The wrong answers diagnose themselves: 1/2 comes from using the unconditioned universe (P(F) = 1/2), and 2/6 comes from forgetting to divide at all. Conditioning is always: shrink the universe, then count inside it.`,
       },
       {
-        title: "Testing bipartiteness and coloring a cycle",
-        body: `A cycle Cₙ is bipartite exactly when n is even. For odd n, attempting a 2-coloring alternates colors around the cycle and returns to the start with the same color as the first vertex, so the last edge joins two vertices of the same color. Therefore χ(Cₙ) = 2 for even n and 3 for odd n. More generally, a graph is bipartite iff it has no odd cycle, and a BFS that assigns alternating colors detects the violation when it encounters an edge joining two vertices at the same level.`,
-      },
-    ],
-    exam: [
-      {
-        question: `A tree has 20 vertices. How many edges does it have, and how many edges must be added to create exactly one cycle?`,
-        answer: `A tree on n vertices has n − 1 edges, so it has 19 edges. Adding any edge between two vertices that are not already adjacent creates exactly one cycle, because the tree already has a unique path between those vertices and the new edge closes it. Adding one edge therefore creates exactly one cycle. Adding a second edge can create a second independent cycle, or a more complex structure, depending on where it is placed.`,
+        title: "Binomial: exactly two heads in four tosses",
+        body: `A fair coin is tossed four times; let X count heads, so X follows Binomial(4, 1/2). P(X = 2) = C(4, 2) · (1/2)² · (1/2)² = 6 · (1/16) = 6/16 = 3/8. Each factor earns its place: C(4, 2) = 6 counts which two of the four tosses are heads, (1/2)² is the probability those two are heads, and (1/2)² covers the other two landing tails. Direct enumeration agrees: 6 of the 16 equally likely sequences have exactly two heads. Checklist before applying the formula anywhere: fixed number of trials, independence, identical success probability p, binary outcomes. Break any one — varying p, stopping early, sampling without replacement from a small population — and the binomial coefficient is counting the wrong experiment.`,
       },
       {
-        question: `Can a simple graph with 7 vertices have degree sequence (6, 5, 5, 4, 4, 3, 3)?`,
-        answer: `Check the handshake lemma: the sum is 6 + 5 + 5 + 4 + 4 + 3 + 3 = 30, which is even, so the parity condition passes. But a vertex of degree 6 in a simple graph on 7 vertices must be adjacent to every other vertex. Then every other vertex has degree at least 1 from that universal vertex. The sequence is still possible in principle. Use the Havel–Hakimi algorithm: remove the 6 and subtract 1 from the next six degrees, giving (4, 4, 3, 3, 2, 2). Remove the 4 and subtract 1 from the next four: (3, 2, 2, 1, 2), reorder to (3, 2, 2, 2, 1). Continue; the process eventually produces a negative entry, so the sequence is not graphical.`,
+        title: "Poisson: convert the rate to the interval",
+        body: `Calls arrive at an average rate of 3 per minute as a Poisson process. Over t minutes the count is Poisson with parameter λ = 3t. For a 2-minute interval, λ = 6: the expected number of calls is 6, and P(no calls) = e^(−6) · 6⁰/0! = e^(−6). The single most common error is answering with the per-minute rate: using λ = 3 over two minutes understates both the mean (3 instead of 6) and the zero-probability. The modelling story to verify each time: counts in an interval (Poisson), steady rate, independent increments; waiting time to the next call would instead be exponential with rate 3 and mean 1/3 minute. For small p and large n, Poisson(λ = np) approximates Binomial(n, p) — an approximation, never an identity.`,
       },
       {
-        question: `How many labeled trees are there on 5 vertices?`,
-        answer: `Cayley's formula gives n^(n−2) = 5³ = 125 labeled trees on 5 vertices. The formula counts trees whose vertices are distinguishable; if the vertices were unlabeled, the count would be the number of non-isomorphic trees, which is much smaller (three trees on 5 vertices). The Prüfer code gives a bijection between labeled trees and sequences of length n − 2 over the vertex set, which proves the formula.`,
+        title: "Variant when independence breaks: two reds drawn without replacement",
+        body: `An urn holds 3 red balls and 2 blue balls. Draw 2 balls without replacement. Find P(both red). Step 1: do not reach for Binomial(2, 3/5) yet. Ask the checklist question first: are the trials independent with the same p? Here they are not, because the first draw changes what remains. Step 2: use sequential conditional probabilities. P(first red) = 3/5. Why does the second number change? After a red is removed, 2 reds remain out of 4 balls. So P(second red given first red) = 2/4 = 1/2. Step 3: multiply along this one path: (3/5)(1/2) = 3/10. Step 4: check by direct counting. Choose both reds from 3 reds in C(3, 2) = 3 ways. Choose both balls from 5 in C(5, 2) = 10 ways. The ratio is 3/10, agreeing with Step 3. The slip this variant guards against is writing (3/5)² = 9/25. That squares the first-draw probability as if the urn had been refilled. Without replacement, the denominator shrinks. Shrinkage is dependence in action, and the binomial shortcut fails exactly there.`,
       },
       {
-        question: `A connected planar graph has 6 vertices, 10 edges, and no triangles. Is it possible?`,
-        answer: `If the graph is simple, planar, and triangle-free, every face has length at least 4. Counting edge-face incidences gives 2E ≥ 4F, so F ≤ E/2 = 5. Euler's formula gives F = 2 − V + E = 2 − 6 + 10 = 6. This contradicts F ≤ 5. Therefore no such graph exists. The general bound for triangle-free planar graphs is E ≤ 2V − 4; here 10 ≤ 8 is false, which is the same contradiction.`,
-      },
-    ],
-    cheat: [
-      "Handshake: Σ deg(v) = 2|E|; the number of odd-degree vertices is even.",
-      "Tree on n vertices: n − 1 edges, connected, acyclic, unique path between every pair.",
-      "Cayley: n^(n−2) labeled trees on n vertices; Prüfer sequences have length n − 2.",
-      "Euler circuit: connected and every degree even. Euler path: exactly 0 or 2 odd degrees.",
-      "Planar connected: V − E + F = 2; simple planar E ≤ 3V − 6; bipartite planar E ≤ 2V − 4.",
-      "Bipartite ⇔ no odd cycle ⇔ 2-colorable. χ(Cₙ) = 2 for even n, 3 for odd n.",
-      "Greedy coloring uses at most Δ + 1 colors; Brooks improves to Δ except for cliques and odd cycles.",
-      "Hall: matching saturating L exists iff |N(S)| ≥ |S| for every S ⊆ L. König: max matching = min vertex cover in bipartite graphs.",
-    ],
-    recap: `Graph theory is the study of connections. Degree counting gives global constraints from local information; trees are the minimal connected structures; Euler and Hamilton ask for tours with different constraints; planarity limits how many edges a drawing can have; coloring measures conflict; matchings measure pairing. The exam repeatedly tests the same handful of invariants: degree sums, component counts, edge bounds, cycles, and parity.`,
-    code: {
-      title: "Bipartite check with BFS",
-      language: "python",
-      code: `from collections import deque def is_bipartite(graph): color = {} for start in graph: if start in color: continue color[start] = 0 queue = deque([start]) while queue: u = queue.popleft() for v in graph[u]: if v not in color: color[v] = 1 - color[u] queue.append(v) elif color[v] == color[u]: return False return True graph = {0: [1, 3], 1: [0, 2], 2: [1, 3], 3: [0, 2]}
-print(is_bipartite(graph)) # True (a 4-cycle)
-graph[0].append(2)
-graph[2].append(0)
-print(is_bipartite(graph)) # False (a triangle)`,
-      explanation:
-        "BFS assigns alternating colors. If an edge joins two vertices with the same color, the graph contains an odd cycle and cannot be bipartite. The check is linear in vertices plus edges.",
-    },
-    diagram: {
-      title: "Graph families and their edge counts",
-      caption:
-        "Trees, planar graphs, complete graphs, and bipartite graphs have different edge budgets.",
-      mermaid: `flowchart TD G[Graph] --> T[Tree: n-1 edges] G --> P[Simple planar: E ≤ 3V-6] G --> B[Bipartite planar: E ≤ 2V-4] G --> K[Complete K_n: n(n-1)/2 edges] P --> E[Euler: V - E + F = 2] B --> H[Hall / König matching]`,
-    },
-  },
-  "gate-cs-engineering-mathematics-linear-algebra": {
-    intro: `Linear algebra is the study of vector spaces and the linear maps between them. A vector is an ordered list of numbers; a matrix is a rectangular array that represents a linear transformation, a system of equations, or a dataset. The central problem is solving Ax = b: given a matrix A and a vector b, find every vector x that the transformation A sends to b. The answer depends on the column space of A, the null space of A, and the rank of A, and those three ideas organize almost the entire subject.`,
-    foundations: `A vector space over a field F is a set closed under addition and scalar multiplication, satisfying associativity, commutativity, distributivity, and the existence of a zero vector and additive inverses. The standard example is Fⁿ. A linear combination of vectors is a sum of scalar multiples; the span is the set of all such combinations. A set of vectors is linearly independent when the only combination equal to zero is the trivial one with every coefficient zero. A basis is an independent set that spans the space, and the dimension is the number of vectors in any basis. Every basis of a finite-dimensional space has the same size. A linear transformation T : V → W satisfies T(u + v) = T(u) + T(v) and T(cu) = cT(u); once bases are chosen, every such map is multiplication by a matrix.`,
-    concepts: [
-      {
-        title: "Gaussian elimination, rank, and consistency",
-        body: `To solve Ax = b, form the augmented matrix [A | b] and use elementary row operations to reach row echelon form. The number of pivots is the rank of A; the rank of the augmented matrix is the rank of [A | b]. The system is consistent exactly when rank(A) = rank([A | b]). If the system is consistent, the number of free variables is n − rank(A), where n is the number of unknowns. A unique solution occurs when rank(A) = rank([A | b]) = n; infinitely many solutions occur when the common rank is less than n. Row operations preserve the solution set but not the column space, so use them for solving systems, not for reading off the image of A.`,
+        title: "Joint table: marginals, covariance, correlation, and Var(X + Y) two ways",
+        body: `Let the joint PMF be P(0, 0) = 1/2, P(0, 1) = 1/6, P(1, 0) = 1/6 and P(1, 1) = 1/6 (masses sum to 1). Step 1: marginals by summing out. P(X = 0) = 1/2 + 1/6 = 2/3 and P(X = 1) = 1/6 + 1/6 = 1/3; Y has the same marginal by symmetry. Step 2: means are E[X] = E[Y] = 1/3, and E[XY] picks up only the (1, 1) cell: 1·(1/6) = 1/6. Covariance is E[XY] − E[X]E[Y] = 1/6 − 1/9 = 1/18, positive. Step 3: each variance is E[X²] − (1/3)² = 1/3 − 1/9 = 2/9, so correlation r = (1/18)/(2/9) = 1/4 after σ_X = σ_Y = √2/3. Step 4: dependence check: P(1, 1) = 1/6 ≠ (1/3)(1/3) = 1/9, so X and Y are dependent, as positive covariance already hinted. Step 5: Var(X + Y) by formula: 2/9 + 2/9 + 2·(1/18) = 5/9. Step 6: verify directly from the sum S = X + Y: P(S = 0) = 1/2, P(S = 1) = 1/6 + 1/6 = 1/3, P(S = 2) = 1/6, so E[S] = 2/3 and E[S²] = 1/3 + 4/6 = 1, giving Var(S) = 1 − 4/9 = 5/9. Both routes agree, and the forgetting-covariance answer 4/9 is the trap.`,
       },
       {
-        title: "Vector spaces, rank–nullity, and the four subspaces",
-        body: `For an m × n matrix A, the column space C(A) is the span of its columns, a subspace of Fᵐ; its dimension is rank(A). The null space N(A) is the set of x with Ax = 0, a subspace of Fⁿ; its dimension is the nullity. The rank–nullity theorem states rank(A) + nullity(A) = n. The row space is the span of the rows, a subspace of Fⁿ with dimension rank(A); the left null space is the set of y with yᵀA = 0, a subspace of Fᵐ with dimension m − rank(A). These four subspaces satisfy orthogonal complement relationships: N(A) is orthogonal to the row space, and the left null space is orthogonal to the column space.`,
+        title: "Mean, median, mode and SD for 2, 3, 3, 4, 9 — then an outlier",
+        body: `Step 1: sort (already sorted) and locate summaries. Mean = (2 + 3 + 3 + 4 + 9)/5 = 21/5 = 4.2. Median is the third value, 3. Mode is the most frequent value, 3. Step 2: deviations from 4.2 are −2.2, −1.2, −1.2, −0.2, 4.8, with squares 4.84, 1.44, 1.44, 0.04, 23.04 summing to 30.8. Population variance (describing this list) is 30.8/5 = 6.16, so SD = √6.16 ≈ 2.48. Step 3: replace 9 by 99 and recompute only what must change. Median stays 3 and mode stays 3 because ranks and frequencies are untouched. Mean becomes (2 + 3 + 3 + 4 + 99)/5 = 111/5 = 22.2, dragged by the outlier, and the SD grows correspondingly (the 99 deviation alone contributes about (76.8)²). Step 4: read the lesson quantitatively: median and mode are resistant summaries, mean and SD are not, and mean above median signals the right skew the large value created. The denominator slip also lives here: dividing 30.8 by 4 instead of 5 estimates a population variance from a sample (sample SD would be √7.7 ≈ 2.77); describing these five values as the complete population requires 5.`,
       },
       {
-        title: "Determinants and invertibility",
-        body: `The determinant is the signed volume scale factor of a linear transformation. For a square matrix A, det(A) ≠ 0 exactly when A is invertible, exactly when its columns are linearly independent, exactly when rank(A) = n, and exactly when 0 is not an eigenvalue. The determinant is multiplicative: det(AB) = det(A) det(B), and det(Aᵀ) = det(A). A row swap changes the sign; adding a multiple of one row to another leaves the determinant unchanged; multiplying a row by c multiplies the determinant by c. For a 2 × 2 matrix [[a, b], [c, d]], det = ad − bc. The inverse is A⁻¹ = adj(A)/det(A), where adj(A) is the transpose of the cofactor matrix. Cramer's rule writes each unknown as a ratio of determinants, which is elegant but computationally inefficient.`,
+        title: "Poisson sums add rates; exponential waiting forgets elapsed time",
+        body: `Step 1: counts. Calls follow Poisson processes at rates 2 and 3 per hour, independent. In one hour the total count is Poisson(2 + 3) = Poisson(5), so P(total = 0) = e^(−5)·5⁰/0! = e^(−5) ≈ 0.00674. Adding the variables meant adding rates, not multiplying probabilities, because the pooled process has rate 5. Step 2: waiting time. Let T be exponential with rate λ = 2 per minute, so P(T > t) = e^(−2t) and mean 1/2 minute. Given the event has not yet occurred by minute 1, the probability it survives past minute 3 is P(T > 3 | T > 1) = P(T > 3)/P(T > 1) = e^(−6)/e^(−2) = e^(−4) ≈ 0.0183, which equals the unconditional P(T > 2): two minutes must still elapse, exactly as if the clock had just started. Step 3: contrast with a non-memoryless law: for a normal waiting time the conditional remaining distribution genuinely depends on elapsed time, so this cancellation is special to the exponential (and its discrete geometric twin). Step 4: variance check for the sum story: Poisson(5) has mean 5 and variance 5, the sum of the two variances 2 + 3, consistent with independent summands adding variances. The slip guarded against is answering e^(−6) in Step 2 by reporting the joint survival P(T > 3) instead of the conditional ratio.`,
       },
       {
-        title: "Eigenvalues, eigenvectors, and diagonalization",
-        body: `A nonzero vector v is an eigenvector of A with eigenvalue λ when Av = λv. The eigenvalues are the roots of the characteristic polynomial det(A − λI) = 0. The algebraic multiplicity of λ is its multiplicity as a root; the geometric multiplicity is the dimension of the eigenspace N(A − λI). Geometric multiplicity never exceeds algebraic multiplicity. A matrix is diagonalizable exactly when it has n linearly independent eigenvectors, equivalently when geometric multiplicity equals algebraic multiplicity for every eigenvalue. Distinct eigenvalues always give independent eigenvectors, so a matrix with n distinct eigenvalues is diagonalizable. Symmetric real matrices are orthogonally diagonalizable: A = QΛQᵀ with Q orthogonal.`,
+        title: "CLT for 36 die rolls: sample mean between 3 and 4",
+        body: `Step 1: one fair die has μ = 3.5 and E[X²] = (1 + 4 + 9 + 16 + 25 + 36)/6 = 91/6, so Var(X) = 91/6 − (7/2)² = 91/6 − 49/4 = 35/12 ≈ 2.9167. Step 2: for n = 36 independent rolls the sample mean X̄ has mean 3.5 and variance (35/12)/36 = 35/432 ≈ 0.0810, standard deviation √0.0810 ≈ 0.2846. Step 3: standardise the endpoints: the values 3 and 4 are each 0.5 from 3.5, giving z = 0.5/0.2846 ≈ 1.757. Step 4: by the CLT, P(3 ≤ X̄ ≤ 4) ≈ Φ(1.757) − Φ(−1.757) ≈ 0.921, about 92 percent. Step 5: name what was approximated: the average of 36 rolls is approximately normal even though a single roll is flat on {1,…,6}; the CLT normalises the standardised average, not the individual rolls. The trap answers are using the single-roll σ ≈ 1.707 in the standardisation (giving z ≈ 0.29 and a far too wide interval) or reporting the LLN limit 1 as the probability, which confuses eventual certainty with this finite-n computation. Chebyshev would give the cruder distribution-free bound P(|X̄ − 3.5| ≥ 0.5) ≤ (35/432)/(0.25) ≈ 0.324, so at least about 68 percent, weaker than the CLT number because it assumes nothing about shape.`,
       },
       {
-        title: "Orthogonality, projections, and least squares",
-        body: `The dot product of u and v is uᵀv = Σ uᵢvᵢ; vectors are orthogonal when their dot product is zero. The length of v is √(vᵀv), and the Cauchy–Schwarz inequality says |uᵀv| ≤ ||u|| ||v||. The orthogonal projection of b onto a subspace W is the closest point of W to b. If the columns of A form a basis for W, the projection is A(AᵀA)⁻¹Aᵀb. When AᵀA is invertible, the least-squares solution of Ax ≈ b solves the normal equations AᵀAx = Aᵀb. Gram–Schmidt turns a basis into an orthonormal basis by subtracting projections onto the vectors already constructed. The projection matrix P = A(AᵀA)⁻¹Aᵀ is symmetric and idempotent: P² = P.`,
+        title: "Maximum likelihood for a Bernoulli bias, n = 20 with 7 successes",
+        body: `Step 1: write the likelihood for unknown success probability p from 20 independent tosses with k = 7 heads: L(p) = p⁷(1 − p)¹³, a function of p with the data now fixed. Step 2: take logs (monotone, so the maximiser is unchanged): ln L = 7·ln p + 13·ln(1 − p). Step 3: differentiate: 7/p − 13/(1 − p) = 0. Cross-multiplying, 7(1 − p) = 13p, so 7 = 20p and p̂ = 7/20 = 0.35. Step 4: confirm a maximum: the second derivative of ln L is −7/p² − 13/(1 − p)², negative everywhere on (0, 1), so the stationary point is the global maximum. Step 5: sanity-check the estimator properties: E[p̂] = E[K]/20 = 20p/20 = p, so this MLE is unbiased here, and its variance is p(1 − p)/20. Step 6: note the boundary logic that derivative tests skip: at k = 0 the log-likelihood is decreasing throughout and the MLE sits at p = 0 on the boundary, a case the equation 7/p − … never solves. The slip guarded against is maximising the probability of the data-formula as if p were random; likelihood is the same algebraic expression read as a function of the parameter, with the data frozen.`,
       },
       {
-        title: "Linear transformations and change of basis",
-        body: `A linear transformation is determined by what it does to a basis. If T has matrix A in the standard basis and B is a matrix whose columns are a new basis, then the matrix of T in the new basis is B⁻¹AB. This is a similarity transformation; similar matrices have the same determinant, trace, rank, and eigenvalues. The kernel of T is the set of vectors mapped to zero, and the image is the set of outputs; rank–nullity says dim(ker T) + dim(im T) = dim(V). Composition of transformations corresponds to matrix multiplication: if S has matrix A and T has matrix B, then S ∘ T has matrix AB, with the order matching the composition.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Solving a system and computing rank",
-        body: `Solve x + 2y + z = 4, 2x + 4y + 2z = 8, x − y + z = 1. The second equation is twice the first, so it adds no information. Subtract the first from the third: −3y = −3, so y = 1. Substitute into the first: x + 2 + z = 4, so x + z = 2. The solution set is (x, y, z) = (2 − t, 1, t) for any t. The coefficient matrix has rank 2 and three unknowns, so the nullity is 1, matching the one free parameter. The system is consistent because the augmented rank is also 2.`,
+        title: "A 95% t interval and a one-sample t-test, both computed",
+        body: `Part 1, interval. A sample of n = 25 study times has mean 12 and sample SD s = 4; assume approximate normality. Standard error is s/√n = 4/5 = 0.8. With 24 degrees of freedom the two-sided 95% t critical value is about 2.064, so the interval is 12 ± 2.064·0.8 = 12 ± 1.651, i.e. [10.35, 13.65]. Read it procedurally: 95% of intervals constructed this way capture the true mean; this realised interval either does or does not. Part 2, test. Bottles claim mean 500 ml; a sample of n = 16 gives mean 495 and s = 8. The standard error is 8/√16 = 2, so t = (495 − 500)/2 = −2.5 on 15 degrees of freedom. The two-sided α = 0.05 critical value is about 2.131; since |−2.5| exceeds 2.131, reject H₀: μ = 500, with p-value about 0.025. Part 3, interpretation discipline: the p-value is P(data at least this extreme | H₀), not P(H₀ true | data), and the estimated effect is only 5 ml, so statistical rejection and practical importance are separate judgements. Using z = 1.96 instead of the t values in Part 1 or 2 is the small-sample slip, since s replaces σ with extra uncertainty that t prices in.`,
       },
       {
-        title: "Diagonalizing a symmetric 2 × 2 matrix",
-        body: `Let A = [[2, 1], [1, 2]]. The characteristic polynomial is det([[2 − λ, 1], [1, 2 − λ]]) = (2 − λ)² − 1 = λ² − 4λ + 3 = (λ − 1)(λ − 3). The eigenvalues are 1 and 3. For λ = 1, solve (A − I)v = 0: [[1, 1], [1, 1]]v = 0, so v₁ + v₂ = 0 and an eigenvector is (1, −1). For λ = 3, [[−1, 1], [1, −1]]v = 0, so v₁ = v₂ and an eigenvector is (1, 1). The two eigenvectors are orthogonal, as expected for a symmetric matrix. Normalize them to get Q = (1/√2)[[1, 1], [1, −1]] and A = Q diag(3, 1) Qᵀ.`,
-      },
-      {
-        title: "Least-squares line through three points",
-        body: `Fit y = a + bx to the points (0, 1), (1, 2), (2, 2). The system is a = 1, a + b = 2, a + 2b = 2. In matrix form A = [[1, 0], [1, 1], [1, 2]] and b = (1, 2, 2)ᵀ. The normal equations are AᵀA = [[3, 3], [3, 5]] and Aᵀb = (5, 6)ᵀ. Solve 3a + 3b = 5 and 3a + 5b = 6; subtracting gives 2b = 1, so b = 0.5 and a = 5/6. The least-squares line is y = 5/6 + x/2. It does not pass through any of the three points exactly, but it minimizes the sum of squared vertical errors.`,
+        title: "Correlation and regression line for (1, 2), (2, 3), (3, 5)",
+        body: `Step 1: means are X̄ = (1 + 2 + 3)/3 = 2 and Ȳ = (2 + 3 + 5)/3 = 10/3. Step 2: sums of cross-products: (x − X̄)(y − Ȳ) values are (−1)(−4/3) = 4/3, 0·(−1/3) = 0 and (1)(5/3) = 5/3, totalling Sxy = 3. Sxx = 1 + 0 + 1 = 2, and Syy = 16/9 + 1/9 + 25/9 = 42/9 = 14/3. Step 3: slope = Sxy/Sxx = 3/2 and intercept = Ȳ − (3/2)X̄ = 10/3 − 3 = 1/3, so the regression line is y = 1/3 + (3/2)x, passing through the centroid (2, 10/3) as it must. Step 4: correlation r = Sxy/√(Sxx·Syy) = 3/√(2·14/3) = 3/√(28/3) ≈ 0.982, and r² = 27/28 ≈ 0.964, the fraction of Y-variance the line explains in these three points. Step 5: predictions are 11/6, 10/3 and 29/6… in decimal terms about 1.83, 3.33, 4.83, leaving residuals about (1/6, −1/3, 1/6) summing to zero. Step 6: caution explicitly: three points with r ≈ 0.98 still prove no causation, and regressing x on y instead would give a different line (slope Sxy/Syy = 9/14) because only the Y-on-X line minimises vertical residuals.`,
       },
     ],
     exam: [
       {
-        question: `A is a 4 × 6 matrix with rank 3. What are the dimensions of its null space and left null space?`,
-        answer: `The rank–nullity theorem for the domain gives nullity = 6 − 3 = 3, so the null space has dimension 3. The left null space is the null space of Aᵀ, a 6 × 4 matrix with the same rank 3; its dimension is 4 − 3 = 1. The four fundamental subspaces therefore have dimensions 3 (column space), 3 (row space), 3 (null space), and 1 (left null space).`,
+        question: `PYQ — GATE CSE 2025, Session 1, Q32, 1-mark NAT. A box contains four regular coins and one fake coin. A regular coin lands heads with probability 1/2; the fake coin always gives heads. A coin is selected uniformly at random and tossed twice. Given both tosses are heads, find the probability the coin was fake. Official answer: 0.50.`,
+        answer: `Let F = fake, R = regular, HH = two heads. Priors from the uniform selection: P(F) = 1/5, P(R) = 4/5. Likelihoods: P(HH|F) = 1, since the fake coin always gives heads, and P(HH|R) = (1/2)² = 1/4 for two independent fair tosses. Total probability: P(HH) = 1·(1/5) + (1/4)(4/5) = 1/5 + 1/5 = 2/5. Bayes: P(F|HH) = P(HH|F)P(F)/P(HH) = (1 · 1/5)/(2/5) = 1/2 = 0.50. The traps: reporting the prior 0.20 (ignoring the evidence), or answering 1/4 (a likelihood, not a posterior). Two heads double-plus the fake odds precisely because the fake coin explains HH with certainty while a regular coin does so only one time in four.`,
       },
       {
-        question: `If A is a 3 × 3 matrix with det(A) = 2, what is det(2A)?`,
-        answer: `Multiplying a 3 × 3 matrix by 2 multiplies each of its three rows by 2, and each row scaling multiplies the determinant by 2. Therefore det(2A) = 2³ det(A) = 8 · 2 = 16. A common mistake is to answer 2 · 2 = 4; the factor is 2ⁿ for an n × n matrix.`,
+        question: `PYQ — GATE CSE 2026, Session 1 (CS1), Q58, 2-mark NAT. X takes values 1 through 8. Values 1, 2, 5, 7 each have probability 1/6; values 3, 4, 6, 8 each have probability 1/12. Find E[X]. Official answer: 4.25 (range 4.24–4.26).`,
+        answer: `First verify the PMF: 4·(1/6) + 4·(1/12) = 2/3 + 1/3 = 1, so the masses are consistent. Expectation is the weighted sum E[X] = Σ x·P(X = x); group equal probabilities: (1 + 2 + 5 + 7)/6 + (3 + 4 + 6 + 8)/12 = 15/6 + 21/12 = 2.5 + 1.75 = 4.25. The plain average of the support, (1 + 2 + … + 8)/8 = 4.5, is wrong because the values are not equally weighted — the smaller values 1 and 2 carry double weight, dragging the mean below 4.5. The lesson generalises: E[X] is a probability-weighted average, and any solution that averages support values unweighted has silently assumed a uniform distribution the problem did not state.`,
       },
       {
-        question: `Can a 3 × 3 matrix have eigenvalues 1, 1, 2 and only one linearly independent eigenvector for λ = 1?`,
-        answer: `Yes. The algebraic multiplicity of λ = 1 is 2, but the geometric multiplicity can be 1. For example, the Jordan block [[1, 1, 0], [0, 1, 0], [0, 0, 2]] has eigenvalue 1 with algebraic multiplicity 2 and only one independent eigenvector, (1, 0, 0). The matrix is not diagonalizable. If the geometric multiplicity were 2, it would be diagonalizable.`,
+        question: `PYQ — GATE CSE 2023, Q53, 2-mark MSQ. Two fair coins are tossed. A means both heads; B means the first toss is heads; C means the second toss is heads. The paper options test independence claims about these events; the official key selects C and D. Determine which pairs are independent.`,
+        answer: `Sample space {HH, HT, TH, TT}, each outcome probability 1/4. P(A) = 1/4, P(B) = 1/2, P(C) = 1/2. Pair A–B: A ∩ B = {HH}, so P(A ∩ B) = 1/4, but P(A)P(B) = 1/8; unequal, hence dependent — knowing the first toss is heads genuinely raises the chance both are heads. Pair A–C fails symmetrically, P(A ∩ C) = 1/4 ≠ 1/8. Pair B–C: B ∩ C = {HH}, P(B ∩ C) = 1/4 = (1/2)(1/2) = P(B)P(C), hence independent; equivalently P(B|C) = (1/4)/(1/2) = 1/2 = P(B). So claims asserting A–B or A–C independence fail the product test, while the B–C independence claims (options C and D in the key) pass. MSQ discipline: test each pair separately; dependence of one pair implies nothing about another.`,
       },
       {
-        question: `Find the projection of b = (1, 2, 3) onto the line spanned by a = (1, 1, 1).`,
-        answer: `The projection is (aᵀb / aᵀa) a. Here aᵀb = 6 and aᵀa = 3, so the coefficient is 2 and the projection is (2, 2, 2). The residual b − proj = (−1, 0, 1) is orthogonal to a: (−1) + 0 + 1 = 0. The closest point on the line is therefore (2, 2, 2).`,
-      },
-    ],
-    cheat: [
-      "Rank–nullity: rank(A) + nullity(A) = number of columns of A.",
-      "Ax = b is consistent iff rank(A) = rank([A|b]); unique iff the common rank equals the number of unknowns.",
-      "det(AB) = det(A)det(B); det(Aᵀ) = det(A); det(cA) = cⁿ det(A) for an n × n matrix.",
-      "A invertible ⇔ det(A) ≠ 0 ⇔ rank(A) = n ⇔ columns independent ⇔ 0 is not an eigenvalue.",
-      "Eigenvalues solve det(A − λI) = 0; geometric multiplicity ≤ algebraic multiplicity.",
-      "Diagonalizable ⇔ n independent eigenvectors ⇔ geometric = algebraic multiplicity for every eigenvalue.",
-      "Symmetric real matrices are orthogonally diagonalizable; distinct eigenvalues give orthogonal eigenvectors.",
-      "Projection onto col(A): P = A(AᵀA)⁻¹Aᵀ; least squares solves AᵀAx = Aᵀb.",
-    ],
-    recap: `Linear algebra is organized by the equation Ax = b. The column space tells you which b are reachable; the null space tells you how many solutions there are; the rank counts the independent directions; the determinant tells you whether the transformation is invertible; eigenvalues tell you how the transformation stretches its own invariant directions. Once those five ideas are clear, most computational questions become row reduction plus a determinant or characteristic polynomial.`,
-    code: {
-      title: "Gaussian elimination with partial pivoting",
-      language: "python",
-      code: `def solve(A, b): n = len(A) M = [row[:] + [b[i]] for i, row in enumerate(A)] for col in range(n): pivot = max(range(col, n), key=lambda r: abs(M[r][col])) if abs(M[pivot][col]) < 1e-12: return None # singular or underdetermined M[col], M[pivot] = M[pivot], M[col] for r in range(col + 1, n): factor = M[r][col] / M[col][col] for c in range(col, n + 1): M[r][c] -= factor * M[col][c] x = [0.0] * n for i in range(n - 1, -1, -1): x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i] return x print(solve([[1, 2, 1], [2, 4, 2], [1, -1, 1]], [4, 8, 1])) # singular in this form`,
-      explanation:
-        "Partial pivoting chooses the largest available pivot to control floating-point error. The example is intentionally singular: the second row is twice the first, so the algorithm reports None instead of dividing by zero.",
-    },
-    diagram: {
-      title: "The four fundamental subspaces",
-      caption:
-        "Rank–nullity connects the dimensions of the column space and null space.",
-      mermaid: `flowchart LR A["A: m × n, rank r"] --> C["Column space C(A): dimension r"] A --> R["Row space C(Aᵀ): dimension r"] A --> N["Null space N(A): dimension n - r"] A --> L["Left null space N(Aᵀ): dimension m - r"] N -.->|orthogonal| R L -.->|orthogonal| C`,
-    },
-  },
-  "gate-cs-engineering-mathematics-calculus-and-optimization": {
-    intro: `Calculus studies how quantities change. The derivative measures the instantaneous rate of change of a function, the integral measures accumulated change, and the fundamental theorem of calculus says the two operations are inverses of each other. Optimization asks for the input that makes a function as large or as small as possible. In computer science, derivatives become gradients, integrals become sums and expectations, and optimization becomes the engine behind machine learning, scheduling, and numerical methods.`,
-    foundations: `The limit of f(x) as x approaches a is L when f(x) can be made arbitrarily close to L by taking x sufficiently close to a, but not equal to a. A function is continuous at a when the limit exists, the value exists, and the two are equal. The derivative is f'(x) = lim_{h→0} (f(x+h) − f(x))/h. Standard derivatives include (xⁿ)' = nxⁿ⁻¹, (eˣ)' = eˣ, (ln x)' = 1/x, (sin x)' = cos x, and (cos x)' = −sin x. The chain rule, product rule, and quotient rule combine these. The definite integral ∫ₐᵇ f(x) dx is the signed area under the curve, and the fundamental theorem says ∫ₐᵇ f'(x) dx = f(b) − f(a) when f' is continuous.`,
-    concepts: [
-      {
-        title: "Limits, continuity, and asymptotics",
-        body: `A limit exists only when the left-hand and right-hand limits agree. The squeeze theorem is often the fastest way to evaluate a limit: if g(x) ≤ f(x) ≤ h(x) near a and g and h both approach L, then f approaches L. L'Hôpital's rule applies to indeterminate forms 0/0 or ∞/∞ and replaces the ratio of functions by the ratio of their derivatives, provided the resulting limit exists. Growth rates are ordered as log log n < log n < √n < n < n log n < n² < 2ⁿ < n!. In algorithm analysis, constants and lower-order terms are discarded, but the limit comparison test tells you which term eventually dominates.`,
+        question: `Practice: (a) X is Uniform(2, 8). Find its mean and variance. (b) A waiting time is exponential with rate λ = 2 per minute. Find the mean waiting time.`,
+        answer: `(a) For Uniform[a, b] the mean is the midpoint (a + b)/2 = (2 + 8)/2 = 5, and the variance is (b − a)²/12 = 36/12 = 3, so SD = √3. The density is constant 1/(b − a) = 1/6 on [2, 8]; equal lengths carry equal probability, which is why the variance depends only on the width. (b) For an exponential waiting time with rate λ, the mean is 1/λ = 1/2 = 0.5 minute, with variance 1/λ² = 1/4. The rate-to-mean conversion is the whole question: λ = 2 events per minute means one event per half-minute on average. Confusing (a) with a discrete uniform on integers {2,…,8}, or reporting λ itself as the mean in (b), are the standard slips.`,
       },
       {
-        title: "Differentiation and Taylor approximation",
-        body: `The derivative is the slope of the tangent line, and the tangent line is the best linear approximation to the function near a point. The second derivative measures concavity: positive means convex, negative means concave. Taylor's theorem expands a smooth function around a: f(x) = f(a) + f'(a)(x−a) + f''(a)(x−a)²/2! + ... + Rₙ. The remainder Rₙ is controlled by the next derivative. The expansion is the basis for numerical methods, error analysis, and many optimization algorithms. For example, eˣ ≈ 1 + x + x²/2 near zero, and the error is bounded by e^|x| |x|³/6 for the cubic truncation.`,
+        question: `Practice: A random variable X has P(X = 0) = 1/4, P(X = 1) = 1/4, and P(X = 3) = 1/2. Find E[X] and Var(X).`,
+        answer: `Step 1: check the masses first. 1/4 + 1/4 + 1/2 = 1, so this is a valid PMF. Step 2: compute the weighted mean. E[X] = 0·(1/4) + 1·(1/4) + 3·(1/2) = 0 + 1/4 + 3/2 = 7/4 = 1.75. Step 3: compute E[X²] with the same weights, squaring each value first: 0²·(1/4) + 1²·(1/4) + 3²·(1/2) = 0 + 1/4 + 9/2 = 19/4 = 4.75. Step 4: subtract the square of the mean. Var(X) = 19/4 − (7/4)² = 19/4 − 49/16 = 76/16 − 49/16 = 27/16 = 1.6875. The tempting answer Var(X) = 4.75 is wrong because it reports E[X²] and forgets to centre around the mean. The equally tempting answer 0 is wrong because it confuses this variance formula with (E[X])² alone. Values spread from 0 to 3, so a positive spread is the sanity check that catches both slips.`,
       },
       {
-        title: "Integration techniques and applications",
-        body: `Integration is the inverse of differentiation up to a constant. Substitution reverses the chain rule: ∫ f(g(x))g'(x) dx = ∫ f(u) du. Integration by parts reverses the product rule: ∫ u dv = uv − ∫ v du. Partial fractions decompose a rational function into simpler terms. Definite integrals compute areas, volumes, averages, and probabilities. The average value of f on [a, b] is (1/(b−a))∫ₐᵇ f(x) dx. Improper integrals are defined by limits, and they converge when the limit exists. In probability, the integral of a density over an interval gives the probability of that interval.`,
+        question: `Practice: E[X] = 2, E[Y] = 3, E[XY] = 8, Var(X) = 4, Var(Y) = 9. Find Cov(X, Y), Corr(X, Y) and Var(X + Y).`,
+        answer: `Cov(X, Y) = E[XY] − E[X]E[Y] = 8 − 6 = 2. Correlation divides by the product of SDs in original units: r = 2/(2·3) = 1/3. Var(X + Y) = Var(X) + Var(Y) + 2Cov(X, Y) = 4 + 9 + 4 = 17. Answering Var(X + Y) = 13 forgets the covariance term; that smaller value is correct only for uncorrelated summands, and Cov = 2 here is positive, so the sum is more spread than the parts. Also note E[XY] = 8 was used as given; computing it would require the joint distribution.`,
       },
       {
-        title: "Single-variable optimization",
-        body: `A local maximum or minimum of a differentiable function occurs at a critical point where f'(x) = 0, or at a point where f' does not exist, or at an endpoint of the domain. The first-derivative test checks the sign change of f'; the second-derivative test checks the sign of f'': f'' > 0 gives a local minimum, f'' < 0 gives a local maximum, and f'' = 0 is inconclusive. On a closed interval, compare the values at all critical points and both endpoints. Global optimization is not local optimization plus hope: a function can have several local minima, and the global minimum is the smallest of the candidate values.`,
+        question: `Practice: For data 4, 1, 4, 9, 9, 2 find the mean, median, mode(s) and population SD.`,
+        answer: `Sorted data: 1, 2, 4, 4, 9, 9. Mean = 28/6 = 14/3 ≈ 4.67. Median averages the two middle values: (4 + 4)/2 = 4. Modes are 4 and 9, each appearing twice, so the data are bimodal; reporting only 4 misses 9. Squared deviations from 14/3 sum to 59 (values 121/9, 64/9, 4/9, 4/9, 169/9, 169/9), so population variance is 59/6 ≈ 9.83 and SD ≈ 3.14. Answering median 4.5 or a single mode are the standard slips; even counts average the two central order statistics, and tied frequencies both count.`,
       },
       {
-        title: "Multivariable optimization and Lagrange multipliers",
-        body: `For f(x, y), the gradient ∇f = (∂f/∂x, ∂f/∂y) points in the direction of steepest increase. A local extremum in the interior of the domain requires ∇f = 0. The Hessian matrix of second partial derivatives classifies the critical point: positive definite gives a local minimum, negative definite gives a local maximum, and indefinite gives a saddle point. For a constrained problem maximize f subject to g = 0, the method of Lagrange multipliers solves ∇f = λ∇g together with g = 0. The multiplier λ measures how much the optimal value changes when the constraint is relaxed.`,
+        question: `Practice: (a) Independent Poisson counts with rates 2 and 3 in an hour: P(total = 0)? (b) T is exponential with rate 2: P(T > 4 | T > 1)?`,
+        answer: `(a) The sum is Poisson(5), so P(0) = e^(−5) ≈ 0.0067. Multiplying e^(−2)·e^(−3) happens to give the same number here (it is the event both counts are zero), but the rate-addition is the general principle for every count, not just zero. (b) By memorylessness, P(T > 4 | T > 1) = P(T > 3) = e^(−2·3) = e^(−6) ≈ 0.0025. Answering e^(−8) reports the joint survival P(T > 4) and forgets to condition, dividing by P(T > 1) = e^(−2) as the definition requires.`,
       },
       {
-        title: "Convexity and why it simplifies optimization",
-        body: `A set is convex when the line segment between any two of its points lies entirely in the set. A function is convex when f(θx + (1−θ)y) ≤ θf(x) + (1−θ)f(y) for θ ∈ [0, 1]. For a differentiable convex function, the tangent plane lies below the graph, and every local minimum is a global minimum. Strict convexity gives uniqueness. Jensen's inequality says f(E[X]) ≤ E[f(X)] for convex f. Convex optimization problems are attractive because first-order methods can find global optima efficiently; nonconvex problems may have many local minima and no easy certificate of global optimality.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Optimizing a cubic on a closed interval",
-        body: `Find the maximum and minimum of f(x) = x³ − 3x + 2 on [−2, 2]. The derivative is f'(x) = 3x² − 3 = 3(x − 1)(x + 1), so the critical points are x = −1 and x = 1. Evaluate: f(−2) = −8 + 6 + 2 = 0; f(−1) = −1 + 3 + 2 = 4; f(1) = 1 − 3 + 2 = 0; f(2) = 8 − 6 + 2 = 4. The maximum is 4 at x = −1 and x = 2; the minimum is 0 at x = −2 and x = 1. The second-derivative test would classify x = −1 as a local maximum and x = 1 as a local minimum, but the endpoints tie the local extrema.`,
+        question: `Practice: A fair coin is tossed 10,000 times. Approximately, what is P(sample proportion of heads lies within 0.01 of 0.5)? (A) About 0.68 (B) About 0.95 (C) About 0.50 (D) 1 exactly`,
+        answer: `The correct answer is B. The sample proportion has mean 0.5 and standard deviation √(0.25/10000) = 0.005. The band 0.01 is therefore ±2 standard errors, and by the CLT the probability is Φ(2) − Φ(−2) ≈ 0.9545, about 0.95. Option A corresponds to ±1 standard error (a band of 0.005, half as wide), option C confuses the proportion itself with its probability, and option D overclaims: the LLN gives convergence, never certainty at finite n. Using the single-toss SD 0.5 in place of the standard error is the scaling trap.`,
       },
       {
-        title: "Lagrange multipliers with a linear constraint",
-        body: `Maximize f(x, y) = xy subject to x + y = 10. The gradients are ∇f = (y, x) and ∇g = (1, 1). The Lagrange equations are y = λ, x = λ, and x + y = 10. Therefore x = y = 5, and the maximum value is 25. The constraint is a line; the product xy is the area of a rectangle with fixed perimeter, and the square maximizes it. The multiplier λ = 5 equals the marginal increase in the optimum when the constraint constant increases by 1.`,
+        question: `Practice: In 50 Bernoulli trials with unknown p, 15 successes occur. Find the MLE of p and verify it does not depend on any prior.`,
+        answer: `The MLE is p̂ = 15/50 = 0.3. Derivation: log-likelihood 15·ln p + 35·ln(1 − p); derivative 15/p − 35/(1 − p) = 0 gives 15(1 − p) = 35p, so 15 = 50p and p = 0.3, a maximum since the second derivative is negative throughout (0, 1). No prior enters because likelihood is read purely as a function of the parameter with the data frozen; priors belong to Bayesian posteriors, a different machine. Answering 0.5 would be ignoring the data, and swapping successes with failures (0.7) reverses which count multiplies ln p.`,
       },
       {
-        title: "A Taylor bound for e^x",
-        body: `Approximate e^0.1 by 1 + 0.1 + 0.1²/2 = 1.105. The next term is 0.1³/6 ≈ 0.0001667, and the remainder after the quadratic is bounded by e^0.1 · 0.1³/6 < 1.11 · 0.0001667 ≈ 0.000185. The true value is about 1.105170, so the approximation error is about 0.00017, inside the bound. Taylor's theorem gives a certificate, not just an empirical guess.`,
-      },
-    ],
-    exam: [
-      {
-        question: `Find all critical points of f(x, y) = x² + y² − 2x − 4y + 5 and classify them.`,
-        answer: `Set the partial derivatives to zero: ∂f/∂x = 2x − 2 = 0 gives x = 1; ∂f/∂y = 2y − 4 = 0 gives y = 2. The only critical point is (1, 2). The Hessian is [[2, 0], [0, 2]], which is positive definite, so the point is a local minimum. The value is f(1, 2) = 1 + 4 − 2 − 8 + 5 = 0. Since the function is a sum of squares, (1, 2) is also the global minimum.`,
+        question: `Practice: n = 36, sample mean 50, known σ = 12. (a) 95% confidence interval for μ. (b) Test H₀: μ = 52 at α = 0.05 (two-sided): decision?`,
+        answer: `(a) Standard error = 12/6 = 2, margin = 1.96·2 = 3.92, interval [46.08, 53.92]. Procedure reading: 95% of intervals built this way capture μ. (b) z = (50 − 52)/2 = −1, whose two-sided p-value is about 0.317, well above 0.05, so do not reject H₀. Note 52 lies comfortably inside the interval from part (a), consistent with the non-rejection. The traps are using σ instead of σ/√n for the margin (giving [26.5, 73.5] nonsense) and reading the p-value 0.317 as a 31.7% chance that H₀ is true.`,
       },
       {
-        question: `Evaluate ∫₀¹ x e^(x²) dx.`,
-        answer: `Let u = x², so du = 2x dx and x dx = du/2. When x = 0, u = 0; when x = 1, u = 1. The integral becomes (1/2)∫₀¹ e^u du = (1/2)(e − 1). Differentiating the antiderivative (1/2)e^(x²) gives x e^(x²), confirming the result.`,
-      },
-      {
-        question: `A rectangle has perimeter 20. What is its maximum area?`,
-        answer: `Let the sides be x and y. The constraint is 2x + 2y = 20, so x + y = 10. The area is A = xy = x(10 − x) = 10x − x². The derivative is 10 − 2x, which is zero at x = 5. The second derivative is −2, so this is a maximum. The rectangle is a 5 × 5 square with area 25. The same result follows from Lagrange multipliers or the AM–GM inequality.`,
-      },
-      {
-        question: `Does f(x) = x⁴ have a local minimum, a local maximum, or neither at x = 0?`,
-        answer: `The derivative is 4x³, which is zero only at x = 0. The second derivative is 12x², which is also zero at x = 0, so the second-derivative test is inconclusive. But x⁴ ≥ 0 for every x and x⁴ = 0 only at x = 0, so x = 0 is a global minimum. The first-derivative test confirms it: f' < 0 for x < 0 and f' > 0 for x > 0, so the function decreases then increases.`,
+        question: `Practice: Given Cov(X, Y) = 4, Var(X) = 8, σ_Y = 3, X̄ = 3, Ȳ = 10: find the regression slope and intercept of Y on X, and the correlation r.`,
+        answer: `Slope = Cov/Var(X) = 4/8 = 1/2. Intercept = Ȳ − slope·X̄ = 10 − (1/2)(3) = 8.5, so the line is Y = 8.5 + 0.5X and it passes through (3, 10). Correlation r = Cov/(σ_Xσ_Y) = 4/(√8·3) ≈ 4/8.485 ≈ 0.47. Inverting the slope (2 instead of 1/2) computes the X-on-Y regression, a different line minimising horizontal residuals; the two coincide only at |r| = 1. Reporting r = 4 forgets normalisation, since correlation is bounded by 1 while covariance is not.`,
       },
     ],
     cheat: [
-      "Derivative rules: power, product, quotient, chain; (eˣ)′ = eˣ, (ln x)′ = 1/x, (sin x)′ = cos x.",
-      "Taylor: f(x) = Σ f⁽ᵏ⁾(a)(x−a)ᵏ/k! + remainder; second-order term controls convexity.",
-      "Optimization: solve f′ = 0, check endpoints, classify with f″ or the Hessian.",
-      "Multivariable: ∇f = 0 for interior extrema; Hessian positive definite = min, negative definite = max, indefinite = saddle.",
-      "Lagrange: ∇f = λ∇g plus g = 0; λ is the marginal value of relaxing the constraint.",
-      "Convex f: every local minimum is global; Jensen: f(E[X]) ≤ E[f(X)].",
-      "Integration by parts: ∫u dv = uv − ∫v du; substitution reverses the chain rule.",
-      "Growth order: log n < √n < n < n log n < n² < 2ⁿ < n!.",
+      "Conditional: P(A|B) = P(A ∩ B)/P(B). Renormalise the conditioned universe; P(A|B) ≠ P(B|A) generally.",
+      "Independence: P(A ∩ B) = P(A)P(B). Mutually exclusive means disjoint — positively probable disjoint events are dependent.",
+      "Total: P(A) = Σ P(A|Bᵢ)P(Bᵢ). Bayes: P(Bⱼ|A) = P(A|Bⱼ)P(Bⱼ) / Σ P(A|Bᵢ)P(Bᵢ). Prior is not posterior.",
+      "PMF masses sum to 1; PDF is a density (area = probability, may exceed 1); CDF F(x) = P(X ≤ x).",
+      "E[X] = Σ x·P(X = x) (weighted!). Var(X) = E[X²] − (E[X])². Independent variances add.",
+      "Binomial(n, p): mean np, var np(1 − p). Poisson(λ): mean = var = λ (scale λ by interval length).",
+      "Uniform[a, b]: mean (a + b)/2, var (b − a)²/12. Exponential(rate λ): mean 1/λ. Normal: Z = (X − μ)/σ.",
+      "Complement P(Aᶜ) = 1 − P(A); union subtracts the overlap once. Median and mode resist outliers; mean does not.",
+      "Joint to marginal: sum or integrate out the other variable. Cov(X, Y) = E[XY] − μ_Xμ_Y; Var(X+Y) = Var(X) + Var(Y) + 2Cov, so independence gives Cov = 0 but Cov = 0 does not give independence.",
+      "Sums: independent Poissons add rates, same-p binomials add n, normals add means and variances. Exponential waiting is memoryless; Var(2X) = 4Var(X), not 2Var(X).",
+      "LLN/CLT: the sample mean tends to μ and (X̄ − μ)/(σ/√n) is near standard normal (SE = σ/√n). CLT normalises averages, not single observations.",
+      "CI/tests: X̄ ± 1.96σ/√n is a long-run procedure, not a 95% probability for this one interval. p is not P(H₀ true | data); Type I rate = α, power = 1 − β. Estimation: MSE = Var(θ̂) + Bias²; Bernoulli MLE is p̂ = k/n (compare boundary candidates).",
+      "Correlation r = Cov/(σ_Xσ_Y) in [−1, 1] measures linear fit only (r = 0 can still be U-shaped). Y-on-X slope = Cov/Var(X) through (X̄, Ȳ); swapping X and Y gives a different line.",
     ],
-    recap: `Calculus turns change into arithmetic: derivatives measure local change, integrals accumulate it, and Taylor series connects the two. Optimization is the search for the best input, and the gradient plus the Hessian is the standard toolkit. In computer science, the same ideas reappear as asymptotic growth, gradient descent, cost functions, and probabilistic expectations.`,
+    recap: `Probability is disciplined bookkeeping over a sample space: define the experiment, identify equally likely outcomes or carry weights, condition by shrinking the universe, reverse conditioning with Bayes while respecting priors, and pass from outcomes to numbers through a random variable. Expectation summarises centre as a weighted average and variance summarises spread; the named distributions are then recognised by story — fixed trials, interval counts, waiting times, flat intervals, bell curves — with parameters converted to the interval actually asked about.`,
     code: {
-      title: "Gradient descent on a convex quadratic",
+      title: "Check the expectation and the Bayes posterior numerically",
       language: "python",
-      code: `def gradient_descent(start, lr=0.1, steps=100): x, y = start for _ in range(steps): gx = 2 * (x - 1) # d/dx of (x-1)^2 + (y-2)^2 gy = 2 * (y - 2) x -= lr * gx y -= lr * gy return x, y print(gradient_descent((0, 0))) # approaches (1.0, 2.0)
-print(gradient_descent((0, 0), lr=1.1)) # diverges: step too large`,
-      explanation:
-        "The gradient points uphill, so subtracting a multiple of it moves downhill. A small learning rate converges slowly; a rate above the stability threshold overshoots and diverges. The example is the same quadratic used in the critical-point exercise.",
+      code: `pmf = {1: 1/6, 2: 1/6, 3: 1/12, 4: 1/12, 5: 1/6, 6: 1/12, 7: 1/6, 8: 1/12}
+print("mass:", sum(pmf.values()))
+print("E[X]:", sum(x * p for x, p in pmf.items()))
+
+p_fake = 1/5
+p_hh_given_fake = 1.0
+p_hh_given_regular = 1/4
+p_hh = p_hh_given_fake * p_fake + p_hh_given_regular * (4/5)
+print("P(fake | HH):", p_hh_given_fake * p_fake / p_hh)`,
+      explanation: "The script verifies mass normalisation (PMF sums to 1) before trusting E[X] = 4.25, and recomputes the fake-coin posterior 0.50 from priors and likelihoods. Normalisation-first and tree-order computation are the invariants: check total mass, then weight, never the reverse.",
     },
     diagram: {
-      title: "Classifying critical points",
-      caption: "The gradient finds candidates; the Hessian classifies them.",
-      mermaid: `flowchart TD F[Objective f] --> G[Compute gradient] G --> Z[Solve gradient = 0] Z --> H[Compute Hessian] H --> PD{Positive definite?} PD -->|Yes| MIN[Local minimum] PD -->|No| ND{Negative definite?} ND -->|Yes| MAX[Local maximum] ND -->|No| SADDLE[Saddle or inconclusive] MIN --> E[Check boundary and global values]`,
+      title: "Model selection by story",
+      caption: "Name the experiment before reaching for a distribution formula.",
+      mermaid: `flowchart TD E[Experiment] --> Q{What is random?} Q -->|Event given event| C[Conditional probability] Q -->|Hidden cause| B[Total probability then Bayes] Q -->|Number from outcomes| R[Random variable: PMF PDF CDF] R --> D{Story?} D -->|Fixed trials| BIN[Binomial] D -->|Count in interval| POI[Poisson] D -->|Waiting time| EXP[Exponential]`,
     },
   },
-  "gate-cs-engineering-mathematics-probability": {
-    intro: `Probability assigns numbers between 0 and 1 to events in a sample space. The sample space Ω is the set of all possible outcomes of an experiment; an event is a subset of Ω. For a fair die, Ω = {1, 2, 3, 4, 5, 6}, and the event "the roll is even" is {2, 4, 6}. When all outcomes are equally likely, the probability of an event A is |A|/|Ω|, but that formula is a special case, not the definition. The general definition is a function P on events satisfying P(Ω) = 1, P(A) ≥ 0, and countable additivity for disjoint events.`,
-    foundations: `The complement rule says P(Aᶜ) = 1 − P(A). For any two events, P(A ∪ B) = P(A) + P(B) − P(A ∩ B). Conditional probability is P(A | B) = P(A ∩ B)/P(B), defined when P(B) > 0. Rearranging gives the multiplication rule P(A ∩ B) = P(A | B)P(B). Events A and B are independent when P(A ∩ B) = P(A)P(B), equivalently P(A | B) = P(A) when P(B) > 0. Independence is not the same as mutual exclusion: mutually exclusive events cannot occur together, while independent events do not influence each other's probabilities. A partition of Ω is a collection of pairwise disjoint events whose union is Ω; the law of total probability writes P(B) as the sum of P(B | Aᵢ)P(Aᵢ) over the blocks of a partition.`,
-    concepts: [
-      {
-        title: "Sample spaces, equally likely outcomes, and counting",
-        body: `For a finite sample space with equally likely outcomes, P(A) = |A|/|Ω|. The difficulty is almost always in defining Ω correctly. Two dice produce 36 ordered outcomes, not 21 unordered sums; coins produce 2ⁿ sequences, not n + 1 counts of heads. When outcomes are not equally likely, use the axioms and the rules rather than counting. For a continuous sample space, individual outcomes usually have probability zero, and probability is computed as an integral of a density over an interval. The probability of any event must lie between 0 and 1, and the probabilities of a partition sum to 1.`,
-      },
-      {
-        title: "Conditional probability and independence",
-        body: `Conditional probability restricts the sample space to B and renormalizes by P(B). The formula P(A | B) = P(A ∩ B)/P(B) is a definition, not a theorem. The multiplication rule extends to several events: P(A ∩ B ∩ C) = P(A)P(B | A)P(C | A ∩ B). Independence requires every pairwise and higher-order product condition; pairwise independence does not imply mutual independence. A classic warning: if A and B are mutually exclusive and both have positive probability, they are not independent, because knowing that one occurred tells you the other did not. Conversely, independent events can have a nonempty intersection.`,
-      },
-      {
-        title: "Total probability and Bayes’ theorem",
-        body: `If A₁, ..., Aₖ partition Ω, then P(B) = Σ P(B | Aᵢ)P(Aᵢ). Bayes' theorem reverses the conditioning: P(Aᵢ | B) = P(B | Aᵢ)P(Aᵢ) / Σ P(B | Aⱼ)P(Aⱼ). The base rate P(Aᵢ) is often the most important term and the most commonly forgotten. A test with 99% sensitivity and 99% specificity on a disease with 1% prevalence gives a positive predictive value of only 50%: out of 10,000 people, 100 are sick and 99 test positive, while 9,900 are healthy and 99 false-positive. The ratio 99/(99+99) is 0.5, not 0.99.`,
-      },
-      {
-        title: "Random variables, expectation, and variance",
-        body: `A random variable is a function from Ω to the real numbers. A discrete random variable has a probability mass function p(x) = P(X = x), with Σ p(x) = 1. A continuous random variable has a probability density function f(x), with P(a ≤ X ≤ b) = ∫ₐᵇ f(x) dx. The cumulative distribution function is F(x) = P(X ≤ x). Expectation is E[X] = Σ x p(x) or ∫ x f(x) dx; variance is Var(X) = E[(X − E[X])²] = E[X²] − (E[X])². Expectation is linear even for dependent variables: E[X + Y] = E[X] + E[Y]. Variance is not: Var(X + Y) = Var(X) + Var(Y) + 2Cov(X, Y), and the covariance term vanishes under independence.`,
-      },
-      {
-        title: "Standard distributions",
-        body: `The Bernoulli(p) distribution is 1 with probability p and 0 with probability 1 − p; mean p, variance p(1 − p). The binomial(n, p) counts successes in n independent Bernoulli trials; mean np, variance np(1 − p). The geometric(p) counts trials until the first success; mean 1/p, variance (1 − p)/p². The Poisson(λ) models counts in a fixed interval; mean and variance are both λ. The uniform(a, b) has density 1/(b − a); mean (a + b)/2, variance (b − a)²/12. The exponential(λ) models waiting times; mean 1/λ, variance 1/λ², and it is memoryless. The normal(μ, σ²) has the bell-shaped density; the standard normal has mean 0 and variance 1, and about 68% of its mass lies within one standard deviation.`,
-      },
-      {
-        title: "Limit theorems and concentration",
-        body: `The law of large numbers says the sample average of independent, identically distributed random variables converges to the population mean as the sample size grows. The central limit theorem says the standardized sample average converges in distribution to a standard normal, regardless of the underlying distribution, provided the variance is finite. Chebyshev's inequality gives a distribution-free bound: P(|X − μ| ≥ kσ) ≤ 1/k². Markov's inequality gives P(X ≥ a) ≤ E[X]/a for nonnegative X. These inequalities are loose but require almost no assumptions, which makes them useful in algorithm analysis and in proofs where the exact distribution is unknown.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Conditional probability with two dice",
-        body: `Roll two fair dice. Given that the first die shows 4, what is the probability that the sum is greater than 8? The conditional sample space has six equally likely outcomes (4,1) through (4,6). The favorable outcomes are (4,5) and (4,6), so the probability is 2/6 = 1/3. Without the condition, the probability that the sum exceeds 8 is 10/36 = 5/18, because the sums 9 through 12 have 4 + 3 + 2 + 1 = 10 outcomes. The condition changes the denominator and the relevant outcomes, which is exactly what conditional probability formalizes.`,
-      },
-      {
-        title: "Bayes with a diagnostic test",
-        body: `A disease has prevalence 1%. A test has sensitivity 99% (P(+ | sick) = 0.99) and specificity 99% (P(− | healthy) = 0.99), so the false-positive rate is 1%. What is P(sick | +)? Take 10,000 people: 100 are sick, and 99 of them test positive; 9,900 are healthy, and 99 of them test positive. The total number of positives is 198, and 99 of them are true positives. Therefore P(sick | +) = 99/198 = 0.5. The base rate is small enough that false positives equal true positives. If the prevalence were 30%, the same test would give 0.99 · 3000 / (0.99 · 3000 + 0.01 · 7000) = 2970/3040 ≈ 0.977.`,
-      },
-      {
-        title: "Expected tosses until the first head",
-        body: `Let X be the number of tosses until the first head with a fair coin. Then P(X = k) = (1/2)^k for k = 1, 2, .... The expectation is Σ k/2^k. A clean way to compute it is to condition on the first toss: with probability 1/2 the game ends in one toss; with probability 1/2 the first toss is tails and the expected remaining number of tosses is again E[X]. Therefore E[X] = 1 + (1/2)E[X], so E[X] = 2. The variance is (1 − p)/p² = 2, and the distribution is memoryless: after any number of tails, the expected additional tosses is still 2.`,
-      },
-    ],
-    exam: [
-      {
-        question: `Two events A and B have P(A) = 0.4, P(B) = 0.5, and P(A ∪ B) = 0.7. Are A and B independent?`,
-        answer: `First compute P(A ∩ B) = P(A) + P(B) − P(A ∪ B) = 0.4 + 0.5 − 0.7 = 0.2. Independence would require P(A ∩ B) = 0.4 · 0.5 = 0.2. The two values match, so A and B are independent. They are not mutually exclusive, because their intersection has positive probability.`,
-      },
-      {
-        question: `A fair coin is tossed 10 times. What is the probability of exactly 6 heads?`,
-        answer: `The number of heads is binomial(10, 1/2). The probability is C(10, 6)(1/2)^6(1/2)^4 = 210/1024 = 105/512 ≈ 0.205. The binomial coefficient counts which six of the ten positions are heads; the powers of 1/2 give the probability of any particular sequence with six heads and four tails.`,
-      },
-      {
-        question: `If X is uniform on [0, 4], find E[X], Var(X), and P(X > 2).`,
-        answer: `For uniform(a, b), the mean is (a + b)/2 = 2 and the variance is (b − a)²/12 = 16/12 = 4/3. The density is 1/4 on [0, 4], so P(X > 2) = ∫₂⁴ (1/4) dx = 1/2. The probability is the length of the interval [2, 4] divided by the total length 4.`,
-      },
-      {
-        question: `A Poisson random variable has mean 3. What are its variance and P(X = 0)?`,
-        answer: `For Poisson(λ), the mean and variance are both λ, so the variance is 3. The probability of zero events is e^(−λ)λ⁰/0! = e^(−3) ≈ 0.0498. The Poisson model is appropriate for counts of rare events in a fixed interval when the events are independent and the rate is constant.`,
-      },
-    ],
-    cheat: [
-      "Axioms: P(Ω)=1, P(A)≥0, disjoint additivity. Complement: P(Aᶜ)=1−P(A).",
-      "Union: P(A∪B)=P(A)+P(B)−P(A∩B). Conditional: P(A|B)=P(A∩B)/P(B).",
-      "Independence: P(A∩B)=P(A)P(B). Mutual exclusion: P(A∩B)=0. They are different.",
-      "Total probability: P(B)=ΣP(B|Aᵢ)P(Aᵢ). Bayes: P(Aᵢ|B)=P(B|Aᵢ)P(Aᵢ)/P(B).",
-      "Binomial(n,p): mean np, variance np(1−p). Poisson(λ): mean λ, variance λ.",
-      "Geometric(p): mean 1/p, variance (1−p)/p². Uniform(a,b): mean (a+b)/2, variance (b−a)²/12.",
-      "Exponential(λ): mean 1/λ, variance 1/λ², memoryless. Normal(μ,σ²): 68% within 1σ.",
-      "E[X+Y]=E[X]+E[Y] always; Var(X+Y)=Var(X)+Var(Y)+2Cov(X,Y).",
-    ],
-    recap: `Probability is counting with a budget and conditioning with a purpose. Define the sample space, translate the event, and choose between direct counting, the complement, total probability, or Bayes. Expectation is linear and therefore easy; variance requires independence or an explicit covariance term. The standard distributions are worth knowing cold because exam questions usually name the model and ask for a mean, a variance, or a tail probability.`,
-    code: {
-      title: "Simulating Bayes and the geometric distribution",
-      language: "python",
-      code: `import random def diagnostic_trial(prevalence=0.01, sensitivity=0.99, specificity=0.99, n=200000): sick = positives = true_pos = 0 for _ in range(n): has = random.random() < prevalence test = random.random() < (sensitivity if has else 1 - specificity) sick += has positives += test true_pos += has and test return true_pos / positives print(round(diagnostic_trial(), 3)) # about 0.5 def tosses_until_head(): count = 0 while True: count += 1 if random.random() < 0.5: return count trials = [tosses_until_head() for _ in range(100000)]
-print(round(sum(trials) / len(trials), 2)) # about 2.0`,
-      explanation:
-        "The simulation makes the base-rate effect concrete: even with a 99% accurate test, only about half of positive results are true positives at 1% prevalence. The geometric simulation converges to the theoretical mean of 2 tosses.",
-    },
-    diagram: {
-      title: "Choosing a probability tool",
-      caption:
-        "Conditioning and partitioning determine whether to count directly or use Bayes.",
-      mermaid: `flowchart TD Q[Probability question] --> S[Define sample space Ω] S --> E[Write event A] E --> C{Equally likely outcomes?} C -->|Yes| COUNT[Count |A| / |Ω|] C -->|No| R[Use axioms and rules] R --> COND{Given that...?} COND -->|Yes| BAYES[Conditional / Bayes] COND -->|No| TOTAL[Total probability or complement] BAYES --> DIST[Identify distribution] TOTAL --> DIST`,
-    },
-  },
-  "gate-cs-engineering-mathematics-statistics-and-estimation": {
-    intro: `Statistics is the science of drawing conclusions from data that are incomplete and noisy. A population is the full set of objects we care about; a sample is the subset we actually observe. A parameter is a number describing the population, such as the mean μ or the variance σ². A statistic is a number computed from the sample, such as the sample mean x̄ or the sample variance s². Estimation uses statistics to guess parameters, and hypothesis testing uses statistics to decide whether the data are compatible with a claim.`,
-    foundations: `The sample mean is x̄ = (1/n)Σxᵢ. The sample variance is s² = (1/(n−1))Σ(xᵢ − x̄)²; the denominator n−1 makes it an unbiased estimator of the population variance. The standard deviation is the square root of the variance. The median is the middle value when the data are sorted; the mode is the most frequent value. The range is max − min, and the interquartile range is Q₃ − Q₁. For a sampling distribution, the standard error of the mean is σ/√n, estimated by s/√n when σ is unknown. The central limit theorem makes the sample mean approximately normal for large n, which is the foundation of confidence intervals and tests.`,
-    concepts: [
-      {
-        title: "Describing data: center, spread, and shape",
-        body: `The mean is sensitive to outliers; the median is resistant. For a symmetric distribution, mean and median coincide; for a right-skewed distribution, the mean is typically larger than the median because the long right tail pulls it up. Variance and standard deviation measure spread around the mean, but they are in squared units and original units respectively. The coefficient of variation, s/x̄, compares spread across datasets with different scales. A box plot shows the median, quartiles, and potential outliers, using the 1.5 × IQR rule to flag points beyond the whiskers. Always plot the data before summarizing it; Anscombe's quartet shows that very different datasets can share the same mean, variance, and correlation.`,
-      },
-      {
-        title: "Sampling distributions and the central limit theorem",
-        body: `A sampling distribution is the distribution of a statistic over repeated samples. The mean of the sample mean is μ, and its standard deviation is σ/√n. The central limit theorem says that for independent observations with finite variance, the standardized sample mean (x̄ − μ)/(σ/√n) converges to a standard normal as n grows. The approximation is usually good for n ≥ 30 unless the underlying distribution is extremely skewed or heavy-tailed. The law of large numbers says x̄ converges to μ; the CLT additionally describes the shape of the fluctuations around μ.`,
-      },
-      {
-        title: "Point estimation: bias, variance, and MSE",
-        body: `An estimator θ̂ of a parameter θ is unbiased when E[θ̂] = θ. Its mean squared error is MSE(θ̂) = Var(θ̂) + Bias(θ̂)², so an estimator can trade a little bias for a large reduction in variance. An estimator is consistent when it converges to θ in probability as n → ∞. The maximum likelihood estimator (MLE) maximizes the likelihood of the observed data; under regularity conditions it is consistent and asymptotically efficient. The method of moments equates sample moments to population moments and solves for the parameters. For a Bernoulli(p) sample, the MLE is p̂ = x̄; for a normal sample, the MLE of μ is x̄ and the MLE of σ² uses denominator n, while the unbiased estimator uses n−1.`,
-      },
-      {
-        title: "Confidence intervals",
-        body: `A 95% confidence interval for a population mean, when σ is known, is x̄ ± z_{0.025} σ/√n, where z_{0.025} ≈ 1.96. When σ is unknown and the sample is small, replace σ by s and z by the t-distribution with n−1 degrees of freedom. A confidence interval does not mean "there is a 95% probability that μ lies in this particular interval"; the parameter is fixed, and the interval is random. The correct interpretation is that 95% of intervals constructed by this procedure would contain μ. A wider interval gives more confidence but less precision; increasing n narrows the interval in proportion to 1/√n.`,
-      },
-      {
-        title: "Hypothesis testing and errors",
-        body: `A hypothesis test starts with a null hypothesis H₀ and an alternative H₁. A test statistic is computed from the sample, and a p-value is the probability, assuming H₀ is true, of observing a statistic at least as extreme as the one observed. A small p-value is evidence against H₀, but it is not the probability that H₀ is true. A Type I error rejects a true null; its probability is the significance level α. A Type II error fails to reject a false null; its probability is β, and power is 1 − β. Reducing α usually increases β unless the sample size or effect size increases. A two-tailed test splits α across both tails; a one-tailed test puts it all in the direction of the alternative.`,
-      },
-      {
-        title: "Correlation and linear regression",
-        body: `The Pearson correlation coefficient r measures the strength and direction of a linear relationship; it lies between −1 and 1, and r² is the fraction of variance in one variable explained by a linear fit to the other. Correlation does not imply causation: a lurking variable can drive both, or the relationship can be coincidental. Spearman's rank correlation replaces values by ranks and is more robust to outliers and monotone nonlinear relationships. Simple linear regression fits y = β₀ + β₁x by minimizing the sum of squared residuals; the slope is β₁ = Cov(x, y)/Var(x), and the intercept is β₀ = ȳ − β₁x̄. Residual plots reveal nonlinearity and heteroscedasticity that a single R² can hide.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Maximum likelihood for a Bernoulli sample",
-        body: `Observe n independent Bernoulli trials with unknown success probability p, and let k be the number of successes. The likelihood is L(p) = p^k(1 − p)^(n−k). The log-likelihood is k ln p + (n−k) ln(1 − p). Differentiate: k/p − (n−k)/(1 − p) = 0. Cross-multiply: k(1 − p) = (n−k)p, so k = np and p̂ = k/n. The second derivative is negative at this point, confirming a maximum. The MLE is the sample proportion, which is unbiased: E[p̂] = p.`,
-      },
-      {
-        title: "A 95% confidence interval for a mean",
-        body: `A sample of 25 students has a mean study time of 12 hours per week and a sample standard deviation of 4 hours. Assume the population is approximately normal. The standard error is s/√n = 4/5 = 0.8. With 24 degrees of freedom, the t critical value for 95% confidence is about 2.064. The interval is 12 ± 2.064 · 0.8 = 12 ± 1.651, or [10.349, 13.651]. If the sample were much larger, the t value would approach 1.96, and the interval would narrow because the standard error shrinks.`,
-      },
-      {
-        title: "A one-sample t-test",
-        body: `A factory claims its bottles contain 500 ml on average. A sample of 16 bottles has mean 495 ml and standard deviation 8 ml. Test at α = 0.05 whether the mean is different from 500. The standard error is 8/4 = 2. The t statistic is (495 − 500)/2 = −2.5 with 15 degrees of freedom. The two-tailed critical value at α = 0.05 is about 2.131. Since |−2.5| > 2.131, reject H₀. The p-value is approximately 0.025, which is below 0.05. The test suggests the mean is different from 500, but the effect size is 5 ml; practical significance depends on the product's tolerance.`,
-      },
-    ],
-    exam: [
-      {
-        question: `A sample has values 2, 4, 4, 4, 5, 5, 7, 9. Find the mean, median, mode, and sample variance.`,
-        answer: `The sum is 40 and n = 8, so the mean is 5. Sorted, the middle two values are 4 and 5, so the median is 4.5. The mode is 4, which appears three times. The squared deviations from 5 are 9, 1, 1, 1, 0, 0, 4, 16; their sum is 32. The sample variance is 32/(8−1) = 32/7 ≈ 4.571, and the sample standard deviation is about 2.138.`,
-      },
-      {
-        question: `What happens to a 95% confidence interval when the sample size quadruples?`,
-        answer: `The standard error is proportional to 1/√n. Quadrupling n divides √n by 2, so the standard error and the interval width are halved, assuming the sample standard deviation stays roughly the same. The confidence level stays 95%; only the precision improves. If you wanted a narrower interval without more data, you would have to lower the confidence level.`,
-      },
-      {
-        question: `A test has α = 0.05 and power 0.80. What is the probability of a Type II error?`,
-        answer: `Power is 1 − β, so β = 1 − 0.80 = 0.20. A Type II error is failing to reject a false null hypothesis; its probability is 20%. A Type I error is rejecting a true null; its probability is α = 5%. The two error probabilities move in opposite directions when the sample size and effect size are fixed.`,
-      },
-      {
-        question: `Explain why correlation does not imply causation with a concrete example.`,
-        answer: `Ice-cream sales and drowning deaths are positively correlated, but eating ice cream does not cause drowning. A third variable, hot weather, increases both: more people buy ice cream and more people swim. The correlation is real, but the causal direction is confounded. Only a controlled experiment or a carefully identified natural experiment can support a causal claim.`,
-      },
-    ],
-    cheat: [
-      "Sample variance: s² = Σ(xᵢ − x̄)²/(n−1); population variance divides by N.",
-      "Standard error of the mean: σ/√n, estimated by s/√n when σ is unknown.",
-      "CLT: (x̄ − μ)/(σ/√n) → N(0,1); good for n ≥ 30 in most cases.",
-      "95% CI for mean: x̄ ± 1.96σ/√n (z) or x̄ ± t_{n−1,0.025}s/√n (t).",
-      "MSE = variance + bias²; unbiased estimator has E[θ̂] = θ.",
-      "Type I error = α = P(reject H₀ | H₀ true); Type II = β; power = 1 − β.",
-      "Pearson r ∈ [−1,1]; r² is explained variance; Spearman uses ranks.",
-      "Regression slope β₁ = Cov(x,y)/Var(x); intercept β₀ = ȳ − β₁x̄.",
-    ],
-    recap: `Statistics separates signal from noise. Describe the sample, model the sampling distribution, estimate the parameter with an explicit bias-variance trade-off, and quantify uncertainty with an interval or a test. The central limit theorem is what makes the normal and t distributions appear everywhere. Correlation and regression describe association; causation requires a design, not a coefficient.`,
-    code: {
-      title: "Mean, variance, and a confidence interval from scratch",
-      language: "python",
-      code: `import math data = [2, 4, 4, 4, 5, 5, 7, 9]
-n = len(data)
-mean = sum(data) / n
-variance = sum((x - mean) ** 2 for x in data) / (n - 1)
-se = math.sqrt(variance / n)
-# t critical for 95% with 7 df is about 2.365
-lo, hi = mean - 2.365 * se, mean + 2.365 * se
-print(round(mean, 2), round(variance, 2), (round(lo, 2), round(hi, 2)))
-# 5.0 4.57 (2.24, 7.76)`,
-      explanation:
-        "The computation follows the definitions exactly: mean, then sample variance with n−1, then the standard error and t-based interval. Doing it once by hand makes the formula meaningful; the code is only a check.",
-    },
-    diagram: {
-      title: "From sample to inference",
-      caption: "Estimation and testing both rely on the sampling distribution.",
-      mermaid: `flowchart LR P[Population parameter] --> S[Sample statistic] S --> SD[Sampling distribution] SD --> CI[Confidence interval] SD --> T[Hypothesis test] CI --> D[Decision with uncertainty] T --> D D --> E[Effect size and practical significance]`,
-    },
-  },
-  "gate-cs-engineering-mathematics-numerical-methods": {
-    intro: `Numerical methods compute approximate answers to problems that are difficult or impossible to solve exactly. The approximation is not a defect to hide; it is the subject. Every method has an error, a convergence rate, and a cost per step, and the exam asks you to compare those quantities. The main families are root finding, interpolation, numerical integration, and the solution of linear systems.`,
-    foundations: `Absolute error is |x̂ − x|; relative error is |x̂ − x|/|x| for x ≠ 0. Truncation error comes from replacing an infinite process by a finite one, as in a Taylor series cut off after a few terms. Round-off error comes from representing real numbers with finite precision. A method converges with order p when the error at step n+1 is bounded by a constant times the error at step n raised to the power p. Bisection converges linearly, Newton's method quadratically near a simple root, and the secant method with order about 1.618. A problem is well-conditioned when small changes in the input produce small changes in the output; a problem can be ill-conditioned even when the algorithm is stable.`,
-    concepts: [
-      {
-        title: "Floating-point representation and error",
-        body: `IEEE 754 double precision uses 64 bits: 1 sign bit, 11 exponent bits, and 52 fraction bits, giving about 15–17 significant decimal digits. Machine epsilon is the gap between 1 and the next representable number, about 2.2 × 10⁻¹⁶ for doubles. Catastrophic cancellation occurs when subtracting nearly equal numbers: 1.0000001 − 1.0000000 loses most of the significant digits. A stable algorithm controls the growth of round-off error; an unstable algorithm amplifies it. The condition number of a problem measures the relative change in the output for a relative change in the input, independent of the algorithm used.`,
-      },
-      {
-        title: "Root finding: bisection, Newton, and secant",
-        body: `Bisection starts with an interval [a, b] where f(a) and f(b) have opposite signs. It evaluates the midpoint, keeps the half with the sign change, and repeats. After n steps the error is at most (b − a)/2ⁿ, so bisection is guaranteed but slow. Newton's method uses the tangent line: x_{n+1} = x_n − f(x_n)/f'(x_n). Near a simple root it converges quadratically, but it can diverge, cycle, or fail when f' is zero or the starting point is poor. The secant method replaces the derivative with a finite difference and converges superlinearly without requiring an analytic derivative. Fixed-point iteration x_{n+1} = g(x_n) converges locally when |g'(x*)| < 1.`,
-      },
-      {
-        title: "Interpolation and polynomial approximation",
-        body: `Given n + 1 distinct points, there is exactly one polynomial of degree at most n passing through all of them. The Lagrange form writes P(x) = Σ yᵢ Lᵢ(x), where Lᵢ is 1 at xᵢ and 0 at the other nodes. The Newton divided-difference form is more efficient when adding new points. The interpolation error is f(x) − P(x) = f⁽ⁿ⁺¹⁾(ξ)/(n+1)! · Π(x − xᵢ) for some ξ in the interval. High-degree interpolation can oscillate wildly near the endpoints (Runge's phenomenon), which is why cubic splines are preferred for large datasets: they piece together low-degree polynomials with continuity conditions.`,
-      },
-      {
-        title: "Numerical integration",
-        body: `The trapezoidal rule approximates the area under f on [a, b] by a trapezoid: (b − a)(f(a) + f(b))/2. The composite trapezoidal rule splits the interval into n equal parts and sums the trapezoids; its error is O(h²), where h = (b − a)/n. Simpson's rule uses a quadratic through three points: (b − a)(f(a) + 4f(mid) + f(b))/6, with error O(h⁴) for smooth functions. Simpson's rule requires an even number of subintervals in its composite form. Gaussian quadrature chooses optimal nodes and weights and can be exact for polynomials of degree 2n − 1 with n nodes. The choice of method is a trade-off between accuracy, smoothness assumptions, and the number of function evaluations.`,
-      },
-      {
-        title: "Solving linear systems and iterative methods",
-        body: `Gaussian elimination with partial pivoting solves Ax = b in O(n³) operations and is the standard direct method. Pivoting swaps rows to put the largest available entry on the diagonal, reducing round-off error. LU decomposition factors A = LU and reuses the factors for multiple right-hand sides. The condition number κ(A) = ||A|| ||A⁻¹|| measures sensitivity: a large condition number means small input errors can produce large solution errors. Iterative methods such as Jacobi and Gauss–Seidel update an initial guess repeatedly; they converge for strictly diagonally dominant matrices and for symmetric positive definite matrices (Gauss–Seidel).`,
-      },
-      {
-        title: "Numerical differentiation and ODEs",
-        body: `The forward difference (f(x + h) − f(x))/h approximates f'(x) with error O(h), and the central difference (f(x + h) − f(x − h))/(2h) has error O(h²). Too large an h causes truncation error; too small an h causes catastrophic cancellation. Euler's method for y' = f(t, y) steps y_{n+1} = y_n + h f(t_n, y_n), with local error O(h²) and global error O(h). The improved Euler and Runge–Kutta methods use several slope estimates per step to achieve higher order. Stability depends on the step size relative to the problem's time scale.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Bisection for the square root of 2",
-        body: `Find a root of f(x) = x² − 2 on [1, 2]. The midpoint is 1.5, and f(1.5) = 0.25 > 0, so the root lies in [1, 1.5]. The next midpoint is 1.25, and f(1.25) = −0.4375 < 0, so the root lies in [1.25, 1.5]. The next midpoint is 1.375, and f(1.375) = −0.109375 < 0, so the root lies in [1.375, 1.5]. After n steps the interval length is 1/2ⁿ; after 10 steps it is less than 0.001, and after 20 steps it is less than 10⁻⁶. Bisection is slow but its convergence is unconditional once the sign change is established.`,
-      },
-      {
-        title: "Newton’s method for the square root of 2",
-        body: `For f(x) = x² − 2, Newton's iteration is x_{n+1} = x_n − (x_n² − 2)/(2x_n) = (x_n + 2/x_n)/2. Starting at x₀ = 1: x₁ = 1.5, x₂ = (1.5 + 1.3333)/2 = 1.41667, x₃ = 1.41422, x₄ = 1.41421. The number of correct digits roughly doubles each step, which is quadratic convergence. The method fails if the derivative is zero at the root or if the starting point is far from the basin of attraction.`,
-      },
-      {
-        title: "Simpson’s rule for an integral",
-        body: `Approximate ∫₀² x² dx using Simpson's rule. The exact value is 8/3 ≈ 2.6667. With a = 0, b = 2, midpoint 1: f(0) = 0, f(1) = 1, f(2) = 4. Simpson gives (2 − 0)(0 + 4·1 + 4)/6 = 2 · 8/6 = 8/3, exact. Simpson's rule is exact for quadratics, which is why it nails this integral. For a cubic, the error would be nonzero but still small; the error formula involves the fourth derivative.`,
-      },
-    ],
-    exam: [
-      {
-        question: `How many bisection steps are needed to reduce the error to 10⁻⁶ on an initial interval of length 1?`,
-        answer: `The error after n steps is at most 1/2ⁿ. Solve 1/2ⁿ ≤ 10⁻⁶; taking logarithms gives n ≥ log₂(10⁶) ≈ 19.93, so 20 steps suffice. Bisection converges linearly, so each step adds one bit of accuracy. Newton's method would typically need only a handful of steps near a simple root.`,
-      },
-      {
-        question: `What is the order of convergence of Newton’s method, and when does it fail?`,
-        answer: `Newton's method converges quadratically near a simple root: the error at the next step is proportional to the square of the current error. It fails when f'(x*) = 0 at the root (the root is multiple), when the derivative is zero or undefined near the iterate, or when the starting point is outside the basin of attraction. It can also cycle between values.`,
-      },
-      {
-        question: `Compare the trapezoidal rule and Simpson’s rule for a smooth function.`,
-        answer: `The composite trapezoidal rule has error O(h²), while Simpson's rule has error O(h⁴). Simpson's rule is therefore much more accurate for the same step size when the fourth derivative is bounded, but it requires an even number of subintervals and assumes sufficient smoothness. For a function with a discontinuous derivative, the higher-order advantage can disappear.`,
-      },
-      {
-        question: `What does a condition number of 10⁸ for a linear system imply?`,
-        answer: `The condition number bounds the relative error in the solution by roughly κ(A) times the relative error in the input. With κ(A) = 10⁸, about eight digits of accuracy can be lost, so a double-precision computation (about 16 digits) may retain only about eight reliable digits. The system is ill-conditioned; better formulation or higher precision may be needed.`,
-      },
-    ],
-    cheat: [
-      "Absolute error |x̂−x|; relative error |x̂−x|/|x|; machine epsilon ≈ 2.2×10⁻¹⁶ for doubles.",
-      "Bisection: guaranteed, linear, error ≤ (b−a)/2ⁿ; needs a sign change.",
-      "Newton: x_{n+1}=x_n−f/f′, quadratic near a simple root; can diverge.",
-      "Secant: superlinear (order ≈1.618), no derivative; fixed point converges if |g′|<1.",
-      "Interpolation error: f⁽ⁿ⁺¹⁾(ξ)/(n+1)! · Π(x−xᵢ); high degree can cause Runge oscillation.",
-      "Trapezoidal O(h²); Simpson O(h⁴); Gaussian quadrature exact for degree 2n−1 with n nodes.",
-      "Gaussian elimination O(n³), use partial pivoting; κ(A) measures sensitivity.",
-      "Euler O(h) global; central difference O(h²); small h can cause cancellation.",
-    ],
-    recap: `Numerical methods replace an exact problem with a sequence of finite computations, then control the error. Bisection trades speed for certainty; Newton trades certainty for quadratic speed; interpolation and quadrature trade smoothness assumptions for accuracy; linear solvers trade factorization cost for reuse. The exam usually asks for the order of convergence, the error formula, or the reason a method fails, so learn the assumptions behind each method rather than only the update rule.`,
-    code: {
-      title: "Bisection and Newton side by side",
-      language: "python",
-      code: `def bisection(f, a, b, steps=20): for _ in range(steps): m = (a + b) / 2 if f(a) * f(m) <= 0: b = m else: a = m return (a + b) / 2 def newton(f, df, x0, steps=10): x = x0 for _ in range(steps): x = x - f(x) / df(x) return x f = lambda x: x * x - 2
-df = lambda x: 2 * x
-print(bisection(f, 1, 2), newton(f, df, 1)) # both near sqrt(2)`,
-      explanation:
-        "Bisection needs 20 iterations to reach about six decimal places; Newton reaches similar accuracy in four or five. The comparison makes the convergence-order difference concrete.",
-    },
-    diagram: {
-      title: "Choosing a numerical method",
-      caption:
-        "The problem structure determines whether a direct, iterative, or interpolation method is appropriate.",
-      mermaid: `flowchart TD P[Numerical problem] --> R{Root finding?} R -->|Bracket and sign change| B[Bisection: guaranteed, linear] R -->|Smooth, good start| N[Newton: quadratic] R -->|No derivative| S[Secant: superlinear] P --> I{Integration?} I -->|Smooth| SIM[Simpson O(h^4)] I -->|Rough| TRAP[Trapezoidal O(h^2)] P --> L{Linear system?} L -->|Small/medium| GE[Gaussian elimination O(n^3)] L -->|Large sparse| IT[Jacobi / Gauss-Seidel]`,
-    },
-  },
-  "gate-cs-engineering-mathematics-lattice-partial-orders-and-semilattices": {
-    intro: `A partial order is a relation that is reflexive, antisymmetric, and transitive. It captures the idea of "less than or equal to" without requiring every pair of elements to be comparable. The divisors of 12 ordered by divisibility form a partial order: 2 ≤ 6 because 2 divides 6, but 4 and 6 are incomparable because neither divides the other. A lattice is a partial order in which every pair of elements has a least upper bound and a greatest lower bound. These two operations, join and meet, turn order theory into algebra and connect directly to Boolean logic, dataflow analysis, and type systems.`,
-    foundations: `In a poset (P, ≤), a is covered by b when a < b and there is no c with a < c < b. The Hasse diagram draws each element as a point and each cover relation as an upward edge, omitting reflexive and transitive edges. An element is minimal when nothing is strictly below it and maximal when nothing is strictly above it; a least element is below every element and a greatest element is above every element. A chain is a subset in which every pair is comparable; an antichain is a subset in which no two distinct elements are comparable. The join a ∨ b is the least upper bound of a and b; the meet a ∧ b is the greatest lower bound. A lattice has both operations for every pair; a semilattice has only one. A complete lattice has joins and meets for every subset, not just finite pairs.`,
-    concepts: [
-      {
-        title: "Posets, Hasse diagrams, and comparability",
-        body: `A partial order allows incomparability, which is what distinguishes it from a total order. The subset relation on a power set is a poset: {1} ⊆ {1, 2}, but {1, 3} and {2, 4} are incomparable. The divisibility relation on positive integers is a poset: 2 | 6, but 4 and 6 are incomparable. A Hasse diagram is read bottom-up: an edge from a to b means a is covered by b, so a < b and no element lies between them. Minimal elements sit at the bottom of their component, but a poset can have several minimal elements. A finite poset always has at least one minimal and one maximal element; an infinite poset need not.`,
-      },
-      {
-        title: "Lattices, joins, and meets",
-        body: `A lattice is a poset in which every pair of elements has a join and a meet. Equivalently, it is a set with two binary operations satisfying idempotence (a ∨ a = a, a ∧ a = a), commutativity, associativity, and absorption (a ∨ (a ∧ b) = a, a ∧ (a ∨ b) = a). In the divisor lattice of 12, join is lcm and meet is gcd: 4 ∨ 6 = 12 and 4 ∧ 6 = 2. In the power set lattice, join is union and meet is intersection. A lattice is bounded when it has a least element 0 and a greatest element 1. It is complete when every subset has a join and a meet; every finite lattice is complete, but not every infinite lattice is.`,
-      },
-      {
-        title: "Distributive and modular lattices",
-        body: `A lattice is distributive when meet distributes over join and join distributes over meet: a ∧ (b ∨ c) = (a ∧ b) ∨ (a ∧ c), and the dual law. It is modular when a ≤ c implies a ∨ (b ∧ c) = (a ∨ b) ∧ c. Every distributive lattice is modular, but not conversely. The diamond M₃ and the pentagon N₅ are the two smallest non-distributive lattices; Birkhoff's theorem says a lattice is distributive exactly when it contains neither M₃ nor N₅ as a sublattice. M₃ is modular but not distributive; N₅ is not even modular. The divisor lattice of 12 is distributive because 12 has at most two prime factors with exponents arranged as a product of chains.`,
-      },
-      {
-        title: "Boolean algebras and logic",
-        body: `A Boolean algebra is a complemented distributive lattice. Every element a has a complement ¬a satisfying a ∨ ¬a = 1 and a ∧ ¬a = 0. The power set of a set, with union, intersection, and complement, is the canonical Boolean algebra. Finite Boolean algebras are isomorphic to the power set of their atoms, so their size is always 2ⁿ. Boolean expressions, truth tables, and logic gates are Boolean algebra in disguise: disjunction is join, conjunction is meet, and negation is complement. De Morgan's laws are the lattice identities (a ∨ b)′ = a′ ∧ b′ and (a ∧ b)′ = a′ ∨ b′.`,
-      },
-      {
-        title: "Fixed points and program analysis",
-        body: `A monotone function on a complete lattice has a least fixed point (Knaster–Tarski). Start with the bottom element and iterate f repeatedly; the sequence increases, and in a finite lattice it stabilizes at the least fixed point. This is the mathematical basis of dataflow analysis: the lattice elements are sets of facts, the transfer functions are monotone, and the fixed point is the analysis result. Abstract interpretation uses the same idea with an abstract lattice that over-approximates program behavior. The height of the lattice bounds the number of iterations, which is why finite lattices guarantee termination.`,
-      },
-    ],
-    worked: [
-      {
-        title: "The divisor lattice of 12",
-        body: `The positive divisors of 12 are 1, 2, 3, 4, 6, 12. Under divisibility, 1 is the least element and 12 is the greatest. The cover relations are 1 < 2, 1 < 3, 2 < 4, 2 < 6, 3 < 6, 4 < 12, and 6 < 12. The Hasse diagram has two paths from 1 to 12: 1-2-4-12 and 1-3-6-12, with 2-6 in between. The join of 4 and 6 is lcm(4, 6) = 12; the meet is gcd(4, 6) = 2. Every pair has a join and a meet, so it is a lattice. It is distributive because it is a product of the chains {1,2,4} and {1,3}, which correspond to the prime powers 2² and 3¹.`,
-      },
-      {
-        title: "Checking distributivity with a counterexample",
-        body: `The diamond lattice M₃ has elements 0, a, b, c, 1, with 0 below a, b, c and each of those below 1; the three middle elements are pairwise incomparable. It is modular, but it is not distributive. Take a, b, c: a ∧ (b ∨ c) = a ∧ 1 = a, while (a ∧ b) ∨ (a ∧ c) = 0 ∨ 0 = 0. Since a ≠ 0, distributivity fails. This is the standard witness that M₃ is not distributive. Any lattice containing a diamond sublattice inherits the failure.`,
-      },
-      {
-        title: "A Boolean algebra of subsets",
-        body: `Let U = {1, 2, 3} and take the power set P(U) ordered by inclusion. Join is union, meet is intersection, and complement is U \\ A. The bottom is ∅ and the top is U. The atoms are {1}, {2}, {3}, and every subset is a join of atoms: {1, 2} = {1} ∨ {2}. There are 2³ = 8 elements, matching the 2ⁿ formula. The lattice is distributive because union distributes over intersection, and complemented because every set has a complement. This is the Boolean algebra behind three-variable truth tables.`,
-      },
-    ],
-    exam: [
-      {
-        question: `Is the set of divisors of 18 under divisibility a lattice? Is it distributive?`,
-        answer: `The divisors are 1, 2, 3, 6, 9, 18. For any two divisors, the join is their lcm and the meet is their gcd, both of which are divisors of 18, so it is a lattice. Since 18 = 2 · 3², the divisor lattice is the product of chains of lengths 2 and 3, hence distributive. It is not a Boolean algebra because 18 has a squared prime factor; the divisor lattice of a square-free number is Boolean.`,
-      },
-      {
-        question: `In a lattice, prove that a ∨ (a ∧ b) = a.`,
-        answer: `Since a ∧ b ≤ a, the element a is an upper bound of a and a ∧ b. The join a ∨ (a ∧ b) is the least upper bound, so a ∨ (a ∧ b) ≤ a. On the other hand, a ≤ a ∨ (a ∧ b) because join is an upper bound. Antisymmetry gives equality. This is the absorption law, and its dual a ∧ (a ∨ b) = a follows by the same argument with the order reversed.`,
-      },
-      {
-        question: `How many elements does a finite Boolean algebra have?`,
-        answer: `Every finite Boolean algebra is isomorphic to the power set of its set of atoms. If there are k atoms, the algebra has 2^k elements. Therefore every finite Boolean algebra has size a power of 2. The divisor lattice of a square-free number with k prime factors is Boolean and has 2^k elements; the divisor lattice of 12 = 2² · 3 has 6 elements and is distributive but not Boolean.`,
-      },
-      {
-        question: `What is the least fixed point of f(S) = S ∪ {1} on the power set of {1, 2}?`,
-        answer: `Start with the bottom element ∅. f(∅) = {1}; f({1}) = {1}; the sequence stabilizes at {1}. The least fixed point is {1}. The greatest fixed point is the top element {1, 2}, since f({1, 2}) = {1, 2}. Knaster–Tarski guarantees both exist for a monotone function on a complete lattice; the least fixed point is reached by iterating from bottom.`,
-      },
-    ],
-    cheat: [
-      "Partial order: reflexive, antisymmetric, transitive; incomparable pairs are allowed.",
-      "Hasse diagram: cover relations only; read bottom to top; omit reflexive and transitive edges.",
-      "Lattice: every pair has a join (least upper bound) and meet (greatest lower bound).",
-      "Distributive: a∧(b∨c) = (a∧b)∨(a∧c). Modular: a≤c ⇒ a∨(b∧c) = (a∨b)∧c.",
-      "Birkhoff: distributive ⇔ no M₃ or N₅ sublattice. M₃ is modular but not distributive; N₅ is neither.",
-      "Boolean algebra = complemented distributive lattice; finite size 2^k; atoms generate everything.",
-      "Knaster–Tarski: monotone f on a complete lattice has a least fixed point, reached by iterating from bottom.",
-      "Divisor lattice: join = lcm, meet = gcd; square-free n gives a Boolean algebra.",
-    ],
-    recap: `Partial orders describe hierarchy without forcing total comparison. Lattices add the ability to combine and intersect information, and distributive lattices add the familiar algebra of union and intersection. Boolean algebras are the special case that powers logic and set theory. The fixed-point theorem is the bridge from order theory to program analysis: monotone transfer functions on a finite lattice always settle.`,
-    code: {
-      title: "Build a divisor lattice and check joins and meets",
-      language: "python",
-      code: `from math import gcd def divisors(n): return [d for d in range(1, n + 1) if n % d == 0] def lcm(a, b): return a * b // gcd(a, b) n = 12
-D = divisors(n)
-for a in D: for b in D: join = lcm(a, b) meet = gcd(a, b) assert join in D and meet in D
-print(D)
-print("join(4,6) =", lcm(4, 6), "meet(4,6) =", gcd(4, 6))
-# [1, 2, 3, 4, 6, 12]
-# join(4,6) = 12 meet(4,6) = 2`,
-      explanation:
-        "Closure under lcm and gcd is exactly the lattice property for the divisibility order. The script checks every pair, which is a useful way to verify a candidate lattice before drawing its Hasse diagram.",
-    },
-    diagram: {
-      title: "The divisor lattice of 12",
-      caption:
-        "Join is lcm and meet is gcd; the diagram is a product of two chains.",
-      mermaid: `flowchart TD One[1] --> Two[2] One --> Three[3] Two --> Four[4] Two --> Six[6] Three --> Six Four --> Twelve[12] Six --> Twelve`,
-    },
-  },
-  "gate-cs-engineering-mathematics-eigenvalues-and-diagonalization": {
-    intro: `An eigenvector of a square matrix A is a nonzero vector v that A merely scales: Av = λv for some scalar λ, the eigenvalue. The direction of v is preserved; only its length changes, and possibly its sign. Eigenvalues reveal how a transformation stretches, compresses, or reflects space, and diagonalization turns repeated application of A into independent scalar multiplications. They are central to Markov chains, differential equations, principal component analysis, and stability analysis.`,
-    foundations: `The eigenvalues of A are the roots of the characteristic polynomial det(A − λI) = 0. For an n × n matrix, this polynomial has degree n, so there are n eigenvalues counted with algebraic multiplicity over the complex numbers. The eigenspace for λ is N(A − λI), and its dimension is the geometric multiplicity. The algebraic multiplicity is at least the geometric multiplicity. The trace of A equals the sum of the eigenvalues, and the determinant equals their product. A matrix is diagonalizable when A = PDP⁻¹ for a diagonal D; the columns of P are eigenvectors and the diagonal entries of D are the corresponding eigenvalues.`,
-    concepts: [
-      {
-        title: "Finding eigenvalues and eigenvectors",
-        body: `To find the eigenvalues, solve det(A − λI) = 0. For each eigenvalue λ, solve the homogeneous system (A − λI)v = 0 to find the eigenvectors. The zero vector is excluded by definition, so the eigenspace is the null space of A − λI minus the zero vector, plus the zero vector for the subspace. For a 2 × 2 matrix [[a, b], [c, d]], the characteristic polynomial is λ² − (a + d)λ + (ad − bc), so the trace and determinant appear directly. Always check an eigenvector by multiplying it back through A; arithmetic slips in the characteristic polynomial are common.`,
-      },
-      {
-        title: "Multiplicities and diagonalizability",
-        body: `The algebraic multiplicity of λ is the number of times it appears as a root of the characteristic polynomial. The geometric multiplicity is the dimension of its eigenspace. A matrix is diagonalizable exactly when the geometric multiplicity equals the algebraic multiplicity for every eigenvalue, equivalently when there are n linearly independent eigenvectors. Distinct eigenvalues always have independent eigenvectors, so a matrix with n distinct eigenvalues is automatically diagonalizable. A defective matrix has a repeated eigenvalue with too few eigenvectors; its Jordan form has off-diagonal 1s instead of a diagonal.`,
-      },
-      {
-        title: "Similarity and change of basis",
-        body: `Two matrices A and B are similar when B = P⁻¹AP for some invertible P. Similar matrices represent the same linear transformation in different bases, so they share eigenvalues, determinant, trace, rank, and characteristic polynomial. Diagonalization is the special case where the similar matrix is diagonal. The columns of P are the eigenvectors of A, and D contains the eigenvalues in the same order. If A is diagonalizable, then A^k = PD^kP⁻¹, which makes powers and matrix exponentials easy to compute.`,
-      },
-      {
-        title: "Symmetric matrices and orthogonal diagonalization",
-        body: `A real symmetric matrix has real eigenvalues and an orthonormal basis of eigenvectors. Therefore it can be written A = QΛQᵀ with Q orthogonal and Λ diagonal. This is the spectral theorem. Symmetric positive definite matrices have all eigenvalues positive; positive semidefinite matrices have nonnegative eigenvalues. The quadratic form xᵀAx is positive for every nonzero x exactly when A is positive definite. The eigenvalues of a symmetric matrix are the extrema of the Rayleigh quotient xᵀAx/xᵀx over unit vectors, which is why the largest eigenvalue is the maximum stretching factor.`,
-      },
-      {
-        title: "Applications: Markov chains, powers, and PCA",
-        body: `A stochastic matrix has nonnegative entries and columns (or rows, depending on convention) summing to 1. Its largest eigenvalue is 1, and the corresponding eigenvector is the stationary distribution of the Markov chain. Power iteration repeatedly multiplies a vector by A; if the dominant eigenvalue is unique in magnitude, the vector converges to the dominant eigenvector. In principal component analysis, the covariance matrix is symmetric positive semidefinite; its eigenvectors are the principal directions and its eigenvalues are the variances along those directions. In differential equations, eigenvalues determine stability: negative real parts decay, positive real parts grow, and imaginary parts oscillate.`,
-      },
-      {
-        title: "Jordan form and defective matrices",
-        body: `Not every matrix is diagonalizable, but every complex matrix is similar to a Jordan matrix, which is block diagonal with eigenvalues on the diagonal and 1s on the superdiagonal within each block. A Jordan block of size k for λ has λ on the diagonal, 1 on the superdiagonal, and zeros elsewhere. The number of Jordan blocks for λ equals the geometric multiplicity, and the largest block size equals the index of the eigenvalue. The Jordan form exists over the complex numbers; over the reals, a real matrix may need 2 × 2 rotation blocks for complex eigenvalues.`,
-      },
-    ],
-    worked: [
-      {
-        title: "A 2 × 2 matrix with distinct eigenvalues",
-        body: `Let A = [[4, 1], [2, 3]]. The trace is 7 and the determinant is 12 − 2 = 10, so the characteristic polynomial is λ² − 7λ + 10 = (λ − 2)(λ − 5). The eigenvalues are 2 and 5. For λ = 2, solve (A − 2I)v = 0: [[2, 1], [2, 1]]v = 0, so 2v₁ + v₂ = 0 and v = (1, −2) is an eigenvector. For λ = 5, [[−1, 1], [2, −2]]v = 0, so v₁ = v₂ and v = (1, 1) is an eigenvector. The two eigenvectors are independent, so A = P diag(2, 5) P⁻¹ with P = [[1, 1], [−2, 1]].`,
-      },
-      {
-        title: "A defective matrix",
-        body: `Let A = [[1, 1], [0, 1]]. The characteristic polynomial is (1 − λ)², so λ = 1 has algebraic multiplicity 2. Solve (A − I)v = 0: [[0, 1], [0, 0]]v = 0, so v₂ = 0 and the only eigenvectors are multiples of (1, 0). The geometric multiplicity is 1, less than the algebraic multiplicity 2, so A is not diagonalizable. Its Jordan form is [[1, 1], [0, 1]], a single 2 × 2 Jordan block.`,
-      },
-      {
-        title: "A Markov chain steady state",
-        body: `Let P = [[0.8, 0.3], [0.2, 0.7]] be a column-stochastic transition matrix. The eigenvalues solve λ² − 1.5λ + 0.5 = 0, so λ = 1 and λ = 0.5. For λ = 1, solve (P − I)v = 0: [[−0.2, 0.3], [0.2, −0.3]]v = 0, so 2v₁ = 3v₂ and v = (3, 2). Normalize to sum to 1: (0.6, 0.4). The stationary distribution is 60% in state 1 and 40% in state 2. The second eigenvalue 0.5 controls the rate of convergence to the steady state.`,
-      },
-    ],
-    exam: [
-      {
-        question: `A 3 × 3 matrix has eigenvalues 2, 2, and 5. What are its trace and determinant?`,
-        answer: `The trace is the sum of the eigenvalues: 2 + 2 + 5 = 9. The determinant is the product: 2 · 2 · 5 = 20. These identities hold for every square matrix, counting algebraic multiplicity, and they provide a quick check on a characteristic polynomial.`,
-      },
-      {
-        question: `Is every matrix with distinct eigenvalues diagonalizable?`,
-        answer: `Yes. Eigenvectors corresponding to distinct eigenvalues are linearly independent. An n × n matrix with n distinct eigenvalues therefore has n independent eigenvectors, which form a basis. The matrix is diagonalizable with those eigenvectors as the columns of P. The converse is false: a matrix with repeated eigenvalues can still be diagonalizable if each eigenspace has full geometric multiplicity.`,
-      },
-      {
-        question: `Can a real matrix have a complex eigenvalue?`,
-        answer: `Yes. The matrix [[0, −1], [1, 0]] represents a 90-degree rotation and has characteristic polynomial λ² + 1, with eigenvalues i and −i. Since the matrix has real entries, complex eigenvalues occur in conjugate pairs. The corresponding eigenvectors are complex, and the real matrix cannot be diagonalized over the reals, but it can be block-diagonalized with 2 × 2 rotation blocks.`,
-      },
-      {
-        question: `What is the dominant eigenvalue of a stochastic matrix, and why?`,
-        answer: `A stochastic matrix has eigenvalue 1. The Perron–Frobenius theorem says that for an irreducible nonnegative matrix, the spectral radius equals the largest eigenvalue and is positive; for a stochastic matrix, the spectral radius is 1. The eigenvector for eigenvalue 1 is the stationary distribution. Other eigenvalues have magnitude at most 1, and if they are strictly smaller, power iteration converges to the stationary distribution.`,
-      },
-    ],
-    cheat: [
-      "Eigenvalues solve det(A − λI) = 0; eigenvectors solve (A − λI)v = 0, v ≠ 0.",
-      "Trace = sum of eigenvalues; determinant = product of eigenvalues (with multiplicity).",
-      "Algebraic multiplicity ≥ geometric multiplicity; diagonalizable iff they are equal for every eigenvalue.",
-      "n distinct eigenvalues ⇒ diagonalizable. Symmetric real ⇒ orthogonally diagonalizable.",
-      "A = PDP⁻¹ ⇒ A^k = PD^kP⁻¹. Similar matrices share eigenvalues, determinant, trace, rank.",
-      "Symmetric positive definite ⇔ all eigenvalues > 0; positive semidefinite ⇔ all ≥ 0.",
-      "Stochastic matrix: eigenvalue 1, stationary eigenvector; second eigenvalue controls convergence.",
-      "Power iteration converges to the dominant eigenvector when the largest eigenvalue is unique in magnitude.",
-    ],
-    recap: `Eigenvalues are the invariant scaling factors of a linear transformation, and eigenvectors are the directions that survive without rotating. The characteristic polynomial finds the eigenvalues; the eigenspaces determine whether the matrix can be diagonalized. Symmetric matrices are the best case: real eigenvalues and an orthogonal eigenbasis. Markov chains, PCA, stability, and iterative methods all reduce to finding the dominant or stationary eigenvector.`,
-    code: {
-      title: "Power iteration for the dominant eigenvector",
-      language: "python",
-      code: `def power_iteration(A, steps=100): n = len(A) v = [1.0 / n] * n for _ in range(steps): w = [sum(A[i][j] * v[j] for j in range(n)) for i in range(n)] norm = max(abs(x) for x in w) or 1 v = [x / norm for x in w] eigenvalue = sum((A[i][j] * v[j]) for i in range(n) for j in range(n)) / sum(v[j] ** 2 for j in range(n)) return eigenvalue, v A = [[4, 1], [2, 3]]
-print(power_iteration(A)) # approaches eigenvalue 5 and eigenvector (1, 1)`,
-      explanation:
-        "Power iteration repeatedly applies A and rescales. The component along the dominant eigenvector grows fastest, so the direction converges to that eigenvector. The Rayleigh quotient then recovers the eigenvalue.",
-    },
-    diagram: {
-      title: "Eigenvalue decision flow",
-      caption: "Multiplicities determine whether a matrix is diagonalizable.",
-      mermaid: `flowchart TD A[Matrix A] --> C[Characteristic polynomial] C --> E[Eigenvalues] E --> G[Eigenspaces: geometric multiplicities] G --> Q{Geometric = algebraic for all?} Q -->|Yes| D[Diagonalizable: A = PDP^-1] Q -->|No| J[Defective: Jordan form] D --> S{Symmetric?} S -->|Yes| O[Orthogonal: A = QΛQ^T] S -->|No| P[General similarity]`,
-    },
-  },
-  "gate-cs-engineering-mathematics-random-variables-and-distributions": {
-    intro: `A random variable turns the outcomes of an experiment into numbers. If Ω is the sample space, a random variable X is a function X : Ω → ℝ. The distribution of X describes how probability is spread across those numbers. A discrete random variable has a probability mass function p(x) = P(X = x), and a continuous random variable has a probability density function f(x) such that P(a ≤ X ≤ b) = ∫ₐᵇ f(x) dx. The cumulative distribution function F(x) = P(X ≤ x) works for both and is often the cleanest object to manipulate.`,
-    foundations: `For a discrete variable, Σ p(x) = 1 and p(x) ≥ 0. For a continuous variable, ∫ f(x) dx = 1 and f(x) ≥ 0, but f(x) is not itself a probability; only integrals over intervals are probabilities. The CDF is nondecreasing, right-continuous, goes from 0 to 1, and satisfies P(a < X ≤ b) = F(b) − F(a). The expectation of g(X) is Σ g(x)p(x) or ∫ g(x)f(x) dx; this is sometimes called the law of the unconscious statistician. Variance is E[(X − μ)²] = E[X²] − μ². The moment generating function M_X(t) = E[e^{tX}] encodes all moments when it exists in a neighborhood of zero.`,
-    concepts: [
-      {
-        title: "Mass, density, and the CDF",
-        body: `A discrete distribution assigns positive probability to individual points. A continuous distribution assigns probability zero to every individual point, so P(X = a) = 0 even though X can equal a; probability lives in intervals. The density f is the derivative of the CDF at points where the derivative exists. A mixed distribution has both a discrete part and a continuous part, and its CDF has jumps plus a smooth component. When a problem gives a CDF, differentiate it to get the density on the continuous pieces and read the jumps as point masses. Always check that the total probability integrates or sums to 1.`,
-      },
-      {
-        title: "Expectation, variance, and moments",
-        body: `Expectation is a weighted average: each value is weighted by its probability or density. It is linear regardless of dependence: E[aX + bY] = aE[X] + bE[Y]. Variance measures squared spread around the mean: Var(aX + b) = a²Var(X). The standard deviation is the square root of the variance and has the same units as X. The k-th moment is E[X^k]; the k-th central moment is E[(X − μ)^k]. Skewness standardizes the third central moment, and kurtosis standardizes the fourth. The moment generating function, when it exists, uniquely determines the distribution and makes sums of independent variables easy: M_{X+Y}(t) = M_X(t)M_Y(t).`,
-      },
-      {
-        title: "Discrete distributions",
-        body: `Bernoulli(p) is a single yes/no trial, with mean p and variance p(1 − p). Binomial(n, p) counts successes in n independent Bernoulli trials, with mean np and variance np(1 − p); its PMF is C(n, k)p^k(1 − p)^{n−k}. Geometric(p) counts trials until the first success, with mean 1/p and variance (1 − p)/p²; it is memoryless in the discrete sense that P(X > m + n | X > m) = P(X > n). Negative binomial(r, p) counts trials until the r-th success, with mean r/p. Poisson(λ) counts events in a fixed interval, with mean and variance λ; it is the limit of Binomial(n, λ/n) as n grows. Hypergeometric models sampling without replacement from a finite population, with mean nK/N and variance n(K/N)(1 − K/N)(N − n)/(N − 1).`,
-      },
-      {
-        title: "Continuous distributions",
-        body: `Uniform(a, b) has constant density 1/(b − a), mean (a + b)/2, and variance (b − a)²/12. Exponential(λ) has density λe^{−λx} for x ≥ 0, mean 1/λ, variance 1/λ², and is memoryless: P(X > s + t | X > s) = P(X > t). Normal(μ, σ²) has the bell-shaped density; standardizing Z = (X − μ)/σ gives the standard normal, and about 68% of the mass lies within one standard deviation, 95% within two, and 99.7% within three. Gamma generalizes the exponential and models sums of waiting times. Beta is a flexible distribution on [0, 1], often used for probabilities and proportions.`,
-      },
-      {
-        title: "Joint distributions and independence",
-        body: `For two random variables, the joint CDF is F(x, y) = P(X ≤ x, Y ≤ y). In the discrete case, the joint PMF is p(x, y) = P(X = x, Y = y); in the continuous case, the joint density f(x, y) integrates over regions to give probabilities. The marginal distributions are obtained by summing or integrating out the other variable. X and Y are independent when the joint distribution factors: p(x, y) = p_X(x)p_Y(y) or f(x, y) = f_X(x)f_Y(y). Independence implies Cov(X, Y) = 0, but zero covariance does not imply independence in general; the converse holds for jointly normal variables. Conditional expectation E[Y | X = x] is a function of x, and the law of total expectation says E[Y] = E[E[Y | X]].`,
-      },
-      {
-        title: "Transformations and sums",
-        body: `If Y = g(X) and g is one-to-one, the density of Y is f_X(g⁻¹(y)) |d/dy g⁻¹(y)|. The absolute value of the derivative is the Jacobian factor that preserves total probability. For sums of independent variables, the distribution of X + Y is the convolution of their distributions: the PMF is Σ p_X(k)p_Y(n − k), and the density is ∫ f_X(t)f_Y(z − t) dt. Poisson variables add: Poisson(λ₁) + Poisson(λ₂) = Poisson(λ₁ + λ₂). Binomials with the same p add their trial counts. Normal variables add means and variances. The central limit theorem then explains why sums of many small independent effects are approximately normal.`,
-      },
-    ],
-    worked: [
-      {
-        title: "A binomial probability",
-        body: `A multiple-choice test has 10 questions, each with 4 options, and a student guesses independently. Let X be the number correct. Then X ~ Binomial(10, 0.25). The probability of exactly 3 correct is C(10, 3)(0.25)³(0.75)⁷ = 120 · 0.015625 · 0.1334839 ≈ 0.2503. The mean is 2.5 and the variance is 10 · 0.25 · 0.75 = 1.875. The probability of at least 8 correct is tiny: C(10,8)(0.25)⁸(0.75)² + C(10,9)(0.25)⁹(0.75) + (0.25)¹⁰ ≈ 0.000416. Guessing is not a strategy.`,
-      },
-      {
-        title: "Poisson approximation",
-        body: `A call center receives an average of 3 calls per minute. Model the count as Poisson(3). The probability of exactly 5 calls is e^{−3}3⁵/5! ≈ 0.1008. The probability of at most 2 calls is e^{−3}(1 + 3 + 4.5) ≈ 0.4232. If the rate were 3 per minute and we looked at a 2-minute interval, the count would be Poisson(6). The Poisson model assumes independent events with a constant rate; clustering or a varying rate violates the assumption. For a binomial with large n and small p, Poisson(np) is a good approximation.`,
-      },
-      {
-        title: "Exponential memorylessness",
-        body: `The lifetime of a component is exponential with mean 5 years, so λ = 1/5. The probability it lasts more than 8 years is e^{−8/5} ≈ 0.2019. Given that it has already lasted 3 years, the probability it lasts at least 5 more years is P(X > 8 | X > 3) = e^{−8/5}/e^{−3/5} = e^{−1} ≈ 0.3679, which equals P(X > 5). The component does not age in this model; the remaining lifetime distribution is the same regardless of how long it has survived.`,
-      },
-      {
-        title: "Standardizing a normal variable",
-        body: `Suppose X ~ Normal(70, 10²). Find P(60 ≤ X ≤ 85). Standardize: z₁ = (60 − 70)/10 = −1 and z₂ = (85 − 70)/10 = 1.5. The probability is Φ(1.5) − Φ(−1) = 0.9332 − 0.1587 = 0.7745. The interval is not symmetric around the mean, so the two tail probabilities must be looked up separately. For P(X > 90), z = 2 and the upper tail is 1 − Φ(2) ≈ 0.0228.`,
-      },
-    ],
-    exam: [
-      {
-        question: `X is uniform on [0, 10]. Find E[X], Var(X), and P(X < 3).`,
-        answer: `For Uniform(0, 10), the mean is 5 and the variance is (10 − 0)²/12 = 100/12 ≈ 8.33. The density is 1/10 on [0, 10], so P(X < 3) = 3/10 = 0.3. The CDF is F(x) = x/10 for 0 ≤ x ≤ 10, which gives the same answer directly.`,
-      },
-      {
-        question: `If X ~ Poisson(4), find P(X = 0), P(X ≥ 2), and Var(X).`,
-        answer: `P(X = 0) = e^{−4} ≈ 0.0183. P(X ≥ 2) = 1 − P(X = 0) − P(X = 1) = 1 − e^{−4}(1 + 4) ≈ 1 − 0.0916 = 0.9084. The variance of Poisson(4) is 4, equal to its mean.`,
-      },
-      {
-        question: `Two independent random variables have Var(X) = 3 and Var(Y) = 5. Find Var(2X − Y + 4).`,
-        answer: `Use Var(aX + bY + c) = a²Var(X) + b²Var(Y) + 2abCov(X, Y). Independence makes Cov(X, Y) = 0. Therefore Var(2X − Y + 4) = 4 · 3 + (−1)² · 5 = 12 + 5 = 17. The constant 4 does not affect variance.`,
-      },
-      {
-        question: `A geometric random variable has p = 0.2. What is the probability that the first success occurs on the third trial?`,
-        answer: `P(X = 3) = (1 − p)²p = 0.8² · 0.2 = 0.128. The mean is 1/p = 5 trials, and the variance is (1 − p)/p² = 0.8/0.04 = 20. The geometric distribution is memoryless, so after two failures the expected additional trials is still 5.`,
-      },
-    ],
-    cheat: [
-      "PMF sums to 1; PDF integrates to 1; F(x) = P(X ≤ x), and P(a < X ≤ b) = F(b) − F(a).",
-      "E[g(X)] = Σg(x)p(x) or ∫g(x)f(x)dx; Var(X) = E[X²] − (E[X])².",
-      "Bernoulli(p): mean p, variance p(1−p). Binomial(n,p): np, np(1−p).",
-      "Geometric(p): mean 1/p, variance (1−p)/p²; memoryless. Poisson(λ): mean λ, variance λ.",
-      "Uniform(a,b): mean (a+b)/2, variance (b−a)²/12. Exponential(λ): mean 1/λ, variance 1/λ².",
-      "Normal(μ,σ²): standardize z = (x−μ)/σ; 68–95–99.7 rule.",
-      "Independent sums: Poissons add; binomials with same p add n; normals add means and variances.",
-      "Cov(X,Y) = E[XY] − E[X]E[Y]; independence ⇒ covariance 0, but not conversely.",
-    ],
-    recap: `Random variables convert outcomes into numbers, and distributions describe the probability of those numbers. Discrete variables use sums; continuous variables use integrals. Expectation and variance summarize location and spread, while the standard families provide ready-made models for counts, waiting times, and measurement error. Joint distributions and convolutions extend the toolkit to several variables, and the normal distribution reappears through the central limit theorem.`,
-    code: {
-      title: "Simulate distributions and compare sample moments",
-      language: "python",
-      code: `import random, statistics def binomial(n, p): return sum(random.random() < p for _ in range(n)) def poisson(lam): # Knuth's algorithm import math L, k, prod = math.exp(-lam), 0, 1.0 while True: prod *= random.random() if prod <= L: return k k += 1 b = [binomial(10, 0.25) for _ in range(100000)]
-p = [poisson(3) for _ in range(100000)]
-print(round(statistics.mean(b), 3), round(statistics.pvariance(b), 3)) # 2.5, 1.875
-print(round(statistics.mean(p), 3), round(statistics.pvariance(p), 3)) # 3, 3`,
-      explanation:
-        "The sample means and variances converge to the theoretical values. Simulation is a check on intuition, not a substitute for the formulas, but it is useful for seeing the shape of a distribution before calculating a tail probability.",
-    },
-    diagram: {
-      title: "Choosing a distribution",
-      caption:
-        "The data type and the experiment structure point to the right family.",
-      mermaid: `flowchart TD Q[Random variable] --> D{Discrete or continuous?} D -->|Discrete| C{What is counted?} C -->|Successes in n trials| B[Binomial] C -->|Trials until first success| G[Geometric] C -->|Events in an interval| P[Poisson] C -->|Sample without replacement| H[Hypergeometric] D -->|Continuous| W{What is measured?} W -->|Waiting time| E[Exponential] W -->|Symmetric measurement error| N[Normal] W -->|Proportion in [0,1]| BE[Beta]`,
-    },
-  },
-  "gate-cs-engineering-mathematics-recurrence-relations-and-generating-functions":
-    {
-      intro: `A recurrence relation defines each term of a sequence using earlier terms. The Fibonacci sequence Fₙ = Fₙ₋₁ + Fₙ₋₂ with F₀ = 0 and F₁ = 1 is the canonical example. Recurrences describe the running time of divide-and-conquer algorithms, the number of combinatorial objects of a given size, and the state of a system that evolves in discrete steps. Solving a recurrence means finding a closed form, an asymptotic bound, or both.`,
-      foundations: `A linear recurrence has the form aₙ = c₁aₙ₋₁ + c₂aₙ₋₂ + ... + cₖaₙ₋ₖ + f(n). It is homogeneous when f(n) = 0 and has constant coefficients when the cᵢ do not depend on n. The order is k, the number of previous terms used. The characteristic equation of a homogeneous constant-coefficient recurrence is rᵏ − c₁rᵏ⁻¹ − ... − cₖ = 0. If the roots are distinct, the general solution is a linear combination of rᵢⁿ. If a root r is repeated m times, the corresponding terms are rⁿ, nrⁿ, ..., nᵐ⁻¹rⁿ. A nonhomogeneous recurrence needs a particular solution in addition to the homogeneous solution; the particular solution is guessed from the form of f(n).`,
-      concepts: [
-        {
-          title: "First-order recurrences and iteration",
-          body: `A first-order linear recurrence has the form aₙ = r aₙ₋₁ + d. Iterating gives aₙ = rⁿa₀ + d(1 + r + ... + rⁿ⁻¹). When r ≠ 1, the sum is d(rⁿ − 1)/(r − 1); when r = 1, it is dn. The fixed point is a* = d/(1 − r) when r ≠ 1, and the solution can be written aₙ = a* + (a₀ − a*)rⁿ. Compound interest, population growth with immigration, and the number of nodes in a branching process all fit this pattern. The key question is whether |r| < 1 (converges to the fixed point), |r| > 1 (grows exponentially), or |r| = 1 (linear or constant).`,
-        },
-        {
-          title: "Homogeneous second-order recurrences",
-          body: `For aₙ = c₁aₙ₋₁ + c₂aₙ₋₂, solve r² − c₁r − c₂ = 0. If the roots r₁ and r₂ are distinct, aₙ = A r₁ⁿ + B r₂ⁿ, with A and B determined by the initial conditions. If the roots are equal, aₙ = (A + Bn)rⁿ. The Fibonacci recurrence has characteristic equation r² − r − 1 = 0, with roots φ = (1 + √5)/2 and ψ = (1 − √5)/2. The initial conditions F₀ = 0 and F₁ = 1 give Binet's formula Fₙ = (φⁿ − ψⁿ)/√5. Since |ψ| < 1, Fₙ is the nearest integer to φⁿ/√5 for large n.`,
-        },
-        {
-          title: "Nonhomogeneous recurrences",
-          body: `For aₙ − c₁aₙ₋₁ − ... − cₖaₙ₋ₖ = f(n), first solve the homogeneous recurrence, then find one particular solution. If f(n) is a polynomial of degree d, guess a polynomial of degree d; if f(n) is an exponential cⁿ, guess a constant times cⁿ, unless c is already a root of the characteristic equation, in which case multiply by n (or nᵐ for a root of multiplicity m). The general solution is the homogeneous solution plus the particular solution. Initial conditions determine the constants. For example, aₙ − 3aₙ₋₁ = 2ⁿ has homogeneous solution A3ⁿ and particular solution D2ⁿ; substituting gives D = −2, so aₙ = A3ⁿ − 2^{n+1}.`,
-        },
-        {
-          title: "Generating functions",
-          body: `The ordinary generating function of a sequence aₙ is A(x) = Σ aₙxⁿ. It turns a recurrence into an algebraic equation. The shift rule says Σ aₙ₊₁xⁿ = (A(x) − a₀)/x, and the convolution rule says the product of two generating functions corresponds to the convolution of their coefficients. For Fibonacci, F(x) = Σ Fₙxⁿ satisfies F(x) = x + xF(x) + x²F(x), so F(x) = x/(1 − x − x²). Partial fractions recover Binet's formula. Generating functions are especially powerful for combinatorial recurrences because multiplication of generating functions corresponds to choosing how to split a structure.`,
-        },
-        {
-          title: "Catalan numbers",
-          body: `The Catalan numbers satisfy C₀ = 1 and Cₙ = Σ_{i=0}^{n−1} CᵢCₙ₋₁₋ᵢ for n ≥ 1. The generating function C(x) = Σ Cₙxⁿ satisfies C(x) = 1 + xC(x)². Solving the quadratic and choosing the branch that is finite at 0 gives C(x) = (1 − √(1 − 4x))/(2x). Expanding the square root gives Cₙ = C(2n, n)/(n + 1). Catalan numbers count balanced parenthesis strings, full binary trees with n internal nodes, Dyck paths that never go below the axis, and triangulations of a convex (n + 2)-gon. Recognizing the convolution recurrence is usually the key step.`,
-        },
-        {
-          title: "Divide-and-conquer recurrences",
-          body: `Recurrences of the form T(n) = aT(n/b) + f(n) describe algorithms that split a problem into a subproblems of size n/b and spend f(n) combining the results. The Master theorem compares f(n) with n^{log_b a}. If f(n) = O(n^{log_b a − ε}) for some ε > 0, then T(n) = Θ(n^{log_b a}). If f(n) = Θ(n^{log_b a}), then T(n) = Θ(n^{log_b a} log n). If f(n) = Ω(n^{log_b a + ε}) and the regularity condition af(n/b) ≤ cf(n) holds for some c < 1, then T(n) = Θ(f(n)). Merge sort has a = 2, b = 2, f(n) = n, so T(n) = Θ(n log n). Binary search has a = 1, b = 2, f(n) = 1, so T(n) = Θ(log n).`,
-        },
-      ],
-      worked: [
-        {
-          title: "Solving a second-order recurrence",
-          body: `Solve aₙ = 5aₙ₋₁ − 6aₙ₋₂ with a₀ = 1 and a₁ = 2. The characteristic equation is r² − 5r + 6 = 0, with roots r = 2 and r = 3. The general solution is aₙ = A2ⁿ + B3ⁿ. Using the initial conditions: A + B = 1 and 2A + 3B = 2. Subtract twice the first equation from the second: B = 0, so A = 1. Therefore aₙ = 2ⁿ. The sequence is 1, 2, 4, 8, ..., which indeed satisfies the recurrence.`,
-        },
-        {
-          title: "A nonhomogeneous recurrence",
-          body: `Solve aₙ = 3aₙ₋₁ + 2ⁿ with a₀ = 1. The homogeneous solution is A3ⁿ. Since 2 is not a root of the homogeneous characteristic equation, guess a particular solution D2ⁿ. Substitute: D2ⁿ = 3D2ⁿ⁻¹ + 2ⁿ. Divide by 2ⁿ⁻¹: 2D = 3D + 2, so D = −2. The general solution is aₙ = A3ⁿ − 2^{n+1}. Using a₀ = 1: A − 2 = 1, so A = 3. Therefore aₙ = 3^{n+1} − 2^{n+1}. Check n = 1: 9 − 4 = 5, and 3 · 1 + 2 = 5.`,
-        },
-        {
-          title: "Merge sort recurrence",
-          body: `Merge sort splits an array of n elements into two halves, sorts each recursively, and merges them in linear time. The recurrence is T(n) = 2T(n/2) + n, with T(1) = 1. Here a = 2, b = 2, so n^{log_b a} = n. Since f(n) = n = Θ(n^{log_b a}), the Master theorem gives T(n) = Θ(n log n). A recursion tree shows log n levels, each costing n, for a total of n log n. The same result follows by unrolling: T(n) = 2T(n/2) + n = 4T(n/4) + 2n = ... = nT(1) + n log n.`,
-        },
-        {
-          title: "Counting balanced parentheses",
-          body: `The number of balanced parenthesis strings with n pairs is the Catalan number Cₙ. For n = 3, the five strings are ((())), (()()), (())(), ()(()), and ()()(). The recurrence Cₙ = Σ CᵢCₙ₋₁₋ᵢ comes from splitting at the first return to zero: the string is a balanced prefix wrapped around a balanced remainder. The closed form is Cₙ = C(2n, n)/(n + 1). For n = 3, C(6, 3)/4 = 20/4 = 5.`,
-        },
-      ],
-      exam: [
-        {
-          question: `Solve T(n) = 4T(n/2) + n with T(1) = 1.`,
-          answer: `Here a = 4, b = 2, so n^{log_b a} = n². The forcing function f(n) = n is polynomially smaller than n², so the Master theorem's first case applies: T(n) = Θ(n²). Intuitively, the number of leaves is 4^{log₂ n} = n², and the work at the leaves dominates the linear merge cost at each level.`,
-        },
-        {
-          question: `Find the generating function for the sequence 1, 1, 1, 1, ... and use it to sum the series.`,
-          answer: `The generating function is A(x) = Σ_{n≥0} xⁿ = 1/(1 − x) for |x| < 1. This is the geometric series. Differentiating gives Σ n x^{n−1} = 1/(1 − x)², so Σ n xⁿ = x/(1 − x)². These identities are the basic building blocks for solving recurrences with generating functions.`,
-        },
-        {
-          question: `What is the closed form of the Fibonacci recurrence Fₙ = Fₙ₋₁ + Fₙ₋₂ with F₀ = 0, F₁ = 1?`,
-          answer: `The characteristic roots are φ = (1 + √5)/2 and ψ = (1 − √5)/2. The general solution is Fₙ = Aφⁿ + Bψⁿ. Initial conditions give A = 1/√5 and B = −1/√5, so Fₙ = (φⁿ − ψⁿ)/√5. Since |ψ| < 1, the second term vanishes, and Fₙ is the nearest integer to φⁿ/√5.`,
-        },
-        {
-          question: `How many full binary trees are there with 4 internal nodes?`,
-          answer: `The number of full binary trees with n internal nodes is the Catalan number Cₙ. For n = 4, C₄ = C(8, 4)/5 = 70/5 = 14. The recurrence Cₙ = Σ CᵢCₙ₋₁₋ᵢ splits the tree at the root into a left subtree with i internal nodes and a right subtree with n − 1 − i internal nodes.`,
-        },
-      ],
-      cheat: [
-        "First order aₙ = raₙ₋₁ + d: aₙ = rⁿa₀ + d(rⁿ−1)/(r−1) for r ≠ 1; aₙ = a₀ + dn for r = 1.",
-        "Homogeneous second order: solve r² − c₁r − c₂ = 0; distinct roots A r₁ⁿ + B r₂ⁿ; repeated (A + Bn)rⁿ.",
-        "Fibonacci: Fₙ = (φⁿ − ψⁿ)/√5, φ = (1+√5)/2, ψ = (1−√5)/2.",
-        "Nonhomogeneous: general = homogeneous + particular; multiply guess by n on resonance.",
-        "Generating function: A(x) = Σaₙxⁿ; shift (A − a₀)/x; convolution = product.",
-        "Fibonacci GF: x/(1 − x − x²). Catalan GF: (1 − √(1−4x))/(2x).",
-        "Catalan: Cₙ = C(2n,n)/(n+1); counts balanced parentheses, full binary trees, Dyck paths.",
-        "Master theorem: compare f(n) with n^{log_b a}; cases Θ(n^{log_b a}), Θ(n^{log_b a} log n), Θ(f(n)).",
-      ],
-      recap: `Recurrences describe sequences by their history. The characteristic equation handles linear homogeneous recurrences, a particular solution handles forcing terms, and generating functions turn the whole sequence into one algebraic object. Catalan numbers and the Master theorem are the two recurrences that appear most often in algorithms and combinatorics. The safe workflow is always the same: identify the type, solve the homogeneous part, find a particular solution or generating function, and fit the initial conditions.`,
-      code: {
-        title: "Dynamic programming for Fibonacci and Catalan numbers",
-        language: "python",
-        code: `def fib(n): a, b = 0, 1 for _ in range(n): a, b = b, a + b return a def catalan(n): dp = [0] * (n + 1) dp[0] = 1 for i in range(1, n + 1): dp[i] = sum(dp[j] * dp[i - 1 - j] for j in range(i)) return dp[n] print([fib(i) for i in range(10)])
-print([catalan(i) for i in range(6)])
-# [0,1,1,2,3,5,8,13,21,34]
-# [1,1,2,5,14,42]`,
-        explanation:
-          "The iterative Fibonacci routine avoids the exponential recursion by keeping only the last two values. The Catalan routine directly implements the convolution recurrence; its O(n²) cost is fine for moderate n, while the closed form is faster for a single large value.",
-      },
-      diagram: {
-        title: "Choosing a recurrence technique",
-        caption: "The shape of the recurrence determines the method.",
-        mermaid: `flowchart TD R[Recurrence] --> T{Type} T -->|First order| I[Iterate or fixed point] T -->|Linear homogeneous| C[Characteristic roots] T -->|Nonhomogeneous| P[Homogeneous + particular] T -->|Combinatorial convolution| G[Generating function] T -->|Divide and conquer| M[Master theorem or recursion tree] C --> F[Fit initial conditions] P --> F G --> F M --> B[Asymptotic bound]`,
-      },
-    },
 };

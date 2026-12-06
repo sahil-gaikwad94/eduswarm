@@ -45,7 +45,7 @@ export const flagshipKnowledge: Record<string, LocalKnowledge> = {
     diagram: { title: 'How f(n) climbs against n^p', caption: 'The ratio f(n)/nᵖ decides the Master-theorem case.', mermaid: 'flowchart LR\n  A[T(n) = aT(n/b) + f(n)] --> B["p = log_b a"]\n  B --> C{"f(n) vs n^p"}\n  C -->|"f = o(n^p)"| D["Case 1: Θ(n^p)"]\n  C -->|"f = Θ(n^p · log^k n)"| E["Case 2: Θ(n^p log^(k+1) n)"]\n  C -->|"f = Ω(n^p)"| F["Case 3: Θ(f(n))"]' },
   },
 
-  'gate-cs-engineering-mathematics-probability': {
+  'gate-cs-engineering-mathematics-probability-statistics-conditional-probability-distributions-expectation': {
     focus: 'reading uncertainty as arithmetic — the single most-tested GA and CS subject across GATE papers',
     mentalModel: 'Probability is counting with a budget. Every answer = (favorable outcomes) / (total outcomes) over an explicitly defined sample space — and most tricks are tricks of framing the space, not of computation.',
     mechanics: [
@@ -77,7 +77,7 @@ export const flagshipKnowledge: Record<string, LocalKnowledge> = {
     diagram: { title: 'From prevalence to posterior', caption: 'Positive predictive value collapses at low prevalence.', mermaid: 'flowchart LR\n  A[Population Ω] --> B["Sick (prevalence p)"]\n  A --> C["Healthy (1−p)"]\n  B --> D["True positive rate (sensitivity)"]\n  C --> E["False positive rate (1−specificity)"]\n  D --> F["P(sick | positive)"]\n  E --> F' },
   },
 
-  'gate-cs-operating-systems-synchronization-and-deadlocks': {
+  'gate-cs-operating-systems-process-synchronisation-critical-sections-locks-semaphores': {
     focus: 'what happens when two threads reach for the same resource — and how exams exploit your impatience',
     mentalModel: 'A deadlock needs all four Coffman conditions at once: mutual exclusion, hold-and-wait, no preemption, and circular wait. Remove one and deadlock becomes impossible — every fix is just removing one of the four under the hood.',
     mechanics: [
@@ -109,7 +109,7 @@ export const flagshipKnowledge: Record<string, LocalKnowledge> = {
     diagram: { title: 'Circular wait — the deadlock ring', caption: 'Two threads, two locks, crossed order: each holds one and waits for the other.', mermaid: 'flowchart LR\n  P1((P1)) -- holds A, wants B --> P2((P2))\n  P2 -- holds B, wants A --> P1\n  style P1 fill:#ffd8c2\n  style P2 fill:#ffd8c2' },
   },
 
-  'gate-cs-operating-systems-memory-management': {
+  'gate-cs-operating-systems-memory-management-paging-virtual-memory-page-replacement': {
     focus: 'how the OS turns physical 4 KB frames into the illusion of infinite, perfectly dense memory',
     mentalModel: 'Virtual memory decouples what the program sees (contiguous address space) from what the RAM holds (scattered physical frames). Page table walks use the TLB as a cache because page tables themselves are memory too.',
     mechanics: [
@@ -141,7 +141,7 @@ export const flagshipKnowledge: Record<string, LocalKnowledge> = {
     diagram: { title: 'Address translation path', caption: 'TLB hit = one cycle; TLB miss = page-table walk; page fault = disk.', mermaid: 'flowchart LR\n  V[Virtual address] --> T{TLB hit?}\n  T -->|yes| F[Physical frame + offset]\n  T -->|no| W[Page-table walk]\n  W --> P{Present?}\n  P -->|yes| F\n  P -->|"no (page fault)"| D[Load from disk]\n  D --> F' },
   },
 
-  'gate-cs-database-management-systems-functional-dependencies-and-normalization': {
+  'gate-cs-databases-functional-dependencies-attribute-closure-normalisation': {
     focus: 'when a table holds a fact twice, and the systematic way SQL engineers remove it',
     mentalModel: 'Normalization is closure computation: from a set of FDs you can compute (1) every attribute’s closure, (2) every candidate key, (3) which normal form the relation is in — no intuition required, just two rules repeated until stable.',
     mechanics: [
@@ -173,7 +173,7 @@ export const flagshipKnowledge: Record<string, LocalKnowledge> = {
     diagram: { title: 'Normalization ladder', caption: 'Each rung eliminates one class of redundancy.', mermaid: 'flowchart TD\n  U[UNF: nested, repeating] --> F[1NF: atomic cells]\n  F --> S[2NF: no partial dependency]\n  S --> T[3NF: no transitive dependency]\n  T --> B[BCNF: every determinant a superkey]\n  B --> D[4NF/5NF: multivalued / join dependencies]' },
   },
 
-  'gate-cs-computer-networks-transport-layer': {
+  'gate-cs-computer-networks-transport-application-layers-udp-tcp-congestion-dns-http': {
     focus: 'what TCP promises and what it quietly refuses to promise — the most-asked CN module in GATE',
     mentalModel: 'TCP is a byte-stream service built on two independent control loops: flow control (protect the receiver) and congestion control (protect the network). Everything else — handshake, retransmission, ordering — serves those two loops.',
     mechanics: [
@@ -205,7 +205,7 @@ export const flagshipKnowledge: Record<string, LocalKnowledge> = {
     diagram: { title: 'Two loops, one connection', caption: 'Flow control protects the receiver; congestion control protects the network — effective window is the tighter of the two.', mermaid: 'flowchart LR\n  C[Sender] -->|"data (await min(rwnd, cwnd) unacked)"| N[Network]\n  N --> R[Receiver]\n  R -->|"ACK + rwnd (buffer free bytes)"| C\n  C -->|"cwnd grows: SS ×2, CA +1"| S[Slow start / CA state machine]' },
   },
 
-  'gate-cs-theory-of-computation-regular-languages-and-finite-automata': {
+  'gate-cs-theory-of-computation-regular-languages-expressions-automata-closure-pumping': {
     focus: 'the smallest machine class, yet the densest source of exam tricks in the entire TOC syllabus',
     mentalModel: 'Regular languages are exactly what finite automata can recognize and nothing more — closed under union/intersection/complement/concatenation/star, not under infinite intersection or complement tricks across different alphabets. Anything “count to n and remember” is infinite-state and therefore not regular.',
     mechanics: [

@@ -38,7 +38,6 @@ import { compilerDesign } from './lessons/compiler-design.js';
 import { databaseManagementSystems } from './lessons/database-management-systems.js';
 import { computerNetworks } from './lessons/computer-networks.js';
 import { generalAptitudeAndGateStrategy } from './lessons/general-aptitude-and-gate-strategy.js';
-import { pyqMarathonsAndTestStrategy } from './lessons/pyq-marathons-and-test-strategy.js';
 import { webFoundations } from './lessons/web-foundations.js';
 import { engineeringFoundations } from './lessons/engineering-foundations.js';
 import { javascriptAndTypeScript } from './lessons/javascript-and-typescript.js';
@@ -75,7 +74,6 @@ export const TOPIC_LESSONS: Record<string, TopicLesson> = {
   ...databaseManagementSystems,
   ...computerNetworks,
   ...generalAptitudeAndGateStrategy,
-  ...pyqMarathonsAndTestStrategy,
   ...webFoundations,
   ...engineeringFoundations,
   ...javascriptAndTypeScript,

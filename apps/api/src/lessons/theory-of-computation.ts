@@ -1,548 +1,601 @@
 import type { TopicLesson } from "../topicLessons.js";
 
 /**
- * Theory of Computation — 6 authored topic lessons.
- *
- * Standalone chapters per topic. Subject-first prose, foundations, core
- * concepts, worked examples, exam practice, cheat sheet, recap. No shared
- * templates, no runtime composition.
+ * Theory of Computation — 3 authored topic lessons, rewritten from the
+ * 06 — Theory of Computation hub tutorials in Notion (2026-12-06).
+ * Subject-first prose, foundations, core concepts with slow traces,
+ * worked examples, exam practice, cheat sheet, recap. No shared templates.
  */
 export const theoryOfComputation: Record<string, TopicLesson> = {
-  "gate-cs-theory-of-computation-regular-languages-and-finite-automata": {
-    intro: `Regular languages and finite automata are the simplest nontrivial model of computation — a machine with finite memory that recognizes exactly the languages defined by regular expressions. The subject covers DFAs, NFAs and their equivalence, regular expressions, closure properties, and minimization; the foundation entire automata theory rests on, and the layer that lexers are built from.`,
-    foundations: `DFA: 5-tuple (Q, Σ, δ, q0, F) — finite states, alphabet, transition function δ: Q×Σ → Q (total), start state, accept states; processes input deterministically; accepts if ends in F. NFA: δ: Q×Σε → 2^Q — subsets, ε-moves allowed; nondeterminism = parallel exploration; every DFA is an NFA; every NFA converts to DFA via subset construction (Q_D states = subsets of Q_N; 2^n blowup possible but rare in practice). Regular expressions: operators union, concatenation, Kleene star; RE ≡ NFA ≡ DFA ≡ regular language — the four faces of one class. Closure: regular languages closed under union, intersection, complement, concatenation, star, reversal, homomorphism, intersection with regular. Myhill–Nerode: minimal states = equivalence classes of distinguishable prefixes.`,
+  "gate-cs-theory-of-computation-regular-languages-expressions-automata-closure-pumping": {
+    intro: `Think of a copy-shop clerk with only a few labelled trays, who reads an order one symbol at a time and files a short note instead of copying the whole order. Tiny trace: start with blank trays, read a and file an a-note, then read b and file a b-note, so the finished order is ab. A regular language is a set of finite strings over a finite alphabet that a finite automaton can recognise with a fixed number of states, equivalently a language named by a regular expression. This lesson builds that equivalence piece by piece: alphabets and string operations, regular-expression syntax and precedence, DFA design, NFA and ε-NFA acceptance, subset construction, closure properties with minimisation, and the pumping lemma with Myhill–Nerode distinguishability. The boundary matters for GATE because finite memory explains both what these machines do well and what they provably cannot do. A DFA can remember parity, a remainder modulo 3, or the longest useful suffix of a target pattern, because each is a finite summary of everything read so far. It cannot store an unbounded count, and that single limitation drives the non-regularity proofs at the end.`,
+    foundations: `An alphabet Σ is a finite symbol set. ε is the one empty string of length 0. Σ* is every finite string over Σ including ε; Σ+ excludes ε. ∅ is the empty language with no strings at all, which is different from {ε}, the language containing exactly the empty string. A DFA is (Q, Σ, δ, q0, F): δ maps each state and symbol to exactly one next state in a complete DFA, so a dead state is added whenever a transition is missing. An NFA allows zero, one, or many next states and ε-moves consuming no input. Regular-expression precedence is star first, then concatenation, then union, so ab* means a followed by zero or more b symbols, not (ab)*. The three descriptions — regular expression, NFA or ε-NFA, and DFA — name exactly the regular languages. Subset construction starts from the ε-closure of the start state, and every DFA state is a set of NFA states, possibly the empty set acting as a dead state.`,
     concepts: [
       {
-        title: "DFA mechanics: tracing and construction basics.",
-        body: `A DFA reads one symbol, moves to exactly one next state per the table; if the table has a missing entry it is not a DFA. Acceptance: after consuming input, state ∈ F — the whole string is consumed, no lookahead. Constructing a DFA from a language spec: distinguish prefixes by what they demand of the rest — the state set is the number of distinguishable remainder classes; for "ends with 01" you need at least 3 states (seen nothing relevant, seen 0, seen 01-accept); minimization (partition refinement on acceptance then distinguishability) removes redundant states every time.`,
+        title: "Symbols, strings, and sets of strings",
+        body: `Picture a clerk who reads symbols one at a time and may keep notes in only a few labelled trays, never a full copy of everything read so far. The allowed symbols are the menu: an alphabet is just that finite set of symbols that may appear, here a and b. A string is one finite order placed from that menu, and a language is a guest list of such orders that we care about. Slow tiny trace before any formalism: tray notes start empty, read a and file one a-note, then read b and file one b-note, so ab is now a finished two-symbol string. Definition: a language is any subset of Σ*, finite, infinite, empty, or containing ε. Why it matters: every later construction is an operation on such subsets, so the objects must be separated cleanly. Slow trace: let L1 = {a} and L2 = {b}; concatenation gives L1L2 = {ab} while L2L1 = {ba}, so concatenation is not commutative, whereas union and intersection are. Kleene star L* permits zero repetitions and therefore always contains ε, even when ε is not in L, and L* = {ε} ∪ L+, L+ = LL*. Complement is always relative to the fixed Σ*, never an absolute complement. Edge: ε is a string, ∅ is a language with no strings, and {ε} is a language with one string; confusing these three objects breaks otherwise correct answers.`,
       },
       {
-        title: "NFA: nondeterminism as convenience, not power.",
-        body: `NFA allows zero, one, or many transitions per (state, symbol), plus ε-transitions (consume nothing); acceptance if SOME path ends in F — existential, not universal; simulation explores a tree of paths vs DFA\'s single line; construction of NFAs is dramatically easier for unions (new start with ε to both branches) and star (ε-loop around fragment) — the reason Thompson\'s RE→NFA is the canonical compiler pipeline. NFAs accept exactly the regular languages; subset construction converts: state set = powerset of NFA states — dead state (empty set) = reject sink; worst case 2^n — language like (a|b)*a(a|b)^n forces exponential blowup — but typical tools never hit it.`,
+        title: "Writing a pattern: or, then, repeat",
+        body: `Definition: union, concatenation, and Kleene star combine atoms to name a language. Why it works: precedence fixes grouping before meaning is assigned, star binding tightest and union loosest. Slow check: (0|1)*01 means any binary prefix whatever, then 01, so it accepts ε-prefixed 01 and 11001, and rejects 010. Construction method: describe what may precede the required pattern, the pattern itself, and what may follow, using union only for genuine alternatives, then test ε, short strings, and near-miss strings. For an even number of 1s over {0,1}, the expression 0*(10*10*)* repeats blocks containing exactly two 1s; it accepts ε, 000, and 101, and rejects 1 and 111. Edge: ab* is a followed by b* while (ab)* repeats the pair ab; failing to parenthesise changes the language, not merely the notation.`,
       },
       {
-        title: "Regular expressions to automata: the two conversions.",
-        body: `RE→NFA (Thompson): base cases single symbol/ε/∅; union A|B: new start ε to both starts, both ends ε to new accept; concat AB: connect A\'s accept to B\'s start; star A*: ε-loop from new start to new accept plus fragment; result: O(|RE|) states, at most 2 per RE symbol. NFA→DFA (subset): start = ε-closure of NFA start; transition on a = ε-closure of move, unioned; repeat until fixpoint; accept = any subset containing an NFA accept state; minimization: table-filling — mark pairs distinguished (one in F, other not), then propagate distinguishability; equivalent = merged; the minimal DFA is unique up to isomorphism — Myhill–Nerode guarantees it.`,
+        title: "A DFA keeps only a short summary of the past",
+        body: `Definition: a DFA consumes the whole input and accepts exactly when the final state lies in F. Why it works: the state need only retain information that can affect the future decision, not the whole prefix. Slow trace for even parity of 1s: state E means an even count so far and is both start and accepting, state O means odd; E on 0 stays E, E on 1 goes to O, O on 0 stays O, O on 1 returns to E, so 101 visits E, O, O, E and accepts. For strings ending in 01, q0 records no useful suffix, q1 a trailing 0, and q2 the completed suffix; from q2 on 0 the machine goes to q1 because that 0 may begin a new 01, preserving overlap. Edge: determinism means one next state per state-symbol pair, and a complete transition table is required before any complement argument.`,
       },
       {
-        title: "Closure properties: the algebra of the class.",
-        body: `Regular languages are closed under: union (RE|RE or NFA parallel), intersection (DFA product construction — states are pairs, accept when both accept), complement (flip accept/non-accept on a complete DFA — requires total δ, so NFA→DFA first), concatenation (NFA connect), star (ε-loop), reversal (reverse all edges, swap start/accepts — still regular), difference, homomorphisms (substitute single symbols for strings — preserves regularity), inverse homomorphism, Kleene star/plus. NOT closed under: infinite union, complement alone (needs DFA completeness — fine), string equality to a non-regular witness. The exam asks: given closure results, decide which combinations stay regular — every operation above preserves regularity; if the argument uses CFG machinery, it left the class.`,
+        title: "An NFA guesses, and one lucky path is enough",
+        body: `Definition: an NFA may move to several states on one symbol, and an ε-NFA may also move without consuming input. Why it works: acceptance requires at least one complete path that consumes all input and ends accepting, so nondeterminism is parallel guesswork, not extra language power. Slow trace: for a*b, an NFA guesses when the a-block has ended; on input aab one path keeps looping on a, then takes b to acceptance, while paths that guess b too early die, and survival of one path is enough. NFAs often need far fewer states because several simultaneous partial matches can be represented implicitly. The same languages result: every DFA is an NFA, and every NFA has an equivalent DFA. Edge: if every path dies or ends non-accepting, the NFA rejects; one failing path is never by itself a rejection, and random guessing is not part of the definition.`,
       },
       {
-        title: "Minimization and distinguishability.",
-        body: `Two states p,q equivalent iff for all strings z, δ*(p,z) ∈ F ⇔ δ*(q,z) ∈ F — indistinguishable prefixes; table-filling algorithm (mark pairs starting with acceptance mismatch, then pairs whose successor pairs are marked — fixpoint) merges equivalents; partition refinement (Hopcroft O(n log n)) does the same faster — exam asks for the smaller drawers; Myhill–Nerode: index of the right-congruence of L = number of minimal DFA states; if infinite → not regular — the de facto non-regularity proof technique when given a witness family (pumping lemma is the other one — next topic).`,
+        title: "Thompson fragments: build any pattern from tiny machines",
+        body: `Definition: a Thompson fragment is a tiny epsilon-NFA with exactly one start state, exactly one accept state, no transitions entering the start state from inside the fragment, and no transitions leaving the accept state inside the fragment. Why it works: a fragment can be plugged into a larger machine by adding only epsilon arrows at its single entry and single exit, so sub-patterns never interfere with each other. Base fragment: one arrow labelled a from start to accept recognises just the symbol a, and two states per symbol is the whole cost. Glue rules: for concatenation, add an epsilon arrow from the first fragment accept to the second fragment start; for union, add a new start with epsilon arrows to both sub-starts and epsilon arrows from both sub-accepts to a new accept; for star, add a new start with epsilon arrows to the sub-start and to a new accept, plus epsilon arrows from the old accept back to the sub-start and onward to the new accept, which permits zero repetitions and any number of loops. Slow mini-check: the fragment for a|b has a new start, the a-fragment, the b-fragment, and a new accept, giving six states, and exactly one overall accept. Edge: intermediate fragment accepts stop being accepting states of the whole machine once glued, because their only job is to hand control to the next fragment through an epsilon arrow.`,
+      },
+      {
+        title: "Track every guess at once: turning an NFA into a DFA",
+        body: `Definition: each DFA state is a subset of NFA states reachable together after reading the same prefix. Why it works: the subset is exactly the set of NFA paths still alive, so membership of an accepting NFA state in the subset decides acceptance. Slow steps: take ε-closure of the NFA start state as the DFA start; for a subset S and symbol a, collect every NFA state reachable from any member of S on a, then take ε-closure of that collection; repeat until no new subset appears. If ε-closure(q0) = {q0, q1}, the DFA start is {q0, q1}, not merely q0. An accepting subset contains at least one NFA final state, and the empty subset is the dead state. Edge: an n-state NFA has at most 2^n subsets, many often unreachable, so exponential worst case is possible even though many conversions stay small. Why this bookkeeping is exact can be checked one symbol at a time: after any prefix, the subset is exactly the NFA states reachable by some path consuming that prefix. The start closure gives this for the empty prefix. Moving on the next symbol collects all states reached by extending those paths, and closing again adds silent epsilon moves after that symbol. Repeating the step preserves the claim for every longer prefix, and the DFA accepts exactly when a reachable path can end accepting. Trap: move on a symbol but skip the second closure and you lose paths that first slip silently to a new state. The empty subset means every path has died; it is the dead state, looping on every symbol.`,
+      },
+      {
+        title: "Combining or flipping regular languages stays regular",
+        body: `Definition: regular languages are closed under union, intersection, complement, difference, concatenation, star, and reversal. Why it works: product automata track one DFA state from each component, accepting for intersection when both components accept and for union when at least one does; difference is intersection with a complement; concatenation and star are ε-NFA connections; reversal swaps start and final roles after reversing arrows. Complement is the delicate case: swap accepting and non-accepting states only after completing the DFA with a dead state, otherwise missing transitions stop rejecting correctly. Minimisation merges states no suffix can distinguish, starting from accepting versus non-accepting groups and splitting a group whenever one symbol leads into different groups. Edge: two accepting states are not automatically equivalent, because some future suffix may still separate them.`,
+      },
+      {
+        title: "Closure by construction: product, reversal, and homomorphism",
+        body: `Definition: a class is closed under an operation when a machine for the result can be built mechanically from machines for the inputs. Why each construction works: for intersection, union, and difference, build the product DFA whose states are pairs, one component step from each input DFA on the same symbol, accepting when both components accept for intersection, when either accepts for union, and when the first accepts while the second rejects for difference; the pair remembers exactly the two independent finite summaries, so no new kind of memory is invented. For reversal of a regular language, reverse every arrow, turn the old start region into accepting territory through a new epsilon start that points to every old accept state, and determinise if a DFA is wanted; a path in the reversed machine is an old path read backwards. For a homomorphism h that replaces each symbol by a fixed string, possibly epsilon, replace every transition labelled a by a short chain spelling h(a), with an epsilon move when h(a) is empty; the new machine accepts exactly the replaced strings. Slow example: h(a) = ab and h(b) = epsilon applied to a*b* gives exactly (ab)^n for every n at least 0, because each a becomes one ab block and each b vanishes. Edge: homomorphism can erase symbols, so claims about length or counts must be rechecked after replacement rather than assumed preserved.`,
+      },
+      {
+        title: "Merging states that no suffix can tell apart",
+        body: `Definition: two states p and q of a complete DFA are distinguishable when some suffix z sends exactly one of delta-star(p, z) and delta-star(q, z) into the accept set; they are equivalent when no such suffix exists, and equivalent states may be merged without changing the language. Why the algorithm works: start with the coarse partition into accepting and non-accepting blocks, which is forced by the empty suffix, then repeatedly split any block whose members step on some symbol into different blocks; when no block can be split on any symbol, two states in one block mimic each other on every one-symbol continuation into the same block, and induction on suffix length shows no suffix separates them. The table-filling method is the same test written pair by pair: mark every pair split by acceptance, then repeatedly mark a pair when one symbol moves it to an already marked pair; the unmarked pairs are exactly the equivalent pairs, and its blocks agree with the refinement blocks. Myhill-Nerode index theorem: the least number of states in any DFA for L equals the index of the right congruence of L, the number of equivalence classes of prefixes that no suffix distinguishes, and that index is finite exactly when L is regular. Hopcroft splitter paragraph: Hopcroft refinement keeps a worklist of splitter blocks, initially the smaller of the accept and non-accept blocks; for a splitter S and symbol a it computes the preimage of S under a, the states whose a-step lands in S, splits every block cut by that preimage into the part inside and the part outside, and enqueues only the smaller part, since splitting by the larger part is implied; a state therefore belongs to an enqueued smaller part only logarithmically many times, giving the fast O(symbol-count times state-count times log state-count) behaviour examiners ask for. Edge: complete the DFA and delete unreachable states first, or missing transitions and dead copies masquerade as genuine distinctions.`,
+      },
+      {
+        title: "Proofs that counting without end needs more than finite memory",
+        body: `Definition: if L is regular, some pumping length p exists such that every s in L with |s| at least p splits as s = xyz with |xy| at most p, |y| at least 1, and xy^i z in L for every i at least 0. Why it works: a long input forces a repeated state, and the symbols between repetitions form a loop that may be pumped. Slow proof for {0^n1^n}: assume regularity with length p, choose s = 0^p1^p, then |xy| at most p forces y into the zero block, and pumping i = 0 deletes zeros while leaving p ones, leaving the language. Myhill–Nerode gives the same verdict by prefixes: 0^n and 0^m are distinguished by suffix 1^n whenever n differs from m, producing infinitely many classes. Edge: pumping is necessary, not sufficient; defeating one split, or pumping i = 1, proves nothing. Adversary warning, in plain words: the lemma promises that some split with the stated bounds works, not that a split you picked in advance works. A picky checker may choose any legal split and any pumping number i, commonly 0, 2, and 3, while i equal to 1 changes nothing and therefore proves nothing. So a proof must fix an arbitrary legal split, often by where the window xy falls, and defeat every case. Picking y from the ones because that looks convenient, or defeating only one split, leaves the promise untouched and earns no conclusion. Closure-first strategy: before pumping, try to shrink the problem with a closure operation into a language whose hard core is already settled. Intersect the assumed regular language with a regular language that deletes the messy interleavings, or apply a homomorphism that erases an irrelevant block, and if the result is a known non-regular or non-context-free language the assumption collapses at once. Only when no such reduction exposes the core is pumping worth its quantifier bookkeeping, and Myhill-Nerode sits between the two: cheap when a pairwise distinguishable family of prefixes is visible, mechanical when it is not.`,
       },
     ],
     worked: [
       {
-        title: "Construct DFA for strings over {a,b} with odd number of a's.",
-        body: `Two states: E (even #a) initial non-accept; O (odd #a) accept; δ(E,a)=O; δ(E,b)=E; δ(O,a)=E; δ(O,b)=O. Accepted strings end in O; complement = even count (flip F/non-F). Extension: even b\'s adds two states (cross-product, 4 states) — direct product keeps complexity predictable; the scratch of tracking two independent parities is the universal exam construction.`,
+        title: "Build and trace a DFA for binary multiples of 3",
+        body: `Remainder is the finite summary, so use states q0, q1, q2 for remainders 0, 1, 2, with q0 start and accepting. On a new bit b an old value n becomes 2n + b, so the new remainder is (2 times old remainder plus b) mod 3. Transitions: q0 on 0 goes to q0 and on 1 to q1; q1 on 0 goes to q2 and on 1 to q0; q2 on 0 goes to q1 and on 1 to q2. Trace 110: start q0, read 1 to q1, read 1 to q0, read 0 to q0, end accepting. Check arithmetically: 110 binary is 6, divisible by 3. Edge strings: ε is q0 and accepts as value 0, while 1 ends in q1 and rejects. Every reachable remainder is represented, and no exact count of bits is stored.`,
       },
       {
-        title: "Convert NFA fragment (a* b) into DFA states.",
-        body: `NFA: q0 -(ε)→ q1; q1 -(a)→ q1; q1 -(b)→ q2(accept). DFA construction: start {q0,q1}; on a: from q0 nothing, from q1 → {q1}; on b: from q1 → {q2}; on b from {q2}: ∅; on a from {q2}: ∅; accept subsets containing q2: {q2} only. Three live DFA states — the minimal DFA for a*b|... variants; every such exercise is mechanical once you trust ε-closure bookkeeping: closure = start and anything reachable by ε-arrows.`,
+        title: "Convert this NFA for strings ending in 01 by subset construction",
+        body: `NFA: q0 start loops on 0 and 1, also q0 on 0 goes to q1, and q1 on 1 goes to accepting q2. Step 1, DFA start S0 = {q0}. Step 2, from S0 on 0 reach {q0, q1} = S1, and on 1 reach {q0} = S0. Step 3, from S1 on 0 reach {q0, q1} = S1, because q0 contributes q0 and q1, while on 1 reach {q0, q2} = S2. Step 4, from S2 on 0 reach {q0, q1} = S1, and on 1 reach {q0} = S0. Accepting subsets contain q2, so only S2 accepts. No empty subset is reached here, and no ε-closure adds states because this NFA has no ε-arrows. The three DFA states match the direct suffix design, confirming both constructions agree.`,
       },
       {
-        title: "Minimize a 5-state DFA with pairs table.",
-        body: `Mark pairs where exactly one is accepting; then propagate: mark (p,q) if for some symbol a, pair (δ(p,a), δ(q,a)) is marked; iterate to fixpoint; unmarked pairs merged; result: partition into equivalence classes; each class = one DFA state — rebuild transitions between classes; the minimal machine is unique; the tail state structure of the language survives minimization; every optimization tool in compilers does exactly this to recognizers — DFA minimization is the same table in disguise.`,
+        title: "Prove {0^n 1^n : n at least 0} is not regular by pumping, every split",
+        body: `Assume the language is regular and let p be its pumping length. Choose s = 0^p1^p, which belongs to the language. Any legal split s = xyz has |xy| at most p, so x and y together lie inside the first p symbols, all zeros; in particular y = 0^k for some k at least 1. There is only this one region to consider because |xy| cannot reach the ones. Pump with i = 0: the result xz has p − k zeros and still p ones, with unequal blocks, so it is outside the language. This contradicts the promise that every pumping i stays in L. Therefore no such p exists and the language is not regular. The proof never chooses the split; it shows every split allowed by the bound fails, which is exactly the quantifier order.`,
       },
       {
-        title:
-          "Show regular languages closed under intersection with a sketch.",
-        body: `Product construction: A=(Q1,δ1,q01,F1), B=(Q2,δ2,q02,F2); C states = Q1×Q2; start (q01,q02); δ((p,q), a) = (δ1(p,a), δ2(q,a)); accept if both in F1∩F2. Size |Q1||Q2|; if z ∈ L(A)∩L(B) then C accepts z (both component DFAs reach their accepts), and vice versa; closure proven, 2 lines, done — this kind of construction proof is exactly what theory exams grade.`,
+        title: "Minimise a duplicated parity DFA by group splitting",
+        body: `Start with states E and E2 accepting, and O and O2 non-accepting, all behaving as the even-parity machine: accepting states stay accepting on 0 and go to the odd pair on 1, odd states stay odd on 0 and go to the even pair on 1. Initial partition: {E, E2} and {O, O2}. Check the accepting group: on 0 both go to {E, E2}, on 1 both go to {O, O2}, so no symbol separates them and the group does not split. Check the non-accepting group: on 0 both remain in {O, O2}, on 1 both enter {E, E2}, so it also does not split. Merge each group into one state, giving the two-state parity DFA. A distinguishing-suffix test agrees: from E and E2 every suffix ends accepting or rejecting identically.`,
+      },
+      {
+        title: "Convert a tiny epsilon-NFA by subset construction, closure first",
+        body: `NFA over a and b: r0 is the start, r2 is accepting. Arrows: r0 on epsilon goes to r1, r0 on a goes to r1, r1 on b goes to r2, and r2 on b loops to r2. This NFA accepts one or more b symbols, optionally preceded by a single leading a. Step 0, close before reading anything: epsilon-closure of r0 is {r0, r1}, so DFA start S0 is {r0, r1}, and it rejects because r2 is absent. Step 1, from S0 on a: r0 contributes r1 and r1 contributes nothing, collection {r1}, closure {r1}; call this S1. On b: r1 contributes r2, collection {r2}; call this S2, accepting. Step 2, from S1 on a: no member moves on a, collection empty, so S_dead is the empty subset; on b again reach S2. Step 3, from S2 on a reach S_dead, on b stay in S2. Check traces: epsilon stays in S0 and rejects. String ab goes S0 to S1 to S2 and accepts. String b goes S0 to S2 and accepts. String ba goes S0 to S2 to S_dead and rejects. The two lessons are visible: r0 vanishes after the first real symbol, and closure must be taken both before the first symbol and after every move.`,
+      },
+      {
+        title: "Minimise a six-state DFA by partition refinement, with a genuine split",
+        body: `Machine over symbols 0 and 1, counting ones modulo 3, with duplicated states: q0 start and accepting, q0-prime accepting, q1 and q1-prime non-accepting for remainder 1, q2 and q2-prime non-accepting for remainder 2. Transitions: q0 on 0 to q0-prime and on 1 to q1; q0-prime on 0 to q0 and on 1 to q1-prime; q1 on 0 to q1-prime and on 1 to q2-prime; q1-prime on 0 to q1 and on 1 to q2; q2 on 0 to q2 and on 1 to q0-prime; q2-prime on 0 to q2 and on 1 to q0. Step 0: the DFA is complete and every state is reachable, for example q2-prime is reached by 11 and q1-prime by 00 followed by 1 through q0-prime. Step 1, initial partition by acceptance: accepting block {q0, q0-prime} and non-accepting block {q1, q1-prime, q2, q2-prime}. Step 2, split on symbol 1: q1 and q1-prime step into the non-accepting block, while q2 and q2-prime step into the accepting block, so the non-accepting block genuinely splits into {q1, q1-prime} and {q2, q2-prime}; symbol 0 splits nothing here because every 0-step stays inside its own remainder block. Step 3, stability check: the accepting block goes on 0 to itself and on 1 to the remainder-1 block; the remainder-1 block goes on 0 to itself and on 1 to the remainder-2 block; the remainder-2 block goes on 0 to itself and on 1 to the accepting block, so no further split occurs. The minimal DFA has three states, exactly the Myhill-Nerode index of the ones-modulo-3 language. Table-filling check: mark all eight accepting-versus-non-accepting pairs first; then q1 against q2 is marked because on 1 they reach q2-prime, non-accepting, and q0-prime, accepting, and the other cross-remainder pairs are marked the same way; the only unmarked pairs are (q0, q0-prime), (q1, q1-prime), and (q2, q2-prime), matching the refinement blocks. Distinguishing witness: the empty suffix separates accepting from non-accepting states, and suffix 1 separates q1 from q2, while no suffix separates the primed copies, which is why the merge is exact.`,
+      },
+      {
+        title: "Build the Thompson NFA for (a|b)*abb fragment by fragment",
+        body: `Symbol fragments: start-s-arrow-a-to-finish-s for a and the same shape for b, each with its own start and accept. Union fragment for a|b: new start s1 with epsilon arrows to both symbol starts, and both symbol accepts with epsilon arrows to a new accept f1; six states in all. Star wrapper: new start s2 with epsilon arrows to s1 and to new accept f2, and f1 with epsilon arrows back to s1 and onward to f2, so the loop may be taken zero times, skipping s1 through s2 to f2. Concatenation suffix: f2 has an epsilon arrow to the start of an a-fragment; its accept has an epsilon arrow to a b-fragment start; that accept has an epsilon arrow to a second b-fragment start whose accept is the only accepting state of the whole machine. Total count: five symbol fragments contribute ten states, union adds two, star adds two, for fourteen states. Accepting trace for abb with zero star repetitions: s2 by epsilon to f2, by epsilon to the suffix a-fragment, consume a, epsilon to the first suffix b-fragment, consume b, epsilon to the second suffix b-fragment, consume b into the accept state. Accepting trace for babb: take the star loop once consuming the leading b through the union fragment, exit at f2, then consume abb as before. Rejecting trace for ab: after consuming a and then b on the most generous path, the machine still owes a final b and dies at end of input in a non-accepting fragment accept, so no path accepts. Short-string audit gives abb, aabb, babb, and aaabb accepted, while abab and abba reject, matching the expression exactly.`,
+      },
+      {
+        title: "Closure constructions at work: product, reversal, homomorphism",
+        body: `Product for intersection: let the first DFA track parity of a symbols with accepting state E, and the second track whether the last symbol was b, with accepting state meaning last symbol b. The product state is the pair, so aab moves (E, not-b) to (O, not-b) to (E, not-b) to (E, b) and accepts, while aba ends at (E, not-b) and rejects; the product accepts precisely even-a strings ending in b, with four reachable pairs. Reversal: the expression (ab|a)* reverses by reversing each concatenation and keeping union and star, giving (ba|a)*, and indeed reversing the accepted string abab gives baba, which the reversed expression generates as ba followed by ba. Homomorphism: apply h with h(a) = ab and h(b) = epsilon to a*b*; each a-transition in an NFA becomes a two-step path spelling ab, and each b-transition becomes an epsilon step, so the result accepts exactly (ab)^n for n at least 0, since m b symbols contribute nothing. Difference note: the same product with acceptance first-yes and second-no builds L1 minus L2, which is why closure under intersection plus complement yields closure under difference with no new idea.`,
+      },
+      {
+        title: "The nth-from-end language needs exponential memory: 2^n witness",
+        body: `Fix n = 3 over alphabet {0, 1} and consider strings whose third symbol from the end is 1. NFA guess construction with four states q0, q1, q2, q3: q0 loops on 0 and 1 and also moves on 1 to q1, guessing that this 1 is the distinguished position; q1 on any symbol goes to q2, q2 on any symbol goes to q3, and q3 accepts, so exactly two more symbols must follow the guessed 1. That NFA is tiny, but determinising it must remember the last three symbols read, an exponential blow-up in n for general n. Lower-bound witness: the eight strings of length 3 are pairwise distinguishable. If x and y differ at position k counted from the left, append k minus 1 zeros; the differing position then sits exactly third from the end of the extended string, so exactly one extension lies in the language. Concrete cases: 000 and 100 differ at position 1, and the empty suffix already separates them because 100 has third-from-end symbol 1 while 000 has 0; 010 and 011 differ at position 3, and appending 00 makes the differing bit third from the end, separating them. Eight pairwise distinguishable prefixes force at least eight DFA states for n = 3, and the argument gives at least 2^n states for general n, while the suffix-remembering DFA shows the bound is the right order. Edge: strings shorter than n need startup states in an explicit DFA, but the lower bound only uses length-n prefixes, so startup bookkeeping cannot rescue a small machine.`,
+      },
+      {
+        title: "Closure-first proof: equal numbers of a and b by intersection",
+        body: `Language: all strings over a and b with equally many a and b symbols, in any order. Assume it is regular. Step 1, closure move: intersect it with the regular language a*b*; regularity is closed under intersection with a regular partner, so the intersection {a^n b^n : n at least 0} would also be regular. Step 2, distinguishability on the sorted core: prefixes a^r and a^s with r different from s are separated by suffix b^r, because a^r b^r lies in the intersection while a^s b^r does not. Step 3: infinitely many pairwise distinguishable prefixes mean infinite Myhill-Nerode index, contradicting regularity of the intersection. Therefore the original interleaved language is not regular, and the intersection step deleted the shuffle noise before the counting argument started. This is the closure-first order in action: reduction to a hard core first, lemma bookkeeping second.`,
       },
     ],
     exam: [
       {
-        question: "What does the empty language ε mean vs {ε}?",
-        answer:
-          "ε is the empty string of length 0; {ε} is the language containing exactly that string; ∅ (empty set) is the language with no strings; {ε} ≠ ∅ — the classic exam trap; DFA with no accept path accepts ∅; start state accepting accepts {ε} and possibly more.",
+        question: `Practice: Which statement correctly separates ∅, {ε}, and ε? (A) All three name the empty language (B) ∅ has no strings, {ε} has the empty string, and ε is a string of length 0 (C) {ε} has no strings and ∅ contains ε (D) ε is a language containing every string.`,
+        answer: `Correct is (B). ∅ is the empty language, {ε} is a one-string language whose only string has length 0, and ε itself is that string, not a language. (A) fails because {ε} is nonempty as a set. (C) swaps the two sets. (D) confuses a string with Σ*. The trap is treating the empty string and the empty language as the same object.`,
       },
       {
-        question: "Which class do regular expressions exactly describe?",
-        answer:
-          "The regular languages — by Kleene's theorem (RE ↔ NFA ↔ DFA); every regular language has a regular expression, and every regex denotes a regular language; the translation via Thompson and subset constructions proves it constructively.",
+        question: `Practice: Over {a, b}, what language does ab* denote under standard precedence? (A) Repetitions of ab (B) a followed by zero or more b symbols (C) Zero or more a symbols followed by b (D) Exactly one a and exactly one b.`,
+        answer: `Correct is (B): star binds before concatenation, so only b is starred. (A) is (ab)*, which needs parentheses. (C) reverses both order and grouping. (D) ignores the star entirely. Testing ε distinguishes (A) from (B) at once: (ab)* accepts ε, while ab* does not, and testing abb accepts (B) but not (A).`,
       },
       {
-        question:
-          "What is the subset construction's worst-case blowup and an example?",
-        answer:
-          "2^n states from n NFA states — one DFA state per subset; the witness language L_n = strings over {a,b} where the n-th symbol from the end is a: NFA n+1 states; minimal DFA needs 2^n states (Myhill–Nerode index 2^n); a permanent super-polynomial separation with no regular shortcut — the exam's favorite blowup example.",
+        question: `Practice: In subset construction, when is initial ε-closure of q0 equal to {q0, q1}, which DFA start state and acceptance rule are correct? (A) Start {q0}; accepting only if start is final (B) Start {q0, q1}; a subset is accepting when it contains an NFA final state (C) Start {q1} only (D) Start is the empty set.`,
+        answer: `Correct is (B). The DFA start must include every NFA state reachable by ε-moves before any symbol is read, and throughout the construction a subset accepts exactly when one member is NFA-final. (A) drops q1 before input begins. (C) wrongly discards q0. (D) is a dead state reached only when no NFA path survives a symbol. Forgetting closure after a symbol transition repeats the same error at every step.`,
       },
       {
-        question: "Is the set of palindromes over {a,b} regular?",
-        answer:
-          "No — infinite index of prefix-distinguishability (aa^k vs ba^k prefixes require remembering k a's... actually distinguishing a^n b a^n across k: for any m, strings a^m b... show witnesses distinct); simplest: pumping lemma with s = a^p b a^p — every split fails one condition; non-regular; needs a stack (context-free).",
+        question: `Practice: What does the regular pumping lemma guarantee, and what does it not prove? (A) It guarantees a chosen split for the prover and proves regularity when pumping succeeds (B) It says some split with |xy| at most p and |y| at least 1 pumps within L for all i, a necessary condition only (C) It applies only to strings shorter than p (D) It requires |y| equal to 0.`,
+        answer: `Correct is (B). The order is: some p exists, every long member has some valid split, and that split pumps for all i at least 0. (A) reverses the choice of split and overclaims sufficiency. (C) inverts the length condition. (D) contradicts |y| at least 1. A valid non-regularity proof fixes p from the assumption, chooses a witness depending on p, and defeats every legal split.`,
+      },
+      {
+        question: `Practice: Why must a DFA be completed before complementing by swapping final and non-final states? (A) Complementation allows incomplete DFAs (B) Missing transitions would silently stop instead of rejecting, so a dead state must first represent rejection (C) Swapping states creates ε-moves (D) Dead states must always be accepting.`,
+        answer: `Correct is (B). Complement means every string not accepted must be accepted by the new machine, including strings whose path hits a missing transition. Completing with a non-accepting dead state makes those paths explicit before the swap. (A) is false precisely because incomplete machines break the swap. (C) and (D) invent rules that complementation does not use.`,
+      },
+      {
+        question: `Practice: Suppose L = {0^n 1^{2n} : n at least 0} were regular with pumping length p, and you choose s = 0^p 1^{2p}. Which conclusion is forced? (A) You may choose y inside the ones to make pumping fail (B) The bounds |xy| at most p and |y| at least 1 force y inside the zeros, and pumping with i = 0 leaves the language (C) Pumping with i = 1 gives a contradiction (D) Finding one split that pumps inside L proves L regular.`,
+        answer: `Correct is (B). The window xy can cover at most the first p symbols, all zeros, so y is a nonempty run of zeros surrounded by zeros. Pumping i = 0 deletes those zeros while all 2p ones remain, so the ones are no longer twice the zeros and the result is outside L. (A) reverses who chooses: the lemma supplies some legal split, and every legal split here lies in the zeros. (C) changes nothing, since i = 1 returns s itself. (D) overclaims: pumping is necessary for regularity, never sufficient.`,
+      },
+      {
+        question: `Practice: In the six-state ones-modulo-3 DFA from the worked minimisation, q1 and q2 start in the same non-accepting block. Which suffix first separates them, and what is the minimal state count? (A) No suffix separates them; count is 6 (B) Suffix 1 separates them, because q1 on 1 reaches a non-accepting state while q2 on 1 reaches an accepting state; the minimum is 3 (C) Suffix 0 separates them; the minimum is 4 (D) The empty suffix separates all non-accepting states from each other.`,
+        answer: `Correct is (B). The empty suffix separates only accepting from non-accepting states, so it cannot split the non-accepting block. On suffix 1, q1 moves to the remainder-2 copy, still non-accepting, while q2 moves to an accepting copy, so the block splits into remainder-1 and remainder-2 pairs. Table-filling marks exactly those cross pairs, leaving the primed-copy pairs unmarked, and the stable partition has three blocks. (A) ignores the 1-step destination split, (C) invents a 0-split that the transition table does not contain, and (D) overclaims what the empty suffix can see.`,
+      },
+      {
+        question: `Practice: A homomorphism replaces a by ab and b by epsilon. What language results from applying it to a*b*, and why does the nth-from-end language force 2^n DFA states? (A) a*b* unchanged; namely the epsilon deletions cancel (B) Exactly (ab)^n for n at least 0; and length-n prefixes are pairwise distinguished by aligning a differing bit to nth-from-end position (C) All strings with more a symbols than b symbols; no lower bound is possible (D) (ba)^n; reversing arrows is the same as homomorphism.`,
+        answer: `Correct is (B). Each a becomes one ab block and each b vanishes, so a^m b^k maps to (ab)^m and the image is the set of block repetitions. For nth-from-end, two distinct length-n prefixes differ somewhere; appending suitable zeros puts that differing bit exactly n positions from the end, so exactly one extension is accepted. Hence at least 2^n states are necessary even though an NFA guesses the distinguished 1 with only n plus 1 states. (A) forgets that a gains a b, (C) names the wrong image, and (D) confuses reversal with symbol replacement.`,
       },
     ],
     cheat: [
-      "DFA total function; NFA exists accept path; subset converts NFA→DFA.",
-      "RE ≡ NFA ≡ DFA ≡ regular languages (Kleene).",
-      "ε-closure, move, union: the three operations of subset construction.",
-      "Closure: union, ∩, complement, concat, *, reverse — all preserve regularity.",
-      "Myhill–Nerode: states = prefix equivalence classes; infinite index ⇒ non-regular.",
-      "Minimization: table-filling distinguishability; minimal DFA unique.",
+      `ε is the empty string; ∅ is the empty language; {ε} contains one string.`,
+      `Precedence: star, then concatenation, then union; ab* is not (ab)*.`,
+      `DFA state equals finite summary: parity, remainder, longest useful suffix.`,
+      `NFA accepts when at least one full path ends accepting; ε-moves consume nothing.`,
+      `Subset construction: close, move on a symbol, close again; accept when a final NFA state is inside.`,
+      `Regular closure: union, intersection, complement, difference, concatenation, star, reversal.`,
+      `Complement needs a complete DFA first; add a dead state, then swap finals.`,
+      `Pumping: |xy| at most p, |y| at least 1, all i; necessary, not sufficient.`,
+      `Myhill–Nerode: infinitely many distinguishable prefixes means not regular.`,
+      `Thompson fragment invariant: exactly one start and one accept; glue fragments only with new epsilon arrows at entry and exit, so sub-patterns never interfere.`,
+      `Minimisation pipeline: complete the DFA, drop unreachable states, split accept from non-accept, refine blocks until no symbol separates them, then merge each block.`,
+      `Product DFA tracks one component state from each machine; for intersection the pair accepts only when both component states accept.`,
     ],
-    recap: `Regular languages and finite automata are the theory\'s ground floor: deterministic and nondeterministic machines computing the same class, regular expressions as third notation, closure under Boolean algebra, and minimization by distinguishability — every lexer, every grep, every network filter you use daily executes inside this small, perfect world of finite memory.`,
-    code: {
-      title: "ε-closure sketch",
-      language: "text",
-      code: `closure(S) = S ∪ { q | exists p in S with p --ε--> q }`,
-      explanation:
-        "The fixpoint every NFA simulation or subset construction starts with.",
-    },
+    recap: `Regular languages are exactly the languages of finite memory: regular expressions, DFAs, and NFAs describe one class, subset construction converts nondeterminism into sets of simultaneous states, and closure operations stay inside the class when complement is handled by a complete DFA. Parity and remainders are finite summaries a DFA can keep, while equal unbounded counts are not: pumping forces any hypothetical loop into the first p symbols, and Myhill–Nerode exhibits infinitely many prefixes no finite state set can separate.`,
     diagram: {
-      title: "Automata equivalence web",
-      caption:
-        "Four notations, one class — Kleene and subset construction bind them.",
-      mermaid: `flowchart LR\n  DFA --> NFA\n  NFA --> RE\n  RE --> DFA\n  NFA --> L[Regular languages]`,
+      title: "DFA for binary strings ending in 01",
+      caption: "Each state records the longest suffix read so far that is still a prefix of 01; q2 accepts, and q2 on 0 falls back to q1 to preserve overlap.",
+      mermaid: `stateDiagram-v2\n  [*] --> q0\n  q0 --> q1: 0\n  q0 --> q0: 1\n  q1 --> q1: 0\n  q1 --> q2: 1\n  q2 --> q1: 0\n  q2 --> q0: 1`,
     },
   },
-  "gate-cs-theory-of-computation-pumping-lemmas-and-language-proofs": {
-    intro: `Pumping lemmas are the scalpel for proving a language is not regular and not context-free — universal properties every infinite member of a class must satisfy, and the contradiction you seek when constructing proofs. The subject covers the regular pumping lemma, the adversarial proof template, the context-free pumping lemma, and the game of choosing witnesses against all possible splits.`,
-    foundations: `Pumping lemma (regular): if L is regular, ∃p ≥ 1 such that ∀s ∈ L with |s| ≥ p, ∃ split s = xyz with |xy| ≤ p, |y| ≥ 1, and ∀i ≥ 0, xy^i z ∈ L. Contrapositive template: assume L regular → pick p (all you know) → choose s (your witness) → for EVERY split xyz with the two conditions → show some pumped string ∉ L → contradiction → not regular. For CFLs (Ogden\'s and the standard): s = uvwxy, |vwx| ≤ p, |vx| ≥ 1, uv^i w x^i y ∈ L ∀i ≥ 0. Key moves: choose p-dependent witnesses with unbounded parameter, enumerate all legal splits mechanically, exploit the bounded window (|xy| ≤ p) and the pumping freedom.`,
+  "gate-cs-theory-of-computation-context-free-grammars-pushdown-automata-cfl-pumping": {
+    intro: `Think of a stack of plates where you can only peek at the top plate, so the most recent unmatched opening is always the one you see first. Tiny trace: read (, push a plate; read ), pop that plate; read ( again and push a new plate, and an empty pile at the end means everything was matched. Context-free languages are the languages generated by recursive grammars and recognised by pushdown automata whose one stack records unmatched nested structure. This lesson covers CFG productions, derivations, parse trees and ambiguity, precedence-aware grammar design, left-recursion and left-factoring transformations, PDA configurations and acceptance, the CFG–PDA equivalence, CFL closure properties, and the CFL pumping lemma. The step up from finite automata is precisely memory discipline: a stack remembers the most recent unmatched opening first, which is enough for balanced parentheses and equal nested counts. It is not enough for three-way equal counts, and the pumping proof shows why, inside a bounded window of any sufficiently long parse tree.`,
+    foundations: `A CFG is G = (V, Σ, P, S): V non-terminals, Σ terminals, P productions of the form A to α where α mixes terminals and non-terminals, and S the start symbol. A derivation replaces non-terminals until only terminals remain; leftmost and rightmost derivations expand the leftmost or rightmost non-terminal, and a parse tree records grouping with terminal leaves read left to right. A PDA adds a stack to finite control: a transition reads the state, an input symbol or ε, and the stack top, then changes state and pops or pushes so that only the top is ever accessed. Acceptance is by final state after consuming all input, or by empty stack, equivalent for nondeterministic PDAs but to be followed exactly as stated in a trace. The CFL pumping lemma writes z = uvwxy with |vwx| at most p, |vx| at least 1, and uv^i w x^i y in L for all i at least 0.`,
     concepts: [
       {
-        title: "The regular pumping lemma, stated and weaponized.",
-        body: `Statement: regular ⇒ ∃ pump length p; every long string s decomposes as xyz; the middle y can be repeated any number of times and the result stays in L; bounded: |xy| ≤ p and y non-empty. Proof by contradiction is the only mode: you choose s = f(p); the adversary chooses the split; you show every legal split pumps out of L or lands outside L — usually by mismatch of counts, ordering, or structure your witness encodes (a^p b^p, ww^R, a^n b^n, {checkerboard}); the art is choosing s whose structure the adversary\'s window |xy| ≤ p cannot span without doom.`,
+        title: "Recipes that grow strings, one expansion at a time",
+        body: `Picture a recipe card with blanks. A blank that still needs expanding is called a non-terminal, in plain words a placeholder. A final symbol such as a is a terminal and never expands further. A production is one allowed replacement for a placeholder, and a derivation is the recorded sequence of replacements. Slow tiny trace before formalism: start with the single placeholder S. Replace it once to get aSb, where the outside a and b are already final waiting symbols and S is still a blank in the middle. Replace that middle blank once more to get aaSbb. Only when the blank is finally replaced by the empty string do we finish, with aabb. Definition: a production A to α expands one non-terminal wherever it occurs, independently of context. Why it works: recursive expansion builds nesting one layer at a time. Slow trace: with S to aSb and S to ε, n = 3 gives S, then aSb, then aaSbb, then aaaSbbb, then aaabbb, each recursive step adding one a on the left and one b on the right. A parse tree makes the same grouping spatial: root S, internal non-terminal nodes, terminal leaves, and the string read from leaves. Leftmost and rightmost derivations impose expansion orders on one tree; different orders can yield the same tree. Edge: ε as a production right-hand side is a real terminating choice, not a missing production, and the empty string is generated only when a derivation reaches it.`,
       },
       {
-        title: "Choosing witnesses: the craft.",
-        body: `Witnesses must (1) grow with p, (2) have pumpable regions only if you allow, (3) expose count dependencies that break under pumping. Canonical choices: a^p b^p (counts must stay equal — y all-a or split makes counts misalign); 0^p 1^p (same); a^p b^p c^p; ww (second copy matching first — pump breaks); a^n b^m with n ≠ m tests asymmetry; nested structures (a^p b a^p); special exam favorites: {a^n b^n : n ≥ 0}, {ww^R}, {a^k b^k → non-regular}. The split enumeration is finite for your witness — list the cases: y in a-region, y straddles a/b boundary, y in b-region — each shown broken.`,
+        title: "Designing recipes for nesting and for joining blocks",
+        body: `Definition: grammar design chooses recursive productions for wrapping and sequential productions for placing independent pieces side by side. Why it works: any balanced string is either empty, a balanced group wrapped in one pair, or two balanced strings joined. Slow trace with the unambiguous grammar S to (S)S and S to ε: ()() derives S to (S)S to ()S to ()(S)S to ()()S to ()(); the (S) production nests, the trailing S concatenates, and ε ends each thread. The familiar S to SS together with S to (S) and S to ε generates the same language but lets ()() be bracketed two ways, so generation alone does not settle ambiguity. Edge guidance: test ε, one pair, nesting, and concatenation separately before trusting a design.`,
       },
       {
-        title: "The context-free pumping lemma (stronger window).",
-        body: `For CFLs: ∃p; every s ∈ L, |s| ≥ p decomposes s = uvxyz with |vxy| ≤ p, |vy| ≥ 1, and uv^i x y^i z ∈ L for all i ≥ 0. The two pumpable pieces v and y flank a middle x within a window of p symbols — the adversary pumps both together; your witnesses: a^n b^n c^n (one well-pumped trio won\'t cover three counts), a^n b^n (actually CFL — need subtler), {ww} (not CFL — the copy must pump symmetric pieces violating match), {a^2n} with nested dependencies; the window |vxy| ≤ p is weaker than |xy| ≤ p in some ways (both v and y pump) and stronger in position flexibility — proofs often cleaner or messier depending on witness; Ogden\'s lemma is mandatory for some positional arguments (mark significant positions).`,
+        title: "When one string gets two different explanations",
+        body: `Definition: a CFG is ambiguous when some string has two distinct parse trees, equivalently two distinct leftmost derivations. Why grammars go wrong: flat productions such as E to E+E and E to E*E record no precedence, so id+id*id groups as either (id+id)*id or id+(id*id). Slow fix: stratify by precedence with E to E+T or T, T to T*F or F, and F to (E) or id; multiplication lives inside T, so it must group before any addition is formed, giving one tree for that string. Distinguish levels carefully: ambiguity is a property of one grammar, while an inherently ambiguous language is one every grammar for which is ambiguous. Edge: exhibiting one ambiguous grammar never proves inherent ambiguity, because a different grammar may be unambiguous.`,
       },
       {
-        title: "Common proof patterns and shortcut theorems.",
-        body: `Shortcut theorems: if L regular, every subset of L regular iff...; closure used for reduction: if L₁ ∩ L₂ = known-non-regular, and L₂ regular, then L₁ non-regular (intersection with regular preserves regularity) — the cheapest non-regularity proof there is: L ∩ a*b* → single-segment language known non-CFL; Myhill–Nerode gives formal non-regularity via infinite index (pairwise-distinguishable prefixes); proof calculus: homomorphism + pumping mixed arguments; the toolkit order: attempt closure contradiction first, then Nerode, then pumping — pumping is last resort because it\'s mechanical but tedious; exams demand you can do all three.`,
+        title: "Inherent ambiguity: when every recipe must blur",
+        body: `Definition: a language is inherently ambiguous when every CFG generating it is ambiguous, so the blur is a property of the language and not a defect of one grammar. Classic example: L with strings a^i b^j c^k where i equals j or j equals k, for nonnegative counts. Why it is context-free: the condition i equals j is context-free with arbitrary c symbols trailing, the condition j equals k is context-free with arbitrary a symbols leading, and context-free languages are closed under union. Why it is inherently ambiguous, in proof outline: consider a^p b^p c^p for a large pumping constant p of an arbitrary grammar; on such a string the a-count and b-count can be matched by one recursive variable while the b-count and c-count are matched by another, and Ogden marking of the a-block then the c-block forces variables of both kinds to occur in every parse, pumping each kind produces strings whose derivations must switch matching strategy, and two structurally different parses of the same pumped string result. Slow contrast: the expression grammar ambiguity is removed by stratifying E, T, F, whereas no stratification can remove the choice here because both matchings are genuinely present in strings such as a^p b^p c^p. Edge: exhibiting one ambiguous grammar proves nothing about inherent ambiguity; the theorem is that every grammar, including clever combined productions, still yields two trees for some string.`,
       },
       {
-        title: "Ogden's lemma: when the vanilla pump fails.",
-        body: `Ogden\'s: in any CFL, for any s ∈ L with |s| ≥ p and any choice of ≥ p "marked" positions in s, there is a decomposition s = uvxyz with |vxy| ≤ p, v and y containing at least one marked position, vy containing at most ... the marked positions allow you to force pumping on parts that matter — classics like {a^i b^j c^k : i ≠ j or j ≠ k} and nested palindromes defeat vanilla lemma; proof template identical otherwise: choose witness, mark positions, enumerate splits, pump, contradiction. GATE rarely demands Ogden but theory papers do; the mechanical insight: marking = pointing the adversary\'s window at the hard part.`,
+        title: "Rewriting a recipe so the parser makes progress",
+        body: `Definition: direct left recursion A to Aα or β makes a naive top-down parser call A again before consuming input, so it never progresses. Why the fix works: rewiring A to βA′ with A′ to αA′ or ε consumes a β first and then absorbs each following α to the right, preserving the language while changing derivation shape. Slow example: E to E+T or T becomes E to TE′ with E′ to +TE′ or ε; id+id now expands E, T, id, then E′ consuming +T, then id, with no left-recursive call. Left factoring A to αβ1 or αβ2 becomes A to αA′ with A′ to β1 or β2, postponing choice until more input is visible. Edge: factoring helps prediction but does not guarantee LL(1), and indirect left recursion needs substitution before the direct fix applies.`,
+      },
+      {
+        title: "Normal forms: a pipeline to Chomsky and Greibach shape",
+        body: `Definition: Chomsky normal form allows only productions A to BC with B and C non-terminals, productions A to a with a a single terminal, and optionally a special start production S-new to epsilon when epsilon belongs to the language. Conversion pipeline, in an order that does not undo earlier steps: first add a new start symbol whose only job is the old start, protecting epsilon and preventing the start symbol from reappearing on right-hand sides; second, compute nullable non-terminals and add every variant obtained by deleting nullable symbols from right-hand sides, then remove epsilon productions except the protected start case; third, compute unit pairs and copy the non-unit productions of the reached symbol to each unit ancestor, then remove unit productions; fourth, replace each terminal occurring inside a longer right-hand side by a fresh non-terminal dedicated to that terminal; fifth, binarise right-hand sides longer than two symbols with fresh auxiliaries, so A to X1 X2 X3 becomes A to X1 Y with Y to X2 X3. Greibach normal form is the mirror demand that every production begin with a terminal, A to a alpha: clear epsilon productions except the protected start case, clear unit productions, eliminate left recursion by ordering the non-terminals and substituting later symbols into earlier ones, and finally substitute any leading non-terminal by its terminal-headed productions until every head is a terminal. Slow GNF move: from S to A b with A to a A or b, substituting A gives S to a A b or b b, and now both productions begin with terminals. Edge: the protected start epsilon production is the sole survivor in both normal forms, and forgetting it silently deletes epsilon from the language.`,
+      },
+      {
+        title: "Finite control plus a stack you can only peek at",
+        body: `Definition: a PDA transition inspects state, next input symbol or ε, and stack top, then changes state and updates the stack by popping the top and possibly pushing a string. Why it works: the stack holds work still to be matched, most recent first, like a pile of plates where only the top plate is reachable. Slow trace for balanced parentheses: epsilon and () and (()) and ()() accept by empty stack; reading ( pushes one marker, reading ) requires and pops one marker, a ) with an empty stack rejects, and end of input with markers remaining rejects. Acceptance may instead be by final state; for nondeterministic PDAs the conventions have equal expressive power, but a given trace follows its stated convention. Edge: a PDA is not random-access memory; deeper stack symbols become visible only after everything above them is popped. Determinism changes everything here: a deterministic PDA has at most one move available in each configuration, so it cannot guess. The deterministic context-free languages recognised by such machines form a strict subset of the context-free languages, because the palindrome language w followed by reverse(w) needs a midpoint guess that no deterministic control can make at the right moment on every input, and the worked palindrome trace below shows the guessing machine side of that gap.`,
+      },
+      {
+        title: "Push a symbols, then pop them with matching b symbols",
+        body: `Definition: a correct PDA for equals counts pushes one marker per a, switches phase on the first b, pops one marker per b, and accepts when the input ends exactly as the stack returns to its bottom marker. Why the phase rule matters: counts alone would interleave a after b, so the machine must forbid any a once popping has begun. Slow trace of aabb: push on the first a, push on the second, switch and pop on the first b, pop on the second b, accept with an empty marker stack; abba pushes, pops, then dies because the second b finds no marker and the phase rule also bars a later re-entry. This matches the CFG–PDA equivalence: CFLs are exactly the languages some nondeterministic PDA recognises, grammars expanding pending structure while the PDA pushes and pops corresponding symbols. Edge: the epsilon case n = 0 accepts immediately from the bottom marker. PDA to CFG triple sketch, the reverse direction: create one variable for every triple written in words as from-state p, stack symbol X, to-state q, meaning all strings that take the PDA from p to q while popping exactly that starting X and leaving everything below untouched. Add a base production for every transition that reads a (or epsilon) in state p, pops X, and lands in state q, giving triple p-X-q derives a. Add push productions for every transition that reads a in state p, pops X, pushes Y1 through Yk with Y1 on top, and lands in state r: then for every choice of middle states, triple p-X-q derives a followed by the chain of triples that consume Y1, then Y2, and so on, with the first triple starting in the landing state r, each later triple starting where the previous ended, and the last ending in q. The start symbol derives the triples that begin with the initial bottom symbol from the start state, so a string is generated exactly when a stack-respecting computation consumes it and empties the relevant symbol.`,
+      },
+      {
+        title: "What one stack can combine, and why three equal blocks defeat it",
+        body: `Definition: CFLs are closed under union, concatenation, star, reversal, homomorphism and inverse homomorphism, and intersection with a regular language, but not under intersection of two CFLs, complement, or difference in general. Why intersection fails: {a^n b^n c^m} and {a^m b^n c^n} are both context-free, yet their intersection is {a^n b^n c^n}, which is not; one stack cannot hold two independent matchings. The pumping lemma says some p exists such that every long z splits as uvwxy with |vwx| at most p, |vx| at least 1, and uv^i w x^i y in L for all i, pumping v and x together, unlike regular pumping of one middle piece. Edge: every regular language is context-free by ignoring the stack, the inclusion is strict via a^n b^n, and never mixing the two lemmas is essential. Why two pumped pieces? Picture a tall parse tree, meaning the family-tree drawing of the derivation, for a long string. Some non-terminal repeats on one root-to-leaf path, and the string grown between its two occurrences is generated again each time that loop is repeated. The outer generated parts become v and x, the middle stays w, so v and x must be pumped together with the same count i. Adversary warning: the lemma supplies some legal split, not one you choose. A valid proof must defeat every placement of the bounded window vwx: inside one block pumping changes only that count, across a boundary pumping duplicates or deletes mixed symbols and breaks the block order, and i equal to 1 changes nothing so it can never finish the argument.`,
+      },
+      {
+        title: "Ogden's lemma: mark the positions that matter",
+        body: `Definition: for every context-free language there is a constant p such that every string in the language with at least p marked positions splits as uvwxy with |vwx| at most p, with at least one marked position inside the pumped material vx, and with uv^i w x^i y in the language for every i at least 0. Why marking helps: ordinary pumping lets the bounded window vwx sit anywhere, so a window landing in an irrelevant block may pump harmlessly; marking lets the prover declare in advance which positions are significant and forces the window to disturb at least one of them. Worked pinning: mark every a in a^p b^p c^p in a hypothetical grammar for equal triple counts; the pumped material contains a marked a, the window bound still keeps the pumped pieces within at most two adjacent blocks, and pumping down with i equal to 0 deletes at least one a while the untouched third block keeps count p, breaking equality, while a pumped piece straddling a boundary breaks block order. Closure-first companion strategy: try reductions before any pumping, intersecting with a regular language to isolate a hard core or applying a homomorphism that deletes a decorative block; only if the core survives those moves should Ogden marking be spent on forcing the window onto significant positions. Edge: p marked positions are required, so marking a handful of positions in a short string gives no purchase, and i equal to 1 still proves nothing.`,
       },
     ],
     worked: [
       {
-        title: "Prove L = {0^n 1^n : n ≥ 0} is not regular.",
-        body: `Assume regular; p pump length; s = 0^p 1^p ∈ L; any split s = xyz with |xy| ≤ p ⇒ xy ⊂ 0^p region ⇒ y = 0^k, k ≥ 1; pump i = 0: xz = 0^{p−k}1^p ∉ L (counts differ) — contradiction; hence not regular. Every step cited to the lemma conditions; the bound |xy| ≤ p is what localizes y inside the 0-region — without it, y could straddle; the split enumeration collapses to one case here; the exam expects exactly this structure.`,
+        title: "Derive ()() and say why this grammar is unambiguous",
+        body: `Grammar: S to (S)S, and S to ε. Derivation for ()(): step 1, S; step 2, expand S to (S)S; step 3, expand the inner S to ε giving ()S; step 4, expand the trailing S to (S)S giving ()(S)S; step 5, expand the middle S to ε giving ()()S; step 6, expand the final S to ε giving ()(). Each (S) production creates exactly one matched outer pair, the trailing S attaches independent balanced blocks to the right, and ε terminates one block. The parse tree is forced: the first pair belongs to the head block and everything after it to the tail, so no alternative bracketing exists for concatenation. Contrast S to SS, under which two blocks can be split at either of two positions and the grammar, not the language, is ambiguous.`,
       },
       {
-        title: "Prove L = {a^n b^m : n ≠ m} is not regular.",
-        body: `Assume regular; p; s = a^p b^{p(p!)+p}... standard: s = a^p b^{p!+p}; |xy| ≤ p ⇒ y = a^k; pump i = p!/k + 1... cleaner: pump i so that a-count equals b-count: need p + (i−1)k = b-count — choose b-count p! + p with k dividing p! — exists; then pump to equality ∈ L — no contradiction! Right witness: choose b-count = p! + p is wrong; correct: make b-count not divisible by k but set equality achievable... the trick is to pick s where pumping lands at equality; s = a^p b^{p+p!}: i = 1 + p!/k gives a-count = p + p! = b-count → s\' ∈ L — no contradiction! Correct proof: s = a^p b^{p+1}; y = a^k, pump i = p+1: a^{p+(k)(p+1−1)... i= p/k + ... simplify: want a^{p+mk} = p+1 for some m — impossible since k | (p!+... ) — use b^{p!}: p+mk = p! impossible if k∤p!... k divides p!, so p+k·m = p! has solution m = (p!−p)/k — lands INSIDE L — no contradiction! Right: pumping down i=0: a^{p−k} b^{p+1} ∉ L (counts differ, k≥1) — but wait a^{p−k} ≠ b^{p+1} — yes outside L — contradiction achieved. Moral: choose exponents so both i=0 and generic i fail; the enumeration skill matters more than one witness.`,
+        title: "Trace a PDA for a^n b^n on aabb, then reject abba",
+        body: `Machine discipline: in the push phase each a pushes one X; the first b switches to the pop phase and pops one X; further b symbols pop one X each; any a in the pop phase has no transition; accept by empty stack with all input consumed. Trace a a b b: start with zero markers; read a, stack X; read a, stack XX; read b, switch phase and pop to X; read b, pop to empty; input consumed, accept. Trace a b b a: read a pushes X; read b pops to empty; the next b finds no marker to pop and the machine is stuck, so no accepting path exists; the trailing a is in any case barred in the pop phase. The trace shows both counting and order: equal numbers are matched by the stack, while the phase rule enforces all a symbols before all b symbols.`,
       },
       {
-        title: "Prove {ww : w ∈ {a,b}*} is not context-free.",
-        body: `CFL pumping: p; s = a^p b a^p b — no wait, ww form: s = a^p b a^p b is ww with w = a^p b. |vxy| ≤ p ⇒ vxy ⊂ first half + boundary or second half partially — case analysis: if vxy doesn\'t cross midpoint, pumping shifts alignment of b\'s vs matching structure — both halves must match exactly after pumping; case 1: vxy within first a^p — pumping changes first-half a\'s but not second → mismatch → ∉ ww; case 2: vxy straddles boundary (contains a^u b a^v region): pumping mixes a\'s and b\'s breaking the block structure — can\'t preserve the pattern ww because any pumped b moves off the even-positioned b locations; all cases shown broken → not CFL. The complete case enumeration is the exam\'s delight; in practice: closure theorems or Ogden make it one line.`,
+        title: "Remove direct left recursion from E to E+T or T",
+        body: `Step 1, collect the left-recursive alternative E+T and the non-left-recursive alternative T. Step 2, rewrite E to TE′. Step 3, rewrite the tail as E′ to +TE′ or ε, where +T is the material that followed the recursive E. New grammar: E to TE′, E′ to +TE′ or ε, T unchanged. Preserve the language by derivation on id+id: E expands to TE′, T expands to id, E′ expands to +TE′, the plus is consumed, T expands to the second id, and E′ expands to ε; terminal string id+id. A longer input id+id+id repeats the E′ step twice, so E′ absorbs a rightward sequence instead of recursing on the left. Edge: associativity of the resulting parse and any semantic actions must be checked separately, because the transformation preserves strings, not tree shape.`,
       },
       {
-        title: "Use closure to show {a^n b^n c^n} is not CFL.",
-        body: `CFLs closed under homomorphism? Yes — homomorphism preserves CFL; intersection with regular also preserves CFL; consider L\' = {a^n b^n c^n} ∩ a*b*c* = L\' itself — no; use quotient: L / c* = {a^n b^n} — CFL (yes it is); not a contradiction; correct reduction: L ∩ a*b*c* obviously L; use inverse homomorphism h: a→ε? Common: {a^n b^n c^n} ∉ CFL via pumping directly; closure: intersect {a^i b^j c^k : i=j} (CFL) with {i=k}... circular; the honest exam solution is direct CFL-pumping with s = a^p b^p c^p and the three-count mismatch.`,
+        title: "Prove {a^n b^n c^n} is not context-free by CFL pumping, all cases",
+        body: `Assume the language is context-free with pumping length p and choose z = a^p b^p c^p. The lemma gives z = uvwxy with |vwx| at most p and |vx| at least 1. First, vwx cannot touch all three blocks: spanning from the a block to the c block would include all p b symbols plus at least one symbol on each side, exceeding p. So the pumped pieces v and x together meet at most two adjacent blocks, possibly one. Pump with i = 0, deleting v and x: if they lie in one block, that block shrinks below p while another stays at p, counts unequal; if they lie in two adjacent blocks as pure runs, those counts drop while the untouched third block stays at p, again unequal. If v or x straddles a block boundary, pumping duplicates or deletes a mixed substring and breaks the a* b* c* order. Every legal placement fails for a suitable i, contradicting the lemma, so the language is not context-free.`,
+      },
+      {
+        title: "Trace a stack machine on (()()) symbol by symbol",
+        body: `Discipline: read the input left to right. On ( push one marker X. On ) pop one marker X, and the machine dies if no marker is there to pop. Accept exactly when all input is consumed and the stack is empty again. Start: no input read, stack empty. Read the first (: push X, stack has one X. Read the second (: push a second X, stack has XX, with the new X on top. Read the first ): pop the top X, stack has the one outer X. Read the next (: push X, stack has XX again; this new opening is nested inside the outer one. Read the next ): pop its matching X, stack has one X. Read the last ): pop the last X, stack is empty and no input remains, so accept. The stack height is the whole story: it counted unmatched openings waiting for a close. Two quick checks prove the discipline. Ending after (() with stack holding one X and no input left rejects, because an opening was never matched. Reading ()) asks to pop from an empty stack at the last symbol, so it dies and rejects, even though a later opening might look tempting.`,
+      },
+      {
+        title: "Convert S to aSb or epsilon into Chomsky normal form, step by step",
+        body: `Start grammar generates a^n b^n: S to aSb, and S to epsilon. Step 1, new start: add S0 to S, keeping S to aSb and S to epsilon, so epsilon survives only through S0. Step 2, nullable elimination: S is nullable, so add the variant obtained by deleting S from aSb, namely S to ab, then delete S to epsilon; keep S0 to epsilon as the protected exception. Productions now: S0 to S or epsilon; S to aSb or ab. Step 3, unit elimination: S0 to S is a unit production, so copy S productions to S0, giving S0 to aSb, ab, or epsilon, and remove S0 to S. Step 4, terminals in long right-hand sides: introduce Aa to a and Ab to b, rewriting the length-three productions as S0 to Aa S Ab and S to Aa S Ab, while the length-two productions S0 to ab and S to ab become S0 to Aa Ab and S to Aa Ab. Step 5, binarisation: a length-three body Aa S Ab becomes Aa Y with Y to S Ab, and the same auxiliary Y can serve both S0 and S because the suffix pair is identical. Final CNF grammar: S0 to Aa Y, Aa Ab, or epsilon; S to Aa Y or Aa Ab; Y to S Ab; Aa to a; Ab to b. Every production is now A to BC, A to a single terminal, or the protected start epsilon case, and the language is unchanged, including epsilon from S0 alone.`,
+      },
+      {
+        title: "Run CYK on aabb to accept and on abab to reject",
+        body: `Use the CNF grammar from the previous worked example and fill cells by substring length, where a cell lists non-terminals deriving that substring. Input aabb, positions 1 to 4. Length 1: a gives {Aa}, the second a gives {Aa}, each b gives {Ab}. Length 2: aa derives nothing, ab derives {S, S0} through Aa Ab, bb derives nothing. Length 3: aab derives nothing, because splitting after the first a needs Aa followed by a Y-derivation of ab and ab has no Y, while splitting after aa starts from an empty cell; abb derives {Y}, because ab derives S and the final b gives Ab, matching Y to S Ab. Length 4: aabb derives {S, S0}, because splitting after the first a pairs Aa with the Y-cell for abb, matching S0 to Aa Y and S to Aa Y. The start cell contains S0, so CYK accepts aabb. Input abab. Length 1: {Aa}, {Ab}, {Aa}, {Ab}. Length 2: ab derives {S, S0} at positions 1-2 and again at 3-4, while ba derives nothing. Length 3: aba derives nothing, since Aa over ba fails and S or S0 over Aa has no matching production; bab derives nothing, since Ab over ab has no matching production and ba is empty. Length 4: the splits pair Aa with an empty bab cell, {S, S0} with {S, S0}, a combination no production heads, and an empty aba cell with Ab, so the full cell is empty and S0 is absent. CYK therefore rejects abab, exactly as the a^n b^n language demands, and the contrast shows the table rule: a cell is filled only when a split supplies both symbols of some binary production.`,
+      },
+      {
+        title: "Simulate a grammar with a one-state PDA on aabb",
+        body: `Grammar: S to aSb and S to epsilon. Machine: a single working state q, bottom marker Z0 initially under the start symbol S; repeatedly, either expand the stack-top non-terminal by a production, pushing the right-hand side reversed so its leftmost symbol is on top, or, when the stack top is a terminal, consume that same input symbol and pop it; accept when the input is exhausted and only Z0 remains to be popped. Trace for aabb, writing stacks top-first: start stack S Z0. Expand S to aSb, pushing b S a reversed, giving a S b Z0. Match a with the first input symbol, giving S b Z0. Expand S to aSb again, giving a S b b Z0. Match a, giving S b b Z0. Expand S to epsilon, giving b b Z0. Match b, then match the last b, giving Z0, and accept. Rejecting behaviour on aab: the same forced matches leave stack b Z0 with input exhausted, so acceptance by emptying fails; expanding S differently only delays the mismatch, because every expansion eventually exposes the same unmatched b. The simulator is top-down parsing made mechanical: expansions guess productions, matches check terminals, and the stack is exactly the still-unexpanded suffix of a sentential form.`,
+      },
+      {
+        title: "Palindrome PDA guesses the midpoint; no deterministic PDA can",
+        body: `Language: even-length palindromes w followed by reverse(w) over a and b. Nondeterministic PDA discipline: in push mode, read and push each symbol; at any moment guess, by an epsilon move, that the midpoint has just passed and switch to pop mode; in pop mode, pop only a matching symbol; accept when the input ends as the stack reaches its bottom marker. Accepting trace on abba: push a, push b, stack top-first b a; guess the switch; read b and pop b; read a and pop a; accept. The string baba is not accepted, because baba reversed is abab, and every midpoint guess fails: switching after b makes the next input a face stack-top b, switching after ba makes the next input b face stack-top a, switching after bab makes the next input a face stack-top b, and switching after all four symbols leaves a nonempty stack at end of input. Rejecting trace on abab: push all four symbols and the stack is nonempty at end of input; switch after ab and the next input a must match stack-top b and dies; switch after aba and the next input b must match stack-top a and dies; every guess dies or ends unbalanced, so no accepting path exists. Deterministic consequence: a DPDA has only one move per configuration and cannot guess the midpoint, and the standard theorem says no DPDA recognises this language, proving deterministic context-free languages are a strict subset of all context-free languages. Odd-length palindromes add a skipped middle symbol to the same guessing idea and change nothing about the determinism gap.`,
       },
     ],
     exam: [
       {
-        question:
-          "Why must the witness string depend on p in pumping-lemma proofs?",
-        answer:
-          "Because p is adversarially chosen first — any fixed s might be pumpable for that p and fruitless; a parametric family s(p) forces the decomposition window to scale with p, which is what makes the contradiction available; witness selection is the entire game.",
+        question: `Practice: Which situation shows an ambiguous grammar rather than an inherently ambiguous language? (A) Some string has two parse trees under the given grammar, but another grammar for the language is unambiguous (B) Every grammar for the language is ambiguous (C) A string has no parse tree (D) A derivation uses ε.`,
+        answer: `Correct is (A). Ambiguity attaches to a grammar: one string, two distinct parse trees or leftmost derivations. The factored, precedence-stratified grammar can remove it, as with E and T productions for id+id*id. (B) defines inherent ambiguity, a property of the language. (C) describes a string outside the language. (D) is ordinary termination, not ambiguity. One ambiguous grammar therefore never proves inherent ambiguity.`,
       },
       {
-        question: "What does the condition |xy| ≤ p constrain?",
-        answer:
-          "The pumpable window sits in the first p symbols — it localizes y inside any prefix of length p; witnesses whose long-range structure breaks outside that window are immune; every pumping proof exploits this localization explicitly.",
+        question: `Practice: Which closure claim about CFLs is correct? (A) Closed under intersection of any two CFLs (B) Closed under union, concatenation, star, and intersection with a regular language, but not general intersection or complement (C) Closed under complement always (D) Closed under intersection with a regular language only when the CFL is also regular.`,
+        answer: `Correct is (B). Intersection with a regular language adds finite control alongside the stack, so it preserves context-freeness. (A) fails on {a^n b^n c^m} intersected with {a^m b^n c^n}, which equals {a^n b^n c^n}. (C) fails in general for the same one-stack reason. (D) adds a restriction that does not exist; the regular partner need only be regular, not make the CFL regular.`,
       },
       {
-        question:
-          "Is every non-regular language shown non-regular by pumping lemma?",
-        answer:
-          "No — the lemma is necessary, not sufficient; some non-regular languages satisfy the pumping property (e.g., certain bounded-context languages); then you use Myhill–Nerode or closure arguments — pumping is the workhorse, not a complete characterization.",
+        question: `Practice: In the CFL pumping lemma, which decomposition and pumping are guaranteed? (A) s = xyz, pump y alone (B) z = uvwxy with |vwx| at most p, |vx| at least 1, pumping v and x together (C) Any split the prover finds convenient (D) Pump v and x a different number of times.`,
+        answer: `Correct is (B). The parse-tree intuition is a repeated variable on a long path, contributing two pumped pieces flanking a middle part, hence uv^i w x^i y for every i at least 0. (A) is the regular lemma, with three parts only. (C) reverses the quantifiers: the lemma guarantees existence, the prover must defeat every legal split. (D) contradicts the shared exponent i. Mixing the two lemmas is the standard way to lose the marks.`,
       },
       {
-        question: "Which lemma do you use for context-free non-regularity?",
-        answer:
-          "The context-free pumping lemma (uvwxy, |vxy| ≤ p, vy ≥ 1) or Ogden's for marked-positions arguments; the structure is identical — decompose, pump, contradict — the machinery was designed to be the CFL analogue of the regular case.",
+        question: `Practice: A PDA reads ( and pushes a marker, then reads ) with no marker present. What follows under empty-stack acceptance? (A) Accept, because parentheses cancel eventually (B) Reject or die, because a closing symbol with nothing unmatched violates balance and no accepting path pops a marker (C) Push two markers and continue (D) Ignore the symbol.`,
+        answer: `Correct is (B). One marker per unmatched opening is the whole invariant: the stack length counts exactly those openings still awaiting a close. A close with an empty stack has nothing to match, just as end of input with markers remaining is rejection. (A) assumes a future opening can cancel a past close. (C) and (D) invent transitions. The trace discipline is always state, remaining input, and full stack together.`,
+      },
+      {
+        question: `Practice: Which membership statement is correct? (A) Every non-regular language is non-context-free (B) Regular is a strict subset of context-free, since a^n b^n is context-free but not regular (C) Every context-free language is regular (D) A PDA can inspect any stack position directly.`,
+        answer: `Correct is (B). A PDA simulates a DFA while ignoring its stack, giving Regular inside Context-free; a^n b^n separates them because its nested equality needs the stack a finite automaton lacks. (A) is refuted by that same language. (C) reverses the inclusion. (D) denies the defining restriction that only the stack top is accessible.`,
+      },
+      {
+        question: `Practice: In the CFL pumping lemma for z = uvwxy, which statement about choosing the split is correct? (A) The prover may choose any split that looks convenient (B) The lemma guarantees some split with |vwx| at most p and |vx| at least 1, and a proof of non-context-freeness must defeat every such split (C) Pumping v and x a different number of times is allowed (D) Trying i = 1 is enough to get a contradiction.`,
+        answer: `Correct is (B). The quantifier order is the whole point: for a context-free language some p exists, every long enough string has some split satisfying the bounds, and that split pumps v and x together for every i at least 0. (A) lets the prover choose what the lemma is supposed to supply, which reverses the argument and ignores the other legal splits. (C) contradicts the shared exponent i in uv^i w x^i y. (D) returns the original string unchanged, so it can never leave the language. A valid proof must cover all placements of the bounded window, including a window straddling a block boundary.`,
+      },
+      {
+        question: `Practice: In CYK for the CNF grammar with S0 to Aa Y, S to Aa Y, and Y to S Ab, why does abb derive Y but aab derive nothing? (A) Length-3 substrings are decided by length alone (B) abb splits as ab followed by b, and ab derives S while b derives Ab, matching Y to S Ab; aab splits as a over ab needing Aa Y from ab, absent, or aa over b starting from an empty cell (C) Both derive S0 (D) CYK only accepts even lengths.`,
+        answer: `Correct is (B). CYK is production matching over splits, not length pattern matching. The abb cell is nonempty precisely because the length-2 cell for ab contains S and the length-1 cell for b contains Ab, and Y to S Ab is a production. For aab, the first-symbol split needs Y over the substring ab, which is absent, and the other split starts from the empty aa cell, so the cell stays empty. (A) and (D) invent length rules, and (C) forgets that the full-string cell for aab is empty.`,
+      },
+      {
+        question: `Practice: Which statement about deterministic PDAs and palindromes is correct? (A) A DPDA recognises even palindromes by guessing the midpoint deterministically (B) The palindrome language is context-free via a nondeterministic midpoint guess, but no DPDA recognises it, so deterministic CFLs are a strict subset of CFLs (C) A DPDA is just a PDA with a longer tape (D) Deterministic PDAs recognise exactly the regular languages.`,
+        answer: `Correct is (B). The nondeterministic machine pushes the first half, guesses the midpoint by an epsilon switch, and pops matches on the second half, accepting abba and rejecting abab on every guess path. A deterministic machine has one move per configuration and cannot guess that switch, which is exactly the receptive gap the standard separation theorem records. (A) contradicts determinism, (C) misdescribes the model, and (D) is false because deterministic stacks already recognise non-regular languages such as equal-count blocks.`,
       },
     ],
     cheat: [
-      "Regular PL: s=xyz, |xy|≤p, |y|≥1, xy^i z ∈ L ∀i.",
-      "CFL PL: s=uvxyz, |vxy|≤p, |vy|≥1, uv^i x y^i z ∈ L.",
-      "Template: assume regular; p given; witness f(p); ALL splits enumerated; pump i=0/2 to contradiction.",
-      "Witnesses: a^p b^p, ww, a^p b^p c^n — grow with p; exploit |xy|≤p localization.",
-      "Closure against known-CFL is the cheap proof — try it before pumping.",
-      "Ogden's marks positions to defeat vanilla pumping.",
+      `CFG: A to α; derivation replaces non-terminals; parse-tree leaves read as the string.`,
+      `S to aSb or ε generates a^n b^n; (S)S or ε generates balanced parentheses unambiguously.`,
+      `Ambiguity is per grammar; inherent ambiguity is per language. Stratify E, T, F for precedence.`,
+      `Left recursion: A to βA′ with A′ to αA′ or ε; consuming β first makes progress.`,
+      `Left factoring postpones choice; it does not by itself guarantee LL(1).`,
+      `PDA accesses only the stack top; markers count unmatched openings or pending matches.`,
+      `a^n b^n PDA: push on a, switch and pop on b, no a in pop phase, accept on empty stack.`,
+      `CFL closure: union, concatenation, star, reversal, homomorphism, intersection with regular.`,
+      `Not closed: CFL intersection and complement; CFL pumping pumps v and x together.`,
+      `CNF legal shapes: only A to BC with B and C non-terminals, A to a single terminal, plus the protected new-start epsilon production when epsilon belongs to the language.`,
+      `CYK cell meaning: a cell for a substring lists the non-terminals deriving exactly that substring; fill by increasing length, combining cells at every split point.`,
+      `DPDA midpoint: a deterministic PDA cannot guess the palindrome midpoint, so deterministic context-free languages are a strict subset of the context-free languages.`,
     ],
-    recap: `Pumping lemmas are adversarial contracts between classes: the lemma hands you one guaranteed-decomposable family of strings, the adversary picks the decomposition, and your witness decides who wins — master witness choice and split enumeration once, and every non-membership proof in automata theory becomes a page you have already written.`,
-    code: {
-      title: "Proof skeleton",
-      language: "text",
-      code: `Assume L regular. Let p be the pump constant. Choose s = f(p) in L. For every split s = xyz with |xy| <= p, |y| >= 1: show xy^2z not in L (or i=0). Contradiction.`,
-      explanation:
-        "Five lines of intent — the entire method, universally applicable.",
-    },
+    recap: `Context-free grammars generate by recursive expansion, and pushdown automata recognise the same class by pushing pending structure and popping it as matching input arrives, with only the stack top ever visible. Grammar design separates wrapping from concatenation, precedence stratification removes incidental ambiguity, and left-recursion elimination rewires derivations so top-down parsers make progress. Closure stops at intersection with a regular partner, and CFL pumping, grounded in repeated variables on long parse-tree paths, shows that three equal blocks exceed one stack because the bounded window vwx can touch at most two of them.`,
     diagram: {
-      title: "Pumping lemma game",
-      caption:
-        "Adversary picks p and the split; you pick the witness; the pump decides.",
-      mermaid: `flowchart LR\n  A[Assume L regular] --> P[Adversary picks p]\n  P --> W[You pick s = f(p)]\n  W --> S[Split enumeration]\n  S --> X[Pump to contradiction]`,
+      title: "PDA for a^n b^n: push phase, then pop phase",
+      caption: "Each a pushes one marker; the first b switches phase and pops; no a is accepted during popping, so order and equal counts are both enforced.",
+      mermaid: `stateDiagram-v2\n  [*] --> push\n  push --> push: a / push X\n  push --> pop: b / pop X\n  pop --> pop: b / pop X\n  pop --> [*]: epsilon / empty stack`,
     },
   },
-  "gate-cs-theory-of-computation-context-free-grammars-and-pushdown-automata": {
-    intro: `Context-free grammars and pushdown automata are the next rung: grammars defining nested structure (balanced parentheses, expressions) and machines with one unbounded stack that exactly recognize those languages. The subject covers CFG definition, derivations, ambiguity, normal forms (CNF, GNF), PDAs, conversions in both directions, and closure properties of CFLs — the machinery every parser you will ever use embodies.`,
-    foundations: `CFG G = (V, Σ, P, S): rules A → α, V variables, Σ terminals; leftmost/rightmost derivations; language L(G); ambiguity = string with ≥2 distinct parse trees (grammar property, not language for inherently ambiguous CFLs like {a^n b^n} ∪ {a^n b^{2n}}). PDA = NFA + stack: 7-tuple (Q, Σ, Γ, δ, q0, Z0, F); pushes/pops/read-move; acceptance by final state or empty stack (equivalent power). CFG ↔ PDA both directions — construct constructively. Normal forms: CNF (A → BC or a) — every CFG has one (ε-production and unit removal); GNF (A → aα) — every CFG too; CYK O(n³) membership via CNF. CFLs closed under union, concatenation, star, intersection with regular; NOT closed under intersection or complement.`,
+  "gate-cs-theory-of-computation-turing-machines-decidability-reductions-undecidability": {
+    intro: `Think of a clerk with a small instruction card, one finger on a very long notebook, and permission to rewrite the cell under the finger. Tiny trace: on 111 the finger walks right over the ones, finds a blank cell, writes a new 1 there, and stops with 1111. A Turing machine is a finite control reading and writing an unbounded tape with a head that moves left or right, formalising any algorithmic procedure step by step. This lesson traces configurations, separates accepting, rejecting, and looping forever, distinguishes recognisers from deciders, defines the halting problem and its diagonal proof, and develops mapping reductions and Rice theorem as the tools that transport undecidability from one problem to another. The central discipline is halt or no halt: a decider answers yes or no on every input, while a recogniser may answer members and loop forever on non-members, and that third outcome, not rejection, is where impossibility lives. Direction matters equally: to prove a new problem hard, reduce a known hard problem to it, never the reverse.`,
+    foundations: `A TM has a finite state set, a tape alphabet containing a blank symbol, an input alphabet inside the tape alphabet, a transition function, a start state, and accepting and rejecting halting states; one step reads the current symbol, writes a symbol, changes state, and moves the head. A configuration records state, tape contents, and head position, and a computation is a sequence of configurations. A recogniser eventually accepts every member and may reject or loop on non-members. A decider halts on every input, accepting members and rejecting non-members, so decidable languages are recognisable. HALT_TM is the set of encoded pairs ⟨M, w⟩ such that M halts on w. A mapping reduction A ≤m B is a computable f with x in A exactly when f(x) is in B. Rice theorem governs non-trivial semantic properties of the language a TM recognises.`,
     concepts: [
       {
-        title: "CFGs: derivations, trees, ambiguity.",
-        body: `A CFG derives strings by repeated substitution from productions; derivations have a tree representation (one node per production application); leftmost derivations correspond uniquely to parse trees; ambiguity = two parse trees for the same string — fix by rewriting grammar to precedence levels (expr → expr + term | term; term → term * factor | factor) or by associativity declarations; languages with no unambiguous grammar are inherently ambiguous (e.g., {a^i b^j c^k : i ≠ j or j ≠ k}) — inherent ambiguity is a property of the language, not a failure of imagination; GATE asks to detect ambiguity, fix it, or argue inherent ambiguity directly.`,
+        title: "State, tape, and head position: one step at a time",
+        body: `Picture a clerk with three things. A small instruction card gives the finite control, and the current line on the card is the state. A very long notebook divided into cells is the tape, with most cells blank and initially unused. One finger on the current cell is the head, and it can inspect only that cell. Slow tiny trace before formalism: on tape 111 the finger starts on the first 1 in the start state; one step leaves that 1 unchanged, moves the finger right, and keeps the same card line, and repeated steps walk past the ones to the blank just after them. Definition: a configuration is the complete snapshot of state, tape, and head position, and a transition maps one configuration to the next. Why it matters: unlike a DFA, a TM rewrites cells and revisits them, so tracing must rewrite the tape and move the head explicitly at every step. Slow trace, unary increment of 111: start state q0 with the head on the first 1; reading 1 writes 1 and moves right, repeated three times; reading the first blank writes 1 and halts accepting, leaving 1111. Each step is read current symbol, apply transition, write, move, update state. Edge: blank is a genuine tape symbol marking unused cells, and multi-tape or nondeterministic variants change efficiency or convenience, not which languages are decidable.`,
       },
       {
-        title: "Normal forms: CNF and GNF.",
-        body: `Chomsky Normal Form: all rules A → BC or A → a or S → ε; conversion steps: add S\' → S; eliminate ε-productions (compute nullable set; add alternatives with nullable part dropped); eliminate unit productions A → B (substitute B\'s rules); eliminate terminals RHS >1 symbol: A → a B C → ... introduce A_a → a; make every body length ≥ 2 into binaries; S → ε allowed only for S\'; result every rule ∈ {A→BC, A→a, S\'→ε}; membership via CYK O(n³·|G|): fill table bottom-up of substring nonterminals — classic exam algorithm. Greibach Normal Form: every rule starts with a terminal A → aα — simplifies pushdown automata simulation; both proofs by mechanical construction — practice the pipeline once.`,
+        title: "Accept, reject, and loop forever are three different endings",
+        body: `Definition: a recogniser must eventually accept members and may reject or run forever on non-members; a decider halts on every input with the correct answer. Why it works: acceptance is positive finite evidence of membership, rejection is a finite no, and looping produces no answer at all. Slow contrast on strings containing a 1: a machine that scans, accepts on finding 1, and rejects at the end without one decides the language; a variant that accepts on finding 1 but loops forever when the scan ends without one recognises the same language yet decides nothing, because non-members never receive a finite answer. Edge: non-accepting is not rejecting, and simulation that never halts is not a no. This accept, reject, loop trichotomy underlies every undecidability argument that follows.`,
       },
       {
-        title: "Pushdown automata: mechanics and definition.",
-        body: `PDA = (Q, Σ, Γ, δ, q0, Z₀, F); transition: δ(q, a, X) → (p, γ): read input a (or ε), pop X from stack, enter p, push string γ (top at left); acceptance: by final state (end of input ∧ state ∈ F) or empty stack (Z₀ popped) — both equivalent; stack height unbounded — the infinity that escapes regular languages; ε-moves: control-only steps without consuming input; nondeterminism allowed and essential (deterministic PDAs ⊊ CFLs — e.g., palindromes need nondeterminism); PDA sketching is the hardest part — practice: a^n b^n (push a, pop b), balanced parens, ww^R (nondet guess midpoint), a^n b^m c^k (three-count wizardry requires counting one, matching next).`,
+        title: "Halting is recognisable by watching, but not decidable by waiting",
+        body: `Definition: HALT_TM contains ⟨M, w⟩ exactly when machine M halts on input w, accepting or rejecting. Why it is recognisable: simulate M on w and accept the moment the simulated computation halts. Why simulation is not a decider: if M loops, the simulation loops, and no finite stage licenses a reject answer, so non-halting is never certified by waiting longer. Slow view of the gap: halting computations are witnessed by their own finite histories, while non-halting has no finite witness of the same kind. Edge: recognisability of HALT_TM does not contradict undecidability; it places HALT_TM in the recognisable but not decidable region, and its complement is not recognisable. The diagonal proof next turns this intuition into a contradiction against any assumed perfect decider.`,
       },
       {
-        title: "CFG ↔ PDA conversion, both directions.",
-        body: `CFG → PDA: single state (or two); push S; loop: (i) nondeterministically pop A, apply A → α, push α (expansion); (ii) match input terminal with stack top; accept when input consumed and S-expansion found. PDA → CFG: variables X_{pq} = "strings taking PDA from p with empty stack to q with empty stack"; rules X_{pq} → a X_{pr} X_{rq} | (if push/pop matching) and terminals from base rules; start X_{q0,qf}; the construction is mechanical but fiddly — every CFL is context-free of course. The exam rarely demands the full proof — sketches accepted at different levels of formality; the understanding tested is both classes coincide and how witness pairs pump.`,
+        title: "The diagonal machine does the opposite of the prediction",
+        body: `Definition: assume a decider H exists, where H(M, w) says yes exactly when M halts on w. Why it works against itself: construct D that on input x runs H(x, x), loops forever when H says yes, and halts when H says no. Slow self-application: feed D its own description d, considering H(d, d). If H answers yes, D loops by construction, so H was wrong. If H answers no, D halts by construction, so H was wrong again. Both branches contradict the assumed correctness of H, so H cannot exist and HALT_TM is undecidable. The construction uses machine descriptions encoded as ordinary input strings that another machine can simulate; no physical self-modifying code is required. Edge: the contradiction needs H to be total, answering on every pair including ⟨D, d⟩.`,
       },
       {
-        title: "Closure properties: CFLs are not a field.",
-        body: `CFLs closed under: union (CFG union via new start), concatenation (bridge rule), Kleene star, intersection with regular only (not with CFL!), homomorphism (substitution), reversal, inverse homomorphism, quotient with regular. NOT closed under: intersection (L1 ∩ L2 both CFL can be non-CFL: {a^n b^n c^m} ∩ {a^m b^n c^n} = {a^n b^n c^n}), complement (complement of CFL is co-CFL — open/negative results: if CFL closed under complement then CFLs = co-CFLs — believed but subtle; the standard exhibit: {ww | w ∈ {a,b}*} not CFL), difference. The membership test: rational subsets preserve CFL, algebraic operations do not descend.`,
+        title: "Borrow hardness: translate a known hard problem into yours",
+        body: `Definition: A ≤m B holds when a computable f satisfies x in A exactly when f(x) is in B. Why it transports hardness: if B had a decider, computing f(x) and deciding f(x) would decide A, so a known undecidable A makes B undecidable. Slow template: choose known undecidable A, define f turning A-instances into B-instances, argue f is computable, prove both membership directions, then conclude by contradiction from a hypothetical B-decider. Slow check with the template alone: a solver for the target B would yield a solver for the source A, never the other way round. Edge: reducing B to A proves nothing about B hardness, and naming a reduction without constructing f and both directions is an incomplete proof. Why the arrow must point this way: suppose a solver for the target B existed. To solve a source instance x, compute f(x), run that B-solver, and copy its answer back, which would solve the known undecidable A. So B cannot have a solver. Reversing the arrow fails: a reduction from B to A would show only that B is no harder than A, and a hard A cannot certify hardness for B. The picky reader checking your proof, the adversary in your head, will demand three separate facts: f is computable without solving either problem in advance, x in A forces f(x) in B, and f(x) in B forces x in A. Omitting the last direction lets f collapse a no-instance onto a yes-instance and breaks the argument.`,
+      },
+      {
+        title: "Decidable means both sides can be recognised",
+        body: `Definition: L is decidable exactly when both L and its complement are recognisable. Why the forward direction holds: swap accept and reject states of a decider for L to decide, hence recognise, the complement. Why the reverse holds: run recognisers for L and the complement in parallel, one step from each in turn, called dovetailing; the input lies in exactly one language, so exactly one recogniser eventually accepts, and observing which accepts decides membership. Slow trace: alternation guarantees the accepting recogniser is not starved by a looping partner, because steps are interleaved fairly rather than run to completion in sequence. Edge: recognisable plus undecidable is certified by showing the complement is not recognisable, since a recogniser for the complement would complete the pair and give a decider.`,
+      },
+      {
+        title: "Meaning is undecidable; spelling of the code is not",
+        body: `Definition: a semantic property depends only on the language a TM recognises, while a syntactic property inspects the finite description text. Why Rice applies: every non-trivial semantic property, true of some TM language and false of another, is undecidable, because behaviour over all inputs cannot be reduced to scanning finite code. Slow tests: does M recognise at least one string is semantic and non-trivial, hence undecidable; does the encoding of M contain a comma is syntactic and decidable by scanning. A universal TM simulates encoded M on w, grounding the stored-program idea, and the Church–Turing thesis connects effective procedures to TM computation without being a theorem inside the model. Edge: Rice never applies to description-text questions, however surprising their answers, and standard TM variants preserve decidability exactly.`,
+      },
+      {
+        title: "Count the machines, count the languages: almost everything escapes",
+        body: `Definition: encodings of Turing machines are finite strings, and finite strings over a finite alphabet can be listed in length-then-lexicographic order, so there are only countably many machines and therefore only countably many recognisable languages. Why languages outnumber machines: a language is a subset of the countable set of all strings, and Cantor diagonalisation shows the subsets of any countable set are uncountable; given any proposed list of languages, build the diagonal language that contains the i-th listed string exactly when the i-th listed language omits it, and that language differs from every listed language at its own index. Slow consequence: almost every language is not merely undecidable but not recognisable by any machine at all, and decidable languages are a countable island inside an uncountable ocean. Edge: counting proves existence of unrecognisable languages without exhibiting a usable example, which is why A_TM still needs its explicit diagonal proof for GATE purposes.`,
+      },
+      {
+        title: "Chomsky hierarchy in one page: four grammar types, four machine classes",
+        body: `Type-3, regular: right-linear grammars whose productions look like A to aB, A to a, or a protected start epsilon case, recognised by DFAs and NFAs and named by regular expressions. Type-2, context-free: unrestricted productions A to alpha with a single non-terminal on the left, recognised by nondeterministic PDAs, with decidable membership by CYK after conversion to Chomsky normal form. Type-1, context-sensitive: non-contracting productions alpha to beta in which the right side is never shorter than the left, with a protected start epsilon exception, recognised by linear-bounded automata whose tape never exceeds the input length; finiteness of the bounded configuration space makes membership decidable in principle, as the {a^n b^n c^n} language shows that this level strictly exceeds context-free power. Type-0, recursively enumerable: completely unrestricted productions alpha to beta, recognised by Turing machine recognisers that accept members and may loop on non-members. The inclusions run regular inside context-free inside context-sensitive inside recursively enumerable, every inclusion is strict, and the mnemonic is one machine per level: finite control, one stack, bounded tape, unbounded tape.`,
+      },
+      {
+        title: "Post correspondence problem: statement-only coda, not proved here",
+        body: `Statement only, by design: given a finite list of domino-like pairs, each a top string over a fixed alphabet paired with a bottom string, a match is a nonempty sequence of listed pairs, repetitions allowed, whose concatenated tops exactly equal the concatenated bottoms in order. The decision problem accepts lists admitting such a match sequence; a tiny yes-instance is the pair a over aa followed by aa over a, whose tops concatenate to aaa and whose bottoms also concatenate to aaa. This lesson states the problem and its known undecidability only; no proof is given here, and the example above illustrates the matching condition without proving any hardness claim.`,
       },
     ],
     worked: [
       {
-        title: "Grammar for balanced parentheses with derivation tree.",
-        body: `S → ( S ) | S S | ε. Derivation: (()) () ← S ⇒ ( S ) ⇒ ( ( S ) ) ⇒ (()())?? — walk: S ⇒ SS ⇒ ( S ) S ⇒ ( ( S ) ) S ⇒ (() ) — hmm: let me build one (()()): S ⇒ ( S ) ⇒ ( S S ) ⇒ ( ( S ) S ) ⇒ ( ( ) S ) ⇒ ( ( ) ( S ) ) ⇒ ... ugh: (()()) parses: S → (S) → () with S→SS: S ⇒ SS ⇒ (S)(S) ⇒ (())(S) ⇒ (()()) — correct! Tree: root S, two children S,S; left S→(S)→() pair; right same. Every balanced string has ≥ 1 derivation; ambiguity resolved in this grammar? S → (S) | SS | ε IS ambiguous (multiple bracketings of ()()()); fix: S → (S)S | ε — right-leaning derivation, unambiguous — mirrors how real grammars encode precedence.`,
+        title: "Trace a unary-increment TM on 111 configuration by configuration",
+        body: `Tape starts as 111 followed by blanks, head on the first 1, state q0. Configuration 1: q0, head position 0 reading 1; write 1, move right. Configuration 2: q0, head position 1 reading 1, tape still 111; write 1, move right. Configuration 3: q0, head position 2 reading 1; write 1, move right. Configuration 4: q0, head position 3 reading the first blank; write 1, enter the accepting halt state, tape now 1111. The machine always halts here, so it decides yes instances of this unary function on every input of the form some ones then blank. Edge check: on empty input the head first reads blank, writes a single 1, and halts, giving unary one, which is still correct increment behaviour. The runnable simulator below reproduces exactly these configurations.`,
       },
       {
-        title: "PDA for a^n b^n — transitions precisely.",
-        body: `States q0 --a,Z0--> q0 Z0a (push a); q0 --a,a--> q0 aa; q0 --b,a--> q1 ε (first b: switch+pop); q1 --b,a--> q1 ε; final: q1 --ε,Z0--> q_accept ε. Acceptance by empty stack on Z0 — or final state if preferred; both equivalent; the ε-move for final acceptance handles inputs like ε (n=0: q0 already has Z0 on stack — need q0 accepting on Z0 for n=0 — Z0 push handles it: initial Z0 acts as bottom marker — accepted if we add q0 → q_f on Z0 via ε — standard trick; the bookkeeping is why textbook PDA definitions feel bureaucratic.`,
+        title: "Prove HALT_TM undecidable by diagonalisation, both branches",
+        body: `Assume, for contradiction, a total decider H with H(M, w) answering yes exactly when M halts on w. Build machine D as follows: on input x, run H(x, x); if the answer is yes, loop forever; if the answer is no, halt. Let d be the description of D and run D on d. Case 1: H(d, d) answers yes, meaning H predicts D halts on d; but D, seeing yes, loops forever, so D does not halt on d and H is wrong. Case 2: H(d, d) answers no; but D, seeing no, halts, so D does halt on d and H is wrong again. Either way H errs on an input it must answer, contradicting total correctness. Therefore no such H exists and HALT_TM is undecidable, although simulation recognises it.`,
       },
       {
-        title: "Ambiguity detection exercise: S → S + S | S * S | id.",
-        body: `id + id * id: two parse trees — (id + id) * id or id + (id * id); ambiguity confirmed — this is exactly why C uses precedence: fix grammar S → S + T | T; T → T * F | F; F → id | ( S ) — unambiguous, mirrors operator precedence; GATE asks both: spot ambiguity, rewrite to unambiguous with precedence/associativity — the rewrite is the same skill compilers demand for expression parsing.`,
+        title: "Reduce HALT_TM to A_TM to prove A_TM undecidable, both directions",
+        body: `Let A be HALT_TM, known undecidable, and B be A_TM = {⟨M, w⟩ : M accepts w}, the target to prove undecidable. Define computable f on ⟨M, w⟩ producing ⟨M′, w⟩, where M′ on input w first simulates M on w ignoring its own input details beyond w, and accepts as soon as the simulation halts, whether M accepted or rejected there; if the simulation never halts, M′ never halts. Forward direction: if ⟨M, w⟩ is in HALT_TM, M halts on w, so M′ halts by accepting, hence ⟨M′, w⟩ is in A_TM. Reverse direction: if ⟨M′, w⟩ is in A_TM, M′ accepted, which happens only after its simulation of M on w halted, so ⟨M, w⟩ is in HALT_TM. Computability of f is plain: patching a simulator wrapper onto M is a finite syntactic construction. If A_TM were decidable, deciding f(⟨M, w⟩) would decide HALT_TM, a contradiction; hence A_TM is undecidable.`,
       },
       {
-        title: "CYK membership for aaba with CNF grammar.",
-        body: `CNF grammar for L: write in CNF first (exam provides it); table rows = substrings by length 1..n; row1: positions 1 a, 2 a, 3 b, 4 a → mark nonterminals deriving each terminal; row2: substrings aa: {B} where B → BC, CD rules... fill until full; cell(1,4) nonempty ⇒ string ∈ L; each row computed from prior rows by pairs of rules with matching splits — the dispatcher"s O(n³) table; the exam supplies a small CNF grammar and asks whether w ∈ L — pure bookkeeping.`,
+        title: "Apply Rice theorem twice: one semantic property, one syntactic",
+        body: `Question 1: does this TM recognise at least one string? Step 1, the question concerns only L(M), the set of strings accepted, so it is semantic. Step 2, it is non-trivial: a machine that accepts everything makes it true, a machine that accepts nothing makes it false. Step 3, Rice theorem therefore applies and the property is undecidable in general. Question 2: does the encoded description of this TM contain a comma? Step 1, this is a fact about finite description text, so it is syntactic. Step 2, scanning the encoding for one character always terminates with a correct answer, so the property is decidable. Step 3, Rice theorem does not apply. The pair shows the exact dividing line: behaviour over all inputs is undecidable, whereas finite text inspection is a terminating scan.`,
+      },
+      {
+        title: "Reduce halting to halting on empty input, every direction checked",
+        body: `Target B is the set of machine descriptions ⟨N⟩ such that N halts on the empty input, accepting or rejecting; that is, B asks only about the one fixed empty input. Source A is HALT_TM, known undecidable. Given ⟨M, w⟩, computable f builds ⟨N_{M,w}⟩ as follows. Step 1, copy the description of M and the hard-coded string w into the new machine description; this copying is a finite construction and solves nothing yet. Step 2, define N so that, whatever input it is given, it ignores that input, simulates M on the copied w, and if that simulation ever halts, N enters a halting state; if the simulation loops, N loops reproducing it. Forward direction: if ⟨M, w⟩ is in A, then M halts on w, so when N runs, its simulation halts and N halts, hence ⟨N_{M,w}⟩ is in B. Reverse direction: if ⟨N_{M,w}⟩ is in B, then N halts on empty input; N can halt only after its internal simulation halted, so M halts on w and ⟨M, w⟩ is in A. Both directions hold and f is computable, so A reduces to B by a mapping reduction. If B were decidable, feeding f(⟨M, w⟩) to a B-decider would decide halting, a contradiction. Therefore B is undecidable.`,
+      },
+      {
+        title: "Taxonomy: sort named languages into the four boxes",
+        body: `Box 1, decidable: the regular language of binary strings ending in 01, decided by its DFA; the context-free language {a^n b^n : n at least 0}, decided by the marking-loop TM worked next; and the complement of the ending-in-01 language, decided by swapping accept and reject states of its decider. Box 2, recognisable but undecidable: A_TM, recognised by simulating M on w and accepting exactly when the simulation accepts, undecidable by diagonalisation; HALT_TM, recognised by simulating and accepting when the simulation halts either way, undecidable by the same self-reference argument. Box 3, co-recognisable but not recognisable: the complement of A_TM, whose complement is recognisable so it sits in co-RE, and not recognisable itself, because recognisers for both a language and its complement would dovetail into a decider for A_TM. Box 4, neither recognisable nor co-recognisable: EQ_TM, the set of encoded pairs of machines recognising the same language, the standard neither-box inhabitant: pairing a machine that simulates M on w and then accepts everything exactly when the simulation accepts, with an accept-everything machine, reduces A_TM to EQ_TM because the languages agree exactly when M accepts w, while pairing the same simulator with an accept-nothing machine reduces complement(A_TM) to EQ_TM because the languages agree exactly when M does not accept w, so recognisability of EQ_TM would make complement(A_TM) recognisable and co-recognisability of EQ_TM would make A_TM co-recognisable, both impossible. Sorting questions in order: is there a halting decider, is there a recogniser for the language, is there a recogniser for the complement; the four boxes are exactly the answer patterns decidable, recognisable-only, co-recognisable-only, and neither.`,
+      },
+      {
+        title: "Decide {a^n b^n} by repeated marking, halting on every input",
+        body: `Alphabet for the decider: input symbols a and b, tape symbols X and Y as marks, blank for unused cells. Step 0, order precheck: scan once remembering whether a b has been seen; if an a appears after a b, reject immediately, so only strings of the form some a symbols then some b symbols proceed. Step 1, pair marking loop: return to the left end, find the leftmost unmarked a, rewrite it as X, then scan right past a symbols to the first unmarked b and rewrite that b as Y; if no unmarked b exists, reject. Step 2, repeat: return to the left end and mark the next pair the same way, until no unmarked a remains. Step 3, finish check: scan the whole tape; if any unmarked a or b survives, reject, otherwise accept. Trace aabb: precheck passes; iteration one marks position 1 as X and position 3 as Y; iteration two marks position 2 as X and position 4 as Y; the finish scan finds only marks, so accept. Trace aaab: iteration one marks the first a and the only b; iteration two marks another a but finds no unmarked b, so reject. Trace abb: iteration one marks the a and the first b; the loop then finds no unmarked a, and the finish scan finds an unmarked b, so reject. Termination: the precheck is one finite scan and every marking iteration marks two previously unmarked symbols, so the unmarked count strictly falls and the machine halts on every input, accepting exactly a^n b^n strings and rejecting all others, including the empty string accepted as the n equals 0 case.`,
+      },
+      {
+        title: "Reduce with A_TM and E_TM: both directions, with the complement flip honest",
+        body: `Definitions: A_TM is the set of encoded pairs ⟨M, w⟩ such that M accepts w; E_TM is the set of encoded machines ⟨M⟩ such that L(M) is empty. Honest direction warning first: a direct many-one reduction from A_TM into E_TM cannot exist, because E_TM is co-recognisable (its complement, machines with nonempty language, is recognisable by dovetailing simulations over all strings) while A_TM is not co-recognisable, and a many-one reduction would pull co-recognisability back to A_TM. The correct computable map proves the complement form. Given ⟨M, w⟩, build ⟨M-prime⟩ where M-prime ignores its own input x, simulates M on the hard-coded w, accepts x exactly when that simulation accepts, and rejects or loops exactly as the simulation does. Forward direction for complement(A_TM) into E_TM: if ⟨M, w⟩ is outside A_TM, meaning M does not accept w by rejecting or by looping, then M-prime accepts nothing, so L(M-prime) is empty and ⟨M-prime⟩ lies in E_TM. Reverse direction: if ⟨M-prime⟩ lies in E_TM, then L(M-prime) is empty, so the simulation of M on w never accepted, meaning ⟨M, w⟩ is outside A_TM. Both directions hold and the construction is a finite syntactic wrapper, so complement(A_TM) reduces many-one to E_TM; equivalently A_TM reduces many-one to the complement of E_TM. Since complement(A_TM) is undecidable (a decider for it would decide A_TM by swapping answers) and decidability is closed under complement, E_TM is undecidable. Any note that compresses this to reduce A_TM to E_TM is omitting the complement flip, and examiners reward naming the flip rather than hiding it.`,
       },
     ],
     exam: [
       {
-        question:
-          "What is an ambiguous grammar vs inherently ambiguous language?",
-        answer:
-          "Ambiguous grammar = some string has ≥2 parse trees (grammar problem — fix it); inherently ambiguous language = EVERY grammar for L is ambiguous (language problem — {a^n b^n c^m ∪ a^m b^n c^n} is the classic example); GATE asks to distinguish; never confuse the two.",
+        question: `Practice: A recogniser accepts every member of L. What must it do on non-members? (A) Halt and reject (B) May reject or loop forever (C) Accept eventually (D) Halt and accept.`,
+        answer: `Correct is (B). Recognition guarantees only eventual acceptance of members; finite rejection is optional, and looping forever is permitted, which is exactly why a recogniser need not decide. (A) describes a decider. (C) would make the machine accept non-members, contradicting recognition. (D) both halts wrongly and accepts wrongly. Treating loop as rejection is the foundational error in this topic.`,
       },
       {
-        question: "Which machine recognizes context-free languages?",
-        answer:
-          "Pushdown automaton — NFA plus an unbounded stack; determinism vs nondeterminism matters: deterministic PDAs ⊊ CFLs; every CFL has some PDA; this is the automata-theoretic analogue of NFA vs DFA, but DFA=NFA power doesn't extend here.",
+        question: `Practice: Suppose A ≤m B and A is undecidable. What follows about B? (A) B is decidable (B) B is undecidable (C) A becomes decidable (D) Nothing follows.`,
+        answer: `Correct is (B). A decider for B would decide A by computing f(x) and reusing the B answer, contradicting the assumed undecidability of A. (A) is the reverse implication, the answer when B is known decidable. (C) reverses cause and effect. (D) ignores that the mapping preserves yes and no answers in both directions. The arrow points from known hard A to target B.`,
       },
       {
-        question: "Is the intersection of two CFLs always context-free?",
-        answer:
-          "No — classic counterexample: {a^n b^n c^m} ∩ {a^m b^n c^n} = {a^n b^n c^n}, not CFL; CFLs closed under ∩ only with regular languages; every exam asks this exact question.",
+        question: `Practice: What is the role of the diagonal machine D in the halting proof? (A) It simulates faster than any decider (B) It runs the assumed decider H on its own description and does the opposite, looping on yes and halting on no (C) It enumerates all programs (D) It halts exactly on non-halting inputs.`,
+        answer: `Correct is (B). D forces either answer of H(d, d) to be wrong: yes makes D loop, no makes D halt. (A) confuses undecidability with efficiency. (C) describes enumeration of machines, useful for counting arguments but not this contradiction. (D) restates an impossible decider, not a machine; D is an ordinary machine whose behaviour diagonalises against H. Totality of H is what lets D be fed ⟨d, d⟩ at all.`,
       },
       {
-        question: "What does CNF enable algorithmically?",
-        answer:
-          "CYK parsing — bottom-up membership test in O(n³) via rule shapes A → BC and A → a only; also used in CKY for statistical parsing; the normal form strips everything else away leaving pure binary branching.",
+        question: `Practice: Which question satisfies the hypotheses of Rice theorem? (A) Does the code contain the digit 7 (B) Does M recognise the empty language (C) Does M have an even number of states (D) Does the encoding contain a comma.`,
+        answer: `Correct is (B). Recognising the empty language is a property of L(M) alone, true for some machines and false for others, so it is a non-trivial semantic property and undecidable by Rice theorem. (A) and (D) inspect description text and are decidable by scanning. (C) counts finite control states, also a syntactic fact about the encoding. Rice governs meaning, never spelling.`,
+      },
+      {
+        question: `Practice: L is recognisable and its complement is not recognisable. What class is L in? (A) Decidable (B) Recognisable but not decidable (C) Neither recognisable nor co-recognisable (D) Regular.`,
+        answer: `Correct is (B). If L were decidable, swapping accept and reject would recognise the complement, contradicting the hypothesis; dovetailing both recognisers would likewise decide L. (A) therefore fails. (C) fails because L itself is recognisable. (D) adds an unrelated claim: decidability arguments here are about TMs, and regularity is a strictly smaller class.`,
+      },
+      {
+        question: `Practice: You know A is undecidable and want to prove B undecidable by a mapping reduction. Which plan is correct? (A) Build computable f with x in A exactly when f(x) is in B (B) Build computable f such that x in A implies f(x) is in B, with no condition for x outside A (C) Reduce B to A instead (D) Show only that f is computable.`,
+        answer: `Correct is (A). With the full equivalence, a decider for B would decide A: compute f(x), ask the B-decider, and copy the answer, contradicting the known undecidability of A. (B) is only one direction, so f could send a no-instance of A to a yes-instance of B and the copied answer would lie. (C) points the arrow the wrong way: reducing the target to the known hard source shows at most that B is no harder than A. (D) omits the membership equivalence entirely; a constant map to one fixed yes-instance is computable yet proves nothing.`,
+      },
+      {
+        question: `Practice: Into which boxes do {a^n b^n}, A_TM, the complement of A_TM, and EQ_TM fall? (A) All decidable (B) Decidable; recognisable but undecidable; co-recognisable but not recognisable; neither recognisable nor co-recognisable (C) All recognisable but undecidable (D) Decidable; neither; neither; decidable.`,
+        answer: `Correct is (B). The marking-loop machine decides a^n b^n and halts on every input. Simulation recognises A_TM, while diagonalisation shows undecidability. The complement of A_TM is co-recognisable because its complement is recognisable, and recognising it as well would dovetail into a decider for A_TM, so it is not recognisable. EQ_TM is the standard neither-box language, with neither it nor its complement recognisable. (A), (C), and (D) each collapse at least one of these distinctions, which is exactly what the four-box taxonomy exists to prevent.`,
+      },
+      {
+        question: `Practice: A student claims a many-one reduction from A_TM to E_TM by mapping ⟨M, w⟩ to a machine that accepts everything exactly when M accepts w. What is wrong and what is the correct statement? (A) Nothing; the claim is exact (B) That map sends yes-instances of A_TM to engines whose language is all strings, hence outside E_TM, so it proves A_TM reduces to the complement of E_TM, equivalently complement(A_TM) reduces to E_TM, and E_TM is undecidable by the complement flip (C) E_TM is decidable by simulation (D) A_TM becomes decidable.`,
+        answer: `Correct is (B). If M accepts w, the constructed machine accepts every input, so its language is nonempty and the image sits outside E_TM; the equivalence runs into the complement of E_TM, not into E_TM itself. Reading the same map backwards gives the honest many-one reduction from complement(A_TM) into E_TM, in both directions, and undecidability transfers because complement(A_TM) is undecidable and decidability is complement-closed. (A) hides the flip, (C) confuses recognising nonempty-language machines with deciding emptiness, and (D) reverses the reduction arrow.`,
       },
     ],
     cheat: [
-      "CFG = variables + productions + start symbol; ambiguity via parse trees.",
-      "PDA = NFA + unbounded stack; ε-moves + acceptance by final state or empty stack.",
-      "CNF: A → BC | a | S → ε; membership via CYK O(n³).",
-      "CFL closed under ∪, concat, *, ∩ with regular, homomorphism, reversal.",
-      "CFL NOT closed under ∩ or complement (generally).",
-      "DPDA ⊊ CFL; palindrome needs nondeterminism.",
+      `Configuration equals state plus tape plus head position; trace read, write, move, update state.`,
+      `Accept, reject, loop forever are three different outcomes; loop is not reject.`,
+      `Decider halts on all inputs; recogniser may loop on non-members. Decidable implies recognisable.`,
+      `HALT_TM is recognisable by simulation, undecidable by diagonalisation against any assumed H.`,
+      `Diagonal D: run H(x, x); loop on yes, halt on no; feeding d refutes H either way.`,
+      `A ≤m B with computable f, x in A exactly when f(x) in B; hard A makes target B hard.`,
+      `Decidable exactly when L and complement both recognisable; dovetail the two recognisers.`,
+      `Rice: non-trivial semantic properties of L(M) undecidable; syntactic text properties escape.`,
+      `Universal TM simulates encoded machines; Church–Turing thesis is a thesis, not a TM theorem.`,
+      `Taxonomy boxes: decidable; recognisable but undecidable; co-recognisable but not recognisable; neither recognisable nor co-recognisable.`,
+      `Counting diagonal: machine descriptions are countable strings while languages are uncountable subsets, so most languages are not recognisable at all.`,
+      `Simulation recognises A_TM: the universal machine accepts exactly when the simulated machine accepts, and loops when the simulation loops.`,
     ],
-    recap: `CFGs and PDAs extend finite memory with a stack: grammars describe nested structure, automata recognize it with push/pop discipline, ambiguity handled by rewriting or accepted as language pathology; CYK and normal forms mechanize membership; closure under ∩ fails — because the stack is only one deep, and some intersections demand two memories at once.`,
+    recap: `Turing machines make computation a finite control over a rewritable unbounded tape, and configurations make that computation traceable step by step. Deciders halt everywhere, recognisers accept members and may loop on the rest, and the loop outcome is the precise gap that simulation of HALT_TM cannot close and diagonalisation proves unclosable. Mapping reductions transport that impossibility in one direction only, from a known hard problem to the target through a computable answer-preserving translation, while Rice theorem extends the ban to every non-trivial semantic question about recognised languages, leaving only syntactic facts about finite descriptions decidable.`,
     code: {
-      title: "PDAs as parsers",
-      language: "text",
-      code: `S -> ( S ) | S S | ε   is a grammar; the DFA can't count; the stack can.`,
-      explanation:
-        "Every programming language parses through this exact equivalence class.",
-    },
-    diagram: {
-      title: "CFG–PDA triangle",
-      caption:
-        "Grammars generate, automata recognize, conversions preserve the class.",
-      mermaid: `flowchart LR\n  G[CFG grammar] --> PDA[Pushdown automaton]\n  PDA --> L[CFL]`,
-    },
-  },
-  "gate-cs-theory-of-computation-turing-machines-and-decidability": {
-    intro: `Turing machines and decidability are the summit of computability theory — a concrete formal model baking in every effective procedure, and the boundary lines (decidable, recognizable, undecidable) separating the computable from the provably impossible. The subject covers TM variants, accepting vs halting vs deciding, the universal TM, the halting problem, diagonalization, reductions, and Rice\'s theorem — the most beautiful wall in mathematics.`,
-    foundations: `TM = (Q, Σ, Γ, δ, q0, qA, qR): finite control + unbounded tape + read/write head moving left/right; deterministic; configuration = (state, tape contents, head position); accepting computation → qA, rejecting → qR, or diverge forever. Language classes: recursive/decidable (TM halts all inputs with verdict), recursively enumerable/RE (TM accepts members, may loop forever on non-members), non-RE (no recognizer). Enumerability diagonalization: |TM| countable, |Languages| uncountable → most languages non-RE. Halting problem: no TM decides for every TM M and input w whether M halts — proven by diagonal self-reference. Reduction: L₁ ≤ₘ L₂ (many-one) — undecidability transfers downward. Rice\'s theorem: every nontrivial semantic property of RE languages is undecidable.`,
-    concepts: [
-      {
-        title: "Turing machines: the model and its variants.",
-        body: `Standard DTM: one tape, one head, symbols Γ, finite Q, δ: (Q×Γ) → Q×Γ×{L,R}; halts in accept/reject or loops forever; computation tree is a single branch (deterministic); variants (multi-tape, multi-head, nondeterministic NTM, 2D tape) all equivalent in power — every variant simulates DTM with polynomial overhead; NTM vs DTM — same language class (RE); multi-tape gives quadratic simulation arguments; Church–Turing thesis: any effective procedure is TM-computable — unprovable, universally believed; the thesis is what licenses "undecidability" as absolute.`,
-      },
-      {
-        title: "Decidable vs recognizable languages.",
-        body: `Decidable (recursive): TM halts on every input — decides membership; RE (r.e./semi-decidable): TM halts and accepts on members, may loop forever on non-members; co-RE: complements of RE — halting on non-members exists; decidable = RE ∩ co-RE — if both L and complement are recognizable, L is decidable (run recognizers in parallel, first halt wins); examples: regular, CFL decidable; RE non-co-RE: A_TM = {〈M,w〉 : M accepts w}; co-RE non-RE: complement of A_TM; both undecidable: A_TM is the frontier exhibit. Closure fails: intersection of two RE is RE (yes), union yes; complement of RE is co-RE — not RE generally; RE not closed under complement.`,
-      },
-      {
-        title: "The halting problem, proved undecidable.",
-        body: `A_TM = {〈M,w〉 | M accepts w} undecidable (and RE); proof (Turing): suppose H decides A_TM; build D: on input 〈M〉, run H on 〈M, 〈M〉〉 — "does M accept its own description?" — if yes, loop forever; if no, halt-accept; then D on D: if H says D accepts D, D loops forever (contradiction); if not, D accepts D (contradiction) — unconditional; the diagonal self-reference is the engine — any total decision procedure breaks against a machine constructed to spite it; consequences cascade: every nontrivial property of TM behavior inherits undecidability via reductions; the halting problem is not a hard engineering problem, it is a wall no engineer climbed because none can.`,
-      },
-      {
-        title: "Reductions and Rice's theorem.",
-        body: `Reduction A ≤ₘ B: map instances of A to B preserving answers — if B decidable then A decidable; contrapositive: A undecidable ⇒ B undecidable; mapping direction matters (undecidable-ness flows downward from known-undecidable A); examples: A_TM ≤ₘ HALT_TM (accept vs halt — near-identical); A_TM ≤ₘ E_TM (emptiness of L(M) — proof via modified machine rejecting first symbol); Rice\'s theorem: every non-trivial semantic property of RE languages (emptiness, finiteness, regularity of L(M), equivalence, inclusion) is undecidable — "non-trivial" = some RE language has it, some doesn\'t; syntactic properties (number of states, halts on empty input) escape Rice — computable by construction or decidably checkable.`,
-      },
-      {
-        title: "Diagonalization and counting arguments.",
-        body: `Diagonal proof of A_TM undecidability is the Cantor-style table: enumerate all TMs M₁, M₂, ...; table T[i,j] = M_i accepts w_j?; define D differing from M_i on input i — D can\'t be among the enumerated machines — contradiction with enumeration being complete — hence no decider exists; counting: countably many TMs (finite descriptions over countable alphabet), uncountably many languages (powerset of countable strings) — most languages unrecognizable; hence diagonalization is not exotic, it is the bloodstream of computability — the reason "compute" has edges; exam asks to reproduce the diagonal or enumerate language size arguments.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Trace a TM deciding {a^n b^n}.",
-        body: `Scanner: mark leftmost a with X (write X, move right); scan right to first unmarked b; mark with Y; move left to X boundary; repeat; at end all marked pairs matched → accept when input consumed alternating a/b marks; else reject early if b appears before any a etc. Every deterministic TM is a finite-state control plus tape manipulations — this one is a two-counter machine in disguise — and it provably halts on every input (each iteration strictly shrinks unmarked count) — decider. Constructions like this are the exam\'s mechanical exercises.`,
-      },
-      {
-        title: "Show A_TM undecidable by constructing D from hypothetical H.",
-        body: `Assume H decides A_TM; build D(〈M〉): run H(〈M, 〈M〉〉); if H says "accepts" then loop; else accept; feed D to itself: H(〈D, 〈D〉〉) — must answer correctly; if YES (D accepts D): H says accepts → D loops → D does not accept — contradiction; if NO: D accepts D — contradiction; no consistent answer — H cannot exist; hence A_TM undecidable; the diagonal pairs every machine with its own description — the one input no machine can handle honestly.`,
-      },
-      {
-        title: "Reduce A_TM to E_TM (emptiness of L(M)).",
-        body: `Given 〈M,w〉, construct M\': on input x, ignore x; simulate M on w; accept iff M accepts w. Then L(M\') = Σ* if M accepts w, ∅ otherwise; E_TM decider would decide A_TM via this map — A_TM undecidable ⇒ E_TM undecidable; every undecidability proof in the subject is this recipe: encode an undecidable problem into the one at hand; the exam asks for the map explicitly.`,
-      },
-      {
-        title: "Classify ten languages: decidable, RE, or neither.",
-        body: `DECIDABLE: {a^n b^n}, regular, CFL, finite languages, complements of deciders. RE not decidable: A_TM, EVEN_TM (accepts infinitely but doesn\'t halt — RE), EQ_TM (non-RE actually), K finitely modified K. NON-RE: complement of A_TM, ALL_TM (with RE? it\'s co-RE actually — careful), diagonal self-reference complements; the taxonomic skill: RE if you can enumerate members, decidable if you can always stop, co-RE if complements recognizable; practice with ten examples once — pattern recognition locked for life.`,
-      },
-    ],
-    exam: [
-      {
-        question: "What is the Church–Turing thesis and can it be proven?",
-        answer:
-          'Every intuitively computable function is Turing-computable — a characterization, not a theorem (it defines "computable"); can\'t be proven (no formal notion of "intuitively computable" to refute it); role: grounds undecidability as fundamental, not model-dependent; alternatives (lambda calculus, μ-recursive, Post systems) coincide — strong evidence from convergence.',
-      },
-      {
-        question:
-          "Which class contains A_TM and which contains its complement?",
-        answer:
-          "A_TM ∈ RE (simulate M on w, accept if M accepts) but not co-RE and not decidable; complement of A_TM ∈ co-RE but not RE — otherwise A_TM decidable by running both; the exam's favorite symmetry question — remember both directions.",
-      },
-      {
-        question: "What does Rice's theorem say in one line?",
-        answer:
-          "Every non-trivial semantic property of RE languages — i.e., any property of L(M) true of some RE sets and false of others — is undecidable; syntactic properties of the machine itself escape (e.g., #states), semantic properties of its language do not.",
-      },
-      {
-        question: "Why can't there be a universal optimizer for programs?",
-        answer:
-          "Program equivalence is undecidable (EQ_TM via Rice) — no algorithm decides whether two programs compute the same function for all inputs; optimizing compilers therefore approximate — semantics-preserving verified transforms only; full automatic optimization is logically impossible, not just hard.",
-      },
-    ],
-    cheat: [
-      "TM = finite control + unbounded tape; variants equal in power.",
-      "RE = recognizer; recursive = decider; RE ∩ co-RE = decidable.",
-      "HALT problem A_TM undecidable; proof by diagonal/self-reference.",
-      "Reduction: A ≤ₘ B transfers undecidability; A RE ⇒ B RE.",
-      "Rice: nontrivial semantic properties of RE languages undecidable.",
-      "Counting: most languages non-RE — uncountably many vs countably many machines.",
-    ],
-    recap: `Turing machines and decidability split the computable from the impossible by proof: recognizable vs decidable classes, the halting problem as diagonal sentence every candidate decider refutes, reductions as weapons, Rice\'s theorem as the blanket ban on semantic questions — the theory every working programmer bumps into whenever someone asks "can we ask the computer whether this program is correct?" — it cannot say yes, sometimes, and it cannot say no in general; the boundary is proven, not merely unknown.`,
-    code: {
-      title: "Diagonalization in pseudocode",
+      title: "Unary increment TM: configuration trace simulator",
       language: "python",
-      code: `for i in range(1, n+1):\n    if H(M_i, M_i) == 'accepts': loop_forever()\n    else: accept()`,
+      code: `tape = list("111")
+head = 0
+state = "q0"
+steps = 0
+
+while state == "q0" and steps < 10:
+    symbol = tape[head] if head < len(tape) else "_"
+    print("state=" + state + " head=" + str(head) + " tape=" + "".join(tape) + " read=" + symbol)
+    steps = steps + 1
+    if symbol == "1":
+        head = head + 1
+    else:
+        if head < len(tape):
+            tape[head] = "1"
+        else:
+            tape.append("1")
+        state = "qaccept"
+
+print("state=" + state + " tape=" + "".join(tape))`,
       explanation:
-        "The machine that breaks any would-be halting decider — ten lines, one logical universe of consequences.",
+        "The invariant is that q0 only ever moves right over 1 symbols, so the first blank is the unique place needing a write; each printed line is one configuration, and the step bound merely keeps the demonstration finite.",
     },
     diagram: {
-      title: "Language hierarchy",
-      caption:
-        "RE ⊃ decidable; co-RE wraps the boundary; outside lies the non-RE majority.",
-      mermaid: `flowchart TD\n  All[All languages] --> RE[RE: recognizable]\n  RE --> DEC[Decidable]`,
+      title: "Reduction direction: a solver for B would decide A",
+      caption: "Hardness flows from the known undecidable source A to the target B; a decider for B would decide A through the mapping f, so B cannot be decidable.",
+      mermaid: `flowchart LR\n  A["A: known undecidable"] -->|"compute f(x)"| B["B: target problem"]\n  B -->|"hypothetical decider for B"| D["would decide A"]\n  D --> C["contradiction: B undecidable"]`,
     },
   },
-  "gate-cs-theory-of-computation-complexity-classes": {
-    intro: `Complexity classes are the fine structure of decidability — not whether a problem is decidable, but how expensively; P, NP, co-NP, PSPACE, the polynomial hierarchy, and reductions (many-one, Turing), P vs NP, and completeness — the vocabulary that separates "solvable in principle" from "solvable before the moon sets." The subject covers time and space classes, reductions, NP-completeness proofs, and the frontier questions.`,
-    foundations: `Time classes: P = problems solvable in O(n^k) deterministic time; NP = verifiable in polynomial time (or NTM P); co-NP = complements; PSPACE = polynomial space (includes PH, P, NP presumably); EXP, EXPSPACE above; space hierarchy: PSPACE ⊆ EXPSPACE... Hierarchy theorems: more time/space strictly more power (time hierarchy theorem — there exist problems in DTIME(n^k) not in DTIME(n^j) j < k). Reductions: many-one ( Karp ) preserves membership in P/NP by polynomial-time mapping; Turing reductions (Cook) more powerful — oracle access; NP-complete = in NP + all NP ≤ₘ-reduces to it; NP-hard = reduction sink without membership requirement. P vs NP: unknown; believed unequal; Milennium problem. P ⊂ PSPACE, NP ⊆ PSPACE, PH ⊆ PSPACE.`,
+  "gate-cs-theory-of-computation-complexity-classes-p-np-and-np-completeness-basics": {
+    intro: `Think of a certificate as a receipt stapled to a claim: the receipt does not prove the claim by itself, but a clerk can check that one presented receipt against the claim in a few quick steps. Tiny trace: for a formula claim, the receipt is a claimed assignment, and the clerk tests each clause once instead of trying every assignment. Complexity Classes: P, NP and NP-Completeness Basics classify decidable problems by how expensive a correct answer is, asking whether a deterministic machine can finish in polynomial time or whether only a guessed certificate can be checked quickly. This chapter defines deterministic polynomial time and the verifier view of NP, ties the definitions to sorting, shortest paths, and the CYK membership test from the grammar chapter, separates Karp reductions from Cook reductions, defines NP-completeness against NP-hardness, states the Cook-Levin theorem, places coNP and TAUTOLOGY, proves the safe inclusion and implication facts, and ends with the open P versus NP question. The recurring discipline is measurement: time is always measured against the length of the encoded input, certificates must be short against that same input, and a reduction must point from a known hard problem into the new target.`,
+    foundations: `Input length n means the number of bits in the encoding of the instance, never the numeric value a number inside the instance might denote. A deterministic Turing machine decides a language in polynomial time when it halts on every input within a step bound of the shape a times n^k plus b for some constants a, b, and k depending on the language but not on the input; P is the class of languages with such deciders. A verifier for a language L is a deterministic polynomial-time machine V that takes an instance x together with a certificate c and accepts exactly when the pair certifies membership; L lies in NP when every yes-instance has a certificate whose length is at most p(n) for some polynomial p and V accepts that pair, while every no-instance is rejected by V for every certificate string whatsoever. Equivalently, NP languages are exactly those accepted by nondeterministic machines within a polynomial step bound on input length. Two consequences are used constantly: P is closed under complement by swapping accept and reject states, and every NP language is decidable, since enumerating the finitely many certificates up to the polynomial bound and testing each with V always halts, however exponential that enumeration may be. A Karp reduction, written A reduces to B, is a polynomial-time computable function f with x in A exactly when f(x) lies in B, and this chapter uses Karp reductions for completeness statements unless a Cook oracle reduction is explicitly named.`,
     concepts: [
       {
-        title: "P: the feasible frontier.",
-        body: `P = languages decidable in polynomial deterministic time; robust to model changes (RAM vs TM, log factors vanish); contains everything feasible in practice: sorting, matching, connectivity, shortest paths, linear programming, primality (AKS 2002 — polynomial in bit length), matrix determinant; P is machine-independent class in a way NP is not good at being (the definition of feasible for real machines); polynomials of high degree exist in theory but real P-ness is algorithmic culture; the working rule: if you can invent a smart algorithm with fast analysis, P likely contains the problem — brute force never counts.`,
+        title: "P: problems a deterministic machine finishes quickly",
+        body: `Definition: P contains every language a deterministic machine decides while always halting within a polynomial step bound in the encoded input length. Why the familiar algorithms belong: sorting n numbers by comparisons takes on the order of n log n comparisons, each cheap against the bit length of the numbers, so comparison sorting sits in P; single-source shortest paths with nonnegative weights are solved by Dijkstra-style repeated extraction of the closest unsettled vertex, polynomial in the vertex count, edge count, and weight bit lengths; CFG membership for a fixed grammar is decided by CYK dynamic programming in cubic time in the string length, tying normal-form conversion from the grammar chapter directly to a P membership proof. Slow boundary check: an algorithm polynomial in the numeric value of a binary-encoded number is generally exponential in the bit length, so value-based dynamic programming for knapsack-style counting is pseudo-polynomial rather than a P membership proof. Edge: polynomial must hold for every input, including awkward encodings and worst cases; an algorithm that is fast on typical tests but exponential on a crafted family is not a P decider however practical it feels.`,
       },
       {
-        title: "NP: verification vs search.",
-        body: `NP = problems with polynomial-time verifier: given certificate (proof) w of membership, check in poly time; equivalently NTM acceptance in poly time; "find a needle" is hard, "check the needle" easy; examples: SAT (check assignment), Hamiltonian cycle (check the cycle), clique, graph coloring k≥3, subset sum, ILP; NP ⊇ P trivially; question: NP ⊆ P or not (P vs NP) — millennium; best evidence: 50+ years nobody collapsed them; NP-complete = hardest in NP; every NP problem reduces to any NP-complete problem in poly time — solve one, solve all; reductions are the currency; the universe of NP has "poles" pulling everything toward them.`,
+        title: "NP: yes answers carry short certificates a verifier can check",
+        body: `Definition: L lies in NP when yes-instances have polynomial-length certificates that a deterministic polynomial-time verifier V accepts, and no certificate makes V accept a no-instance. Why this matches nondeterministic polynomial time: a nondeterministic machine can guess the certificate bits along one branch and then run V deterministically, finishing within a polynomial bound precisely when a good certificate exists; conversely, any polynomial-time nondeterministic computation can be reorganised so the guessed branch choices themselves form the certificate for a verifier that replays them. Three certificate shapes to recognise on sight: for SAT the certificate is a truth assignment naming each variable once, linear in the formula size; for CLIQUE the certificate lists k vertex names and the verifier checks every listed pair is joined by an edge; for HAMILTONIAN CYCLE the certificate lists the cycle order and the verifier checks consecutive pairs, the closing pair, and that no vertex repeats. Slow contrast: finding such a certificate may require searching an exponential space, while checking a presented one is a single polynomial sweep, and that search-versus-check asymmetry is the whole content of NP. Edge: the certificate bound is measured against the input encoding, so a certificate whose length grows exponentially in the input cannot witness NP membership even when checking it is fast relative to its own length.`,
       },
       {
-        title: "Reductions and the NP-completeness machinery.",
-        body: `Karp reduction f: x ∈ A iff f(x) ∈ B — if B ∈ P then A ∈ P; construct A → SAT (Cook–Levin) then propagate SAT → ≤ₘ B to show B NP-complete (SAT ∧ clauses → 3SAT → CLIQUE → VERTEX COVER → ... hundreds of problems cataloged); the two obligations: (1) show B ∈ NP (verifier exists), (2) show SAT ≤ₘ B (gadget construction); witness constructions are the craft — each gadget simulates a logical operation or selection process in the target domain; once one problem shown NP-complete, all others fall via chains; the whole edifice rests on Cook–Levin\'s original SAT proof (1971) — the theorem that gave theory of computation its modern form.`,
+        title: "Karp reductions translate problems; Cook reductions delegate to an oracle",
+        body: `A Karp reduction from A to B is a polynomial-time computable translation f such that x lies in A exactly when f(x) lies in B, preserving yes and no answers in one deterministic pass with no further questions asked, whereas a Cook reduction, also called a polynomial-time Turing reduction, lets a polynomial-time algorithm for A query an oracle or subroutine for B many times adaptively and use the answers as it goes, so every Karp reduction is a one-query Cook reduction but Cook reductions permit strictly more flexible strategies such as binary search over oracle answers, self-reducibility steps that fix one variable at a time, and repeated refinement calls, and NP-completeness in this chapter is pinned to Karp reductions because the clean transport lemma, if B lies in P then A lies in P, and its contrapositive for hardness, need only composing the translator with a solver, while Cook (Turing) completeness is a separate, weaker notion that is named separately whenever it is used.`,
       },
       {
-        title: "co-NP and the polynomial hierarchy.",
-        body: `co-NP = {complements of NP languages} — e.g., TAUTOLOGY (every assignment satisfies) — verifying a "no" certificate is hard but verifying "yes" for CO-NP is just the complement problem's certificate; P ⊆ NP ∩ co-NP; NP ⊆ coNP or NP ≠ coNP unknown; P = NP iff NP = coNP (complement both sides); PH: Σ₁ = NP, Σ₂ = NP^NP (oracle) Σ₃... union = PH; oracle hierarchy conjectured infinite; PSPACE = everything polynomial space — contains PH, PSPACE-complete like TQBF (true quantified Boolean formulas); TQBF = generalization of SAT with ∀∃ alternations; the hierarchy sits inside PSPACE — proofs of Σ_k collapses conditionally (if Σ_k = Π_k then PH collapses to Σ_k).`,
+        title: "NP-complete means hardest inside NP; NP-hard drops the inside part",
+        body: `Definition: L is NP-complete when L lies in NP and every language in NP Karp-reduces to L, equivalently SAT Karp-reduces to L once Cook-Levin seeds the chain. Definition: L is NP-hard when every language in NP Karp-reduces to L, with no requirement that L itself lie in NP. Why the distinction is load-bearing: completeness is a conjunction of a membership obligation with a hardness obligation, so proving a problem NP-complete always has two parts, exhibiting a polynomial verifier for it and reducing a known NP-complete problem to it. Slow example of the gap: A_TM is NP-hard because any NP language, SAT included, reduces to it by a computable translation, yet A_TM is undecidable while every NP language is decidable by certificate enumeration, so A_TM lies outside NP and therefore cannot be NP-complete. Edge: containing a hard subproblem informally is not NP-hardness; the reduction must be a total polynomial-time computable map defined on every instance, with both membership directions proved.`,
       },
       {
-        title: "P vs NP status and the practical consequences.",
-        body: `P ≠ NP is the deepest unresolved problem in math/CS; consequences if P = NP: every verification-easy problem solvable (messianic); if P ≠ NP (expected): NP-hard problems have no general fast algorithms — industry adapts: SAT solvers for hardware verification (millions of variables, still P-time in CUBIC practical regimes due to structured instances), heuristics, approximation algorithms, ILP/MIP, decomposition, parameterized complexity (FPT — exponential only in k, polynomial in n); NP-hardness does NOT mean hopeless — it means no general-purpose silver bullet exists; your algorithm choice is empirical craft on structured instances; exam asks definitions and standard NP-complete examples; the field operates inside the boundary of impossibility regardless of what the answer turns out to be.`,
+        title: "Cook-Levin: SAT is NP-complete, by a computation tableau",
+        body: `Cook-Levin theorem states that SAT is NP-complete, meaning SAT lies in NP and every NP language Karp-reduces to SAT. The proof represents a polynomial-time nondeterministic computation on input x as a rectangular tableau whose rows are successive configurations in time and tape position, with Boolean variables asserting cell contents, head position, and state. Clauses force the first row to be the initial configuration, force each window of consecutive rows to follow the transition rules locally, and force the final row to exhibit acceptance, so satisfying assignments correspond exactly to accepting computations.`,
+      },
+      {
+        title: "coNP: certifying the no answers, with TAUTOLOGY as exhibit",
+        body: `Definition: coNP contains the complements of NP languages, so a language lies in coNP exactly when its complement has polynomial certificates with a polynomial verifier. Why TAUTOLOGY is the standard exhibit: TAUTOLOGY accepts Boolean formulas true under every assignment, a single falsifying assignment certifies a no-instance by making the formula false, and checking that one assignment is polynomial, which places TAUTOLOGY in coNP; proving a yes-instance, by contrast, apparently requires ruling out all assignments at once. Classify carefully: complementing SAT under negation gives TAUTOLOGY and shows it is coNP-complete, the hardest problem in coNP under the matching reductions, and it is not known to lie in NP. Edge: placing TAUTOLOGY in NP would collapse NP to coNP, so the honest exam statement is coNP-complete and NP membership open, never quietly NP-complete. The dual trap is symmetric: SAT itself is NP-complete and not known to lie in coNP, since that too would collapse the two classes together.`,
+      },
+      {
+        title: "Inclusions around P, and the proved implication P equals NP implies NP equals coNP",
+        body: `Fact one: P is a subset of NP, because a deterministic polynomial decider doubles as a verifier that ignores its certificate and runs the decider. Fact two: P is a subset of coNP, because P is closed under complement by swapping halting accept and reject states at the same polynomial cost. Together: P sits inside the intersection of NP and coNP, which sits inside their union, and NP-complete problems sit inside NP by definition of completeness. Fact three, proved direction: if P equals NP then NP equals coNP, because any language in coNP has complement in NP, hence by assumption in P, whose complement is again in P and therefore in NP, giving coNP a subset of NP, with the reverse inclusion by complement symmetry. Exam trap beside the proof: this lesson asserts only the proved implication, because NP equalling coNP would give every NP language certificates for both membership and non-membership, and finding the right certificate is still a search problem, so the converse upgrade to equality with P is not a free complement argument and must never be written as a proved equivalence.`,
+      },
+      {
+        title: "P versus NP is open, and practice lives inside that openness",
+        body: `Status: whether P equals NP is unresolved, with most researchers expecting inequality while holding no proof either way, and the question stands as a Millennium Prize problem. Consequences if equality held: every NP-complete problem would gain a deterministic polynomial algorithm, certificate search would become routine construction, and optimisation problems currently handled by approximation, heuristics, integer programming engines, and structure-exploiting SAT solvers would change character entirely. Consequences already in force under the expected inequality: NP-hard problems admit no general polynomial algorithm, yet structured NP-complete instances are still solved daily by SAT solvers, branch and bound, and parameterised methods, because hardness is a worst-case statement over all encodings rather than a ban on easy families. Edge for exams: openness cuts both ways, so neither P equals NP nor P differs from NP may be asserted as a theorem, and any argument that secretly assumes either side has begged the question.`,
       },
     ],
     worked: [
       {
-        title: "Prove CLIQUE is NP-complete (sketch).",
-        body: `(1) CLIQUE ∈ NP: certificate = set of k vertices; verify all pairs connected — O(k²) edges — polynomial; (2) 3SAT ≤ₘ CLIQUE: variables → pairs of complementary literal nodes; exactly one literal per variable chosen; clauses → triples of nodes per clause; edges between compatible nodes (not complementary, not same variable); |V| literal nodes + k = #clauses triples; clique size = #clauses exists iff SAT assignment satisfies all clauses — construction in O(n·m); hence CLIQUE NP-complete; the gadget argument pattern is universal once absorbed.`,
+        title: "Check three certificates by hand before trusting NP membership",
+        body: `SAT check: formula (x1 or not x2) and (not x1 or x3) and (x2 or x3), proposed assignment x1 true, x2 false, x3 true. Clause one is satisfied by x1 and also by not x2; clause two is satisfied by x3; clause three is satisfied by x3; the verifier accepts. The rival assignment x1 true, x2 true, x3 false fails clause two, since not x1 is false and x3 is false, so that certificate is rejected. CLIQUE check: on vertices 0, 1, 2, 3 with edges 0-1, 0-2, 1-2, 2-3, and 1-3, the set {0, 1, 2} is a 3-clique because all three pairs among them are edges, while {0, 1, 3} fails because edge 0-3 is absent. HAMILTONIAN check: on the square 0-1-2-3-0 with a diagonal 0-2 added, the order 0, 1, 2, 3 visits every vertex once and closes through edge 3-0, so it certifies a Hamiltonian cycle, whereas the order 0, 2, 1, 3 fails at the consecutive pair 1-3, which is not an edge. In each case the verifier performs a bounded local audit of the presented object, which is exactly the polynomial check NP membership requires, while discovering any of these objects from scratch can demand a long search.`,
       },
       {
-        title: "Classify ten problems into P, NP-complete, RE.",
-        body: `P: sorted-list merge, max-flow (Ford-Fulkerson is pseudo-poly but poly in bit-length via scaling), shortest path, CFG membership (CYK), linear programming (Khachiyan 1979), primality. NP-complete: 3SAT, clique, vertex cover, Hamiltonian cycle, subset sum, graph coloring, integer programming. RE undecidable: A_TM (not in P or NP — undecidable beats all classes). Context-free membership ∈ P; P ⊂ NP ⊂ NP-complete-boundary; arithmetic of classes for the exam.`,
+        title: "INDEPENDENT SET completes via CLIQUE: the two-obligation template",
+        body: `Problems: CLIQUE asks whether a graph has k pairwise adjacent vertices; INDEPENDENT SET asks whether it has k pairwise nonadjacent vertices. Obligation one, membership in NP for INDEPENDENT SET: certificate is the list of k vertices, verifier checks that no listed pair is joined by an edge, a quadratic number of edge lookups, hence polynomial-time. Obligation two, hardness by reduction into INDEPENDENT SET from the known NP-complete CLIQUE: map (G, k) to the complement graph of G with the same vertex set and the same k, keeping an edge between distinct vertices exactly when G lacks it; the map is computable in polynomial time by writing out the flipped adjacency. Forward direction: if G has a k-clique, every pair inside that set is adjacent in G, hence nonadjacent in the complement, so the image has a k-independent set. Reverse direction: if the complement image has a k-independent set, every pair inside that set is nonadjacent in the complement, hence adjacent in G, so G has a k-clique. The two obligations together prove INDEPENDENT SET is NP-complete, and because complementation is its own inverse the same map also gives the reverse many-one reduction, so the problems are many-one equivalent; the completeness argument itself must still point the reduction from the known complete CLIQUE into the new target INDEPENDENT SET, never the other way round.`,
       },
       {
-        title: "Use BIN PACKING <= vertex cover chain backward.",
-        body: `Standard textbook: VERTEX COVER reduces to SET COVER reduces to 3DM reduces to BIN PACKING (via Karp\'s original 1972 chain); each gadget substitution simulated; no exam requires reproducing all gadgets — but understanding the chain exists and flows SAT → ... → BIN PACKING is expected knowledge; GATE asks for membership class of various problems — every one names its NP-complete parent by reflex once you know the zoo.`,
+        title: "Classify the zoo: P, NP-complete, coNP-complete, and undecidable",
+        body: `Sorting a list of numbers lies in P by comparison sorting in polynomial time. Single-source shortest paths with nonnegative weights lie in P by a Dijkstra-style deterministic polynomial algorithm. CFG membership for a fixed grammar lies in P by the CYK table algorithm in cubic time in the input string length, the tie-back to normal forms. SAT, 3SAT, CLIQUE, HAMILTONIAN CYCLE, and INDEPENDENT SET lie in NP-complete: each has a short certificate with a polynomial verifier, and Cook-Levin seeds a reduction chain reaching each of them through Karp translations. TAUTOLOGY lies in coNP-complete: falsifying assignments certify non-membership in polynomial time, negation reduces SAT to it, and NP membership is not known. A_TM lies outside all of these decidable classes: it is recognisable but undecidable, hence not in P and not in NP even though certificate-free simulation recognises it. The sorting test for any new specimen is sequential: is there a deterministic polynomial decider, is there a short yes-certificate, does a known complete problem reduce to it, or does undecidability already expel it from NP altogether.`,
       },
       {
-        title: "Compute reduction floor: NP-completeness of INDEPENDENT SET.",
-        body: `INDEPENDENT SET = CLIQUE on complement graph (edges flipped) — membership in NP identical; CLIQUE ≤ₘ INDEPENDENT SET via complementation — one-line gadget (E\' = Ē); hence INDEPENDENT SET NP-complete; GATE\'s favorite five-second question; the graph-complement trick eliminates an entire family of ad hoc reductions — always look for that symmetry first.`,
+        title: "NP-hard without NP membership: reduce SAT into A_TM honestly",
+        body: `Target claim: A_TM is NP-hard but not NP-complete. Hardness construction: given a Boolean formula, build a machine M-formula that ignores its input and brute-force enumerates every truth assignment, accepting exactly when one satisfies the formula and rejecting after the finite enumeration when none does; map the formula phi to the pair consisting of this machine and the empty input, a computable polynomial-time syntactic translation. Forward direction: if phi is satisfiable, enumeration reaches a satisfying assignment and the built machine accepts, so the image pair lies in A_TM. Reverse direction: if the image pair lies in A_TM, the built machine accepted, which happens only after enumeration found a satisfying assignment, so phi is satisfiable. Membership failure: A_TM is undecidable by diagonalisation, while every NP language is decidable by enumerating all polynomial-length certificates, so A_TM cannot lie in NP. Hardness without the membership half of the conjunction is exactly NP-hard but not NP-complete, and the example inoculates against the trap of treating the two labels as synonyms.`,
       },
     ],
     exam: [
       {
-        question: "What is the difference between NP-hard and NP-complete?",
-        answer:
-          "NP-complete = NP-hard + in NP — hardest members of NP; NP-hard = at least as hard as every NP problem via polynomial reduction, but not necessarily in NP (e.g., HALT is NP-hard but undecidable hence ∉ NP); the membership requirement is what NP-complete adds.",
+        question: `Practice: A problem is proved NP-hard by reducing SAT to it in polynomial time, but no polynomial verifier is known and the problem is undecidable. What is the correct label? (A) NP-complete (B) In P (C) NP-hard but not NP-complete, because completeness also requires membership in NP (D) Decidable.`,
+        answer: `Correct is (C). NP-hardness is the reduction half alone: every NP language, SAT through Cook-Levin included, translates into the target. NP-completeness conjoins that hardness with NP membership, meaning a polynomial certificate and verifier. An undecidable target cannot lie in NP at all, since NP languages are decidable by finite certificate enumeration, so A_TM-style problems stay NP-hard outside NP. (A) drops the membership obligation, (B) contradicts hardness unless P equals NP with membership evidence, and (D) contradicts undecidability.`,
       },
       {
-        question: "If P = NP, what happens to co-NP?",
-        answer:
-          "NP = co-NP; because P is closed under complement (flip accept/reject) — so every NP language's complement ∈ P ⊆ NP, and dually; equality of P and NP collapses the entire first level of PH to P; the exam tests the symmetry reasoning.",
+        question: `Practice: Suppose P equals NP. Which equality follows? (A) NP equals coNP (B) NP is disjoint from coNP (C) P is a strict subset of NP (D) SAT becomes undecidable.`,
+        answer: `Correct is (A). Take any language in coNP; its complement lies in NP, hence by the assumption in P; complementing a P language stays in P, so the original language lies in P and therefore in NP, proving coNP is a subset of NP, and complement symmetry gives the reverse inclusion. (B) contradicts P sitting inside both classes. (C) contradicts the assumed equality. (D) is backwards: equality would make SAT decidable in polynomial deterministic time. The proved arrow is P-equality implies NP equals coNP, and answers claiming additional free converses should be treated with suspicion.`,
       },
       {
-        question:
-          "Which class contains the true quantified Boolean formula TQBF?",
-        answer:
-          "PSPACE-complete — the canonical PSPACE-complete problem (Stockmeyer–Meyer); PSPACE = languages solvable in polynomial space; TQBF ≥ every PH level; NP ⊆ PSPACE; P ≠ PSPACE believed (and by space hierarchy theorem, P ⊊ PSPACE strictly since DSPACE(n) ≠ DSPACE(n^k) — actually PSPACE ⊋ P is provable! By the space hierarchy theorem: DSPACE(O(n)) ⊊ DSPACE(O(n²)) strictly — yes, P ⊊ PSPACE is a theorem, not conjecture).",
+        question: `Practice: A verifier checks certificates very fast relative to the certificate length, but certificates may have length 2^n for inputs of length n. Does this place the language in NP? (A) Yes, because checking is fast (B) No, because NP certificates must have length polynomial in the input length, and an exponential certificate cannot be guessed or written within a polynomial bound (C) Yes if the verifier is deterministic (D) No, because verifiers must be nondeterministic.`,
+        answer: `Correct is (B). The NP verifier definition bounds certificate length by a polynomial in the input encoding length, matching what a polynomial-time nondeterministic machine could guess. A certificate exponential in n violates that bound regardless of how brisk the check is per certificate symbol, and searching or even writing such an object already breaks the polynomial budget. (A) measures speed against the wrong yardstick. (C) adds an irrelevant condition, since verifiers are deterministic by definition. The guess bound and the check bound are separate obligations and both are measured against n.`,
       },
       {
-        question: "What does the time hierarchy theorem guarantee?",
-        answer:
-          "DTIME(f(n)) ⊊ DTIME(g(n)) whenever f(n) log f(n) = o(g(n)) — strictly more time buys strictly more power; hence P ≠ EXP strictly; P vs NP remains open because we have no analogous separation for nondeterminism — the wall is that we cannot diagonalize against nondeterministic machines cleanly.",
+        question: `Practice: To prove a new problem B is NP-complete by the standard template, which reduction direction is required? (A) Reduce B to SAT (B) Reduce SAT, or another known NP-complete problem, to B and separately give B a polynomial verifier (C) Reduce B to P (D) Show B is undecidable.`,
+        answer: `Correct is (B). The two obligations are membership, a short certificate with a polynomial verifier placing B in NP, and hardness, a Karp reduction from a known NP-complete source such as SAT into B carrying yes-instances to yes-instances and no-instances to no-instances. (A) points the arrow backwards and shows at most that B is no harder than SAT. (C) would place B in P under composition and proves the opposite of hardness. (D) expels B from NP entirely, since NP languages are decidable, so it argues against completeness rather than for it.`,
+      },
+      {
+        question: `Practice: How should TAUTOLOGY be classified? (A) NP-complete by Cook-Levin (B) In P by trying assignments until one fails (C) coNP-complete, with falsifying assignments as polynomial no-certificates and NP membership not known (D) Undecidable by Rice theorem.`,
+        answer: `Correct is (C). A formula fails to be a tautology exactly when some assignment falsifies it, and exhibiting that assignment is a polynomial check, so TAUTOLOGY lies in coNP; negating SAT reductions make it coNP-complete. Trying assignments until failure is exponential worst-case behaviour, not a P algorithm, because tautologies never trigger the early exit. (A) swaps the class for its complement, and placing TAUTOLOGY in NP would collapse NP to coNP, which is not known. (D) misapplies Rice, which governs semantic properties of machine languages, not this finite formula check over exponentially many assignments.`,
+      },
+      {
+        question: `Practice: Which statement about CYK membership and class inclusions is correct? (A) CYK places CFG membership in P, hence in NP and in coNP, so P is a subset of NP intersected with coNP (B) CYK is NP-complete because the table has cubic many cells (C) NP-complete problems lie in coNP by definition (D) P equals NP is known by the CYK algorithm.`,
+        answer: `Correct is (A). For a fixed grammar the CYK table is filled deterministically in cubic time, a polynomial decider, and every P language lies in NP by ignoring certificates and in coNP by complement closure, hence in their intersection. (B) confuses a polynomial cell count with hardness; cubic in string length is polynomial, not evidence of completeness. (C) reverses the definition, since NP-complete problems lie in NP and joining coNP would collapse the classes. (D) overclaims the open problem from one membership result.`,
       },
     ],
     cheat: [
-      "P: deterministic poly time; NP: verifiable poly time / NTM poly; co-NP: complements.",
-      "NP-complete = NP + all NP ≤ₘ it; Cook–Levin: SAT NP-complete; reductions cascade.",
-      "PH: Σ₁=NP, Σ₂=NP^NP, ... ⊆ PSPACE; TQBF PSPACE-complete.",
-      "Time hierarchy: P ⊊ EXP; Space hierarchy: P ⊊ PSPACE (theorem).",
-      "P vs NP open; PSPACE strictly bigger; NP-complete = verification easy, search hard.",
-      "CLIQUE → INDEPENDENT SET via graph complement.",
+      `P: deterministic polynomial time in encoded input length n; value-polynomial is not enough.`,
+      `NP: polynomial certificate plus polynomial deterministic verifier; equivalently poly-time NTM.`,
+      `Certificate bound is polynomial in n; fast checking of huge certificates does not count.`,
+      `Karp: poly-time f, x in A exactly when f(x) in B; Cook: many adaptive oracle calls.`,
+      `NP-complete = in NP plus every NP problem Karp-reduces to it; NP-hard drops membership.`,
+      `Cook-Levin: SAT NP-complete via computation tableau clauses.`,
+      `coNP = complements of NP; TAUTOLOGY is coNP-complete via falsifying assignments.`,
+      `P subset NP intersection coNP; P equals NP implies NP equals coNP; P versus NP open.`,
+      `Verifier definition: V takes instance x plus certificate c and accepts exactly when c certifies x; a no-instance is rejected for every certificate.`,
+      `NP-hard is not NP-complete: hardness alone needs no NP membership, so undecidable A_TM is NP-hard yet lies outside NP.`,
+      `Cook-Levin tableau: rows are successive configurations; clauses force the initial row, each local transition window, and an accepting final row.`,
+      `Completeness template: exhibit a polynomial certificate and verifier for membership, then Karp-reduce a known NP-complete problem such as SAT into the new problem.`,
     ],
-    recap: `Complexity classes sort the feasible from the merely terminating: P as the feasible kernel, NP as efficiently verifiable, reductions as the transport mechanism, completeness as the anchor questions — the theory doesn\'t just label your problems, it tells you the ceiling of every heuristic you\'ll ever invent for them; the frontier is exactly where your code meets it every day.`,
+    recap: `Complexity classes measure decidable problems by resources: P by deterministic polynomial running time in the encoded input, NP by short certificates a deterministic verifier can audit, and NP-completeness by joining NP membership to hardness under Karp reductions seeded by Cook-Levin and its tableau encoding of computations as satisfiable formulas. Sorting, shortest paths, and CYK membership anchor P in familiar algorithms, SAT, clique, and Hamiltonian cycle anchor NP-completeness through certificates and translation gadgets, TAUTOLOGY anchors coNP through falsifying assignments, and A_TM marks the NP-hard territory outside NP where undecidability begins. The inclusions P inside NP and coNP and the implication from P equality to NP-coNP equality are proved facts, while P versus NP itself remains open.`,
     code: {
-      title: "Verifier pattern",
+      title: "Certificate checkers: SAT assignment and clique set",
       language: "python",
-      code: `def verify(instance, certificate):\n    return check_in_poly_time(instance, certificate)`,
+      code: `formula = [[1, -2], [-1, 3], [2, 3]]
+good_assignment = {1: True, 2: False, 3: True}
+bad_assignment = {1: True, 2: True, 3: False}
+
+
+def literal_value(literal, assignment):
+    value = assignment[abs(literal)]
+    if 0 > literal:
+        return not value
+    return value
+
+
+def sat_certificate_ok(formula, assignment):
+    for clause in formula:
+        clause_ok = False
+        for literal in clause:
+            if literal_value(literal, assignment):
+                clause_ok = True
+                break
+        if not clause_ok:
+            return False
+    return True
+
+
+def clique_certificate_ok(edges, vertices, k):
+    if len(vertices) != k:
+        return False
+    edge_set = set()
+    for u, v in edges:
+        edge_set.add((min(u, v), max(u, v)))
+    for i in range(len(vertices)):
+        for j in range(i + 1, len(vertices)):
+            u = vertices[i]
+            v = vertices[j]
+            if (min(u, v), max(u, v)) not in edge_set:
+                return False
+    return True
+
+
+edges = [(0, 1), (0, 2), (1, 2), (2, 3), (1, 3)]
+print("SAT good assignment: " + str(sat_certificate_ok(formula, good_assignment)))
+print("SAT bad assignment: " + str(sat_certificate_ok(formula, bad_assignment)))
+print("CLIQUE {0,1,2}: " + str(clique_certificate_ok(edges, [0, 1, 2], 3)))
+print("CLIQUE {0,1,3}: " + str(clique_certificate_ok(edges, [0, 1, 3], 3)))`,
       explanation:
-        "NP is this one function; every member reduces to it — theory's simplest machine.",
+        "The verifier never searches: it audits one presented assignment clause by clause and one presented vertex set pair by pair, which is exactly the polynomial checking half of NP membership, while finding either certificate remains the potentially long search.",
     },
     diagram: {
-      title: "Class nesting",
-      caption:
-        "P inside NP and co-NP; both inside PSPACE; PSPACE is a theorem bigger than P.",
-      mermaid: `flowchart TD\n  PSP[PSPACE] --> NP\n  NP --> P`,
-    },
-  },
-  "gate-cs-theory-of-computation-minimization-of-finite-automata": {
-    intro: `Minimization of finite automata is the art of erasing redundancy from a machine without changing what it recognizes — partition refinement until no two states remain distinguishable. The subject covers distinguishability, table-filling algorithms, Hopcroft\'s O(n log n) method, minimization from NFAs via determinization first, and the theoretical anchor: the Myhill–Nerode theorem relating minimality to language index.`,
-    foundations: `Distinguishable states p,q: ∃w ∈ Σ* with exactly one of δ*(p,w), δ*(q,w) ∈ F — separates them; equivalence if none exists — merge them. Minimization pipeline: (1) make DFA complete (add dead state if needed); (2) partition states into accept/non-accept; (3) refine: split group G into {p ∈ G | δ(p,a) ∈ S} and rest, for each (a, S); repeat until stable; (4) build minimal DFA with one state per block. Table-filling: mark pairs distinguishable starting from F mismatch; propagate from successors; unmarked merge. Hopcroft: process splitter sets smaller-half first — O(k n log n). Myhill–Nerode: index of L = |{equivalence classes of Σ* under L\'s right congruence}| = states of minimal DFA — formal foundation of the whole exercise.`,
-    concepts: [
-      {
-        title: "Distinguishability: the definition that drives everything.",
-        body: `p and q are distinguishable iff some string w sends exactly one of them to an accepting state; the empty string distinguishes accept/non-accept immediately; longer strings expose deeper distinctions; equivalence = indistinguishability; the two relations partition Q; the minimal DFA has one state per equivalence class; minimization never changes the language — it erases only the bookkeeping of how states were reached differently; the formal content of "minimization is unique up to isomorphism" — no two genuinely different minimal DFAs exist for the same language — GATE tests this uniqueness fact explicitly.`,
-      },
-      {
-        title: "Table-filling algorithm: the algorithm everyone can execute.",
-        body: `Create n×n table for pairs; mark (p,q) if exactly one in F; for unmarked pairs, if for some symbol a, pair (δ(p,a),δ(q,a)) is marked, mark this pair; iterate until no new marks — final unmarked pairs are equivalent; merge equivalents; transitions between merged states remain well-defined; the algorithm is O(n²·|Σ|) worst — fine for teaching, dead for large machines; exactly why Hopcroft exists; the exam walkthrough: table with 8–10 states, two symbols — mechanical, deterministic; the answer key is always the merge set.`,
-      },
-      {
-        title: "Hopcroft's algorithm: the efficient splitter.",
-        body: `Partition P = {F, Q\F}; worklist W = smaller of the two; for each splitter S ∈ W, for each a ∈ Σ: X = pre-image of S under a (states with a-transition into S); for every Y ∈ P intersected by X nontrivially: replace Y with X∩Y and Y\X; add smaller of the two to W; repeat until W empty; correctness: splitting never reunites valid blocks; complexity O(|Σ| n log n) — each state re-enters worklist ≤ log n times; the key operational detail: always enqueue the smaller half; the algorithm powers every lexer generator (flex builds minimal DFAs exactly via this) — GATE asks for the idea and the complexity, never the full proof.`,
-      },
-      {
-        title: "NFA minimization via determinization first.",
-        body: `NFAs have no equivalent of DFA minimization (mostly): must determinize (subset construction) → then minimize the DFA → result minimal DFA; no direct minimal NFA construction exists in polynomial time; the pipeline is fixed; alternative: use grammar-based approaches for tiny cases; in practice flex/lex produce minimal DFAs, never minimal NFAs; every GATE question chaining "minimize after subset construction" expects you to track subset explosion carefully — the answer size depends on the NFA structure, not the language size.`,
-      },
-      {
-        title: "Myhill–Nerode: the theorem underneath.",
-        body: `Define x ≡_L y iff ∀z: xz ∈ L ⇔ yz ∈ L — right congruence on Σ*; L is regular iff index of ≡_L finite; minimal DFA states ↔ equivalence classes; constructing class representatives yields the minimal machine directly; the index is the "true" complexity of the recognizer — NFA states may exceed it (nondeterministic bookkeeping), DFA can match it only when minimal; application: prove non-regularity by showing infinitely many pairwise-distinguishable prefixes — every pumping proof is a special case of this general argument — the theory\'s deepest structural statement in one theorem.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Minimize this 6-state DFA over {0,1}.",
-        body: `States {A start non-final, B,C non-final, D,E,F final}. Table: base-mark pairs crossing F/non-F (A,B,C,D,E vs F...); then pairs whose successors marked: (A vs D): a→C/E — C non-F vs E final ⇒ marked; (B vs D): a→(B vs F) marked ⇒ mark (B,D); continue until stable; final equivalence classes: {A}, {B,C}, {D,E,F}; minimal DFA 3 states; verify by re-running both machines on 0, 1, 00, 01, etc. — identical acceptance — every minimization exercise ends with this equivalence check; the exam counts procedure steps, your grade depends on correct bookkeeping.`,
-      },
-      {
-        title:
-          "Show two strings are Nerode-inequivalent: 01 vs 10 for L = {strings ending in 01}.",
-        body: `z needed: x z ∈ L vs y z ∉ L for some z; x = 01, y = 10, z = ε: 01 ∈ L; 10 ∉ L ⇒ distinct classes; to show full infinity: x = (10)^k 01 vs y = (10)^j 01 for j ≠ k — differ by needing different future... easier: x_n = 1(01)^n vs y_m = 1(01)^m — z = 01: x_n z = 1(01)^{n+1} ∈ L; y_m z = 1(01)^{m+1} ∈ L — both in; wrong z; correct z: ε already distinguishes any two distinct REPS classes for this L; general technique: pick z = ε-padded suffix to separate classes as needed — every GATE"index infinite" ask is solved by exhibiting an infinite pairwise-distinguishable family, one z per pair.`,
-      },
-      {
-        title: "Merge equivalent states in this DFA: verify result minimal.",
-        body: `After table-filling, equivalence classes determined; rebuild minimal machine; check: complete transition table, no class pair distinguishable by ∅ (no size-2 class), every class has outgoing a/b defined — completeness required for the minimal DFA argument; run BFS from start — every state reachable; unreachables deleted before minimization counts for nothing; final machine: unique, minimal, correct; the textbook procedure — practice on 5-8 state machines until it takes under 10 minutes.`,
-      },
-      {
-        title: "Hopcroft trace on 5-state example, show first split.",
-        body: `P = {F={D,E}, non-F={A,B,C}}; worklist smaller: {D,E}; splitter D∪E under a: pre-image = {x : δ(x,a) ∈ {D,E}} = {B,C} (assuming transitions there); intersects non-F block: split {A,B,C} into {B,C} and {A}; P = {{D,E},{B,C},{A}}; continue with next splitter; each split recorded on the partition; final blocks stable under both symbols — done; the O(n log n) argument: each element\'s block halves each time it enters a splitter — log n rounds max; the complexity is the theorem\'s memory hook.`,
-      },
-    ],
-    exam: [
-      {
-        question:
-          "What does the minimal DFA guarantee that an arbitrary DFA does not?",
-        answer:
-          "Uniqueness up to state renaming — one canonical minimal machine per language; both machines accept identically, but the minimal one uses exactly Myhill–Nerode-index number of states; anything larger carries redundant bookkeeping; mergers are isomorphism classes.",
-      },
-      {
-        question: "Why must the DFA be complete before minimizing?",
-        answer:
-          "Distinguishability table assumes every state has transitions for every symbol; missing transitions create implicit extra dead behavior — completion by adjoining a sink standard (total δ) is mandatory pre-step; minimizing an incomplete DFA yields an incorrect (smaller-accepting) machine; the exam marks incomplete answers wrong.",
-      },
-      {
-        question: "Which algorithm is O(n log n) and why?",
-        answer:
-          "Hopcroft's partition refinement — each element enters the worklist at most log n times (always halving); each processing costs O(|Σ| × in-degree); total O(|Σ| n log n); table-filling is quadratic; Paige-Tarjan improves further for special cases; GATE asks the headline, not the proof.",
-      },
-      {
-        question: "What does infinite index of the Nerode relation prove?",
-        answer:
-          'The language is not regular — no finite DFA can recognize it; witnesses: infinite pairwise-distinguishable prefix families (a^n, a^n b, etc.); this is the formal tool underneath every "not regular" argument, stronger than pumping when applicable.',
-      },
-    ],
-    cheat: [
-      "Distinguishable = some string sends exactly one to accept; equivalence = merge.",
-      "Pipeline: complete DFA → partition accept↛reject → refine to fixpoint → rebuild.",
-      "Table-filling O(n²·|Σ|) for teaching; Hopcroft O(|Σ| n log n) in practice.",
-      "NFAs: determinize first, then minimize — no direct minimal NFA algorithm.",
-      "Myhill–Nerode: index = minimal states; infinite index = not regular.",
-      "Minimal DFA unique up to isomorphism; always check unreachable removal first.",
-    ],
-    recap: `Minimization strips a DFA to its irreducible core: distinguishability partitions, table-filled or Hopcroft-split, yield a unique minimal machine per language — and the Myhill–Nerode theorem anchors every bit of it with the equation "index = states"; the algorithm flex runs a billion times daily inside your tools, and the exam wants you to walk the five states that prove you understand it.`,
-    code: {
-      title: "Partition refinement sketch",
-      language: "python",
-      code: `while worklist:\n    S = pop()\n    for a in alphabet:\n        X = preimage(S, a)\n        for Y in P:\n            split Y by X`,
-      explanation:
-        "The entire Hopcroft engine in four lines — all else is bookkeeping.",
-    },
-    diagram: {
-      title: "Minimization pipeline",
-      caption:
-        "Complete → partition → refine to stability → one state per block.",
-      mermaid: `flowchart LR\n  D[Complete DFA] --> P[Initial partition]\n  P --> R[Refine splits]\n  R --> M[Minimal DFA]`,
+      title: "P inside NP and coNP; NP-complete problems inside NP",
+      caption: "Arrows mean subset inclusion: P lies in both NP and coNP, hence in their intersection inside their union, while NP-complete problems are drawn only inside NP, since membership in coNP as well would collapse NP to coNP.",
+      mermaid: `flowchart LR\n  P["P"] -->|"subset: decider ignores certificate"| NP["NP"]\n  P -->|"subset: P closed under complement"| CO["coNP"]\n  NPC["NP-complete"] -->|"subset: complete means in NP"| NP`,
     },
   },
 };

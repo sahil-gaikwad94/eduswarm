@@ -47,7 +47,8 @@ def test_health_reports_agent_graph_mode():
 
 def test_every_live_topic_has_its_real_scope_and_two_reference_routes():
     topics = curriculum_topics()
-    assert len(topics) == 259
+    # 214 = 48 GATE CSE chapters (Notion CSE! 47 + Complexity Classes fill, 2026-12-06) + web-dev + ai-ml topics.
+    assert len(topics) == 214
     node_id = 'web-dev-backend-with-node-js-node-js-runtime'
     assert resolve_topic(node_id)['description'].startswith('Modules, streams')
     node_routes = reference_routes(node_id, resolve_topic(node_id)['title'])
@@ -118,7 +119,7 @@ def test_missing_provider_configuration_fails_job_without_crashing_request(monke
 
 
 def test_unindexed_curriculum_topic_grounds_in_the_authored_fts_corpus(monkeypatch):
-    topic_id = 'gate-cs-engineering-mathematics-discrete-mathematics'
+    topic_id = 'gate-cs-engineering-mathematics-discrete-mathematics-logic-relations-graphs-counting'
     from app.fts_rag import corpus
     topic = resolve_topic(topic_id)
     research_query = f"{topic['title']}: {topic['description']}"

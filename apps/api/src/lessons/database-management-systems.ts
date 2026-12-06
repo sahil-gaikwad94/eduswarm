@@ -1,739 +1,608 @@
 import type { TopicLesson } from "../topicLessons.js";
 
 /**
- * Database Management Systems — 5 authored topic lessons.
+ * Databases — 4 authored topic lessons.
  *
  * Standalone chapters per topic. Subject-first prose, foundations, core
  * concepts, worked examples, exam practice, cheat sheet, recap. No shared
  * templates, no runtime composition.
  */
 export const databaseManagementSystems: Record<string, TopicLesson> = {
-  "gate-cs-database-management-systems-er-modeling-and-relational-algebra": {
-    intro: `ER modeling and relational algebra are the twin pillars of schema design: the entity-relationship diagram captures what the business sees, and relational algebra proves what the database can compute with it. The subject covers entities, attributes, relationships, keys, cardinality, weak entities, and the six classical operations (selection, projection, join, Cartesian product, union, rename) with their evaluation rules.`,
-    foundations: `ER model: entity (rectangle) with attributes (ellipse), key attributes (underlined), multi-valued (double ellipse), derived (dashed); relationship (diamond) with cardinality (1, N, M); total participation (double line) vs partial; weak entities depend on owner key (double rectangle, identifying relationship). Relational model: relations = tables, tuples = rows, attributes = columns, domain = allowed values; superkey → candidate key → primary key; foreign key references; relational algebra: σ (select rows), π (project columns), ⋈ (natural join), × (cross product), ∪ (union), − (set difference), ρ (rename), ∩, ÷ (division — all-of queries); operations produce relations; closure property.`,
+  "gate-cs-databases-database-foundations-er-model-relational-model-relational-algebra": {
+    intro: `Picture a library record book with one card per student and one slip per enrolment: Ana in CS taking DB, Ben in EE taking OS. The headings on the blank cards, the filled rows, and the slips that link them are all the formal chapter means, just made checkable. A relational database stores facts as relations, enforces constraints over them, and answers questions by transforming sets of tuples. This chapter covers DBMS, schema and instance; ER entities, attributes, cardinality, participation and weak entities; ER-to-relational mapping; keys and integrity; relational algebra, division and calculus thinking; and SQL bags, NULLs and grouping. The pure model treats relations as sets. SQL tables are normally bags with three-valued logic, so duplicates and missing values need explicit handling. One university example runs throughout, letting each notation be checked on concrete tuples. Read each diagram symbol first as a sentence about students, courses and enrolments, and only then as a drawing convention: the sentence is what the database must enforce, and the drawing is just shorthand for it. Keeping the sentence in mind prevents the two most common reading errors, swapping minimum with maximum participation and reading a foreign key as association rather than as a value that must exist elsewhere.`,
+    foundations: `Schema is logical structure; instance is data at a moment. ER: rectangle entity, ellipse attribute, underline key, double ellipse multivalued, dashed derived, diamond relationship, double line total participation. A relation is a set of tuples over attributes with domains; order is irrelevant and duplicates are absent. Sigma selection keeps tuples by predicate; pi projection keeps attributes and classically removes duplicates. Union, difference, intersection and product need union-compatible schemas. Rho renames for self-joins or name collisions. SQL logical order is FROM/JOIN, WHERE, GROUP BY, HAVING, SELECT, DISTINCT, ORDER BY, LIMIT; optimisers need not follow it physically. WHERE and HAVING keep only TRUE; UNKNOWN is retained by neither. Plain-language glossary used throughout: a tuple is one row, an attribute is one column heading, a domain is the allowed set of values for that column, and an instance is the filled-in rows at one moment. A schema is the blank form with its headings and rules. A search key is the value being looked up, and a pointer is the stored address of a matching row. Three-valued logic means every comparison has exactly three possible outcomes, TRUE, FALSE or UNKNOWN, and UNKNOWN arises whenever NULL participates.`,
     concepts: [
       {
-        title:
-          "Entities, attributes, keys, and cardinality — the modeling grammar.",
-        body: `Entities are things with independent existence (Student, Course); attributes describe them; key = minimal attribute set uniquely identifying a tuple (superkey ⊇ candidate key ⊇ primary key — pick one candidate to be PK); composite attributes split naturally (name → first, last); multi-valued (phone numbers) force new tables; derived (age from DOB) computed not stored; cardinality 1:1 (one-to-one, FK either side), 1:N (one-to-many, FK on many side), M:N (many-to-many, junction/associative table with composite PK); participation: total means every entity must participate (employee must belong to department) — double line; partial single line. The exam asks to draw the ER diagram for a given mini-world every time — know the shapes cold.`,
+        title: "Start with the library record book: people before symbols.",
+        body: `Imagine a library record book before any software exists. Each kind of card is an entity: one card per student, one per course. The headings printed at the top of each card are attributes, such as Name and Dept on a student card. A loan slip linking a student card to a book card is a relationship instance. Now look at one tiny filled-in page: Student rows (1, Ana, CS) and (2, Ben, EE), plus enrolment slips pairing (1, DB) and (1, OS). Three formal words name what you just saw. The blank card with its headings is the schema, the filled cards on this date are the instance, and one filled card is a tuple. An ER diagram is a sketch of the blank cards and the slips that may link them, drawn before any rows exist. The rectangle is a card type, the ellipse is a heading, and the diamond is a slip type. Reading the sketch this way explains the symbols: a double ellipse warns that one card may need several slips for one heading, as with several phone numbers, which a single cell cannot hold honestly. The analogy has a limit, and knowing the limit matters. Real cards cannot enforce that every loan slip points to an existing book, whereas the database must, and that enforcement is exactly what keys and foreign keys add later.`,
       },
       {
-        title: "Weak entities and identifying relationships.",
-        body: `Weak entity has no key of its own — identity derived from owner (Room in Building: Building(building_id) → Room(building_id, room_no)); partial key (discriminator) + owner PK forms complete key; identifying (double) relationship ties them; participation total on weak side; when to use: entity whose meaning depends wholly on another — classical exam example: dependent of employee (SSN shared? dependents key = (emp_SSN, dep_name)) — no independent existence without the employee; weak entities dissolve when owner dissolves (cascade delete); the ER technique prevents orphan rows by construction.`,
+        title: "DBMS, schema, instance and ER attributes.",
+        body: `A DBMS defines, stores, queries, updates and protects shared data, providing integrity, concurrency control, transactions, indexes, security, recovery, controlled redundancy and data independence. Example: Address is composite when stored as street, city and postal code; Age is derived from DateOfBirth. Attributes may be simple/composite, single/multivalued, stored/derived or key attributes. Edge: changing only stored rows changes the instance, not the schema; rewriting every application after a file reorganisation is exactly what data independence avoids.`,
       },
       {
-        title: "Relational algebra: the six primitive operations.",
-        body: `σ_selection: rows qualifying a predicate (σ_salary>50000(EMP)); π_projection: columns, eliminate duplicates (π_name(EMP)); ρ_rename: rename relation/attributes (ρ_S(B)(EMP)); ×_cross: all pairs of tuples (R×S — |R||S| rows — the combinatorial engine behind joins); ⋈_natural join: R×S followed by σ on equality of common attributes, projecting away duplicates — the workhorse; ∪_union: set union of compatible relations; −_difference: tuples in R not in S; ÷_division: tuples whose pairings cover all of the divisor — the "for all" operator (students who take ALL courses in some set) — the least understood and most examined operation; every RA expression composes these — closure: output of every op is a relation.`,
+        title: "Cardinality, participation and weak entities.",
+        body: `Cardinality gives one-to-one, one-to-many, many-to-one or many-to-many pairings. Participation is separate: total, a double line, requires at least one relationship instance for every entity; partial permits none. Example: every Employee must belong to a Department, but a Department may have no employees yet. A weak entity such as Dependent has no own identification; (EmployeeID, DependentName) combines owner key and partial key through an identifying relationship. Edge: storing DependentName alone loses identity when two employees have dependents with the same name.`,
       },
       {
-        title: "Extended algebra and evaluation strategies.",
-        body: `∩_intersection: tuples in both; θ-join: σ_θ(R×S) generalized with any condition; left/right/full outer join (pads unmatched with NULLs — SQL); aggregate Γ: γ_sum(salary) group by department; division expressed: A ÷ B = π_A(A) − π_A((π_A(A)×B) − A) — the formula every exam wants derived or applied; evaluation: query planners choose join orders — pushing selections before joins shrinks intermediate sizes (the golden rule of RA optimization since 1974); exams ask "which algebra expression is cheapest" or "reduce intermediate tuples" — selection-push-down answers every time.`,
+        title: "Keys, integrity and NULL.",
+        body: `A superkey identifies every tuple. A candidate key is a minimal superkey; the primary key is the chosen candidate. A foreign key enforces referential integrity against a candidate or unique key. Entity integrity makes the primary key unique and not NULL; domain and CHECK rules restrict values. Example: if A alone is a superkey, AB is a superkey but not a candidate key. Edge: NULL equals A is UNKNOWN, not FALSE, and WHERE discards UNKNOWN rows. To include NULL grades, write the predicate OR Grade IS NULL.`,
       },
       {
-        title: "ER to relational mapping: the translation rules.",
-        body: `Strong entity → table with PK; weak entity → table with owner PK + discriminator as composite PK; 1:1 relationship → merge tables or FK either side (FK unique constraint); 1:N → FK on N side; M:N → junction table with FKs; multi-valued attribute → separate table (owner PK + value, both PK); derived → compute, don\'t store (or store + trigger); n-ary relationships → table with FKs to all participants; generalization/specialization: EER → table-per-type with shared PK, or single-table-with-discriminator; every mapping rule exists to kill NULLs and preserve integrity — GATE asks to convert given ER to schema and identify keys; the six mapping rules above are the whole syllabus.`,
+        title: "Mapping ER designs to relations.",
+        body: `Strong entity becomes a relation with its key. Composite attributes decompose into components. A multivalued attribute becomes a separate relation of owner key plus value. One-to-many places the one-side key as a foreign key on the many side. Many-to-many becomes a junction with both keys and relationship attributes. Weak entities carry owner key plus partial key. Example: Enrolment(SID, CID, Grade) places Grade on the pairing. Edge: a foreign key validates existing rows but does not by itself enforce total participation; that may need an additional constraint.`,
+      },
+      {
+        title: "Completing the ER map: one-to-one placement, ternaries and derived values.",
+        body: `Three cases settle ER designs that the basic rules leave ambiguous. First, one-to-one: put the foreign key on either side, add UNIQUE on that foreign key, and add NOT NULL exactly when the side carrying the key must always participate. Example: Passport(PassportNo primary key, PersonID foreign key UNIQUE NOT NULL) stops two passports belonging to one person, because the second Passport row would repeat PersonID. The limit is equally precise: a foreign key with UNIQUE enforces at most one on the referencing side and, with NOT NULL, at least one there, but it cannot force every referenced row to be used, so total participation on both sides needs an assertion, deferred circular keys, or merging the two entities into one relation. Second, a genuine ternary relationship, where meaning depends on all three participants together, stays one relation over all three keys; splitting it into three binary relations lets the binaries recombine into triples that never occurred, as the worked example shows step by step. Third, a derived attribute such as Age from DateOfBirth is not stored as an independent fact: keep the source value, compute the derived value when needed or as a generated column, and never let two stored copies disagree. Edge: a stored derived value kept only for speed must be maintained by the system, not edited by users.`,
+      },
+      {
+        title: "EER generalisation and specialisation: predicates, then three mappings.",
+        body: `Specialisation splits a superclass into subclasses by a predicate, such as Vehicle into Car with Seats and Truck with CargoCapacity; generalisation is the same hierarchy read upward. Two independent predicates govern the split. Disjoint means an instance belongs to at most one subclass, overlapping permits several. Total means every superclass instance belongs to at least one subclass, partial permits superclass-only instances. Three mappings follow, and the predicates choose among them. Single-table mapping puts superclass and all subclass attributes in one relation, with subclass columns NULL where they do not apply; it suits disjoint and total splits such as exactly Car or Truck, provided a type tag plus checks force the right columns to be present. Class-table inheritance keeps a superclass relation and one subclass relation per subclass whose primary key is also a foreign key to the superclass; it handles every predicate combination, at the price of a join to assemble a full subclass row. Concrete-table mapping makes one relation per leaf subclass, repeating superclass attributes in each; it is fast for leaf-only queries but duplicates superclass columns and loses superclass-only instances, so it requires disjoint and total. Edge: a foreign key from subclass to superclass enforces that subclass rows are superclass rows, yet neither disjointness nor totality follows from that key alone; both need their own checks.`,
+      },
+      {
+        title: "Algebra operations and joins.",
+        body: `Sigma filters rows, pi filters columns: pi Name of sigma Dept=CS(Student) first selects CS rows, then names. Product pairs every tuple with every other, so size multiplies. A theta join is product then selection; natural join matches same-named attributes and drops duplicate join columns. Example: Student joined to Enrolment on SID gives Ana two rows for two courses, so joins can grow the left input. Union and difference need compatible schemas; rename rho handles self-joins. Edge: pushing a one-input selection below a join preserves meaning and shrinks intermediates. Why does shrinking help so much? A product of 100 rows by 100 rows makes 10000 rows, and a join that needs only two matching courses per student should never materialise that square. Selection pushdown works because filtering each input first keeps exactly the rows the predicate could ever pass, and a predicate on attributes of one side cannot change its verdict when the other side is attached. The same caution runs in reverse: a join can grow its input, since one student enrolled in two courses turns one student row into two joined rows, so row counts after a join are a property of the matching, not of either table alone.`,
+      },
+      {
+        title: "Extended algebra: grouping with gamma and the algebraic outer join.",
+        body: `Extended relational algebra adds aggregation and outer join to the basic operators without leaving the set world. Gamma, written gamma with subscript grouping attributes and aggregate calls, partitions tuples by the grouping attributes and computes one aggregate value per group, returning one tuple per group. Example: gamma over Emp grouping by Dept and computing COUNT(*) as n and SUM(Salary) as total returns (CS, 4, 400000) and (EE, 2, 130000) on the worked employee table, exactly what SQL GROUP BY later computes. With no grouping attributes, gamma computes one value over the whole relation. The algebraic outer join answers a different need: a left outer join keeps every left tuple, padding unmatched right attributes with NULL. Its translation is mechanical: take the ordinary join, then union it with the left tuples that appear in no join result, projected to left attributes and padded with NULLs over right attributes. That second term is why outer join is not a selection on an inner join: the padded tuples are created by the operator, not found in either input. Edge: after a left outer join, COUNT(right-column) counts only matched rows because NULLs are ignored, while COUNT(*) counts the padded row too, which is exactly how enrolment counts of zero are produced.`,
+      },
+      {
+        title: "Tuple and domain calculus: the same questions, written as logic.",
+        body: `Relational calculus specifies which tuples qualify instead of listing transformation steps. Tuple relational calculus, TRC, binds whole tuple variables: the formula { t | t ranges over Student and t.Dept equals CS } returns the qualifying Student tuples themselves, and projection is written by applying Name to t in the result. Domain relational calculus, DRC, binds one variable per attribute value: { n | there exist sid and dept with (sid, n, dept) in Student and dept equals CS } returns only names. Both use atomic formulas (membership in a relation, comparisons between a variable component and a constant or another variable component) joined by AND, OR, NOT and existential or universal quantification. The decisive extra condition is safety: every variable that can reach the result must be range-restricted to a finite stored source, by a positive membership atom or by equality to a value already so restricted, including variables inside negations. Example of unsafe: { t | NOT (t in Student) } asks for every tuple that is not a student, an unbounded complement with no fixed arity. Example of unsafe DRC: { x | NOT exists a tuple in Student with SID equal to x } ranges over all values in the domain that are not student ids. Safe calculus and relational algebra are equivalent in power: every safe formula compiles to algebra operators and every algebra expression can be stated as a safe formula, which the worked example demonstrates pair by pair.`,
+      },
+      {
+        title: "Division, SQL semantics and grouping.",
+        body: `Division is the for-all operator: Enrolment(SID,CID) divided by Required(CID) returns SIDs paired with every required CID. Equivalently, no required course exists that a student missed, giving double NOT EXISTS in SQL. SQL SELECT keeps duplicates unless DISTINCT is used; UNION removes them, UNION ALL does not. COUNT(*) counts rows, COUNT(col) ignores NULLs. WHERE filters rows before grouping; HAVING filters groups. Example: HAVING COUNT(*) at least 2 cannot move into WHERE. Edge: division by an empty Required set returns every SID vacuously. Division is universal quantification in disguise: for every required course there exists a matching enrolment. That is why the reliable test asks for a counterexample course, a required CID with no enrolment for this SID, and why double negation appears in SQL. It also explains the empty-divisor edge: with nothing required, no counterexample can exist, so every student qualifies vacuously, a correct logic result that nevertheless surprises readers who expected an empty answer. Whenever a question says each, every or all associated with a lookup table, suspect division before reaching for a join plus a count.`,
+      },
+      {
+        title: "Outer joins and subquery forms: anti-joins, NULL poisoning, correlated and ANY/ALL.",
+        body: `Four equivalent-looking ways to ask for unmatched rows differ sharply once NULL appears. The anti-join pattern LEFT JOIN the right side ON the key, then WHERE the right key IS NULL, keeps exactly the left rows with no match, because only unmatched left rows receive NULL padding. NOT EXISTS with a correlated inner query (the inner WHERE mentions the outer alias) asks whether any matching row exists and stops at the first witness; it is NULL-safe because a NULL join key simply never witnesses a match for any outer row. NOT IN is the trap: if the subquery list contains even one NULL and the outer value matches nothing else, comparison with that NULL is UNKNOWN, NOT UNKNOWN stays UNKNOWN, and WHERE discards the row, so one NULL poisons the whole query into returning nothing. A non-correlated subquery, by contrast, mentions no outer alias and can be computed once for the whole query, as in a derived table of department averages joined back afterward; a correlated subquery is re-evaluated conceptually per outer row, which is a meaning distinction first and a performance distinction second. ANY and ALL quantify over a subquery: greater than ANY means greater than at least one value (for numbers, greater than the minimum), greater than ALL means greater than every value (greater than the maximum), and equality with ANY behaves like IN. Empty-subquery edge: ANY over empty is false, ALL over empty is vacuously true.`,
+      },
+      {
+        title: "SQL surface: views, CTEs, windows and aggregates.",
+        body: `Views and common table expressions name reusable queries at two lifetimes. CREATE VIEW stores a named query as a logical table that later statements query by name, with the current rows recomputed from base tables under the normal view rules; a WITH clause, a CTE, names a subquery only for the single statement that contains it, which keeps multi-step logic readable without registering anything in the schema. Neither stores a copy in the basic model, so both always reflect base-table changes. Aggregates SUM, MIN, MAX, AVG and COUNT collapse each group to one row under GROUP BY, or the whole table to one row without it, and each aggregate ignores NULL inputs except COUNT(*), which counts rows. Window functions take the opposite path: ROW_NUMBER() OVER (PARTITION BY Dept ORDER BY Salary DESC) numbers each row inside its department partition while returning every row, so filtering the number to at most 3 yields the top three per department without collapsing groups. Two cautions govern windows: ordering by salary alone leaves ties in arbitrary order, so add a unique tiebreak column when reproducibility matters, and ROW_NUMBER always produces consecutive numbers, unlike RANK, which repeats numbers on ties and can return more than three rows.`,
+      },
+      {
+        title: "Why the mapping rules work, and where foreign keys stop.",
+        body: `Each mapping rule removes one way a single cell could lie. A multivalued attribute in one cell, such as two phones squeezed into one string cell, cannot be searched, joined or constrained as two separate facts, so it becomes its own relation of owner key plus value. A many-to-many link cannot live as a foreign key on either side: putting courses inside the student row repeats student facts, and putting students inside the course row repeats course facts, and in both cases the Grade belongs to the pair, not to either side alone. A weak entity needs the owner key because its partial key is only unique within the owner, exactly as room numbers repeat across buildings. A foreign key then enforces a narrower promise than is often assumed: it checks that the referenced key exists, nothing more. It does not enforce total participation, because a parent key can be valid while no referencing row exists yet, and it does not enforce an upper cardinality bound, because many rows may legally reference the same parent. Total participation and one-to-one maxima need extra constraints such as NOT NULL on a foreign key placed on the owned side, unique constraints, or assertions. Diagram first, mapping second, extra constraints last: that order keeps each promise in exactly one place.`,
+      },
+      {
+        title: "Enrichment (P2): query optimisation rewrites and cardinality estimation.",
+        body: `A query optimiser first rewrites a query into cheaper equivalent forms, then estimates how many rows each step produces, and only then chooses an execution plan; this enrichment states the two ideas every later cost decision rests on. Semantics-preserving rewrites include pushing a selection below a join onto the input it filters, pruning projections down to attributes used above, commuting and reassociating joins, unfolding views into the surrounding query, and deriving transitive predicates such as an equality chain that forces another equality. Each rewrite is safe for the stated reason: a one-input selection cannot change its verdict when other tuples are attached, and join commutativity holds because matching is symmetric. Cardinality estimation then prices the rewritten tree, usually from base sizes |R| and |S| and distinct-value counts V(R,a) and V(S,a) for the join attribute a. For an equality join under the usual containment and uniformity assumptions, the estimate is |R| times |S| divided by max(V(R,a), V(S,a)): each value of a can pair at most the average multiplicities, and the larger distinct count bounds the pairing. Example: |R| 1000, |S| 500, V(R,a) 100 and V(S,a) 50 give 1000 times 500 divided by 100, which is 5000 estimated join rows. Edge: the formula fails when values are skewed, when one side is a foreign key to a unique key of the other (then the result is at most |R|), or when the predicate is not equality, so the estimate is a stated approximation, not a count.`,
       },
     ],
     worked: [
       {
-        title: "Draw ER for university: students, courses, enrollment.",
-        body: `Entities: Student(sid PK, name, dob), Course(cid PK, title, credits), Instructor(iid PK, name); relationships: teaches (Instructor–Course, 1:N), enrolls (Student–Course, M:N), prerequisite (Course–Course, M:N); attributes: dob multi-valued? give address as multi-valued? derived age from dob (dashed); cardinalities: instructor teaches ≥1 course (total on instructor side optional?); seats per course → participation constraints; keys: enrolls becomes junction (sid,cid); the diagram yields tables directly — practice the full flow; every university-variant exam is isomorphic.`,
+        title: "Map the university ER design.",
+        body: `Step 1: Student(SID,Name,Dept), primary key SID. Step 2: Course(CID,Title,Credits), primary key CID. Step 3: Enrolled-In is many-to-many with Grade, so Enrolment(SID,CID,Grade), primary key (SID,CID), foreign keys to both entities. Step 4: StudentPhone(SID,Phone), primary key (SID,Phone), replaces a multivalued phone cell. Step 5: Dependent(EmployeeID,DependentName,Relation), primary key the first two attributes. Check: pairing facts live in Enrolment, weak facts carry owner identity, and multivalued facts are atomic rows.`,
       },
       {
-        title: "Evaluate π_name(σ_dept='CS'(EMP ⋈ DEPT)).",
-        body: `Join EMP⋈DEPT on deptno: combined tuples (emp fields + dept fields) filtered dept=\'CS\' → project name; intermediate sizes: |EMP|×|DEPT| worst before filter if planner is stupid — with selection pushed: filter DEPT first → tiny intermediate → join — good plan; bad plan scans everything; the planner\'s ranking via cardinality estimation dominates real cost — GATE asks intermediate-size counting for tiny instances — never actually materialize crosses by hand carelessly.`,
+        title: "One-to-one placement, ternary spurious tuple and derived attribute, step by step.",
+        body: `Step 1, one-to-one placement: Person(PersonID, Name) and Passport(PassportNo, HolderPersonID) form a one-to-one link where every passport has a holder but a person may have no passport yet. Put HolderPersonID in Passport as a foreign key to Person with UNIQUE and NOT NULL. UNIQUE rejects a second passport for the same holder. NOT NULL rejects a holderless passport. It does not force every person to own a passport, correctly, because participation on the Person side is partial. If both sides were total, one NOT NULL UNIQUE foreign key would still leave referenced passports possibly unpointed-to, so the design would need an added assertion or a merged relation. Step 2, ternary trap: Teach(Student, Course, Teacher) holds (Ana, DB, Lee), (Ana, OS, Park) and (Ben, DB, Park). Project it to the three binaries Student-Course, Course-Teacher and Student-Teacher, then natural-join the binaries back. Ana with DB comes from the first binary, DB with Park from the second, and Ana with Park from the third, so the join also returns (Ana, DB, Park), which was never a fact: it claims Ana took DB from Park. The binary decomposition invented a tuple, so the ternary relation stays whole. Step 3, derived attribute: Employee stores DateOfBirth and computes Age from a stated reference date, or stores Age only as a system-maintained generated column. A user-editable stored Age could say 30 while DateOfBirth implies 31; keeping one source of truth removes that contradiction by construction. Conclusion: UNIQUE and NOT NULL each buy one half of a one-to-one promise, ternaries keep their correlation in one relation, and derived values are computed, not independently stored.`,
       },
       {
-        title:
-          'Write RA for "students who took every course offered by dept CS".',
-        body: `T = π_sid(Student) ÷ π_cid(σ_dept=\'CS\'(Course)) — division; the formula: A ÷ B where B = CS course IDs; A = enrollment pairs (sid,cid); answer students whose enrollment pairs cover all CS courses; every division question rewrites to the difference-of-projections formula when they ask derivation — memorized once, usable forever; the concept is "for all" — relational algebra\'s quantifier escape hatch to ∀.`,
+        title: "EER Vehicle mapping under disjoint and total, all three strategies.",
+        body: `Setup: superclass Vehicle(VIN, Make) specialises into Car(Seats) and Truck(CargoCapacity), disjoint and total, so every vehicle is exactly one of Car or Truck. Instances: VIN 1 is a Car with 5 seats; VIN 2 is a Truck with capacity 2000. Strategy 1, single table: VehicleFull(VIN primary key, Make, Kind, Seats, CargoCapacity). Row VIN 1 carries Kind Car, Seats 5, CargoCapacity NULL. Row VIN 2 carries Kind Truck, Seats NULL, CargoCapacity 2000. A check ties Kind to which attribute is non-NULL, enforcing disjoint-plus-total directly in the row. Strategy 2, class-table: Vehicle(VIN, Make) holds both rows; Car(VIN primary key and foreign key to Vehicle, Seats) holds VIN 1; Truck(VIN primary key and foreign key to Vehicle, CargoCapacity) holds VIN 2. The foreign keys stop a Car row for a non-vehicle, but they do not by themselves stop VIN 1 appearing in both subclass tables (disjointness needs an added check) nor a Vehicle row whose VIN appears in neither (totality needs an added check), so both predicates are stated as separate constraints. Strategy 3, concrete-table: Car(VIN, Make, Seats) and Truck(VIN, Make, CargoCapacity) each repeat Make. It works here only because the split is disjoint and total; a vehicle that were both, or neither, would have no faithful home. Conclusion: predicates first, strategy second, and disjointness and totality always need explicit checks beyond keys.`,
       },
       {
-        title: "Map M:N employee-project assignment to tables.",
-        body: `Employee(eid PK, name), Project(pid PK, title), WorksOn(eid, pid, hours) — WorksOn PK = (eid,pid); hours is the relationship attribute; FKs: eid→Employee, pid→Project; total participation on both sides? assume yes; WorkOn must match existing entity rows — ON DELETE CASCADE if entity deleted; all three tables together = normalized junction pattern; every M:N relationship in production databases lives like this; the ER diagram maps to exactly these three tables, mechanically.`,
+        title: "Evaluate CS names in algebra and SQL.",
+        body: `Student rows are (1,Ana,CS), (2,Ben,EE), (3,Chen,CS). Step 1: sigma Dept=CS keeps Ana and Chen. Step 2: pi Name projects Ana and Chen. Step 3: SQL is SELECT Name FROM Student WHERE Dept='CS'. Edge check: with two CS students named Ana, classical pi returns one Ana as a set, while plain SQL SELECT returns two. DISTINCT imitates set projection here. Filtering must precede projection because Dept is needed to select, then discarded. Counting check on the tiny table: three student rows enter, the selection keeps two, and the projection keeps two names only because those names differ. Add a second CS student named Ana and the set projection still reports one Ana while the bag projection reports two, which is the entire difference between the algebra and SQL on this query.`,
+      },
+      {
+        title: "Translate TRC and DRC to algebra, and diagnose unsafe formulas.",
+        body: `Data: Student holds (1, Ana, CS), (2, Ben, EE) and (3, Chen, CS). Step 1, TRC to algebra: the formula { t | t in Student and t.Dept equals CS } is a selection, sigma Dept equals CS over Student, giving rows 1 and 3. Projecting to names gives pi Name of that selection, Ana and Chen. Step 2, DRC to the same answer: { n | exists sid, dept ((sid, n, dept) in Student and dept equals CS) } binds sid and dept existentially inside one positive Student atom, so n is range-restricted to names actually stored in CS rows. The result is again Ana and Chen, matching Step 1. Step 3, safety diagnosis: { t | NOT (t in Student) } is unsafe because t is constrained only by a negation, leaving every conceivable tuple outside Student, infinitely many and of no fixed shape. The DRC formula { x | NOT exists sid, n, dept ((sid, n, dept) in Student and sid equals x) } is unsafe for the same reason: x is never bound by a positive atom, so every domain value that is not a student id qualifies. Step 4, making a formula safe: { t | t in Student and NOT (t.SID equals 2) } is safe because the positive membership atom ranges t over the finite Student relation before the negation filters it, giving rows 1 and 3. Conclusion: translations are mechanical once variables are tracked, and safety is checked by asking, for every result variable, which positive atom bounds it.`,
+      },
+      {
+        title: "Gamma grouping and algebraic outer join on the employee and enrolment data.",
+        body: `Data: Emp holds (Ana, CS, 90000), (Ben, EE, 70000), (Chen, CS, 110000), (Diya, CS, 80000), (Eve, EE, 60000) and (Fay, CS, 120000), with columns Name, Dept, Salary; Student and Enrolment are as before, with Diya enrolled nowhere. Step 1, gamma: group Emp by Dept and compute COUNT(*) as n, SUM(Salary) as total, MIN(Salary) as lo, MAX(Salary) as hi and AVG(Salary) as mean. CS has 4 rows totalling 400000, mean 100000, lo 80000, hi 120000. EE has 2 rows totalling 130000, mean 65000, lo 60000, hi 70000. Two groups in, two tuples out, which is the grouping contract. Step 2, algebraic outer join: join Student to Enrolment on SID gives Ana twice, Ben once and Chen once, and Diya not at all. The unmatched term is Student minus pi SID,Name,Dept over that join result, which is just Diya padded with NULL CID and NULL Grade. Step 3, union the matched rows with the padded row: four students become five outer-join rows, and COUNT(CID) grouped by student gives Ana 2, Ben 1, Chen 1, Diya 0, whereas COUNT(*) would give Diya 1. Conclusion: gamma collapses groups to one tuple each, and the outer join manufactures exactly one padded tuple per unmatched left tuple.`,
+      },
+      {
+        title: "Students who took every required course.",
+        body: `Enrolment has Ana: DB,OS; Ben: DB; Chen: DB. Required has DB,OS. Step 1: state the universal condition: every required course has a matching enrolment. Step 2: algebra divides pi(SID,CID)(Enrolment) by Required. Step 3: Ana covers both; Ben and Chen lack OS. Step 4: SQL uses NOT EXISTS over Required whose inner NOT EXISTS finds a missing enrolment for that SID and CID. Result: Ana only. Edge: empty Required makes the universal claim vacuously true for all students.`,
+      },
+      {
+        title: "Join, group and handle NULL grades.",
+        body: `Step 1: FROM Student JOIN Enrolment on SID supplies names and grades. Step 2: WHERE applies row predicates before grouping; a NULL Grade compared with A is UNKNOWN and is dropped. Step 3: GROUP BY Dept partitions joined rows. Step 4: compute COUNT(*) for rows and COUNT(Grade) for non-NULL grades. Step 5: HAVING COUNT(*) at least 2 filters whole department groups. Edge: the HAVING predicate cannot be moved to WHERE, because group totals do not exist before grouping.`,
+      },
+      {
+        title: "Anti-join three ways, NOT IN poisoning, correlated averages, and ANY/ALL.",
+        body: `Setup, checked by executing the queries: Student holds Ana, Ben, Chen and Diya; Enrolment pairs Ana with DB and OS, Ben with DB and Chen with DB, so Diya has none. Step 1, LEFT JOIN anti-join: LEFT JOIN Enrolment ON SID, keep rows where the Enrolment SID IS NULL. Only Diya receives NULL padding, so the result is Diya alone. Step 2, insert one poison row with NULL SID into Enrolment, then ask for students with SID NOT IN (SELECT SID FROM Enrolment). For Diya, every comparison in the list is false except the NULL comparison, which is UNKNOWN; NOT UNKNOWN is UNKNOWN, so Diya is discarded, and the answer is empty even though three students are enrolled. That empty answer under a nonempty student table is the poisoning signature. Step 3, the robust rewrite: NOT EXISTS (SELECT 1 FROM Enrolment e WHERE e.SID equals the outer SID) is true exactly for Diya, because the NULL-key row witnesses a match for nobody, and the answer stays Diya with the poison row present. Removing the poison row makes NOT IN agree again, which proves the difference is the NULL, not the data. Step 4, correlated versus not: employees above their own department average uses a correlated AVG subquery mentioning the outer Dept alias, while joining a GROUP BY Dept derived table computes the same averages once and joins them; on the six-employee table both return Chen, Fay and Ben. Step 5, ANY and ALL: CS salaries are 80000, 90000, 110000 and 120000, so salary greater than ANY CS salary means greater than the minimum 80000, true for Ana, Chen and Fay among all employees, while greater than ALL means greater than the maximum 120000, true for nobody. Conclusion: NOT EXISTS and the LEFT JOIN pattern are the NULL-safe anti-joins, ANY collapses to the minimum and ALL to the maximum for greater-than comparisons.`,
+      },
+      {
+        title: "View, CTE, window top-3 and aggregates on the employee table.",
+        body: `Data is the six-row Emp table from the gamma example: CS salaries 80000 to 120000 and EE salaries 60000 and 70000. Step 1, view: CREATE VIEW CSView AS SELECT the employee columns FROM Emp WHERE Dept equals CS stores the query, not a copy; selecting from CSView ordered by salary descending gives Fay 120000, Chen 110000, Ana 90000 and Diya 80000, and it changes automatically if Emp changes. Step 2, CTE: WITH top AS (SELECT Dept and MAX(Salary) AS mx FROM Emp GROUP BY Dept) followed by joining Emp to top on Dept and Salary equals mx returns the per-department winners Ben for EE and Fay for CS, with the intermediate result named only inside this statement. Step 3, window: ROW_NUMBER() OVER (PARTITION BY Dept ORDER BY Salary DESC) restarts numbering per department, giving CS rows Fay 1, Chen 2, Ana 3, Diya 4 and EE rows Ben 1, Eve 2; keeping numbers at most 3 returns Fay, Chen and Ana for CS and both EE employees, which a GROUP BY could never return because grouping collapses rows instead of numbering them. Step 4, aggregates: per department, CS gives COUNT 4, SUM 400000, MIN 80000, MAX 120000 and AVG 100000, while EE gives 2, 130000, 60000, 70000 and 65000. Conclusion: views and CTEs name queries, aggregates collapse groups, and windows rank rows inside groups without collapsing them.`,
+      },
+      {
+        title: "Trace a weak entity: Dependent, step by step.",
+        body: `Setup: Employee(EID, Name) holds (1, Ana) and (2, Ben). Dependent is weak: it has a partial key DependentName and an identifying relationship DependentOf to Employee, with total participation on the Dependent side. Step 1: both employees have a dependent named Sam. Rows (1, Sam, Spouse) and (2, Sam, Child) are different facts, and DependentName alone cannot tell them apart, so it is not a key. Step 2: the identifying relationship contributes the owner key, giving Dependent(EmployeeID, DependentName, Relation) with primary key (EmployeeID, DependentName). Step 3: check minimality pair by pair. EmployeeID alone fails because Ana may have two dependents. DependentName alone fails by Step 1. The pair works because, within one employee, dependent names are distinct by the partial-key assumption. Step 4: insert (3, Sam, Parent) before employee 3 exists. The foreign key rejects it, because the identifying relationship cannot point at a missing owner. Step 5: delete employee 1. The dependent rows lose their owner, so the design must state a policy, commonly cascade deletion, rather than leaving ownerless rows behind. Edge check: if two dependents of the same employee could share a name, the partial-key assumption itself would be false and a surrogate identifier would be needed instead.`,
+      },
+      {
+        title: "Enrichment (P2): rewrite, then estimate join cardinality step by step.",
+        body: `Setup: R has 1000 rows and S has 500 rows, joined by equality on attribute a, with V(R,a) equal to 100 distinct values and V(S,a) equal to 50 distinct values. Step 1, rewrite first: if the query also filters S before joining, push that filter onto the S scan, because it cannot change which R tuples match surviving S tuples, and only then estimate. Step 2, apply the equality estimate under containment and uniformity: |R join S| is approximately |R| times |S| divided by max(V(R,a), V(S,a)), which is 1000 times 500 divided by 100, giving 5000 estimated rows. Step 3, sanity-check against the bounds: the result cannot exceed the product 500000 when every combination matched, and it cannot exceed the smaller input times the largest multiplicity; 5000 sits inside both. Step 4, sensitivity: if V(S,a) were actually 200 distinct values, max becomes 200 and the estimate halves to 2500, showing that the larger distinct count, not the smaller, controls the answer. Step 5, foreign-key special case: if a is a key of S, each R row matches at most one S row, so the estimate should be at most |R| equal to 1000, and a formula result above that signals violated assumptions. Conclusion: rewrite, estimate with the max distinct count, then bound-check before trusting the number.`,
       },
     ],
     exam: [
       {
-        question:
-          "What is the difference between a weak and a strong entity set?",
-        answer:
-          "Weak entity has no candidate key of its own — identified only via owner entity's key plus its discriminator; strong entity has one; weak entity participation must be total in identifying relationship; weak entity deletion cascades from owner; classic example: dependents of employees.",
+        question: "Practice: AB and A are superkeys, B alone is not. Correct statement? (A) AB is a candidate key. (B) A is a candidate key. (C) Neither is a superkey. (D) B is a candidate key.",
+        answer: "Correct (B): A is a superkey with no smaller superkey subset. (A) fails minimality because A already works. (C) contradicts the premise. (D) contradicts B not being a superkey. This tests minimality, not mere uniqueness.",
       },
       {
-        question:
-          "Which relational algebra operation is analogous to SQL's SELECT clause?",
-        answer:
-          "π (projection) — selects columns, eliminates duplicates as a set operation; the exam question distinguishes σ (rows, WHERE) from π (columns, SELECT); every student who confuses them loses one free mark per paper — distinguish σ=horizontal filter, π=vertical filter.",
+        question: "Practice: Two CS students named Ana give one Ana in classical pi Name but two in plain SQL SELECT. Why? (A) SQL always removes duplicates. (B) SQL bags retain duplicates without DISTINCT. (C) WHERE deduplicates names. (D) Name must be a key.",
+        answer: "Correct (B): sets collapse identical projected tuples; SQL bags do not. (A) reverses the semantics. (C) WHERE filters predicates, not output duplicates. (D) is irrelevant and would forbid two Anas as distinct identified students. Add DISTINCT for set-like projection.",
       },
       {
-        question: "State the closure property of relational algebra.",
-        answer:
-          "Every operation takes relations and returns a relation — outputs can feed further operations; SQL analogously closed; closure enables expression composition without conversion — the algebra is self-contained; the exam answer wants the phrase and one sentence of implications.",
+        question: "Practice: Enrolment(SID,CID) divided by Required(CID) returns SIDs that are: (A) in at least one required course. (B) in no required course. (C) paired with every required CID. (D) required CIDs lacking enrolments.",
+        answer: "Correct (C): division is universal over the divisor. (A) needs only one match. (B) is the opposite enrolment pattern. (D) swaps dividend and result roles. No-counterexample form: no required CID is missing for the SID.",
       },
       {
-        question:
-          "What is the cartesian product's role in RA and why is it dangerous?",
-        answer:
-          "It pairs every tuple with every other — the engine of join; size multiplies instantly (1M × 1M = 10^12) — bad plans explode intermediates; every optimizer's job is to avoid materializing it, pushing selections first; GATE asks cost and size — never honestly materialized by hand at scale.",
+        question: "Practice: Grade is NULL. WHERE Grade not equal A does what? (A) Keeps the row. (B) Keeps it because missing differs from A. (C) Is unpredictable. (D) Drops it: comparison is UNKNOWN, WHERE keeps only TRUE.",
+        answer: "Correct (D). (A) assumes two-valued negation. (B) treats NULL as an ordinary distinct value in comparisons. (C) is wrong because SQL logic is deterministic. Include NULLs only with OR Grade IS NULL.",
+      },
+      {
+        question: "Practice: Dependent has partial key DependentName and an identifying relationship to Employee. Its relational key is: (A) DependentName alone. (B) EmployeeID plus DependentName. (C) Relation alone. (D) EmployeeID alone.",
+        answer: "Correct (B): the identifying relationship supplies the owner key and the partial key supplies distinction within that owner. (A) fails when two employees each have a dependent with the same name, as in two dependents both named Sam belonging to different employees. (C) Relation is an ordinary descriptive attribute and repeats freely. (D) fails when one employee has several dependents. This is also why deleting an owner needs a stated policy for its weak rows.",
+      },
+      {
+        question: "Practice: Which formula is unsafe? (A) { t | t in Student and t.Dept equals CS }. (B) { t | NOT (t in Student) }. (C) { n | exists sid, dept ((sid, n, dept) in Student and dept equals CS) }. (D) { t | t in Student and t.SID not equal 2 }.",
+        answer: "Correct (B): t is bound only by a negation, so every non-student tuple of any shape qualifies, an infinite complement. (A) is safe because membership in Student range-restricts t before the filter. (C) is safe because n comes from a positive Student atom. (D) is safe for the same positive-membership reason; the negation there filters an already finite relation. Safety is about bounding variables positively, not about avoiding NOT entirely.",
+      },
+      {
+        question: "Practice: Enrolment contains a row with NULL SID. Students with no enrolment are asked for by SID NOT IN (SELECT SID FROM Enrolment). What returns? (A) The unenrolled students. (B) Nothing, because comparison with NULL is UNKNOWN and WHERE keeps only TRUE. (C) All students. (D) An error is raised.",
+        answer: "Correct (B). For an unenrolled student every ordinary comparison is false and the NULL comparison is UNKNOWN, so NOT IN is UNKNOWN and the row is dropped. (A) describes the NOT EXISTS answer, which here correctly returns the unenrolled students because the NULL row matches nobody. (C) reverses the predicate. (D) is wrong because SQL evaluates three-valued logic deterministically without error. Rewrite NOT IN anti-joins as NOT EXISTS when the subquery column can be NULL.",
+      },
+      {
+        question: "Practice: Vehicle specialises into disjoint, total Car and Truck. Which mapping alone lets one VIN appear as both Car and Truck undetected? (A) Single-table with a Kind check. (B) Class-table with added disjoint and total checks. (C) Concrete-table mapping, which has no superclass table to detect the duplicate identity. (D) None, keys always detect it.",
+        answer: "Correct (C): separate leaf tables with repeated superclass attributes share no table where the duplicate VIN would collide, and concrete mapping is only faithful because this split is disjoint and total. (A) stores Kind and subclass columns in one row per VIN, so one row cannot be both kinds under its check. (B) states disjointness as its own constraint over the subclass keys. (D) overclaims: primary keys are per-table, so they never compare identities across tables.",
+      },
+      {
+        question: "Practice: |R| is 1000, |S| is 500, V(R,a) is 100 and V(S,a) is 50. Equality-join estimate? (A) 5000. (B) 50000. (C) 10000. (D) 500.",
+        answer: "Correct (A): 1000 times 500 divided by max(100, 50) which is 100 gives 5000. (B) divides by 10, inventing a distinct count. (C) divides by 50, using the smaller distinct count instead of the maximum. (D) returns max distinct logic as if it were a row count. The denominator is the larger V because containment bounds pairing by the richer value set.",
       },
     ],
     cheat: [
-      "ER: entity, attr, key, rel; 1:1, 1:N, M:N; total/partial participation double/single line.",
-      "Weak entity: owner PK + discriminator = composite key; identifying relationship.",
-      "RA ops: σ rows, π cols, ⋈ join, × cross, ∪/−/∩/÷, ρ rename; outputs always relations.",
-      "Selection pushdown: σ before ⋈ shrinks intermediates — the golden optimization rule.",
-      'A ÷ B = π(A) − π((π(A)×B) − A) — the formula for "for all".',
-      "ER→SQL: 1:N FK many side; M:N junction; multi-valued new table.",
+      "Schema = structure; instance = current data. DBMS gives integrity, recovery, concurrency, independence.",
+      "Superkey identifies; candidate key is minimal superkey; primary key is chosen candidate.",
+      "Weak key = owner key + partial key. Multivalued attribute gets its own relation.",
+      "1:N foreign key on many side; M:N junction with both keys and relationship attributes.",
+      "Sigma rows, pi columns. Classical pi dedupes; SQL SELECT needs DISTINCT.",
+      "Joins can grow rows. Push selections below joins to shrink intermediates.",
+      "Division = for all divisor tuples; SQL = no missing matching enrolment.",
+      "WHERE pre-group, HAVING post-group. COUNT(*) rows; COUNT(col) ignores NULL; WHERE keeps TRUE only.",
+      "Gamma translation: partition by grouping attributes and compute aggregates per group, one tuple per group; this is exactly GROUP BY.",
+      "TRC safety test: every result variable must be range-restricted by a positive membership atom or equality to a restricted value.",
+      "NOT IN poison rule: one NULL in the subquery list makes a non-match UNKNOWN, so WHERE drops the row; NOT EXISTS is NULL-safe.",
+      "Left outer join translation: inner join UNION unmatched left tuples padded with NULLs; COUNT(right column) ignores pads, COUNT(*) counts them.",
     ],
-    recap: `ER and relational algebra are the dual formalisms of databases: pictures for business, algebra for machines — entities with keys and cardinalities map mechanically to tables, and every query reduces to algebra you can reason about; because the model is closed under its operations, every SQL you write is one expression tree deep — learn to read it, and debugging stops being guessing.`,
+    recap: `ER diagrams state entities, attributes, cardinality and participation; mapping converts them into relations with minimal keys and foreign keys. Algebra transforms relations as sets, while SQL adds bags and UNKNOWN. Keeping schema, key minimality, duplicate behaviour and NULL logic separate turns design and query questions into mechanical checks. The record-book reading is the safeguard throughout: ask what one card, one slip and one filled row each claim, and most diagram and mapping questions answer themselves.`,
     code: {
-      title: "RA to SQL mapping",
-      language: "text",
-      code: `σ_cond(R ⋈ S)  ==  SELECT * FROM R JOIN S ON cond\nπ_cols(R)      ==  SELECT DISTINCT cols FROM R`,
-      explanation:
-        "The correspondence making RA the mental compiler behind every query you write.",
-    },
-    diagram: {
-      title: "From diagram to tables",
-      caption:
-        "ER constructs map one-to-one to tables — mechanical, lossless, reversible.",
-      mermaid: `flowchart LR\n  E[Entities and relationships] --> M[Mapping rules]\n  M --> T[Tables with keys and FKs]`,
-    },
-  },
-  "gate-cs-database-management-systems-er-to-relational-mapping": {
-    intro: `ER to relational mapping is the translation layer from diagrams to tables — the seven mechanical rules every schema generation follows, and the point where most ER diagrams turn into broken SQL. The subject covers mapping of strong/weak entities, all three relationship cardinalities, multi-valued attributes, ternary relationships, and generalization hierarchies; every rule exists to eliminate redundancy and enforce integrity structurally.`,
-    foundations: `Rules: (1) strong entity → table, PK = key attribute; (2) weak entity → table with owner PK + discriminator as composite PK, FK to owner with ON DELETE CASCADE; (3) 1:1 → single table merge or FK either side with unique constraint; (4) 1:N → FK on N side referencing parent PK; (5) M:N → junction table with composite PK (FKs), attributes travel; (6) multi-valued attribute → separate table (owner FK + attribute, both PK); (7) n-ary relationship → table with n FKs; (8) derived attribute → computed, never stored (unless maintained deliberately); (9) generalization: single table with type flag, or class tables per level with shared PK, or table per leaf with full attribute copy (highest redundancy trade); (10) primary key promotion: partial keys become full keys via owner.`,
-    concepts: [
-      {
-        title: "Strong and weak entities: the two starting moves.",
-        body: `Strong: one table per entity, key attributes become PK, non-key attributes as columns; weak: owner PK inherited + discriminator forms composite PK; FK with CASCADE ON DELETE — removing owner removes dependents; removing owner SET NULL if weak entity semantics allow; example: Building(bid) → Room(bid, room_no, capacity) — Room.bid, room_no composite; losing Building row destroys Room rows — exactly the semantic you want for "room cannot exist without building"; the rule never changes regardless of how exotic the domain — GATE exams restate it verbatim every year.`,
-      },
-      {
-        title: "Relationship mapping by cardinality: 1:1, 1:N, M:N.",
-        body: `1:1 — merge or separate tables with FK + UNIQUE both sides optional; merge preferred when both sides share full participation, separate when optional or distinct lifecycles; 1:N — FK on N side references 1-side PK — the most common pattern on Earth; M:N — new junction table, composite PK of the two FKs, attributes of the relationship as columns there; hours worked on WorksOn example — the junction is where the data actually lives; every 1:N violation (repeating groups) creates update anomalies — mapping rules exist precisely to forbid them at the schema level.`,
-      },
-      {
-        title: "Multi-valued attributes and derived data.",
-        body: `phone_numbers(Person) multiple → Person_Phone(person_id, phone) — both PK-ish (person_id, phone) — else duplicates; colors(Product) → Product_Color; every multi-valued set flattened to its own table — the alternative (comma-delimited lists) is the single worst practice in relational design, failing 1NF flagrantly; derived (age, tenure, full_name) — store raw, compute at query time (or trigger-maintained snapshot for hot paths) — stale derived values are worse than none; derivable always from stored base truth — the rule is the rule.`,
-      },
-      {
-        title: "n-ary relationships and complex structures.",
-        body: `Ternary (Doctor–Patient–Drug with dose): new table (doctor_id, patient_id, drug_id, dose) — composite PK; binary split loses the ternary fact (which doctor gave which drug to which patient as one event) — never decompose unless semantics genuinely allow; higher-arity same; reification of relationships as entities — the "relationship becomes a table" move; connecting chains of entities through junction after junction is how real enterprise schemas look; the mapping rule generalizes: relationships are tables with FKs and possibly their own attributes; arity never changes the rule, only the number of FKs.`,
-      },
-      {
-        title: "Generalization and specialization hierarchies.",
-        body: `EER inheritance: Vehicle → Car, Truck, Motorcycle; options: (a) single table + discriminator (type column) — simplest, NULLs galore, ugly; (b) table per subclass with shared PK (Vehicle.vid PK; Car(vid PK, ...); Truck(vid PK, ...)) — clean, requires UNION for full query or joins; (c) table per leaf full copy (vid, name, common_fields, car_fields) — maximum denormalization, no joins; (d) table-per-class with attribute table per class (PurchaseOrder separate tables and view) — purest OO→relational impedance match. GATE asks which strategy avoids NULLs or avoids redundancy — the classic trade-off question; know all four with one line each.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Map weak entity: Employee and Dependent.",
-        body: `Employee(eid PK, ...); Dependent(eid, dep_name, relation, age) — PK (eid, dep_name); FK eid → Employee ON DELETE CASCADE; no dependent without employee; cascade removal guaranteed; every dependent row carries owner identity — the discriminator + owner key form the complete unique identifier — the textbook definition of weak entity realization; GATE asks to name the composite key and the cascade behavior — both immediate.`,
-      },
-      {
-        title: "Convert M:N relationship with attribute to tables.",
-        body: `WorksOn(eid, pid, hours): eid FK, pid FK, hours attribute on relationship; PK = (eid, pid); hours stored there not in either entity — relationship attributes live in the junction; composite PK forbids duplicate (eid,pid) pairs; both FKs refer to Employee and Project; cascade delete of employee removes their WorksOn rows — integrity enforced declaratively; the pattern scales to timesheets, enrollments, orders — every multi-entity fact lives this way.`,
-      },
-      {
-        title: "Handle multi-valued attribute: student phone numbers.",
-        body: `Student(sid PK, name); Student_Phone(sid, phone) — sid FK → Student; PK (sid, phone); multiple phones per student — separate rows; regression: storing phone list in CSV in Student.phone violates 1NF, blocks indexing per phone, breaks update atomicity — never; GATE asks to identify the violating schema from a list — every CSV-in-column candidate is the trap.`,
-      },
-      {
-        title: "Model Vehicle hierarchy with the three strategies.",
-        body: `Option A: Vehicle(vid, make, model, fuelType?, payload?, axles?) — sparse columns with type discriminator — many NULLs; Option B: Vehicle(vid, make, model); Car(vid, doors, fuel_type); Truck(vid, payload, axles); Motorcycle(vid, cc, type) — PK vid everywhere, joins to reconstruct; Option C: VehicleCar(...full copy...), VehicleTruck(...) — no sharing, duplicates common attributes statically; GATE: "which minimizes NULLs?" → B; "which avoids JOINs?" → C; "simplest?" → A; every inheritance question is one of these three trade-offs; answer in one line and move on.`,
-      },
-    ],
-    exam: [
-      {
-        question: "How do you map a weak entity to relations?",
-        answer:
-          "Composite primary key from owner PK + discriminator; FK to owner with cascade; no independent identity; table cannot exist without owner; the standard answer verbatim in every exam; repeat until recited.",
-      },
-      {
-        question: "Why must multi-valued attributes get their own tables?",
-        answer:
-          "First normal form requires atomic attribute values; repeating groups in a column violate 1NF; separate tables with (owner_key, value) PK restores atomicity, indexability, integrity — the rule is enforced by schema structure, not application discipline.",
-      },
-      {
-        question: "Where do M:N relationship attributes live?",
-        answer:
-          "In the junction table, as ordinary columns; not in either participating entity — they belong to the pairing, not to either endpoint; every exam M:N with attribute question tests exactly this.",
-      },
-      {
-        question: "Which generalization strategy eliminates NULLs?",
-        answer:
-          "Table-per-subclass with shared PK — no NULL columns because none are forced; single-table wins on simplicity but pays with sparse columns; GATE answer: table-per-subclass avoids NULLs; union of subclasses reconstructs the parent.",
-      },
-    ],
-    cheat: [
-      "Strong → table+PK; weak → owner PK + discriminator + cascade FK.",
-      "1:1 → merge or FK+unique; 1:N → FK many side; M:N → junction + composite PK.",
-      "Multi-valued → separate table (owner, value); never CSV-in-column.",
-      "Derived attributes: compute, don't store.",
-      "Relationship = table with FKs + its own attributes; n-ary = n FKs.",
-      "Generalization: single-table sparse / subclass-table shared-PK / leaf-table copy.",
-    ],
-    recap: `Mapping is the mechanical bridge between circles-and-lines and rows-and-keys: weak entities gain identity from owners, relationships gain tables with foreign keys, multi-values gain columns of their own, and generalizations gain three competing cheap designs — every rule exists to make redundancy structurally impossible rather than merely unlikely.`,
-    code: {
-      title: "Weak entity DDL",
+      title: "Join, for-all and grouping SQL",
       language: "sql",
-      code: `CREATE TABLE room ( building_id INT, room_no INT, capacity INT,\n  PRIMARY KEY (building_id, room_no),\n  FOREIGN KEY (building_id) REFERENCES building(building_id) ON DELETE CASCADE );`,
-      explanation:
-        "Every weak-entity mapping in SQL is these five lines rearranged.",
+      code: `SELECT s.Name, e.CID\nFROM Student s JOIN Enrolment e ON e.SID=s.SID\nWHERE s.Dept='CS';\nSELECT s.SID FROM Student s\nWHERE NOT EXISTS (SELECT 1 FROM Required r\n WHERE NOT EXISTS (SELECT 1 FROM Enrolment e\n  WHERE e.SID=s.SID AND e.CID=r.CID));\nSELECT Dept, COUNT(*) n FROM Student\nJOIN Enrolment USING (SID) GROUP BY Dept HAVING COUNT(*)>=2;`,
+      explanation: "The join shows row growth, double NOT EXISTS encodes division, and HAVING filters groups after counting.",
     },
     diagram: {
-      title: "Mapping decision tree",
-      caption:
-        "Entity strength → relationship cardinality → attribute multiplicity — one pass yields the schema.",
-      mermaid: `flowchart TD\n  A[Entity type] --> B{Weak?}\n  B -->|yes| W[Owner PK + discriminator]\n  B -->|no| S[Own PK]`,
+      title: "ER to relations",
+      caption: "Many-to-many links become junctions; multivalued attributes become separate relations.",
+      mermaid: `flowchart LR\n  ST[Student] --> SR[Student relation]\n  CO[Course] --> CR[Course relation]\n  ST --> EN[Enrolment junction]\n  CO --> EN\n  SR --> PH[StudentPhone]`,
     },
   },
-  "gate-cs-database-management-systems-sql-and-query-processing": {
-    intro: `SQL and query processing are the interface between human intent and storage bytes — declarative statements compiled into join orders, access paths, and execution plans. The subject covers SQL breadth (DDL, DML, joins, aggregation, subqueries, views, windows), how the optimizer picks plans, and the mechanics of reading one when it goes wrong.`,
-    foundations: `SQL: DDL (CREATE/ALTER/DROP), DML (SELECT/INSERT/UPDATE/DELETE), DCL (GRANT/REVOKE), TCL (COMMIT/ROLLBACK); joins: inner, left/right/full outer, cross, self, natural; aggregation: COUNT/SUM/AVG/MIN/MAX with GROUP BY and HAVING (HAVING filters groups — WHERE filters rows); subqueries: correlated/uncorrelated, IN/EXISTS, scalar; CTEs (WITH); window functions (ROW_NUMBER, RANK, DENSE_RANK, LAG/LEAD, PARTITION BY); set operations (UNION ALL / UNION / INTERSECT / EXCEPT); views (virtual tables), materialized views; indexes (B+trees); query optimizer: logical plan (relational algebra) → physical plan (access paths, join order) via cost model (cardinality estimation, statistics, histograms); EXPLAIN/EXPLAIN ANALYZE to see chosen plan.`,
+  "gate-cs-databases-functional-dependencies-attribute-closure-normalisation": {
+    intro: `Picture one tiny record-book page with three student cards that repeat the same department and advisor. If two cards agree on department yet showed different advisors, the clerk's promise would be broken, and every rule in this chapter tests such promises before they waste space. A functional dependency X to Y means any two tuples agreeing on X must agree on Y. Normalisation uses dependencies to find keys, expose redundancy, and decompose relations without losing information or local checkability. This chapter covers Armstrong axioms, attribute closure, candidate keys and prime attributes, minimal covers, 1NF through BCNF, and lossless versus dependency-preserving decomposition. Closures are computed explicitly: a normal-form verdict is unreliable until every candidate key is known. Read an arrow first as a promise about cards in a record book: whenever two cards agree on the left side, the clerk who maintains the book guarantees they also agree on the right side. Every closure, key test and normal-form verdict in this chapter is only a disciplined way of checking what those promises, taken together, force to be true.`,
+    foundations: `X to Y is trivial when Y is a subset of X. Armstrong: reflexivity (supersets determine subsets), augmentation (X to Y gives XZ to YZ), transitivity (X to Y and Y to Z give X to Z); derived rules include union, decomposition and pseudotransitivity. Closure X+ under F: start with X, repeatedly add RHS of every FD whose LHS is contained, until stable. X is a superkey iff X+ contains all attributes; candidate key means minimal superkey. Prime attributes belong to some candidate key. 2NF forbids non-prime dependence on part of a key. 3NF: each non-trivial X to A has X a superkey or A prime. BCNF: every non-trivial determinant is a superkey. Plain-language glossary: the determinant is the left side, the thing doing the deciding, and the right side is what gets decided. An attribute set written X+ (read: the closure of X) is everything X forces to be equal. A trivial dependency decides only attributes already present on the left, so it promises nothing new. Sound means every derived dependency really follows, and complete means every following dependency can be derived, which is why Armstrong axioms are trusted for implication tests. One cost fact governs everything below: testing subsets one by one is exponential in the number of attributes, so disciplined pruning is not decoration but necessity on wide relations.`,
     concepts: [
       {
-        title: "Joins: the grammar of multi-table answers.",
-        body: `INNER JOIN: rows matching ON predicate; LEFT OUTER: all left rows + matched right (NULL fill); RIGHT mirror; FULL: all rows both sides; CROSS: cartesian (|L||R| rows); self join: same table aliased twice (employees and their managers); NATURAL JOIN on same-named columns (avoid — implicit, fragile); join order affects intermediates size — put selective joins first; three algorithms in engines: nested loop (small outer), hash join (equal keys, big tables — build smaller side), sort-merge join (both pre-sorted or index order); GATE asks join type selection by data size and index availability; the plan chosen decides whether your query runs in ms or minutes.`,
+        title: "Start with the record book: one card decides the rest of its card.",
+        body: `Picture a departmental record book with one card per student. The tiny filled page reads: (101, Ana, CS, Lee), (102, Ben, EE, Park), (103, Chen, CS, Lee), where the four headings are StudentID, Name, Dept and Advisor. Now state three promises about every legal page of this book, present or future. StudentID decides everything on the card, because the same ID with two different names would be chaos. Dept decides Advisor, because both CS rows show Lee. Name decides nothing on its own. Those promises are functional dependencies: StudentID to Name, Dept, Advisor, and Dept to Advisor. Notice what the tiny page proves and what it does not. The page is consistent with Dept to Advisor, but consistency in three rows is not a proof, because a fourth CS row with Advisor Park would break the promise while the first three rows stay untouched. Dependencies are rules about all legal instances, inferred from meaning, never from a fortunate sample. In this vocabulary the determinant is the deciding heading, StudentID or Dept, and a dependency is violated by a pair of rows that agree on the determinant yet disagree on the decided heading. Every definition that follows, closure, key, prime attribute and normal form, is bookkeeping for checking such pairs without writing down infinitely many future pages.`,
       },
       {
-        title: "Aggregation and grouping discipline.",
-        body: `GROUP BY partitions rows into sets per key tuples; aggregates per set; WHERE filters rows before grouping; HAVING filters after grouping; SELECT list must be group-keys or aggregates — mixing raw columns with aggregates is illegal (in most dialects); COUNT(*) counts rows (NULLs included), COUNT(col) counts non-null; DISTINCT inside aggregate; ROLLUP/CUBE for super-aggregates; ordered-set aggregates; the trap: WHERE can\'t reference aggregate aliases — HAVING can; the exam asks placement of predicates and alias rules — every SQL error you\'ve ever seen lives here.`,
+        title: "FDs constrain every legal instance.",
+        body: `If StudentID to StudentName,Department, no two legal rows with one StudentID may disagree on name or department. Armstrong axioms are sound and complete for FD implication. Derived union: X to Y and X to Z give X to YZ; decomposition splits RHS sets. Example: Instructor to(CourseID,Office) splits into two FDs, but Office to CourseID does not follow. Edge: absence of a counterexample in sample rows does not prove an FD; FDs are semantic constraints used for inference.`,
       },
       {
-        title: "Subqueries vs joins, correlated vs not.",
-        body: `Uncorrelated: evaluated once, independent of outer row — IN-list, EXISTS with no outer reference; correlated: re-executed per outer row — EXISTS semi-join (stops at first match — fast), scalar correlated (returns one value — slow per row); EXISTS ≧ IN for NULLs safety (IN returns UNKNOWN on NULL — three-valued logic bite); rewriting correlated EXISTS → JOIN with DISTINCT is the universal optimizer trick; GATE asks equivalent rewrites and which is index-friendly; every "improve this query" task at work is this exercise with real tables.`,
+        title: "Closure is a fixed-point computation.",
+        body: `Start with X. Add the RHS whenever an LHS is contained in the current set. Repeat, because additions can complete new LHS values. Example: F={A to BC, C to D, D to E}; A+ grows A, then BC, then D, then E. X to Y is implied iff Y is inside X+, and X is a superkey iff X+ is all attributes. Edge: C+ is CDE, not a superkey. Stopping after one pass misses chains whose later FDs fire only after earlier additions. Why is repeating to a fixed point guaranteed to finish with the right answer? Each pass only adds attributes, never removes them, and there are only finitely many attributes, so the set must stabilise after at most as many strict additions as there are attributes. The order in which FDs are listed can change the number of passes, never the final set, because any FD whose left side is contained in the final set fires at some pass. Listing FDs in reverse dependency order is the standard way to make a hand computation look deceptively incomplete after one pass.`,
       },
       {
-        title: "CTEs, window functions, and analytic power.",
-        body: `WITH cte AS (...) SELECT ... — readable pipelines, named subqueries, recursive CTEs for hierarchies (org charts, graphs); window functions: OVER (PARTITION BY ... ORDER BY ...) — compute per-row analytics without collapsing rows: ROW_NUMBER() for dedup, RANK()/DENSE_RANK() with gaps/no gaps, LAG/LEAD for time-travel comparisons, running totals SUM() OVER (ORDER BY date), moving averages AVG ... ROWS BETWEEN n PRECEDING AND CURRENT ROW; every analytics SQL you\'llever write is windows once you learn them; the exam tests evaluate-on-small-tables — know the semantics column by column.`,
+        title: "Candidate keys need all attributes and minimality.",
+        body: `A candidate key determines everything, and no proper subset does. Attributes absent from every RHS belong to every candidate key, a useful start but not the full test. Example: with (Student,Course) to Instructor and Instructor to(Course,Office), both (Student,Course) and (Student,Instructor) are candidate keys. Prime attributes are Student, Course, Instructor; Office is non-prime. Edge: finding one key and stopping misclassifies primes and can reverse a 3NF verdict. Enumerate all candidate keys first. Searching for keys has a real cost, and the search order is the whole craft: a relation with n attributes has exponentially many subsets, so test subsets in increasing size, prune every superset of a key already found because it cannot be minimal, and start from the mandatory attributes that appear on no right side, since they belong to every candidate key. In the instructor example the mandatory start is StudentID alone, because every other attribute appears on some right side, and the search then only needs to try adding one more attribute at a time. A single-key shortcut is not a harmless approximation here: it mislabels every attribute that belongs only to the second key, and those mislabels are exactly what later normal-form verdicts consume.`,
       },
       {
-        title: "Query optimizer: plans, statistics, and EXPLAIN.",
-        body: `Parser → binder → logical plan (RA) → optimizer (predicate pushdown, join reorder via dynamic programming — optimizer searches plans by cost) → physical plan (nested loop vs hash vs sort-merge, index scans vs seq scans); cost = cardinality estimation × weight constants — statistics (row counts, distinct values, histograms) feed estimates; EXPLAIN: shows plan with cost and rows; EXPLAIN ANALYZE: executes and reports real times + loops; misprediction signs: huge row estimates off by orders of magnitude — stale statistics (ANALYZE) or missing stats → bad plans — the diagnostic skill that separates SQL writers from SQL debuggers.`,
+        title: "Minimal cover: equivalent, with nothing removable.",
+        body: `A minimal cover implies the same FDs but has singleton RHS values, no extraneous LHS attributes and no redundant FDs. Procedure: split RHS sets; test each LHS attribute with closure after removing it; test each FD for redundancy; repeat. Example: with A to B and AB to C, B is extraneous in AB to C because A+ already reaches B and C. Edge: judge removals by closure equivalence, not appearance. A minimal cover feeds 3NF synthesis, normally one relation per determinant group.`,
+      },
+      {
+        title: "2NF, 3NF and BCNF test determinants differently.",
+        body: `2NF: a non-prime attribute must depend on each whole candidate key, not a proper part. If (StudentID,CourseID) is the key, StudentID to StudentName violates 2NF. 3NF: non-trivial X to A passes when X is a superkey or A is prime. BCNF: X itself must be a superkey. Example: Instructor to Course passes 3NF when Course is prime, but fails BCNF when Instructor is not a superkey. Edge: singleton-key relations cannot violate 2NF via a proper non-empty key subset.`,
+      },
+      {
+        title: "Lossless join and preservation are independent.",
+        body: `Lossless decomposition rejoins to exactly the original relation, with no spurious tuples. Binary test: common attributes must determine all attributes of at least one piece. Dependency preservation projects F onto pieces and asks whether their union still implies original FDs. Example: InstructorInfo(Instructor,Course,Office) plus Teaching(Student,Instructor) is lossless because Instructor determines InstructorInfo, yet may not preserve (Student,Course) to Instructor. Edge: BCNF decomposition is lossless by the standard method but can lose preservation; 3NF synthesis guarantees both. Why does the binary lossless test work? If the shared attributes determine one entire piece, then any joined tuple formed from two pieces must agree with a real original tuple on that piece, and the other piece contributes nothing that the first piece did not already force, so no spurious combination survives the join. Synthesis builds the preserving side constructively: take a minimal cover, group FDs by identical determinants into one relation per group, drop any relation that is a subset of another, and add a relation containing a candidate key if none of the groups already contains one. That final key relation is what keeps the join lossless without forcing any dependency check to cross a join.`,
+      },
+      {
+        title: "Why the prime-attribute rescue in 3NF works, and when it misleads.",
+        body: `Take Teaching(StudentID, CourseID, Instructor) with (StudentID, CourseID) to Instructor and Instructor to CourseID. Candidate keys are (StudentID, CourseID) and (StudentID, Instructor), so CourseID is prime even though Instructor alone does not determine StudentID. The rescue exists because of a genuine tradeoff. Splitting to BCNF gives (Instructor, CourseID) and (StudentID, Instructor): the split is lossless, since Instructor determines the first piece, but the dependency (StudentID, CourseID) to Instructor now spans both pieces, so checking that a student has only one instructor for a course needs a join on every update. 3NF accepts keeping that dependency local, at the price of repeating the Instructor-to-CourseID fact once per student of that instructor. The rescue misleads in three predictable ways. First, it is per dependency, not per relation: Instructor to CourseID passing 3NF never rescues a different dependency whose right side is non-prime. Second, prime status is a property of all candidate keys, so a missed second key can wrongly strip the rescue from an attribute. Third, passing 3NF is not the absence of redundancy, only a bounded form of it, and BCNF questions are precisely the ones that ask whether the stricter price should be paid.`,
+      },
+      {
+        title: "Beyond functional dependencies: multivalued dependencies, 4NF and the chase idea.",
+        body: `A multivalued dependency X to double-greater-than Y (written X to>> Y here in words) says that, for a fixed X value, the Y values are independent of the remaining attributes Z. Formally, whenever tuples (x, y, z) and (x, y prime, z prime) both occur, the swapped tuples (x, y, z prime) and (x, y prime, z) must also occur. Example: Teach(Teacher, Course, Book), where Lee teaches DB and OS and uses two textbooks independently, forces all four Teacher-Course-Book combinations for Lee. No functional dependency is violated, because Teacher determines neither Course nor Book; the redundancy is spelt out as combinations. Fourth normal form therefore asks more than BCNF: every nontrivial MVD must have a superkey on its left, where nontrivial means Y is not a subset of X and XY is not all attributes. Decomposing Teach into (Teacher, Course) and (Teacher, Book) stores each independent list once and is lossless exactly because the MVD holds, which a chase test checks by starting from tableau rows for the two projections and applying the MVD swap until an all-distinguished row appears. Edge: a trivial MVD such as Teacher to>> Course inside the two-attribute relation (Teacher, Course) violates nothing, because the remaining attributes are empty.`,
       },
     ],
     worked: [
       {
-        title: "Find top-3 salaries per department.",
-        body: `SELECT dept, salary FROM ( SELECT dept, salary, DENSE_RANK() OVER (PARTITION BY dept ORDER BY salary DESC) r FROM emp ) t WHERE r <= 3; — window ranks per department without collapsing; alternative with GROUP BY gets messier; the analytics version is the textbook answer; GATE asks write + count of output rows — the count per dept = 3.`,
+        title: "Closure and key for A to BC, C to D, D to E.",
+        body: `R(A,B,C,D,E). Step 1: A+ starts A; A to BC gives ABC; C to D gives ABCD; D to E gives ABCDE. A is a superkey and singleton candidate key. Step 2: C+ starts C, gains D, then E: CDE, not a superkey. Step 3: B+ is B. Step 4: no RHS gives A, so every superkey must contain A by reflexivity reasoning. Conclusion: sole candidate key A; prime set {A}.`,
       },
       {
-        title: "Rewrite correlated IN to EXISTS for NULLs safety.",
-        body: `SELECT * FROM emp WHERE dept_id IN (SELECT dept_id FROM dept WHERE region=\'EU\'); — if dept.dept_id can be NULL, semantics vary (UNKNOWN filters); rewrite: WHERE EXISTS (SELECT 1 FROM dept d WHERE d.region=\'EU\' AND d.dept_id=emp.dept_id); — EXISTS is NULL-safe (EXISTS is true iff matched rows exist, NULL never makes it false-true confusion); the optimizer often does this itself — but writing it explicitly shows you understand; the exam asks "safer with NULLs?" → EXISTS.`,
+        title: "Find all candidate keys in the instructor relation.",
+        body: `R(StudentID,CourseID,Instructor,InstructorOffice); FDs (StudentID,CourseID) to Instructor and Instructor to(CourseID,InstructorOffice). Step 1: (StudentID,CourseID)+ gains Instructor, then InstructorOffice: all attributes. Subsets StudentID+ and CourseID+ do not, so the pair is a candidate key. Step 2: (StudentID,Instructor)+ gains CourseID and InstructorOffice: all attributes; singletons fail, so it is another candidate key. Prime: StudentID, CourseID, Instructor. Non-prime: InstructorOffice.`,
       },
       {
-        title: "Diagnose this plan: Seq Scan on 10M-row orders + Filter.",
-        body: `EXPLAIN shows Seq Scan + filter on (order_date > today()−30); no index on order_date → full table scan each query; fix: CREATE INDEX idx_orders_date ON orders(order_date); — plan flips to Index Scan; latency drops orders of magnitude; the whole diagnosis was reading one EXPLAIN output — that is what "query processing" means in practice: the engine does what you let it, statistics permitting.`,
+        title: "Test normal forms on the instructor relation.",
+        body: `Use both candidate keys above. Step 1: Instructor to InstructorOffice: Instructor+ lacks StudentID, so Instructor is not a superkey; InstructorOffice is non-prime. Both 3NF alternatives fail, hence 3NF and BCNF fail. Step 2: Instructor to CourseID: Instructor is not a superkey, but CourseID is prime, so this FD alone satisfies 3NF while violating BCNF. Step 3: relation-level verdict follows the worst FD. Step 4: control-check both key determinants. (StudentID,CourseID)+ reaches Instructor, then InstructorOffice, so (StudentID,CourseID) to Instructor passes BCNF outright. (StudentID,Instructor)+ reaches CourseID and InstructorOffice through the Instructor FDs, so that determinant also passes BCNF; no prime-RHS rescue is needed when the LHS is already a superkey. This separates three verdicts that students often merge: determinant is a key, RHS is prime, and relation is fully in 3NF. Step 5: guard the atomicity assumption on this same schema. If InstructorOffice stored a comma-separated set of offices in one cell, every closure above would look unchanged, since closures manipulate attribute names, yet the relation would violate 1NF before 2NF, 3NF or BCNF tests are meaningful. Normalise values to one office per cell first, then apply the determinant tests. Conclusion: not 3NF overall; the prime-RHS escape is why BCNF is stricter.`,
       },
       {
-        title:
-          "Compute department headcounts and average salary with GROUP BY.",
-        body: `SELECT dept, COUNT(*), AVG(salary::numeric) FROM emp GROUP BY dept; — add HAVING AVG(salary) > 60000; then compare totals via ROLLUP: GROUP BY ROLLUP(dept) yields subtotals + grand total row; ROLLUP expands to multiple grouping sets in one pass — the analytics-at-scale feature; every ops dashboard you\'ll ever build runs on these; the exam asks which mechanism yields the grand total — ROLLUP vs CUBE (CUBE yields all combinations incl. cross-dims).`,
+        title: "Test a decomposition for losslessness and preservation.",
+        body: `Split R into InstructorInfo(Instructor,CourseID,InstructorOffice) and Teaching(StudentID,Instructor). Step 1: common attribute is Instructor. Step 2: Instructor to(CourseID,InstructorOffice), so Instructor determines all InstructorInfo attributes; binary lossless test passes. Step 3: projected FDs keep Instructor dependencies in InstructorInfo, but no piece contains StudentID, CourseID and Instructor together, so (StudentID,CourseID) to Instructor is not implied locally. Conclusion: lossless, not dependency-preserving. Report the properties separately.`,
+      },
+      {
+        title: "Transitive dependency check: Zip, City, State, step by step.",
+        body: `Relation Emp(EmpID, EmpName, Zip, City, State) with FDs EmpID to (EmpName, Zip), Zip to City, and City to State. Step 1, closures: EmpID+ starts as {EmpID}, gains EmpName and Zip from the first FD, then City from Zip to City, then State from City to State, reaching all five attributes. Zip+ is {Zip, City, State} and City+ is {City, State}, so neither is a superkey. Step 2, keys: EmpID alone is a candidate key, and it is the only one, because EmpID and EmpName appear on no right side, so every candidate key must contain both, and EmpID alone already works. Prime set is therefore {EmpID}; City and State are non-prime. Step 3, transitivity: EmpID determines City through Zip, and Zip determines State through City, so EmpName, City and State are all transitively determined by the key via non-key determinants. Step 4, verdict per FD: Zip to City fails 3NF, because Zip is not a superkey and City is non-prime, and it fails BCNF for the determinant reason alone. City to State fails both tests the same way. EmpID to (EmpName, Zip) passes everything. The relation therefore fails 3NF overall, and the practical symptom is repetition: a city spelling is stored once per employee in that city. Step 5, decompose into (EmpID, EmpName, Zip), (Zip, City) and (City, State). Each original FD is local to one piece, and each binary join is lossless because the shared attribute determines one whole side. Edge caution: transitivity alone is not the violation. The violation is a non-superkey determinant deciding a non-prime attribute, which is why the same chain would pass 3NF if City happened to be prime.`,
+      },
+      {
+        title: "Teach MVD chase and lossless 4NF decomposition, step by step.",
+        body: `Setup: Teach(Teacher, Course, Book) holds Lee with DB and IntroDB, Lee with DB and AdvDB, Lee with OS and IntroDB, Lee with OS and AdvDB, and Park with OS and IntroOS, five tuples in total. Step 1, spot the MVDs: for Lee, courses DB and OS combine with both books in all four ways, so Teacher to>> Course and Teacher to>> Book hold, with Course and Book independent. Step 2, normal-form verdict: Teacher is not a superkey of Teach, since one teacher has several tuples, and Teacher to>> Course is nontrivial because neither Course sits inside Teacher nor do Teacher and Course cover Book. The relation therefore violates 4NF even if it passes every FD test. Step 3, decompose: TC(Teacher, Course) projects to (Lee, DB), (Lee, OS), (Park, OS), and TB(Teacher, Book) projects to (Lee, IntroDB), (Lee, AdvDB), (Park, IntroOS). Each list is stored once per teacher. Step 4, chase tableau: start with row (a_T, a_C, b_B) contributed by TC and row (a_T, b_C, a_B) contributed by TB, where a-values are distinguished, meaning forced equal across rows, and b-values are not. The two rows agree on Teacher, so MVD Teacher to>> Course lets the chase swap Course values and add the combination taking Teacher and Course from the first row and Book from the second, namely (a_T, a_C, a_B), an all-distinguished row. An all-distinguished row means the join of the projections can produce only tuples already forced by the original data, so the decomposition is lossless. Step 5, concrete check: joining TC back to TB on Teacher regenerates exactly the five original tuples, four for Lee and one for Park, with no sixth spurious tuple. Step 6, 4NF in the pieces: inside TC the only candidate MVD Teacher to>> Course is trivial because no third attribute remains, and likewise inside TB, so both pieces satisfy 4NF. Conclusion: FD tests alone would call this relation acceptable; the MVD swap exposes combination redundancy, and the chase proves the split safe.`,
       },
     ],
     exam: [
       {
-        question: "What does HAVING filter that WHERE does not?",
-        answer:
-          "Groups after aggregation — predicates on aggregate results (count > 5, avg salary > X); WHERE filters individual rows before grouping; they are not interchangeable; every single SQL exam asks this exact contrast.",
+        question: "Practice: F={A to BC, C to D, D to E}. What is C+? (A) ABCDE. (B) CDE. (C) CD. (D) ABC.",
+        answer: "Correct (B): C gains D from C to D, then E from D to E. (A) wrongly uses A to BC without A. (C) stops before a fixed point. (D) is unreachable. C lacks A and B, so it is not a superkey.",
       },
       {
-        question:
-          "Which join algorithm suits joining two huge unsorted tables on equality?",
-        answer:
-          "Hash join — build hash table on smaller relation, probe with larger; O(N+M); sort-merge when both already sorted or indexes align; nested loop only for tiny outers; GATE asks this selection logic verbatim.",
+        question: "Practice: Instructor is not a superkey, CourseID is prime, Instructor to CourseID. Verdict? (A) Violates 3NF and BCNF. (B) Passes 3NF, violates BCNF. (C) Passes BCNF. (D) Violates 2NF automatically.",
+        answer: "Correct (B): 3NF permits a prime RHS; BCNF requires a superkey determinant. (A) misses the prime clause. (C) ignores the determinant test. (D) invents a 2NF claim; 2NF tests non-prime dependence on part of a key.",
       },
       {
-        question:
-          "When does the optimizer choose a seq scan over an index scan?",
-        answer:
-          "When selectivity is high — query returns large fraction (e.g., > 5-20%) of the table — index becomes more expensive due to random I/O; or stale/missing statistics mis-estimate — the fix: ANALYZE; every performance ticket you'll ever take lives in this gap.",
+        question: "Practice: Common attributes X determine one whole piece in a binary split. What follows? (A) Lossless. (B) Dependency-preserving. (C) Automatically BCNF. (D) Spurious tuples must occur.",
+        answer: "Correct (A): that is the binary lossless test. (B) needs a separate projection-and-implication test. (C) needs normal-form tests inside pieces. (D) describes failure of the test, not its success here.",
       },
       {
-        question:
-          "What is a window function and how is it different from GROUP BY?",
-        answer:
-          "Computes per-row analytics over related rows without collapsing the result — rows survive; GROUP BY collapses to one row per group; windows keep detail; all analytics solve trivially with windows that GROUP BY makes painful.",
+        question: "Practice: A minimal cover has which properties? (A) Set RHS and kept redundancies. (B) Singleton RHS, no extraneous LHS, no redundant FDs, same implications. (C) One FD per attribute. (D) Only candidate-key LHS values.",
+        answer: "Correct (B). (A) keeps removable redundancy. (C) counts attributes, not equivalence-minimality. (D) is too narrow; cover FDs need not have key LHS values. Closure equivalence decides each deletion.",
+      },
+      {
+        question: "Practice: In Emp(EmpID, EmpName, Zip, City, State) with EmpID to Zip, Zip to City, the sole candidate key is EmpID and City is non-prime. Zip to City verdict? (A) Passes 3NF because it is transitive. (B) Violates 3NF and BCNF. (C) Passes BCNF since Zip decides City. (D) Violates 2NF only.",
+        answer: "Correct (B): Zip is not a superkey and City is non-prime, so both 3NF clauses fail, and BCNF fails on the determinant alone. (A) reverses the lesson: transitivity through a non-key determinant is the problem, not an excuse. (C) checks only that the FD holds, not that its determinant is a key. (D) mislabels the test; 2NF concerns non-prime attributes depending on part of a composite key, and this key is a singleton.",
+      },
+      {
+        question: "Practice: Teach(Teacher, Course, Book) has Teacher to>> Course nontrivial, and Teacher is not a superkey. Verdict and fix? (A) Passes 4NF because no FD is violated. (B) Violates 4NF; decompose into (Teacher, Course) and (Teacher, Book), lossless by the MVD chase. (C) Violates BCNF only. (D) Decompose into three binary relations.",
+        answer: "Correct (B). 4NF tests multivalued dependencies as well as functional ones: a nontrivial MVD whose left side is not a superkey is exactly its violation, and the all-distinguished row in the chase proves this binary split lossless. (A) stops at FDs and misses combination redundancy. (C) mislabels the test; BCNF never examines MVDs. (D) over-splits and would reintroduce spurious recombination of the kind ternary decomposition suffers.",
       },
     ],
     cheat: [
-      "Joins: inner, outer(left/right/full), cross, self; pick by null handling needs.",
-      "WHERE pre-groups, HAVING post-groups; aggregates in SELECT need GROUP BY.",
-      "Correlated subqueries re-run per row; EXISTS semi-join NULL-safe.",
-      "Windows: ROW_NUMBER/RANK/DENSE_RANK/LAG/LEAD/running sums — detail preserved.",
-      "EXPLAIN reads plans; seq scan + filter ⇒ add index; ANALYZE refreshes stats.",
-      "Join order: selective first; hash join for big equality joins.",
+      "X to Y: agree on X, agree on Y. Trivial iff Y subset of X.",
+      "Armstrong: reflexivity, augmentation, transitivity. Closure iterates to a fixed point.",
+      "Superkey iff closure is all attributes. Candidate key = minimal superkey.",
+      "Find ALL candidate keys before classifying prime attributes or normal forms.",
+      "2NF: no partial non-prime dependence. 3NF: superkey LHS or prime RHS. BCNF: superkey LHS always.",
+      "BCNF implies 3NF implies 2NF implies 1NF; converses fail.",
+      "Binary lossless iff common attributes determine one whole piece.",
+      "Lossless and dependency-preserving are separate tests; BCNF may lose preservation.",
+      "Minimal cover: singleton RHS values, no extraneous LHS attribute, no redundant FD; judge removals by closure equivalence.",
+      "Attributes on no RHS belong to every candidate key; search keys by increasing size and prune supersets of keys found.",
+      "3NF synthesis: one relation per minimal-cover determinant group, drop subset relations, add a candidate-key relation if needed.",
+      "4NF MVD chase pass condition: nontrivial MVD LHS must be a superkey; chase MVD swaps until an all-distinguished row appears.",
     ],
-    recap: `SQL is declarative precisely because the optimizer does the heavy lifting: join orders via dynamic programming, access paths via statistics, costs via estimated cardinality — your job is read the plan and shrink the intermediates; because the engine only knows what your statistics tell it, keeping them fresh is the difference between a query in milliseconds and one that holds the database hostage.`,
+    recap: `Closure computes what a set determines; candidate keys add minimality; prime attributes come from all keys. Normal forms then test determinants: 2NF against partial key dependence, 3NF allowing prime RHS, BCNF allowing no escape. Decomposition must pass losslessness and preservation independently. Early closure stopping, one-key thinking and conflating the decomposition tests are the standard failure modes. The safe order of work never changes: closures first, all candidate keys second, prime attributes third, and only then normal-form verdicts and decomposition tests, each reported separately.`,
     code: {
-      title: "EXPLAIN reading pattern",
-      language: "text",
-      code: `EXPLAIN ANALYZE SELECT ... -> Seq Scan -> cost 18000 rows 10000 -> Index Scan cost 8 rows 1`,
-      explanation:
-        "Millions of DBAs squint at exactly this once a week; learn to read cost/rows before learning anything else.",
-    },
-    diagram: {
-      title: "Query pipeline",
-      caption:
-        "Parse → bind → logical plan → optimize (pushdown, reorder) → physical plan → execute.",
-      mermaid: `flowchart LR\n  P[Parse] --> L[Logical plan]\n  L --> O[Optimizer]\n  O --> E[Execute]`,
-    },
-  },
-  "gate-cs-database-management-systems-functional-dependencies-and-normalization":
-    {
-      intro: `Functional dependencies and normalization are the formal hygiene of schema design — axioms defining redundancy, normal forms eliminating anomalies, decomposition rules preserving information. The subject covers FD Armstrong axioms, closures, attribute sets, candidate keys, 2NF/3NF/BCNF decomposition, lossless join decomposition, and dependency preservation — the most exam-dense topic in any DBMS paper.`,
-      foundations: `FD X → Y: for tuples t1,t2 with t1[X]=t2[X] ⇒ t1[Y]=t2[Y]; trivial X→Y if Y⊆X. Armstrong axioms: reflexivity (Y⊆X ⇒ X→Y), augmentation (X→Y ⇒ XZ→YZ), transitivity (X→Y, Y→Z ⇒ X→Z); derived rules: union, decomposition, pseudotransitivity. Closure X⁺: maximal attributes functionally determined by X (compute via repeated transitivity); superkey: X⁺=all attributes; candidate key: minimal superkey; prime attribute: in some candidate; non-prime otherwise. 1NF (atomic), 2NF (no partial dependency of non-prime on proper subset of candidate key), 3NF (no transitive dependency: non-prime → non-prime not through candidate), BCNF (every determinant is a superkey — strongest common form); lossless decomposition via FD spanning join; dependency preservation: F⁺ decomposes into projections covering original FDs.`,
-      concepts: [
-        {
-          title: "Functional dependencies and Armstrong's axioms.",
-          body: `An FD says "these attributes uniquely determine those" — sid → name, cid → title; valid in the relation instance; Armstrong\'s three axioms generate every FD derivable from a given set — completeness proven; the seven inference rules commonly derived: reflexivity, augmentation, transitivity, union (X→Y,X→Z ⇒ X→YZ), decomposition (X→YZ ⇒ X→Y,X→Z), pseudotransitivity (X→Y,YW→Z ⇒ XW→Z); closure X⁺ computed by iterating: start X; repeatedly add attributes Y where some FD Z→Y holds with Z ⊆ current closure; terminates when stable; size bounded; the GATE exam asks to compute closures for 4-8 attribute sets — mechanical with practice; every key and normal-form check flows through closures.`,
-        },
-        {
-          title: "Finding candidate keys by closure.",
-          body: `Algorithm: for each attribute, compute closure; minimal sets reaching all attributes are candidate keys; practical shortcut: attributes appearing only on left sides of all FDs must be in every key (they\'re guaranteed determinants); attributes never appearing on either side, or only on the right, can never be in any key; start with the left-unique set, test each subset for minimality; example: F={A→B, B→C, C→D} → A⁺={A,B,C,D} — key {A} unique; example: F={AB→C, C→D, D→A} → candidates {AB}, {BC}, {BD}? verify A⁺={A}, B⁺={B}, C⁺={C,D,A} — combinations needed; complexity of exhaustive check is 2^n worst — class exam sets stay tiny (4-6 attrs); write closure steps explicitly on exam paper — full marks live there.`,
-        },
-        {
-          title: "2NF, 3NF, BCNF: the normal form ladder.",
-          body: `1NF: atomic values — assumed everywhere (multivalued entries out); 2NF: no partial dependency — every non-prime attribute depends on the whole candidate key, not a part — only meaningful when candidate keys are composite (single-key tables are automatically 2NF); violation → split into per-key-part tables; 3NF: no transitive dependency — non-prime attribute must not determine another non-prime attribute (A→B, B→C transitive violation); BCNF: every determinant must be a (super)key — strictly stronger; 3NF allows non-superkey determinants for prime attributes (kept for dependency preservation); BCNF decomposition is always lossless but may lose preserving FDs; the ladder: BCNF ⊂ 3NF ⊂ 2NF ⊂ 1NF; every exam asks which form a schema is in or violates.`,
-        },
-        {
-          title: "Decomposition: lossless and dependency-preserving.",
-          body: `Decompose R(A,B,C) into R1(A,B) and R2(B,C); lossless if R = R1 ⋈ R2 — test via shared attribute being a superkey of one piece: B is key of R2 → lossless; failure: Cartesian products with dangling tuples — never recoverable; dependency preservation: F⁺ must be covered by F1⁺ ∪ F2⁺ — every original FD still inferable in the parts, else checking integrity needs joins; BCNF decomposition lossless (chase algorithm proves it) but may break preservation; 3NF decomposition (synthesis algorithm) preserves both; exam question: "is this decomposition lossless?" — apply the key test or chase table; every DBMS course nails this once per student.`,
-        },
-        {
-          title: "Chase algorithm and multi-valued dependencies.",
-          body: `Chase: represent decomposition in table form, rows = hypothetical tuples with symbols; apply FDs — equal symbols forced together where FD demands; if any row becomes all-original (no symbols), decomposition is lossless; symbol table with three or more rows often needed; MVD (multivalued dependency X →→ Y): independent multivalued facts — no other FD; 4NF kills those; decomposition of independent multivalued attributes into separate tables — Data/Employee with multiple phones AND multiple skills: two tables or cross-product explosion; GATE rarely asks MVD — but the lossless-chase table appears regularly; every decomposition question in the exam reduces to either key test or chase.`,
-        },
-      ],
-      worked: [
-        {
-          title: "Compute (AB)+ with F = {A→C, B→D, C→E, DE→F}.",
-          body: `Start AB; A→C add C (ABC); B→D add D (ABCD); C→E add E (ABCDE); DE→F add F (ABCDEF) — closure = all attributes → AB is a superkey; minimal? A⁺={A,C,E}, B⁺={B,D} — neither reaches all → AB is the (only) candidate key; every closure exercise mirrors this exact sweep — write the sequence of additions explicitly, mark which FD fired each step, verify termination — full credit requires showing the work.`,
-        },
-        {
-          title: "Decompose R(A,B,C,D) with F={A→B, B→C, C→D} to 3NF.",
-          body: `Candidate keys: A (A⁺=ABCD); transitive chain A→B→C→D — violates 3NF (B→C non-prime-to-non-prime through B which isn\'t a key); decompose: R1(A,B), R2(B,C), R3(C,D) — lossless (shared B is key of R2; shared C key of R3); dependency coverage: A→B in R1, B→C in R2, C→D in R3 — all preserved; every 3NF synthesis walks the minimal cover and emits one table per FD; the mechanical algorithm guarantees both properties; exam expects the table list and both verifications.`,
-        },
-        {
-          title: "Test losslessness: R1(A,B), R2(B,C,D), shared B.",
-          body: `B must be superkey of R1 or R2 — in R1, B alone doesn\'t determine A (unless B→A in F); in R2, B determines C and D (B→C, C→D) → B is key of R2 (B⁺={B,C,D} = R2) → lossless; the one-line test wins the mark; if neither piece makes shared attributes a superkey → lossy — R1⋈R2 produces spurious rows; every decomposing exam question has this answer shape; the chase method agrees always.`,
-        },
-        {
-          title: "Show BCNF violation and fix it.",
-          body: `R(A,B,C,D), F={AB→C, C→D, D→A}; candidate keys: AB (A⁺={A}, B⁺={B}, AB⁺=all), BC (BC→ABC→ABCD ✓), BD (BD→ABD→ABD+ C? B,D→A ✓ then AB→C ✓ all ✓); BCNF violated at C→D and D→A (neither determinant is a superkey of R); decompose R1(C,D), R2(A,C)... check R1: C→D ✓ key C; R2 needs keys of original covering F remaining: R2(A,B,C) with F A→B,B→C→A — A key; lossless test: shared C — is C key of R1? yes → lossless; result two BCNF relations; dependency preservation: D→A lost (D ends in different tables... D→A spans R1,R2 — not preserved — known BCNF trade-off); the exam shows this dance every year; the answer is the decomposition + note on D→A.`,
-        },
-      ],
-      exam: [
-        {
-          question: "What is Armstrong's augmentation rule stated formally?",
-          answer:
-            "If X → Y then XZ → YZ for any attribute set Z — pad both sides; combined with reflexivity and transitivity it generates everything; exam asks the three axioms by name and statement — learn them verbatim.",
-        },
-        {
-          question: "Which normal form BCNF implies?",
-          answer:
-            "3NF — BCNF ⊂ 3NF ⊂ 2NF — every BCNF schema is 3NF but not conversely; the chain question asks precisely; BCNF strictly stronger — kills every determinant non-key.",
-        },
-        {
-          question: "What does lossless decomposition guarantee?",
-          answer:
-            "R1 ⋈ R2 = R — no spurious tuples, original relation perfectly reconstructible; the key-test or chase verifies it; without losslessness, information is unrecoverable — the unforgivable design crime; GATE grades strictly on this.",
-        },
-        {
-          question: "What is the minimal cover of a set of FDs?",
-          answer:
-            "Smallest set of FDs equivalent to the original with: single RHS attributes, no extraneous attributes, no redundant FDs — the seed every normalization walks; GATE asks to compute it; the steps: decompose RHS → remove extraneous LHS attrs → remove redundant rules.",
-        },
-      ],
-      cheat: [
-        "Armstrong: reflexivity, augmentation, transitivity — complete and sound.",
-        "Closure X⁺ iterative; superkey if all attrs; candidate key = minimal superkey.",
-        "2NF: no partial non-prime dependency; 3NF: no transitive; BCNF: every determinant a superkey.",
-        "Lossless: shared attributes form superkey of at least one piece.",
-        "Dependency preservation: split FDs still inferable from parts.",
-        "Chase table for hard cases; 3NF synthesis guarantees both properties.",
-      ],
-      recap: `Functional dependencies are the grammar of redundancy, and normal forms the enforcement grades: closures find keys, Armstrong\'s axioms derive everything derivable, BCNF and 3NF define the ceiling beyond which joins reconstruct the world without spurious or missing reality — the whole syllabus in one breath; the exam is the rehearsal, production is the practice.`,
-      code: {
-        title: "Closure algorithm sketch",
-        language: "python",
-        code: `def closure(X, F):\n    X = set(X); changed = True\n    while changed:\n        changed = False\n        for A, B in F:\n            if A <= X and not (B <= X): X |= B; changed = True\n    return X`,
-        explanation:
-          "The textbook procedure; every GATE closure question is this loop with data.",
-      },
-      diagram: {
-        title: "Normal form ladder",
-        caption:
-          "BCNF ⊂ 3NF ⊂ 2NF ⊂ 1NF — each level exterminates one redundancy class.",
-        mermaid: `flowchart LR\n  BCNF --> NF3[3NF]\n  NF3 --> NF2[2NF]\n  NF2 --> NF1[1NF]`,
-      },
-    },
-  "gate-cs-database-management-systems-indexing-and-b-plus-trees": {
-    intro: `Indexing and B+ trees are the technology that makes databases answer in milliseconds instead of scanning disks forever — ordered structures living between queries and bytes. The subject covers primary/secondary indexes, B+ tree structure and operations (insert/delete/search), cost math with tree height and key comparisons, clustered vs unclustered, and hash indexes; every index debate in every DBA meeting since 1980 starts here.`,
-    foundations: `Index: sorted structure over key + pointer to data pages or rows; search O(log_B n) vs sequential O(n/B); B+ tree: all data pointers in leaves; leaves linked (range scans sequential); internal nodes guide search (separator keys + child pointers); node = page (4-16 KB); fanout from key size (~100-200 typical); height = log_fanout(rows); 1B rows × 100-fanout → height 4-5 — 5 disk seeks worst case; insert/delete split/merge nodes keeping all leaves at equal depth; clustered: data pages physically ordered by key (one per table); unclustered: secondary, any attribute set — order not matching storage; hash index: O(1) equality; no ranges; LSM trees for write-heavy (log-structured merge — RocksDB); composite indexes serve left-prefix queries.`,
-    concepts: [
-      {
-        title: "Primary vs secondary indexes and clustering.",
-        body: `Primary/clustered index: table data physically sorted by the key; one per table (only one physical order possible); fastest for range queries and sort outputs using key; secondary/non-clustered: separate structure, pointers back to rows (RID or PK lookup — table lookup penalty for wide queries → covered indexes include all needed columns to avoid hitting table); heap table: no clusters; every table scan is unavoidable there; GATE asks: which index type gives sequential reads for range — clustered; which allows multiple per table — secondary; every production DBA question maps here.`,
-      },
-      {
-        title: "B+ tree mechanics: structure and fanout.",
-        body: `B+ tree order m: each internal node ≤ m children, ≥ ⌈m/2⌉ (root exception); keys ≤ m−1; leaves hold records or pointers, linked left-to-right; internal separator key = first key of right child; all leaves at same depth (perfectly balanced); search: start root, binary search keys, descend, reach leaf — cost = height × (log₂(node-size)) internal compares + one leaf read; fanout from page size: 4 KB page, 16-byte key → ~250 pointers/keys per node → height for 10^9 rows: ⌈log_250(10^9)⌉ = 4 — five disk IOs worst, two if root/level cached; GATE asks height computations — plug into log formula, ceiling it.`,
-      },
-      {
-        title: "Insert and delete: splits, merges, and redistribution.",
-        body: `Insert: descend to leaf; if room, insert sorted position; else split into two halves, push median (or first of upper half) separator up; parent may overflow → split cascades to root → new root with two children — height grows by one; delete: remove key; if node underflows below ⌈m/2⌉, either borrow from sibling or merge with sibling, propagating separator fixes upward; underflow cascade stops at root — tree shrinks; every node ≥ half full after every operation — 50% minimum occupancy guarantee; the discipline keeps height minimal and lookups uniform; GATE asks to trace an insert that splits cascading two levels — practice three traces.`,
-      },
-      {
-        title: "Cost model: page reads vs comparisons.",
-        body: `Estimate: height = ⌈log_fanout(N)⌉; internal nodes mostly cached in memory (root always); every query: one leaf IO + rarely internal IOs; seek on spinning disk ~5 ms — 4 IOs = 20 ms vs full scan of 10^9 rows × 8 KB = 8 TB — hours; the math motivates indexes for existence checks when selectivity < ~1%; for high selectivity full scan wins (sequential IO beats random); planner chooses based on statistics; GATE asks "estimated IO for lookup on table with N rows and fanout f" — answer: ⌈log_f(N)⌉ IOs worst; the comparison cost formula (log₂ keys per node internal, binary search) also examined.`,
-      },
-      {
-        title: "Composite indexes, left-prefix, and covers.",
-        body: `Composite (a,b,c): B+ tree sorted by a, then b, then c; queries on a alone, a+b, a+b+c use it fully; b alone cannot (no seek path — would need scan); every composite serves its prefixes — left-prefix rule; selectivity order: put most selective (highest cardinality) first for seeks; covering index: includes all columns the query needs → engine never touches table — fastest read path possible; index-only scans in EXPLAIN; every "why is my query so slow mimo index?" ticket diagnoses to missing cover or wrong column order; GATE asks prefix rule examples — (a,b) helps b alone? No.`,
-      },
-    ],
-    worked: [
-      {
-        title:
-          "Compute height of B+ tree with 4KB pages, 20-byte keys, 10M rows.",
-        body: `Key+pointer ≈ 24 bytes → ~170 entries per node; fanout ~170; height = ⌈log_170(10^7)⌉ = ⌈7/log₁₇₀(10)⌉? log_170(1e7) = ln(1e7)/ln(170) = 16.1/5.13 ≈ 3.14 → 4 levels counting leaf; GATE answer: height 3–4 — three disk seeks + leaf ≈ 4 IOs; every GATE "how many IO?" problem is exactly this arithmetic; practice with key sizes 8,16,32 bytes and page sizes 2,4,8,16 KB.`,
-      },
-      {
-        title: "Trace insert 15 into B+ tree order-3 (max 3 children).",
-        body: `Assume tree where target leaf [10,20]; insert 15 → leaf: [10,15,20] — full; split into [10] [15,20] wait order 3 max 3 children per internal, max 2 keys per internal? Order m=3: internal ≤ 3 children ≤ 2 keys; leaf ≤ 3 elements; insert 15 → leaf [10,15,20] — 3 elements OK (≤3); full at 4; leaf full case for order 3 is 3 entries max — split on 3rd insert: [10,15,20] splits into [10] and [15,20], push 15 up; parent gets a new key, may overflow → new parent [15] with two children; tree grows; the exam trace asks for the exact split point and which key ascends — median of odd leaves goes up, left-heavy right otherwise; policy variants tested, core same.`,
-      },
-      {
-        title: "Determine if query uses index (composite (a,b)).",
-        body: `Q1 WHERE a=5 → yes (prefix); Q2 WHERE a=5 AND b=7 → yes (full); Q3 WHERE b=7 → no (not prefix); Q4 WHERE a=5 ORDER BY b → yes + sort-free; Q5 WHERE a>3 → yes (range on prefix); every one of these is a GATE stand-alone question; the rule: seeks OK on left-most prefix sequences, equality before inequality; boolean X OR Y breaks it entirely; memorize the five canonical cases.`,
-      },
-      {
-        title: "Compare clustered vs unclustered IO for wide row query.",
-        body: `Table 10M rows, clustered PK (id); query WHERE name=\'x\' via secondary index on name → find index entries (must hit table per match via PK lookup — 100 extra random IOs); same query on clustered name would read sequentially only matching pages; the gap is why clustered on hot filter columns sometimes wins, but you only get ONE clustered order — choose the workload that pays; GATE asks: "which index is better for range scan?" → clustered; every question of this shape expects that one line.`,
-      },
-    ],
-    exam: [
-      {
-        question:
-          "What is the height of a B+ tree storing N keys with fanout f?",
-        answer:
-          "⌈log_f(N+1)⌉ or ⌈log_f(N)⌉ — conventions vary; exam uses log formula with ceiling; the answer never exceeds 6 for realistic N; GATE also asks IO cost = height seeks.",
-      },
-      {
-        question: "Why do all B+ tree leaves sit at the same depth?",
-        answer:
-          "The structure maintains balance by construction: inserts split upward only, deletes merge/share at the deficient level only, no other mechanism — guaranteed balance without rotations; the property every B+ tree exam demands stated verbatim.",
-      },
-      {
-        question: "What does the left-prefix rule govern?",
-        answer:
-          "Composite index (a,b,c) serves queries constrained on a, a+b, a+b+c — not b alone, not c alone — seek requires left-to-right prefix equality ordering; the rule kills the index for every non-prefix query; the exam lists five queries and asks which can scan.",
-      },
-      {
-        question: "What is a covering index?",
-        answer:
-          "Index whose entries include every column the query references — a/b/c keys + pkey payload — engine answers from the index alone without touching the table; every performance-sensitive query should cover; GATE asks name only.",
-      },
-    ],
-    cheat: [
-      "Clustered = data ordered by key, one per table; secondary = pointer-based, many.",
-      "B+ tree: keys internal, records leaves, leaves linked; fanout high, height tiny.",
-      "Height = ⌈log_fanout(N)⌉; IO cost ≈ height (+1 leaf walk).",
-      "Insert split median up; underflow borrow or merge; root split grows height.",
-      "Composite left-prefix: (a,b,c) serves a, a+b, a+b+c; covers need all columns.",
-      "Covered query = index-only scan — no table access at all.",
-    ],
-    recap: `Indexes are the compiler between queries and bytes: B+ trees give logarithmic seek with perfectly balanced pages and linked leaves for ranges, clustering gives one lucky sort order, left-prefix and covers decide which queries fly — because indexes trade writes and space for reads, knowing exactly which is which is the difference between a DBA and a lucky guesser.`,
-    code: {
-      title: "Height formula",
+      title: "Attribute closure in Python",
       language: "python",
-      code: `import math\nheight = math.ceil(math.log(rows, fanout))`,
-      explanation: "The one-liner behind 90% of index interview questions.",
+      code: `def closure(start, fds):\n    result=set(start); changed=True\n    while changed:\n        changed=False\n        for lhs,rhs in fds:\n            if lhs.issubset(result) and not rhs.issubset(result):\n                result.update(rhs); changed=True\n    return result\nF=[({'A'},{'B','C'}),({'C'},{'D'}),({'D'},{'E'})]\nprint(sorted(closure({'A'},F)), sorted(closure({'C'},F)))`,
+      explanation: "Repeat until no FD fires. The example prints ABCDE and CDE, exposing A as a superkey and C as not.",
     },
     diagram: {
-      title: "B+ tree shape",
-      caption:
-        "Separators internal, records in linked leaves — range scans pay once, sequential thereafter.",
-      mermaid: `flowchart TD\n  R[Root: separator keys] --> I[Internal: more separators]\n  I --> L[Leaves: data, linked]`,
+      title: "Normal form ladder",
+      caption: "Each rung strengthens the determinant condition; BCNF is strictly stronger than 3NF.",
+      mermaid: `flowchart LR\n  A1[1NF atomic] --> A2[2NF no partial]\n  A2 --> A3[3NF or prime RHS]\n  A3 --> AB[BCNF superkey LHS]`,
     },
   },
-  "gate-cs-database-management-systems-transactions-and-concurrency": {
-    intro: `Transactions and concurrency are the discipline that lets thousands of users touch one database without ever seeing a lie: all-or-nothing execution, isolated visibility of partial work, and schedulers that keep the interleaving honest. The subject covers ACID, serializable schedules, conflict-serializability, locking protocols, two-phase locking, deadlocks, isolation levels, and the anomalies each level permits — the machinery between every "UPDATE" keyword and what actually lands on disk.`,
-    foundations: `Transaction: unit of work with ACID — atomicity (all or nothing, via undo/redo logs), consistency (moves between valid states via constraints), isolation (concurrent transactions appear serializable), durability (committed survives crashes — WAL/fsync). Schedule: interleaved operations of multiple transactions; serial schedules run one-at-a-time (trivially correct, no concurrency); conflict-serializable = equivalent to some serial order (tested by precedence graph acyclicity). Conflict: r-w, w-r, w-w on same item from different transactions. Locking: shared (S, read) vs exclusive (X, write); 2PL — growing phase acquires, shrinking phase releases; strict 2PL holds X locks to commit (enables recoverability); deadlock — cycle in wait-for graph; detection by cycle or timeout; prevention by ordering resources. Isolation levels: READ UNCOMMITTED (dirty reads), READ COMMITTED, REPEATABLE READ (phantoms possible), SERIALIZABLE (all anomalies gone).`,
+  "gate-cs-databases-storage-indexing-b-trees-b-trees-hashing": {
+    intro: `Picture a library where a catalogue card gives the shelf address, so a reader checks the catalogue first and touches only one shelf range. This chapter is about building that catalogue in pages: when it saves shelf trips, when scattered shelves eat the saving, and how the catalogue grows without collapsing. An index stores search keys with pointers to records so queries need not scan every data page. This chapter covers page arithmetic, heap and sorted files, dense and sparse indexes, clustered and unclustered placement, B-tree and B+ tree conventions, fanout and height, static hashing, and extendible hashing. Indexes trade space and update work for fewer reads on suitable queries, but scattered matching records can erase the gain. Tree traces state capacity conventions first because order may mean maximum children or maximum keys. Read every structure first as a way of avoiding page reads: a page scan reads everything, an index reads a guided path, and a hash reads a computed address, so the real question is always how many pages each choice touches for this query shape.`,
+    foundations: `Pages are the transfer unit. Unspanned records per page are floor(B/R), ignoring headers unless stated. A search key need not be unique. Dense indexes index every occurrence; sparse indexes index some records, usually one per ordered page. Primary indexing uses the ordering key of a sorted file, clustering uses an ordering non-key, and secondary indexes add access paths without defining physical order. Minimum-degree t B-tree: non-root nodes have at least t-1, at most 2t-1 keys; leaves share depth; root has special minimums. B+ internal nodes hold separators; leaves hold entries and are usually linked. Fanout is child pointers per internal node; ideal height is about log base fanout of entries. Conventions that must be stated before any trace: leaf capacity is counted in entries, internal capacity in separators and child pointers, and the two fanouts need not be equal. Minimum occupancy, often about half full for non-root nodes, is what guarantees height bounds after deletions. Separator convention also matters: this chapter uses the rule that a search key greater than or equal to a separator follows the right-hand child, and other texts choose the mirror rule, which flips separator copying during splits. A block access means one page read from disk, and cached internal pages are normally not recounted on every search. Fill factor is the average occupancy aimed for at build time, and it trades initial height against split frequency later.`,
     concepts: [
       {
-        title: "ACID, logs and the commit contract.",
-        body: `Atomicity: the transaction either completes entirely or has no effect — enforced by the write-ahead log (WAL): every change recorded in the log before the data page is written; on crash, redo committed transactions, undo uncommitted. Durability: commit forces the log to stable storage (fsync) — once commit returns, survival is guaranteed; pages flush lazily. Consistency: the app moves the DB from valid state to valid state via constraints (FKs, checks) enforced at statement boundaries. Isolation: concurrent transactions cannot see each other's intermediate states — the hard part, detailed below. Every production incident with "money appeared twice" or "balance went negative" reduces to one of these four properties being violated — usually isolation, sometimes atomicity after a crash mid-transaction.
-`,
+        title: "Start with the library: card catalogue before shelf order.",
+        body: `Picture a library where books sit on trays, and one tray holds a fixed number of books, say 32. That tray is a page, and moving a tray is the expensive act, while glancing at a label is cheap. A dense index is a card catalogue with one card per book, even when two books share a title: each card carries the title and a call slip giving a tray address. A sparse index is only a marker at the end of each tray saying this tray begins near call number 20, so the librarian jumps to one marker, then walks that single tray. The marker trick works only when books are shelved in call-number order, because the marker promise is that everything after it, up to the next marker, lives on this tray. A tiny page makes it concrete: tray one holds keys 1 to 32, tray two holds 33 to 64, and the sparse markers are just 1 and 33. Searching for 40 means reading marker 33, then tray two, never tray one. Three formal terms name the parts: the search key is the heading you look under, the pointer is the call slip address, and fanout is how many tray doors one directory page can label at once. The analogy also shows the limit of shallow-directory thinking: a perfect catalogue still sends the librarian tray to tray when matching books are scattered across the building, and that scattering, not catalogue depth, is usually the real cost.`,
       },
       {
-        title: "Schedules, conflicts and serializability.",
-        body: `A schedule interleaves operations r₁(A) w₂(A) w₁(A) etc. — the execution trace order. Two operations conflict if they touch the same item AND at least one is a write AND they come from different transactions. Conflict types: r-w (reader can see uncommitted writer), w-r (writer overwrites then reader sees torn state), w-w (lost update). A schedule is conflict-serializable iff swapping non-conflicting operations yields a serial schedule — tested by building the precedence graph: edge Ti→Tj if any conflict demands Ti before Tj; acyclic ⟹ conflict-serializable. Cyclic ⟹ some anomaly — the cycle is the evidence your transaction interleaving can never produce the same result as any serial run. Every exam question reduces to: list conflicts, order them, draw the graph, look for a cycle.
-`,
+        title: "Pages, heap files and sorted files.",
+        body: `Start page problems with block size, record size, pointer size and spanning assumptions. Example: 4096-byte pages and 128-byte unspanned records give 32 records per page before headers. Heap insertion is easy anywhere space exists, but unindexed search scans all pages. Sorted files support search and ranges, yet insertion may shift records or use overflow. Edge: never assume spanning unless stated; spanned records change capacity and block-access counts. The final partial page still occupies a page in storage counts. Two arithmetic traps recur. First, usable bytes are what remain after headers and per-record fields, so a clean division is an upper bound that exam questions state explicitly when they intend it. Second, spanning changes the unit of counting: a record split across two pages is read in two pieces, and a search that must reassemble many spanned records pays for pages, not records. Overflow pages behave the same way: a sorted file with one overflow page per data page has effectively doubled its scan cost, whatever its elegance on paper.`,
       },
       {
-        title: "Two-phase locking and deadlocks.",
-        body: `2PL: a transaction may only acquire locks during a growing phase (before its first release) and only release during a shrinking phase (after its last acquire) — this single shape guarantees conflict-serializability (the 2PL theorem). Strict 2PL: hold all exclusive locks until commit/abort — guarantees recoverability (no dirty reads can cascade into aborts of innocent readers) and makes undo simple (nothing committed on top of uncommitted data). Deadlock: Ti waits for Tj which waits for Ti — the wait-for graph has a cycle; detection: find cycles periodically or abort on timeout; prevention: resource ordering (always acquire in global order — kills cycles by construction) or wait-die/wound-wait timestamp schemes (non-preemptive patience vs preemptive elders). GATE loves the wait-for table; production loves lock_timeout settings and pg_locks monitoring.`,
+        title: "Dense, sparse and index types.",
+        body: `A dense index has an entry for every record occurrence and jumps directly to matches. A sparse index has about one entry per data page and requires data ordered by the search key; within the located page, scanning continues. Example: an index on Department can map CS to many records because search keys need not be unique. Primary means the sorted file ordering key; clustering means an ordering non-key; secondary means an auxiliary path. Edge: sparse skipping cannot locate arbitrary records in an unordered heap by key contiguity.`,
       },
       {
-        title: "Isolation levels and the anomalies they permit.",
-        body: `READ UNCOMMITTED: dirty reads (see uncommitted data that a rollback erases), non-repeatable reads, phantoms. READ COMMITTED: no dirty reads; but same row re-read can change (non-repeatable read) and new rows can appear in ranges (phantoms). REPEATABLE READ: pinned snapshot per transaction (in MVCC engines) — no dirty or non-repeatable reads; phantoms: a range re-read can still return new rows (in lock-based engines) — MVCC snapshots usually eliminate phantoms too; SERIALIZABLE: full serial-equivalence — implemented via SSI (serializable snapshot isolation — detect dangerous r/w-antidependency cycles and abort the pivot) or predicate locks; slowest, most correct. The four phenomena, five levels (including snapshot isolation variants) — every exam asks "which anomaly survives level X?" — memorize the matrix.`,
+        title: "Clustering and locality dominate shallow trees.",
+        body: `Clustered data place matching records near each other in index order, so ranges read neighbouring pages. Unclustered secondary indexes may find pointers in a shallow tree, then jump to scattered data pages. Example: 100000 scattered matches can cost far more random reads than three index levels suggest. A table has one physical ordering but several possible secondary indexes. Edge: height alone is not retrieval cost. Count index pages, data pages, result size, caching and selectivity before choosing index over scan. Put numbers on the search cost so the trap is visible. Suppose a range returns 10000 matches and a data page holds 32 records. Clustered in key order, those matches occupy about 313 neighbouring pages, read largely in sequence. Unclustered, the same matches can sit on close to 10000 different pages, and each pointer chase is a separate random read, dwarfing a three-level index descent. Caching rescues the internal levels, since root and interior pages stay resident, but it cannot rescue data pages that are each touched once. Selectivity is therefore a threshold question, not a slogan: few matches favour the index, most-of-the-table favours the scan, and the crossover is computed from result size and page density, not from tree height.`,
       },
       {
-        title: "MVCC: the concurrency model beneath modern engines.",
-        body: `MVCC (multiversion concurrency control): every write creates a NEW version of a row tagged with the writer transaction's ID; readers see the latest version committed before their snapshot began — readers never block writers, writers never block readers; only writers conflict with writers. Postgres implements via tuple versions + transaction ID visibility checks + VACUUM for garbage collection; MySQL InnoDB via undo logs building old versions on demand; SQL Server via row versioning (RCSI). The model kills most read-write locking entirely — remaining costs: write-write conflicts, index maintenance, bloat from dead versions, and the subtle SSI anomalies (index-range phantom inconsistencies) that only SERIALIZABLE fixes. Understanding MVCC is understanding every modern OLTP database's soul — and every "why doesn't my UPDATE see my own earlier change from another session" mystery's answer.
-`,
+        title: "B-tree search, insertion and conventions.",
+        body: `Under minimum-degree t, non-root nodes hold t-1 to 2t-1 keys, internal children equal keys plus one, and leaves have equal depth. Other texts use order as maximum children or maximum keys, so state capacity before tracing. Search compares sorted keys in a node, stops when found, else follows the interval. Insertion reaches a leaf, inserts sorted, then splits overflow around a median and promotes upward; a root split grows height. Edge: B-tree searches can stop at an internal key, unlike B+ searches that continue to leaves.`,
+      },
+      {
+        title: "B+ leaves, separators and fanout.",
+        body: `B+ internal nodes store separator keys and child pointers; record pointers or entries live at leaves. Leaves are linked for range scans. Internal nodes usually fan out widely because they avoid full records. Example: a 4096-byte page with 8-byte keys and 8-byte pointers, headers ignored, has fanout 256 and at most 255 separators. Point search descends to one leaf; range search then follows links. Edge: a separator copies the right leaf first key as a guide; the leaf remains authoritative for the entry. The B-tree contrast explains why systems choose B+ leaves despite the extra level on searches that would have stopped early in a B-tree. A B-tree search can end at an internal key, but internal nodes there store full entries, so fanout shrinks and the tree grows taller. B+ keeps internal nodes lean and wide, accepts always descending to a leaf, and wins twice on the workloads that matter: narrower height for point lookups, and linked leaves that turn a range into one descent plus a forward walk instead of repeated descents from the root.`,
+      },
+      {
+        title: "Composite indexes: left prefix, seek shapes and covering entries.",
+        body: `A composite index on (Dept, Salary) orders entries first by Dept and, within one Dept, by Salary, so the usable seeks are exactly the left prefixes: Dept alone can seek, Dept with a Salary range can seek both bounds inside the department, but Salary alone cannot seek because every department block would need its own scan. Equality before range matters: with Dept fixed by equality, a Salary greater-than bound becomes a clean seek to the first qualifying entry, while a range on Dept followed by Salary equality cannot seek the Salary value globally. A covering index adds the remaining columns the query needs, such as (Dept, Salary, Name) for a query selecting only those three, so the engine answers from index entries alone and never visits the table; in executed plans this shows as a covering-index search rather than an index search plus table lookups. The cost is width: wider entries hold fewer per page, so fanout and leaf capacity fall and the tree may grow a level, a recomputation the worked example performs rather than assuming. Edge: an index on (Salary, Dept) reverses every verdict above, since ordering follows declaration order, not query importance alone. Column order is therefore a workload decision: equality columns that queries always fix come first, then the range or sort column.`,
+      },
+      {
+        title: "Hashing and extendible hashing.",
+        body: `Hash h(k) selects a bucket. Collisions need chains or overflow buckets. Hashing suits exact equality but preserves no order, so ranges are unnatural. Extendible hashing uses a directory by hash-bit prefixes, global depth for directory bits and local depth per bucket. Overflow splits one bucket on another bit. Example: global depth 2, local depth becomes 3 on split, so directory doubles to 8 entries. Edge: many directory entries can point to one bucket, and most splits do not double the directory.`,
+      },
+      {
+        title: "Why fanout buys levels, and why a shallow tree can still be slow.",
+        body: `Fanout is leverage: with fanout f, each added level multiplies index capacity by f, so height grows only logarithmically in the number of entries, and doubling fanout usually removes a level outright. Internal fanout is large precisely because B+ internal nodes store short separator keys and pointers instead of full records, which is the structural reason for pushing entries to leaves. Three qualifications keep the logarithm honest. First, ideal-height formulas assume full nodes; random insertions and deletions leave average occupancy well below full, often near two thirds, so real trees run taller than the ideal calculation. Second, splits are amortised rather than free: a node splits only after enough insertions fill it, so the split cost is spread over those insertions, while a careless reading charges every insertion a full split. Third, cached interior pages make an extra level nearly free in memory, while uncached leaf and data pages dominate the bill, which is why height alone misleads as a cost estimate. Duplicate keys add a fourth qualification. Entries for a repeated key are stored as key-and-record-id pairs, possibly spanning several leaves, so an equality search must land on the first pair for that key and then scan forward collecting pairs until the key changes. The tree cost is then descent plus duplicate span plus, for unclustered data, one scattered page read per distinct matching record page.`,
+      },
+      {
+        title: "Enrichment (P2): access paths and join algorithms, choosing by shape.",
+        body: `This enrichment compresses plan choice into access-path selectivity and three join algorithms. An access path is chosen by how much of the table the predicate keeps: a sequential scan reads every page once, so it wins when the predicate keeps a large fraction, because one sequential pass beats random page visits per surviving row; an index seek descends a tree and visits only matching entries, so it wins when the predicate keeps a tiny fraction, provided matching records are not scattered over nearly as many data pages as matches; in between, touching pages in sorted order can beat both. Selectivity, the fraction kept, is therefore the first number to estimate, and index existence alone decides nothing. Join algorithms then trade input shapes against work. Nested-loop join probes the inner side once per outer row, so it wins with a tiny outer side and an indexed inner key, and loses catastrophically without the index. Hash join builds a hash table on the smaller equality-join input and probes it with the larger, costing roughly one pass over each side with no order required. Sort-merge join sorts both sides and advances pointers together, winning when inputs arrive sorted or the predicate is an inequality that hashing cannot handle. Edge: hash join needs equality, sort-merge pays sorting when inputs are unsorted, and nested loop without an index is a disguised product.`,
       },
     ],
     worked: [
       {
-        title: "Precedence graph: does this schedule conflict-serialize?",
-        body: `Operations: r1(A) r2(A) w1(A) w2(B) r1(B). Conflicts: r1(A) vs w1(A) same tx — skip; r2(A) vs w1(A): T2 reads A before T1 writes A — wait, w1(A) occurs before? Order: r1, r2, w1, w2, r1. r2(A) then w1(A): T2 must precede T1 → edge T2→T1. w1(A) vs ... A interactions done. w2(B) vs r1(B): w2 before r1 → T2→T1 again. Graph: single edge T2→T1 — acyclic → conflict-serializable as T2 then T1. Visualizing this on a 3-transaction schedule with two objects is the exam's bread and butter; when a cycle appears (e.g., T1 writes A, T2 reads A, T2 writes B, T1 reads B), that schedule never serializes — flag it and say why.`,
+        title: "Page and fanout arithmetic.",
+        body: `Assume 4096-byte pages, 128-byte records, no spanning, headers ignored. Step 1: records per page = floor(4096/128)=32. Step 2: 32000 records need 1000 pages, the cost scale of an unindexed scan. Step 3: with 16 bytes per key-pointer pair, fanout=4096/16=256. Step 4: ideal capacity grows 256, 256 squared, 256 cubed by edges below root. Caveat: leaf capacity, minimum occupancy, root rules and caching decide exact B+ levels; state them before giving an exact height.`,
       },
       {
-        title: "Two transactions deadlocked over A and B — trace and fix.",
-        body: `T1: w(A) … w(B); T2: w(B) … w(A). Both hold one lock, want the other — neither yields — deadlock. Fix options: (1) global order: always lock A before B — one waits, no cycle; (2) timeouts: each aborts on lock_timeout, retry the loser — standard; (3) deadlock detector picks victim by cost (row count, log volume) — every major engine has one; (4) application restructure: merge the two updates into one statement so the engine orders locks. The exam wants the wait-for cycle drawn and the abort-restart resolution; production wants you to monitor pg_locks and lock_timeout and design for retry.`,
+        title: "B+ insertion with maximum three leaf keys.",
+        body: `Convention: overflow at 4 keys splits 2 and 2; copy right leaf first key up. Insert 10,20,5: leaf 5,10,20. Insert 6: tentative 5,6,10,20 splits to 5,6 and 10,20; copy 10 to new root. Insert 7: left leaf becomes 5,6,7. Insert 8: tentative 5,6,7,8 splits to 5,6 and 7,8; copy 7 to root. Root is 7,10; leaves link 5,6 to 7,8 to 10,20. Search 20: at least 10, follow rightmost leaf.`,
       },
       {
-        title: "Anomaly hunt: which isolation level permits this interleaving?",
-        body: `Interleaving: T1 reads balance=100; T2 transfers 60 → balance 40, commits; T1 re-reads balance=40. T1 saw two different values in one transaction — non-repeatable read — permitted under READ COMMITTED, not under REPEATABLE READ. Another: T1 counts WHERE dept='CS' → 5; T2 inserts a CS employee, commits; T1 recounts → 6 — phantom — permitted under REPEATABLE READ (lock-based engines) but not SERIALIZABLE; MVCC READ COMMITTED/SERIALIZABLE hold one snapshot — recounts give 5. The exam gives you the interleaving and the question "which phenomenon just happened / which level allows it?" — the answer key is the four-phenomena matrix memorized cold.`,
+        title: "Extendible hashing trace.",
+        body: `Capacity 2, global depth 2, bucket prefix 01 has local depth 2 and hashes 010,011. Step 1: insert another hash beginning 010; bucket overflows. Step 2: raise local depth to 3 and split on bit 3: 010 remains in the 010 bucket, 011 moves to prefix 011. Step 3: local depth 3 exceeds global depth 2, so double directory 4 to 8 entries and set global depth 3. Step 4: remap only entries 010 and 011; other buckets unchanged. Doubling was caused by depth, not overflow alone.`,
       },
       {
-        title: "Why strict 2PL guarantees recoverability.",
-        body: `Recoverable schedule: no transaction commits until every transaction it read from has committed. Strict 2PL holds X locks until commit → nobody reads uncommitted data → nobody depends on doomed transactions → cascading aborts impossible. Non-strict 2PL releases write locks early → T1 writes A (unlock), T2 reads A, T1 aborts — T2's read is void, T2 must abort too (cascade), potentially aborting T3… the cascade of doomed readers — what strict 2PL makes impossible by construction. The exam asks "which protocol guarantees recoverability" — answer: strict 2PL, or equivalently commit-order-preserving schedules; cascadeless schedules are the formal criterion — every read sees only committed writes.`,
+        title: "Choose hash, B+ tree or scan.",
+        body: `Step 1: exact equality needs no order, so hashing is natural. Step 2: key between 20 and 50 needs ordered access: descend to first leaf at least 20 in a B+ tree, follow linked leaves to 50. Step 3: returning most of a heap favours sequential scan over an unclustered index causing random reads. Step 4: sparse index needs ordered data. Conclusion: choose from predicate shape, selectivity, ordering and locality, not from index existence alone.`,
+      },
+      {
+        title: "Composite (Dept, Salary) seeks, covering variant and height recompute.",
+        body: `Setup, verified by executing the plans on the six-row Emp table: an index idx_ds on (Dept, Salary), then a wider covering index on (Dept, Salary, Name). Step 1, full-prefix seek: WHERE Dept equals CS and Salary is greater than 100000 plans as a search using idx_ds with both bounds, Dept equality first and Salary range inside it, returning Chen and Fay from the table rows. Step 2, left-prefix break: WHERE Salary is greater than 100000 alone plans as a full scan on this engine, because Salary values are spread through every department block and no single seek range exists. Step 3, covering variant: selecting Dept, Salary and Name with the same two predicates plans as a search using the covering index, and the Name column is answered from the entry itself, so no table page is visited for those rows. Step 4, Salary alone with the covering index still cannot seek; it can only scan the covering index in order, which is cheaper than scanning the table but is not a seek. Step 5, height recompute: the chapter fanout example used 16-byte key-pointer pairs on 4096-byte pages for fanout 256. A wider composite entry of, say, 24 bytes holds floor(4096 divided by 24) which is 170 entries per page with headers ignored, and idealised levels for 1000000 entries become ceil(log base 170 of 1000000) which is 3, the same level count here but on a narrower fanout, so larger tables reach the next level sooner. Conclusion: declaration order decides seekability, covering decides whether the table is visited, and entry width feeds the fanout arithmetic.`,
+      },
+      {
+        title: "B+ duplicates and deletion: insert, split, merge, step by step.",
+        body: `Convention: at most 3 entries per leaf, at least 2 in a non-root leaf, overflow at 4 splits 2 and 2, duplicate entries are (key, RID) pairs ordered by key then RID, and separators copy the full first pair of the right leaf. Start: root separators 7, (8,q), 10 over leaves L1: 5(a), 6(b); L2: 7(c), 8(p); L3: 8(q), 8(r); L4: 10(s), 20(t), leaves linked left to right. Step 1, insert duplicate key 8 with RID (u): search pair (8, smallest RID) descends to L2, because (8,u) sorts after (8,p) but the first possible 8 entry is in L2, and the new pair is placed after (8,p), giving L2: 7(c), 8(p), 8(u), which fits. Step 2, insert another duplicate 8 with RID (v): L2 tentatively holds 7(c), 8(p), 8(u), 8(v), four entries, so split into L2: 7(c), 8(p) and L2b: 8(u), 8(v), linking L2b after L2 and before L3. Copy the first pair of L2b, (8,u), into the root, which now reads 7, (8,u), (8,q), 10 over five leaves, with the duplicate 8 entries spread across L2, L2b and L3. Step 3, delete key 20: remove pair 20(t) from the last leaf L4, leaving 10(s) alone, below the minimum of 2, an underflow. Step 4, try to borrow: the left sibling L3 holds only two entries, 8(q) and 8(r), at minimum, so lending would underflow the sibling, and redistribution is impossible. Step 5, merge underfull L4 with its left sibling L3: combined entries 8(q), 8(r), 10(s) fit in one leaf of at most 3, so merge, unlink L4, and remove from the root the separator 10 that copied its first pair, leaving root separators 7, (8,u), (8,q) over four leaves. Step 6, verify: search 8 by descending to the leftmost leaf that can hold an 8 pair and scanning linked leaves while the key stays 8, collecting every RID; search 10 by following the separator rule to the merged leaf. Edge note: deleting a copied first pair may leave a stale separator copy in some implementations, which is harmless only because separators guide descent while leaves remain authoritative, and many implementations refresh the separator to the new first pair.`,
+      },
+      {
+        title: "Enrichment (P2): choose scan versus index, then nested-loop, hash or sort-merge.",
+        body: `Setup: Orders has 1000000 rows, Lineitem has 6000000 rows, joined by equality on OrderID, with about 6 line items per order. Step 1, access path by selectivity: a predicate keeping 10 orders out of 1000000 has selectivity one hundred-thousandth, so an index seek visiting a handful of pages beats scanning every Orders page. A predicate keeping 400000 orders keeps fraction 0.4 of the table, so one sequential scan pass beats hundreds of thousands of scattered index-driven page visits. The threshold is computed from kept fraction and page locality, not from whether an index merely exists. Step 2, nested-loop case: if the outer side is already filtered to 10 orders and Lineitem has an index on OrderID, nested-loop probing costs 10 index descents and returns about 60 line rows, the cheapest plan. Without that index, the same nested loop would scan Lineitem 10 times, 60000000 row visits, which is why the algorithm verdict depends on the index. Step 3, hash case: with both sides large and unfiltered, an equality hash join builds a hash table on the smaller input, Orders at 1000000 entries, then probes once per Lineitem row, about 7000000 row visits in total, and the estimated result is 1000000 times 6000000 divided by 1000000 distinct order ids, which is 6000000 rows, matching 6 per order. Step 4, sort-merge case: if the predicate were an inequality, or both inputs already arrive sorted by OrderID, sort-merge advances two pointers in one pass per side and avoids building the hash table or paying sort cost again. Conclusion: estimate selectivity first, then match algorithm shape (tiny indexed outer, large unsorted equality, or sorted and inequality) to the inputs actually present.`,
       },
     ],
     exam: [
       {
-        question: "What are the four ACID properties?",
-        answer:
-          "Atomicity (all-or-nothing via undo/redo logs), consistency (valid states only), isolation (serializable appearances), durability (committed data survives crashes, via WAL/fsync). Every definition question expects exactly these four words plus one line each.",
+        question: "Practice: 4096-byte page, 8-byte keys and pointers, headers ignored. Fanout and max separators? (A) 512, 511. (B) 256, 255. (C) 256, 256. (D) 128, 127.",
+        answer: "Correct (B): pairs are 16 bytes, 4096/16=256 children, hence 255 separators. (A) assumes 8-byte pairs. (C) equates children with separators. (D) assumes 32-byte pairs. Headers were explicitly ignored.",
       },
       {
-        question: "How do you test a schedule for conflict-serializability?",
-        answer:
-          "Build the precedence graph: one node per transaction, edge Ti→Tj iff some operation of Ti must precede a conflicting operation of Tj on the same item (at least one write); the schedule is conflict-serializable iff the graph is acyclic — topological order then gives the equivalent serial schedule. This is the single most examinable question in the concurrency syllabus.",
+        question: "Practice: In a B+ tree, where are entries and why are leaves linked? (A) Internal; point search. (B) Root; balancing. (C) Leaves; sequential range scans. (D) Directory; hashing.",
+        answer: "Correct (C). Internal separators guide descent. (A) puts records in the wrong nodes. (B) destroys fanout logic. (D) imports extendible-hash directories into tree terminology. Leaf links avoid root restarts during ranges.",
       },
       {
-        question:
-          "Which phenomenon does REPEATABLE READ still permit (in lock-based engines)?",
-        answer:
-          "Phantom reads — new rows matching a range predicate appearing between re-reads of the range (locks pin existing rows, not gaps). MVCC snapshot isolation usually prevents phantoms by freezing the view; lock-based REPEATABLE READ does not. SERIALIZABLE (SSI) is the only level that eliminates both.",
+        question: "Practice: Extendible directory doubles when: (A) every bucket splits. (B) needed local depth exceeds global depth. (C) any collision occurs. (D) a range query arrives.",
+        answer: "Correct (B). Splits can raise local depth within existing global bits. (A) is the common overstatement. (C) collisions may fit or split locally. (D) is unrelated; hashing lacks natural ordering for ranges.",
       },
       {
-        question: "What does 2PL guarantee, and what does strict 2PL add?",
-        answer:
-          "2PL guarantees conflict-serializability (the 2PL theorem — growing/shrinking phases make cycles impossible). Strict 2PL additionally holds all exclusive locks to commit, guaranteeing recoverability and cascadeless execution, and simplifying crash recovery (nothing committed on top of uncommitted data).",
+        question: "Practice: Why can a scattered secondary index lose to a scan? (A) Trees are always tall. (B) Entries need hashing. (C) Pointers cause many random data-page reads. (D) Secondary indexes cannot do equality.",
+        answer: "Correct (C): pointer locality dominates after index descent. (A) ignores high fanout. (B) confuses index families. (D) is false; secondary indexes support equality, but high selectivity may make scan I/O cheaper.",
+      },
+      {
+        question: "Practice: A non-root B+ leaf with entries 10 and 20 (minimum occupancy 2) loses entry 20. Its left sibling holds exactly 2 entries and the maximum is 3. What happens? (A) Nothing, leaves have no minimum. (B) Borrow one entry from the sibling. (C) Merge the underfull leaf with the sibling and remove a separator. (D) Split the underfull leaf.",
+        answer: "Correct (C): the leaf drops to one entry, below minimum occupancy. (B) fails because the sibling is already at minimum and lending would underflow it. (A) ignores the minimum-occupancy guarantee that bounds height. (D) treats underflow as overflow. Merging fits here because 1 plus 2 entries respect the maximum of 3, and the separator copied from the merged-away leaf is removed.",
+      },
+      {
+        question: "Practice: Index on (Dept, Salary). Which predicate can seek? (A) Salary alone greater than 100000. (B) Dept equals CS and Salary greater than 100000. (C) Salary equals 90000 and Dept equals CS in either order. (D) Name equals Ana.",
+        answer: "Correct (B): Dept equality fixes the first key, then the Salary bound seeks inside that department block. (A) has no leftmost key to seek on, so it scans. (C) misstates the rule: textual order in WHERE does not matter, but index declaration order does, and here (Dept, Salary) still seeks because both equalities supply the full prefix. (D) names a column the index does not contain unless it is a covering index including Name.",
+      },
+      {
+        question: "Practice: Outer side has 10 rows, inner key is indexed, equality join. Best algorithm and why? (A) Hash join always. (B) Nested-loop probing, 10 index descents. (C) Sort-merge. (D) Sequential scan join.",
+        answer: "Correct (B): a tiny outer side makes per-row probing cheap, and the inner index turns each probe into a descent instead of a scan. (A) would build a hash table over the large side to serve only 10 probes, wasted work. (C) pays sorting both sides for no benefit at this size. (D) is not a join algorithm and would scan repeatedly. Shape first: tiny outer plus indexed inner is the nested-loop case.",
       },
     ],
     cheat: [
-      "ACID: atomicity (undo/redo), consistency, isolation, durability (WAL).",
-      "Conflict = same item + ≥1 write + different transactions: r-w, w-r, w-w.",
-      "Precedence graph acyclic ⟺ conflict-serializable; cycle ⟺ no serial equivalence.",
-      "2PL: growing then shrinking — serializable; strict 2PL: X locks to commit — recoverable.",
-      "Levels: RU dirty, RC non-repeatable, RR phantoms, SERIALIZABLE none.",
-      "MVCC: versions tagged by xact ID; readers never block writers; snapshot per xact.",
+      "Records/page = floor(block bytes/record bytes), before headers. State spanning and partial-page assumptions.",
+      "Dense: entry per occurrence. Sparse: few entries, requires ordered data.",
+      "Clustered = data follows key order. Unclustered may scatter; count data pages.",
+      "B-tree t: max 2t-1 keys, non-root min t-1. State whether order means keys or children.",
+      "B+: separators internal, entries at linked leaves, equal leaf depth.",
+      "Fanout = children per internal node. Uncached path reads = edges + 1, convention permitting.",
+      "Hash suits equality, not ranges. Extendible doubles only when local depth exceeds global depth.",
+      "Choose structure by predicate, selectivity, ordering, locality and update cost.",
+      "Left-prefix rule for (Dept, Salary): Dept alone seeks, Dept plus a Salary range seeks both bounds, Salary alone cannot seek globally.",
+      "Covering index: add every column the query needs so no table visit is needed; wider entries lower fanout and may add a level.",
+      "Split rule: a full leaf or node splits around a median and promotes a separator upward; only a root split grows tree height.",
+      "Occupancy warning: nodes are rarely full (often near two-thirds), so real B+ height exceeds the ideal full-node calculation.",
     ],
-    recap: `Transactions are contracts between ambition and physics: all-or-nothing execution, provably serializable interleavings, locks and versions enforcing the contracts, isolation levels trading anomalies for throughput — because the database is the one place where giving everyone exactly what they read, no more and no less, is the entire job.`,
+    recap: `Page economics drives organisation choice. Heap files insert easily and scan slowly; sorted files enable ranges; sparse indexes assume ordering; clustered placement preserves locality. B-trees balance multiway nodes, B+ trees concentrate entries in linked leaves, and hashing gives direct equality buckets without order. Separating local bucket splits from directory doubling prevents the classic extendible-hashing error. Count pages for the actual predicate, entries and locality in front of you, state the capacity convention before tracing any split or merge, and height formulas will stop contradicting the traces.`,
     code: {
-      title: "Isolation levels by anomaly",
-      language: "text",
-      code: "RU: dirty+nonrepeatable+phantom | RC: nonrepeatable+phantom | RR: phantom | SER: clean",
-      explanation:
-        "One line that decides half the exam questions on this topic.",
+      title: "Idealised B+ levels in Python",
+      language: "python",
+      code: `def ideal_levels(entries, fanout):\n    levels=1; capacity=fanout\n    while entries>capacity:\n        capacity*=fanout; levels+=1\n    return levels\nprint(ideal_levels(1000000,100))`,
+      explanation: "Capacity multiplies by fanout each level in this idealisation. Real levels need leaf capacity, occupancy and caching assumptions.",
     },
     diagram: {
-      title: "Transaction lifecycle",
-      caption:
-        "Begin → work → WAL flush → commit (or unwind on abort) — the durability arc.",
-      mermaid:
-        "flowchart LR\n  B[BEGIN] --> W[Work with locks]\n  W --> L[WAL to disk]\n  L --> C[COMMIT]\n  W --> A[ABORT and undo]",
+      title: "B+ descent and leaf links",
+      caption: "One descent reaches a leaf; links make the following range sequential.",
+      mermaid: `flowchart TD\n  R[Root separators] --> A[Internal node]\n  R --> B[Internal node]\n  A --> L1[Leaf entries]\n  B --> L2[Leaf entries]\n  L1 --> L2`,
     },
   },
-  "gate-cs-database-management-systems-query-optimization-and-execution-plans":
-    {
-      intro: `Query optimization is the compiler inside the database: SQL says what you want, the planner decides how to get it — join order, access path, join algorithm — and the difference between a plan that flies and one that holds the server hostage is the difference between reading EXPLAIN output fluently and not. The subject covers logical rewriting, cost models with cardinality estimation, access path selection, join algorithms and physical plan reading.`,
-      foundations: `Pipeline: parse → bind/analyze → logical plan (relational algebra) → rewrite (predicate pushdown, projection pruning, subquery unnesting, decorrelation, constant folding, transitive predicates) → physical enumeration (join order via dynamic programming over size-2,3,... subsets; System R style) → cost estimation (cardinality × page-fetch and CPU weights) → plan selection. Statistics: pg_statistic — histograms, most-common-values, ndistinct, correlation (index vs table order); false estimates flip hash/nested-loop choices. Access paths: sequential scan, index scan (B+tree range), index-only scan (covering), bitmap index scan (multi-key unions), TID scan. Join algorithms: nested loop (small outer), hash join (equality, large — build smaller side), sort-merge join (pre-sorted inputs, inequality-friendly), unique join (inner key unique). EXPLAIN vs EXPLAIN ANALYZE: estimated vs actual rows, loops, timing. Red flags: row estimates off by 10x+, Seq Scan on huge filtered tables, filter removed but recheck expensive, sorts spilling to disk (work_mem).`,
-      concepts: [
-        {
-          title: "The logical rewrite layer before any costing.",
-          body: `Before the optimizer compares prices, it simplifies the expression: predicate pushdown moves filters as close to the leaves as possible (a filter on a joined table becomes a scan-time filter — the difference between 10M rows flowing through a join vs 10K); projection pruning drops unreferenced columns early (less data through every operator); decorrelation rewrites correlated subqueries into joins/semijoins; constant folding evaluates 1+1 at plan time; transitive predicate inference (a = b AND b = 5 ⟹ a = 5) multiplies possibilities; view merging inlines view definitions into the outer query. Every one of these is semantics-preserving and almost always beneficial — yet they all have failure modes (pushdown breaking an index-only scan, unnesting plan explosion) that the planner gates on heuristics and cost feedback. Reading an optimizer's rewrite output is the first skill of plan reading.`,
-        },
-        {
-          title: "Cardinality estimation: the statistic everything rests on.",
-          body: `Every cost decision flows from row-count estimates: |R ⋈ S| ≈ |R||S| / max(V(R,a), V(S,a)) for equality on a (the containment assumption with histogram correction); sel(predicate) × input rows — selectivity from histograms (equi-height/equi-depth), MCV lists, ndistinct for GROUP BY and join fanout. Estimate wrong by 10x and the planner picks a nested loop over a hash join — thousands of loops × random I/O instead of one sequential pass; wrong by 100x and it picks the wrong join order entirely, with intermediates ballooning. The knobs: ANALYZE (refresh stats), default_statistics_target (more buckets = better estimates at plan cost), extended statistics (dependencies across columns — the classic “country ⟹ city” correlation blowup solved by ndistinct dependencies). Every real-world optimizer problem begins and ends here.`,
-        },
-        {
-          title: "Access path selection: scan vs index.",
-          body: `Sequential scan reads every page — fastest when touching > ~5-15% of the table (sequential I/O + prefetch beats random). Index scan: B+tree seek + heap fetch per match — great for <1-2% selectivity; heap fetch kills it at scale because of random I/O per row (unless correlation ~1, where index order = table order, making heap fetches nearly sequential). Index-only scan: covers the query — never touches the heap (needs the visibility map fresh — vacuum aggressively). Bitmap heap + bitmap index scan: scan index, build sorted page bitmap, fetch heap pages in order — best for multi-column OR'd predicates; kills selectivity in the 1-20% band. The planner's decision boundary moves with table size, cache hit rate, and correlation — which is why the same query flips plans between dev (tiny table, everything cached, seq scan wins) and prod (billions of rows, index wins). Test your mental model with EXPLAIN ANALYZE on production-scale data, never dev.`,
-        },
-        {
-          title: "Join algorithms and when each wins.",
-          body: `Nested loop: for each outer row, probe inner — optimal when outer side is tiny (<100 rows) and inner has an index on the join key (index nested loop); catastrophic otherwise. Hash join: build hash table on smaller relation, probe with larger — O(N+M) expected; needs memory ≥ build side or graceful hash (partition, batch to disk); equality only; the default for big unsorted equality joins. Sort-merge: sort both, advance pointers — handles <, >, BETWEEN (not just equality) and produces sorted output free for ORDER BY; used when inputs are already sorted (index order or prior sort) or inequality joins demand it. The exam asks "which join algorithm for this data?" — answer from sizes, indexes, operators, and sortedness — in that order; production asks the same four questions from EXPLAIN.`,
-        },
-        {
-          title: "Reading EXPLAIN ANALYZE like a professional.",
-          body: `Every plan is a tree of nodes with (cost, rows, width) estimates vs (actual time, rows, loops) reality. Red flags: estimated rows off by >10x (stats stale or correlation misread — run ANALYZE, check estimates), "Rows Removed by Filter: 900000" (pushdown missed — index missing or function on the column), nested loop with loops=100000 and inner time dominating (build index or reorder), sort with "Sort Method: external merge" (spill to disk — raise work_mem), "Buffers: shared read" huge (cold cache — first-run skew). Technique: read the plan bottom-up — leaf nodes feed parents; the node with the biggest (actual time × loops) is where the money went; fix leaf-first (index, stats, rewrite), re-check, repeat. The whole profession of database performance is this loop run ten thousand times.`,
-        },
-      ],
-      worked: [
-        {
-          title: "Estimate join cardinality: orders ⨝ lineitems on order_id.",
-          body: `|orders| = 10^6, |lineitems| = 6×10^6, order_id unique in orders (V = 10^6), ndistinct order_id in lineitems = 10^6 (each order has ~6 lines). Equality join estimate = |L| × |O| / max(V(O,order_id), V(L,order_id)) = 6×10^6 × 10^6 / 10^6 = 6×10^6 rows — correct (6 lines per order). If stats were stale and V(L,order_id) read as 100 (correlation ignored), estimate = 6×10^10 — astronomical — planner would never pick hash join; the fix is ANALYZE + extended statistics on the dependency. Every cardinality question in exams and tickets follows this formula; the containment assumption behind it is the optimizer's quiet lie you must learn to see.`,
-        },
-        {
-          title: "Plan flip trace: 4 rows estimated, 400000 actual.",
-          body: `Query: SELECT * FROM orders WHERE status='SHIPPED' AND total > 1000. EXPLAIN ANALYZE shows "cost=... rows=4" then "actual time=4200 loops=1 rows=400000" — estimate off 100,000x. Diagnosis: status has high correlation with total (shipped orders are big); histograms treat predicates independently (independence assumption) — joint selectivity overestimated. Fixes: compound index on (status, total) — index selectivity combines both in one B+tree; extended statistics (dependencies) for the planner to learn the correlation; recheck rows estimates drop toward actual. The exercise is universal: independent-columns assumption is the optimizer's first blind spot, and composite indexes are the standard cure.`,
-        },
-        {
-          title:
-            "Why does this index not help: SELECT * FROM t WHERE lower(email) = 'x@y.z'?",
-          body: `Function on the column — index on email stores values, not lower(email)s — seek impossible without a functional index (CREATE INDEX ON t(lower(email))) or expression-matching predicate. The recheck story: seq scan with filter "rows removed by filter" — exactly what EXPLAIN shows pre-fix. Rule: the indexed expression must match the WHERE expression byte-for-byte — parentheses, casts, function names included. The exam version: "which index makes this query seek?" — answer is the expression index on lower(email), never the plain email index.`,
-        },
-        {
-          title: "Rewrite correlated subquery into semijoin and compare.",
-          body: `SELECT * FROM customers c WHERE EXISTS (SELECT 1 FROM orders o WHERE o.cust_id = c.id AND o.total > 1000); — correlated: semijoin form is what the planner usually derives; if not, force: SELECT DISTINCT c.* FROM customers c JOIN orders o ON o.cust_id = c.id AND o.total > 1000; — identical rows, explicit join, planner picks hash join vs nested loop by stats. EXISTS remains NULL-safe and stops at first match per outer row — either wins with adequate stats; the rewrite only guarantees planner freedom. The exam asks to decorrelate; production asks the same when EXISTS flattens badly.`,
-        },
-      ],
-      exam: [
-        {
-          question: "What does predicate pushdown accomplish in the optimizer?",
-          answer:
-            "Moves selection operators toward the leaves of the plan tree — filtering early reduces rows flowing through joins and sorts; semantically valid because σ commutes with most operators under standard RA equivalences. It is the single highest-impact logical rewrite; without it, every join would process unfiltered inputs.",
-        },
-        {
-          question:
-            "When will the optimizer prefer a sequential scan over an index scan?",
-          answer:
-            "When the estimated selectivity is high — roughly when > ~5-15% of the table must be read, sequential I/O plus prefetching is cheaper than random heap fetches per matched row; also when statistics are stale and estimates are wildly wrong. The exact threshold depends on table size, cache hit rate, and correlation between index and heap order.",
-        },
-        {
-          question:
-            "Which join algorithm handles inequality predicates directly?",
-          answer:
-            "Sort-merge join — after sorting both inputs, inequality ranges are matched by pointer advancement; hash joins only support equality (hashed keys must match exactly), nested loop supports any predicate but at O(N×M) worst cost. Inequality + big tables = sort-merge, assuming sorted inputs or acceptable sort cost.",
-        },
-        {
-          question:
-            "What is the difference between EXPLAIN and EXPLAIN ANALYZE?",
-          answer:
-            "EXPLAIN prints the planner's chosen plan with estimated rows and costs — no execution, zero side effects; EXPLAIN ANALYZE actually executes the statement (writes and all — it rolls back DML in postgres) and reports real per-node time, rows, loops, and buffer hits. Use EXPLAIN for plan shape, ANALYZE for plan truth; never run ANALYZE on a write statement in production without wrapping it.",
-        },
-      ],
-      cheat: [
-        "Rewrites first (pushdown, unnest, prune, fold), then cost, then physical choice.",
-        "Cardinality = |R||S| / max(V(R), V(S)) for equality; histogram-corrected.",
-        "Stale stats flip plans — ANALYZE and extended stats are the fixes.",
-        "Seq scan wins > ~5-15% selectivity; index for < ~1-2%; bitmap in between.",
-        "Nested loop (tiny outer), hash (big equality), sort-merge (inequality/sorted).",
-        "EXPLAIN ANALYZE: find node with max time×loops; estimate rows off >10x = stats bug.",
-      ],
-      recap: `Query optimization is compiler engineering for the slowest compiler you'll ever debug by hand: rewrite the logic free of charge, then cost the alternatives from statistics you can refresh, then execute and verify with ANALYZE — because the plan you see is the plan you paid for, and every millisecond between your SQL and the truth is somebody's cost model decision awaiting your inspection.`,
-      code: {
-        title: "Reading EXPLAIN red flags",
-        language: "text",
-        code: "rows estimated 4 vs actual 400000 -> ANALYZE; rows removed by filter huge -> missing index/expression",
-        explanation:
-          "Two numbers and one phrase detect ninety percent of slow plans.",
-      },
-      diagram: {
-        title: "Optimizer pipeline",
-        caption:
-          "Logical rewrite → cardinality estimation → join order via DP over subsets → cost → plan.",
-        mermaid:
-          "flowchart LR\n  S[SQL] --> R[Rewrite: pushdown, unnest]\n  R --> E[Estimate rows]\n  E --> J[Join order search]\n  J --> P[Physical plan]",
-      },
-    },
-  "gate-cs-database-management-systems-distributed-databases": {
-    intro: `Distributed databases spread one logical database across many machines — replication and sharding for availability, scale, and geography — and pay for it with consensus, consistency trade-offs and the two generals problem in every wire. The subject covers replication (sync/async, primary/replica, quorum), sharding strategies, two-phase commit, distributed transactions, CAP/PACELC, and the consistency spectrum from linearizable to eventual — the architecture behind every "the database is fine but does it survive?" architecture review.`,
-    foundations: `Replication: copy data to N nodes; synchronous (commit waits for replicas — strong consistency, write latency = slowest replica), asynchronous (commit now, replicate later — fast writes, data loss window on failover), semi-sync (at least one replica acks). Topologies: primary-replica (single writer, read scale-out — failover needs fencing), multi-primary (write anywhere — conflict resolution mandatory: LWW, CRDT, app-level merge), quorum (R+W > N ⟹ read-your-writes possible; W=majority for linearizable writes). Sharding: horizontal partitioning by key — hash (even distribution, no range scans) vs range (range scans work, hot spots on sequential keys) vs directory-based (flexible, extra lookup); cross-shard transactions are the hard problem. 2PC: prepare (all participants vote yes) → commit/abort — atomic but blocking (coordinator failure stalls participants holding locks); 3PC/Paxos-commit reduce blocking; consensus (Raft/Paxos) makes replication fault-tolerant with majority quorums; CAP: under partition, choose consistency or availability; PACELC: else, choose latency or consistency.`,
+  "gate-cs-databases-transactions-serializability-concurrency-control-recovery": {
+    intro: `Picture two clerks sharing one ledger book and one account balance, taking turns writing entries on the same page. Whether their entries can be replayed one clerk at a time, and whether a half-finished entry must vanish, is the whole story behind schedules, locks and recovery. A transaction must act as one reliable unit: all effects or none, valid invariants preserved, a stated isolation guarantee honoured, and committed work durable after failure. This chapter covers ACID, schedules and conflicts, precedence graphs, conflict versus view serializability, S/X locking and two-phase locking, timestamp ordering, wait-for deadlock graphs, WAL, undo/redo, checkpoints and steal/force buffer policies. The method is mechanical: order operations, find same-item conflicts, draw edges, test cycles, then name a serial order. Read every schedule first as a story about who touched which account page in what order: the formal graph is only a compact summary of that story, drawn so that impossibility becomes visible at a glance.`,
+    foundations: `r_i(X), w_i(X), c_i, a_i denote read, write, commit, abort by Ti. Atomicity: all or none. Consistency: committed work preserves constraints, assuming transaction logic is correct. Isolation: execution matches the stated serializability guarantee, not necessarily literal serial execution. Durability: committed effects survive failures under system guarantees. Operations conflict iff different transactions, same item, at least one write; read-read does not conflict. Precedence edge goes from earlier conflicting transaction to later. Acyclicity gives conflict serializability and a topological serial order. S locks allow S; X allows neither. 2PL grows then shrinks; strict 2PL holds X locks to commit/abort. WAL persists log before the corresponding data page. Plain-language glossary: a schedule is one interleaved ordering of operations from several transactions, a serial schedule runs whole transactions one after another with no interleaving, and a precedence graph compresses a schedule into pairwise ordering demands between transactions. A topological order is a line-up of transactions consistent with every demand edge. A blind write is a write whose transaction never read that item, so it overwrites without looking. One cost fact shapes practice: deciding view serializability in general is NP-complete, because it searches over serial orders and read relationships, whereas the conflict test is a polynomial graph check, which is why real systems enforce conflict-style rules through locking instead of testing views directly.`,
     concepts: [
       {
-        title: "Replication: synchronous, asynchronous, and the loss window.",
-        body: `Async replication ships WAL to replicas after the primary commits — replica lag in milliseconds to seconds; on primary failure with unreplicated committed writes, those writes vanish — RPO (recovery point objective) > 0 equal to the lag. Sync replication blocks commit on replica ack — zero data loss, but commit latency = slowest synchronous quorum member, and a dead replica stalls all writes unless the quorum shrinks. Semi-sync (MySQL): primary commits after at least one replica acks — balances the two. Every replication design decision is a dial between durability and latency, and the correct setting is a business decision about how much write latency users tolerate vs how much data loss the business survives. The exam asks for the trade; production asks you to pick per table.`,
+        title: "Start with two clerks and one ledger book.",
+        body: `Imagine two clerks sharing one accounts ledger, with account X holding 500 and account Y holding 500. A transaction is one complete errand: clerk one moves 100 from X to Y, reading X, writing X down to 400, reading Y, and writing Y up to 600. A schedule is the order in which the two clerks actually touch pages when their errands overlap in time. One tiny interleaving shows the shape: r1(X), w1(X), r2(X), w2(Y), r3(Y), w3(X). Read it as page visits. The first two entries are clerk one at page X, the next entry is clerk two looking at the same page X, and later entries visit page Y. A conflict is two clerks touching the same page where at least one of them writes, because the order of those visits changes what a reader sees. Two clerks merely reading the same page never disturb each other. Three formal promises now name the clerk rules. Atomicity says an errand is never half-entered in the book: either both halves survive or neither does. Isolation says overlapping errands must behave as if they ran in some single file order, even though the page visits interleaved. Durability says a finished errand is written in ink that survives a lost page cache. The analogy has one limit worth naming: clerks can see each other hesitate, while isolation specifically hides uncommitted page visits from other errands until the outcome is decided.`,
       },
       {
-        title: "Quorums and the R+W>N arithmetic.",
-        body: `N replicas, W acks required to commit, R replica reads per query. R + W > N guarantees reading at least one node holding the latest acknowledged write — the foundation of Cassandra/Dynamo-style consistency; W > N/2 prevents conflicting acknowledged writes (write quorum overlap with itself) — together they yield regular-register semantics; for full linearizability you also need read-modify-write consensus or single-leader plus lease discipline. Choosing N=3,W=2,R=2: any single node loss tolerated, both reads and writes survive; N=5,W=3,R=3: two-node tolerance; W=1: fast, fragile; R=1: fast reads, stale often — tuning R/W around your workload (write-heavy → low W, read-heavy → low R with lagging reads from replicas) is the operational core of quorum systems. Consistent hashing distributes keys across the ring — adding/removing a node reshuffles only its arc; virtual nodes even the load.`,
+        title: "ACID and transaction states.",
+        body: `A transfer reads A, subtracts 100, reads B, adds 100, commits; only the deduction must never become durable. Atomicity uses logging and undo/redo. Consistency concerns valid states and constraints, but cannot fix transaction logic that creates money under syntactically valid statements. Isolation orders or hides concurrent effects. Durability relies on stable logs. States include active, partially committed, committed, failed, aborted and terminated. Edge: committed pages may still be memory-only at crash, so redo reconstructs them; uncommitted pages may be on disk, so undo removes them. Consistency deserves its careful wording: the system preserves declared constraints and does not rescue faulty transaction logic, so a transfer that merely moves the wrong amount can still be perfectly consistent and perfectly wrong. Isolation is likewise a stated guarantee with enforceable mechanisms behind it, from strict locking to snapshot reads, and the guarantee purchased determines which anomalies are even expressible, which is why exam questions name the mechanism before asking about outcomes.`,
       },
       {
-        title: "Sharding strategies and their failure modes.",
-        body: `Hash sharding: key → hash % N — uniform distribution, zero range query support (scatter-gather), rebalancing painful without consistent hashing and virtual nodes. Range sharding: key ranges per shard (A–C, D–G...) — range scans local, sequential-key inserts hammer the last shard (hot shard — fix by salt prefix or hash-with-range hybrid). Directory sharding: lookup table maps keys to shards — arbitrary placement, single point of failure unless replicated, extra RTT per query. Cross-shard transactions: the unsolved pain — atomicity across shards requires 2PC or its modern successors (Spanner's TrueTime + commit-wait achieving external consistency); every cross-shard query is a distributed join with network hops, timeouts, and partial-failure semantics — design data models to keep co-accessed rows on one shard (entity groups, tenant scoping) whenever possible.`,
+        title: "Schedules, conflicts and precedence graphs.",
+        body: `A schedule interleaves operations while preserving each transaction order. Conflict requires different transactions, same item and at least one write. Build one node per transaction and edge earlier transaction to later for each conflicting pair. Example: w1(X) before r2(X) gives T1 to T2; r2(X) before w3(X) gives T2 to T3. Acyclic means conflict-serializable, with topological order as serial equivalent. Edge: same-transaction pairs and read-read pairs create no edge. A cycle means no linear order respects every conflict direction. Why does this small graph decide a behavioural question? Because non-conflicting adjacent operations commute safely: two reads, or operations on different items, can swap places without changing any read source or any final writer. Repeatedly swapping such neighbours transforms one schedule into any other schedule with the same conflict directions, so the graph captures exactly the information that swapping cannot change. Topological removal then explains the cycle verdict mechanically: repeatedly take a transaction with no incoming edge, and if the process stalls with transactions remaining, every remaining transaction has a predecessor inside the stalled set, so following predecessors loops forever and no line-up can respect all edges. Duplicate edges pointing the same way are harmless repetitions of one demand.`,
       },
       {
-        title: "Two-phase commit and its blocking pathology.",
-        body: `2PC: Phase 1 PREPARE — coordinator asks each participant to promise commit or abort; participants vote yes (and force their log). Phase 2 COMMIT — on all-yes, coordinator tells everyone commit; any no or timeout → abort everywhere. Atomic, and the participants' promises make crashes recoverable via redo. The killer: the window between vote and decision — if the coordinator dies after participants voted yes, participants block holding locks indefinitely waiting for the decision — this is the blocking failure 3PC and Paxos Commit attack by adding a pre-commit phase / consensus on the decision. Heuristic decisions (operator forces commit/abort) resolve it at the cost of possible divergence — logged as heuristic warnings in every engine. Modern answer: replicate the coordinator itself (Paxos/Raft) so 2PC never strands participants on a dead single coordinator — the Spanner/CockroachDB/Yugabyte design.`,
+        title: "Conflict versus view serializability.",
+        body: `Conflict equivalence swaps only adjacent non-conflicting operations, so the precedence graph decides it. View equivalence preserves initial reads, reads-from relations and final writes, a broader test. Blind writes can separate them: conflicting write order may differ while every read still sees the same write and the final writer is unchanged. Example: two writes with no intervening read can swap conflict order without changing view outcomes. Edge: a cyclic precedence graph proves not conflict-serializable, but does not alone disprove view serializability. Blind writes are where the two tests part company. Consider T1 reading X then Y, T2 writing Y twice, and T3 writing Y blind, then X, then reading X, in the schedule r1(X), r1(Y), w2(Y), w3(Y), w3(X), r3(X), w2(Y) again. The first w2(Y) before w3(Y) gives T2 to T3, while w3(Y) before the second w2(Y) gives T3 to T2, a cycle. Yet the schedule reads only initial values in T1 and its own X write in T3, and ends with Y written by T2 and X by T3, exactly matching the serial order T1, T3, T2. The cyclic edge pair came from blind writes to Y that were overwritten before anyone read them, so conflict order remembered what the view correctly forgets.`,
       },
       {
-        title: "CAP, PACELC and the consistency spectrum.",
-        body: `CAP: in a partition, you cannot have both linearizable consistency and availability — the network between nodes partitions (G network) or you don't scale/distribute (CA , single node effectively). PACELC completes the picture: if Partition — choose A or C; Else (normal operation) — choose Latency or Consistency. The spectrum: linearizable (every read sees the latest acknowledged write, real-time order — Spanner, etcd/ZooKeeper, single-leader strict) → sequential/causal → read-your-writes → monotonic reads → eventual (replicas converge, no guarantees between reads) — each step down buys availability/latency, loses invariants. Systems map: Cockroach/Spanner = CP + strong clocks; Cassandra = AP + tunable quorums (can approach CL per-query with ALL); DynamoDB = AP eventual by default with strongly-consistent reads option; Mongo = tunable with write concern / read concern. The exam asks to classify; architects ask which guarantee the invariant actually needs — most business invariants need only read-your-writes per user, almost never global linearizability.`,
+        title: "S/X locks and two-phase locking.",
+        body: `S is compatible with S only; X is compatible with neither S nor X. In 2PL, growing acquires without releasing, shrinking releases without acquiring. S-to-X upgrade belongs to growing; X-to-S downgrade belongs to shrinking. Example: releasing then acquiring a new lock violates 2PL. Strict 2PL holds X locks until commit/abort, preventing dirty reads and cascading aborts. Edge: 2PL guarantees conflict serializability under the protocol, not deadlock freedom. Rigorous 2PL holds all locks to transaction end.`,
+      },
+      {
+        title: "Isolation levels: the anomaly matrix traced level by level.",
+        body: `Isolation levels trade concurrency for guarantees by naming which anomalies may survive. A dirty read sees a value written by a transaction that later aborts, so the reader consumed a state that never officially existed. A non-repeatable read re-reads the same row inside one transaction and gets a different committed value. A phantom re-runs a predicate and finds newly committed rows that match it, so a range count changes. Under the standard textbook matrix: READ UNCOMMITTED permits all three; READ COMMITTED forbids dirty reads but permits non-repeatable reads and phantoms; REPEATABLE READ forbids dirty and non-repeatable reads but, in lock-based engines, still permits phantoms because existing rows are pinned while gaps are not; SERIALIZABLE permits none of the three. Mechanism matters at the edges: snapshot engines often give REPEATABLE READ a frozen snapshot that also hides phantoms, while still not guaranteeing full serializability against write skew, so exam answers follow the stated matrix and name the engine assumption. The practical reading is a permission list per level, not a strength ranking by vibes: each step up removes exactly the anomalies named, and the worked trace shows one interleaving producing each phenomenon in turn.`,
+      },
+      {
+        title: "Timestamp ordering and wait-for deadlocks.",
+        body: `Basic timestamp ordering stamps Ti and tracks, per item X, the largest successful read and write timestamps. An operation preserving timestamp order proceeds; otherwise rollback and restart may occur. Thomas write rule is a distinct variant that can ignore obsolete writes. Deadlock uses a different graph: Ti to Tj when Ti waits for a lock held by Tj. Example: T1 waits for Y held by T2 while T2 waits for X held by T1, a cycle. Edge: choose victims by rollback cost and starvation risk; timestamp abort is not a wait-for cycle.`,
+      },
+      {
+        title: "Deadlock prevention by timestamps: wait-die versus wound-wait, and lock ordering.",
+        body: `Deadlock needs circular waiting, so prevention breaks the circle in advance. Wait-die uses start timestamps, where smaller means older: when a transaction requests a lock held by another, an older requester may wait, but a younger requester dies, aborting and restarting later with its original timestamp so it ages into priority. Wound-wait reverses who yields: an older requester wounds the younger holder, forcing the holder to abort and release, while a younger requester waits for the older holder. Both schemes are deadlock-free because waiting only ever points from younger to older in wound-wait, and from older-requester cases in wait-die the requester exits instead of closing a cycle; the worked example runs the identical conflict through both schemes to expose that symmetry. Neither scheme is free: wait-die aborts young transactions that might have waited briefly, wound-wait aborts holders already doing work. Lock ordering is the deterministic cousin: if every transaction acquires locks in one global order, say A before B, a transaction waiting for A can hold nothing that an A-holder needs later in the order, so no cycle can form. Edge: ordering must be global across all transactions; one transaction locking B before A reopens the cycle.`,
+      },
+      {
+        title: "WAL, undo, redo, checkpoints and buffer policies.",
+        body: `Under WAL, a page log record is stable before the dirty data page is written. Undo reverses uncommitted effects; redo reapplies committed effects missing from pages. STEAL allows uncommitted dirty pages to disk, creating undo need. NO-STEAL removes that reason. FORCE writes committed pages at commit, reducing redo need; NO-FORCE leaves them possibly memory-only. Example: STEAL plus NO-FORCE commonly needs both undo and redo. Edge: checkpoints bound restart scan under the stated model; do not infer recovery from lock strictness alone.`,
+      },
+      {
+        title: "Why locking enforces schedules, and what strictness buys beyond serializability.",
+        body: `Two-phase locking works because lock acquisition order secretly writes the precedence graph. When a transaction must wait for a lock held by another, the holder operation precedes the waiter on that item, and the two-phase rule, never acquiring after the first release, orders transactions consistently by the point where they finish acquiring locks, so the conflict demands cannot cycle. The proof intuition worth retaining is simple: if T1 conflicts before T2 on some item, T1 effectively locked that item first, and the phase rule prevents T2 from having already released everything and still appearing later in conflicting ways. Strictness buys a different property on top of serializability. Holding exclusive locks until commit or abort means no other transaction reads uncommitted writes, so an abort never forces a chain of cascading aborts, and recovery undo never has to chase values that observers already consumed. Rigorous locking, holding all locks to the end, is stronger still and blocks more concurrency. The standard trap is to credit 2PL with deadlock freedom: the protocol constrains order beautifully and prevents nothing about circular waiting, which is why wait-for detection or timeouts remain necessary companions. Timestamp schemes make the opposite trade, allowing schedules and aborting whichever transaction arrives out of timestamp order.`,
+      },
+      {
+        title: "Enrichment (P2): replication, quorums and sharding in brief.",
+        body: `This enrichment states the distributed minimum. Replication copies data to several nodes: synchronous replication waits for replica acknowledgement before commit reports success, buying zero committed-data loss at the price of the slowest required replica in every commit latency; asynchronous replication commits on the primary and ships changes afterward, buying fast commits at the price of a loss window if the primary dies before shipping. Semi-synchronous settings wait for at least one replica, splitting the difference. Quorums make the acknowledgement count explicit: with N replicas, W acknowledgements to commit a write and R replicas read, the condition R + W > N (R plus W greater than N) guarantees the read set and the latest write set overlap, so a quorum read can find the newest acknowledged value; W greater than half of N additionally stops two conflicting writes both reaching quorum. Sharding partitions rows across nodes by key: hashing spreads keys evenly but destroys range locality, while range sharding keeps neighbouring keys together for range queries but hands every sequential-key insert to the newest shard, creating a hot shard. Edge: quorums size reads and writes independently, so a read-heavy workload may choose small R with tolerated staleness, while a write-heavy one pays for small W.`,
+      },
+      {
+        title: "Enrichment (P2): two-phase commit blocking, and CAP with PACELC.",
+        body: `Two-phase commit makes several nodes agree atomically: in phase one the coordinator asks each participant to PREPARE, meaning vote YES and force a promise to commit or abort on demand into stable log, or vote NO to abort; in phase two, all-YES means COMMIT everywhere and any NO means ABORT everywhere. The blocking pathology lives between the vote and the decision: a participant that voted YES holds its locks and may neither commit nor abort alone, because the coordinator might have decided either way, so if the coordinator dies after collecting YES votes the participants wait indefinitely, in-doubt, until recovery or a heuristic operator decision that risks divergence. Modern systems therefore replicate the coordinator decision itself with consensus rather than trusting one live coordinator. CAP states that, during a network partition, a distributed store must choose consistency (refuse or delay answers) or availability (answer possibly stale); PACELC adds that even without a partition, Else, the system trades Latency against Consistency, since synchronous quorum reads cost round trips on a healthy network. The two theorems answer different questions, and quoting CAP for a non-partition latency choice is the standard misuse.`,
+      },
+      {
+        title: "Enrichment (P2): MVCC snapshot reads by version.",
+        body: `MVCC, multiversion concurrency control, keeps several versions of each row instead of one overwritten value. A writer creates a new version tagged with its transaction identity rather than destroying the old one, and a reader under a snapshot sees the newest version committed before its snapshot moment. The consequence is the defining MVCC bargain: readers do not block writers and writers do not block readers, because they are literally looking at different versions, and only writer-against-writer updates to the same row conflict, since both cannot base a new version on the same predecessor. The costs are storage and cleanup: superseded versions accumulate until no active snapshot can still need them, when vacuum-style reclamation removes them, and long-lived snapshots therefore pin garbage. Edge: seeing your own transaction writes is handled by treating the reader snapshot as including its own uncommitted versions, while other transactions remain invisible until commit. Snapshot reading explains engine behaviours that locking intuition misreads, such as a repeatable transaction seeing a frozen balance after another transaction commits a change underneath it.`,
       },
     ],
     worked: [
       {
-        title: "Quorum design: N=3, pick R and W for a social feed.",
-        body: `Workload: read-heavy timeline (100:1 reads), staleness acceptable for others’ posts, my own writes should appear immediately. R+W>3 with W=1,R=3: write fast, read slow-ish and strong when reading all three — overkill; choose W=2,R=2 (balanced, tolerate 1 node loss, R+W=4>3 ✓); for the user’s own posts route reads to the leader or read with quorum — everyone else reads stale-tolerable replicas W=1 path. The arithmetic is the design; the fallback is tuning CL on the client per query class. Every quorum question in the exam wants R+W>N derived and the single-node-loss argument shown; production wants the same two numbers on a sticky note near the Cassandra cluster.`,
+        title: "Precedence graph with a serial order.",
+        body: `Schedule r1(X), w1(X), r2(X), w2(Y), r3(Y), w3(X). Step 1: w1(X) before r2(X) gives T1 to T2. Step 2: w1(X) before w3(X) gives T1 to T3. Step 3: w2(Y) before r3(Y) gives T2 to T3. Step 4: r2(X) before w3(X) gives T2 to T3 again. Edges are T1 to T2, T1 to T3, T2 to T3. The graph is acyclic; topological order T1,T2,T3 is a serial equivalent, so the schedule is conflict-serializable.`,
       },
       {
-        title: "Hot shard: sequential IDs on hash vs range sharding.",
-        body: `Range sharding by auto-increment ID: every insert lands on the newest range — one shard eats 100% traffic, others idle; range queries fast but write scale zero. Hash sharding: IDs spread evenly — uniform load, but "SELECT * WHERE id BETWEEN …" fans out to all shards (scatter-gather latency and merge cost). Hybrid: hash prefix + salt on the leading key (e.g., shard by user_id hash, keep ID range inside shard for ordering), or write to a sharded outbox then async-merge; or use UUIDs with time-ordered prefixes shaded (ULID + bucket). The fix is always the same shape: break the correlation between insertion order and shard placement while preserving any locality you actually need.`,
+        title: "Cycle in a precedence graph.",
+        body: `Conflicts require T1 before T2 on X, T2 before T3 on Y, T3 before T1 on Z. Step 1: add T1 to T2. Step 2: add T2 to T3. Step 3: add T3 to T1. Step 4: a serial order would need T1 before T2 before T3 before T1, placing T1 before itself. No linear order exists. Conclusion: cyclic, not conflict-serializable. Caution: view serializability still needs reads-from and final-write comparison; the cycle alone does not settle it.`,
       },
       {
-        title: "2PC window: coordinator dies after YES votes — what happens?",
-        body: `Participants hold prepared (locked) transactions indefinitely — they cannot commit (coordinator might decide abort on restart) nor abort (it might decide commit) — blocking. Resolution in real systems: coordinator's decision log is itself replicated (Paxos/Raft) → a surviving majority finalizes the decision and notifies participants — no human in the loop, no indefinite locks. Fallback for legacy 2PC: operator inspects the coordinator log, forces a heuristic decision, marks divergence; clients detect via heuristic mismatch errors and reconcile. The exam answer: wait for coordinator recovery or lose the transaction — blocking is the defining pathology of 2PC; every variant that removes it (3PC, Paxos Commit, replicated coordinator) is the content of the next question.`,
+        title: "Lock deadlock and wait-for graph.",
+        body: `T1 takes X on A, T2 takes X on B; T1 requests X on B; T2 requests X on A. Step 1: both are still in growing phase, having released nothing. Step 2: each exclusive request conflicts with the other lock. Step 3: wait-for edges are T1 to T2 and T2 to T1. Step 4: the cycle is deadlock. Step 5: abort one victim, release its locks and restart it. 2PL compliance does not prevent this; serializability and deadlock freedom are separate properties.`,
       },
       {
-        title: "Classify the consistency need: bank transfer vs social likes.",
-        body: `Bank transfer A→B: invariant (sum constant, never negative without authorization) — needs atomic visibility across both accounts — serializable/linearizable per transfer; async replication risks a crash between primary commit and replica receipt where one account shows debited and other not yet credited — acceptable only if failover replays committed log (it does — that's durability, not consistency of concurrent reads) but never acceptable to read B before A committed: enforce with read-your-writes routing to leader post-transfer, or SERIALIZABLE. Social likes: count ±1, no invariant beyond monotonicity — eventual consistency perfect, counter caches everywhere, last-write-wins for the counter object or CRDT counter. Same database, different consistency budgets — the architecture review answer is always per-invariant, never per-system.`,
+        title: "Trace dirty, non-repeatable and phantom reads through the isolation levels.",
+        body: `Setup: account X starts at 100, and a CS employee count predicate starts at 5, in a lock-based engine unless stated otherwise. Step 1, dirty read: T2 updates X to 40 without committing. T1 reads X under READ UNCOMMITTED and sees 40. T2 then aborts and X returns to 100, so T1 consumed a value that never officially existed. Under READ COMMITTED the same read cannot see 40: in a locking engine T1 waits and then reads 100 after the abort, and in a snapshot engine it reads the last committed 100, so the dirty read is forbidden from READ COMMITTED upward. Step 2, non-repeatable read: T1 under READ COMMITTED reads X as 100, T2 sets X to 40 and commits, and T1 re-reads X and gets 40 inside one transaction. That change is permitted at READ COMMITTED and forbidden at REPEATABLE READ, where T1 either holds a lock preventing the change or reads its snapshot value 100 both times. Step 3, phantom: T1 counts CS employees as 5, T2 inserts a sixth CS employee and commits, and T1 recounts and gets 6. In the lock-based matrix this phantom survives REPEATABLE READ, because row locks pin the five existing rows and cannot lock the gap the new row filled, and it is forbidden only at SERIALIZABLE. Step 4, matrix summary: READ UNCOMMITTED allows all three, READ COMMITTED allows the last two, REPEATABLE READ allows the phantom, SERIALIZABLE allows none, with snapshot engines noted as hiding phantoms at REPEATABLE READ by snapshot freezing without thereby becoming serializable. Conclusion: name the interleaving, name the phenomenon, then read the level off the matrix.`,
+      },
+      {
+        title: "Same lock conflict under wait-die and wound-wait, plus lock ordering.",
+        body: `Setup: T10 has timestamp 10 and T20 has timestamp 20, so T10 is older, and timestamps are fixed at first start. T20 holds exclusive lock X on item A, and T10 holds nothing yet. Step 1, T10 requests A while T20 holds it, wait-die scheme: the requester T10 is older than the holder, so the rule lets the older requester wait; T10 waits for T20, no abort yet. Step 2, same request, wound-wait scheme: the older requester wounds, so T20 is forced to abort, releases A, and restarts later with timestamp 20; T10 receives A immediately. Step 3, reverse the ages: now T20 holds A and T10 requests it is replaced by T10 holding A and T20 requesting it. Under wait-die, the younger requester T20 dies at once and restarts with timestamp 20, releasing nothing it holds, while T10 keeps A. Under wound-wait, the younger requester waits for the older holder, so T20 waits and T10 finishes undisturbed. Step 4, observe the symmetry: in every case no cycle forms, because in wound-wait waiting edges point only from younger to older, and in wait-die a would-be backward edge is converted into an abort. Step 5, lock ordering on the same items: fix global order A before B. T1 locks A then B; T2 attempting B first is forbidden by the order, so T2 requests A first and waits holding nothing. T1 takes B and commits, T2 proceeds; the circular wait of the classic deadlock trace cannot be assembled. Conclusion: timestamp schemes choose victims by age in opposite directions, and a single global lock order prevents the cycle outright.`,
+      },
+      {
+        title: "Undo and redo under STEAL plus NO-FORCE.",
+        body: `Assume a checkpoint, committed Tc and uncommitted Tu, with STEAL and NO-FORCE. Step 1: STEAL may have written Tu dirty pages, so undo Tu effects found on disk. Step 2: NO-FORCE may leave Tc committed only in memory and log, so redo Tc. Step 3: WAL guarantees log records precede data pages, identifying both actions. Step 4: use the checkpoint boundary in the stated model. Conclusion: recovery performs redo for committed missing work and undo for uncommitted disk effects.`,
+      },
+      {
+        title: "Cyclic precedence graph, then a view check: blind writes step by step.",
+        body: `Transactions: T1 reads X, then Y. T2 writes Y twice, a blind write and a later correction write. T3 writes Y blind, writes X, then reads X. Schedule: r1(X), r1(Y), w2(Y), w3(Y), w3(X), r3(X), w2(Y) again. Step 1, conflicts on X: r1(X) precedes w3(X), giving edge T1 to T3; the w3(X) before r3(X) pair is inside T3 and gives no edge. Step 2, conflicts on Y: r1(Y) precedes both Y writes, giving T1 to T2 and T1 to T3 again; the first w2(Y) precedes w3(Y), giving T2 to T3; w3(Y) precedes the second w2(Y), giving T3 to T2. Step 3, draw and test: edges are T1 to T2, T1 to T3, T2 to T3 and T3 to T2. No topological order exists, because T2 must precede T3 and T3 must precede T2, so the schedule is not conflict-serializable. A cycle verdict stops there and claims no more. Step 4, compute the view signature of the schedule: r1(X) reads the initial value, r1(Y) reads the initial value, r3(X) reads its own transaction's write, the final writer of X is T3, and the final writer of Y is T2 from its second write. Step 5, try serial order T1, T3, T2: its reads see exactly the same sources, r3(X) still reads its own write, X still ends with T3, and the two T2 writes to Y come last so Y still ends with T2. The signatures match, so the schedule is view-serializable. Conclusion: cyclic graph, therefore not conflict-serializable, yet view-serializable through T1, T3, T2, because the cyclic edges came from blind Y writes overwritten before any read consumed them. The cycle alone proved the first half; only the reads-from and final-write comparison proved the second.`,
+      },
+      {
+        title: "Enrichment (P2): quorum sizing, sync versus async loss, and shard choice.",
+        body: `Step 1, size a quorum: take N equal to 3 replicas and require writes acknowledged by W and reads answered by R. With W equal to 2 and R equal to 2, R plus W equals 4 which is greater than N equal to 3, so every read quorum overlaps the latest write quorum and can find its value, and both a read and a write majority survive losing any one replica. Step 2, break it deliberately: W equal to 1 and R equal to 1 gives R plus W equal to 2, not greater than 3, so a read can miss the only replica holding the latest write and return stale data; W equal to 2 with R equal to 1 gives 3, still not greater than 3, so overlap is not guaranteed either, which is why the inequality is strict. Step 3, scale to N equal to 5: W equal to 3 and R equal to 3 gives 6 greater than 5 and tolerates two replica losses for both operations, at higher latency for both. Step 4, replication timing: synchronous commit with W equal to 2 waits for the second acknowledgement, so primary death after commit loses nothing committed; asynchronous commit with W equal to 1 reports success before replicas receive the write, so a failover in that window loses acknowledged work. Step 5, sharding with sequential ids 1, 2, 3 onward: range shards send every new insert to the last shard, a hot shard, while hash shards spread inserts evenly but make a range query visit every shard and merge results. Conclusion: pick W and R from the overlap inequality and the failure count, pick sync or async from the loss budget, and pick hash or range from whether ranges or insert spread matters more.`,
+      },
+      {
+        title: "Enrichment (P2): coordinator dies after YES votes, participants block.",
+        body: `Setup: coordinator C runs two-phase commit over participants P1 and P2 for one transfer. Step 1, phase one: C sends PREPARE. P1 votes YES and forces its promise, including new values and locks, to stable log. P2 votes YES the same way. Step 2, failure: before C can broadcast COMMIT, C dies with its decision unsent. Step 3, participant state: both participants are in-doubt. Committing alone is unsafe because from one participant seat C might have timed out and decided ABORT before learning every vote, and aborting alone is unsafe because C might have decided COMMIT, so each participant holds its locks and waits. Any transaction needing those rows queues behind an in-doubt transfer that may wait indefinitely. Step 4, resolution paths: when C recovers it replays its logged decision and participants finish uniformly; an operator heuristic decision while C is down unblocks everyone but can diverge from C's eventual decision, producing a split outcome that must be reconciled manually. Step 5, structural fix: replicate the coordinator's decision log through consensus so a surviving majority can learn and publish the decision without C, removing the single blocking point while keeping atomicity. Conclusion: the YES vote, not the commit message, is what traps participants, which is precisely the blocking window two-phase commit is criticised for.`,
+      },
+      {
+        title: "Enrichment (P2): MVCC snapshot version reads step by step.",
+        body: `Setup: row X has version v1 with value 100, committed long ago. Step 1: T1 starts under a repeatable snapshot and reads X, receiving v1 value 100. Step 2: T2 updates X to 40. T2 does not overwrite v1 in place; it writes version v2 tagged with T2 and waits for commit. T1, still on its snapshot, re-reads X and again receives 100 from v1, because v2 was not committed at snapshot start and is invisible to it. Step 3: T2 commits. v2 becomes the newest committed version, so a new transaction T3 starting now reads 40. Step 4: T1 re-reads X a third time and still receives 100, because its snapshot is fixed; the version it needs, v1, must be retained until T1 ends, which is the MVCC storage cost. Step 5: if T2b also tried to update X from v1 before either committed, the two writers conflict on the same predecessor version, and under the snapshot-write rule one must abort and retry on the newest version, while pure readers never caused that abort. Conclusion: snapshots read committed versions as of a moment, writers chain new versions, and only writer-writer updates collide.`,
       },
     ],
     exam: [
       {
-        question: "What does R + W > N guarantee in quorum systems?",
-        answer:
-          "Every read touches at least one node that participated in the last acknowledged write — because the read set and write set must overlap by pigeonhole (R+W>N). Combined with W > N/2 (write-write overlap), you get read-your-writes and no lost updates; without either condition, stale reads or conflicting acks are possible. This is the single most quotable formula in distributed storage.",
+        question: "Practice: r1(X), r2(X), w1(X), w2(Y), r1(Y). Precedence edges? (A) T1 to T2 twice. (B) T2 to T1 twice. (C) None, all reads. (D) Both directions, necessarily cyclic.",
+        answer: "Correct (B): r2 before w1 and w2 before r1 are cross-transaction conflicts in that direction. (A) reverses them. (C) ignores writes. (D) invents a T1 to T2 edge; duplicate same-direction edges do not make a cycle.",
       },
       {
-        question: "Why is 2PC called a blocking protocol?",
-        answer:
-          "Participants that voted YES hold locks and cannot unilaterally decide the outcome — the decision belongs to the coordinator; if it dies before broadcasting, they wait indefinitely. Non-blocking alternatives require consensus on the decision itself (Paxos Commit/3PC) or a replicated coordinator. Blocking cost is paid exactly during failures — the worst possible time.",
+        question: "Practice: Strict 2PL adds what to 2PL? (A) Deadlock prevention. (B) X locks held to commit/abort. (C) Acquire after release. (D) No log needed.",
+        answer: "Correct (B). Strictness prevents uncommitted reads and cascading aborts. (A) is false: strict schedules deadlock. (C) violates shrinking. (D) ignores WAL-based crash recovery. Ordinary 2PL already supplies conflict serializability.",
       },
       {
-        question:
-          "Which anomaly does asynchronous replication permit on failover?",
-        answer:
-          "Loss of committed transactions — the replica elected new primary never received the tail of the WAL, so transactions the old primary reported committed vanish (RPO > 0). Synchronous replication eliminates this at the price of commit latency; semi-sync narrows it to only the last-second window. Every failover runbook must state its RPO explicitly.",
+        question: "Practice: STEAL plus NO-FORCE commonly needs recovery: (A) neither. (B) undo only. (C) redo only. (D) undo and redo.",
+        answer: "Correct (D): STEAL can place uncommitted effects on disk; NO-FORCE can leave committed effects only in log/memory. (A) fits neither policy. (B) assumes FORCE. (C) assumes NO-STEAL. WAL identifies both action sets.",
       },
       {
-        question: "What does PACELC add to CAP?",
-        answer:
-          "The else branch: absent a partition, latency vs consistency remains a trade — synchronous replication and linearizable reads cost RTTs even on healthy networks. PACELC prevents engineers from treating CAP as a checkbox: the normal-case design (quorum sizing, read from replica vs leader) matters more than the rare partition story.",
+        question: "Practice: A cyclic precedence graph proves: (A) not conflict-serializable. (B) not view-serializable. (C) deadlock occurred. (D) reverse order works.",
+        answer: "Correct (A). (B) overclaims without reads-from/final-write analysis. (C) confuses precedence edges with wait-for lock edges. (D) reversing a directed cycle still leaves a cycle; no topological order exists.",
+      },
+      {
+        question: "Practice: A precedence graph has a cycle caused only by blind writes to Y that were overwritten before any read of Y. The schedule still matches one serial order on initial reads, reads-from relations and final writes. What follows? (A) Not conflict-serializable, but view-serializable. (B) Neither conflict- nor view-serializable. (C) Conflict-serializable via reverse order. (D) Deadlocked.",
+        answer: "Correct (A): the cycle defeats conflict equivalence, while the matching view signature establishes view equivalence to that serial order. (B) overclaims, because a cycle alone never compares reads-from or final writes. (C) fails since reversing one directed cycle still leaves a cycle with no topological order. (D) confuses precedence edges between operations with wait-for edges between lock requests, which describe different graphs.",
+      },
+      {
+        question: "Practice: T1 reads balance 100 twice; between the reads T2 commits a change to 40. T1 is under READ COMMITTED in a locking engine. Phenomenon and level verdict? (A) Dirty read; allowed at all levels. (B) Non-repeatable read; allowed here, forbidden at REPEATABLE READ. (C) Phantom; forbidden only at SERIALIZABLE. (D) Serializable behaviour.",
+        answer: "Correct (B): the same row changed between committed re-reads inside one transaction, which is the definition of non-repeatable read, and READ COMMITTED permits it while REPEATABLE READ pins or snapshots the row value. (A) misnames it because T2 committed; a dirty read consumes uncommitted data. (C) misnames it because no predicate gained new rows; phantoms concern ranges. (D) fails because a serializable execution could not show T1 both values for one row.",
+      },
+      {
+        question: "Practice: T10 (older) requests a lock held by T20 (younger) under wound-wait. What happens? (A) T10 waits. (B) T20 is wounded: aborted and forced to release, T10 proceeds. (C) T10 dies. (D) Both wait forever.",
+        answer: "Correct (B): wound-wait lets the older requester wound the younger holder. (A) describes wound-wait for a younger requester, and wait-die for an older requester. (C) is wait-die behaviour for a younger requester, not this case. (D) describes deadlock, which timestamp prevention rules out by construction. Reversing the ages flips the outcome, which is exactly the contrast with wait-die.",
+      },
+      {
+        question: "Practice: N is 3, W is 2, R is 1. Is read-your-latest-write guaranteed? (A) Yes, W is a majority. (B) No: R plus W equals 3, not greater than N, so a read quorum can miss the write quorum. (C) Yes, if replicas are synchronous. (D) No, because W must equal N.",
+        answer: "Correct (B): the guarantee needs R plus W strictly greater than N, here 1 plus 2 equals 3 which only meets N, so disjoint read and write sets of those sizes exist on three replicas. (A) mistakes write-write majority overlap for read-write overlap. (C) confuses replication timing with quorum intersection. (D) overstates: W equal to 2 of 3 already gives write majorities; the failing side here is R.",
+      },
+      {
+        question: "Practice: Under MVCC, T1 snapshot reads X as 100, then T2 commits X as 40, then T1 re-reads X. Result at repeatable snapshot? (A) 40, because commits are immediately visible. (B) 100, because the snapshot reads the version committed at snapshot start. (C) T1 blocks until T2 ends. (D) An abort is forced.",
+        answer: "Correct (B): MVCC readers see the newest version committed before their snapshot, so T2 commit after snapshot start stays invisible to T1 and v1 must be retained while T1 lives. (A) describes READ COMMITTED statement-level visibility, not a fixed snapshot. (C) describes locking readers, which MVCC exists to avoid. (D) confuses reader-writer distance with writer-writer conflict, the only MVCC update conflict.",
       },
     ],
     cheat: [
-      "Sync replication: zero loss, slowest-replica latency; async: lag = loss window on failover.",
-      "R + W > N ⟹ read freshness; W > N/2 ⟹ no conflicting acks; both = quorum storage.",
-      "Hash sharding: uniform, no ranges; range sharding: ranges local, hot spots on sequential keys.",
-      "2PC blocks on coordinator death after YES — replicate the coordinator or inherit the stall.",
-      "CAP: under partition C vs A; PACELC adds latency vs consistency in normal operation.",
-      "Consistency is per-invariant: transfers need linearizable, likes need eventual.",
+      "Conflict: different transactions, same item, at least one write. Read-read: no conflict.",
+      "Precedence edge: earlier conflicting transaction to later conflicting transaction.",
+      "Acyclic precedence = conflict-serializable; topological order is serial order. Cycle = not conflict-serializable.",
+      "View is broader: initial reads, reads-from, final writes. Blind writes can separate it from conflict.",
+      "S shares with S; X shares with neither. 2PL: grow then shrink; never acquire after release.",
+      "Strict 2PL: X locks to commit/abort. 2PL does not prevent deadlock.",
+      "Wait-for Ti to Tj: Ti waits for Tj. Cycle = deadlock; abort a victim.",
+      "WAL before data page. STEAL may need undo; NO-FORCE may need redo; both together need both.",
+      "Isolation anomaly per level (lock-based matrix): READ COMMITTED blocks dirty reads; REPEATABLE READ also blocks non-repeatable reads; SERIALIZABLE also blocks phantoms.",
+      "Wait-die vs wound-wait age rule (smaller timestamp is older): wait-die lets the older requester wait and kills the younger; wound-wait aborts the younger holder.",
+      "Quorum rule: R+W>N guarantees a read quorum overlaps the latest write quorum; W over half of N stops two writes both reaching quorum.",
+      "2PC in-doubt: a YES voter cut off from the coordinator holds locks and can neither commit nor abort alone until the decision arrives.",
+      "MVCC snapshot rule: a reader sees the newest version committed before its snapshot; writers create new versions and do not block snapshot readers.",
     ],
-    recap: `Distributed databases are agreement machines with data attached: replication buys availability and latency, sharding buys scale, quorums buy tunable truth, 2PC/consensus buys cross-machine atomicity — and every guarantee you claim is only as strong as the weakest link between the client, the coordinator, and the clock; because in distributed systems the network is always the third participant.`,
+    recap: `Schedule order creates conflicts; conflicts create precedence edges; acyclicity yields a serial order, cyclicity denies conflict serializability only. Locking enforces useful schedules, strictness protects recoverability, and wait-for cycles expose deadlock. Crash recovery then follows WAL and buffer policy: undo what STEAL may have persisted prematurely, redo what NO-FORCE may have left unpersisted. Keep the two graphs in separate mental drawers, precedence for conflicts and wait-for for locks, and always state which equivalence a serializability verdict refers to.`,
     code: {
-      title: "Quorum knobs",
-      language: "text",
-      code: "N=3 W=2 R=2 -> tolerate 1 loss, R+W=4>N; W=1 -> fast/fragile; R=1 -> stale/fast",
-      explanation:
-        "The three numbers every storage engineer recites before tuning anything.",
+      title: "Precedence cycle check in Python",
+      language: "python",
+      code: `def has_cycle(nodes, edges):\n    out={n:[] for n in nodes}; deg={n:0 for n in nodes}\n    for a,b in edges: out[a].append(b); deg[b]+=1\n    ready=[n for n in nodes if deg[n]==0]; seen=0\n    while ready:\n        n=ready.pop(); seen+=1\n        for m in out[n]:\n            deg[m]-=1\n            if deg[m]==0: ready.append(m)\n    return seen!=len(nodes)\nprint(has_cycle(['T1','T2','T3'],[('T1','T2'),('T2','T3')]))`,
+      explanation: "Topological removal stalls exactly on directed cycles. Remaining nodes mean the precedence graph is cyclic, hence not conflict-serializable.",
     },
     diagram: {
-      title: "CAP decision under partition",
-      caption:
-        "Network partitions force a binary choice; normal operation still trades latency for consistency.",
-      mermaid:
-        "flowchart TD\n  P[Partition?] -->|yes| CA[Choose C or A]\n  P -->|no| EL[Choose L or C]\n  CA --> C[CP: refuse stale, stall]\n  CA --> A[AP: serve possibly stale]",
+      title: "Precedence graph",
+      caption: "Directed conflict edges T1 to T2 to T3 are acyclic and give serial order T1,T2,T3.",
+      mermaid: `flowchart LR\n  T1[T1] --> T2[T2]\n  T2 --> T3[T3]\n  T1 --> T3`,
     },
   },
 };

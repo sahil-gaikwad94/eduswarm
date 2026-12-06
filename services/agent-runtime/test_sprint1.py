@@ -81,7 +81,8 @@ def test_openrouter_reasoning_capability_is_cached_per_model():
 
 def test_authored_corpus_indexes_every_curriculum_topic():
     stats = corpus().stats()
-    assert stats["topics"] == 259
+    # 214 total topics since the GATE CSE Notion restructure + Complexity fill (2026-12-06): 48 GATE chapters.
+    assert stats["topics"] == 214
     assert stats["chunks"] > 2000
 
 

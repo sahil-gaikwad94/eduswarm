@@ -477,7 +477,7 @@ test('discussions feed is public and ships with curated cold-start threads', asy
 
 test('discussions support posting, upvoting, commenting and resolving', async () => {
   const headers = { 'x-demo-user': 'discuss-learner' };
-  const created = await request('/api/discussions', { method: 'POST', headers, body: { kind: 'doubt', title: 'Why does LRU beat FIFO on stack algorithms?', body: 'Belady says stack algorithms cannot have the anomaly — but WHY is LRU a stack algorithm and FIFO is not?', topicId: 'gate-cs-operating-systems-memory-management' } });
+  const created = await request('/api/discussions', { method: 'POST', headers, body: { kind: 'doubt', title: 'Why does LRU beat FIFO on stack algorithms?', body: 'Belady says stack algorithms cannot have the anomaly — but WHY is LRU a stack algorithm and FIFO is not?', topicId: 'gate-cs-operating-systems-memory-management-paging-virtual-memory-page-replacement' } });
   assert.equal(created.status, 201);
   assert.equal(created.body.isResolved, false);
   const up = await request(`/api/discussions/${created.body.id}/upvote`, { method: 'POST', headers });
@@ -490,7 +490,7 @@ test('discussions support posting, upvoting, commenting and resolving', async ()
   assert.equal(comment.body.comments.length, 1);
   const resolved = await request(`/api/discussions/${created.body.id}/resolve`, { method: 'POST', headers });
   assert.equal(resolved.body.isResolved, true);
-  const filter = await request('/api/discussions?kind=doubt&topicId=gate-cs-operating-systems-memory-management');
+  const filter = await request('/api/discussions?kind=doubt&topicId=gate-cs-operating-systems-memory-management-paging-virtual-memory-page-replacement');
   assert.equal(filter.body.discussions.some((d: any) => d.id === created.body.id), true);
 });
 

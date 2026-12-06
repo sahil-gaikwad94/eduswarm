@@ -41,7 +41,7 @@ export function buildDiscussionSeeds(now = Date.now()): StoredDiscussion[] {
       authorId: 'seed-ananya', authorName: 'Ananya · CSE, NIT Warangal', authorStreak: 14,
       title: 'Why did adding ONE more mutex suddenly cause deadlocks?',
       body: 'Our project had two locks and zero issues. We added a logging mutex and now two threads freeze under load. Prof said "you re-ordered acquisition somewhere". How do I even see it? GATE has this same pattern.',
-      topicId: 'gate-cs-operating-systems-synchronization-and-deadlocks', topicTitle: 'Synchronization and Deadlocks',
+      topicId: 'gate-cs-operating-systems-process-synchronisation-critical-sections-locks-semaphores', topicTitle: 'Process Synchronisation, Critical Sections, Locks & Semaphores',
       isResolved: true, seeded: true, seededVotes: 47, createdAt: iso(3 * HOUR),
       comments: [
         {
@@ -76,7 +76,7 @@ export function buildDiscussionSeeds(now = Date.now()): StoredDiscussion[] {
       authorId: 'seed-vikram', authorName: 'Vikram · CSE, DTU Delhi', authorStreak: 9,
       title: 'GATE trap: more page frames → MORE page faults?!',
       body: 'PYQ-style question: reference string 1 2 3 4 1 2 5 1 2 3 4 5, frames 3 vs 4, FIFO. Answers differ by MORE faults with MORE frames. Is this Belady\'s anomaly and why does it happen for FIFO but not LRU?',
-      topicId: 'gate-cs-operating-systems-memory-management', topicTitle: 'Memory Management',
+      topicId: 'gate-cs-operating-systems-memory-management-paging-virtual-memory-page-replacement', topicTitle: 'Memory Management, Paging, Virtual Memory & Page Replacement',
       isResolved: true, seeded: true, seededVotes: 52, createdAt: iso(1.2 * 24 * HOUR),
       comments: [
         {
@@ -95,7 +95,7 @@ export function buildDiscussionSeeds(now = Date.now()): StoredDiscussion[] {
       authorId: 'seed-sneha', authorName: 'Sneha · IT, KIIT Bhubaneswar', authorStreak: 4,
       title: '3NF vs BCNF in GATE — which normal form gets tested where?',
       body: 'Every video explains definitions but the questions mix "relation in 3NF but not BCNF" with multiple candidate keys and I get lost. Give me the exact check procedure.',
-      topicId: 'gate-cs-database-management-systems-functional-dependencies-and-normalization', topicTitle: 'Functional Dependencies and Normalization',
+      topicId: 'gate-cs-databases-functional-dependencies-attribute-closure-normalisation', topicTitle: 'Functional Dependencies, Attribute Closure & Normalisation',
       isResolved: true, seeded: true, seededVotes: 33, createdAt: iso(2 * 24 * HOUR),
       comments: [
         {
@@ -110,7 +110,7 @@ export function buildDiscussionSeeds(now = Date.now()): StoredDiscussion[] {
       authorId: 'seed-arjun', authorName: 'Arjun · ECE, BITS Pilani', authorStreak: 11,
       title: 'Master theorem: when exactly do I add the extra log n?',
       body: 'T(n) = 2T(n/2) + n log n. Tutorials say Case 2 but then the answer picks up another log factor. Why?',
-      topicId: 'gate-cs-algorithms-divide-and-conquer', topicTitle: 'Divide and Conquer',
+      topicId: 'gate-cs-algorithms-divide-and-conquer-greedy-algorithms', topicTitle: 'Divide-and-Conquer & Greedy Algorithms',
       isResolved: true, seeded: true, seededVotes: 29, createdAt: iso(3.5 * 24 * HOUR),
       comments: [
         {
@@ -140,7 +140,7 @@ export function buildDiscussionSeeds(now = Date.now()): StoredDiscussion[] {
       authorId: 'seed-karthik', authorName: 'Karthik · CSE, Amrita', authorStreak: 16,
       title: 'DP clicked for me the day I stopped drawing trees and started drawing tables',
       body: 'For months DP felt like pattern-matching magic tricks. What fixed it: write dp[i] as a sentence ("best answer using first i items"), fill the table BY HAND for n=4, and only then write code. Tabulation exposed that I was skipping the base case 50% of the time. What broke the wall for you?',
-      topicId: 'gate-cs-algorithms-dynamic-programming', topicTitle: 'Dynamic Programming',
+      topicId: 'gate-cs-algorithms-dynamic-programming-states-transitions-classic-patterns', topicTitle: 'Dynamic Programming: States, Transitions & Classic Patterns',
       isResolved: false, seeded: true, seededVotes: 26, createdAt: iso(7 * 24 * HOUR),
       comments: [
         {
@@ -155,7 +155,7 @@ export function buildDiscussionSeeds(now = Date.now()): StoredDiscussion[] {
       authorId: 'seed-rahul', authorName: 'Rahul · M.Tech, IIIT-H', authorStreak: 12,
       title: 'Why I moved my doubts from a 5,000-member Telegram group to here',
       body: 'Telegram: ask a doubt at 11 pm, scroll past 40 memes to find three wrong answers, your question rots by morning. Here: doubt is tagged to the exact tutorial and question id, answers are grounded in the syllabus, and good answers get kept. The Peer Challenge +20 XP is cheesy and I love it. Roast this setup.',
-      topicId: 'gate-cs-operating-systems-synchronization-and-deadlocks', topicTitle: 'Synchronization and Deadlocks',
+      topicId: 'gate-cs-operating-systems-process-synchronisation-critical-sections-locks-semaphores', topicTitle: 'Process Synchronisation, Critical Sections, Locks & Semaphores',
       isResolved: false, seeded: true, seededVotes: 22, createdAt: iso(9 * 24 * HOUR),
       comments: [
         {

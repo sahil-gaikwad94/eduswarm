@@ -1,469 +1,530 @@
 import type { TopicLesson } from "../topicLessons.js";
 
 /**
- * General Aptitude and GATE Strategy — 5 authored topic lessons.
+ * General Aptitude — 3 authored topic lessons.
  *
  * Standalone chapters per topic. Subject-first prose, foundations, core
  * concepts, worked examples, exam practice, cheat sheet, recap. No shared
  * templates, no runtime composition.
  */
 export const generalAptitudeAndGateStrategy: Record<string, TopicLesson> = {
-  "gate-cs-general-aptitude-and-gate-strategy-quantitative-aptitude": {
-    intro: `Quantitative aptitude is the applied mathematics of competitive exams: percentages, ratios, averages, time-speed-distance, work, and profit-loss — problems that look small but hide structural traps. The subject is pattern recognition with exact arithmetic under time pressure: learn the handful of identities that collapse each family into one or two steps, practice them until they are reflexes, and eliminate arithmetic blunders by system rather than by care.`,
-    foundations: `The building blocks: percentages as fractions (37.5% = 3/8), ratio proportion, averages as totals/count, the unitary method, simple and compound interest, profit/loss/discount, time and work (rate-based), time-speed-distance (D = S×T), pipes and cisterns, mixtures, and data interpretation (read the graph, not the story). Every question reduces to one of these primitives plus careful reading; the difficulty lives in the wrapping, not the math. Speed rules: memorize fraction↔percent table for 1/8 steps, squares to 30², cubes to 20³, and the "multiply first, then divide" habit for mental work.`,
+  "gate-cs-general-aptitude-verbal-ability-reading-comprehension-grammar-critical-reasoning": {
+    intro: `Read slowly once and ask only what the exact words guarantee. If a passage says some early revisers scored higher, that scoped claim is safe; claiming revision caused every score or all early revisers is the added extra the distractors sell. Verbal ability in GATE General Aptitude is precise reading under time pressure: reading comprehension, grammar, vocabulary in context, sentence completion, para-jumbles and critical reasoning, where the correct option is supported by the exact words given. It separates what a passage states, what validly follows, and what a reader merely assumes, and likewise observation from causation, a claim from its evidence, and a dictionary sense from the sense a sentence uses. Keeping those levels separate eliminates options that add scope, certainty or causation the text never supplied. This discipline is what the one- and two-mark items test: the passage, sentence and argument are short, but a hurried reader widens a population, strengthens a maybe into a will, or reverses a one-way condition, and a distractor is built for exactly that slip.`,
+    foundations: `Plain strategy first: read slowly once, ask what the exact words guarantee, and judge every option only against that guarantee. Tiny solved example: a passage says some students who revised early scored higher, so the guaranteed claim is that some early revisers scored higher; it does not guarantee that early revising caused the scores, nor that all early revisers scored higher. That single check, guaranteed claim versus extra claim, settles a large share of verbal items before any named rule is needed. Now the vocabulary in plain words: a premise is a reason actually given; a conclusion is the claim drawn from the premises; an assumption is an unstated bridge the conclusion needs in order to follow; an inference is a claim that must follow from the premises with no new premise added; an antecedent is the noun a pronoun replaces, as Ravi is the antecedent of he; a modifier is extra describing information attached to a word; the head subject is the main noun carrying the action once modifiers are stripped away; tone names the writer stance, neutral, cautious, critical, sceptical or ironic, read from word choice rather than from topic. With those terms fixed, the governing rules are these. Find the head subject before its verb and place each modifier beside the word it describes. Keep list items parallel, in the same grammatical form. Scope words such as always, never, only, every and some set how wide a claim reaches, and however or although require the opposed clauses to differ in the way signalled. In an argument, evidence supports a conclusion only through its connecting assumption, so strengthen and weaken items target that link, and if P then Q makes P sufficient and Q necessary, with B only if A meaning B implies A. For reading comprehension, use question-first triage: read the stems first and mark each as main idea, detail, inference, vocabulary-in-context or tone, noting the deciding words such as not, except, strength or a paragraph number, then read the passage once with those targets in mind and return to the exact lines each question points to. Detail stems send you to one sentence, inference stems to the premises that force the conclusion, and tone stems to stance words spread across the passage, so the order of reading follows the order of questions rather than the order of paragraphs.`,
     concepts: [
       {
-        title: "Percentages: the master key of aptitude.",
-        body: `Express every percentage as a fraction: 62.5% = 5/8, 33⅓% = 1/3; converting is the single biggest speed-up because multiplying by a simple fraction beats the trinomial long division. Successive changes of a% and b%: net = a + b + ab/100 (discount then tax, salary hike then hike on hike). Reverse percentages: if price rose r% and fell r%, net drop is r²/100 — never zero. Population-style problems: value after n years = initial × (1 + r/100)^n. Trick: to find x% of a number, shift decimals; to find the original after markup, divide by (1 + r/100), never subtract.`,
+        title: "Find what a passage actually supports, not what you assume",
+        body: `Read for paragraph function before detail: label each paragraph in a few words, such as introduces a problem, gives evidence, limits the claim, or offers a rival explanation. GATE questions usually ask about function, main idea, inference or tone, not recall of a random line. A main-idea answer covers the central argument with its qualification, a detail answer matches one exact sentence, and an inference follows from stated premises with no added premise. Scope checking works because a supported statement may repeat the passage at the same population, time span and certainty, but may not widen some to all, one district to every city, may to will, or happened after to was caused by. Mini-example: times fell on two roads after a bus lane opened, so the supported claim is that scoped fall, not that the lane caused it everywhere. Trap variants widen scope, strengthen certainty or invent causation, and roadworks ending at the same time is the rival cause that blocks a causal answer. Tone is read the same way, from hedging or loaded words across the passage, never from topic alone.`,
       },
       {
-        title: "Ratios and proportions: scaling without tears.",
-        body: `A ratio a:b means amounts in the ratio k·a and k·b; total parts = a+b; find k from a known total. Proportion a/b = c/d → cross-multiply ad = bc. Direct proportion: more workers, more days — multiply; inverse: more workers, fewer days — divide; the entire ratio family is "set up two equal ratios and cross-multiply with attention to which side is which." Mixtures: weighted average — the fraction of A in the mix weights the average; replacing-milk-with-water problems are solved by repeated multiplication of the remaining fraction. Always ask: is the relationship direct or inverse?`,
+        title: "Make the verb agree with its real subject",
+        body: `Bracket every modifier first, then match the verb to the head noun that remains: the bouquet of roses is on the table because bouquet is singular, while the tasks on the list are difficult. This works because a modifier adds information about the subject without becoming the subject; phrases with of, along with or together with describe, they do not join, so they never change verb number. Subjects joined by and normally take a plural verb, while with neither-nor and either-or standard agreement follows the nearer subject: neither the teacher nor the students are present, but neither the students nor the teacher is present. Tense must match the timeline, present for truths, past for completed events, and past perfect for the earlier of two past events, as in the train had left before we reached. A pronoun needs one clear antecedent, and Ravi told Amit that he had won is faulty because he could point to either man. A modifier sits beside its noun, lest while crossing the road, the bag fell makes the bag the crosser. Trap variants hide the head behind a nearby plural noun, so stripping modifiers in seconds exposes the skeleton.`,
       },
       {
-        title: "Averages and data interpretation.",
-        body: `Average = sum/count; knowing average and count gives the sum instantly — the fastest route through most exam questions. Adding an element: extend the sum, recompute; removing: subtract. Deviation method: to avoid large-sum arithmetic when deviations from a guessed mean are small, sum the deviations instead; new average ≈ guess + Σdeviations/n. For DI sets: read axis labels and units first, estimate before calculating, eliminate options outside your estimate, and never do exact arithmetic on a graph question you can eliminate in 10 seconds — graphs are estimator tests, not calculators.`,
+        title: "Keep list items parallel and choose the right small word",
+        body: `Parallelism means every item in a list occupies the same grammatical slot: if the first item is a gerund, an ing form used as a noun, every later item should be one too, as in she likes coding, reading and mathematics, not coding, to read and mathematics. This works because a list is read as one structure repeated, and mixed forms force the reader to rebuild the sentence for each item. Articles follow sound rather than first letter, hence a university but an hour, and the points to a known referent while a introduces a new one. Prepositions are whole collocations, fixed partnerships judged as a unit: interested in, responsible for, depend on, capable of. Mini-example: replacing to read with reading repairs parallelism while leaving meaning unchanged, which is the test for a correct fix. Trap variants choose a dictionary preposition this collocation forbids, pick an article by spelling, or repair form while breaking the intended comparison. Grammar items must preserve meaning as well as form, so an option that fixes the shape but changes the assertion is still wrong.`,
       },
       {
-        title: "Time, speed, distance and work: rate-based thinking.",
-        body: `All rate problems share one shape: total work = rate × time. Distance: D = S×T; train problems: length of train + length of platform for bridges; relative speed for opposite/same directions (add/subtract). Work: man-days = men × days of work for one man; rate per day = work/day; combined rate = sum of rates; alternate-days problems are solved by cycle bookkeeping. Pipes: inlet fills, outlet empties; net rate = difference; leak problems swap the sign. The exam favorite: A is twice as fast as B; combined they finish in 8 days — find each alone; always set the slowest rate as 1 unit and scale.`,
+        title: "Pick the word sense the sentence is using",
+        body: `A word contributes its meaning to one exact slot in a sentence, so only the sense fitting that slot, its grammar and the clues around it can be correct. Name the word role, look for contrast, example or restatement clues, then substitute each candidate into the sentence and check coherence. Substitution in place is decisive because it tests the candidate inside the actual sentence rather than from memory: novel means new in a novel staining method, though the same spelling also means a fiction work, and the clue that the method had not been used before selects newness at once. Connotation, the shade beyond literal sense, matters too, since a word can be accurate yet too warm or too formal for the stance. Analogies need the same discipline: state the relation as a sentence first, a thermometer measures temperature, then test tool to purpose, part to whole or cause to effect in the same direction for every pair. Mini-example: screwdriver to screw matches tool to object acted on, while the reverse order breaks the relation. Trap variants pick the familiar dictionary sense and reverse an analogy direction so the words still look related.`,
       },
       {
-        title: "Shortcuts with verification discipline.",
-        body: `Algebraic shortcuts (a+b)² etc., divisibility rules (7, 11, 13), unit-digit elimination in MCQs, and estimation are legitimate tools — but every shortcut must be backed by a ten-second sanity check: options outside your magnitude, sign errors, unit mismatches (km/h vs m/s: multiply/divide by 18/5). The discipline: solve by the fastest reliable method, then glance at the options — half the GATE quant options are magnitude checks alone. Never round mid-computation; round only at the final choice.`,
+        title: "Complete a sentence and order sentences by what they point to",
+        body: `Sentence completion and para-jumbles are dependency problems: every sentence or blank must satisfy grammar, connector logic, tense and certainty together. Connectors give instructions about earlier text. However and although demand opposed clauses, therefore demands a preceding reason, and this, it, he and the point backward to something already introduced. Ordering by dependency works because a sentence cannot refer to an antecedent not yet given, contrast with a claim not yet made, or conclude from a reason not yet stated. The article test is the same idea in miniature: a introduces a new noun, while the refers to a known one, so the exam result presupposes an earlier result. Mini-example: this result cannot open a paragraph before the sentence reporting that result, however smoothly written. In completion items, test the connector against meaning: however needs real opposition and therefore real consequence. Trap variants include sentences that sound like openings while their pronoun points nowhere, therefore before any reason, and however joining clauses that actually agree. A sentence that reads well alone can still fail the chain.`,
+      },
+      {
+        title: "Test an argument by its hidden link and one-way conditions",
+        body: `Every short argument has premises, stated reasons, a conclusion, the claim drawn, and an assumption, the unstated bridge joining them. Strengthen and weaken items target that bridge: a strengthener makes the link more believable, a weakener supplies a rival explanation or breaks the connection, and facts about popularity, price or comfort touch no link, so they do neither. Conditionals add direction, the most punished trap here. A sufficient for B means A implies B, because A alone guarantees B. A necessary for B means B implies A, because B cannot happen without A, although A alone may not produce B. So B only if A means B implies A, and that arrow should be written before judging any option. Mini-example: divisible by 4 only if even, since 6 is even but not divisible by 4, a counterexample to the converse that leaves the original implication intact. Trap variants accept the converse, treat a necessary condition as sufficient, or use the inverse when only the contrapositive is equivalent. One concrete counterexample settles direction faster than abstract debate.`,
+      },
+      {
+        title: "Group words by shared root and direction",
+        body: `A word group is solved by the property its members share, not by spelling similarity. Synonym items ask for the nearest meaning and antonym items for the nearest opposite, so mark the direction first and reject a meaning arriving from the wrong direction: generous points toward kind, never toward hostile, even though both describe people. Many groups share a root, the oldest meaning-bearing part of a word: bene means good in benefit, benevolent and benefactor, while mal means bad in malice and malevolent, so benevolent and malevolent are opposites built on shared structure. Prefixes set direction or position, as pre- means before, post- means after, inter- means between and mis- means wrongly, and suffixes set word class or topic, as -ology means the study of in biology and -phobia means fear in acrophobia. Odd-one-out items need that shared property stated in one phrase, such as three words meaning careful or open and one meaning its opposite, and the odd word is the one breaking the phrase. One-word substitution reverses the process: paraphrase the definition in plain words, split each option by its root, then match, as a person who knows several languages is a polyglot from poly, many, plus glot, tongue or language. Confusable pairs are separate trap families: affect is usually a verb and effect a noun, principal means chief or a sum of money while principle means a rule, and discreet means careful while discrete means separate. Trap variants rely on a familiar spelling, a related but wrong degree, or a definition covering a wider group than the stem asked for.`,
+      },
+      {
+        title: "Spot the faulty part by scanning in a fixed order",
+        body: `In error-spotting format the sentence is split into labelled parts and exactly one part, or occasionally none of the parts, carries the fault. Guessing from overall meaning fails because a sentence can sound fluent while one part breaks a rule, so scan the parts in a fixed order and stop at the first definite fault. Pass one strips modifiers and checks head subject against verb, including each, every, neither and none, which normally take singular verbs. Pass two checks tense consistency: present for habits and truths, past forms in sequence for past events, and past perfect for the earlier of two past events. Pass three checks that each pronoun has one clear antecedent and that a modifier sits beside the word it describes. Pass four checks articles by sound and prepositions as whole collocations, such as interested in and senior to, never senior than. Pass five checks parallelism inside lists and comparisons of the form as with as and comparative with than. Mini-example: she loves reading, to swim and cooking passes the first four passes and fails the fifth in the middle part, where swimming is the parallel form. Trap variants plant a correct-looking unusual form early, or invite a no-error answer when the fifth pass still finds a fault, so only declare no error after every pass has run clean. The order matters because agreement and tense faults are definite, while later passes judge structure that would waste time on an already broken sentence.`,
       },
     ],
     worked: [
       {
-        title: "A salary rises 20% then falls 20%. Net change?",
-        body: `Apply successively to 100: after +20% → 120; after −20% of 120 → 120 − 24 = 96. Net = −4%. The trap is answering "0%"; successive equal-percentage changes always net negative by r²/100 = 4%. General rule: increase by r%, then decrease by the same r%, net = −r²/100; reversed (decrease then increase), net = −r²/100 as well. Verification: 100 → 96 in one line without intermediate steps via the formula.`,
+        title: "Worked: supported inference from a bus-lane passage, timed",
+        body: `Passage: a bus-priority lane opened on two roads; the next month journey times there fell, but roadworks also ended and the report does not isolate the lane effect. Step 1, label intervention, result, limitation. Step 2, the evidence ceiling is a scoped fall after introduction, with a confounder. Step 3, lane alone caused it fails on causation, every road fails on scope, and every city predicts beyond the pilot. Times fell on those two roads repeats the observation and passes.`,
       },
       {
-        title: "Pipes fill in 12h and 18h; together? Empty pipe 36h drains?",
-        body: `Rates as fractions of tank/hour: fillers 1/12 and 1/18; drain 1/36. Net = 1/12 + 1/18 − 1/36 = 3/36 + 2/36 − 1/36 = 4/36 = 1/9 tank per hour → 9 hours. The method: convert every pipe to "fraction per hour," add/subtract, invert for total time. Traps: forgetting the sign on the drain; mis-adding fractions with wrong LCM — always take LCM 36 explicitly in exams.`,
+        title: "Worked: correcting agreement by stripping modifiers",
+        body: `Sentence: the list of pending applications, along with the supporting documents, ___ on the desk. Step 1, bracket both modifier phrases. Step 2, the skeleton is the list is on the desk. Step 3, list is singular, so the verb is is, not are. Step 4, restore modifiers unchanged; they never become subjects. Trap: plural applications and documents sit beside the blank, the exact proximity lure built into the item.`,
       },
       {
-        title: "A train 200 m at 72 km/h crosses a 300 m bridge. Time?",
-        body: `Relative distance = train length + bridge = 500 m; speed = 72 km/h = 20 m/s; time = 500/20 = 25 s. Every bridge/tunnel problem is this same one-liner: total length = train + structure; convert speed to m/s (×5/18); divide. Verification: 72/18 = 4 m/s per 10 km/h — memory anchor for instant conversion.`,
+        title: "Worked: vocabulary in context by substitution testing",
+        body: `Sentence: the laboratory adopted a novel staining method that had not been used before. Step 1, novel modifies method, so it names a property. Step 2, not been used before points to newness, not fiction. Step 3, substitute: new preserves the meaning; fictional breaks the laboratory sense; unusual is vaguer than the explicit clue; famous adds an unsupported claim. Answer: new, because substitution exposes a sense that fits the word but not this sentence.`,
       },
       {
-        title:
-          "Average of 7 numbers is 40. One number (50) replaced by x → average 42. Find x.",
-        body: `Total before = 7 × 40 = 280. Replacing 50 with x keeps count same; new total = 7 × 42 = 294. x = 294 − 280 + 50 = 64. The habit: always work through the total, never through adding-and-subtracting individual numbers; the total is the stable object. Check: 280 − 50 + 64 = 294 ✓.`,
+        title: "Worked: strengthen, weaken and a necessary condition",
+        body: `Argument: app users scored higher, therefore the app improves learning. Step 1, the link asserts app use caused the rise, not prior ability or extra study. Step 2, strengthen by fairly assigning comparable students, holding other conditions similar. Step 3, weaken by showing users already scored higher before adoption — a rival explanation. Step 4, improvement only if study time was equal means improvement implies equal time, never the reverse. App popularity touches none of this and fails.`,
+      },
+      {
+        title: "Worked variant, timed: order four sentences by their pointing words",
+        body: `Puzzles sentences: A. However, one district saw no gain because its buses broke down often. B. The new bus scheme began in two districts in June. C. In both districts, more students reached school on time that month. D. This gain led officials to extend the scheme, but only in districts where buses ran reliably. Target about 60 seconds. Step 1, find the opener: B introduces the scheme with no pronoun, connector or article pointing backward, so B starts the chain. Step 2, link the result: C reports an outcome in both districts, which needs B first. Step 3, place the contrast: however in A needs a prior gain to oppose, so A follows C, and its because clause explains the failure. Step 4, close with the conclusion: this gain in D points back to C, and the reliable-buses clause answers the breakdown in A. Order: B, C, A, D. Trap step: reading A as an opener because however often begins a fresh paragraph in essays; the dependency test forbids it, since nothing earlier has claimed a gain for however to contrast with, and this in D similarly cannot precede the gain it names.`,
+      },
+      {
+        title: "Worked: one-word substitution from a root, aviary",
+        body: `Stem: choose the one word for a place where birds are kept. Options: A nest, B aviary, C aquarium, D apiary. Step 1, paraphrase without the word: an enclosure where kept birds live. Step 2, split by root: avi relates to birds, aqua means water, and api relates to bees, while nest names a structure a wild bird builds rather than a keeping place. Step 3, match the paraphrase: aviary is built on the bird root and denotes the keeping enclosure itself. Step 4, eliminate: aquarium keeps water animals, apiary keeps bees, and nest says nothing about being kept by people. Answer: B, aviary. Trap step: aquarium sounds like the similar-sounding kept-animal enclosure, but its water root points to fish, so the root split decides between two plausible enclosures in seconds.`,
+      },
+      {
+        title: "Worked variant, timed: error-spotting by scanning passes",
+        body: `Sentence parts: A Neither the manager, B nor the supervisors, C was present, D at the handover meeting. Target about 45 seconds. Step 1, start the fixed scan at pass one and strip to the skeleton: neither the manager nor the supervisors is the subject core. Step 2, apply the nearer-subject rule for neither-nor: the verb follows supervisors, the nearer subject, which is plural, so the verb must be were. Step 3, locate the fault: part C was present uses the singular was, so C carries the error. Step 4, stop at the first definite fault; later passes on tense and modifiers need not run once pass one has settled the item. Answer: part C, corrected to were present. Trap step: the first-named manager is singular and sits closest to the start of the sentence, tempting was, but nearer-subject agreement in neither-nor items looks at the subject beside the verb, not the first subject named.`,
       },
     ],
     exam: [
       {
-        question:
-          "A sum of money doubles in 8 years at simple interest. In how many years will it triple at the same rate?",
-        answer:
-          "Simple interest grows linearly: doubling takes 8 years means interest equals principal in 8 years; tripling needs interest = 2 × principal, so 16 years. The trap is people applying compound-interest thinking (cube root). Simple interest: interest per year = P/8; needed interest 2P → 16 years.",
+        question: `Practice: (1-mark) Passage: a library extended evening hours for one month. Borrowing after 6 p.m. rose, but the report did not survey whether readers came for the hours or for a new nearby bus route. Which conclusion is best supported? A. Evening hours alone caused the rise. B. After-6-p.m. borrowing rose during the month of extended hours. C. Borrowing rose in every library. D. Extended hours will raise borrowing everywhere.`,
+        answer: `Answer B, which repeats the observed rise at its correct scope. A fails: a new bus route is an uncontrolled rival, so alone caused overclaims. C widens one library to every library. D turns one month into a universal prediction. Supported answers preserve population, time and causal strength.`,
       },
       {
-        question:
-          "Two trains of equal length moving in opposite directions cross each other in 12 s; same length moving same direction cross in 60 s. Speed ratio?",
-        answer:
-          "Opposite: relative speed = v1 + v2; same direction: relative = |v1 − v2|. Length L each: 2L/(v1+v2) = 12 and 2L/(v1−v2) = 60 → v1+v2 = L/6, v1−v2 = L/30 → v1 = (L/6 + L/30)/2 = L/10, v2 = (L/6 − L/30)/2 = L/15 → v1 : v2 = 3 : 2. The method is pure relative-speed algebra; the lengths cancel.",
+        question: `Practice: (1-mark) Choose the correct verb: the bouquet of roses ___ on the table. A. are B. were C. is D. have been`,
+        answer: `Answer C, is. Head subject bouquet is singular; of roses is a modifier to bracket. A are and B were wrongly follow the plural nearest noun. D have been is plural and shifts aspect without reason. The noun beside the verb is not automatically its subject.`,
       },
       {
-        question:
-          "In a class, 60% passed in Math, 70% in English, 40% in both. What percent passed in at least one subject?",
-        answer:
-          "Inclusion–exclusion: |A ∪ B| = |A| + |B| − |A ∩ B| = 60 + 70 − 40 = 90%. The trap is adding 60+70 = 130 and concluding import; the overlap must be subtracted. Answer: 90%.",
+        question: `Practice: (2-mark) Sentence: The committee reviewed the proposals, however the final vote was postponed. Which repair is grammatically correct? A. Keep it, because however can join any two clauses. B. Replace however with therefore. C. Split it, or punctuate however as a conjunctive adverb between independent clauses. D. Replace committee with committees.`,
+        answer: `Answer C. However is a conjunctive adverb and cannot splice two independent clauses with a comma alone; use a semicolon, a full stop, or a subordinating form. A wrongly treats it as a comma conjunction. B fails logic: postponement contrasts with review, it does not follow from it. D changes the subject and repairs nothing.`,
       },
       {
-        question:
-          "Work problem: A alone 20 days, B alone 30 days, C alone 60 days. Together, A works alternate days with B; how many days to finish?",
-        answer:
-          "Rates: A = 1/20, B = 1/30, C = 1/60. Together A+B+C on day 1 (or the alternating pattern) = 1/20 + 1/30 + 1/60 = 3+2+1/60 = 6/60 = 1/10 per day pair. If C works every day and A, B alternate... the standard shortcut: combined rate A+B = 1/12; with C = 1/10; treating the group as 1/10 per day gives 10 days. In the alternating variant, compute per-2-day block: A+C block = 1/20+1/60 = 4/60; B+C block = 1/30+1/60 = 3/60; pair sum 7/60 per 2 days → need 60/7 ≈ 8.6 pairs → 17.2 days → 18 days rounded. Read the pattern in the question carefully.",
+        question: `Practice: (2-mark) Argument: cyclists who wore helmets were injured less often, so helmets caused the reduction. Which option most weakens it? A. Helmets come in several colours. B. Helmet wearers were mostly experienced cyclists riding on quieter roads. C. Many cyclists surveyed said helmets felt comfortable. D. Helmets became cheaper last year.`,
+        answer: `Answer B, which attacks the link with rival explanations — experience and quieter roads — that could explain fewer injuries without a helmet effect. A (colours) is irrelevant, C (comfort) tests no outcome, and D (price) addresses neither injuries nor confounders. A weakener makes evidence less supportive, ideally via an alternative cause.`,
+      },
+      {
+        question: `Practice: (1-mark) If a number is divisible by 10 only if it is divisible by 5, which statement must be true? A. Divisible by 5 implies divisible by 10. B. Divisible by 10 implies divisible by 5. C. Not divisible by 5 implies not divisible by 10 and not divisible by 5 implies divisible by 10. D. Divisible by 5 and divisible by 10 are equivalent.`,
+        answer: `Answer B. Only if marks necessity: divisible by 10 implies divisible by 5. A is the converse and fails on 15, divisible by 5 but not 10. C bundles the true contrapositive with a false converse, so it fails as stated. D claims equivalence a single direction never gives.`,
+      },
+      {
+        question: `Practice: (1-mark) Meera is promoted only if she completes training. Which statement must be true? A. Completing training guarantees promotion. B. If she does not complete training, she will not be promoted. C. If she is not promoted, she did not complete training. D. Promotion and completing training are equivalent.`,
+        answer: `Answer B. Only if marks necessity: promotion implies training, and the equivalent contrapositive is no training implies no promotion. A treats a necessary condition as sufficient; she could complete training yet miss promotion for a vacancy reason. C is the reverse error, since not promoted could have other causes despite training completed. D claims equivalence, which one direction never gives. Write the arrow first, then test each option against it.`,
+      },
+      {
+        question: `Practice: (1-mark) Choose the odd one out: A. candid B. frank C. transparent D. secretive`,
+        answer: `Answer D. Candid, frank and transparent share the property of openness about feelings or facts, while secretive means deliberately withholding them, the opposite direction. A synonym check alone would accept any open word, so state the shared property first and test each option against it: only secretive breaks it. Trap options differ in formality or frequency, which is a tone difference, not the meaning property the group shares.`,
+      },
+      {
+        question: `Practice: (1-mark) Error-spotting: (A) He asked me (B) where was the library (C) located near the gate. Which part has the error? A. A B. B C. C D. No error`,
+        answer: `Answer B. In a reported question the clause follows statement order, where the library was located, because asked already carries the question force and needs no inversion. A is a clean subject plus verb, and C located near the gate attaches correctly to library. D fails because the inversion fault in B is definite: direct-question word order inside an indirect question. The fixed scan reaches it at the word-order check after agreement and tense pass clean.`,
+      },
+      {
+        question: `Practice: (1-mark) Timed, target about 75 seconds. Passage: A school opened its library on Saturday mornings for ten weeks. Saturday borrowing rose by about one third during those weeks, but a new reading club also met on Saturday mornings, and weekday borrowing was unchanged. Which conclusion is best supported? A. Saturday opening alone caused the rise. B. Saturday borrowing rose during the ten weeks. C. Borrowing rose in every school. D. Libraries should open on Saturdays everywhere.`,
+        answer: `Answer B, which repeats the observed rise at its correct scope and time. A fails on causation: the new reading club is an uncontrolled rival, so alone caused overclaims. C widens one school to every school. D turns ten weeks in one school into a universal prescription the passage never states. Question-first triage sends this inference stem back to the borrowing sentence and its stated limits, not to general opinion about libraries.`,
+      },
+      {
+        question: `Practice: (1-mark) Timed, target about 60 seconds. thermometer : temperature :: barometer : ? A. rain B. pressure C. speed D. heat`,
+        answer: `Answer B. State the relation as a sentence first: a thermometer is an instrument that measures temperature, so a barometer must measure atmospheric pressure. A rain is a weather event the instrument helps predict, not the quantity it measures. C speed is measured by a speedometer, and D heat is close to temperature, which belongs to the first instrument, not the second. Direction matters: reversing either pair breaks the measures relation.`,
       },
     ],
     cheat: [
-      "Fractions ↔ percents: 1/8=12.5%, 1/3=33.3%, 3/8=37.5%, 5/8=62.5%, 7/8=87.5%.",
-      "Successive a% then b%: net = a + b + ab/100.",
-      "Reverse change net = x·x/100 for equal up/down percents.",
-      "Average = sum/count; deviation method for small deviations.",
-      "Rates add; work = rate × time; pipes: inlet − outlet.",
-      "Train crosses bridge: length = train + structure; speed ×5/18 m/s.",
-      "Inclusion–exclusion for two overlapping sets.",
+      "Gap check first: supported answers keep population, time, scope and causal strength unchanged.",
+      "Detail copies exact words; inference adds no premise, cause, wider group or stronger certainty.",
+      "Bracket modifiers first: head noun, not the nearest noun, controls the verb.",
+      "Neither-nor usually follows the nearer subject; and-joined subjects normally take a plural verb.",
+      "Error-spotting scan: agreement, tense, pronoun and modifier, article and preposition, parallelism; first definite fault wins.",
+      "Articles follow sound: a university, an hour; prepositions are judged as whole collocations.",
+      "Word groups: split roots and prefixes (bene good, poly many), test confusable pairs, and state the shared property for odd-one-out.",
+      "Translate only if into an arrow before judging: necessity is not sufficiency, and counterexamples test direction.",
+      "Para-jumbles order by pointing words: however needs a prior claim to oppose and this or it needs its antecedent already given.",
+      "Strengthen and weaken target the hidden link: a rival explanation weakens, while popularity, price or comfort touch no link.",
+      "Vocabulary in context: substitute candidates into the exact slot; the sense fitting grammar and nearby clues wins.",
+      "Keep list items parallel in the same grammatical form; a correct shape that changes the meaning is still wrong.",
     ],
-    recap: `Quantitative aptitude at GATE level is pattern fluency: fractions as percents, ratios via unitary method, averages via totals, rates for work and distance, and inclusion–exclusion for overlapping groups — with arithmetic performed accurately enough that a single fraction slip does not cost you the question; drill each family until it is automatic, then aim at the tricky wrappers.`,
-    code: {
-      title: "Speed conversion table for D = S×T",
-      language: "text",
-      code: `km/h → m/s: multiply by 5/18\nm/s → km/h: multiply by 18/5\nTrain over bridge: time = (train length + structure) / relative speed`,
-      explanation:
-        "The one conversion worth memorizing; every time-speed-distance question reduces to it plus the sum of lengths.",
-    },
-    diagram: {
-      title: "Rate-based problem template",
-      caption:
-        "Identify total work, set each rate as a fraction per unit time, add or subtract, invert for time.",
-      mermaid: `flowchart LR\n  W[Total work] --> R[Rate per agent]\n  R --> S[Sum or difference]\n  S --> T[Time = work / net rate]`,
-    },
+    recap: `Verbal ability rests on keeping stated, inferred and assumed separate: an inference adds no premise, an argument turns on its connecting assumption, and grammar follows the head subject, not the nearest noun. Paragraph function, substitution testing for vocabulary, pronoun and modifier attachment, and one-way necessary conditions decide most items, because each distractor violates exactly one agreement. The same discipline orders para-jumbles by pointing words, keeps list items parallel, and reads tone from stance words. In every case a concrete counterexample or a scope check exposes the option that added more than the text guaranteed. Word groups yield to roots and shared properties, and error-spotting yields to the fixed scan order.`,
   },
-  "gate-cs-general-aptitude-and-gate-strategy-verbal-aptitude": {
-    intro: `Verbal aptitude tests comprehension, grammar, vocabulary and logical language under exam conditions — how quickly you decode a passage, spot a usage error, or choose the correct synonym depends on structural habits far more than on vocabulary lists. The subject is technique: reading comprehension with question-first strategy, error spotting with a fixed checklist, sentence correction, and the small set of vocabulary patterns that recur across GATE and every aptitude paper.`,
-    foundations: `The four verb families: reading comprehension (main idea, inference, tone, vocabulary-in-context), error spotting (subject-verb agreement, tense consistency, articles, prepositions, parallelism), sentence completion and correction (idioms, collocations), and vocabulary (synonyms, antonyms, analogies, one-word substitution). The foundational skill is reading for structure: topic sentence, contrast links (however, although), tone (ironic, measured, skeptical). Always read the question stem before the passage when time permits.`,
+  "gate-cs-general-aptitude-quantitative-aptitude-arithmetic-algebra-geometry-counting": {
+    intro: `Give every number a job, a unit and a base before you calculate. A 200 fee up 10 percent then down 10 percent ends at 198, not 200, because the fall acts on the larger 220. Quantitative aptitude is translating a story about quantities into a small model — a ratio, equation, rate or diagram — then doing exact arithmetic on it. Percentages, averages, mixtures, work, motion, algebra, geometry, counting and probability reduce to naming variables, fixing units and bases, and only then calculating. GATE trap options exploit predictable slips: adding successive percentages, averaging averages unweighted, adding times instead of rates, and averaging equal-distance speeds arithmetically. Modelling first, with a size estimate, exposes those slips. The habit that protects you is uniform across topics: name the base of every percentage, the unit of every rate, and the total behind every average before computing, then check magnitude and units afterwards.`,
+    foundations: `Plain strategy first: give every number a job, a unit and a base, estimate the size of the answer, and only then calculate exactly. Tiny solved example: a fee of 200 rises 10 percent and then falls 10 percent; the rise gives 220, the fall is 10 percent of 220, namely 22, leaving 198 rather than 200. Equal-looking percents did not cancel because the second one acted on a new, larger base. Gloss the recurring terms in plain words: a ratio compares parts of a quantity, such as 3 parts against 5 parts; a base is the starting amount a percentage refers to; a rate is an amount per unit time, such as one job per day; the unitary method finds the value of one part or one unit and scales it; a weighted average combines group averages using group sizes as weights. With names fixed, the governing rules follow. A ratio gives relative parts until a total, a difference or a share anchors one part, and proportion a/b equals c/d cross-multiplies to ad equals bc. Successive percentage changes multiply signed factors of the form 1 plus the fractional change, never add the percents. An average is total over count, so groups combine through totals weighted by size, and mixtures track the conserved solute amount. Work and travel use quantity equals rate times time, with rates adding only when contributions act together over the same interval. Geometry scales lengths by k, areas by k squared and volumes by k cubed. Counting asks first whether order matters and whether repetition is allowed, because those two decisions select the formula.`,
     concepts: [
       {
-        title: "Reading comprehension: question-first strategy.",
-        body: `Because exams test inference and tone rather than recall, start by reading the passage stems of the questions; then read the passage once actively, marking the topic sentence and transitions (however, therefore, but, although); then answer from the text, not from memory — the trap is choosing the answer that sounds plausible but is not supported. Inference questions reward answers that add nothing beyond the text; "radical" options are wrong; "reasonable and modest" options are right. Tone: measured, skeptical, ambivalent — never "enthusiastic" in academic passages.`,
+        title: "Turn a ratio into real amounts using one part",
+        body: `A ratio such as 2 to 3 is a scaling recipe, not a pair of amounts: the first quantity has 2 equal parts and the second has 3 equal parts of the same size. The unitary shortcut works because every part has the same value, so once a total, a difference or a share fixes that one part, each quantity is part size times its number of parts. A to B as 2 to 3 with total 50 has 5 parts of 10, hence 20 and 30; B minus A equals 10 also anchors the part, because that difference spans exactly one part. Proportion a/b equals c/d cross-multiplies to ad equals bc, since clearing both denominators by multiplication preserves equality. Mini-example: 3 to 5 with total 64 gives 8 parts of 8, hence 24 and 40, and the check is that 24 to 40 reduces back to 3 to 5. Trap variants treat ratio numbers as amounts with no anchor, use a difference spanning two parts as if it spanned one, or reverse the order so the larger share goes to the first name. State one part explicitly, multiply, then verify both the ratio and the anchor.`,
       },
       {
-        title: "Grammar checklists for error spotting.",
-        body: `Subject-verb agreement (singular with each/every/neither/none), tense consistency within a sentence, articles (a/an/the), prepositions (interested in, capable of), parallelism (matching structure in a list), pronoun-antecedent clarity, and redundancy (repeat again, free gift). Scan in this fixed order — most errors fall in the first three categories. For sentence correction, eliminate options that introduce a second mistake while fixing the first; the correct option almost always preserves the original meaning with minimal change.`,
+        title: "Track percentages on a moving base so successive changes do not fool you",
+        body: `Percentage change is change divided by the original value, and successive changes multiply because each acts on the amount left by the previous one. A rise of 20 percent then a fall of 20 percent sends 100 to 120 then 96, a net fall of 4 percent; factors 1.20 and 0.80 multiply to 0.96, never to 1.00. Factor multiplication is therefore the reliable shortcut: write each change as 1 plus a rise fraction or 1 minus a fall fraction, apply factors in sequence, and divide net change by the start if a net percent is asked. Bases must be named every step: profit percent uses cost price, discount percent uses marked price, and tax after discount uses the discounted price. Mini-example: 800 up 15 percent to 920, down 10 percent to 828, net plus 3.5 percent, since plus 5 percent would need 840. Trap variants add signed percents, apply both percents to the original base, confuse percentage points with percent, or tax the marked price after discount. Magnitude check: equal percents up then down always end below the start, because the fall acts on a larger base.`,
       },
       {
-        title: "Vocabulary strategy for speed.",
-        body: `Build roots, prefixes, suffixes (tele-, -ology, un-, -ness, -able): 200 roots cover a third of GRE-style words. Context beats memorization for meaning — use the tone of the sentence. Confusables that recur: affect/effect, complement/compliment, discreet/discrete, stationary/stationery, principal/principle. One-word substitution and analogy questions share the same root logic. In the exam, eliminate two obviously wrong options and decide between the remaining two on nuance.`,
+        title: "Combine groups by totals, not by averaging averages",
+        body: `An average is total divided by count, so combining groups means adding totals, adding counts, then dividing once. This works because the definition can be undone: mean 12 over 5 numbers means total 60, and a new number updates total and count together. Unequal groups weight by size, exactly as a mixture tracks conserved solute: 2 litres at 10 percent plus 3 litres at 20 percent holds 0.2 plus 0.6 equals 0.8 litres in 5 litres, hence 16 percent. Alligation, the cross-subtraction shortcut, works because the target concentration sits between inputs like a balance point: its distance to each input is inversely proportional to that input amount, so mixing amounts stand in the reversed ratio of distances. Target 16 is 6 from 10 and 4 from 20, giving amounts as 4 to 6, namely 2 to 3, matching the volumes. Mini-example for replacement: removing 1 litre of 20 percent solution and refilling with water removes 0.2 litres solute at constant volume. Trap variants average averages unweighted, weight the wrong group, or forget replacement leaves volume unchanged while solute falls.`,
       },
       {
-        title: "Logical language and tone.",
-        body: `Questions about the author\'s attitude (neutral, critical, cautiously optimistic), assumptions (what must be true for the argument to hold), and strengthen/weaken depend on mapping claim → evidence → assumption. Assumptions are bridges never stated; strengthen supports them, weaken attacks them; the exam favorite is the answer that attacks the assumption, not the evidence. Keep a mental skeleton of argument structure visible when reading; every inference question maps onto it.`,
+        title: "Add rates running together, not their finishing times",
+        body: `Express each worker or pipe as a job fraction per unit time, add simultaneous contributions, and invert the net rate for time. Rates add because, over the same day, each contributor completes its own fraction of the same job and fractions of one whole accumulate; times do not add because solo time is the reciprocal of rate, and reciprocals of a sum are not sums of reciprocals. A in 6 days plus B in 3 days gives rates one-sixth and one-third, summing to one-half per day, hence 2 days together, faster than either alone. Pipes make sign visible: inlet rate is positive, leak rate negative, and net rate at or below zero means the tank never fills. Mini-example: solo times 20 and 30 days give rates one-twentieth and one-thirtieth, sum one-twelfth per day, hence 12 days together. Trap variants add or average solo times, drop the leak sign so filling beats the inlet alone, or mix rates from different time units. Estimate check: joint time must lie below the faster solo time, so an answer outside that band signals an added-time error.`,
       },
       {
-        title: "Time control and elimination discipline under time pressure.",
-        body: `Verbal sections in aptitude tests are usually solvable faster with elimination than with full derivation — train your eye to scan options before the stem is fully processed. The protocol: read the stem for roughly thirty seconds, eliminate two obviously wrong options, then read the two survivors against the constraint you noticed first (tense agreement, subject proximity, meaning echo). Because negative marking in GATE penalties you 1/3 of the question value on every wrong attempt, guessing without elimination is value-negative whenever you hold fewer than two real candidates. The elimination checklist: agreement traps ride on the nearest subject (neither...nor, either...or, along with); tense sequence obeys the main clause or reported speech; contrast links (however, nevertheless, although) must match the sentence polarity; and vocabulary-in-context asks for meaning of that usage, never its dictionary-first sense. Average working pace inside the exam is roughly 1.5-2 minutes per question with review pass reserved for marked items — practice 25-question timed sets weekly so the rhythm is automatic before exam day, not discovered inside it.`,
+        title: "Convert units and add train length when it crosses something",
+        body: `Use one unit system throughout: 72 km per hour equals 20 m per second, because km per hour means 1000 metres per 3600 seconds, simplifying to the factor 5/18. Relative speed adds on approach, since two objects closing a gap consume distance at the sum of speeds, and subtracts in a same-direction chase, where only the faster gains. Train length enters because crossing runs from front entering to rear leaving: crossing a pole, a point, takes the train length, but crossing a platform takes train plus platform, since the rear must clear the far end. Boat motion is relative speed with the stream as moving ground: downstream adds stream speed, upstream subtracts it. Equal 60 km legs at 30 and 60 take 2 and 1 hours, so average speed is 120 over 3 equals 40, the harmonic value 2uv/(u+v) dominated by the slower leg that lasts longer. Mini-example: 180 m train at 54 km per hour over a 120 m platform travels 300 m at 15 m per second in 20 seconds. Traps use train or platform alone, skip 5/18, or average equal-distance speeds arithmetically.`,
       },
       {
-        title: "Time control and elimination discipline under pressure.",
-        body: `Verbal sections reward elimination before full derivation — train the eye to scan options before the stem is fully processed. The protocol: read the stem for roughly thirty seconds, eliminate two obviously wrong options, then read the two survivors against the constraint you noticed first (tense agreement, subject proximity, answer echo). Because negative marking costs a third of the question value on wrong attempts, guessing without elimination is value-negative whenever you hold fewer than two real candidates. The elimination checklist: agreement traps ride on the nearest subject (neither...nor, along with); tense sequence obeys the main clause or reported speech; contrast links (however, although) must match polarity; vocabulary-in-context asks for the sense used, never the dictionary-first sense. Average pace inside the exam is roughly ninety seconds per question with a review pass reserved for marked items — practice 25-question timed sets weekly so the rhythm is automatic before exam day, not discovered inside it.`,
+        title: "Solve equations and spot number patterns from their defining differences",
+        body: `Two unknowns need two independent relations: x+y equals 20 and 2x-y equals 4 add to 3x equals 24, so x is 8 and y is 12, because adding cancels y. Elimination works whenever a coefficient can be made equal and opposite; substitution works by expressing one unknown from the simplest equation. Independence matters: a second equation that is merely a multiple of the first adds nothing and leaves infinitely many pairs, so uniqueness must be checked, not assumed. For ax2+bx+c equals 0, discriminant b2-4ac classifies roots, positive for two distinct real roots, zero for a repeated root, negative for none real, while root sum is minus b/a and root product is c/a, giving instant slip checks. Mini-example: x2-5x+6 fits sum 5 and product 6 with roots 2 and 3. Sequences follow definitions: an arithmetic progression, AP, keeps constant difference with nth term a+(n-1)d, and a geometric progression, GP, keeps constant ratio with nth term a times r to (n-1). Trap variants accept patterns fitting only early terms or dependent equations as if unique, so verify solutions by substitution into the originals.`,
+      },
+      {
+        title: "Scale lengths, areas and volumes by the right power",
+        body: `Triangle angles sum to 180 degrees, area is one-half base by height, and right triangles obey a2+b2 equals c2, with ratio 1:1:root2 and 1:root3:2 worth recognising. Circles give circumference 2 pi r, area pi r2, radian sector area one-half r2 theta, and a tangent perpendicular to the radius at contact. Scaling powers explain themselves as products: area multiplies two lengths, so scaling lengths by k scales area by k squared; volume multiplies three lengths, so it scales by k cubed. Mini-example: doubling a cube side sends volume 8 to 64, eightfold, while surface area only quadruples. The same logic quadruples a circle area when radius doubles. Trap variants use k2 for a volume, k for an area, take diameter as radius and silently quarter an area, or use degrees in a sector formula that requires radians. When a figure scales, first name the quantity asked, length, area or volume, then apply its power, and test the doubtful case with side 1 becoming side 2. That small check separates k, k2 and k3 without memorising blindly.`,
+      },
+      {
+        title: "Decide if order matters before you count",
+        body: `Independent sequential choices multiply, because each option for a first choice can pair with each option for a second, forming a grid; exclusive alternatives add instead. Counting then turns on one question: does swapping two chosen items change the outcome? If yes, order matters and permutations apply, nPr equals n!/(n-r)!; if no, combinations apply, nCr equals n!/(r!(n-r)!). Division by r! is justified because each unordered set of r items has r! arrangements, all counted as one set, so the permutation count overcounts every committee exactly r! times. Choosing 3 from 10 is 120, arranging 3 into named roles is 720, exactly 3! equals 6 times more. Probability for equally likely outcomes is favourable over total, complement is 1 minus P, independent events multiply, and mutually exclusive events add for union but cannot be called independent. Without replacement counts update, so a second ace after an ace is 3/51. Traps count committees as roles, allow forbidden repetition, or write fractions before fixing replacement. Ask order and repetition first; the formula then chooses itself.`,
+      },
+      {
+        title: "Chain marked price, discount, selling price and cost price",
+        body: `Four prices carry four different jobs, and naming the base of each percentage in the chain prevents most profit-loss errors. Cost price, CP, is what the seller pays; marked price, MP, is the printed price before discount; selling price, SP, is what the buyer finally pays. Profit percent always divides gain by CP, because gain is measured against what the seller invested, while discount percent always divides the reduction by MP, because the reduction is measured against the printed price. Successive discounts multiply factors on moving bases exactly like successive percentage changes: two discounts of 20 percent and 10 percent send MP 500 to 0.8 then 0.9 of the result, namely 360, a net discount of 28 percent, not 30 percent. Markup runs the chain backwards: if CP is 800 and MP is 1000, markup is 25 percent on CP, and a further 10 percent discount gives SP 900 and profit 100, namely 12.5 percent on CP. Reverse chains divide by the same factors: SP 720 after a 20 percent gain means CP is 720 divided by 1.2, namely 600. Trap variants add successive discounts, take profit on SP, or apply discount to CP instead of MP. Write CP, MP and SP in a row, name the base under every percent, then multiply or divide through.`,
+      },
+      {
+        title: "Grow money linearly with simple interest and by compounding",
+        body: `Simple interest, SI, pays on the original principal only, so interest grows in a straight line: SI equals P times r times t divided by 100, with P the principal, r the yearly percent rate and t the years, and amount is P plus SI. At 10 percent for 2 years on 10000, SI is 2000 and amount is 12000. Compound interest, CI, pays interest on the growing amount, so amount is P times (1 plus r/100) to the power t for yearly compounding: the same loan becomes 10000 times 1.1 squared, namely 12100, with interest 2100. Half-yearly compounding halves the rate and doubles the periods, because each half year is one compounding step. The gap between CI and SI after two years is P times (r/100) squared, here 10000 times 0.01 equals 100, which is exactly the second-year interest on the first year interest of 1000. Doubling exposes the difference: SI doubling needs interest equal to principal, so t equals 100/r years, and tripling needs twice that interest, exactly twice the time. CI doubling has no such doubling of time, since growth multiplies: at 10 percent, 1.1 to the power 7 is about 1.95 and to the power 8 is about 2.14, so the amount doubles a little after 7 years. Trap variants apply SI thinking to CI tripling, forget the half-yearly conversion, or use percent numbers without dividing by 100.`,
+      },
+      {
+        title: "Count restricted arrangements by blocks, gaps and repetition rules",
+        body: `Restricted counting asks what may repeat, what must stay together, and what is identical, before any factorial is written. Together: treat the side-by-side items as one block, arrange the blocks, then arrange inside the block, so 2 named people among 5 in a row counted together give 4 blocks factorial times 2 factorial, namely 48. Apart: use the complement or the gap method, arranging the unrestricted people first and placing the separated ones into distinct gaps, because gaps cannot collide and therefore enforce separation. Repetition allowed multiplies independent choices per place, as a 4-digit number with repetition allowed and first digit nonzero has 9 times 10 times 10 times 10, namely 9000. Repetition forbidden selects distinct items and is a permutation in disguise. Identical items overcount when swapped, so divide by the factorial of each repeat count: BALLOON has 7 letters with L twice and O twice, giving 7 factorial divided by 2 factorial times 2 factorial, namely 1260 distinct arrangements. Around a circle, rotations of the whole seating are the same arrangement, so fix one person and arrange the remaining n minus 1, giving 5 factorial equals 120 for 6 people; only halve this when the stem says flipped arrangements are also the same, as for a garland. Trap variants glue separated people, forget the internal block order, treat identical letters as distinct, or count rotations as new circles.`,
+      },
+      {
+        title: "Use surface area and volume formulae for the standard solids",
+        body: `Mensuration, the measurement of solids, separates surface area, a covering measured in square units, from volume, the capacity measured in cubic units, and mixing the two is its central trap. A cuboid with edges l, b and h has volume l b h and total surface area 2(lb plus bh plus hl), counting opposite faces in pairs; a cube of side a is the special case with volume a cubed and area 6a squared. A cylinder of radius r and height h has volume pi r squared h, curved surface area 2 pi r h, and total area 2 pi r(r plus h), adding the two circular caps to the curved wall. A cone shares the cylinder base with volume one-third pi r squared h, curved area pi r l where slant height l equals the square root of r squared plus h squared, and total area pi r(l plus r) with the base circle. A sphere of radius r has volume four-thirds pi r cubed and surface area 4 pi r squared, while a hemisphere keeps two-thirds pi r cubed of volume and 3 pi r squared of total area, adding the flat circular base to the curved half. Mini-example: a cylinder with r equals 7 and h equals 10 has volume 22/7 times 49 times 10, namely 1540 cubic units. Trap variants use diameter as radius, cube a surface area, forget the cone one-third, or omit caps from a total area the stem asked for. Name radius, height and the quantity asked before choosing a line.`,
+      },
+      {
+        title: "Finish percentages backwards and check digits by their cycles",
+        body: `Four shortcuts earn their keep only when their derivation stays visible. Reverse percentage: a rise of r percent then a fall of r percent multiplies by (1 plus r/100)(1 minus r/100), which equals 1 minus r squared over 10000, namely a net fall of r squared over 100 percent, so 20 percent up then down sends 100 to 96, never back to 100. Signed successive changes follow the same product: a percent then b percent, with falls written negative, nets to a plus b plus ab/100 percent, which is why a 20 percent fall then 10 percent fall nets minus 28 percent. Fraction percents replace division by multiplication: one eighth is 12.5 percent, one quarter 25 percent, one third about 33.33 percent, three eighths 37.5 percent, one half 50 percent, five eighths 62.5 percent, two thirds about 66.67 percent, and seven eighths 87.5 percent. Divisibility shortcuts test only the relevant digits: a number is divisible by 3 or 9 when its digit sum is, by 11 when the alternating digit sum is a multiple of 11, by 4 from its last two digits, and by 8 from its last three. Unit digits cycle with period at most 4: powers of 3 end 3, 9, 7, 1 repeating, so 3 to the power 2026, whose exponent leaves remainder 2 on division by 4, ends in 9. Boat and stream speeds are relative-speed averages: still-water speed averages downstream and upstream speeds, and stream speed is half their difference. Trap variants treat the shortcuts as magic, apply reverse percent with unequal rises and falls, or read a unit-digit cycle one step off.`,
       },
     ],
     worked: [
       {
-        title: "Passage with four question types answered efficiently.",
-        body: `Stem reading: (1) main-idea question → note first and last paragraph; (2) tone → look at attitude words; (3) inference → no outside knowledge; (4) vocab-in-context → answer from the sentence. Reading once, marking transitions; answers: main idea (second sentence, often), tone (measured), inference (conservative), vocab ("measured" = deliberate). The entire MCQ block takes 90 seconds with stem-first strategy; 3 minutes without it.`,
+        title: "Worked: successive percentage change on a price of 800",
+        body: `Step 1, rise 15 percent: 800 by 1.15 equals 920. Step 2, fall 10 percent applies to 920: 920 by 0.90 equals 828. Step 3, net is 28 over 800 equals 0.035, namely plus 3.5 percent. Step 4, check: factors 1.15 and 0.90 multiply to 1.035, near the start size. The trap plus 5 percent adds signed percents and forgets the second base moved.`,
       },
       {
-        title: 'Error spotting: "Each of the players were happy."',
-        body: `Subject "Each" is singular → "was happy." Agreement with each/every/neither is the single most-tested rule; alternatives: "The team was happy" (collective as unit) or "The players were happy" (plural subject). The trap is attraction to the plural noun "players" sitting next to the verb.`,
+        title: "Worked: mixture concentration by solute accounting",
+        body: `Step 1, solute amounts: 2 by 0.10 equals 0.2 litres, and 3 by 0.20 equals 0.6 litres. Step 2, total solute 0.8 litres in total volume 5 litres. Step 3, concentration 0.8/5 equals 0.16, namely 16 percent — between the inputs, nearer the larger volume. The unweighted 15 percent distractor fails that weighting check.`,
       },
       {
-        title: "Sentence correction with two candidate fixes.",
-        body: `"Neither the manager nor the employees was aware of the incident." → "were aware" (proximity: verb agrees with nearer subject, employees). Trap: choosing "were" based on the rule but breaking meaning by also rewriting elsewhere unnecessarily. Minimal-change principle handles 80% of correction questions.`,
+        title: "Worked: combined work time from rates, not times",
+        body: `Step 1, rates are 1/6 and 1/4 job per day. Step 2, over twelfths they sum to 5/12 per day. Step 3, joint time is the reciprocal, 12/5 equals 2.4 days. Step 4, estimate check: below the faster solo time 4, above its half — satisfied. Adding or averaging 6 and 4 answers a different question; only rates in the same interval add.`,
       },
       {
-        title:
-          'Vocabulary-in-context: "The minister was notably reticent." Meaning?',
-        body: `Context clues: "notably" modifying "reticent" implies the opposite of talkative — reserved, uncommunicative. Options like "eloquent" fail tone; "ambiguous" fails meaning; the answer is "reserved/uncommunicative." Vocabulary in context is a logic puzzle, not a memory test — always derive meaning from the surrounding sentence.`,
+        title: "Worked: equal-distance average speed and unit discipline",
+        body: `Step 1, times: 60/30 equals 2 hours, then 60/60 equals 1 hour. Step 2, totals: 120 km in 3 hours. Step 3, average speed is total distance over total time, 120/3 equals 40 km per hour, matching harmonic 2uv/(u+v). No unit conversion is needed; both speeds share km per hour. Mean 45 would need equal times, but the slower leg lasted twice as long and dominates.`,
+      },
+      {
+        title: "Worked variant, timed: a train crossing a platform",
+        body: `Problem: a 300 m train travels at 72 km per hour and crosses a 200 m platform; find the time, aiming for about 40 seconds of working. Step 1, convert units first: 72 by 5/18 equals 20 m per second, since 72 divided by 18 is 4. Step 2, fix the crossing distance: the front must reach the far end and the rear must then clear it, so distance is train plus platform, 300 plus 200 equals 500 m. Step 3, divide: 500 over 20 equals 25 seconds. Step 4, magnitude check: at roughly 20 metres each second, a 500 metre crossing near 25 seconds is sensible. Trap step: using train length alone gives 300 over 20 equals 12 seconds, which answers crossing a pole, a point target, not a platform; using platform alone gives 10 seconds and forgets the rear of the train still has to pass. The phrase crossing a platform in the question is the signal that both lengths count.`,
+      },
+      {
+        title: "Worked: discount chain backwards to cost price",
+        body: `Problem: an article is marked at 1500, successive discounts of 20 percent and 10 percent are given, and the seller gains 20 percent on cost price. Find the cost price. Step 1, apply discounts to MP in sequence: 1500 times 0.8 equals 1200, then 1200 times 0.9 equals 1080, the selling price. Step 2, name the profit base: gain percent uses cost price, so SP equals CP times 1.2. Step 3, reverse: CP equals 1080 divided by 1.2, namely 900. Step 4, check forwards: 900 increased by 20 percent is 1080, and 1080 against MP 1500 is a net discount of 420 over 1500, namely 28 percent, matching factors 0.8 and 0.9. Trap step: adding discounts gives SP 1050 and a CP of 875, and taking 20 percent of SP gives 864; both use a wrong base or an added percent, so the chain of factors is the safeguard.`,
+      },
+      {
+        title: "Worked: simple interest against compound interest over two years",
+        body: `Problem: 20000 is lent at 10 percent per year for 2 years. Find SI, CI and their difference. Step 1, SI: P r t over 100 equals 20000 times 10 times 2 over 100, namely 4000, on the principal alone both years. Step 2, CI amount: 20000 times 1.1 squared equals 24200, so CI is 4200. Step 3, difference: 4200 minus 4000 equals 200, which is P times (r/100) squared, 20000 times 0.01, the interest earned by the first year interest of 2000 in year two. Step 4, doubling check for SI at this rate: doubling needs interest 20000, taking 100 over 10 equals 10 years, while CI reaches about 1.95 times at 7 years and 2.14 times at 8 years from the powers of 1.1, so compounding doubles sooner and unevenly. Trap step: reporting CI interest as 4000 copies the SI answer and misses that year two interest acts on 22000, not 20000.`,
+      },
+      {
+        title: "Worked: boat speed and stream speed from downstream and upstream times",
+        body: `Problem: a boat covers 48 km downstream in 2 hours and returns upstream in 4 hours. Find still-water speed and stream speed. Step 1, turn times into speeds on the same 48 km: downstream speed is 48 over 2 equals 24 km per hour, upstream is 48 over 4 equals 12 km per hour. Step 2, add the two observed speeds: downstream is boat plus stream and upstream is boat minus stream, so their sum is twice the boat speed, giving (24 plus 12) over 2 equals 18 km per hour. Step 3, subtract: (24 minus 12) over 2 equals 6 km per hour stream speed. Step 4, verify against the story: 18 plus 6 equals 24 downstream and 18 minus 6 equals 12 upstream, reproducing both times. Trap step: averaging the times, 3 hours each way, or reporting 18 as the stream speed confuses the moving-ground speeds with the boat in still water; the sum and difference of speeds, never of times, recover the two unknowns.`,
+      },
+      {
+        title: "Worked variant, timed: together, apart, identical and circular counts",
+        body: `Target about 90 seconds for all four counts. Problem: 6 distinct people A to F sit in a row. Count arrangements where A and B are together, and where they are apart. Step 1, together: glue A and B into one block, arrange 5 units in 5 factorial ways, arrange inside the block in 2 factorial ways, giving 120 times 2 equals 240. Step 2, apart by complement: total 6 factorial equals 720 minus 240 equals 480, confirmed by gaps: arrange the other 4 in 24 ways, then place A and B in two distinct gaps chosen and ordered from 5 gaps, 5 times 4 equals 20, and 24 times 20 equals 480. Step 3, identical items: distinct arrangements of BANANA divide 6 factorial by 3 factorial for A and 2 factorial for N, namely 720 over 12 equals 60. Step 4, circle: fix A to kill rotations, arrange the other 5 in 120 ways around the round table. Trap step: apart counts that glue the pair, circular counts of 720 treating one rotation as six arrangements, and identical-letter counts of 720 forgetting the swaps of identical letters are one arrangement.`,
       },
     ],
     exam: [
       {
-        question:
-          'In the sentence "Although tired, she continued working," the word "Although" is best replaced by?',
-        answer:
-          'The correct substitution is "Even though" — same concessive function and subordinating semantics. Options like "however" (conjunctive adverb, needs semicolon) or "despite" (preposition, cannot introduce a finite clause directly) fail grammatically; the concessive-clause test picks "even though."',
+        question: `Practice: (1-mark) A to B is 3 to 5 and the total is 64. Find A and B. A. 24 and 40 B. 3 and 5 C. 18 and 46 D. 40 and 24 in that order`,
+        answer: `Answer A. Eight parts share 64, one part is 8, so A is 24 and B is 40. B copies ratio numbers as amounts, ignoring the total anchor. C has no 3-to-5 internal ratio. D reverses the magnitudes, and naming order matters. A correct total with a wrong internal ratio still fails.`,
       },
       {
-        question: "Choose the grammatically correct sentence.",
-        answer:
-          '"Neither the teacher nor the students were present" — the verb agrees with the nearer subject ("students", plural). "Neither the students nor the teacher were present" is the same form with the singular nearer subject and would need "was." The rule of proximity is the test maker\'s favorite agreement item; read the nearer subject first.',
+        question: `Practice: (2-mark) An inlet fills a tank in 6 hours and a leak empties it in 12 hours. Both open from empty: how long to fill? A. 12 hours B. 9 hours C. 4 hours D. It never fills`,
+        answer: `Answer A. Net rate 1/6 minus 1/12 equals 1/12 tank per hour, reciprocal 12 hours. B mis-signs the leak toward a shorter fill. C adds rates as if the leak helped, giving 1/3 per hour. D needs net rate at or below zero, but the inlet strictly exceeds the leak, so filling is slower yet certain.`,
       },
       {
-        question:
-          'The tone of an academic passage that ends "further work is required" is most likely:',
-        answer:
-          "Cautiously optimistic / measured. Not enthusiastic (no excitement language), not pessimistic (no despair), not sarcastic (no irony). GATE aptitude passages are neutral expository texts; the safest tone word is the one that agrees with the surface of the text.",
+        question: `Practice: (2-mark) A 180 m train at 54 km per hour crosses a 120 m platform. Time taken? A. 10 seconds B. 20 seconds C. 6.7 seconds D. 33 seconds`,
+        answer: `Answer B. Convert 54 by 5/18 to 15 m/s. Crossing distance is train plus platform, 180 plus 120 equals 300 m, since the rear must clear the far end; time 300/15 equals 20 seconds. A uses pole distance only, C uses platform alone, and D mis-converts the speed.`,
       },
       {
-        question:
-          'Identify the error: "He is one of the best players who has ever played."',
-        answer:
-          'The relative clause modifies "players," plural → "have ever played." The antecedent of "who" is the nearest plural noun ("players"), not "one." Classic distractor: singular proximity of "one." Answer: "who have ever played."',
+        question: `Practice: (1-mark) How many ways can a 3-person committee be chosen from 8 people, and how many ways can president, secretary and treasurer be assigned from the same 8? A. 56 and 336 B. 336 and 56 C. 56 and 56 D. 512 and 512`,
+        answer: `Answer A. Committee unordered: 8C3 equals 56. Named roles ordered: 8P3 equals 8 by 7 by 6 equals 336. B swaps the models, C erases role distinctions, and D allows repetition the roles forbid. If swapping people changes the outcome, order matters.`,
+      },
+      {
+        question: `Practice: (2-mark) Two cards are drawn without replacement. Given the first is an ace, the probability the second is also an ace is: A. 4 over 52 B. 1 over 4 C. 3 over 51 D. 4 over 51`,
+        answer: `Answer C. Removing one ace leaves 3 aces among 51 cards, hence 3/51. A is the undepleted-deck value, B confuses suits with aces, and D mixes an untouched numerator with a depleted denominator. Replacement policy defines the model before any fraction is written.`,
+      },
+      {
+        question: `Practice: (2-mark) 4 litres of a 25 percent salt solution is mixed with 6 litres of a 10 percent salt solution. The concentration of the mixture is: A. 17.5 percent B. 16 percent C. 19 percent D. 35 percent`,
+        answer: `Answer B. Track solute: 4 by 0.25 equals 1.0 litre and 6 by 0.10 equals 0.6 litre, total 1.6 litres in 10 litres, namely 16 percent. A is the plain mean of 25 and 10, ignoring that the weaker solution has the larger volume. C weights the volumes in reverse, treating the smaller volume as if it carried the larger share. D adds the percents, which has no physical meaning. Alligation check: target 16 is 9 units from 25 and 6 from 10, so amounts stand opposite those distances in ratio 6 to 9 pattern consistent with 6 litres against 4 litres.`,
+      },
+      {
+        question: `Practice: (1-mark) An article marked at 1000 is sold after a 20 percent discount at a gain of 25 percent on cost price. The cost price is: A. 800 B. 640 C. 600 D. 1000`,
+        answer: `Answer B. Discount acts on marked price: SP equals 1000 times 0.8 equals 800. Gain acts on cost price, so CP equals 800 divided by 1.25 equals 640, and the check is gain 160 over 640 equals 25 percent. A stops at selling price and ignores the gain condition. C takes 25 percent off SP, 800 times 0.75, using SP as the profit base. D ignores both the discount and the gain. Name the base under every percent before reversing a chain.`,
+      },
+      {
+        question: `Practice: (1-mark) At simple interest a sum doubles in 9 years. In how many years will it triple at the same rate? A. 27 years B. 18 years C. 9 years D. Cannot be found from doubling alone`,
+        answer: `Answer B. Simple interest is linear on the principal: doubling in 9 years means interest equal to the principal accumulates in 9 years, and tripling needs interest equal to twice the principal, so it takes twice the time, 18 years. A multiplies the principal factor by 3 as if growth compounded year on year. C repeats the doubling time for a larger target. D fails because the linear rate per year is exactly what doubling reveals, even though the rate percent itself is not needed.`,
+      },
+      {
+        question: `Practice: (2-mark) A fair die is thrown three times. The probability of getting at least one six is: A. 91 over 216 B. 125 over 216 C. 1 over 2 D. 1 over 6`,
+        answer: `Answer A. Use the complement for at-least-once: no six in three throws has probability (5/6) cubed equals 125/216, so at least one six is 1 minus 125/216 equals 91/216. B is the no-six probability itself. C adds 1/6 three times and double counts throws where a six appears more than once. D is the single-throw probability and ignores the other two throws. At least once always means 1 minus none.`,
+      },
+      {
+        question: `Practice: (1-mark) A cylinder has radius 7 and height 5, with pi taken as 22/7. Its volume is: A. 770 B. 220 C. 3080 D. 77`,
+        answer: `Answer A. Volume is pi r squared h equals 22/7 times 49 times 5 equals 770 cubic units. B 220 is the curved surface area 2 pi r h with h equals 5, answering a surface question the stem never asked. C treats diameter 14 as radius, quadrupling the volume since area scales with radius squared, giving 3080. D drops a factor of 10 from the height. Name the quantity asked, volume here, before choosing the formula.`,
+      },
+      {
+        question: `Practice: (1-mark) Timed, target about 60 seconds. A salary rises 25 percent and then falls 25 percent. The net change is: A. 0 percent B. minus 6.25 percent C. plus 6.25 percent D. minus 12.5 percent`,
+        answer: `Answer B. Factors multiply: 1.25 times 0.75 equals 0.9375, a net fall of 6.25 percent, matching minus r squared over 100 with r equals 25: minus 625 over 100 equals minus 6.25. A assumes equal rises and falls cancel, forgetting the fall acts on the raised salary. C keeps the right size with the wrong sign. D halves or doubles pieces of the shortcut without the factor product that produces it.`,
+      },
+      {
+        question: `Practice: (2-mark) Timed, target about 75 seconds. A boat has still-water speed 15 km per hour and the stream speed is 5 km per hour. Time to travel 60 km downstream and return upstream is: A. 9 hours B. 8 hours C. 6 hours D. 12 hours`,
+        answer: `Answer A. Downstream speed is 15 plus 5 equals 20 km per hour, taking 60 over 20 equals 3 hours. Upstream speed is 15 minus 5 equals 10 km per hour, taking 60 over 10 equals 6 hours. Total is 3 plus 6 equals 9 hours. C doubles the fast downstream leg, and D doubles the slow upstream leg; averaging the speeds first answers a different one-way question. Add and subtract the stream from still-water speed before dividing any distance.`,
       },
     ],
     cheat: [
-      "Stem-first passage strategy; mark transitions (however, therefore, although).",
-      "Agreement: nearest-subject rule wins for neither/nor, either/or.",
-      "Each/every/neither/none → singular verb.",
-      "Errors: tense, article, preposition, parallelism, redundancy — in that order.",
-      "Answers must add nothing to the passage — no external knowledge.",
-      'Fixation: tone questions default to "measured."',
-      "Confusables: affect/effect, complement/compliment, stationary/stationery.",
+      "Successive percents multiply factors (1 plus a)(1 plus b); never add signed percents.",
+      "Profit percent on cost price; discount percent on marked price; bases move each step.",
+      "Average means total over count; weight by sizes, and mixture amounts follow reversed alligation distances.",
+      "Rates add, times do not: joint time is the reciprocal of summed job-per-time rates, leaks negative.",
+      "km/h to m/s multiply by 5/18; a platform crossing distance is train plus platform.",
+      "Shortcuts: equal rise then fall r nets minus r2/100 percent; fractions 1/8 to 7/8 give 12.5 to 87.5 percent; unit digits cycle every 4 powers.",
+      "Mensuration: cuboid volume lbh, area 2(lb+bh+hl); cylinder pi r2 h; cone pi r2 h over 3, slant pi r l; sphere 4 pi r3 over 3 and 4 pi r2.",
+      "Counting variants: together as one block, apart by complement or gaps, repetition allowed n^r, identical items divide by repeats, circles fix one seat.",
+      "Profit and interest: successive discounts multiply on marked price; SI doubling time is 100/r, CI compounds on the growing amount.",
+      "SI tripling takes twice the doubling time because interest must reach twice the principal; CI multiplies, so its doubling time does not double.",
+      "Equal-distance average speed is total distance over total time, harmonic 2uv/(u+v); the slower leg dominates because it lasts longer.",
+      "Boat and stream: still-water speed is half the sum of downstream and upstream speeds; stream speed is half their difference.",
+      "Gap method for apart: arrange the unrestricted people first, then place the separated ones into distinct gaps so they cannot collide.",
     ],
-    recap: `Verbal aptitude is structural reading discipline: stem-first passages, transition-marking, grammar checklists in fixed order, vocabulary via roots and context — with the invariant rule that answers must come from the text, not from what you wish were true; practice under time pressure until the checklist is invisible.`,
+    recap: `Quantitative aptitude is modelling before arithmetic: fix each percentage base, weight every average, add rates not times, convert units before dividing, and classify counting by order and repetition. Ratio anchors, successive factors, mixtures, work and motion, algebra, geometric scaling and probability each fail in one characteristic way, and a magnitude plus unit check after solving rejects the matching distractor. The unitary part, alligation by opposite distances, train-plus-platform distance and the harmonic mean for equal distances are not tricks to memorise blindly; each follows from a total, a conservation or a definition that can be re-derived in seconds when memory hesitates. Profit-loss chains, interest growth, restricted counting, mensuration formulae and percentage shortcuts each reduce to naming the correct base before computing.`,
     code: {
-      title: "Grammar scan order",
-      language: "text",
-      code: `1. Subject-verb agreement (each/every/neither/none → singular)\n2. Tense consistency\n3. Articles (a/an/the)\n4. Prepositions\n5. Parallelism and redundancy`,
-      explanation:
-        "Scan order catches most GATE verbal errors in seconds per sentence.",
-    },
-    diagram: {
-      title: "Argument anatomy",
-      caption:
-        "Claim → evidence → assumption; inference answers the bridge, weaken answers the attack.",
-      mermaid: `flowchart LR\n  C[Claim] --> E[Evidence]\n  C --> A[Assumption]\n  W[Weaken] -.-> A\n  S[Strengthen] --> A`,
+      title: "Python check for percent, mixture, work and speed models",
+      language: "python",
+      code: `price = 800 * 1.15 * 0.90
+print("price after changes:", price)
+solute = 2 * 0.10 + 3 * 0.20
+print("mixture concentration:", solute / 5)
+rate = 1 / 6 + 1 / 4
+print("joint work days:", 1 / rate)
+avg_speed = 2 * 30 * 60 / (30 + 60)
+print("equal-distance average speed:", avg_speed)`,
+      explanation: "Each line mirrors one prose model: multiply percentage factors sequentially, add solute amounts before dividing by volume, invert a summed work rate, and use total distance over total time for average speed.",
     },
   },
-  "gate-cs-general-aptitude-and-gate-strategy-logical-reasoning-and-data-interpretation":
-    {
-      intro: `Logical reasoning and data interpretation test your ability to extract structure — orderings, substitutions, Venn diagrams, contradictions, and charts — and to decide correctly under time pressure. The subject is mechanical pattern extraction: series completion, syllogisms, seating arrangements, blood relations, coded logic, and chart reading. The two halves look different but both reduce to formalizing the puzzle: write the constraints, eliminate impossibles, count the survivors.`,
-      foundations: `Core families: number/letter series (differences, alternating operators, squares/cubes, digit cycles), syllogisms (all/some/no statements → Venn validation), seating/linear/circular arrangements (constraints as equations), coded logic (map given code rules), direction sense, blood relations (family tree sketching), clocks/calendars, and DI (bar/line/pie/table; percentage and ratio extraction, nave arithmetic in 10 seconds per question). The universal method: represent the information in a compact notation, then brute-force-solve logically, never by guessing.`,
-      concepts: [
-        {
-          title: "Series completion: pattern forensics.",
-          body: `Look at differences first (arithmetic), then ratios (geometric), then second differences, then alternate terms, then squares/cubes with offsets, then letter steps (A=1). GATE series almost always use one of these six; when stuck, write the terms and differences directly beneath. Two interleaved series are common (odd/even terms independent). Digit-cycle series appear for time or day-of-week problems: 1, 3, 9, 27 ... powers of three; calendars: 4-day jump per ordinary year, 1 over leap.`,
-        },
-        {
-          title: "Syllogisms and coded statements.",
-          body: `Convert every statement to a Venn: "All A are B" — circle A inside B; "Some A are B" — overlap; "No A is B" — disjoint. A conclusion is valid only if it must hold in EVERY valid configuration of circles; exam traps include "some B are A" vs "all B are A" confusion and distribution fallacies. For coded statements (A > B means A is taller, symbols reassigned), translate first, solve second, never evaluate in code language directly.`,
-        },
-        {
-          title: "Arrangements: constraint bookkeeping.",
-          body: `Linear seating: fix one person (usually by a definitive clue), then place everyone relative to them; circular: fix one seat, arrange clockwise; always draw a row/circle and fill; crossing-out impossibles is faster than writing certainties. Blood relations: draw the tree, label genders carefully (male/female), and translate terms (brother-in-law etc.) directly into edges; "at least X males" requires counting with gender assumptions unspecified. Direction: compass with fixed home + facing rotations; distance/shortest-path via Pythagoras or bearing math.`,
-        },
-        {
-          title: "Data interpretation: the estimate-then-check method.",
-          body: `DI questions never need exact arithmetic: estimate the bar/line values, compute the ratio or percentage roughly, match to the nearest option — options are usually well separated. Read the chart title and units first; misreading "in lakhs vs crores" is the classic trap. Pie charts: the total is the denominator, slice/360 or slice/angle; percentage shares from absolute numbers; growth rates from year-over-year differences. DI with time pressure is a 10-second exercise per question; exact arithmetic is a skill killer.`,
-        },
-      ],
-      worked: [
-        {
-          title: "Series: 2, 6, 15, 31, 56, ?",
-          body: `Differences: 4, 9, 16, 25 — squares 2², 3², 4², 5² → next difference 36 → 92. Answer: 92. The signature move: differences first look for squares/cubes/primes. If differences don\'t work, try ratios (geometric) or alternating patterns or squared-plus-constant. Check by continuing the sequence one more term backwards.`,
-        },
-        {
-          title: "Syllogism: All A are B; some B are C; no C is D; therefore?",
-          body: `Venn: A entirely inside B; B overlapping C partially; C and D disjoint. Valid conclusions: Some B are C (direct). Cannot conclude anything definitive about A vs C/D — no valid conclusion determines A∩D or A∩C. Exam answer options will include "All A are C" (invalid) and "Some A are not D" (invalid — could be all inside C? No, wait: some B are C, not A, so "Some A are not D" is indeterminate). Only guaranteed: Some B are C. In practice, GATE offers numbered conclusions and asks for only the correct ones; the discipline of checking every configuration is what separates right answers.`,
-        },
-        {
-          title: "Seating: 5 people in a row, clue-based placement.",
-          body: `Clue 1: A is left of B. Clue 2: C is not at either end. Clue 3: D is right of C. Fix C at position 2 or 4 (not ends). Case C=2: D ∈ {3,4,5}, A right of B on positions {1,4,3,5}... enumerate and prune with each remaining clue; only one arrangement survives. The entire family is case enumeration with pruning; drawing helps; never solve without a diagram — minds hallucinate positions, paper doesn\'t.`,
-        },
-        {
-          title:
-            "DI: Sales 2022=120, 2023=150, 2024=180; growth % latest year?",
-          body: `2023→2024: (180−150)/150 = 20%. Estimated: the bar rose by a fifth — match to 20% option without long division. In exam conditions with 5 options, estimate within 2–3% and choose; only when options are adjacent (18% vs 19%) compute exactly. The habit saves 2 minutes per DI set.`,
-        },
-      ],
-      exam: [
-        {
-          question: "Letter series: B, D, G, K, P, ?",
-          answer:
-            "Letter positions: 2, 4, 7, 11, 16 — differences: 2, 3, 4, 5 → next difference 6 → 22 = V. Answer: V. The pattern is consecutive integers added to letter numbers; count on fingers, never in your head — spelling out the alphabet mentally on paper is faster and safer.",
-        },
-        {
-          question:
-            "Syllogism: No A is B; all B are C; some C are D. Which conclusion follows?",
-          answer:
-            'No definitive conclusion among the offered options unless it is "Some B are C" (directly from all B are C). "Some D are not A" cannot be asserted — D could contain no B at all. The "no X is Y" premises preserve disjointness between the circles; the only certain assertions derive from "all" directly. The answer: only the "all B are C ⇒ some B are C" style conclusion.',
-        },
-        {
-          question:
-            "In a row, A is 9th from left, B is 9th from right; they interchange; A is now 15th from left. How many people?",
-          answer:
-            "After interchange, A is 15th from left = A's new position; A was originally 9th from left and 9th from right → total = 9 + 9 − 1 = 17. Check: after swap A takes B's old position = total − 9 + 1 = 9 from right → 15th from left ⇒ total − 14 = 15? Carefully: A's new position from left = 15 = old position from right counted appropriately → total = 15 + 9 − 1 = 23? Let us redo: A from left originally 9 → A's place 9. B from right 9 → B's place 17 (if total 25?). Interchange → A now at B's place; statement says A now 15th from left → total = 15 + 8 = 23. Solve: B at right position p from right with total n: position of B from left = n − p + 1 = n − 8; that equals 15 → n = 23. Answer: 23.",
-        },
-        {
-          question:
-            "P is the brother of Q; Q is the sister of R; R is the son of S. How is P related to S?",
-          answer:
-            "S is parent of R (son); Q is R's sister → S is also Q's parent; P is Q's brother → P is also S's child → S is P's parent. Answer: S is the parent (father or mother) of P; P is the son or daughter of S depending on gender unspecified. The exam expects \"child of S\" or specifically \"son\" only if P male — brother ⇒ male ⇒ son of S.",
-        },
-      ],
-      cheat: [
-        "Series: differences → ratios → second differences → alternate terms → squares.",
-        "Syllogisms: Venn circles, five configurations; only universally true conclusions count.",
-        "Arrangements: fix one, enumerate cases, prune with each clue.",
-        "DI: estimate first; exact arithmetic only if options are adjacent.",
-        "Blood relations: draw the tree with genders; translate sibling/parent edges.",
-        "Inclusion-exclusion: total = A + B − both; some = overlap; none = outside.",
-      ],
-      recap: `Logical reasoning and DI reward disciplined notation over cleverness: write the constraints down, eliminate with every clue, estimate options instead of computing exactly; the exam is a bookkeeping contest — the winners are those who verify exhaustively without panic.`,
-      code: {
-        title: "Venn notation quick reference",
-        language: "text",
-        code: `All A are B: A circle inside B\nSome A are B: overlapping circles\nNo A is B: disjoint circles\nConclusion rules: some passes, all mostly fails, no usually fails`,
-        explanation:
-          'Every syllogism maps to circles; the truth test is "does this conclusion hold in all five circle arrangements?"',
+  "gate-cs-general-aptitude-data-interpretation-logical-reasoning-spatial-aptitude": {
+    intro: `Fix the starting value, the total and the direction before touching arithmetic. A rise from 80 to 100 is a 25 percent increase, because 20 is divided by the starting 80, not by the ending 100. Data interpretation, logical reasoning and spatial aptitude test extracting structure from presented information: the right quantities in a chart, the conclusion that must follow from stated conditions, or the transformation carrying a shape to its target. Charts are settled by axes, units and baselines before calculating; logic by translating all, some, none and only-if into set or implication form; spatial items by tracking one asymmetric feature through rotation, reflection or fold. Wrong options come from a wrong column, a reversed baseline, an accepted converse, or reflection confused with rotation. The unifying habit is representation first: fix the chart base, the logical arrow and the reference direction before any number moves, because each distractor corresponds to a representation that was skipped.`,
+    foundations: `Plain strategy first: name the total, the base and the direction before any arithmetic touches the page. Tiny solved example: a value rises from 80 to 100, so the increase is 20 and 20 divided by the starting 80 gives 25 percent; dividing by the ending 100 produces a tempting 20 percent, but it uses the wrong base and must be rejected. Gloss the load-bearing terms in plain words: the base is the starting value a percentage change is measured against; an absolute amount is a count in real units, while a share or proportion is a fraction of its own total; cumulative means a running total up to that point, not the amount in that period alone; data sufficiency asks whether statements force one unique answer; the contrapositive of if P then Q is if not Q then not P; handedness means the clockwise order of marks around a figure, preserved by turning and reversed by mirroring. With names fixed, the governing rules are these. Record axis labels, units, scale and whether values are absolute, percentage or cumulative, since a truncated axis exaggerates differences and percentage change divides by the starting value. Translate logic first: all A are B is a subset, no A are B is disjoint sets, some A are B is a non-empty overlap, and if P then Q makes P sufficiently guaranteeing Q, Q necessary for P, the contrapositive equivalent and the converse not. Rotations preserve handedness and distances, reflections reverse handedness, and folds reflect across the crease, unfolding in reverse order. Seating items need the facing convention fixed before left and right are translated, because facing the centre reverses the observer view.`,
+    concepts: [
+      {
+        title: "Read a chart by its base and total before comparing amounts",
+        body: `Read the title, axes, units and scale before any value, and compute from printed labels whenever an axis is truncated so bar length is no longer proportional to value. Percentage change from A to B is (B-A)/A times 100, dividing by starting value A because growth is measured relative to where it began: 80 to 100 is 25 percent, not 20. A pie slice of theta degrees is theta/360 of its own period total, so comparisons must convert each share with its own total before amounts are compared; equal percents of different totals are unequal amounts. Base discipline is the whole shortcut: absolute change answers how many more units, percentage change answers how much more relative to the start, and share answers what fraction of that particular total. Mini-example: a 90 degree slice is one quarter, so on total 800 it is 200 units. Trap variants include dramatic bars on an axis starting above zero, cumulative totals read as one-period amounts when the period amount is the difference between successive points, percentage points confused with percent between 20 and 25 percent, and comparing percents across unequal totals as amounts.`,
       },
-      diagram: {
-        title: "Data interpretation loop",
-        caption:
-          "Read title/units → estimate → compare options → compute only if needed.",
-        mermaid: `flowchart LR\n  T[Title and units] --> E[Estimate]\n  E --> O[Match to options]\n  O -->|adjacent| X[Exact math]`,
+      {
+        title: "Decide if information forces one answer",
+        body: `Data sufficiency decides uniqueness rather than computing the answer, and the fastest test is counterexample hunting: build two different situations satisfying the statements but giving different target values. If two valid situations exist, the statements cannot force one answer and are insufficient; if attempts to disagree keep collapsing to one target, sufficiency is plausible and a short derivation can confirm it. The method works because sufficiency claims something about every world consistent with the statements, so one pair of disagreeing worlds disproves it conclusively. Mini-example: find x from I, x+y equals 10, and II, y equals 4; I alone admits (1,9) and (2,8) with different x, so I is insufficient, II alone says nothing about x, and both together force x equals 6. Trap variants include statements that look constraining yet leave a range, such as x+y equals 10 in positive integers with many pairs, a second statement merely repeating the first scaled, and sufficiency achievable only by smuggling in an unstated assumption such as integer values. Judge each statement alone, then the pair, and do not solve when a two-case counterexample already settles the matter.`,
       },
+      {
+        title: "Follow directions, ranks and series with coordinates and differences",
+        body: `Directions become reliable when turns are replaced by fixed coordinates: east is plus x, north is plus y, every leg is added as a vector, and only then is the endpoint read. Coordinates work because left and right depend on facing at that moment, while fixed axes do not: 3 km east plus 4 km north ends at (3,4), straight-line displacement 5 km, although the path walked was 7 km. Rankings need one correction: rank from the other end is total minus rank plus 1, and a person counted from both ends takes a minus-one adjustment, so 7th from top and 9th from bottom give 7+9-1 equals 15 people. Seating needs the facing convention fixed first, since facing the centre reverses observer left and right, then clues prune possibilities one by one. Series are tested in order: first differences, second differences, ratios, odd-even interleaving, squares and cubes, one rule for every term. Mini-example: 4th from left and 6th from right give 9 people. Traps report path as displacement, double-count the ranked person, judge left after a turn, or accept a pattern breaking on term three.`,
+      },
+      {
+        title: "Translate all, some and only-if so you never accept the converse",
+        body: `All A are B puts set A inside set B, no A are B separates the sets, and some A are B guarantees a non-empty overlap of unknown size. A conclusion must hold in every diagram consistent with the premises, and all A are B never implies all B are A, because the larger set may contain members outside A: every square is a rectangle, yet a rectangle need not be a square. Conditionals carry the same direction discipline. For if P then Q, the contrapositive, if not Q then not P, is equivalent because the statement fails in exactly one situation, P true with Q false, and swapping with negating preserves that single failure; converse and inverse are not equivalent. A concrete counterexample settles direction at once: divisible by 4 implies even, but 6 is even without divisibility by 4, killing the converse. Mini-example: all engineers in a survey know a language does not mean one shared language, since each may know a different one. Traps reverse subsets, upgrade some to all, claim equivalence from one direction, or treat could be true in one diagram as must be true. Draw the smallest diagram and test a concrete member.`,
+      },
+      {
+        title: "Track one uneven mark through a turn, mirror or fold",
+        body: `Track one asymmetric mark through each transformation in turn, because symmetric figures can hide a transformation completely while an uneven feature reveals it. Rotation changes orientation but preserves handedness: turning a page keeps the clockwise order of marks clockwise, which is why a rotated figure matches by physically turning the option. Reflection flips left and right and reverses handedness, so clockwise becomes anticlockwise, a change no rotation can undo; mirror options differ in mark order and in arrowhead or notch direction. Folding adds layers: record crease, layers and hole position, then unfold in reverse order, reflecting each hole across its crease as that fold opens, last fold first. Mini-example: an L shape with a dot at the top of its vertical arm, rotated 180 degrees, carries the dot to the bottom with the foot pointing oppositely; mirrored, the dot stays at the top while the foot flips side. Trap variants flip the whole sheet once mentally instead of reflecting hole by hole, confuse mirror with half turn on near-symmetric figures, and stop after one mark when a second asymmetric mark would contradict it. Water image is a separate flip: a horizontal mirror below the figure flips top and bottom while left-to-right order stays the same, whereas a vertical mirror image flips left and right and reverses reading order. A flag on a left pole flying right at the top therefore has a water image on the same left pole with the flag at the bottom still flying right but upside down, a mirror image on a right pole with the flag at the top flying left, and a half-turn image with pole on the right and flag at the bottom flying left. Track order and handedness together: rotation preserves clockwise order, mirror reverses it, and water reverses top-bottom order without reversing left-right order.`,
+      },
+      {
+        title: "Count painted cubes by where each small cube sits",
+        body: `Cut an all-faces-painted n cube by location, classifying each unit cube exactly once, since location decides its painted faces. The 8 corners touch three outer faces and have 3 painted faces; the 12(n-2) edge cubes along the 12 edges have 2; the 6(n-2) squared face cubes inside the 6 faces have 1; the (n-2) cubed interior cubes have none. Formulas work because along any dimension there are n positions, the 2 end positions are special, leaving n-2 strictly-between choices, and counts multiply across dimensions and faces. Mini-example: n equals 4 gives classes 8, 24, 24 and 8. Conservation audits the classification: classes must sum to n cubed, here 8+24+24+8 equals 64 equals 4 cubed, so nothing is missed or doubled. Trap variants count 12n edge cubes and double-count corners within edges, count painted faces instead of cubes carrying them, or apply the face formula to edge cubes. Such questions are classification questions: name where each cube sits, compute from n-2, verify the total, then answer the single class asked for.`,
+      },
+      {
+        title: "Read series by letter positions and hidden interleaving",
+        body: `Two series habits sit behind the difference tests. Letter series first become number series: replace each letter by its position with A equals 1 to Z equals 26, wrapping past Z back to A, then apply steps to the numbers. B, D, G, K, P becomes 2, 4, 7, 11, 16 with steps plus 2, plus 3, plus 4, plus 5, so the next step plus 6 gives 22, letter V. Interleaved series split into odd-position and even-position subsequences, each with its own rule, while the full sequence alternates between them: 3, 5, 9, 11, 17, 19 splits into 3, 9, 17 on odd places with gaps 6, 8 and continuing gap 10 to 27, and 5, 11, 19 on even places with gaps 6, 8. Alternating-operator series apply two operations in turn, such as times 2 then minus 1: 4, 8, 7, 14, 13, 26 continues minus 1 to 25. The method works because each subsequence is a simpler series once the interleaving is removed, and one rule must still explain every term, not only the first three. Trap variants continue a step pattern seen in letters without converting positions, force one difference rule across interleaved terms, or accept an operator pair that breaks on the last given term. Write positions under letters and split odd from even before choosing the next term.`,
+      },
+      {
+        title: "Seat people by fixing the strongest clue and drawing positions",
+        body: `Seating puzzles become bookkeeping once positions are drawn before clues are applied. Number linear seats from one end and circular seats clockwise around the table, place the strongest clue first, usually an exact seat, an opposite pair or an immediate neighbour, then propagate the weaker clues and cross out impossible seats. Facing decides left and right: in a row facing the same way as the observer reads, left and right follow the sitters; around a circle facing the centre, a person left hand points to the next seat clockwise and the right hand to the previous seat anticlockwise, opposite to the observer watching the top of the circle. Around a circle one seat must be fixed arbitrarily to stop rotations filling the page with copies of one arrangement. Draw-eliminate means every new clue is tested against the drawn seats, and a clue that forces a contradiction splits the puzzle into cases, each carried until it dies or finishes. Mini-example: fixing P at the top of a circle facing centre puts the immediate-left neighbour at the next clockwise seat, not the seat on the observer left of the page. Trap variants translate left from the observer viewpoint for centre-facing sitters, move a whole row when a turn happens, or guess a full seating where the question only needs one forced neighbour. Fix, place, eliminate, then answer only the seat asked for.`,
+      },
+      {
+        title: "Eliminate cube nets by opposite faces and shared edges",
+        body: `A cube net folds into a die only when its face adjacencies match the die, and opposite faces are the fastest test because opposites never share an edge on the cube. In a straight row of three squares in a net, the two end squares fold to opposite faces, with the middle square adjacent to both; in a cross, the square above the centre is opposite the square below it, the left square opposite the right square, and the centre opposite any extra square attached beyond a flap. Fix the given die opposite pairs first, for example 1 opposite 6, 2 opposite 5 and 3 opposite 4, then inspect each candidate net for a pair that the die places opposite appearing edge-adjacent in the net: that net folds to a different die and is eliminated. A second test uses one corner: at a real cube corner the three faces meet pairwise, and their clockwise order is fixed, so a net whose corner order is reversed folds inside-out relative to the given die. Mini-example: a net placing 1 directly above 6 with a shared edge cannot fold to a die where 1 is opposite 6, however tidy the flat pattern looks. Trap variants check only that all six faces appear, treat the two end squares of a wrapping four-row as opposites when they actually meet at the seam, or mirror a corner order. Opposite pairs eliminate most options in seconds, and the corner order settles the survivors.`,
+      },
+      {
+        title: "Describe figure series by count, shading and rotation change",
+        body: `A figure series is read frame by frame because each frame differs from the last by a small delta, a change in count, shading or orientation. Describe every frame in words before choosing: how many elements, which are shaded, where each points and through what angle it turned since the previous frame. Common deltas add or remove one element per step, move the shaded element one step clockwise, rotate an arrow by a fixed angle such as 45 or 90 degrees, or alternate black and white shading. The next frame is then the last frame plus the delta, applied once, with centre elements and outer elements checked separately because they often move at different rates or in opposite directions. Mini-example: a shaded quadrant moving 90 degrees clockwise each frame starting top-left visits top-right, then bottom-right, so the fourth frame shades bottom-left. Trap variants describe only the overall shape, miss that element count also grows, or rotate the whole figure when only one part turns. Verbal description locks the rule; a candidate who cannot say the delta in one sentence is pattern-matching by eye, not solving the series. Check the delta against every given transition, not only the last two frames, before predicting.`,
+      },
+      {
+        title: "Draw the family tree before translating relations",
+        body: `Blood-relation items collapse once the family is drawn as a tree with generations in rows, marriages marked, and every person labelled with gender only when the stem fixes it. Translate each clue into an edge: parent to child is a vertical edge, siblings share a parent edge, and a spouse joins two family lines, which is where in-law relations come from. Then translate the asked relation by walking the tree: siblings of a parent are aunts and uncles, children of siblings are cousins, and a parent of a parent is a grandparent, with maternal and paternal sides kept separate because the stem path decides them. Gender discipline matters: brother and father fix male, sister and mother fix female, while child, spouse and sibling leave gender open, and assuming it invents relations the stem never gave. Mini-example: if A is father of B and B is mother of C, then A is the maternal grandfather of C, because the path C up to mother B then up to her father A stays on the mother side. Trap variants hold two generations in memory, swap maternal and paternal sides, or promote a spouse of a sibling into a blood position the tree does not contain. Draw rows, label edges, walk the path in words, and the asked term names itself.`,
+      },
+      {
+        title: "Decode letter and number codes by mapping every position",
+        body: `Coding-decoding items hide a rule applied uniformly to every letter or word position, and the first task is to write the code beside the plain word so matching positions line up. Common maps shift each letter forward or backward by a fixed number, replace letters by opposite positions summing to 27, such as A with Z and B with Y, reverse the word, or add letter positions to make a number code, as a sum of positions with A equals 1. Find the map from one full example before applying it: CAT coded ECV shifts every letter forward 2, C to E, A to C and T to V, so DOG must shift to FQI by the same forward 2. Number codes are position sums or products checked digit by digit, never guessed from the total alone, because different letter sets can share a sum. Decoding reverses the map on the answer options first when the stem asks for the plain word, and reversed-word codes must be read backwards after any shift. Trap variants fit a shift to the first letter only, apply opposite-letter mapping to half the word, or accept a number code that matches the sum but not the stated rule. Align letters, state the map in one sentence with its direction, then apply it to every position without exception.`,
+      },
+      {
+        title: "Chain coded inequality statements and accept only forced conclusions",
+        body: `Coded inequality statements replace relations with words such as greater than, less than, equal to, greater than or equal to and less than or equal to, and the task is chaining them like a path. Join statements sharing a middle term into one chain and keep the direction of every link: from P greater than or equal to Q, Q greater than R and R equal to S, the chain runs P at least Q, then strictly above R and S, so P is greater than S in every case. A conclusion follows only when it holds in every arrangement satisfying the statements, so test it against the weakest reading the chain allows: with P greater than or equal to Q, the conclusion P greater than Q fails because P equal to Q satisfies the statement. Equality links transmit strictness unchanged, while a greater than or equal to link weakens a conclusion to at least unless another strict link in the chain forces more. Opposite-direction links between the same pair of terms leave that pair unordered unless a path through other terms connects them. Mini-example: A greater than B and B greater than C force A greater than C, but force nothing between A and an unrelated D. Trap variants reverse a chain, upgrade at least to strictly greater, or accept a conclusion true in one possible arrangement. Write the chain once, substitute the equal-allowed case, and only forced conclusions survive.`,
+      },
+      {
+        title: "Measure clock hands by their speeds and calendars by odd days",
+        body: `Clock hands are two runners with fixed speeds around a 360 degree dial. The minute hand completes one turn in 60 minutes, moving 6 degrees per minute, while the hour hand completes one turn in 12 hours, moving 30 degrees per hour plus 0.5 degrees per minute within the hour. The angle between them at any time is the absolute difference of their positions from twelve: at 3:30 the minute hand is at 180 degrees and the hour hand at 3 times 30 plus 30 times 0.5 equals 105 degrees, a difference of 75 degrees. Hands coincide when the minute hand gains a full 360 degrees on the hour hand; gaining 5.5 degrees per minute, this takes 360 over 5.5 minutes, about once every 65.45 minutes, giving 11 coincidences in 12 hours rather than 12. Calendars use odd days, the remainder after whole weeks: an ordinary year has 365 days, one odd day, and a leap year 366 days, two odd days, so the same date advances one weekday after an ordinary year and two after a leap year crossed in between. Month lengths and the leap rule, divisible by 4 with century years needing divisibility by 400, supply the days between closer dates. Trap variants freeze the hour hand on the hour number, count both endpoints in a date gap, or add a leap odd day for a February that lies outside the interval asked for. Compute each hand position from twelve, subtract, and count odd days only over the exact interval.`,
+      },
+      {
+        title: "Run the paper in three passes and debrief every error into a fix",
+        body: `The test method has an in-paper half and a debrief half. In the paper, pass one answers every item solvable without thought and marks the rest, pass two returns to marked items with a strict per-question cap near 90 seconds for aptitude items, and pass three adds nothing guessed in panic. Negative marking makes guessing an expected-value decision: on a 1-mark four-option item with one-third penalty, a blind guess earns one quarter times 1 plus three quarters times minus one-third, namely zero, while eliminating two options makes the same guess worth one-third of a mark in expectation. Mark confidence buckets beside attempts, A above 90 percent sure, B 60 to 90, C 30 to 60 and D below 30, and audit the mock afterwards: A items must be almost always right, D items should have been skipped, and any item taking over about 4 minutes is flagged in the time-per-question audit regardless of outcome. Tag every error into one of five failure families, concept gap, procedure gap, speed gap, focus gap from misreading or slips, and stamina gap late in the paper. Log each error with its family and one-line root cause, prescribe exactly one corrective action per family, schedule it within days, then re-test the same family in the next mock and close the entry only when the error stops repeating. The score moves when the log shrinks, not when mock count grows.`,
+      },
+    ],
+    worked: [
+      {
+        title: "Worked: table growth, absolute versus percentage change",
+        body: `Table units: A goes 80 to 100, B goes 120 to 150. Step 1, read exact rows and columns. Step 2, A gains 20 units, 20/80 equals 25 percent. Step 3, B gains 30 units, 30/120 equals 25 percent. Step 4, answer by wording: B grew more absolutely, both equally in percent. Trap: an unqualified grew-more option mixes the two comparisons until the question specifies one.`,
+      },
+      {
+        title: "Worked: data sufficiency for x from two statements",
+        body: `Question: find x. I: x+y equals 10. II: y equals 4. Step 1, I alone admits (1,9), (2,8), (10,0) — two valid cases, different x, so insufficient. Step 2, II alone fixes y, says nothing on x — insufficient. Step 3, together x+4 equals 10 forces x equals 6 uniquely. Answer: both together suffice. Counterexample-first proves insufficiency faster than failed solving.`,
+      },
+      {
+        title: "Worked: direction by vectors, displacement versus path",
+        body: `Route: 3 km east, 4 km north, 2 km west. Step 1, coordinates east +x, north +y. Step 2, sum x: 3-2 equals 1; sum y: 4. Step 3, endpoint (1,4), straight-line distance sqrt(17) km, about 4.12 km, north-east. Step 4, path walked is 9 km — a different answer. Errors come from reporting path length or judging left-right after a turn instead of using fixed coordinates.`,
+      },
+      {
+        title: "Worked: painted cube counts for n equals 4 with conservation check",
+        body: `Problem: all-faces-painted cube cut 4 by 4 by 4; how many have exactly two painted faces? Step 1, partition by location: corners 8 with 3 faces. Step 2, edge non-corners 12(4-2) equals 24 with 2 faces — the answer. Step 3, face-interior 6(4-2) squared equals 24 with 1 face; interior (4-2) cubed equals 8 with none. Step 4, check: 8+24+24+8 equals 64 equals 4 cubed, nothing missed or doubled.`,
+      },
+      {
+        title: "Worked variant, timed: same slice share, different pie totals",
+        body: `Problem: in year one a pie of total 800 units gives a category a 90 degree slice; in year two the total is 1200 units and the same category takes 25 percent. How many more units is the category in year two, and what is the percentage increase from year one? Aim for about 45 seconds. Step 1, convert shares with their own totals: year one share is 90/360, one quarter of 800, namely 200 units; year two share is 25 percent of 1200, namely 300 units. Step 2, absolute difference: 300 minus 200 equals 100 units more. Step 3, percentage increase with year one as base: 100 over 200 equals 50 percent. Step 4, wording check: the question asked for both an amount and a percent, so both numbers are reported. Trap step: equal shares invite the answer equal amounts, which ignores that the pies have different totals; dividing the 100 unit rise by year two 300 gives about 33 percent and uses the ending value as base, whereas percentage increase always divides by the starting year one value. Share equality is a statement about fractions of different wholes, never about amounts until totals are applied.`,
+      },
+      {
+        title: "Worked: circular seating facing the centre by strongest clue",
+        body: `Problem: P, Q, R, S, T and U sit around a round table facing the centre. Q sits opposite P. R is the immediate left neighbour of P. S is the immediate right neighbour of Q. Who is the immediate right neighbour of R? Step 1, draw six seats clockwise and fix P at the top seat; fixing one seat stops rotations creating copies. Step 2, opposite means three seats away, so Q takes the bottom seat. Step 3, facing the centre, left is the next seat clockwise: R, immediate left of P, takes the next clockwise seat from the top. Step 4, right is the previous anticlockwise seat: S, immediate right of Q at the bottom, takes the seat before Q anticlockwise. Step 5, T and U fill the last two seats in some order, which the clues do not fix. Step 6, R immediate right neighbour is the previous anticlockwise seat from R, which is P at the top. Answer: P. Trap step: reading left from the observer at the top of the page swaps R and S sides, and insisting T and U be ordered wastes time on seats the question never asks about.`,
+      },
+      {
+        title: "Worked: eliminating a cube net with opposite faces",
+        body: `Problem: a die has opposite pairs 1 opposite 6, 2 opposite 5 and 3 opposite 4. Net X places 1 and 6 in a straight row with one square between them. Net Y places 1 directly beside 6 sharing an edge in an L shape. Which net can fold to the given die? Step 1, recall the row rule: in a straight row of three, the end squares fold up as opposite faces, so X puts 1 opposite 6 exactly as the die requires. Step 2, apply the adjacency rule: opposite faces of a real cube share no edge, so Y, with 1 and 6 sharing an edge in the flat net, folds to adjacent faces and cannot be the given die. Step 3, eliminate Y and keep X, then spot-check one corner of X: its three meeting faces must be pairwise adjacent on the die, which holds when no opposite pair is chosen among them. Answer: X only. Trap step: checking only that both nets contain digits 1 to 6 accepts Y, because presence of faces is never the test; adjacency in the net must match adjacency on the cube.`,
+      },
+      {
+        title: "Worked: figure series with rotation and growing element count",
+        body: `Frames described in words: frame 1 has one small circle and the bottom-right quadrant of a square shaded. Frame 2 has two circles and the bottom-left quadrant shaded. Frame 3 has three circles and the top-left quadrant shaded. Step 1, count delta: circles increase by one each frame, 1, 2, 3, so frame 4 has four circles. Step 2, shading delta: the shaded quadrant moves one quadrant clockwise each frame, bottom-right to bottom-left to top-left, so frame 4 shades top-right. Step 3, combine: frame 4 is one square with four circles and the top-right quadrant shaded, with no other change unless a frame showed one. Step 4, audit transitions: the count rule and rotation rule both held on frame 1 to 2 and on frame 2 to 3, so one application reaches frame 4. Trap step: continuing only the rotation gives the right shading with the wrong circle count; the delta is invisible unless each frame is described by count and shading separately.`,
+      },
+      {
+        title: "Worked: counting a hidden-cube stack by column heights",
+        body: `Problem: a stack plan viewed from above shows column heights in two rows. Back row, left to right: 2, 3, 1 cubes high. Front row, left to right: 1, 2, 0 cubes high. How many cubes in total? Step 1, read the plan as columns, not as visible faces: each number is the full height of one vertical column, including cubes hidden behind and underneath visible tops. Step 2, add the back row: 2 plus 3 plus 1 equals 6. Step 3, add the front row: 1 plus 2 plus 0 equals 3, where 0 means an empty plan cell with no column. Step 4, total is 6 plus 3 equals 9 cubes. Step 5, audit by layers: bottom layer has 5 occupied columns, second layer has columns of height at least 2, namely back-left 2, back-middle 3 and front-middle 2, totalling 3, and third layer has the single column of height 3, totalling 1, and 5 plus 3 plus 1 equals 9, matching the column sum. Trap step: counting only visible cube faces from one view misses the hidden supports under every visible top cube, and treating the 0 cell as one cube adds a phantom column. Heights first, layers as a check, total second.`,
+      },
+      {
+        title: "Worked: bar growth and line cumulative sales read together",
+        body: `Data in text: bar heights for production are 120 in 2021, 150 in 2022 and 180 in 2023, in thousand units. A line shows cumulative sales of 100 by end of 2021, 260 by end of 2022 and 430 by end of 2023, in thousand units. Step 1, bar growth in the latest year: (180 minus 150) over the starting 150 equals 30 over 150, namely 20 percent, dividing by the earlier year as base. Step 2, sales in 2023 alone are not the line value 430, because the line is cumulative: subtract successive points, 430 minus 260 equals 170 thousand units sold during 2023. Step 3, compare with 2023 production: sales 170 against production 180 leave 10 thousand units added to stock that year, assuming no other movement is stated. Step 4, wording check: growth percent, one-year sales and stock change are three different quantities, each computed from its own pair of numbers. Trap step: reading 430 as 2023 sales, or dividing the production rise by the ending 180 to get about 16.7 percent, uses a cumulative point as a period amount and the wrong base. Bars give period amounts, lines here give running totals, and differences recover periods.`,
+      },
+      {
+        title: "Worked variant, timed: pie slice to amount to average",
+        body: `Problem: a pie chart of total collection 9600 units has a category spanning 135 degrees. That category amount is shared equally by 12 workers. Find the category amount and the average per worker, aiming for about 60 seconds. Step 1, convert the slice with its own total: 135 over 360 equals three eighths, and three eighths of 9600 equals 3600 units. Step 2, name the middle quantity: 3600 units is the amount for the group, not yet an average. Step 3, divide by the worker count: average per worker is 3600 over 12 equals 300 units. Step 4, unit check: degrees became units only after multiplying by the stated total, and units became per-worker units only after dividing by 12. Trap step: stopping at 3600 answers amount, not average, and reporting three eighths or 37.5 percent as an amount skips multiplying by total 9600. The chain is slice share, then amount, then average, in that order.`,
+      },
+      {
+        title: "Worked: family-tree path from maternal grandfather to great-uncle",
+        body: `Problem: A is the father of B. B is the mother of C. C is the sister of D. E is the brother of A. How is E related to C? Step 1, draw generations: top row A, next row B, next row C and sibling D. Step 2, place edges: A to B is parent-child, B to C and B to D are parent-child with C and D siblings, and E joins A as his brother in the top generation. Step 3, walk from C upward: C to mother B, then B to her father A, so A is maternal grandfather of C. Step 4, extend one more edge: E is brother of A, the maternal grandfather, so E is the brother of C maternal grandfather, called great-uncle. Step 5, gender check: father, mother and brother fix A male, B female and E male, while C sister fixes female and D gender stays open, which the answer never needs. Answer: great-uncle, on the mother side. Trap step: calling E an uncle drops a generation, and calling A a paternal grandfather reverses the side; the drawn path names the side automatically.`,
+      },
+      {
+        title: "Worked: forward-shift coding and decoding",
+        body: `Problem: SUN is coded as VXQ. Code TIP by the same rule, then decode WLS. Step 1, align letters: S to V, U to X and N to Q, each step forward 3 in the alphabet. Step 2, verify the shift on all three letters, because one matching letter could hide a different rule such as shifting only consonants. Step 3, apply forward 3 to TIP: T to W, I to L and P to S, giving WLS. Step 4, decode WLS by reversing the map: W back 3 is T, L back 3 is I and S back 3 is P, recovering TIP. Step 5, state the rule with direction, forward 3, before choosing options, so an option coded backward 3 is rejected even though the letters look related. Answer: TIP codes to WLS, and WLS decodes to TIP. Trap step: shifting by growing position 1, 2, 3 sends S to T, not V, so it fails at the first letter; one uniform map must explain every aligned pair.`,
+      },
+      {
+        title: "Worked: chaining greater, equal and at-least statements",
+        body: `Problem: statements are P greater than or equal to Q, Q greater than R, and R equal to S. Conclusions: I, P greater than S. II, Q equal to S. Which conclusion follows? Step 1, write one chain: P at least Q, Q strictly above R, R equal to S, so the weakest allowed reading is P equal to Q for the first link while Q stays strictly above S. Step 2, test I in that weakest reading: P equal to Q and Q greater than S give P greater than S, and any larger P only strengthens it, so I holds in every case. Step 3, test II: Q greater than R and R equal to S give Q greater than S in every case, so Q equal to S never holds and II fails. Step 4, answer: only I follows. Trap step: upgrading the first link to strict greater would also pass I here but for the wrong reason, and on a conclusion P greater than Q that upgrade would invent a following conclusion the equality case kills. Test the equal-allowed case before accepting any strict conclusion touching an at-least link.`,
+      },
+      {
+        title: "Worked: hand angle at 4:20 and the next weekday by odd days",
+        body: `Problem part one: find the smaller angle between clock hands at 4:20. Step 1, minute hand: 20 minutes times 6 degrees per minute equals 120 degrees from twelve. Step 2, hour hand: 4 hours times 30 degrees plus 20 minutes times 0.5 degrees per minute equals 120 plus 10 equals 130 degrees. Step 3, difference is 10 degrees, already the smaller angle, and the hands next coincide after the minute hand gains those 10 degrees at 5.5 degrees per minute, about 1.8 minutes later. Part two: 15 August 2024 is Thursday; find 15 August 2025. Step 1, count days between the dates: the interval contains no 29 February, because February 2024 lies before August 2024 and 2025 is not a leap year, so the gap is 365 days. Step 2, odd days: 365 equals 52 weeks plus 1 day, one odd day. Step 3, advance Thursday by one weekday to Friday. Trap step: freezing the hour hand at 120 degrees wrongly gives zero angle, and adding a leap odd day merely because 2024 is a leap year ignores where February falls inside the interval.`,
+      },
+      {
+        title: "Worked: both, either, exactly one and neither from two groups",
+        body: `Problem: in a class of 60 students, 35 play cricket, 25 play football, and 12 play both. Find students playing at least one game, exactly one game, and neither game. Step 1, add the groups with overlap correction: at least one equals 35 plus 25 minus 12 equals 48, subtracting both once because those 12 were counted twice. Step 2, neither is total minus either: 60 minus 48 equals 12. Step 3, exactly one splits the overlap away from each group: cricket only 35 minus 12 equals 23, football only 25 minus 12 equals 13, total 36. Step 4, audit regions: both 12 plus cricket only 23 plus football only 13 plus neither 12 equals 60, every student counted once. Trap step: adding 35 and 25 to get 60 and concluding nobody is left out double counts the overlap and erases the neither region. Both is subtracted once for either, and removed from each group when isolating exactly one.`,
+      },
+      {
+        title: "Worked mini-example: debriefing one mixed mock into prescriptions",
+        body: `Mini-example: a 40-question aptitude drill has a one-mark block of 30 attempted items, 18 correct and 12 wrong, plus several items taking over 4 minutes. Step 1, score the block with negative marking: 18 correct minus one-third of 12 wrong equals 18 minus 4 equals 14 marks. Step 2, sort by confidence: suppose the 20 A and B attempts gave 18 correct and 2 wrong, while the other 10 low-confidence attempts were all wrong; keeping only A and B attempts would score 18 minus two-thirds, about 17.3 on this block, so the prescription is skip D and require elimination before C guesses. Step 3, tag errors: 5 concept gaps on percentages, 4 focus slips copying numbers, 3 speed gaps over 4 minutes. Step 4, prescribe one fix each: a timed reverse-percent drill, a stem reread plus unit check habit, and a 75-second cap with third-pass skipping. Step 5, log all three with dates and re-test the same families in the next drill, closing an entry only when its error stops repeating. Trap step: deciding only to attempt more mocks leaves the same three families to repeat; the debrief converts one drill into three scheduled repairs.`,
+      },
+      {
+        title: "Worked: letter steps and interleaved number series",
+        body: `Problem part one, letters: A, C, F, J, O, ? Step 1, convert positions with A equals 1: 1, 3, 6, 10, 15, with steps plus 2, plus 3, plus 4, plus 5. Step 2, the next step is plus 6, giving 21, letter U. Part two, interleaved numbers: 4, 7, 9, 11, 14, 15, ? Step 3, split odd positions 4, 9, 14 and even positions 7, 11, 15: odd gaps are plus 5 each and even gaps are plus 4 each. Step 4, the blank is the next odd position, so continue the odd subsequence by plus 5 from 14 to 19. Answer: letters U, numbers 19. Trap step: forcing one step pattern across letter names without positions, or one difference rule across the interleaved numbers, breaks by the third term of a subsequence; split first, then continue the subsequence the blank belongs to.`,
+      },
+    ],
+    exam: [
+      {
+        question: `Practice: (2-mark) A pie chart of a total of 800 units has a category spanning 90 degrees. Another year total is 1000 with the same category at 20 percent. How many units is the category in year two, and how does it compare with year one? A. 200, equal B. 250, 50 more C. 200, 50 more D. 250, equal`,
+        answer: `Answer A. Year one: 90/360 is one quarter of 800, namely 200. Year two: 20 percent of 1000 is also 200, so the amounts are equal despite different shares and totals. B and D import one quarter into year two (250), and C invents a 50-unit gap neither conversion produces. Convert each proportion with its own total before comparing.`,
+      },
+      {
+        question: `Practice: (1-mark) Sequence: 2, 6, 15, 31, 56, ? A. 92 B. 88 C. 81 D. 104`,
+        answer: `Answer A. Differences 4, 9, 16, 25 are squares 2^2 to 5^2, so next difference 36 gives 56+36 equals 92. B ignores the established squares, C fits 56 only, and D invents jumps the four differences never showed. One rule must explain every difference.`,
+      },
+      {
+        question: `Practice: (1-mark) If P then Q is given. Which statement is equivalent to it? A. If Q then P B. If not P then not Q C. If not Q then not P D. P and Q are both true`,
+        answer: `Answer C, the contrapositive (not Q then not P). A is the converse, B the inverse negating without swapping — neither equivalent. D asserts joint truth the conditional never claims; it holds even when P is false. Test A on divisible-by-4 implies even: 6 is even, not divisible by 4.`,
+      },
+      {
+        question: `Practice: (1-mark) A student is 7th from the top and 9th from the bottom of a ranking. How many students are there? A. 16 B. 15 C. 14 D. 63`,
+        answer: `Answer B. The student sits in both counts, so total is 7+9-1 equals 15. A double-counts the student, C subtracts the student away entirely, and D multiplies ranks meaninglessly. That minus one is the whole question, as in queues and seating rows.`,
+      },
+      {
+        question: `Practice: (2-mark) A cube painted on all faces is cut into 3 by 3 by 3 unit cubes. How many small cubes have exactly one painted face? A. 8 B. 12 C. 6 D. 1`,
+        answer: `Answer C. One-painted cubes are face centres: 6(3-2) squared equals 6. A counts corners (3 faces), B edge cubes (2 faces), and D the lone interior cube (none). Check: 8+12+6+1 equals 27 equals 3 cubed.`,
+      },
+      {
+        question: `Practice: (1-mark) All squares are rectangles. Which statement must be true? A. All rectangles are squares. B. Some rectangles are squares. C. No rectangle is a square. D. Some squares are not rectangles.`,
+        answer: `Answer B. All squares inside rectangles means the rectangles that are squares form a non-empty overlap, so some rectangles, namely the squares themselves, are squares. A reverses the subset direction; rectangles are the larger set and include non-squares. C contradicts the overlap directly. D contradicts the given all squares statement. Direction is the whole test: the smaller set sits inside the larger, never the reverse unless stated.`,
+      },
+      {
+        question: `Practice: (2-mark) Five friends sit in seats numbered 1 to 5 from left to right, where right means a seat number one higher. E sits in seat 5. A sits second from the left. B sits immediately to the right of A. D sits immediately to the left of E. Who sits in the middle seat, seat 3? A. A B. B C. C D. D E. E`,
+        answer: `Answer B. Fix seats by number first: E is seat 5, A second from left is seat 2. B immediately right of A, one number higher, is seat 3, which is the middle seat asked for. D immediately left of E is seat 4, leaving C to seat 1 by elimination. The middle seat is therefore B regardless of any other pairing. Trap options name the strong-clue people themselves; the question asks for a seat number, so translate every clue into that numbering before answering.`,
+      },
+      {
+        question: `Practice: (1-mark) A dome shape has a flat base at the bottom and a dot at its highest point, slightly right of centre. Which description is its water image? A. Flat side at the top, dot at the lowest point slightly right of centre B. Flat base still at the bottom, dot at the highest point slightly left of centre C. Flat side at the top, dot at the lowest point slightly left of centre D. Unchanged from the original`,
+        answer: `Answer A. Water image flips top and bottom only: the flat base becomes a flat side at the top, the dot at the highest point becomes a dot at the lowest point, and right of centre stays right of centre because left-right positions are untouched. B flips left and right, the mirror image, moving the dot to the left while keeping it at the top. C flips both axes, a half turn, moving the dot to the lowest point on the left. D applies no transformation. Water keeps left-to-right order while mirror reverses it, and the sideways position of the dot is the tell.`,
+      },
+      {
+        question: `Practice: (1-mark) Sequence: 3, 6, 5, 10, 9, 18, ? A. 17 B. 19 C. 36 D. 16`,
+        answer: `Answer A. Operators alternate in turn: times 2 gives 6, minus 1 gives 5, times 2 gives 10, minus 1 gives 9, times 2 gives 18, so the next operation is minus 1, giving 17. B continues a growing-difference guess the transitions already contradict. C applies times 2 then would need the minus 1 skipped. D fits a loose near-miss with no operator pair explaining every step. One alternating pair must cover all five transitions given.`,
+      },
+      {
+        question: `Practice: (1-mark) Timed, target about 60 seconds. Figure series described in words: frame 1 shades the bottom-left quadrant of a square, frame 2 shades the bottom-right quadrant, frame 3 shades the top-right quadrant. Which quadrant is shaded in frame 4? A. Top-left B. Bottom-left C. Top-right D. Bottom-right`,
+        answer: `Answer A, top-left. Describe the delta before predicting: the shaded quadrant moves one quadrant anticlockwise each frame, bottom-left to bottom-right to top-right, so one more anticlockwise step reaches top-left. B repeats frame 1 as if the cycle had length 3, but quadrants cycle through four positions. C repeats frame 3 with no move. D moves clockwise instead. The rotation direction, read from two successive transitions, decides the fourth frame.`,
+      },
+      {
+        question: `Practice: (2-mark) A pie chart of total expenditure 18000 has rent spanning 60 degrees. Rent is shared equally by 3 offices. The average rent per office is: A. 1000 B. 6000 C. 3000 D. 500`,
+        answer: `Answer A. Convert slice to amount with its own total: 60 over 360 is one sixth, and one sixth of 18000 equals 3000. Then average over offices: 3000 over 3 equals 1000 per office. B divides the total by 3 and never applies the slice. C stops at the amount stage and answers rent total, not per-office average. D divides the slice amount by 6 a second time. The chain is slice, then amount, then average.`,
+      },
+      {
+        question: `Practice: (1-mark) A 1-mark item has four options and a one-third mark penalty for a wrong answer. A candidate has eliminated one option and guesses among the remaining three. The expected value of guessing is: A. 0 B. one-third of a mark C. one-ninth of a mark D. minus one-third of a mark`,
+        answer: `Answer C. With three options left the guess is correct with probability one third: expected value equals one third times 1 plus two thirds times minus one-third, which is one third minus two ninths, namely one ninth of a mark. A zero is the blind four-option guess, where one quarter times 1 plus three quarters times minus one-third cancels exactly. B one-third is the value after eliminating two options instead of one. D counts the penalty alone and ignores the gain case. Each eliminated option raises the success probability and turns the gamble further positive.`,
+      },
+      {
+        question: `Practice: (1-mark) Timed, target about 60 seconds. M is the brother of N. N is the mother of O. P is the father of O. How is M related to O? A. Maternal uncle B. Paternal uncle C. Brother D. Grandfather`,
+        answer: `Answer A. Walk the tree from O upward: O mother is N, and M is brother of N, so M is the brother of O mother, a maternal uncle. B paternal uncle would need M to be brother of father P, which no clue states; P himself is the distracting father edge on the other side. C brother skips a generation, and D grandfather inserts two upward steps the path does not contain. Draw the two edges O to N to M and the side names itself.`,
+      },
+    ],
+    cheat: [
+      "Charts first: axes, units, scale, absolute versus cumulative, truncated-axis check.",
+      "Percentage change divides by the starting value: rise 80 to 100 is 25 percent, not 20 percent.",
+      "Pie amount is theta/360 times that period total; convert with its own total before comparing years.",
+      "Seating: fix the strongest clue, draw seats, facing centre makes left clockwise; cube-net opposites never share an edge.",
+      "Series: differences, ratios, interleaving, letter positions A equals 1; figure series state count, shading and rotation delta per frame.",
+      "Blood relations draw generations and genders; coded inequalities chain relations and accept only conclusions true in the weakest allowed case.",
+      "Venn counting: either is A plus B minus both, neither is total minus either, exactly one removes both from each group.",
+      "Painted cube partition 8, 12(n-2), 6(n-2)^2, (n-2)^3 sums to n cubed; mirror flips left-right and reverses order, water flips top-bottom keeping order.",
+      "Clocks and calendars: minute hand 6 degrees per minute, hour hand 0.5; odd days are 1 for an ordinary year and 2 for a leap year.",
+      "Data sufficiency: build two situations satisfying the statements with different target values; if both exist, the statements are insufficient.",
+      "Cumulative lines: the amount for one period is the difference between successive points, never the cumulative value itself.",
+      "Cube nets: in a straight row of three the end squares become opposite faces; the two ends of a wrapping four-row meet at the seam and are not opposites.",
+      "Three-pass order: pass one clean solves, pass two marked items under a strict cap, pass three no panic guesses; guess only when elimination makes expected value positive.",
+    ],
+    recap: `Represent before calculating. Charts need axes, units and the correct baseline, with proportions converted using their own totals. Logic becomes subsets and implications, tested by counterexamples and the contrapositive. Spatial items track invariants and marks through rotations, reflections and reverse unfolding, and cube counts partition every unit once. Each distractor names the representation that was skipped. The same order of work, fix coordinate or facing convention, translate the statement, then compute, handles directions, ranks, seating and folds, because every one of those items punishes a conclusion drawn before its reference frame was made explicit. Seating, cube nets, series depth, blood relations, coded statements, clocks, calendars, Venn counts and the three-pass debrief loop all reward fixing the representation before calculating.`,
+    diagram: {
+      title: "Data interpretation reading loop",
+      caption: "Identify axes and units, fix the comparison and baseline, estimate, then compute only the quantities asked for.",
+      mermaid: `flowchart LR
+  A[Axes units scale] --> B[Target comparison and baseline]
+  B --> C[Estimate from values]
+  C --> D[Compute only what is asked]
+  D --> E[Check unit and magnitude]`,
     },
-  "gate-cs-general-aptitude-and-gate-strategy-spatial-and-analytical-aptitude":
-    {
-      intro: `Spatial and analytical aptitude measure mental rotation, arrangement reasoning, pattern completion, and visual elimination — the ability to see a 3D object from 2D, count hidden cubes, or select the missing piece. The subject is systematic: physical rules (rotations, reflections, projections) applied without imagination-dependency, turning fuzzy puzzles into checklist procedures.`,
-      foundations: `Families: counting cubes/stacks from a rendered sketch, folding/unfolding nets and boxes, rotations and reflections (mirror/water image), pattern completion with missing shapes, and analytical ordering (rankings, races, schedules). The foundation is disciplined geometry: every 3D object can be described by layers (bottom to top) with counts per layer; every rotation is a composition of 90° turns around axes; every reflection is a flip along an axis; eliminations happen by marking anchors (distinct features) and tracking them through the transformation.`,
-      concepts: [
-        {
-          title: "Counting cubes and hidden structure.",
-          body: `Method: count visible cubes per horizontal layer, add hidden support cubes (if a cube is floating in view, it rests on an equal or greater stack); never trust "looks like N cubes" impressions — draw the layer grid and fill systematically. Two common traps: cubes obscured behind others (the row you see, not the depth you assume) and cubes on the far side (visible condition: the nearest surface of a cube is visible; check the viewing angle). The exam draw is almost always slightly smaller than imagination suggests; count by layers.`,
-        },
-        {
-          title: "Folding and unfolding: nets to boxes to faces.",
-          body: `A cube net has 6 squares; opposite faces are never adjacent along an edge; when folded, adjacent-in-net faces become adjacent in the cube; check opposites by folding mentally in two 90° turns: after two folds, the far face is opposite the starting face; configurations with 4-in-a-row plus two attachments are the common traps. The elimination trick: mark the face with the distinctive marking, rotate it to the reference orientation, and see where neighbors land; matching one local configuration is enough to eliminate wrong options.`,
-        },
-        {
-          title: "Reflections vs rotations: the mirror vs the turn.",
-          body: `Mirror image: flip horizontally (left-right swap); water image: flip vertically (top-bottom swap); neither involves rotating the shape by 90°/180°. Text in mirror shows reversed letters in original order with each letter mirrored; numbers like 6 and 9 swap; under 90° clockwise rotation, right side faces down, bottom faces left, etc. — always re-derive from the axes, never rely on feel. The error that costs candidates: assuming water image equals flipping the paper vertically, when the actual rule flips each glyph individually too.`,
-        },
-        {
-          title: "Pattern completion and figure series.",
-          body: `Patterns vary by: number of elements (add/remove), shading (rotate/fill), positions (rotate around center), line counts (increase/decrease), or combinations. Strategy: describe each frame in words before choosing ("three arrows, two shaded, rotating 90°"), find the delta rule, and predict the next frame; when stuck, check whether the rule applies to the center element vs the periphery, or distinguish black/white alternation. The GATE spatial section is rarely hard if described verbally; it is brutal if pattern-matched by eye alone.`,
-        },
-      ],
-      worked: [
-        {
-          title: "Count cubes in a stepped 4×3×2 arrangement.",
-          body: `Draw layers from top: layer 3 (z=2): single cube at (1,1) = 1; layer 2 (z=1): two cubes at (1,1) and (2,2) = 2; layer 1 (z=0): 3×2 grid minus 2 stacked = 4 more → total 1+2+4? No — per-layer direct counts: top 1, middle 2 (at stacked positions), bottom 6 (=4+2 underneath) → total 1+2+6 = 9. Plus verify by counting visible faces: front face shows 3, side shows 2, top shows 3; consistency checks: no floating cube, stack counts match. Answer: 9 cubes.`,
-        },
-        {
-          title: "Identify the cube net that folds into the given die.",
-          body: `Opposite pairs in candidate nets: check each net by folding mentally; eliminate any net where two opposite-appearing faces are adjacent in the given die (that rules out two options); with one option left, confirm the shared edge — done. The "two opposites adjacent" elimination removes most options in one step; this is the efficient path through every die question.`,
-        },
-        {
-          title:
-            "Analytical: A finishes before B; C before D; B before C; order?",
-          body: `Chain: A < B < C < D → order A, B, C, D. Ranking-style analytical puzzles chain the given comparisons transitively; when some comparisons are open, enumerate free orders against fixed anchors. Races: finishing order from "A beat by B, C beat D" — assign positions greedily; schedules: build a grid, fill definite times first, propagate constraints to neighbors.`,
-        },
-        {
-          title: "Figure series with rotating shaded quadrant.",
-          body: `Each frame: a square divided into four quadrants; shaded quadrant moves one quadrant clockwise each step; after 4 frames returns to start. Given three frames, the fourth shades the quadrant reached by one more clockwise move. Describe aloud: "shaded quarter moves 90° clockwise each frame" — verbal description locks the rule; mis-describing means mis-seeing.`,
-        },
-      ],
-      exam: [
-        {
-          question:
-            "How many cubes are needed for a staircase of 3 steps, each step 2 cubes wide?",
-          answer:
-            "Step 1 (front): 2 cubes, step 2: 2 cubes on top of 2 base = 4, step 3: 2 on top of 4 = 6; total 2+4+6 = 12. Alternative count: layers bottom-back: 6, middle: 4, top: 2 = 12 — same answer. Method: count per layer every time.",
-        },
-        {
-          question:
-            "A cube is painted on all six faces then cut into 27 unit cubes. How many have exactly 3 painted faces?",
-          answer:
-            "Only the 8 corner cubes have 3 painted faces. Exactly 2 painted: 12 edge-center cubes; exactly 1: 6 face-center; 0: the single inner cube. Totals check: 8+12+6+1 = 27 ✓. The corner rule is invariant for any n×n×n: always 8 three-face cubes.",
-        },
-        {
-          question: 'Which of the following is the water image of "B6S"?',
-          answer:
-            'Flip vertically: the B becomes its vertical mirror (remains B in most fonts), 6 becomes 9, S becomes itself mirrored (S is vertically symmetric) → "S9B" reading order reversed with glyphs flipped — effectively the water image shows "B6S" upside down: S-like glyph, then 9, then B-like glyph. The exam expects careful glyph-level vertical flip, not order reversal alone.',
-        },
-        {
-          question:
-            "In a race, A finished before B, C finished after D, and D finished before A. Who won?",
-          answer:
-            "C after D; D before A; A before B → C > D > A > B in time (slower is later); the winner is the one with the smallest time: D. Chain: C–D–A–B → D first, then A, then B, C last. Always write the chain with positions sorted; the race order emerges directly.",
-        },
-      ],
-      cheat: [
-        "Count cubes by horizontal layers; add hidden supports.",
-        "Opposite faces in a cube net: never adjacent; test two-net elimination first.",
-        "Mirror = horizontal flip; water image = vertical flip; glyphs flip individually.",
-        "Analytical: chain all stated comparisons transitively; sort.",
-        "Figure series: describe aloud; count elements, shading, rotation.",
-        "Hidden cubes: nearest visible face test; layers bottom-up.",
-      ],
-      recap: `Spatial and analytical aptitude rewards method over imagination: count by layers, fold nets with opposite-face elimination, flip glyphs for mirror questions, chain comparisons for races and schedules — the exam is a series of small deterministic checks, and the candidates who lose are those who squint harder instead of writing more carefully.`,
-      code: {
-        title: "Cube paint analysis (3×3×3)",
-        language: "text",
-        code: `Exactly 3 painted: 8 corners\nExactly 2 painted: 12 edge centers\nExactly 1 painted: 6 face centers\n0 painted: 1 interior cube\n8+12+6+1 = 27 ✓`,
-        explanation:
-          "The formula for n³ sub-cubes scales predictably and is worth deriving once before the exam.",
-      },
-      diagram: {
-        title: "Net folding order",
-        caption:
-          "Start from a central face, fold neighbors up two at a time; opposite faces are never adjacent.",
-        mermaid: `flowchart LR\n  N[Net layout] --> F[Fold two faces]\n  F --> O[Check opposites]\n  O --> V[Verify marker edges]`,
-      },
-    },
-  "gate-cs-general-aptitude-and-gate-strategy-previous-year-question-strategy":
-    {
-      intro: `Previous-year question strategy is the craft of studying GATE papers as a distribution, not a list — classifying every past question by topic, weight, and pattern, so that your preparation targets where marks actually live, not where syllabus chapters lie. The subject is empirical: mine the last 10 papers, build a topic×year frequency table, spot the recurring shapes, and let it set your study order and time-per-topic.`,
-      foundations: `GATE CS spans: 60% technical (Engineering Mathematics, Digital Logic, COA, PDS, Algorithms, TOC, Compiler Design, OS, DBMS, Networks) and the rest general aptitude + technical aptitude. Weights per topic from previous papers (approx. average): Engineering Mathematics 8–9, COA 7–8, OS 8–10, DBMS 7–8, Algorithms 6–8, Digital Logic 4–5, TOC 4, Compiler Design 3–4, PDS 5. Aptitude 15. Pattern: heavy on algorithms + math + OS, lighter on compiler + TOC. Wrong-answer penalty: −1/3 (MCQ), 0 for NAT. Strategy: do every question you know, skip the rest — expected value of attempting uncertain ones is negative.`,
-      concepts: [
-        {
-          title: "The frequency audit: where the marks live.",
-          body: `Download the last 10 GATE CS question papers; create a table: rows = topics, columns = years, cells = marks per topic per year; compute averages. Recurring blocks: computer organization and memory hierarchy appears every year (7–9 marks total); operating systems scheduling and synchronization come up 1–2 questions yearly; engineering mathematics set theory + linear algebra + probability covers a quarter; aptitude is always 15 marks, safe at high accuracy. Your study order should match average marks descending — candidates who study alphabetically or sequentially waste hours on low-yield chapters.`,
-        },
-        {
-          title: "Pattern mining inside topics.",
-          body: `Within OS scheduling, the recurring shape is: given arrival/burst times, compute Gantt chart, average waiting/turnaround time — practice 20 of these and the exam question is a formula lookup. Networks: subnetting numericals recur yearly; learn the magic of 256 − mask and done. DBMS: normalization asked via functional dependency closures — drill closures until automatic; B+-tree operations with figures — rehearse; algorithms: master theorem recurrences and Huffman tree numerical every year. The skill is not "doing past papers" in the abstract — it is recognizing that the exam gives you 80 prototypes in new clothes.`,
-        },
-        {
-          title: "Trap catalogs and the negative-mark harvest.",
-          body: `GATE traps are consistent: (1) confusing "which of the following is NOT true," read the negation; (2) NAT answers in decimal vs percentage — re-read unit; (3) options that all seem plausible because each holds for a different interpretation of the question — check assumptions ("assuming non-negative weights..."); (4) two technically-valid answers where one is "most appropriate" — the wording directs you. Build your own trap log from every mock test you take; 30 traps cover 60% of wrong answers. Never change an answer after full deliberation unless you find a factual misremembering — intuition on first read is usually better calibrated than mid-exam doubt.`,
-        },
-        {
-          title: "Revision scheduling from weights.",
-          body: `Allocate study time proportional to average marks × your weakness; e.g., a strong candidate spends more on OS and math; a weak candidate on aptitude (cheap 15). The final 8 weeks: one full-length mock per week in exam conditions; analysis within 24 hours; map every wrong answer to a category (concept gap, reading trap, time pressure, calculation slip); targeted fix; the same trap never sees you twice. Mock discipline: attempt ML from easier toward harder — never camp on one hard question while aptitude is untouched.`,
-        },
-      ],
-      worked: [
-        {
-          title: "Build a 7-topic × 5-year mark matrix in an hour.",
-          body: `Collect papers (gateoverflow or official PDFs); for each year, grep/extract questions per subject; tally marks; table shows: OS always ≥ 8, Math ≥ 8, Networks ≥ 5, DBMS ≥ 6, COA ≥ 6, Digital Logic ≥ 4. Conclusion: master OS, Math, COA, DBMS deeply — these four are guaranteed half the Technical section; Digital Logic and TOC can be skimmed at moderate depth. The audit is one hour of work that reallocates 100+ study hours where they pay.`,
-        },
-        {
-          title: "Classify 20 past questions by family and difficulty.",
-          body: `Sort 20 random questions: 8 = direct formula application (syllabus-mastered), 6 = multi-step numerical (algorithms/math), 4 = conceptual with ze hidden trap (DBMS normalization), 2 = weird edge case. First-pass accuracy: those 8 and the 6 medium ones; skip the 2 edge cases; this ordering recovers 70 of 100 marks on similar exams. The granularity reveals that 60–70% of GATE is mechanical; your effort should mirror that distribution.`,
-        },
-        {
-          title: "Wrong-answer analysis from a mock attempt.",
-          body: `Mock shows: 4 wrong in OS (all scheduling numerical — fix: redo 25 problems), 3 wrong in networks (subnetting — fix: redo 20 after the mask lesson), 2 wrong in aptitude (verbal — fix: vocab list), 1 wrong due to misread of "NOT" (fix: underline qualifiers in every question — now mandatory), 1 wrong in calc slip (fix: estimation check). The log turns feeling-based preparation into engineering iteration.`,
-        },
-        {
-          title: "Time allocation plan for the 3-hour exam.",
-          body: `First pass (90 min): attempt all direct questions — aptitude, formula-numericals, 1-mark conceptuals; mark unclear for second pass; submit-safe strategy: never leave easy ones for the hard ones. Second pass (60 min): attempt marked questions; skip after two failed attempts. Third pass (30 min): re-check formulas that have surprised you in mocks; do not revisit everything — panic opens new doubts. The plan turns three hours into three controlled passes; average scores rise 8–12 marks vs random-order attempts.`,
-        },
-      ],
-      exam: [
-        {
-          question:
-            "Which topic has historically the highest average weight in GATE CS Technical?",
-          answer:
-            "Engineering Mathematics and Operating Systems and Computer Organization and Architecture consistently carry the heaviest weight — each contributes on the order of 8–10 15-mark questions to each paper. Engineering Mathematics alone historically accounts for a quarter of the Technical section; these two accounts for over a third.",
-        },
-        {
-          question:
-            "Why is it better to skip a question than to guess in GATE MCQs?",
-          answer:
-            "GATE MCQs carry −1/3 penalty for wrong attempt; a blind guess among four options has expected value −1/6 mark per question; skipping yields zero, attempting randomly yields negative — negative marks compound over a paper; only attempt when you can eliminate at least one option, or when the expected value turns non-negative with partial knowledge (eliminate one or two options).",
-        },
-        {
-          question:
-            "What is the correct use of the last 30 minutes of the exam?",
-          answer:
-            'Targeted verification of high-risk formulas and ambiguity re-check — not a full re-read, which breeds doubt; priority: re-derive substitutions for formula questions you were unsure of, and re-read questions flagged with "NOT" or units. Do not revise decisions you already made carefully; the marginal yield of re-reading everything is negative.',
-        },
-        {
-          question:
-            'A candidate marks 45/65 questions; analysis shows 8 wrong all in "not reading carefully." What is the one change most likely to raise the score?',
-          answer:
-            "A mandatory 5-second re-read of every question stem (especially qualifiers) before locking in an answer — the trade costs ~5 minutes overall, recovers nearly a full mark per re-caught misread, and removes the single largest error category — it outweighs more content hours at this stage of preparation.",
-        },
-      ],
-      cheat: [
-        "Mine last 10 papers; build topic×year mark matrix; study in descending weight order.",
-        "Engineering Math + OS + COA = over a third of Technical; master these first.",
-        "Recurring prototypes: OS Gantt charts, subnetting, FD closures, B+-tree ops, Master theorem.",
-        "Skip over guess; attempt only with elimination; −1/3 penalty always.",
-        "Mocks weekly final 8 weeks; wrong-answer taxonomy; never same trap twice.",
-        "Three-pass exam plan: safe first, solve marked second, verify formulas third.",
-      ],
-      recap: `GATE rewards empirical preparation: frequency analysis across past papers, prototype drilling until mechanics are automatic, disciplined error logs, and a three-pass exam strategy — the candidates who understand the paper as a distribution of 70 learnable patterns routinely outscore equally bright peers who treat it as an infinite universe of possible questions.`,
-      code: {
-        title: "Wrong-answer taxonomy log",
-        language: "text",
-        code: `Categories: concept gap / reading trap / time pressure / calculation slip / careless K.\nPer mock: count by category; fix the largest bucket; verify reduction next mock.`,
-        explanation:
-          "Turning feelings into counts is the simplest way to convert mocks into score gains.",
-      },
-      diagram: {
-        title: "Three-pass exam plan",
-        caption:
-          "Safe questions first, marked questions second, formula verification third — never camp on one hard item.",
-        mermaid: `flowchart LR\n  P1[Pass 1: safe questions] --> P2[Pass 2: marked questions]\n  P2 --> P3[Pass 3: verify]`,
-      },
-    },
+  },
 };

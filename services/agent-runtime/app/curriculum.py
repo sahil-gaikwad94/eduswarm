@@ -12,9 +12,9 @@ from pathlib import Path
 from typing import Any
 
 LEGACY = {
-    "Time and Space Complexity": "algo-complexity",
-    "Searching and Sorting": "algo-sorting",
-    "Graph Algorithms": "algo-graphs",
+    "Algorithm Analysis, Correctness & Recurrence Relations": "algo-complexity",
+    "Searching, Sorting & Hashing": "algo-sorting",
+    "Graph Algorithms: Traversal, MST & Shortest Paths": "algo-graphs",
 }
 
 

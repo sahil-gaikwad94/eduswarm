@@ -1,816 +1,842 @@
 import type { TopicLesson } from "../topicLessons.js";
 
 /**
- * Algorithms — 9 authored topic lessons.
- *
- * Standalone chapters per topic. Subject-first prose, foundations, core
- * concepts, worked examples, exam practice, cheat sheet, recap. No shared
- * templates, no runtime composition.
+ * Algorithms — 5 authored topic lessons rewritten from the Notion tutorials
+ * 05.1 to 05.5 (Algorithm Analysis; Searching, Sorting and Hashing;
+ * Divide-and-Conquer and Greedy; Dynamic Programming; Graph Algorithms).
+ * Legacy ids algo-complexity, algo-sorting and algo-graphs are preserved.
  */
 export const algorithms: Record<string, TopicLesson> = {
   "algo-complexity": {
-    intro: `Complexity is the language engineers use to compare algorithms before running them: how cost grows as input grows, ignoring constants and lower-order terms. The subject is asymptotic notation (big-O, big-Omega, big-Theta), recurrence solving (substitution, recursion trees, Master theorem), amortized analysis, and the discipline of reading an algorithm\'s scaling behavior off its structure.`,
-    foundations: `f(n) = O(g(n)) iff ∃c,n₀: f(n) ≤ c·g(n) ∀n ≥ n₀ (upper bound); Ω mirrors with ≥ (lower); Θ = both; o/ω are strict versions. Growth rates: O(1) < O(log n) < O(n) < O(n log n) < O(n²) < O(n³) < O(2^n) < O(n!). Recursion: T(n) = aT(n/b) + f(n); Master theorem cases (compare f(n) vs n^(log_b a)): case 1 f smaller → Θ(n^(log_b a)); case 2 equal → Θ(n^(log_b a) log n); case 3 larger with regularity → Θ(f(n)). Amortized: sequence-average cost, not worst single op (dynamic array append O(1) amortized). Space complexity counts extra memory. Best/average/worst are input-distribution stories, not different notations.`,
+    intro: `Start with a tiny timing trace: growing a list from ten names to a thousand barely moves a binary search, while a straight scan grows a hundredfold. Counting how work grows, not how fast one machine runs today, is the whole point of complexity. Algorithm complexity is the study of how the resources an algorithm uses grow as its input size grows, expressed in asymptotic bounds rather than seconds on one machine. Picture timing a search through ten names today and ten million names next year: a stopwatch tells you about today, while a growth law tells you what tomorrow will demand. Complexity analysis here covers choosing an input-size measure and a meaningful operation to count, best-case, worst-case and average-case costs, the notation O, Ω, Θ, o and ω, loop counting by summation, auxiliary space and recursion depth, correctness by loop invariants and induction, recurrence relations solved by expansion, recursion trees and the Master Theorem, and amortised analysis for sequences of operations. A program that runs quickly on a small test can still scale badly; complexity analysis separates the growth law from constants, hardware and implementation accidents, and it is also distinct from correctness, because a fast algorithm can still return the wrong answer.`,
+    foundations: `Input size n must be defined before any bound is meaningful: elements for array search and sorting, dimension for an n by n matrix, vertices V and edges E for a graph, characters for a string, and bits rather than numeric value for large-integer arithmetic. Under the RAM model, assignment, machine-word arithmetic, comparison, indexing, pointer access and branching each cost constant time; count one representative operation consistently, such as comparisons in sorting or edge examinations in traversal. Formally, f(n) = O(g(n)) when constants c and n0 exist with 0 ≤ f(n) ≤ c·g(n) for all n ≥ n0; Ω reverses the inequality; Θ means both bounds hold; f = o(g) when f/g tends to 0 and f = ω(g) when f/g tends to infinity. The usual hierarchy is 1 < log log n < log n < √n < n < n log n < n² < n³ < 2ⁿ < n!. For example 3n² + 5n + 12 is Θ(n²): at n = 10 the exact count is 362, while at n = 1000 the quadratic term dominates. Worst case is the maximum work over valid inputs of size n, average case needs a stated probability model, and space analysis must say whether input storage is included or only auxiliary space is counted.`,
     concepts: [
       {
-        title: "Big-O, Omega, Theta: reading a bound precisely.",
-        body: `O gives an upper envelope — f ∈ O(n²) says f grows no faster than n² eventually, nothing about tightness; Θ says exactly n²-ish; Ω says at least; misuse floods exam answers ("binary search is O(n)" true but cowardly — Θ(log n) correct and precise). Constants vanish in notation but dominate wall time: 100n vs n² — n² always wins past 100; notation orders growth, benchmarks order engineers. Common mistake: counting loop nesting as exponent verbatim (nested loop with doubling stride is log-depth, not quadratic) — trace iterations, never eyeball braces; the worst-case/average-case/best-case triple prices different input mixes — exams test the distinctions.`,
+        title: "What does growing mean? Size and counted work.",
+        body: `Tiny trace first: searching 10 sorted names needs at most about 4 comparisons, while searching 1,000 needs at most about 10, so the count grows far more slowly than the list. Definition: complexity is a function T(n) of a clearly defined input size, not a timing measured on one laptop. Why it matters: the wrong size measure gives a misleading law; counting numeric value instead of bits hides the real cost of big-integer operations, and writing O(n) for a graph hides whether work depends on V, on E, or on both. Mini-example: searching or sorting an array uses n elements, while graph traversal is honestly O(V + E). Counting comparisons rather than every machine instruction keeps the measure stable across languages. Edge case: binary search is Θ(log n) only because the array is sorted and randomly accessible; on unsorted data the same code shape has no such guarantee, so assumptions belong inside the analysis.`,
       },
       {
-        title: "Recurrences: substitution, trees, Master theorem.",
-        body: `Substitution: guess form (n log n), verify by induction with boundary conditions — tail recursion shrinks by constants is logarithmic; divide-and-conquer shrinks by factors multiplies work per level (merge sort 2T(n/2)+n → n log n by summing n per level × log n levels); Master theorem shortcut solves T(n)=aT(n/b)+f(n) fastest — know the three cases cold; when f(n) straddles cases (f(n) = n^(log_b a)·log n) extended master theorem applies; recursion trees: sum level costs geometrically — leaves × leaf cost + internal — the most robust general tool; every GATE recursion question reduces to one of these three; practice six canonical recurrences until mechanical.`,
+        title: "Best, worst and average case are different questions.",
+        body: `Definition: worst case maximises work over all valid inputs of size n, best case minimises it, and average case expects work under a probability distribution. Why it matters: GATE questions usually ask for the worst case because it needs no distribution, whereas an average without a model is just a guess. Mini-example: linear search finds a first-position target in 1 comparison, needs n comparisons when the target is last or absent, and under a uniform successful position needs (1 + 2 + … + n)/n = (n + 1)/2 comparisons on average. That average is derived, not assumed to be the midpoint of best and worst. Edge case: absence must be given a probability before it enters an average; changing the model changes the answer even though the code is unchanged.`,
       },
       {
-        title: "Amortized analysis: accounting and potential.",
-        body: `Dynamic array append: occasional doubling copy O(n) but charged 3 per append → amortized O(1); aggregate method: total cost/n ops; accounting: charge extra credits now pay for expensive ops later; potential method: Φ function measures stored work (Φ = 2× size − capacity style), amortized = actual + ΔΦ; whenever ops come in sequences with rare expensive steps (hash resize, union-find path compression, Splay tree rotations), amortized is the right lens; exam loves "what is the amortized cost of insert in a dynamic table" — answer: O(1) amortized, O(n) worst single insert; confusion between the two loses the mark every time.`,
+        title: "Asymptotic notation states a bound, not an exact time.",
+        body: `Definition: O is an eventual upper bound, Ω an eventual lower bound, Θ a tight bound requiring both, and o or ω strict versions expressed by limits. Why it matters: saying O(n) when Θ(log n) is available is loose, and saying O(n²) never proves the work really is quadratic. Mini-example: 3n² + 5n + 12 is O(n²), Ω(n²) and therefore Θ(n²), yet it is also O(n³), which is true but weaker. Constants and lower-order terms disappear asymptotically even though they matter at small n. Edge case: O is not automatically worst case and Ω is not automatically best case; first fix which case function T(n) describes, then state its bound, otherwise the notation and the case get silently mixed.`,
       },
       {
-        title: "Space complexity and the time-space tradeoff.",
-        body: `Space = auxiliary memory beyond input storage; recursion stack counts (fib naive O(n) space despite O(1) extra variables per call); divide-and-conquer often O(log n) stack; memoization trades space for exponential time savings; bottom-up DP reverses it (O(1) extra space vs O(n) table) — the eternal exchange: hashing gives O(1) lookup for O(n) memory, BST balances O(log n) for O(log n); in-place algorithms (quicksort) sacrifice stability for O(1) space; exam asks "space required for recursion depth n" — count stack frames, not heap.`,
+        title: "Comparing growth rates by one limit, and log identities that decide it.",
+        body: `Definition: to compare f(n) and g(n), form the ratio f(n)/g(n) and take its limit as n grows: limit 0 means f = o(g), a finite positive limit means f = Θ(g) when the functions are the compared pair, and limit infinity means f = ω(g). Why this is the method: constants cancel in the ratio, polynomial-versus-logarithm behaviour becomes visible, and no numeric spot-check at one n can substitute for the limit. Mini-example: n log n versus n^1.5 gives ratio (log n)/√n, which tends to 0, so n log n = o(n^1.5) even though n log n is larger at tiny n; 2^n versus n^10 gives a ratio tending to infinity, so exponential work dominates every fixed polynomial. Identities that settle most drills: a^(log_a n) = n, 2^(log₂ n) = n, log₂(2^n) = n, and log₂(n^k) = k·log₂ n, so 2^(3 log₂ n) = n³ exactly, not an exponential. Edge case: swapping the ratio inverts the conclusion, so write f/g and name which function is on top before stating o, Θ or ω.`,
       },
       {
-        title: "Reading algorithms for complexity: the practical protocol.",
-        body: `Step 1: identify loop structure (for/while count iterations, nested → multiply or log depending on stride); step 2: recursion — write the recurrence and solve; step 3: input-size vs value-magnitude distinction (iterations vs log value); step 4: halving → log, doubling → exponential; step 5: amortized vs per-op; step 6: sanity-check against brute-force alternative — if your answer is better than brute force by exponent, suspicious; if worse, re-read the algorithm; final step: note best/average/worst — merge sort worst Θ(n log n), quicksort worst Θ(n²) averaged Θ(n log n) — one sentence of nuance away from the correct GATE answer.`,
+        title: "Counting loops with sums, strides and dependent bounds.",
+        body: `Definition: sequential loops add their costs, independent nested loops multiply, and dependent bounds need an explicit sum over the outer iterations. Why it matters: loop nesting depth does not determine the exponent, since the inner count may shrink as the outer loop proceeds. Mini-example: a triangular loop runs 1 + 2 + … + n = n(n + 1)/2 times, hence Θ(n²), not n³; a variable doubling from 1 reaches n after about log₂ n steps, hence Θ(log n), while single increments are linear. Edge case: for j stepping by i up to n, inner work is about n/i, so the total is n(1 + 1/2 + … + 1/n) = Θ(n log n) because the harmonic sum is Θ(log n). Derive the inner count for each outer value before naming a class.`,
+      },
+      {
+        title: "Extra memory, call depth, and total calls are different costs.",
+        body: `Definition: auxiliary space excludes input storage and counts extra arrays, variables, tables and, separately, recursion frames. Why it matters: total work and maximum active depth measure different resources, and confusing them misstates both time and memory. Mini-example: iterative array summation uses O(1) auxiliary space, merge sort commonly uses O(n) auxiliary array space, recursive binary search uses O(log n) stack, and recursive linear search can use O(n) stack. Naive Fibonacci performs exponentially many calls yet its deepest active chain is only O(n), because one root-to-leaf path is live at a time. Edge case: always declare the convention, since total space including the input differs from auxiliary space, and textbook definitions of in-place recursive algorithms differ on whether O(log n) stack counts.`,
+      },
+      {
+        title: "Correctness needs an invariant and a termination argument.",
+        body: `Definition: a loop invariant is a precise claim true at a stated point in every iteration, proved by initialisation, maintenance and a termination conclusion. Why it matters: a few passing tests prove nothing about all valid inputs, and returning correct answers whenever a program halts is only partial correctness. Mini-example: finding a maximum maintains that best is the maximum of elements already examined; binary search maintains that a present target remains inside the current interval, and each comparison discards only positions sorted order proves impossible. Induction lifts the same idea to recursion: prove base cases, assume smaller calls correct, then show the combine step preserves the requirement. Edge case: termination is a separate obligation, normally shown by a decreasing measure such as interval length, so a non-terminating program is not a correct algorithm.`,
+      },
+      {
+        title: "When work splits into smaller copies: trees, unrolling, and a shortcut rule.",
+        body: `Definition: a recurrence writes total work as work in smaller calls plus non-recursive work, with a base case. Why it matters: the derivation from actual calls — how many, of what sizes, plus combine cost — determines which solving method is legitimate. Mini-example: merge sort gives T(n) = 2T(n/2) + Θ(n); each tree level costs n and there are log₂ n levels, hence Θ(n log n). Expansion solves T(n) = T(n − 1) + n by unrolling to Θ(n²). Master Theorem compares f(n) with n^(log_b a) in T(n) = aT(n/b) + f(n): polynomially smaller gives Θ(n^(log_b a)), matching up to log factors raises the log power, and polynomially larger with regularity gives Θ(f(n)). Edge case: it does not directly apply to T(n) = T(n − 1) + n or unequal subproblem sizes. Why the cases look that way is visible level by level: if work grows geometrically from the root toward the leaves, the leaves dominate in case 1; if each level costs about the same, the number of levels multiplies that cost in case 2; if work shrinks geometrically downward, the root dominates in case 3, provided regularity shows that collapsing a level into its children does not overwhelm the parent cost. The shortcut fails for unequal subproblems or when regularity is skipped, which is why expansion and recursion trees remain the honest fallback.`,
+      },
+      {
+        title: "Substitution: guess from the tree, then prove by induction.",
+        body: `Definition: substitution solves a recurrence in two honest halves — first guess a tight bound, usually from expansion or a recursion tree, then prove the guess by strong induction on n. Why the guess is not the proof: expansion only suggests a shape, and the induction step must show the assumed bound for every smaller size actually reproduces that shape at size n, including lower-order terms that a too-tight constant would drop. Mini-example: for T(n) = 2T(n/2) + n the tree suggests Θ(n log n); assuming T(k) ≤ c·k log₂ k for all smaller k gives T(n) ≤ 2·c·(n/2)(log₂ n − 1) + n = c·n log₂ n − (c − 1)n, which is at most c·n log₂ n when c ≥ 1, so the upper bound closes, and a matching lower-bound induction closes the Θ. Edge case: when the induction step fails by a small shortfall, strengthen the hypothesis — for instance prove T(n) ≤ c·n log₂ n − n — rather than fudging constants, because a false tight guess cannot be rescued by hand-waving.`,
+      },
+      {
+        title: "Amortised cost bounds a whole sequence, not one operation.",
+        body: `Definition: amortised analysis bounds total cost over any sequence of operations under a stated rule, divided by the number of operations. Why it matters: one expensive operation can be paid for by many cheap ones, which average-case reasoning over random inputs does not capture. Mini-example: a doubling dynamic array copies at capacities 1, 2, 4, 8 and so on during n appends; the geometric copy total is below 2n, so total append cost is O(n) and amortised append is O(1), even though a single resizing append is O(n). Induction and invariants from the correctness toolkit still justify the resizing rule. Edge case: amortised O(1) never upgrades the worst single operation; examinations test exactly that distinction, so state both the sequence bound and the single-operation worst case whenever they differ. Think of a saver setting a coin aside on cheap days to pay for an occasional expensive day: the doubling rule is the saving plan, and it works only while that rule is actually followed. Amortised analysis therefore proves a guarantee for the worst sequence the rule allows, unlike average-case analysis over random inputs, but it says nothing about the delay of one operation when a single deadline matters.`,
+      },
+      {
+        title: "Accounting and potential: two ledgers for the same multipop stack.",
+        body: `Definition: the accounting method assigns each operation an amortised charge that may differ from its actual cost, stores spare credit on data-structure elements, and proves actual costs never exceed stored credit plus charges; the potential method instead defines Φ, a number summarising stored credit such as the number of items on a stack, and charges each operation actual cost plus the change in Φ. Why both belong here: multipop makes the two ledgers visible on one structure — push, pop, and multipop(k) popping up to k items. Mini-example: with Φ equal to stack size, a push costs 1 actual and raises Φ by 1, so its amortised cost is 2; a pop costs 1 and lowers Φ by 1, amortised 0; multipop(k) over a stack of size at least k costs k and lowers Φ by k, amortised 0. Since Φ0 = 0 and Φ is never negative, total actual cost of any sequence is at most total amortised cost. The same ledger idea explains disjoint-set union: union by rank keeps trees shallow, path compression charges a long first find to shorten the path so later finds on it are cheap, and together the amortised cost is nearly constant — very slowly growing, bounded by an inverse-Ackermann factor — rather than a flat O(1) worst case. Edge case: potential arguments need Φ0 stated and Φ ≥ 0 at all times; without that, a negative potential could silently hide real cost.`,
       },
     ],
     worked: [
       {
-        title: "Derive complexity of nested loops with dependent bounds.",
-        body: `for i in 1..n: for j in 1..i: print — total iterations = n(n+1)/2 → Θ(n²); for i in 1..n: for j in i..n: j *= 2 — inner is log(n−i+1) → Σ_{i} log(n−i+1) = log(n!) = Θ(n log n); the dependent bounds trip everyone — always evaluate inner sum explicitly; the second is the GATE favorite "trick loop" — every student who expands the sum once never falls for it again; do it three times with different strides until automatic.`,
+        title: "Count three loop shapes exactly before naming classes.",
+        body: `First, for i from 0 to n − 1, an inner loop j from 0 to i runs 1, 2, … predetermined counts ending at n, totalling 1 + 2 + … + n = n(n + 1)/2 = Θ(n²). Second, while i < n with i doubled each pass reaches at least n after k passes where 2^k ≥ n, so k = ceil(log₂ n) = Θ(log n). Third, for i from 1 to n with j stepping by i up to n, the inner count is about n/i, the total is n times the harmonic sum 1 + 1/2 + … + 1/n, and that sum is Θ(log n), giving Θ(n log n). The proof habit is identical in all three: write the count for a fixed outer value, sum it, then drop only lower-order terms. A nested loop is therefore not automatically quadratic, and a single loop is not automatically linear.`,
       },
       {
-        title: "Solve T(n) = 3T(n/4) + n^2 by Master theorem.",
-        body: `a=3, b=4 → n^(log_4 3) = n^0.792; f(n) = n²; f is polynomially larger than n^0.792 (n^1.208 factor) → case 3 if regularity holds (af(n/b) ≤ cf(n) for c<1: 3(n/4)² = 3n²/16 ≤ (3/16)n² — yes) → T(n) = Θ(n²); the exam expects case identification and the regularity check; write both lines every time; skipping regularity costs marks in rigorous exams.`,
+        title: "Solve T(n) = 4T(n/2) + n and T(n) = 2T(n/2) + n log n.",
+        body: `For the first recurrence a = 4 and b = 2, so n^(log₂ 4) = n². The non-recursive term f(n) = n is polynomially smaller than n², which is Master Theorem case 1, hence T(n) = Θ(n²). A recursion tree confirms it: level costs are n, 2n, 4n and so on, a geometric sum dominated by n² leaves. For the second recurrence a = 2 and b = 2, so n^(log₂ 2) = n, and f(n) = n log n matches n log¹ n. Extended case 2 adds one log factor, giving T(n) = Θ(n log² n) — not Θ(n log n), because equal level costs of n log n would already accumulate over log n levels with an extra varying factor. State a, b, the comparison term and the case every time.`,
       },
       {
-        title: "Amortized cost of multipop in a stack.",
-        body: `Operations: push, pop, multipop(k) — multipop pops min(k, stack size) items; worst single op O(n); sequence of n pushes then one multipop(n) — total work O(n) for 2n ops → O(1) amortized; accounting argument: charge 2 per push (1 pays for its own pop, 1 pays for multipop bookkeeping) — elegant, fast, and the standard exam answer; the aggregate method would also work — both earn marks, accounting is the one to internalize.`,
+        title: "Prove binary search with its invariant, then derive its recurrence.",
+        body: `Assume a sorted array and target x. The invariant is that if x occurs anywhere in the original array, it lies in the current candidate interval. Initially the interval is the whole array, so the invariant holds trivially. At a midpoint, if A[mid] < x then sorted order rules out mid and everything left of it, so moving the lower bound past mid preserves the invariant; symmetrically for A[mid] > x, and equality returns a correct index. Each step removes a portion that cannot contain x, and the interval length strictly decreases, which proves termination; an empty interval therefore certifies absence. Cost follows from one retained half plus constant work, T(n) = T(n/2) + Θ(1), whose levels halve n down to 1 in Θ(log n) steps. Correctness, termination and cost are three separate conclusions from one invariant.`,
       },
       {
-        title: "Big-O classification of five code snippets.",
-        body: `Binary search halves → O(log n); two sequential linear scans → O(n); triple nested with constant-depth → O(n³); recursive halving with O(1) work → O(log n); loop i=1 while i<n: i*=2 with inner O(1) → O(log n); the table of half a dozen patterns is all you ever need for GATE — memorize the shape not the code; the exam writes these fragments deliberately to be mistakable by the careless.`,
+        title: "Bound dynamic-array appends by the aggregate method.",
+        body: `Start with capacity 1 and double whenever the array is full, appending n elements one at a time. There are n ordinary writes that store the new elements. Resizing copies existing elements at capacities 1, 2, 4, 8 and further powers of two up to about n. That copy total is a geometric sum 1 + 2 + 4 + … below 2n, because each term at most doubles the previous sum. Total sequence cost is therefore O(n) writes plus O(n) copies, and dividing by n appends gives O(1) amortised cost per append. The single append that triggers a resize still costs Θ(n) by itself, while later appends are Θ(1) until the next resize. This example also separates the notions cleanly: amortised analysis makes a worst-case-style guarantee over the sequence, unlike average-case analysis which needs a probability model over inputs.`,
+      },
+      {
+        title: "Count a doubling inner loop inside a linear outer loop.",
+        body: `Variant: for each i from 1 to n, set x = 1 and while x < n replace x by 2x, doing one unit of work per pass. Step 1, trace one inner loop at n = 16: x takes the values 1, 2, 4, 8, 16, so the loop body runs 4 times before x is no longer below 16. Step 2, generalise that trace: after k passes x = 2^k, and the loop stops at the first k with 2^k at least n, so k = ceil(log₂ n) = Θ(log n) for this single i. Step 3, the outer loop repeats this Θ(log n) work for n independent values of i, so the costs multiply: n · ceil(log₂ n) = Θ(n log n). Step 4, check the constants at powers of two: at n = 16 the total is 16 × 4 = 64 body executions, and at n = 1024 it is 1024 × 10 = 10240, exactly n log₂ n in both cases. The variant shows the multiplication rule plainly: a linear outer repetition of a logarithmic inner routine is Θ(n log n), neither Θ(n) nor Θ(n²), because neither count is constant.`,
+      },
+      {
+        title: "Run the limit method on three comparisons, identities included.",
+        body: `Step 1, compare n log n with n^1.5: the ratio is (n log n)/n^1.5 = (log n)/√n. As n grows the square root outruns the logarithm — numerically the ratio is about 1.05 at n = 10, about 0.66 at n = 100, about 0.32 at n = 1000 and about 0.13 at n = 10000 — and it tends to 0, so n log n = o(n^1.5). Step 2, compare 2^n with n^10: the ratio 2^n/n^10 tends to infinity because each increment of n doubles the numerator while multiplying the denominator only by ((n + 1)/n)^10, a factor tending to 1; hence n^10 = o(2^n). Step 3, use an identity before any limit: 2^(3·log₂ n) = (2^(log₂ n))³ = n³ exactly, so this expression is Θ(n³), and the tempting answer exponential is a notation illusion. Step 4, compare log₂ n with (log₂ n)²: the ratio is 1/log₂ n, tending to 0, so log₂ n = o((log₂ n)²). The drill habit is always ratio, simplify with identities, then take the limit — never a single numeric table entry.`,
+      },
+      {
+        title: "Prove T(n) = 2T(n/2) + n is Θ(n log n) by substitution.",
+        body: `Step 1, guess from the tree: every level of the recursion for T(n) = 2T(n/2) + n costs n work and there are log₂ n levels, suggesting T(n) = Θ(n log n). Step 2, upper-bound induction: claim T(n) ≤ c·n log₂ n for some constant c ≥ 1 and all n a power of two, with the base case absorbed by choosing c large enough. Assume the claim for n/2; then T(n) ≤ 2·c·(n/2)·log₂(n/2) + n = c·n·(log₂ n − 1) + n = c·n log₂ n − (c − 1)n, and since c ≥ 1 the last term is at most c·n log₂ n, closing the induction. Step 3, lower-bound induction: claim T(n) ≥ c′·n log₂ n for some positive c′; the same expansion gives T(n) ≥ c′·n log₂ n − c′n + n, which is at least c′·n log₂ n whenever the −c′n + n slack is handled by the base cases and a suitable c′ ≤ 1, so the lower bound closes too. Step 4, conclude T(n) = Θ(n log n): substitution turned a tree guess into a proof, with the constant c ≥ 1 in step 2 doing real work rather than decoration.`,
+      },
+      {
+        title: "Trace multipop with a potential ledger, every operation charged.",
+        body: `Use a stack with Φ equal to the number of items stored, starting empty with Φ = 0. Step 1: push a, push b, push c, push d — each costs 1 actual and raises Φ by 1, so each amortised cost is 1 + 1 = 2 and Φ reaches 4. Step 2: multipop(2) removes two items at actual cost 2 while Φ falls from 4 to 2, so amortised cost is 2 − 2 = 0. Step 3: pop costs 1 actual, Φ falls from 2 to 1, amortised cost 0. Step 4: push e costs 1 actual, Φ rises from 1 to 2, amortised cost 2. Step 5: multipop(5) asks for five items but only two are present, so it pops e and a at actual cost 2 while Φ falls from 2 to 0, amortised cost 0. Step 6, total: actual costs are 4 pushes (4) plus 2 plus 1 plus 1 push plus 2, totalling 10, and amortised charges are 2 + 2 + 2 + 2 + 0 + 0 + 2 + 0 = 10, matching because Φ ends where it started. The accounting reading of the same trace: charge 2 for every push, 0 for every pop or multipop, and let the credit stored on each item pay for its eventual removal — possible because an item can be popped at most once for each time it was pushed.`,
       },
     ],
     exam: [
       {
-        question:
-          "What is the time complexity of inserting n elements into an initially empty dynamic array, one at a time?",
-        answer:
-          "O(n) total / O(1) amortized per insert — doublings cost 1+2+4+...+n ≈ 2n copies overall; the exam answer is O(n) overall or O(1) amortized depending on the phrasing — always answer both to be safe.",
+        question: "Practice: What is a tight asymptotic bound for 4n³ + 20n² + 9? A) Θ(n²) B) Θ(n³) C) Θ(n⁴) D) exactly 12 for all large n",
+        answer: "Correct answer: B) Θ(n³). For large n the cubic term dominates both 20n² and the constant; the function is bounded above and below by constant multiples of n³, so it is both O(n³) and Ω(n³). A) Θ(n²) fails as a lower bound because the ratio to n² grows without limit. C) Θ(n⁴) fails as an upper bound after dividing by n⁴, since the ratio tends to one over n. D) confuses ignoring lower terms asymptotically with the terms being literally zero.",
       },
       {
-        question: "Which recurrence solves to Θ(n log n)?",
-        answer:
-          "T(n) = 2T(n/2) + Θ(n) — merge sort; also T(n) = T(n−1) + Θ(n) if that were the question — no, that gives Θ(n²); the canonical merge sort recurrence is the expected answer; read carefully what the options offer.",
+        question: "Practice: An outer loop runs i = 1..n and an inner loop runs j = 1..i. What is the total iteration count class? A) Θ(n) B) Θ(n log n) C) Θ(n²) D) Θ(n³)",
+        answer: "Correct answer: C) Θ(n²). The counts are 1 + 2 + … + n = n(n + 1)/2, which is quadratic. A) would require a constant total per outer iteration rather than an increasing inner count. B) is the harmonic dependent-bound class, not an arithmetic-series total. D) assumes the inner loop runs n times for every outer iteration, but here the inner bound is i, so most outer iterations do far fewer than n inner steps.",
       },
       {
-        question: "If f(n) = O(n^2) and g(n) = O(n^3), is f(n)g(n) = O(n^5)?",
-        answer:
-          "Yes — big-O multiplies (f·g = O(n^5)); Ω multiplies too; Θ multiplies; but never mix O from one with Ω from another — the exam option set tests exactly this mixed-case slip; remember the algebra works only with compatible bounds.",
+        question: "Practice: What does the Master Theorem give for T(n) = 4T(n/2) + n? A) Θ(n) B) Θ(n log n) C) Θ(n²) D) Θ(n log² n)",
+        answer: "Correct answer: C) Θ(n²). Here a = 4, b = 2 and n^(log₂ 4) = n², while f(n) = n is polynomially smaller, so case 1 applies. A) mistakes the non-recursive term for the total. B) copies the merge-sort answer despite different a and f. D) would need f(n) to match n² up to log factors under extended case 2, but f(n) = n is a full polynomial factor smaller, so the leaf term n² dominates.",
       },
       {
-        question: "What is the space complexity of a recursive factorial?",
-        answer:
-          "O(n) — n stack frames of constant size; the iterative version is O(1); the exam contrasts these two — you must state which implementation you mean; ambiguity costs marks.",
+        question: "Practice: A search maintains that a present target stays in its interval, discards only impossible positions, but may loop forever on one valid input. How should it be classified? A) Totally correct B) Partially correct only C) Incorrect because its invariant is false D) Correct because tests pass",
+        answer: "Correct answer: B) Partially correct only. The invariant supports the claim that any returned answer is right, which is partial correctness, but correctness as an algorithm also requires termination on every valid input. A) fails because total correctness needs both parts. C) fails because the invariant can be true while a decreasing-measure termination proof is missing. D) fails because finite tests cannot cover all inputs; an invariant proof plus a termination measure are the required arguments.",
+      },
+      {
+        question: "Practice: A doubling dynamic array occasionally copies Θ(n) elements on one append. What is the amortised append cost and the worst single append cost? A) O(1) amortised, O(n) worst B) Θ(n) amortised, O(1) worst C) O(1) both D) Θ(log n) amortised, O(n) worst",
+        answer: "Correct answer: A) O(1) amortised, O(n) worst. Resize copies form a geometric sum below 2n over n appends, so the sequence total is O(n). B) reverses the two quantities. C) erases the expensive resizing operation, which amortised analysis explicitly permits. D) imports a logarithmic factor that doubling capacities do not produce, since the copy counts grow geometrically rather than by halving search.",
+      },
+      {
+        question: "Practice: What does the Master Theorem give for T(n) = 2T(n/2) + n², after checking regularity? A) Θ(n log n) B) Θ(n² log n) C) Θ(n²) D) Θ(n)",
+        answer: "Correct answer: C) Θ(n²). Here a = 2 and b = 2, so the comparison term is n^(log₂ 2) = n, and f(n) = n² is polynomially larger, which points to case 3. Regularity holds because a·f(n/b) = 2·(n/2)² = n²/2, which is at most a constant multiple of f(n) = n². A recursion tree agrees: level costs are n², n²/2, n²/4 and so on downward, a geometric sum dominated by the root. A) copies the merge-sort class and ignores that f is quadratic. B) adds a log factor as if this were case 2, but f does not merely match the comparison term n up to logs. D) keeps only the comparison term and throws away the dominant non-recursive work.",
+      },
+      {
+        question: "Practice: By the limit method, how do n log n and n^1.5 compare, and what is 2^(3 log₂ n)? A) n log n = ω(n^1.5), and 2^(3 log₂ n) is exponential B) n log n = o(n^1.5), and 2^(3 log₂ n) = n³ C) They are Θ of each other, and it equals 3n D) n log n = Θ(n^1.5), and it equals n log n",
+        answer: "Correct answer: B) n log n = o(n^1.5), and 2^(3 log₂ n) = n³. The ratio (log n)/√n tends to 0, so n log n is little-o of n^1.5, and the identity 2^(log₂ n) = n raised to the third power gives n³ exactly. A) inverts the ratio and mistakes the identity for an exponential. C) claims a finite positive limit where the limit is 0, and 3n has no basis. D) repeats the Θ claim and replaces an exact identity with a different function. Ratio first, identity second, limit third — in that order.",
+      },
+      {
+        question: "Practice: In a substitution proof for T(n) = 2T(n/2) + n, why must the upper-bound constant satisfy c ≥ 1 in T(n) ≤ c·n log₂ n? A) Constants never matter in induction B) The step produces c·n log₂ n − (c − 1)n, which stays within the claim only when c ≥ 1 C) Master Theorem case 2 needs it D) Without it the answer is Θ(n)",
+        answer: "Correct answer: B) The step produces c·n log₂ n − (c − 1)n, which stays within the claim only when c ≥ 1. Expanding the two half-size assumptions contributes c·n(log₂ n − 1), and adding the +n combine work leaves the slack −(c − 1)n; that slack is non-positive exactly when c ≥ 1. A) is false here because the constant is load-bearing in the algebra. C) invokes the wrong tool, since substitution is proved directly. D) confuses a failed constant choice with a different growth class; a smaller c simply does not close this induction.",
+      },
+      {
+        question: "Practice: With Φ equal to stack size, what are the amortised costs of push, pop and multipop(k) with k ≤ size on a multipop stack? A) 1, 1 and k B) 2, 0 and 0 C) 0, 2 and 0 D) All Θ(log n)",
+        answer: "Correct answer: B) 2, 0 and 0. A push costs 1 actual and raises Φ by 1, for amortised 2; a pop or multipop pays its actual cost from the potential drop, giving amortised 0. A) reports actual costs and ignores the potential change the method exists to count. C) moves the credit to the wrong operation — stored credit is created by pushes, not by pops. D) imports a logarithmic factor that a single integer potential never produces.",
       },
     ],
     cheat: [
-      "O upper, Ω lower, Θ tight; constants and lower terms vanish; growth order: 1<log<n<nlogn<n²<2^n.",
-      "Master theorem 3 cases; substitution verification; recursion tree sums.",
-      "Amortized ≠ worst-case; dynamic array append = O(1) amortized, O(n) worst.",
-      "Space counts stack for recursion; O(1) iterative vs O(n) recursive.",
-      "Best ≠ average ≠ worst; merge sort Θ(n log n) all cases; quicksort averaged Θ(n log n).",
-      "Trace iterations, never eyeball — nested loop with stride is not nested multiply.",
+      "Define n first: elements, dimension, V and E, characters, or bits — never an undefined n.",
+      "O upper, Ω lower, Θ both; o and ω are strict limits; O(n³) can be true when Θ(n²) is tight.",
+      "Sequential loops add, independent nesting multiplies, dependent bounds need a sum; triangular gives Θ(n²), harmonic gives Θ(n log n).",
+      "Doubling variable means Θ(log n) steps; incrementing by one means Θ(n) steps.",
+      "Recursion: total calls measure work, deepest active chain measures stack; Fibonacci is exponential work, O(n) depth.",
+      "Master Theorem: compare f(n) with n^(log_b a); larger plus regularity gives Θ(f(n)). Substitution: guess from tree, prove by induction — the constant can be load-bearing. Limit method: ratio f/g → 0, finite, or ∞ decides o, Θ, ω.",
+      "Invariant proof: initialisation, maintenance, termination conclusion; termination needs its own decreasing measure.",
+      "Amortised O(1) append on a doubling array coexists with Θ(n) worst single resize; multipop ledger Φ = stack size charges push 2, pop and multipop 0.",
+      "Growth ladder, smallest to largest: 1, log log n, log n, √n, n, n log n, n², n³, 2ⁿ, n! — each eventually dominates all before it, and constants drop out as n grows.",
+      "Average case needs a model: successful linear search under a uniform position expects (n + 1)/2 comparisons, and absence needs its own probability before it can enter an average.",
+      "Accounting versus potential: accounting stores credit on elements, potential sums that credit as Φ; amortised cost is actual cost plus the change in Φ, valid only with a stated initial Φ and Φ never negative.",
+      "Disjoint-set union amortises by union by rank plus path compression to a nearly constant, inverse-Ackermann-bounded cost; never report that as flat worst-case O(1).",
     ],
-    recap: `Complexity is the engineering of estimates: asymptotic notation gives the orders, recurrences give the recipes, amortized analysis gives the sequences — applied with the discipline of tracing iterations honestly, every time; the notation you write in a GATE paper is the proof you carry into interviews forever.`,
+    recap: `Complexity analysis fixes an input-size measure and a counted operation, separates best, worst and average cases, then expresses growth with O, Ω and Θ rather than machine timings. Loops are counted by sums that respect dependent bounds, recurrences are derived from the actual recursive calls and solved by expansion, recursion trees or the Master Theorem within its limits, and space is split into auxiliary storage and stack depth. Correctness is proved independently through invariants and induction plus a termination measure, while amortised analysis bounds complete operation sequences such as doubling-array appends without denying expensive individual operations. Growth comparisons are settled by the f/g limit with log identities doing the simplification, recurrences can be proved by substitution induction after a tree guess, and the accounting and potential ledgers — push charged 2 on a multipop stack, removal charged 0 — explain both that stack and the near-constant amortised behaviour of disjoint-set union with path compression.`,
     code: {
-      title: "Master theorem lookup",
-      language: "text",
-      code: `f vs n^(log_b a): smaller -> Θ(n^(log_b a)); equal -> Θ(n^(log_b a) log n); larger + regular -> Θ(f)`,
-      explanation:
-        "The three cases on one line — the only theorem worth tattooing on your algorithmic memory.",
+      title: "Master Theorem classifier in Python",
+      language: "python",
+      code: "import math\n\ndef master(a, b, exp, logpow):\n    d = math.log(a, b)\n    if exp < d - 1e-9:\n        return 'Case 1: Theta(n^' + str(round(d, 3)) + ')'\n    if abs(exp - d) < 1e-9:\n        if logpow == 0 and abs(d) < 1e-9:\n            return 'Case 2: Theta(log n)'\n        return 'Case 2: Theta(n^' + str(round(d, 3)) + ' log^' + str(logpow + 1) + ' n)'\n    return 'Case 3 (check regularity): Theta(f(n))'\n\nexamples = [(2, 2, 1, 0), (4, 2, 1, 0), (2, 2, 2, 0), (2, 2, 1, 1), (1, 2, 0, 0)]\nfor a, b, e, k in examples:\n    print('a=' + str(a) + ' b=' + str(b) + ' f=n^' + str(e) + ' log^' + str(k) + ' n -> ' + master(a, b, e, k))",
+      explanation: "The code compares the exponent of f(n) with d = log base b of a, applying case 1 for polynomially smaller f, extended case 2 for matching f up to a log power, and case 3 for larger f subject to regularity. Running it prints merge sort as Theta(n log n), 4T(n/2) + n as Theta(n squared), and binary search as Theta(log n).",
     },
     diagram: {
-      title: "Growth hierarchy",
-      caption:
-        "Constants to exponential — the ladder every complexity answer climbs.",
-      mermaid: `flowchart LR\n  O1[O of 1] --> OL[O log n] --> ON[O n] --> ONL[O n log n] --> ON2[O n squared] --> OEXP[O 2 to the n]`,
+      title: "Complexity analysis concept map",
+      caption: "One analysis pipeline: measure inputs, count work, bound growth, then prove correctness and amortised sequence costs separately.",
+      mermaid: "flowchart TD\n  A[Define input size n] --> B[Choose counted operation]\n  B --> C[Pick case: best worst average]\n  C --> D[Loop sums or recurrence]\n  D --> E[Notation O Omega Theta]\n  D --> F[Recurrence tree and Master Theorem]\n  D --> G[Auxiliary space and stack depth]\n  H[Loop invariant induction] --> I[Termination measure]\n  I --> J[Total correctness]\n  F --> K[Amortised sequence bound]",
     },
   },
   "algo-sorting": {
-    intro: `Sorting is the canonical algorithmic problem: given a sequence, produce an ordered one — dozens of algorithms, one job, infinite trade-offs. The subject covers comparison sorts (insertion, merge, quick, heap), non-comparison sorts (counting, radix, bucket), stability, in-place operation, the Ω(n log n) lower bound, and the engineering selection among them.`,
-    foundations: `Input: array of comparable items; output: non-decreasing order. Lower bound Ω(n log n) for comparison-based sort (decision tree: n! leaves, height ≥ log n!). Insertion: build sorted prefix — O(n²) worst, O(n) nearly sorted, stable, in-place. Merge: divide, sort halves, merge — Θ(n log n) all cases, stable, needs Θ(n) extra. Quick: partition around pivot, recurse — average Θ(n log n), worst Θ(n²) (sorted input with bad pivot), in-place-ish (O(log n) stack), unstable, cache-friendly. Heap: binary max-heap, repeatedly extract — Θ(n log n) all cases, in-place (with care), unstable. Counting sort: O(n+k) range k — non-comparison, stable. Radix: digit-by-digit counting — O(d·(n+k)) — stable. Stability: equal keys keep original relative order; in-place: O(1) auxiliary; adaptive: faster on nearly-sorted input.`,
+    intro: `Try finding one name by eye in a short list, then in a list of a million names that is already sorted: the eye scan grows with the pile, a midpoint jump does not. The same gap appears when tidying everything into order or jumping straight to a labelled place. Searching, sorting and hashing are three ways to avoid scanning everything: searching locates a target, sorting rearranges records by a key, and hashing maps a key directly to a bucket for fast equality lookup. Think of a sorted bookshelf: you can jump straight to the shelf where a title belongs, whereas an unsorted pile forces you to lift book after book, and a labelled drawer system takes you directly to a group of related files. This lesson covers linear and binary search with their preconditions and interval invariants, lower and upper bounds for duplicates, binary search on a monotone answer, insertion, selection, bubble, merge, quick and heap sort, counting and radix sort, the comparison lower bound, and hash tables under chaining and open addressing with load factor alpha = n/m. Each method has a different assumption and failure mode: binary search needs sorted order, comparison sorts cannot beat the decision-tree bound, non-comparison sorts need a manageable key range, and hashing offers expected rather than worst-case constant lookup.`,
+    foundations: `Search assumes an array A of length n; linear search needs no order and costs Θ(1) best case and Θ(n) worst case, while binary search needs sorted order and random access and costs Θ(log n) comparisons. A half-open interval [low, high) keeps high excluded, with invariant that a present target remains inside; mid = low + floor((high − low)/2) avoids the overflow possible in (low + high)/2. Sorting properties are independent: stable means equal-key records keep original relative order, in-place means O(1) or small constant auxiliary storage under a stated convention, and adaptive means existing order reduces work. Comparison sorting compares keys only, so any such sort needs Ω(n log n) worst-case comparisons because a decision tree has n! leaves. Counting sort costs O(n + k) for key range size k, and radix sort applies stable counting passes per digit. In hashing, alpha = n/m for n keys in m buckets; chaining allows alpha above 1 with expected Θ(1 + alpha) operations, open addressing requires alpha below 1, and both can degrade to Θ(n) when many keys collide.`,
     concepts: [
       {
-        title: "The comparison lower bound and what it rules out.",
-        body: `Decision tree: leaves = permutations (n!), each comparison adds one bit of information, depth ≥ log2(n!) = Ω(n log n) — therefore no comparison sort beats it asymptotically; sorting by comparison only — non-comparison sorts (counting/radix/bucket) escape by exploiting key distribution; the bound is for worst-case and average; randomized pivot strategies live or die by this bound; exams test the counting-tree argument directly — leaves count, log gives the floor, done; every interviewer asks it because it\'s the cleanest impossibility proof in teaching.`,
+        title: "Searching a sorted shelf: finding the first and last match.",
+        body: `Tiny trace first: on the sorted list [1, 2, 2, 2, 5], asking for every 2 is different from asking for any one 2, and the boundary indices 1 and 4 will separate the copies from their neighbours. Definition: binary search repeatedly compares the midpoint of a sorted interval and discards the half that sorted order proves cannot contain the target. Why it works: the invariant, meaning the promise kept true at every step, that a present target remains in the candidate interval is preserved by every discard, and interval length decreases to guarantee termination. Mini-example: on [1, 2, 2, 2, 5], lower_bound(2) keeps moving high down on equality and ends at index 1, while upper_bound(2) ends at index 4; their difference counts 3 occurrences. Edge case: a plain search for any equal element may return any match, and searching unsorted data can discard the target, so the interval convention and sorted precondition must be stated before any trace.`,
       },
       {
-        title: "Merge sort: the stable divider.",
-        body: `Split array mid → recursively sort halves → merge (two pointers walk to ends) — Θ(n log n) guaranteed; stable (merge prefers left element on ties — order preserved); extra space Θ(n) for the merge buffer; top-down (recursive split) natural; bottom-up (iterative merge width doubling) avoids stack; the workhorse for linked lists (in-place via pointer rewiring) and external sorting (disk); every comparison sort study starts here — its analysis is exact, its behavior universal, its stability coveted; general data with no key structure? Merge sort is the answer you can defend.`,
+        title: "Binary search on an answer needs monotonicity.",
+        body: `Definition: instead of searching a given array, binary search over candidate answers when a predicate P(k) changes once from false to true, or the reverse, as k grows. Why it works: monotonicity means every answer on one side of the transition is infeasible and every answer on the other side is feasible, so discarding half the candidate range preserves the first feasible answer. Mini-example: the smallest capacity that allows a schedule, or the minimum speed meeting a deadline, is monotone, so feasibility of a middle candidate tells which half still matters. Edge case: without monotonicity, a feasible middle value says nothing about either half, and ordinary binary search logic becomes unjustified guessing. Failure makes the point concrete: the predicate asking whether k is prime flips back and forth as k grows, so testing a middle k gives no licence to discard either half, and a feasible answer may sit anywhere. Monotonicity, meaning the predicate changes only once in a stated direction, is the whole licence to halve the candidate range.`,
       },
       {
-        title: "Quicksort: the engineer's favorite with a mean streak.",
-        body: `Partition: pick pivot, rearrange so smaller left, larger right (Lomuto: single pass with boundary; Hoare: two-pointer better empirical); recurse on sides; average Θ(n log n) via recursion tree depth log n × linear partition; worst Θ(n²) on monotonic input with last-element pivot; random pivot or median-of-three cures it in practice; 3-way partition (Dutch national flag) tames duplicates; in-place (no merge buffer), unstable, best cache behavior — why stdlibs ship it by default; the analysis: recurrence T(n) = T(k) + T(n−k−1) + n — balanced splits average log depth; unlucky splits degrade to linear depth; exam asks pivot strategy effects — random pivot = expected O(n log n) regardless of input.`,
+        title: "Sorting properties and the comparison lower bound.",
+        body: `Definition: a stable sort preserves the relative order of equal keys; merge and insertion sorts are classic stable examples, while standard selection and heap sorts are not. Why stability matters: sorting records (A, 80), (B, 70), (C, 80) by score must place A before C, which staged multi-key sorting relies on. The comparison lower bound follows from n! possible orderings: each comparison gives at most one bit, so decision-tree height is at least log₂(n!) = Ω(n log n). Mini-example: merge sort and heap sort meet this bound and are optimal among comparison sorts. Edge case: counting and radix sorts escape the bound by exploiting integer key ranges instead of learning order only through comparisons, so the bound must never be quoted for all sorting. Instability is not slowness: an unstable sort can be fast and entirely correct for bare values, yet wrong when records with equal keys must keep their arrival order for a later sort by another key. That is why stability is tested with labelled records such as (A, 80) and (C, 80), never with plain numbers alone, where equal values look indistinguishable.`,
       },
       {
-        title: "Heapsort and selection primitives.",
-        body: `Binary max-heap property: parent ≥ children; build from array in Θ(n) by heapify-down from last non-leaf upward (linear, not n log n — the exam loves this subtlety); extraction: swap root with end, shrink heap, sift-down — n × log n; total Θ(n log n) guaranteed; unstable (sift swaps leapfrog positions); in-place possible; priority queue is the same machinery with insert — K-largest of N stream via min-heap O(N log K); heapsort = selection sort made honest; the exam trace: build heap of [3,1,6,5,2,4] → extract — do it once on paper forever safe.`,
+        title: "Insertion, selection and bubble: small-array fundamentals.",
+        body: `Definition: insertion sort builds a sorted prefix by shifting larger elements right; selection sort repeatedly extracts the minimum remaining element; bubble sort swaps adjacent out-of-order elements. Why they differ: insertion is stable with strict greater-than shifts, Θ(n) on sorted input and Θ(n²) on reverse order, and adaptive to nearly sorted data. Selection performs Θ(n) swaps but Θ(n²) comparisons and its standard form is unstable, while bubble sort is stable when equal elements are never swapped past each other. Mini-example: an already sorted long array rewards insertion immediately, whereas selection still scans every suffix for each minimum. Edge case: stability, swap count, comparison count and adaptivity are separate properties, so naming one never implies another in an examination answer.`,
       },
       {
-        title: "Non-comparison sorts: when keys have structure.",
-        body: `Counting sort: keys 0..k, allocate counts, prefix-sum to positions, place stably — Θ(n+k); perfect for small ranges (byte-class, ages); radix sort: process digits LSB→MSB with counting sort per digit — Θ(d·(n+k)); stable per digit pass — required for correctness; bucket sort: distribute into ~n buckets, sort each (insertion or recursively quicksort), concatenate — average Θ(n) under uniform distribution; every non-comparison escape hatch requires key constraints — violate them and you ship O(n²) again; GATE asks which sorts are stable and why counting is — answer: accumulation order left-to-right preserves original indices.`,
+        title: "Merge sort, quicksort and heap sort trade guarantees.",
+        body: `Definition: merge sort divides, recursively sorts halves and merges in Θ(n), giving T(n) = 2T(n/2) + Θ(n) = Θ(n log n). Why it is trusted: merging sorted halves emits the smallest remaining front element, choosing left on ties preserves stability, and array implementations typically use Θ(n) auxiliary memory. Quicksort partitions around a pivot: balanced partitions give Θ(n log n), repeated 0 by n − 1 splits give T(n) = T(n − 1) + Θ(n) = Θ(n²), and randomisation improves expectation without changing the deterministic worst case. Heap sort builds a max-heap in Θ(n), repeatedly swaps the root to the end of the shrinking active heap and sifts down, totalling Θ(n log n) and instability. Edge case: quicksort traces are scheme-dependent, so Lomuto and Hoare conventions must never be mixed.`,
+      },
+      {
+        title: "Counting and radix sorts buy speed with key structure.",
+        body: `Definition: counting sort counts frequencies of bounded integer keys, computes starting positions and places records stably in O(n + k) time for range size k. Why it works: positions are derived arithmetically rather than by pairwise comparisons, escaping the comparison bound. Mini-example: radix sort processes digits from least to most significant with a counting pass per digit, commonly O(d(n + k)) for d digits, and each pass must be stable or earlier digit order is destroyed. Edge case: if k dwarfs n, allocating and scanning the count range dominates and can be far worse than comparison sorting. The honest claim always names n, k and, for radix, the digit count d, because linear time without those assumptions is false.`,
+      },
+      {
+        title: "Hashing: chaining, probing, load factor and tombstones.",
+        body: `Definition: a hash function maps each key to a bucket; separate chaining stores colliding keys in that bucket list, while open addressing stores every key in a table slot and probes onward. Why load factor alpha = n/m matters: chaining tolerates alpha above 1 with expected Θ(1 + alpha) work under uniform hashing, but open addressing needs alpha below 1 and suffers clustering. Mini-example: linear probing uses h(k) + i modulo m, quadratic probing adds c1i + c2i², and double hashing adds i·h₂(k), whose step must be coprime to m to visit all slots. Edge case: deleting an open-addressing slot as simply empty breaks later searches, so a tombstone keeps probe chains walkable, and the worst case remains Θ(n) whenever collisions pile into one bucket or chain. Uniform hashing is an assumption, not a promise made by the letters of a key: an adversary who knows a weak hash can choose many keys landing in one bucket, turning expected constant search into a Θ(n) scan. That is why the worst-case statement and the expected statement must be kept apart, and why resizing to control the load factor is part of performance correctness rather than decoration. Constructing the hash function is itself a design step with three classic recipes. Division hashing uses h(k) = k mod m with m preferably a prime near a power of two, avoiding divisors the keys may share. Multiplication hashing uses h(k) = floor(m · frac(kA)) with A = (√5 − 1)/2 ≈ 0.6180339, which needs no primality and spreads keys by their fractional parts; for m = 101 it sends 37 to 87, 68 to 2 and 101 to 42. Polynomial rolling hashing treats a string as a number in base p: for cat with p = 31 modulo 101, the steps are 99, then (99·31 + 97) mod 101 = 35, then (35·31 + 116) mod 101 = 90, so the bucket is 90. Rehashing keeps alpha near a threshold such as 0.7: when the next insertion would push alpha past the threshold, double the table and reinsert every key, which roughly halves alpha. The doubling maths mirrors the dynamic array — rehash costs at sizes m, 2m, 4m and so on form a geometric sum below twice the final size, so resizing is amortised O(1) per insertion even though one rehash costs Θ(n).`,
+      },
+      {
+        title: "Building a heap bottom-up is linear: sift-down from the last parent.",
+        body: `Definition: heapify builds a max-heap from an arbitrary array by sifting down from the last internal node toward the root, rather than inserting elements one by one at the root. Why it is Θ(n) and not Θ(n log n): a sift-down from height h costs O(h), but at most ceil(n/2^(h+1)) nodes sit at height h, so the level costs form a convergent sum — most nodes are near the leaves and barely move. Mini-example worked in full below: [4, 10, 3, 5, 1, 8, 2] needs only 3 swaps and 8 child comparisons. Edge case: the bound is Θ(n) in the worst case over input orderings, not a promise for every individual array, and confusing build cost Θ(n) with heap sort total Θ(n log n) — the extra log factor comes from n extractions each costing Θ(log n) — is a standard examination slip.`,
+      },
+      {
+        title: "String matching without rewinds: KMP fallbacks and rolling fingerprints.",
+        body: `Definition: KMP precomputes, for each pattern prefix, the longest proper prefix that is also a suffix — the LPS array — and on a mismatch falls back to that shorter matched length instead of restarting the pattern, so the text pointer never moves backward and total time is Θ(n + m). Why the fallback is safe: if the matched prefix ends right before the mismatch, any border of the matched text is already a pattern prefix, so the next candidate alignment cannot be skipped. Rabin–Karp instead fingerprints each length-m window with a polynomial rolling hash, updates the fingerprint in O(1) per slide, and verifies any hash hit by direct comparison, because distinct strings can collide under the modulus. Mini-example: the worked traces below build LPS [0, 0, 1, 2, 0] for ABABC and roll the hash of ABA over ABACABAB. Edge case: skipping verification turns a hash collision into a false match, and building LPS by the naive definition at every position wastes the Θ(m) construction the two-pointer method provides. `,
+      },
+      {
+        title: "A trie indexes prefixes: nodes are distinct prefixes plus the root.",
+        body: `Definition: a trie is a rooted tree whose edges carry characters, so each root-to-node path spells a prefix; insertion, lookup and prefix queries each walk or extend one path in time proportional to the key length. Why it beats hashing for prefix questions: all words sharing a prefix share the path to it, so listing every completion of a prefix is a subtree walk, while a hash table answers equality for one whole key but says nothing about prefixes. Mini-example: inserting cat, car, card, care and dog creates the distinct nonempty prefixes c, ca, cat, car, card, care, d, do, dog — 9 edges and, with the root, 10 nodes. Edge case: node counts are the favourite miscount — count distinct prefixes once each, remember the root, and do not add a second copy for a word that is also a prefix of another, such as car inside card.`,
       },
     ],
     worked: [
       {
-        title: "Trace quicksort partition on [7, 3, 8, 5, 2, 6].",
-        body: `Pivot 6 (last); i=−1; j=0..4: 7>6 skip; 3<6 i=0, swap A[0]A[1] → [3,7,8,5,2,6] wait swap 7 and 3 → [3,7,8,5,2,6]; 8>6 skip; 5<6 i=1 swap A[1]A[3] → [3,5,8,7,2,6]; 2<6 i=2 swap A[2]A[4] → [3,5,2,7,8,6]; place pivot: swap A[3]A[5] → [3,5,2,6,8,7]; recurse left [3,5,2], right [8,7]; each subpartition again — result sorted in three levels; every GATE partition question replays exactly this; track i boundary and the swap rule unforgivingly.`,
+        title: "Find the first 2 by lower bound on [1, 2, 2, 2, 5].",
+        body: `Use the half-open interval [low, high) starting at low = 0 and high = 5, seeking the first index whose value is at least 2. Step 1: mid = 2 and A[2] = 2; equality may still hide an earlier 2, so set high = 2. Step 2: mid = 1 and A[1] = 2; again keep the left side by setting high = 1. Step 3: mid = 0 and A[0] = 1, which is too small, so set low = 1. Now low = high = 1, and the answer is index 1. Upper bound for greater than 2 returns index 4 by the symmetric rule, so occurrences of 2 number 4 − 1 = 3. The shallow mistake is returning mid at the first equality and reporting an arbitrary duplicate instead of the first occurrence.`,
       },
       {
-        title: "Merge [1,4,7] and [2,5,6] — merge step trace.",
-        body: `i=0,j=0: 1<2 → take 1, i=1; 4>2 → take 2, j=1; 4<5 → take 4; 7>5 → take 5, j=2; 7>6 → take 6, j=3 (end); take 7 → done; output 1,2,4,5,6,7; total compares ≤ 5 = n — the linear guarantee that makes merge sort\'s Θ(n log n) airtight; the trace also reveals stability: equal elements from left arrive first — always.`,
+        title: "Merge [2, 5, 8] and [1, 5, 7] and expose the stability rule.",
+        body: `Compare front elements repeatedly. First 2 versus 1 outputs 1. Then 2 versus 5 outputs 2. Next the fronts are 5 from the left half and 5 from the right half; choosing the left 5 is the stability rule, because left-half records originated earlier. That outputs the left 5, then 8 versus the right 5 outputs the right 5, then 8 versus 7 outputs 7, and the remaining left 8 is appended. The result is [1, 2, 5, 5, 7, 8], using five comparisons plus the final append. This is the combine step inside merge sort: each element is emitted once, so merging two halves is linear, while the recursion supplies log₂ n levels of such merges. Reversing the tie choice would still sort values but would break stability for equal-key records.`,
       },
       {
-        title: "Build a max-heap from [3,1,6,5,2,4] bottom-up.",
-        body: `Start from last parent (index 2, value 6) — already largest of its subtree; index 1 value 1: children 5,2 — swap with 5 → [3,5,6,1,2,4] wait rebuilding: original [3,1,6,5,2,4]; heapify index 1 (value 1): 1 < max(5,2) → swap with 5 → [3,5,6,1,2,4]; heapify index 0 (value 3): children 5,6 → swap with 6 → [6,5,3,1,2,4]; heap ✓; the bottom-up order guarantees subtrees heap before parents — hence linear; top-down insertion would cost n log n — the distinction the exam tests.`,
+        title: "Insert 10, 17, 24 by linear probing, then delete safely.",
+        body: `Let m = 7 and h(k) = k mod 7, so 10, 17 and 24 all hash to index 3 because each leaves remainder 3 modulo 7. Insert 10 at slot 3. Insert 17: slot 3 is occupied, probe to slot 4 and place it there. Insert 24: slots 3 and 4 are occupied, probe onward and place it at slot 5, so its probe sequence is 3, 4, 5. Now delete 17. Marking slot 4 as never-used empty would make a later search for 24 stop at slot 4 and wrongly report absence, because 24 was placed beyond the deleted entry. Instead leave a tombstone at slot 4: search continues past tombstones, finds 24 at slot 5, and a future insertion may reuse the tombstone under the table rules.`,
       },
       {
-        title: "Counting sort [4,2,2,8,3,3,1] with k=8.",
-        body: `Count array [0..8]: counts: 1→1, 2→2, 3→2, 4→1, 8→1; prefix sums: positions 1,3,5,6,8; place right-to-left for stability: iterate original right-to-left placing each key at position[key]-- ; final [1,2,2,3,3,4,8]; k moderately larger than n makes it Θ(n); the trace demonstrates why radix on top of counting sort works — stability is preserved end-to-end.`,
+        title: "Quicksort’s two fates from the partition recurrence.",
+        body: `Quicksort partitions around a pivot, places the pivot between smaller and larger regions, and recurses on both regions; the exact comparisons and swaps depend on the named scheme, such as Lomuto using ≤ against the pivot or Hoare using two pointers. If partitions stay balanced, each level processes n elements across Θ(log n) levels and the total is Θ(n log n). If a poor pivot repeatedly peels off only one element, with sorted input and an extreme pivot as the standard example, sizes are 0 and n − 1 at every call. The recurrence becomes T(n) = T(n − 1) + Θ(n), whose unrolled sum is Θ(n²). Random pivot choice makes such chains improbable and gives expected Θ(n log n) under the usual model, but it does not turn the deterministic worst case into Θ(n log n).`,
+      },
+      {
+        title: "Radix-sort [23, 11, 32, 15] digit by digit, and see why stability matters.",
+        body: `Step 1, units digit: apply a stable counting pass on the last digit only. The units digits of [23, 11, 32, 15] are 3, 1, 2, 5, so collecting by units digit gives [11, 32, 23, 15], with 11 first, then 32, then 23, then 15. Step 2, tens digit: apply another stable counting pass on the first digit. The tens digits in the current order are 1, 3, 2, 1, so collecting tens digit 1 in its existing order gives 11 then 15, followed by tens digit 2 giving 23 and tens digit 3 giving 32. The result is [11, 15, 23, 32]. Step 3, see why stability in step 2 was essential: 11 and 15 share tens digit 1, and their relative order from the units pass records that 11 belongs before 15, so an unstable tens pass could swap them and leave the final list wrong even though every tens digit looked correctly placed. Step 4, state the cost honestly: two digit passes over four records, each pass linear in the records plus the digit range, which is why radix sort names the digit count and range instead of claiming plain linear time for every key set.`,
+      },
+      {
+        title: "Build a max-heap from [4, 10, 3, 5, 1, 8, 2] bottom-up.",
+        body: `Use 0-based positions, so node i has children 2i + 1 and 2i + 2; leaves start at position 3, and heapify sifts down from i = 2, then 1, then 0. Step 1, i = 2 holding 3 with children 8 and 2: the larger child 8 wins, swap to [4, 10, 8, 5, 1, 3, 2], and 3 is now a leaf so this sift stops. Step 2, i = 1 holding 10 with children 5 and 1: 10 is already largest, no swap. Step 3, i = 0 holding 4 with children 10 and 8: swap 4 with 10 giving [10, 4, 8, 5, 1, 3, 2], then continue at i = 1 where 4 has children 5 and 1, swap with 5 giving [10, 5, 8, 4, 1, 3, 2], and 4 is now a leaf. The heap is [10, 5, 8, 4, 1, 3, 2] after exactly 3 swaps and 8 child comparisons counted with both children examined per level. Heights explain the cheap total: only the root sift travelled two levels, while most sifts did nothing or one swap.`,
+      },
+      {
+        title: "Partition [7, 2, 9, 4, 3, 10, 5] by Lomuto around pivot 5.",
+        body: `Lomuto keeps a boundary index i marking the last position known to hold a value at most the pivot, here the last element 5, starting at i = −1. Step 1, scan j = 0 holding 7: greater than 5, skip, array unchanged. Step 2, j = 1 holding 2: at most 5, advance i to 0 and swap positions 0 and 1, giving [2, 7, 9, 4, 3, 10, 5]. Step 3, j = 2 holding 9: skip. Step 4, j = 3 holding 4: advance i to 1 and swap positions 1 and 3, giving [2, 4, 9, 7, 3, 10, 5]. Step 5, j = 4 holding 3: advance i to 2 and swap positions 2 and 4, giving [2, 4, 3, 7, 9, 10, 5]. Step 6, j = 5 holding 10: skip. Finally swap the pivot at position 6 with position i + 1 = 3, giving [2, 4, 3, 5, 9, 10, 7]. The pivot rests at index 3 with three values at most 5 before it and three larger values after it, exactly its final sorted rank — the invariant quicksort recursion relies on.`,
+      },
+      {
+        title: "Counting-sort labelled records by prefix sums, watching stability.",
+        body: `Records in input order are (2,A), (5,B), (3,C), (1,D), (3,E), (5,F) with integer keys 1 to 5. Step 1, count frequencies: key 1 occurs 1 time, key 2 once, key 3 twice, key 4 zero times and key 5 twice. Step 2, turn counts into starting positions by prefix sums in key order: key 1 starts at position 0, key 2 at 1, key 3 at 2, key 4 at 4 and key 5 at 4, because the empty key-4 block occupies no slot. Step 3, place records left to right, each at its key's current start, then advance that start: A(2) goes to position 1, B(5) to position 4, C(3) to position 2, D(1) to position 0, E(3) to position 3 and F(5) to position 5. Step 4, read the output: (1,D), (2,A), (3,C), (3,E), (5,B), (5,F). Labels C before E and B before F preserve input order among equal keys — that preservation is stability, and it comes from placing records in input order into successively advancing slots.`,
+      },
+      {
+        title: "Insert into a chaining table, then rehash past alpha 0.7.",
+        body: `Step 1, chaining with m = 5 and h(k) = k mod 5, chains kept in insertion order: 12 hashes to 2, 7 to 2, 22 to 2, both join bucket 2 in order; 3 hashes to 3; 17 hashes to 2 and joins bucket 2 last. Bucket 2 therefore holds [12, 7, 22, 17] and bucket 3 holds [3], with alpha = 5/5 = 1, and a search for 22 examines three chain entries. Step 2, rehashing with a fresh start: take m = 8 with threshold alpha ≈ 0.7, so at most floor(0.7·8) = 5 keys fit under the threshold. Insert 10, 3, 19, 25, 7 — five keys, alpha = 5/8 = 0.625. The sixth key 14 would make alpha = 6/8 = 0.75, past the threshold, so double to m = 16 first and reinsert the five stored keys, then insert 14: modulo 16 the buckets are 10→10, 3→3, 19→3, 25→9, 7→7, 14→14, giving alpha = 6/16 = 0.375. Step 3, the maths: one rehash costs Θ(n + m) work to move n keys, and successive doublings cost a geometric sum below twice the final table size, so the amortised rehash cost per insertion stays O(1) while a single rehash remains Θ(n).`,
+      },
+      {
+        title: "Build LPS for ABABC, then scan ABABABC with one fallback.",
+        body: `Step 1, LPS tracks the longest proper prefix of each pattern prefix that is also its suffix, built with two pointers: position 0 (A) gives 0; position 1 (B) cannot extend A, giving 0; position 2 (A) extends the prefix A, giving 1; position 3 (B) extends AB, giving 2; position 4 (C) mismatches the needed C against prefix character at length 2, namely A, so fall back to LPS[1] = 0 and C still mismatches A, giving 0. The LPS array is [0, 0, 1, 2, 0]. Step 2, scan the text ABABABC keeping j as the matched pattern length: A, B, A, B advance j to 4; the next text character A mismatches pattern position 4 which is C, so fall back once to j = LPS[3] = 2, and A now matches pattern position 2, advancing j to 3 — the already-matched AB border is reused instead of rescanning text. Step 3: B matches to j = 4, then C matches to j = 5, a full match ending at text index 6 and starting at index 2. The text pointer moved right through all seven characters exactly once.`,
+      },
+      {
+        title: "Roll the ABA fingerprint over ABACABAB, hashes at every window.",
+        body: `Use base 31 modulo 101. Step 1, pattern hash for ABA: start 65 for A, then (65·31 + 66) mod 101 = 2081 mod 101 = 61, then (61·31 + 65) mod 101 = 1956 mod 101 = 37, so the pattern fingerprint is 37. Step 2, slide over the six windows of ABACABAB: ABA hashes to 37 and verifies as a match at start 0; BAC rolls to 60; ACA to 68; CAB to 10; ABA rolls back to 37 and verifies as a match at start 4; BAB rolls to 59. Each roll removes the outgoing character's contribution scaled by 31² and adds the incoming one, an O(1) update instead of recomputing three characters. Step 3, the collision warning: the unrelated string AEI also hashes to 37 under this modulus, so a fingerprint hit is a candidate to verify by direct comparison, never a match by itself. Occurrences are starts 0 and 4.`,
+      },
+      {
+        title: "Insert cat, car, card, care, dog into a trie and count nodes.",
+        body: `Step 1, list every distinct nonempty prefix exactly once: from cat come c, ca, cat; car adds only car, since c and ca exist; card adds card, sharing c, ca, car; care adds care, sharing c, ca, car; dog adds the fresh branch d, do, dog. Step 2, count: the distinct nonempty prefixes are c, ca, cat, car, card, care, d, do, dog — nine of them, hence nine edges. Step 3, add the root: total nodes = 9 + 1 = 10, including the root, and any count that omits the root or double-counts the shared prefix ca is wrong by construction. Step 4, mark ends of words at cat, car, card, care and dog; note car is both a complete word and an internal prefix node on the paths to card and care, which is exactly why that node is created once. A prefix query for ca walks two edges and finds a subtree containing four stored words.`,
       },
     ],
     exam: [
       {
-        question:
-          "Which complexity class can any comparison-based sorting algorithm not beat?",
-        answer:
-          'Ω(n log n) worst case (and average) — decision-tree lower bound; direct answer to the most-asked sorting theory question; remember the phrasing "comparison-based" — non-comparisons escape it.',
+        question: "Practice: For sorted [1, 2, 2, 2, 5], what are lower_bound(2), upper_bound(2) and the count of 2s? A) 0, 5, 5 B) 1, 4, 3 C) 2, 2, 0 D) 1, 2, 1",
+        answer: "Correct answer: B) 1, 4, 3. Lower bound is the first index with value at least 2, namely index 1, and upper bound is the first index greater than 2, namely index 4, so the count is 4 − 1 = 3. A) treats the whole array as matching. C) assumes binary search must stop at an arbitrary equal midpoint and recognizes no duplicates. D) returns the first match and the next slot, miscounting the three stored copies. The half-open invariant, moving high down on equality for lower bound, gives indices 1 and 4 directly.",
       },
       {
-        question: "Which sorting algorithms are stable?",
-        answer:
-          "Merge sort, insertion sort, bubble sort, counting sort, radix sort — quicksort/heapsort are not; GATE loves listing exactly five stable ones; memorize the list.",
+        question: "Practice: Which statement about the Ω(n log n) sorting bound is correct? A) Every sorting algorithm needs it B) Counting sort violates decision-tree theory C) Comparison sorts need it, but range-based non-comparison sorts can escape D) Merge sort beats it asymptotically",
+        answer: "Correct answer: C) Comparison sorts need it, but range-based non-comparison sorts can escape. A comparison sort must distinguish n! orderings with binary outcomes, requiring height Ω(log(n!)) = Ω(n log n). A) omits the word comparison. B) is false because counting sort uses key values and frequencies, not only pairwise comparisons, so the decision-tree model does not apply. D) is false because merge sort achieves Θ(n log n); matching an optimal bound is not beating it.",
       },
       {
-        question: "Quicksort worst case and the pivot strategy that avoids it?",
-        answer:
-          "Θ(n²) with extreme pivots (already-sorted arrays); randomized or median-of-three pivots make worst case improbable — expected Θ(n log n) regardless of input permutation.",
+        question: "Practice: Which of insertion sort, standard selection sort and standard heap sort is stable? A) Insertion only B) Selection only C) Heap only D) All three",
+        answer: "Correct answer: A) Insertion only. Insertion shifts only strictly greater elements, so equal keys never cross. B) fails because selection can swap a minimum from far right over equal-key records, reversing their order. C) fails because heap extraction and sift-down moves leapfrog equal keys. D) fails on both counterexamples. Bubble sort with strict greater-than swaps is also stable, but it is not among the listed candidates here.",
       },
       {
-        question:
-          "What property of counting sort allows radix sort's correctness?",
-        answer:
-          "Stability — digit passes must preserve the relative order established by previous (less significant) digit passes; without stability, the algorithm mis-orders equal keys; radix ⇒ stable per pass ⇒ overall stable.",
+        question: "Practice: In open addressing, why must a deleted slot become a tombstone rather than plain empty? A) To keep arithmetic mod m defined B) So later probe chains that pass through it remain searchable C) To make the load factor fall to zero D) To preserve sorted order",
+        answer: "Correct answer: B) So later probe chains that pass through it remain searchable. A key may have been inserted beyond the deleted slot after colliding with it, and an empty marker would stop that search prematurely. A) concerns index computation, which is unaffected. C) is false because the table occupancy accounting is a separate convention and tombstones still consume probe effort. D) is false because hash tables do not maintain key order for range queries in the first place.",
+      },
+      {
+        question: "Practice: What is the load factor for 60 entries in 100 slots, and can ordinary hashing guarantee O(1) worst-case search? A) 0.6, yes B) 1.67, yes C) 0.6, no D) 6.0, no",
+        answer: "Correct answer: C) 0.6, no. Alpha = n/m = 60/100 = 0.6 by definition. A) gets the ratio but wrongly upgrades expected performance into a worst-case guarantee. B) inverts the ratio and repeats the guarantee error. D) misplaces the decimal and still denies a guarantee that, on its own, is actually correct to deny. Ordinary hashing can always have many colliding keys forming a Θ(n) chain or long probe run, so the standard claim is expected cost under a hashing model, not worst-case O(1).",
+      },
+      {
+        question: "Practice: Counting sort is used on n = 10 records whose integer keys range up to 10^9. What is the practical problem? A) It needs Ω(n log n) comparisons B) Its O(n + k) scan and storage can be about 10^9, dwarfing n C) It is unstable D) It requires sorted input",
+        answer: "Correct answer: B) Its O(n + k) scan and storage can be about 10^9, dwarfing n. Here the key range size k is roughly 10^9 while there are only 10 records, so allocating and scanning the count array costs far more than sorting the ten records by comparisons. A) misapplies the comparison lower bound, which counting sort escapes precisely by using key values. C) is false for standard counting sort, which places records by computed starting positions and is stable. D) is false because counting sort accepts records in any input order and derives positions from frequencies.",
+      },
+      {
+        question: "Practice: Under polynomial hashing with base 31 modulo 101, what bucket does cat reach, and how? A) 90, via 99 then 35 then 90 B) 0, because the letters cancel C) 116, the last letter alone D) 31, the base alone",
+        answer: "Correct answer: A) 90, via 99 then 35 then 90. Start at 0: c contributes 99; a gives (99·31 + 97) mod 101 = 3166 mod 101 = 35; t gives (35·31 + 116) mod 101 = 1201 mod 101 = 90. B) asserts a cancellation that the arithmetic does not contain — 90 is the residue, not 0. C) forgets the multiplier applied to every earlier character. D) names the base instead of evaluating the recurrence. Roll character by character and reduce modulo 101 at each step.",
+      },
+      {
+        question: "Practice: A chaining table holds 700 keys in 1000 buckets (alpha = 0.7). What are the expected unsuccessful-search cost and the worst case? A) Expected Θ(1.7), worst Θ(700) if all keys collide B) Expected Θ(700), worst O(1) C) Expected O(1) always, worst O(1) always D) Expected Θ(1000), worst Θ(1)",
+        answer: "Correct answer: A) Expected Θ(1.7), worst Θ(700) if all keys collide. Under uniform hashing the expected chain scanned is alpha = 0.7 plus stepping into the empty next slot, giving Θ(1 + alpha) = Θ(1.7). Nothing in the definition of hashing forbids 700 keys landing in one bucket, which degrades search to a Θ(700) chain scan. B) swaps the two quantities. C) upgrades an expectation into an unconditional guarantee, the canonical hashing trap. D) confuses bucket count with chain length. Expected and worst case must always be stated as a pair.",
+      },
+      {
+        question: "Practice: Numbers arrive as a stream and only O(k) extra space is allowed. How are the k largest of n numbers kept in O(n log k) time? A) Sort the whole stream at the end B) Keep a min-heap of the k largest seen so far and replace its root only when a larger number arrives C) Keep a max-heap of size k and discard every new maximum D) Heapify all n numbers first",
+        answer: "Correct answer: B) Keep a min-heap of the k largest seen so far and replace its root only when a larger number arrives. The root is the smallest member of the current top k, so each incoming number either fails one comparison against it and is discarded, or replaces it in O(log k) — total O(n log k) with O(k) space. A) needs Θ(n) storage and Θ(n log n) time. C) retains the five smallest seen, the opposite set, because a max-heap root is the largest retained. D) is impossible on a stream before all values have arrived, and it also spends Θ(n) space the constraint forbids.",
+      },
+      {
+        question: "Practice: In KMP over text ABABABC with pattern ABABC, the fifth text character A mismatches pattern position 4 (C). What happens next? A) Restart the pattern from j = 0 and rescan text B) Fall back to j = LPS[3] = 2, match A there, and continue without moving the text pointer back C) Slide the pattern by one position D) Declare no match forever",
+        answer: "Correct answer: B) Fall back to j = LPS[3] = 2, match A there, and continue without moving the text pointer back. Four matched characters ABAB end in the border AB, which LPS records as length 2, so the same A matches pattern position 2 and the scan proceeds to a match starting at index 2. A) throws away the border and rescans, abandoning the linear guarantee. C) is the naive slide KMP exists to replace. D) misses the occurrence at index 2 that the fallback legitimately finds.",
       },
     ],
     cheat: [
-      "Ω(n log n) comparison floor; counting/radix escape it with key structure.",
-      "Merge: stable, Θ(n log n) always, Θ(n) extra; quick: fast cache-wise, worst Θ(n²).",
-      "Heap: guaranteed n log n, in-place, unstable, Θ(n) build.",
-      "Insertion: O(n²) worst, O(n) nearly sorted, stable, everyone's small-array sort.",
-      "Stable order preserved for equal keys — needed for multi-key sorts.",
-      "Counting sort Θ(n+k); radix Θ(d(n+k)); bucket Θ(n) average uniform.",
+      "Binary search needs sorted order plus random access; half-open [low, high) avoids boundary bugs, and mid = low + (high − low)/2 avoids overflow.",
+      "Lower bound is first ≥ x, upper bound is first > x; count(x) = upper − lower, as in [1,2,2,2,5] giving 1, 4 and 3 copies of 2.",
+      "Stable, in-place and adaptive are independent; insertion is stable and adaptive, merge is stable with Θ(n) array aux, heap is unstable.",
+      "Comparison lower bound Ω(n log n) from n! leaves; counting O(n + k) and radix O(d(n + k)) escape only with stated key ranges.",
+      "Quicksort balanced Θ(n log n), degenerate Θ(n²); Lomuto keeps ≤ pivot left of a boundary index and lands the pivot at its final rank — name the scheme before tracing swaps.",
+      "Heap sort: Θ(n) build, shrink active boundary each extraction, Θ(n log n) total, unstable, no pivot luck involved.",
+      "Load factor alpha = n/m; chaining expected Θ(1 + alpha) but worst Θ(n); rehash by doubling near alpha 0.7, geometric total, amortised O(1) insertion.",
+      "Hash construction: division k mod m (prime m), multiplication floor(m·frac(kA)), polynomial base p — cat at p=31 mod 101 gives 90. KMP falls back by LPS without rewinding text; Rabin–Karp verifies every hash hit; trie nodes = distinct prefixes + root.",
+      "KMP precise fallback: LPS[i] is the longest proper prefix of the pattern prefix ending at i that is also a suffix; on mismatch resume from that length without rewinding the text pointer, total Θ(n + m).",
+      "Rabin-Karp rolling: a polynomial fingerprint updates each length-m window in O(1) per slide, and every hash hit must still be verified by direct comparison because distinct strings can collide.",
+      "Trie count trap: nodes are the root plus each distinct prefix once — cat, car, card, care, dog give 9 edges and 10 nodes, and a word that is also a prefix of another adds no second copy.",
+      "Heapify trap: sift down from the last parent toward the root, not insert one by one; most nodes sit near the leaves so build is Θ(n), while n extractions make heap sort Θ(n log n).",
     ],
-    recap: `Sorting is the sorting of trade-offs: lower bound punishes comparisons, divide-and-conquer splits the work, heaps guarantee the bound externally, and key structure lets you sidestep comparisons entirely — choose the algorithm for the data\'s shape, not by habit, and every orderly array you will ever touch falls into place.`,
+    recap: `Searching, sorting and hashing each trade a different assumption for speed. Binary search halves only on sorted data, with lower and upper bounds counting duplicates through a precise interval invariant. Sorting separates stability, auxiliary space and adaptivity from raw time: merge sort guarantees Θ(n log n) stably with extra array space, quicksort is fast on balanced partitions but Θ(n²) on degenerate ones, heap sort guarantees Θ(n log n) without luck, and counting or radix sorts escape the comparison bound only when key ranges are small. Hashing gives expected fast equality lookup governed by load factor and probing rules, never an unconditional worst-case constant. Heap order is built bottom-up in Θ(n), Lomuto partitioning lands the pivot at its final rank through a boundary index, hash functions are constructed by division, multiplication or polynomial rolling (cat at base 31 modulo 101 reaches bucket 90) and tables double near alpha 0.7 at amortised O(1) insertion, and string searching adds KMP fallbacks that never rewind the text, Rabin–Karp fingerprints that must be verified, and tries whose node counts are distinct prefixes plus the root.`,
     code: {
-      title: "Lomuto partition",
-      language: "c",
-      code: `j = lo - 1;\nfor (i = lo; i < hi; i++)\n    if (A[i] <= pivot) swap(A[++j], A[i]);\nswap(A[++j], A[hi]);`,
-      explanation: "The three lines every quicksort exam answer reproduces.",
+      title: "Lower and upper bounds plus linear probing in Python",
+      language: "python",
+      code: "def lower_bound(a, x):\n    lo, hi = 0, len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] < x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n\ndef upper_bound(a, x):\n    lo, hi = 0, len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] <= x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n\narr = [1, 2, 2, 2, 5]\nprint(lower_bound(arr, 2), upper_bound(arr, 2), upper_bound(arr, 2) - lower_bound(arr, 2))\n\nm = 7\ntable = [None] * m\nfor key in [10, 17, 24]:\n    slot = key % m\n    while table[slot] is not None:\n        slot = (slot + 1) % m\n    table[slot] = key\nprint(table)\ntable[4] = 'TOMBSTONE'\nslot = 24 % m\nwhile table[slot] != 24:\n    slot = (slot + 1) % m\nprint('found 24 at slot', slot)",
+      explanation: "The half-open bounds on [1, 2, 2, 2, 5] print 1, 4, 3. The probe table places 10, 17, 24 at slots 3, 4, 5 because all hash to 3 modulo 7, and replacing slot 4 by a tombstone demonstrates why search for 24 must continue past deleted entries rather than stopping at empty.",
     },
     diagram: {
-      title: "Comparison sorting tree",
-      caption:
-        "Decision tree lower bound — log(n!) levels minimum; no comparison sort goes under.",
-      mermaid: `flowchart TD\n  R[Root: first comparison] --> A[Branch A]\n  R --> B[Branch B]\n  A --> L1[Permutation leaves]`,
+      title: "Search, sort and hash selection map",
+      caption: "Preconditions choose the method: order enables binary search, key ranges enable linear sorts, and equality lookup favours hashing.",
+      mermaid: "flowchart TD\n  A[Need an item or order?] --> B{Sorted and random access?}\n  B -->|Yes| C[Binary search bounds]\n  B -->|No| D{Equality lookup only?}\n  D -->|Yes| E[Hash table with load control]\n  D -->|No| F[Linear search]\n  A --> G{Sources of order?}\n  G -->|Comparisons only| H[Merge quick or heap sort]\n  G -->|Small integer range| I[Counting or radix sort]",
+    },
+  },
+  "gate-cs-algorithms-divide-and-conquer-greedy-algorithms": {
+    intro: `To sort four numbers, split them into two pairs, sort each pair, then interleave the sorted pairs. A greedy method instead takes the locally best next step at once, so it stands or falls on proof that one safe step can be extended to a full optimum. Divide-and-conquer and greedy design solve problems in opposite spirits: divide-and-conquer recursively solves smaller independent copies and combines their answers, while a greedy algorithm commits to a locally best choice at each step and never revisits it. Picture cleaning a large house two ways: split it room by room, finish each room, then check the whole house, or always grab the nearest dirty item next. The first way needs a trustworthy way to combine finished rooms, and the second needs proof that nearest-first can never be a trap. This lesson covers the divide, conquer and combine pattern with its base cases, recurrence derivation and recursion-tree analysis, merge sort as the fully proved example, unequal subproblem splits, the greedy-choice property and optimal substructure, exchange arguments as the standard greedy proof, earliest-finish activity selection, fractional versus 0/1 knapsack, and minimum spanning trees as a greedy setting. Neither paradigm is correct by shape alone: divide-and-conquer fails without a valid combine step, and greedy fails when a safe local choice cannot be proved or a small counterexample exposes it.`,
+    foundations: `A divide-and-conquer algorithm has three parts: divide the input into smaller instances of the same problem, conquer by solving them recursively down to base cases, and combine their answers into the answer for the whole input, with combine correctness proved by induction on input size. Its cost follows from the recurrence T(n) = work in subproblems + divide and combine work; for balanced halves and linear combine, T(n) = aT(n/b) + Θ(n) is analysed by recursion tree or Master Theorem only when that theorem’s equal-split form applies. A greedy algorithm instead maintains one partial solution, repeatedly adds the choice ranked best by a local criterion, and must justify safety through the greedy-choice property: some optimal solution can be transformed to include the greedy choice without worsening. Optimal substructure — an optimal solution restricting to optimal solutions of residual subproblems — is necessary in these proofs but not sufficient, because 0/1 knapsack has it yet demands comparing take and skip choices. The exchange argument takes an arbitrary optimal solution, replaces its first conflicting choice by the greedy choice, proves feasibility and objective value are preserved, then repeats inductively on the remainder.`,
+    concepts: [
+      {
+        title: "Split the job, finish the pieces, then join them honestly.",
+        body: `Tiny trace first: to sort [5, 2, 4, 1], split it into [5, 2] and [4, 1], sort those pieces into [2, 5] and [1, 4], and only then interleave them into [1, 2, 4, 5]; if either piece were not truly sorted, no interleaving could repair it. Definition: split the problem into smaller instances, solve each recursively, then combine subanswers into the whole answer, with tiny inputs handled directly. Why it works: induction assumes the smaller answers are correct, and the combine proof must show they suffice for the original requirement. Mini-example: merge sort splits an array in half, sorts both halves, and merges by repeatedly emitting the smallest front element, which is the smallest remaining element in its sorted half; every element is emitted exactly once. Edge case: the recurrence alone never proves correctness, and subproblems must cover exactly what the whole problem needs with no missing or doubly counted part, or the combine step cannot repair the decomposition.`,
+      },
+      {
+        title: "Recursion trees handle unequal splits honestly.",
+        body: `Definition: each tree node is a recursive call, children are its subproblems, and the work written at a level sums all non-recursive work at that depth. Why it works: adding level costs, including leaves, exposes both depth and total work without forcing equal halves. Mini-example: T(n) = T(n/3) + T(2n/3) + cn has level total cn because the subproblem sizes sum to n, while the longest branch shrinks by 2/3 each level, giving Θ(log n) levels and Θ(n log n) total under standard regularity. Binary search is the one-branch special case T(n) = T(n/2) + Θ(1) = Θ(log n), justified only by sorted order. Edge case: branches need not reach the same depth, so always ask how many subproblems, how large each is, level cost and depth.`,
+      },
+      {
+        title: "Strassen multiplies with seven half-size products, not eight.",
+        body: `Definition: Strassen's algorithm splits two n by n matrices into four (n/2) by (n/2) blocks and forms their product from 7 block multiplications instead of the naive 8, plus Θ(n²) block additions, giving T(n) = 7T(n/2) + Θ(n²). Why it wins: the Master Theorem comparison term is n^(log₂ 7) ≈ n^2.807, polynomially larger than n², so case 1 gives Θ(n^2.807) — fewer multiplications dominate the extra additions because additions are cheaper than the saved recursive level. Mini-example: the worked 2 by 2 snippet below computes all seven products and recombines them into the correct result, which naive multiplication reaches with eight. Edge case: the gain is asymptotic and constant-factor sensitive — below a crossover size the additions and bookkeeping make Strassen slower than naive Θ(n³) multiplication, so practical libraries switch methods for small blocks.`,
+      },
+      {
+        title: "Quickselect: discard a whole side after partitioning.",
+        body: `Definition: quickselect finds the k-th smallest element by partitioning around a pivot exactly as quicksort does, then recursing into only the side containing the target rank, discarding the other side entirely. Why expected linear: with random pivots the target side shrinks geometrically in expectation, giving expected Θ(n) time against Θ(n log n) for sorting everything first. Mini-example: the worked trace partitions [7, 10, 4, 3, 20, 15] around 15, then 3, then 7 to land the third smallest. Edge case: expected is not worst — adversarial or unlucky pivots degrade quickselect to Θ(n²) just as quicksort does, and the deterministic fix is median-of-medians.`,
+      },
+      {
+        title: "Median-of-medians buys a worst-case linear pivot guarantee.",
+        body: `Definition: median-of-medians groups the input into groups of five, finds each group's median, recursively finds the median of those medians, and uses it as the quickselect pivot. Why the guarantee holds: that pivot is provably large enough and small enough that at least roughly 3n/10 elements lie on each side, because within each group whose median beats the pivot, three of its five elements do too. The recurrence T(n) = T(n/5) + T(7n/10) + Θ(n) then solves to Θ(n) worst case, since n/5 + 7n/10 = 9n/10 leaves a geometric margin for the linear grouping work. Edge case: the constant factors are heavy, so the method is a worst-case guarantee to cite and analyse, not usually the fastest implementation; randomised quickselect wins in practice and median-of-medians wins the proof.`,
+      },
+      {
+        title: "Greedy needs a safe choice, not a hopeful one.",
+        body: `Definition: a greedy algorithm repeatedly makes the locally best feasible choice under a stated rule and never undoes it. Why proofs are needed: efficiency comes from not exploring futures, so correctness must show that some optimal solution contains the greedy choice, after which the residual problem has the same form. Mini-example: activity selection chooses the earliest-finishing compatible activity, and an exchange argument replaces the first activity of any optimal schedule by that choice without harming later compatibility. Edge case: optimal substructure by itself does not prove greedy safety; 0/1 knapsack satisfies it while still requiring a comparison of take versus skip, so search for an exchange or cut proof, or else hunt for a counterexample.`,
+      },
+      {
+        title: "Activity selection: earliest finish leaves the most room.",
+        body: `Definition: given activities with starts s and finishes f, select the maximum number of pairwise non-overlapping activities by sorting by finish time and repeatedly taking the earliest-finishing compatible activity. Why it works: let g be the globally earliest finisher and o the first activity of an optimal schedule; g finishes no later than o, so every activity compatible after o remains compatible after g, and replacing o by g preserves schedule size. Mini-example: A(1,4), B(3,5), C(0,6), D(5,7), E(3,9), F(8,10) yields A, D, F under the convention that start times at or after the last finish are compatible. Edge case: endpoint conventions vary between problems, so follow the statement’s rule for equality rather than assuming touching intervals always count as compatible. Earliest start, the tempting rival rule, fails on X(0,10), Y(1,2) and Z(3,4): it grabs X first and finishes with one activity, while Y and Z together give two. Earliest finish avoids that trap because finishing early can only leave more room, which is exactly what the exchange argument formalises.`,
+      },
+      {
+        title: "Interval partitioning: the fewest rooms for overlapping meetings.",
+        body: `Definition: given intervals [start, finish), assign each to a room so overlapping intervals never share a room, using as few rooms as possible — the mirror image of activity selection, which chooses intervals for one room instead of placing all intervals into rooms. Why greedy works: process intervals by increasing start time and keep a min-heap of the finish times of rooms currently in use; reuse a room whose earliest-finishing occupant has ended, otherwise open a new room. Mini-example: intervals (1,4), (2,5), (3,6), (5,7), (6,8) need three rooms because (1,4), (2,5) and (3,6) all overlap near time 3, and the heap rule finds exactly three in the worked trace. Edge case: the minimum equals the maximum overlap depth, a lower bound any schedule must pay; endpoint equality follows the half-open convention, so an interval starting exactly when another finishes reuses its room.`,
+      },
+      {
+        title: "Fractional knapsack: divisibility makes exchange work.",
+        body: `Definition: fractional knapsack, meaning packing a bag with a weight limit where goods may be split, allows taking any fraction of an item under capacity W, optimised by taking items in decreasing value-per-weight ratio, splitting the last item that does not fully fit. Why it works: if a feasible solution uses a small weight δ of a lower-ratio item while higher-ratio material remains untaken, moving δ to the higher-ratio item keeps weight fixed and increases value by δ(r_high − r_low), which is positive. Mini-example: ratio order is therefore provably optimal when fractions are genuine choices. Edge case: the exchange moves arbitrarily small δ, so indivisibility destroys the proof immediately; the same ratio rule applied to whole items is a different algorithm requiring a different argument, and that distinction is the centre of the next concept.`,
+      },
+      {
+        title: "0/1 knapsack: one counterexample kills ratio greedy.",
+        body: `Definition: 0/1 knapsack requires each item wholly taken or wholly left, so no fractional exchange is available. Why ratio greedy fails: local value density ignores how indivisible weights pack into the remaining capacity. Mini-example: capacity 50 with A(weight 10, value 60, ratio 6), B(20, 100, ratio 5) and C(30, 120, ratio 4) makes ratio greedy take A then B for weight 30 and value 160, after which C cannot fit. Taking B and C instead fills weight 50 exactly and gives value 220. Edge case: one concrete counterexample disproves the universal greedy claim for 0/1 knapsack but says nothing against fractional knapsack, whose feasible exchanges are richer; problems of this shape fall to dynamic programming.`,
+      },
+      {
+        title: "Huffman coding: merge the two rarest symbols first, every time.",
+        body: `Definition: a prefix code assigns each symbol a binary codeword with no codeword a prefix of another, so streams decode unambiguously left to right; Huffman builds an optimal one by repeatedly merging the two lowest-frequency nodes into a parent whose frequency is their sum, until one root remains. Why greedy is safe: an exchange argument shows some optimal tree places the two rarest symbols as deepest siblings, so merging them first and solving the smaller merged problem cannot hurt — the same safe-choice pattern as activity selection. Mini-example: frequencies 5, 9, 12, 13, 16, 45 merge 5+9, then 12+13, then 14+16, then 25+30, then 45+55, with weighted total 224 over 100 symbols, an average of 2.24 bits per symbol, worked step by step below. Edge case: codewords depend on tie-breaking and on which child is called 0, so many optimal codes exist — what is invariant under optimal merging is the weighted path length, not the particular strings.`,
+      },
+      {
+        title: "Scheduling unit jobs by profit into their latest free slot.",
+        body: `Definition: job sequencing schedules unit-length jobs, each with a deadline and a profit, into integer slots 1, 2, 3 and so on, at most one job per slot and never after its deadline, maximising total profit. Why greedy works: process jobs in decreasing profit and place each into the latest free slot at or before its deadline; any feasible schedule can be rearranged to include a taken job in that slot without displacing a more profitable job. Mini-example: jobs A(2,100), B(1,19), C(2,27), D(1,25), E(3,15) in (deadline, profit) notation yield A, C and E for profit 142 in the worked trace. Edge case: later free slots matter — placing a job in its earliest slot instead of the latest can block a job whose deadline is earlier, so latest-free-slot is the load-bearing detail, implementable with a disjoint-set union structure over slots.`,
+      },
+      {
+        title: "Connecting every town as cheaply as possible: why greedy is safe here.",
+        body: `Definition: for a connected weighted undirected graph, Kruskal sorts edges increasingly and adds each edge joining different components, while Prim grows one tree by repeatedly adding the minimum-weight edge leaving the current tree. Why greedy is safe here: the cut property says a lightest edge crossing any cut is safe for some minimum spanning tree, proved by exchanging a heavier crossing edge for the lighter one without disconnecting the tree or raising cost. Mini-example: Kruskal skips an edge whose endpoints already share a disjoint-set component because accepting it would create a cycle, and stops after V − 1 accepted edges. Edge case: greedy does not mean locally smallest at every line of every problem; feasibility conditions, tie rules and the residual problem must all be named before safety is claimed. Ties show the boundary of the claim: if two edges crossing the same cut both weigh 3, either may belong to some MST, but claiming one particular edge belongs to every MST needs it to be uniquely lightest. The exchange also needs the replacement edge to cross that same cut; swapping in a light edge from elsewhere in the graph proves nothing about connecting the two sides of this cut.`,
+      },
+    ],
+    worked: [
+      {
+        title: "Derive and prove merge sort end to end.",
+        body: `Divide an array into two halves, recursively sort each half, and merge the sorted results by repeatedly outputting the smaller current front element. The recurrence is T(n) = 2T(n/2) + Θ(n): two half-size sorts plus linear merging. Its recursion tree has Θ(n) merge work at each of Θ(log n) levels, so T(n) = Θ(n log n). Correctness is by induction: length 0 or 1 is sorted; assuming both recursive halves are sorted and contain exactly their original elements, the merge front element is the smallest remaining element of its half, so repeatedly emitting the smaller front produces nondecreasing order with each element emitted once. The sorted-half invariant is therefore the combine proof, and the recurrence is only the cost proof. Stability additionally requires emitting the left front element on ties.`,
+      },
+      {
+        title: "Cost an unbalanced split T(n) = T(n/3) + T(2n/3) + cn.",
+        body: `Draw the recursion tree rather than forcing a balanced formula. At the root the non-recursive work is cn. Its children have sizes n/3 and 2n/3, whose combine work sums to c(n/3 + 2n/3) = cn, so every fully expanded level again totals cn as long as all pieces are expanded. The branches do not end simultaneously: the n/3 branch bottoms out sooner, while the longest path multiplies by 2/3 per level. Reaching constant size along that longest path needs Θ(log n) levels because (2/3)^levels · n becomes constant after logarithmically many multiplications. Multiplying Θ(n) work per level by Θ(log n) levels gives Θ(n log n) under the standard regularity assumptions. This is why questions for tree analysis ask for subproblem count, individual sizes and depth, not only a guessed Master Theorem case.`,
+      },
+      {
+        title: "Select activities A to F and prove the choice safe.",
+        body: `Activities are A(1,4), B(3,5), C(0,6), D(5,7), E(3,9) and F(8,10). Sorting by finish time gives A, B, C, D, E, F. Greedy accepts A finishing at 4, rejects B and C because they start before 4, accepts D starting at 5, rejects E starting at 3 before D finishes at 7, and accepts F starting at 8. The selected set is A, D, F, three activities. For safety, let O be an optimal schedule whose first activity is o and let g be the earliest-finishing activity overall. Since g finishes no later than o, every later activity compatible after o is also compatible after g, so replacing o with g cannot reduce the count. Repeating the exchange on the remaining compatible activities proves that some optimal schedule begins exactly as greedy does, and induction completes the proof.`,
+      },
+      {
+        title: "Refute ratio greedy for 0/1 knapsack at capacity 50.",
+        body: `Items are A with weight 10 and value 60, ratio 6; B with weight 20 and value 100, ratio 5; and C with weight 30 and value 120, ratio 4. Ratio greedy takes A first, then B, reaching weight 30 and value 160; C needs weight 30 while only 20 capacity remains, so it is skipped. The feasible alternative B plus C has weight 20 + 30 = 50, exactly the capacity, and value 100 + 120 = 220, strictly better than 160. Hence ratio greedy is not optimal for 0/1 knapsack. The fractional exchange proof fails here because moving a small δ between items is impossible: items move only whole. The correct response to this shape is dynamic programming over take and skip decisions, not a more elaborate greedy ordering.`,
+      },
+      {
+        title: "Fill capacity 50 fractionally, then compare it with the whole-item answer.",
+        body: `Use the same three items in the same ratio order, but now allow fractions. Item A has weight 10, value 60 and ratio 6; item B has weight 20, value 100 and ratio 5; item C has weight 30, value 120 and ratio 4. Step 1: take all of A, using weight 10 and value 60, leaving capacity 40. Step 2: take all of B, using another weight 20 and value 100, leaving capacity 20. Step 3: C does not fit whole, so take a fraction of it: 20 of its 30 weight, which is two thirds, giving two thirds of 120, namely 80. Step 4: total the result: weight 10 + 20 + 20 = 50 and value 60 + 100 + 80 = 240. Compare this with the whole-item optimum of 220 from B plus C: allowing fractions improves the answer by exactly the split that the 0/1 problem forbids, because the remaining 20 capacity accepts part of C but never all of it. That single split is where the fractional exchange proof lives and where the whole-item proof dies.`,
+      },
+      {
+        title: "Merge Huffman frequencies 5, 9, 12, 13, 16, 45 and read the codes.",
+        body: `Step 1, merge the two smallest repeatedly with a min-heap: 5 + 9 = 14, leaving pool 12, 13, 14, 16, 45. Step 2: 12 + 13 = 25, leaving 14, 16, 25, 45. Step 3: 14 + 16 = 30, leaving 25, 30, 45. Step 4: 25 + 30 = 55, leaving 45, 55. Step 5: 45 + 55 = 100, the root. Step 6, assign 0 to one child and 1 to the other at each merge: 45 receives code 0 of length 1; the 55 subtree receives prefix 1, splitting into 25 with prefix 10 and 30 with prefix 11; 12 and 13 receive 100 and 101; 16 receives 111 beside the 14-subtree at prefix 110, whose children 5 and 9 receive 1100 and 1101. Step 7, average length: weighted total is 45·1 + 16·3 + 13·3 + 12·3 + 9·4 + 5·4 = 45 + 48 + 39 + 36 + 36 + 20 = 224, and 224/100 = 2.24 bits per symbol. Cross-check by merge weights: 14 + 25 + 30 + 55 + 100 = 224, the same total, because every merge adds its weight once per bit-level below it.`,
+      },
+      {
+        title: "Sequence A, B, C, D, E by profit into latest free slots for 142.",
+        body: `Jobs in (deadline, profit) form are A(2, 100), B(1, 19), C(2, 27), D(1, 25), E(3, 15), with slots 1, 2 and 3 available. Step 1, sort by decreasing profit: A, C, D, B, E. Step 2, place A into the latest free slot at or before deadline 2, which is slot 2. Step 3, place C: slot 2 is taken, so the latest free slot at or before 2 is slot 1. Step 4, D needs slot 1, already taken by C, and has no other slot, so D is rejected despite its profit 25 beating several accepted jobs. Step 5, B likewise finds slot 1 taken and is rejected at profit 19. Step 6, place E into slot 3, its deadline. Selected jobs are A, C and E with total profit 100 + 27 + 15 = 142. The latest-free-slot rule is what saves C: earliest-slot placement of A would have taken slot 1 and pushed C into slot 2 — same profit here, but in general earliest placement blocks tighter-deadline jobs that arrive later in profit order.`,
+      },
+      {
+        title: "Multiply two 2 by 2 matrices with Strassen's seven products.",
+        body: `Take A with rows (1, 2) and (3, 4), and B with rows (5, 6) and (7, 8), writing a=1, b=2, c=3, d=4 and e=5, f=6, g=7, h=8 for the entries. Step 1, form the seven products: (a+d)(e+h) = 5·13 = 65; (c+d)·e = 7·5 = 35; a(f−h) = 1·(−2) = −2; d(g−e) = 4·2 = 8; (a+b)·h = 3·8 = 24; (b−d)(g+h) = (−2)·15 = −30; (c−a)(e+f) = 2·11 = 22. Step 2, recombine: the top-left entry is 65 + 8 − 24 − 30 = 19; top-right is −2 + 24 = 22; bottom-left is 35 + 8 = 43; bottom-right is 65 − 35 − 2 + 22 = 50. Step 3, verify naively: row 1 gives 1·5 + 2·7 = 19 and 1·6 + 2·8 = 22; row 2 gives 3·5 + 4·7 = 43 and 3·6 + 4·8 = 50. Seven multiplications replaced eight, and at size n the saving compounds to Θ(n^2.807) against Θ(n³) naive.`,
+      },
+      {
+        title: "Partition (1,4), (2,5), (3,6), (5,7), (6,8) into the fewest rooms.",
+        body: `Use half-open intervals [start, finish), so touching intervals may share a room, and process by increasing start with a min-heap of busy rooms' finish times. Step 1: (1,4) opens room 1, heap of finishes [4]. Step 2: (2,5) starts before 4, so no room is free and room 2 opens, heap [4, 5]. Step 3: (3,6) starts before the earliest finish 4, so room 3 opens, heap [4, 5, 6] — three rooms are now forced, matching the three-way overlap around time 3. Step 4: (5,7) starts at 5, and the earliest finish 4 is at most 5, so room 1 is reused and its finish becomes 7, heap [5, 6, 7] in sorted terms. Step 5: (6,8) starts at 6, the earliest finish 5 is at most 6, so room 2 is reused. Total rooms: 3, equal to the maximum overlap depth, which certifies optimality because no assignment can beat that depth.`,
+      },
+      {
+        title: "Quickselect the third smallest of [7, 10, 4, 3, 20, 15].",
+        body: `Use Lomuto partitioning with the last element as pivot and k = 3, so the third smallest is wanted. Step 1, partition the whole array around pivot 15: values at most 15 gather left, giving [7, 10, 4, 3, 15, 20] with 15 at index 4, overall rank 5; the third smallest lies left, so search only [7, 10, 4, 3] with k still 3. Step 2, partition that range around its last element 3: 3 lands at index 0, rank 1 within the range; the target is right of it, so search [10, 4, 7] with k reduced to 2. Step 3, partition [10, 4, 7] around 7: the range becomes [4, 7, 10] with 7 at its index 1, rank 2 within the range, exactly the reduced k. Step 4, stop: the third smallest overall is 7, matching the sorted order 3, 4, 7, 10, 15, 20. Two thirds of the array was discarded after the first partition instead of being sorted — the whole point of selection over sorting.`,
+      },
+    ],
+    exam: [
+      {
+        question: "Practice: What recurrence and complexity describe merge sort? A) T(n) = T(n−1) + Θ(n), Θ(n²) B) T(n) = 2T(n/2) + Θ(n), Θ(n log n) C) T(n) = 2T(n/2) + Θ(1), Θ(n) D) T(n) = T(n/2) + Θ(n), Θ(n log n)",
+        answer: "Correct answer: B) T(n) = 2T(n/2) + Θ(n), Θ(n log n). Two half-size recursive sorts are combined by a linear merge, and Θ(n) work over Θ(log n) levels gives Θ(n log n). A) describes peeling one element at a time with linear work each pass. C) omits the Θ(n) merge cost, so it cannot produce n log n. D) keeps only one recursive half, contradicting merge sort’s need to sort both halves, even though its claimed class coincidentally matches.",
+      },
+      {
+        question: "Practice: Why does optimal substructure alone not justify a greedy algorithm? A) Greedy problems never have subproblems B) A safe first choice must still be proved, as 0/1 knapsack shows C) Optimal substructure is only about sorting D) Greedy algorithms must use recursion trees",
+        answer: "Correct answer: B) A safe first choice must still be proved, as 0/1 knapsack shows. Optimal substructure says optimal solutions compose from optimal residual solutions, but greedy additionally needs a choice that can be forced into some optimum. A) is false because greedy analyses repeatedly reduce to residual subproblems. C) arbitrarily restricts a general property. D) confuses a cost-analysis picture for divide-and-conquer with the exchange or cut argument that justifies greedy commitment.",
+      },
+      {
+        question: "Practice: Which rule solves maximum-cardinality activity selection under the usual endpoint convention? A) Earliest start first B) Longest duration first C) Earliest finish first, then compatible activities D) Highest overlap first",
+        answer: "Correct answer: C) Earliest finish first, then compatible activities. The earliest finisher leaves a superset of remaining time for later activities, and replacing an optimal first activity by it preserves feasibility. A) can select a long early activity that blocks several short ones. B) deliberately consumes more of the timeline. D) maximizes conflict rather than leaving room. Ties and whether equality counts as compatible must follow the problem statement, but the governing rule is finish time.",
+      },
+      {
+        question: "Practice: Capacity 50 holds A(10,60), B(20,100), C(30,120) by weight and value. What does this instance show? A) Ratio greedy is optimal for 0/1 knapsack B) Ratio greedy gives 160 while B plus C gives 220, refuting it C) Fractional and 0/1 knapsack are identical D) No feasible solution fits capacity 50",
+        answer: "Correct answer: B) Ratio greedy gives 160 while B plus C gives 220, refuting it. Ratios are 6, 5 and 4, so greedy takes A and B for value 160 at weight 30. B plus C weighs exactly 50 and values 220. A) is the universal claim this counterexample disproves. C) ignores that fractions permit the δ-exchange proof while whole items do not. D) is false because all single items and several pairs fit within capacity.",
+      },
+      {
+        question: "Practice: In Kruskal’s algorithm, which edge is rejected? A) The lightest edge crossing a cut B) An edge whose endpoints are already in one component C) The first edge overall D) An edge joining two different components",
+        answer: "Correct answer: B) An edge whose endpoints are already in one component. Such an edge would close a cycle in the growing forest, so disjoint-set union rejects it. A) describes a safe edge by the cut property, the opposite treatment. C) is accepted for a connected graph absent prior components. D) is precisely the accepting condition because merging two components keeps the selected edges acyclic while Kruskal proceeds toward V − 1 edges.",
+      },
+      {
+        question: "Practice: A cut separates S = {A, B} from {C, D}. The edges crossing the cut weigh 7, 3 and 9, and the weight 3 edge is uniquely lightest. What follows? A) The weight 3 edge is in every MST B) The weight 3 edge is in no MST C) The MST total cost is 3 D) The weight 7 edge must be chosen first by Prim starting at A",
+        answer: "Correct answer: A) The weight 3 edge is in every MST. By the cut property a uniquely lightest crossing edge is safe for some MST, and uniqueness strengthens the exchange: any MST crossing this cut by a heavier edge can swap that edge for the weight 3 edge without creating a cycle or raising cost, so every MST can be taken to contain it, and the standard exchange shows no MST needs to omit it. B) reverses the property. C) confuses one edge weight with the total cost of a spanning tree, which must connect all four vertices. D) is unjustified: Prim adds a lightest edge leaving its current tree, so a heavier crossing edge is never forced merely because the tree started at A.",
+      },
+      {
+        question: "Practice: Frequencies are 5, 9, 12, 13, 16, 45. What is the optimal weighted total code length and average? A) 100 and 1.00 B) 224 and 2.24 bits per symbol C) 231 and 2.31 bits per symbol D) 202 and 2.02 bits per symbol",
+        answer: "Correct answer: B) 224 and 2.24 bits per symbol. Merges are 5+9=14, 12+13=25, 14+16=30, 25+30=55 and 45+55=100, summing to 224, which equals 45·1 + 16·3 + 13·3 + 12·3 + 9·4 + 5·4. A) counts only the final root weight. C) misadds the merge weights. D) drops or shortens a codeword the tree structure forbids — for instance a length-1 code for 45 forces the remaining five symbols into the other half of the tree at lengths 3, 3, 3, 4, 4, which is exactly the 224 accounting. Recompute from the merges, never trust a remembered average.",
+      },
+      {
+        question: "Practice: Jobs A(2,100), B(1,19), C(2,27), D(1,25), E(3,15) use (deadline, profit). What does profit-descending latest-free-slot scheduling select? A) A, C, E totalling 142 B) A, B, E totalling 134 C) C, D, E totalling 67 D) All five totalling 186",
+        answer: "Correct answer: A) A, C, E totalling 142. Profit order is A, C, D, B, E; A takes slot 2, C takes the latest free slot at or before 2, namely slot 1, D and B then find slot 1 taken, and E takes slot 3, for 100 + 27 + 15 = 142. B) spends the tight slot 1 on the low-profit B instead of C. C) never takes the dominant job A. D) ignores that three slots over deadlines 1 to 3 admit at most three unit jobs. Latest free slot at or before each deadline is the placement rule being tested.",
+      },
+      {
+        question: "Practice: What recurrence does median-of-medians quickselect satisfy, and what does it guarantee? A) T(n) = 2T(n/2) + Θ(n), worst Θ(n log n) B) T(n) = T(n/5) + T(7n/10) + Θ(n), worst Θ(n) C) T(n) = T(n−1) + Θ(n), worst Θ(n²) always D) Θ(n log n) worst case with no selection",
+        answer: "Correct answer: B) T(n) = T(n/5) + T(7n/10) + Θ(n), worst Θ(n). The n/5 term finds the median of medians, the 7n/10 term is the larger side the pivot provably leaves, and n/5 + 7n/10 = 9n/10 < n makes the recursion shrink geometrically. A) describes balanced quicksort-style splitting, a guarantee this method improves on. C) is the degenerate pivot chain the guaranteed pivot exists to prevent. D) describes sorting, which selection avoids by discarding one side after each partition.",
+      },
+    ],
+    cheat: [
+      "Divide-and-conquer: divide, conquer recursively, combine; prove combine by induction, derive cost from the actual recurrence.",
+      "Merge sort T(n) = 2T(n/2) + Θ(n) = Θ(n log n); Strassen T(n) = 7T(n/2) + Θ(n²) = Θ(n^2.807) from seven half-size products.",
+      "Huffman: merge two smallest frequencies repeatedly; 5, 9, 12, 13, 16, 45 merge to weighted total 224, average 2.24 bits. Quickselect discards one side per partition; median-of-medians guarantees Θ(n) worst case.",
+      "Greedy proof = greedy-choice property plus residual optimal substructure, normally by exchange; optimal substructure alone is insufficient.",
+      "Activity selection: earliest finish, take compatible. Job sequencing: profit-descending into latest free slot ≤ deadline (A, C, E = 142). Interval partitioning: earliest start, reuse room with earliest finish; rooms = max overlap.",
+      "Fractional knapsack ratio greedy is optimal by δ-exchange; indivisibility destroys it.",
+      "0/1 counterexample: capacity 50, ratio greedy 160 versus B + C = 220 at weight 50; use DP instead.",
+      "MST greedy safety is the cut property; Kruskal rejects same-component edges, Prim adds the lightest tree-crossing edge.",
+      "Huffman merges in order: merge the two smallest frequencies as siblings under a sum parent until one root remains; 5, 9, 12, 13, 16, 45 merges 5+9, 12+13, 14+16, 25+30, 45+55 for weighted total 224.",
+      "Job sequencing slots: sort unit jobs by decreasing profit and place each in the latest free slot at or before its deadline; the worked A, C, E choice gives profit 142, and earliest-slot placement can block later profit.",
+      "Unequal splits use level sums, not a shortcut: T(n) = T(n/3) + T(2n/3) + cn has level total cn over Θ(log n) levels, hence Θ(n log n), because subproblem sizes sum to n at each level.",
+      "Median-of-medians recurrence: groups of five force a pivot with roughly 3n/10 elements on each side, so T(n) = T(n/5) + T(7n/10) + Θ(n) = Θ(n) worst case for quickselect, not merely expected linear.",
+    ],
+    recap: `Divide-and-conquer decomposes a problem into smaller instances, solves them recursively and must prove that the combine step reconstructs the required property, as merge sort does from sorted halves. Its cost is read from the real recurrence, including unequal splits through recursion trees. Greedy algorithms instead commit to a local rule and need a safe-choice proof: exchange arguments justify earliest-finish activity selection and fractional knapsack, while the cut property justifies MST algorithms. When safety cannot be proved, a concrete counterexample such as the capacity-50 0/1 knapsack instance separates the problem from greedy methods and points toward dynamic programming. The same discipline covers Strassen's seven-product multiplication at Θ(n^2.807), quickselect discarding one side per partition with median-of-medians as the Θ(n) worst-case guarantee, Huffman merging of the two rarest symbols, job sequencing into latest free slots, and interval partitioning whose room count equals the maximum overlap depth.`,
+    code: {
+      title: "Activity selection and the 0/1 counterexample in Python",
+      language: "python",
+      code: "import itertools\n\nacts = [('A', 1, 4), ('B', 3, 5), ('C', 0, 6), ('D', 5, 7), ('E', 3, 9), ('F', 8, 10)]\nacts.sort(key=lambda a: a[2])\nchosen = []\nlast_finish = -10**9\nfor name, start, finish in acts:\n    if start >= last_finish:\n        chosen.append(name)\n        last_finish = finish\nprint('greedy activities:', chosen)\n\nitems = [('A', 10, 60), ('B', 20, 100), ('C', 30, 120)]\ncapacity = 50\nratio_order = sorted(items, key=lambda it: it[2] / it[1], reverse=True)\nweight = 0\nvalue = 0\npicked = []\nfor name, w, v in ratio_order:\n    if weight + w <= capacity:\n        picked.append(name)\n        weight += w\n        value += v\nprint('ratio greedy:', picked, 'weight', weight, 'value', value)\n\nbest = (0, ())\nfor r in range(len(items) + 1):\n    for subset in itertools.combinations(items, r):\n        w = sum(it[1] for it in subset)\n        v = sum(it[2] for it in subset)\n        if w <= capacity and v > best[0]:\n            best = (v, tuple(it[0] for it in subset))\nprint('brute-force optimum:', best)",
+      explanation: "The first loop sorts by finish time and prints A, D, F. The second applies value-per-weight ratio to whole items and gets A and B with value 160, while exhaustive subset search verifies that B and C give the optimum value 220 at capacity 50, making the greedy failure concrete and checkable.",
+    },
+    diagram: {
+      title: "Divide-and-conquer or greedy decision map",
+      caption: "Ask whether subproblems are independent copies needing a combine proof, or whether one local choice can be proved safe.",
+      mermaid: "flowchart TD\n  A[New algorithmic problem] --> B{Smaller independent copies?}\n  B -->|Yes| C[Divide conquer combine]\n  C --> D[Prove combine by induction]\n  D --> E[Derive recurrence and tree cost]\n  B -->|No| F{One choice provably safe?}\n  F -->|Exchange or cut proof| G[Greedy algorithm]\n  F -->|Counterexample found| H[Use DP or another paradigm]",
+    },
+  },
+  "gate-cs-algorithms-dynamic-programming-states-transitions-classic-patterns": {
+    intro: `Compute 1, 1, 2, 3, 5 by adding the two numbers before each new one, and no value is ever worked out twice. Dynamic programming is that habit made systematic for harder problems where the same small answers are needed again and again. Dynamic programming solves problems with overlapping subproblems by defining states for smaller questions, storing each answer once, and reusing it instead of recomputing it through naive recursion. Think of a shared notebook during a long calculation: once a small answer is written down, every later question that needs it reads the notebook instead of redoing the work from scratch. This lesson covers the four ingredients — state, transition, base cases and evaluation order — memoisation versus tabulation, 0/1 knapsack and subset sum with the descending-capacity compression trap, longest common subsequence for sequence prefixes, matrix-chain multiplication for interval splits, reconstruction of the actual solution behind an optimal value, and cost counting as states multiplied by transition work. The state sentence is the heart of the method: it must say exactly what smaller question one table entry answers, because the transition, base cases and loop order all follow from that meaning.`,
+    foundations: `Dynamic programming applies when a problem decomposes into overlapping subproblems whose optimal feasibility, count, minimum or maximum can be built from optimal answers to smaller states. The four ingredients are a state definition, namely the precise meaning of dp[...] as one subproblem; a transition enumerating every possible final decision from smaller states; base cases derived from the smallest valid prefixes or intervals; and an evaluation order ensuring dependencies are computed before they are used. Memoisation keeps the natural recursion and caches reachable states only, paying recursion-stack and call overhead. Tabulation fills states bottom-up in dependency order, computing even unreachable states but avoiding recursion. Total time is number of states times work per state, and space is the table size unless safe compression keeps only needed dependencies. For 0/1 knapsack, dp[i][c] is the maximum value using the first i items within capacity c, with transition max(dp[i−1][c], v_i + dp[i−1][c − w_i]) when item i fits; its Θ(nW) cost is pseudo-polynomial because W is a numeric value whose binary encoding has only Θ(log W) bits.`,
+    concepts: [
+      {
+        title: "Stop recomputing the same small answers: write them in a notebook.",
+        body: `Tiny trace first: in notebook style the Fibonacci numbers are written 0, 1, then 1, 2, 3, 5, each new entry reading the two entries before it, so getting the fifth number never restarts the earlier work. A state is just one such notebook question, stated precisely. Definition: dynamic programming stores answers to smaller subproblems so each distinct state is solved once and reused wherever it appears. Why it works: naive Fibonacci computes F(5) from F(4) and F(3), while F(4) again needs F(3) and F(2), so F(3) is recomputed repeatedly through recursion. Mini-example: tabulating dp[0] = 0, dp[1] = 1 and dp[i] = dp[i − 1] + dp[i − 2] reaches F(5) = 5 with each value computed once. Edge case: overlapping subproblems alone are not enough; the answer must also compose correctly from smaller optimal states, otherwise merely caching recursion still explores the wrong state space and can remain exponential in the number of states. Overlap alone still does not save a problem whose best whole answer is not built from best smaller answers. Longest simple path is the warning: the best route from start to finish may pass through a middle vertex by a route that is not the best standalone route to that vertex, because the global route must avoid revisiting vertices, a restriction that a smaller state cannot see. Dynamic programming needs both reuse and safe composition, not reuse alone.`,
+      },
+      {
+        title: "Write the state as a sentence before the recurrence.",
+        body: `Definition: a state names exactly what subproblem one entry solves, including which items, prefixes or intervals remain available. Why it matters: the sentence determines legal dependencies, base cases and whether choices may repeat. Mini-example: knapsack needs dp[i][c] equals maximum value using only the first i items with capacity at most c; the vague phrase best value at capacity c omits which items are still available and cannot justify using i − 1 as the previous layer. Edge case: states that omit decision-relevant information produce invalid recurrences, while states carrying unnecessary history explode the table, so state design is a balance between sufficiency and size that must be settled before coding. Omitting the item index from a knapsack state shows insufficiency concretely: a lone best value at capacity c does not record which items were already used, so a transition can spend the same valuable item twice and build a bag that does not exist. Carrying the first-i restriction inside dp[i][c] makes such reuse impossible by construction, which is why the index is meaning, not bookkeeping decoration.`,
+      },
+      {
+        title: "A transition is a proof by exhaustive cases.",
+        body: `Definition: a transition lists every possible final decision for a state, expresses each case through smaller states and combines them by the objective — max, min, OR, or a disjoint sum for counting. Why it works: if the cases are exhaustive and disjoint where counting is involved, every valid solution is represented exactly as intended. Mini-example: for knapsack item i is skipped, giving dp[i−1][c], or taken when it fits, giving v_i + dp[i−1][c − w_i]; maximum of those two cases is the recurrence. For LCS, matching final characters allow 1 + dp[i−1][j−1], while mismatching finals force excluding at least one, giving max(dp[i−1][j], dp[i][j−1]). Edge case: a missing case silently excludes optimal solutions, and overlapping counting cases double-count arrangements.`,
+      },
+      {
+        title: "Memoisation is lazy top-down; tabulation is eager bottom-up.",
+        body: `Definition: memoisation starts from the requested state, recurses to smaller states only when needed and caches completed answers, while tabulation starts from base cases and fills every state in dependency order. Why choose between them: memoisation follows the natural recurrence and may skip unreachable states; tabulation avoids recursion depth and call overhead but can compute states never needed. Mini-example: Fibonacci memoisation computes only values on paths demanded by the query distribution, whereas tabulation fills dp[2] through dp[n] in increasing order regardless. Edge case: both methods share the same recurrence and asymptotic state count, so a claim that one is inherently asymptotically faster confuses evaluation order and constant factors with complexity class.`,
+      },
+      {
+        title: "0/1 knapsack, subset sum and loop direction.",
+        body: `Definition: 0/1 knapsack chooses each item at most once to maximise value within capacity W, while subset sum asks, as a Boolean state, whether sum s is achievable from the first i values. Why loop direction matters: compressing knapsack to one dimension still needs the previous item layer, so capacities are processed from W down to w_i and dp[c − w_i] has not yet been overwritten by the current item. Mini-example: ascending capacities would let the current item be taken repeatedly, silently changing the problem into an unbounded variant with a different recurrence. Edge case: partition into equal sums first requires an even total, then reduces to reaching half that total, and Θ(nW) remains pseudo-polynomial even though it is polynomial in the numeric value of W.`,
+      },
+      {
+        title: "Unbounded knapsack and coin change: reuse is legal, so loop upward.",
+        body: `Definition: in unbounded knapsack each item type may be taken any number of times, and in coin change the question is usually the fewest coins (or the number of ways) summing to an amount; the state becomes a one-dimensional best value per capacity or amount. Why the loop direction flips: 0/1 knapsack descends capacities to bar reuse, but here dp[c − w] may already include the current item type, and that is wanted — processing capacities in increasing order lets dp[c] = max over item types of dp[c − w] + v build on solutions that reuse types. Mini-example: with (weight, value) (2,3), (3,4), (4,5) and capacity 6, the table rises 0, 0, 3, 4, 6, 7, 9, the 9 coming from three copies of the weight-2 item. Edge case: forgetting which variant is in force silently changes the problem — ascending order on a 0/1 instance lets one item be spent repeatedly and fabricates value.`,
+      },
+      {
+        title: "LCS over prefixes, with order and reconstruction.",
+        body: `Definition: for strings X and Y, dp[i][j] is the length of the longest common subsequence of the first i characters of X and first j of Y, where subsequence preserves order without contiguity. Why the mismatch transition is max: a common subsequence cannot use both mismatching final characters at the same aligned position, so at least one final character must be excluded, giving max(dp[i−1][j], dp[i][j−1]). Mini-example: X = ABCD and Y = ACBD have LCS length 3, with ABD and ACD both valid, while ABC is not a subsequence of ACBD because its C precedes B there. Edge case: the bottom-right cell gives only length; recovering an actual LCS requires walking backward, taking matches diagonally and moving toward equal-value neighbours on mismatches.`,
+      },
+      {
+        title: "Edit distance: three last operations build every string from another.",
+        body: `Definition: edit distance between prefixes X[1..i] and Y[1..j] is the fewest insertions, deletions and substitutions turning one into the other; the state dp[i][j] is that minimum for the two prefixes. Why three cases suffice: look at the last operation — delete X[i], insert Y[j], or align the final characters, costing 0 if they match and 1 if a substitution is needed — so dp[i][j] = min(dp[i−1][j] + 1, dp[i][j−1] + 1, dp[i−1][j−1] + cost). Mini-example: kitten to sitting costs 3 by substituting k to s, e to i, and inserting g, traced cell by cell below. Edge case: substitution is never cheaper than delete-plus-insert paired carelessly in a hand count unless the diagonal term is actually evaluated, and reconstruction walks backward from dp[m][n] choosing whichever predecessor explains the cell value.`,
+      },
+      {
+        title: "Longest increasing subsequence: quadratic predecessors or patience tails.",
+        body: `Definition: dp[i] for a sequence is the length of the longest strictly increasing subsequence ending exactly at position i. Why two algorithms: the O(n²) version tries every predecessor j before i with a[j] smaller than a[i] and takes the best dp[j] + 1, which also records predecessors for reconstruction; the patience version keeps tails[l], the smallest possible last value of an increasing subsequence of length l + 1, and replaces the first tail at least x by lower_bound, appending when x beats every tail. Mini-example: for 10, 9, 2, 5, 3, 7, 101, 18 both methods give length 4, traced below. Edge case: tails itself is not a subsequence of the input — it is a set of length-wise minima that can mix values from incompatible positions — so reconstructing an actual subsequence needs predecessor links or a patience parent pointer, never reading tails as the answer sequence.`,
+      },
+      {
+        title: "Choosing where to split an interval: matrix chains and every possible cut.",
+        body: `Definition: interval DP stores the optimum for each contiguous segment, dp[i][j], and tries every possible last split k of that interval. Why it works: smaller intervals are needed before larger ones, so evaluation proceeds by increasing interval length, and each split combines left optimum, right optimum and the cost of joining them. Mini-example: matrices A1 of 10×30, A2 of 30×5 and A3 of 5×60 cost 1500 + 3000 = 4500 under (A1A2)A3, but 9000 + 18000 = 27000 under A1(A2A3), a sixfold difference for the same mathematical product. Edge case: the table value alone is a cost, not a parenthesisation; reconstruction records the argmin split k, and base intervals such as dp[i][i] = 0 must match the state sentence exactly. Composition is safe here because a split fixes the shape of each partial product from its endpoint dimensions, regardless of how its interior was parenthesised: changing the grouping inside a half changes its cost, never the dimensions it hands to the final multiplication. That independence is why minimising each half separately is legitimate, and it is exactly the kind of check a state designer owes before trusting a recurrence.`,
+      },
+      {
+        title: "Backtracking explores a search tree and prunes illegal prefixes early.",
+        body: `Definition: backtracking builds a candidate decision by decision — assign a row, a variable, or an item — recursing whenever the partial assignment is still extendable and abandoning the branch the moment a constraint is violated. Why pruning preserves completeness: a violated constraint on a prefix dooms every completion of that prefix, so discarding the subtree loses no valid solution while saving its entire unexplored enumeration. Mini-example: placing queens row by row, a column or diagonal clash with an already placed queen kills that column choice immediately, and four queens has exactly two completions, traced below. Edge case: ordering matters — dead ends are pruned only when they become illegal, so a weak variable ordering can still wander a huge tree; backtracking is enumeration with early exits, not a polynomial guarantee.`,
+      },
+      {
+        title: "Branch and bound: prune a search tree when its bound cannot beat the incumbent.",
+        body: `Definition: branch and bound keeps an incumbent, the best complete feasible solution found so far, and for every partial assignment computes a bound — an optimistic estimate of the best value any completion of that branch could reach. Why it works: if the bound cannot beat the incumbent (for maximisation, bound at most incumbent), the branch is pruned without exploring its subtree, because no completion inside it can improve the answer already in hand. Mini-example: in 0/1 knapsack, a fractional-relaxation bound on the remaining items overestimates the achievable value of a branch optimistically and safely; once that optimistic number stops beating the incumbent, the branch dies unexplored. The contrast that matters: a search tree assigns prefix by prefix and distinct partial assignments are separate nodes even when they summarise to the same remainder, while a DP state table deliberately merges every assignment sharing one state into a single entry — branch and bound wins when bounds prune almost everything, DP wins when states merge massively. Whether such pruning tames worst-case growth in general is a complexity-theory question handled outside this chapter.`,
+      },
+    ],
+    worked: [
+      {
+        title: "Collapse repeated Fibonacci work into one table.",
+        body: `Naive recursion for F(5) needs F(4) and F(3), F(4) needs F(3) and F(2), and further calls recompute the same small values many times. Define dp[i] = F_i, with base cases dp[0] = 0 and dp[1] = 1 from the state meaning. The transition dp[i] = dp[i − 1] + dp[i − 2] lists the only way the requested value decomposes. Filling bottom-up gives dp[2] = 1, dp[3] = 2, dp[4] = 3 and dp[5] = 5, computing each distinct state once in Θ(n) time. Since only the previous two values are needed, two variables reduce auxiliary space to Θ(1) safely. Memoisation would instead demand F(5), recurse to F(4) and F(3), cache each on return, and still compute only five distinct states.`,
+      },
+      {
+        title: "Solve a three-item knapsack and reconstruct the items.",
+        body: `Items in order are item 1 with weight 2 and value 3, item 2 with weight 3 and value 4, and item 3 with weight 4 and value 5, under capacity W = 5. Enumerate feasible choices: none gives 0, item 1 alone gives 3, item 2 alone gives 4, item 3 alone gives 5, and items 1 plus 2 weigh 5 with value 7; item 3 pairs exceed capacity with either other item, so the optimum is 7 from items 1 and 2. The recurrence confirms this because at item 3, capacity 5, skipping it retains the best value from the first two items rather than reusing any item. Reconstruction starts at dp[3][5] = 7, sees it equals dp[2][5], so item 3 was skipped, then dp[2][5] differs from dp[1][5], so item 2 was taken and capacity falls to 2, and finally item 1 is taken.`,
+      },
+      {
+        title: "Compute LCS for X = ABC and Y = AC.",
+        body: `Let rows be prefixes of ABC and columns be prefixes of AC, with an empty prefix ε giving zeros. Row ε is 0, 0, 0. Row A gives 0, 1, 1 because A matches the A column and the best prefix answer remains 1 against C alone. Row B gives 0, 1, 1 because B matches neither column character, so the maximum of the cell above and the cell to the left stays 1. Row C gives 0, 1, 2 because C matches the C column diagonally above, namely dp for AB versus A equals 1, plus one. The bottom-right value 2 is the LCS length, and backward reconstruction takes C diagonally, skips B, then takes A, yielding AC in the correct order in both strings. There are (3 + 1)(2 + 1) = 12 states of constant work each.`,
+      },
+      {
+        title: "Compare both parenthesisations of a three-matrix chain.",
+        body: `Dimensions are A1: 10×30, A2: 30×5 and A3: 5×60, so compatible results keep matching inner dimensions. Under (A1A2)A3, multiplying A1A2 costs 10×30×5 = 1500 scalar multiplications and produces a 10×5 matrix; multiplying that by A3 costs 10×5×60 = 3000, for a total of 4500. Under A1(A2A3), multiplying A2A3 costs 30×5×60 = 9000 and produces a 30×60 matrix; multiplying A1 by it costs 10×30×60 = 18000, for a total of 27000. Matrix multiplication is associative, so the product matrix is identical, yet the second parenthesisation uses six times as many scalar multiplications. Interval DP therefore tries every last split k with cost dp[i][k] + dp[k+1][j] + p(i−1)·p(k)·p(j), rather than guessing from dimensions visually.`,
+      },
+      {
+        title: "Decide whether [3, 4, 5] can make target 8, step by step.",
+        body: `Write the state sentence first: after considering some values, the notebook holds the set R of sums reachable using each considered value at most once. Step 0, consider nothing: R = {0}. Step 1, consider value 3: add 3 to every sum already in R, giving the new sum 3, so R = {0, 3}. Step 2, consider value 4: add 4 to each sum in the previous R, giving new sums 4 and 7, so R = {0, 3, 4, 7}. Step 3, consider value 5: add 5 to each sum in the previous R, giving new sums 5, 8, 9 and 12, so R = {0, 3, 4, 5, 7, 8, 9, 12}. Step 4, answer and reconstruct: target 8 is in R, so the answer is yes; walking backward, 8 was not reachable before value 5 was considered, so 5 is taken, the remainder is 8 − 5 = 3, and 3 was reachable using the value 3 alone. The chosen values are therefore 3 and 5. Each step adds a value only to sums recorded before that step, which is the set version of the rule that stops a value being reused inside its own step.`,
+      },
+      {
+        title: "Fill the subset-sum boolean table for [3, 4, 5] targeting 8.",
+        body: `State dp[i][s] to mean sum s is reachable using each of the first i values at most once, for values 3, 4, 5 and targets 0 to 8. Step 1, row i = 0: only sum 0 is reachable, so the row is true at 0 and false elsewhere. Step 2, add value 3: reachable sums copy down, and 3 + 0 = 3 becomes reachable, giving true at sums 0 and 3. Step 3, add value 4: copy the row above and shift it by 4 — new sums 4 and 7 become true, giving true at 0, 3, 4, 7. Step 4, add value 5: copy the row above and shift it by 5 — new sums 5, 8, 9 (capped at 8) and 12 become reachable within range, namely 5 and 8 added, giving true at 0, 3, 4, 5, 7, 8. Step 5, answer: dp[3][8] is true, so target 8 is reachable; walking backward, 8 was unreachable before value 5, so 5 is taken, remainder 3 was reachable using value 3 alone, and the subset is 3 + 5 = 8. Each row reads only the row above it, which is the table form of use-at-most-once.`,
+      },
+      {
+        title: "Compute edit distance kitten to sitting and reconstruct the script.",
+        body: `Rows are prefixes of kitten and columns prefixes of sitting, with dp[i][j] = min(delete, insert, diagonal plus substitution cost 0 or 1). Step 1, borders: empty-to-prefix costs its length, so the first row runs 0 to 7 and the first column 0 to 6. Step 2, fill row k: against s the diagonal substitute k to s costs 1, and the row reads 1, 1, 2, 3, 4, 5, 6, 7 across columns empty, s, i, t, t, i, n, g. Step 3, rows i and t match their letters diagonally and the table corners in at 1 and then stays along the matching t's. Step 4, row e mismatches i, and the final rows give the full table, row by row from empty: [0,1,2,3,4,5,6,7], [1,1,2,3,4,5,6,7], [2,2,1,2,3,4,5,6], [3,3,2,1,2,3,4,5], [4,4,3,2,1,2,3,4], [5,5,4,3,2,2,3,4], [6,6,5,4,3,3,2,3]. Step 5, read the answer 3 and walk backward: insert g, keep n, substitute e to i, keep t, keep t, keep i, substitute k to s — three operations, a valid script from kitten to sitting.`,
+      },
+      {
+        title: "Find LIS length 4 in 10, 9, 2, 5, 3, 7, 101, 18, both ways.",
+        body: `Step 1, O(n²) ending lengths: 10 gives 1; 9 gives 1 since nothing smaller precedes it usefully; 2 gives 1; 5 extends 2 to length 2; 3 extends 2 to length 2; 7 extends 5 or 3 to length 3; 101 extends 7 to length 4; 18 extends 7 to length 4. The ending-length array is [1, 1, 1, 2, 2, 3, 4, 4] with maximum 4, and predecessor links from the first length-4 position (101, extending 7, which extends 5... tracing links 101 back through 7 and 5 to 2) reconstruct 2, 5, 7, 101. Step 2, patience tails with lower_bound replacement: 10 gives [10]; 9 replaces to [9]; 2 replaces to [2]; 5 appends [2, 5]; 3 replaces the 5 giving [2, 3]; 7 appends [2, 3, 7]; 101 appends [2, 3, 7, 101]; 18 replaces 101 giving [2, 3, 7, 18]. Step 3, answer: four tails mean LIS length 4 in O(n log n), but the final tails [2, 3, 7, 18] are not themselves a subsequence ending — 18 came after 101 in the input while 2, 3, 7 precede both, so reconstruction needs recorded predecessors, giving again a genuine subsequence such as 2, 3, 7, 18.`,
+      },
+      {
+        title: "Fill unbounded knapsack and coin-change tables to capacity 6.",
+        body: `Step 1, unbounded knapsack with (weight, value) (2,3), (3,4), (4,5): process capacities 0 to 6 upward, each dp[c] the best over types fitting in c of dp[c − w] + v, where dp at smaller capacities may already reuse the same type. The table fills as dp[0]=0, dp[1]=0, dp[2]=3, dp[3]=4, dp[4]=6 from two weight-2 items, dp[5]=7 from weight 2 plus weight 3, dp[6]=9 from three weight-2 items — value 9 at capacity 6. Step 2, coin change for fewest coins from {1, 3, 4} to amount 6: dp[0]=0, then dp[1]=1, dp[2]=2 (1+1), dp[3]=1, dp[4]=1, dp[5]=2 (4+1), dp[6]=2 (3+3). Step 3, contrast the greedy failure: largest-first coin greedy takes 4 + 1 + 1, three coins, while the table optimum uses two 3-coins. Step 4, loop-direction moral: ascending capacities are correct here precisely because reuse is legal, and the same ascending loop on the 0/1 problem would fabricate solutions spending one item repeatedly.`,
+      },
+      {
+        title: "Place four queens row by row, pruning clashes as they form.",
+        body: `Place one queen per row, trying columns 0 to 3 in order, and abandon any column already used or diagonally attacked by a placed queen, backtracking to the last row with an untried column. Step 1, row 0 column 0, then row 1 rejects column 0 (same column) and column 1 (diagonal to row 0) and takes column 2; now row 2 rejects every column — 0 shares a column with row 0, 1 is diagonal to row 1, 2 shares a column with row 1, 3 is diagonal to row 1 — a dead end with only two queens placed. Step 2, backtrack row 1 to column 3, then row 2 rejects 0 (column of row 0), takes 1, and row 3 rejects all four columns — 0 diagonal to row 2, 1 sharing its column, 2 diagonal to row 2, 3 sharing the column of row 1 — another dead end, so the whole row-0-column-0 branch is exhausted. Step 3, row 0 column 1 leads through row 1 column 3 and row 2 column 0 to row 3 column 2: the first solution, columns by row (1, 3, 0, 2). Step 4, continuing the same exhaustive order, row 0 column 2 reaches the second solution (2, 0, 3, 1), and row 0 column 3 yields none. Exactly two solutions exist, and every dead branch was pruned at its first illegal prefix rather than after a full placement — that early death is the saving backtracking buys.`,
+      },
+    ],
+    exam: [
+      {
+        question: "Practice: What must be written before a DP recurrence? A) The loop code B) A precise sentence for what dp[...] means C) The final answer value D) A greedy rule",
+        answer: "Correct answer: B) A precise sentence for what dp[...] means. The state sentence fixes available items or prefixes, objectives and legal previous states, from which transition, bases and order follow. A) puts implementation before meaning and invites direction errors. C) is the output, not a definition, and many states share final-looking values. D) assumes a committed local choice where DP may need to compare several final decisions, as take versus skip in knapsack.",
+      },
+      {
+        question: "Practice: Why does compressed 0/1 knapsack iterate capacities downward? A) To sort items by ratio B) So dp[c − w] still holds the previous item layer C) To make Θ(nW) polynomial in log W D) To allow unlimited reuse of the current item",
+        answer: "Correct answer: B) So dp[c − w] still holds the previous item layer. Descending c ensures the smaller capacity read has not been overwritten using the current item, enforcing use at most once. A) ratio order belongs to fractional greedy, not the 0/1 transition. C) is false because Θ(nW) is pseudo-polynomial in numeric W regardless of loop direction. D) describes ascending order’s failure mode, which changes the problem into an unbounded-use variant.",
+      },
+      {
+        question: "Practice: Why is O(nW) knapsack called pseudo-polynomial? A) W is always small B) It is polynomial in the numeric value of W, whose encoding uses only log W bits C) The table has no base cases D) Dynamic programming is exponential",
+        answer: "Correct answer: B) It is polynomial in the numeric value of W, whose encoding uses only log W bits. An enormous W written in binary is short input, yet O(nW) can be infeasible, so the bound is not polynomial in input length. A) assumes the very condition that may fail. C) base cases such as dp[0][c] = 0 always follow from the state definition. D) DP with Θ(nW) states and constant transitions is not exponential; its weakness is dependence on numeric magnitude.",
+      },
+      {
+        question: "Practice: In LCS, final characters of the two prefixes differ. What is dp[i][j]? A) dp[i−1][j−1] + 1 B) dp[i−1][j−1] C) max(dp[i−1][j], dp[i][j−1]) D) dp[i−1][j] + dp[i][j−1]",
+        answer: "Correct answer: C) max(dp[i−1][j], dp[i][j−1]). A common subsequence cannot use both mismatching final characters together at those prefix ends, so at least one must be excluded and the better exclusion wins. A) is the matching-character transition. B) would discard both characters without justification. D) adds two overlapping prefix answers and can count incompatible subsequences or exceed feasible lengths, violating the state meaning.",
+      },
+      {
+        question: "Practice: In matrix-chain DP, what does split index k represent? A) A scalar multiplication count B) The boundary between left and right matrix groups C) The capacity of a knapsack D) A character match position",
+        answer: "Correct answer: B) The boundary between left and right matrix groups. dp[i][j] minimises over k of dp[i][k] + dp[k+1][j] + p(i−1)·p(k)·p(j), where the last term multiplies the two resulting matrices. A) is that final multiplication cost, not k itself. C) imports knapsack vocabulary. D) imports LCS vocabulary. Recording the argmin k also reconstructs the parenthesisation, whereas the table value alone gives only minimum scalar multiplications.",
+      },
+      {
+        question: "Practice: What exactly should dp[i][s] mean in subset sum? A) Sum s is reachable using each of the first i values at most once B) The maximum value achievable with capacity s C) Sum s can be formed by reusing values unlimited times D) The first i values sum to at least s",
+        answer: "Correct answer: A) Sum s is reachable using each of the first i values at most once. The index i restricts which values are available and enforces use at most once, while s is the exact sum being tested, as in the worked target 8 reached by values 3 and 5. B) imports the knapsack objective of maximum value, whereas subset sum is a yes-or-no reachability question. C) describes an unbounded variant with a different transition, in which a value may be spent repeatedly. D) permits overshoot past s, so it could report success for a target that was never formed exactly.",
+      },
+      {
+        question: "Practice: In edit distance, what is dp[i][j] when the final characters match, and when they do not? A) Always dp[i−1][j−1] B) min(dp[i−1][j] + 1, dp[i][j−1] + 1, dp[i−1][j−1] + 0) for a match, with the diagonal term + 1 for a substitution C) dp[i−1][j] + dp[i][j−1] D) The LCS length",
+        answer: "Correct answer: B) min(dp[i−1][j] + 1, dp[i][j−1] + 1, dp[i−1][j−1] + 0) for a match, with the diagonal term + 1 for a substitution. The three predecessors are the last operation — delete, insert, or align the final pair — and alignment costs 0 on a match or 1 as a substitution. A) ignores the delete and insert endings, which are optimal when one prefix is a subsequence-like prefix of the other. C) adds overlapping predecessor answers and can exceed any feasible script length. D) names a different objective: edit distance counts operations on all characters, while LCS counts only kept matches.",
+      },
+      {
+        question: "Practice: For 10, 9, 2, 5, 3, 7, 101, 18 the patience tails end as [2, 3, 7, 18] with length 4. Is [2, 3, 7, 18] itself an increasing subsequence of the input? A) Yes, tails always form one B) No — tails holds per-length minima that need not come from compatible positions; reconstruct with predecessors C) The LIS length is therefore 3 D) Patience sorting is O(n²) here",
+        answer: "Correct answer: B) No — tails holds per-length minima that need not come from compatible positions; reconstruct with predecessors. Each tails entry is the smallest tail of some subsequence of that length seen so far, and entries are replaced independently, so the final array can mix positions that never coexisted in one subsequence; here a genuine length-4 answer such as 2, 3, 7, 18 happens to exist, but it must be certified by predecessor links, not read off tails. A) is the standard trap. C) miscounts the four tails. D) contradicts the lower_bound replacement, which is O(log n) per element and O(n log n) overall.",
+      },
+      {
+        question: "Practice: Why does unbounded knapsack iterate capacities upward while 0/1 knapsack iterates downward? A) Upward is always faster B) Upward lets dp[c − w] already include the current type, which is exactly the reuse unbounded allows and 0/1 forbids C) Downward sorts items D) Direction changes the state size",
+        answer: "Correct answer: B) Upward lets dp[c − w] already include the current type, which is exactly the reuse unbounded allows and 0/1 forbids. In the unbounded recurrence dp[c] builds on dp[c − w] whose smaller capacity was already allowed to spend the same type again. A) compares constant factors and misses the correctness point: wrong direction gives a wrong answer, not merely a slower one. C) confuses capacity order with item order. D) is false because both variants use the same number of capacity states; only which layer dp[c − w] belongs to changes.",
+      },
+      {
+        question: "Practice: In branch and bound for maximisation, when is a branch pruned using its bound and the incumbent? A) When the bound exceeds the incumbent B) When the bound is at most the incumbent, since no completion there can beat the best found C) When the branch is complete D) Never, bounds only reorder search",
+        answer: "Correct answer: B) When the bound is at most the incumbent, since no completion there can beat the best found. The bound is optimistic, an overestimate of what the branch can achieve; if even that overestimate cannot exceed the incumbent value, exploring the branch cannot improve the answer. A) describes a promising branch that must be explored, not pruned. C) confuses a finished branch with a pruned one — pruning exists to avoid reaching completion. D) understates the method: bounds delete subtrees outright, which is the entire saving over plain backtracking.",
+      },
+    ],
+    cheat: [
+      "Four ingredients: state sentence, exhaustive transition, state-derived bases, dependency-respecting evaluation order.",
+      "Memoisation = top-down, cache reachable states, recursion overhead; tabulation = bottom-up eager fill, no recursion.",
+      "Cost = states × work per state; knapsack has Θ(nW) states, constant work, and compressed space Θ(W).",
+      "Θ(nW) is pseudo-polynomial: polynomial in numeric W, exponential relative to its log W bit length.",
+      "1D 0/1 knapsack must descend capacities; ascending solves the unbounded variant instead — unbounded knapsack and coin change iterate upward because reuse is legal there.",
+      "LCS match: 1 + diagonal; mismatch: max(up, left). Edit distance: min(delete, insert, diagonal + substitution cost). LIS: O(n²) predecessors, or patience tails by lower_bound for length only.",
+      "Matrix chain: dp[i][j] = min over splits k of left + right + p(i−1)p(k)p(j); fill by increasing interval length.",
+      "Reconstruct from predecessor decisions and argmin splits. Backtracking prunes illegal prefixes; branch and bound prunes when an optimistic bound cannot beat the incumbent.",
+      "Edit state meaning: dp[i][j] is the minimum cost to turn the first i characters of one string into the first j of the other; the last operation is delete, insert, or align, with substitution cost 0 when the final characters match.",
+      "LIS state meaning: dp[i] is the best strictly increasing length ending exactly at i, over predecessors j before i with a[j] smaller than a[i]; patience tails[l] is the smallest possible tail of a length-(l+1) subsequence, not a subsequence itself.",
+      "Backtracking prune in full: extend a partial assignment only while it remains extendable; one violated constraint kills every completion of that prefix, so its whole subtree can be dropped, and branch and bound adds pruning when the optimistic bound cannot beat the incumbent.",
+      "State sentence trap: dp[i][c] must name both the first i items and capacity c; a vague best-at-capacity state omits which items remain and cannot justify the previous layer, while carrying needless history explodes the table.",
+    ],
+    recap: `Dynamic programming replaces repeated recursion with stored answers to precisely defined smaller questions. A state sentence fixes what each entry means, an exhaustive transition enumerates the possible final decisions, base cases come from the smallest valid subproblems, and evaluation order guarantees dependencies are ready. Memoisation fills reachable states top-down while tabulation fills them bottom-up, both at a cost of states times transition work. The classic patterns expose the traps: compressed 0/1 knapsack needs descending capacities to use each item once, LCS needs order-preserving prefix transitions, matrix-chain DP minimises over every interval split, and reconstruction recovers actual choices from predecessor information. The pattern family extends to edit distance over three last operations, LIS by predecessors or by patience tails, and unbounded knapsack with coin change where ascending capacities legalise reuse; the chapter closes with backtracking search trees that prune illegal prefixes and branch-and-bound pruning against an incumbent, in deliberate contrast to state tables that merge equivalent partial assignments.`,
+    code: {
+      title: "0/1 knapsack with reconstruction in Python",
+      language: "python",
+      code: "weights = [2, 3, 4]\nvalues = [3, 4, 5]\ncapacity = 5\nn = len(weights)\n\ndp = [[0] * (capacity + 1) for _ in range(n + 1)]\nfor i in range(1, n + 1):\n    w = weights[i - 1]\n    v = values[i - 1]\n    for c in range(capacity + 1):\n        if w <= c:\n            dp[i][c] = max(dp[i - 1][c], dp[i - 1][c - w] + v)\n        else:\n            dp[i][c] = dp[i - 1][c]\n\nprint('best value:', dp[n][capacity])\nchosen = []\ni = n\nc = capacity\nwhile i > 0:\n    if dp[i][c] != dp[i - 1][c]:\n        chosen.append(i)\n        c -= weights[i - 1]\n    i -= 1\nprint('chosen items (1-based):', sorted(chosen))",
+      explanation: "The two-dimensional table enforces the state dp[i][c] using only the first i items, avoiding the one-dimensional direction trap while demonstrating the recurrence. It prints best value 7, and backward reconstruction compares each cell with the cell above to recover items 1 and 2.",
+    },
+    diagram: {
+      title: "DP design flow from state to reconstruction",
+      caption: "Meaning first, code second: state, cases, bases and order determine both the value and its reconstruction.",
+      mermaid: "flowchart TD\n  A[State sentence for dp entry] --> B[Enumerate final decisions]\n  B --> C[Transition from smaller states]\n  C --> D[Base cases from meaning]\n  D --> E[Evaluation order]\n  E --> F{Memoise or tabulate?}\n  F --> G[Optimal value]\n  G --> H[Walk predecessors to reconstruct]",
     },
   },
   "algo-graphs": {
-    intro: `Graph algorithms are the engine of connected structure — from web crawlers to road routers to social feeds; the subject covers BFS, DFS, topological sort, shortest paths, connectivity, MSTs, and flow essentials. The graph is the data structure of every meaningful relationship at scale.`,
-    foundations: `Graph G=(V,E); directed/undirected; weighted/unweighted; dense (E≈V²) vs sparse (E≈V); representations: adjacency matrix (O(1) edge query, O(V²) space), adjacency list (O(degree) iteration, O(V+E) space). BFS: queue, O(V+E), shortest unweighted paths, level order; DFS: stack/recursion, O(V+E), cycle detection, topo sort (Kahn/DFS), SCC (Tarjan/Kosaraju); shortest path: Dijkstra (non-negative weights, binary heap O((V+E) log V)), Bellman-Ford (negative weights, detect negative cycles, O(VE)), Floyd-Warshall (all pairs, O(V³)); MST: Kruskal (sort edges + union-find O(E log E)), Prim (priority queue O(E log V)); flow: Ford-Fulkerson (max flow = min cut).`,
+    intro: `Start at one town and walk outward road by road: first the reachable towns appear, then the cheapest trip and the cheapest network joining all towns become separate questions. Naming which question you are asking comes before choosing any graph method. Graph algorithms answer three different questions about vertices and edges: whether one vertex can reach another, how to connect all vertices at minimum total edge cost, and what route from a source has minimum cost. Think of a city map before choosing a journey: sometimes you only ask whether a road connection exists, sometimes you want the cheapest road network joining every district, and sometimes you want the cheapest trip between two places, and those are three different purchases. This lesson covers BFS and DFS traversal, directed cycles and topological ordering, spanning trees and the cut property, Kruskal and Prim minimum spanning tree algorithms with disjoint-set union, Dijkstra for non-negative weights, Bellman-Ford for negative edges and reachable negative cycles, and Floyd-Warshall for all-pairs shortest paths. The central discipline is to identify the objective before choosing an algorithm, because an MST path need not be a shortest path, DFS need not find fewest edges, and Dijkstra’s finalisation rule fails when negative edges are allowed.`,
+    foundations: `A graph is G = (V, E), directed or undirected, weighted or unweighted, represented for traversal efficiency by adjacency lists in O(V + E) space, or by an adjacency matrix when constant-time edge queries justify O(V²) space. BFS maintains visited, dist and parent arrays with a FIFO queue: all paths with d edges are explored before paths with d + 1 edges, so first discovery in an unweighted graph is a shortest edge-count path. DFS follows one route and backtracks, recording discovery and finish structure useful for components, cycles in directed graphs through back edges to ancestors, and topological order. A spanning tree of a connected undirected graph includes every vertex, is connected and acyclic, and therefore has exactly V − 1 edges; an MST minimises total selected weight, not every pairwise distance. Dijkstra requires all relevant weights non-negative and runs in O((V + E) log V) with an adjacency list and binary heap, or O(V²) with a matrix. Bellman-Ford relaxes every edge V − 1 times, costs O(VE), handles negative edges and detects reachable negative cycles on one further pass. Floyd-Warshall computes all pairs in Θ(V³) time and Θ(V²) space through the intermediate-vertex invariant. A topological order exists exactly for directed acyclic graphs.`,
     concepts: [
       {
-        title: "BFS vs DFS: the two traversal regimes.",
-        body: `BFS explores by distance layers — every node visited at its shortest-path distance from source (unweighted); queue-frontier expanding; O(V+E); finds shortest hop count; detects bipartiteness (2-coloring); DFS explores depth-first — stack unwinding on dead ends; O(V+E); discovery/finish times encode ancestor relations (parenthesis theorem); cycle detection (back edge to ancestor = cycle); topological sort (reverse postorder); SCC via DFS trees (Kosaraju: DFS, transpose, DFS again — or Tarjan single-pass with lowlink); both use visited arrays — forgetting them re-explodes exponential; exam distinguishes which traversal suits which problem — shortest unweighted hops → BFS; cycle/SCCsDAGs → DFS.`,
+        title: "Breadth-first search spreads like ripples from the source.",
+        body: `Tiny trace first: from source S, layer 0 is {S} alone, layer 1 is the direct neighbours of S, and layer 2 is their newly discovered neighbours, so the search ripples outward one road at a time. Definition: breadth-first search maintains a FIFO queue, visited flags, dist and parent pointers, discovering neighbours level by level from the source. Why it finds shortest unweighted paths: every d-edge path is generated before any d + 1-edge path, so the first discovery of v from u correctly sets dist[v] = dist[u] + 1. Mini-example: distance 0 is the source, distance 1 consists of its direct neighbours, and distance 2 consists of their undiscovered neighbours, forming expanding ripples. Edge case: weighted edges break the layer argument because one cheap multi-edge route can beat a direct expensive edge, and forgetting visited marking can reprocess vertices exponentially rather than achieving O(V + E) with adjacency lists.`,
       },
       {
-        title: "Shortest paths: Dijkstra, Bellman-Ford, Floyd-Warshall.",
-        body: `Dijkstra: greedy extraction of minimum tentative distance, relax edges; requires non-negative weights (negative breaks the greedy invariant — extracted min could be improved later); binary heap → O((V+E) log V); source → all destinations. Bellman-Ford: V−1 rounds of relax-every-edge; handles negatives; V-th round detects negative cycle (relaxation still succeeds → cycle exists reachable); O(VE) — dense slow but bulletproof. Floyd-Warshall: DP over intermediate vertices k: dist[i][j] = min(dist[i][j], dist[i][k]+dist[k][j]); O(V³) all pairs; small graphs only; exams want: choose per constraints — single source non-negative → Dijkstra; negative present or detect → Bellman-Ford; all pairs small → Floyd.`,
+        title: "DFS exposes structure by going deep first.",
+        body: `Definition: depth-first search follows one corridor until it cannot continue, then backtracks to the last junction and tries another branch, marking discovery and finish intervals. Why it is useful: ancestor relations in the DFS tree classify directed edges, and a back edge to an ancestor indicates a directed cycle, while undiscovered components can be enumerated by restarting DFS. Mini-example: DFS easily reports connected components by launching a fresh traversal from each unvisited vertex. Edge case: DFS does not generally find shortest paths, because a long first route may be explored before a short alternative, and in undirected graphs a visited neighbour that is not the parent needs care with parallel-edge representations before declaring a cycle. In a directed DFS tree the distinction matters precisely: an edge to a finished vertex that is not a live ancestor is a forward or cross edge, not by itself a cycle, and only a back edge to an ancestor still on the current path closes a directed cycle. Treating every visited neighbour as a cycle would falsely condemn ordinary edges of a DAG drawn after their targets were finished.`,
       },
       {
-        title: "MST: Kruskal and Prim.",
-        body: `Kruskal: sort edges by weight; add edge if it doesn\'t form cycle (union-find with path compression, near-constant) — builds minimum spanning forest; O(E log E). Prim: grow tree from arbitrary root; repeatedly add cheapest edge crossing the cut (priority queue); O(E log V) with binary heap, O(E + V log V) with Fibonacci heap; both correct by the cut property (minimum edge crossing any cut is in every MST) — every MST proof hinges on it; useful for network design, clustering, VL Checksums — exam asks which is better for dense (Prim) vs sparse (Kruskal) graphs; GATE expects the cut-property argument verbatim.`,
+        title: "Strongly connected components: finish order on G, then search the reverse.",
+        body: `Definition: in a directed graph, vertices u and v are in the same strongly connected component when each reaches the other, and the components partition the vertices. Why Kosaraju works in two passes: a first DFS pass on G records finishing times, and processing vertices in decreasing finish order with DFS on the reverse graph Gᵀ peels off exactly one component at a time, because the first vertex taken sits in a source component of the reversed condensation. The worked six-vertex trace below yields components {1,2,3}, {4,5} and {6}. Tarjan's method is the one-pass sketch: a single DFS maintains discovery times, low-link values (the smallest discovery time reachable from the subtree through one back edge) and a stack of not-yet-assigned vertices; when low[v] equals disc[v], v roots a component and the stack is popped down to v. Edge case: reversing every edge for Kosaraju is essential — running the second pass on G itself would leak across components through forward edges.`,
       },
       {
-        title: "Topological sort and DAG structure.",
-        body: `DAG = directed acyclic graph; topological order = linear sequence where all edges point forward; exists iff no cycle; Kahn\'s algorithm: repeatedly emit zero-indegree nodes (queue); DFS alternative: push nodes on completion, reverse — both O(V+E); cycles detected: Kahn leaves nodes unprocessed (indegree never reaches 0); sorting orders: scheduling prerequisites — build systems, course planning, register allocation; unique order iff exactly one source at each step (else multiple valid orders); exams test: find valid topo orders given DAG, detect cycle, count — all mechanical with Kahn\'s.`,
+        title: "The cut property makes greedy MST choices safe.",
+        body: `Definition: a cut partitions vertices into two non-empty sets S and V − S, and a lightest edge crossing that cut is safe for a minimum spanning tree. Why it works: every spanning tree must cross every cut, so if a tree uses a heavier crossing edge, exchanging it for the lightest crossing edge preserves connectivity and does not increase total cost; a unique lightest crossing edge therefore belongs to every MST. Mini-example: whenever Kruskal or Prim selects the lightest available safe crossing edge, the exchange argument converts any optimal tree into one containing that edge. Edge case: ties allow multiple MSTs of equal total weight, so uniqueness claims require a uniquely lightest crossing edge, and MST optimality concerns total network cost rather than pairwise route distances.`,
       },
       {
-        title: "Connectivity, SCCs and strongly-connected components.",
-        body: `Undirected connectivity: BFS/DFS from any node visits its component — repeat over unvisited nodes; count components; articulation points/bridges (Tarjan lowlink) — single-node failure disconnects graph; directed SCC: maximal mutually-reachable set; Kosaraju: DFS on G, DFS on G^T in decreasing finish-time order — second pass emits components; Tarjan: single DFS with discovery/low numbers on a stack — one pass, trickier proof, faster; 2SCC appears in 2-SAT solving; SCC decomposition yields condensation DAG — meta-structure of whole internet-scale graphs; exam: trace SCC on 8-node example or detect articulation — both mechanical drills.`,
+        title: "Kruskal grows a forest with disjoint-set union.",
+        body: `Definition: Kruskal sorts all edges by nondecreasing weight, starts with each vertex isolated, accepts an edge joining different components through union, and rejects an edge whose endpoints already share a component because it would form a cycle. Why it works: each accepted edge is a lightest edge crossing the cut separating its two components. Mini-example: edges AB weight 1, BC weight 2, AC weight 3 and CD weight 4 accept AB and BC, reject AC because A and C are already connected, then accept CD, reaching three edges for four vertices with total 7 in the worked graph. Edge case: disjoint-set operations with path compression and union by rank or size are nearly constant amortised, while edge sorting dominates at O(E log E), and a disconnected graph yields a minimum spanning forest rather than one tree.`,
+      },
+      {
+        title: "Prim grows one tree across the cut.",
+        body: `Definition: Prim starts from any vertex, maintains the set of included vertices, repeatedly adds the minimum-weight edge from included to excluded vertices, and continues until all vertices are included. Why it works: at each step that minimum edge is a lightest edge crossing the cut between the current tree and the rest, so the cut property makes it safe. Mini-example: the growing tree always remains connected, unlike Kruskal’s intermediate forest whose separate components gradually merge. Edge case: an adjacency matrix with simple selection costs O(V²), while adjacency lists with a binary heap typically cost O(E log V), and different starts or ties may produce different MSTs of equal cost. Most importantly, Prim optimises total tree weight, not shortest routes from its starting vertex.`,
+      },
+      {
+        title: "Dijkstra finalises smallest tentative distances.",
+        body: `Definition: Dijkstra sets d[s] = 0 and other distances to infinity, repeatedly finalises the unprocessed vertex with smallest tentative distance, and relaxes outgoing edges by d[v] ← min(d[v], d[u] + w(u,v)). Why non-negativity is essential: with all remaining extensions non-negative, no later path through an unprocessed vertex can improve the smallest tentative distance already extracted. Mini-example: from S, tentative A = 4 and B = 1 finalise B first, B improves A to 3, then A improves T to 4. Edge case: a negative edge can improve an already finalised vertex, destroying the greedy invariant; the priority queue is not the problem, and zero weights remain safe because extensions cannot decrease a distance.`,
+      },
+      {
+        title: "Negative roads and all-pairs routes: relaxing edges and growing allowed stops.",
+        body: `Definition: Bellman-Ford relaxes every edge V − 1 times, because shortest simple paths use at most V − 1 edges, and a further successful relaxation of a reachable edge witnesses a reachable negative cycle. Why passes propagate answers: after k full passes, best distances using at most k edges have been considered, so V − 1 passes suffice for every simple shortest path. Mini-example: unreachable negative cycles do not affect distances from the chosen source and must not be misreported as reachable. Floyd-Warshall instead lets D[i][j] mean the best i-to-j path whose intermediate vertices come from the first k allowed vertices, updating D[i][j] = min(D[i][j], D[i][k] + D[k][j]) with k outermost. Edge case: a negative diagonal after Floyd-Warshall signals a negative cycle, and affected pair distances are not finite shortest paths. The outermost loop must be k, the newly allowed intermediate vertex, because after processing k the entry D[i][j] means the best path whose intermediate vertices come only from the first k vertices. If i or j were outermost, later updates could smuggle new intermediate vertices into a path that was supposed to be settled for an earlier stage, and the stated meaning of the table would silently break. Loop order here is correctness, not style.`,
+      },
+      {
+        title: "Lining up tasks so every dependency comes first.",
+        body: `Definition: a topological ordering of a directed acyclic graph lists vertices so every edge u → v places u before v. Why Kahn’s algorithm works: repeatedly emit a zero-indegree vertex, decrement its successors’ indegrees, and enqueue new zeros; DFS instead appends each vertex after its descendants and reverses finishing order. Mini-example: emitting zero-indegree vertices in any valid tie order respects all dependencies, and independent vertices may legitimately swap positions. Edge case: if fewer than V vertices are emitted, every remaining vertex has indegree at least one within the remaining subgraph, so following incoming edges in a finite graph must repeat a vertex, proving a directed cycle and correctly denying a topological order. The DFS method reaches the same orders from the other side: run DFS, append each vertex when it finishes, and reverse the finishing list — every edge u → v then has u before v, because v finishes before u whenever u explores v without a cycle intervening. Uniqueness has a crisp test: a topological order is unique exactly when Kahn's algorithm faces precisely one zero-indegree vertex at every step, since two simultaneous zeros are independent vertices that may be emitted in either order. Edge case: reversal is not optional — the finishing list itself is a reverse topological order.`,
+      },
+      {
+        title: "Articulation points and bridges: vertices and edges whose removal disconnects.",
+        body: `Definition: an articulation point is a vertex whose removal (with its incident edges) increases the number of connected components, and a bridge is an edge whose removal does, in an undirected graph. Why one DFS finds them all: record discovery time disc[v] and low[v], the smallest discovery time reachable from v's subtree using tree edges plus one back edge; then a non-root vertex v is an articulation point exactly when some child c has low[c] at least disc[v] — the child's subtree cannot reach above v without it — and a tree edge v–c is a bridge exactly when low[c] is strictly greater than disc[v], meaning no back edge from the subtree reaches v or above at all. Mini-example: in the worked graph, vertices 3 and 5 are articulations and edge 5–6 is the sole bridge. Edge case: the root has no parent to disconnect from, so the root is an articulation point exactly when its DFS tree has more than one child.`,
+      },
+      {
+        title: "Bipartite colouring with BFS layers: two colours, no same-colour edge.",
+        body: `Definition: a graph is bipartite when its vertices split into two sets with every edge crossing between them, equivalently when it contains no odd cycle. Why BFS decides it: colour the source 0 and colour every newly discovered vertex with the opposite colour of its discoverer, which is forced — any proper two-colouring must alternate along every path, and BFS layers assign parity along shortest paths. Verification is one scan of all edges: an edge joining two vertices of the same colour is a witness of an odd cycle, formed by the two BFS-tree paths back to their common ancestor plus that edge. Mini-example: the worked square with a tail colours cleanly with colours alternating layer by layer, while adding one diagonal creates a same-colour edge and certifies non-bipartiteness. Edge case: every connected component needs its own colouring start, and isolated vertices take either colour freely.`,
+      },
+      {
+        title: "Max flow equals min cut: augment in the residual graph until none remains.",
+        body: `Definition: a flow assigns each directed edge a value between 0 and its capacity, conserved at every vertex except source and sink, with value equal to the net flow out of the source; a cut partitions vertices into a source side and a sink side, and its capacity sums the original edges crossing forward. Why augmenting paths settle it: given a flow, the residual graph keeps edges with spare capacity forward and reverse edges that cancel flow; any source-to-sink path in the residual raises the flow value by its bottleneck residual capacity, and when no such path exists, the set reachable from the source in the residual forms a cut whose capacity exactly equals the flow value — so the flow is maximum and the cut is minimum simultaneously, the max-flow min-cut theorem. Mini-example: the worked network pushes 2 units, then 2 more, then 1 along a rerouting path, totalling 5 against a reachable-set cut of capacity 2 + 1 + 2 = 5. Edge case: flows must respect conservation at intermediate vertices even while rerouting — augmenting along a path preserves it automatically, which is why path augmentation is the safe primitive.`,
       },
     ],
     worked: [
       {
-        title: "BFS shortest path hop count from A to F.",
-        body: `Adjacency list: A-[B,C], B-[D], C-[D,E], D-[F], E-[F]; BFS: A (dist 0) → enqueue B(1), C(1); dequeue B → D(2); dequeue C → D already, E(2); dequeue D → F(3); dequeue E → F visited; path A→C→E→F or A→B→D→F both length 3 — BFS guarantees minimal hops; trace on paper — the exam asks for path + distance; the queue discipline guarantees minimality automatically.`,
+        title: "Trace Dijkstra on S, B, A, T with non-negative edges.",
+        body: `Directed edges are S→A weight 4, S→B weight 1, B→A weight 2, A→T weight 1 and B→T weight 5. Initial tentative distances are d(S) = 0 and infinity for A, B and T. Finalising S relaxes A to 4 and B to 1. The smallest tentative unfinalised vertex is B at 1, so B finalises next: B→A improves A from 4 to 1 + 2 = 3, and B→T sets T to 1 + 5 = 6. Next A finalises at 3, and A→T improves T from 6 to 3 + 1 = 4. Finally T finalises at 4. The shortest distances are B = 1 via S→B, A = 3 via S→B→A, and T = 4 via S→B→A→T. Every relaxation asks whether routing through the just-finalised vertex improves a tentative distance.`,
       },
       {
-        title: "Dijkstra trace on weighted 5-node graph.",
-        body: `Nodes A→E; edges A-B 4, A-C 2, B-C 1, B-D 5, C-D 8, C-E 10, D-E 2; source A: dist[A]=0, others ∞; extract A → update B=4, C=2; extract C(2) → B = min(4, 2+1)=3, D=10, E=12; extract B(3) → D = min(10, 3+5)=8; extract D(8) → E = min(12, 8+2)=10; E=10 final; path A→C→B→D→E; every Dijkstra exam uses this 5–6 node template — practice until mechanical.`,
+        title: "Show exactly how one negative edge breaks Dijkstra.",
+        body: `Let source S have edges S→A costing 2, S→B costing 5, and B→A costing −10. Dijkstra first finalises S, leaving tentative distances A = 2 and B = 5. It then extracts A because 2 is smallest and marks A final at cost 2. Only afterwards does processing B reveal the route S→B→A with cost 5 + (−10) = −5, which is smaller, but A has already been finalised and will not be legitimately reopened by the standard algorithm. The failure is in the finalisation proof: once a vertex has the smallest tentative label, non-negative future extensions cannot reduce it, whereas a negative extension can. Bellman-Ford is the appropriate single-source method when negative edges are present, subject to reachable negative-cycle detection.`,
       },
       {
-        title: "Kruskal MST on 4-node graph with six edges.",
-        body: `Edges sorted: 1(A-B), 2(B-C), 2(A-C), 3(C-D), 4(B-D), 5(A-D): take 1 (A-B union {A,B}); take 2 (B-C union {A,B,C}); skip 2 (A-C same set); take 3 (C-D → all); stop — 3 edges, total weight 6; the MST; union-find with path compression made each check near-constant; cycles never formed — the algorithm is correct by cut property every time.`,
+        title: "Separate MST total cost from shortest A-to-D route.",
+        body: `Undirected weighted edges are A—B 1, B—C 2, A—C 3, C—D 4 and B—D 5. Kruskal accepts A—B at 1, accepts B—C at 2, rejects A—C at 3 because A, B and C are already in one component, and accepts C—D at 4. The MST edges are AB, BC and CD with total 1 + 2 + 4 = 7. Now minimise only the A-to-D route: A→B→C→D costs 7, A→C→D costs 7, and A→B→D costs 1 + 5 = 6. The shortest A-to-D distance is therefore 6 via B and direct edge B—D, which Kruskal rejected from the tree. The MST minimises the cost of connecting all four vertices as one network, while the shortest path minimises one specified route, so neither answer substitutes for the other.`,
       },
       {
-        title: "Topological order via Kahn's on build graph.",
-        body: `Deps: main←parse, parse←lexer, parse←ast, ast←lexer: indegrees: main 1, parse 2, lexer 0, ast 1; queue lexer → emit; parse, ast lose indegree: ast 0 → emit; parse 1 (waits main? parse needs lexer AND ast — both done → 0) → emit; emit main; order: lexer, ast, parse, main — valid; if a cycle existed (ast→lexer?), Kahn would stall with remaining nonzero-indegree nodes — cycle witness; the algorithm never runs into impossible states silently.`,
+        title: "Run Kahn’s algorithm and recognise a cyclic residue.",
+        body: `Consider dependencies A→C, B→C and C→D. Indegrees are A 0, B 0, C 2 and D 1, so the initial zero queue contains A and B; emit A first, then B, after which C’s indegree falls from 2 to 0. Emit C, decrements D to 0, and emit D, giving the valid order A, B, C, D, where swapping A and B would also be valid because they are independent. Add a hypothetical edge D→A and recompute: indegrees become A 1, B 0, C 2 and D 1. Only B is emitted, C remains at indegree 1 from A, and A and D retain indegree 1 from each other through C, so the queue empties after one of four vertices. Fewer than V emissions therefore certify a directed cycle, located in the remaining nonzero-indegree subgraph.`,
+      },
+      {
+        title: "Improve S-to-B from 6 to 5 with Floyd-Warshall on three towns.",
+        body: `The undirected edges are S—A with weight 2, A—B with weight 3 and S—B with weight 6, written with rows and columns in the order S, A, B. Step 0, start from direct edges only, with zeros on the diagonal: row S is [0, 2, 6], row A is [2, 0, 3], row B is [6, 3, 0]. Step 1, allow intermediate vertex S: the only possible improvement would be A-to-B through S at 2 + 6 = 8, which does not beat the direct 3, so the table is unchanged. Step 2, allow intermediate vertex A as well: the S-to-B route through A costs 2 + 3 = 5, which beats the direct 6, so rows S and B now give S-to-B and B-to-S as 5, and the table becomes row S [0, 2, 5], row A [2, 0, 3], row B [5, 3, 0]. Step 3, allow intermediate vertex B: S-to-A through B would cost 5 + 3 = 8, which does not beat 2, so nothing changes. The final distances are S—A 2, A—B 3 and S—B 5, where the winning S-to-B route goes S to A to B. Each outer step widened the set of permitted intermediate stops, and k had to be the outermost loop for that meaning to hold.`,
+      },
+      {
+        title: "Run BFS and DFS on one graph from A and compare the orders.",
+        body: `Undirected adjacency in the stated order is A: B, C; B: A, D, E; C: A, E; D: B, F; E: B, C, F; F: D, E. Step 1, BFS with a FIFO queue: visit A, enqueue B then C; dequeue B and discover D and E; dequeue C (E already found); dequeue D and discover F; dequeue E, then F. Visiting order is A, B, C, D, E, F with distances A 0, B and C at 1, D and E at 2, F at 3 — F is three edges away by layer, however the DFS reaches it. Step 2, DFS pre-order following adjacency order: A, then B, then D, then F, then E (from F), then C (from E), giving A, B, D, F, E, C with finish order C, E, F, D, B, A. Step 3, contrast: BFS discovers C second because it is a direct neighbour, while DFS reaches C last after plumbing the depth through B, D, F and E. Same graph, same start, entirely different orders — adjacency order and search discipline, not the graph alone, determine traversal sequences.`,
+      },
+      {
+        title: "Find SCCs {1,2,3}, {4,5}, {6} by Kosaraju on a six-vertex graph.",
+        body: `Directed edges are 1→2, 2→3, 2→4, 3→1, 4→5, 5→4, 5→6, with adjacency traversed in increasing vertex order. Step 1, DFS on G from vertex 1: 1→2→3 finds 1 already visited and finishes 3 first; back at 2, go to 4→5, where 5→4 is visited and 5→6 finishes 6, then 5, then 4, then 2, then 1. Finishing order is 3, 6, 5, 4, 2, 1. Step 2, build the reverse graph Gᵀ by flipping every edge: 2→1, 3→2, 4→2, 1→3, 5→4, 4→5, 6→5. Step 3, process vertices in decreasing finish order — 1, 2, 4, 5, 6, 3 — running DFS on Gᵀ: from 1 reach 3 and 2, one component {1, 2, 3}; next unvisited is 4, reaching 5, component {4, 5}; then 6 alone, component {6}. Step 4, sanity: inside {1,2,3} every vertex reaches every other, 4 and 5 reach each other, and no edge returns from a later component to an earlier one, matching the condensation order.`,
+      },
+      {
+        title: "Trace Bellman–Ford passes for S with a negative edge, then the unreachable cycle.",
+        body: `Vertices are S, A, B, C, D (V = 5, so four passes plus a check pass), edges relaxed in this stated order each pass: C→D 2, B→D 4, B→C 1, S→D 9, S→C 6, A→B −3, S→A 2. Distances start at S = 0 and infinity elsewhere, and only edges whose tail distance is finite can relax. Step 1, pass 1 ends (S 0, A 2, B ∞, C 6, D 9): S→D and S→C set tentative routes, S→A sets A = 2 late in the order, and B is still untouched because A→B was scanned before A itself was reached. Step 2, pass 2 ends (0, 2, −1, 6, 8): A→B now fires, B = 2 − 3 = −1, and C→D improves D to 6 + 2 = 8. Step 3, pass 3 ends (0, 2, −1, 0, 3): B→C improves C to −1 + 1 = 0 and B→D improves D to −1 + 4 = 3. Step 4, pass 4 ends (0, 2, −1, 0, 2): only C→D still improves, to 0 + 2 = 2 along S→A→B→C→D. Step 5, the check pass relaxes nothing, so no negative cycle is reachable from S and the distances stand. An unreachable negative cycle among infinite-distance vertices never fires under the finite-tail guard, so it correctly leaves these distances undisturbed.`,
+      },
+      {
+        title: "Trace Floyd–Warshall by intermediate vertex on four vertices.",
+        body: `Directed edges are A→B 2, A→C 5, A→D 9, B→C 1, B→D 3, C→D 1, rows and columns in order A, B, C, D, with infinity for missing edges. Step 0, direct edges only: row A is [0, 2, 5, 9], row B [∞, 0, 1, 3], row C [∞, ∞, 0, 1], row D [∞, ∞, ∞, 0]. Step 1, allow intermediate A: nothing improves, since A reaches nobody back. Step 2, allow B: A→C improves through B from 5 to 2 + 1 = 3, and A→D improves from 9 to 2 + 3 = 5; row A becomes [0, 2, 3, 5]. Step 3, allow C: A→D improves again through C from 5 to 3 + 1 = 4, and B→D improves from 3 to 1 + 1 = 2; rows read A [0, 2, 3, 4] and B [∞, 0, 1, 2]. Step 4, allow D: D leads nowhere, so nothing changes. Final distances include A→D = 4 via A→B→C→D, each improvement appearing exactly when its intermediate vertices entered the allowed set — the k-outermost invariant made visible.`,
+      },
+      {
+        title: "Trace Prim from A on the four-vertex MST graph, keys at every step.",
+        body: `Undirected edges are A—B 1, B—C 2, A—C 3, C—D 4, B—D 5, and Prim starts at A keeping, for each outside vertex, the cheapest edge into the growing tree. Step 1, tree {A}: keys B = 1 via A, C = 3 via A, D = ∞. Step 2, add the minimum key vertex B at cost 1; from B, C improves to 2 via B, and D is first reached at 5 via B, so keys read C = 2, D = 5. Step 3, add C at cost 2 via B—C; from C, D improves to 4 via C—D, beating 5. Step 4, add D at cost 4. Selected edges A—B, B—C, C—D total 1 + 2 + 4 = 7, the MST cost, while — as the earlier comparison showed — the cheapest single A-to-D route is A—B—D at 6 using an edge Prim never selected. Growing one connected tree by cheapest crossing edges is exactly what the key table records.`,
+      },
+      {
+        title: "Order a DAG by DFS finishing times and check uniqueness.",
+        body: `Dependencies are 1→2, 1→3, 2→4, 3→4, 3→5, 5→4. Step 1, DFS from 1 in listed order: finish 4 (reached via 2), then 2, then 5, then 3, then 1, giving finishing list [4, 2, 5, 3, 1]. Step 2, reverse it: [1, 3, 5, 2, 4]. Verify every edge runs forward: 1 precedes 2 and 3; 2 precedes 4; 3 precedes 4 and 5; 5 precedes 4 — a valid topological order. Step 3, uniqueness check by Kahn: indegrees start 1:0, 2:1, 3:1, 4:3, 5:1, so only vertex 1 is initially free; after emitting 1, both 2 and 3 become zero-indegree simultaneously — two choices at that step, so the order is not unique, and indeed [1, 2, 3, 5, 4] is a second valid order. Step 4, the general rule: uniqueness holds exactly when every Kahn step offers a single zero-indegree vertex.`,
+      },
+      {
+        title: "Find articulations 3 and 5 and bridge 5–6 by low-link values.",
+        body: `Undirected edges are 1–2, 2–3, 3–1, 3–4, 4–5, 5–3, 5–6: two triangles sharing vertex 3, joined 3–4–5, with a tail 5–6. DFS from 1 in listed order walks 1, 2, 3, 4, 5, 6, so discovery times are 1 to 6 along that chain, with back edges 3–1 and 5–3. Low-link values resolve to low[1]=1, low[2]=1, low[3]=1, low[4]=3, low[5]=3, low[6]=6. Step 1, bridges: tree edge parent–child is a bridge exactly when low[child] exceeds disc[parent]; only 5–6 qualifies (6 > 5), since 4–5 has low[5]=3 back-reaching vertex 3, and 3–4 likewise reaches 3. Step 2, articulations: a non-root vertex v fails some child c when low[c] is at least disc[v]; vertex 3 has child 4 with low[4]=3 ≥ disc[3]=3, and vertex 5 has child 6 with low[6]=6 ≥ disc[5]=5, so 3 and 5 are articulations. Step 3, removal check: deleting 3 separates {1,2} from {4,5,6}; deleting 5 strands 6; deleting 4 or any triangle vertex leaves the rest connected. The root 1 has one DFS child and is no articulation.`,
+      },
+      {
+        title: "Two-colour a square with a tail, then let one diagonal break it.",
+        body: `Undirected edges are A–B, B–C, C–D, D–A and D–E, start BFS colouring at A with colour 0. Step 1, layer from A: B and D both become discoverable with opposite colour 1. Step 2, from B discover C with colour 0; from D, E is discovered with colour 0 since D holds colour 1. The colouring is A 0, B 1, C 0, D 1, E 0, and scanning every edge confirms each joins opposite colours — the graph is bipartite, with parts {A, C, E} and {B, D}. Step 3, add the diagonal A–C and re-scan without recolouring greedily: A and C both hold colour 0, so this edge joins equal colours. Step 4, conclude: A–C with the even cycle A–B–C–D–A forms the triangle A–B–C–A, an odd cycle, which no two-colouring can satisfy because colours must alternate around the cycle and odd length returns to the starting colour at the closing edge. One same-colour edge is a complete certificate of non-bipartiteness.`,
+      },
+      {
+        title: "Push flow 5 through S–X–Y–T and read the min cut off the residual graph.",
+        body: `Capacities are S→X 3, S→Y 2, X→Y 1, X→T 2, Y→T 3. Step 1, augment along S→X→T with bottleneck 2: flow value 2, saturating X→T. Step 2, augment along S→Y→T with bottleneck 2: flow value 4, saturating S→Y and leaving Y→T with 1 spare. Step 3, augment along S→X→Y→T with bottleneck min(1 remaining on S→X, 1 on X→Y, 1 remaining on Y→T) = 1: flow value 5. Conservation checks: X receives 3 from S and sends 2 to T plus 1 to Y; Y receives 2 from S plus 1 from X and sends 3 to T. Step 4, look for a fourth augmenting path in the residual graph: S→X has spare capacity but X→Y and X→T are saturated and S→Y is saturated, so the reachable set from S is exactly {S, X}. Step 5, the cut ({S,X}, {Y,T}) carries original capacity S→Y 2 + X→Y 1 + X→T 2 = 5, equal to the flow value — maximum flow and minimum cut confirmed together, per the theorem.`,
       },
     ],
     exam: [
       {
-        question:
-          "What does BFS guarantee about the path it finds in an unweighted graph?",
-        answer:
-          "Shortest path in hop count from source to every reached node — BFS layers expand by distance; first reach = minimal; the single most asked BFS property in exams.",
+        question: "Practice: How many edges does a spanning tree on 9 vertices have, and can it contain a cycle? A) 9 edges, yes B) 8 edges, no C) 10 edges, no D) 8 edges, yes",
+        answer: "Correct answer: B) 8 edges, no. A connected acyclic spanning subgraph on V vertices has exactly V − 1 edges, hence 9 − 1 = 8. A) miscounts and permits a cycle, which would make the edge set disconnected in the tree sense or redundant. C) exceeds the tree edge count. D) gets the count but contradicts acyclicity; moreover, deleting any cycle edge preserves connectivity and cannot increase cost with ordinary MST reasoning. Multiple MSTs may exist under tied weights, but each individual MST is still a tree.",
       },
       {
-        question: "Why can't Dijkstra handle negative edge weights?",
-        answer:
-          "The greedy invariant — extracted min distance is final — breaks: a later relaxation through a negative edge could reduce an already-extracted node's distance; the algorithm never revisits it; negative weights require Bellman-Ford's bounded relaxation rounds.",
+        question: "Practice: With AB 1, BC 2, AC 3, CD 4 and BD 5, what are the MST cost and shortest A-to-D distance? A) MST 7, shortest 7 B) MST 7, shortest 6 C) MST 6, shortest 7 D) MST 10, shortest 6",
+        answer: "Correct answer: B) MST 7, shortest 6. Kruskal accepts AB, BC and CD, rejects AC as cyclic, and totals 1 + 2 + 4 = 7. The cheapest A-to-D route is A→B→D at 1 + 5 = 6. A) mistakes the MST path cost for shortest distance. C) swaps the conclusions. D) appears to combine BC, CD and BD or another invalid selection while ignoring that AC is rejected and only three tree edges are selected. The objectives differ: global connection total versus one route cost.",
       },
       {
-        question: "Which edge is always in every MST?",
-        answer:
-          "The globally cheapest edge (by cut property, cheapest edge anywhere belongs in some MST — and in all MSTs if unique cheapest); GATE phrasing varies, the answer is the minimum-weight edge in the graph.",
+        question: "Practice: S→A costs 2, S→B costs 5 and B→A costs −10. Why can Dijkstra return A = 2 incorrectly? A) Its heap is too slow B) A is finalised before the negative-edge route through B is considered C) BFS would also fail D) Negative edges make distances always infinite",
+        answer: "Correct answer: B) A is finalised before the negative-edge route through B is considered. After S, tentative A = 2 is extracted and finalised; processing B later would give A = 5 − 10 = −5. A) blames the data structure rather than the invalid greedy finalisation invariant. C) misdirects because BFS addresses unweighted edges, while Bellman-Ford is the negative-edge method. D) is false because finite negative-edge routes exist and are exactly what Bellman-Ford computes when no reachable negative cycle intervenes.",
       },
       {
-        question: "When does a topological sort exist?",
-        answer:
-          "Iff the directed graph is acyclic — Kahn/DFS both detect cycles; existence iff no back edges in DFS or no leftover nodes in Kahn; the exam asks one direction explicitly.",
+        question: "Practice: What does Bellman-Ford guarantee after V − 1 full relaxation passes, followed by one more check? A) Paths using at most V − 1 edges are settled, and further reachable relaxation signals a negative cycle B) All-pairs distances are complete C) Negative cycles become impossible D) Dijkstra finalisation becomes valid",
+        answer: "Correct answer: A) Paths using at most V − 1 edges are settled, and further reachable relaxation signals a negative cycle. Each pass extends considered paths by one edge, and simple shortest paths need at most V − 1 edges. B) describes Floyd-Warshall’s all-pairs output, not a single-source Bellman-Ford run. C) reverses the detection purpose. D) is false because Bellman-Ford succeeds by abandoning Dijkstra’s one-time finalisation, not by repairing its non-negativity assumption. Unreachable cycles remain irrelevant to this source.",
+      },
+      {
+        question: "Practice: Kahn’s algorithm emits only 3 of 7 vertices before its queue empties. What follows, and can the emitted prefix be extended? A) A DAG exists and greedy choice was wrong B) A directed cycle exists among remaining vertices C) A topological order exists with isolated vertices D) The graph is undirected",
+        answer: "Correct answer: B) A directed cycle exists among remaining vertices. Every unemitted vertex retains indegree at least one from the remaining subgraph, and following incoming edges finitely must eventually repeat a vertex, forming a directed cycle. A) mistakes a forced stall for a bad tie choice. C) is impossible because a topological order must include all vertices and place every edge forward. D) is irrelevant because Kahn’s indegree process is stated for directed graphs, and cycles are directed cycles here.",
+      },
+      {
+        question: "Practice: After processing intermediate vertex k in Floyd-Warshall, what does D[i][j] represent? A) The best path using at most k edges B) The best i-to-j path whose intermediate vertices are among the first k vertices processed C) The best single-source distances from i D) The cheapest network connecting all vertices",
+        answer: "Correct answer: B) The best i-to-j path whose intermediate vertices are among the first k vertices processed. The update D[i][j] = min(D[i][j], D[i][k] + D[k][j]) asks whether the best route improves by passing through k as an intermediate stop, with i and j as endpoints, which is why k must be the outermost loop. A) counts edges, which belongs to BFS layers and Bellman-Ford passes, not to this intermediate-vertex invariant. C) describes a single-source computation such as Dijkstra, which finalises one source at a time and fails under negative edges. D) is the MST objective of minimum total connection cost, a different question from pairwise route distances.",
+      },
+      {
+        question: "Practice: Kosaraju's first DFS on G finishes vertices in order 3, 6, 5, 4, 2, 1. Where does the second pass start, and what is its first component on G reversed? A) At 3, giving {3} alone B) At 1, giving {1, 2, 3} C) At 6, giving {4, 5, 6} D) At 4, giving {4, 5}",
+        answer: "Correct answer: B) At 1, giving {1, 2, 3}. Decreasing finish order starts from the last finisher, vertex 1, and DFS on the reversed graph from 1 reaches 3 and then 2, exactly the source strongly connected component of the condensation in reverse. A) starts from the earliest finisher, which would leak across components in the wrong direction. C) starts mid-order and merges vertices 4, 5 with the unreachable-from-them 6. D) names the second component, reached only after {1, 2, 3} is removed; starting there first on G reversed would still be valid only accidentally, not by the finish-order rule.",
+      },
+      {
+        question: "Practice: Bellman–Ford from S runs on a graph also containing X→Y −2 and Y→X 1, with no edges between {S, …} and {X, Y}. Distances from S settle and the check pass changes nothing reachable, while X and Y keep distance ∞. What follows? A) A reachable negative cycle exists and distances are invalid B) The X–Y cycle totals −1 but is unreachable from S, so S-distances are unaffected C) Dijkstra would finalise X and Y correctly D) Floyd–Warshall would report finite affected S-pairs",
+        answer: "Correct answer: B) The X–Y cycle totals −1 but is unreachable from S, so S-distances are unaffected. Relaxation from an infinite tail never fires under the standard guard, so X and Y stay at ∞ through every pass and the check pass finds no reachable improvement. A) mistakes any negative cycle in the graph for a reachable one; reachability from the source is the operative condition. C) is irrelevant and also false, since Dijkstra cannot process the negative edge X→Y at all. D) reverses the conclusion: all-pairs would flag the X, Y diagonal entries, which says nothing about S-originating distances.",
+      },
+      {
+        question: "Practice: In Floyd–Warshall, may the i and j loops be interchanged or the update done in place within one k? A) No — i must be outermost for correctness B) Yes — within a fixed k, D[i][j] reads D[i][k] and D[k][j] whose meanings for this k-stage are already settled, so i and j order does not matter C) Only if weights are non-negative D) Only for undirected graphs",
+        answer: "Correct answer: B) Yes — within a fixed k, D[i][j] reads D[i][k] and D[k][j] whose meanings for this k-stage are already settled, so i and j order does not matter. The invariant after processing k allows intermediates from the first k vertices; updates within stage k may safely reuse D[i][k] and D[k][j] because allowing k as an intermediate at most once per path is already enforced by those entries' stage meaning, which is why in-place Floyd–Warshall is standard. A) promotes k-outermost order — the truly load-bearing rule — into a false claim about i and j. C) adds a non-negativity condition Floyd–Warshall does not need, since it handles negative edges without negative cycles. D) restricts a directed-graph algorithm to undirected graphs for no reason.",
+      },
+      {
+        question: "Practice: A DAG has edges 1→2, 1→3, 2→4, 3→4, 3→5, 5→4. Is the topological order unique? A) Yes, it must be 1, 3, 5, 2, 4 B) No — after emitting 1, both 2 and 3 have indegree zero, so independent choices exist C) No order exists, the graph has a cycle D) Yes, DFS finishing order is always unique",
+        answer: "Correct answer: B) No — after emitting 1, both 2 and 3 have indegree zero, so independent choices exist. Reversing DFS finishes gives the valid order 1, 3, 5, 2, 4, and Kahn's rule gives other valid orders such as 1, 2, 3, 5, 4, because 2 and 3 are incomparable. A) elevates one valid order into the only one. C) is false: five vertices emit cleanly with no residual cycle. D) confuses an adjacency-order-dependent DFS output with uniqueness; uniqueness is exactly the single-zero-indegree-at-each-step test, which fails here.",
+      },
+      {
+        question: "Practice: In the two-triangles-plus-tail graph (1–2–3–1, 3–4, 4–5, 5–3, 5–6) with DFS discovery 1..6 in that order and lows 1, 1, 1, 3, 3, 6, which are the articulations and bridges? A) Articulation 4 only, bridge 3–4 B) Articulations 3 and 5, bridge 5–6 C) No articulations, bridges 1–2 and 5–6 D) Articulation 1, bridge 3–1",
+        answer: "Correct answer: B) Articulations 3 and 5, bridge 5–6. Vertex 3 has child 4 with low[4] = 3 ≥ disc[3], separating the first triangle when 3 is removed; vertex 5 has child 6 with low[6] = 6 ≥ disc[5]. Edge 5–6 is the only tree edge with low[child] > disc[parent], while 4–5 and 3–4 are saved by the back edge 5–3. A) picks the vertex whose removal changes nothing and a non-bridge. C) misses that low[4] = 3 reaches exactly disc[3], the articulation boundary case, and 1–2 lies on a cycle. D) names the DFS root with a single child — not an articulation — and a cycle edge as a bridge.",
+      },
+      {
+        question: "Practice: BFS colours a square A–B–C–D–A plus tail D–E as A0, B1, C0, D1, E0. Adding diagonal A–C makes BFS report a same-colour edge. What is certified? A) The graph became disconnected B) An odd cycle A–B–C–A exists, so the graph is not bipartite C) BFS distances were wrong D) The tail E must be recoloured to fix it",
+        answer: "Correct answer: B) An odd cycle A–B–C–A exists, so the graph is not bipartite. Colours must alternate along every path around a cycle, and an odd-length cycle forces the closing edge to join equal colours; A and C both hold colour 0 on the even square, and the diagonal closes a triangle. A) is false because the diagonal adds connectivity. C) confuses unweighted distances (still correct) with the two-colouring property, a separate invariant. D) recolours an uninvolved tail while the offending edge A–C keeps both endpoints at colour 0 regardless.",
+      },
+      {
+        question: "Practice: A flow of value 5 saturates S→Y and X→Y, and the residual reachable set from S is {S, X}. What are the max flow and the corresponding min cut capacity? A) Flow 5, cut capacity 5 (S→Y 2 + X→Y 1 + X→T 2) B) Flow 3, cut capacity 3 C) Flow 5, cut capacity 8 D) No augmenting path, so flow value is 0",
+        answer: "Correct answer: A) Flow 5, cut capacity 5 (S→Y 2 + X→Y 1 + X→T 2). No residual S-to-T path exists, certifying maximality, and the reachable set {S, X} defines a cut whose forward original edges sum to 2 + 1 + 2 = 5, matching the flow value by max-flow min-cut. B) undercounts both quantities. C) adds capacities of edges internal to a side or pointing backward, which a cut capacity must not count. D) confuses absence of an augmenting path in the residual graph — the stopping certificate — with absence of flow.",
       },
     ],
     cheat: [
-      "Adjacency list O(V+E); matrix O(V²); sparse graphs → list.",
-      "BFS: shortest unweighted hops; queue + dist[].",
-      "DFS: discovery/finish times; cycles; toposort; SCCs.",
-      "Dijkstra O((V+E) log V) non-negative; Bellman-Ford O(VE) negatives + cycle detect; Floyd O(V³) all-pairs.",
-      "Kruskal O(E log E) sparse; Prim O(E log V) dense; cut property underlies both.",
-      "Topological sort exists iff DAG; Kahn or DFS.",
+      "Articulation: non-root v has a child c with low[c] ≥ disc[v] (root needs >1 child); bridge: low[child] > disc[parent]. Bipartite iff BFS 2-colouring has no same-colour edge.",
+      "BFS: FIFO layers, dist[v] = dist[u] + 1 on first discovery; valid only with unit edge costs, O(V + E) by lists.",
+      "DFS: deep route then backtrack; directed back edge to an ancestor signals a cycle; not shortest paths. SCC Kosaraju: decreasing finish times on G, then DFS on reversed G; Tarjan pops a stack at low[v] = disc[v].",
+      "Max flow = min cut: augment along residual paths until none exists; residual-reachable set gives a cut whose capacity equals the flow value.",
+      "Cut property: unique lightest crossing edge belongs to every MST; Kruskal DSU rejects same-component edges, O(E log E).",
+      "Prim adds the lightest edge leaving the growing tree: O(V²) by matrix, O(E log V) by list and heap.",
+      "Dijkstra needs non-negative weights; finalise smallest tentative distance, relax d[v] ← min(d[v], d[u] + w).",
+      "Bellman-Ford: V − 1 passes, one more detects reachable negative cycles, O(VE); Floyd-Warshall: k outermost, O(V³).",
+      "Kahn emits indegree-zero vertices; fewer than V emitted proves a directed cycle, and DAGs may have many orders.",
+      "SCC two-pass order: Kosaraju finishes a DFS on G first, then processes vertices in decreasing finish time with DFS on the reversed graph, peeling exactly one strongly connected component per tree; Tarjan pops its stack when low[v] equals disc[v].",
+      "Bellman-Ford pass meaning: after k passes, distances using at most k edges are settled, so V − 1 passes cover every simple shortest path; one more improving relaxation on a reachable edge witnesses a negative cycle, and unreachable cycles do not count.",
+      "Floyd-Warshall meaning: k outermost because D[i][j] allows only the first k vertices as intermediates; updating D[i][j] = min(D[i][j], D[i][k] + D[k][j]) for every k gives all-pairs optima in Θ(V³) time and Θ(V²) space.",
     ],
-    recap: `Graph algorithms turn structure into motion: BFS finds shortest unweighted hops, Dijkstra prices weighted paths, DFS classifies cycles and components, MST picks cheapest connectivity, topological sort linearizes dependencies — every traversal carries the same invariant: visit each edge once, extract one truth, never revisit; master the queue, the heap, the stack, and the union-find, and every graph question yields.`,
+    recap: `Graph algorithms begin by naming the objective. BFS finds fewest-edge routes in unweighted graphs, while DFS exposes components, cycles and dependency structure by exploring deeply and backtracking. Minimum spanning trees connect all vertices with V − 1 acyclic edges at minimum total cost, justified by the cut property and implemented by Kruskal’s forest growth with disjoint-set union or Prim’s expanding tree. Shortest paths optimise routes instead: Dijkstra finalises distances only under non-negative weights, Bellman-Ford permits negative edges with V − 1 relaxations and reachable-cycle detection, and Floyd-Warshall computes all pairs through intermediate vertices. Topological ordering fits exactly the directed acyclic case. The completed chapter adds strongly connected components by Kosaraju finish order (with Tarjan's one-pass low-link sketch), same-graph BFS-versus-DFS order traces, pass-by-pass Bellman–Ford tables that ignore unreachable negative cycles, a k-by-k Floyd–Warshall trace, a key-table Prim trace, DFS finishing-time topological order with its single-zero-indegree uniqueness test, low-link articulations and bridges, BFS two-colouring for bipartiteness, and max-flow min-cut duality read off the residual reachable set.`,
     code: {
-      title: "BFS core",
+      title: "BFS layers and Dijkstra relaxation in Python",
       language: "python",
-      code: `q = deque([src]); dist = {src: 0}\nwhile q:\n    u = q.popleft()\n    for v in adj[u]:\n        if v not in dist: dist[v] = dist[u] + 1; q.append(v)`,
-      explanation:
-        "The six-line skeleton every shortest-hop answer and hundreds of graph interview problems share.",
+      code: "import heapq\nfrom collections import deque\n\nadj = {\n    'S': [('A', 4), ('B', 1)],\n    'B': [('A', 2), ('T', 5)],\n    'A': [('T', 1)],\n    'T': [],\n}\n\nunweighted = {u: [v for v, w in adj[u]] for u in adj}\ndist_bfs = {'S': 0}\nqueue = deque(['S'])\nwhile queue:\n    u = queue.popleft()\n    for v in unweighted[u]:\n        if v not in dist_bfs:\n            dist_bfs[v] = dist_bfs[u] + 1\n            queue.append(v)\nprint('BFS edge-count distances:', dist_bfs)\n\ndist = {u: float('inf') for u in adj}\ndist['S'] = 0\nheap = [(0, 'S')]\nsettled = set()\nwhile heap:\n    d, u = heapq.heappop(heap)\n    if u in settled:\n        continue\n    settled.add(u)\n    for v, w in adj[u]:\n        nd = d + w\n        if nd < dist[v]:\n            dist[v] = nd\n            heapq.heappush(heap, (nd, v))\nprint('Dijkstra distances:', dist)",
+      explanation: "BFS on the same directed topology assigns edge-count distances S 0, A and B 1, T 2. Dijkstra uses the weights, finalises B before A, improves A through B, then improves T through A, printing A 3, B 1, T 4 and demonstrating why weighted route cost differs from hop count.",
     },
     diagram: {
-      title: "Graph algorithm selection",
-      caption:
-        "Weights? pairs? negatives? — three questions decide the algorithm.",
-      mermaid: `flowchart TD\n  Q[Shortest path?] --> W{Weights?}\n  W -->|No| B[BFS]\n  W -->|Positive| D[Dijkstra]\n  W -->|Negative| BF[Bellman-Ford]`,
-    },
-  },
-  "gate-cs-algorithms-greedy-algorithms": {
-    intro: `Greedy algorithms make the locally optimal choice at each step hoping to reach a globally optimal solution — sometimes they provably do, sometimes they don\'t, and telling the difference is the art. The subject covers greedy design, exchange arguments, matroids intuition, and the classical systems: scheduling, Huffman coding, MST, coin change, and when greedy fails.`,
-    foundations: `Greedy paradigm: build solution incrementally, each step takes the best option available now, never backtracks; correctness requires proof — usually exchange argument (transform any optimal solution into greedy one without loss) or matroid structure (optimal always achievable greedily iff the problem has matroid structure). Canonical successes: activity selection (earliest finish first), Huffman coding (merge two smallest frequencies), Kruskal/Prim (MST), fractional knapsack (highest value/weight first — 0/1 needs DP), coin change (canonical coin systems), job sequencing with deadlines, Dijkstra. Failures: 0/1 knapsack (sort by ratio fails), longest path in general graphs, TSP (nearest neighbor heuristic unbounded error). Design smell: greedy usually O(n log n) from sorting first.`,
-    concepts: [
-      {
-        title: "Exchange arguments: the proof pattern.",
-        body: `Show greedy optimal by transforming any optimal solution O into greedy solution G: take first point where they differ; exchange O\'s choice for G\'s at that point; show the result is still feasible and no worse; repeat until O = G (finite induction); therefore G is optimal among optimal — the activity selection proof (earliest finish) goes exactly this way; Huffman merges two smallest — exchange shows any optimal tree can be rearranged so two smallest frequencies are siblings at maximum depth; every greedy theorem in the canon is one of these two patterns; exams ask you to prove correctness of a given greedy algorithm — recite the exchange argument abstractly and instantiate.`,
-      },
-      {
-        title: "Activity selection and interval scheduling.",
-        body: `Given intervals (sᵢ,fᵢ), select max pairwise non-overlapping: sort by finish time; take first; repeatedly take next interval starting ≥ last taken\'s finish; O(n log n); proof via exchange — greedy leaves earliest room for the rest; variants: minimize resources (coloring with depth counting), interval partitioning (assign to minimal rooms); every deadline/scheduling problem of this shape yields to the earliest-finish heuristic; the exam loves the counting question: with N intervals how many rooms does the schedule need — answer: max overlap depth; solved with sort + sweep.`,
-      },
-      {
-        title: "Huffman coding: greedy merge optimality.",
-        body: `Given symbol frequencies, build optimal prefix code: repeatedly merge two lowest-frequency nodes into parent with summed weight; final root gives code lengths; average code length minimized among prefix codes (exchange argument on two smallest deepest siblings); depth per symbol ∝ cost; prefix-free — decodable unambiguously; used in gzip/JPEG; algorithms exams ask: compute Huffman code for frequencies [5,9,12,13,16,45] — mechanical merge trace; time O(n log n) with min-heap; the code realizes entropy-plus-ε lower bound — the best bits-per-symbol one can do for fixed prefix code.`,
-      },
-      {
-        title: "When greedy fails: the counterexample habit.",
-        body: `0/1 knapsack sorted by value/weight ratio fails: items (60/10), (100/20), (120/30), capacity 50 → ratio order takes 60+100=160, better option takes 100+120=220; the fix: dynamic programming; longest path in general graph: greedy dead-end; nearest-neighbor TSP: 25% error on random instances vs optimal; coin change with arbitrary denominations: greedy fails ({1,3,4}, amount 6 → greedy 4+1+1 = 3 coins vs 3+3 = 2); the discipline: never trust greedy without either proof or counterexample search — exam asks "does greedy produce optimal for X" — construct the failing instance or prove it; practice both moves.`,
-      },
-      {
-        title: "Matroids: the hidden structure of greedy success.",
-        body: `Matroid = (S, I): hereditary set system where augmentation holds (if |A| < |B|, ∃ x ∈ B\A with A∪{x} ∈ I); examples: graphic matroid (edge sets forming forests), partition matroid; theorem: greedy optimal for weight-maximization iff independent sets form a matroid; hence activity selection, MST, interval scheduling all greedy-correct; non-matroid (0/1 knapsack) → greedy may fail — the theorem unifies every example; advanced exam bonus — you don\'t need matroid definitions verbatim, but you should recognize the pattern: "greedy works iff exchange + hereditary holds".`,
-      },
-    ],
-    worked: [
-      {
-        title: "Activity selection by earliest finish time trace.",
-        body: `Intervals (1,4), (3,5), (0,6), (5,7), (3,8), (5,9), (6,10), (8,11), (8,12), (2,13), (12,14); sort by finish: (1,4),(3,5),(0,6),(5,7),(5,9),(3,8)... take (1,4); next start ≥4: (5,7); next ≥7: (8,11); next ≥11: (12,14); selected 4 intervals — verify none overlapping; the greedy output is provably maximal; trace three more instances until reflexive — the pattern never changes.`,
-      },
-      {
-        title: "Huffman tree for frequencies [5,9,12,13,16,45].",
-        body: `Merge 5+9=14; heap {12,13,14,16,45}; merge 12+13=25; heap {14,16,25,45}; merge 14+16=30; heap {25,30,45}; merge 25+30=55; heap {45,55}; merge 45+55=100 root; code lengths: 45→0, 25→10, 30→11, 12→110, 13→111, 16→100 — wait recompute: root(100) children 45 and 55; 45: 0; 55: 1; 55 children 25 and 30; 25: 10, 30: 11; 25 children 12 and 13: 100, 101; 30 children 14 and 16: 110, 111; 14 children 5 and 9: 1100, 1101; codes: 45=0, 12=100, 13=101, 16=111, 5=1100, 9=1101; avg length ≈ (45·0? zero bit for 45? Huffman sometimes assigns 0 — fine) compute ~2.31 bits — near-entropy; trace once and it\'s yours forever.`,
-      },
-      {
-        title: "Job sequencing with deadlines to maximize profit.",
-        body: `Jobs (id, deadline, profit): A(2,100), B(1,19), C(2,27), D(1,25), E(3,15); sort by profit desc: A,C,D,B,E; slots deadline 1..3: A→slot 2 (100), C→slot 2 taken? C→slot 1? Greedy: A slot 2, C slot 1 (27), D slot 1 taken, B slot 1 taken, E slot 3 (15) → total 142; verify alternatives ≤ 142 — mechanical placement into latest-free slot; the algorithm is optimal by exchange argument (swap lower profit into earlier slot never worse); O(n²) naive, O(n log n) with disjoint-set slots — GATE asks for trace + proof lineage.`,
-      },
-      {
-        title: "Coin change failure case for greedy {1,3,4} amount 6.",
-        body: `Greedy: 4+1+1 = 3 coins; optimal: 3+3 = 2 coins; greedy fails because 4 and 3 aren\'t canonical (each coin must divide the next larger for greedy to work — 1,3,4: 3∤4); canonical systems (1,5,10,25 for USD) always work — the exchange argument re-establishes; the exam asks for exactly this counterexample construction — practice it cold.`,
-      },
-    ],
-    exam: [
-      {
-        question:
-          "Which greedy algorithm solves the activity selection problem optimally?",
-        answer:
-          "Select by earliest finish time, repeatedly — greedy optimal by exchange argument; memorize: sort by finish, take compat with last taken — the single most-asked greedy question on earth.",
-      },
-      {
-        question:
-          "Why does greedy fail for 0/1 knapsack but work for fractional?",
-        answer:
-          "Fractional allows taking a fraction of the last item — ratio order genuinely maximizes value/weight throughput; 0/1 forces all-or-nothing — ratio order can strand high-value items; greedy incompatible with indivisibility; DP handles it.",
-      },
-      {
-        question: "What does Huffman coding produce?",
-        answer:
-          "An optimal prefix-free binary code minimizing weighted average code length — greedy merge of two least-frequent subtrees at each step; prefix-free property enables unique decodability.",
-      },
-      {
-        question:
-          "What matroid property underlies successful greedy algorithms?",
-        answer:
-          "The augmentation property (A,B independent, |A|<|B| ⇒ ∃x∈B\A: A∪{x} independent) plus hereditary set system — together they characterize exactly when greedy is optimal; the conceptual umbrella over activity selection, MST, matroid optimization; GATE asks name only.",
-      },
-    ],
-    cheat: [
-      "Greedy = local best, no backtracking; exchange argument proves optimal.",
-      "Activity selection: earliest finish first; Huffman: merge two smallest.",
-      "Fractional knapsack: ratio order; 0/1: DP not greedy.",
-      "Matroid ⇒ greedy optimal; no matroid ⇒ require counterexample vigilance.",
-      "MST both by cut property; interval coloring by depth count.",
-      "Coin systems canonical iff each divides next; else counterexample hunt.",
-    ],
-    recap: `Greedy algorithms are discipline dressed as intuition: take the locally best, prove the exchange, or produce the counterexample — because on the problems where matroids reign, greedy is optimal and total; on the rest, it is the counterexample in disguise; the exam is the negotiation between the two.`,
-    code: {
-      title: "Activity selection loop",
-      language: "python",
-      code: `acts.sort(key=lambda a: a.finish)\nlast = -inf\nfor a in acts:\n    if a.start >= last: select(a); last = a.finish`,
-      explanation: "Five lines from problem statement to optimal schedule.",
-    },
-    diagram: {
-      title: "Greedy correctness pipeline",
-      caption:
-        "Pick candidate, test exchange, conclude optimal or find counterexample.",
-      mermaid: `flowchart LR\n  C[Candidate move] --> X[Exchange argument]\n  X --> O[Optimal]\n  X --> F[Counterexample found]`,
-    },
-  },
-  "gate-cs-algorithms-dynamic-programming": {
-    intro: `Dynamic programming is recursion with memory — overlapping subproblems solved once and reused, turning exponential brute force into polynomial answers. The subject covers optimal substructure, overlapping subproblems, the two implementation styles (memoization, tabulation), classic problems (Fibonacci, knapsack, LCS, LIS, matrix chain), and the design discipline of defining the state first.`,
-    foundations: `DP applies when a problem has: (1) optimal substructure — optimal solution composes from optimal sub-solutions; (2) overlapping subproblems — same subproblems revisited repeatedly. Memoization: top-down recursion + cache (dict/array); lazy — only computes needed states. Tabulation: bottom-up iteration over states in dependency order; eager — computes all states. State space size × per-state work = total complexity. Classic shapes: 1D (fib, LIS), 2D strings (LCS, edit distance), 2D grids (min-path), knapsack (weight × capacity), interval DP (matrix chain, palindrome partitioning), digit DP, tree DP. Reconstruction of solutions via parent pointers. Space optimization: reduce dimension when only previous row needed.`,
-    concepts: [
-      {
-        title: "The DP design protocol: state, transition, base, order.",
-        body: `Step 1: define state — minimal parameters distinguishing subproblems (i, remaining capacity, j...); step 2: recurrence — best answer in terms of smaller states (min/max/+ via cases); step 3: base cases — smallest subproblems; step 4: evaluation order — increasing parameter or DAG; step 5: answer extraction; step 6: complexity = states × transitions; every DP problem GATE asks begins with this exact six-step ritual; practitioners skip steps 1–3 and wonder why tables overflow — the design precedes the code; the state is the algorithm, the loop is typing.`,
-      },
-      {
-        title: "Memoization vs tabulation: the honest trade.",
-        body: `Memoization: write recursion naturally, add cache — syntax mirrors the recurrence; computes only reachable states; recursion overhead (stack depth risk); dict overhead per lookup; tabulation: explicit loops — no stack, tighter loops, cache-friendly, computes all states (wasteful if sparse); rule of thumb: memoize when few states reachable (trees with pruning), tabulate when most states needed (grid DPs, strings); both are identical asymptotically; exam asks difference — memory (stack) vs definite computation; speed differences exam-irrelevant but real: tabulation wins by constant factor; memoization wins by laziness.`,
-      },
-      {
-        title: "Knapsack: the DP archetype.",
-        body: `0/1 knapsack: items with weight wᵢ, value vᵢ, capacity W; dp[i][c] = max value with first i items, capacity c; dp[i][c] = max(dp[i−1][c] (skip), dp[i−1][c−wᵢ] + vᵢ (take if c ≥ wᵢ)); O(nW) — pseudo-polynomial (W is numeric); space O(W) by row reuse; unbounded knapsack: take as many i as fit — same recurrence with dp[i][c−wᵢ] instead of dp[i−1][c−wᵢ]; fractional: greedy (above) — different problem; GATE asks trace table for tiny cases — fill 4×6 table by hand once in your life and never fear DP again; the reconstruction backtracks through take/skip decisions.`,
-      },
-      {
-        title: "String DP: LCS, edit distance, LIS.",
-        body: `LCS: dp[i][j] = LCS length of prefixes s[:i], t[:j]; if s[i−1]==t[j−1] → dp[i−1][j−1]+1 else max(dp[i−1][j], dp[i][j−1]); O(nm); reconstruct by backtracking matches. Edit distance: unit-cost insert/delete/substitute; same 2D skeleton, min operations; basis of diff tools; LIS: dp[i] = length of longest increasing subsequence ending at i; dp[i] = 1 + max dp[j] for j<i, aⱼ<aᵢ; O(n²); O(n log n) with patience-sorting binary search — GATE asks both; every string algorithm you will meet reduces to these three plus variants.`,
-      },
-      {
-        title: "Interval DP and matrix chain multiplication.",
-        body: `dp[i][j] = optimal for subarray i..j; dp[i][j] = min over k from i..j−1 of dp[i][k] + dp[k+1][j] + cost(k, i, j); matrix chain: cost = pᵢ₋₁ · p_k · p_j; O(n³); initialize dp[i][i] = 0; fill by increasing length; same skeleton yields palindrome partitioning, optimal BST, boolean parenthesization; every interval DP looks identical except the combine cost — recognize the shape, swap the cost function; GATE\'s matrix chain question is a rotation of this skeleton.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Fibonacci dp table from 0 to 10.",
-        body: `dp[0]=0, dp[1]=1; dp[i]=dp[i−1]+dp[i−2]; dp[10]=55; in naive recursion 89 calls; memoized 11 — the entire DP pitch in two numbers; the table itself is the artifact; verifying dp[5]=5 against hand count — the confidence ritual; every GATE DP question starts from this exact table shape.`,
-      },
-      {
-        title: 'LCS of "ABCBDAB" and "BDCAB" — table fill.',
-        body: `dp table 8×6; final cell 4 — LCS length 4 (BCAB or BCBA); fill carefully : matches add 1 diagonal, mismatch takes max of up/left; trace reconstruct: from bottom-right walk diagonals on match, up/left otherwise — path spells BCAB; every long answer in the exam expects exactly this disciplined fill — practice once with patience.`,
-      },
-      {
-        title: "0/1 knapsack table for (w,v)=(2,3),(3,4),(4,5),(5,6) W=5.",
-        body: `dp[0..4][0..5]; dp[1][2..5]=3 (take item1 at c≥2); item2: dp[2][3..5]=max(3, 4)=4... dp[2][5]=max(dp[1][5]=3, dp[1][2]+4=7)=7; item3: dp[3][5]=max(dp[2][5]=7, dp[2][1]+5=5)=7; item4: dp[4][5]=max(7, dp[3][0]+6=6)=7 — answer 7 (items 1+2); the table fills mechanically — do it for five item sets until fluent.`,
-      },
-      {
-        title: 'Edit distance "intention" → "execution".',
-        body: `Classic textbook example; dp 9×9; answer 5 operations (delete i,n,t / insert e,c,u,t / substitute…) — the standard mapping: build from shorter string to longer with substitutions costing 1 — reconstruct path of edits — trace once to internalize the 2D walk; the exam asks final distance, not the path.`,
-      },
-    ],
-    exam: [
-      {
-        question: "When does a problem admit dynamic programming?",
-        answer:
-          "When it exhibits optimal substructure and overlapping subproblems — both required; one without the other fails (overlapping without optimal substructure → memoized search still exponential in state count); the exact question on every theory paper.",
-      },
-      {
-        question:
-          "What is pseudo-polynomial time and which problem exemplifies it?",
-        answer:
-          "Knapsack O(nW) — polynomial in numeric value of W, exponential in bit-length of W — NP-hard with strong NP-hardness distinctions; the exam loves asking this precise nuance.",
-      },
-      {
-        question: "Difference between memoization and tabulation?",
-        answer:
-          "Memo = top-down recursion + cache, computes only reached states; tab = bottom-up loops, computes all states in dependency order; no asymptotic difference; exam expects the named directions.",
-      },
-      {
-        question:
-          "How do you reconstruct the actual DP solution, not just the value?",
-        answer:
-          "Track parent choices during the fill (take/skip bits) or re-walk the table backward from the optimum cell following the recurrence's decision — every DP table is a map as well as a measure.",
-      },
-    ],
-    cheat: [
-      "State → recurrence → base → order → extract → complexity — the six steps.",
-      "Memo = top-down lazy; tab = bottom-up eager; asymptotically identical.",
-      "Knapsack O(nW) pseudo-poly; LCS O(nm); LIS O(n²) DP or O(n log n) patience.",
-      "Interval DP skeleton: min over splits k; matrix chain cost = pᵢ₋₁p_k p_j.",
-      "Optimize space by keeping only needed rows (knapsack row reuse).",
-      "Reconstruct via parent bits or backward re-walk.",
-    ],
-    recap: `Dynamic programming is exhaustive enumeration with amnesia prevented: define the state smaller than the problem, fill tables bottom-up or lazily with cache, never recompute — the exponential collapses into polynomial; every string, grid, and capacity puzzle you dread is this one discipline wearing different masks.`,
-    code: {
-      title: "Knapsack row update",
-      language: "python",
-      code: `for c in range(W, w-1, -1):\n    dp[c] = max(dp[c], dp[c-w] + v)`,
-      explanation:
-        "One line erases the O(nW) table down to two rows — the standard space optimization.",
-    },
-    diagram: {
-      title: "Memo vs tab traversal",
-      caption:
-        "Top-down lazy vs bottom-up eager — same answer, different walk.",
-      mermaid: `flowchart LR\n  R[Recursion] --> M[Memo cache]\n  M --> A[Answer]\n  B[Bottom-up table] --> A`,
-    },
-  },
-  "gate-cs-algorithms-backtracking-and-branch-and-bound": {
-    intro: `Backtracking and branch-and-bound are systematic exhaustive search with intelligence: explore a decision tree, prune aggressively, find solutions (backtracking) or provably optimal ones (branch-and-bound). The subject covers the search-tree framework, constraint propagation, N-queens, subset-sum, and bounding functions for optimization — how algorithms beat exponential blowup without solving P=NP.`,
-    foundations: `Backtracking: DFS over partial solution tree; at each node check feasibility; prune infeasible subtrees entirely; used for constraint problems (N-queens, Sudoku, graph coloring, Hamiltonian cycle, subsets). Branch-and-bound: same tree + bound estimates (lower bound for minimization, upper for maximization); prune when bound worse than incumbent best; used for optimization (traveling salesman, assignment problem, job sequencing). Key mechanics: state representation, promising()/bound() functions, pruning order (most-constrained-variable first), forward checking, MRV heuristic, least constraining value — general CSP machinery from AI; worst cases remain exponential, but the constants decide what actually runs.`,
-    concepts: [
-      {
-        title:
-          "The backtracking framework: choices, constraints, consequences.",
-        body: `Template: solve(state): if goal(state): record; for each candidate next move: if legal(move, state): place; solve(state ∪ move); undo; — depth-first with undo — the universal skeleton; correctness passes through all goal states exactly once; efficiency = how aggressively you prune; N-queens on 8×8: ~2 million states explored vs 4 billion naive rows permutation — pruning by conflict-check collapses the tree; the exam wants: which prune happens when, and the count of nodes explored before finding a solution — trace the tree.`,
-      },
-      {
-        title: "N-queens: the canonical backtracking exhibits.",
-        body: `Place queens row by row; columns, diagonals occupied sets track conflicts; recurse; backtrack on conflict; counts: n=4 → 2 solutions; n=8 → 92; n=12 → 14,200; complexity empirical O(2.104^n); every pruning exam pays off here — GATE asks for number of recursive calls at depth k, or which constraint kills a branch — write the three legality checks (column, diag1 r+c, diag2 r−c) cold.`,
-      },
-      {
-        title: "Branch-and-bound: pruning with bounds.",
-        body: `For optimization problems, maintain best feasible solution so far (incumbent); at each node compute lower bound LB(node) (for minimization); if LB(node) ≥ incumbent, prune entire subtree — it cannot beat the incumbent; TSP: LB from assignment relaxation or MST bound; assignment problem: Hungarian bound; the bound must be cheap to compute — otherwise the pruning costs more than it saves; the invariant: underestimated LB (safe — never prunes optimal) vs true LB (ideal) vs overestimated (illegal — prunes optimum, wrong answer); exams test whether bounds are legal — identify overestimators fast.`,
-      },
-      {
-        title: "Subset problems, Hamiltonian cycle, Sudoku.",
-        body: `Subset sum: explore include/exclude per item; prune when running sum > target or remaining sum + current ≤ best... for feasibility (not optimization): prune when sum > target or sum + remaining < target; Hamiltonian: backtracking on vertices with connectivity and remaining-degree pruning; Sudoku: place candidates; prune on row/col/box conflicts; MRV (most constrained variable) + LCV (least constraining value) orderings collapse exponential blowups to practical; GATE asks for variable ordering heuristics and their pruning effect — know MRV/LCV vocabulary cold.`,
-      },
-      {
-        title: "Complexity, pruning power, and the honest ceiling.",
-        body: `Backtracking worst-case exponential always — it enumerates; pruning constant-factor only; B&B with strong bounds shrinks to polynomial-looking behavior on typical instances but never in theory; practical ceiling: millions of nodes per second; the art is ordering branches so good solutions appear early (incumbent tight → aggressive pruning); GATE asks "which search strategy visits fewest nodes" — answer: one with strongest bound or earliest solution found; never claim polynomial — that\'s the classic trap answer.`,
-      },
-    ],
-    worked: [
-      {
-        title: "N-queens trace: place queens rows 0 and 1 on 4×4.",
-        body: `Row 0: col 0 chosen (Try Q1 at (0,0)) — mark conflicts; row 1: col 0 taken, col 2 blocked diag (0+0=1+1=2? diag1: r+c equal → (0+0)=(1+1)=0,2? diag1 for (0,0): 0; (1,1): 2 — hmm: (1,1) and (0,0) share anti-diagonal r+c=0? 1+1=2 ≠ 0; r−c=0 both → main diagonal shared → blocked); col 1 (r−c=−1? 0−0=0, 1−1=0 — main diagonal blocked) — so row 0 col 0 ⇒ row 1 no placement... wait 4-queens solution exists; choose row 0 col 0: row 1 options col 2 or 3: (1,2): r−c = −1 vs (0,0) 0 — free; (1,3) fine too; continue — Q at (1,2)? then row 2: col 0 free? (2,0): diag from (0,0) r−c=0? (2,0): r−c=2 — free; (2,3): r+c=5 free; choose (2,3): row 3: col 0: r−c? (3,0)=3 free; (3,1): r+c=4 free... wait 1+2+... final solution exists; the full 4-queens solution set: [(1,3,0,2),(2,0,3,1)] rows→cols; trace once to internalize the recursion shape — every backtracking question mirrors this.`,
-      },
-      {
-        title: "Subset-sum {3, 7, 4, 2}, target 10 — search tree.",
-        body: `include 3 → rem 7; include 7 → rem 0 — solution {3,7}; include 4 instead → rem 3: include 2 → rem 1: no; exclude 2 → rem 3: dead; node backtrack; exclude 4 → rem 3: include 2 → 1; exclude 2 → 3: dead; {3,7} sole (or {2+…}: 3+7 vs 4+3? only {3,7},{3+2+…}? 2+…: 2+4+? = 6 no; 4+3? = {4,3,3}? 4+3+2=9; so only {3,7}); prune tests: any partial sum >10 prunes; partial + remaining <10 prunes; the algorithm never visits dead branches — count explored nodes, compare with 2^4 naive — pruning matters hugely at scale.`,
-      },
-      {
-        title: "TSP with branch-and-bound on 4 cities.",
-        body: `Cities A,B,C,D; distances: AB=10, AC=15, AD=20, BC=35, BD=25, CD=30; tour lower bound via MST or assignment: start incumbent by nearest neighbor: A→B→D→C→A = 10+25+30+15 = 80; prune any partial tour with LB ≥ 80; expand systematically — B&B explores without cycles, terminates with provably optimal 80 (or finds better 75 etc.); trace the LB calculations on paper once — the method always applies regardless of size.`,
-      },
-      {
-        title: "Sudoku naked single propagation.",
-        body: `Cell R3C5 only candidate 7 (row has 1-6,8,9; col has 7 free of them) — place 7 — cascade: row/col/box constraints eliminate 7 elsewhere in units — naked singles chain propagates — the puzzle solves by constraint propagation without search when lucky; if stuck, MRV picks smallest candidate set and branches — backtracking fallback; every solver alternates propagation and search; the propagation is almost exponential-solving power in practice.`,
-      },
-    ],
-    exam: [
-      {
-        question:
-          "Which heuristic most reduces branching factor in CSP backtracking?",
-        answer:
-          "MRV (most constrained variable — fewest legal values remaining) — combined with forward checking, the two collapse search trees dramatically; the exact question on CSP exams.",
-      },
-      {
-        question: "What distinguishes backtracking from branch-and-bound?",
-        answer:
-          "Backtracking finds feasible solutions pruning infeasible nodes; B&B additionally prunes by bound against the incumbent for optimization — every B&B is backtracking, not conversely.",
-      },
-      {
-        question: "Is backtracking polynomial or exponential in worst case?",
-        answer:
-          "Exponential — it enumerates a tree; the exam trap is claiming pruning makes it polynomial — pruning by constant factors never changes the asymptotic class; be adamant in answers.",
-      },
-      {
-        question: "What is the incumbent in B&B?",
-        answer:
-          "The best complete feasible solution found so far — the pruning reference; without an incumbent, no bounding is possible; early good incumbents via heuristics make B&B dramatically effective.",
-      },
-    ],
-    cheat: [
-      "Backtracking: DFS tree, place → recurse → undo; prune infeasible.",
-      "B&B: + bounds vs incumbent; prune when bound ≥ incumbent (minimization).",
-      "N-queens: row-by-row, column/diagonal tracking, exponential always.",
-      "Subset sum, Hamiltonian, Sudoku — all same skeleton, different legality checks.",
-      "MRV + forward checking = strongest cheap pruning.",
-      "Incumbent quality determines B&B speed — seed with heuristics.",
-    ],
-    recap: `Backtracking is disciplined guessing: try, test, retreat — because systematic enumeration beats blind brute force whenever constraints prune early; branch-and-bound extends that with provable pruning against the incumbent; because the universe is exponential, wisdom lives in which branches you never visit.`,
-    code: {
-      title: "Backtracking skeleton",
-      language: "python",
-      code: `def solve(state):\n    if goal(state): yield state; return\n    for m in moves(state):\n        if legal(state, m):\n            s2 = place(state, m)\n            yield from solve(s2)`,
-      explanation:
-        "The whole paradigm in five lines — everything else is pruning and representation.",
-    },
-    diagram: {
-      title: "DFS search tree with pruning",
-      caption:
-        "Branches pruned when constraints or bounds fire — the exponential shrunk on paper.",
-      mermaid: `flowchart TD\n  R[Root state] --> C1[Choice 1]\n  R --> C2[Choice 2]\n  C1 --> X[Pruned: illegal]`,
-    },
-  },
-  "gate-cs-algorithms-string-algorithms": {
-    intro: `String algorithms are the specialty branch for text — pattern matching, the Knuth-Morris-Pratt prefix function, tries, hashing, suffix arrays — the techniques powering search bars, DNA analyzers, and plagiarism detectors. The subject covers the fundamental mismatch story: why the naive matcher is O(nm) and how prefix knowledge drops it to O(n+m).`,
-    foundations: `Pattern matching: find occurrences of pattern P in text T; naive O(|T|·|P|) with backup. KMP: preprocess P to LPS (longest proper prefix-suffix) table O(|P|); then scan T with no backup — O(|T|+|P|); Boyer-Moore: scan right-to-left with bad-character/good-suffix heuristics — sublinear on natural text. Rabin-Karp: rolling hash — hash windows, compare hashes, verify on match — average O(n). Tries: prefix trees — insertion/lookup O(key length); autocomplete, dictionary. Suffix arrays: sorted suffix indices — enables O(log n) or better substring search after O(n log n) construction; suffix automaton/tree for linear indexing. Z-algorithm, Manacher for palindromes.`,
-    concepts: [
-      {
-        title: "KMP and the prefix (LPS) function.",
-        body: `LPS[i] = length of longest proper prefix of P[:i+1] that is also a suffix; P="ABABC" → LPS = [0,0,1,2,0]; build with two pointers; KMP scans text once, state = matched prefix length; on mismatch, fall back LPS[state−1] — never revisit T; O(n+m); the table embodies "what we know about matched prefix after mismatch" — no restart, no slide-by-one; every string problem begins with computing borders — prefixes that are also suffixes — the notion underneath palindromes, period detection, and compression; the exam asks to fill LPS by hand.`,
-      },
-      {
-        title: "Rabin-Karp rolling hash.",
-        body: `Hash(pattern) vs hash(window T[i:i+m]) with polynomial rolling hash: H = (H·base − old·base^m) mod mod; O(1) per window after first; on collision verify by direct compare; choose mod 2^61−1 or double mod to make collision probability negligible; average O(n+m); used for multiple-pattern search via hash set of pattern hashes; fingerprints everywhere — DNA matching, plagiarism; GATE asks hash update formula — (H − T[i]·b^(m−1))·b + T[i+m] mod p.`,
-      },
-      {
-        title: "Tries: search by prefix sky rockets.",
-        body: `Trie node: children[26], isEnd flag; insert O(|word|); lookup O(|word|); prefix existence O(|prefix|); O(alphabet × nodes) space — compress via Patricia (radix) tries; applications: autocomplete (top-k via DFS), T9 predictive, IP routing (longest-prefix match), word games; every text tool above toy size uses tries or radix trees — if you find yourself doing prefix lookups 1000 times, build the trie once; the exam asks node counts for a small word list — count char by char.`,
-      },
-      {
-        title: "Suffix arrays and palindrome algorithms.",
-        body: `Suffix array SA: sorted indices of all suffixes — O(n log n) construction (prefix-doubling + radix sort); with LCP array enables constant-time LCP queries; substring search O(m log n) via binary search on SA; Manacher\'s algorithm finds all palindromic substrings in O(n) using symmetry radii — the palindrome champion; every palindrome question GATE dreams of reduces to Manacher or brute DP O(n²); for exam survival know DP exists; for interviews learn Manacher — the linear trick is unique and admired.`,
-      },
-      {
-        title: "When strings attack you: periodicity and borders.",
-        body: `Borders via LPS: string S has period p iff LPS[n−1] = n−p and p divides n; KMP used directly for period detection; prefix function answers "is this string a repetition of a smaller block"; used for run-length compression analysis; periodicity theorem: overlapping occurrences of period p imply period gcd — every string algorithmist knows the gcd argument; GATE: "find the smallest period of abcsdabcsd" — answer = gcd argument via LPS; practice one such question to lock it in.`,
-      },
-    ],
-    worked: [
-      {
-        title: 'Compute LPS for "ABABCABAB".',
-        body: `i=0:0; i=1: A≠B 0; i=2: A=A 1; i=3: A≠B 0; i=4: A≠C? P[4]=A vs: len=0, P[4]='A': match → 1; i=5: B vs P[1]: match → 2; i=6: A vs P[2]: match → 3; i=7: B vs P[3]: match → 4; i=8: A vs P[4]: match → 5; LPS=[0,0,1,0,1,2,3,4,5]; verification: suffix "ABABCABAB" longest prefix-suffix = "ABAB"? n=9, LPS=5 → border "ABABC" — yes; the trace builds skill for every KMP exam question.`,
-      },
-      {
-        title: 'KMP search of "ABABCABAB" in "ABABDABACDABABCABAB".',
-        body: `Walk with state m: compare T[i] vs P[m]; on match both advance; on mismatch m = LPS[m−1] (or i++ if 0); find match at position 10; full trace mechanical — the point: T never rewinds; practice three strings to internalize; the invariant: at every point T[0:i] processed, m = longest prefix of P matching suffix of processed T.`,
-      },
-      {
-        title: 'Rolling hash of window "ABCD" with base 31, mod 1000003.',
-        body: `H("ABCD") = ((((0·31 + 65)·31 + 66)·31 + 67)·31 + 68) = compute; next window "BCDE": H = (H − 65·31³)·31 + 69; O(1) update; the exercise shows modularity juggling; actual exam wants formula, not the number — the update mechanics are the payload.`,
-      },
-      {
-        title: "Insert words into trie, count nodes.",
-        body: `Words: cat, car, dogs, do: nodes — root; c→a→t, c→a→r share "ca" — nodes: root, c, a, t, r (5); d→o→g→s (4), d→o→? "do" ends — node "do" shared — add g,s (6); node count 7 + root = 8; trie question style: given word list, compute nodes/edges — trivial but easy to miscount: count every distinct prefix exactly once; discipline: write the tree — faster and safer than mental math.`,
-      },
-    ],
-    exam: [
-      {
-        question: "What does KMP's prefix function enable?",
-        answer:
-          "Search without backtracking in the text — O(n+m) matching; the single most famous string-matching question; memorize the definition: longest proper prefix which is also a suffix.",
-      },
-      {
-        question:
-          "What is Rabin-Karp's average complexity and when does it degrade?",
-        answer:
-          "O(n+m) average — hash collisions force verification compares; adversarial input (same hash everywhere) degrades to O(nm); mod-prime doubling makes adversarial hits negligible.",
-      },
-      {
-        question: "What does a suffix array give you that a trie does not?",
-        answer:
-          "Sorted global order of suffixes enabling binary search for substring membership in O(m log n) with O(n) space — tries are great for prefixes, suffix arrays for arbitrary substrings at scale.",
-      },
-      {
-        question: "What is the time complexity of Manacher's algorithm?",
-        answer:
-          "O(n) — finds all palindromes in linear time; the exam contrast: brute force O(n²), DP O(n²), Manacher O(n) — know which is which.",
-      },
-    ],
-    cheat: [
-      "LPS/borders: longest proper prefix = suffix; KMP = O(n+m) no text backup.",
-      "Rolling hash: H = (H·b + next) mod p — O(1) per window.",
-      "Trie: insert/lookup O(key length); prefix queries; autocomplete core.",
-      "Suffix array: O(n log n) build; substring search O(m log n).",
-      "Manacher: O(n) palindromes; period p iff LPS[n−1]=n−p and p|n.",
-      "Boyer-Moore: right-to-left scan, sublinear on natural text.",
-    ],
-    recap: `Strings compress intent into symbols — and algorithms exploit every repetition: KMP never rewinds, Rabin-Karp fingerprints windows, tries index prefixes globally, suffix arrays index everything, Manacher linearizes palindromes; because text is structured by humans, the structure is always there to harvest.`,
-    code: {
-      title: "LPS skeleton",
-      language: "python",
-      code: `lps = [0] * m; j = 0\nfor i in range(1, m):\n    while j and p[i] != p[j]: j = lps[j - 1]\n    if p[i] == p[j]: j += 1\n    lps[i] = j`,
-      explanation: "The two pointers every KMP implementation carries inside.",
-    },
-    diagram: {
-      title: "String match decision",
-      caption:
-        "Structure of the pattern decides which algorithm earns its keep.",
-      mermaid: `flowchart LR\n  T[Text plus pattern] --> K[KMP: prefix reuse]\n  T --> R[Rabin-Karp: hashing]\n  T --> B[Boyer-Moore: skip heuristic]`,
-    },
-  },
-  "gate-cs-algorithms-asymptotic-analysis-practice": {
-    intro: `Asymptotic analysis practice is where notation meets reality: ordering functions, tight bounds, recurrence traps, and the gnarly comparison questions GATE loves — the discipline of seeing through algebraic smoke to the true growth class. The subject is pure muscle: order growth rates, solve recurrences cold, read pseudocode complexity at a glance.`,
-    foundations: `Ordering: 1 < log log n < log n < √n < n < n log n < n√n < n² < n³ < 2^n < n! < n^n. Logarithms: any base, log₂ log₂ n etc. Common traps: n^a vs 2^n, n^{log b} vs n^b, log n vs √n, polynomial vs exponential. Recurrence solving drill: T(n) = 2T(n/2) + n log n (case 2 extended: Θ(n log² n)); T(n) = T(n−1) + n²; Master theorem edge cases; substitution pitfalls (forgetting constants/boundary); iteration counting embedded loops. GATE pattern: compare f(n) and g(n), find lim f/g — 0 → smaller, ∞ → larger, constant → same class; L\'Hôpital twice if needed; the infinitesimal hides every answer.`,
-    concepts: [
-      {
-        title: "Ordering functions: the growth ladder.",
-        body: `Memorize the ladder cold: 1, log log n, log n, (log n)^k, √n, n/ log n (careful), n, n log n, n log² n, n^1.5, n², n³, n^k, 2^n, n!, n^n; traps: 2^{log n} = n, log(n!) = Θ(n log n), n^{log₅4} = 2^{log₅ n²}... exam killer: n^a vs b^{n} — polynomial always loses; (log n)^k vs n^ε — polylog always loses; the quick triage: replace n with 10^6 mentally and see what wins; the formal proof is one limit evaluation with L\'Hôpital when stuck; practice fifty comparisons until the ladder fires reflexively — speed is the exam skill here.`,
-      },
-      {
-        title: "Solving recurrences blindfolded.",
-        body: `Practice sheet: T(n) = 2T(n/2) + n → Θ(n log n); T(n) = T(n/2) + 1 → Θ(log n); T(n) = 3T(n/3) + n → Θ(n log n); T(n) = T(n−1) + n → Θ(n²); T(n) = 2T(n/2) + n log n → Θ(n log² n) (extended master); T(n) = 4T(n/2) + n² → Θ(n²); T(n) = 2T(n/2) + n³ → Θ(n³); T(n) = √n · T(√n) + n → Θ(n log log n); T(n) = T(n−1) + log n → Θ(n log n); T(n) = 2T(n/2) + 1 → Θ(n); the catalog is finite — internalize these twelve and the exam\'s recurrence section is free marks; the extended master theorem handles n log^k n additions — add log factors accordingly.`,
-      },
-      {
-        title: "Comparing functions with limits.",
-        body: `lim n→∞ f(n)/g(n): 0 → f≪g (f=o(g)); ∞ → f≫g; constant c>0 → f=Θ(g); undefined/oscillating → incomparable directly (rare in GATE); tools: L\'Hôpital for indeterminate forms, Stirling log(n!) ≈ n log n − n, exponential dominance theorem (a^n ≫ n^k ∀k); two-function comparisons drill: log n vs n^{0.001} → n wins; 2^{√n} vs n^{100} → polynomial always wins; (log n)^{log n} vs n^{log log n} → equal! (both = n^{log log n}) — these equalities between exotic forms are GATE\'s delight; every candidate must recognize n^{log b} = b^{log n} — the universal identity.`,
-      },
-      {
-        title: "Iteration counting and inner-loop multipliers.",
-        body: `for i=1..n: for j=1..i: c → Σi = n(n+1)/2 = Θ(n²); for i=1..n: for j=i; j<n; j*=2 → Σ log(n−i+1) = Θ(n log n); while i<n: i*=2 nested with for j=1..i body O(1) → Σ_{k=0..log n} 2^k = Θ(n); for i=1..n: for j=1..n/i: → n·H(n) = Θ(n log n) where H is harmonic — every GATE embedded-loop question reduces to Σ and harmonic series — master the three templates (quadratic count, halving geometric, harmonic) and the exam gives up.`,
-      },
-      {
-        title: "Asymptotic traps: where marks leak.",
-        body: `log n base confusion — base is irrelevant for Θ with any constant exponent difference — but comparing log bases 2 and 10 matters when arguments are n^k... harmless — still matters for counting; n^a vs n^b for a<b — a wins for large n; f(n) = O(n) and g(n) = Ω(n²) does NOT imply f+g = Θ(n²) (f may hide g? no: f=O(n) ⊆ O(n²), f+g = Θ(n²) — fine); mixing different classes in sum: Θ of max — dominant term rules; product: exponents add; composition: check inner domain (2^{log n}, log(2^n)); unit confusion: n as count vs n as value — GCD(n) is log n time — bit-length traps everywhere; GATE weaponizes all of these — every one is free marks with discipline.`,
-      },
-    ],
-    worked: [
-      {
-        title:
-          "Order these five: n log n, 2^{log n}, n^{3/2}, log² n, √n log n.",
-        body: `2^{log n} = n^{log₂2... base 2} = n; n^{3/2} = n√n; log² n ≪ √n; √n log n ≪ n^{3/2}? For large n: √n log n vs n^{3/2}: ratio = log n / n → 0 so √n log n grows slower; order: log² n < 2^{log n}(=n) < √n log n < n^{3/2}, n log n vs n — n < n log n so: log² n < n < √n log n? No: n vs √n log n: ratio n/(√n log n) = √n/log n → ∞ so n > √n log n. Final: log² n < √n log n < n < n log n < n^{3/2} — verify√n log n < n: yes. The whole ranking by mental rationalization — no calculator needed.`,
-      },
-      {
-        title: "Solve T(n) = √n · T(√n) + n exactly.",
-        body: `Let n = 2^{2^k}; S(k) = T(2^{2^k}); S(k) = 2^{2^k}· S(k−1) / ... careful: T(n) = √n·T(√n) + n → T(2^{2^k}) = 2^{2^{k-1}} T(2^{2^{k-1}}) + 2^{2^k}; recursion expands: T(n) = n + n^{3/4}·T(n^{1/4}) + ... ≈ n log log n — iterative expansion: each level cost n + n^{3/4} + n^{7/8} + ... until base n^{1/2^k} ≤ 2 → k = log log n levels × n = Θ(n log log n); the exam tests exactly this — master the doubling-exponent trick once, never again.`,
-      },
-      {
-        title: "Compare f(n) = n^{log₂ 3} vs g(n) = n² using limits.",
-        body: `log₂ 3 ≈ 1.585 < 2; f/g = n^{−0.415} → 0 ⇒ f = o(g), f grows strictly slower; the general rule: n^{log₂ a} vs n^b — compare b vs log₂ a; the identity n^{log_c d} = d^{log_c n} handles reciprocal forms; every such comparison in GATE reduces to exponent comparison — the log identity is the universal skeleton key.`,
-      },
-      {
-        title: "Count the inner iterations of for j=1..n^i for i=1..n.",
-        body: `Σ_{i=1}^n n^i = (n^{n+1} − n)/(n − 1) = Θ(n^n) — exponential; the trap: thinking Θ(n²) from the outer n × inner n; the inner is a geometric sum — the largest term dominates — Θ(n^n); the humility check: n^{n+1}/n ≈ n^n exactly; the exam asks for this exact flavor of misreading nested bounds as polynomial when geometric dominates; every candidate must master lim Σ n^i/n^n → 1 style arguments.`,
-      },
-    ],
-    exam: [
-      {
-        question: "Which grows faster for large n: 2^{√n} or n^{100}?",
-        answer:
-          "n^{100} — any polynomial beats any subexponential of the form 2^{n^ε} for ε<1; the intuition: log of 2^{√n} = √n log 2 ≪ 100 log n eventually; twice in a GATE decade this question appears and slays the unready.",
-      },
-      {
-        question: "What is Θ(log(n!))?",
-        answer:
-          "Θ(n log n) — by Stirling, log n! = n log n − n + O(log n); the exam treats this as known machinery — yes it will be directly asked; memorize it.",
-      },
-      {
-        question: "Is log n = O(√n)? Is √n = O(log n)?",
-        answer:
-          "log n = O(√n) yes; √n = O(log n) no — every power of n dominates every power of log; asymmetry drills forever; exam asks one direction only, every time.",
-      },
-      {
-        question: "What is the sum Σ_{i=1}^{n} 1/i?",
-        answer:
-          "Θ(log n) — the harmonic series; appears in divisor-sum counting arguments; GATE asks to recognize it, not derive it.",
-      },
-    ],
-    cheat: [
-      "Ladder: 1<log log n<log n<√n<n<n log n<n²<2^n<n!<n^n — cold.",
-      "2^{log n}=n; n^{log b}=b^{log n}; log(n!)=Θ(n log n) — the three identities.",
-      "Polynomial beats subexponential 2^{n^ε}; 2^n beats every polynomial.",
-      "Nested bounds: Σ geometrics dominated by largest term.",
-      "Master theorem case analysis; substitution proves on induction.",
-      "Compare via limits — 0, ∞, or constant — no other outcomes in GATE.",
-    ],
-    recap: `Asymptotic mastery is a hundred pattern recognitions fired at exam speed: ordering functions on the ladder, limits as arbiters, recurrences solved blind, loops counted as harmonic or geometric — because the examiner hides every answer behind one identity or one sum, and the candidate who knows both never wonders.`,
-    code: {
-      title: "Growth rate litmus",
-      language: "text",
-      code: `log_2(1000) ~ 10; 2^10 = 1024; n=1000: n < n log n < 2^n`,
-      explanation:
-        "Three anchors to mentally re-derive any ladder rung when panic strikes in the exam hall.",
-    },
-    diagram: {
-      title: "Comparison decision tree",
-      caption:
-        "Exponent comparison first, L'Hôpital second — the ladder never lies.",
-      mermaid: `flowchart TD\n  F[f of n vs g of n] --> E{Compare exponents}\n  E --> L[Limit of f over g]\n  L --> T[Theta or little-o or omega]`,
-    },
-  },
-  "gate-cs-algorithms-divide-and-conquer": {
-    intro: `Divide and conquer is the oldest design strategy still running: split the problem into smaller independent copies, solve the copies recursively, combine their answers — the pattern behind merge sort, quicksort, binary search, Strassen multiplication and every log-factor speedup. The subject is the discipline: how to partition, how to combine, and how the recursion tree shape determines the complexity, plus the cases where a bad split destroys the elegance.`,
-    foundations: `The three phases: DIVIDE (split into subproblems, ideally equal size, ideally constant count), CONQUER (recurse — base cases at size 1 or 2), COMBINE (merge subproblem results into the whole). Complexity comes from the recurrence T(n) = aT(n/b) + f(n) where a = subproblem count, b = size shrink factor, f(n) = divide+combine cost — Master theorem solves most instances. Correctness is by induction: assume correct on smaller inputs, show the combine step preserves correctness. Degenerate splits (unbalanced) give linear-depth recursion trees — O(n log n) lost, O(n²) regained. Key examples: merge sort, binary search, quickselect, Strassen, Karatsuba, closest-pair-of-points, FFT (Cooley–Tukey).`,
-    concepts: [
-      {
-        title: "Balanced splits and the recursion tree shape.",
-        body: `The power of the strategy lives in the split ratio. Splitting evenly (b=2) with constant combine cost gives log-depth trees with n work per level — merge sort's Θ(n log n). Splitting unevenly (e.g., quicksort's partition) gives balanced trees on average (random pivots) but degenerate linear trees on adversarial input — same asymptotic notation, vastly different constants and worst cases. The shape of the recursion tree is the algorithm's signature: width (subproblem count), depth (levels until size 1), and level cost (combine work) multiply and add to give the total. Reading a recurrence fluently means seeing the tree before solving it algebraically.`,
-      },
-      {
-        title: "The combine step is where the real work hides.",
-        body: `Divide is usually mechanical (halve, partition by index); conquer is the recursive contract; the combine is where the correctness argument and the cost live. Merge sort: two sorted halves merge in O(n) with two pointers. Strassen: 8 recursive multiplications reduced to 7 algebraic ones, additions growing to 18 — the subtle part is not the recursion but the algebra that makes the combine legal. Closest pair: merging across the dividing line requires only checking points within δ in a sorted strip — the packing argument (each point inspects constantly many neighbors) is the crux. When analyzing any divide-and-conquer algorithm, interrogate only the combine — the divide recursion is the skeleton, the combine is the muscle.`,
-      },
-      {
-        title: "Binary search and quickselect: single-branch recursion.",
-        body: `Binary search is divide-and-conquer with one subproblem (a=1): T(n) = T(n/2) + O(1) → Θ(log n). The correctness invariant — the answer lies in a known interval, each step discards half — is the model for every halving argument. Quickselect generalizes: pick a pivot, partition, recurse only into the side containing the target rank — T(n) = T(n/2) average → Θ(n) expected selection of the k-th smallest element, no sorting needed. The median-of-medians pivot guarantees Θ(n) worst case. Both teach the same lesson: recursion into ONE subproblem per step collapses logarithmically, and the correctness invariant is a shrinking window you can argue about directly.`,
-      },
-      {
-        title: "Strassen, Karatsuba and the sub-n-squared revolution.",
-        body: `Matrix multiplication naive is Θ(n³); Strassen recurses into 7 half-size products (M1..M7 via linear combinations) plus 18 additions — T(n) = 7T(n/2) + Θ(n²) = Θ(n^log₂7) ≈ Θ(n^2.807). Karatsuba multiplies n-digit integers with T(n) = 3T(n/2) + Θ(n) = Θ(n^log₂3) ≈ Θ(n^1.585). Both are divide-and-conquer at its most elegant: the combine is pure algebra, the win is replacing multiplications (expensive) with additions (cheap). The modern frontier pushes this further (Coppersmith–Winograd ~n^2.37 theoretically), but Strassen/Karatsuba are the exam fixtures and the working tools for n large enough that constants forgive the extra additions.`,
-      },
-      {
-        title: "When divide and conquer fails: the anti-patterns.",
-        body: `Overlapping subproblems without memoization — naive Fibonacci recursion recomputes exponentially; the fix is DP, not more recursion discipline. Combine steps that aren't cheaper than brute force — partitioning costs O(n) but if the merge logic degrades (e.g., closest-pair implemented with nested loops inside the merge), the whole scheme collapses to worse than iterative. Unbalanced input with bad pivots — quicksort mitigations: random pivot, median-of-three, introsort fallback to heapsort on depth limit. Non-independent subproblems — divide requires independence; coupled halves (longest common subsequence across a split boundary) need global reasoning, not recursion. The discipline: verify the recurrence before writing code.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Solve T(n) = 4T(n/2) + n via Master theorem.",
-        body: `a=4, b=2 → n^(log₂4) = n². f(n) = n is polynomially smaller than n² (factor n) → case 1 → T(n) = Θ(n²). Sanity check with recursion tree: level 0 costs n, level 1 costs 4·(n/2) = 2n, level 2 costs 16·(n/4) = 4n, level k costs 2^k n for k up to log₂n — geometric series dominated by leaves: 2^log₂n · n = n² — consistent. The exam asks for the case identification; the tree validates the answer when the case feels unfamiliar.`,
-      },
-      {
-        title: "Merge sort step: merge [1,4,7] and [2,5,6].",
-        body: `Two pointers i=0,j=0 over the two halves; repeatedly emit the smaller: 1 (i→1), 2 (j→1), 4 (i→2), 5 (j→2), 6 (j→3, exhausted), 7 (i→3, exhausted) — output 1 2 4 5 6 7. Cost ≤ 2n−1 comparisons for merging two n-halves — Θ(n). Induction: if halves sorted (inductive hypothesis), merge sorts them — base case n≤1 trivially; therefore merge sort is correct. The merge neighborhood is where stability lives: prefer left on ties — every merge sort exam checks this.`,
-      },
-      {
-        title: "Find the 3rd smallest in [9,3,7,1,8,5,2,6] via quickselect.",
-        body: `Target rank 3. Pivot 6 (last). Partition around 6: left [3,1,5,2] (<6), right [9,7,8] (>6). Target rank 3 lands in left (size 4). Recurse on [3,1,5,2], pivot 2: partition left [1], right [3,5]. Sizes: left 1 < 3 → target in right part [3,5], rank within = 3−1−1 = 1 (1-indexed 1st smallest of [3,5]) → pivot-like selection: partition [3,5] pivot 5 → left [3], right empty; rank 1 → 3. Answer: 3 (sorted array 1 2 3 5 6 7 8 9 ✓). Quickselect average Θ(n), worst Θ(n²) with adversarial pivots — median-of-medians fixes.`,
-      },
-      {
-        title: "Time complexity of the naive vs balanced closest-pair sweep.",
-        body: `Closest pair of points: brute force Θ(n²). Divide-and-conquer: sort by x (Θ(n log n) preprocess), recursively find min distance δ in each half; merge checks points in vertical strip |x−mid| < δ sorted by y — each point compares against constantly many neighbors (packing bound: at most 7 points in the δ-rectangle) — combine Θ(n log n) from the y-sort (amortized Θ(n) with pre-sorted lists) → T(n) = 2T(n/2) + Θ(n log n) → Θ(n log² n) overall. The canonical example of combine doing real algorithmic work — the packing argument is what the exam tests.`,
-      },
-    ],
-    exam: [
-      {
-        question: "Which recurrence does merge sort satisfy?",
-        answer:
-          "T(n) = 2T(n/2) + Θ(n), with T(1) = Θ(1) → Θ(n log n) by Master theorem case 2. The coefficient of f(n) and the log factor from equal case define the answer; every variant question (T(n) = 2T(n/2) + n + log n) lands in the same class.",
-      },
-      {
-        question: "Why is binary search Θ(log n) and not Θ(n)?",
-        answer:
-          "Each step halves the search window — the recursion has one subproblem of half size: T(n) = T(n/2) + Θ(1) — Master theorem a=1, n^(log₂1) = n⁰ = 1, f(n)=1 → case 2 → Θ(log n). The doubling argument: after k steps, window ≤ n/2^k; reach 1 at k = log₂n.",
-      },
-      {
-        question:
-          "Strassen reduces 8 recursive matrix multiplications to how many, and why does it matter?",
-        answer:
-          "Seven — replacing one multiplication with additions; multiplications are costlier, and the reduction from a=8 to a=7 drops the exponent from log₂8 = 3 to log₂7 ≈ 2.807. For large n this beats cubic asymptotically despite higher constants — the celebrated demonstration that clever algebra rewrites the complexity class boundary.",
-      },
-      {
-        question:
-          "When should divide and conquer be preferred over dynamic programming?",
-        answer:
-          "When subproblems are independent — divide-and-conquer is invalid without independence (no shared state between halves); overlapping subproblems (Fibonacci) demand memoization/DP. Rule: independent → D&C; overlapping → DP; both share the recursion-tree skeleton, but the caching policy differs entirely.",
-      },
-    ],
-    cheat: [
-      "T(n) = aT(n/b) + f(n); Master theorem three cases — memorize the n^(log_b a) comparison.",
-      "Merge sort Θ(n log n) always, stable, Θ(n) extra; quicksort avg Θ(n log n), in-place.",
-      "Binary search / quickselect: one-subproblem recursion → logarithmic or linear.",
-      "Strassen: 7 products, Θ(n^2.807); Karatsuba: Θ(n^1.585) — algebra beats brute force.",
-      "Combine step decides correctness and cost — interrogate it first, always.",
-      "Degenerate splits kill balance — random pivots / median-of-medians rescue quicksort.",
-    ],
-    recap: `Divide and conquer is the strategy of trusted recursion: halve the problem, trust the subanswers, combine with proven algebra — the recurrence T(n) = aT(n/b) + f(n) then dictates the price. Because the shape of the split decides everything, the engineer's first question is never "which sort" but "how balanced is my split?" — because balance, not cleverness, is what buys the logarithmic discount.`,
-    code: {
-      title: "Merge skeleton",
-      language: "text",
-      code: "while (i < n && j < m) emit(A[i] <= B[j] ? A[i++] : B[j++]); append remainders",
-      explanation:
-        "The two-pointer merge — the entire combine step, and the reason Θ(n) is real.",
-    },
-    diagram: {
-      title: "D&C recursion tree",
-      caption:
-        "Depth log n, level cost n — the Θ(n log n) signature every merge sort carries.",
-      mermaid:
-        "flowchart TD\n  R[Root: n work] --> A[Half 1: n/2 work]\n  R --> B[Half 2: n/2 work]\n  A --> C[Quarter subtrees]\n  B --> D[Quarter subtrees]",
+      title: "Graph objective and algorithm selection map",
+      caption: "The question and edge assumptions select the algorithm: reachability, total connection cost, or one-source route cost.",
+      mermaid: "flowchart TD\n  A[Graph question] --> B{Question type?}\n  B -->|Reachability| C{BFS or DFS needed?}\n  C -->|Fewest edges| D[BFS layers]\n  C -->|Components cycles order| E[DFS or Kahn]\n  B -->|Connect all cheaply| F[MST: Kruskal or Prim]\n  B -->|Cheapest route| G{Weights?}\n  G -->|Unweighted| D\n  G -->|Non-negative| H[Dijkstra]\n  G -->|Negative edges| I[Bellman-Ford]\n  B -->|All pairs| J[Floyd-Warshall]",
     },
   },
 };
