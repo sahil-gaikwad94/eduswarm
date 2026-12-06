@@ -34,14 +34,25 @@
     font-family: var(--font-display); font-weight: 600; font-size: 1.4rem; letter-spacing: -0.01em;
     color: var(--ink);
   }
+  /* The logo is printed on an ink tile, exactly as the artwork is drawn: paper
+     mark, ink ground, a hairline so the tile still reads on the dark theme. */
   .brand-mark {
     width: 40px; height: 40px; flex: none;
     display: grid; place-items: center;
-    border-radius: 14px;
-    background: var(--accent); color: var(--accent-ink);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 8px 16px -10px var(--accent-strong);
+    border-radius: 13px;
+    background: var(--card-ink);
+    box-shadow:
+      inset 0 0 0 1.5px rgba(247, 243, 255, 0.16),
+      0 7px 14px -9px rgba(25, 22, 34, 0.75);
   }
-  .brand-mark svg { width: 22px; height: 22px; }
+  .logo-mark {
+    display: block; width: 24px; height: 25px;
+    background: #fdfbf6;
+    -webkit-mask: var(--logo-mark) center / contain no-repeat;
+    mask: var(--logo-mark) center / contain no-repeat;
+  }
+  .brand:hover .brand-mark { transform: rotate(-4deg); }
+  .brand-mark { transition: transform var(--dur-2) var(--ease-spring); }
   .brand.on-stage { color: var(--card-ink); }
 
   .universe-switcher {

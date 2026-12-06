@@ -198,9 +198,29 @@ Status: **built** (`components/ArtStage.tsx`, `pages/Book.tsx`, `Lesson.tsx`, `U
   and re-encoded in the browser to a 512 px JPEG (~40 KB) before it is saved to
   `avatar.photo`; without one we show a monogram disc in a stable pastel tone.
 
-## 9. Verification (this pass)
+## 9. The mark
 
-- `tsc` clean · 59/59 tests · `vite build` ✓ 18.8 s.
+Status: **built** (`components/Brand.tsx`, `public/brand/*`, `public/favicon.svg`, `index.html`).
+
+- The wordmark's flame is retired. The logo supplied for eduSwarm — a head with an asterisk
+  where the thinking goes — is now the mark. It is drawn as **paper on ink**: a `#191622`
+  tile (the fixed card ink, so it stays dark in both themes), a 1.5 px paper hairline so the
+  tile still reads on the dark theme, and the head knocked out in `#fdfbf6` with the asterisk
+  as negative space.
+- The artwork ships once as an **alpha mask** (`brand/logo-mark.png`, 482×512, trimmed). CSS
+  paints it with `mask-image`, so the mark takes its colour from the stylesheet instead of
+  being baked into a bitmap — no second asset for dark mode, and it stays crisp at 24 px.
+- It appears wherever the product introduces itself: the sidebar rail, the mobile topbar, the
+  landing nav, the boot splash and the error card. `Brand` owns all of them, so there is one
+  mark to change. The tile gives a small 4° tilt on hover — the only motion, matching the
+  sticker kit.
+- Icons: `brand/icon-{32,192,512}.png` (supersampled from a 512 tile, so the asterisk hole
+  survives at 32 px), `brand/icon-180.png` for iOS, an SVG favicon that wraps the mark, and
+  `site.webmanifest` for an installed instance. Theme colour is the tile ink.
+
+## 10. Verification (this pass)
+
+- `tsc` clean · 59/59 tests · `vite build` ✓ 18.5 s.
 - axe **0 violations**: app 12 views light + dark, mobile 8 views, onboarding 4, landing 7,
   book page + contents, chapter top/mid/end light + dark.
 - `docW == vw` at 390 / 768 / 1024 / 1280 / 1440.

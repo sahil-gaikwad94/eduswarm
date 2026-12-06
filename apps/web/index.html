@@ -8,6 +8,11 @@
     <meta name="theme-color" content="#060A14" media="(prefers-color-scheme: dark)" />
     <title>EduSwarm — meet your learning swarm</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/brand/icon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/brand/icon-180.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="application-name" content="eduSwarm" />
+    <meta name="apple-mobile-web-app-title" content="eduSwarm" />
     <script>
       /* Paint the right theme + universe before first paint (no flash). */
       (function () {
@@ -31,6 +36,7 @@
       #boot { min-height: 100vh; display: grid; place-items: center; background: #f3f5fb; color: #0c1222; font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
       html[data-theme='dark'] #boot { background: #060a14; color: #edf1ff; }
       #boot > div { padding: 32px; text-align: center; max-width: 360px; }
+      #boot img { border-radius: 16px; display: block; margin: 0 auto; }
       #boot p { margin: 18px 0 4px; font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
       #boot p + p { margin: 0; font-size: 13.5px; font-weight: 400; color: #636d88; }
     </style>
@@ -39,11 +45,7 @@
     <div id="root">
       <div id="boot">
         <div>
-          <svg width="52" height="52" viewBox="0 0 64 64" aria-hidden="true">
-            <rect width="64" height="64" rx="15" fill="#FF5B2E" />
-            <path fill="#FFF4EE" d="M32 8c4.2 8.3 7.3 11.4 15.6 15.6C41.3 27.8 38.2 30.9 32 39.2 25.8 30.9 22.7 27.8 14.4 23.6 22.7 19.4 25.8 16.3 32 8z" />
-            <path fill="#FFC53D" d="M32 40.5c2.5 4.8 4.3 6.6 9.1 9.1-4.8 2.5-6.6 4.3-9.1 9.1-2.5-4.8-4.3-6.6-9.1-9.1 4.8-2.5 6.6-4.3 9.1-9.1z" />
-          </svg>
+          <img src="/brand/icon-192.png" width="64" height="64" alt="" />
           <p>EduSwarm</p>
           <p>Loading your learning workspace…</p>
           <noscript>Please enable JavaScript to use EduSwarm.</noscript>

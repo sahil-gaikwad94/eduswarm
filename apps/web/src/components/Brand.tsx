@@ -1,19 +1,27 @@
-/** The eduSwarm mark: a flame inside a game tile, plus the wordmark. */
+/**
+ * The eduSwarm mark — a head with an asterisk where the thinking goes — inside a
+ * printed ink tile, plus the wordmark. The artwork ships as a mask in
+ * `public/brand/logo-mark.png`, so the mark takes its colour from CSS and stays
+ * crisp on paper and on the dark theme without a second asset.
+ */
 import { cx } from '../lib/format';
 
-export function FlameMark({ size = 20 }: { size?: number }) {
+const BASE = import.meta.env.BASE_URL || '/';
+
+export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path d="M12.2 2.2c.5 3.6 5 5.6 5 10.6a5.2 5.2 0 0 1-10.4 0c0-2 .9-3.5 2-4.7.2 1.6 1 2.5 1.9 2.8.3-3.3.7-6 1.5-8.7Z" fill="currentColor" />
-      <path d="M12 12.4c.3 1.6 2.2 2.4 2.2 4.2a2.2 2.2 0 0 1-4.4 0c0-1.3 1.2-2.4 2.2-4.2Z" fill="var(--gold)" />
-    </svg>
+    <span
+      className={cx('logo-mark', className)}
+      style={{ ['--logo-mark' as string]: `url("${BASE}brand/logo-mark.png")` }}
+      aria-hidden
+    />
   );
 }
 
 export function Brand({ onStage, className }: { onStage?: boolean; className?: string }) {
   return (
     <span className={cx('brand', onStage && 'on-stage', className)}>
-      <span className="brand-mark"><FlameMark /></span>
+      <span className="brand-mark"><LogoMark /></span>
       <span className="brand-word">eduSwarm</span>
     </span>
   );
