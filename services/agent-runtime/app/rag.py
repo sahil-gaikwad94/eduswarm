@@ -1,18 +1,16 @@
-"""Provider-agnostic grounded generation and Qdrant retrieval.
+"""Provider-agnostic grounded generation, FTS5 retrieval, optional Qdrant.
 
-Generation uses an OpenAI-compatible endpoint (OpenRouter by default), so the
-runtime can use a provider's free-tier model without coupling the application to
-a single model vendor. Embeddings are generated locally with a deterministic
-feature hash; this keeps ingestion and retrieval independent of a second paid
-API and preserves the existing 3072-dimensional Qdrant collection.
+Generation uses any OpenAI-compatible endpoint (see `app.llm_gateway`).
 
-Retrieval blends vector similarity with keyword overlap (hybrid ranking) so
-exact concept names (e.g. "Belady's anomaly") surface even when phrased
-differently from the indexed text.
+Retrieval is hybrid by tier:
 
-Model selection lives in `app.llm_router`: free model ids churn, so the chain is
-discovered from OpenRouter's live catalogue, remembers which models failed, and
-treats `OPENROUTER_MODEL` as an optional hint rather than a hard requirement.
+1. SQLite FTS5 BM25 over all 259 authored chapters (`app.fts_rag`) — always
+   available, ~2 MB RAM, no service to fall over.
+2. Qdrant when configured — hash embeddings (kept for collection
+   compatibility) reranked with keyword overlap.
+
+Either tier may be empty or unreachable; the other still answers. The lesson
+pipeline picks the strongest available evidence mode.
 """
 from __future__ import annotations
 
@@ -27,8 +25,29 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from qdrant_client import QdrantClient, models
+# Qdrant is an optional acceleration tier. Importing its client eagerly costs
+# tens of MB of RSS on every boot, so it loads lazily on first real use.
+_QDRANT: tuple | None = None
 
+
+def _load_qdrant():
+    global _QDRANT
+    if _QDRANT is None:
+        from qdrant_client import QdrantClient, models
+
+        _QDRANT = (QdrantClient, models)
+    return _QDRANT
+
+from app.llm_gateway import (
+    api_key as gateway_api_key,
+    base_url as gateway_base_url,
+    byo_mode,
+    is_openrouter,
+    mark_unsupported,
+    prefer_tier,
+    strong_model,
+    supports,
+)
 from app.llm_router import (
     CHAT_ATTEMPT_TIMEOUT,
     CHAT_MAX_TOKENS,
@@ -73,16 +92,18 @@ class Settings:
     collection: str
     model: str
     base_url: str
+    fast_model: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
-            os.getenv("OPENROUTER_API_KEY", os.getenv("OPENAI_API_KEY", "")),
+            gateway_api_key(),
             os.getenv("QDRANT_URL", "http://localhost:6333"),
             os.getenv("QDRANT_API_KEY", ""),
             os.getenv("QDRANT_COLLECTION", "eduswarm_knowledge"),
-            os.getenv("OPENROUTER_MODEL", ""),  # an optional hint, not a requirement
-            os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/"),
+            strong_model(),  # an optional hint, not a requirement
+            gateway_base_url(),
+            os.getenv("LLM_FAST_MODEL", ""),
         )
 
 
@@ -104,14 +125,26 @@ class OpenRouterRag:
         self.settings = settings or Settings.from_env()
         # The API key is required for generation, but Qdrant-only operations
         # (ingest/search) work without it so knowledge tooling stays usable.
-        self.qdrant = QdrantClient(url=self.settings.qdrant_url, api_key=self.settings.qdrant_api_key or None)
+        # The client itself is built lazily by the `qdrant` property below.
+        self._qdrant = None
         # Budgets are fixed constants in `llm_router` — there is nothing to
         # tune, and nothing a stale dashboard value can break.
         self.request_timeout = STRUCTURED_ATTEMPT_TIMEOUT
 
+    @property
+    def qdrant(self):
+        if self._qdrant is None:
+            QdrantClient, _models = _load_qdrant()
+            self._qdrant = QdrantClient(url=self.settings.qdrant_url, api_key=self.settings.qdrant_api_key or None)
+        return self._qdrant
+
+    @qdrant.setter
+    def qdrant(self, value) -> None:
+        self._qdrant = value
+
     def _require_key(self) -> None:
         if not self.settings.api_key:
-            raise RuntimeError("OPENROUTER_API_KEY is required for the intelligent agent runtime")
+            raise RuntimeError("LLM_API_KEY (or OPENROUTER_API_KEY) is required for the intelligent agent runtime")
 
     @staticmethod
     def _tokens(text: str) -> list[str]:
@@ -146,6 +179,7 @@ class OpenRouterRag:
         return len(query_tokens & doc_tokens) / len(query_tokens)
 
     def ensure_collection(self) -> None:
+        _client, models = _load_qdrant()
         if not self.qdrant.collection_exists(self.settings.collection):
             self.qdrant.create_collection(
                 self.settings.collection,
@@ -153,6 +187,7 @@ class OpenRouterRag:
             )
 
     def ingest(self, source_id: str, title: str, url: str, text: str, topic_ids: list[str]) -> int:
+        _client, models = _load_qdrant()
         self.ensure_collection()
         chunks = [text[index:index + 1500] for index in range(0, len(text), 1200)]
         points = []
@@ -167,8 +202,19 @@ class OpenRouterRag:
         self.qdrant.upsert(self.settings.collection, points=points, wait=True)
         return len(points)
 
-    def search(self, query: str, topic_id: str | None = None, limit: int = 6) -> list[EvidenceChunk]:
-        """Hybrid retrieval: vector candidates reranked with keyword overlap."""
+    def _search_fts(self, query: str, topic_id: str | None, limit: int) -> list[EvidenceChunk]:
+        try:
+            from app.fts_rag import corpus as authored_corpus
+
+            return [
+                EvidenceChunk(chunk.chunk_id, chunk.source_id, chunk.title, chunk.url, chunk.text, score=chunk.score)
+                for chunk in authored_corpus().search(query, topic_id, limit=limit)
+            ]
+        except Exception:
+            return []
+
+    def _search_qdrant(self, query: str, topic_id: str | None, limit: int) -> list[EvidenceChunk]:
+        _client, models = _load_qdrant()
         self.ensure_collection()
         fetch = max(limit * 3, 12)
         query_filter = None
@@ -200,17 +246,45 @@ class OpenRouterRag:
         ranked.sort(key=lambda item: item[0], reverse=True)
         return [chunk for _, chunk in ranked[:limit]]
 
+    def search(self, query: str, topic_id: str | None = None, limit: int = 6) -> list[EvidenceChunk]:
+        """Hybrid retrieval: authored FTS5 first, Qdrant merged when configured.
+
+        Qdrant is attempted only when QDRANT_URL is explicitly set: importing
+        its client costs tens of MB, and an unconfigured deployment should
+        never pay it (or wait on a connection timeout). Results are
+        deduplicated by chunk id.
+        """
+        merged: list[EvidenceChunk] = []
+        seen: set[str] = set()
+        for chunk in self._search_fts(query, topic_id, limit):
+            if chunk.chunk_id not in seen:
+                seen.add(chunk.chunk_id)
+                merged.append(chunk)
+        if os.getenv("QDRANT_URL", "").strip():
+            try:
+                for chunk in self._search_qdrant(query, topic_id, limit):
+                    if chunk.chunk_id not in seen:
+                        seen.add(chunk.chunk_id)
+                        merged.append(chunk)
+            except Exception:
+                pass
+        return merged[:limit]
+
     def retrieve(self, query: str, topic_id: str, limit: int = 6) -> list[EvidenceChunk]:
         return self.search(query, topic_id=topic_id, limit=limit)
 
     # ------------------------------------------------------------ requests --
     def _headers(self) -> dict[str, str]:
-        return {
+        headers = {
             "Authorization": f"Bearer {self.settings.api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": os.getenv("WEB_URL", "https://eduswarm-web.onrender.com"),
-            "X-Title": "EduSwarm",
         }
+        # Attribution headers are an OpenRouter convention; strict
+        # OpenAI-compatible servers may reject unknown headers.
+        if not byo_mode(self.settings.base_url):
+            headers["HTTP-Referer"] = os.getenv("WEB_URL", "https://eduswarm-web.onrender.com")
+            headers["X-Title"] = "EduSwarm"
+        return headers
 
     def _post(self, payload: dict[str, Any], timeout: float) -> tuple[int | None, dict[str, Any] | None, str]:
         """POST one chat completion. Returns (status, body, detail).
@@ -259,50 +333,65 @@ class OpenRouterRag:
         if not text:
             # Reasoning-first models sometimes put the whole answer here when
             # the content field is drained by hidden reasoning tokens.
-            reasoning = message.get("reasoning")
-            if isinstance(reasoning, str):
-                text = reasoning.strip()
+            # Providers disagree on the field name.
+            for key in ("reasoning", "reasoning_content"):
+                reasoning = message.get(key)
+                if isinstance(reasoning, str) and reasoning.strip():
+                    text = reasoning.strip()
+                    break
         return text, str(choice.get("finish_reason") or "")
 
     def _attempt_model(self, model: str, messages: list[dict[str, str]], *, max_tokens: int, temperature: float, json_mode: bool, timeout: float) -> tuple[str, str]:
         """Ask one model, adapting the request to what that model accepts.
 
-        Variant 1 asks for a JSON object with reasoning disabled. A 400/422
-        means the model rejects one of those knobs, so the request is resent
-        bare. An empty reply usually means the budget went to hidden reasoning,
-        so it is retried once with low reasoning effort.
+        `reasoning` is sent only to OpenRouter. JSON mode is attempted only
+        while the model has not rejected it. A 400/422 flips the cached
+        capability off and resends the request bare; an empty reply gets one
+        plain retry.
 
         Returns (text, finish_reason). Raises ModelAttemptError on failure.
         """
+        openrouter = not byo_mode(self.settings.base_url)
         base: dict[str, Any] = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens, "stream": False}
-        variants: list[dict[str, Any]] = [{**base, **({"response_format": {"type": "json_object"}} if json_mode else {}), "reasoning": {"enabled": False}}]
+        want_json = json_mode and supports(model, "json_object", self.settings.base_url)
+        variants: list[dict[str, Any]] = []
+        if openrouter:
+            variants.append({**base, **({"response_format": {"type": "json_object"}} if want_json else {}), "reasoning": {"enabled": False}})
+        else:
+            variants.append({**base, **({"response_format": {"type": "json_object"}} if want_json else {})})
         detail = ""
-        for index in range(3):
-            payload = variants[index] if index < len(variants) else None
-            if payload is None:
-                break
+        index = 0
+        while index < len(variants) and index < 4:
+            payload = variants[index]
+            index += 1
             status, body, detail = self._post(payload, timeout)
             if status == 200 and body is not None:
                 text, finish = self._message_text(body)
                 if text:
                     return text, finish
                 detail = f"empty content (finish_reason={finish or 'unknown'})"
-                if not any(variant.get("reasoning", {}).get("effort") for variant in variants):
-                    # The budget went to hidden reasoning. Give the model an
-                    # explicit low effort so the rest of max_tokens reaches the
-                    # answer, and drop json mode in case that caused the stall.
+                if openrouter and not any(variant.get("reasoning", {}).get("effort") for variant in variants):
+                    # The budget went to hidden reasoning. OpenRouter accepts an
+                    # explicit low effort; no other provider receives the field.
                     variants.append({**base, "reasoning": {"effort": "low"}})
                     continue
+                if len(variants) == 1:
+                    variants.append({**base})
+                    continue
                 raise ModelAttemptError(model, "unusable", detail)
-            if status in (400, 422) and index == 0:
-                # Resend without response_format/reasoning: some free providers
-                # reject either field outright.
-                variants.append(dict(base))
-                continue
+            if status in (400, 422):
+                if payload.get("response_format"):
+                    mark_unsupported(model, "json_object", self.settings.base_url)
+                    variants.append({**base})
+                    continue
+                if payload.get("reasoning"):
+                    mark_unsupported(model, "reasoning", self.settings.base_url)
+                    variants.append({**base, **({"response_format": {"type": "json_object"}} if want_json else {})})
+                    continue
             raise ModelAttemptError(model, ROUTER.classify(status, detail), f"HTTP {status}: {detail}" if status else detail, status)
         raise ModelAttemptError(model, "unusable", detail or "no usable reply")
 
-    def _run_chain(self, *, messages: list[dict[str, str]], max_tokens: int, temperature: float, json_mode: bool, attempt_timeout: float, total_budget: float, max_attempts: int, handle: Callable[[str, str], Any]) -> tuple[Any, str]:
+    def _run_chain(self, *, messages: list[dict[str, str]], max_tokens: int, temperature: float, json_mode: bool, attempt_timeout: float, total_budget: float, max_attempts: int, handle: Callable[[str, str], Any], tier: str = "strong") -> tuple[Any, str]:
         """Walk the router's chain until `handle` accepts a reply.
 
         `handle(text, model)` returns the caller's value, or raises ValueError
@@ -311,6 +400,7 @@ class OpenRouterRag:
         """
         self._require_key()
         chain = ROUTER.model_chain(self.settings.base_url, self.settings.api_key, include_paid=True)
+        chain = prefer_tier(chain, tier)
         paid = paid_fallback_model()
         free_chain = [model for model in chain if model != paid][:max_attempts]
         models_to_try = free_chain + ([paid] if paid and paid not in free_chain else [])
@@ -387,11 +477,109 @@ class OpenRouterRag:
     def chat(self, messages: list[dict[str, str]], system: str) -> str:
         return self.chat_with_model(messages, system)[0]
 
+    def stream_chat(self, messages: list[dict[str, str]], system: str, tier: str = "strong"):
+        """Stream a chat answer, yielding ('delta', text) then ('model', id).
+
+        Falls back across models only before the first delta: once a learner has
+        seen part of an answer, switching models mid-stream would splice two
+        different voices together.
+        """
+        self._require_key()
+        normalized = [
+            {"role": str(message.get("role", "user")), "content": str(message.get("content", message.get("text", "")))}
+            for message in messages
+            if message.get("text") or message.get("content")
+        ]
+        latest = normalized[-1]["content"] if normalized else ""
+        reinforced = system + f"\n\nThe latest learner message is exactly: <learner_message>{latest}</learner_message>\nAnswer it directly."
+        full_messages = [{"role": "system", "content": reinforced}, *normalized]
+        chain = prefer_tier(ROUTER.model_chain(self.settings.base_url, self.settings.api_key, include_paid=True), tier)
+        paid = paid_fallback_model()
+        attempts = [model for model in chain if model != paid][:STRUCTURED_MAX_ATTEMPTS - 1]
+        if paid and paid not in attempts:
+            attempts.append(paid)
+        started = time.monotonic()
+        failures: list[str] = []
+        for model in attempts:
+            remaining = CHAT_TOTAL_BUDGET - (time.monotonic() - started)
+            if remaining <= 5:
+                break
+            payload: dict[str, Any] = {
+                "model": model, "messages": full_messages, "temperature": 0.35,
+                "max_tokens": CHAT_MAX_TOKENS, "stream": True,
+            }
+            if not byo_mode(self.settings.base_url):
+                payload["reasoning"] = {"enabled": False}
+            produced = False
+            try:
+                for delta in self._post_stream(payload, min(CHAT_ATTEMPT_TIMEOUT, remaining)):
+                    produced = True
+                    yield "delta", delta
+                if not produced:
+                    raise ModelAttemptError(model, "unusable", "the stream produced no content")
+                ROUTER.mark_ok(model)
+                yield "model", model
+                return
+            except ModelAttemptError as exc:
+                if exc.status == 401:
+                    raise RuntimeError(f"The AI provider rejected the API key — {exc.detail}") from exc
+                ROUTER.penalise(model, exc.kind, exc.detail)
+                failures.append(f"{model} {exc.detail}")
+                if produced:
+                    # The learner already saw partial text; never splice.
+                    raise RuntimeError(f"The stream failed after it started: {exc.detail}") from exc
+                continue
+        raise RuntimeError(
+            "Every configured AI model was busy, unavailable or returned unusable output. "
+            "Please retry in a minute. — " + " | ".join(failures[:4])
+        )
+
+    def _post_stream(self, payload: dict[str, Any], timeout: float):
+        """Yield content deltas from one streaming chat completion."""
+        request = urllib.request.Request(
+            f"{self.settings.base_url}/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers=self._headers(),
+            method="POST",
+        )
+        try:
+            response = urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            raise ModelAttemptError(str(payload.get("model")), ROUTER.classify(exc.code, detail), f"HTTP {exc.code}: {detail}", exc.code) from exc
+        except Exception as exc:
+            raise ModelAttemptError(str(payload.get("model")), "transient", f"{type(exc).__name__}: {exc}") from exc
+        with response:
+            for raw in response:
+                line = raw.decode("utf-8", errors="replace").strip()
+                if not line or line.startswith(":"):
+                    continue
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    return
+                try:
+                    body = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(body.get("error"), dict):
+                    error = body["error"]
+                    status = error.get("code") if isinstance(error.get("code"), int) else 502
+                    raise ModelAttemptError(str(payload.get("model")), ROUTER.classify(status, str(error.get("message", ""))), str(error.get("message", "provider error"))[:300], status)
+                choices = body.get("choices") or []
+                if not choices or not isinstance(choices[0], dict):
+                    continue
+                delta = choices[0].get("delta") or {}
+                content = delta.get("content")
+                if isinstance(content, str) and content:
+                    yield content
+
     def model_chain(self, fetch: bool = True) -> list[str]:
         """Ordered model ids to try. `fetch=False` uses the cached catalogue."""
         return ROUTER.model_chain(self.settings.base_url, self.settings.api_key, fetch=fetch)
 
-    def chat_with_model(self, messages: list[dict[str, str]], system: str) -> tuple[str, str]:
+    def chat_with_model(self, messages: list[dict[str, str]], system: str, tier: str = "strong") -> tuple[str, str]:
         """Complete a chat, falling back across models. Returns (text, model)."""
         normalized = [{"role": str(message.get("role", "user")), "content": str(message.get("content", message.get("text", "")))} for message in messages if message.get("text") or message.get("content")]
         latest = normalized[-1]["content"] if normalized else ""
@@ -411,6 +599,7 @@ class OpenRouterRag:
             total_budget=CHAT_TOTAL_BUDGET,
             max_attempts=STRUCTURED_MAX_ATTEMPTS - 1,
             handle=handle,
+            tier=tier,
         )
 
 

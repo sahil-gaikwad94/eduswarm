@@ -69,6 +69,10 @@
     transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
   }
   .card-interactive:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); border-color: var(--line-2); }
+  .card-interactive:active { transform: translateY(-1px) scale(0.99); }
+  @media (prefers-reduced-motion: reduce) {
+    .card-interactive:hover, .card-interactive:active { transform: none; }
+  }
 
   /* ------------------------------------------------- pills + filter chips */
   .pill {

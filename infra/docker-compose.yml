@@ -35,12 +35,13 @@ services:
       ALLOW_LOCAL_FALLBACK: 'false'
       MONGODB_URI: mongodb://mongo:27017/eduswarm
       REDIS_URL: redis://redis:6379
-      # Same key as the runtime: the API calls the model directly whenever the
-      # runtime is down, so specialists never degrade to canned guidance.
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      # No model settings: the chain comes from OpenRouter's live catalogue.
-      OPENROUTER_PAID_FALLBACK_MODEL: ${OPENROUTER_PAID_FALLBACK_MODEL:-}
-      OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
+      # Same provider values as the runtime: the API calls the model directly
+      # whenever the runtime is down, so specialists never degrade to canned guidance.
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.your-provider.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_STRONG_MODEL: ${LLM_STRONG_MODEL:-}
+      LLM_FAST_MODEL: ${LLM_FAST_MODEL:-}
+      LLM_FALLBACK_MODELS: ${LLM_FALLBACK_MODELS:-}
     depends_on:
       mongo: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -56,10 +57,11 @@ services:
       PORT: 8000
       QDRANT_URL: http://qdrant:6333
       QDRANT_COLLECTION: eduswarm_knowledge
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      # No model settings: the chain comes from OpenRouter's live catalogue.
-      OPENROUTER_PAID_FALLBACK_MODEL: ${OPENROUTER_PAID_FALLBACK_MODEL:-}
-      OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.your-provider.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_STRONG_MODEL: ${LLM_STRONG_MODEL:-}
+      LLM_FAST_MODEL: ${LLM_FAST_MODEL:-}
+      LLM_FALLBACK_MODELS: ${LLM_FALLBACK_MODELS:-}
       EDUSWARM_STATE_DIR: /tmp/eduswarm-state
     volumes: ["runtime-state:/tmp/eduswarm-state"]
     ports: ["8000:8000"]

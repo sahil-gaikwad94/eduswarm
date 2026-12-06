@@ -3,6 +3,7 @@ import { useApp } from '../app/store';
 import { Discussions } from './Discussions';
 import { Flashcards } from './Flashcards';
 import { Home } from './Home';
+import { SwarmChatPage } from './Chat';
 import { Lesson } from './Lesson';
 import { Mission } from './Mission';
 import { Mistakes } from './Mistakes';
@@ -23,6 +24,7 @@ export function Pages() {
     case 'mistakes': return <Mistakes />;
     case 'library': return <Reading />;
     case 'discussions': return <Discussions />;
+    case 'chat': return <SwarmChatPage />;
     case 'progress': return <Progress />;
     case 'profile': return <Profile />;
     // A stale stored page from an older build lands on Home, never a blank screen.

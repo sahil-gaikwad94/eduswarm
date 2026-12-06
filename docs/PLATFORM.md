@@ -68,30 +68,39 @@ Dean → Researcher → Notes Author (notes + practice) → Local Practice Curat
   companion. State checkpoints (`EDUSWARM_STATE_DIR`) plus job leases make
   execution resumable (`/resume`).
 
-### Model routing (`app/llm_router.py`, mirrored in `apps/api/src/llm.ts`)
+### Model routing (`app/llm_gateway.py` + `app/llm_router.py`, mirrored in `apps/api/src/llm.ts`)
 
-Free model ids are not configuration — they are a moving target, so the platform
-treats them as discovered infrastructure:
+Bring your own OpenAI-compatible provider via `LLM_BASE_URL` + `LLM_API_KEY` +
+`LLM_STRONG_MODEL` / `LLM_FAST_MODEL` (legacy `OPENROUTER_*` names are aliases).
+Two chain modes share one gateway:
+
+- **BYO provider (default for custom base URLs).** Configured strong/fast/
+  fallback ids lead; whatever the provider's `/models` advertises follows.
+  Eligibility never requires OpenRouter `pricing` metadata, `openrouter/free`
+  is never appended, and the OpenRouter-only `reasoning` field is never sent.
+- **OpenRouter.** Free model ids churn, so the chain is discovered from the
+  live catalogue: env hints that still exist → last-known-good → curated list →
+  up to 8 newest eligible free models → `openrouter/free` → optional paid tier.
+
+Shared behaviour in both modes:
 
 - **Catalogue.** `GET {base}/models` is cached for 20 minutes; a failed fetch
   keeps the previous cache and retries after 60s. Generation never blocks on it,
   and `/health` reads the cache only (`model_chain(fetch=False)`) so Render's
   health check cannot be slowed by a provider incident.
-- **Eligibility.** Free (prompt and completion priced at 0), text-only output,
+- **Eligibility (OpenRouter).** Free (prompt and completion priced at 0), text-only output,
   not expired, ≥32k context, ≥20B parameters when the size is discoverable, and
   the id must not look like a guard/embedding/media/tiny model. Models that
   advertise `response_format` or `structured_outputs` are preferred, then newest.
-- **Order.** env hints that still exist → last-known-good → curated list →
-  up to 8 newest discovered free models → `openrouter/free` → the optional paid
-  model. Cool-down ledger: 404/410 → 6h, 400/422 → 1h, 402/403 → 1h, 429 → 2m
+- **Cool-down ledger:** 404/410 → 6h, 400/422 → 1h, 402/403 → 1h, 429 → 2m
   (3h for a per-day limit), 5xx/timeout → 2m, empty or invalid output → 15m.
   Cooled models move to the end rather than being removed, so a total outage
   still has something to attempt. Only a 401 aborts the chain.
-- **Per-model request policy.** JSON mode with `reasoning: {enabled: false}`; a
-  400/422 triggers a bare resend; an empty reply triggers one retry with
-  `reasoning: {effort: "low"}`; an HTTP 200 carrying an `error` body is an error;
-  a `content` that is null, a list, or drained into `message.reasoning` is all
-  handled.
+- **Per-model request policy.** JSON mode when the model accepts it (capability
+  cached after the first rejection, then bare resends); on OpenRouter only,
+  `reasoning: {enabled: false}` first and one `{effort: "low"}` retry on an
+  empty reply; an HTTP 200 carrying an `error` body is an error;
+  a `content` that is null, a list, or drained into `message.reasoning`/`reasoning_content` is handled.
 - **Budgets are fixed constants**, not settings: `max_tokens` 4096 (6000 for a
   deep lesson), 6 attempts,
   150s per attempt and 480s total for a lesson (1400 / 75s / 200s for chat) —
@@ -104,8 +113,11 @@ treats them as discovered infrastructure:
   is repaired by dropping the dangling tail and closing open quotes/brackets. A
   repaired reply is only accepted when the validator passes.
 
-Regression coverage lives in `services/agent-runtime/test_llm_router.py` and
-`apps/api/src/llm.test.ts`, both driven by a fake OpenRouter on localhost.
+Regression coverage lives in `services/agent-runtime/test_llm_router.py`,
+`services/agent-runtime/test_sprint1.py` and `apps/api/src/llm.test.ts`, all
+driven by fake OpenAI-compatible providers on localhost. Retrieval grounding
+comes from the SQLite FTS5 authored corpus (`app/fts_rag.py`); Qdrant is an
+optional, lazily-imported acceleration tier.
 
 ### Offline lesson path: authored curriculum chapters only
 

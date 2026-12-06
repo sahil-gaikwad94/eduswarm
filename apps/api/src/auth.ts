@@ -21,7 +21,26 @@ function secret(): string {
 
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 const CODE_TTL_MS = 1000 * 60 * 5;
-const usedCodes = new Set<string>();
+/** Redeemed login codes → their expiry (ms). Insertion-ordered for eviction. */
+const usedCodes = new Map<string, number>();
+const MAX_USED_CODES = 5000;
+
+/**
+ * Bound memory by expiring codes and evicting the oldest entries.
+ * Never `clear()` the whole set: that would reopen a replay window for every
+ * code redeemed since the last clear.
+ */
+function pruneUsedCodes(): void {
+  const nowMs = Date.now();
+  for (const [code, exp] of usedCodes) {
+    if (exp <= nowMs) usedCodes.delete(code);
+  }
+  while (usedCodes.size > MAX_USED_CODES) {
+    const oldest = usedCodes.keys().next().value;
+    if (oldest === undefined) break;
+    usedCodes.delete(oldest);
+  }
+}
 
 function b64urlEncode(text: string): string {
   return Buffer.from(text, 'utf8').toString('base64url');
@@ -78,13 +97,14 @@ export function issueLoginCode(userId: string): string {
 /** Redeems a login code exactly once; returns the user id or null. */
 export function redeemLoginCode(code: string | null | undefined): string | null {
   const raw = String(code || '');
-  if (!raw || usedCodes.has(raw)) return null;
+  if (!raw) return null;
+  pruneUsedCodes();
+  if (usedCodes.has(raw)) return null;
   const parsed = verifiedPayload(raw);
   if (!parsed || typeof parsed.sub !== 'string' || typeof parsed.exp !== 'number') return null;
   if (parsed.exp < Date.now()) return null;
-  usedCodes.add(raw);
-  // Bound memory: codes are short-lived; prune opportunistically.
-  if (usedCodes.size > 5000) usedCodes.clear();
+  usedCodes.set(raw, parsed.exp);
+  pruneUsedCodes();
   return parsed.sub;
 }
 

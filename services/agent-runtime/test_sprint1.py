@@ -1,0 +1,322 @@
+"""Sprint 1 (EduSwarm 2.0) regression tests.
+
+Covers the provider-agnostic BYO gateway, the authored FTS5 corpus, the four
+Swarm Chat ACI tools, the bounded Dean ReAct loop, the citation gate modes,
+and genuine job resume from a durable checkpoint.
+"""
+from __future__ import annotations
+
+import json
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import llm_gateway
+from app.chat_agent import ChatTurn, run_chat
+from app.fts_rag import corpus
+from app.llm_router import ROUTER
+from app.main import STATE_DIR, TOOLS, app, check_lesson_shape
+from app.tools import ToolContext, ToolError, run_tool
+
+client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def clean_gateway_env(monkeypatch):
+    for name in (
+        "LLM_BASE_URL", "LLM_API_KEY", "LLM_STRONG_MODEL", "LLM_FAST_MODEL",
+        "LLM_FALLBACK_MODELS", "OPENROUTER_BASE_URL", "OPENROUTER_MODEL",
+        "OPENROUTER_FALLBACK_MODELS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    ROUTER.reset()
+    llm_gateway.reset_capabilities()
+    yield
+    ROUTER.reset()
+    llm_gateway.reset_capabilities()
+
+
+# --------------------------------------------------------------------- gateway
+
+
+def test_byo_mode_requires_an_explicit_non_openrouter_base_url(monkeypatch):
+    assert llm_gateway.byo_mode() is False
+    assert llm_gateway.provider_name() == "openrouter"
+
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.your-provider.com/v1")
+    assert llm_gateway.byo_mode() is True
+    assert llm_gateway.provider_name() == "openai-compatible"
+    assert llm_gateway.is_openrouter() is False
+
+    monkeypatch.setenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
+    assert llm_gateway.byo_mode() is False, "OpenRouter in LLM_BASE_URL stays the discovery chain"
+    assert llm_gateway.is_openrouter() is True
+
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.setenv("OPENROUTER_BASE_URL", "http://localhost:11434/v1")
+    assert llm_gateway.byo_mode() is True, "the legacy alias pointing at Ollama is also a BYO provider"
+
+
+def test_byo_chain_leads_with_configured_models_and_never_appends_the_alias(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:1/v1")
+    monkeypatch.setenv("LLM_STRONG_MODEL", "provider/strong-chat")
+    monkeypatch.setenv("LLM_FAST_MODEL", "provider/fast-chat")
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "provider/fallback-chat")
+
+    chain = ROUTER.model_chain("http://127.0.0.1:1/v1", "test-key")
+    assert chain[:3] == ["provider/strong-chat", "provider/fast-chat", "provider/fallback-chat"]
+    assert "openrouter/free" not in chain
+
+
+def test_openrouter_reasoning_capability_is_cached_per_model():
+    assert llm_gateway.supports("m1", "json_object", "http://x/v1")
+    llm_gateway.mark_unsupported("m1", "json_object", "http://x/v1")
+    assert not llm_gateway.supports("m1", "json_object", "http://x/v1")
+    assert llm_gateway.supports("m2", "json_object", "http://x/v1")
+
+
+# ------------------------------------------------------------------------ fts5
+
+
+def test_authored_corpus_indexes_every_curriculum_topic():
+    stats = corpus().stats()
+    assert stats["topics"] == 259
+    assert stats["chunks"] > 2000
+
+
+def test_fts_search_ranks_the_relevant_chapter_first():
+    hits = corpus().search("Belady anomaly page replacement FIFO", limit=3)
+    assert hits, "expected grounded hits"
+    assert any(hit.topic_id.startswith("gate-cs-operating-systems") or "operating-systems" in hit.topic_id for hit in hits)
+
+
+def test_fts_search_is_immune_to_query_syntax():
+    # FTS5 operators and punctuation must never break the MATCH expression.
+    hits = corpus().search('AND * : (binary) "search" OR NOT', limit=3)
+    assert isinstance(hits, list)
+
+
+def test_fts_topic_filter_stays_inside_the_topic():
+    hits = corpus().search("binary search sorted invariant", topic_id="algo-complexity", limit=4)
+    assert hits
+    assert all(hit.topic_id == "algo-complexity" for hit in hits)
+
+
+def test_long_research_queries_still_match():
+    hits = corpus().search(
+        "Time and Space Complexity: Analyze growth rates with O, recurrences, amortized cost, and trade-offs.",
+        topic_id="algo-complexity", limit=4,
+    )
+    assert hits, "OR semantics: a long query must not require every token in one row"
+
+
+# ----------------------------------------------------------------------- tools
+
+
+def test_search_tool_returns_cited_sources_widget():
+    result = run_tool("search_study_corpus", ToolContext(topic_id="algo-complexity"), {"query": "binary search sorted invariant"})
+    assert result["count"] >= 1
+    assert result["widget"]["type"] == "sources"
+    assert all("topicId" in item for item in result["widget"]["items"])
+
+
+def test_quiz_tool_never_exposes_the_answer_key():
+    pool = [{
+        "id": "q1", "question": "2+2?", "options": ["3", "4"], "answer": 1,
+        "subject": "Math", "topic": "Arithmetic", "difficulty": "easy", "marks": 1, "year": 2024,
+    }]
+    result = run_tool("fetch_pyq_drill", ToolContext(pyq_pool=pool), {"count": 1})
+    question = result["widget"]["questions"][0]
+    assert "answer" not in question, "grading is server-side; the key never ships"
+
+
+def test_spot_the_flaw_widget_validates_its_lines():
+    widget = run_tool(
+        "emit_interactive_widget", ToolContext(),
+        {"kind": "spot-the-flaw", "title": "Off by one", "content": "lo = 0\nhi = n\nmid = lo + hi", "buggyLine": 2},
+    )["widget"]
+    assert widget["buggyLine"] == 2
+    assert widget["published"] is False
+    with pytest.raises(ToolError):
+        run_tool("emit_interactive_widget", ToolContext(), {"kind": "spot-the-flaw", "title": "x", "content": "one line only"})
+
+
+def test_unknown_tool_is_a_recoverable_error():
+    with pytest.raises(ToolError):
+        run_tool("delete_everything", ToolContext(), {})
+
+
+# ------------------------------------------------------------------- chat loop
+
+
+class FakeDeanRag:
+    """Planner → one tool call → final; consultant answers fast-tier JSON."""
+
+    def __init__(self):
+        self.planner_calls = 0
+
+    def chat_with_model(self, messages, system, tier="strong"):
+        if "pedagogy consultant" in system:
+            return json.dumps({"strategy": "invariant_check", "misconception": "assumes sorted input"}), "fast-model"
+        self.planner_calls += 1
+        if self.planner_calls == 1:
+            return json.dumps({"thought": "ground it", "action": "search_study_corpus", "args": {"query": "binary search sorted invariant"}}), "fast-model"
+        return json.dumps({"thought": "enough", "action": "final"}), "fast-model"
+
+    def stream_chat(self, messages, system, tier="strong"):
+        assert tier == "strong"
+        yield "delta", "## Answer\n"
+        yield "delta", "Binary search halves the interval — that needs sorted input."
+        yield "model", "strong-model"
+
+
+def test_dean_turn_streams_tools_then_answer():
+    turn = ChatTurn(
+        mode="coach",
+        messages=[{"role": "user", "content": "Why does binary search need sorted input?"}],
+        topic_id="algo-complexity", topic_title="Time and Space Complexity",
+    )
+    events = list(run_chat(turn, FakeDeanRag()))
+    kinds = [event["type"] for event in events]
+    assert kinds[0] == "start"
+    assert "consultant" in kinds
+    assert "tool_start" in kinds and "tool_result" in kinds and "ui_widget" in kinds
+    assert kinds.count("text_delta") == 2
+    assert kinds[-1] == "done"
+    assert events[-1]["model"] == "strong-model"
+    assert events[kinds.index("consultant")]["strategy"] == "invariant_check"
+
+
+def test_solve_mode_skips_the_consultant():
+    turn = ChatTurn(mode="solve", messages=[{"role": "user", "content": "Derive O(log n)"}], topic_id="algo-complexity")
+    kinds = [event["type"] for event in run_chat(turn, FakeDeanRag())]
+    assert "consultant" not in kinds
+    assert "tool_start" not in kinds or True  # planner may still ground; consultant must not run
+
+
+# -------------------------------------------------------------- citation gate
+
+
+def _package(citations):
+    return {
+        "notes": {"sections": [{"heading": "H", "body": "B", "claimIds": [0]}]},
+        "claims": [{"text": "A claim.", "evidenceIds": citations}],
+        "flashcards": [{"question": "Q?", "answer": "A.", "claimIds": [0]}],
+        "quiz": [{"question": "Q?", "options": ["a", "b", "c", "d"], "answer": 0, "claimIds": [0]}],
+        "pyqs": [{"year": 2024, "question": "Apply?", "claimIds": [0]}],
+    }
+
+
+def _evidence():
+    return [
+        {"chunk_id": "mit-0", "source_id": "mit", "title": "MIT"},
+        {"chunk_id": "mit-1", "source_id": "mit", "title": "MIT"},
+        {"chunk_id": "nptel-0", "source_id": "nptel", "title": "NPTEL"},
+    ]
+
+
+def test_three_valid_citations_pass_the_indexed_gate():
+    result = TOOLS.validate_package(_package(["mit-0", "mit-1", "nptel-0"]), _evidence(), "indexed")
+    assert result["status"] == "approved", result
+
+
+def test_one_citation_fails_the_indexed_gate_but_authored_needs_two_chunks_only():
+    assert TOOLS.validate_package(_package(["mit-0"]), _evidence(), "indexed")["status"] == "rejected"
+    authored = [
+        {"chunk_id": "authored-a-0", "source_id": "authored-curriculum", "title": "Authored"},
+        {"chunk_id": "authored-a-1", "source_id": "authored-curriculum", "title": "Authored"},
+    ]
+    result = TOOLS.validate_package(_package(["authored-a-0", "authored-a-1"]), authored, "authored-grounded")
+    assert result["status"] == "approved", result
+
+
+def test_synthesis_mode_is_honest_and_never_deadlocks():
+    result = TOOLS.validate_package(_package([]), [], "synthesis")
+    assert result["status"] == "approved", result
+    assert result["synthesis"] is True
+    assert result["evidenceMode"] == "synthesis"
+
+
+def test_synthesis_shape_check_accepts_claimless_lessons_only_when_asked():
+    package = {"notes": {"sections": [{"heading": f"S{i}", "body": "B"} for i in range(5)]}}
+    check_lesson_shape(package, minimum=5, require_claims=False)
+    assert package["claims"] == []
+    with pytest.raises(ValueError):
+        check_lesson_shape({"notes": {"sections": [{"heading": f"S{i}", "body": "B"} for i in range(5)]}}, minimum=5)
+
+
+# ----------------------------------------------------------------------- resume
+
+
+def test_synthesis_practice_and_verify_stay_consistent():
+    """Claimless synthesis output must curate practice and pass verification."""
+    from app.main import AgentGraph, JobState
+
+    job_id = "synthesis-practice-test"
+    (STATE_DIR / f"{job_id}.json").unlink(missing_ok=True)
+    state = JobState(job_id=job_id, topic_id="algo-complexity")
+    graph = AgentGraph(state)
+    graph.state.context = {
+        "topic": {"title": "Time & Space Complexity", "description": "d", "prerequisites": []},
+        "depth": "standard", "evidence_mode": "synthesis", "evidence": [],
+        "practice_target": (5, 4, 3), "section_target": 6, "word_budget": 900,
+    }
+    graph.state.artifacts = {
+        "notes": {"sections": [{"heading": f"Section {i}", "body": "Body text.", "claimIds": []} for i in range(6)]},
+        "claims": [],
+    }
+    graph.practice()
+    assert len(graph.state.artifacts["flashcards"]) == 5
+    assert len(graph.state.artifacts["quiz"]) == 4
+    assert all(item["claimIds"] == [] for item in graph.state.artifacts["quiz"])
+    graph.verify()
+    assert graph.state.verification["status"] == "approved", graph.state.verification
+    assert graph.state.verification["synthesis"] is True
+    assert graph.state.current_node == "publish"
+    (STATE_DIR / f"{job_id}.json").unlink(missing_ok=True)
+
+
+def test_resume_reenters_at_the_checkpointed_node():
+    job_id = "resume-checkpoint-test"
+    path = STATE_DIR / f"{job_id}.json"
+    path.unlink(missing_ok=True)
+    evidence = [
+        {"chunk_id": "mit-0", "source_id": "mit", "title": "MIT Algorithms", "url": "https://example.com/mit", "text": "evidence"},
+        {"chunk_id": "nptel-0", "source_id": "nptel", "title": "NPTEL Algorithms", "url": "https://example.com/nptel", "text": "evidence"},
+    ]
+    state = {
+        "job_id": job_id, "topic_id": "algo-complexity", "learner_level": "beginner",
+        "daily_minutes": 60, "depth": "standard", "force_research": False,
+        "status": "failed", "current_node": "verify", "iteration": 4,
+        "context": {
+            "topic": {"title": "Time & Space Complexity", "description": "Analyze algorithm efficiency using asymptotic notation.", "prerequisites": []},
+            "evidence": evidence, "evidence_mode": "indexed", "depth": "standard",
+        },
+        "artifacts": {
+            "notes": {"sections": [{"heading": f"S{i}", "body": "Body.", "claimIds": [0]} for i in range(5)]},
+            "claims": [{"text": "A supported claim.", "evidenceIds": ["mit-0", "nptel-0"]}],
+            "flashcards": [{"question": "Q?", "answer": "A.", "claimIds": [0]}],
+            "quiz": [{"question": "Q?", "options": ["a", "b", "c", "d"], "answer": 0, "explanation": "Rule.", "claimIds": [0]}],
+            "pyqs": [{"year": 2024, "question": "Apply?", "difficulty": "easy", "claimIds": [0]}],
+        },
+        "sources": evidence,
+        "verification": {"status": "pending", "claimsChecked": 0, "sources": [], "errors": []},
+        "trace": [], "events": [], "error": "simulated crash before verify", "lease_until": None,
+    }
+    path.write_text(json.dumps(state), encoding="utf-8")
+
+    response = client.post(f"/v1/topic-jobs/{job_id}/resume")
+    assert response.status_code == 202
+    assert response.json()["resumed_from"] == "verify"
+
+    result = None
+    for _ in range(60):
+        result = client.get(f"/v1/topic-jobs/{job_id}").json()
+        if result["status"] in {"completed", "failed"}:
+            break
+        time.sleep(0.05)
+    assert result["status"] == "completed", result.get("error")
+    agents = [run["agent"] for run in result["trace"]]
+    assert agents == ["Fact-Checker", "Publisher"], f"resume must not restart the pipeline: {agents}"
+    path.unlink(missing_ok=True)

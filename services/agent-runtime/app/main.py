@@ -13,15 +13,45 @@ from typing import Any, Callable
 from urllib.parse import quote_plus
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from langgraph.graph import END, StateGraph
 from typing_extensions import TypedDict
 from app.rag import EvidenceChunk, OpenRouterRag
 from app.curriculum import topic_for
 from app.local_kits import has_kit, kit_sources
+from app.fts_rag import corpus as authored_corpus
+from app import llm_gateway
+from app.chat_agent import ChatTurn, run_chat
 
 class GraphState(TypedDict):
+    """Typed LangGraph state for one topic job.
+
+    Every field mirrors the durable JobState, not just the last node name: the
+    checkpointer records a full snapshot per super-step, and /resume can
+    inspect exactly where a job stopped.
+    """
+
     node: str
+    status: str
+    topic_id: str
+    depth: str
+    context: dict[str, Any]
+    artifacts: dict[str, Any]
+    evidence: list[dict[str, Any]]
+    verification: dict[str, Any]
+    error: str | None
+    iteration: int
+
+
+try:  # In-process checkpointing; the JSON StateStore remains the durable tier.
+    from langgraph.checkpoint.memory import MemorySaver
+
+    _CHECKPOINTER = MemorySaver()
+except Exception:  # pragma: no cover - older/newer langgraph layouts
+    _CHECKPOINTER = None
+
+GRAPH_NODES = ("dean", "research", "compose", "practice", "verify", "publish")
 
 app = FastAPI(title="EduSwarm Agent Runtime", version="1.2.0")
 STATE_DIR = Path(os.getenv("EDUSWARM_STATE_DIR", "/tmp/eduswarm-state"))
@@ -213,22 +243,25 @@ DEEP_MIN_SECTIONS = 10
 DEEP_MAX_SECTIONS = 14
 
 
-def lesson_shape_checker(minimum: int = MIN_SECTIONS) -> Callable[[Any], None]:
+def lesson_shape_checker(minimum: int = MIN_SECTIONS, require_claims: bool = True) -> Callable[[Any], None]:
     """Build a validator that also enforces a depth-specific section floor."""
 
     def check(package: Any) -> None:
-        check_lesson_shape(package, minimum=minimum)
+        check_lesson_shape(package, minimum=minimum, require_claims=require_claims)
 
     return check
 
 
-def check_lesson_shape(package: Any, minimum: int = MIN_SECTIONS) -> None:
+def check_lesson_shape(package: Any, minimum: int = MIN_SECTIONS, require_claims: bool = True) -> None:
     """Reject a structurally unusable lesson so the router tries another model.
 
     This runs *inside* the model chain (as `structured_generate`'s validator),
     not after it: a weak model that returns `{"notes": {}}` should cost one
     attempt, not the whole job. Only the shape is enforced here — citation
     quality is checked later by the fact-checker, which can ask for a repair.
+
+    `require_claims=False` is used only in honest synthesis mode, where no
+    retrieved evidence exists to cite.
     """
     if not isinstance(package, dict):
         raise ValueError("the reply was not a JSON object")
@@ -244,6 +277,9 @@ def check_lesson_shape(package: Any, minimum: int = MIN_SECTIONS) -> None:
         raise ValueError(f"only {len(usable)} usable note sections; at least {minimum} are required")
     package["notes"]["sections"] = usable
     claims = package.get("claims")
+    if claims is None and not require_claims:
+        package["claims"] = []
+        return
     if not isinstance(claims, list) or not claims:
         raise ValueError("claims is missing or empty")
     normalised: list[dict[str, Any]] = []
@@ -262,35 +298,71 @@ def check_lesson_shape(package: Any, minimum: int = MIN_SECTIONS) -> None:
 
 
 class ToolRegistry:
-    def validate_package(self, package: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[str, Any]:
+    def validate_package(self, package: dict[str, Any], evidence: list[dict[str, Any]], mode: str = "indexed") -> dict[str, Any]:
+        """Verify a package against the evidence tier that produced it.
+
+        Citation rules by mode:
+
+        * ``indexed`` / ``local-kit`` / ``curriculum-preview``: every claim
+          needs at least two valid chunk ids from two independent sources
+          (the old ``!= 2`` rejected a claim with three valid citations).
+        * ``authored-grounded``: the 259 authored chapters are one trusted
+          source, so two distinct chunks are enough; requiring two source ids
+          would deadlock every topic.
+        * ``synthesis``: no retrieved evidence exists. The package is approved
+          as an explicitly labelled synthesis, never passed off as cited.
+        """
         evidence_by_id = {item["chunk_id"]: item for item in evidence}
         known = set(evidence_by_id)
         errors: list[str] = []
-        claims = package.get("claims", [])
+        claims = package.get("claims", []) or []
         valid_claim_ids = set(range(len(claims)))
         source_ids = {item.get("source_id") for item in evidence if item.get("source_id")}
-        if len(source_ids) < 2: errors.append("At least two independent trusted sources are required")
-        if not claims: errors.append("No factual claims were produced")
+        synthesis = mode == "synthesis"
+        require_two_sources = mode in {"indexed", "local-kit", "curriculum-preview"}
+        if require_two_sources and len(source_ids) < 2:
+            errors.append("At least two independent trusted sources are required")
+        if not claims and not synthesis:
+            errors.append("No factual claims were produced")
         for index, claim in enumerate(claims):
             cited = set(claim.get("evidenceIds", []))
-            cited_sources = {evidence_by_id[item].get("source_id") for item in cited if item in evidence_by_id}
-            if len(cited) != 2 or not cited <= known or len(cited_sources) != 2:
-                errors.append(f"Claim {index + 1} lacks two valid independent citations")
+            valid = cited & known
+            cited_sources = {evidence_by_id[item].get("source_id") for item in valid}
+            if synthesis:
+                if cited and len(valid) != len(cited):
+                    errors.append(f"Claim {index + 1} cites an unknown chunk id")
+                continue
+            if len(valid) < 2:
+                errors.append(f"Claim {index + 1} needs at least two valid citations")
+            elif require_two_sources and len(cited_sources) != 2:
+                errors.append(f"Claim {index + 1} lacks two independent sources")
 
         def has_valid_provenance(item: dict[str, Any]) -> bool:
             claim_ids = item.get("claimIds", [])
             return isinstance(claim_ids, list) and bool(claim_ids) and set(claim_ids) <= valid_claim_ids
 
+        check_provenance = bool(claims) or not synthesis
         for artifact in ("flashcards", "quiz", "pyqs"):
             values = package.get(artifact)
-            if not values: errors.append(f"{artifact} is missing")
-            elif any(not isinstance(item, dict) or not has_valid_provenance(item) for item in values):
+            if not values:
+                errors.append(f"{artifact} is missing")
+            elif check_provenance and any(not isinstance(item, dict) or not has_valid_provenance(item) for item in values):
                 errors.append(f"{artifact} lacks valid claim provenance")
         sections = package.get("notes", {}).get("sections", [])
-        if not sections: errors.append("Notes Author produced no sections")
-        elif any(not isinstance(section, dict) or not has_valid_provenance(section) for section in sections):
+        if not sections:
+            errors.append("Notes Author produced no sections")
+        elif check_provenance and any(not isinstance(section, dict) or not has_valid_provenance(section) for section in sections):
             errors.append("Notes sections lack valid claim provenance")
-        return {"status": "approved" if not errors else "rejected", "claimsChecked": len(claims), "sources": sorted({item["title"] for item in evidence}), "errors": errors}
+        return {
+            "status": "approved" if not errors else "rejected",
+            "claimsChecked": len(claims),
+            "sources": sorted({item["title"] for item in evidence}),
+            "errors": errors,
+            "evidenceMode": mode,
+            "synthesis": synthesis,
+        }
+
+
 TOOLS = ToolRegistry()
 
 class AgentGraph:
@@ -332,31 +404,74 @@ class AgentGraph:
         self.run_agent("Dean", "Plan a compact lesson with a local companion", "Use the model for evidence-sensitive explanation and local material for supporting examples, diagrams, and recall.", lambda: {"depth": depth, "minutes": self.state.daily_minutes, "word_budget": plan["word_budget"], "local_companion": True})
         self.state.current_node = "research"
 
+    def _query_expander(self):
+        """Best-effort LLM query expansion for FTS5, using the fast tier.
+
+        Only used when a provider key exists and the RAG client actually
+        supports chat. Any failure falls back to the learner's own words.
+        """
+        rag = self.rag
+        settings = getattr(rag, "settings", None)
+        if not settings or not getattr(settings, "api_key", "") or not hasattr(rag, "chat_with_model"):
+            return None
+        if os.getenv("EDUSWARM_QUERY_EXPANSION", "true").strip().lower() == "false":
+            return None
+
+        def expand(query: str) -> str:
+            text, _model = rag.chat_with_model(
+                [{"role": "user", "content": f"Query: {query}\nList 6 technical terms or synonyms that would appear in a good explanation of this topic."}],
+                "You expand a learner's search query for full-text retrieval. Reply with a comma-separated list of terms only, no explanation.",
+                tier="fast",
+            )
+            return text
+
+        return expand
+
     def research(self):
         if self.rag is None: self.rag = OpenRouterRag()
         query = f"{self.state.context['topic']['title']}: {self.state.context['topic']['description']}"
-        def retrieve() -> dict[str, Any]:
-            # Qdrant is an optimisation, not a dependency: an unreachable or
-            # empty index must fall through to the local evidence tiers rather
-            # than failing the learner's topic.
-            try:
-                return {"evidence": [chunk.__dict__ for chunk in self.rag.retrieve(query, self.state.topic_id)[:4]]}
-            except Exception as exc:
-                return {"evidence": [], "index_unavailable": f"{type(exc).__name__}: {exc}"[:200]}
+        expander = self._query_expander()
 
-        evidence = self.run_agent("Researcher", "Retrieve grounded evidence", "Retrieve a compact, diverse evidence set before generation.", retrieve, "qdrant_retrieve")["evidence"]
-        if len({item["source_id"] for item in evidence}) < 2:
-            # Prefer seeded local kit text (real attributed tutorial extracts)
-            # over the thin curriculum brief whenever a kit exists for this topic.
-            if has_kit(self.state.topic_id):
-                evidence = [chunk.__dict__ for chunk in local_kit_evidence(self.state.topic_id)]
-                self.state.context["evidence_mode"] = "local-kit"
-            else:
-                fallback = curriculum_fallback_evidence(self.state.topic_id, self.state.context["topic"])
-                evidence = [chunk.__dict__ for chunk in fallback]
-                self.state.context["evidence_mode"] = "curriculum-preview"
-        self.state.sources = evidence; self.state.context["evidence"] = evidence
-        if len({item["source_id"] for item in evidence}) < 2: self.state.current_node = "failed"; self.state.error = "Insufficient independent retrieved evidence"; return
+        def retrieve() -> dict[str, Any]:
+            """Collect every evidence tier, then pick the strongest one.
+
+            Qdrant is an optimisation, not a dependency: an unreachable or
+            empty index falls through to the authored FTS5 corpus, which is
+            always present for all 259 curriculum topics.
+            """
+            result: dict[str, Any] = {}
+            try:
+                result["external"] = [chunk.__dict__ for chunk in self.rag.retrieve(query, self.state.topic_id)[:4]]
+            except Exception as exc:
+                result["index_unavailable"] = f"{type(exc).__name__}: {exc}"[:200]
+            try:
+                result["authored"] = [
+                    EvidenceChunk(chunk.chunk_id, chunk.source_id, chunk.title, chunk.url, chunk.text).__dict__
+                    for chunk in authored_corpus().search(query, self.state.topic_id, limit=4, expander=expander)
+                ]
+            except Exception as exc:
+                result["authored_unavailable"] = f"{type(exc).__name__}: {exc}"[:200]
+            return result
+
+        retrieved = self.run_agent("Researcher", "Retrieve grounded evidence", "Retrieve a compact, diverse evidence set before generation.", retrieve, "hybrid_retrieve")
+        external = retrieved.get("external") or []
+        authored = retrieved.get("authored") or []
+
+        if len({item.get("source_id") for item in external}) >= 2:
+            evidence, mode = external, "indexed"
+        elif authored:
+            evidence, mode = authored, "authored-grounded"
+        elif has_kit(self.state.topic_id):
+            evidence, mode = [chunk.__dict__ for chunk in local_kit_evidence(self.state.topic_id)], "local-kit"
+        else:
+            preview = curriculum_fallback_evidence(self.state.topic_id, self.state.context["topic"])
+            evidence, mode = [chunk.__dict__ for chunk in preview], "curriculum-preview"
+        if not evidence:
+            # Never deadlock: publish an explicitly labelled synthesis instead.
+            mode = "synthesis"
+        self.state.context["evidence_mode"] = mode
+        self.state.sources = evidence
+        self.state.context["evidence"] = evidence
         self.state.current_node = "compose"
 
     SHAPE = '{"notes":{"sections":[{"heading":str,"body":str,"claimIds":[int]}]},"claims":[{"text":str,"evidenceIds":[str,str]}],"flashcards":[{"question":str,"answer":str,"claimIds":[int]}],"quiz":[{"question":str,"options":[str,str,str,str],"answer":int,"explanation":str,"claimIds":[int]}],"pyqs":[{"year":int,"question":str,"difficulty":"easy|medium|hard","claimIds":[int]}]}'
@@ -366,6 +481,18 @@ class AgentGraph:
             f"[chunk_id={item['chunk_id']}; source={item['title']}; url={item['url']}]\n{item['text']}"
             for item in self.state.context["evidence"]
         )
+
+    def citation_rule(self) -> str:
+        """Mode-aware citation instruction for the author prompts."""
+        mode = self.state.context.get("evidence_mode", "indexed")
+        if mode == "synthesis":
+            return (
+                "No retrieved evidence is available for this topic, so write clearly and generally with an EMPTY "
+                "evidenceIds array on every claim. Never invent a chunk ID."
+            )
+        if mode == "authored-grounded":
+            return "Every claim must cite at least two distinct chunk IDs from the evidence, and use no facts outside the evidence."
+        return "Every claim must cite exactly two distinct chunk IDs from two different sources, and use no facts outside the evidence."
 
     def compose(self):
         """Author the lesson. Deep is split into two calls; the rest use one.
@@ -386,12 +513,12 @@ class AgentGraph:
 
 Topic: {context['topic']['title']}. Learner level: {self.state.learner_level}. Write exactly {context['section_target']} note sections and approximately {context['word_budget']} words across the note bodies (never more than {context['word_budget'] + 150}). Use this order where applicable: intuition and scope; definitions/mental model; one worked trace; implementation or applied workflow; trade-offs and failure modes; exam/interview or production transfer. Each body is 1-2 short paragraphs; use at most one small code or table block in the whole notes. Do not repeat definitions. A local companion already supplies extra code, diagrams, source links, and drills.
 
-Create {flashcards} active-recall flashcards, {quiz} four-option quiz questions, and {pyqs} exam/application prompts in the SAME response. Quiz explanations must give the governing rule and why the most tempting distractor is wrong. Every section and practice item needs claimIds. Make claims atomically checkable. Write 8 to 10 claims in total. Every claim must cite exactly two distinct chunk IDs from two different sources, and use no facts outside the evidence. Output only the JSON object, keys in order notes, claims, flashcards, quiz, pyqs.
+Create {flashcards} active-recall flashcards, {quiz} four-option quiz questions, and {pyqs} exam/application prompts in the SAME response. Quiz explanations must give the governing rule and why the most tempting distractor is wrong. Every section and practice item needs claimIds. Make claims atomically checkable. Write 8 to 10 claims in total. {self.citation_rule()} Output only the JSON object, keys in order notes, claims, flashcards, quiz, pyqs.
 
 ''' + self.evidence_block()
         # The shape check runs inside the model chain: a structurally wrong
         # reply costs one model attempt instead of failing the learner's job.
-        generated = self.run_agent("Notes Author", "Generate the compact lesson and practice in one model call", "A single schema-constrained response removes a slow second provider request while retaining claim provenance.", lambda: self.rag.structured_generate(prompt, validator=lesson_shape_checker(MIN_SECTIONS)), "structured_generate")
+        generated = self.run_agent("Notes Author", "Generate the compact lesson and practice in one model call", "A single schema-constrained response removes a slow second provider request while retaining claim provenance.", lambda: self.rag.structured_generate(prompt, validator=lesson_shape_checker(MIN_SECTIONS, require_claims=self.state.context.get("evidence_mode") != "synthesis")), "structured_generate")
         self.state.artifacts.update(generated)
         self.state.current_node = "practice"
 
@@ -404,10 +531,10 @@ Create {flashcards} active-recall flashcards, {quiz} four-option quiz questions,
 
 Topic: {context['topic']['title']}. Learner level: {self.state.learner_level}. This is the DEEP treatment: write exactly {context['section_target']} note sections totalling roughly {context['word_budget']} words. Go well beyond an introduction. Cover, in a sensible order: intuition and scope; precise definitions and the mental model; a fully worked trace with intermediate state; the formal statement and a compact derivation or proof sketch; complexity or cost analysis; implementation with the decisions that matter; edge cases and failure modes; trade-offs against at least two named alternatives and when each wins; how the idea generalises or transfers; what an examiner or interviewer probes after the obvious answer; and common misconceptions with the reason each is wrong.
 
-Each body is 2-3 substantial paragraphs. Derive results rather than asserting them, and do not repeat a definition once given. Write 10 to 14 claims in total, each atomically checkable and citing exactly two distinct chunk IDs from two different sources. Use no facts outside the evidence. Output only the JSON object, keys in order notes, claims.
+Each body is 2-3 substantial paragraphs. Derive results rather than asserting them, and do not repeat a definition once given. Write 10 to 14 claims in total, each atomically checkable. {self.citation_rule()} Output only the JSON object, keys in order notes, claims.
 
 ''' + self.evidence_block()
-        notes = self.run_agent("Notes Author", f"Write the deep lesson ({context['section_target']} sections)", "A long-form treatment needs its own call; sharing one response with practice would truncate the JSON.", lambda: self.rag.structured_generate(notes_prompt, validator=lesson_shape_checker(DEEP_MIN_SECTIONS), long=True), "structured_generate")
+        notes = self.run_agent("Notes Author", f"Write the deep lesson ({context['section_target']} sections)", "A long-form treatment needs its own call; sharing one response with practice would truncate the JSON.", lambda: self.rag.structured_generate(notes_prompt, validator=lesson_shape_checker(DEEP_MIN_SECTIONS, require_claims=context.get("evidence_mode") != "synthesis"), long=True), "structured_generate")
         self.state.artifacts.update(notes)
 
         claims = self.state.artifacts.get("claims", [])
@@ -443,7 +570,37 @@ CLAIMS:
         claims = self.state.artifacts.get("claims", [])
         valid_ids = list(range(len(claims)))
         if not valid_ids:
-            raise RuntimeError("Cannot curate practice without verified claims")
+            # Honest synthesis mode: there is nothing to cite, so keep the
+            # model's practice and give it empty provenance rather than failing
+            # the whole lesson.
+            target_cards, target_quiz, target_pyqs = self.state.context["practice_target"]
+            sections = self.state.artifacts.get("notes", {}).get("sections", []) or []
+            headings = [str(section.get("heading", "")) for section in sections if isinstance(section, dict)] or [self.state.context["topic"]["title"]]
+            cards = [item for item in self.state.artifacts.get("flashcards", []) if isinstance(item, dict) and item.get("question") and item.get("answer")]
+            for item in cards:
+                item["claimIds"] = []
+            while len(cards) < target_cards:
+                heading = headings[len(cards) % len(headings)]
+                cards.append({"question": f"Explain the key idea of “{heading}” in your own words.", "answer": f"See the lesson section: {heading}.", "claimIds": []})
+            quiz = [item for item in self.state.artifacts.get("quiz", []) if isinstance(item, dict) and item.get("question") and isinstance(item.get("options"), list) and len(item["options"]) == 4]
+            for item in quiz:
+                item["claimIds"] = []
+            while len(quiz) < target_quiz:
+                heading = headings[len(quiz) % len(headings)]
+                quiz.append({"question": f"Which section of this lesson covers “{heading}”?", "options": [heading, "An unrelated topic", "A section that was not written", "None of these"], "answer": 0, "explanation": "The lesson contains that exact section heading.", "claimIds": []})
+            pyqs = [item for item in self.state.artifacts.get("pyqs", []) if isinstance(item, dict) and item.get("question")]
+            for item in pyqs:
+                item["claimIds"] = []
+            while len(pyqs) < target_pyqs:
+                heading = headings[len(pyqs) % len(headings)]
+                pyqs.append({"year": datetime.now(timezone.utc).year, "question": f"Apply the idea from “{heading}” to a small example and justify each step.", "difficulty": ("easy", "medium", "hard")[len(pyqs) % 3], "claimIds": []})
+            for index, section in enumerate(sections):
+                if isinstance(section, dict):
+                    section["claimIds"] = []
+            self.state.artifacts.update({"flashcards": cards[:target_cards], "quiz": quiz[:target_quiz], "pyqs": pyqs[:target_pyqs]})
+            self.run_agent("Practice Team", "Curate synthesis practice without citations", "No retrieved evidence exists, so provenance is empty and the lesson is labelled as synthesis.", lambda: {"flashcards": len(cards[:target_cards]), "quiz": len(quiz[:target_quiz]), "pyqs": len(pyqs[:target_pyqs]), "synthesis": True}, "local_practice_curator")
+            self.state.current_node = "verify"
+            return
 
         def claim_ids(item: dict[str, Any], fallback: int) -> list[int]:
             values = [int(value) for value in item.get("claimIds", []) if isinstance(value, int) or str(value).isdigit()]
@@ -497,16 +654,22 @@ CLAIMS:
         repair also fails, verification stays failed (fail closed).
         """
         evidence = self.state.context["evidence"]
+        mode = self.state.context.get("evidence_mode", "indexed")
+        require_two_sources = mode in {"indexed", "local-kit", "curriculum-preview"}
         claims = self.state.artifacts.get("claims", [])
-        if not claims or len(({item.get("source_id") for item in evidence})) < 2:
+        if not claims or len(({item.get("source_id") for item in evidence})) < (2 if require_two_sources else 1):
             return False
         catalogue = "\n".join(f'- chunk_id "{item["chunk_id"]}" (source_id "{item["source_id"]}", {item["title"]})' for item in evidence)
+        source_rule = (
+            "Each claim must cite exactly two different chunk_ids that belong to two DIFFERENT source_ids."
+            if require_two_sources else
+            "Each claim must cite two different chunk_ids from the trusted authored corpus."
+        )
         prompt = (
             'Return JSON only: {"claims": [{"text": str, "evidenceIds": [str, str]}]}.\n\n'
             "These claims were written from the evidence below but their citations are invalid. "
-            "Re-cite every claim using ONLY the chunk_ids listed here. Each claim must cite exactly two "
-            "different chunk_ids that belong to two DIFFERENT source_ids. Keep the claim text and the claim "
-            "order unchanged; if a claim genuinely cannot be supported by two independent chunks, rewrite its "
+            "Re-cite every claim using ONLY the chunk_ids listed here. " + source_rule + " Keep the claim text and the claim "
+            "order unchanged; if a claim genuinely cannot be supported by two chunks, rewrite its "
             "text so that it can be, without inventing facts.\n\n"
             f"VALID CHUNKS:\n{catalogue}\n\nCLAIMS TO RE-CITE:\n"
             + "\n".join(f"{index}. {claim.get('text', '')}" for index, claim in enumerate(claims))
@@ -519,8 +682,10 @@ CLAIMS:
                 raise ValueError("the repair must return one entry per original claim")
             for claim in repaired:
                 ids = list(dict.fromkeys(str(value) for value in (claim.get("evidenceIds") or []) if str(value).strip())) if isinstance(claim, dict) else []
-                if len(ids) != 2 or not set(ids) <= set(valid_ids) or len({valid_ids[item] for item in ids}) != 2:
-                    raise ValueError("every claim needs two valid chunk ids from two different sources")
+                if len(ids) < 2 or not set(ids) <= set(valid_ids):
+                    raise ValueError("every claim needs two valid chunk ids")
+                if require_two_sources and len({valid_ids[item] for item in ids}) < 2:
+                    raise ValueError("every claim needs two chunk ids from two different sources")
                 claim["evidenceIds"] = ids
 
         try:
@@ -534,27 +699,75 @@ CLAIMS:
         return True
 
     def verify(self):
-        result = self.run_agent("Fact-Checker", "Verify package", "Fail closed on incomplete evidence.", lambda: TOOLS.validate_package(self.state.artifacts, self.state.context["evidence"]), "validate_package")
-        if result["status"] != "approved" and any("citation" in error for error in result["errors"]):
+        mode = self.state.context.get("evidence_mode", "indexed")
+        result = self.run_agent("Fact-Checker", "Verify package", "Fail closed on incomplete evidence.", lambda: TOOLS.validate_package(self.state.artifacts, self.state.context["evidence"], mode), "validate_package")
+        if result["status"] != "approved" and mode != "synthesis" and any("citation" in error or "source" in error for error in result["errors"]):
             # One bounded repair round: the model re-cites its own claims from
             # the real chunk list. We never invent a citation on its behalf.
             if self.run_agent("Fact-Checker", "Request corrected citations", "Invalid citations are a formatting failure; ask the author to re-cite before failing the topic.", lambda: {"repaired": self.repair_citations()}, "repair_citations")["repaired"]:
-                result = self.run_agent("Fact-Checker", "Re-verify repaired package", "Fail closed if the repaired citations are still invalid.", lambda: TOOLS.validate_package(self.state.artifacts, self.state.context["evidence"]), "validate_package")
+                result = self.run_agent("Fact-Checker", "Re-verify repaired package", "Fail closed if the repaired citations are still invalid.", lambda: TOOLS.validate_package(self.state.artifacts, self.state.context["evidence"], mode), "validate_package")
         self.state.verification = result
         self.state.current_node = "publish" if result["status"] == "approved" else "failed"
         self.state.error = "; ".join(result["errors"]) if result["status"] != "approved" else None
     def publish(self):
         self.state.artifacts.update({"topicId": self.state.topic_id, "title": self.state.context["topic"]["title"], "depth": self.state.context.get("depth", "standard"), "videos": [{"title": f"Trusted lecture search: {self.state.context['topic']['title']}", "url": "https://www.youtube.com/results?search_query=" + self.state.topic_id, "timestamp": "00:00"}], "verification": self.state.verification}); self.run_agent("Publisher", "Publish verified package", "Only approved packages are visible.", lambda: {"published": True}); self.state.current_node = "complete"
-    def build_graph(self):
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "node": self.state.current_node,
+            "status": self.state.status,
+            "topic_id": self.state.topic_id,
+            "depth": self.state.depth,
+            "context": self.state.context,
+            "artifacts": self.state.artifacts,
+            "evidence": self.state.sources,
+            "verification": self.state.verification,
+            "error": self.state.error,
+            "iteration": self.state.iteration,
+        }
+
+    def build_graph(self, start_node: str = "dean"):
         graph = StateGraph(GraphState)
-        for name in ("dean", "research", "compose", "practice", "verify", "publish"):
-            graph.add_node(name, lambda _state, node=name: (getattr(self, node)() or {"node": node}))
-        graph.set_entry_point("dean"); graph.add_edge("dean", "research"); graph.add_conditional_edges("research", lambda _state: "compose" if self.state.current_node == "compose" else END, {"compose": "compose", END: END}); graph.add_edge("compose", "practice"); graph.add_edge("practice", "verify")
+
+        def make_node(name: str):
+            def run(_state: dict[str, Any]) -> dict[str, Any]:
+                getattr(self, name)()
+                return self.snapshot()
+
+            return run
+
+        for name in GRAPH_NODES:
+            graph.add_node(name, make_node(name))
+        graph.set_entry_point(start_node if start_node in GRAPH_NODES else "dean")
+        graph.add_edge("dean", "research")
+        graph.add_conditional_edges("research", lambda _state: "compose" if self.state.current_node == "compose" else END, {"compose": "compose", END: END})
+        graph.add_edge("compose", "practice"); graph.add_edge("practice", "verify")
         graph.add_conditional_edges("verify", lambda _state: "publish" if self.state.current_node == "publish" else END, {"publish": "publish", END: END}); graph.add_edge("publish", END)
-        return graph.compile()
-    async def execute(self):
+        return graph.compile(checkpointer=_CHECKPOINTER) if _CHECKPOINTER is not None else graph.compile()
+
+    def execute(self, resume: bool = False):
+        """Run the lesson graph synchronously (call via asyncio.to_thread).
+
+        Fresh jobs start at the Dean. Resumed jobs re-enter at the node recorded
+        in the durable checkpoint (`current_node`) instead of paying for the
+        whole pipeline again — that is what makes /resume a resume.
+        """
+        config = {"configurable": {"thread_id": self.state.job_id}}
         try:
-            self.build_graph().invoke({"node": "start"})
+            if resume and self.state.current_node in GRAPH_NODES:
+                graph = self.build_graph(start_node=self.state.current_node)
+                resumed = False
+                if _CHECKPOINTER is not None:
+                    try:
+                        snapshot = graph.get_state(config)
+                        resumed = snapshot.values.get("node") not in (None, "start")
+                    except Exception:
+                        resumed = False
+                if resumed:
+                    graph.invoke(None, config)
+                else:
+                    graph.invoke(self.snapshot(), config)
+            else:
+                self.build_graph().invoke(self.snapshot(), config)
             self.state.status = "completed" if self.state.current_node == "complete" else "failed"; self.state.lease_until = None; self.event("Dean", "Agent graph completed" if self.state.status == "completed" else "Agent graph blocked", self.state.status)
         except Exception as exc:
             self.state.status = "failed"; self.state.error = str(exc); self.state.lease_until = None; self.event("Runtime", str(exc), "failed")
@@ -620,7 +833,7 @@ def agent_chat(request: AgentChatRequest):
 
     try:
         reply, model = OpenRouterRag().chat_with_model(request.messages[-12:], system)
-        return {"reply": reply, "provider": "openrouter", "model": model, "sources": sorted({chunk.title for chunk in evidence})}
+        return {"reply": reply, "provider": llm_gateway.provider_name(), "model": model, "sources": sorted({chunk.title for chunk in evidence})}
     except Exception as exc:
         raise HTTPException(503, f"Agent provider unavailable: {exc}")
 
@@ -655,6 +868,50 @@ class MockAnalysisRequest(BaseModel):
     mistakes: list[str] = Field(default_factory=list)
 
 
+class ChatRequest(BaseModel):
+    """One Swarm Chat turn from Express (owner-scoped there)."""
+
+    mode: str = Field(default="coach", pattern="^(coach|solve|quiz)$")
+    messages: list[dict[str, str]] = Field(default_factory=list)
+    topic_id: str | None = None
+    topic_title: str | None = None
+    goal: str = "gate-cs"
+    lesson_context: str = Field(default="", max_length=8000)
+    passage: str = Field(default="", max_length=4000)
+    learner_context: dict[str, Any] = Field(default_factory=dict)
+    pyq_pool: list[dict[str, Any]] = Field(default_factory=list)
+    hint_level: int = Field(default=1, ge=1, le=4)
+
+
+@app.post("/v1/chat")
+def chat(request: ChatRequest):
+    """Unified Dean chat: bounded ReAct over 4 ACI tools, then a streamed answer."""
+    if not any(str(message.get("content", "")).strip() for message in request.messages):
+        raise HTTPException(422, "A learner message is required")
+
+    def events():
+        try:
+            turn = ChatTurn(
+                mode=request.mode, messages=request.messages, topic_id=request.topic_id,
+                topic_title=request.topic_title, goal=request.goal,
+                lesson_context=request.lesson_context, passage=request.passage,
+                learner_context=request.learner_context, pyq_pool=request.pyq_pool[:20],
+                hint_level=request.hint_level,
+            )
+            for event in run_chat(turn, OpenRouterRag()):
+                yield f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            payload = {"type": "error", "message": str(exc)[:500]}
+            yield f"event: error\ndata: {json.dumps(payload)}\n\n"
+            yield 'event: done\ndata: {"type":"done","model":"","mode":"coach"}\n\n'
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.post("/v1/doubt-solve")
 def doubt_solve(request: DoubtSolveRequest):
     """Answer a learner doubt grounded in retrieved evidence + lesson context."""
@@ -684,7 +941,7 @@ def doubt_solve(request: DoubtSolveRequest):
             "then the trap to avoid. If the question is ambiguous, state your assumption explicitly."
         )
         reply = rag.chat(request.messages[-8:], system)
-        return {"reply": reply, "provider": "openrouter", "sources": sorted({chunk.title for chunk in evidence})}
+        return {"reply": reply, "provider": llm_gateway.provider_name(), "sources": sorted({chunk.title for chunk in evidence})}
     except HTTPException:
         raise
     except Exception as exc:
@@ -713,7 +970,7 @@ def study_plan(request: StudyPlanRequest):
     if not blocks:
         raise HTTPException(502, "The planner returned an empty plan")
     total = sum(int(block.get("minutes", 0)) for block in blocks if isinstance(block, dict))
-    return {"totalMinutes": total or request.daily_minutes, "intensity": str(plan.get("intensity", "steady")), "blocks": blocks, "provider": "openrouter"}
+    return {"totalMinutes": total or request.daily_minutes, "intensity": str(plan.get("intensity", "steady")), "blocks": blocks, "provider": llm_gateway.provider_name()}
 
 
 @app.post("/v1/evaluate-code")
@@ -732,7 +989,7 @@ def evaluate_code(request: EvaluateCodeRequest):
         raise HTTPException(503, f"Agent provider unavailable: {exc}")
     if not isinstance(review, dict) or "verdict" not in review:
         raise HTTPException(502, "The reviewer returned an invalid report")
-    review["provider"] = "openrouter"
+    review["provider"] = llm_gateway.provider_name()
     return review
 
 
@@ -752,7 +1009,7 @@ def mock_analysis(request: MockAnalysisRequest):
         raise HTTPException(503, f"Agent provider unavailable: {exc}")
     if not isinstance(analysis, dict) or "next_steps" not in analysis:
         raise HTTPException(502, "The examiner returned an invalid analysis")
-    analysis["provider"] = "openrouter"
+    analysis["provider"] = llm_gateway.provider_name()
     return analysis
 
 
@@ -768,9 +1025,13 @@ def knowledge_search(q: str, topic_id: str | None = None, limit: int = 6):
     return {"query": q.strip(), "chunks": [chunk.__dict__ for chunk in chunks]}
 
 
-async def launch_agent(state: JobState):
-    """Run blocking LangGraph/provider work outside FastAPI's event loop."""
-    await asyncio.to_thread(lambda: asyncio.run(AgentGraph(state).execute()))
+async def launch_agent(state: JobState, resume: bool = False):
+    """Run blocking LangGraph/provider work outside FastAPI's event loop.
+
+    No nested `asyncio.run`: the graph is synchronous and runs in a worker
+    thread, which is exactly the boundary it needs.
+    """
+    await asyncio.to_thread(AgentGraph(state).execute, resume)
 
 def _cached_chain(rag: Any) -> list[str]:
     try:
@@ -785,21 +1046,35 @@ def _cached_chain(rag: Any) -> list[str]:
 def health():
     rag = OpenRouterRag()
     return {
-        "ok": True, "service": "agent-runtime", "mode": "langgraph-openrouter-qdrant",
-        "providerConfigured": bool(os.getenv("OPENROUTER_API_KEY") or os.getenv("OPENAI_API_KEY")),
+        "ok": True, "service": "agent-runtime", "mode": "langgraph-byo-fts5",
+        "providerConfigured": bool(llm_gateway.api_key()),
+        "provider": llm_gateway.provider_name(),
         "model": getattr(getattr(rag, "settings", None), "model", ""),
-        # Cached catalogue only: Render's health check must never wait on a
-        # live OpenRouter request.
+        # Cached catalogue only: the health check must never wait on a live
+        # provider request.
         "models": (_cached_chain(rag)[:4] if hasattr(rag, "model_chain") else []),
     }
+
+
 @app.get("/ready")
 def ready():
-    if not (os.getenv("OPENROUTER_API_KEY") or os.getenv("OPENAI_API_KEY")): raise HTTPException(503, "OPENROUTER_API_KEY is not configured")
+    if not llm_gateway.api_key():
+        raise HTTPException(503, "LLM_API_KEY (or OPENROUTER_API_KEY) is not configured")
     try:
-        OpenRouterRag().qdrant.get_collections()
+        stats = authored_corpus().stats()
     except Exception as exc:
-        raise HTTPException(503, f"Qdrant is not ready: {exc}")
-    return {"ok": True, "service": "agent-runtime", "mode": "langgraph-openrouter-qdrant"}
+        raise HTTPException(503, f"The authored corpus is not ready: {exc}")
+    # Qdrant is an optional acceleration tier, not a readiness dependency.
+    # Probe it only when explicitly configured: constructing the client
+    # imports the SDK (tens of MB) and would stall the health gate otherwise.
+    qdrant_ready = False
+    if os.getenv("QDRANT_URL", "").strip():
+        try:
+            OpenRouterRag().qdrant.get_collections()
+            qdrant_ready = True
+        except Exception:
+            qdrant_ready = False
+    return {"ok": True, "service": "agent-runtime", "mode": "langgraph-byo-fts5", "authoredCorpus": stats, "qdrant": qdrant_ready}
 @app.post("/v1/knowledge/documents", status_code=202)
 def ingest_document(document: KnowledgeDocument):
     try: chunks = OpenRouterRag().ingest(**document.model_dump())
@@ -829,4 +1104,4 @@ async def resume_job(job_id: str, background_tasks: BackgroundTasks):
     if not state: raise HTTPException(404, "Job not found")
     if state.status == "completed": return asdict(state)
     if not STORE.claim(state): return {"job_id": job_id, "status": "running"}
-    asyncio.create_task(launch_agent(state)); return {"job_id": job_id, "resumed_from": state.current_node, "status": "queued"}
+    asyncio.create_task(launch_agent(state, resume=True)); return {"job_id": job_id, "resumed_from": state.current_node, "status": "queued"}

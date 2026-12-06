@@ -10,7 +10,7 @@ export const API = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? '' : '
 
 export type Page =
   | 'dashboard' | 'plan' | 'lesson' | 'flashcards' | 'practice' | 'kit-practice'
-  | 'library' | 'progress' | 'mistakes' | 'profile' | 'discussions';
+  | 'library' | 'progress' | 'mistakes' | 'profile' | 'discussions' | 'chat';
 
 export type Topic = {
   id: string; module: string; title: string; description: string;

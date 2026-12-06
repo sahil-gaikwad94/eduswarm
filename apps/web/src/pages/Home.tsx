@@ -3,9 +3,10 @@
  * pick the next place. The stage carries the headline numbers; below it the
  * world map lays every region out as a route of stops.
  */
+import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight, BookOpen, ChevronDown, Flame, Layers, MapPin, MessagesSquare, NotebookPen, Search, Swords, Target, Zap,
+  ArrowRight, BookOpen, ChevronDown, Flame, Layers, MapPin, Search, Target, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
@@ -129,12 +130,13 @@ export function Home() {
           {switching && <span className="muted row-tight"><span className="spinner" /> Unrolling the map…</span>}
         </div>
         <div className="universe-cards">
-          {UNIVERSES.map((item) => {
+          {UNIVERSES.map((item, universeIndex) => {
             const active = item.id === goal;
             return (
               <button
                 key={item.id}
                 type="button"
+                style={{ '--i': universeIndex } as React.CSSProperties}
                 className={cx('universe-card', active && 'active')}
                 onClick={() => { void switchUniverse(item.id); }}
                 aria-pressed={active}
@@ -189,33 +191,6 @@ export function Home() {
           </Card>
         )}
 
-      </section>
-
-      <section className="home-shortcuts" aria-label="Quick travel">
-        <button type="button" className="shortcut card card-interactive" onClick={() => navigate('practice')}>
-          <span className="shortcut-icon flame"><Swords size={20} /></span>
-          <b>Arena</b>
-          <small>{dashboard?.totalAttempts ? `${dashboard.accuracy}% accuracy over ${dashboard.totalAttempts} strikes` : 'Skirmishes and boss fights'}</small>
-          <ArrowRight className="shortcut-go" size={16} />
-        </button>
-        <button type="button" className="shortcut card card-interactive" onClick={() => navigate('flashcards')}>
-          <span className="shortcut-icon accent"><Layers size={20} /></span>
-          <b>Loot</b>
-          <small>{dashboard?.dueReviews ? `${dashboard.dueReviews} chests due right now` : 'Nothing due — crack a stash anyway'}</small>
-          <ArrowRight className="shortcut-go" size={16} />
-        </button>
-        <button type="button" className="shortcut card card-interactive" onClick={() => navigate('library')}>
-          <span className="shortcut-icon gold"><NotebookPen size={20} /></span>
-          <b>Archive</b>
-          <small>Curated depth, read in-app</small>
-          <ArrowRight className="shortcut-go" size={16} />
-        </button>
-        <button type="button" className="shortcut card card-interactive" onClick={() => navigate('discussions')}>
-          <span className="shortcut-icon lime"><MessagesSquare size={20} /></span>
-          <b>Campfire</b>
-          <small>Ask, answer and compare approaches</small>
-          <ArrowRight className="shortcut-go" size={16} />
-        </button>
       </section>
     </>
   );

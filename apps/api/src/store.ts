@@ -35,6 +35,15 @@ export type DiscussionsFilter = {
 export type StoredActivity = {
   id: string; ownerId: string; kind: string; date: string; createdAt: string; xp?: number;
 } & Record<string, any>;
+export type StoredChatMessage = {
+  id: string; role: 'user' | 'assistant'; content: string; mode?: string;
+  widgets?: any[]; createdAt: string;
+};
+export type StoredChatSession = {
+  id: string; ownerId: string; title: string; mode: string; topicId?: string | null;
+  pinned?: boolean; messages: StoredChatMessage[]; summary?: string;
+  createdAt: string; updatedAt: string;
+};
 type Session = { id: string; userId: string; expiresAt: Date };
 
 export interface Store {
@@ -74,6 +83,10 @@ export interface Store {
   listMocks(ownerId: string): Promise<StoredMock[]>;
   logActivity(activity: StoredActivity): Promise<void>;
   listActivities(ownerId: string, limit?: number): Promise<StoredActivity[]>;
+  saveChatSession(session: StoredChatSession): Promise<StoredChatSession>;
+  getChatSession(ownerId: string, id: string): Promise<StoredChatSession | null>;
+  listChatSessions(ownerId: string, limit?: number): Promise<StoredChatSession[]>;
+  deleteChatSession(ownerId: string, id: string): Promise<void>;
   publish(jobId: string, event: unknown): Promise<void>;
   subscribe(jobId: string, handler: (event: any) => void): Promise<() => Promise<void>>;
 }
@@ -111,6 +124,7 @@ class MemoryStore implements Store {
   private reviews = new Map<string, StoredReview>();
   private mocks = new Map<string, StoredMock>();
   private activities: StoredActivity[] = [];
+  private chatSessions = new Map<string, StoredChatSession>();
   private listeners = new Map<string, Set<(event: any) => void>>();
 
   async connect() {}
@@ -198,6 +212,22 @@ class MemoryStore implements Store {
   async listActivities(o: string, limit = 500) {
     return this.activities.filter((a) => a.ownerId === o).slice(-limit);
   }
+  async saveChatSession(session: StoredChatSession) {
+    this.chatSessions.set(`${session.ownerId}:${session.id}`, session);
+    return session;
+  }
+  async getChatSession(ownerId: string, id: string) {
+    return this.chatSessions.get(`${ownerId}:${id}`) || null;
+  }
+  async listChatSessions(ownerId: string, limit = 30) {
+    return [...this.chatSessions.values()]
+      .filter((session) => session.ownerId === ownerId)
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || String(b.updatedAt).localeCompare(String(a.updatedAt)))
+      .slice(0, limit);
+  }
+  async deleteChatSession(ownerId: string, id: string) {
+    this.chatSessions.delete(`${ownerId}:${id}`);
+  }
   async publish(id: string, event: unknown) { this.listeners.get(id)?.forEach((h) => h(event)); }
   async subscribe(id: string, h: (event: any) => void) {
     const set = this.listeners.get(id) || new Set();
@@ -231,6 +261,7 @@ class MongoRedisStore implements Store {
     await this.database.collection('discussions').createIndex({ topicId: 1, createdAt: -1 });
     await this.database.collection('discussions').createIndex({ kind: 1, createdAt: -1 });
     await this.database.collection('discussions').createIndex({ authorId: 1, createdAt: -1 });
+    await this.database.collection('chat_sessions').createIndex({ ownerId: 1, updatedAt: -1 });
     await this.seedDiscussions(buildDiscussionSeeds());
     this.publisher = createClient({ url: this.redisUrl });
     await this.publisher.connect();
@@ -312,6 +343,21 @@ class MongoRedisStore implements Store {
   async logActivity(a: StoredActivity) { await this.database.collection<StoredActivity>('activities').insertOne(a); }
   async listActivities(o: string, limit = 500) {
     return await this.database.collection<StoredActivity>('activities').find({ ownerId: o }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(limit).toArray();
+  }
+  async saveChatSession(session: StoredChatSession) {
+    await this.database.collection<StoredChatSession>('chat_sessions').replaceOne({ ownerId: session.ownerId, id: session.id }, session, { upsert: true });
+    return session;
+  }
+  async getChatSession(ownerId: string, id: string) {
+    return await this.database.collection<StoredChatSession>('chat_sessions').findOne({ ownerId, id }, { projection: { _id: 0 } });
+  }
+  async listChatSessions(ownerId: string, limit = 30) {
+    return await this.database.collection<StoredChatSession>('chat_sessions')
+      .find({ ownerId }, { projection: { _id: 0, messages: 0 } })
+      .sort({ pinned: -1, updatedAt: -1 }).limit(limit).toArray() as StoredChatSession[];
+  }
+  async deleteChatSession(ownerId: string, id: string) {
+    await this.database.collection<StoredChatSession>('chat_sessions').deleteOne({ ownerId, id });
   }
   async publish(id: string, event: unknown) { await this.publisher.publish(channel(id), JSON.stringify(event)); }
   async subscribe(id: string, h: (event: any) => void) {

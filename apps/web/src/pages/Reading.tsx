@@ -3,6 +3,7 @@
  * without leaving the app. The publisher is always credited and the original
  * is always one tap away.
  */
+import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, Search, Star } from 'lucide-react';
 import { useApp } from '../app/store';
@@ -130,10 +131,10 @@ export function Reading() {
         </Card>
       ) : (
         <div className="resource-grid">
-          {visible.map((resource) => {
+          {visible.map((resource, resourceIndex) => {
             const isSaved = saved.includes(resource.id);
             return (
-              <Card className="resource-card" key={resource.id}>
+              <Card className="resource-card" key={resource.id} style={{ '--i': resourceIndex } as React.CSSProperties}>
                 <div className="resource-head">
                   <span className="pill pill-accent">{KIND_LABEL[resource.kind] || resource.kind}</span>
                   <span className="pill pill-success">Free</span>

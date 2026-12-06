@@ -1,9 +1,14 @@
-"""Self-healing OpenRouter model router (standard library only).
+"""Self-healing, provider-agnostic model router (standard library only).
 
-Free-tier model ids churn constantly: an id that works today returns 404 next
-week, and a model that used to answer starts spending its whole token budget on
-hidden reasoning. Hard-coding two ids in the environment therefore guarantees a
-future outage, which is exactly what happened to the Notes Author.
+Works with any OpenAI-compatible endpoint via ``LLM_BASE_URL`` +
+``LLM_API_KEY`` (see ``app.llm_gateway``). OpenRouter keeps its free-model
+discovery, but a bring-your-own provider is never filtered by OpenRouter's
+pricing metadata and never receives the ``openrouter/free`` alias.
+
+Model ids also churn: an id that works today returns 404 next week, and a model
+that used to answer starts spending its whole token budget on hidden reasoning.
+Hard-coding two ids in the environment therefore guarantees a future outage,
+which is exactly what happened to the Notes Author.
 
 This module removes the model id from the deployment's critical path:
 
@@ -31,6 +36,13 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Iterable
+
+from app.llm_gateway import (
+    byo_mode,
+    configured_models,
+    is_openrouter,
+    paid_fallback_model as _gateway_paid_fallback,
+)
 
 # --------------------------------------------------------------------------- #
 # Tunables
@@ -98,8 +110,8 @@ CHAT_TOTAL_BUDGET = 200
 
 
 def paid_fallback_model() -> str:
-    """Optional single cheap paid model, tried only after the free chain."""
-    return os.getenv("OPENROUTER_PAID_FALLBACK_MODEL", "").strip()
+    """Optional single cheap paid model, tried only after the main chain."""
+    return _gateway_paid_fallback()
 
 
 # --------------------------------------------------------------------------- #
@@ -107,15 +119,9 @@ def paid_fallback_model() -> str:
 # --------------------------------------------------------------------------- #
 
 
-def _split_list(value: str) -> list[str]:
-    return [part.strip() for part in str(value or "").split(",") if part.strip()]
-
-
 def configured_hints() -> list[str]:
-    """`OPENROUTER_MODEL` + `OPENROUTER_FALLBACK_MODELS`, in order."""
-    return list(dict.fromkeys(
-        _split_list(os.getenv("OPENROUTER_MODEL", "")) + _split_list(os.getenv("OPENROUTER_FALLBACK_MODELS", ""))
-    ))
+    """Configured strong/fast/fallback ids, in tier preference order."""
+    return configured_models()
 
 
 def _as_float(value: Any) -> float | None:
@@ -178,12 +184,23 @@ def is_text_output(entry: dict[str, Any]) -> bool:
     return "->text" in modality.replace(" ", "") or modality == "" or modality.endswith("text")
 
 
-def is_eligible(entry: dict[str, Any]) -> bool:
-    """Can this catalogue entry plausibly author a long JSON lesson for free?"""
+def is_eligible(entry: dict[str, Any], openrouter: bool | None = None) -> bool:
+    """Can this catalogue entry plausibly answer a learner?
+
+    OpenRouter keeps the strict free-tier filter (pricing, context, size).
+    Other providers usually expose only ``{id}``; requiring pricing there
+    would drop every model, so only the id and non-chat families are checked.
+    """
     model_id = str(entry.get("id") or "")
     if not model_id or EXCLUDED_ID.search(model_id):
         return False
-    if not is_free(entry) or not is_text_output(entry) or _is_expired(entry):
+    if not is_text_output(entry) or _is_expired(entry):
+        return False
+    if openrouter is None:
+        openrouter = is_openrouter()
+    if not openrouter:
+        return True
+    if not is_free(entry):
         return False
     context = _as_float(entry.get("context_length")) or _as_float((entry.get("top_provider") or {}).get("context_length")) or 0.0
     if context < MIN_CONTEXT:
@@ -310,26 +327,34 @@ class ModelRouter:
         return "unusable"
 
     # -------------------------------------------------------------- chain ---
-    def discovered(self, entries: dict[str, dict[str, Any]], exclude: Iterable[str]) -> list[str]:
-        """Newest eligible free models, structured-output capable ones first."""
+    def discovered(self, entries: dict[str, dict[str, Any]], exclude: Iterable[str], openrouter: bool | None = None) -> list[str]:
+        """Newest eligible chat models, structured-output capable ones first."""
         skip = set(exclude)
-        candidates = [entry for model_id, entry in entries.items() if model_id not in skip and is_eligible(entry)]
+        candidates = [entry for model_id, entry in entries.items() if model_id not in skip and is_eligible(entry, openrouter)]
         candidates.sort(key=lambda entry: (0 if supports_structured_output(entry) else 1, -(_as_float(entry.get("created")) or 0.0)))
         return [str(entry["id"]) for entry in candidates[:MAX_DISCOVERED]]
 
     def model_chain(self, base_url: str, api_key: str = "", fetch: bool = True, include_paid: bool = False) -> list[str]:
         """Ordered model ids to try for one request.
 
-        Order: last-known-good, environment hints that still exist, the curated
-        list, freshly discovered free models, then `openrouter/free`. Models on
-        cool-down are pushed to the end rather than dropped, so a total outage
-        still has something to try.
+        BYO provider: configured strong/fast/fallback ids, then whatever the
+        provider's /models endpoint advertises. No pricing filter and no
+        ``openrouter/free``.
+
+        OpenRouter: last-known-good, environment hints that still exist, the
+        curated list, freshly discovered free models, then ``openrouter/free``.
+        Models on cool-down are pushed to the end rather than dropped, so a
+        total outage still has something to try.
         """
         entries = self.catalogue(base_url, api_key, fetch=fetch)
+        # BYO mode only when LLM_BASE_URL was explicitly set to a non-OpenRouter
+        # endpoint; otherwise the legacy discovery chain (see llm_gateway).
+        openrouter = not byo_mode(base_url)
         known = set(entries) if entries else None  # None => assume everything exists
 
         def exists(model_id: str) -> bool:
-            return known is None or model_id in known
+            # A BYO provider may serve ids its /models endpoint does not list.
+            return known is None or model_id in known or not openrouter
 
         chain: list[str] = []
 
@@ -337,27 +362,27 @@ class ModelRouter:
             if model_id and model_id not in chain and exists(model_id):
                 chain.append(model_id)
 
-        # Explicit configuration wins. An operator who sets OPENROUTER_MODEL is
+        # Explicit configuration wins. An operator who sets LLM_STRONG_MODEL is
         # making a deliberate choice and must see it take effect on the very
-        # next request — otherwise the last-known-good memory would silently
-        # keep serving the previous model and the change would look ignored.
+        # next request.
         hints = configured_hints()
         for model_id in hints:
             add(model_id)
         last_good = self.last_good()
         if last_good and last_good not in hints:
             add(last_good)
-        for model_id in CURATED_MODELS:
-            add(model_id)
-        if entries:
-            for model_id in self.discovered(entries, exclude=chain):
+        if openrouter:
+            for model_id in CURATED_MODELS:
                 add(model_id)
-        # The aggregator alias is a genuine last resort: it always resolves, but
-        # picks whatever is cheapest rather than the best JSON author.
-        if LAST_RESORT_MODEL not in chain:
-            chain.append(LAST_RESORT_MODEL)
-        else:
-            chain.append(chain.pop(chain.index(LAST_RESORT_MODEL)))
+        if entries:
+            for model_id in self.discovered(entries, exclude=chain, openrouter=openrouter):
+                add(model_id)
+        if openrouter:
+            # The aggregator alias is a genuine last resort on OpenRouter only.
+            if LAST_RESORT_MODEL not in chain:
+                chain.append(LAST_RESORT_MODEL)
+            else:
+                chain.append(chain.pop(chain.index(LAST_RESORT_MODEL)))
 
         ready = [model for model in chain if not self.cooldown_remaining(model)]
         cooling = [model for model in chain if self.cooldown_remaining(model)]

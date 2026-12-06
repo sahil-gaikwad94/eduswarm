@@ -29,8 +29,9 @@ runtime online.
 flowchart LR
   Web[apps/web<br/>React + Vite] -->|REST + SSE| API[apps/api<br/>Express + Mongo/Redis]
   API -->|topic jobs, chat, plans| Runtime[services/agent-runtime<br/>FastAPI + LangGraph]
-  Runtime -->|retrieval + evidence| Qdrant[(Qdrant)]
-  Runtime -->|generation| OpenRouter[OpenRouter<br/>OpenAI-compatible]
+  Runtime -->|retrieval + evidence| Qdrant[(Qdrant · optional)]
+  Runtime -->|SQLite FTS5 BM25| FTS[(Authored corpus<br/>259 chapters)]
+  Runtime -->|generation| LLM[Your LLM provider<br/>OpenAI-compatible]
   API -.->|outage?| Fallback[Local fallback kits<br/>same contract]
 ```
 
@@ -44,18 +45,20 @@ flowchart LR
   bank**, jobs + SSE, content/progress, **dashboard, study plans, SRS, mocks,
   doubts (three-tier: runtime RAG → direct model → curriculum), diagnostics,
   analytics, achievements**, goals, and a public discussions API with curated seeds.
-- `services/agent-runtime`: FastAPI + LangGraph — checkpointed topic jobs, Qdrant
-  hybrid retrieval, structured generation, evidence gating, plus doubt-solving
-  and study-plan endpoints.
+- `services/agent-runtime`: FastAPI + LangGraph — checkpointed topic jobs, SQLite
+  FTS5 BM25 retrieval over all 259 authored chapters (Qdrant optional), structured
+  generation, evidence gating, plus doubt-solving, study-plan and Swarm Chat
+  (`/v1/chat`) endpoints.
 - `packages/contracts`: shared TypeScript contracts for every API shape.
 - `docs/design/REDESIGN-3.0.md`: the approved design and build plan for the
   current front end (palette, type, motion, 3D system, screen specs).
 - `infra`: Docker Compose topology + Render Blueprint (`render.yaml`).
 - `services/agent-runtime/seed_knowledge.py`: seeds Qdrant with curated briefs; its opt-in, robots-aware reference mode ingests permitted public source text for every live curriculum topic.
 
-The runtime uses an OpenAI-compatible provider (OpenRouter by default) and Qdrant
-in production. Embeddings are local and deterministic, so retrieval never needs a
-second model API. The API stores users, sessions, jobs, reviews, mocks, and
+The runtime talks to **your own OpenAI-compatible provider** (DeepSeek, Groq,
+NVIDIA NIM, Together, Fireworks, Cerebras, Ollama, vLLM, OpenRouter…). Retrieval
+runs on a local SQLite FTS5 index over the authored curriculum, so it works with
+Qdrant entirely absent. The API stores users, sessions, jobs, reviews, mocks, and
 activities in MongoDB; Redis carries cross-instance job events. Runtime graph
 checkpoints use `EDUSWARM_STATE_DIR`.
 
@@ -129,38 +132,41 @@ python seed_knowledge.py --fetch-references
 
 The repository includes `render.yaml`: API + agent runtime as web services, the
 frontend as a static site, plus managed Redis/Mongo. Set the `sync: false` secret
-values (MongoDB, Redis, Google, OpenRouter, Qdrant) before the first deploy.
+values (MongoDB, Redis, Google, your LLM provider, Qdrant) before the first deploy.
 
 Default URLs: `https://eduswarm-web.onrender.com`,
 `https://eduswarm-api.onrender.com`, `https://eduswarm-agent.onrender.com`.
 Keep `CORS_ORIGINS`, `VITE_API_URL`, `AGENT_RUNTIME_URL`, `PUBLIC_API_URL`,
 `WEB_URL`, and `OAUTH_REDIRECT_URI` in sync for custom domains.
 
-**Set `OPENROUTER_API_KEY` on both the API and the agent runtime.** The runtime
-adds Qdrant retrieval and is the preferred brain, but it is a separate service:
-when it is asleep or erroring, the API calls the model directly so the doubt
-solver still answers with a real model instead of degrading silently.
+**Bring your own provider.** Set the same values on BOTH the API and the agent
+runtime (`render.yaml` ships a placeholder base URL — replace it):
 
-**You never have to name a model.** Free-tier ids churn constantly, so the model
-chain is *discovered*, not hard-coded: `services/agent-runtime/app/llm_router.py`
-(mirrored in `apps/api/src/llm.ts`) reads OpenRouter's live `/models` catalogue
-every 20 minutes, keeps only free text models that are large and long-context
-enough to write a lesson, and orders them live env hints → last-known-good →
-curated list → newest discovered → `openrouter/free`. Setting `OPENROUTER_MODEL`
-therefore takes effect on the very next request, but stays a *preference*: if
-that id is retired or rate-limited the chain carries on without it. Failures feed a cool-down
-ledger (404 → 6h, 402/403 → 1h, 429 → 2m, empty or unparseable output → 15m), so
-a dead model sinks to the back of the chain instead of wasting the first attempt
-of every job.
+```bash
+LLM_BASE_URL=https://api.your-provider.com/v1
+LLM_API_KEY=sk-your-key
+LLM_STRONG_MODEL=deepseek-chat            # lesson authoring, chat answers
+LLM_FAST_MODEL=qwen-2.5-32b-instruct      # query expansion, chat planning, triage
+LLM_FALLBACK_MODELS=meta-llama/llama-3.3-70b-instruct
+```
 
-**You can pin a model if you want to.** `OPENROUTER_MODEL` /
-`OPENROUTER_FALLBACK_MODELS` are honoured first and can be changed in the Render
-dashboard at any time without a code change or an outage. There is no
-token-budget, timeout or retry variable to maintain — those are constants in the code. Any leftover
-`OPENROUTER_MODEL` / `OPENROUTER_STRUCTURED_MAX_TOKENS` values in an environment
-are inert: dead ids are filtered against the catalogue and the budgets are not
-read from the environment at all. Optionally set `OPENROUTER_PAID_FALLBACK_MODEL`
-to one cheap paid model for a guaranteed tier behind the free chain.
+The runtime is the preferred brain (it adds FTS5 grounding), but it is a
+separate service: when it is asleep or erroring, the API calls your provider
+directly so doubts and Swarm Chat still answer with a real model instead of
+degrading silently. The legacy `OPENROUTER_*` names remain accepted as aliases.
+
+**Provider rules enforced by the gateway** (`app/llm_gateway.py`, mirrored in
+`apps/api/src/llm.ts`): OpenRouter-only fields (`reasoning`) are sent only when
+the base URL actually is OpenRouter; `openrouter/free` is appended only there;
+eligibility never requires OpenRouter's `pricing` metadata (which most
+providers omit); and per-model capability flags are cached after the first
+rejection. Against OpenRouter specifically, the chain also *discovers* live
+free models from its catalogue (env hints → last-known-good → curated → newest
+→ `openrouter/free`), because free-tier ids churn constantly. Failures feed a
+cool-down ledger either way (404 → 6h, 402/403 → 1h, 429 → 2m, empty output →
+15m), so a dead model sinks to the back instead of wasting the first attempt
+of every job. Token budgets, timeouts and retries are code constants — there is
+nothing model-related to tune in the dashboard.
 
 A lesson walks up to six models within a 480-second budget (150s per attempt),
 parses replies tolerantly (`<think>` blocks, Markdown fences, surrounding prose,
@@ -182,6 +188,7 @@ progress and keep-alive heartbeats. Bring your own key — the repo ships none.
 | Exams | `POST/GET /api/mock-exams`, `GET /api/mock-exams/:id`, `POST /api/mock-exams/:id/submit` |
 | Discussions | `GET /api/discussions` (public), `POST /api/discussions`, `POST /api/discussions/:id/upvote`, `POST /api/discussions/:id/comments`, `POST /api/discussions/:id/resolve` |
 | Growth | `POST /api/doubt`, `GET/POST /api/diagnostic`, `GET /api/analytics/weekly`, `GET /api/achievements`, goals CRUD |
+| Swarm Chat | `POST/GET /api/chat/sessions`, `GET/PATCH/DELETE /api/chat/sessions/:id`, `POST /api/chat/sessions/:id/messages` (SSE stream of the Dean: consultant → tool → widget → text deltas) |
 | Reading Room | `GET /api/resources?goal=&module=&q=` — curated free blogs per universe, filterable by syllabus module |
 | Guest access | `GET /api/learning/content/:topicId` serves the curated local kit to anonymous readers (never persisted); guests also browse the PYQ catalog, diagnostic, daily challenge, and discussions |
 | Auth | `POST /api/auth/exchange` (login code → Bearer token), `GET /api/auth/status` |

@@ -43,6 +43,7 @@ import { readArticle } from './reader.js';
 import { issueToken, verifyToken, issueLoginCode, redeemLoginCode, bearerFromHeader } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
 import { completeChat, modelChain } from './llm.js';
+import { registerChatRoutes } from './chat.js';
 
 // ------------------------------------------------------------------ setup
 
@@ -82,8 +83,22 @@ const RATE_LIMITS: Array<[RegExp, number]> = [
   [/^\/api\/jobs$/, 60],
   [/^\/api\/discussions$/, 30],
   [/^\/api\/discussions\/[^/]+\/comments$/, 40],
+  [/^\/api\/chat\/sessions\/[^/]+\/messages$/, 60],
   [/^\/api\//, 1200],
 ];
+const MAX_BUCKETS = 5000;
+/** Drop expired windows so the map stays bounded on a long-lived instance. */
+function pruneBuckets(nowMs: number): void {
+  for (const [key, slot] of buckets) {
+    if (slot.resetAt <= nowMs) buckets.delete(key);
+  }
+  // Extremely high cardinality: evict oldest insertions down to the cap.
+  while (buckets.size > MAX_BUCKETS) {
+    const oldest = buckets.keys().next().value;
+    if (oldest === undefined) break;
+    buckets.delete(oldest);
+  }
+}
 app.use((req: Request, res: Response, next: NextFunction) => {
   if (process.env.NODE_ENV === 'test') return next();
   const rule = RATE_LIMITS.find(([pattern]) => pattern.test(req.path));
@@ -92,6 +107,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   const identity = String(req.headers['x-demo-user'] || req.ip || 'anon');
   const key = `${identity}:${req.path}`;
   const nowMs = Date.now();
+  if (buckets.size > MAX_BUCKETS) pruneBuckets(nowMs);
   const slot = buckets.get(key);
   if (!slot || slot.resetAt <= nowMs) {
     buckets.set(key, { count: 1, resetAt: nowMs + 60_000 });
@@ -332,7 +348,8 @@ app.get('/api/auth/status', (_req: Request, res: Response) => {
     tokenAuth: true,
     ai: {
       runtimeUrl: runtime,
-      runtimeKeyConfigured: Boolean(process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY),
+      runtimeKeyConfigured: Boolean(process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY),
+      provider: process.env.LLM_BASE_URL ? 'openai-compatible' : 'openrouter',
       models: modelChain().slice(0, 4),
     },
   });
@@ -632,7 +649,7 @@ app.post('/api/learning/progress', async (req: Request, res: Response) => {
   const current = await store.getProgress(user.id, topicId);
   const progress = await store.saveProgress({
     id: `${user.id}:${topicId}`, ownerId: user.id, topicId,
-    completed: Boolean(req.body?.completed),
+    completed: req.body?.completed !== undefined ? Boolean(req.body.completed) : Boolean(current?.completed),
     solvedQuestions: Number(req.body?.solvedQuestions ?? current?.solvedQuestions ?? 0),
     reviewedFlashcards: Number(req.body?.reviewedFlashcards ?? current?.reviewedFlashcards ?? 0),
     attempts: current?.attempts || [],
@@ -769,6 +786,7 @@ app.post('/api/mistakes/:id/repair', async (req: Request, res: Response) => {
 
 // ---------------------------------------------------------------- discussions
 
+registerChatRoutes(app, { store, requireUser, param, runtime, now });
 const DISCUSSION_KINDS = new Set(['doubt', 'thought', 'shared-kit']);
 const MAX_POSTS_PER_USER_PER_DAY = 20;
 const MAX_COMMENTS_PER_USER_PER_DAY = 60;
@@ -1549,17 +1567,37 @@ function attachLocalCompanion(packageData: any, topicId: string): any {
  * Recovery gate for topic jobs. Fresh topics may fall back to the local kit so
  * learning never stops — but a *regeneration* that already has a saved kit
  * fails loudly instead of overwriting it with an identical placeholder.
+ *
+ * The failure carries structured diagnostics (stage, reason, retryable) so the
+ * UI can say what actually happened instead of "the AI team is offline".
  */
-async function fallbackOrFail(id: string, topicId: string, reason: string) {
+async function fallbackOrFail(id: string, topicId: string, reason: string, detail: { stage?: string; errorCode?: string } = {}) {
   const job = await store.getJob(id);
   if (job?.regenerate && job?.hadContent) {
     return updateJob(id, {
       status: 'failed',
+      stage: detail.stage || 'Provider',
+      errorCode: detail.errorCode || 'ai_unavailable',
       message: 'The AI team is offline right now, so your saved kit was kept untouched. Try regenerating again in a few minutes.',
+      diagnostics: { stage: detail.stage || 'Provider', reason: reason.slice(0, 300), retryable: true, savedKitKept: true },
     });
   }
-  if (recoverWithLocalFallback) return runLocalFallback(id, topicId);
-  return updateJob(id, { status: 'failed', message: reason });
+  if (recoverWithLocalFallback) {
+    const before = await store.getJob(id);
+    await runLocalFallback(id, topicId);
+    const after = await store.getJob(id);
+    if (after && after.status === 'completed' && before) {
+      await updateJob(id, { diagnostics: { stage: detail.stage || 'Runtime', reason: reason.slice(0, 300), retryable: true, servedAuthoredChapter: true } });
+    }
+    return;
+  }
+  return updateJob(id, {
+    status: 'failed',
+    stage: detail.stage || 'Provider',
+    errorCode: detail.errorCode || 'ai_unavailable',
+    message: reason,
+    diagnostics: { stage: detail.stage || 'Provider', reason: reason.slice(0, 300), retryable: true, savedKitKept: false },
+  });
 }
 
 async function dispatchJob(id: string, topicId: string, depth: string = 'standard') {
@@ -1578,14 +1616,20 @@ async function dispatchJob(id: string, topicId: string, depth: string = 'standar
     });
     if (!response.ok) throw new Error(`runtime ${response.status}`);
     void syncRuntimeJob(id);
-  } catch {
-    await fallbackOrFail(id, (await store.getJob(id))?.topicId || 'algo-complexity', 'The agent runtime is unavailable; please retry later.');
+  } catch (error: any) {
+    await fallbackOrFail(id, (await store.getJob(id))?.topicId || 'algo-complexity', `The agent runtime is unavailable (${String(error?.message || error).slice(0, 160)}); please retry later.`, { stage: 'Runtime', errorCode: 'runtime_unreachable' });
   }
 }
 
 async function syncRuntimeJob(id: string) {
-  for (let attempt = 0; attempt < Math.ceil(runtimeMaxWaitMs / 1000); attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+  const deadline = Date.now() + runtimeMaxWaitMs;
+  let attempt = 0;
+  // Backoff polling: frequent at first (jobs usually finish quickly), then
+  // sparse (600 polls at 1s was a busy loop against a sleeping runtime).
+  while (Date.now() < deadline) {
+    attempt += 1;
+    const delayMs = Math.min(5000, 1000 + attempt * 300);
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
     try {
       const response = await fetch(`${runtime}/v1/topic-jobs/${id}`, { signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error('runtime polling failed');
@@ -1593,8 +1637,7 @@ async function syncRuntimeJob(id: string) {
       const latest = remote.events?.at(-1);
       if (latest) await updateJob(id, { stage: latest.agent, message: latest.message });
       if (remote.status === 'failed' || remote.status === 'missing') {
-        if (recoverWithLocalFallback) return void (await fallbackOrFail(id, (await store.getJob(id))?.topicId || 'algo-complexity', remote.error || latest?.message || 'The agent runtime could not complete this topic.'));
-        return void (await updateJob(id, { status: 'failed', message: remote.error || latest?.message || 'The agent runtime could not complete this topic.' }));
+        return void (await fallbackOrFail(id, (await store.getJob(id))?.topicId || 'algo-complexity', remote.error || latest?.message || 'The agent runtime could not complete this topic.', { stage: latest?.agent || 'Runtime', errorCode: 'runtime_failed' }));
       }
       if (remote.status === 'completed') {
         const current = await store.getJob(id);
@@ -1610,18 +1653,28 @@ async function syncRuntimeJob(id: string) {
       }
     } catch { /* keep polling until the deadline */ }
   }
-  await fallbackOrFail(id, (await store.getJob(id))?.topicId || 'algo-complexity', 'The agent team timed out; please retry.');
+  await fallbackOrFail(id, (await store.getJob(id))?.topicId || 'algo-complexity', 'The agent team timed out; please retry.', { stage: 'Runtime', errorCode: 'runtime_timeout' });
 }
 
 /**
  * Record a completed lesson. Regenerating a topic that already has a saved kit
  * refreshes the content, but must not re-mark progress or re-award XP.
+ *
+ * This MERGES with the stored row: a Mongo `replaceOne` used to wipe
+ * `attempts`, `solvedQuestions` and `reviewedFlashcards` every time a lesson
+ * finished, silently erasing the learner's practice history.
  */
 async function recordLessonCompletion(job: { ownerId: string; topicId: string; regenerate?: boolean; hadContent?: boolean }) {
   if (job.regenerate && job.hadContent) return;
+  const current = await store.getProgress(job.ownerId, job.topicId);
   await store.saveProgress({
+    ...(current || {}),
     id: `${job.ownerId}:${job.topicId}`, ownerId: job.ownerId, topicId: job.topicId,
-    completed: true, solvedQuestions: 0, reviewedFlashcards: 0, updatedAt: now(),
+    completed: true,
+    solvedQuestions: Number(current?.solvedQuestions || 0),
+    reviewedFlashcards: Number(current?.reviewedFlashcards || 0),
+    attempts: (current as any)?.attempts || [],
+    updatedAt: now(),
   });
   void logActivity(job.ownerId, 'lesson', { topicId: job.topicId, xp: 40 });
 }
@@ -1635,15 +1688,8 @@ async function runLocalFallback(id: string, topicId: string) {
     description: 'A complete tutorial with definitions, examples, edge cases, and practice.',
     module: 'Self-study',
   };
-  const stages = [
-    ['Dean', 'Selecting topic'], ['Researcher', 'Grounding sources'], ['Notes Author', 'Writing detailed notes'],
-    ['Practice Team', 'Creating recall practice'], ['Fact-Checker', 'Checking claims'], ['Publisher', 'Saving your study kit'],
-  ];
-  await updateJob(id, { status: 'running' });
-  for (const [stage, message] of stages) {
-    await updateJob(id, { stage, message });
-    await new Promise((resolve) => setTimeout(resolve, 120));
-  }
+  // No fake stage theater: one honest update, then the real authored chapter.
+  await updateJob(id, { status: 'running', stage: 'Publisher', message: 'Serving the authored chapter while the AI team is offline' });
   const packageData = buildLocalPack(topicId, topic, depth);
   const completed = await updateJob(id, { status: 'completed', package: packageData });
   if (completed) {

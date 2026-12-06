@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { app } from './server.js';
 import http from 'node:http';
 
-function request(path: string, options: any = {}) { return new Promise<{status:number; body:any}>((resolve, reject) => { const server = app.listen(0, () => { const address = server.address() as any; const req = http.request({ hostname: '127.0.0.1', port: address.port, path, method: options.method || 'GET', headers: { 'content-type': 'application/json', ...(options.headers || {}) } }, res => { let data=''; res.on('data', c => data+=c); res.on('end', () => { server.close(); resolve({ status: res.statusCode || 0, body: data ? JSON.parse(data) : null }); }); }); req.on('error', reject); if (options.body) req.write(JSON.stringify(options.body)); req.end(); }); }); }
+function request(path: string, options: any = {}) { return new Promise<{status:number; body:any; raw:string}>((resolve, reject) => { const server = app.listen(0, () => { const address = server.address() as any; const req = http.request({ hostname: '127.0.0.1', port: address.port, path, method: options.method || 'GET', headers: { 'content-type': 'application/json', ...(options.headers || {}) } }, res => { let data=''; res.on('data', c => data+=c); res.on('end', () => { server.close(); let body: any = null; try { body = data ? JSON.parse(data) : null; } catch { body = null; } resolve({ status: res.statusCode || 0, body, raw: data }); }); }); req.on('error', reject); if (options.body) req.write(JSON.stringify(options.body)); req.end(); }); }); }
 
 test('health endpoint is available', async () => { const result = await request('/health'); assert.equal(result.status, 200); assert.equal(result.body.ok, true); });
 test('demo session returns the isolated learner identity', async () => { const result = await request('/api/session', { headers: { 'x-demo-user': 'session-user' } }); assert.equal(result.status, 200); assert.equal(result.body.authenticated, true); assert.equal(result.body.user.id, 'session-user'); });
@@ -535,4 +535,70 @@ test('authenticated learners without a saved kit get the authored chapter, never
   assert.equal(pack.body.verification.status, 'local');
   const list = await request('/api/learning/content', { headers });
   assert.equal(list.body.content.some((item: any) => item.topicId === 'algo-sorting'), false, 'baseline reads are never persisted');
+});
+
+// ------------------------------------- progress preservation (regression)
+
+test('finishing a lesson merges progress instead of wiping practice history', async () => {
+  const headers = { 'x-demo-user': 'merge-learner' };
+  // Build practice history on the topic first.
+  await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'gate-cse-2021-algo-complexity', selectedAnswer: 'O(1)' } });
+  await request('/api/flashcards/review', { method: 'POST', headers, body: { cardKey: 'algo-complexity:manual', topicId: 'algo-complexity', question: 'Q?', answer: 'A.', quality: 4 } });
+  const before = await request('/api/learning/content', { headers });
+  const row = before.body.progress.find((item: any) => item.topicId === 'algo-complexity');
+  assert.equal(row.solvedQuestions, 1);
+  assert.equal(row.attempts.length, 1);
+  assert.equal(row.reviewedFlashcards, 1);
+
+  // Completing the lesson (or a job finishing) must not erase it.
+  const completed = await request('/api/learning/progress', { method: 'POST', headers, body: { topicId: 'algo-complexity', completed: true } });
+  assert.equal(completed.status, 200);
+  assert.equal(completed.body.completed, true);
+  assert.equal(completed.body.solvedQuestions, 1);
+  assert.equal(completed.body.reviewedFlashcards, 1);
+  assert.equal(completed.body.attempts.length, 1);
+});
+
+test('an explicit progress update can still set counters it owns', async () => {
+  const headers = { 'x-demo-user': 'merge-explicit' };
+  const saved = await request('/api/learning/progress', { method: 'POST', headers, body: { topicId: 'algo-graphs', solvedQuestions: 3, reviewedFlashcards: 2 } });
+  assert.equal(saved.body.solvedQuestions, 3);
+  assert.equal(saved.body.reviewedFlashcards, 2);
+});
+
+// --------------------------------------------------- Swarm Chat sessions
+
+test('chat sessions are owner-scoped and persist the learner question', async () => {
+  const headers = { 'x-demo-user': 'chat-learner' };
+  const created = await request('/api/chat/sessions', { method: 'POST', headers, body: { topicId: 'algo-complexity' } });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.mode, 'coach');
+  assert.equal(created.body.messages.length, 0);
+
+  // Runtime and model are both offline in tests: the stream still answers with
+  // an error event and the learner's message is saved, never lost.
+  const streamed = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: 'Why is binary search O(log n)?', mode: 'coach' } });
+  assert.equal(streamed.status, 200);
+  assert.match(streamed.raw, /event: (error|text_delta|done)/);
+  const reloaded = await request(`/api/chat/sessions/${created.body.id}`, { headers });
+  assert.equal(reloaded.body.messages[0].role, 'user');
+  assert.equal(reloaded.body.messages[0].content, 'Why is binary search O(log n)?');
+  assert.equal(reloaded.body.title.startsWith('Why is binary search'), true);
+
+  const others = await request(`/api/chat/sessions/${created.body.id}`, { headers: { 'x-demo-user': 'someone-else' } });
+  assert.equal(others.status, 404, 'a chat is private to its owner');
+
+  const listed = await request('/api/chat/sessions', { headers });
+  assert.equal(listed.body.sessions.some((session: any) => session.id === created.body.id), true);
+  const removed = await request(`/api/chat/sessions/${created.body.id}`, { method: 'DELETE', headers });
+  assert.equal(removed.status, 204);
+});
+
+test('a chat rejects an unknown topic and an empty message', async () => {
+  const headers = { 'x-demo-user': 'chat-guard' };
+  const badTopic = await request('/api/chat/sessions', { method: 'POST', headers, body: { topicId: 'not-a-topic' } });
+  assert.equal(badTopic.status, 400);
+  const created = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  const empty = await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: '   ' } });
+  assert.equal(empty.status, 400);
 });

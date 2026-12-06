@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, BookOpen, Brain, Check, Clock, ExternalLink, Layers, List, NotebookPen, Play, ShieldCheck, Sparkles, Zap,
+  ArrowLeft, ArrowRight, BookOpen, Brain, Check, Clock, ExternalLink, Layers, List, NotebookPen, Play, ShieldCheck, Sparkles, X, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
@@ -38,7 +38,7 @@ function readChecks(topicId: string): number[] {
 }
 
 export function Lesson() {
-  const { selected, pack, job, jobError, topics, completed, mastery, guest, goal, start, complete, choose, navigate, requireAccount, clearJobError } = useApp();
+  const { selected, pack, job, jobError, topics, completed, mastery, guest, goal, start, complete, choose, navigate, requireAccount, clearJobError, openChat } = useApp();
   const { toast } = useToast();
   const articleRef = useRef<HTMLElement>(null);
   const completeRef = useRef<HTMLDivElement>(null);
@@ -58,6 +58,7 @@ export function Lesson() {
   const [videos, setVideos] = useState<Array<{ title: string; publisher?: string; kind?: string; url: string }>>([]);
   const [source, setSource] = useState<{ url: string; title: string; publisher?: string } | null>(null);
   const [xpPop, setXpPop] = useState(false);
+  const [selText, setSelText] = useState('');
 
   const topicId = selected?.id || '';
   const sections: Array<{ heading: string; body: string }> = pack?.notes?.sections || [];
@@ -213,11 +214,15 @@ export function Lesson() {
     });
   };
 
-  /** A recall chip drops the question into the doubt panel and walks you there. */
+  /** A recall chip summons the Dean with the term as context. */
   const askAbout = (term: string) => {
-    if (!requireAccount()) return;
-    setDoubt(`Explain “${term}” using this chapter's own wording.`);
-    document.querySelector('.desk-doubt')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    openChat({ topicId, passage: `Key term from this chapter: ${term}` });
+  };
+
+  /** Highlighted text becomes Dean context (select-to-learn, Sprint 1 slice). */
+  const captureSelection = () => {
+    const text = String(window.getSelection()?.toString() || '').trim().replace(/\s+/g, ' ');
+    setSelText(text.length >= 8 ? text.slice(0, 3000) : '');
   };
 
   const ask = async (question: string) => {
@@ -313,6 +318,9 @@ export function Lesson() {
             )}
             <XpPop amount={40} show={xpPop} />
           </div>
+          <Button variant="ghost" size="sm" icon={<Sparkles size={14} />} onClick={() => openChat({ topicId })}>
+            Ask the Dean · Ctrl+J
+          </Button>
           <p className="plate-hint">{isComplete ? 'Lit. Re-read anytime — mastery still moves.' : 'Read, then hold the button to bank +40 XP.'}</p>
         </div>
       </header>
@@ -456,7 +464,7 @@ export function Lesson() {
             </div>
           </aside>
 
-          <article className={cx('chapter-main', `read-${readSize}`)} ref={articleRef}>
+          <article className={cx('chapter-main', `read-${readSize}`)} ref={articleRef} onMouseUp={captureSelection} onKeyUp={captureSelection}>
             {sections.map((section, i) => (
               <section className="chapter-section" key={section.heading} data-section={i}>
                 <header className="part-head">
@@ -645,6 +653,11 @@ export function Lesson() {
                   </div>
                   <span className="brain-tag"><Brain size={14} /> Grounded here</span>
                 </header>
+                <div className="chip-row">
+                  <Button size="sm" variant="soft" icon={<Sparkles size={14} />} onClick={() => openChat({ topicId, passage: selText || undefined })}>
+                    {selText ? 'Ask Dean about selection' : 'Ask the Dean in Swarm Chat'}
+                  </Button>
+                </div>
                 {guest ? (
                   <div className="guest-box">
                     <p className="muted">The Dean answers doubts anchored to this exact place for signed-in learners.</p>
@@ -713,6 +726,18 @@ export function Lesson() {
               </div>
             </footer>
           </article>
+        </div>
+      )}
+
+      {selText && (
+        <div className="selection-bar" role="region" aria-label="Selected passage">
+          <span className="selection-preview">{selText.length > 90 ? `${selText.slice(0, 90)}…` : selText}</span>
+          <Button size="sm" icon={<Sparkles size={14} />} onClick={() => { openChat({ topicId, passage: selText }); setSelText(''); }}>
+            Ask Dean
+          </Button>
+          <button type="button" className="icon-btn" aria-label="Dismiss selection" onClick={() => setSelText('')}>
+            <X size={14} />
+          </button>
         </div>
       )}
 

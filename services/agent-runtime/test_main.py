@@ -42,7 +42,7 @@ def fake_rag(monkeypatch):
 def test_health_reports_agent_graph_mode():
     response = client.get('/health')
     assert response.status_code == 200
-    assert response.json()['mode'] == 'langgraph-openrouter-qdrant'
+    assert response.json()['mode'] == 'langgraph-byo-fts5'
 
 
 def test_every_live_topic_has_its_real_scope_and_two_reference_routes():
@@ -117,27 +117,34 @@ def test_missing_provider_configuration_fails_job_without_crashing_request(monke
     (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
 
 
-def test_unindexed_curriculum_topic_uses_safe_preview_evidence(monkeypatch):
+def test_unindexed_curriculum_topic_grounds_in_the_authored_fts_corpus(monkeypatch):
+    topic_id = 'gate-cs-engineering-mathematics-discrete-mathematics'
+    from app.fts_rag import corpus
+    topic = resolve_topic(topic_id)
+    research_query = f"{topic['title']}: {topic['description']}"
+    chunk_ids = [chunk.chunk_id for chunk in corpus().search(research_query, topic_id, limit=2)]
+    assert len(chunk_ids) == 2, 'the authored corpus must ground every curriculum topic'
+
     class EmptyEvidenceRag(FakeProviderRag):
         def retrieve(self, _query, _topic_id):
             return []
 
         def structured_generate(self, prompt, validator=None, long=False):
             if '"notes"' in prompt:
-                return {'notes': {'sections': [{'heading': f'Preview {index}', 'body': 'Use the curriculum brief.', 'claimIds': [0]} for index in range(self.sections_requested(prompt))]}, 'claims': [{'text': 'A preview claim.', 'evidenceIds': ['curriculum-brief-0', 'curriculum-brief-1']}]}
-            return {'flashcards': [{'question': 'Q?', 'answer': 'A.', 'claimIds': [0]}], 'quiz': [{'question': 'Quiz?', 'options': ['A', 'B', 'C', 'D'], 'answer': 0, 'explanation': 'Preview-backed.', 'claimIds': [0]}], 'pyqs': [{'year': 2023, 'question': 'Apply it.', 'difficulty': 'beginner', 'claimIds': [0]}]}
+                return {'notes': {'sections': [{'heading': f'Preview {index}', 'body': 'Use the authored evidence.', 'claimIds': [0]} for index in range(self.sections_requested(prompt))]}, 'claims': [{'text': 'An authored claim.', 'evidenceIds': chunk_ids}]}
+            return {'flashcards': [{'question': 'Q?', 'answer': 'A.', 'claimIds': [0]}], 'quiz': [{'question': 'Quiz?', 'options': ['A', 'B', 'C', 'D'], 'answer': 0, 'explanation': 'Evidence-backed.', 'claimIds': [0]}], 'pyqs': [{'year': 2023, 'question': 'Apply it.', 'difficulty': 'beginner', 'claimIds': [0]}]}
 
     monkeypatch.setattr('app.main.OpenRouterRag', EmptyEvidenceRag)
-    job_id = 'unindexed-curriculum-preview'
+    job_id = 'unindexed-curriculum-authored'
     (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
 
-    response = client.post('/v1/topic-jobs', json={'job_id': job_id, 'topic_id': 'gate-cs-engineering-mathematics-discrete-mathematics'})
+    response = client.post('/v1/topic-jobs', json={'job_id': job_id, 'topic_id': topic_id})
 
     assert response.status_code == 202
     result = client.get(f'/v1/topic-jobs/{job_id}').json()
-    assert result['status'] == 'completed'
+    assert result['status'] == 'completed', result.get('error')
     assert result['package']['verification']['status'] == 'approved'
-    assert result['context']['evidence_mode'] == 'curriculum-preview'
+    assert result['context']['evidence_mode'] == 'authored-grounded'
     (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
 
 
@@ -257,13 +264,17 @@ def test_agent_chat_falls_back_to_its_own_prompt_without_a_system(monkeypatch):
 
 def test_an_unreachable_index_falls_through_instead_of_failing_the_topic(monkeypatch):
     """Qdrant is an optimisation, not a dependency: an outage must not fail jobs."""
+    from app.fts_rag import corpus
+    topic = resolve_topic('algo-complexity')
+    chunk_ids = [chunk.chunk_id for chunk in corpus().search(f"{topic['title']}: {topic['description']}", 'algo-complexity', limit=2)]
+
     class DeadIndexRag(FakeProviderRag):
         def retrieve(self, _query, _topic_id):
             raise ConnectionRefusedError('[Errno 111] Connection refused')
 
         def structured_generate(self, prompt, validator=None, long=False):
-            package = {'notes': {'sections': [{'heading': f'Preview {index}', 'body': 'From the brief.', 'claimIds': [0]} for index in range(self.sections_requested(prompt))]},
-                       'claims': [{'text': 'A preview claim.', 'evidenceIds': ['curriculum-brief-0', 'curriculum-brief-1']}]}
+            package = {'notes': {'sections': [{'heading': f'Preview {index}', 'body': 'From the authored corpus.', 'claimIds': [0]} for index in range(self.sections_requested(prompt))]},
+                       'claims': [{'text': 'An authored claim.', 'evidenceIds': chunk_ids}]}
             if validator:
                 validator(package)
             return package
@@ -277,7 +288,7 @@ def test_an_unreachable_index_falls_through_instead_of_failing_the_topic(monkeyp
     result = client.get(f'/v1/topic-jobs/{job_id}').json()
     assert result['status'] == 'completed', result.get('error')
     assert result['package']['verification']['status'] == 'approved'
-    assert result['context']['evidence_mode'] == 'curriculum-preview'
+    assert result['context']['evidence_mode'] == 'authored-grounded'
     researcher = next(run for run in result['trace'] if run['agent'] == 'Researcher')
     assert 'Connection refused' in researcher['output']['index_unavailable'], 'the outage is reported, not hidden'
     (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)

@@ -168,11 +168,15 @@
     max-width: calc(var(--content-max) + var(--gutter) * 2);
     margin-inline: auto;
     padding: 0 var(--gutter);
-    transition: background-color var(--dur-2) var(--ease-out);
+    /* Always frosted: a transparent bar let books and cards bleed through
+       behind the chips while scrolling, which read as overlap. */
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+    transition: background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
   }
   .topbar.scrolled {
-    background: color-mix(in srgb, var(--bg) 84%, transparent);
-    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+    box-shadow: 0 1px 0 var(--line), 0 16px 36px -22px rgba(20, 16, 28, 0.4);
   }
   .topbar-mobile-brand { display: none; }
   .topbar-spacer { flex: 1; }
@@ -250,6 +254,7 @@
     transition: color var(--dur-1) var(--ease-out);
   }
   .dock-item svg { width: 22px; height: 22px; }
+  .dock-icon { display: grid; place-items: center; line-height: 0; }
   .dock-item:focus-visible { outline: none; box-shadow: var(--focus); }
   .dock-thumb { position: absolute; inset: 0; z-index: -1; border-radius: 24px; background: var(--ink); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--pop-lime) 45%, transparent); }
   .dock-item.active { color: var(--bg); }
@@ -332,6 +337,8 @@
     .topbar-mobile-brand .brand-mark { width: 44px; height: 44px; border-radius: 14px; }
     .topbar-mobile-brand .logo-mark { width: 26px; height: 27px; }
     .dock { display: flex; }
+    /* Anchor jumps and scroll-into-view must land clear of the floating dock. */
+    html { scroll-padding-bottom: calc(var(--dock-h) + 40px); }
     #main { padding-bottom: calc(var(--dock-h) + 34px); }
   }
 

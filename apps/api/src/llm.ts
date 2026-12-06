@@ -1,26 +1,35 @@
 /**
  * EduSwarm direct LLM client
  * --------------------------
- * The agent runtime is the *preferred* brain (it adds Qdrant retrieval), but it
- * is a separate service: when it is cold-starting, sleeping, or erroring, the
- * learner used to silently receive canned guidance. This client gives the API
- * its own path to an OpenAI-compatible provider so specialist agents still
- * answer with a real model.
+ * The agent runtime is the *preferred* brain, but it is a separate service:
+ * when it is cold-starting, sleeping, or erroring, the API still needs a real
+ * model path for doubts and chat fallbacks.
  *
- * This mirrors `services/agent-runtime/app/llm_router.py`. Free-tier model ids
- * churn constantly, so the chain is *discovered* rather than configured:
+ * Bring your own provider (BYO):
  *
- *  - the live OpenRouter catalogue is cached for 20 minutes (retried after 60s
- *    on failure) and used to drop ids that no longer exist;
- *  - `OPENROUTER_MODEL` / `OPENROUTER_FALLBACK_MODELS` are optional hints —
- *    a stale value is ignored instead of consuming every attempt;
- *  - failures feed an in-memory cool-down ledger so a dead model sinks to the
- *    end of the chain, and the last model that answered is tried first;
- *  - only a 401 aborts the chain. 402/403/404/429 are model-specific.
+ *   LLM_BASE_URL=https://api.your-provider.com/v1
+ *   LLM_API_KEY=sk-...
+ *   LLM_STRONG_MODEL=deepseek-chat
+ *   LLM_FAST_MODEL=qwen-2.5-32b-instruct
+ *   LLM_FALLBACK_MODELS=meta-llama/llama-3.3-70b-instruct
+ *
+ * Any OpenAI-compatible endpoint works (DeepSeek, Groq, NVIDIA NIM, Together,
+ * Fireworks, Cerebras, Ollama, vLLM, OpenRouter). The old `OPENROUTER_*`
+ * variables remain accepted as aliases so existing deployments keep working.
+ *
+ * Provider-agnostic rules enforced here:
+ *  - OpenRouter-only request fields (`reasoning`) are sent ONLY when the base
+ *    URL is actually openrouter.ai;
+ *  - `openrouter/free` is appended ONLY for OpenRouter;
+ *  - model eligibility never requires OpenRouter's `pricing` object, which
+ *    non-OpenRouter endpoints omit (that filter used to drop 100% of models);
+ *  - per-model capability flags (`json_object`, `reasoning`) are cached after
+ *    the first 400/422 so a picky model costs one retry, not every request.
  */
 
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 export type LlmResult = { text: string; model: string; provider: string };
+export type ModelTier = 'strong' | 'fast';
 
 const CATALOGUE_TTL_MS = 20 * 60 * 1000;
 const CATALOGUE_RETRY_MS = 60 * 1000;
@@ -29,11 +38,12 @@ const MIN_CONTEXT = 32_000;
 const MIN_PARAMETER_BILLIONS = 20;
 const MAX_DISCOVERED = 8;
 const LAST_RESORT_MODEL = 'openrouter/free';
+const DEFAULT_OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 
 /** Models that cannot author a lesson: classifiers, media, tiny/experimental. */
 const EXCLUDED_ID = /safety|guard|moderat|embed|rerank|lyria|tts|whisper|vision|image|audio|omni|lfm|dolphin|vl/i;
 
-/** Starting order only — every id is verified against the live catalogue. */
+/** Starting order only for OpenRouter — every id is verified against the catalogue. */
 const CURATED_MODELS = [
   'qwen/qwen3-next-80b-a3b-instruct:free',
   'meta-llama/llama-3.3-70b-instruct:free',
@@ -67,8 +77,19 @@ const catalogue: { entries: Map<string, CatalogueEntry> | null; fetchedAt: numbe
 const cooldowns = new Map<string, number>();
 let lastGood: string | null = null;
 
+/** Per-model request capabilities learned from provider responses. */
+const capabilities = new Map<string, { json?: boolean; reasoning?: boolean }>();
+
 function splitList(value: string | undefined): string[] {
   return String(value || '').split(',').map((part) => part.trim()).filter(Boolean);
+}
+
+function firstEnv(...names: string[]): string {
+  for (const name of names) {
+    const value = String(process.env[name] || '').trim();
+    if (value) return value;
+  }
+  return '';
 }
 
 /**
@@ -80,20 +101,55 @@ const ATTEMPT_TIMEOUT_MS = 75_000;
 const TOTAL_BUDGET_MS = 200_000;
 const MAX_ATTEMPTS = 6;
 
-export function llmConfigured(): boolean {
-  return Boolean(process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY);
+// ------------------------------------------------------------------ config
+
+export function llmBaseUrl(): string {
+  return (firstEnv('LLM_BASE_URL', 'OPENROUTER_BASE_URL') || DEFAULT_OPENROUTER_BASE).replace(/\/$/, '');
 }
 
-function baseUrl(): string {
-  return (process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1').trim().replace(/\/$/, '');
+/** True only when the configured endpoint is actually OpenRouter. */
+export function isOpenRouterUrl(value: string = llmBaseUrl()): boolean {
+  try {
+    return /(^|\.)openrouter\.ai$/i.test(new URL(value).hostname);
+  } catch {
+    return /openrouter\.ai/i.test(value);
+  }
+}
+
+export function llmConfigured(): boolean {
+  return Boolean(firstEnv('LLM_API_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY'));
 }
 
 function apiKey(): string {
-  return process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY || '';
+  return firstEnv('LLM_API_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY');
+}
+
+export function strongModel(): string {
+  return firstEnv('LLM_STRONG_MODEL', 'OPENROUTER_MODEL');
+}
+
+export function fastModel(): string {
+  return firstEnv('LLM_FAST_MODEL');
+}
+
+export function fallbackModels(): string[] {
+  return splitList(firstEnv('LLM_FALLBACK_MODELS', 'OPENROUTER_FALLBACK_MODELS'));
 }
 
 function paidFallbackModel(): string {
-  return String(process.env.OPENROUTER_PAID_FALLBACK_MODEL || '').trim();
+  return firstEnv('LLM_PAID_FALLBACK_MODEL', 'OPENROUTER_PAID_FALLBACK_MODEL');
+}
+
+/** Configured ids in preference order, deduplicated. */
+export function configuredModels(tier: ModelTier = 'strong'): string[] {
+  const strong = strongModel();
+  const fast = fastModel();
+  const ordered = tier === 'fast' ? [fast, strong] : [strong, fast];
+  return [...new Set([...ordered, ...fallbackModels()].filter(Boolean))];
+}
+
+function providerName(): string {
+  return isOpenRouterUrl() ? 'openrouter' : 'openai-compatible';
 }
 
 // ------------------------------------------------------------------ catalogue
@@ -137,10 +193,20 @@ function isTextOutput(entry: CatalogueEntry): boolean {
   return modality === '' || modality.replace(/\s/g, '').includes('->text') || modality.endsWith('text');
 }
 
-export function isEligible(entry: CatalogueEntry): boolean {
+/**
+ * Can this catalogue entry plausibly answer a learner?
+ *
+ * `openrouter` defaults to the live provider mode. OpenRouter's catalogue
+ * carries pricing/context metadata and needs the strict free-tier filter;
+ * other providers often expose only `{ id }`, so requiring `pricing` would
+ * drop every model (the P0 this replaces).
+ */
+export function isEligible(entry: CatalogueEntry, openrouter: boolean = isOpenRouterUrl()): boolean {
   const id = String(entry?.id || '');
   if (!id || EXCLUDED_ID.test(id)) return false;
-  if (!isFree(entry) || !isTextOutput(entry) || isExpired(entry)) return false;
+  if (!isTextOutput(entry) || isExpired(entry)) return false;
+  if (!openrouter) return true;
+  if (!isFree(entry)) return false;
   const context = toNumber(entry.context_length) ?? toNumber(entry?.top_provider?.context_length) ?? 0;
   if (context < MIN_CONTEXT) return false;
   const size = parameterBillions(id, entry);
@@ -163,7 +229,7 @@ function refreshCatalogue(): void {
   if (fresh || catalogue.inFlight || now - catalogue.failedAt < CATALOGUE_RETRY_MS) return;
   catalogue.inFlight = (async () => {
     try {
-      const response = await fetch(`${baseUrl()}/models`, {
+      const response = await fetch(`${llmBaseUrl()}/models`, {
         headers: { accept: 'application/json', ...(apiKey() ? { authorization: `Bearer ${apiKey()}` } : {}) },
         signal: AbortSignal.timeout(CATALOGUE_TIMEOUT_MS),
       });
@@ -216,55 +282,75 @@ function cooldownRemaining(model: string): number {
   return Math.max(0, (cooldowns.get(model) || 0) - Date.now());
 }
 
-/** Test helper: clear the catalogue cache, cool-downs and last-good model. */
+/** Test helper: clear the catalogue cache, cool-downs, capabilities and last-good model. */
 export function resetRouter(): void {
   catalogue.entries = null;
   catalogue.fetchedAt = 0;
   catalogue.failedAt = 0;
   cooldowns.clear();
+  capabilities.clear();
   lastGood = null;
 }
 
 // ---------------------------------------------------------------------- chain
 
 /**
- * Ordered model ids to try: live env hints, last-known-good, curated list,
- * newest discovered free models, then `openrouter/free`. Models on cool-down
- * are moved to the end, never removed — a total outage must still have
- * something to attempt. Uses the cached catalogue only, so this is synchronous
- * and safe to call from a health endpoint.
+ * Ordered model ids to try for one request.
+ *
+ * Provider-agnostic (the common case): configured strong/fast/fallback models
+ * first, then any chat models the provider's `/models` endpoint advertises.
+ * No pricing filter, no `openrouter/free` alias.
+ *
+ * OpenRouter: the historical discovered free chain, with the aggregator alias
+ * as the genuine last resort and the optional paid tier at the very end.
  */
-export function modelChain(options: { includePaid?: boolean } = {}): string[] {
+export function modelChain(options: { includePaid?: boolean; tier?: ModelTier } = {}): string[] {
   refreshCatalogue();
   const entries = catalogue.entries;
-  const exists = (id: string) => !entries || entries.has(id);
+  const openrouter = isOpenRouterUrl();
+  const exists = (id: string) => !openrouter || !entries || entries.has(id);
   const chain: string[] = [];
   const add = (id: string) => {
     if (id && !chain.includes(id) && exists(id)) chain.push(id);
   };
 
-  // Explicit configuration wins, so changing OPENROUTER_MODEL in the dashboard
-  // takes effect on the next request instead of losing to the last-good memory.
-  const hints = [...splitList(process.env.OPENROUTER_MODEL), ...splitList(process.env.OPENROUTER_FALLBACK_MODELS)];
+  const hints = configuredModels(options.tier);
   for (const id of hints) add(id);
   if (lastGood && !hints.includes(lastGood)) add(lastGood);
-  for (const id of CURATED_MODELS) add(id);
+
+  if (openrouter) {
+    for (const id of CURATED_MODELS) add(id);
+    if (entries) {
+      const discovered = [...entries.values()]
+        .filter((entry) => isEligible(entry, true) && !chain.includes(String(entry.id)))
+        .sort((a, b) => (supportsStructuredOutput(b) ? 1 : 0) - (supportsStructuredOutput(a) ? 1 : 0) || (toNumber(b.created) ?? 0) - (toNumber(a.created) ?? 0))
+        .slice(0, MAX_DISCOVERED);
+      for (const entry of discovered) add(String(entry.id));
+    }
+    const withoutAlias = chain.filter((id) => id !== LAST_RESORT_MODEL);
+    const ordered = [
+      ...withoutAlias.filter((id) => !cooldownRemaining(id)),
+      ...withoutAlias.filter((id) => cooldownRemaining(id)).sort((a, b) => cooldownRemaining(a) - cooldownRemaining(b)),
+      LAST_RESORT_MODEL,
+    ];
+    const paid = paidFallbackModel();
+    if (options.includePaid && paid && !ordered.includes(paid)) ordered.push(paid);
+    return ordered;
+  }
+
   if (entries) {
     const discovered = [...entries.values()]
-      .filter((entry) => isEligible(entry) && !chain.includes(String(entry.id)))
-      .sort((a, b) => (supportsStructuredOutput(b) ? 1 : 0) - (supportsStructuredOutput(a) ? 1 : 0) || (toNumber(b.created) ?? 0) - (toNumber(a.created) ?? 0))
+      .filter((entry) => isEligible(entry, false) && !chain.includes(String(entry.id)))
+      .map((entry) => String(entry.id))
       .slice(0, MAX_DISCOVERED);
-    for (const entry of discovered) add(String(entry.id));
+    for (const id of discovered) add(id);
   }
-  const withoutAlias = chain.filter((id) => id !== LAST_RESORT_MODEL);
-  const ordered = [
-    ...withoutAlias.filter((id) => !cooldownRemaining(id)),
-    ...withoutAlias.filter((id) => cooldownRemaining(id)).sort((a, b) => cooldownRemaining(a) - cooldownRemaining(b)),
-    LAST_RESORT_MODEL,
-  ];
   const paid = paidFallbackModel();
-  if (options.includePaid && paid && !ordered.includes(paid)) ordered.push(paid);
-  return ordered;
+  if (options.includePaid && paid && !chain.includes(paid)) chain.push(paid);
+  return [
+    ...chain.filter((id) => !cooldownRemaining(id)),
+    ...chain.filter((id) => cooldownRemaining(id)).sort((a, b) => cooldownRemaining(a) - cooldownRemaining(b)),
+  ];
 }
 
 // ----------------------------------------------------------------- one attempt
@@ -277,8 +363,10 @@ function extractText(body: any): { text: string; finish: string } {
     content = content.map((part: any) => (typeof part === 'string' ? part : String(part?.text || ''))).join('');
   }
   let text = String(content ?? '').trim();
-  // Reasoning-first models sometimes drain `content` and answer in `reasoning`.
+  // Reasoning-first models sometimes drain `content` into a reasoning field.
+  // Providers disagree on its name (`reasoning`, `reasoning_content`).
   if (!text && typeof message?.reasoning === 'string') text = message.reasoning.trim();
+  if (!text && typeof message?.reasoning_content === 'string') text = message.reasoning_content.trim();
   return { text, finish: String(choice?.finish_reason || '') };
 }
 
@@ -296,15 +384,17 @@ class ModelError extends Error {
 }
 
 async function post(payload: Record<string, unknown>, budgetMs: number): Promise<any> {
+  const openrouter = isOpenRouterUrl();
   let response: Response;
   try {
-    response = await fetch(`${baseUrl()}/chat/completions`, {
+    response = await fetch(`${llmBaseUrl()}/chat/completions`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${apiKey()}`,
         'content-type': 'application/json',
-        'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com',
-        'X-Title': 'EduSwarm',
+        // Attribution headers are an OpenRouter convention; other providers
+        // can reject unknown headers, so they are sent only there.
+        ...(openrouter ? { 'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com', 'X-Title': 'EduSwarm' } : {}),
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(Math.max(5_000, Math.min(ATTEMPT_TIMEOUT_MS, budgetMs))),
@@ -317,7 +407,7 @@ async function post(payload: Record<string, unknown>, budgetMs: number): Promise
     throw new ModelError(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`, response.status, classifyFailure(response.status, detail));
   }
   const body: any = await response.json().catch(() => ({}));
-  // OpenRouter returns upstream provider failures as HTTP 200 with an error body.
+  // Some aggregators return upstream provider failures as HTTP 200 with an error body.
   if (body?.error) {
     const status = typeof body.error.code === 'number' ? body.error.code : 502;
     const message = String(body.error.message || 'provider error').slice(0, 300);
@@ -327,30 +417,53 @@ async function post(payload: Record<string, unknown>, budgetMs: number): Promise
 }
 
 /**
- * Ask one model, adapting the request to what it accepts: a 400/422 means it
- * rejects the `reasoning` knob, and an empty reply means hidden reasoning ate
- * the token budget, so it is retried with an explicit low effort.
+ * Ask one model, adapting the request to what it accepts.
+ *
+ * `reasoning` is an OpenRouter-only knob and is never sent to another
+ * provider. JSON mode is attempted once per model: a 400/422 flips the cached
+ * capability off and the request is retried bare. An empty reply gets one
+ * plain retry (no reasoning field outside OpenRouter).
  */
-async function callModel(model: string, messages: ChatMessage[], temperature: number, budgetMs: number): Promise<string> {
-  const base = { model, messages, temperature, max_tokens: CHAT_MAX_TOKENS, stream: false };
-  const variants: Record<string, unknown>[] = [{ ...base, reasoning: { enabled: false } }];
+async function callModel(model: string, messages: ChatMessage[], temperature: number, budgetMs: number, jsonMode = false): Promise<string> {
+  const openrouter = isOpenRouterUrl();
+  const capability = capabilities.get(model) || {};
+  const base: Record<string, unknown> = { model, messages, temperature, max_tokens: CHAT_MAX_TOKENS, stream: false };
+  const variants: Record<string, unknown>[] = [];
+  const withJson = jsonMode && capability.json !== false;
+  if (openrouter) {
+    variants.push({ ...base, ...(withJson ? { response_format: { type: 'json_object' } } : {}), reasoning: { enabled: false } });
+  } else {
+    variants.push({ ...base, ...(withJson ? { response_format: { type: 'json_object' } } : {}) });
+  }
   let lastDetail = '';
-  for (let index = 0; index < 3 && index < variants.length; index += 1) {
+  for (let index = 0; index < variants.length; index += 1) {
     try {
       const { text, finish } = extractText(await post(variants[index], budgetMs));
       if (text) return text;
       lastDetail = `empty content (finish_reason=${finish || 'unknown'})`;
-      if (!variants.some((variant) => (variant as any).reasoning?.effort)) {
+      if (openrouter && !variants.some((variant) => (variant as any).reasoning?.effort)) {
         variants.push({ ...base, reasoning: { effort: 'low' } });
+        continue;
+      }
+      // One plain retry: some providers return an empty first completion.
+      if (variants.length === 1) {
+        variants.push({ ...base });
         continue;
       }
       throw new ModelError(lastDetail, null, 'unusable');
     } catch (error: any) {
       if (!(error instanceof ModelError)) throw error;
-      if (error.kind === 'bad_request' && index === 0) {
-        variants.push({ ...base });  // resend bare: no reasoning field at all
-        lastDetail = error.message;
-        continue;
+      if (error.kind === 'bad_request') {
+        if ((variants[index] as any).response_format) {
+          capabilities.set(model, { ...capability, json: false });
+          variants.push({ ...base });
+          continue;
+        }
+        if ((variants[index] as any).reasoning) {
+          capabilities.set(model, { ...capability, reasoning: false });
+          variants.push({ ...base, ...(withJson ? { response_format: { type: 'json_object' } } : {}) });
+          continue;
+        }
       }
       throw error;
     }
@@ -365,14 +478,17 @@ async function callModel(model: string, messages: ChatMessage[], temperature: nu
  */
 export async function completeChat(
   messages: ChatMessage[],
-  options: { temperature?: number; maxModels?: number } = {},
+  options: { temperature?: number; maxModels?: number; tier?: ModelTier; json?: boolean } = {},
 ): Promise<LlmResult> {
-  if (!llmConfigured()) throw new Error('No LLM API key is configured on the API service (OPENROUTER_API_KEY).');
+  if (!llmConfigured()) {
+    throw new Error('No LLM API key is configured on the API service. Set LLM_API_KEY (or OPENROUTER_API_KEY).');
+  }
   await ensureCatalogue();
-  const paid = paidFallbackModel();
-  const chain = modelChain({ includePaid: true });
-  const free = chain.filter((model) => model !== paid).slice(0, Math.max(1, options.maxModels ?? MAX_ATTEMPTS));
-  const attempts = paid && !free.includes(paid) ? [...free, paid] : free;
+  const chain = modelChain({ includePaid: true, tier: options.tier });
+  if (!chain.length) {
+    throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
+  }
+  const attempts = chain.slice(0, Math.max(1, options.maxModels ?? MAX_ATTEMPTS));
   const deadline = Date.now() + TOTAL_BUDGET_MS;
   const failures: string[] = [];
 
@@ -383,10 +499,10 @@ export async function completeChat(
       break;
     }
     try {
-      const text = await callModel(model, messages, options.temperature ?? 0.35, remaining);
-      if (isUsableReply(text)) {
+      const text = await callModel(model, messages, options.temperature ?? 0.35, remaining, options.json);
+      if (isUsableReply(text) || options.json) {
         markOk(model);
-        return { text, model, provider: 'openrouter' };
+        return { text, model, provider: providerName() };
       }
       penalise(model, 'unusable');
       failures.push(`${model} → empty or refused reply`);
@@ -398,7 +514,109 @@ export async function completeChat(
     }
   }
   throw new Error(
-    `Every free AI model was busy, unavailable or returned unusable output (tried ${attempts.length}). ` +
+    `Every configured AI model was busy, unavailable or returned unusable output (tried ${attempts.length}). ` +
+    `Please retry in a minute. — ${failures.slice(0, 4).join(' | ')}`,
+  );
+}
+
+export type StreamChunk = { type: 'delta'; text: string } | { type: 'model'; model: string; provider: string };
+
+/**
+ * Stream a chat completion token by token.
+ *
+ * Falls back across models only before the first delta: once the learner has
+ * seen part of an answer, switching models mid-stream would splice two
+ * different voices together. Throws before yielding anything when every model
+ * fails, so callers can safely fall back to a non-streaming completion.
+ */
+export async function* streamChat(
+  messages: ChatMessage[],
+  options: { temperature?: number; tier?: ModelTier; signal?: AbortSignal } = {},
+): AsyncGenerator<StreamChunk> {
+  if (!llmConfigured()) {
+    throw new Error('No LLM API key is configured on the API service. Set LLM_API_KEY (or OPENROUTER_API_KEY).');
+  }
+  await ensureCatalogue();
+  const chain = modelChain({ includePaid: true, tier: options.tier });
+  const attempts = chain.slice(0, MAX_ATTEMPTS);
+  if (!attempts.length) {
+    throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
+  }
+  const openrouter = isOpenRouterUrl();
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  const failures: string[] = [];
+
+  for (const model of attempts) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 2000) {
+      failures.push('the time budget for this reply was exhausted');
+      break;
+    }
+    const payload: Record<string, unknown> = {
+      model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true,
+    };
+    if (openrouter) payload.reasoning = { enabled: false };
+    let produced = false;
+    try {
+      const response = await fetch(`${llmBaseUrl()}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${apiKey()}`,
+          'content-type': 'application/json',
+          ...(openrouter ? { 'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com', 'X-Title': 'EduSwarm' } : {}),
+        },
+        body: JSON.stringify(payload),
+        signal: options.signal ?? AbortSignal.timeout(Math.max(5_000, Math.min(ATTEMPT_TIMEOUT_MS, remaining))),
+      });
+      if (!response.ok || !response.body) {
+        const detail = response.ok ? 'empty streaming body' : (await response.text().catch(() => '')).slice(0, 300);
+        throw new ModelError(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`, response.status, classifyFailure(response.status, detail));
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let cut = buffer.indexOf('\n\n');
+        while (cut >= 0) {
+          const block = buffer.slice(0, cut);
+          buffer = buffer.slice(cut + 2);
+          for (const line of block.split('\n')) {
+            if (!line.startsWith('data:')) continue;
+            const data = line.slice(5).trim();
+            if (!data || data === '[DONE]') continue;
+            let body: any;
+            try { body = JSON.parse(data); } catch { continue; }
+            if (body?.error) {
+              const status = typeof body.error.code === 'number' ? body.error.code : 502;
+              throw new ModelError(`HTTP ${status}: ${String(body.error.message || 'provider error').slice(0, 300)}`, status, classifyFailure(status, String(body.error.message || '')));
+            }
+            const delta = body?.choices?.[0]?.delta;
+            const text = typeof delta?.content === 'string' ? delta.content : '';
+            if (text) {
+              produced = true;
+              yield { type: 'delta', text };
+            }
+          }
+          cut = buffer.indexOf('\n\n');
+        }
+      }
+      if (!produced) throw new ModelError('the stream produced no content', null, 'unusable');
+      markOk(model);
+      yield { type: 'model', model, provider: providerName() };
+      return;
+    } catch (error: any) {
+      if (options.signal?.aborted) throw error;
+      if (error?.status === 401) throw new Error(`The AI provider rejected the API key — ${error.message}`);
+      penalise(model, error?.kind || 'transient');
+      failures.push(`${model} → ${String(error?.message || error)}`);
+      if (produced) throw new Error(`The stream failed after it started — ${String(error?.message || error)}`);
+    }
+  }
+  throw new Error(
+    `Every configured AI model was busy, unavailable or returned unusable output (tried ${attempts.length}). ` +
     `Please retry in a minute. — ${failures.slice(0, 4).join(' | ')}`,
   );
 }

@@ -25,6 +25,12 @@ const TOPIC_KEY = 'eduswarm.topic';
 const ONBOARDED_KEY = 'eduswarm.onboarded';
 const ONBOARDING_KEY = 'eduswarm.onboarding';
 const GUEST_KEY = 'eduswarm.guest';
+const CHAT_SESSION_KEY = 'eduswarm.chat.session';
+
+/** Reading surfaces where the Dean drawer is allowed. */
+const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'kit-practice', 'flashcards', 'mistakes', 'library', 'discussions', 'progress', 'chat']);
+
+export type ChatContext = { topicId?: string; passage?: string };
 
 function stored(key: string, fallback = ''): string {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
@@ -69,6 +75,10 @@ export type AppState = {
   palette: boolean;
   signInOpen: boolean;
   guestNote: boolean;
+  /** Ctrl+J Dean drawer state. */
+  chatOpen: boolean;
+  chatContext: ChatContext | null;
+  chatSessionId: string | null;
   completed: Set<string>;
   mastery: Map<string, TopicMastery>;
   // actions
@@ -83,6 +93,10 @@ export type AppState = {
   requireAccount: () => boolean;
   openPalette: (open: boolean) => void;
   openSignIn: (open: boolean) => void;
+  openChat: (context?: ChatContext) => void;
+  closeChat: () => void;
+  clearChatPassage: () => void;
+  setChatSession: (id: string) => void;
   dismissGuestNote: () => void;
   signIn: () => void;
   proceed: () => void;
@@ -119,11 +133,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [palette, setPalette] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
   const [guestNote, setGuestNote] = useState(true);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatContext, setChatContext] = useState<ChatContext | null>(null);
+  const [chatSessionId, setChatSessionIdState] = useState<string | null>(() => stored(CHAT_SESSION_KEY) || null);
 
   const goalRef = useRef(goal);
   goalRef.current = goal;
   const guestRef = useRef(guest);
   guestRef.current = guest;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const pageRef = useRef(page);
+  pageRef.current = page;
   const packTopic = useRef('');
   const stream = useRef<EventSource | null>(null);
   const booting = useRef(false);
@@ -268,6 +289,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         if (!guestRef.current) setPalette((open) => !open);
+      }
+      // Ctrl/⌘+J summons the Dean from anywhere, carrying the highlighted
+      // passage (or the open lesson) as context.
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') {
+        event.preventDefault();
+        if (guestRef.current) { setSignInOpen(true); return; }
+        if (!CHAT_PAGES.has(pageRef.current)) return;
+        const selection = String(window.getSelection()?.toString() || '').trim().slice(0, 3000);
+        setChatContext({ passage: selection || undefined, topicId: selectedRef.current?.id });
+        setChatOpen(true);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -489,6 +520,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hydrate, setPage]);
 
+  /** Summon the Dean (Ctrl+J drawer). Guests are offered sign-in first. */
+  const openChat = useCallback((context?: ChatContext) => {
+    if (guestRef.current) { setSignInOpen(true); return; }
+    const passage = context?.passage ? context.passage.slice(0, 3000) : undefined;
+    setChatContext({ passage, topicId: context?.topicId || selectedRef.current?.id });
+    setChatOpen(true);
+  }, []);
+
+  const closeChat = useCallback(() => setChatOpen(false), []);
+
+  const clearChatPassage = useCallback(() => {
+    setChatContext((prev) => (prev ? { ...prev, passage: undefined } : prev));
+  }, []);
+
+  const setChatSession = useCallback((id: string) => {
+    setChatSessionIdState(id || null);
+    remember(CHAT_SESSION_KEY, id || null);
+  }, []);
+
   const completed = useMemo(() => new Set(progress.filter((row) => row.completed).map((row) => row.topicId)), [progress]);
   const mastery = useMemo(
     () => new Map<string, TopicMastery>((dashboard?.topicMastery || []).map((item) => [item.topicId, item])),
@@ -497,15 +547,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AppState>(() => ({
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
-    switching, palette, signInOpen, guestNote, completed, mastery,
+    switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
     retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
-    openPalette: setPalette, openSignIn: setSignInOpen, dismissGuestNote: () => setGuestNote(false),
+    openPalette: setPalette, openSignIn: setSignInOpen, openChat, closeChat, clearChatPassage, setChatSession,
+    dismissGuestNote: () => setGuestNote(false),
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding, setUser,
     clearJobError: () => setJobError(''),
   }), [
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
-    switching, palette, signInOpen, guestNote, completed, mastery,
+    switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
     retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
+    openChat, closeChat, clearChatPassage, setChatSession,
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding,
   ]);
 

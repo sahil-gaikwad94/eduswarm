@@ -1,6 +1,6 @@
 /** App shell: sidebar + top bar + page frame + dock, plus the guest banner. */
 import { useEffect } from 'react';
-import { X } from 'lucide-react';
+import { GraduationCap, X } from 'lucide-react';
 import { useApp } from '../store';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
@@ -22,7 +22,7 @@ function GuestBar() {
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { guest, guestNote, page, selected } = useApp();
+  const { guest, guestNote, page, selected, chatOpen, openChat, dismissGuestNote, signIn } = useApp();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -37,6 +37,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {guest && guestNote && <GuestBar />}
         <main id="main" tabIndex={-1}>{children}</main>
       </div>
+      {!chatOpen && page !== 'chat' && (
+        <button
+          type="button"
+          className="dean-fab"
+          onClick={() => openChat({ topicId: selected?.id })}
+          aria-label="Ask the Dean (Ctrl+J)"
+          title="Ask the Dean · Ctrl+J"
+        >
+          <GraduationCap size={18} />
+          <span>Ask the Dean</span>
+        </button>
+      )}
       <Dock />
     </div>
   );

@@ -29,7 +29,14 @@ export function Dock() {
             aria-current={isActive ? 'page' : undefined}
           >
             {isActive && <motion.span layoutId="dock-thumb" className="dock-thumb" transition={SPRING.snappy} />}
-            {item.icon}
+            <motion.span
+              className="dock-icon"
+              animate={isActive ? { scale: 1.16, y: -1 } : { scale: 1, y: 0 }}
+              transition={SPRING.snappy}
+              aria-hidden
+            >
+              {item.icon}
+            </motion.span>
             <span>{item.label}</span>
             {item.page === 'practice' && (dashboard?.dueReviews || dashboard?.mistakes) ? <i className="dock-dot" /> : null}
           </button>

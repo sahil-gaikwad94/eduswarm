@@ -1,11 +1,15 @@
 /**
- * Model-churn tests for the API's direct LLM path, against a fake OpenRouter
+ * Provider-agnostic gateway tests against a fake OpenAI-compatible provider
  * bound to localhost. No network access is required.
+ *
+ * The product default is BYO provider (`LLM_BASE_URL`), so most cases exercise
+ * that path. OpenRouter-specific behaviour is asserted through the pure
+ * `isOpenRouterUrl` / `isEligible` helpers instead of a network call.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { completeChat, isEligible, modelChain, parameterBillions, resetRouter } from './llm.js';
+import { completeChat, isEligible, isOpenRouterUrl, modelChain, parameterBillions, resetRouter, streamChat } from './llm.js';
 
 type Behaviour = Record<string, string>;
 
@@ -18,7 +22,6 @@ function entry(id: string, overrides: Record<string, any> = {}) {
     id,
     created: 1_700_000_000,
     context_length: 131_072,
-    pricing: { prompt: '0', completion: '0' },
     architecture: { output_modalities: ['text'], modality: 'text->text' },
     supported_parameters: ['response_format', 'max_tokens'],
     ...overrides,
@@ -41,20 +44,34 @@ const server = http.createServer((req, res) => {
   req.on('end', () => {
     const payload = JSON.parse(raw || '{}');
     state.requests.push(payload);
+    if (payload.stream) {
+      const mode = state.behaviour[payload.model] || 'good';
+      if (mode === '404') return send(404, { error: { message: 'This model is unavailable' } });
+      const frames = [
+        { choices: [{ delta: { content: '## Answer\n' }, finish_reason: null }] },
+        { choices: [{ delta: { content: 'Streaming works. ' }, finish_reason: null }] },
+        { choices: [{ delta: { content: 'That is the whole answer.' }, finish_reason: 'stop' }] },
+      ];
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      for (const frame of frames) res.write(`data: ${JSON.stringify(frame)}\n\n`);
+      res.write('data: [DONE]\n\n');
+      return res.end();
+    }
     const mode = state.behaviour[payload.model] || 'good';
     const reply = (content: unknown, finish = 'stop') => ({ choices: [{ message: { content }, finish_reason: finish }] });
-    if (mode === '404') return send(404, { error: { message: 'This model is unavailable for free' } });
+    if (mode === '404') return send(404, { error: { message: 'This model is unavailable' } });
     if (mode === '401') return send(401, { error: { message: 'No auth credentials found' } });
     if (mode === '429-day') return send(429, { error: { message: 'Rate limit exceeded: free-models-per-day' } });
     if (mode === 'error-200') return send(200, { error: { code: 502, message: 'upstream provider gave up' } });
     if (mode === 'empty') return send(200, reply(null, 'length'));
     if (mode === 'empty-then-good') {
-      return payload.reasoning?.effort === 'low' ? send(200, reply(LESSON_TEXT)) : send(200, reply('', 'length'));
+      const attempts = state.requests.filter((request) => request.model === payload.model).length;
+      return attempts >= 2 ? send(200, reply(LESSON_TEXT)) : send(200, reply('', 'length'));
     }
     if (mode === 'bare-only') {
-      return payload.reasoning ? send(400, { error: { message: 'reasoning is not supported' } }) : send(200, reply(LESSON_TEXT));
+      return payload.response_format ? send(400, { error: { message: 'response_format is not supported' } }) : send(200, reply(LESSON_TEXT));
     }
-    if (mode === 'reasoning-field') return send(200, { choices: [{ message: { content: null, reasoning: LESSON_TEXT }, finish_reason: 'stop' }] });
+    if (mode === 'reasoning-field') return send(200, { choices: [{ message: { content: null, reasoning_content: LESSON_TEXT }, finish_reason: 'stop' }] });
     return send(200, reply(LESSON_TEXT));
   });
 });
@@ -64,16 +81,16 @@ let baseUrl = '';
 test.before(async () => {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   baseUrl = `http://127.0.0.1:${(server.address() as any).port}`;
-  process.env.OPENROUTER_API_KEY = 'test-key';
 });
 
 test.after(() => server.close());
 
 test.beforeEach(() => {
-  process.env.OPENROUTER_BASE_URL = baseUrl;
-  delete process.env.OPENROUTER_MODEL;
-  delete process.env.OPENROUTER_FALLBACK_MODELS;
-  delete process.env.OPENROUTER_PAID_FALLBACK_MODEL;
+  process.env.LLM_BASE_URL = baseUrl;
+  process.env.LLM_API_KEY = 'test-key';
+  for (const name of ['LLM_STRONG_MODEL', 'LLM_FAST_MODEL', 'LLM_FALLBACK_MODELS', 'LLM_PAID_FALLBACK_MODEL', 'OPENROUTER_BASE_URL', 'OPENROUTER_MODEL', 'OPENROUTER_FALLBACK_MODELS', 'OPENROUTER_PAID_FALLBACK_MODEL']) {
+    delete process.env[name];
+  }
   state.models = [];
   state.behaviour = {};
   state.catalogueStatus = 200;
@@ -81,132 +98,205 @@ test.beforeEach(() => {
   resetRouter();
 });
 
-/** The catalogue is loaded lazily; a chat call primes it for chain assertions. */
 async function primeCatalogue() {
   try { await completeChat([{ role: 'user', content: 'hi' }]); } catch { /* expected in failure tests */ }
 }
 
-test('eligibility drops paid, tiny, short-context, guard and media models', () => {
-  assert.equal(isEligible(entry('good/model-70b:free')), true);
-  assert.equal(isEligible(entry('paid/model-70b', { pricing: { prompt: '0.5', completion: '1' } })), false);
-  assert.equal(isEligible(entry('tiny/model-7b:free')), false);
-  assert.equal(isEligible(entry('short/model-70b:free', { context_length: 8000 })), false);
-  assert.equal(isEligible(entry('meta/llama-guard-4-70b:free')), false);
-  assert.equal(isEligible(entry('media/imagegen-70b:free')), false);
-  assert.equal(isEligible(entry('old/model-70b:free', { deprecated: true })), false);
-  assert.equal(isEligible(entry('unknown/mystery-model:free')), true, 'unknown size stays eligible');
+test('OpenRouter-only fields are gated by the actual base URL', () => {
+  assert.equal(isOpenRouterUrl('https://openrouter.ai/api/v1'), true);
+  assert.equal(isOpenRouterUrl('https://api.groq.com/openai/v1'), false);
+  assert.equal(isOpenRouterUrl('http://127.0.0.1:8080/v1'), false);
+});
+
+test('eligibility never requires OpenRouter pricing metadata on a BYO provider', () => {
+  // A BYO catalogue often exposes only ids: no pricing, no context, no size.
+  assert.equal(isEligible({ id: 'deepseek-chat' }, false), true);
+  assert.equal(isEligible({ id: 'qwen-2.5-32b-instruct' }, false), true);
+  assert.equal(isEligible({ id: 'text-embedding-3-large' }, false), false, 'embeddings are not chat models');
+  assert.equal(isEligible({ id: 'llama-guard-4' }, false), false, 'guards are not chat models');
+  // OpenRouter keeps the strict free-tier filter.
+  assert.equal(isEligible(entry('paid/model-70b', { pricing: { prompt: '0.5', completion: '1' } }), true), false);
+  assert.equal(isEligible(entry('good/model-70b:free', { pricing: { prompt: '0', completion: '0' } }), true), true);
   assert.equal(parameterBillions('qwen/qwen3-next-80b-a3b-instruct:free'), 80, 'total size, not active size');
 });
 
-test('a dead env slug is skipped and the aggregator alias is last', async () => {
-  state.models = [entry('meta-llama/llama-3.3-70b-instruct:free'), entry('new/model-70b:free', { created: 1_800_000_000 }), entry('openrouter/free')];
-  process.env.OPENROUTER_MODEL = 'deepseek/deepseek-v4-flash-0731:free';
-  process.env.OPENROUTER_FALLBACK_MODELS = 'deepseek/deepseek-chat-v3-0324:free';
+test('the configured strong and fast models lead the chain and no OpenRouter alias is appended', async () => {
+  state.models = [entry('provider/other-70b'), entry('provider/tiny-7b')];
+  process.env.LLM_STRONG_MODEL = 'provider/strong-70b';
+  process.env.LLM_FAST_MODEL = 'provider/fast-32b';
+  process.env.LLM_FALLBACK_MODELS = 'provider/fallback-70b';
   await primeCatalogue();
 
   const chain = modelChain();
-  assert.equal(chain.includes('deepseek/deepseek-v4-flash-0731:free'), false);
-  assert.equal(chain.includes('deepseek/deepseek-chat-v3-0324:free'), false);
-  assert.equal(chain[0], 'meta-llama/llama-3.3-70b-instruct:free');
-  assert.equal(chain.at(-1), 'openrouter/free');
+  assert.deepEqual(chain.slice(0, 3), ['provider/strong-70b', 'provider/fast-32b', 'provider/fallback-70b']);
+  assert.equal(chain.includes('openrouter/free'), false, 'never send the aggregator alias to a BYO provider');
+  assert.equal(modelChain({ tier: 'fast' })[0], 'provider/fast-32b', 'fast tier leads with the fast model');
 });
 
-test('an unreachable catalogue still yields a chain', async () => {
+test('a configured id is kept even when the provider catalogue omits it', async () => {
+  state.models = [entry('provider/other-70b')];
+  process.env.LLM_STRONG_MODEL = 'provider/private-70b';
+  await primeCatalogue();
+  assert.equal(modelChain()[0], 'provider/private-70b');
+});
+
+test('an unreachable catalogue still yields the configured chain', async () => {
   state.catalogueStatus = 500;
-  process.env.OPENROUTER_MODEL = 'custom/whatever:free';
+  process.env.LLM_STRONG_MODEL = 'provider/strong-70b';
   await primeCatalogue();
-  const chain = modelChain();
-  assert.equal(chain[0], 'custom/whatever:free', 'without a catalogue every id is assumed to exist');
-  assert.equal(chain.at(-1), 'openrouter/free');
+  assert.equal(modelChain()[0], 'provider/strong-70b');
 });
 
-test('an empty model, then a dead model, then a good model succeeds and is remembered', async () => {
-  state.models = [entry('a/empty-70b:free', { created: 3 }), entry('b/dead-70b:free', { created: 2 }), entry('c/good-70b:free', { created: 1 })];
-  state.behaviour = { 'a/empty-70b:free': 'empty', 'b/dead-70b:free': '404', 'c/good-70b:free': 'good' };
-
-  const result = await completeChat([{ role: 'user', content: 'explain binary search' }]);
-  assert.equal(result.model, 'c/good-70b:free');
-
-  assert.equal(modelChain()[0], 'c/good-70b:free', 'the known-good model is tried first next time');
-  state.requests = [];
-  await completeChat([{ role: 'user', content: 'again' }]);
-  assert.equal(state.requests[0].model, 'c/good-70b:free');
-});
-
-test('a model that rejects the reasoning field succeeds via the bare retry', async () => {
-  state.models = [entry('a/picky-70b:free')];
-  state.behaviour = { 'a/picky-70b:free': 'bare-only' };
-  const result = await completeChat([{ role: 'user', content: 'hello' }]);
-  assert.equal(result.model, 'a/picky-70b:free');
-  assert.equal('reasoning' in state.requests.at(-1), false);
-});
-
-test('an empty reply is retried with low reasoning effort', async () => {
-  state.models = [entry('a/hybrid-70b:free')];
-  state.behaviour = { 'a/hybrid-70b:free': 'empty-then-good' };
+test('no reasoning field is ever sent to a non-OpenRouter provider', async () => {
+  state.models = [entry('provider/a-70b')];
+  process.env.LLM_STRONG_MODEL = 'provider/a-70b';
   await completeChat([{ role: 'user', content: 'hello' }]);
-  assert.deepEqual(state.requests.at(-1).reasoning, { effort: 'low' });
+  assert.equal(state.requests.every((request) => !('reasoning' in request)), true);
 });
 
-test('an answer left in the reasoning field is still used', async () => {
-  state.models = [entry('a/reasoner-70b:free')];
-  state.behaviour = { 'a/reasoner-70b:free': 'reasoning-field' };
+test('an empty reply is retried once without inventing a reasoning field', async () => {
+  state.models = [entry('provider/hybrid-70b')];
+  process.env.LLM_STRONG_MODEL = 'provider/hybrid-70b';
+  state.behaviour = { 'provider/hybrid-70b': 'empty-then-good' };
+  const result = await completeChat([{ role: 'user', content: 'hello' }]);
+  assert.equal(result.text, LESSON_TEXT);
+  assert.equal(state.requests.every((request) => !('reasoning' in request)), true);
+});
+
+test('a model that rejects JSON mode is retried bare and remembered', async () => {
+  state.models = [entry('provider/picky-70b')];
+  process.env.LLM_STRONG_MODEL = 'provider/picky-70b';
+  state.behaviour = { 'provider/picky-70b': 'bare-only' };
+
+  const first = await completeChat([{ role: 'user', content: 'return json' }], { json: true });
+  assert.equal(first.model, 'provider/picky-70b');
+  assert.equal('response_format' in state.requests.at(-1), false);
+
+  state.requests = [];
+  await completeChat([{ role: 'user', content: 'again' }], { json: true });
+  assert.equal('response_format' in state.requests[0], false, 'the capability cache skips the rejected field next time');
+});
+
+test('an answer left in reasoning_content is still used', async () => {
+  state.models = [entry('provider/reasoner-70b')];
+  process.env.LLM_STRONG_MODEL = 'provider/reasoner-70b';
+  state.behaviour = { 'provider/reasoner-70b': 'reasoning-field' };
   assert.equal((await completeChat([{ role: 'user', content: 'hello' }])).text, LESSON_TEXT);
 });
 
+test('an empty model, then a dead model, then a good model succeeds and is remembered', async () => {
+  state.models = [entry('a/empty-70b', { created: 3 }), entry('b/dead-70b', { created: 2 }), entry('c/good-70b', { created: 1 })];
+  process.env.LLM_STRONG_MODEL = 'a/empty-70b';
+  process.env.LLM_FALLBACK_MODELS = 'b/dead-70b,c/good-70b';
+  state.behaviour = { 'a/empty-70b': 'empty', 'b/dead-70b': '404', 'c/good-70b': 'good' };
+
+  const result = await completeChat([{ role: 'user', content: 'explain binary search' }]);
+  assert.equal(result.model, 'c/good-70b');
+  assert.equal(result.provider, 'openai-compatible');
+  assert.equal(modelChain()[0], 'c/good-70b', 'the known-good model is tried first next time');
+});
+
 test('HTTP 200 carrying an error body is treated as a failure', async () => {
-  state.models = [entry('a/broken-70b:free', { created: 2 }), entry('b/good-70b:free', { created: 1 })];
-  state.behaviour = { 'a/broken-70b:free': 'error-200', 'b/good-70b:free': 'good' };
-  assert.equal((await completeChat([{ role: 'user', content: 'hello' }])).model, 'b/good-70b:free');
+  state.models = [entry('a/broken-70b', { created: 2 }), entry('b/good-70b', { created: 1 })];
+  process.env.LLM_STRONG_MODEL = 'a/broken-70b';
+  process.env.LLM_FALLBACK_MODELS = 'b/good-70b';
+  state.behaviour = { 'a/broken-70b': 'error-200', 'b/good-70b': 'good' };
+  assert.equal((await completeChat([{ role: 'user', content: 'hello' }])).model, 'b/good-70b');
 });
 
 test('a 401 fails fast without walking the chain', async () => {
-  state.models = [entry('a/model-70b:free'), entry('b/model-70b:free')];
-  state.behaviour = { 'a/model-70b:free': '401', 'b/model-70b:free': '401' };
+  state.models = [entry('a/model-70b'), entry('b/model-70b')];
+  process.env.LLM_STRONG_MODEL = 'a/model-70b';
+  process.env.LLM_FALLBACK_MODELS = 'b/model-70b';
+  state.behaviour = { 'a/model-70b': '401', 'b/model-70b': '401' };
   await assert.rejects(completeChat([{ role: 'user', content: 'hi' }]), /rejected the API key/);
   assert.equal(state.requests.length, 1);
 });
 
 test('a dead model is demoted, not deleted, and the learner error is readable', async () => {
-  state.models = [entry('a/dead-70b:free'), entry('b/live-70b:free', { created: 1 })];
-  state.behaviour = { 'a/dead-70b:free': '404', 'b/live-70b:free': '404', 'openrouter/free': '404' };
+  state.models = [entry('a/dead-70b'), entry('b/live-70b', { created: 1 })];
+  process.env.LLM_STRONG_MODEL = 'a/dead-70b';
+  process.env.LLM_FALLBACK_MODELS = 'b/live-70b';
+  state.behaviour = { 'a/dead-70b': '404', 'b/live-70b': '404' };
 
   await assert.rejects(completeChat([{ role: 'user', content: 'hi' }]), (error: Error) => {
-    assert.match(error.message, /^Every free AI model was busy, unavailable or returned unusable output \(tried \d+\)\. Please retry in a minute\./);
+    assert.match(error.message, /^Every configured AI model was busy, unavailable or returned unusable output \(tried \d+\)\. Please retry in a minute\./);
     assert.match(error.message, /HTTP 404/, 'per-model detail is kept after the summary');
     return true;
   });
-
-  const chain = modelChain();
-  assert.equal(chain.includes('a/dead-70b:free'), true, 'cool-down demotes rather than removes');
+  assert.equal(modelChain().includes('a/dead-70b'), true, 'cool-down demotes rather than removes');
 });
 
 test('a cooled-down model sorts behind a healthy one and behind a shorter cool-down', async () => {
-  state.models = [entry('a/dead-70b:free', { created: 3 }), entry('b/busy-70b:free', { created: 2 }), entry('c/good-70b:free', { created: 1 })];
-  state.behaviour = { 'a/dead-70b:free': '404', 'b/busy-70b:free': 'empty', 'c/good-70b:free': 'good' };
+  state.models = [entry('a/dead-70b', { created: 3 }), entry('b/busy-70b', { created: 2 }), entry('c/good-70b', { created: 1 })];
+  process.env.LLM_STRONG_MODEL = 'a/dead-70b';
+  process.env.LLM_FALLBACK_MODELS = 'b/busy-70b,c/good-70b';
+  state.behaviour = { 'a/dead-70b': '404', 'b/busy-70b': 'empty', 'c/good-70b': 'good' };
   await completeChat([{ role: 'user', content: 'hi' }]);
 
   const chain = modelChain();
-  assert.equal(chain[0], 'c/good-70b:free', 'the healthy model leads');
-  assert.ok(chain.indexOf('b/busy-70b:free') < chain.indexOf('a/dead-70b:free'), 'a 15m cool-down outranks a 6h one');
+  assert.equal(chain[0], 'c/good-70b', 'the healthy model leads');
+  assert.ok(chain.indexOf('b/busy-70b') < chain.indexOf('a/dead-70b'), 'a 15m cool-down outranks a 6h one');
 });
 
-test('the paid tier is only used after the free chain and only when configured', async () => {
-  state.models = [entry('a/dead-70b:free')];
-  state.behaviour = { 'a/dead-70b:free': '404', 'openrouter/free': '404', 'paid/reliable-mini': 'good' };
-  await assert.rejects(completeChat([{ role: 'user', content: 'hi' }]), /Every free AI model/);
+test('the optional paid tier is only used after the configured chain', async () => {
+  state.models = [entry('a/dead-70b')];
+  process.env.LLM_STRONG_MODEL = 'a/dead-70b';
+  state.behaviour = { 'a/dead-70b': '404', 'paid/reliable-mini': 'good' };
+  await assert.rejects(completeChat([{ role: 'user', content: 'hi' }]), /Every configured AI model/);
 
   resetRouter();
-  process.env.OPENROUTER_PAID_FALLBACK_MODEL = 'paid/reliable-mini';
-  const result = await completeChat([{ role: 'user', content: 'hi' }]);
-  assert.equal(result.model, 'paid/reliable-mini');
-  assert.equal(state.requests.at(-1).model, 'paid/reliable-mini');
+  process.env.LLM_PAID_FALLBACK_MODEL = 'paid/reliable-mini';
+  assert.equal((await completeChat([{ role: 'user', content: 'hi' }])).model, 'paid/reliable-mini');
 });
 
-test('stale env values and dead slugs still produce an answer', async () => {
-  process.env.OPENROUTER_MODEL = 'deepseek/deepseek-v4-flash-0731:free';
-  process.env.OPENROUTER_FALLBACK_MODELS = 'deepseek/deepseek-chat-v3-0324:free,qwen/qwen-2.5-72b-instruct:free';
-  state.models = [entry('a/live-70b:free')];
-  const result = await completeChat([{ role: 'user', content: 'hi' }]);
-  assert.equal(result.model, 'a/live-70b:free');
+test('a missing key is a clear configuration error', async () => {
+  delete process.env.LLM_API_KEY;
+  await assert.rejects(completeChat([{ role: 'user', content: 'hi' }]), /No LLM API key is configured/);
+});
+
+test('no configured model and no catalogue is a clear configuration error', async () => {
+  state.models = [];
+  await primeCatalogue();
+  await assert.rejects(completeChat([{ role: 'user', content: 'hi' }]), /No AI model is configured/);
+});
+
+test('streaming yields deltas then the model, with stream:true and no reasoning field', async () => {
+  state.models = [entry('provider/stream-70b')];
+  process.env.LLM_STRONG_MODEL = 'provider/stream-70b';
+
+  const chunks: any[] = [];
+  for await (const chunk of streamChat([{ role: 'user', content: 'hello' }])) chunks.push(chunk);
+
+  const deltas = chunks.filter((chunk) => chunk.type === 'delta').map((chunk) => chunk.text).join('');
+  assert.equal(deltas, '## Answer\nStreaming works. That is the whole answer.');
+  assert.deepEqual(chunks.at(-1), { type: 'model', model: 'provider/stream-70b', provider: 'openai-compatible' });
+  const request = state.requests.at(-1);
+  assert.equal(request.stream, true);
+  assert.equal('reasoning' in request, false);
+});
+
+test('streaming falls back to the next model before the first delta', async () => {
+  state.models = [entry('provider/dead-70b', { created: 2 }), entry('provider/live-70b', { created: 1 })];
+  process.env.LLM_STRONG_MODEL = 'provider/dead-70b';
+  process.env.LLM_FALLBACK_MODELS = 'provider/live-70b';
+  state.behaviour = { 'provider/dead-70b': '404', 'provider/live-70b': 'good' };
+
+  const chunks: any[] = [];
+  for await (const chunk of streamChat([{ role: 'user', content: 'hello' }])) chunks.push(chunk);
+
+  assert.equal(chunks.at(-1).model, 'provider/live-70b');
+  assert.match(chunks.filter((chunk) => chunk.type === 'delta').map((chunk) => chunk.text).join(''), /Streaming works/);
+});
+
+test('streaming with no reachable model throws before yielding anything', async () => {
+  state.models = [entry('provider/dead-70b')];
+  process.env.LLM_STRONG_MODEL = 'provider/dead-70b';
+  state.behaviour = { 'provider/dead-70b': '404' };
+
+  const chunks: any[] = [];
+  await assert.rejects(async () => {
+    for await (const chunk of streamChat([{ role: 'user', content: 'hello' }])) chunks.push(chunk);
+  }, /Every configured AI model/);
+  assert.equal(chunks.length, 0, 'callers can safely fall back when nothing was yielded');
 });

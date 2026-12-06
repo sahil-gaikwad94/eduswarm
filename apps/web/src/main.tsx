@@ -7,6 +7,7 @@ import './design/components.css';
 import './design/kit.css';
 import './design/shell.css';
 import './design/pages.css';
+import './design/chat.css';
 import './design/landing.css';
 
 createRoot(document.getElementById('root')!).render(<App />);

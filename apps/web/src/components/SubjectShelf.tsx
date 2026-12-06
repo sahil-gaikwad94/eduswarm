@@ -6,6 +6,7 @@
  * module name picks a stable edition (stock + motif) so a subject keeps the
  * same face everywhere it appears — shelf, opened contents, chapter spine.
  */
+import type React from 'react';
 import type { Topic } from '../app/types';
 import { cx, formatMinutes } from '../lib/format';
 
@@ -111,6 +112,7 @@ export function Book({
     <button
       type="button"
       className={cx('book', open && 'open')}
+      style={{ '--i': index } as React.CSSProperties}
       onClick={onOpen}
       aria-pressed={Boolean(open)}
     >
