@@ -146,7 +146,10 @@ Status: **built** (`src/pages/Lesson.tsx`, lesson block in `pages.css`).
   "for example…" sentences, and note / exam-tip / watch-out callouts for sentences that
   start that way. Ordinal runs become numbered points. Authored markdown (headings, lists,
   quotes, tables, code fences) is detected and handed to `RichText` untouched, so real
-  structure is never flattened. Nothing is invented: the blocks are the author's sentences.
+  structure is never flattened — its long paragraphs are still split at sentence
+  boundaries (`RichText` does this for every authored paragraph over ~55 words), so heading +
+  example sections read as example cards rather than slabs. Nothing is invented: the blocks
+  are the author's sentences.
 - **Landing points**: the subject of each definition sentence is bolded at render time
   ("**A set** is…"), and the section header carries its *key terms* as chips — the same
   words the reader just met, which double as "explain this" buttons in the Socratic pane.

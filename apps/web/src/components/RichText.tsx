@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { cx } from '../lib/format';
 import { normalizeMermaid } from '../lib/mermaid';
+import { splitSentences } from '../lib/study';
 import { FlowDiagram, parseFlowchart } from './FlowDiagram';
 
 /**
@@ -132,7 +133,29 @@ export function RichText({ text, className }: { text: string; className?: string
           const quote = lines.map((line) => line.replace(/^\s*>\s?/, '')).join(' ');
           return <blockquote key={i}><Inline text={quote} /></blockquote>;
         }
-        return <p key={i}><Inline text={trimmed.replace(/\n/g, ' ')} /></p>;
+        // One authored paragraph can run to a dozen sentences. Split it at
+        // sentence boundaries so the column keeps a rhythm (anything short is
+        // left exactly as written).
+        const flat = trimmed.replace(/\n/g, ' ');
+        const sentences = flat.split(/\s+/).length > 55 ? splitSentences(flat) : [];
+        if (sentences.length > 2) {
+          const chunks: string[] = [];
+          let buffer: string[] = [];
+          sentences.forEach((sentence) => {
+            buffer.push(sentence);
+            if (buffer.join(' ').split(/\s+/).length > 52) {
+              chunks.push(buffer.join(' '));
+              buffer = [];
+            }
+          });
+          if (buffer.length) chunks.push(buffer.join(' '));
+          return (
+            <div key={i} className="rich-para-group">
+              {chunks.map((chunk, j) => <p key={j}><Inline text={chunk} /></p>)}
+            </div>
+          );
+        }
+        return <p key={i}><Inline text={flat} /></p>;
       })}
     </div>
   );

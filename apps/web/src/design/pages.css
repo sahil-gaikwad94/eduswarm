@@ -788,6 +788,7 @@
   /* 40em ≈ 680px at 17px: a printed measure, not a stretched one. */
   .chapter-prose { max-width: 40em; font-size: 1.0625rem; line-height: 1.75; color: var(--ink-2); }
   .chapter-prose > .rich { display: grid; gap: 1.05em; }
+  .rich-para-group { display: grid; gap: 0.9em; }
   .chapter-prose .rich p { margin: 0; }
   .chapter-prose .rich strong { color: var(--ink); font-weight: 700; }
 
