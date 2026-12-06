@@ -183,7 +183,8 @@ Status: **built** (`components/ArtStage.tsx`, `pages/Book.tsx`, `Lesson.tsx`, `U
   journey, books, campfire, win. `ArtStage` maps the page's art key to its backdrop and lays
   a paper scrim over it — a horizontal fade on `view="right"` headers so copy sits on paper
   while the picture stays readable on the other side, a bottom fade on `view="full"`, and a
-  vertical fade on phones. The old pastel gradient stays underneath as the paint before the
+  vertical fade on phones (`data-scrim="left|bottom|top"`; onboarding asks for `top` because
+  its copy sits at the top). The old pastel gradient stays underneath as the paint before the
   image decodes and as the only thing that shows if an image ever fails.
 - **Chapter and book headers follow the same rule**, so the shell, the reader and the book
   page all open on a picture; the mastery plate on the spine sits on its own paper card so
@@ -196,7 +197,7 @@ Status: **built** (`components/ArtStage.tsx`, `pages/Book.tsx`, `Lesson.tsx`, `U
 
 ## 9. Verification (this pass)
 
-- `tsc` clean · 59/59 tests · `vite build` ✓ 19.6 s.
+- `tsc` clean · 59/59 tests · `vite build` ✓ 18.8 s.
 - axe **0 violations**: app 12 views light + dark, mobile 8 views, onboarding 4, landing 7,
   book page + contents, chapter top/mid/end light + dark.
 - `docW == vw` at 390 / 768 / 1024 / 1280 / 1440.

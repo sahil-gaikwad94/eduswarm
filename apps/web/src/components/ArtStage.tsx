@@ -49,13 +49,16 @@ export type ArtStageProps = {
   art: ArtKey;
   /** 'right' keeps the left half of the card for copy; 'full' centres it. */
   view?: 'full' | 'right';
+  /** Which side the copy sits on — decides where the paper fade goes. */
+  scrim?: 'left' | 'bottom' | 'top';
   className?: string;
   children?: React.ReactNode;
 };
 
-export function ArtStage({ art, view = 'full', className, children }: ArtStageProps) {
+export function ArtStage({ art, view = 'full', scrim, className, children }: ArtStageProps) {
+  const fade = scrim || (view === 'right' ? 'left' : 'bottom');
   return (
-    <div className={cx('stage', className)} data-art={art} data-view={view}>
+    <div className={cx('stage', className)} data-art={art} data-view={view} data-scrim={fade}>
       <div className="stage-bg" style={{ backgroundImage: `url("${artSrc(art)}")` }} aria-hidden="true" />
       {children}
     </div>

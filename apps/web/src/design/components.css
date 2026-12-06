@@ -697,9 +697,14 @@
       linear-gradient(94deg, var(--stage-paper) 0%, color-mix(in srgb, var(--stage-paper) 88%, transparent) 24%, color-mix(in srgb, var(--stage-paper) 54%, transparent) 46%, transparent 70%),
       radial-gradient(60% 80% at 88% 4%, rgba(255, 255, 255, 0.3), transparent 62%);
   }
-  .stage[data-view='full']::before {
+  .stage[data-scrim='bottom']::before {
     background:
       linear-gradient(0deg, var(--stage-paper) 0%, color-mix(in srgb, var(--stage-paper) 62%, transparent) 30%, transparent 62%),
+      radial-gradient(70% 90% at 84% 8%, rgba(255, 255, 255, 0.28), transparent 62%);
+  }
+  .stage[data-scrim='top']::before {
+    background:
+      linear-gradient(180deg, var(--stage-paper) 0%, var(--stage-paper) 26%, color-mix(in srgb, var(--stage-paper) 74%, transparent) 44%, transparent 68%),
       radial-gradient(70% 90% at 84% 8%, rgba(255, 255, 255, 0.28), transparent 62%);
   }
   .stage[data-art='camp'], .stage[data-art='journey'], .stage[data-art='grove'] { --hero-grad: var(--grad-sage); }
@@ -763,7 +768,7 @@
     .stage[data-view='right'] .stage-content { max-width: none; }
     .stage-bg { background-position: 68% 82%; }
     /* On a phone the copy covers the card, so the picture sinks to the bottom. */
-    .stage::before, .stage[data-view='full']::before {
+    .stage::before, .stage[data-scrim='bottom']::before, .stage[data-scrim='top']::before {
       background: linear-gradient(180deg, var(--stage-paper) 0%, var(--stage-paper) 44%, color-mix(in srgb, var(--stage-paper) 78%, transparent) 70%, transparent 100%);
     }
     .stage-overlap { margin: 0; }

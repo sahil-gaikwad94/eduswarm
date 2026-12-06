@@ -143,7 +143,7 @@ export function Onboarding() {
   return (
     <main className="onboarding">
       <div className="onboarding-stage" data-universe={form.goal}>
-        <ArtStage key={`${step}-${form.goal}`} art={art} className="onboarding-stage-3d">
+        <ArtStage key={`${step}-${form.goal}`} art={art} scrim="top" className="onboarding-stage-3d">
           <div className="stage-content onboarding-stage-content">
             <p className="stage-eyebrow">Step {step + 1} of {STEPS.length}</p>
             <h2 className="stage-title">{step === 0 ? `Hello, ${form.name.trim() || 'learner'}.` : step === 1 ? universe.title : 'One quest a day.'}</h2>
