@@ -75,6 +75,30 @@ class ModelAttemptError(Exception):
         self.detail = detail
         self.status = status
 
+
+def _clean_detail(detail: str) -> str:
+    """One short human line from a provider error body.
+
+    Raw upstream JSON must never reach a learner-facing message (it leaked
+    provider internals mid-object in the job banner); secrets are redacted
+    defensively.
+    """
+    import re as _re
+
+    text = str(detail or "")
+    try:
+        parsed = json.loads(text)
+    except Exception:
+        parsed = None
+    if isinstance(parsed, dict):
+        error = parsed.get("error") if isinstance(parsed.get("error"), dict) else {}
+        picked = error.get("message") or error.get("code") or parsed.get("message") or parsed.get("detail")
+        if picked:
+            text = str(picked)
+    text = _re.sub(r"\s+", " ", text).strip()
+    text = _re.sub(r"sk-[A-Za-z0-9_-]{8,}", "[redacted]", text)
+    return text[:160]
+
 STOPWORDS = frozenset(
     "a an the and or but of to in on for with is are was were be been being "
     "this that these those it its as at by from into over after before between "
@@ -391,12 +415,18 @@ class OpenRouterRag:
             raise ModelAttemptError(model, ROUTER.classify(status, detail), f"HTTP {status}: {detail}" if status else detail, status)
         raise ModelAttemptError(model, "unusable", detail or "no usable reply")
 
-    def _run_chain(self, *, messages: list[dict[str, str]], max_tokens: int, temperature: float, json_mode: bool, attempt_timeout: float, total_budget: float, max_attempts: int, handle: Callable[[str, str], Any], tier: str = "strong") -> tuple[Any, str]:
+    def _run_chain(self, *, messages: list[dict[str, str]], max_tokens: int, temperature: float, json_mode: bool, attempt_timeout: float, total_budget: float, max_attempts: int, handle: Callable[[str, str], Any], tier: str = "strong", corrective: bool = False) -> tuple[Any, str]:
         """Walk the router's chain until `handle` accepts a reply.
 
         `handle(text, model)` returns the caller's value, or raises ValueError
         to reject this model's output and move on. Only a 401 aborts early —
         every other failure is model-specific and recorded as a cool-down.
+
+        With `corrective`, a validation rejection earns the *same* model one
+        retry carrying the exact rejection reason: free models routinely
+        return four sections instead of six, and "you returned 4 sections;
+        at least 5 are required — fix it" fixes that far more often than
+        discarding the model outright.
         """
         self._require_key()
         chain = ROUTER.model_chain(self.settings.base_url, self.settings.api_key, include_paid=True)
@@ -407,32 +437,47 @@ class OpenRouterRag:
         started = time.monotonic()
         failures: list[str] = []
         for model in models_to_try:
-            remaining = total_budget - (time.monotonic() - started)
-            if remaining <= 5:
-                failures.append("the time budget for this step was exhausted")
+            attempt_messages = list(messages)
+            for attempt in range(2 if corrective else 1):
+                remaining = total_budget - (time.monotonic() - started)
+                if remaining <= 5:
+                    failures.append("the time budget for this step was exhausted")
+                    break
+                try:
+                    text, _finish = self._attempt_model(
+                        model, attempt_messages,
+                        max_tokens=max_tokens, temperature=temperature, json_mode=json_mode,
+                        timeout=min(attempt_timeout, remaining),
+                    )
+                except ModelAttemptError as exc:
+                    if exc.status == 401:
+                        # Only a rejected key is global; 402/403 are usually tier- or
+                        # model-specific, so they must not abort the whole chain.
+                        raise RuntimeError(f"The AI provider rejected the API key — {_clean_detail(exc.detail)}") from exc
+                    ROUTER.penalise(model, exc.kind, exc.detail)
+                    failures.append(f"{model} {_clean_detail(exc.detail)}")
+                    break
+                try:
+                    value = handle(text, model)
+                except ValueError as exc:
+                    remaining = total_budget - (time.monotonic() - started)
+                    if corrective and attempt == 0 and remaining > 90:
+                        attempt_messages = [
+                            *messages,
+                            {"role": "user", "content": (
+                                f"Your previous reply was rejected: {_clean_detail(str(exc))}. "
+                                "Return a corrected JSON object that fixes exactly that — "
+                                "same shape, complete content, no commentary, no Markdown fences."
+                            )},
+                        ]
+                        continue
+                    ROUTER.penalise(model, "unusable", str(exc))
+                    failures.append(f"{model} returned unusable output: {_clean_detail(str(exc))}")
+                    break
+                ROUTER.mark_ok(model)
+                return value, model
+            if failures and failures[-1] == "the time budget for this step was exhausted":
                 break
-            try:
-                text, _finish = self._attempt_model(
-                    model, messages,
-                    max_tokens=max_tokens, temperature=temperature, json_mode=json_mode,
-                    timeout=min(attempt_timeout, remaining),
-                )
-            except ModelAttemptError as exc:
-                if exc.status == 401:
-                    # Only a rejected key is global; 402/403 are usually tier- or
-                    # model-specific, so they must not abort the whole chain.
-                    raise RuntimeError(f"The AI provider rejected the API key — {exc.detail}") from exc
-                ROUTER.penalise(model, exc.kind, exc.detail)
-                failures.append(f"{model} {exc.detail}")
-                continue
-            try:
-                value = handle(text, model)
-            except ValueError as exc:
-                ROUTER.penalise(model, "unusable", str(exc))
-                failures.append(f"{model} returned unusable output: {exc}")
-                continue
-            ROUTER.mark_ok(model)
-            return value, model
         raise RuntimeError(
             f"Every free AI model was busy, unavailable or returned unusable output (tried {len(models_to_try)}). "
             "Please retry in a minute. — " + " | ".join(failures[:4])
@@ -471,6 +516,7 @@ class OpenRouterRag:
             total_budget=STRUCTURED_TOTAL_BUDGET,
             max_attempts=STRUCTURED_MAX_ATTEMPTS,
             handle=handle,
+            corrective=True,
         )
         return result
 
@@ -522,9 +568,9 @@ class OpenRouterRag:
                 return
             except ModelAttemptError as exc:
                 if exc.status == 401:
-                    raise RuntimeError(f"The AI provider rejected the API key — {exc.detail}") from exc
+                    raise RuntimeError(f"The AI provider rejected the API key — {_clean_detail(exc.detail)}") from exc
                 ROUTER.penalise(model, exc.kind, exc.detail)
-                failures.append(f"{model} {exc.detail}")
+                failures.append(f"{model} {_clean_detail(exc.detail)}")
                 if produced:
                     # The learner already saw partial text; never splice.
                     raise RuntimeError(f"The stream failed after it started: {exc.detail}") from exc

@@ -249,7 +249,20 @@ export function Lesson() {
     toast({ text: 'Place lit · +40 XP', tone: 'success', icon: <Check size={16} /> });
   };
 
-  const stageIndex = Math.max(0, STAGES.findIndex((stage) => stage.toLowerCase() === String(job?.stage || '').toLowerCase()));
+  // Runtime agent names drift from pill labels ('Practice Author' vs
+  // 'Practice Team', 'Runtime'/'Provider' fallbacks) — alias them so the
+  // progress pills light the right step instead of resetting to Dean.
+  const stageIndex = (() => {
+    const raw = String(job?.stage || '').toLowerCase();
+    const alias: Record<string, string> = {
+      'practice author': 'practice team',
+      runtime: 'dean',
+      provider: 'notes author',
+    };
+    const key = alias[raw] || raw;
+    const found = STAGES.findIndex((stage) => stage.toLowerCase() === key);
+    return found >= 0 ? found : 0;
+  })();
   const depthLabel = pack?.depth === 'eli5' ? 'ELI5' : pack?.depth === 'deep' ? 'Deep dive' : 'Standard';
   const goTo = (index: number) => {
     const target = articleRef.current?.querySelector<HTMLElement>(`[data-section="${index}"]`);

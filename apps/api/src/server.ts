@@ -1483,15 +1483,37 @@ function attachLocalCompanion(packageData: any, topicId: string): any {
  * The failure carries structured diagnostics (stage, reason, retryable) so the
  * UI can say what actually happened instead of "the AI team is offline".
  */
+/**
+ * One short, human reason for a failed generation. The raw provider detail
+ * (HTTP bodies, model ids, JSON fragments) stays in server logs only — it
+ * previously landed mid-object in the learner's job banner.
+ */
+function summarizeFailure(reason: string): string {
+  const text = String(reason || '');
+  if (/usable note sections|only \d+ (usable )?note sections/i.test(text)) return 'the model returned a lesson that was too short';
+  if (/sections? (are|is) missing|no note section/i.test(text)) return 'the model returned no usable lesson sections';
+  if (/HTTP 429|rate.?limit|per-day|per_day/i.test(text)) return 'the AI provider is rate-limited right now';
+  if (/HTTP 401|rejected the API key/i.test(text)) return 'the AI provider rejected the configured API key — check LLM_API_KEY';
+  if (/HTTP 404|HTTP 410|no longer exists|could not be found/i.test(text)) return 'the configured AI model is no longer available';
+  if (/timed out|timeout/i.test(text)) return 'the AI team took too long to respond';
+  if (/unreachable|ECONNREFUSED|fetch failed|Connection refused|runtime is unavailable/i.test(text)) return 'the AI runtime was asleep or unreachable';
+  if (/Every (free |configured )?AI model|models? (was|were) busy|busy, unavailable/i.test(text)) return 'every available AI model was busy or returned unusable output';
+  if (/citation/i.test(text)) return 'the lesson could not be verified against its sources';
+  return 'the AI team hit a provider problem';
+}
+
 async function fallbackOrFail(id: string, topicId: string, reason: string, detail: { stage?: string; errorCode?: string } = {}) {
   const job = await store.getJob(id);
+  const summary = summarizeFailure(reason);
+  console.error(`[job ${id}] generation failed (${detail.errorCode || 'ai_unavailable'}): ${String(reason).slice(0, 500)} — learner sees: ${summary}`);
+  const stage = detail.stage || 'Provider';
   if (job?.regenerate && job?.hadContent) {
     return updateJob(id, {
       status: 'failed',
-      stage: detail.stage || 'Provider',
+      stage,
       errorCode: detail.errorCode || 'ai_unavailable',
-      message: `Your saved kit was kept untouched — the AI team could not finish this regeneration (${reason.slice(0, 180)}). Try again in a few minutes.`,
-      diagnostics: { stage: detail.stage || 'Provider', reason: reason.slice(0, 300), retryable: true, savedKitKept: true },
+      message: `Your saved kit was kept untouched — ${summary}. Try again in a few minutes.`,
+      diagnostics: { stage, reason: summary, retryable: true, savedKitKept: true },
     });
   }
   if (recoverWithLocalFallback) {
@@ -1499,16 +1521,16 @@ async function fallbackOrFail(id: string, topicId: string, reason: string, detai
     await runLocalFallback(id, topicId);
     const after = await store.getJob(id);
     if (after && after.status === 'completed' && before) {
-      await updateJob(id, { diagnostics: { stage: detail.stage || 'Runtime', reason: reason.slice(0, 300), retryable: true, servedAuthoredChapter: true } });
+      await updateJob(id, { diagnostics: { stage: detail.stage || 'Runtime', reason: summary, retryable: true, servedAuthoredChapter: true } });
     }
     return;
   }
   return updateJob(id, {
     status: 'failed',
-    stage: detail.stage || 'Provider',
+    stage,
     errorCode: detail.errorCode || 'ai_unavailable',
-    message: reason,
-    diagnostics: { stage: detail.stage || 'Provider', reason: reason.slice(0, 300), retryable: true, savedKitKept: false },
+    message: `${summary[0].toUpperCase()}${summary.slice(1)}. Please retry in a few minutes.`,
+    diagnostics: { stage, reason: summary, retryable: true, savedKitKept: false },
   });
 }
 

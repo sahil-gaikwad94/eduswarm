@@ -53,23 +53,24 @@ CATALOGUE_RETRY_SECONDS = 60
 CATALOGUE_TIMEOUT_SECONDS = 8
 
 MIN_CONTEXT = 32_000
-MIN_PARAMETER_BILLIONS = 20.0
+MIN_PARAMETER_BILLIONS = 8.0
 MAX_DISCOVERED = 8
 
 # Models that cannot write a lesson: safety/guard classifiers, embedding and
 # rerank endpoints, media models, and small/experimental families that reliably
 # fail structured JSON.
 EXCLUDED_ID = re.compile(
-    r"safety|guard|moderat|embed|rerank|lyria|tts|whisper|vision|image|audio|omni|lfm|dolphin|vl",
+    r"safety|guard|moderat|embed|rerank|lyria|tts|whisper|vision|image|audio|omni|lfm|dolphin|vl|jev|judge|reward|arbiter|classifier",
     re.IGNORECASE,
 )
 
 LAST_RESORT_MODEL = "openrouter/free"
 
 # Verified against the live catalogue before use — this is only a starting
-# order, never a requirement. Snapshot taken July 2026.
+# order, never a requirement. Mirrors apps/api/src/llm.ts exactly (the old
+# unprefixed "deepseek-v4.1-flash-free" entry drifted and wasted attempts).
 CURATED_MODELS = [
-    "deepseek-v4.1-flash-free",
+    "qwen/qwen3-next-80b-a3b-instruct:free",
     "meta-llama/llama-3.3-70b-instruct:free",
     "openai/gpt-oss-120b:free",
     "google/gemma-4-31b-it:free",
@@ -328,10 +329,29 @@ class ModelRouter:
 
     # -------------------------------------------------------------- chain ---
     def discovered(self, entries: dict[str, dict[str, Any]], exclude: Iterable[str], openrouter: bool | None = None) -> list[str]:
-        """Newest eligible chat models, structured-output capable ones first."""
+        """Eligible chat models, best first.
+
+        Newest-first alone surfaces freshly-published experimental junk (the
+        `jev-*` judge models that broke Notes generation). Rank instead by:
+        structured-output support, then parameter size (declared or parsed
+        from the id; unknown size gets a neutral score), then context, and
+        only then recency.
+        """
         skip = set(exclude)
         candidates = [entry for model_id, entry in entries.items() if model_id not in skip and is_eligible(entry, openrouter)]
-        candidates.sort(key=lambda entry: (0 if supports_structured_output(entry) else 1, -(_as_float(entry.get("created")) or 0.0)))
+
+        def rank(entry: dict[str, Any]) -> tuple[Any, ...]:
+            model_id = str(entry.get("id") or "")
+            size = parameter_billions(model_id, entry) or 12.0
+            context = _as_float(entry.get("context_length")) or _as_float((entry.get("top_provider") or {}).get("context_length")) or 0.0
+            return (
+                0 if supports_structured_output(entry) else 1,
+                -size,
+                -context,
+                -(_as_float(entry.get("created")) or 0.0),
+            )
+
+        candidates.sort(key=rank)
         return [str(entry["id"]) for entry in candidates[:MAX_DISCOVERED]]
 
     def model_chain(self, base_url: str, api_key: str = "", fetch: bool = True, include_paid: bool = False) -> list[str]:

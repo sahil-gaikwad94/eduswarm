@@ -239,8 +239,13 @@ class KnowledgeDocument(BaseModel):
 # is generated in two calls (see AgentGraph.compose).
 MIN_SECTIONS = 5
 MAX_SECTIONS = 6
-DEEP_MIN_SECTIONS = 10
-DEEP_MAX_SECTIONS = 14
+# Deep is a 5,000–5,550-word treatment in 16 sections, authored in three
+# batched calls (see AgentGraph.compose_deep): one response cannot hold
+# ~5k words of notes plus claims without truncating on free-tier models.
+DEEP_MIN_SECTIONS = 12
+DEEP_MAX_SECTIONS = 18
+DEEP_WORD_BUDGET = 5250
+DEEP_WORD_FLOOR = 4500
 
 
 def lesson_shape_checker(minimum: int = MIN_SECTIONS, require_claims: bool = True) -> Callable[[Any], None]:
@@ -385,9 +390,9 @@ class AgentGraph:
         # explanation, avoiding the former three-page wall of text and a
         # second provider round-trip.
         plans = {
-            "eli5": {"sections": 5, "word_budget": 620, "practice": (5, 4, 2), "tone": "a story-first explainer for a complete beginner; define jargon immediately and use one tiny example"},
-            "standard": {"sections": 6, "word_budget": 900, "practice": (5, 4, 3), "tone": "a concise, rigorous tutor; prioritize the mental model, formal rule, worked trace, trade-off, and trap"},
-            "deep": {"sections": 12, "word_budget": 3000, "practice": (10, 8, 5), "tone": "a senior mentor writing a definitive long-form treatment; derive results rather than asserting them, and cover the material an interviewer or examiner would probe after the obvious answer"},
+            "eli5": {"sections": 5, "word_budget": 620, "practice": (5, 4, 2), "tone": "a story-first explainer for a complete beginner; define jargon immediately in plain words, use one tiny example, short sentences, no prior knowledge assumed"},
+            "standard": {"sections": 6, "word_budget": 900, "practice": (5, 4, 3), "tone": "a patient tutor for a smart beginner: simple words and an everyday analogy first, every technical term defined on first use, then the formal rule, a worked trace, trade-offs, and the trap — rigorous but never jargon-first"},
+            "deep": {"sections": 16, "word_budget": DEEP_WORD_BUDGET, "practice": (10, 8, 5), "tone": "a patient senior mentor teaching a complete beginner at full depth: plain words and analogies first, every term defined in a simple sentence, short sentences, no step skipped — then derivations, complexity counting, edge cases, trade-offs, and interview-grade probes. Simple language, genuinely deep content: 5,000–5,550 words across exactly 16 sections"},
         }
         plan = plans[depth]
         self.state.context = {
@@ -494,55 +499,139 @@ class AgentGraph:
             return "Every claim must cite at least two distinct chunk IDs from the evidence, and use no facts outside the evidence."
         return "Every claim must cite exactly two distinct chunk IDs from two different sources, and use no facts outside the evidence."
 
-    def compose(self):
-        """Author the lesson. Deep is split into two calls; the rest use one.
+    # Beginner-first rules shared by every authoring prompt: simple language
+    # up front, real depth underneath. Depth must never read like a textbook
+    # dropped on a novice, and simplicity must never become shallowness.
+    BEGINNER_RULES = (
+        "Write for a smart complete beginner. Simple words first: open each idea with a plain sentence or everyday "
+        "analogy, define every technical term on first use in one short plain sentence, use short sentences, and "
+        "never assume prior knowledge. Show every step of traces and derivations — no 'it can be shown'. "
+        "After the simple explanation, go deep: the why, the proof or counting argument, what breaks at the edges. "
+        "Depth means thoroughness, not harder vocabulary."
+    )
 
-        A 3000-word long-form treatment plus 10 flashcards, 8 quiz items and 5
-        prompts cannot fit one free-tier response without truncating, and a
-        truncated deep lesson is worse than a shorter one. So deep asks for
-        notes and claims first, then practice against those claims. Standard and
-        ELI5 stay on the single call, which is faster and has always fit.
+    # Deep blueprint: 16 sections in three authoring batches (~5,250 words
+    # total). Each batch is one model call so no single response truncates.
+    DEEP_BATCHES = [
+        (
+            "Foundations — the patient on-ramp",
+            [
+                "Intuition and scope: what this is, why it exists, one everyday analogy carried through the lesson",
+                "Precise definition and the mental model: the exact statement, then a picture in words",
+                "The vocabulary, decoded: every term a beginner will meet, defined in one plain sentence each",
+                "A fully worked trace: a tiny concrete case stepped through with intermediate state shown at every step",
+                "The formal statement: symbols introduced only after the plain-words version, and what each symbol means",
+            ],
+            "~1,750 words (about 350 per section, 2-3 short paragraphs each)",
+        ),
+        (
+            "Core mechanics — derive it, don't just state it",
+            [
+                "First-principles derivation: build the result from the definition step by step, justifying each step",
+                "Complexity / cost analysis: show the counting argument, best/average/worst where they differ",
+                "Implementation decisions that matter: the naive version, its flaw, and the decision that fixes it",
+                "Reading real code: walk a short implementation line by line, saying what each line protects against",
+                "Edge cases and failure modes: empty input, tiny input, worst-case input, overflow/precondition abuse",
+                "Debugging and common errors: symptom, root cause, fix — the mistakes learners actually make",
+            ],
+            "~1,750 words (about 290 per section; traces and counting may run longer)",
+        ),
+        (
+            "Judgment — use it like a senior",
+            [
+                "Trade-offs against at least two named alternatives: what each wins, what each loses, when to choose which",
+                "How this generalises: where the same idea shows up in real systems and production work",
+                "What examiners and interviewers probe after the obvious answer — with a model answer for each probe",
+                "Common misconceptions and traps: the plausible wrong belief, and exactly why it is wrong",
+                "Self-check and first practice plan: the questions to answer unaided before moving on, and what to practise first",
+            ],
+            "~1,750 words (about 350 per section)",
+        ),
+    ]
+
+    def _deep_expansion_batch(self, missing_words: int) -> tuple[list[str], int]:
+        per_section = max(220, min(400, missing_words // 4))
+        return [
+            "Talks through two harder worked examples with different shapes (different input sizes / structures), every intermediate step shown",
+            "Failure autopsy: a realistic exam or production failure caused by misunderstanding this topic, dissected decision by decision",
+            "The connective tissue: how today's idea links to the neighbouring ideas a learner meets next, and what to unlearn later",
+            "Rapid-fire consolidation: the ten facts worth memorising, each stated as a one-line rule with its reason attached",
+        ], per_section
+
+    @staticmethod
+    def _section_words(sections: list[dict[str, Any]]) -> int:
+        return sum(len(str(section.get("body", "")).split()) for section in sections if isinstance(section, dict))
+
+    def _author_notes_batch(self, prompt: str, minimum: int, long: bool, label: str) -> dict[str, Any]:
+        require_claims = self.state.context.get("evidence_mode") != "synthesis"
+        return self.run_agent(
+            "Notes Author", label,
+            "Notes get their own call sized to fit a free-tier response; sharing one response with practice truncates the JSON.",
+            lambda: self.rag.structured_generate(prompt, validator=lesson_shape_checker(minimum, require_claims=require_claims), long=long),
+            "structured_generate",
+        )
+
+    @staticmethod
+    def _merge_notes_batch(merged_sections: list[dict[str, Any]], merged_claims: list[dict[str, Any]], batch: dict[str, Any]) -> None:
+        """Append one batch, remapping its local claimIds onto the global list."""
+        offset = len(merged_claims)
+        batch_claims = batch.get("claims") or []
+        for section in (batch.get("notes") or {}).get("sections") or []:
+            if not isinstance(section, dict):
+                continue
+            remapped: list[int] = []
+            for value in section.get("claimIds") or []:
+                try:
+                    index = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= index < len(batch_claims) and offset + index not in remapped:
+                    remapped.append(offset + index)
+            section = {**section, "claimIds": remapped}
+            merged_sections.append(section)
+        merged_claims.extend(claim for claim in batch_claims if isinstance(claim, dict))
+
+    def compose(self):
+        """Author the lesson, then its practice — in separate model calls.
+
+        One response holding notes + claims + flashcards + quiz + prompts is
+        exactly what free-tier models truncate; the salvaged JSON then fails
+        the section floor and the whole job dies. So every depth splits:
+        notes and claims first (deep: three batches totalling 5,000–5,550
+        words), practice second against the finished claims. Practice is
+        recoverable — the local curator fills it if that call fails — so a
+        practice outage never throws away finished notes.
         """
         if self.state.context.get("depth") == "deep":
-            return self.compose_deep()
+            self.compose_deep()
+            return
 
         context = self.state.context
-        flashcards, quiz, pyqs = context["practice_target"]
-        prompt = f'''You are the EduSwarm lesson author, {context['tone']}. Return JSON only. Build one compact, evidence-grounded package with this exact shape:
-{self.SHAPE}.
-
-Topic: {context['topic']['title']}. Learner level: {self.state.learner_level}. Write exactly {context['section_target']} note sections and approximately {context['word_budget']} words across the note bodies (never more than {context['word_budget'] + 150}). Use this order where applicable: intuition and scope; definitions/mental model; one worked trace; implementation or applied workflow; trade-offs and failure modes; exam/interview or production transfer. Each body is 1-2 short paragraphs; use at most one small code or table block in the whole notes. Do not repeat definitions. A local companion already supplies extra code, diagrams, source links, and drills.
-
-Create {flashcards} active-recall flashcards, {quiz} four-option quiz questions, and {pyqs} exam/application prompts in the SAME response. Quiz explanations must give the governing rule and why the most tempting distractor is wrong. Every section and practice item needs claimIds. Make claims atomically checkable. Write 8 to 10 claims in total. {self.citation_rule()} Output only the JSON object, keys in order notes, claims, flashcards, quiz, pyqs.
-
-''' + self.evidence_block()
-        # The shape check runs inside the model chain: a structurally wrong
-        # reply costs one model attempt instead of failing the learner's job.
-        generated = self.run_agent("Notes Author", "Generate the compact lesson and practice in one model call", "A single schema-constrained response removes a slow second provider request while retaining claim provenance.", lambda: self.rag.structured_generate(prompt, validator=lesson_shape_checker(MIN_SECTIONS, require_claims=self.state.context.get("evidence_mode") != "synthesis")), "structured_generate")
-        self.state.artifacts.update(generated)
-        self.state.current_node = "practice"
-
-    def compose_deep(self):
-        """Two-call long-form authoring: notes and claims, then practice."""
-        context = self.state.context
-        flashcards, quiz, pyqs = context["practice_target"]
-        notes_prompt = f'''You are the EduSwarm lesson author, {context['tone']}. Return JSON only with this exact shape:
+        prompt = f'''You are the EduSwarm lesson author, {context['tone']}. Return JSON only. Build the evidence-grounded notes and claims with this exact shape:
 {{"notes":{{"sections":[{{"heading":str,"body":str,"claimIds":[int]}}]}},"claims":[{{"text":str,"evidenceIds":[str,str]}}]}}.
 
-Topic: {context['topic']['title']}. Learner level: {self.state.learner_level}. This is the DEEP treatment: write exactly {context['section_target']} note sections totalling roughly {context['word_budget']} words. Go well beyond an introduction. Cover, in a sensible order: intuition and scope; precise definitions and the mental model; a fully worked trace with intermediate state; the formal statement and a compact derivation or proof sketch; complexity or cost analysis; implementation with the decisions that matter; edge cases and failure modes; trade-offs against at least two named alternatives and when each wins; how the idea generalises or transfers; what an examiner or interviewer probes after the obvious answer; and common misconceptions with the reason each is wrong.
-
-Each body is 2-3 substantial paragraphs. Derive results rather than asserting them, and do not repeat a definition once given. Write 10 to 14 claims in total, each atomically checkable. {self.citation_rule()} Output only the JSON object, keys in order notes, claims.
+Topic: {context['topic']['title']}. Learner level: {self.state.learner_level}. Write exactly {context['section_target']} note sections and approximately {context['word_budget']} words across the note bodies (never more than {context['word_budget'] + 150}). Use this order where applicable: intuition and scope; definitions/mental model; one worked trace; implementation or applied workflow; trade-offs and failure modes; exam/interview or production transfer. Each body is 1-2 short paragraphs; use at most one small code or table block in the whole notes. Do not repeat definitions. {self.BEGINNER_RULES} Write 8 to 10 claims in total, each atomically checkable. {self.citation_rule()} Output only the JSON object, keys in order notes, claims.
 
 ''' + self.evidence_block()
-        notes = self.run_agent("Notes Author", f"Write the deep lesson ({context['section_target']} sections)", "A long-form treatment needs its own call; sharing one response with practice would truncate the JSON.", lambda: self.rag.structured_generate(notes_prompt, validator=lesson_shape_checker(DEEP_MIN_SECTIONS, require_claims=context.get("evidence_mode") != "synthesis"), long=True), "structured_generate")
+        notes = self._author_notes_batch(prompt, MIN_SECTIONS, False, "Generate the lesson notes and claims")
         self.state.artifacts.update(notes)
+        self._author_practice()
+        self.state.current_node = "practice"
 
+    def _author_practice(self) -> None:
+        """Second call: practice built against the finished claims.
+
+        Recoverable by design — on failure the local curator (practice node)
+        fills every item from the claims, so notes are never lost to it.
+        """
+        context = self.state.context
+        flashcards, quiz, pyqs = context["practice_target"]
         claims = self.state.artifacts.get("claims", [])
         claim_list = "\n".join(f"{index}. {claim.get('text', '')}" for index, claim in enumerate(claims))
         practice_prompt = f'''Return JSON only with this exact shape:
 {{"flashcards":[{{"question":str,"answer":str,"claimIds":[int]}}],"quiz":[{{"question":str,"options":[str,str,str,str],"answer":int,"explanation":str,"claimIds":[int]}}],"pyqs":[{{"year":int,"question":str,"difficulty":"easy|medium|hard","claimIds":[int]}}]}}.
 
-Topic: {context['topic']['title']}. Build exam-grade practice for the deep lesson whose verified claims are listed below. Create exactly {flashcards} active-recall flashcards, {quiz} four-option quiz questions, and {pyqs} application or exam prompts.
+Topic: {context['topic']['title']}. Build exam-grade practice for the lesson whose verified claims are listed below. Create exactly {flashcards} active-recall flashcards, {quiz} four-option quiz questions, and {pyqs} application or exam prompts.
 
 Make the quiz discriminating: test the reasoning, not recall of a phrase. Every explanation must give the governing rule and say why the most tempting distractor is wrong. At least two prompts must require multi-step work. Every item needs claimIds referring to the numbered claims below, and must stay within what those claims support.
 
@@ -554,16 +643,79 @@ CLAIMS:
             if not isinstance(package, dict) or not package.get("flashcards") or not package.get("quiz"):
                 raise ValueError("the practice reply is missing flashcards or quiz items")
 
+        deep = context.get("depth") == "deep"
         try:
-            practice = self.run_agent("Practice Author", f"Write deep practice ({flashcards} cards, {quiz} quiz, {pyqs} prompts)", "Deep practice is generated against the finished claims so it can be harder and multi-step.", lambda: self.rag.structured_generate(practice_prompt, validator=check_practice, long=True), "structured_generate")
+            practice = self.run_agent("Practice Author", f"Write practice ({flashcards} cards, {quiz} quiz, {pyqs} prompts)", "Practice is generated against the finished claims so it can be harder and multi-step, in a response sized to fit.", lambda: self.rag.structured_generate(practice_prompt, validator=check_practice, long=deep), "structured_generate")
         except Exception:
-            # Practice is recoverable: the local curator fills it from the
-            # claims. Losing the long-form notes to a practice failure is not.
             practice = {}
         for key in ("flashcards", "quiz", "pyqs"):
             if practice.get(key):
                 self.state.artifacts[key] = practice[key]
+
+    def compose_deep(self):
+        """Three batched authoring passes: 16 sections, 5,000–5,550 words.
+
+        Batch 1 lays the beginner on-ramp, batch 2 derives the mechanics,
+        batch 3 builds senior judgment. Each claimIds set is batch-local and
+        remapped on merge. A failed later batch degrades gracefully (the
+        lesson still publishes if at least DEEP_MIN_SECTIONS sections and
+        roughly 4,500 words landed); a shortfall triggers one expansion
+        batch aimed at the missing word count.
+        """
+        context = self.state.context
+        merged_sections: list[dict[str, Any]] = []
+        merged_claims: list[dict[str, Any]] = []
+
+        def batch_prompt(part: int, title: str, blueprint: list[str], words: str, count: int) -> str:
+            numbered = "\n".join(f"{index + 1}. {item}" for index, item in enumerate(blueprint))
+            return f'''You are the EduSwarm lesson author, {context['tone']}. Return JSON only with this exact shape:
+{{"notes":{{"sections":[{{"heading":str,"body":str,"claimIds":[int]}}]}},"claims":[{{"text":str,"evidenceIds":[str,str]}}]}}.
+
+Topic: {context['topic']['title']}. Learner level: {self.state.learner_level}. This is part {part} of 3 of the DEEP treatment ({title}). Write exactly {count} note sections totalling {words}. Cover these sections in this order:
+{numbered}
+
+{self.BEGINNER_RULES} Derive results rather than asserting them, and do not repeat a definition once given. Write 5 to 6 claims in total for this part, each atomically checkable, and give every section claimIds referring to THIS part's claims only (0-based). {self.citation_rule()} Output only the JSON object, keys in order notes, claims.
+
+''' + self.evidence_block()
+
+        for part, (title, blueprint, words) in enumerate(self.DEEP_BATCHES, start=1):
+            prompt = batch_prompt(part, title, blueprint, words, len(blueprint))
+            try:
+                batch = self._author_notes_batch(prompt, 4, True, f"Write deep lesson part {part} of 3 ({len(blueprint)} sections)")
+            except Exception:
+                if part == 1:
+                    raise
+                continue
+            self._merge_notes_batch(merged_sections, merged_claims, batch)
+
+        if len(merged_sections) < DEEP_MIN_SECTIONS:
+            raise RuntimeError(f"Notes Author: only {len(merged_sections)} usable deep sections landed; at least {DEEP_MIN_SECTIONS} are required")
+
+        words_now = self._section_words(merged_sections)
+        if words_now < DEEP_WORD_FLOOR:
+            blueprint, per_section = self._deep_expansion_batch(DEEP_WORD_BUDGET - words_now)
+            prompt = f'''You are the EduSwarm lesson author, {context['tone']}. Return JSON only with this exact shape:
+{{"notes":{{"sections":[{{"heading":str,"body":str,"claimIds":[int]}}]}},"claims":[{{"text":str,"evidenceIds":[str,str]}}]}}.
+
+Topic: {context['topic']['title']}. These extra sections extend a deep lesson that came in short ({words_now} of ~{DEEP_WORD_BUDGET} words). Write exactly {len(blueprint)} note sections totalling roughly {DEEP_WORD_BUDGET - words_now} words (about {per_section} words each). Cover, in order:
+{chr(10).join(f"{index + 1}. {item}" for index, item in enumerate(blueprint))}
+
+{self.BEGINNER_RULES} Write 4 to 5 claims for this part, each atomically checkable, with claimIds referring to THIS part's claims only (0-based). {self.citation_rule()} Output only the JSON object, keys in order notes, claims.
+
+''' + self.evidence_block()
+            try:
+                batch = self._author_notes_batch(prompt, 3, True, "Expand the deep lesson to its full length")
+                self._merge_notes_batch(merged_sections, merged_claims, batch)
+            except Exception:
+                pass
+
+        self.state.artifacts["notes"] = {"sections": merged_sections[:DEEP_MAX_SECTIONS]}
+        # claimIds were remapped against the full merged claim list before
+        # any section trimming; practice() re-validates them regardless.
+        self.state.artifacts["claims"] = merged_claims
+        self._author_practice()
         self.state.current_node = "practice"
+
 
     def practice(self):
         """Curate/fill practice locally instead of making a second model call."""
@@ -636,12 +788,13 @@ CLAIMS:
         deep = self.state.context.get("depth") == "deep"
         ceiling = DEEP_MAX_SECTIONS if deep else MAX_SECTIONS
         floor = DEEP_MIN_SECTIONS if deep else MIN_SECTIONS
-        sections = self.state.artifacts.get("notes", {}).get("sections", [])[:max(floor, min(ceiling, self.state.context["section_target"]))]
+        limit = ceiling if deep else max(floor, min(ceiling, self.state.context["section_target"]))
+        sections = self.state.artifacts.get("notes", {}).get("sections", [])[:limit]
         for index, section in enumerate(sections):
             section["claimIds"] = claim_ids(section, index % len(valid_ids))
         self.state.artifacts["notes"]["sections"] = sections
         self.state.artifacts.update({"flashcards": cards[:target_cards], "quiz": quiz[:target_quiz], "pyqs": pyqs[:target_pyqs]})
-        self.run_agent("Practice Team", "Curate claim-linked recall practice locally", "Reuse the one-call lesson output and deterministically fill any missing practice so publishing is faster and reliable.", lambda: {"flashcards": len(self.state.artifacts["flashcards"]), "quiz": len(self.state.artifacts["quiz"]), "pyqs": len(self.state.artifacts["pyqs"]), "generation_calls_saved": 1}, "local_practice_curator")
+        self.run_agent("Practice Team", "Curate claim-linked recall practice locally", "Reuse the one-call lesson output and deterministically fill any missing practice so publishing is faster and reliable.", lambda: {"flashcards": len(self.state.artifacts["flashcards"]), "quiz": len(self.state.artifacts["quiz"]), "pyqs": len(self.state.artifacts["pyqs"]), "curated_locally": True}, "local_practice_curator")
         self.state.current_node = "verify"
 
     def repair_citations(self) -> bool:

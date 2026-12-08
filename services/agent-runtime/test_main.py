@@ -80,10 +80,10 @@ def test_topic_job_runs_agents_and_publishes_verified_package():
 
     trace = client.get(f'/v1/topic-jobs/{job_id}/trace').json()
     agents = [run['agent'] for run in trace['trace']]
-    assert agents == ['Dean', 'Researcher', 'Notes Author', 'Practice Team', 'Fact-Checker', 'Publisher']
+    assert agents == ['Dean', 'Researcher', 'Notes Author', 'Practice Author', 'Practice Team', 'Fact-Checker', 'Publisher']
     practice = next(run for run in trace['trace'] if run['agent'] == 'Practice Team')
     assert practice['tool'] == 'local_practice_curator'
-    assert practice['output']['generation_calls_saved'] == 1
+    assert practice['output']['curated_locally'] is True
     assert trace['checkpoints'] >= 6
 
     (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
@@ -345,11 +345,13 @@ def test_a_deep_lesson_asks_for_a_larger_output_budget():
 
 
 def test_deep_splits_notes_and_practice_into_two_calls():
-    """Deep is long form, so its notes get a whole response to themselves.
+    """Deep is long form, so its notes get whole responses to themselves.
 
-    One call cannot hold ~3000 words of notes plus 10 cards, 8 quiz items and 5
-    prompts without truncating, and a truncated deep lesson is worse than a
-    short one.
+    One call cannot hold ~5250 words of notes plus 10 cards, 8 quiz items and
+    5 prompts without truncating, and a truncated deep lesson is worse than a
+    short one. Deep notes are authored in three batched calls (foundations,
+    mechanics, judgment; 16 sections total) with batch-local claimIds
+    remapped on merge, then practice is authored against the merged claims.
     """
     calls: list[str] = []
 
@@ -382,11 +384,20 @@ def test_deep_splits_notes_and_practice_into_two_calls():
         main_module.OpenRouterRag = original
 
     assert result['status'] == 'completed', result.get('error')
-    assert calls == ['notes', 'practice'], calls
+    # Three blueprint batches (plus one expansion batch because this fake
+    # returns one-word bodies, far under the 4,500-word floor), then practice.
+    assert calls[-1] == 'practice' and calls.count('notes') >= 3, calls
     package = result['package']
     assert len(package['notes']['sections']) >= 12
+    assert result['context']['word_budget'] == 5250
+    assert result['context']['section_target'] == 16
+    claim_count = len(package.get('claims') or [])
+    assert claim_count >= 16, claim_count
+    for section in package['notes']['sections']:
+        assert set(section.get('claimIds') or []) <= set(range(claim_count)), section
     assert len(package['flashcards']) == 10 and len(package['quiz']) == 8 and len(package['pyqs']) == 5
-    assert [run['agent'] for run in result['trace']][:4] == ['Dean', 'Researcher', 'Notes Author', 'Practice Author']
+    agents = [run['agent'] for run in result['trace']]
+    assert agents[:2] == ['Dean', 'Researcher'] and 'Practice Author' in agents, agents
     (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
 
 

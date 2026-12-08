@@ -575,17 +575,19 @@
   .note-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
   /* Dean job card */
-  .job-card { display: grid; gap: var(--s-4); padding: var(--s-5); margin-bottom: var(--s-5); border: 2px solid var(--outline); box-shadow: var(--lift-sm); }
-  .job-head { display: flex; align-items: center; gap: 12px; }
-  .job-head b { display: block; font-family: var(--font-display); font-size: 1.1rem; letter-spacing: -0.02em; }
-  .job-head small { color: var(--ink-3); font-size: var(--text-xs); }
-  .job-steps { display: flex; flex-wrap: wrap; gap: 8px; }
+  .job-card { display: grid; gap: var(--s-4); padding: var(--s-5); margin-bottom: var(--s-5); border: 2px solid var(--outline); box-shadow: var(--lift-sm); min-width: 0; max-width: 100%; }
+  .job-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .job-head > div { min-width: 0; }
+  .job-head b { display: block; font-family: var(--font-display); font-size: 1.1rem; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  .job-head small { color: var(--ink-3); font-size: var(--text-xs); overflow-wrap: anywhere; }
+  .job-steps { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; min-width: 0; }
   .job-steps li {
     display: inline-flex; align-items: center; gap: 7px;
     height: 30px; padding: 0 12px 0 5px;
     border-radius: var(--r-pill);
     border: 1.5px solid var(--line-2);
     font-size: var(--text-xs); font-weight: 700; color: var(--ink-3);
+    white-space: nowrap; max-width: 100%;
   }
   .job-steps li span { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-3); font-size: 10px; font-weight: 800; }
   .job-steps li.done { color: var(--ink-2); border-color: color-mix(in srgb, var(--success) 40%, transparent); }
@@ -622,7 +624,11 @@
     .chapter-rail .rail-ai { display: none; }
     /* Phones: the full TOC card would push the chapter hundreds of pixels down.
        Cap it with internal scroll so reading starts sooner. */
-    .chapter-rail .toc { max-height: 178px; overflow-y: auto; scrollbar-width: none; }
+    .chapter-rail .toc {
+      max-height: 178px; overflow-y: auto; scrollbar-width: none;
+      -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
+      mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
+    }
     .chapter-rail .toc::-webkit-scrollbar { display: none; }
   }
 
@@ -893,6 +899,18 @@
     overflow: hidden;
   }
   .diagram-card figcaption { display: grid; gap: 2px; }
+  /* Phones: pan the diagram plate sideways instead of clipping it at the
+     card edge (the base overflow:hidden won over the components.css pan
+     rule on equal specificity). The caption sticks to the left edge while
+     the plate pans under it, so the title never scrolls away. */
+  @media (max-width: 620px) {
+    .breakout .diagram-card { overflow-x: auto; }
+    .diagram-card figcaption {
+      position: sticky; left: 0; z-index: 2;
+      background: var(--surface);
+      padding-right: var(--s-3);
+    }
+  }
   .diagram-card figcaption b { font-family: var(--font-display); font-size: 1.05rem; letter-spacing: -0.02em; }
   .diagram-card figcaption small { color: var(--ink-2); font-size: var(--text-xs); }
   .mermaid-chart { display: grid; place-items: center; min-height: 60px; overflow-x: auto; }

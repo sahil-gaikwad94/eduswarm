@@ -50,6 +50,13 @@ const MODES: Array<{ id: ChatMode; label: string; hint: string; icon: React.Reac
   { id: 'quiz', label: 'Quiz Me', hint: 'Active recall from the canonical bank', icon: <Brain size={14} /> },
 ];
 
+/** Empty-state headline per mode — the desk greets you for the job at hand. */
+const MODE_HEADLINES: Record<ChatMode, string> = {
+  coach: 'Ask — one step at a time',
+  solve: 'Put a hard one to the Dean',
+  quiz: 'Ready when you are',
+};
+
 const HINTS = [
   { level: 1, label: 'Nudge' },
   { level: 2, label: 'Hint' },
@@ -663,7 +670,7 @@ export function DeanChat({
               title={item.hint}
             >
               {item.icon}
-              {item.label}
+              <span className="dean-mode-label">{item.label}</span>
             </button>
           ))}
         </div>
@@ -694,7 +701,7 @@ export function DeanChat({
         {messages.length === 0 && (
           <div className="dean-empty">
             <span className="dean-orb" aria-hidden><GraduationCap size={22} /></span>
-            <b>Ask the Dean anything.</b>
+            <b className="dean-empty-title">{MODE_HEADLINES[mode]}</b>
             <small>{modeInfo.hint}. It answers from your 299 authored chapters, your progress and the question bank.</small>
             <div className="chip-row">
               {[...topicPrompts, ...PROMPTS[mode]].slice(0, 4).map((prompt) => (

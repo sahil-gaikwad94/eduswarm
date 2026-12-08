@@ -35,13 +35,13 @@ const CATALOGUE_TTL_MS = 20 * 60 * 1000;
 const CATALOGUE_RETRY_MS = 60 * 1000;
 const CATALOGUE_TIMEOUT_MS = 8000;
 const MIN_CONTEXT = 32_000;
-const MIN_PARAMETER_BILLIONS = 20;
+const MIN_PARAMETER_BILLIONS = 8;
 const MAX_DISCOVERED = 8;
 const LAST_RESORT_MODEL = 'openrouter/free';
 const DEFAULT_OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 
 /** Models that cannot author a lesson: classifiers, media, tiny/experimental. */
-const EXCLUDED_ID = /safety|guard|moderat|embed|rerank|lyria|tts|whisper|vision|image|audio|omni|lfm|dolphin|vl/i;
+const EXCLUDED_ID = /safety|guard|moderat|embed|rerank|lyria|tts|whisper|vision|image|audio|omni|lfm|dolphin|vl|jev|judge|reward|arbiter|classifier/i;
 
 /** Starting order only for OpenRouter — every id is verified against the catalogue. */
 const CURATED_MODELS = [
@@ -333,7 +333,11 @@ export function modelChain(options: { includePaid?: boolean; tier?: ModelTier } 
     if (entries) {
       const discovered = [...entries.values()]
         .filter((entry) => isEligible(entry, true) && !chain.includes(String(entry.id)))
-        .sort((a, b) => (supportsStructuredOutput(b) ? 1 : 0) - (supportsStructuredOutput(a) ? 1 : 0) || (toNumber(b.created) ?? 0) - (toNumber(a.created) ?? 0))
+        .sort((a, b) =>
+          ((supportsStructuredOutput(b) ? 1 : 0) - (supportsStructuredOutput(a) ? 1 : 0)) ||
+          ((parameterBillions(String(b.id), b) ?? 12) - (parameterBillions(String(a.id), a) ?? 12)) ||
+          ((toNumber(b.context_length) ?? 0) - (toNumber(a.context_length) ?? 0)) ||
+          ((toNumber(b.created) ?? 0) - (toNumber(a.created) ?? 0)))
         .slice(0, MAX_DISCOVERED);
       for (const entry of discovered) add(String(entry.id));
     }
@@ -393,6 +397,21 @@ class ModelError extends Error {
   }
 }
 
+/**
+ * Reduce a provider error body to one short human line. Raw upstream JSON
+ * must never reach a learner (it leaked provider internals mid-object in the
+ * job banner); secrets are redacted defensively.
+ */
+export function providerDetail(raw: unknown): string {
+  let text = typeof raw === 'string' ? raw : (() => { try { return JSON.stringify(raw); } catch { return String(raw ?? ''); } })();
+  try {
+    const parsed = JSON.parse(text);
+    const picked = parsed?.error?.message || parsed?.error?.code || parsed?.message || parsed?.detail;
+    if (picked) text = String(picked);
+  } catch { /* plain-text provider error — keep as-is */ }
+  return text.replace(/\s+/g, ' ').replace(/sk-[A-Za-z0-9_-]{8,}/g, '[redacted]').trim().slice(0, 160);
+}
+
 async function post(payload: Record<string, unknown>, budgetMs: number): Promise<any> {
   const openrouter = isOpenRouterUrl();
   let response: Response;
@@ -413,14 +432,14 @@ async function post(payload: Record<string, unknown>, budgetMs: number): Promise
     throw new ModelError(String(error?.message || error), null, 'transient');
   }
   if (!response.ok) {
-    const detail = (await response.text().catch(() => '')).slice(0, 300);
+    const detail = providerDetail(await response.text().catch(() => ''));
     throw new ModelError(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`, response.status, classifyFailure(response.status, detail));
   }
   const body: any = await response.json().catch(() => ({}));
   // Some aggregators return upstream provider failures as HTTP 200 with an error body.
   if (body?.error) {
     const status = typeof body.error.code === 'number' ? body.error.code : 502;
-    const message = String(body.error.message || 'provider error').slice(0, 300);
+    const message = providerDetail(body.error?.message || 'provider error');
     throw new ModelError(`HTTP ${status}: ${message}`, status, classifyFailure(status, message));
   }
   return body;
@@ -579,7 +598,7 @@ export async function* streamChat(
         signal: options.signal ?? AbortSignal.timeout(Math.max(5_000, Math.min(ATTEMPT_TIMEOUT_MS, remaining))),
       });
       if (!response.ok || !response.body) {
-        const detail = response.ok ? 'empty streaming body' : (await response.text().catch(() => '')).slice(0, 300);
+        const detail = response.ok ? 'empty streaming body' : providerDetail(await response.text().catch(() => ''));
         throw new ModelError(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`, response.status, classifyFailure(response.status, detail));
       }
       const reader = response.body.getReader();
@@ -601,7 +620,8 @@ export async function* streamChat(
             try { body = JSON.parse(data); } catch { continue; }
             if (body?.error) {
               const status = typeof body.error.code === 'number' ? body.error.code : 502;
-              throw new ModelError(`HTTP ${status}: ${String(body.error.message || 'provider error').slice(0, 300)}`, status, classifyFailure(status, String(body.error.message || '')));
+              const em = providerDetail(body.error.message || 'provider error');
+              throw new ModelError(`HTTP ${status}: ${em}`, status, classifyFailure(status, em));
             }
             const delta = body?.choices?.[0]?.delta;
             const text = typeof delta?.content === 'string' ? delta.content : '';

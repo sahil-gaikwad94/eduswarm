@@ -44,6 +44,12 @@
     cursor: pointer;
   }
   .dean-fab:hover { transform: translateY(-1px); }
+  /* Phones/tablets have the Dean tab in the dock — the floating seal only
+     ever covered buttons and headings there (Quest's "Open", Arena's
+     question stem). It stays a desktop quick-action. */
+  @media (max-width: 1080px) {
+    .dean-fab { display: none; }
+  }
   @media (min-width: 1081px) {
     .dean-fab { bottom: var(--s-5); }
   }
@@ -79,8 +85,9 @@
     display: grid; gap: var(--s-3);
     padding: var(--s-4);
     background: var(--surface);
-    border: 2px solid var(--line-2);
+    border: 2px solid var(--ink);
     border-radius: var(--r-xl);
+    box-shadow: 5px 5px 0 var(--line-2);
     max-height: calc(100vh - 2 * var(--s-4));
   }
   .chat-rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
@@ -92,10 +99,11 @@
   .chat-session-row {
     display: flex; align-items: center; gap: var(--s-1);
     border-radius: var(--r-md);
-    border: 1px solid transparent;
+    border: 1.5px solid var(--line-2);
+    background: var(--surface-2);
   }
   .chat-session-row:hover { background: var(--bg-2); }
-  .chat-session-row.active { background: var(--accent-soft); border-color: var(--accent); }
+  .chat-session-row.active { background: var(--accent-soft); border-color: var(--ink); }
   .chat-session-main {
     flex: 1; min-width: 0;
     display: grid; gap: 2px;
@@ -106,10 +114,27 @@
   .chat-session-title { display: flex; align-items: center; gap: var(--s-1); font-weight: 700; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-session-main small { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-session-delete { opacity: 0.55; }
-  .chat-stage { min-height: 70vh; display: flex; min-width: 0; }
+  /* The stage is an open ruled notebook page on the Dean's desk — not a
+     generic card. Discussion happens in a centered 46rem column on it. */
+  .chat-stage {
+    min-height: 70vh; display: flex; min-width: 0;
+    border: 2px solid var(--ink);
+    border-radius: var(--r-xl);
+    box-shadow: 5px 5px 0 var(--line-2);
+    background-image: linear-gradient(to bottom, transparent 31px, color-mix(in srgb, var(--line-2) 40%, transparent) 32px);
+    background-size: 100% 32px;
+    background-position: 0 var(--s-2);
+    padding: var(--s-5) var(--s-4);
+  }
   .chat-stage > * { min-width: 0; }
   .chat-page > * { min-width: 0; }
   .chat-page-body { flex: 1; min-width: 0; min-height: 60vh; }
+  .chat-page-body .dean-head,
+  .chat-page-body .dean-hints,
+  .chat-page-body .dean-passage,
+  .chat-page-body .dean-stream,
+  .chat-page-body .dean-error,
+  .chat-page-body .dean-compose { width: min(46rem, 100%); margin-inline: auto; }
 
   @media (max-width: 900px) {
     .chat-page { grid-template-columns: 1fr; }
@@ -129,14 +154,18 @@
     min-height: 0;
   }
   .dean-chat > * { flex: none; }
-  .dean-head { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+  .dean-head { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--s-2); min-width: 0; }
   .dean-head .icon-btn { flex: none; }
+  /* Mode switch: three stamped tabs. The active tab inverts to solid ink —
+     a rubber-stamp press, not a soft segmented control. Labels never wrap:
+     the span ellipsizes instead of breaking mid-word (the "Quiz / Me" bug). */
   .dean-modes {
     display: inline-flex; gap: 4px; padding: 4px;
-    min-width: 0;
+    min-width: 0; flex: 1 1 auto;
     overflow-x: auto;
     scrollbar-width: none;
-    background: var(--surface-3);
+    background: var(--surface);
+    border: 1.5px solid var(--ink);
     border-radius: var(--r-pill);
   }
   .dean-modes::-webkit-scrollbar { display: none; }
@@ -148,11 +177,18 @@
     background: transparent; color: var(--ink-2);
     font-weight: 700; font-size: var(--text-sm);
     cursor: pointer;
+    white-space: nowrap;
   }
-  .dean-mode.active { background: var(--surface); color: var(--ink); box-shadow: var(--lift-sm, 0 1px 0 var(--line-2)); }
-  .dean-mode svg { width: 14px; height: 14px; }
+  .dean-mode.active { background: var(--ink); color: var(--bg); }
+  .dean-mode svg { width: 14px; height: 14px; flex: none; }
+  .dean-mode-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  .dean-hints { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: var(--s-1); padding-bottom: 2px; max-width: 100%; min-width: 0; }
+  .dean-hints {
+    display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    gap: var(--s-1); padding-bottom: 2px; max-width: 100%; min-width: 0; width: 100%;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  }
   .dean-hints::-webkit-scrollbar { display: none; }
   .dean-hints .chip { flex: none; }
   .chip-sm { padding: 4px 10px; font-size: var(--text-xs); }
@@ -168,14 +204,17 @@
   .dean-passage span { flex: 1; min-width: 0; }
   .dean-passage svg:first-child { flex: none; margin-top: 2px; }
 
-  /* Agent thinking trace (AI-app style): collapsible reasoning above the answer. */
+  /* Agent thinking trace: pencil margin notes beside the answer, dashed
+     rule instead of a boxed card — reasoning sits in the margin, prose
+     stays in the column. */
   .dean-thinking {
     width: 100%;
     max-width: 44rem;
-    background: var(--surface-2);
-    border: 1.5px solid var(--line-2);
-    border-radius: var(--r-lg);
-    padding: var(--s-2) var(--s-3);
+    background: transparent;
+    border: 0;
+    border-left: 2px dashed color-mix(in srgb, var(--accent-text) 45%, var(--line-2));
+    border-radius: 0;
+    padding: var(--s-1) 0 var(--s-1) var(--s-3);
   }
   .dean-thinking-head {
     display: flex; align-items: center; gap: var(--s-2);
@@ -198,9 +237,8 @@
   .dean-thoughts {
     list-style: none;
     margin: var(--s-2) 0 var(--s-1);
-    padding: 0 0 0 var(--s-2);
+    padding: 0;
     display: grid; gap: var(--s-2);
-    border-left: 2px solid var(--line-2);
   }
   .dean-thought { display: flex; align-items: flex-start; gap: var(--s-2); font-size: var(--text-sm); color: var(--ink-2); line-height: 1.5; }
   .dean-thought.consultant { color: var(--accent-text); font-weight: 600; }
@@ -227,11 +265,19 @@
   }
   .dean-empty { display: grid; gap: var(--s-2); place-items: start; padding: var(--s-3) 0; }
   .dean-empty small { color: var(--ink-3); max-width: 46ch; }
+  .dean-empty-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.45rem, 3vw, 2rem);
+    letter-spacing: -0.02em; line-height: 1.12;
+  }
+  /* The Dean's seal: a tilted stamped disc, not a chat avatar bubble. */
   .dean-orb {
     display: grid; place-items: center;
     width: 44px; height: 44px; border-radius: var(--r-pill);
     background: var(--accent); color: var(--on-accent, #fff);
     border: 2px solid var(--ink);
+    box-shadow: 3px 3px 0 var(--line-2);
+    transform: rotate(-4deg);
   }
 
   .dean-msg { display: flex; gap: var(--s-2); align-items: flex-start; }
@@ -239,10 +285,11 @@
   .dean-avatar {
     flex: none;
     display: grid; place-items: center;
-    width: 28px; height: 28px; border-radius: var(--r-pill);
+    width: 28px; height: 28px; border-radius: 9px;
     background: var(--accent); color: var(--on-accent, #fff);
     border: 2px solid var(--ink);
     margin-top: 2px;
+    transform: rotate(-3deg);
   }
   .dean-bubble {
     max-width: 88%;
@@ -258,6 +305,7 @@
     color: var(--bg);
     border-color: var(--ink);
     border-bottom-right-radius: var(--r-xs);
+    box-shadow: 3px 3px 0 var(--line-2);
   }
   .dean-msg.user .dean-bubble .rich p,
   .dean-msg.user .dean-bubble .rich li { color: inherit; }
@@ -279,8 +327,11 @@
     padding: var(--s-3) var(--s-4);
   }
   .dean-msg.user .dean-msg-main { justify-items: end; }
-  .dean-empty .chip-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); width: 100%; }
-  .dean-empty .chip { width: auto; text-align: left; }
+  .dean-empty .chip-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); width: 100%; }
+  .dean-empty .chip {
+    display: block; width: auto; min-width: 0; text-align: left;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   @media (max-width: 560px) { .dean-empty .chip-row { grid-template-columns: 1fr; } }
   .dean-msg.error .dean-bubble { border-color: var(--error); }
 
@@ -310,8 +361,23 @@
     font-size: var(--text-sm); font-weight: 600;
   }
 
-  .dean-compose { display: grid; gap: var(--s-1); border-top: 1px solid var(--line); padding-top: var(--s-3); }
-  .dean-input { resize: vertical; min-height: 52px; }
+  /* Composer: a question slip pinned to the desk — its own bordered card
+     with a borderless writing area, instead of a rule under the stream. */
+  .dean-compose {
+    display: grid; gap: var(--s-1);
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--surface);
+    border: 1.5px solid var(--ink);
+    border-radius: var(--r-lg);
+    box-shadow: 3px 3px 0 var(--line-2);
+    padding: var(--s-2) var(--s-3);
+  }
+  .dean-compose .dean-input {
+    border: 0; background: transparent; box-shadow: none;
+    padding: 2px; min-height: 48px;
+    width: 100%; max-width: 100%; min-width: 0;
+  }
+  .dean-compose .dean-input:focus-visible { box-shadow: none; outline: none; }
   .dean-compose-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
   .dean-compose-left { display: flex; align-items: center; gap: var(--s-2); min-width: 0; flex: 1; }
   .dean-compose-left > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -555,12 +621,15 @@
     }
     .dean-bubble { max-width: 94%; }
     .dean-msg-main { max-width: 94%; }
-    .dean-mode { padding: 6px 10px; }
-    /* Equal thirds so all three modes fit without horizontal scrolling. */
-    .dean-modes { flex: 1; }
-    .dean-mode { flex: 1; justify-content: center; padding: 6px 4px; }
+    /* Equal thirds stamped tabs; labels ellipsize, never wrap mid-word. */
+    .dean-modes { display: flex; width: 100%; flex: 1 1 auto; }
+    .dean-mode { flex: 1 1 0; min-width: 0; justify-content: center; padding: 6px 2px; font-size: var(--text-xs); }
+    .chat-stage { padding: var(--s-4) var(--s-3); }
     .dean-compose-foot { flex-wrap: nowrap; }
     .dean-compose-foot small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Phones are short: two prompt slips, not four stacked rows pushing the
+       empty state out of the top of its scroll box. */
+    .dean-empty .chip-row > :nth-child(n + 3) { display: none; }
     .dean-staged { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--s-1); }
     .dean-attach-chip { flex: none; }
     /* Icon-only FAB on phones: the labeled pill covered headings and text. */

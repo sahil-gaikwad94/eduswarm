@@ -163,7 +163,11 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  .page { display: grid; gap: var(--s-7); padding-bottom: var(--s-9); }
+  /* Single minmax(0,1fr) column: an implicit auto track sizes to the
+     widest child's min-content (the universes carousel = 351px), which
+     pushed every Camp section past the right edge at 360px viewports. */
+  .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-7); padding-bottom: var(--s-9); }
+  .page > * { min-width: 0; }
 
   .hidden { display: none; }
 }
