@@ -30,7 +30,7 @@ from typing import Callable
 
 from app.curriculum import topic_for
 
-CORPUS_VERSION = "authored-v1"
+CORPUS_VERSION = "authored-v2"
 DB_FILENAME = "authored_fts.sqlite"
 MAX_CHUNK_CHARS = 2400
 
@@ -323,13 +323,26 @@ class AuthoredCorpus:
                 "tokenize = 'porter unicode61 remove_diacritics 2')"
             )
             rows = []
+            seen_ids: set[str] = set()
             for topic_id, lesson in source.lessons.items():
                 if not isinstance(lesson, dict):
                     continue
                 topic = topic_for(topic_id) or {}
                 title = f"EduSwarm authored curriculum · {topic.get('title', topic_id)}"
+                # Short chunk ids (e.g. "a3f9c1-2"): models copy long slug ids
+                # unreliably, and every miscopied id failed citation validation
+                # on the Notes Author. Short ids survive the round trip.
+                short_prefix = hashlib.sha1(topic_id.encode("utf-8")).hexdigest()[:6]
                 for heading, body, chunk_id in _lesson_documents(topic_id, lesson):
-                    rows.append((heading, body, chunk_id, topic_id, "authored-curriculum", title))
+                    suffix = chunk_id.rsplit("-", 1)[-1]
+                    short_id = f"{short_prefix}-{suffix}"
+                    n = 2
+                    candidate = short_id
+                    while candidate in seen_ids:
+                        candidate = f"{short_id}x{n}"
+                        n += 1
+                    seen_ids.add(candidate)
+                    rows.append((heading, body, candidate, topic_id, "authored-curriculum", title))
             self._conn.executemany(
                 "INSERT INTO authored(heading, body, chunk_id, topic_id, source_id, title) VALUES (?, ?, ?, ?, ?, ?)",
                 rows,

@@ -816,7 +816,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
           if (event === 'ui_widget' && data?.widget) widgets.push(data.widget);
           if (event === 'tool_result') toolTrail.push({ tool: data.tool, ok: data.ok, summary: data.summary });
           if (event === 'error' && data?.message) send('error', data);
-          if (event === 'text_delta' || event === 'done' || event === 'ui_widget' || event === 'tool_start' || event === 'tool_result' || event === 'consultant' || event === 'start') send(event, data);
+          if (event === 'text_delta' || event === 'done' || event === 'ui_widget' || event === 'tool_start' || event === 'tool_result' || event === 'consultant' || event === 'thinking' || event === 'start') send(event, data);
         });
       }
     } catch { /* runtime asleep or unreachable: direct model below */ }
@@ -830,6 +830,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
         // Streamed direct-model path first (tokens reach the learner at TTFT,
         // not after the whole completion); non-streaming only as last resort.
         let streamedModel = '';
+        send('thinking', { type: 'thinking', text: 'The study runtime is asleep — answering directly from your configured model…', step: 1 });
         for await (const chunk of streamChat(fallbackMessages, { tier: 'strong', signal: turnController.signal })) {
           if (chunk.type === 'delta') {
             answer += chunk.text;

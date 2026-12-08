@@ -6,7 +6,7 @@
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight, BookOpen, ChevronDown, Flame, Layers, MapPin, Search, Target, Zap,
+  ArrowRight, BookOpen, ChevronDown, Search, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
@@ -45,7 +45,6 @@ export function Home() {
   }, [progress, topics, completed]);
 
   const level = dashboard?.level;
-  const streak = dashboard?.streak?.current || 0;
   const xp = dashboard?.xp || 0;
   const done = completed.size;
 
@@ -94,12 +93,6 @@ export function Home() {
                 {level ? ` · ${formatNumber(Math.max(0, level.needed - level.into))} XP to level ${level.level + 1}` : ' · light a place to earn XP'}
               </small>
             </div>
-          </div>
-          <div className="stage-chips home-hero-chips">
-            <span className="stage-chip"><Flame size={15} /> {streak}-day streak</span>
-            <span className="stage-chip"><Target size={15} /> {dashboard?.totalAttempts ? `${dashboard.accuracy}% accuracy` : 'No strikes yet'}</span>
-            <span className="stage-chip"><Layers size={15} /> {dashboard?.dueReviews ?? 0} loot due</span>
-            <span className="stage-chip"><MapPin size={15} /> {done}/{topics.length} places lit</span>
           </div>
         </div>
       </ArtStage>

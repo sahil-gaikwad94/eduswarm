@@ -687,6 +687,12 @@
     position: absolute; inset: 0; z-index: -2; pointer-events: none;
     background-size: cover; background-position: 72% 50%;
     background-repeat: no-repeat;
+    animation: stage-drift 26s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+  @keyframes stage-drift {
+    from { transform: scale(1) translateX(0); }
+    to { transform: scale(1.07) translateX(-1.2%); }
   }
   /* Cards keep their printed-ink palette in dark mode, so anything translucent
      inside them (ghost buttons, chips) has to follow the card, not the theme. */

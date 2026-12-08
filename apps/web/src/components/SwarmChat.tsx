@@ -7,7 +7,7 @@
  * the drawer never loses the thread.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, BookOpen, Brain, Check, Copy, GraduationCap, Paperclip, RotateCcw, Sparkles, Square, Wrench, X, Zap } from 'lucide-react';
+import { ArrowUp, BookOpen, Brain, Check, ChevronDown, Copy, GraduationCap, Paperclip, RotateCcw, Sparkles, Square, Wrench, X, Zap } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
 import { postSse } from '../lib/sse';
 import { cx } from '../lib/format';
@@ -23,11 +23,19 @@ import {
 } from '../lib/chatFiles';
 
 export type ChatMode = 'coach' | 'solve' | 'quiz';
+export type DeanThought = {
+  id: string;
+  text: string;
+  kind: 'consultant' | 'thought' | 'tool' | 'system';
+  done?: boolean;
+};
+
 export type DeanMessage = {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   widgets?: ChatWidget[];
+  thoughts?: DeanThought[];
   streaming?: boolean;
   error?: boolean;
   stopped?: boolean;
@@ -57,6 +65,47 @@ const PROMPTS: Record<ChatMode, string[]> = {
 
 let localId = 0;
 const nextId = () => `m-${Date.now()}-${(localId += 1)}`;
+
+/**
+ * The Dean's reasoning trace, AI-app style: an expandable block above the
+ * answer. Open while streaming, auto-collapses when the answer lands (the
+ * learner can re-open it any time). Tool steps flip to a check + summary.
+ */
+function ThinkingBlock({ thoughts, streaming }: { thoughts: DeanThought[]; streaming?: boolean }) {
+  const [open, setOpen] = useState(Boolean(streaming));
+  const wasStreaming = useRef(Boolean(streaming));
+  useEffect(() => {
+    if (wasStreaming.current && !streaming) setOpen(false);
+    wasStreaming.current = Boolean(streaming);
+  }, [streaming]);
+  if (!thoughts.length) return null;
+  const doneCount = thoughts.filter((thought) => thought.done).length;
+  return (
+    <div className={cx('dean-thinking', streaming && 'live')}>
+      <button
+        type="button"
+        className="dean-thinking-head"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-label={open ? 'Hide agent thinking' : 'Show agent thinking'}
+      >
+        <Sparkles size={13} />
+        <span>{streaming ? 'Thinking' : doneCount === thoughts.length ? 'Thought process' : 'Reasoning'}</span>
+        <ChevronDown size={13} className={cx('rot', open && 'open')} />
+      </button>
+      {open && (
+        <ol className="dean-thoughts">
+          {thoughts.map((thought) => (
+            <li key={thought.id} className={cx('dean-thought', thought.kind, thought.done && 'done')}>
+              <span className="dean-thought-dot" aria-hidden>{thought.done ? <Check size={10} /> : thought.kind === 'tool' ? <Wrench size={10} /> : <span className="dean-thought-pulse" />}</span>
+              <span className="dean-thought-text">{thought.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
 
 /** Raw-markdown copy, the lesson CodeBlock pattern (RichText.tsx:168-174). */
 function CopyMessageButton({ text }: { text: string }) {
@@ -101,8 +150,6 @@ export function DeanChat({
   const [hintLevel, setHintLevel] = useState(1);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [activity, setActivity] = useState<string[]>([]);
-  const [consultant, setConsultant] = useState<{ strategy?: string; misconception?: string } | null>(null);
   const [error, setError] = useState('');
   const [announce, setAnnounce] = useState('');
   const [stagedFiles, setStagedFilesState] = useState<StagedFile[]>([]);
@@ -148,8 +195,6 @@ export function DeanChat({
     revokeIfOrphaned();
     setMessages([]);
     setError('');
-    setActivity([]);
-    setConsultant(null);
     setAnnounce('');
     if (!sessionId) return;
     let alive = true;
@@ -197,7 +242,7 @@ export function DeanChat({
     // Only follow the stream when the reader is already at the bottom (their
     // own send and the first load always land there).
     if (nearBottom || firstLoad || (grew && lastUser)) node.scrollTop = node.scrollHeight;
-  }, [messages, activity]);
+  }, [messages]);
 
   useEffect(() => () => {
     abort.current?.abort();
@@ -315,15 +360,34 @@ export function DeanChat({
     await postSse(path, body, ({ event, data }) => {
       state.sawEvent = true;
       switch (event) {
-        case 'consultant':
-          setConsultant({ strategy: data?.strategy, misconception: data?.misconception });
+        case 'consultant': {
+          const strategy = String(data?.strategy || '').replace(/_/g, ' ');
+          const misconception = String(data?.misconception || '').trim();
+          const text = [strategy, misconception].filter(Boolean).join(' — ');
+          if (text) patchAssistant((message) => ({ ...message, thoughts: [...(message.thoughts || []), { id: nextId(), kind: 'consultant', text }] }));
           break;
-        case 'tool_start':
-          setActivity((prev) => [...prev, `Using ${String(data?.tool || 'a tool').replace(/_/g, ' ')}…`]);
+        }
+        case 'thinking': {
+          const text = String(data?.text || '').trim();
+          if (text) patchAssistant((message) => ({ ...message, thoughts: [...(message.thoughts || []), { id: nextId(), kind: 'thought', text }] }));
           break;
-        case 'tool_result':
-          setActivity((prev) => [...prev.slice(0, -1), data?.summary || 'Tool finished']);
+        }
+        case 'tool_start': {
+          const tool = String(data?.tool || 'a tool').replace(/_/g, ' ');
+          patchAssistant((message) => ({ ...message, thoughts: [...(message.thoughts || []), { id: nextId(), kind: 'tool', text: `Using ${tool}…` }] }));
           break;
+        }
+        case 'tool_result': {
+          const summary = String(data?.summary || 'Tool finished');
+          patchAssistant((message) => {
+            const thoughts = [...(message.thoughts || [])];
+            for (let i = thoughts.length - 1; i >= 0; i -= 1) {
+              if (thoughts[i].kind === 'tool' && !thoughts[i].done) { thoughts[i] = { ...thoughts[i], done: true, text: summary }; break; }
+            }
+            return { ...message, thoughts };
+          });
+          break;
+        }
         case 'ui_widget':
           if (data?.widget) patchAssistant((message) => ({ ...message, widgets: [...(message.widgets || []), data.widget] }));
           break;
@@ -363,8 +427,6 @@ export function DeanChat({
 
     setInput('');
     setError('');
-    setActivity([]);
-    setConsultant(null);
     setBusy(true);
     setAnnounce('Dean is answering…');
     const userMessage: DeanMessage = {
@@ -428,7 +490,6 @@ export function DeanChat({
       }
     } finally {
       setBusy(false);
-      setActivity([]);
       abort.current = null;
       if (activeAssistantRef.current === assistantId) activeAssistantRef.current = null;
       patchById((message) => ({ ...message, streaming: false }));
@@ -456,8 +517,6 @@ export function DeanChat({
     const assistantId = ghost?.id || nextId();
     activeAssistantRef.current = assistantId;
     setError('');
-    setActivity([]);
-    setConsultant(null);
     setBusy(true);
     setAnnounce('Dean is answering…');
     if (ghost) {
@@ -503,7 +562,6 @@ export function DeanChat({
       }
     } finally {
       setBusy(false);
-      setActivity([]);
       abort.current = null;
       if (activeAssistantRef.current === assistantId) activeAssistantRef.current = null;
       patchById((message) => ({ ...message, streaming: false }));
@@ -531,8 +589,6 @@ export function DeanChat({
     onSession?.('');
     setMessages([]);
     setError('');
-    setActivity([]);
-    setConsultant(null);
     setAnnounce('');
     for (const file of stagedFilesRef.current) {
       if (file.objectUrl && liveObjectUrls.current.has(file.objectUrl)) {
@@ -634,16 +690,6 @@ export function DeanChat({
         </div>
       )}
 
-      {consultant && (consultant.strategy || consultant.misconception) && (
-        <div className="dean-consultant" role="status">
-          <Sparkles size={13} />
-          <span>
-            <b>{String(consultant.strategy || '').replace(/_/g, ' ')}</b>
-            {consultant.misconception ? ` · ${consultant.misconception}` : ''}
-          </span>
-        </div>
-      )}
-
       <div className="dean-stream" ref={scroller} aria-busy={busy}>
         {messages.length === 0 && (
           <div className="dean-empty">
@@ -662,6 +708,9 @@ export function DeanChat({
           <article key={message.id} className={cx('dean-msg', message.role, message.error && 'error')}>
             {message.role === 'assistant' && <span className="dean-avatar" aria-hidden><GraduationCap size={14} /></span>}
             <div className="dean-msg-main">
+              {message.role === 'assistant' && message.thoughts?.length ? (
+                <ThinkingBlock thoughts={message.thoughts} streaming={message.streaming} />
+              ) : null}
               <div className="dean-bubble">
                 <MessageAttachments attachments={message.attachments} tutorials={message.tutorials} />
                 {message.regenerating && <p className="dean-regen-note">Regenerating…</p>}
@@ -684,13 +733,6 @@ export function DeanChat({
             </div>
           </article>
         ))}
-
-        {activity.length > 0 && (
-          <div className="dean-activity" role="status">
-            <Wrench size={12} />
-            {activity[activity.length - 1]}
-          </div>
-        )}
       </div>
 
       {error && <p className="dean-error" role="alert">{error}</p>}

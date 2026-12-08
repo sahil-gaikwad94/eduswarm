@@ -257,6 +257,9 @@ def run_chat(turn: ChatTurn, rag: Any) -> Iterator[dict[str, Any]]:
         except Exception:
             break
         action = str(decision.get("action") or "final").strip()
+        thought = str(decision.get("thought") or "").strip()
+        if thought:
+            yield {"type": "thinking", "text": thought[:300], "step": step + 1}
         if action in {"final", "answer", "none"}:
             break
         args = decision.get("args") if isinstance(decision.get("args"), dict) else {}
@@ -281,6 +284,11 @@ def run_chat(turn: ChatTurn, rag: Any) -> Iterator[dict[str, Any]]:
 
     model = ""
     produced = False
+    yield {
+        "type": "thinking",
+        "text": "Writing the answer from what I found…" if observations else "Writing the answer…",
+        "step": MAX_TOOL_STEPS + 1,
+    }
     try:
         for kind, value in rag.stream_chat(turn.messages, _final_system(turn, observations), tier="strong"):
             if kind == "delta":

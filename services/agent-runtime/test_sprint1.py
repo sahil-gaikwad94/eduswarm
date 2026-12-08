@@ -182,6 +182,7 @@ def test_dean_turn_streams_tools_then_answer():
     kinds = [event["type"] for event in events]
     assert kinds[0] == "start"
     assert "consultant" in kinds
+    assert "thinking" in kinds, "planner thoughts must stream to the client"
     assert "tool_start" in kinds and "tool_result" in kinds and "ui_widget" in kinds
     assert kinds.count("text_delta") == 2
     assert kinds[-1] == "done"

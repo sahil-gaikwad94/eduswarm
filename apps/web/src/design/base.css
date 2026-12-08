@@ -19,6 +19,7 @@
   fieldset { border: 0; padding: 0; }
   [hidden] { display: none !important; }
   ::selection { background: var(--marker); color: var(--ink); }
+  html { scroll-behavior: smooth; }
 }
 
 @layer base {

@@ -1490,7 +1490,7 @@ async function fallbackOrFail(id: string, topicId: string, reason: string, detai
       status: 'failed',
       stage: detail.stage || 'Provider',
       errorCode: detail.errorCode || 'ai_unavailable',
-      message: 'The AI team is offline right now, so your saved kit was kept untouched. Try regenerating again in a few minutes.',
+      message: `Your saved kit was kept untouched — the AI team could not finish this regeneration (${reason.slice(0, 180)}). Try again in a few minutes.`,
       diagnostics: { stage: detail.stage || 'Provider', reason: reason.slice(0, 300), retryable: true, savedKitKept: true },
     });
   }
@@ -1513,24 +1513,47 @@ async function fallbackOrFail(id: string, topicId: string, reason: string, detai
 }
 
 async function dispatchJob(id: string, topicId: string, depth: string = 'standard') {
-  try {
-    const job = await store.getJob(id);
-    const learner = await store.getUser(job?.ownerId || '');
-    const response = await fetch(`${runtime}/v1/topic-jobs`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        job_id: id, topic_id: topicId, depth,
-        learner_level: learner?.skillLevel || 'beginner',
-        daily_minutes: learner?.dailyMinutes || 60,
-        force_research: Boolean(job?.regenerate),
-      }),
-      signal: AbortSignal.timeout(runtimeTimeoutMs),
-    });
-    if (!response.ok) throw new Error(`runtime ${response.status}`);
-    void syncRuntimeJob(id);
-  } catch (error: any) {
-    await fallbackOrFail(id, (await store.getJob(id))?.topicId || 'algo-complexity', `The agent runtime is unavailable (${String(error?.message || error).slice(0, 160)}); please retry later.`, { stage: 'Runtime', errorCode: 'runtime_unreachable' });
+  const job = await store.getJob(id);
+  const learner = await store.getUser(job?.ownerId || '');
+  const payload = JSON.stringify({
+    job_id: id, topic_id: topicId, depth,
+    learner_level: learner?.skillLevel || 'beginner',
+    daily_minutes: learner?.dailyMinutes || 60,
+    force_research: Boolean(job?.regenerate),
+  });
+  // Cold starts on free tiers routinely take 40-60s just to accept the job.
+  // The 30s request timeout used for everything else killed job creation
+  // before the runtime even woke up — regeneration then failed "always",
+  // while first-time topics quietly fell back to the authored chapter.
+  // A refused connection fails instantly (it does not wait), so retry with
+  // backoff across the whole wake window instead of one long request.
+  const createTimeoutMs = process.env.NODE_ENV === 'test'
+    ? 1_500
+    : Math.max(runtimeTimeoutMs, 90_000);
+  const deadline = Date.now() + createTimeoutMs;
+  let attempt = 0;
+  let lastError: any = null;
+  while (Date.now() < deadline) {
+    attempt += 1;
+    try {
+      const remaining = Math.max(5_000, deadline - Date.now());
+      const response = await fetch(`${runtime}/v1/topic-jobs`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: payload,
+        signal: AbortSignal.timeout(Math.min(remaining, 15_000)),
+      });
+      if (!response.ok) throw new Error(`runtime ${response.status}`);
+      void syncRuntimeJob(id);
+      return;
+    } catch (error: any) {
+      lastError = error;
+      // Retrying is safe: the runtime returns the existing job for a job_id
+      // it already accepted, even if an earlier response timed out client-side.
+      const delayMs = Math.min(5_000, 1_000 + attempt * 500);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
   }
+  await fallbackOrFail(id, (await store.getJob(id))?.topicId || 'algo-complexity', `The agent runtime is unavailable (${String(lastError?.message || lastError).slice(0, 160)}); please retry later.`, { stage: 'Runtime', errorCode: 'runtime_unreachable' });
 }
 
 async function syncRuntimeJob(id: string) {
