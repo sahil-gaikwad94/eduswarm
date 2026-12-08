@@ -42,7 +42,7 @@ import { resourcesFor } from './resources.js';
 import { readArticle } from './reader.js';
 import { issueToken, verifyToken, issueLoginCode, redeemLoginCode, bearerFromHeader } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
-import { completeChat, modelChain } from './llm.js';
+import { completeChat, llmProviderInfo, modelChain } from './llm.js';
 import { registerChatRoutes } from './chat.js';
 
 // ------------------------------------------------------------------ setup
@@ -368,7 +368,8 @@ app.get('/api/auth/status', (_req: Request, res: Response) => {
     ai: {
       runtimeUrl: runtime,
       runtimeKeyConfigured: Boolean(process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY),
-      provider: process.env.LLM_BASE_URL ? 'openai-compatible' : 'openrouter',
+      provider: llmProviderInfo().baseHost === 'openrouter.ai' ? 'openrouter' : 'openai-compatible',
+      ...llmProviderInfo(),
       models: modelChain().slice(0, 4),
     },
   });
@@ -1629,6 +1630,9 @@ export { app, store };
 const serverPort = Number(process.env.PORT || 4000);
 if (process.env.NODE_ENV !== 'test') {
   void store.connect()
-    .then(() => app.listen(serverPort, () => console.log(`EduSwarm API listening on ${serverPort}`)))
+    .then(() => app.listen(serverPort, () => {
+      const info = llmProviderInfo();
+      console.log(`EduSwarm API listening on ${serverPort} | llm=${info.baseHost} strong=${info.strongModel || '(discover)'} fast=${info.fastModel || '(none)'}`);
+    }))
     .catch((error) => { console.error('API startup failed', error); process.exit(1); });
 }

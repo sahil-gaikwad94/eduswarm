@@ -43,7 +43,11 @@ def _first_env(*names: str) -> str:
 
 
 def base_url() -> str:
-    return (_first_env("LLM_BASE_URL", "OPENROUTER_BASE_URL") or DEFAULT_OPENROUTER_BASE).rstrip("/")
+    raw = (_first_env("LLM_BASE_URL", "OPENROUTER_BASE_URL") or DEFAULT_OPENROUTER_BASE).strip()
+    # Tolerate a base URL pasted with the endpoint already appended.
+    if raw.endswith("/chat/completions"):
+        raw = raw[: -len("/chat/completions")]
+    return raw.rstrip("/")
 
 
 def api_key() -> str:

@@ -66,13 +66,34 @@ export function PlainText({ text }: { text: string }) {
   return SCRIPT.test(text) ? <MathText text={text} /> : <>{text}</>;
 }
 
+const INLINE_TOKEN = /(\*\*[^*]+\*\*|~~[^~]+~~|`[^`]+`|!\[[^\]]*\]\([^)]*\)|\[[^\]]*\]\([^)]*\)|<https?:\/\/[^>\s]+>)/g;
+
 function Inline({ text }: { text: string }) {
-  const parts = String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  const parts = String(text).split(INLINE_TOKEN);
   return (
     <>
       {parts.map((part, i) => {
         if (part.startsWith('**') && part.endsWith('**')) return <strong key={i}><PlainText text={part.slice(2, -2)} /></strong>;
+        if (part.startsWith('~~') && part.endsWith('~~')) return <del key={i}><PlainText text={part.slice(2, -2)} /></del>;
         if (part.startsWith('`') && part.endsWith('`')) return <code key={i} className="inline-code">{part.slice(1, -1)}</code>;
+        const image = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+        if (image) {
+          return <img key={i} className="rich-inline-img" src={image[2]} alt={image[1]} loading="lazy" referrerPolicy="no-referrer" />;
+        }
+        const link = part.match(/^\[([^\]]*)\]\(([^)]+)\)$/);
+        if (link) {
+          const href = link[2].trim();
+          const safe = /^(https?:\/\/|mailto:|#|\/)/i.test(href);
+          return (
+            <a key={i} href={safe ? href : undefined} target={/^https?:\/\//i.test(href) ? '_blank' : undefined} rel="noopener noreferrer">
+              <Inline text={link[1]} />
+            </a>
+          );
+        }
+        const autolink = part.match(/^<(https?:\/\/[^>\s]+)>$/);
+        if (autolink) {
+          return <a key={i} href={autolink[1]} target="_blank" rel="noopener noreferrer">{autolink[1]}</a>;
+        }
         return <PlainText key={i} text={part} />;
       })}
     </>
@@ -84,7 +105,7 @@ export function InlineText({ text }: { text: string }) {
   return <Inline text={text} />;
 }
 
-export function RichText({ text, className }: { text: string; className?: string }) {
+export function RichText({ text, className, headingBase }: { text: string; className?: string; headingBase?: 2 | 3 }) {
   const blocks = String(text || '').replace(/\r/g, '').split('\n\n');
   return (
     <div className={cx('rich', className)}>
@@ -96,10 +117,23 @@ export function RichText({ text, className }: { text: string; className?: string
           return <pre key={i}><code>{code}</code></pre>;
         }
         if (/^(?:---|\*\*\*|___)$/.test(trimmed)) return <hr key={i} />;
+        const figure = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+        if (figure) {
+          return (
+            <figure key={i} className="rich-figure">
+              <img src={figure[2]} alt={figure[1]} loading="lazy" referrerPolicy="no-referrer" />
+              {figure[1] && <figcaption>{figure[1]}</figcaption>}
+            </figure>
+          );
+        }
         const heading = trimmed.match(/^(#{1,6})\s+(.+)$/);
         if (heading) {
-          const level = Math.min(4, Math.max(3, heading[1].length));
-          const Tag = `h${level}` as 'h3' | 'h4';
+          // Articles pass headingBase=2 so their ## sections stay h3 under the
+          // sheet title; lessons keep the historical h3/h4 mapping.
+          const level = headingBase === 2
+            ? Math.min(5, heading[1].length + 1)
+            : Math.min(4, Math.max(3, heading[1].length));
+          const Tag = `h${level}` as 'h2' | 'h3' | 'h4' | 'h5';
           return <Tag key={i}><Inline text={heading[2]} /></Tag>;
         }
         const lines = trimmed.split('\n');

@@ -19,11 +19,6 @@ services:
         value: https://eduswarm-web.onrender.com
       - key: ALLOW_LOCAL_FALLBACK
         value: 'true'
-      # Licensed tutorial kits for the offline lesson path, written by the
-      # build command above. Point this at a mounted disk instead if you add
-      # one, so kits survive a redeploy without re-fetching.
-      - key: EDUSWARM_KITS_DIR
-        value: /opt/render/project/src/apps/api/.data/kits
       - key: AUTH_MODE
         value: google
       - key: PUBLIC_API_URL
@@ -44,15 +39,23 @@ services:
         sync: false
       # Bring your own OpenAI-compatible provider. The API calls it directly
       # when the agent runtime is asleep, so it needs the same values.
+      # sync:false so the dashboard value is NEVER overwritten by the blueprint
+      # placeholder on deploy (that overwrite silently broke LLM calls).
       - key: LLM_BASE_URL
-        value: https://api.your-provider.com/v1
+        sync: false
       - key: LLM_API_KEY
+        sync: false
+      # LLM_API_KEY may instead be supplied via OPENROUTER_API_KEY or
+      # OPENAI_API_KEY (llm.ts tries them in that order).
+      - key: OPENROUTER_API_KEY
         sync: false
       - key: LLM_STRONG_MODEL
         sync: false
       - key: LLM_FAST_MODEL
         sync: false
       - key: LLM_FALLBACK_MODELS
+        sync: false
+      - key: LLM_PAID_FALLBACK_MODEL
         sync: false
       - key: AGENT_RUNTIME_TIMEOUT_MS
         value: '30000'
@@ -63,7 +66,7 @@ services:
     runtime: python
     rootDir: services/agent-runtime
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port 10000
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     disk:
       name: agent-runtime-state
@@ -72,10 +75,14 @@ services:
     envVars:
       - key: EDUSWARM_STATE_DIR
         value: /tmp/eduswarm-state
-      # Same BYO provider as the API. The SQLite FTS5 index over all 259
-      # authored chapters is built automatically at boot (< 1s, ~2 MB RAM).
+      # Same BYO provider as the API. The SQLite FTS5 index over all 299
+      # authored topics is built automatically at boot (< 1s, ~2 MB RAM).
+      - key: WEB_URL
+        value: https://eduswarm-web.onrender.com
+      # sync:false so the dashboard value is NEVER overwritten by the blueprint
+      # placeholder on deploy (that overwrite silently broke LLM calls).
       - key: LLM_BASE_URL
-        value: https://api.your-provider.com/v1
+        sync: false
       - key: LLM_API_KEY
         sync: false
       - key: LLM_STRONG_MODEL
@@ -83,6 +90,9 @@ services:
       - key: LLM_FAST_MODEL
         sync: false
       - key: LLM_FALLBACK_MODELS
+        sync: false
+      # Accepted in place of LLM_API_KEY (agent also tries OPENAI_API_KEY last).
+      - key: OPENROUTER_API_KEY
         sync: false
       # Optional vector acceleration tier. Retrieval works without it.
       - key: QDRANT_URL

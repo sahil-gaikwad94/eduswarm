@@ -306,7 +306,7 @@ class ToolRegistry:
         * ``indexed`` / ``local-kit`` / ``curriculum-preview``: every claim
           needs at least two valid chunk ids from two independent sources
           (the old ``!= 2`` rejected a claim with three valid citations).
-        * ``authored-grounded``: the 259 authored chapters are one trusted
+        * ``authored-grounded``: the 299 authored chapters are one trusted
           source, so two distinct chunks are enough; requiring two source ids
           would deadlock every topic.
         * ``synthesis``: no retrieved evidence exists. The package is approved
@@ -437,7 +437,7 @@ class AgentGraph:
 
             Qdrant is an optimisation, not a dependency: an unreachable or
             empty index falls through to the authored FTS5 corpus, which is
-            always present for all 259 curriculum topics.
+            always present for all 299 curriculum topics.
             """
             result: dict[str, Any] = {}
             try:

@@ -37,7 +37,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {guest && guestNote && <GuestBar />}
         <main id="main" tabIndex={-1}>{children}</main>
       </div>
-      {!chatOpen && page !== 'chat' && (
+      {!chatOpen && page !== 'chat' && page !== 'lesson' && (
         <button
           type="button"
           className="dean-fab"

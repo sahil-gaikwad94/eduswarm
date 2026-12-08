@@ -104,7 +104,17 @@ const MAX_ATTEMPTS = 6;
 // ------------------------------------------------------------------ config
 
 export function llmBaseUrl(): string {
-  return (firstEnv('LLM_BASE_URL', 'OPENROUTER_BASE_URL') || DEFAULT_OPENROUTER_BASE).replace(/\/$/, '');
+  const raw = (firstEnv('LLM_BASE_URL', 'OPENROUTER_BASE_URL') || DEFAULT_OPENROUTER_BASE).trim();
+  // Tolerate a base URL pasted with the endpoint already appended, or with a
+  // trailing slash — both would otherwise produce /chat/completions twice.
+  return raw.replace(/\/chat\/completions\/?$/, '').replace(/\/$/, '');
+}
+
+/** Non-secret provider diagnostics for health/status surfaces. */
+export function llmProviderInfo(): { baseHost: string; strongModel: string; fastModel: string } {
+  let baseHost = '';
+  try { baseHost = new URL(llmBaseUrl()).hostname; } catch { baseHost = 'invalid-url'; }
+  return { baseHost, strongModel: strongModel(), fastModel: fastModel() };
 }
 
 /** True only when the configured endpoint is actually OpenRouter. */

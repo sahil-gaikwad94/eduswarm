@@ -9,6 +9,8 @@
 export type TopicLesson = {
   /** What the topic is, in plain language. Actual subject content from word one. */
   intro: string;
+  /** Prerequisite bridge: the prior topics/ideas this lesson assumes, taught as a recall ramp — never silently assumed. */
+  prereq?: string;
   /** Foundations: definitions, notation, rules, scope, and how the topic works. */
   foundations: string;
   /** Core concepts, each a real teachable section. */
@@ -49,6 +51,8 @@ import { productionEngineering } from './lessons/production-engineering.js';
 import { systemDesign } from './lessons/system-design.js';
 import { advancedFrontend } from './lessons/advanced-frontend.js';
 import { testingAndDelivery } from './lessons/testing-and-delivery.js';
+import { aiAssistedEngineering } from './lessons/ai-assisted-engineering.js';
+import { interviewAndCareerLaunch } from './lessons/interview-and-career-launch.js';
 import { pythonAndDataFoundations } from './lessons/python-and-data-foundations.js';
 import { dataEngineeringEssentials } from './lessons/data-engineering-essentials.js';
 import { mathAndStatisticsForMl } from './lessons/math-and-statistics-for-ml.js';
@@ -61,6 +65,8 @@ import { computerVisionInDepth } from './lessons/computer-vision-in-depth.js';
 import { reinforcementLearning } from './lessons/reinforcement-learning.js';
 import { mlSystemDesign } from './lessons/ml-system-design.js';
 import { aiCareerAccelerator } from './lessons/ai-career-accelerator.js';
+import { aiSafetyResponsibleMl } from './lessons/ai-safety-responsible-ml.js';
+import { aiCapstoneProjects } from './lessons/ai-capstone-projects.js';
 
 export const TOPIC_LESSONS: Record<string, TopicLesson> = {
   ...engineeringMathematics,
@@ -85,6 +91,8 @@ export const TOPIC_LESSONS: Record<string, TopicLesson> = {
   ...systemDesign,
   ...advancedFrontend,
   ...testingAndDelivery,
+  ...aiAssistedEngineering,
+  ...interviewAndCareerLaunch,
   ...pythonAndDataFoundations,
   ...dataEngineeringEssentials,
   ...mathAndStatisticsForMl,
@@ -97,6 +105,8 @@ export const TOPIC_LESSONS: Record<string, TopicLesson> = {
   ...reinforcementLearning,
   ...mlSystemDesign,
   ...aiCareerAccelerator,
+  ...aiSafetyResponsibleMl,
+  ...aiCapstoneProjects,
 };
 
 export function lessonFor(topicId: string): TopicLesson | undefined {

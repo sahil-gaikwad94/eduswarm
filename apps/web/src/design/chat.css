@@ -106,27 +106,42 @@
   .chat-session-title { display: flex; align-items: center; gap: var(--s-1); font-weight: 700; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-session-main small { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-session-delete { opacity: 0.55; }
-  .chat-stage { min-height: 70vh; display: flex; }
-  .chat-page-body { flex: 1; min-height: 60vh; }
+  .chat-stage { min-height: 70vh; display: flex; min-width: 0; }
+  .chat-stage > * { min-width: 0; }
+  .chat-page > * { min-width: 0; }
+  .chat-page-body { flex: 1; min-width: 0; min-height: 60vh; }
 
   @media (max-width: 900px) {
     .chat-page { grid-template-columns: 1fr; }
     .chat-rail { position: static; max-height: none; }
+    .chat-session-list { max-height: 150px; }
+    /* The composer stays pinned: the stage gets the remaining viewport height
+       instead of pushing the input below the fold. */
+    .chat-stage { height: calc(100vh - 300px); height: calc(100dvh - 300px); min-height: 430px; }
+    .chat-page-body { min-height: 0; height: 100%; }
   }
 
   /* ------------------------------------------------------------ dean chat */
 
   .dean-chat {
     display: flex; flex-direction: column; gap: var(--s-3);
+    min-width: 0;
     min-height: 0;
   }
-  .dean-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+  .dean-chat > * { flex: none; }
+  .dean-head { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+  .dean-head .icon-btn { flex: none; }
   .dean-modes {
     display: inline-flex; gap: 4px; padding: 4px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
     background: var(--surface-3);
     border-radius: var(--r-pill);
   }
+  .dean-modes::-webkit-scrollbar { display: none; }
   .dean-mode {
+    flex: none;
     display: inline-flex; align-items: center; gap: var(--s-1);
     padding: 6px 14px;
     border: 0; border-radius: var(--r-pill);
@@ -137,11 +152,14 @@
   .dean-mode.active { background: var(--surface); color: var(--ink); box-shadow: var(--lift-sm, 0 1px 0 var(--line-2)); }
   .dean-mode svg { width: 14px; height: 14px; }
 
-  .dean-hints { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+  .dean-hints { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: var(--s-1); padding-bottom: 2px; max-width: 100%; min-width: 0; }
+  .dean-hints::-webkit-scrollbar { display: none; }
+  .dean-hints .chip { flex: none; }
   .chip-sm { padding: 4px 10px; font-size: var(--text-xs); }
 
   .dean-passage {
     display: flex; align-items: flex-start; gap: var(--s-2);
+    max-height: 104px; overflow-y: auto;
     padding: var(--s-2) var(--s-3);
     background: var(--accent-soft);
     border-radius: var(--r-md);
@@ -157,7 +175,7 @@
   .dean-consultant svg { color: var(--accent-text); flex: none; }
 
   .dean-stream {
-    flex: 1; min-height: 180px; overflow-y: auto;
+    flex: 1 1 auto; min-height: 120px; overflow-y: auto;
     display: flex; flex-direction: column; gap: var(--s-3);
     padding-right: 2px;
   }
@@ -198,6 +216,25 @@
   .dean-msg.user .dean-bubble .rich p,
   .dean-msg.user .dean-bubble .rich li { color: inherit; }
   .dean-msg.assistant .dean-bubble { border-bottom-left-radius: var(--r-xs); }
+  /* Editorial assistant voice: answers read as prose, not boxed cards.
+     Widgets inside keep their own framed surfaces for contrast. */
+  .dean-msg.assistant .dean-msg-main { max-width: min(100%, 44rem); }
+  .dean-msg.assistant .dean-bubble {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 2px 0;
+    font-size: 1.02em;
+  }
+  .dean-msg.error .dean-bubble {
+    border: 1.5px solid var(--error);
+    background: var(--error-soft);
+    border-radius: var(--r-lg);
+    padding: var(--s-3) var(--s-4);
+  }
+  .dean-msg.user .dean-msg-main { justify-items: end; }
+  .dean-empty .chip-row { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+  .dean-empty .chip { width: auto; }
   .dean-msg.error .dean-bubble { border-color: var(--error); }
 
   .dean-typing { display: inline-flex; gap: 5px; padding: var(--s-2) 0; }
@@ -430,7 +467,8 @@
   /* --------------------------------------------------------- rail extras */
 
   .chat-rail-body { display: grid; gap: var(--s-3); }
-  .chat-rail-head-actions { display: inline-flex; align-items: center; gap: var(--s-1); }
+  .chat-rail-head-actions { display: inline-flex; align-items: center; gap: var(--s-1); flex: none; }
+  .chat-rail-head .eyebrow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-rail-toggle { display: none; }
   .chat-session-group { margin: var(--s-1) 0 0; font-size: var(--text-xs); font-weight: 700; color: var(--ink-3); }
   .chat-session-item { display: grid; gap: var(--s-1); }
@@ -462,15 +500,19 @@
   @media (max-width: 720px) {
     .chat-drawer {
       top: auto; left: 0; right: 0; bottom: 0;
-      width: auto; height: min(82vh, 720px);
+      width: auto; height: min(82vh, 720px); height: min(82dvh, 720px);
       border-left: 0; border-top: 2px solid var(--ink);
       border-radius: var(--r-2xl) var(--r-2xl) 0 0;
     }
     .dean-bubble { max-width: 94%; }
     .dean-msg-main { max-width: 94%; }
     .dean-mode { padding: 6px 10px; }
-    .dean-compose-foot { flex-wrap: wrap; }
+    .dean-compose-foot { flex-wrap: nowrap; }
+    .dean-compose-foot small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .dean-staged { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--s-1); }
     .dean-attach-chip { flex: none; }
+    /* Icon-only FAB on phones: the labeled pill covered headings and text. */
+    .dean-fab { width: 50px; padding: 0; justify-content: center; }
+    .dean-fab span { display: none; }
   }
 }

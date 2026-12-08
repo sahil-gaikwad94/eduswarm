@@ -12,7 +12,9 @@
   },
   "dependencies": {
     "cors": "^2.8.5",
+    "defuddle": "^0.19.13",
     "express": "^5.2.1",
+    "linkedom": "^0.18.15",
     "mongodb": "^7.6.0",
     "redis": "^6.2.1",
     "uuid": "^11.0.5"

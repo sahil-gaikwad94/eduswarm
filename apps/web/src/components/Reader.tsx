@@ -11,10 +11,21 @@ import { Button, Skeleton } from './primitives';
 import { RichText } from './RichText';
 
 type Article = {
-  url: string; finalUrl: string; title: string; byline: string; publisher: string;
+  url: string; finalUrl: string; title: string; byline: string; authorUrl?: string; publisher: string;
+  publishedAt?: string; image?: string;
   excerpt: string; markdown: string; wordCount: number; readingMinutes: number;
   extracted: boolean; fetchedAt: string;
 };
+
+function formatPublished(iso?: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function initialsOf(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
+}
 
 /** Extracted pages usually repeat their title as the first heading; the sheet header already shows it. */
 function stripLeadingTitle(markdown: string, title: string): string {
@@ -138,7 +149,31 @@ export function ArticleReader({
 
         {!loading && article && (
           <article className={cx('reader-article', `reader-${size}`)}>
-            {article.byline && <p className="reader-byline">By {article.byline}</p>}
+            <div className="reader-provenance">
+              <span className="reader-avatar" aria-hidden>{initialsOf(article.byline || article.publisher)}</span>
+              <div className="reader-prov-copy">
+                <p className="reader-prov-main">
+                  Originally by{' '}
+                  {article.authorUrl ? (
+                    <a href={article.authorUrl} target="_blank" rel="noopener noreferrer">{article.byline || article.publisher}</a>
+                  ) : (
+                    <b>{article.byline || article.publisher}</b>
+                  )}
+                  {' · '}{article.publisher}
+                </p>
+                <p className="reader-prov-meta">
+                  {[formatPublished(article.publishedAt), `${article.readingMinutes} min read`].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+              <a className="btn btn-soft btn-sm reader-prov-link" href={article.finalUrl || url} target="_blank" rel="noreferrer noopener">
+                Original <ExternalLink size={13} />
+              </a>
+            </div>
+            {article.image && (
+              <figure className="reader-hero-img">
+                <img src={article.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
+              </figure>
+            )}
             {!article.extracted && (
               <p className="banner banner-warning">
                 <span>
@@ -146,7 +181,7 @@ export function ArticleReader({
                 </span>
               </p>
             )}
-            <RichText text={stripLeadingTitle(article.markdown, title)} />
+            <RichText text={stripLeadingTitle(article.markdown, title)} headingBase={2} />
             <p className={cx('reader-copyright', 'muted')}>
               This page remains the property of {article.publisher}. EduSwarm presents an extracted reading view for study, with the original author
               and publisher credited. All rights belong to the original creator.

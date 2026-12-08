@@ -77,6 +77,9 @@ export function buildAuthoredPack(
   const sections: Array<{ heading: string; body: string }> = [];
 
   sections.push({ heading: 'Definition and scope', body: lesson.intro });
+  if (lesson.prereq?.trim()) {
+    sections.push({ heading: 'Prerequisite bridge', body: lesson.prereq });
+  }
   sections.push({ heading: 'Foundations', body: lesson.foundations });
 
   for (const concept of lesson.concepts) {

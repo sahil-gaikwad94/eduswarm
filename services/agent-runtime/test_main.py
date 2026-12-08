@@ -47,8 +47,8 @@ def test_health_reports_agent_graph_mode():
 
 def test_every_live_topic_has_its_real_scope_and_two_reference_routes():
     topics = curriculum_topics()
-    # 214 = 48 GATE CSE chapters (Notion CSE! 47 + Complexity Classes fill, 2026-12-06) + web-dev + ai-ml topics.
-    assert len(topics) == 214
+    # 299 = 48 GATE CSE chapters (Notion CSE! 47 + Complexity Classes fill, 2026-12-06) + 128 web-dev + 123 ai-ml topics.
+    assert len(topics) == 299
     node_id = 'web-dev-backend-with-node-js-node-js-runtime'
     assert resolve_topic(node_id)['description'].startswith('Modules, streams')
     node_routes = reference_routes(node_id, resolve_topic(node_id)['title'])

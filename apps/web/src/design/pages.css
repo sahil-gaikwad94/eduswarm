@@ -58,6 +58,7 @@
   .universe-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }
   /* A world is a folder: one tab, one body, and a colour that belongs to it. */
   .universe-cards { gap: var(--s-4); padding-top: 15px; }
+  /* Mobile: the worlds become a snap-scroll carousel (see the 900px block below). */
   .universe-card {
     position: relative;
     display: grid;
@@ -619,6 +620,10 @@
   @media (max-width: 1080px) {
     .chapter-rail { position: static; grid-template-columns: minmax(0, 1fr); max-height: none; overflow: visible; padding: 0; margin: 0; }
     .chapter-rail .rail-ai { display: none; }
+    /* Phones: the full TOC card would push the chapter hundreds of pixels down.
+       Cap it with internal scroll so reading starts sooner. */
+    .chapter-rail .toc { max-height: 178px; overflow-y: auto; scrollbar-width: none; }
+    .chapter-rail .toc::-webkit-scrollbar { display: none; }
   }
 
   .rail-block {
@@ -1083,6 +1088,81 @@
   .reader-article { display: grid; gap: var(--s-4); max-width: 72ch; margin-inline: auto; }
   .reader-byline { font-size: var(--text-sm); font-weight: 800; color: var(--ink-2); }
   .reader-copyright { padding-top: var(--s-4); border-top: 2px solid var(--line-2); font-size: var(--text-xs); }
+
+  /* Provenance: who wrote this, where it lives, how long — before the text. */
+  .reader-provenance {
+    display: flex; align-items: center; gap: var(--s-3);
+    padding: var(--s-3) var(--s-4);
+    background: var(--surface-2);
+    border: 1.5px solid var(--line-2);
+    border-radius: var(--r-lg);
+  }
+  .reader-avatar {
+    flex: none;
+    display: grid; place-items: center;
+    width: 44px; height: 44px; border-radius: var(--r-pill);
+    background: var(--accent); color: var(--on-accent, #fff);
+    border: 2px solid var(--ink);
+    font-family: var(--font-display); font-weight: 800; font-size: var(--text-sm);
+  }
+  .reader-prov-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .reader-prov-main { margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+  .reader-prov-main a { color: var(--link); font-weight: 700; }
+  .reader-prov-meta { margin: 0; font-size: var(--text-xs); color: var(--ink-3); }
+  .reader-prov-link { flex: none; }
+  .reader-hero-img { margin: 0; }
+  .reader-hero-img img {
+    width: 100%; height: auto; display: block;
+    border-radius: var(--r-lg);
+    border: 1.5px solid var(--line-2);
+  }
+
+  /* Blog feel: real links, framed figures, readable tables and code. */
+  .reader-article .rich a {
+    color: var(--link);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1.5px;
+  }
+  .reader-article .rich a:hover { color: var(--accent-text); }
+  .reader-article .rich img {
+    max-width: 100%; height: auto; display: block;
+    margin: 0 auto;
+    border-radius: var(--r-md);
+    border: 1.5px solid var(--line-2);
+  }
+  .reader-article .rich .rich-inline-img { display: inline-block; vertical-align: middle; margin: 0 var(--s-1); max-height: 1.4em; width: auto; }
+  .reader-article .rich-figure { margin: var(--s-2) 0; display: grid; gap: var(--s-2); justify-items: center; }
+  .reader-article .rich-figure img { max-width: 100%; height: auto; border-radius: var(--r-md); border: 1.5px solid var(--line-2); }
+  .reader-article .rich-figure figcaption { font-size: var(--text-xs); color: var(--ink-3); text-align: center; }
+  .reader-article .rich h2 { font-family: var(--font-display); font-size: 1.55em; line-height: 1.2; margin-top: 0.6em; letter-spacing: -0.02em; }
+  .reader-article .rich h3 { font-family: var(--font-display); font-size: 1.28em; line-height: 1.25; margin-top: 0.7em; letter-spacing: -0.015em; }
+  .reader-article .rich h4 { font-size: 1.08em; margin-top: 0.8em; }
+  .reader-article .rich p { line-height: 1.75; }
+  .reader-article .rich li { line-height: 1.65; }
+  .reader-article .rich blockquote {
+    margin: 0; padding: var(--s-2) var(--s-4);
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    border-radius: 0 var(--r-md) var(--r-md) 0;
+    color: var(--ink-2);
+  }
+  .reader-article .rich pre {
+    background: var(--card-ink); color: var(--bg);
+    border-radius: var(--r-md);
+    padding: var(--s-4);
+    overflow-x: auto;
+    font-size: 0.85em; line-height: 1.6;
+  }
+  .reader-article .rich pre code { background: none; color: inherit; padding: 0; }
+  .reader-article .rich table { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+  .reader-article .rich th, .reader-article .rich td {
+    border: 1px solid var(--line-2);
+    padding: var(--s-2) var(--s-3);
+    text-align: left; vertical-align: top;
+  }
+  .reader-article .rich th { background: var(--surface-3); font-weight: 800; }
   .reader-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); justify-content: flex-end; }
 }
 

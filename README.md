@@ -30,7 +30,7 @@ flowchart LR
   Web[apps/web<br/>React + Vite] -->|REST + SSE| API[apps/api<br/>Express + Mongo/Redis]
   API -->|topic jobs, chat, plans| Runtime[services/agent-runtime<br/>FastAPI + LangGraph]
   Runtime -->|retrieval + evidence| Qdrant[(Qdrant · optional)]
-  Runtime -->|SQLite FTS5 BM25| FTS[(Authored corpus<br/>259 chapters)]
+  Runtime -->|SQLite FTS5 BM25| FTS[(Authored corpus<br/>299 chapters)]
   Runtime -->|generation| LLM[Your LLM provider<br/>OpenAI-compatible]
   API -.->|outage?| Fallback[Local fallback kits<br/>same contract]
 ```
@@ -46,7 +46,7 @@ flowchart LR
   doubts (three-tier: runtime RAG → direct model → curriculum), diagnostics,
   analytics, achievements**, goals, and a public discussions API with curated seeds.
 - `services/agent-runtime`: FastAPI + LangGraph — checkpointed topic jobs, SQLite
-  FTS5 BM25 retrieval over all 259 authored chapters (Qdrant optional), structured
+  FTS5 BM25 retrieval over all 299 authored chapters (Qdrant optional), structured
   generation, evidence gating, plus doubt-solving, study-plan and Swarm Chat
   (`/v1/chat`) endpoints.
 - `packages/contracts`: shared TypeScript contracts for every API shape.

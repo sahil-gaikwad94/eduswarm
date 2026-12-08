@@ -1,4 +1,4 @@
-"""SQLite FTS5 BM25 retrieval over the 259 authored curriculum chapters.
+"""SQLite FTS5 BM25 retrieval over the 299 authored curriculum chapters.
 
 Why this exists
 ---------------

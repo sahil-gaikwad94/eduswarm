@@ -649,9 +649,9 @@ export function DeanChat({
           <div className="dean-empty">
             <span className="dean-orb" aria-hidden><GraduationCap size={22} /></span>
             <b>Ask the Dean anything.</b>
-            <small>{modeInfo.hint}. It answers from your 259 authored chapters, your progress and the question bank.</small>
+            <small>{modeInfo.hint}. It answers from your 299 authored chapters, your progress and the question bank.</small>
             <div className="chip-row">
-              {[...topicPrompts, ...PROMPTS[mode]].map((prompt) => (
+              {[...topicPrompts, ...PROMPTS[mode]].slice(0, 4).map((prompt) => (
                 <button key={prompt} type="button" className="chip chip-sm" onClick={() => void sendMessage({ text: prompt, includeStaged: false })}>{prompt}</button>
               ))}
             </div>

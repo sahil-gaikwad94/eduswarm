@@ -48,14 +48,14 @@ try {
     '/api/session', '/api/dashboard?goal=gate-cs', '/api/study-plan?goal=gate-cs',
     '/api/search?q=scheduling', '/api/flashcards/due', '/api/mock-exams',
     '/api/diagnostic', '/api/analytics/weekly', '/api/achievements',
-    // Sprint 1 — discussions (public read) + guest curated baseline
-    '/api/discussions', '/api/discussions?kind=doubt',
+    // Sprint 1 — Swarm Chat sessions (discussions were removed in Phase 4)
+    '/api/chat/sessions',
     '/api/learning/content/algo-complexity',
   ]) await check('GET', path);
   await check('POST', '/api/study-plan', { method: 'POST', body: JSON.stringify({ goal: 'gate-cs' }) });
   await check('POST', '/api/mock-exams', { method: 'POST', body: JSON.stringify({ course: 'gate-cs', count: 5 }) });
   await check('POST', '/api/doubt', { method: 'POST', body: JSON.stringify({ question: 'Why is merge sort stable?' }) });
-  await check('POST', '/api/discussions', { method: 'POST', body: JSON.stringify({ kind: 'thought', title: 'Smoke thread from the API smoke run', body: 'Posting to prove the write path; the QA user owns this one.', topicId: 'algo-complexity' }) });
+  await check('POST', '/api/chat/sessions', { method: 'POST', body: JSON.stringify({ topicId: 'algo-complexity', mode: 'coach' }) });
 } catch (error) {
   console.error('smoke FAILED:', error);
   failures += 1;

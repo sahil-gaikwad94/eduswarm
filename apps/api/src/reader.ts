@@ -3,14 +3,19 @@
  *
  * The Reading Room must show the full article inside EduSwarm instead of
  * redirecting the learner to a publisher's page. This module fetches a public
- * http(s) page, strips chrome, and converts the main content to the small
- * markdown dialect our RichText renderer understands.
+ * http(s) page, extracts the main content to Markdown (preserving links,
+ * images, code, tables and headings so it still feels like the blog), and
+ * credits the original author prominently.
+ *
+ * Extraction tiers:
+ *  1. Defuddle (DOM-aware, markdown output) — preserves structure.
+ *  2. Dependency-free regex converter — the honest fallback, now also
+ *     link/image/table aware.
  *
  * Security: publisher URLs are untrusted input, so the fetch path is guarded
  * against SSRF (private/link-local/metadata addresses, redirects, credentials)
- * and bounded by size and time. Extraction is intentionally dependency-free;
- * when a page is JS-only we return a short, honest fallback instead of a blank
- * reader.
+ * and bounded by size and time. When a page is JS-only we return a short,
+ * honest fallback instead of a blank reader.
  */
 import { promises as dns } from 'node:dns';
 
@@ -19,7 +24,10 @@ export type ReaderArticle = {
   finalUrl: string;
   title: string;
   byline: string;
+  authorUrl: string;
   publisher: string;
+  publishedAt: string;
+  image: string;
   excerpt: string;
   markdown: string;
   wordCount: number;
@@ -147,13 +155,46 @@ function stripNoise(html: string): string {
     .replace(/<(script|style|noscript|template|svg|canvas|iframe|object|embed|form|nav|footer|header|aside|dialog|button|select|textarea|input)\b[^>]*\/?>/gi, ' ');
 }
 
-function htmlToMarkdown(html: string): string {
+function htmlToMarkdown(html: string, baseUrl: string): string {
+  const resolve = (href: string): string => {
+    const clean = decodeEntities(href).trim();
+    if (!clean || clean.startsWith('#')) return clean;
+    try { return new URL(clean, baseUrl).toString(); } catch { return clean; }
+  };
+  const attr = (tag: string, name: string): string => {
+    const match = tag.match(new RegExp(`${name}\\s*=\\s*["']([^"']*)["']`, 'i'));
+    return match ? decodeEntities(match[1]).trim() : '';
+  };
   let text = stripNoise(html)
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<hr\s*\/?>/gi, '\n\n---\n\n')
     .replace(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/gi, (_, inner) => `\n\n## ${inner}\n\n`)
     .replace(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, inner) => `\n\n> ${inner}\n\n`)
     .replace(/<pre[^>]*>([\s\S]*?)<\/pre>/gi, (_, inner) => `\n\n\`\`\`\n${inner.replace(/<[^>]+>/g, '')}\n\`\`\`\n\n`)
+    // Tables first (while row/cell tags still exist), then images, then links —
+    // order matters: links inside cells/images must survive conversion.
+    .replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_, table) => {
+      const rows = [...String(table).matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map((row) =>
+        [...String(row[1]).matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((cell) => cell[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|')),
+      ).filter((cells) => cells.length);
+      if (!rows.length) return '\n\n';
+      const width = Math.max(...rows.map((r) => r.length));
+      const pad = (r: string[]) => [...r, ...Array(width - r.length).fill('')];
+      const lines = rows.map((r) => `| ${pad(r).join(' | ')} |`);
+      if (rows.length > 1) lines.splice(1, 0, `| ${Array(width).fill('---').join(' | ')} |`);
+      return `\n\n${lines.join('\n')}\n\n`;
+    })
+    .replace(/<img\b[^>]*>/gi, (tag) => {
+      const src = attr(tag, 'src') || attr(tag, 'data-src');
+      return src ? `\n\n![${attr(tag, 'alt')}](${resolve(src)})\n\n` : ' ';
+    })
+    .replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, (whole, inner) => {
+      const href = attr(whole, 'href');
+      const label = String(inner).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!href || !label) return label || ' ';
+      if (href.startsWith('mailto:') || href.startsWith('tel:')) return label;
+      return `[${label}](${resolve(href)})`;
+    })
     .replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, (_, inner) => `\n- ${inner}\n`)
     .replace(/<p[^>]*>([\s\S]*?)<\/p>/gi, (_, inner) => `\n\n${inner}\n\n`)
     .replace(/<div[^>]*>/gi, '\n')
@@ -196,6 +237,64 @@ function articleContainer(html: string): string {
   return body?.[1] || html;
 }
 
+/** Strip stray HTML tags from Defuddle markdown outside code fences. */
+function cleanupMarkdown(markdown: string): string {
+  const parts = markdown.split(/(```[\s\S]*?```)/g);
+  const cleaned = parts.map((part) => (part.startsWith('```') ? part : part
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<\/?[a-z][^>]*>/gi, ' ')));
+  return cleaned.join('').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function authorUrlFromSchema(data: any): string {
+  const author = data?.author;
+  const pick = (entry: any): string => {
+    if (!entry) return '';
+    if (typeof entry === 'string') return /^https?:\/\//i.test(entry) ? entry : '';
+    const url = entry?.url;
+    return typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '';
+  };
+  if (Array.isArray(author)) {
+    for (const entry of author) { const url = pick(entry); if (url) return url; }
+    return '';
+  }
+  return pick(author);
+}
+
+/** Primary extraction: Defuddle over a real DOM. Returns null on failure/short output. */
+async function defuddleArticle(html: string, finalUrl: string): Promise<ReaderArticle | null> {
+  try {
+    // Dynamic import: defuddle's ./node subpath is ESM-only, while this API
+    // compiles to CJS — a static import would crash startup. Lazy-loading
+    // also keeps the regex fallback available if the package ever breaks.
+    const { Defuddle } = await import('defuddle/node');
+    const out = await Defuddle(html, finalUrl, { separateMarkdown: true });
+    const markdown = cleanupMarkdown(String(out.contentMarkdown || ''));
+    const plain = markdown.replace(/[#>*`\-!\\[\]()]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (plain.length < 400) return null;
+    const hostname = new URL(finalUrl).hostname.replace(/^www\./, '');
+    const wordCount = plain.split(/\s+/).filter(Boolean).length;
+    return {
+      url: finalUrl,
+      finalUrl,
+      title: (out.title || '').trim().slice(0, 240) || hostname,
+      byline: (out.author || '').trim().slice(0, 160),
+      authorUrl: authorUrlFromSchema(out.schemaOrgData).slice(0, 300),
+      publisher: (out.site || '').trim().slice(0, 120) || hostname,
+      publishedAt: (out.published || '').trim().slice(0, 60),
+      image: (out.image || '').trim().slice(0, 500),
+      excerpt: (out.description || '').trim().slice(0, 500),
+      markdown,
+      wordCount,
+      readingMinutes: Math.max(1, Math.round(wordCount / 220)),
+      extracted: true,
+      fetchedAt: new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
 function toArticle(html: string, finalUrl: string): ReaderArticle {
   const title = meta(html, 'og:title') || meta(html, 'twitter:title')
     || decodeEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s+/g, ' ').trim())
@@ -203,7 +302,7 @@ function toArticle(html: string, finalUrl: string): ReaderArticle {
   const byline = meta(html, 'author') || meta(html, 'article:author') || meta(html, 'twitter:creator');
   const publisher = meta(html, 'og:site_name') || new URL(finalUrl).hostname.replace(/^www\./, '');
   const excerpt = meta(html, 'og:description') || meta(html, 'description');
-  let markdown = htmlToMarkdown(articleContainer(html));
+  let markdown = htmlToMarkdown(articleContainer(html), finalUrl);
   const plain = markdown.replace(/[#>*`-]/g, ' ').replace(/\s+/g, ' ').trim();
   const extracted = plain.length >= 400;
   if (!extracted) {
@@ -218,7 +317,10 @@ function toArticle(html: string, finalUrl: string): ReaderArticle {
     finalUrl,
     title: title.slice(0, 240),
     byline: byline.slice(0, 160),
+    authorUrl: '',
     publisher: publisher.slice(0, 120),
+    publishedAt: meta(html, 'article:published_time').slice(0, 60),
+    image: meta(html, 'og:image').slice(0, 500),
     excerpt: excerpt.slice(0, 500),
     markdown,
     wordCount,
@@ -245,7 +347,7 @@ export async function readArticle(rawUrl: string): Promise<ReaderArticle> {
   const buffer = await response.arrayBuffer();
   if (buffer.byteLength > MAX_HTML_BYTES) throw new Error('That article is too large for the in-app reader.');
   const html = new TextDecoder('utf-8').decode(buffer);
-  const article = toArticle(html, finalUrl);
+  const article = (await defuddleArticle(html, finalUrl)) || toArticle(html, finalUrl);
 
   if (cache.size >= MAX_CACHE_ENTRIES) {
     const oldest = [...cache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
