@@ -10,6 +10,7 @@ import { Practice } from './Practice';
 import { Profile } from './Profile';
 import { Progress } from './Progress';
 import { Reading } from './Reading';
+import { Agora } from './Agora';
 
 export function Pages() {
   const { page } = useApp();
@@ -25,6 +26,7 @@ export function Pages() {
     case 'chat': return <SwarmChatPage />;
     case 'progress': return <Progress />;
     case 'profile': return <Profile />;
+    case 'agora': return <Agora />;
     // A stale stored page from an older build lands on Home, never a blank screen.
     default: return <Home />;
   }

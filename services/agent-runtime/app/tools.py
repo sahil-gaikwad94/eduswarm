@@ -1,13 +1,19 @@
-"""The Dean's ACI tools: four sharp, non-overlapping capabilities.
+"""The Dean's ACI tools: six sharp, non-overlapping capabilities.
 
 Open models lose tool-selection accuracy quickly past a handful of tools, so
-Sprint 1 ships exactly four read/draft tools:
+the Dean gets exactly six (Sprint 2 completes the set):
 
-* ``search_study_corpus`` -- FTS5 BM25 over the 259 authored chapters.
+* ``search_study_corpus`` -- FTS5 BM25 over the authored chapters.
 * ``get_learner_context`` -- the compact learner snapshot supplied by Express.
 * ``fetch_pyq_drill``     -- canonical, answer-stripped questions from the API
                              question bank (grading stays server-side).
 * ``emit_interactive_widget`` -- a verified Mermaid/code/Spot-the-Flaw draft.
+* ``propose_flashcards``  -- WRITE (confirm): propose 1-5 FSRS cloze cards.
+* ``propose_plan_update`` -- WRITE (confirm): propose a rebalanced day plan.
+
+Write tools never mutate anything: they return a widget flagged
+``requiresConfirm``; Express intercepts it, mints a signed owner-scoped
+``pendingActionId``, and only the learner's confirm click commits it.
 
 Every tool returns JSON-safe data. Arguments are validated explicitly so a bad
 model call is a clear error observation, never a traceback in the stream.
@@ -81,6 +87,9 @@ def get_learner_context(ctx: ToolContext, _args: dict[str, Any]) -> dict[str, An
             "level": context.get("skillLevel"),
             "dueToday": (context.get("fsrsSummary") or {}).get("dueToday"),
             "averageRetrievability": (context.get("fsrsSummary") or {}).get("averageRetrievability"),
+            "projectedExamRetention": (context.get("fsrsSummary") or {}).get("projectedExamRetention"),
+            "projectedIfDueCleared": (context.get("fsrsSummary") or {}).get("projectedIfDueCleared"),
+            "targetRetention": (context.get("fsrsSummary") or {}).get("targetRetention"),
             "weakPrerequisites": context.get("weakPrerequisites") or [],
             "activeMisconceptions": (context.get("activeMisconceptions") or [])[:3],
         },
@@ -95,7 +104,10 @@ def fetch_pyq_drill(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     count = max(1, min(3, int(args.get("count") or 1)))
     pool = [question for question in ctx.pyq_pool if isinstance(question, dict) and question.get("id") and question.get("options")]
     if topic:
-        pool = [question for question in pool if topic in f"{question.get('topic', '')} {question.get('subject', '')}".lower()] or pool
+        matched = [question for question in pool if topic in f"{question.get('topic', '')} {question.get('subject', '')}".lower()]
+        if not matched:
+            raise ToolError(f"no question in the bank matches topic '{topic}' — do not substitute an unrelated question")
+        pool = matched
     if difficulty in {"easy", "medium", "hard"}:
         pool = [question for question in pool if question.get("difficulty") == difficulty] or pool
     if not pool:
@@ -151,6 +163,111 @@ def emit_interactive_widget(ctx: ToolContext, args: dict[str, Any]) -> dict[str,
     return {"widget": widget}
 
 
+def _clean_cards(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        raise ToolError("'cards' must be a list of {question, answer} objects")
+    cards: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        question = str(item.get("question") or "").strip()
+        answer = str(item.get("answer") or "").strip()
+        if not question or not answer:
+            continue
+        if len(question) > 400 or len(answer) > 500:
+            raise ToolError("a flashcard is too long (question max 400, answer max 500 chars)")
+        dedupe = question.lower()
+        if dedupe in seen:
+            continue
+        seen.add(dedupe)
+        topic_id = str(item.get("topicId") or item.get("topic_id") or "").strip() or None
+        cards.append({"question": question, "answer": answer, "topicId": topic_id})
+    if not cards:
+        raise ToolError("at least one complete {question, answer} card is required")
+    return cards[:5]
+
+
+def propose_flashcards(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+    """Propose FSRS cards for confirmation. Nothing is saved by this call."""
+    cards = _clean_cards(args.get("cards"))
+    for card in cards:
+        card["topicId"] = card["topicId"] or ctx.topic_id
+    return {
+        "proposed": len(cards),
+        "requiresConfirm": True,
+        "widget": {
+            "type": "flashcards",
+            "title": "Cards worth keeping",
+            "requiresConfirm": True,
+            "cards": cards,
+        },
+    }
+
+
+def _clean_blocks(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list) or not raw:
+        raise ToolError("'blocks' must be a non-empty list of plan blocks")
+    blocks: list[dict[str, Any]] = []
+    for item in raw[:8]:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        if not title:
+            continue
+        try:
+            minutes = int(item.get("minutes") or 15)
+        except (TypeError, ValueError):
+            raise ToolError("block 'minutes' must be an integer")
+        blocks.append({
+            "kind": str(item.get("kind") or "learn")[:30],
+            "title": title[:160],
+            "detail": str(item.get("detail") or "").strip()[:300],
+            "minutes": max(5, min(120, minutes)),
+            **({"topicId": str(item["topicId"])[:120]} if item.get("topicId") else {}),
+            **({"page": str(item["page"])[:40]} if item.get("page") else {}),
+        })
+    if not blocks:
+        raise ToolError("no usable plan blocks were proposed")
+    return blocks
+
+
+def propose_plan_update(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+    """Propose a rebalanced day for confirmation. Nothing is saved here."""
+    blocks = _clean_blocks(args.get("blocks"))
+    total = sum(block["minutes"] for block in blocks)
+    if total > 480:
+        raise ToolError("the proposed day exceeds 8 hours; trim the blocks")
+    daily_minutes = args.get("dailyMinutes")
+    if daily_minutes is not None:
+        try:
+            daily_minutes = max(15, min(240, int(daily_minutes)))
+        except (TypeError, ValueError):
+            raise ToolError("'dailyMinutes' must be an integer")
+    focus = args.get("focusTopicIds")
+    focus_ids = [str(item)[:120] for item in focus[:10]] if isinstance(focus, list) else []
+    learner = ctx.learner_context or {}
+    before = {
+        "dailyMinutes": learner.get("dailyMinutes"),
+        "blocks": (learner.get("todayPlan") or {}).get("blocks") if isinstance(learner.get("todayPlan"), dict) else None,
+        "focusTopicIds": [],
+    }
+    after = {"dailyMinutes": daily_minutes, "blocks": blocks, "focusTopicIds": focus_ids}
+    return {
+        "proposed": len(blocks),
+        "totalMinutes": total,
+        "requiresConfirm": True,
+        "widget": {
+            "type": "plan-update",
+            "title": "A rebalanced day",
+            "requiresConfirm": True,
+            "before": before,
+            "after": after,
+            "totalMinutes": total,
+        },
+    }
+
+
 TOOL_REGISTRY: dict[str, tuple[Callable[[ToolContext, dict[str, Any]], dict[str, Any]], str, dict[str, Any]]] = {
     "search_study_corpus": (
         search_study_corpus,
@@ -166,6 +283,48 @@ TOOL_REGISTRY: dict[str, tuple[Callable[[ToolContext, dict[str, Any]], dict[str,
         fetch_pyq_drill,
         "Fetch canonical answer-stripped GATE/practice questions and render an interactive quiz card. Grading happens server-side.",
         {"type": "object", "properties": {"topic": {"type": "string"}, "difficulty": {"enum": ["easy", "medium", "hard"]}, "count": {"type": "integer", "minimum": 1, "maximum": 3}}},
+    ),
+    "propose_flashcards": (
+        propose_flashcards,
+        "Propose 1-5 minimal FSRS cloze flashcards from the explanation you just gave. WRITE tool: renders a preview card and saves ONLY if the learner clicks Add. Never say the cards were added.",
+        {
+            "type": "object",
+            "properties": {
+                "cards": {
+                    "type": "array", "minItems": 1, "maxItems": 5,
+                    "items": {
+                        "type": "object",
+                        "properties": {"question": {"type": "string"}, "answer": {"type": "string"}, "topicId": {"type": "string"}},
+                        "required": ["question", "answer"],
+                    },
+                }
+            },
+            "required": ["cards"],
+        },
+    ),
+    "propose_plan_update": (
+        propose_plan_update,
+        "Propose a rebalanced today plan (blocks with minutes, optional dailyMinutes and focusTopicIds). WRITE tool: renders a before/after diff and applies ONLY if the learner clicks Apply. Never say the plan was changed.",
+        {
+            "type": "object",
+            "properties": {
+                "blocks": {
+                    "type": "array", "minItems": 1, "maxItems": 8,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {"type": "string"}, "title": {"type": "string"},
+                            "detail": {"type": "string"}, "minutes": {"type": "integer"},
+                            "topicId": {"type": "string"}, "page": {"type": "string"},
+                        },
+                        "required": ["title", "minutes"],
+                    },
+                },
+                "dailyMinutes": {"type": "integer", "minimum": 15, "maximum": 240},
+                "focusTopicIds": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["blocks"],
+        },
     ),
     "emit_interactive_widget": (
         emit_interactive_widget,

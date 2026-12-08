@@ -39,6 +39,8 @@ export function Reading() {
   const [listOnly, setListOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState<Resource | null>(null);
+  /** Stacked zero-redirect articles opened from inside another article. */
+  const [stack, setStack] = useState<string[]>([]);
   const [saved, setSaved] = useState<string[]>(readList);
   const universe = universeById(goal);
 
@@ -49,6 +51,7 @@ export function Reading() {
     setQuery('');
     setListOnly(false);
     setOpen(null);
+    setStack([]);
     apiGet(`/api/resources?goal=${encodeURIComponent(goal)}`)
       .then((data) => { if (alive) { setResources(data.resources || []); setModules(data.modules || []); } })
       .catch(() => { if (alive) { setResources([]); setModules([]); } })
@@ -176,9 +179,19 @@ export function Reading() {
           fallbackPublisher={open.publisher}
           saved={saved.includes(open.id)}
           onToggleSave={() => toggleSave(open.id)}
-          onClose={() => setOpen(null)}
+          onClose={() => { setOpen(null); setStack([]); }}
+          onOpenLink={(href) => setStack((prev) => [...prev.slice(-2), href])}
         />
       )}
+      {open && stack.map((stackUrl, i) => (
+        <ArticleReader
+          key={`${stackUrl}-${i}`}
+          url={stackUrl}
+          fallbackPublisher={(() => { try { return new URL(stackUrl).hostname.replace(/^www\./, ''); } catch { return 'the publisher'; } })()}
+          onClose={() => setStack((prev) => prev.slice(0, i))}
+          onOpenLink={(href) => setStack((prev) => [...prev.slice(0, i + 1).slice(-2), href])}
+        />
+      ))}
     </>
   );
 }

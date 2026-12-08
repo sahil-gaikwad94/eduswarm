@@ -60,7 +60,7 @@ MAX_DISCOVERED = 8
 # rerank endpoints, media models, and small/experimental families that reliably
 # fail structured JSON.
 EXCLUDED_ID = re.compile(
-    r"safety|guard|moderat|embed|rerank|lyria|tts|whisper|vision|image|audio|omni|lfm|dolphin|vl|jev|judge|reward|arbiter|classifier",
+    r"safety|guard|moderat|embed|rerank|lyria|tts|whisper|vision|image|audio|omni|lfm|dolphin|(?:^|[-_/])vl(?:[-_/]|$)|jev|judge|reward|arbiter|classifier",
     re.IGNORECASE,
 )
 

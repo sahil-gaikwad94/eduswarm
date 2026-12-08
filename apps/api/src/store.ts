@@ -15,7 +15,99 @@ export type StoredProgress = Record<string, any> & { id: string; ownerId: string
 export type StoredMistake = Record<string, any> & { id: string; ownerId: string; questionId: string };
 export type StoredReview = {
   id: string; ownerId: string; cardKey: string; topicId: string; question: string; answer: string;
+  /** Legacy SM-2 mirrors (kept so older rows/clients keep working). */
   efactor: number; intervalDays: number; repetitions: number; nextDueAt: string; lastQuality: number; updatedAt: string;
+  /** FSRS-5 state (Sprint 2). Absent on pre-Sprint-2 rows — migrated on first FSRS review. */
+  difficulty?: number; stability?: number;
+  state?: 'new' | 'learning' | 'review' | 'relearning';
+  lastReviewAt?: string | null; elapsedDays?: number;
+};
+export type StoredMisconception = {
+  id: string; topicId: string; concept: string; misconception: string;
+  occurrences: number; status: 'active' | 'improving' | 'repaired';
+  source?: string; firstSeenAt: string; lastSeenAt: string;
+};
+export type StoredPlanOverride = {
+  date: string; blocks: Array<Record<string, any>>; totalMinutes?: number;
+  dailyMinutes?: number; focusTopicIds?: string[]; source: string; confirmedAt: string;
+};
+/** Centralized learner state (Sprint 2): one profile per owner + universe. */
+export type StoredLearnerProfile = {
+  ownerId: string; goal: string; version: 1;
+  weakPrerequisites: Array<Record<string, any>>;
+  activeMisconceptions: StoredMisconception[];
+  planOverride?: StoredPlanOverride | null;
+  episodicDigests: Array<{ sessionId: string; at: string; messageCount: number; bullets: string[] }>;
+  createdAt: string; updatedAt: string;
+};
+/** A Dean write proposal awaiting the learner's explicit confirmation (Sprint 2). */
+export type StoredPendingChatAction = {
+  id: string; ownerId: string; sessionId: string;
+  kind: 'flashcards' | 'plan_update';
+  payload: Record<string, any>;
+  createdAt: string; expiresAt: string; consumedAt?: string | null;
+};
+export type StoredReaderCacheEntry = {
+  key: string; url: string; article: Record<string, any>;
+  fetchedAt: string; expiresAt: string;
+};
+export type StoredReadingHighlight = { id: string; text: string; note?: string; createdAt: string };
+export type StoredReadingState = {
+  ownerId: string; url: string; scrollPct: number;
+  highlights: StoredReadingHighlight[]; saved: boolean; updatedAt: string;
+};
+
+// ------------------------------------------------------------- The Agora (Sprint 3)
+
+export type StoredAgoraFlaw = {
+  id: string; authorId: string; authorName: string;
+  goal: string; title: string; lines: string[]; buggyLine: number;
+  explanation: string; topicId: string;
+  kind: 'seed' | 'user'; createdAt: string;
+};
+export type StoredFlawAttempt = {
+  id: string; flawId: string; userId: string; pickedLine: number; correct: boolean; createdAt: string;
+};
+export type StoredBlitz = {
+  id: string; ownerId: string; goal: string; date: string;
+  score: number; maxMarks: number; pct: number;
+  answers: Record<string, number | null>; paceSec: number[]; durationSec: number;
+  createdAt: string;
+};
+export type StoredAnnotation = {
+  id: string; ownerId: string; authorName: string;
+  anchorType: 'lesson' | 'blog'; anchorId: string;
+  passage: string; body: string; topicId?: string;
+  createdAt: string;
+};
+export type StoredDuelTest = {
+  id: string; duelId: string; userId: string; input: string;
+  status: 'completed' | 'error' | 'timeout';
+  observedOutput: string; expectedOutput?: string | null;
+  breaks: boolean; createdAt: string;
+};
+export type StoredDuel = {
+  id: string; ownerId: string; authorName: string;
+  title: string; language: string; code: string; problem: string;
+  topicId?: string; goal?: string; verifiedCount: number; createdAt: string;
+};
+export type StoredSharedKit = {
+  id: string; slug: string; ownerId: string; authorName: string;
+  title: string; topicId: string; goal: string;
+  cards: Array<{ question: string; answer: string }>;
+  forkCount: number; createdAt: string;
+};
+export type StoredAgoraComment = {
+  id: string; postId: string; authorId: string; authorName: string; body: string; createdAt: string;
+};
+export type StoredFlawComment = {
+  id: string; flawId: string; authorId: string; authorName: string; body: string; createdAt: string;
+};
+export type StoredAgoraPost = {
+  id: string; ownerId: string; authorName: string;
+  title: string; body: string; topicId?: string; goal: string;
+  bountyXp: number; comments: StoredAgoraComment[];
+  bestCommentId?: string | null; createdAt: string; updatedAt: string;
 };
 export type StoredMock = Record<string, any> & { id: string; ownerId: string; status: string };
 export type StoredDiscussionComment = {
@@ -59,7 +151,11 @@ export type StoredChatMessage = {
 };
 export type StoredChatSession = {
   id: string; ownerId: string; title: string; mode: string; topicId?: string | null;
-  pinned?: boolean; messages: StoredChatMessage[]; summary?: string;
+  pinned?: boolean; messages: StoredChatMessage[];
+  /** Rolling working-memory summary (Sprint 2, refreshed every 8 turns). */
+  summary?: string; summaryThrough?: number;
+  /** List-view denormalizations (Mongo list projection computes these without shipping messages). */
+  messageCount?: number; preview?: string;
   createdAt: string; updatedAt: string;
 };
 type Session = { id: string; userId: string; expiresAt: Date };
@@ -110,6 +206,46 @@ export interface Store {
   deleteChatAttachment(ownerId: string, id: string): Promise<void>;
   /** Lazily deletes expired staged attachments; resolves to the live count left for the owner. */
   pruneChatAttachments(ownerId: string, now?: string | Date | number): Promise<number>;
+  getLearnerProfile(ownerId: string, goal: string): Promise<StoredLearnerProfile | null>;
+  saveLearnerProfile(profile: StoredLearnerProfile): Promise<StoredLearnerProfile>;
+  savePendingChatAction(action: StoredPendingChatAction): Promise<StoredPendingChatAction>;
+  getPendingChatAction(ownerId: string, id: string): Promise<StoredPendingChatAction | null>;
+  /** Atomically claim a pending action exactly once; null when missing/owned elsewhere/already consumed. */
+  consumePendingChatAction(ownerId: string, id: string, at: string): Promise<StoredPendingChatAction | null>;
+  getReaderCache(key: string): Promise<StoredReaderCacheEntry | null>;
+  saveReaderCache(entry: StoredReaderCacheEntry): Promise<StoredReaderCacheEntry>;
+  getReadingState(ownerId: string, url: string): Promise<StoredReadingState | null>;
+  saveReadingState(state: StoredReadingState): Promise<StoredReadingState>;
+  // The Agora (Sprint 3)
+  saveAgoraFlaw(flaw: StoredAgoraFlaw): Promise<StoredAgoraFlaw>;
+  getAgoraFlaw(id: string): Promise<StoredAgoraFlaw | null>;
+  listAgoraFlaws(goal?: string, limit?: number): Promise<StoredAgoraFlaw[]>;
+  recordFlawAttempt(attempt: StoredFlawAttempt): Promise<{ attempt: StoredFlawAttempt; created: boolean }>;
+  getFlawAttempt(flawId: string, userId: string): Promise<StoredFlawAttempt | null>;
+  flawStats(flawId: string): Promise<{ attempts: number; correct: number }>;
+  saveBlitz(blitz: StoredBlitz): Promise<StoredBlitz>;
+  getBlitz(ownerId: string, goal: string, date: string): Promise<StoredBlitz | null>;
+  listBlitzes(goal: string, date: string): Promise<StoredBlitz[]>;
+  saveAnnotation(annotation: StoredAnnotation): Promise<StoredAnnotation>;
+  listAnnotations(anchorType: string, anchorId: string, prefix?: boolean): Promise<StoredAnnotation[]>;
+  deleteAnnotation(ownerId: string, id: string): Promise<void>;
+  saveDuel(duel: StoredDuel): Promise<StoredDuel>;
+  getDuel(id: string): Promise<StoredDuel | null>;
+  listDuels(limit?: number): Promise<StoredDuel[]>;
+  saveDuelTest(test: StoredDuelTest): Promise<StoredDuelTest>;
+  duelTestByUser(duelId: string, userId: string): Promise<StoredDuelTest | null>;
+  bumpDuelVerified(id: string): Promise<void>;
+  saveSharedKit(kit: StoredSharedKit): Promise<StoredSharedKit>;
+  getSharedKitBySlug(slug: string): Promise<StoredSharedKit | null>;
+  listSharedKits(limit?: number): Promise<StoredSharedKit[]>;
+  bumpKitForks(id: string): Promise<void>;
+  saveAgoraPost(post: StoredAgoraPost): Promise<StoredAgoraPost>;
+  getAgoraPost(id: string): Promise<StoredAgoraPost | null>;
+  listAgoraPosts(goal?: string, limit?: number): Promise<StoredAgoraPost[]>;
+  addAgoraComment(postId: string, comment: StoredAgoraComment): Promise<StoredAgoraPost | null>;
+  setAgoraBestReply(postId: string, commentId: string): Promise<StoredAgoraPost | null>;
+  saveFlawComment(comment: StoredFlawComment): Promise<StoredFlawComment>;
+  listFlawComments(flawId: string): Promise<StoredFlawComment[]>;
   publish(jobId: string, event: unknown): Promise<void>;
   subscribe(jobId: string, handler: (event: any) => void): Promise<() => Promise<void>>;
 }
@@ -144,6 +280,19 @@ class MemoryStore implements Store {
   private activities: StoredActivity[] = [];
   private chatSessions = new Map<string, StoredChatSession>();
   private chatAttachments = new Map<string, StoredChatAttachment>();
+  private learnerProfiles = new Map<string, StoredLearnerProfile>();
+  private pendingActions = new Map<string, StoredPendingChatAction>();
+  private readerCache = new Map<string, StoredReaderCacheEntry>();
+  private readingStates = new Map<string, StoredReadingState>();
+  private agoraFlaws = new Map<string, StoredAgoraFlaw>();
+  private flawAttempts = new Map<string, StoredFlawAttempt>();
+  private blitzes = new Map<string, StoredBlitz>();
+  private annotations = new Map<string, StoredAnnotation>();
+  private duels = new Map<string, StoredDuel>();
+  private duelTests = new Map<string, StoredDuelTest>();
+  private sharedKits = new Map<string, StoredSharedKit>();
+  private agoraPosts = new Map<string, StoredAgoraPost>();
+  private flawComments = new Map<string, StoredFlawComment>();
   private listeners = new Map<string, Set<(event: any) => void>>();
 
   async connect() {}
@@ -239,10 +388,20 @@ class MemoryStore implements Store {
     return this.chatSessions.get(`${ownerId}:${id}`) || null;
   }
   async listChatSessions(ownerId: string, limit = 30) {
+    // Match the Mongo contract: list rows carry messageCount/preview, never messages.
     return [...this.chatSessions.values()]
       .filter((session) => session.ownerId === ownerId)
       .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || String(b.updatedAt).localeCompare(String(a.updatedAt)))
-      .slice(0, limit);
+      .slice(0, limit)
+      .map((session) => {
+        const last = session.messages.at(-1);
+        return {
+          ...session,
+          messages: [] as StoredChatMessage[],
+          messageCount: session.messages.length,
+          preview: last ? String(last.content).replace(/\s+/g, ' ').slice(0, 140) : '',
+        };
+      });
   }
   async deleteChatSession(ownerId: string, id: string) {
     this.chatSessions.delete(`${ownerId}:${id}`);
@@ -267,6 +426,129 @@ class MemoryStore implements Store {
       else live += 1;
     }
     return live;
+  }
+  async getLearnerProfile(ownerId: string, goal: string) { return this.learnerProfiles.get(`${ownerId}:${goal}`) || null; }
+  async saveLearnerProfile(p: StoredLearnerProfile) { this.learnerProfiles.set(`${p.ownerId}:${p.goal}`, p); return p; }
+  async savePendingChatAction(a: StoredPendingChatAction) {
+    // Bound memory: expired proposals are dead weight (confirm already 410s them).
+    const cutoff = Date.now();
+    for (const [key, entry] of this.pendingActions) {
+      if (new Date(entry.expiresAt).getTime() <= cutoff) this.pendingActions.delete(key);
+    }
+    this.pendingActions.set(`${a.ownerId}:${a.id}`, a); return a;
+  }
+  async getPendingChatAction(ownerId: string, id: string) { return this.pendingActions.get(`${ownerId}:${id}`) || null; }
+  async consumePendingChatAction(ownerId: string, id: string, at: string) {
+    const key = `${ownerId}:${id}`;
+    const action = this.pendingActions.get(key);
+    if (!action || action.consumedAt) return null;
+    const consumed = { ...action, consumedAt: at };
+    this.pendingActions.set(key, consumed);
+    return consumed;
+  }
+  async getReaderCache(key: string) {
+    const entry = this.readerCache.get(key);
+    if (!entry) return null;
+    if (new Date(entry.expiresAt).getTime() <= Date.now()) { this.readerCache.delete(key); return null; }
+    return entry;
+  }
+  async saveReaderCache(entry: StoredReaderCacheEntry) {
+    const cutoff = Date.now();
+    for (const [key, existing] of this.readerCache) {
+      if (new Date(existing.expiresAt).getTime() <= cutoff) this.readerCache.delete(key);
+    }
+    this.readerCache.set(entry.key, entry); return entry;
+  }
+  async getReadingState(ownerId: string, url: string) { return this.readingStates.get(`${ownerId}:${url}`) || null; }
+  async saveReadingState(s: StoredReadingState) { this.readingStates.set(`${s.ownerId}:${s.url}`, s); return s; }
+  async saveAgoraFlaw(f: StoredAgoraFlaw) { this.agoraFlaws.set(f.id, f); return f; }
+  async getAgoraFlaw(id: string) { return this.agoraFlaws.get(id) || null; }
+  async listAgoraFlaws(goal?: string, limit = 30) {
+    return [...this.agoraFlaws.values()]
+      .filter((f) => !goal || f.goal === goal)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, Math.min(Math.max(limit, 1), 100));
+  }
+  async recordFlawAttempt(a: StoredFlawAttempt) {
+    const key = `${a.flawId}:${a.userId}`;
+    const existing = this.flawAttempts.get(key);
+    if (existing) return { attempt: existing, created: false };
+    this.flawAttempts.set(key, a);
+    return { attempt: a, created: true };
+  }
+  async getFlawAttempt(flawId: string, userId: string) { return this.flawAttempts.get(`${flawId}:${userId}`) || null; }
+  async flawStats(flawId: string) {
+    const rows = [...this.flawAttempts.values()].filter((a) => a.flawId === flawId);
+    return { attempts: rows.length, correct: rows.filter((a) => a.correct).length };
+  }
+  async saveBlitz(b: StoredBlitz) { this.blitzes.set(`${b.ownerId}:${b.goal}:${b.date}`, b); return b; }
+  async getBlitz(ownerId: string, goal: string, date: string) { return this.blitzes.get(`${ownerId}:${goal}:${date}`) || null; }
+  async listBlitzes(goal: string, date: string) {
+    return [...this.blitzes.values()].filter((b) => b.goal === goal && b.date === date);
+  }
+  async saveAnnotation(a: StoredAnnotation) { this.annotations.set(a.id, a); return a; }
+  async listAnnotations(anchorType: string, anchorId: string, prefix = false) {
+    return [...this.annotations.values()]
+      .filter((a) => a.anchorType === anchorType && (prefix ? a.anchorId === anchorId || a.anchorId.startsWith(`${anchorId}#`) : a.anchorId === anchorId))
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  }
+  async deleteAnnotation(ownerId: string, id: string) {
+    const found = this.annotations.get(id);
+    if (found?.ownerId === ownerId) this.annotations.delete(id);
+  }
+  async saveDuel(d: StoredDuel) { this.duels.set(d.id, d); return d; }
+  async getDuel(id: string) { return this.duels.get(id) || null; }
+  async listDuels(limit = 30) {
+    return [...this.duels.values()]
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, Math.min(Math.max(limit, 1), 100));
+  }
+  async saveDuelTest(t: StoredDuelTest) { this.duelTests.set(t.id, t); return t; }
+  async duelTestByUser(duelId: string, userId: string) {
+    return [...this.duelTests.values()].find((t) => t.duelId === duelId && t.userId === userId && t.breaks) || null;
+  }
+  async bumpDuelVerified(id: string) {
+    const duel = this.duels.get(id);
+    if (duel) this.duels.set(id, { ...duel, verifiedCount: (duel.verifiedCount || 0) + 1 });
+  }
+  async saveSharedKit(k: StoredSharedKit) { this.sharedKits.set(k.slug, k); return k; }
+  async getSharedKitBySlug(slug: string) { return this.sharedKits.get(slug) || null; }
+  async listSharedKits(limit = 30) {
+    return [...this.sharedKits.values()]
+      .sort((a, b) => (b.forkCount || 0) - (a.forkCount || 0) || String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, Math.min(Math.max(limit, 1), 100));
+  }
+  async bumpKitForks(id: string) {
+    const kit = this.sharedKits.get(id);
+    if (kit) this.sharedKits.set(kit.slug, { ...kit, forkCount: (kit.forkCount || 0) + 1 });
+  }
+  async saveAgoraPost(p: StoredAgoraPost) { this.agoraPosts.set(p.id, p); return p; }
+  async getAgoraPost(id: string) { return this.agoraPosts.get(id) || null; }
+  async listAgoraPosts(goal?: string, limit = 30) {
+    return [...this.agoraPosts.values()]
+      .filter((p) => !goal || p.goal === goal)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, Math.min(Math.max(limit, 1), 100));
+  }
+  async addAgoraComment(postId: string, comment: StoredAgoraComment) {
+    const post = this.agoraPosts.get(postId);
+    if (!post) return null;
+    const next = { ...post, comments: [...(post.comments || []), comment], updatedAt: new Date().toISOString() };
+    this.agoraPosts.set(postId, next);
+    return next;
+  }
+  async setAgoraBestReply(postId: string, commentId: string) {
+    const post = this.agoraPosts.get(postId);
+    if (!post || !(post.comments || []).some((c) => c.id === commentId)) return null;
+    const next = { ...post, bestCommentId: commentId, updatedAt: new Date().toISOString() };
+    this.agoraPosts.set(postId, next);
+    return next;
+  }
+  async saveFlawComment(c: StoredFlawComment) { this.flawComments.set(c.id, c); return c; }
+  async listFlawComments(flawId: string) {
+    return [...this.flawComments.values()]
+      .filter((c) => c.flawId === flawId)
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   }
   async publish(id: string, event: unknown) { this.listeners.get(id)?.forEach((h) => h(event)); }
   async subscribe(id: string, h: (event: any) => void) {
@@ -303,6 +585,23 @@ class MongoRedisStore implements Store {
     await this.database.collection('discussions').createIndex({ authorId: 1, createdAt: -1 });
     await this.database.collection('chat_sessions').createIndex({ ownerId: 1, updatedAt: -1 });
     await this.database.collection('chat_attachments').createIndex({ ownerId: 1, expiresAt: 1 });
+    await this.database.collection('learner_profiles').createIndex({ ownerId: 1, goal: 1 }, { unique: true });
+    await this.database.collection('pending_chat_actions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await this.database.collection('pending_chat_actions').createIndex({ ownerId: 1, id: 1 }, { unique: true });
+    await this.database.collection('reader_cache').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await this.database.collection('reader_cache').createIndex({ key: 1 }, { unique: true });
+    await this.database.collection('reading_state').createIndex({ ownerId: 1, url: 1 }, { unique: true });
+    await this.database.collection('agora_flaws').createIndex({ goal: 1, createdAt: -1 });
+    await this.database.collection('agora_flaws').createIndex({ id: 1 }, { unique: true });
+    await this.database.collection('agora_flaw_attempts').createIndex({ flawId: 1, userId: 1 }, { unique: true });
+    await this.database.collection('daily_blitzes').createIndex({ ownerId: 1, goal: 1, date: 1 }, { unique: true });
+    await this.database.collection('daily_blitzes').createIndex({ goal: 1, date: 1 });
+    await this.database.collection('annotations').createIndex({ anchorType: 1, anchorId: 1, createdAt: -1 });
+    await this.database.collection('code_duels').createIndex({ createdAt: -1 });
+    await this.database.collection('duel_tests').createIndex({ duelId: 1, userId: 1 });
+    await this.database.collection('shared_kits').createIndex({ slug: 1 }, { unique: true });
+    await this.database.collection('agora_posts').createIndex({ createdAt: -1 });
+    await this.database.collection('agora_flaw_comments').createIndex({ flawId: 1, createdAt: 1 });
     this.publisher = createClient({ url: this.redisUrl });
     await this.publisher.connect();
   }
@@ -392,9 +691,22 @@ class MongoRedisStore implements Store {
     return await this.database.collection<StoredChatSession>('chat_sessions').findOne({ ownerId, id }, { projection: { _id: 0 } });
   }
   async listChatSessions(ownerId: string, limit = 30) {
-    return await this.database.collection<StoredChatSession>('chat_sessions')
-      .find({ ownerId }, { projection: { _id: 0, messages: 0 } })
-      .sort({ pinned: -1, updatedAt: -1 }).limit(limit).toArray() as StoredChatSession[];
+    // Never project messages out with find(): callers read messageCount/preview,
+    // which the aggregation derives server-side. (Projecting messages away and
+    // letting callers dereference .length was a production 500.)
+    return await this.database.collection<StoredChatSession>('chat_sessions').aggregate([
+      { $match: { ownerId } },
+      {
+        $addFields: {
+          messageCount: { $size: { $ifNull: ['$messages', []] } },
+          _lastMsg: { $arrayElemAt: [{ $ifNull: ['$messages', []] }, -1] },
+        },
+      },
+      { $addFields: { preview: { $substrCP: [{ $ifNull: ['$_lastMsg.content', ''] }, 0, 140] } } },
+      { $project: { _id: 0, messages: 0, _lastMsg: 0 } },
+      { $sort: { pinned: -1, updatedAt: -1 } },
+      { $limit: limit },
+    ]).toArray() as StoredChatSession[];
   }
   async deleteChatSession(ownerId: string, id: string) {
     await this.database.collection<StoredChatSession>('chat_sessions').deleteOne({ ownerId, id });
@@ -413,6 +725,117 @@ class MongoRedisStore implements Store {
     const cutoff = now instanceof Date ? now.toISOString() : typeof now === 'number' ? new Date(now).toISOString() : now;
     await this.database.collection<StoredChatAttachment>('chat_attachments').deleteMany({ ownerId, expiresAt: { $lte: cutoff } });
     return await this.database.collection<StoredChatAttachment>('chat_attachments').countDocuments({ ownerId });
+  }
+  async getLearnerProfile(ownerId: string, goal: string) {
+    return await this.database.collection<StoredLearnerProfile>('learner_profiles').findOne({ ownerId, goal }, { projection: { _id: 0 } });
+  }
+  async saveLearnerProfile(p: StoredLearnerProfile) {
+    await this.database.collection<StoredLearnerProfile>('learner_profiles').replaceOne({ ownerId: p.ownerId, goal: p.goal }, p, { upsert: true });
+    return p;
+  }
+  async savePendingChatAction(a: StoredPendingChatAction) {
+    await this.database.collection<StoredPendingChatAction>('pending_chat_actions').replaceOne({ ownerId: a.ownerId, id: a.id }, a, { upsert: true });
+    return a;
+  }
+  async getPendingChatAction(ownerId: string, id: string) {
+    return await this.database.collection<StoredPendingChatAction>('pending_chat_actions').findOne({ ownerId, id }, { projection: { _id: 0 } });
+  }
+  async consumePendingChatAction(ownerId: string, id: string, at: string) {
+    return await this.database.collection<StoredPendingChatAction>('pending_chat_actions').findOneAndUpdate(
+      { ownerId, id, consumedAt: null },
+      { $set: { consumedAt: at } },
+      { returnDocument: 'after', projection: { _id: 0 } },
+    );
+  }
+  async getReaderCache(key: string) {
+    return await this.database.collection<StoredReaderCacheEntry>('reader_cache').findOne({ key }, { projection: { _id: 0 } });
+  }
+  async saveReaderCache(entry: StoredReaderCacheEntry) {
+    await this.database.collection<StoredReaderCacheEntry>('reader_cache').replaceOne({ key: entry.key }, entry, { upsert: true });
+    return entry;
+  }
+  async getReadingState(ownerId: string, url: string) {
+    return await this.database.collection<StoredReadingState>('reading_state').findOne({ ownerId, url }, { projection: { _id: 0 } });
+  }
+  async saveReadingState(s: StoredReadingState) {
+    await this.database.collection<StoredReadingState>('reading_state').replaceOne({ ownerId: s.ownerId, url: s.url }, s, { upsert: true });
+    return s;
+  }
+  async saveAgoraFlaw(f: StoredAgoraFlaw) { await this.database.collection<StoredAgoraFlaw>('agora_flaws').replaceOne({ id: f.id }, f, { upsert: true }); return f; }
+  async getAgoraFlaw(id: string) { return await this.database.collection<StoredAgoraFlaw>('agora_flaws').findOne({ id }, { projection: { _id: 0 } }); }
+  async listAgoraFlaws(goal?: string, limit = 30) {
+    const query: Record<string, unknown> = goal ? { goal } : {};
+    return await this.database.collection<StoredAgoraFlaw>('agora_flaws').find(query, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 100)).toArray();
+  }
+  async recordFlawAttempt(a: StoredFlawAttempt) {
+    const attempt = await this.database.collection<StoredFlawAttempt>('agora_flaw_attempts').findOneAndUpdate(
+      { flawId: a.flawId, userId: a.userId },
+      { $setOnInsert: a },
+      { upsert: true, returnDocument: 'after', projection: { _id: 0 } },
+    );
+    const doc = (attempt ?? a) as StoredFlawAttempt;
+    return { attempt: doc, created: doc.createdAt === a.createdAt && doc.pickedLine === a.pickedLine };
+  }
+  async getFlawAttempt(flawId: string, userId: string) {
+    return await this.database.collection<StoredFlawAttempt>('agora_flaw_attempts').findOne({ flawId, userId }, { projection: { _id: 0 } });
+  }
+  async flawStats(flawId: string) {
+    const rows = await this.database.collection<StoredFlawAttempt>('agora_flaw_attempts').find({ flawId }).toArray();
+    return { attempts: rows.length, correct: rows.filter((r) => r.correct).length };
+  }
+  async saveBlitz(b: StoredBlitz) { await this.database.collection<StoredBlitz>('daily_blitzes').replaceOne({ ownerId: b.ownerId, goal: b.goal, date: b.date }, b, { upsert: true }); return b; }
+  async getBlitz(ownerId: string, goal: string, date: string) {
+    return await this.database.collection<StoredBlitz>('daily_blitzes').findOne({ ownerId, goal, date }, { projection: { _id: 0 } });
+  }
+  async listBlitzes(goal: string, date: string) {
+    return await this.database.collection<StoredBlitz>('daily_blitzes').find({ goal, date }, { projection: { _id: 0 } }).toArray();
+  }
+  async saveAnnotation(a: StoredAnnotation) { await this.database.collection<StoredAnnotation>('annotations').replaceOne({ id: a.id }, a, { upsert: true }); return a; }
+  async listAnnotations(anchorType: string, anchorId: string, prefix = false) {
+    const query: Record<string, unknown> = prefix
+      ? { anchorType, $or: [{ anchorId }, { anchorId: { $regex: `^${anchorId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}#` } }] }
+      : { anchorType, anchorId };
+    return await this.database.collection<StoredAnnotation>('annotations').find(query, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray();
+  }
+  async deleteAnnotation(ownerId: string, id: string) { await this.database.collection<StoredAnnotation>('annotations').deleteOne({ ownerId, id }); }
+  async saveDuel(d: StoredDuel) { await this.database.collection<StoredDuel>('code_duels').replaceOne({ id: d.id }, d, { upsert: true }); return d; }
+  async getDuel(id: string) { return await this.database.collection<StoredDuel>('code_duels').findOne({ id }, { projection: { _id: 0 } }); }
+  async listDuels(limit = 30) {
+    return await this.database.collection<StoredDuel>('code_duels').find({}, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 100)).toArray();
+  }
+  async saveDuelTest(t: StoredDuelTest) { await this.database.collection<StoredDuelTest>('duel_tests').replaceOne({ id: t.id }, t, { upsert: true }); return t; }
+  async duelTestByUser(duelId: string, userId: string) {
+    return await this.database.collection<StoredDuelTest>('duel_tests').findOne({ duelId, userId, breaks: true }, { projection: { _id: 0 } });
+  }
+  async bumpDuelVerified(id: string) { await this.database.collection<StoredDuel>('code_duels').updateOne({ id }, { $inc: { verifiedCount: 1 } }); }
+  async saveSharedKit(k: StoredSharedKit) { await this.database.collection<StoredSharedKit>('shared_kits').replaceOne({ slug: k.slug }, k, { upsert: true }); return k; }
+  async getSharedKitBySlug(slug: string) { return await this.database.collection<StoredSharedKit>('shared_kits').findOne({ slug }, { projection: { _id: 0 } }); }
+  async listSharedKits(limit = 30) {
+    return await this.database.collection<StoredSharedKit>('shared_kits').find({}, { projection: { _id: 0 } }).sort({ forkCount: -1, createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 100)).toArray();
+  }
+  async bumpKitForks(id: string) { await this.database.collection<StoredSharedKit>('shared_kits').updateOne({ id }, { $inc: { forkCount: 1 } }); }
+  async saveAgoraPost(p: StoredAgoraPost) { await this.database.collection<StoredAgoraPost>('agora_posts').replaceOne({ id: p.id }, p, { upsert: true }); return p; }
+  async getAgoraPost(id: string) { return await this.database.collection<StoredAgoraPost>('agora_posts').findOne({ id }, { projection: { _id: 0 } }); }
+  async listAgoraPosts(goal?: string, limit = 30) {
+    const query: Record<string, unknown> = goal ? { goal } : {};
+    return await this.database.collection<StoredAgoraPost>('agora_posts').find(query, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 100)).toArray();
+  }
+  async addAgoraComment(postId: string, comment: StoredAgoraComment) {
+    return await this.database.collection<StoredAgoraPost>('agora_posts').findOneAndUpdate(
+      { id: postId }, { $push: { comments: comment }, $set: { updatedAt: new Date().toISOString() } },
+      { returnDocument: 'after', projection: { _id: 0 } },
+    );
+  }
+  async setAgoraBestReply(postId: string, commentId: string) {
+    return await this.database.collection<StoredAgoraPost>('agora_posts').findOneAndUpdate(
+      { id: postId, 'comments.id': commentId },
+      { $set: { bestCommentId: commentId, updatedAt: new Date().toISOString() } },
+      { returnDocument: 'after', projection: { _id: 0 } },
+    );
+  }
+  async saveFlawComment(c: StoredFlawComment) { await this.database.collection<StoredFlawComment>('agora_flaw_comments').replaceOne({ id: c.id }, c, { upsert: true }); return c; }
+  async listFlawComments(flawId: string) {
+    return await this.database.collection<StoredFlawComment>('agora_flaw_comments').find({ flawId }, { projection: { _id: 0 } }).sort({ createdAt: 1 }).toArray();
   }
   async publish(id: string, event: unknown) { await this.publisher.publish(channel(id), JSON.stringify(event)); }
   async subscribe(id: string, h: (event: any) => void) {

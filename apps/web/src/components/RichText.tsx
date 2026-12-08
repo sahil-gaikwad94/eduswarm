@@ -5,11 +5,16 @@
  * fenced code and rules.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Play, Zap } from 'lucide-react';
+import { apiPost } from '../lib/api';
+import { isRunnableLanguage, runCode, type SandboxResult } from '../lib/sandbox';
 import { cx } from '../lib/format';
 import { normalizeMermaid } from '../lib/mermaid';
 import { splitSentences } from '../lib/study';
 import { FlowDiagram, parseFlowchart } from './FlowDiagram';
+import { splitMath } from '../lib/math';
+import { highlightCode, shikiLanguage } from '../lib/highlight';
+import 'katex/dist/katex.min.css';
 
 /**
  * Study text is full of Unicode scripts and fractions (x⁻¹, a₀, ⅓). No single
@@ -68,7 +73,44 @@ export function PlainText({ text }: { text: string }) {
 
 const INLINE_TOKEN = /(\*\*[^*]+\*\*|~~[^~]+~~|`[^`]+`|!\[[^\]]*\]\([^)]*\)|\[[^\]]*\]\([^)]*\)|<https?:\/\/[^>\s]+>)/g;
 
+let katexLoader: Promise<any> | null = null;
+function loadKatex(): Promise<any> {
+  if (!katexLoader) katexLoader = import('katex').catch((error) => { katexLoader = null; throw error; });
+  return katexLoader;
+}
+
+/** One TeX fragment, progressively enhanced: plain $…$ until KaTeX arrives. */
+export function MathTex({ tex, display = false }: { tex: string; display?: boolean }) {
+  const [html, setHtml] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadKatex()
+      .then((mod: any) => {
+        if (!alive) return;
+        const render = mod.default?.renderToString || mod.renderToString;
+        if (render) setHtml(render(tex, { displayMode: display, throwOnError: false, strict: 'ignore' }));
+      })
+      .catch(() => { /* fall back to the literal fragment */ });
+    return () => { alive = false; };
+  }, [tex, display]);
+  if (!html) return <span className="math-fallback">{display ? `$$${tex}$$` : `$${tex}$`}</span>;
+  return <span className={display ? 'math-display-inline' : 'math-inline'} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
 function Inline({ text }: { text: string }) {
+  const segments = splitMath(String(text || ''));
+  if (segments.length === 1 && segments[0].type === 'text') return <InlinePlain text={text} />;
+  return (
+    <>
+      {segments.map((segment, i) => {
+        if (segment.type === 'text') return <InlinePlain key={i} text={segment.value} />;
+        return <MathTex key={i} tex={segment.value} display={segment.type === 'display'} />;
+      })}
+    </>
+  );
+}
+
+function InlinePlain({ text }: { text: string }) {
   const parts = String(text).split(INLINE_TOKEN);
   return (
     <>
@@ -117,6 +159,13 @@ export function RichText({ text, className, headingBase }: { text: string; class
           return <pre key={i}><code>{code}</code></pre>;
         }
         if (/^(?:---|\*\*\*|___)$/.test(trimmed)) return <hr key={i} />;
+        if (/^\$\$[\s\S]+\$\$$/.test(trimmed)) {
+          return (
+            <div key={i} className="math-display">
+              <MathTex tex={trimmed.slice(2, -2).trim()} display />
+            </div>
+          );
+        }
         const figure = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
         if (figure) {
           return (
@@ -195,9 +244,32 @@ export function RichText({ text, className, headingBase }: { text: string; class
   );
 }
 
-/** A titled code sample with a copy button. */
+/** A titled code sample with copy, client-side run, and adversarial tests. */
 export function CodeBlock({ title, language, code, explanation }: { title?: string; language?: string; code: string; explanation?: string }) {
   const [copied, setCopied] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [output, setOutput] = useState<SandboxResult | null>(null);
+  const [advBusy, setAdvBusy] = useState(false);
+  const [advResults, setAdvResults] = useState<Array<{ input: string; result: SandboxResult }> | null>(null);
+  const [advFindings, setAdvFindings] = useState<string[]>([]);
+  const [advNote, setAdvNote] = useState('');
+  const [highlightHtml, setHighlightHtml] = useState<string | null>(null);
+  const [codeTheme, setCodeTheme] = useState(() => (typeof document === 'undefined' ? 'light' : document.documentElement.dataset.theme || 'light'));
+
+  useEffect(() => {
+    const onTheme = (event: Event) => setCodeTheme((event as CustomEvent).detail?.theme || 'light');
+    window.addEventListener('eduswarm:theme', onTheme);
+    return () => window.removeEventListener('eduswarm:theme', onTheme);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    setHighlightHtml(null);
+    if (!shikiLanguage(language)) return undefined;
+    void highlightCode(code, language).then((html) => { if (alive) setHighlightHtml(html); });
+    return () => { alive = false; };
+  }, [code, language, codeTheme]);
+  const runnable = isRunnableLanguage(language);
 
   const copy = async () => {
     try {
@@ -207,18 +279,101 @@ export function CodeBlock({ title, language, code, explanation }: { title?: stri
     } catch { /* clipboard blocked — the code is still selectable */ }
   };
 
+  const run = async () => {
+    if (running) return;
+    setRunning(true);
+    setAdvResults(null);
+    try {
+      setOutput(await runCode(language || '', code));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const adversarial = async () => {
+    if (advBusy || running) return;
+    setAdvBusy(true);
+    setAdvResults(null);
+    setAdvFindings([]);
+    setAdvNote('');
+    try {
+      const review = await apiPost('/api/code/verify', { language, code, problem: title || 'General code review' });
+      const findings: string[] = Array.isArray(review?.findings) ? review.findings.map(String) : [];
+      setAdvFindings(findings);
+      const inputs: string[] = Array.isArray(review?.adversarialInputs) ? review.adversarialInputs : [];
+      if (review?.degraded) {
+        setAdvNote('The verifier is asleep right now — Run still works locally.');
+        return;
+      }
+      if (!inputs.length) {
+        setAdvNote('No adversarial inputs proposed. Try Run, or feed it edge inputs in a duel (Agora).');
+        return;
+      }
+      const results: Array<{ input: string; result: SandboxResult }> = [];
+      for (const input of inputs) {
+        results.push({ input, result: await runCode(language || '', code, input) });
+        setAdvResults([...results]);
+      }
+    } catch (error: any) {
+      setAdvNote(String(error?.message || 'Adversarial testing is unavailable right now.'));
+    } finally {
+      setAdvBusy(false);
+    }
+  };
+
   return (
     <figure className="code-figure">
       <div className="code">
         <div className="code-head">
           <b>{title || `example.${language || 'txt'}`}</b>
+          {runnable && (
+            <span className="code-lab-actions">
+              <button type="button" className="code-copy" onClick={() => void run()} disabled={running} aria-label="Run code in the sandbox">
+                <Play size={12} /> {running ? 'Running…' : 'Run'}
+              </button>
+              <button type="button" className="code-copy" onClick={() => void adversarial()} disabled={advBusy || running} aria-label="Run adversarial tests">
+                <Zap size={12} /> {advBusy ? 'Probing…' : 'Adversarial test'}
+              </button>
+            </span>
+          )}
           <button type="button" className="code-copy" onClick={() => void copy()} aria-label={copied ? 'Copied' : `Copy ${language || ''} code`.replace('  ', ' ')}>
             {copied ? <Check size={13} /> : <Copy size={13} />}
             {copied ? 'Copied' : language || 'Copy'}
           </button>
         </div>
-        <pre tabIndex={0} role="region" aria-label={`Code example${language ? ` in ${language}` : ''}`}><code>{code}</code></pre>
+        {highlightHtml ? (
+          <div className="code-highlight" tabIndex={0} role="region" aria-label={`Code example${language ? ` in ${language}` : ''}`} dangerouslySetInnerHTML={{ __html: highlightHtml }} />
+        ) : (
+          <pre tabIndex={0} role="region" aria-label={`Code example${language ? ` in ${language}` : ''}`}><code>{code}</code></pre>
+        )}
       </div>
+      {output && (
+        <div className={cx('code-output', output.status)} role="status">
+          <span className="code-output-head">
+            {output.status === 'completed' ? 'Output' : output.status === 'timeout' ? 'Timed out (killed)' : output.status === 'error' ? 'Error' : 'Unavailable'}
+            {' · '}{output.durationMs}ms
+          </span>
+          {output.stdout && <pre>{output.stdout}</pre>}
+          {output.error && <pre className="code-output-error">{output.error}</pre>}
+          {!output.stdout && !output.error && <span className="muted">(no output)</span>}
+        </div>
+      )}
+      {(advResults || advFindings.length > 0 || advNote) && (
+        <div className="code-adv" role="status">
+          {advFindings.length > 0 && (
+            <ul className="code-adv-findings">
+              {advFindings.map((finding, i) => <li key={i}>{finding}</li>)}
+            </ul>
+          )}
+          {advNote && <p className="muted">{advNote}</p>}
+          {advResults?.map((entry, i) => (
+            <div className={cx('code-adv-row', entry.result.status)} key={i}>
+              <code>stdin: {JSON.stringify(entry.input)}</code>
+              <span>{entry.result.status}{entry.result.stdout ? ` — ${entry.result.stdout.split('\n')[0].slice(0, 80)}` : ''}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {explanation && <figcaption>{explanation}</figcaption>}
     </figure>
   );
@@ -230,9 +385,23 @@ export function CodeBlock({ title, language, code, explanation }: { title?: stri
  * background; falls back to the diagram source if rendering fails.
  */
 export function Mermaid(props: { chart: string; chartId: string; title?: string }) {
-  // Plain flowcharts get the in-app layout; everything else stays on Mermaid.
-  if (parseFlowchart(props.chart)) return <FlowDiagram chart={props.chart} title={props.title} />;
-  return <MermaidRaw {...props} />;
+  const [scale, setScale] = useState(1);
+  const zoom = (delta: number) => setScale((v) => Math.max(0.6, Math.min(2.5, Math.round((v + delta) * 100) / 100)));
+  return (
+    <figure className="mermaid-zoomable">
+      <div className="mermaid-controls" role="group" aria-label="Diagram zoom">
+        <button type="button" className="icon-btn" aria-label="Zoom diagram out" onClick={() => zoom(-0.25)}>−</button>
+        <span className="num">{Math.round(scale * 100)}%</span>
+        <button type="button" className="icon-btn" aria-label="Zoom diagram in" onClick={() => zoom(0.25)}>+</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setScale(1)}>Reset</button>
+      </div>
+      <div className="mermaid-viewport">
+        <div className="mermaid-scale" style={{ width: `${scale * 100}%`, minWidth: scale < 1 ? '100%' : undefined }}>
+          {parseFlowchart(props.chart) ? <FlowDiagram chart={props.chart} title={props.title} /> : <MermaidRaw {...props} />}
+        </div>
+      </div>
+    </figure>
+  );
 }
 
 function MermaidRaw({ chart: source, chartId }: { chart: string; chartId: string; title?: string }) {

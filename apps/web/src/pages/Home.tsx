@@ -6,16 +6,17 @@
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight, BookOpen, ChevronDown, Search, Zap,
+  ArrowRight, BookOpen, Brain, ChevronDown, Search, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
 import { apiGet } from '../lib/api';
 import { UNIVERSES, universeById } from '../lib/theme';
 import { BAND_LABEL, cx, firstName, formatNumber, greeting, longDate, masteryBand } from '../lib/format';
-import { Bar, NumberTicker } from '../motion/primitives';
+import { Bar, NumberTicker, Segmented } from '../motion/primitives';
 import { Button, Card } from '../components/primitives';
 import { SubjectShelf, buildSubjects } from '../components/SubjectShelf';
+import { KnowledgeGraph } from '../components/KnowledgeGraph';
 import { ArtStage } from '../components/ArtStage';
 import { BookPage } from './Book';
 
@@ -26,6 +27,20 @@ export function Home() {
   const [filter, setFilter] = useState('');
   // A pulled book takes over the screen (its own page); the shelf is the hub.
   const [openBook, setOpenBook] = useState<string | null>(null);
+  const [syllabusView, setSyllabusView] = useState<'list' | 'graph'>('list');
+  const [dueTopicIds, setDueTopicIds] = useState<Set<string>>(new Set());
+
+  // FSRS-due topics paint amber on the graph; fetch once when it first opens.
+  useEffect(() => {
+    if (syllabusView !== 'graph' || dueTopicIds.size) return undefined;
+    let alive = true;
+    apiGet('/api/flashcards/due?limit=50')
+      .then((data) => {
+        if (alive) setDueTopicIds(new Set((data.due || []).map((card: any) => card.topicId)));
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [syllabusView, dueTopicIds.size]);
 
   useEffect(() => {
     apiGet('/api/universes')
@@ -97,6 +112,30 @@ export function Home() {
         </div>
       </ArtStage>
 
+      {dashboard?.memory?.examForecast && (
+        <div className="stage-overlap">
+          <Card className="continue-card forecast-card">
+            <span className="continue-icon"><Brain size={22} /></span>
+            <div className="grow">
+              <p className="eyebrow">Exam-day recall forecast</p>
+              <h2>
+                {dashboard.memory.examForecast.projectedRetention}% projected
+                {dashboard.memory.examForecast.dueToday > 0 && (
+                  <> → {dashboard.memory.examForecast.projectedIfDueCleared}% if you clear today’s {dashboard.memory.examForecast.dueToday} due cards</>
+                )}
+              </h2>
+              <p className="muted">
+                {dashboard.memory.examForecast.message}
+                {' '}{dashboard.memory.targetRetention ? `Target retention ${(dashboard.memory.targetRetention * 100).toFixed(0)}%.` : ''}
+              </p>
+            </div>
+            <div className="continue-actions">
+              <Button iconRight={<ArrowRight size={17} />} onClick={() => navigate('flashcards')}>Clear due chests</Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
       {resume && (
         <div className="stage-overlap">
           <Card className="continue-card">
@@ -154,8 +193,17 @@ export function Home() {
           <div>
             <p className="eyebrow">Your shelf</p>
             <h2>{subjects.length} books · {visible.length} chapters</h2>
-            <p className="muted">Every subject is a book. Pull one off the shelf to read its contents.</p>
+            <p className="muted">Every subject is a book. Pull one off the shelf to read its contents — or trace the prerequisite graph.</p>
           </div>
+          <Segmented
+            label="Syllabus view"
+            value={syllabusView}
+            onChange={(id) => setSyllabusView(id as 'list' | 'graph')}
+            items={[
+              { id: 'list', label: 'Shelf' },
+              { id: 'graph', label: 'Graph' },
+            ]}
+          />
           <label className="input-icon syllabus-search">
             <Search size={17} />
             <input
@@ -168,7 +216,9 @@ export function Home() {
           </label>
         </div>
 
-        {subjects.length ? (
+        {syllabusView === 'graph' ? (
+          <KnowledgeGraph topics={visible} completed={completed} mastery={mastery} dueTopicIds={dueTopicIds} onOpen={choose} />
+        ) : subjects.length ? (
           <SubjectShelf
             subjects={subjects}
             glyph={universe.glyph}

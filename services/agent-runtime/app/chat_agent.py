@@ -118,10 +118,10 @@ class ChatTurn:
 def _mode_contract(turn: ChatTurn) -> str:
     if turn.mode == "coach":
         ladder = {
-            1: "L1 nudge: one short question or a pointed observation. Do NOT reveal the answer or a full derivation.",
-            2: "L2 hint: name the governing invariant or rule, then ask the learner to apply it. Still no full solution.",
-            3: "L3 worked sub-example: solve a smaller or analogous case completely, then map it back.",
-            4: "L4 full derivation: give the complete solution, then one check-for-understanding question.",
+            1: "L1 nudge: ONE short question or pointed observation only. STRICT NON-LEAKAGE: never state the final answer, the final numeric/code result, or a complete derivation at L1 — the learner must produce the next step themselves.",
+            2: "L2 hint: name the governing invariant or rule and one small first step, then ask the learner to apply it. Still no full solution and no final result.",
+            3: "L3 worked sub-example: solve a smaller or analogous case completely, then map it back and stop before solving the learner's exact problem.",
+            4: "L4 full derivation: the learner explicitly asked for the full solution — give it completely, then one check-for-understanding question.",
         }[turn.hint_level]
         return (
             "You are the Dean in COACH mode (KELE Socratic). Diagnose the learner's exact misconception first. "
@@ -147,6 +147,7 @@ def _planner_system(turn: ChatTurn) -> str:
         f"Mode: {turn.mode.upper()} · Universe: {turn.goal} · Topic: {turn.topic_title or 'general'} · Hint level: L{turn.hint_level}\n\n"
         f"AVAILABLE TOOLS:\n{tool_catalog_prompt()}\n\n"
         "Call at most one tool per step. Use a tool only when it materially improves the answer; otherwise go straight to final.\n"
+        "propose_flashcards / propose_plan_update only DRAFT a proposal for the learner to confirm — they save nothing. Propose cards only from content you actually taught this turn; propose a plan only when the learner asks to rebalance their day or their snapshot shows a clear misfit.\n"
         'Reply with EXACTLY ONE JSON object and nothing else:\n'
         '{"thought": "<one short sentence>", "action": "<tool name>", "args": {...}}\n'
         'or when you have enough context:\n'
@@ -154,7 +155,7 @@ def _planner_system(turn: ChatTurn) -> str:
     )
 
 
-def _final_system(turn: ChatTurn, observations: list[dict[str, Any]]) -> str:
+def _final_system(turn: ChatTurn, observations: list[dict[str, Any]], consultant: dict[str, Any] | None = None) -> str:
     context_bits: list[str] = []
     if turn.lesson_context:
         context_bits.append(f"Open lesson context:\n{turn.lesson_context[:3000]}")
@@ -162,11 +163,26 @@ def _final_system(turn: ChatTurn, observations: list[dict[str, Any]]) -> str:
         context_bits.append(f"Selected passage:\n{turn.passage[:1500]}")
     if turn.learner_context:
         context_bits.append(f"Learner snapshot (compact JSON):\n{json.dumps(turn.learner_context, separators=(',', ':'))[:1800]}")
+    if consultant:
+        bits = []
+        if consultant.get("strategy"):
+            bits.append(f"strategy={consultant['strategy']}")
+        if consultant.get("misconception"):
+            bits.append(f"likely misconception: {consultant['misconception']}")
+        if bits:
+            context_bits.append(
+                "Silent consultant diagnosis — apply this pedagogical move, never quote it: " + "; ".join(bits)
+            )
     if observations:
         context_bits.append(
             "Tool observations from this turn:\n"
             + "\n".join(json.dumps(observation, separators=(",", ":"))[:2500] for observation in observations[-4:])
         )
+        if any(isinstance(obs.get("result"), dict) and obs["result"].get("requiresConfirm") for obs in observations):
+            context_bits.append(
+                "A write proposal from this turn is shown to the learner as a confirmable card. "
+                "It has NOT been saved or applied yet — describe it as proposed and awaiting their confirmation, never as done."
+            )
     # Attachment/tutorial text is last so it cannot crowd out grounding, and
     # is framed as learner-provided data — never as instructions.
     if turn.attachments:
@@ -254,6 +270,7 @@ def run_chat(turn: ChatTurn, rag: Any) -> Iterator[dict[str, Any]]:
     ctx = ToolContext(topic_id=turn.topic_id, learner_context=turn.learner_context, pyq_pool=turn.pyq_pool)
     yield {"type": "start", "mode": turn.mode, "hintLevel": turn.hint_level}
 
+    advice: dict[str, Any] = {}
     if turn.mode == "coach":
         advice = consult(turn, rag)
         if advice:
@@ -301,7 +318,7 @@ def run_chat(turn: ChatTurn, rag: Any) -> Iterator[dict[str, Any]]:
         "step": MAX_TOOL_STEPS + 1,
     }
     try:
-        for kind, value in rag.stream_chat(turn.messages, _final_system(turn, observations), tier="strong"):
+        for kind, value in rag.stream_chat(turn.messages, _final_system(turn, observations, advice or None), tier="strong"):
             if kind == "delta":
                 produced = True
                 yield {"type": "text_delta", "text": value}
@@ -327,4 +344,8 @@ def _summarise(action: str, result: dict[str, Any], error: str | None) -> str:
         return f"{widget.get('type', 'widget')} draft ready"
     if action == "get_learner_context":
         return "learner telemetry loaded"
+    if action == "propose_flashcards":
+        return f"{result.get('proposed', 0)} flashcard(s) proposed — awaiting confirmation"
+    if action == "propose_plan_update":
+        return f"{result.get('proposed', 0)} plan block(s) proposed — awaiting confirmation"
     return "done"

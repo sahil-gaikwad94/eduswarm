@@ -35,15 +35,30 @@ import {
   achievementsFor,
   adaptiveRank,
   generateStudyPlan,
+  fsrsSchedule,
+  gradeToFsrs,
+  fsrsTargetRetention,
+  examDayForecast,
+  mockAutopsy,
+  repairCardForMistake,
   type ProgressLike,
 } from './intelligence.js';
+import {
+  buildLearnerProfile,
+  compactSnapshot,
+  fsrsSummaryFor,
+  mintFlashcard,
+  refreshLearnerProfile,
+  upsertMisconception,
+} from './learnerState.js';
 import { buildLocalPack, type PackDepth } from './localPack.js';
 import { resourcesFor } from './resources.js';
-import { readArticle } from './reader.js';
+import { fetchReaderImage, readArticle } from './reader.js';
 import { issueToken, verifyToken, issueLoginCode, redeemLoginCode, bearerFromHeader } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
 import { completeChat, llmProviderInfo, modelChain } from './llm.js';
 import { registerChatRoutes } from './chat.js';
+import { registerAgoraRoutes } from './agora.js';
 
 // ------------------------------------------------------------------ setup
 
@@ -69,6 +84,11 @@ const runtimeMaxWaitMs = Math.max(5000, Number(process.env.AGENT_RUNTIME_MAX_WAI
 const staleJobRecoveryMs = runtimeMaxWaitMs + 60_000;
 const recoverWithLocalFallback = allowLocalFallback || process.env.NODE_ENV === 'production';
 const sessionSecret = process.env.SESSION_SECRET || 'development-only-session-secret';
+// Fail fast in production: with the known dev fallback, anyone could forge
+// session cookies, bearer tokens, and pending-action signatures.
+if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
+  throw new Error('SESSION_SECRET is required in production (refusing to fall back to the development secret).');
+}
 const sessionCookie = 'eduswarm_session';
 const oauthStateCookie = 'eduswarm_oauth_state';
 const sessionTtlMs = 1000 * 60 * 60 * 24 * 30;
@@ -100,6 +120,8 @@ app.use('/api/chat/attachments', (error: any, _req: Request, res: Response, next
 
 const buckets = new Map<string, { count: number; resetAt: number }>();
 const RATE_LIMITS: Array<[RegExp, number]> = [
+  [/^\/api\/reader\/image$/, 120],
+  [/^\/api\/reader$/, 30],
   [/^\/api\/jobs$/, 60],
   [/^\/api\/chat\/sessions\/[^/]+\/messages$/, 60],
   [/^\/api\/chat\/attachments$/, 30],
@@ -123,7 +145,12 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   const rule = RATE_LIMITS.find(([pattern]) => pattern.test(req.path));
   if (!rule) return next();
   const [, perMinute] = rule;
-  const identity = String(req.headers['x-demo-user'] || req.ip || 'anon');
+  // In production the x-demo-user header is attacker-controlled and must not
+  // bucket (or un-bucket) anyone: key on the verified bearer identity or IP.
+  const bearerUser = currentAuthMode() === 'demo'
+    ? String(req.headers['x-demo-user'] || '')
+    : (verifyToken(bearerFromHeader(req.headers.authorization)) || '');
+  const identity = String(bearerUser || req.ip || 'anon');
   const key = `${identity}:${req.path}`;
   const nowMs = Date.now();
   if (buckets.size > MAX_BUCKETS) pruneBuckets(nowMs);
@@ -165,10 +192,15 @@ function setCookie(res: Response, name: string, value: string, maxAge: number) {
 }
 function clearCookie(res: Response, name: string) { setCookie(res, name, '', 0); }
 function cookies(req: Request) {
+  const decode = (value: string) => {
+    try { return decodeURIComponent(value); } catch { return value; }
+  };
   return Object.fromEntries(
     (req.headers.cookie || '').split(';').filter(Boolean).map((part) => {
       const index = part.indexOf('=');
-      return [part.slice(0, index).trim(), decodeURIComponent(part.slice(index + 1))];
+      return index < 0
+        ? [part.trim(), '']
+        : [part.slice(0, index).trim(), decode(part.slice(index + 1))];
     }),
   );
 }
@@ -177,7 +209,9 @@ function sign(value: string) {
 }
 function verify(value: string | undefined) {
   if (!value) return null;
-  const [raw, signature] = value.split('.');
+  const parts = value.split('.');
+  if (parts.length !== 2) return null;
+  const [raw, signature] = parts;
   if (!raw || !signature) return null;
   const expected = createHmac('sha256', sessionSecret).update(raw).digest('base64url');
   const actual = Buffer.from(signature);
@@ -254,6 +288,18 @@ async function requireUser(req: Request, res: Response) {
 }
 function emit(jobId: string, event: unknown) { void store.publish(jobId, event); }
 
+
+/** Runtime calls ride with an opt-in shared secret (runtime enforces it when set). */
+export function runtimeFetch(input: string, init: RequestInit = {}) {
+  const secret = process.env.AGENT_RUNTIME_SECRET || '';
+  if (secret) {
+    const headers = new Headers(init.headers || {});
+    headers.set('x-eduswarm-runtime-secret', secret);
+    return fetch(input, { ...init, headers });
+  }
+  return fetch(input, init);
+}
+
 async function logActivity(ownerId: string, kind: string, extra: Record<string, unknown> = {}) {
   try {
     const createdAt = now();
@@ -269,7 +315,7 @@ app.get('/health', (_req: Request, res: Response) =>
 app.get('/ready', async (_req: Request, res: Response) => {
   try {
     await ready();
-    const response = await fetch(`${runtime}/ready`);
+    const response = await fetch(`${runtime}/ready`, { signal: AbortSignal.timeout(5000) });
     if (!response.ok) throw new Error('runtime unavailable');
     res.json({ ok: true, service: 'eduswarm-api', dependencies: { database: 'ready', redis: 'ready', runtime: 'ready' } });
   } catch {
@@ -305,6 +351,7 @@ app.get('/auth/google/callback', async (req: Request, res: Response) => {
     if (!expected || expected !== String(req.query.state || '')) return res.status(400).send('Invalid OAuth state');
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return res.status(503).send('Google OAuth is not configured');
     const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      signal: AbortSignal.timeout(10_000),
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         code: String(req.query.code || ''), client_id: process.env.GOOGLE_CLIENT_ID,
@@ -314,6 +361,7 @@ app.get('/auth/google/callback', async (req: Request, res: Response) => {
     if (!tokenResponse.ok) throw new Error('OAuth token exchange failed');
     const tokens = (await tokenResponse.json()) as any;
     const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      signal: AbortSignal.timeout(10_000),
       headers: { authorization: `Bearer ${tokens.access_token}` },
     });
     if (!profileResponse.ok) throw new Error('OAuth profile lookup failed');
@@ -552,16 +600,125 @@ app.get('/api/recommendations/videos', (req: Request, res: Response) => {
 // The Reading Room opens publisher articles inside the app. Extraction is
 // read-only and public, but the URL is still untrusted input and is guarded
 // against SSRF inside readArticle().
+const readerDeps = {
+  cacheGet: async (key: string) => {
+    const entry = await store.getReaderCache(key).catch(() => null);
+    if (!entry || new Date(entry.expiresAt).getTime() <= Date.now()) return null;
+    return { article: entry.article as any };
+  },
+  cacheSet: async (key: string, url: string, article: any, expiresAt: string) => {
+    await store.saveReaderCache({ key, url, article, fetchedAt: article.fetchedAt, expiresAt });
+  },
+  runtimeUrl: runtime,
+};
+
 app.get('/api/reader', async (req: Request, res: Response) => {
   const url = String(req.query.url || '').trim();
   if (!url) return res.status(400).json({ error: 'A reading URL is required.' });
   try {
-    const article = await readArticle(url);
+    const article = await readArticle(url, readerDeps);
     res.set('Cache-Control', 'private, max-age=1800');
     res.json(article);
   } catch (error: any) {
     res.status(422).json({ error: error?.message || 'The in-app reader could not open that page.' });
   }
+});
+
+/** SSRF-safe image proxy for Reading Room articles (registered images only). */
+app.get('/api/reader/image', async (req: Request, res: Response) => {
+  const url = String(req.query.url || '').trim();
+  if (!url) return res.status(400).json({ error: 'An image URL is required.' });
+  try {
+    const { buffer, contentType } = await fetchReaderImage(url);
+    res.set('Content-Type', contentType);
+    res.set('Cache-Control', 'private, max-age=86400');
+    res.set('Content-Length', String(buffer.byteLength));
+    res.send(buffer);
+  } catch (error: any) {
+    res.status(422).json({ error: error?.message || 'That image could not be loaded.' });
+  }
+});
+
+
+/**
+ * Canonical key for reading state: the reader PUTs state under the final
+ * (post-redirect) URL but GETs it under the originally requested one, so
+ * scheme/www/trailing-slash variants must collapse to one key.
+ */
+function readingStateKey(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl);
+    url.protocol = 'https:';
+    url.hostname = url.hostname.toLowerCase().replace(/^www\./, '');
+    url.hash = '';
+    if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/$/, '');
+    return url.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+/** Reading state: scroll position, highlights/notes, and saved flag per learner+URL. */
+app.get('/api/reader/state', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const url = String(req.query.url || '').trim();
+  if (!url || url.length > 2000) return res.status(400).json({ error: 'A reading URL is required.' });
+  const key = readingStateKey(url);
+  const state = await store.getReadingState(user.id, key);
+  res.json(state || { ownerId: user.id, url: key, scrollPct: 0, highlights: [], saved: false, updatedAt: null });
+});
+
+app.put('/api/reader/state', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const url = String(req.body?.url || '').trim();
+  if (!url || url.length > 2000) return res.status(400).json({ error: 'A reading URL is required.' });
+  const key = readingStateKey(url);
+  const current = await store.getReadingState(user.id, key);
+  const scrollPct = req.body?.scrollPct === undefined
+    ? (current?.scrollPct ?? 0)
+    : Math.max(0, Math.min(1, Number(req.body.scrollPct) || 0));
+  let highlights = current?.highlights || [];
+  if (req.body?.highlights !== undefined) {
+    if (!Array.isArray(req.body.highlights) || req.body.highlights.length > 100) {
+      return res.status(400).json({ error: 'Highlights must be a list of at most 100 entries.' });
+    }
+    highlights = req.body.highlights.map((h: any, i: number) => ({
+      id: String(h?.id || `${Date.now()}-${i}`).slice(0, 80),
+      text: String(h?.text || '').slice(0, 500),
+      ...(String(h?.note || '').trim() ? { note: String(h.note).slice(0, 1000) } : {}),
+      createdAt: String(h?.createdAt || now()),
+    })).filter((h: any) => h.text);
+  }
+  const saved = typeof req.body?.saved === 'boolean' ? req.body.saved : Boolean(current?.saved);
+  const state = await store.saveReadingState({ ownerId: user.id, url: key, scrollPct, highlights, saved, updatedAt: now() });
+  res.json(state);
+});
+
+/** Select-to-Learn → mint an FSRS card from a highlighted passage. */
+app.post('/api/reader/cards', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const passage = String(req.body?.passage || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (passage.length < 12) return res.status(400).json({ error: 'Highlight a longer passage first.' });
+  let topicId = String(req.body?.topicId || '');
+  if (topicId && !getTopic(topicId)) return res.status(400).json({ error: 'Unknown topic' });
+  if (!topicId) {
+    const url = String(req.body?.url || '');
+    const goal = String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+    const resource = resourcesFor(goal).resources.find((r) => url && readingStateKey(r.url) === readingStateKey(url));
+    const module = resource?.modules[0];
+    topicId = getCatalog(goal).find((t) => t.module === module)?.id || getCatalog(goal)[0]?.id || '';
+  }
+  if (!topicId) return res.status(400).json({ error: 'Could not place that passage on the syllabus.' });
+  const { review, created } = await mintFlashcard(store, user.id, {
+    cardKey: `${topicId}:reading:${passage.slice(0, 120)}`,
+    topicId,
+    question: String(req.body?.question || `Recall from your reading: ${passage.slice(0, 220)}`).slice(0, 400),
+    answer: String(req.body?.answer || passage.slice(0, 400)).slice(0, 500),
+  });
+  res.status(created ? 201 : 200).json({ review, created });
 });
 
 // ------------------------------------------------- topic jobs + SSE stream
@@ -710,7 +867,12 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
     },
     answeredAt: now(),
   };
-  const attempts = [...(current?.attempts || []).filter((item: any) => item.questionId !== attempt.questionId), attempt];
+  // One latest attempt per question (anti XP-farming), but a correct retry of a
+  // previously missed question is flagged as a comeback and closes its rematch.
+  const priorAttempts = current?.attempts || [];
+  const priorWrong = priorAttempts.some((item: any) => item.questionId === attempt.questionId && !item.correct);
+  if (attempt.correct && priorWrong) (attempt as any).repairedFromWrong = true;
+  const attempts = [...priorAttempts.filter((item: any) => item.questionId !== attempt.questionId), attempt];
   const progress = await store.saveProgress({
     id: `${user.id}:${topicId}`, ownerId: user.id, topicId,
     completed: Boolean(req.body?.completed || current?.completed),
@@ -723,6 +885,7 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
     topicId, questionId, correct: attempt.correct,
     xp: xpForAttempt(attempt.correct, difficultyOf(questionId)),
   });
+  let proposedCard: ReturnType<typeof repairCardForMistake> | null = null;
   if (!attempt.correct) {
     await store.saveMistake({
       id: randomUUID(), ownerId: user.id, questionId: attempt.questionId, topicId,
@@ -731,8 +894,32 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
       explanation: attempt.solution.whyItWorks, misconception: attempt.solution.commonMistake,
       createdAt: attempt.answeredAt,
     });
+    // Auto-minted cloze proposal: offered, never saved until the learner accepts.
+    proposedCard = repairCardForMistake({
+      topicId, topic: attempt.topic, question: attempt.question,
+      correctAnswer: attempt.correctAnswer, misconception: attempt.solution.commonMistake,
+    });
+    // Misconception ledger (single-writer reducer): file it in the profile too.
+    try {
+      const goal = String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+      const existing = await store.getLearnerProfile(user.id, goal);
+      const base = existing || buildLearnerProfile({ user, goal, progress: [], mistakes: [], reviews: [], existing: null });
+      await store.saveLearnerProfile({
+        ...base,
+        activeMisconceptions: upsertMisconception(base.activeMisconceptions, {
+          topicId, concept: attempt.topic, misconception: attempt.solution.commonMistake, source: 'practice',
+        }, attempt.answeredAt),
+        updatedAt: now(),
+      });
+    } catch { /* the notebook row above is the durable record */ }
+  } else if (attempt.correct) {
+    // A repaired question leaves the rematch list instead of haunting it forever.
+    const existingMistakes = await store.listMistakes(user.id).catch(() => [] as any[]);
+    for (const mistake of existingMistakes.filter((m: any) => m.questionId === attempt.questionId)) {
+      await store.deleteMistake(user.id, mistake.id).catch(() => {});
+    }
   }
-  res.status(201).json({ attempt, progress });
+  res.status(201).json({ attempt, progress, proposedCard });
 });
 
 app.get('/api/practice/attempts', async (req: Request, res: Response) => {
@@ -804,7 +991,8 @@ app.post('/api/mistakes/:id/repair', async (req: Request, res: Response) => {
   });
 });
 
-registerChatRoutes(app, { store, requireUser, param, runtime, now });
+registerChatRoutes(app, { store, requireUser, param, runtime, now, actionSecret: sessionSecret });
+registerAgoraRoutes(app, { store, requireUser, param, now });
 
 // ------------------------------------------------------------= INTELLIGENCE
 
@@ -836,6 +1024,13 @@ function xpFromSnapshot(snap: LearnerSnapshot): number {
   xp += snap.reviews.length * 4;
   xp += snap.mocks.filter((m) => m.status === 'submitted').length * 30;
   xp += snap.helpfulUpvotes * 2;
+  // Agora activities carry their own XP (flaw-correct, blitz-complete,
+  // duel-verified, bounty-paid, kit-fork, annotation, feynman) — whitelisted
+  // kinds only, so attempt/lesson/review/mock XP never double-counts.
+  const AGORA_XP_KINDS = new Set(['flaw-correct', 'blitz-complete', 'duel-verified', 'bounty-paid', 'kit-fork', 'annotation', 'feynman']);
+  for (const activity of snap.activities) {
+    if (AGORA_XP_KINDS.has(String(activity.kind)) && Number.isFinite(Number(activity.xp))) xp += Number(activity.xp);
+  }
   return xp;
 }
 
@@ -851,7 +1046,12 @@ async function dueCards(userId: string, topicId: string | null, limit = 20) {
   const due = scoped
     .filter((r) => new Date(r.nextDueAt).getTime() <= nowMs)
     .sort((a, b) => new Date(a.nextDueAt).getTime() - new Date(b.nextDueAt).getTime())
-    .map((r) => ({ cardKey: r.cardKey, topicId: r.topicId, question: r.question, answer: r.answer, fresh: false, efactor: r.efactor, intervalDays: r.intervalDays, repetitions: r.repetitions }));
+    .map((r) => ({
+      cardKey: r.cardKey, topicId: r.topicId, question: r.question, answer: r.answer, fresh: false,
+      efactor: r.efactor, intervalDays: r.intervalDays, repetitions: r.repetitions,
+      difficulty: (r as any).difficulty, stability: (r as any).stability, state: (r as any).state,
+      nextDueAt: r.nextDueAt,
+    }));
   const scheduled = new Set(reviews.map((r) => r.cardKey));
   const fresh: any[] = [];
   for (const item of content) {
@@ -945,6 +1145,8 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
     });
   }
 
+  const dashProfile = buildLearnerProfile({ user, goal, progress: snap.progress, mistakes: snap.mistakes, reviews: snap.reviews });
+
   res.json({
     goal,
     xp,
@@ -964,6 +1166,28 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
     nextActions: nextActions.slice(0, 5),
     insights,
     week,
+    // Sprint 2 centralized learner state: FSRS-5 memory + exam forecast +
+    // the misconception ledger and traced weak prerequisites.
+    memory: fsrsSummaryFor(snap.reviews, user.targetDate),
+    misconceptions: dashProfile.activeMisconceptions.filter((m) => m.status !== 'repaired').slice(0, 5),
+    weakPrerequisites: dashProfile.weakPrerequisites.slice(0, 5),
+  });
+});
+
+/** The canonical learner-state view every surface reads (Sprint 2). */
+app.get('/api/learner/state', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const goal = String(req.query.goal || user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+  const profile = await refreshLearnerProfile(store, user, goal);
+  const reviews = await store.listReviews(user.id);
+  const mocks = await store.listMocks(user.id);
+  res.json({
+    goal,
+    profile,
+    snapshot: compactSnapshot({ user, goal, profile, reviews, mocks }),
+    memory: fsrsSummaryFor(reviews, user.targetDate),
+    forecast: examDayForecast(reviews as any, { targetExamDate: user.targetDate }),
   });
 });
 
@@ -1009,9 +1233,21 @@ async function studyPlanFor(user: StoredUser, goal: string) {
   const mastery = new Map(topics.map((t) => [t.id, masteryForTopic(progress.find((p: any) => p.topicId === t.id))]));
   const completedIds = new Set(progress.filter((p: any) => p.completed).map((p: any) => p.topicId));
   const { dueCount, freshCount } = await dueCards(user.id, null, 1);
+  // A Dean-confirmed plan override (chat propose_plan_update or exam-autopsy
+  // rebalance) owns today until it expires at midnight; focus topics bias
+  // the deterministic planner even after that.
+  const profile = await store.getLearnerProfile(user.id, goal).catch(() => null);
+  const override = profile?.planOverride;
+  if (override && override.date === dateKey() && Array.isArray(override.blocks) && override.blocks.length) {
+    return {
+      goal, date: override.date, provider: `dean-confirm:${override.source || 'chat'}`,
+      totalMinutes: override.totalMinutes || override.blocks.reduce((n: number, b: any) => n + (Number(b.minutes) || 0), 0),
+      intensity: 'focused', blocks: override.blocks,
+    };
+  }
   // Try the agent runtime for an LLM-crafted plan; fall back deterministically.
   try {
-    const response = await fetch(`${runtime}/v1/study-plan`, {
+    const response = await runtimeFetch(`${runtime}/v1/study-plan`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         goal, daily_minutes: user.dailyMinutes, target_date: user.targetDate || null,
@@ -1019,7 +1255,7 @@ async function studyPlanFor(user: StoredUser, goal: string) {
         due_reviews: dueCount + freshCount,
         next_topic: topics.find((t) => !completedIds.has(t.id))?.title || null,
       }),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(10_000),
     });
     if (response.ok) {
       const plan = await response.json();
@@ -1032,6 +1268,7 @@ async function studyPlanFor(user: StoredUser, goal: string) {
       topics, mastery, completedIds,
       mistakeTopics: [...new Set(mistakes.map((m: any) => String(m.topic || 'Mixed')))],
       dailyMinutes: user.dailyMinutes, dueReviews: dueCount + freshCount, targetDate: user.targetDate,
+      focusTopicIds: override?.focusTopicIds || [],
     }),
   };
 }
@@ -1069,12 +1306,20 @@ app.post('/api/flashcards/review', async (req: Request, res: Response) => {
   if (!cardKey || !topicId || !getTopic(String(topicId))) return res.status(400).json({ error: 'cardKey and a valid topicId are required' });
   const q = Math.max(0, Math.min(5, Number(quality ?? 4)));
   const existing = (await store.listReviews(user.id)).find((r) => r.cardKey === String(cardKey));
-  const schedule = sm2Schedule(q, existing || {});
+  // FSRS-5 (Sprint 2): legacy SM-2 rows migrate on first FSRS review (the
+  // scheduler seeds stability from the old interval). Target retention
+  // tightens to 0.93 inside the final 30 days before the exam.
+  const schedule = fsrsSchedule(gradeToFsrs(q), (existing as any) || {}, {
+    targetRetention: fsrsTargetRetention(user.targetDate),
+  });
+  const legacy = sm2Schedule(q, (existing as any) || {});
   const review = await store.saveReview({
     id: existing?.id || randomUUID(), ownerId: user.id,
     cardKey: String(cardKey), topicId: String(topicId),
     question: String(question || existing?.question || ''), answer: String(answer || existing?.answer || ''),
-    efactor: schedule.efactor, intervalDays: schedule.intervalDays, repetitions: schedule.repetitions,
+    efactor: legacy.efactor, intervalDays: schedule.intervalDays, repetitions: schedule.repetitions,
+    difficulty: schedule.difficulty, stability: schedule.stability, state: schedule.state,
+    lastReviewAt: schedule.lastReviewAt, elapsedDays: schedule.elapsedDays,
     nextDueAt: schedule.nextDueAt, lastQuality: q, updatedAt: now(),
   });
   const current = await store.getProgress(user.id, String(topicId));
@@ -1087,6 +1332,21 @@ app.post('/api/flashcards/review', async (req: Request, res: Response) => {
   void logActivity(user.id, 'review', { topicId: String(topicId), quality: q, xp: 4 });
   const remaining = await dueCards(user.id, null, 1);
   res.json({ review, dueRemaining: remaining.dueCount + remaining.freshCount });
+});
+
+/** Accept a proposed repair/reading cloze card (1-click mint, idempotent). */
+app.post('/api/flashcards/mint', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const topicId = String(req.body?.topicId || '');
+  const question = String(req.body?.question || '').trim().slice(0, 400);
+  const answer = String(req.body?.answer || '').trim().slice(0, 500);
+  if (!getTopic(topicId) || !question || !answer) {
+    return res.status(400).json({ error: 'A valid topicId, question, and answer are required.' });
+  }
+  const cardKey = String(req.body?.cardKey || `${topicId}:${question}`).slice(0, 600);
+  const { review, created } = await mintFlashcard(store, user.id, { cardKey, topicId, question, answer });
+  res.status(created ? 201 : 200).json({ review, created });
 });
 
 // ------------------------------------------------------------- mock exams
@@ -1161,15 +1421,41 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
   if (!user) return;
   const mock = await store.getMock(param(req.params.id));
   if (!mock || mock.ownerId !== user.id) return res.status(404).json({ error: 'Mock exam not found' });
-  if (mock.status === 'submitted') return res.json({ result: mock.result, review: reviewOf(mock) });
-  const answers = (req.body?.answers || {}) as Record<string, number | null>;
+  if (mock.status === 'submitted') return res.json({ result: mock.result, review: reviewOf(mock), autopsy: mock.result?.autopsy || null });
+  // Sanitize: only known question ids, integer option indexes in range, else skipped.
+  const rawAnswers = (req.body?.answers && typeof req.body.answers === 'object') ? req.body.answers : {};
+  const answers: Record<string, number | null> = {};
+  for (const q of mock.questions || []) {
+    const value = rawAnswers[q.id];
+    answers[q.id] = Number.isInteger(value) && value >= 0 && value < (q.options?.length || 0) ? value : null;
+  }
   const timeUsedSec = Math.max(0, Number(req.body?.timeUsedSec || 0));
+  // Per-question pace (Sprint 2 autopsy): only known question ids, capped at
+  // the paper length — the browser's clock is an estimate, the server bounds it.
+  const rawTimes = (req.body?.timeSpentSec && typeof req.body.timeSpentSec === 'object') ? req.body.timeSpentSec : {};
+  const validIds = new Set((mock.questions || []).map((q: any) => q.id));
+  const totalSec = Math.max(60, (mock.config?.minutes || 20) * 60);
+  const timeSpentSec: Record<string, number> = {};
+  for (const [qid, value] of Object.entries(rawTimes)) {
+    if (!validIds.has(qid)) continue;
+    const seconds = Number(value);
+    if (Number.isFinite(seconds) && seconds >= 0) timeSpentSec[qid] = Math.min(totalSec, Math.round(seconds));
+  }
   const grade = gradeMock(
     (mock.questions || []).map((q: any) => ({ id: q.id, answer: q.answer, marks: q.marks || 1 })),
     answers,
   );
   const pct = grade.maxMarks ? Math.round((Math.max(0, grade.score) / grade.maxMarks) * 100) : 0;
-  const result = { ...grade, pct, timeUsedSec };
+  const autopsy = mockAutopsy(
+    (mock.questions || []).map((q: any, i: number) => {
+      const row = grade.perQuestion[i] || ({} as any);
+      return { id: q.id, subject: q.subject, topic: q.topic, marks: q.marks || 1, isCorrect: Boolean(row.isCorrect), skipped: Boolean(row.skipped) };
+    }),
+    timeSpentSec,
+    { minutes: mock.config?.minutes },
+    grade.score,
+  );
+  const result = { ...grade, pct, timeUsedSec, timeSpentSec, autopsy };
   await store.saveMock({ ...mock, status: 'submitted', answers, result, submittedAt: now(), updatedAt: now() });
   void logActivity(user.id, 'mock', { mockId: mock.id, score: grade.score, xp: 30 });
   // Wrong mock answers join the mistake notebook automatically.
@@ -1192,10 +1478,238 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
   }
   res.json({
     result,
+    autopsy,
     review: (mock.questions || []).map((q: any) => {
       const row = grade.perQuestion.find((r) => r.id === q.id) || ({} as any);
       return { ...q, selected: row.selected ?? null, isCorrect: Boolean(row.isCorrect), delta: row.delta ?? 0 };
     }),
+  });
+});
+
+function autopsyForMock(mock: any) {
+  if (mock.result?.autopsy) return mock.result.autopsy;
+  if (mock.status !== 'submitted') return null;
+  const gradeRows = new Map((mock.result?.perQuestion || []).map((r: any) => [r.id, r]));
+  return mockAutopsy(
+    (mock.questions || []).map((q: any) => {
+      const row: any = gradeRows.get(q.id) || {};
+      return { id: q.id, subject: q.subject, topic: q.topic, marks: q.marks || 1, isCorrect: Boolean(row.isCorrect), skipped: Boolean(row.skipped) };
+    }),
+    mock.result?.timeSpentSec || {},
+    { minutes: mock.config?.minutes },
+    mock.result?.score ?? null,
+  );
+}
+
+/** Exam autopsy for a submitted paper (computed for legacy papers on read). */
+app.get('/api/mock-exams/:id/autopsy', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const mock = await store.getMock(param(req.params.id));
+  if (!mock || mock.ownerId !== user.id) return res.status(404).json({ error: 'Mock exam not found' });
+  const autopsy = autopsyForMock(mock);
+  if (!autopsy) return res.status(409).json({ error: 'Submit the paper first — the autopsy needs a graded attempt.' });
+  res.json({ mockId: mock.id, result: mock.result, autopsy });
+});
+
+/**
+ * One-click "Rebalance my week": narrative from the runtime examiner
+ * (best-effort) + the deterministic autopsy blocks, persisted as today's
+ * Dean-confirmed plan override.
+ */
+app.post('/api/mock-exams/:id/rebalance', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const mock = await store.getMock(param(req.params.id));
+  if (!mock || mock.ownerId !== user.id) return res.status(404).json({ error: 'Mock exam not found' });
+  const autopsy = autopsyForMock(mock);
+  if (!autopsy) return res.status(409).json({ error: 'Submit the paper first.' });
+  const perSubject = new Map<string, { correct: number; total: number; timeSec: number }>();
+  for (const row of autopsy.perQuestion) {
+    const entry = perSubject.get(row.subject) || { correct: 0, total: 0, timeSec: 0 };
+    entry.total += 1;
+    if (row.isCorrect) entry.correct += 1;
+    entry.timeSec += row.timeSpentSec || 0;
+    perSubject.set(row.subject, entry);
+  }
+  let narrative: any = null;
+  try {
+    const response = await runtimeFetch(`${runtime}/v1/mock-analysis`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        course: mock.course, score: mock.result?.score ?? 0, max_marks: mock.result?.maxMarks ?? 1,
+        accuracy: mock.result?.accuracy ?? 0,
+        per_subject: [...perSubject.entries()].map(([subject, v]) => ({ subject, correct: v.correct, total: v.total, timeSec: v.timeSec })),
+        mistakes: autopsy.repairTopics, autopsy,
+      }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (response.ok) narrative = await response.json();
+  } catch { /* deterministic narrative below */ }
+  if (!narrative?.summary) {
+    narrative = {
+      summary: autopsy.recommendations[0] || 'Balanced paper — raise the difficulty.',
+      strengths: [`${autopsy.quadrants['fast-correct']} fast-correct answers show solid automaticity.`],
+      weaknesses: autopsy.repairTopics.map((t: string) => `Slow-wrong pattern in ${t}.`),
+      next_steps: autopsy.recommendations.slice(0, 3),
+      provider: 'local-autopsy',
+    };
+  }
+  const blocks = autopsy.rebalanceBlocks.map((b: any) => ({ ...b }));
+  const totalMinutes = blocks.reduce((n: number, b: any) => n + (Number(b.minutes) || 0), 0);
+  const goal = String(mock.course || user.activeGoal || 'gate-cs');
+  const profile = await refreshLearnerProfile(store, user, goal).catch(() => null);
+  if (profile) {
+    await store.saveLearnerProfile({
+      ...profile,
+      planOverride: {
+        date: dateKey(), blocks, totalMinutes, source: 'exam-autopsy', confirmedAt: now(),
+        focusTopicIds: [...new Set<string>((mock.questions || []).filter((q: any) => autopsy.repairTopics.includes(String(q.topic || ''))).map((q: any) => topicIdForQuestion(goal, q.topic || '')))],
+      },
+      updatedAt: now(),
+    });
+  }
+  res.json({ mockId: mock.id, autopsy, narrative, plan: { date: dateKey(), blocks, totalMinutes, provider: 'dean-confirm:exam-autopsy' } });
+});
+
+
+// ---------------------------------------------------------- Feynman teach-back
+
+const FEYNMAN_STOPWORDS = new Set(['with', 'from', 'that', 'this', 'when', 'where', 'which', 'about', 'first', 'parts', 'part', 'chapter', 'lesson', 'practice', 'example', 'examples']);
+
+function feynmanKeyTerms(topicId: string): string[] {
+  const topic = getTopic(topicId);
+  if (!topic) return [];
+  let headings: string[] = [];
+  try {
+    const pack = buildLocalPack(topicId, topic, 'standard') as any;
+    headings = (pack?.notes?.sections || []).map((sec: any) => String(sec.heading || ''));
+  } catch { /* fall back to the title alone */ }
+  const words = `${topic.title} ${headings.join(' ')}`.toLowerCase().split(/[^a-z0-9]+/);
+  return [...new Set(words.filter((w) => w.length >= 5 && !FEYNMAN_STOPWORDS.has(w)))].slice(0, 24);
+}
+
+function localFeynmanGrade(text: string, keyTerms: string[]) {
+  const lower = text.toLowerCase();
+  const hit = (terms: string[]) => terms.filter((t) => lower.includes(t));
+  const hits = hit(keyTerms.length ? keyTerms : ['invariant']);
+  const coverage = keyTerms.length ? hits.length / keyTerms.length : 0.5;
+  const invariantHit = hit(['invariant', 'always holds', 'never changes', 'at every step', 'preserved', 'guarantee']).length;
+  const edgeHit = hit(['empty', 'edge', 'zero', 'null', 'none', 'overflow', 'worst case', 'boundary', 'first input', 'single']).length;
+  const accuracy = Math.round(40 * Math.min(1, 0.25 + coverage * 0.95));
+  const invariantClarity = Math.round(30 * (invariantHit >= 2 ? 1 : invariantHit === 1 ? 0.7 : lower.length > 400 ? 0.4 : 0.15));
+  const edgeCases = Math.round(30 * Math.min(1, edgeHit * 0.34));
+  const missed = keyTerms.filter((t) => !hits.includes(t)).slice(0, 3);
+  return {
+    score: { accuracy, invariantClarity, edgeCases, total: accuracy + invariantClarity + edgeCases },
+    feedback: coverage >= 0.5
+      ? ' solid core — you covered most of the chapter\'s key ideas in your own words.'
+      : 'Partial coverage: name the governing invariant explicitly and weave in the chapter\'s key terms.',
+    followUps: [
+      missed[0] ? `You didn\'t mention “${missed[0]}” — where does it bite first?` : 'What is the smallest input that could break your explanation?',
+      edgeHit ? 'Walk that edge case step by step — what stays true?' : 'What happens with an empty or single-element input?',
+    ],
+    misconceptions: missed.map((t) => `Teach-back skipped “${t}”`),
+  };
+}
+
+app.post('/api/feynman', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const topicId = String(req.body?.topicId || '');
+  const topic = getTopic(topicId);
+  if (!topic) return res.status(400).json({ error: 'Unknown topic' });
+  const text = String(req.body?.text || '').trim().slice(0, 2000);
+  if (text.length < 40) return res.status(400).json({ error: 'Teach it back in 3–5 sentences first (a little more text helps the grader).' });
+  const keyTerms = feynmanKeyTerms(topicId);
+  let packExcerpt = '';
+  try {
+    const pack = buildLocalPack(topicId, topic, 'standard') as any;
+    packExcerpt = (pack?.notes?.sections || []).slice(0, 3).map((sec: any) => `${sec.heading}: ${String(sec.body || '').slice(0, 400)}`).join('\n');
+  } catch { /* runtime/local grading still works without the excerpt */ }
+
+  let graded: any = null;
+  let provider = 'local-rubric';
+  try {
+    const response = await runtimeFetch(`${runtime}/v1/feynman`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ topic_id: topicId, topic_title: topic.title, text, key_terms: keyTerms, lesson_excerpt: packExcerpt.slice(0, 3000) }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (response.ok) {
+      const data: any = await response.json().catch(() => null);
+      if (data?.score && typeof data.score.total === 'number') { graded = data; provider = 'agent'; }
+    }
+  } catch { /* deterministic local rubric below */ }
+  if (!graded) graded = localFeynmanGrade(text, keyTerms);
+
+  const score = {
+    accuracy: Math.max(0, Math.min(40, Math.round(Number(graded.score.accuracy) || 0))),
+    invariantClarity: Math.max(0, Math.min(30, Math.round(Number(graded.score.invariantClarity) || 0))),
+    edgeCases: Math.max(0, Math.min(30, Math.round(Number(graded.score.edgeCases) || 0))),
+    total: 0,
+  };
+  score.total = score.accuracy + score.invariantClarity + score.edgeCases;
+  const followUps = (Array.isArray(graded.followUps) ? graded.followUps : []).map((f: any) => String(f).slice(0, 300)).slice(0, 2);
+  const misconceptions = (Array.isArray(graded.misconceptions) ? graded.misconceptions : []).map((m: any) => String(m).slice(0, 200)).slice(0, 3);
+
+  if (misconceptions.length) {
+    try {
+      const goal = String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+      const existing = await store.getLearnerProfile(user.id, goal);
+      const base = existing || buildLearnerProfile({ user, goal, progress: [], mistakes: [], reviews: [], existing: null });
+      let ledger = base.activeMisconceptions;
+      for (const misconception of misconceptions) {
+        ledger = upsertMisconception(ledger, { topicId, concept: topic.title, misconception, source: 'feynman' }, now());
+      }
+      await store.saveLearnerProfile({ ...base, activeMisconceptions: ledger, updatedAt: now() });
+    } catch { /* the grade below is still returned */ }
+  }
+  const xpAwarded = score.total >= 60 ? 60 : Math.round(score.total / 2);
+  void logActivity(user.id, 'feynman', { topicId, score: score.total, xp: xpAwarded });
+  if (score.total >= 60) await recordLessonCompletion({ ownerId: user.id, topicId });
+  res.json({
+    topicId, score, xpAwarded, mastered: score.total >= 60,
+    feedback: String(graded.feedback || '').slice(0, 600),
+    followUps, misconceptions, provider,
+  });
+});
+
+// ---------------------------------------------------------- code verify (adversarial inputs)
+
+app.post('/api/code/verify', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const language = String(req.body?.language || 'python').toLowerCase();
+  const code = String(req.body?.code || '');
+  const problem = String(req.body?.problem || 'General code review').slice(0, 2000);
+  if (!['python', 'javascript', 'typescript'].includes(language)) {
+    return res.status(400).json({ error: 'Code verification supports Python and JavaScript.' });
+  }
+  if (code.length < 10 || code.length > 20_000) {
+    return res.status(400).json({ error: 'Paste a snippet between 10 and 20,000 characters.' });
+  }
+  try {
+    const response = await runtimeFetch(`${runtime}/v1/evaluate-code`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ language, code, problem }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (response.ok) {
+      const review: any = await response.json().catch(() => null);
+      if (review && typeof review.verdict === 'string') {
+        const rawInputs = review.adversarial_inputs || review.adversarialInputs || [];
+        return res.json({
+          ...review,
+          adversarialInputs: (Array.isArray(rawInputs) ? rawInputs : []).map((i: any) => String(i).slice(0, 500)).slice(0, 5),
+          provider: 'agent',
+        });
+      }
+    }
+  } catch { /* degraded deterministic response below */ }
+  res.json({
+    verdict: 'unavailable', score: 0, findings: [], strengths: [], complexity: '',
+    corrected_code: null, adversarialInputs: [], provider: 'local', degraded: true,
   });
 });
 
@@ -1215,7 +1729,7 @@ app.post('/api/doubt', async (req: Request, res: Response) => {
     lessonContext = (saved?.package?.notes?.sections || []).slice(0, 2).map((s: any) => `${s.heading}: ${String(s.body || '').slice(0, 400)}`).join('\n\n');
   }
   try {
-    const response = await fetch(`${runtime}/v1/doubt-solve`, {
+    const response = await runtimeFetch(`${runtime}/v1/doubt-solve`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ topic_id: topicId, messages: [{ role: 'user', content: question }], lesson_context: lessonContext.slice(0, 4000) }),
       signal: AbortSignal.timeout(60000),
@@ -1333,7 +1847,7 @@ app.get('/api/achievements', async (req: Request, res: Response) => {
   for (const attempt of ordered) {
     const key = String(attempt.questionId || attempt.id);
     if (!attempt.correct) seenWrong.add(key);
-    else if (seenWrong.has(key)) { comebacks += 1; seenWrong.delete(key); }
+    else if (attempt.repairedFromWrong || seenWrong.has(key)) { comebacks += 1; seenWrong.delete(key); }
   }
   const submitted = snap.mocks.filter((m) => m.status === 'submitted');
   const xp = xpFromSnapshot(snap);
@@ -1559,7 +2073,7 @@ async function dispatchJob(id: string, topicId: string, depth: string = 'standar
     attempt += 1;
     try {
       const remaining = Math.max(5_000, deadline - Date.now());
-      const response = await fetch(`${runtime}/v1/topic-jobs`, {
+      const response = await runtimeFetch(`${runtime}/v1/topic-jobs`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: payload,
         signal: AbortSignal.timeout(Math.min(remaining, 15_000)),
@@ -1588,7 +2102,7 @@ async function syncRuntimeJob(id: string) {
     const delayMs = Math.min(5000, 1000 + attempt * 300);
     await new Promise((resolve) => setTimeout(resolve, delayMs));
     try {
-      const response = await fetch(`${runtime}/v1/topic-jobs/${id}`, { signal: AbortSignal.timeout(5000) });
+      const response = await runtimeFetch(`${runtime}/v1/topic-jobs/${id}`, { signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error('runtime polling failed');
       const remote = (await response.json()) as any;
       const latest = remote.events?.at(-1);
@@ -1646,12 +2160,23 @@ async function runLocalFallback(id: string, topicId: string) {
     module: 'Self-study',
   };
   // No fake stage theater: one honest update, then the real authored chapter.
-  await updateJob(id, { status: 'running', stage: 'Publisher', message: 'Serving the authored chapter while the AI team is offline' });
-  const packageData = buildLocalPack(topicId, topic, depth);
-  const completed = await updateJob(id, { status: 'completed', package: packageData });
-  if (completed) {
-    await store.saveContent({ id: completed.id, ownerId: completed.ownerId, topicId, package: packageData, savedAt: now() });
-    await recordLessonCompletion({ ownerId: completed.ownerId, topicId, regenerate: completed.regenerate, hadContent: completed.hadContent });
+  // A build failure must fail the job loudly — never leave it "running" forever
+  // through an unhandled rejection in a void-ed promise.
+  try {
+    await updateJob(id, { status: 'running', stage: 'Publisher', message: 'Serving the authored chapter while the AI team is offline' });
+    const packageData = buildLocalPack(topicId, topic, depth);
+    const completed = await updateJob(id, { status: 'completed', package: packageData });
+    if (completed) {
+      await store.saveContent({ id: completed.id, ownerId: completed.ownerId, topicId, package: packageData, savedAt: now() });
+      await recordLessonCompletion({ ownerId: completed.ownerId, topicId, regenerate: completed.regenerate, hadContent: completed.hadContent });
+    }
+  } catch (error: any) {
+    console.error(`[job ${id}] local fallback failed:`, error);
+    await updateJob(id, {
+      status: 'failed', stage: 'Publisher', errorCode: 'local_fallback_failed',
+      message: 'The authored chapter could not be served — please retry in a few minutes.',
+      diagnostics: { stage: 'Publisher', reason: 'local fallback failed', retryable: true, savedKitKept: Boolean(job?.hadContent) },
+    }).catch(() => null);
   }
 }
 

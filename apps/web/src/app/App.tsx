@@ -1,4 +1,5 @@
 /** Root: boot → landing / onboarding / app shell, with overlays on top. */
+import { useEffect, useRef } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { AppProvider, useApp } from './store';
 import { PageTransition } from '../motion/primitives';
@@ -14,7 +15,15 @@ import { KitGallery } from '../pages/KitGallery';
 import { SwarmChatDrawer } from '../components/SwarmChatDrawer';
 
 function Root() {
-  const { status, view, page, selected } = useApp();
+  const { status, view, page, selected, navigate } = useApp();
+  const kitLandedRef = useRef(false);
+  useEffect(() => {
+    if (kitLandedRef.current || view !== 'app') return;
+    if (new URLSearchParams(window.location.search).has('kitSlug')) {
+      kitLandedRef.current = true;
+      navigate('agora');
+    }
+  }, [view, navigate]);
   // Dev-only living style guide: /?kit
   if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('kit')) return <KitGallery />;
   if (status === 'booting') return <BootScreen />;

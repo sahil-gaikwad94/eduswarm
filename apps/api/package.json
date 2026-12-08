@@ -6,7 +6,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "NODE_ENV=test node --test --import tsx src/server.test.ts src/llm.test.ts",
+    "test": "NODE_ENV=test node --test --import tsx src/server.test.ts src/llm.test.ts src/intelligence.test.ts src/reader.test.ts src/learnerState.test.ts src/math.test.ts",
     "lint": "tsc --noEmit",
     "check:lessons": "tsx scripts/check-lesson-coverage.ts"
   },

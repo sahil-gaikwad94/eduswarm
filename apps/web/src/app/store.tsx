@@ -5,6 +5,7 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { API, apiGet, apiPatch, apiPost, getToken, setToken } from '../lib/api';
+import { loadPack, savePack } from '../lib/offline';
 import { applyUniverse, readUniverse, universeById } from '../lib/theme';
 import type {
   AuthStatus, Dashboard, Job, OnboardingPayload, Pack, Page, ProgressRow, StudyPlan, Topic, TopicMastery, UniverseId, User,
@@ -189,8 +190,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // No AI kit saved yet — pull the authored chapter so the lesson is
     // instantly studyable instead of showing "Not generated".
     apiGet(`/api/learning/content/${encodeURIComponent(savedTopic)}`)
-      .then((baseline) => { if (packTopic.current === savedTopic || !packTopic.current) { packTopic.current = savedTopic; setPack((prev) => prev || baseline); } })
-      .catch(() => {});
+      .then((baseline) => {
+        void savePack(savedTopic, baseline);
+        if (packTopic.current === savedTopic || !packTopic.current) { packTopic.current = savedTopic; setPack((prev) => prev || baseline); }
+      })
+      .catch(async () => {
+        const cached = await loadPack(savedTopic);
+        if (cached && (packTopic.current === savedTopic || !packTopic.current)) { packTopic.current = savedTopic; setPack((prev) => prev || cached); }
+      });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -330,8 +337,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPage('lesson');
     packTopic.current = topic.id;
     apiGet(`/api/learning/content/${encodeURIComponent(topic.id)}`)
-      .then((next: Pack) => { if (packTopic.current === topic.id) setPack(next); })
-      .catch(() => {});
+      .then((next: Pack) => {
+        void savePack(topic.id, next);
+        if (packTopic.current === topic.id) setPack(next);
+      })
+      .catch(async () => {
+        const cached = await loadPack(topic.id);
+        if (cached && packTopic.current === topic.id) setPack(cached);
+      });
   }, [setPage]);
 
   const navigate = useCallback((next: Page, topicId?: string) => {
@@ -403,6 +416,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         const next = await apiGet(`/api/content/${created.id}`);
+        void savePack(topic.id, next);
         if (packTopic.current === topic.id || !packTopic.current) { packTopic.current = topic.id; setPack(next); }
       } catch { /* the job view keeps polling state */ }
       setJob(null);

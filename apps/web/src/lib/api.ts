@@ -10,7 +10,7 @@ export const API = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? '' : '
 
 export type Page =
   | 'dashboard' | 'plan' | 'lesson' | 'flashcards' | 'practice' | 'kit-practice'
-  | 'library' | 'progress' | 'mistakes' | 'profile' | 'chat';
+  | 'library' | 'progress' | 'mistakes' | 'profile' | 'chat' | 'agora';
 
 export type Topic = {
   id: string; module: string; title: string; description: string;
@@ -54,10 +54,11 @@ async function request(path: string, init: RequestInit = {}, timeoutMs = 20000):
     const response = await fetch(`${API}${path}`, { credentials: 'include', ...init, headers, signal: controller.signal });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const error = new Error(String((data as any)?.error || (data as any)?.message || `Request failed (${response.status})`));
-      (error as any).status = response.status;
-      (error as any).code = (data as any)?.code;
-      throw error;
+      throw new ApiError(
+        String((data as any)?.error || (data as any)?.message || `Request failed (${response.status})`),
+        response.status,
+        (data as any)?.code,
+      );
     }
     return data;
   } catch (error: any) {
@@ -65,6 +66,17 @@ async function request(path: string, init: RequestInit = {}, timeoutMs = 20000):
     throw error;
   } finally {
     window.clearTimeout(timer);
+  }
+}
+
+export class ApiError extends Error {
+  status?: number;
+  code?: string;
+  constructor(message: string, status?: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
   }
 }
 

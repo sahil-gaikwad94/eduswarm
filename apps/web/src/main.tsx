@@ -10,4 +10,10 @@ import './design/pages.css';
 import './design/chat.css';
 import './design/landing.css';
 
+if ('serviceWorker' in navigator) {
+  import('virtual:pwa-register')
+    .then(({ registerSW }) => registerSW({ immediate: true }))
+    .catch(() => { /* offline support is progressive enhancement */ });
+}
+
 createRoot(document.getElementById('root')!).render(<App />);

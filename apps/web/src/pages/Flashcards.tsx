@@ -13,10 +13,13 @@ import { Bar } from '../motion/primitives';
 import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
+import { formatInterval, fsrsPreviewIntervalDays } from '../lib/fsrs';
+import { loadDueSnapshot, saveDueSnapshot } from '../lib/offline';
 
 type Card = {
   cardKey: string; topicId: string; question: string; answer: string; fresh: boolean;
   efactor?: number; intervalDays?: number; repetitions?: number;
+  difficulty?: number; stability?: number; state?: string;
 };
 
 const GRADES = [
@@ -26,18 +29,13 @@ const GRADES = [
   { quality: 5, label: 'Easy', hint: 'Instant', key: '4', tone: 'easy' },
 ];
 
-/** Mirrors the server's SM-2 so the learner sees when a card comes back. */
+/** Mirrors the server's FSRS-5 so the learner sees when a card comes back. */
 function nextInterval(card: Card, quality: number): string {
-  if (quality < 3) return '1 hour';
-  const efactor = Math.max(1.3, (card.efactor ?? 2.5) + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02)));
-  const repetitions = (card.repetitions ?? 0) + 1;
-  if (repetitions === 1) return '1 day';
-  if (repetitions === 2) return '6 days';
-  return `${Math.round((card.intervalDays || 6) * efactor * (quality === 5 ? 1.3 : 1))} days`;
+  return formatInterval(fsrsPreviewIntervalDays(card, quality));
 }
 
 export function Flashcards() {
-  const { topics, selected, guest, openSignIn, navigate, refresh } = useApp();
+  const { topics, selected, guest, openSignIn, navigate, refresh, dashboard } = useApp();
   const { toast } = useToast();
   const [queue, setQueue] = useState<Card[]>([]);
   const [total, setTotal] = useState(0);
@@ -55,13 +53,21 @@ export function Flashcards() {
     setFlipped(false);
     apiGet('/api/flashcards/due?limit=30')
       .then((data) => {
+        void saveDueSnapshot(data);
         setQueue(data.due || []);
         setTotal((data.dueCount || 0) + (data.freshCount || 0));
       })
-      .catch(() => {})
+      .catch(async () => {
+        const cached = await loadDueSnapshot<any>();
+        if (cached) {
+          setQueue(cached.due || []);
+          setTotal((cached.dueCount || 0) + (cached.freshCount || 0));
+        }
+      })
       .finally(() => setLoading(false));
   }, [guest]);
 
+  const forecast = dashboard?.memory?.examForecast;
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (selected?.id) setDeckTopic(selected.id); }, [selected?.id]);
 
@@ -79,6 +85,10 @@ export function Flashcards() {
       await apiPost('/api/flashcards/review', { cardKey: card.cardKey, topicId: card.topicId, question: card.question, answer: card.answer, quality });
       void refresh();
     } catch (e) {
+      // Roll the optimistic dequeue back: a failed save must not eat the card.
+      setQueue((prev) => [card, ...prev]);
+      setDone((value) => Math.max(0, value - 1));
+      setFlipped(true);
       toast({ text: (e as Error).message || 'That grade did not save.', tone: 'error' });
     } finally {
       setBusy(false);
@@ -135,6 +145,13 @@ export function Flashcards() {
             <p className="stage-eyebrow">Loot · spaced repetition</p>
             <h1 className="stage-title">Recall, then grade the haul</h1>
             <p className="stage-sub">Say the answer before you open the chest. The scheduler brings each card back right before you would forget it.</p>
+            {forecast && (
+              <p className="stage-sub forecast-line" role="status">
+                Exam-day recall: <b>{forecast.projectedRetention}%</b>
+                {forecast.dueToday > 0 ? <> → <b>{forecast.projectedIfDueCleared}%</b> if you finish today’s {forecast.dueToday} due cards</> : ' — nothing due today'}
+                {forecast.examDate ? ` · ${forecast.horizonDays} days to your exam` : ''}.
+              </p>
+            )}
           </div>
           <p className="stage-num">{queue.length}<span>chests left</span></p>
           <div className="stage-chips">

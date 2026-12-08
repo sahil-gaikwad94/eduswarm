@@ -50,6 +50,11 @@ try {
     '/api/diagnostic', '/api/analytics/weekly', '/api/achievements',
     // Sprint 1 — Swarm Chat sessions (discussions were removed in Phase 4)
     '/api/chat/sessions',
+    // Sprint 2 — centralized learner state + FSRS summary
+    '/api/learner/state?goal=gate-cs',
+    // Sprint 3 — The Agora
+    '/api/agora/flaws?goal=gate-cs', '/api/agora/blitz?goal=gate-cs',
+    '/api/agora/duels', '/api/agora/kits', '/api/agora/posts?goal=gate-cs',
     '/api/learning/content/algo-complexity',
   ]) await check('GET', path);
   await check('POST', '/api/study-plan', { method: 'POST', body: JSON.stringify({ goal: 'gate-cs' }) });

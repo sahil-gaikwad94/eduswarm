@@ -8,20 +8,28 @@
  *  - the SSE relay, so a sleeping runtime degrades to a direct-model answer
  *    instead of a dead chat.
  *
- * Sprint 1 tools are read/draft only, so there is no action-confirmation
- * endpoint yet: write tools (`propose_flashcards`, `propose_plan_update`)
- * arrive in Sprint 2 with signed `pendingActionId` commits.
+ * Sprint 2 completes the writes: `propose_flashcards` and
+ * `propose_plan_update` widgets are intercepted here, minted as signed
+ * owner-scoped pending actions, and committed only when the learner clicks
+ * confirm (`POST /api/chat/actions/:actionId/confirm`). Memory is three-tier:
+ * last-10-turns working memory, a rolling summary every 8 turns, and
+ * episodic session digests filed into the learner profile.
  */
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Express, Request, Response } from 'express';
-import { getCatalog, getTopic } from './curriculum.js';
-import { masteryForTopic } from './intelligence.js';
+import { getTopic } from './curriculum.js';
 import { completeChat, streamChat } from './llm.js';
 import { filterQuestions, stripAnswers } from './questionBank.js';
 import { buildLocalPack } from './localPack.js';
+import {
+  appendEpisodicDigest,
+  compactSnapshot,
+  mintFlashcard,
+  refreshLearnerProfile,
+} from './learnerState.js';
 import type {
   Store, StoredChatAttachment, StoredChatAttachmentKind, StoredChatMessage,
-  StoredChatSession, StoredUser,
+  StoredChatSession, StoredLearnerProfile, StoredUser,
 } from './store.js';
 
 const MODES = new Set(['coach', 'solve', 'quiz']);
@@ -49,7 +57,28 @@ type ChatDeps = {
   param: (value: string | string[] | undefined) => string;
   runtime: string;
   now: () => string;
+  /** HMAC secret for signed pending-action ids (server SESSION_SECRET). */
+  actionSecret?: string;
 };
+
+const PENDING_ACTION_TTL_MS = 15 * 60 * 1000;
+const CONFIRMABLE_WIDGET_TYPES = new Set(['flashcards', 'plan-update']);
+
+/** Signed pending-action id: `<uuid>.<hmac(uuid:owner)>` — unguessable, owner-bound. */
+export function signPendingActionId(id: string, ownerId: string, secret: string): string {
+  const sig = createHmac('sha256', secret).update(`${id}:${ownerId}`).digest('base64url');
+  return `${id}.${sig}`;
+}
+
+export function verifyPendingActionId(token: string, ownerId: string, secret: string): string | null {
+  const dot = String(token || '').lastIndexOf('.');
+  if (dot <= 0) return null;
+  const id = token.slice(0, dot);
+  const expected = signPendingActionId(id, ownerId, secret);
+  const a = Buffer.from(expected);
+  const b = Buffer.from(String(token));
+  return a.length === b.length && timingSafeEqual(a, b) ? id : null;
+}
 
 function modeOf(value: unknown, fallback = 'coach'): string {
   const mode = String(value || '');
@@ -57,18 +86,21 @@ function modeOf(value: unknown, fallback = 'coach'): string {
 }
 
 function publicSession(session: StoredChatSession, full = false) {
-  const last = session.messages.at(-1);
+  // List rows may arrive without `messages` (Mongo projection) — never dereference blindly.
+  const messages = Array.isArray(session.messages) ? session.messages : [];
+  const last = messages.at(-1);
+  const previewSource = session.preview || (last ? String(last.content) : '');
   return {
     id: session.id,
     title: session.title,
     mode: session.mode,
     topicId: session.topicId || null,
     pinned: Boolean(session.pinned),
-    messageCount: session.messages.length,
-    preview: last ? String(last.content).replace(/\s+/g, ' ').slice(0, 140) : '',
+    messageCount: session.messageCount ?? messages.length,
+    preview: previewSource.replace(/\s+/g, ' ').slice(0, 140),
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
-    ...(full ? { messages: session.messages } : {}),
+    ...(full ? { messages } : {}),
   };
 }
 
@@ -315,74 +347,57 @@ function historicalPayloadContent(message: StoredChatMessage): string {
 }
 
 /**
- * ~300-token learner snapshot: weak upstream prerequisites, active
- * misconceptions, and memory telemetry. Deliberately compact: the Dean gets
+ * ~300-token learner snapshot from the centralized profile (Sprint 2):
+ * weak upstream prerequisites traced over the DAG, the misconception
+ * ledger, the FSRS-5 summary, today's confirmed plan, and the session's
+ * rolling summary + episodic digests. Deliberately compact: the Dean gets
  * signal, not the learner's entire history.
  */
-async function compactLearner(store: Store, user: StoredUser, goal: string) {
-  const [progress, mistakes, reviews, mocks] = await Promise.all([
-    store.listProgress(user.id), store.listMistakes(user.id), store.listReviews(user.id), store.listMocks(user.id),
-  ]);
-  const topics = getCatalog(goal);
-  const mastery = new Map(topics.map((topic) => [topic.id, masteryForTopic(progress.find((row: any) => row.topicId === topic.id))]));
-
-  // Downstream failure traces upstream: a weak prerequisite is the root cause
-  // a flat topic score hides.
-  const weakPrerequisites: any[] = [];
-  const seen = new Set<string>();
-  for (const topic of topics) {
-    const current = mastery.get(topic.id);
-    if (!current || current.attempts < 4 || current.accuracy >= 45) continue;
-    for (const prerequisiteId of topic.prerequisites) {
-      const prerequisite = topics.find((item) => item.id === prerequisiteId);
-      if (!prerequisite || seen.has(prerequisite.id)) continue;
-      seen.add(prerequisite.id);
-      weakPrerequisites.push({
-        topicId: prerequisite.id, title: prerequisite.title,
-        mastery: mastery.get(prerequisite.id)?.score ?? 0,
-        blockedBy: topic.title, blockedAccuracy: current.accuracy,
-      });
-    }
+async function learnerForTurn(
+  store: Store, user: StoredUser, goal: string, session: StoredChatSession,
+): Promise<{ learner: any; profile: StoredLearnerProfile | null }> {
+  const profile = await refreshLearnerProfile(store, user, goal).catch(() => null);
+  if (!profile) {
+    return { learner: { goal, skillLevel: user.skillLevel, dailyMinutes: user.dailyMinutes }, profile: null };
   }
-
-  const activeMisconceptions = mistakes.slice(0, 8).map((mistake: any) => ({
-    id: mistake.id, topicId: mistake.topicId, concept: mistake.topic,
-    misconception: String(mistake.misconception || mistake.explanation || '').slice(0, 180),
-    occurrences: 1, status: 'active',
-  }));
-
-  const nowMs = Date.now();
-  const dueToday = reviews.filter((review) => new Date(review.nextDueAt).getTime() <= nowMs).length;
-  const avgRetrievability = reviews.length
-    ? Math.round((reviews.reduce((sum, review) => {
-        const elapsedDays = Math.max(0, nowMs - new Date(review.updatedAt || review.nextDueAt).getTime()) / 86_400_000;
-        const stability = Math.max(0.5, Number(review.intervalDays || 1));
-        return sum + Math.pow(1 + elapsedDays / (9 * stability), -1);
-      }, 0) / reviews.length) * 100)
-    : 100;
-  const submitted = mocks.filter((mock: any) => mock.status === 'submitted');
-
-  return {
-    goal,
-    skillLevel: user.skillLevel,
-    dailyMinutes: user.dailyMinutes,
-    targetExamDate: user.targetDate || null,
-    weakPrerequisites: weakPrerequisites.slice(0, 5),
-    activeMisconceptions,
-    fsrsSummary: {
-      dueToday,
-      averageRetrievability: avgRetrievability,
-      projectedExamRetention: Math.max(0, Math.min(100, Math.round(avgRetrievability * 0.9 + Math.min(10, reviews.length)))),
-    },
-    mockSummary: {
-      submitted: submitted.length,
-      bestPct: submitted.reduce((best: number, mock: any) => Math.max(best, Number(mock.result?.pct || 0)), 0),
-    },
-  };
+  const [reviews, mocks] = await Promise.all([store.listReviews(user.id), store.listMocks(user.id)]);
+  const learner: any = compactSnapshot({ user, goal, profile, reviews, mocks, rollingSummary: session.summary });
+  const today = new Date().toISOString().slice(0, 10);
+  if (profile.planOverride && profile.planOverride.date === today) {
+    learner.todayPlan = { blocks: profile.planOverride.blocks, totalMinutes: profile.planOverride.totalMinutes };
+  }
+  return { learner, profile };
 }
 
-/** Parse an SSE byte stream into (event, data) callbacks. */
-async function pumpSse(body: ReadableStream<Uint8Array>, onEvent: (event: string, data: any) => void) {
+/** Deterministic rolling summary (working memory tier 2), refreshed every 8 turns. */
+export function buildRollingSummary(session: StoredChatSession): string {
+  const users = session.messages.filter((m) => m.role === 'user' && m.content.trim());
+  const widgetTypes = [...new Set(session.messages.flatMap((m) => (m.widgets || []).map((w: any) => String(w?.type || '').replace(/_/g, ' ')).filter(Boolean)))];
+  const first = users[0]?.content.replace(/\s+/g, ' ').slice(0, 140) || '';
+  const last = users.at(-1)?.content.replace(/\s+/g, ' ').slice(0, 140) || '';
+  const parts = [
+    first ? `Started: ${first}` : '',
+    last && last !== first ? `Latest question: ${last}` : '',
+    widgetTypes.length ? `Tools used: ${widgetTypes.join(', ')}` : '',
+    session.topicId ? `Topic: ${session.topicId}` : '',
+  ].filter(Boolean);
+  return parts.join(' · ').slice(0, 500);
+}
+
+/** Three-bullet episodic digest of a session (memory tier 3). */
+export function buildEpisodicBullets(session: StoredChatSession): string[] {
+  const users = session.messages.filter((m) => m.role === 'user' && m.content.trim());
+  const widgetTypes = [...new Set(session.messages.flatMap((m) => (m.widgets || []).map((w: any) => String(w?.type || '')).filter(Boolean)))];
+  const bullets = [
+    users[0] ? `Asked about: ${users[0].content.replace(/\s+/g, ' ').slice(0, 120)}` : '',
+    users.length > 1 ? `Followed up on: ${users.at(-1)!.content.replace(/\s+/g, ' ').slice(0, 120)}` : '',
+    widgetTypes.length ? `Used: ${widgetTypes.join(', ')}` : `Mode: ${session.mode}`,
+  ].filter(Boolean);
+  return bullets.slice(0, 3);
+}
+
+/** Parse an SSE byte stream into (event, data) callbacks (handlers may be async). */
+async function pumpSse(body: ReadableStream<Uint8Array>, onEvent: (event: string, data: any) => void | Promise<void>) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -401,22 +416,30 @@ async function pumpSse(body: ReadableStream<Uint8Array>, onEvent: (event: string
         else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
       }
       if (dataLines.length) {
-        try { onEvent(event, JSON.parse(dataLines.join('\n'))); } catch { /* keep-alive or malformed frame */ }
+        try { await onEvent(event, JSON.parse(dataLines.join('\n'))); } catch { /* keep-alive or malformed frame */ }
       }
       cut = buffer.indexOf('\n\n');
     }
   }
 }
 
+export const HINT_LADDER: Record<number, string> = {
+  1: 'L1 nudge: ONE short question or pointed observation only. STRICT NON-LEAKAGE: never state the final answer, the final numeric/code result, or a complete derivation at L1.',
+  2: 'L2 hint: name the governing invariant or rule and one small first step, then ask the learner to apply it. Still no full solution and no final result.',
+  3: 'L3 worked sub-example: solve a smaller or analogous case completely, then map it back and stop before solving the learner’s exact problem.',
+  4: 'L4 full derivation: the learner explicitly asked for the full solution — give it completely, then one check-for-understanding question.',
+};
+
 function fallbackSystem(
   mode: string, goal: string, topicTitle: string | undefined, learner: any, lessonContext: string,
-  attachments: AttachmentPayload[] = [], tutorials: TutorialPayload[] = [],
+  attachments: AttachmentPayload[] = [], tutorials: TutorialPayload[] = [], hintLevel = 1,
 ): string {
+  const ladder = HINT_LADDER[Math.max(1, Math.min(4, hintLevel))] || HINT_LADDER[1];
   const contract = mode === 'solve'
     ? 'Be a direct senior engineer: crisp derivation, complexity proof, or minimal debug patch. No Socratic questions. Structure: Answer / Why / Worked trace / Trap.'
     : mode === 'quiz'
       ? 'Act as an examiner: ask one question at a time, never reveal the answer in the same message, grade strictly when the learner responds, and explain why each distractor fails.'
-      : 'Coach Socratically: diagnose the misconception, give one hint at a time, never dump the final answer unless asked for L4, and end with one check question.';
+      : `Coach Socratically (KELE). ${ladder} Diagnose the misconception, give one hint at a time, and end with one check question.`;
   return [
     'You are the Dean, EduSwarm\'s unified study co-pilot.',
     contract,
@@ -431,6 +454,7 @@ function fallbackSystem(
 
 export function registerChatRoutes(app: Express, deps: ChatDeps) {
   const { store, requireUser, param, runtime, now } = deps;
+  const actionSecret = deps.actionSecret || process.env.SESSION_SECRET || 'development-only-session-secret';
 
   /**
    * Stage an attachment: validate + extract now, hand back a short-lived
@@ -599,6 +623,132 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     res.status(204).end();
   });
 
+  // ------------------------------------------------- signed write actions
+  //
+  // The runtime's propose_* tools only draft widgets. Express mints a signed,
+  // owner-scoped, single-use pending action (15-minute TTL); confirming is
+  // the only path that writes, and payloads are re-validated here.
+
+  function sanitizeFlashcardCards(raw: any): Array<{ cardKey: string; topicId: string; question: string; answer: string }> {
+    if (!Array.isArray(raw) || !raw.length || raw.length > 5) return [];
+    const cards: Array<{ cardKey: string; topicId: string; question: string; answer: string }> = [];
+    for (const item of raw) {
+      const topicId = String(item?.topicId || '');
+      const question = String(item?.question || '').trim().slice(0, 400);
+      const answer = String(item?.answer || '').trim().slice(0, 500);
+      if (!getTopic(topicId) || !question || !answer) continue;
+      cards.push({ cardKey: `${topicId}:${question}`, topicId, question, answer });
+    }
+    return cards;
+  }
+
+  function sanitizePlanBlocks(raw: any): Array<Record<string, any>> {
+    if (!Array.isArray(raw) || !raw.length || raw.length > 8) return [];
+    const blocks: Array<Record<string, any>> = [];
+    for (const item of raw) {
+      const title = String(item?.title || '').trim().slice(0, 160);
+      if (!title) continue;
+      const minutes = Math.max(5, Math.min(120, Math.round(Number(item?.minutes) || 15)));
+      blocks.push({
+        kind: String(item?.kind || 'learn').slice(0, 30),
+        title,
+        detail: String(item?.detail || '').trim().slice(0, 300),
+        minutes,
+        ...(item?.topicId && getTopic(String(item.topicId)) ? { topicId: String(item.topicId) } : {}),
+        ...(item?.page ? { page: String(item.page).slice(0, 40) } : {}),
+      });
+    }
+    return blocks;
+  }
+
+  async function peekPendingAction(req: Request, res: Response) {
+    const user = await requireUser(req, res);
+    if (!user) return null;
+    const id = verifyPendingActionId(param(req.params.actionId), user.id, actionSecret);
+    if (!id) {
+      res.status(403).json({ error: 'That action link is invalid.', code: 'ACTION_SIGNATURE_INVALID' });
+      return null;
+    }
+    const action = await store.getPendingChatAction(user.id, id);
+    if (!action) {
+      res.status(404).json({ error: 'That proposed action no longer exists.', code: 'ACTION_NOT_FOUND' });
+      return null;
+    }
+    if (action.consumedAt) {
+      res.status(409).json({ error: 'That action was already used.', code: 'ACTION_CONSUMED' });
+      return null;
+    }
+    if (new Date(action.expiresAt).getTime() <= Date.now()) {
+      res.status(410).json({ error: 'That proposal expired — ask the Dean again.', code: 'ACTION_EXPIRED' });
+      return null;
+    }
+    return { user, action };
+  }
+
+  /** Atomically claim the peeked action. Null (already responded 409) when a concurrent confirm won the race. */
+  async function consumePendingAction(
+    res: Response, userId: string, id: string,
+  ): Promise<boolean> {
+    const claimed = await store.consumePendingChatAction(userId, id, now());
+    if (!claimed) {
+      res.status(409).json({ error: 'That action was already used.', code: 'ACTION_CONSUMED' });
+      return false;
+    }
+    return true;
+  }
+
+  app.post('/api/chat/actions/:actionId/confirm', async (req: Request, res: Response) => {
+    const peeked = await peekPendingAction(req, res);
+    if (!peeked) return;
+    const { user, action } = peeked;
+    // Validate BEFORE consuming: a malformed proposal must not be burned by a 422.
+    if (action.kind === 'flashcards') {
+      const cards = sanitizeFlashcardCards(action.payload.cards);
+      if (!cards.length) return res.status(422).json({ error: 'None of those cards could be placed on the syllabus.', code: 'ACTION_PAYLOAD_INVALID' });
+      if (!(await consumePendingAction(res, user.id, action.id))) return;
+      let added = 0;
+      let existing = 0;
+      for (const card of cards) {
+        const minted = await mintFlashcard(store, user.id, card, now());
+        if (minted.created) added += 1; else existing += 1;
+      }
+      return res.json({ ok: true, kind: action.kind, applied: { cardsAdded: added, cardsExisting: existing } });
+    }
+    // plan_update
+    const blocks = sanitizePlanBlocks(action.payload.after?.blocks);
+    if (!blocks.length) return res.status(422).json({ error: 'That plan had no usable blocks.', code: 'ACTION_PAYLOAD_INVALID' });
+    if (!(await consumePendingAction(res, user.id, action.id))) return;
+    const totalMinutes = blocks.reduce((n, b) => n + Number(b.minutes || 0), 0);
+    const rawDaily = action.payload.after?.dailyMinutes;
+    const dailyMinutes = rawDaily === undefined || rawDaily === null || !Number.isFinite(Number(rawDaily))
+      ? undefined
+      : Math.max(15, Math.min(240, Number(rawDaily)));
+    const focusTopicIds = (Array.isArray(action.payload.after?.focusTopicIds) ? action.payload.after.focusTopicIds : [])
+      .map((id: any) => String(id)).filter((id: string) => getTopic(id)).slice(0, 10);
+    const goal = String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+    const profile = await refreshLearnerProfile(store, user, goal).catch(() => null);
+    if (profile) {
+      await store.saveLearnerProfile({
+        ...profile,
+        planOverride: {
+          date: now().slice(0, 10), blocks, totalMinutes,
+          ...(dailyMinutes ? { dailyMinutes } : {}),
+          focusTopicIds, source: 'chat', confirmedAt: now(),
+        },
+        updatedAt: now(),
+      });
+    }
+    if (dailyMinutes) await store.upsertUser({ ...user, dailyMinutes, updatedAt: now() });
+    return res.json({ ok: true, kind: action.kind, applied: { blocks: blocks.length, totalMinutes, dailyMinutes: dailyMinutes ?? null, focusTopicIds } });
+  });
+
+  app.post('/api/chat/actions/:actionId/dismiss', async (req: Request, res: Response) => {
+    const peeked = await peekPendingAction(req, res);
+    if (!peeked) return;
+    if (!(await consumePendingAction(res, peeked.user.id, peeked.action.id))) return;
+    res.json({ ok: true, kind: peeked.action.kind, dismissed: true });
+  });
+
   /**
    * Stream one Dean turn. The user message is persisted first; the assistant
    * message is persisted when the stream ends, so a dropped connection never
@@ -739,8 +889,8 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
 
     const goal = String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
     const topic = session.topicId ? getTopic(session.topicId) : null;
-    const [learner, saved] = await Promise.all([
-      compactLearner(store, user, goal).catch(() => ({ goal, skillLevel: user.skillLevel })),
+    const [{ learner, profile }, saved] = await Promise.all([
+      learnerForTurn(store, user, goal, session).catch(() => ({ learner: { goal, skillLevel: user.skillLevel }, profile: null as StoredLearnerProfile | null })),
       session.topicId ? store.getContent(user.id, session.topicId).catch(() => null) : Promise.resolve(null),
     ]);
     const lessonContext = ((saved as any)?.package?.notes?.sections || [])
@@ -790,9 +940,10 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     const toolTrail: any[] = [];
     let runtimeAnswered = false;
     try {
+      const runtimeSecret = process.env.AGENT_RUNTIME_SECRET || '';
       const response = await fetch(`${runtime}/v1/chat`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...(runtimeSecret ? { 'x-eduswarm-runtime-secret': runtimeSecret } : {}) },
         body: JSON.stringify({
           mode,
           messages: payloadMessagesFor(10),
@@ -811,9 +962,30 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
       });
       if (response.ok && response.body) {
         runtimeAnswered = true;
-        await pumpSse(response.body as ReadableStream<Uint8Array>, (event, data) => {
+        let pendingActionsThisTurn = 0;
+        await pumpSse(response.body as ReadableStream<Uint8Array>, async (event, data) => {
           if (event === 'text_delta' && data?.text) answer += String(data.text);
-          if (event === 'ui_widget' && data?.widget) widgets.push(data.widget);
+          if (event === 'ui_widget' && data?.widget) {
+            let widget = data.widget;
+            // Write tools: mint a signed pending action before the widget is
+            // shown or persisted, so only the learner's confirm can commit it.
+            if (CONFIRMABLE_WIDGET_TYPES.has(String(widget.type)) && widget.requiresConfirm && pendingActionsThisTurn < 2) {
+              try {
+                const kind = widget.type === 'flashcards' ? 'flashcards' : 'plan_update';
+                const payload = kind === 'flashcards'
+                  ? { cards: widget.cards || [] }
+                  : { before: widget.before || null, after: widget.after || null, totalMinutes: widget.totalMinutes || null };
+                const id = randomUUID();
+                const createdAt = now();
+                const expiresAt = new Date(new Date(createdAt).getTime() + PENDING_ACTION_TTL_MS).toISOString();
+                await store.savePendingChatAction({ id, ownerId: user.id, sessionId: session.id, kind, payload, createdAt, expiresAt });
+                widget = { ...widget, pendingActionId: signPendingActionId(id, user.id, actionSecret), expiresAt };
+                pendingActionsThisTurn += 1;
+                data = { ...data, widget };
+              } catch { /* widget still renders; confirm stays unavailable */ }
+            }
+            widgets.push(widget);
+          }
           if (event === 'tool_result') toolTrail.push({ tool: data.tool, ok: data.ok, summary: data.summary });
           if (event === 'error' && data?.message) send('error', data);
           if (event === 'text_delta' || event === 'done' || event === 'ui_widget' || event === 'tool_start' || event === 'tool_result' || event === 'consultant' || event === 'thinking' || event === 'start') send(event, data);
@@ -823,7 +995,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
 
     if (!stopped && (!runtimeAnswered || !answer.trim())) {
       const fallbackMessages = [
-        { role: 'system' as const, content: fallbackSystem(mode, goal, topic?.title, learner, lessonContext, attachmentsPayload, tutorialsPayload) },
+        { role: 'system' as const, content: fallbackSystem(mode, goal, topic?.title, learner, lessonContext, attachmentsPayload, tutorialsPayload, hintLevel) },
         ...payloadMessagesFor(8).map((message) => ({ role: message.role as 'user' | 'assistant', content: message.content })),
       ];
       try {
@@ -870,6 +1042,44 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
         ...(stopped ? { stopped: true } : {}),
       });
     }
+    // Memory tiers 2+3: rolling summary every 8 turns; episodic digest
+    // bucketed every 4 messages once the session has substance.
+    try {
+      const turns = Math.floor(session.messages.length / 2);
+      if (turns >= 8 && turns % 8 === 0 && session.summaryThrough !== session.messages.length) {
+        session.summary = buildRollingSummary(session);
+        session.summaryThrough = session.messages.length;
+      }
+      if (profile && session.messages.length >= 8) {
+        const bucket = Math.floor(session.messages.length / 4) * 4;
+        const withDigest = appendEpisodicDigest(profile, {
+          sessionId: session.id, messageCount: bucket, bullets: buildEpisodicBullets(session),
+        }, now());
+        if (withDigest !== profile) await store.saveLearnerProfile(withDigest);
+      }
+    } catch { /* memory is best-effort; the transcript above is the record */ }
+    // Bound the persisted transcript: unbounded sessions eventually blow the
+    // Mongo document limit and drag megabytes per turn. Older turns keep
+    // their metadata refs but shed extracted text / image payloads (the
+    // model already only sees one-line refs for history), and anything past
+    // 300 messages folds into the rolling summary before being dropped.
+    try {
+      const HEAVY_KEEP = 50;
+      for (const message of session.messages.slice(0, -HEAVY_KEEP)) {
+        if (message.attachments?.length) {
+          message.attachments = message.attachments.map((att) => {
+            const { extractedText: _t, imageDataUrl: _i, ...rest } = att as any;
+            return rest;
+          });
+        }
+      }
+      const MAX_STORED_MESSAGES = 300;
+      if (session.messages.length > MAX_STORED_MESSAGES) {
+        session.summary = buildRollingSummary(session);
+        session.summaryThrough = session.messages.length;
+        session.messages = session.messages.slice(-MAX_STORED_MESSAGES);
+      }
+    } catch { /* compaction is best-effort; saving uncompacted beats failing */ }
     await store.saveChatSession({ ...session, mode, updatedAt: now() }).catch(() => null);
     res.end();
   });

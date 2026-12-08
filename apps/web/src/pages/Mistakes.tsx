@@ -3,7 +3,7 @@
  * chose, why it was wrong, and the three-minute lesson that fixes the pattern.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Check, Lock, Trash2, Wrench } from 'lucide-react';
+import { ArrowRight, Check, Layers, Lock, Trash2, Wrench } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiDelete, apiGet, apiPost } from '../lib/api';
 import { loadCatalog, type CatalogQuestion } from '../lib/catalog';
@@ -28,6 +28,27 @@ export function Mistakes() {
   const [loading, setLoading] = useState(!guest);
   const [repair, setRepair] = useState<Repair | null>(null);
   const [repairBusy, setRepairBusy] = useState(false);
+  const [minted, setMinted] = useState<Set<string>>(new Set());
+  const [mintBusy, setMintBusy] = useState<string | null>(null);
+
+  const mintCard = async (mistake: Mistake) => {
+    if (mintBusy || minted.has(mistake.id)) return;
+    setMintBusy(mistake.id);
+    try {
+      await apiPost('/api/flashcards/mint', {
+        cardKey: `${mistake.topicId}:repair:${mistake.questionId}`,
+        topicId: mistake.topicId,
+        question: `Recall cold: ${mistake.question}`,
+        answer: mistake.misconception ? `${mistake.correctAnswer} — trap: ${mistake.misconception}` : mistake.correctAnswer,
+      });
+      setMinted((prev) => new Set(prev).add(mistake.id));
+      toast({ text: 'Repair card added to your SRS deck.', icon: <Layers size={16} /> });
+    } catch (e) {
+      toast({ text: (e as Error).message || 'That card could not be minted.', tone: 'error' });
+    } finally {
+      setMintBusy(null);
+    }
+  };
 
   const load = useCallback(() => {
     if (guest) return;
@@ -145,6 +166,15 @@ export function Mistakes() {
                     {mistake.misconception && <p className="muted mistake-trap"><b>Watch for:</b> <PlainText text={mistake.misconception} /></p>}
                     <div className="mistake-actions">
                       <Button size="sm" variant="soft" icon={<Wrench size={15} />} aria-disabled={repairBusy} onClick={() => void openRepair(mistake)}>Repair lesson</Button>
+                      <Button
+                        size="sm"
+                        variant={minted.has(mistake.id) ? 'secondary' : 'ghost'}
+                        icon={minted.has(mistake.id) ? <Check size={15} /> : <Layers size={15} />}
+                        disabled={minted.has(mistake.id) || mintBusy === mistake.id}
+                        onClick={() => void mintCard(mistake)}
+                      >
+                        {minted.has(mistake.id) ? 'In your deck' : mintBusy === mistake.id ? 'Minting…' : 'Mint cloze card'}
+                      </Button>
                       <Button size="sm" variant="ghost" icon={<Trash2 size={15} />} onClick={() => void remove(mistake.id)}>Remove</Button>
                     </div>
                   </Card>

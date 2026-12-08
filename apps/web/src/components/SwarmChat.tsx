@@ -7,9 +7,10 @@
  * the drawer never loses the thread.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, BookOpen, Brain, Check, ChevronDown, Copy, GraduationCap, Paperclip, RotateCcw, Sparkles, Square, Wrench, X, Zap } from 'lucide-react';
+import { ArrowUp, BookOpen, Brain, Check, ChevronDown, Copy, GraduationCap, Mic, Paperclip, RotateCcw, Sparkles, Square, Wrench, X, Zap } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
 import { postSse } from '../lib/sse';
+import { useDictation } from '../lib/speech';
 import { cx } from '../lib/format';
 import { useApp } from '../app/store';
 import { RichText } from './RichText';
@@ -156,6 +157,9 @@ export function DeanChat({
   const [mode, setMode] = useState<ChatMode>('coach');
   const [hintLevel, setHintLevel] = useState(1);
   const [input, setInput] = useState('');
+  const { supported: micSupported, listening: micListening, toggle: toggleMic } = useDictation((transcript) => {
+    setInput((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${transcript}`.slice(0, 4000));
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [announce, setAnnounce] = useState('');
@@ -781,6 +785,18 @@ export function DeanChat({
         />
         <div className="dean-compose-foot">
           <div className="dean-compose-left">
+            {micSupported && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-pressed={micListening}
+                aria-label={micListening ? 'Stop dictation' : 'Dictate your message'}
+                title={micListening ? 'Listening… tap to stop' : 'Dictate'}
+                onClick={toggleMic}
+              >
+                <Mic size={14} /> {micListening ? 'Listening…' : 'Dictate'}
+              </button>
+            )}
             <div className="dean-attach" ref={attachMenuRef}>
               <button
                 ref={attachButtonRef}

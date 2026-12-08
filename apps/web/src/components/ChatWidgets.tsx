@@ -5,9 +5,11 @@
  * "code", "mermaid", "spot-the-flaw") instead of raw HTML, so the client owns
  * presentation and nothing model-generated is trusted as markup.
  */
-import { useMemo, useState } from 'react';
-import { BookOpen, Brain, Check, ChevronDown, CircleHelp, Code2, GitBranch, X } from 'lucide-react';
+import { useId, useState } from 'react';
+import { BookOpen, Brain, CalendarRange, Check, ChevronDown, CircleHelp, Code2, GitBranch, Layers, X } from 'lucide-react';
 import { apiPost } from '../lib/api';
+import { useApp } from '../app/store';
+import { topicForQuestion } from '../lib/catalog';
 import { cx } from '../lib/format';
 import { CodeBlock, Mermaid, RichText } from './RichText';
 
@@ -63,6 +65,7 @@ function MasteryWidget({ widget }: { widget: ChatWidget }) {
   const stats = [
     widget.dueToday !== undefined ? `${widget.dueToday} due today` : '',
     widget.averageRetrievability !== undefined ? `${widget.averageRetrievability}% recall` : '',
+    widget.projectedExamRetention !== undefined ? `${widget.projectedExamRetention}% exam-day recall` : '',
     widget.level ? `level ${widget.level}` : '',
   ].filter(Boolean);
   return (
@@ -91,12 +94,17 @@ type DrillQuestion = {
   difficulty?: string; marks?: number; year?: number;
 };
 
-type Graded = { correct: boolean; correctAnswer: string; explanation: string; whyItWorks?: string };
+type Graded = {
+  correct: boolean; correctAnswer: string; explanation: string; whyItWorks?: string;
+  proposedCard?: { cardKey: string; topicId: string; question: string; answer: string } | null;
+};
 
 function QuizWidget({ widget, topicId }: { widget: ChatWidget; topicId?: string }) {
+  const { topics } = useApp();
   const questions: DrillQuestion[] = widget.questions || [];
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [graded, setGraded] = useState<Record<string, Graded>>({});
+  const [minted, setMinted] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
 
   const submit = async (question: DrillQuestion) => {
@@ -106,7 +114,7 @@ function QuizWidget({ widget, topicId }: { widget: ChatWidget; topicId?: string 
     try {
       // Grading is server-side: the browser never receives the answer key.
       const result = await apiPost('/api/practice/attempts', {
-        topicId: topicId || 'algo-complexity',
+        topicId: topicForQuestion(question, topics, topicId) || 'algo-complexity',
         questionId: question.id,
         selectedAnswer: question.options[selected],
       });
@@ -117,6 +125,7 @@ function QuizWidget({ widget, topicId }: { widget: ChatWidget; topicId?: string 
           correctAnswer: String(result.attempt?.correctAnswer || ''),
           explanation: String(result.attempt?.solution?.whyItWorks || result.attempt?.solution?.approach || ''),
           whyItWorks: result.attempt?.solution?.commonMistake,
+          proposedCard: result.proposedCard || null,
         },
       }));
     } catch (error: any) {
@@ -163,6 +172,27 @@ function QuizWidget({ widget, topicId }: { widget: ChatWidget; topicId?: string 
                 <b>{result.correct ? 'Correct.' : `Not quite${result.correctAnswer ? ` — the answer is ${result.correctAnswer}` : ''}.`}</b>
                 {result.explanation && <p>{result.explanation}</p>}
                 {result.whyItWorks && <p className="muted"><b>Trap:</b> {result.whyItWorks}</p>}
+                {!result.correct && result.proposedCard && (
+                  minted.has(question.id) ? (
+                    <p className="muted"><Check size={12} /> Repair card added to your SRS deck.</p>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-soft btn-sm"
+                      disabled={busy === question.id}
+                      onClick={async () => {
+                        setBusy(question.id);
+                        try {
+                          await apiPost('/api/flashcards/mint', result.proposedCard);
+                          setMinted((prev) => new Set(prev).add(question.id));
+                        } catch { /* the rematch list still holds the repair */ }
+                        finally { setBusy(null); }
+                      }}
+                    >
+                      <Layers size={13} /> Mint repair card
+                    </button>
+                  )
+                )}
               </div>
             )}
           </div>
@@ -180,7 +210,7 @@ function CodeWidget({ widget }: { widget: ChatWidget }) {
       title={widget.title}
       language={widget.language || 'python'}
       code={String(widget.content || '')}
-      explanation={widget.runnable ? 'Runnable code execution arrives with the Pyodide lab (Sprint 3).' : undefined}
+      explanation={widget.runnable ? 'Runs in the client-side sandbox (Pyodide / JS worker) — nothing executes on the server.' : undefined}
     />
   );
 }
@@ -188,7 +218,7 @@ function CodeWidget({ widget }: { widget: ChatWidget }) {
 /* ------------------------------------------------------------------ mermaid */
 
 function MermaidWidget({ widget }: { widget: ChatWidget }) {
-  const chartId = useMemo(() => `chat-mmd-${Math.random().toString(36).slice(2, 8)}`, []);
+  const chartId = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
     <Frame title={widget.title || 'Diagram'} icon={<GitBranch size={14} />} tone="diagram">
       <Mermaid chart={String(widget.content || '')} chartId={chartId} title={widget.title} />
@@ -201,6 +231,24 @@ function MermaidWidget({ widget }: { widget: ChatWidget }) {
 function SpotTheFlawWidget({ widget }: { widget: ChatWidget }) {
   const lines: string[] = widget.lines || String(widget.content || '').split('\n').filter((line: string) => line.trim());
   const [picked, setPicked] = useState<number | null>(null);
+  const [published, setPublished] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const publish = async () => {
+    if (publishing || published) return;
+    setPublishing(true);
+    try {
+      await apiPost('/api/agora/flaws', {
+        title: widget.title || 'Spot the flaw',
+        lines,
+        buggyLine: Number(widget.buggyLine || 1),
+        explanation: String(widget.explanation || 'Community-submitted flaw card, drafted with the Dean.'),
+        topicId: widget.topicId || undefined,
+        goal: widget.goal || undefined,
+      });
+      setPublished(true);
+    } catch { /* the draft stays on screen; retry remains possible */ }
+    finally { setPublishing(false); }
+  };
   const buggy = Number(widget.buggyLine || 1);
   return (
     <Frame title={widget.title || 'Spot the flaw'} icon={<Code2 size={14} />} tone="flaw">
@@ -226,9 +274,139 @@ function SpotTheFlawWidget({ widget }: { widget: ChatWidget }) {
       </ol>
       {picked !== null && (
         <p className={cx('chat-flaw-reveal', picked === buggy ? 'ok' : 'bad')} role="status">
-          {picked === buggy ? 'You found it.' : `Line ${buggy} was the flaw.`} A peer thread opens under this card once the Agora ships (Sprint 3).
+          {picked === buggy ? 'You found it.' : `Line ${buggy} was the flaw.`}
         </p>
       )}
+      {widget.published === false && (
+        published ? (
+          <p className="chat-widget-note" role="status"><Check size={13} /> Published to the Agora feed.</p>
+        ) : (
+          <div className="chat-widget-actions">
+            <button type="button" className="btn btn-secondary btn-sm" disabled={publishing} onClick={() => void publish()}>
+              {publishing ? 'Publishing…' : 'Publish to the Agora'}
+            </button>
+          </div>
+        )
+      )}
+    </Frame>
+  );
+}
+
+/* ------------------------------------------------- confirmable write tools */
+
+type ConfirmState =
+  | { status: 'idle' }
+  | { status: 'busy' }
+  | { status: 'done'; message: string }
+  | { status: 'error'; message: string };
+
+function usePendingAction(widget: ChatWidget) {
+  const [state, setState] = useState<ConfirmState>({ status: 'idle' });
+  const pendingActionId = String(widget.pendingActionId || '');
+  const expired = Boolean(widget.expiresAt && new Date(String(widget.expiresAt)).getTime() <= Date.now());
+  const act = async (verb: 'confirm' | 'dismiss') => {
+    if (!pendingActionId || state.status === 'busy' || state.status === 'done') return;
+    setState({ status: 'busy' });
+    try {
+      const result = await apiPost(`/api/chat/actions/${encodeURIComponent(pendingActionId)}/${verb}`, {});
+      if (verb === 'dismiss') {
+        setState({ status: 'done', message: 'Dismissed — nothing was changed.' });
+      } else if (result?.kind === 'flashcards') {
+        const added = Number(result?.applied?.cardsAdded || 0);
+        const existing = Number(result?.applied?.cardsExisting || 0);
+        setState({ status: 'done', message: `Added to your SRS deck${added ? ` (${added} new${existing ? `, ${existing} already there` : ''})` : ' — they were already in your deck'}.` });
+      } else {
+        const blocks = Number(result?.applied?.blocks || 0);
+        setState({ status: 'done', message: `Today's quest rebalanced (${blocks} leg${blocks === 1 ? '' : 's'}).` });
+      }
+    } catch (error: any) {
+      setState({ status: 'error', message: String(error?.message || 'That did not go through — it may have expired or already been used.') });
+    }
+  };
+  return { state, pendingActionId, expired, act };
+}
+
+function FlashcardsWidget({ widget }: { widget: ChatWidget }) {
+  const cards: Array<{ question: string; answer: string }> = widget.cards || [];
+  const { state, pendingActionId, expired, act } = usePendingAction(widget);
+  if (!cards.length) return null;
+  return (
+    <Frame title={widget.title || 'Cards worth keeping'} icon={<Layers size={14} />} tone="flashcards">
+      <ul className="chat-flashcards">
+        {cards.map((card, index) => (
+          <li key={index}>
+            <b>{card.question}</b>
+            <small>{card.answer}</small>
+          </li>
+        ))}
+      </ul>
+      {state.status === 'done' ? (
+        <p className="chat-widget-note" role="status"><Check size={13} /> {state.message}</p>
+      ) : (
+        <div className="chat-widget-actions">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={!pendingActionId || expired || state.status === 'busy'}
+            onClick={() => void act('confirm')}
+          >
+            {state.status === 'busy' ? 'Adding…' : 'Add to my SRS deck'}
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!pendingActionId || state.status === 'busy'} onClick={() => void act('dismiss')}>
+            Skip
+          </button>
+          {expired && <span className="chat-widget-note">This proposal expired — ask the Dean again.</span>}
+          {!pendingActionId && !expired && <span className="chat-widget-note">Confirmation unavailable for this older message.</span>}
+        </div>
+      )}
+      {state.status === 'error' && <p className="chat-widget-note chat-widget-error" role="alert">{state.message}</p>}
+    </Frame>
+  );
+}
+
+function PlanUpdateWidget({ widget }: { widget: ChatWidget }) {
+  const { state, pendingActionId, expired, act } = usePendingAction(widget);
+  const before: any = widget.before || {};
+  const after: any = widget.after || {};
+  const blocks: Array<{ kind?: string; title: string; detail?: string; minutes?: number }> = after.blocks || [];
+  if (!blocks.length) return null;
+  const total = Number(widget.totalMinutes || after.dailyMinutes || blocks.reduce((n: number, b: any) => n + (Number(b.minutes) || 0), 0));
+  return (
+    <Frame title={widget.title || 'A rebalanced day'} icon={<CalendarRange size={14} />} tone="plan">
+      <p className="chat-widget-note">
+        {before.dailyMinutes ? `${before.dailyMinutes} min/day` : 'Your current pace'}
+        {' → '}
+        <b>{after.dailyMinutes || total} min today</b>
+        {blocks.length ? ` · ${blocks.length} leg${blocks.length === 1 ? '' : 's'}` : ''}
+      </p>
+      <ol className="chat-plan-blocks">
+        {blocks.map((block, index) => (
+          <li key={index}>
+            <span className="chat-plan-min num">{block.minutes || 15}m</span>
+            <span><b>{block.title}</b>{block.detail && <small>{block.detail}</small>}</span>
+          </li>
+        ))}
+      </ol>
+      {state.status === 'done' ? (
+        <p className="chat-widget-note" role="status"><Check size={13} /> {state.message}</p>
+      ) : (
+        <div className="chat-widget-actions">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={!pendingActionId || expired || state.status === 'busy'}
+            onClick={() => void act('confirm')}
+          >
+            {state.status === 'busy' ? 'Applying…' : 'Apply plan'}
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!pendingActionId || state.status === 'busy'} onClick={() => void act('dismiss')}>
+            Keep my day
+          </button>
+          {expired && <span className="chat-widget-note">This proposal expired — ask the Dean again.</span>}
+          {!pendingActionId && !expired && <span className="chat-widget-note">Confirmation unavailable for this older message.</span>}
+        </div>
+      )}
+      {state.status === 'error' && <p className="chat-widget-note chat-widget-error" role="alert">{state.message}</p>}
     </Frame>
   );
 }
@@ -243,6 +421,8 @@ export function ChatWidgetCard({ widget, topicId }: { widget: ChatWidget; topicI
     case 'code': return <CodeWidget widget={widget} />;
     case 'mermaid': return <MermaidWidget widget={widget} />;
     case 'spot-the-flaw': return <SpotTheFlawWidget widget={widget} />;
+    case 'flashcards': return <FlashcardsWidget widget={widget} />;
+    case 'plan-update': return <PlanUpdateWidget widget={widget} />;
     default:
       return (
         <Frame title={widget.title || widget.type} icon={<CircleHelp size={14} />}>

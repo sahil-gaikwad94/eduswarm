@@ -65,6 +65,24 @@ export type WeekDay = { date: string; attempts: number; correct: number; xp: num
 export type Level = { level: number; into: number; needed: number; progress: number };
 export type Streak = { current: number; longest: number; activeToday: boolean; activeDays: number };
 
+export type MemorySummary = {
+  dueToday: number;
+  averageRetrievability: number;
+  targetRetention: number;
+  projectedExamRetention: number;
+  projectedIfDueCleared?: number;
+  examDate: string | null;
+  horizonDays: number;
+  examForecast?: {
+    message: string;
+    projectedRetention: number;
+    projectedIfDueCleared: number;
+    dueToday: number;
+    horizonDays: number;
+    examDate: string | null;
+  };
+};
+
 export type Dashboard = {
   goal: string;
   xp: number;
@@ -81,6 +99,9 @@ export type Dashboard = {
   nextActions: NextAction[];
   insights: string[];
   week: WeekDay[];
+  memory?: MemorySummary;
+  misconceptions?: Array<Record<string, any>>;
+  weakPrerequisites?: Array<Record<string, any>>;
 };
 
 export type PlanBlock = {

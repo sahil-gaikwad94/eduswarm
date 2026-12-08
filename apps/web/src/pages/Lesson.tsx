@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, BookOpen, Brain, Check, Clock, ExternalLink, Layers, List, NotebookPen, Play, ShieldCheck, Sparkles, X, Zap,
+  ArrowLeft, ArrowRight, BookOpen, Brain, Check, Clock, ExternalLink, Layers, List, MessageSquare, NotebookPen, Play, ShieldCheck, Sparkles, X, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
@@ -21,6 +21,8 @@ import { BookCover } from '../components/SubjectShelf';
 import { artSrc } from '../components/ArtStage';
 import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText';
 import { StudyText } from '../components/StudyText';
+import { FeynmanPanel } from '../components/FeynmanPanel';
+import { StudioDrawer, type StudioTab } from '../components/StudioDrawer';
 import { sectionTerms } from '../lib/study';
 
 const STAGES = ['Dean', 'Researcher', 'Notes Author', 'Practice Team', 'Fact-Checker', 'Publisher'];
@@ -59,8 +61,29 @@ export function Lesson() {
   const [source, setSource] = useState<{ url: string; title: string; publisher?: string } | null>(null);
   const [xpPop, setXpPop] = useState(false);
   const [selText, setSelText] = useState('');
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [studioTab, setStudioTab] = useState<StudioTab>('notes');
+  const [annotCounts, setAnnotCounts] = useState<Record<number, number>>({});
 
   const topicId = selected?.id || '';
+
+  useEffect(() => {
+    if (!topicId || guest) { setAnnotCounts({}); return undefined; }
+    let alive = true;
+    apiGet(`/api/agora/annotations?anchorType=lesson&anchorId=${encodeURIComponent(topicId)}`)
+      .then((data) => {
+        if (!alive) return;
+        const counts: Record<number, number> = {};
+        for (const note of data.annotations || []) {
+          const match = /#s(\d+)/.exec(String(note.anchorId || ''));
+          const idx = match ? Number(match[1]) : -1;
+          counts[idx] = (counts[idx] || 0) + 1;
+        }
+        setAnnotCounts(counts);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [topicId, guest]);
   const sections: Array<{ heading: string; body: string }> = pack?.notes?.sections || [];
   const isLocal = Boolean(pack && (pack.local || pack.guest || pack.baseline || pack.verification?.status === 'local' || pack.verification?.status === 'fallback'));
   const sourceRefs = (pack?.verification?.sourceRefs || []).filter((ref: { url?: string }) => /^https?:/i.test(String(ref.url || '')));
@@ -399,7 +422,7 @@ export function Lesson() {
       )}
 
       {pack && (
-        <div className="chapter-body">
+        <div className={cx('chapter-body', studioOpen && 'studio-open')}>
           <aside className="chapter-rail" aria-label="Chapter contents and tools">
             <div className="rail-block">
               <div className="rail-head">
@@ -446,6 +469,14 @@ export function Lesson() {
                   <small>{BAND_LABEL[masteryBand(score)]} · {Math.round(score)}% mastery</small>
                 </div>
               </div>
+              <button
+                type="button"
+                className="btn btn-soft btn-sm studio-toggle"
+                aria-expanded={studioOpen}
+                onClick={() => { setStudioOpen((v) => !v); setStudioTab('notes'); }}
+              >
+                <MessageSquare size={14} /> Studio — Dean · peer notes · scratchpad
+              </button>
             </div>
 
             <div className="rail-block rail-ai">
@@ -484,6 +515,16 @@ export function Lesson() {
                   <span className="part-num" aria-hidden>{String(i + 1).padStart(2, '0')}</span>
                   <h2>{section.heading}</h2>
                   <span className="part-time"><Clock size={12} /> {sectionMinutes(section.body)} min</span>
+                  {(annotCounts[i] || 0) > 0 && (
+                    <button
+                      type="button"
+                      className="margin-pill"
+                      aria-label={`${annotCounts[i]} peer notes on part ${i + 1}`}
+                      onClick={() => { setStudioTab('notes'); setStudioOpen(true); goTo(i); }}
+                    >
+                      <MessageSquare size={12} /> {annotCounts[i]}
+                    </button>
+                  )}
                 </header>
                 {partTerms(section.body).length >= 2 && (
                   <div className="part-terms" aria-label="Terms introduced in this part">
@@ -713,6 +754,8 @@ export function Lesson() {
               </section>
             </div>
 
+            <FeynmanPanel topicId={topicId} topicTitle={selected?.title || 'this place'} />
+
             <div className="lesson-actions">
               <Button variant="secondary" icon={<Zap size={16} />} onClick={() => navigate('kit-practice')}>Quiz this place</Button>
               <Button variant="secondary" icon={<Layers size={16} />} onClick={() => navigate('flashcards')}>Loot</Button>
@@ -742,6 +785,21 @@ export function Lesson() {
               </div>
             </footer>
           </article>
+
+          {studioOpen && (
+            <StudioDrawer
+              topicId={topicId}
+              topicTitle={selected?.title || ''}
+              passage={selText || undefined}
+              activeSection={active}
+              notes={notes}
+              noteState={noteState}
+              onNotesChange={(value) => { setNotes(value); setNoteState('dirty'); }}
+              tab={studioTab}
+              onTabChange={setStudioTab}
+              onClose={() => setStudioOpen(false)}
+            />
+          )}
         </div>
       )}
 

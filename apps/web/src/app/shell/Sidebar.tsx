@@ -2,7 +2,7 @@
 import { motion } from 'framer-motion';
 import {
   BookOpen, ChevronDown, FileText, GraduationCap, Home, Layers, NotebookPen, Search, Send, ShieldCheck,
-  Sparkles, Target, Trophy, User, Wrench, Zap, CheckCircle2,
+  Sparkles, Users, Target, Trophy, User, Wrench, Zap, CheckCircle2,
 } from 'lucide-react';
 import { useApp } from '../store';
 import type { Page } from '../types';
@@ -104,6 +104,7 @@ export function Sidebar() {
       <nav className="nav-group" aria-label="Explore">
         <p className="nav-group-label">Explore</p>
         <NavItem page="chat" icon={<Sparkles />} label="The Dean" active={(current) => current === 'chat'} />
+        <NavItem page="agora" icon={<Users />} label="The Agora" active={(current) => current === 'agora'} />
         <NavItem page="library" icon={<NotebookPen />} label="Archive" active={(current) => current === 'library'} />
       </nav>
 

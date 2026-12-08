@@ -97,6 +97,276 @@ export function levelForXp(xp: number): { level: number; into: number; needed: n
 
 export type Sm2State = { efactor: number; intervalDays: number; repetitions: number };
 
+// ------------------------------------------------------------- FSRS-5 (Sprint 2)
+//
+// FSRS-5 (open-spaced-repetition) models each card with Difficulty
+// D ∈ [1,10] and Stability S (days), with retrievability
+// R(t,S) = (1 + t/(9S))^-1. Grades are Again=1, Hard=2, Good=3, Easy=4.
+// The default 19-parameter set below is the published FSRS-5 default;
+// `fsrsSchedule` is a pure function of (grade, previous state, elapsed days,
+// target retention), so the whole memory model is unit-testable offline.
+
+export type FsrsGrade = 1 | 2 | 3 | 4;
+export type FsrsCardState = 'new' | 'learning' | 'review' | 'relearning';
+export type FsrsState = {
+  difficulty: number;
+  stability: number;
+  state: FsrsCardState;
+  repetitions: number;
+  lastReviewAt?: string | null;
+};
+
+export const FSRS5_DEFAULTS: readonly number[] = [
+  0.4072, 0.9427, 0.8773, 1.0014, 1.8722, 0.1666, 1.5866, 0.2565, 1.679, 0.2386,
+  1.7208, 0.3136, 2.3065, 0.5623, 0.4874, 1.5607, 0.7218, 2.3405, 1.2279,
+];
+
+const clamp = (value: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, value));
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/** Map the web's historical SM-2 quality (Again 1 · Hard 3 · Good 4 · Easy 5) to an FSRS grade. */
+export function gradeToFsrs(quality: number): FsrsGrade {
+  const q = Number(quality);
+  if (q <= 2) return 1;
+  if (q === 3) return 2;
+  if (q === 5) return 4;
+  return 3;
+}
+
+/** FSRS-5 forgetting curve: R(t, S) = (1 + t/(9S))^-1. */
+export function fsrsRetrievability(elapsedDays: number, stability: number): number {
+  const s = Math.max(0.01, Number(stability) || 0.01);
+  const t = Math.max(0, Number(elapsedDays) || 0);
+  return Math.pow(1 + t / (9 * s), -1);
+}
+
+/**
+ * Target retention tightens inside the final month before the exam:
+ * 0.90 normally, 0.93 within 30 days of the target date.
+ */
+export function fsrsTargetRetention(targetExamDate?: string | null, nowMs: number = Date.now()): number {
+  if (!targetExamDate) return 0.9;
+  const exam = new Date(targetExamDate).getTime();
+  if (!Number.isFinite(exam)) return 0.9;
+  const days = Math.ceil((exam - nowMs) / 86_400_000);
+  return days >= 0 && days <= 30 ? 0.93 : 0.9;
+}
+
+function fsrsInitialDifficulty(grade: FsrsGrade, w: readonly number[]): number {
+  return clamp(w[4] - Math.exp(w[5] * (grade - 3)) + 1, 1, 10);
+}
+
+function fsrsNextDifficulty(difficulty: number, grade: FsrsGrade, w: readonly number[]): number {
+  const next = difficulty - w[6] * (grade - 3);
+  const meanReverted = w[7] * fsrsInitialDifficulty(3, w) + (1 - w[7]) * next;
+  return clamp(meanReverted, 1, 10);
+}
+
+export type FsrsScheduleResult = FsrsState & {
+  intervalDays: number;
+  scheduledDays: number;
+  nextDueAt: string;
+  retrievability: number;
+  elapsedDays: number;
+};
+
+/**
+ * One FSRS-5 scheduling step.
+ *
+ * `prev` may be a legacy SM-2 row (efactor/intervalDays/repetitions): it is
+ * migrated once — stability seeds from the old interval, difficulty from 5 —
+ * so existing decks keep their_spacing instead of resetting to new.
+ */
+export function fsrsSchedule(
+  gradeInput: number,
+  prev: Partial<FsrsState> & Partial<Sm2State> & { updatedAt?: string } = {},
+  options: { now?: Date; elapsedDays?: number; targetRetention?: number; weights?: readonly number[] } = {},
+): FsrsScheduleResult {
+  const w = options.weights && options.weights.length >= 19 ? options.weights : FSRS5_DEFAULTS;
+  const grade = clamp(Math.round(gradeInput), 1, 4) as FsrsGrade;
+  const now = options.now || new Date();
+  const hasStability = Number.isFinite(Number(prev.stability)) && Number(prev.stability) > 0;
+  const stability = hasStability ? Math.max(0.01, Number(prev.stability)) : Math.max(0.5, Number(prev.intervalDays) || 1);
+  const difficulty = Number.isFinite(Number(prev.difficulty)) && Number(prev.difficulty) > 0
+    ? clamp(Number(prev.difficulty), 1, 10)
+    : 5;
+  const repetitions = (Number(prev.repetitions) || 0) + 1;
+
+  let elapsed = options.elapsedDays;
+  if (elapsed === undefined || !Number.isFinite(elapsed)) {
+    const last = prev.lastReviewAt || prev.updatedAt;
+    elapsed = last ? Math.max(0, (now.getTime() - new Date(last).getTime()) / 86_400_000) : 0;
+  }
+  elapsed = Math.max(0, Number(elapsed) || 0);
+  const retrievability = fsrsRetrievability(elapsed, stability);
+
+  let nextDifficulty: number;
+  let nextStability: number;
+  let state: FsrsCardState;
+  const priorState: FsrsCardState = prev.state || (hasStability || repetitions > 1 ? 'review' : 'new');
+
+  if (!hasStability && priorState === 'new') {
+    // First review: initial difficulty/stability per grade (w0..w3).
+    nextDifficulty = fsrsInitialDifficulty(grade, w);
+    nextStability = Math.max(0.01, w[grade - 1]);
+    state = grade === 1 ? 'learning' : 'review';
+  } else {
+    nextDifficulty = fsrsNextDifficulty(difficulty, grade, w);
+    if (elapsed < 1 && (priorState === 'new' || priorState === 'learning')) {
+      // Same-day (short-term) review of a learning card: gentle adjustment.
+      // Review-state cards use the long-term formulas even when a short
+      // stability makes their interval land inside a day.
+      const factor = grade === 1
+        ? Math.exp(w[18] * (grade - 3))
+        : Math.exp(w[17] * (grade - 3));
+      nextStability = Math.max(0.01, stability * factor);
+      state = grade === 1 ? 'learning' : priorState === 'new' ? 'review' : priorState;
+    } else if (grade === 1) {
+      // Post-lapse stability from the FSRS-5 forgetting formula.
+      nextStability = Math.max(
+        0.01,
+        w[11] * Math.pow(difficulty, -w[12]) * (Math.pow(stability + 1, w[13]) - 1) * Math.exp(w[14] * (1 - retrievability)),
+      );
+      state = 'relearning';
+    } else {
+      const hardPenalty = grade === 2 ? w[15] : 1;
+      const easyBonus = grade === 4 ? w[16] : 1;
+      nextStability = Math.max(
+        0.01,
+        stability * (Math.exp(w[8]) * (11 - difficulty) * Math.pow(stability, -w[9]) * (Math.exp(w[10] * (1 - retrievability)) - 1) * hardPenalty * easyBonus + 1),
+      );
+      state = 'review';
+    }
+  }
+
+  const targetRetention = clamp(options.targetRetention ?? 0.9, 0.5, 0.99);
+  // Invert R(t,S) = targetRetention → t = 9S(1/R − 1).
+  const intervalDays = Math.max(0.05, 9 * nextStability * (1 / targetRetention - 1));
+  const nextDueAt = new Date(now.getTime() + intervalDays * 86_400_000).toISOString();
+  return {
+    difficulty: round2(nextDifficulty),
+    stability: round2(nextStability),
+    state,
+    repetitions,
+    lastReviewAt: now.toISOString(),
+    intervalDays: round2(intervalDays),
+    scheduledDays: Math.max(0.05, Math.round(intervalDays * 100) / 100),
+    nextDueAt,
+    retrievability: round2(retrievability),
+    elapsedDays: round2(elapsed),
+  };
+}
+
+/** Interval (days) a card with this stability would be scheduled at a target retention. */
+export function fsrsIntervalDays(stability: number, targetRetention = 0.9): number {
+  return Math.max(0.05, 9 * Math.max(0.01, stability) * (1 / clamp(targetRetention, 0.5, 0.99) - 1));
+}
+
+export type FsrsLikeReview = {
+  stability?: number;
+  difficulty?: number;
+  intervalDays?: number;
+  nextDueAt?: string;
+  lastReviewAt?: string | null;
+  updatedAt?: string;
+};
+
+/** Mean current retrievability across a deck (legacy SM-2 rows seed S from their interval). */
+export function averageRetrievability(reviews: FsrsLikeReview[], nowMs: number = Date.now()): number {
+  if (!reviews.length) return 1;
+  const total = reviews.reduce((sum, review) => {
+    const last = review.lastReviewAt || review.updatedAt;
+    const elapsed = last ? Math.max(0, (nowMs - new Date(last).getTime()) / 86_400_000) : 0;
+    const stability = Number(review.stability) > 0 ? Number(review.stability) : Math.max(0.5, Number(review.intervalDays) || 1);
+    return sum + fsrsRetrievability(elapsed, stability);
+  }, 0);
+  return total / reviews.length;
+}
+
+export type ExamForecast = {
+  examDate: string | null;
+  horizonDays: number;
+  targetRetention: number;
+  dueToday: number;
+  averageRetrievability: number;
+  /** Projected mean recall on exam day if nothing else is reviewed. */
+  projectedRetention: number;
+  /** Projected exam-day recall if today's due cards are cleared now (simulated Good grades). */
+  projectedIfDueCleared: number;
+  message: string;
+};
+
+/**
+ * Exam-Day Recall Forecast: where recall lands on the target date, and what
+ * clearing today's due queue today would buy. Without an exam date the
+ * horizon is 30 days and the projection is labelled as such.
+ */
+export function examDayForecast(
+  reviews: FsrsLikeReview[],
+  options: { targetExamDate?: string | null; nowMs?: number } = {},
+): ExamForecast {
+  const nowMs = options.nowMs ?? Date.now();
+  const examMs = options.targetExamDate ? new Date(options.targetExamDate).getTime() : NaN;
+  const horizonDays = Number.isFinite(examMs) ? Math.max(0, Math.ceil((examMs - nowMs) / 86_400_000)) : 30;
+  const examDate = Number.isFinite(examMs) ? String(options.targetExamDate) : null;
+  const targetRetention = fsrsTargetRetention(options.targetExamDate, nowMs);
+  const dueToday = reviews.filter((r) => r.nextDueAt && new Date(r.nextDueAt).getTime() <= nowMs).length;
+  const avgNow = averageRetrievability(reviews, nowMs);
+
+  if (!reviews.length) {
+    return {
+      examDate, horizonDays, targetRetention, dueToday: 0,
+      averageRetrievability: 100, projectedRetention: 100, projectedIfDueCleared: 100,
+      message: 'No cards are scheduled yet — review a lesson’s cards to start the memory forecast.',
+    };
+  }
+
+  const projectedAt = (review: FsrsLikeReview, extraDays: number, stabilityOverride?: number) => {
+    const last = review.lastReviewAt || review.updatedAt;
+    const elapsed = last ? Math.max(0, (nowMs - new Date(last).getTime()) / 86_400_000) : 0;
+    const stability = stabilityOverride ?? (Number(review.stability) > 0 ? Number(review.stability) : Math.max(0.5, Number(review.intervalDays) || 1));
+    return fsrsRetrievability(elapsed + extraDays, stability);
+  };
+
+  const projectedRetention = Math.round((reviews.reduce((s, r) => s + projectedAt(r, horizonDays), 0) / reviews.length) * 100);
+  const projectedIfDueCleared = Math.round((reviews.reduce((sum, review) => {
+    const isDue = review.nextDueAt && new Date(review.nextDueAt).getTime() <= nowMs;
+    if (!isDue) return sum + projectedAt(review, horizonDays);
+    const scheduled = fsrsSchedule(3, review as FsrsState, { now: new Date(nowMs), targetRetention });
+    return sum + fsrsRetrievability(horizonDays, scheduled.stability);
+  }, 0) / reviews.length) * 100);
+
+  const when = examDate ? 'on exam day' : `in ${horizonDays} days`;
+  const message = dueToday > 0
+    ? `Projected recall ${when}: ${projectedRetention}% → ${projectedIfDueCleared}% if you finish today’s ${dueToday} due card${dueToday === 1 ? '' : 's'}.`
+    : `Projected recall ${when}: ${projectedRetention}%. Nothing is due today — keep it that way.`;
+  return {
+    examDate, horizonDays, targetRetention, dueToday,
+    averageRetrievability: Math.round(avgNow * 100),
+    projectedRetention: clamp(projectedRetention, 0, 100),
+    projectedIfDueCleared: clamp(Math.max(projectedIfDueCleared, projectedRetention), 0, 100),
+    message,
+  };
+}
+
+/** One-click minimal repair card minted from a missed question (never saved until accepted). */
+export function repairCardForMistake(input: {
+  topicId: string;
+  topic?: string;
+  question: string;
+  correctAnswer: string;
+  misconception?: string;
+}): { cardKey: string; topicId: string; question: string; answer: string } {
+  const question = String(input.question || '').trim().slice(0, 400);
+  const answer = String(input.correctAnswer || '').trim().slice(0, 400);
+  return {
+    cardKey: `${input.topicId}:${question}`,
+    topicId: input.topicId,
+    question: question ? `Recall cold: ${question}` : 'Recall the governing rule',
+    answer: input.misconception ? `${answer} — trap: ${input.misconception}`.slice(0, 500) : answer,
+  };
+}
+
 /**
  * SM-2 scheduling. Quality 0..5 (Again=0..2, Hard=3, Good=4, Easy=5).
  * `Again` returns the card within the hour so repair loops stay tight.
@@ -337,6 +607,8 @@ export function generateStudyPlan(input: {
   dailyMinutes: number;
   dueReviews: number;
   targetDate?: string | null;
+  /** Dean-confirmed focus topics (chat plan update / exam autopsy rebalance) jump the queue. */
+  focusTopicIds?: string[];
 }): { totalMinutes: number; intensity: string; blocks: PlanBlock[] } {
   const budget = Math.max(15, Math.min(240, input.dailyMinutes || 60));
   const blocks: PlanBlock[] = [];
@@ -366,7 +638,9 @@ export function generateStudyPlan(input: {
       page: 'mistakes',
     });
   }
-  const nextNew = input.topics.find((t) => !input.completedIds.has(t.id));
+  const focus = new Set(input.focusTopicIds || []);
+  const nextNew = input.topics.find((t) => focus.has(t.id) && !input.completedIds.has(t.id))
+    || input.topics.find((t) => !input.completedIds.has(t.id));
   if (nextNew && remaining >= 20) {
     blocks.push({
       kind: 'learn',
@@ -379,7 +653,7 @@ export function generateStudyPlan(input: {
   }
   const weak = [...input.mastery.values()]
     .filter((m) => m.attempts > 0 && m.band !== 'mastered')
-    .sort((a, b) => a.score - b.score)[0];
+    .sort((a, b) => (focus.has(b.topicId) ? 1 : 0) - (focus.has(a.topicId) ? 1 : 0) || a.score - b.score)[0];
   if (weak && remaining >= 10) {
     blocks.push({
       kind: 'drill',
@@ -416,4 +690,157 @@ export function generateStudyPlan(input: {
     else if (days <= 90) intensity = 'focused';
   }
   return { totalMinutes: blocks.reduce((n, b) => n + b.minutes, 0), intensity, blocks };
+}
+
+// ------------------------------------------------------------- exam autopsy
+//
+// Timed mocks capture per-question time. The autopsy sorts every question
+// into Fast/Slow × Right/Wrong, quantifies negative-mark leakage, names the
+// topics behind slow-wrong answers, and proposes a rebalanced week.
+
+export type AutopsyQuadrant = 'fast-correct' | 'slow-correct' | 'fast-wrong' | 'slow-wrong' | 'skipped';
+
+export type AutopsyQuestionInput = {
+  id: string;
+  subject?: string;
+  topic?: string;
+  marks?: number;
+  isCorrect: boolean;
+  skipped: boolean;
+};
+
+export type MockAutopsy = {
+  perQuestion: Array<{
+    id: string; subject: string; topic: string; marks: number;
+    timeSpentSec: number | null; isCorrect: boolean; skipped: boolean;
+    quadrant: AutopsyQuadrant; marksLost: number;
+  }>;
+  quadrants: Record<AutopsyQuadrant, number>;
+  medianAttemptedSec: number | null;
+  expectedPaceSec: number;
+  paceAvailable: boolean;
+  negativeLeakage: number;
+  scoreIfWrongSkipped: number | null;
+  repairTopics: string[];
+  recommendations: string[];
+  rebalanceBlocks: PlanBlock[];
+};
+
+function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+export function mockAutopsy(
+  questions: AutopsyQuestionInput[],
+  timeSpentSec: Record<string, number> = {},
+  config: { minutes?: number } = {},
+  score: number | null = null,
+): MockAutopsy {
+  const totalSeconds = Math.max(60, (config.minutes || 20) * 60);
+  const expectedPaceSec = questions.length ? Math.round(totalSeconds / questions.length) : 60;
+  const times = questions
+    .filter((q) => !q.skipped)
+    .map((q) => Number(timeSpentSec[q.id]))
+    .filter((value) => Number.isFinite(value) && value > 0);
+  const med = median(times);
+  const paceAvailable = med !== null;
+  // Slow = slower than your own median attempted pace (or 1.5× the paper's
+  // fair pace when per-question times are missing).
+  const threshold = paceAvailable ? med : expectedPaceSec * 1.5;
+
+  const quadrants: Record<AutopsyQuadrant, number> = {
+    'fast-correct': 0, 'slow-correct': 0, 'fast-wrong': 0, 'slow-wrong': 0, skipped: 0,
+  };
+  let negativeLeakage = 0;
+  const slowWrongTopics = new Map<string, number>();
+  const perQuestion = questions.map((q) => {
+    const marks = Math.max(0.25, Number(q.marks) || 1);
+    const raw = Number(timeSpentSec[q.id]);
+    const time = Number.isFinite(raw) && raw >= 0 ? Math.round(raw) : null;
+    let quadrant: AutopsyQuadrant;
+    if (q.skipped) quadrant = 'skipped';
+    else {
+      const slow = time !== null ? time > threshold : false;
+      quadrant = q.isCorrect ? (slow ? 'slow-correct' : 'fast-correct') : slow ? 'slow-wrong' : 'fast-wrong';
+    }
+    quadrants[quadrant] += 1;
+    const marksLost = !q.isCorrect && !q.skipped ? marks / 3 : 0;
+    negativeLeakage += marksLost;
+    if (quadrant === 'slow-wrong') {
+      const key = q.topic || q.subject || 'General';
+      slowWrongTopics.set(key, (slowWrongTopics.get(key) || 0) + 1);
+    }
+    return {
+      id: q.id, subject: String(q.subject || 'General'), topic: String(q.topic || q.subject || 'General'),
+      marks, timeSpentSec: time, isCorrect: Boolean(q.isCorrect), skipped: Boolean(q.skipped),
+      quadrant, marksLost: Math.round(marksLost * 100) / 100,
+    };
+  });
+
+  const recommendations: string[] = [];
+  if (quadrants['fast-wrong'] >= 2) {
+    recommendations.push(`${quadrants['fast-wrong']} fast wrong answers look careless rather than conceptual — read the stem twice on your first pass; skipping a guess beats −⅓.`);
+  }
+  if (quadrants['slow-wrong'] >= 1) {
+    recommendations.push(`${quadrants['slow-wrong']} slow wrong answer${quadrants['slow-wrong'] === 1 ? '' : 's'} point at a real concept gap — repair those topics before the next paper.`);
+  }
+  if (quadrants['slow-correct'] >= 2) {
+    recommendations.push(`${quadrants['slow-correct']} slow correct answers are marks rented at high time cost — drill the underlying pattern until it is automatic.`);
+  }
+  if (quadrants.skipped >= Math.max(2, Math.ceil(questions.length / 4))) {
+    recommendations.push(`${quadrants.skipped} questions were skipped — triage harder: one pass for sure marks, then return with the clock in mind.`);
+  }
+  if (!recommendations.length) {
+    recommendations.push('No dominant leak in this paper — keep the same temperament and raise the difficulty.');
+  }
+  if (!paceAvailable) {
+    recommendations.push('Per-question timing was not recorded for this paper, so pace quadrants use the paper’s fair pace.');
+  }
+
+  const repairTopics = [...slowWrongTopics.entries()].sort((a, b) => b[1] - a[1]).map(([topic]) => topic);
+  const rebalanceBlocks: PlanBlock[] = [];
+  for (const topic of repairTopics.slice(0, 2)) {
+    rebalanceBlocks.push({
+      kind: 'repair', title: `Rematch · ${topic}`,
+      detail: 'Slow-wrong in the autopsy — rebuild the concept with a smaller example, then re-solve.',
+      minutes: 15, page: 'mistakes',
+    });
+  }
+  if (quadrants['fast-wrong'] >= 2) {
+    rebalanceBlocks.push({
+      kind: 'drill', title: 'Tempo check · careful first pass',
+      detail: 'Timed questions with a forced re-read of the stem before answering.',
+      minutes: 10, page: 'practice',
+    });
+  }
+  if (quadrants['slow-correct'] >= 2) {
+    rebalanceBlocks.push({
+      kind: 'drill', title: 'Speed ladder · automate the slow wins',
+      detail: 'Repeat the patterns you got right slowly until they are fast.',
+      minutes: 10, page: 'practice',
+    });
+  }
+  if (!rebalanceBlocks.length) {
+    rebalanceBlocks.push({
+      kind: 'mock', title: 'Boss fight · temperament check',
+      detail: 'Another timed paper at higher difficulty.',
+      minutes: 20, page: 'practice',
+    });
+  }
+
+  return {
+    perQuestion,
+    quadrants,
+    medianAttemptedSec: med !== null ? Math.round(med) : null,
+    expectedPaceSec,
+    paceAvailable,
+    negativeLeakage: Math.round(negativeLeakage * 100) / 100,
+    scoreIfWrongSkipped: score !== null ? Math.round((score + negativeLeakage) * 100) / 100 : null,
+    repairTopics,
+    recommendations,
+    rebalanceBlocks,
+  };
 }

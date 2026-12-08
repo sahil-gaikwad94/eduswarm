@@ -41,7 +41,7 @@ const LAST_RESORT_MODEL = 'openrouter/free';
 const DEFAULT_OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 
 /** Models that cannot author a lesson: classifiers, media, tiny/experimental. */
-const EXCLUDED_ID = /safety|guard|moderat|embed|rerank|lyria|tts|whisper|vision|image|audio|omni|lfm|dolphin|vl|jev|judge|reward|arbiter|classifier/i;
+const EXCLUDED_ID = /safety|guard|moderat|embed|rerank|lyria|tts|whisper|vision|image|audio|omni|lfm|dolphin|(?:^|[-_/])vl(?:[-_/]|$)|jev|judge|reward|arbiter|classifier/i;
 
 /** Starting order only for OpenRouter — every id is verified against the catalogue. */
 const CURATED_MODELS = [

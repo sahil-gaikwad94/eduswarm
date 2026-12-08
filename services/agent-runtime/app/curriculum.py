@@ -34,8 +34,8 @@ def curriculum_topics() -> dict[str, dict[str, Any]]:
         "const fullStackModules": "web-dev",
         "const aiModules": "ai-ml",
     }
-    module_re = re.compile(r"^  \['([^']+)', \[$")
-    topic_re = re.compile(r"^    \['([^']+)', '([^']+)', '[^']+'(?:, (\d+))?\],?$")
+    module_re = re.compile(r"^  \['((?:\\'|[^'])+)', \[$")
+    topic_re = re.compile(r"^    \['((?:\\'|[^'])+)', '((?:\\'|[^'])+)', '(?:\\'|[^'])*'(?:, (\d+))?\],?$")
     for line in lines:
         for marker, candidate in goal_starts.items():
             if line.startswith(marker):
@@ -43,12 +43,12 @@ def curriculum_topics() -> dict[str, dict[str, Any]]:
                 module = ""
         matched_module = module_re.match(line)
         if matched_module:
-            module = matched_module.group(1)
+            module = matched_module.group(1).replace("\\'", "'")
             continue
         matched_topic = topic_re.match(line)
         if not matched_topic or not goal or not module:
             continue
-        title, description, minutes = matched_topic.groups()
+        title, description, minutes = (g.replace("\\'", "'") if g else g for g in matched_topic.groups())
         tid = LEGACY[title] if goal == "gate-cs" and title in LEGACY else f"{goal}-{slug(module)}-{slug(title)}"
         output[tid] = {
             "title": title,
@@ -58,8 +58,10 @@ def curriculum_topics() -> dict[str, dict[str, Any]]:
             "minutes": int(minutes or 35),
             "prerequisites": [],
         }
-    if not output:
-        raise RuntimeError(f"Could not parse any topics from {curriculum}")
+    if len(output) < 200:
+        # Fail loudly on catalog format drift instead of silently resolving
+        # most topics to title-derived placeholders downstream.
+        raise RuntimeError(f"Parsed only {len(output)} topics from {curriculum} (expected ~299) — catalog format changed?")
     return output
 
 

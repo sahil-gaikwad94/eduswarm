@@ -7,7 +7,7 @@
  * `fetch`'s ReadableStream, with abort support and a frame-safe buffer split
  * across chunk boundaries.
  */
-import { API, getToken } from './api';
+import { API, ApiError, getToken } from './api';
 
 export type SseEvent = { event: string; data: any };
 export type SseHandler = (event: SseEvent) => void;
@@ -50,10 +50,11 @@ export async function postSse(
   });
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
-    const error = new Error(String((detail as any)?.error || `Chat failed (${response.status})`));
-    (error as any).status = response.status;
-    (error as any).code = (detail as any)?.code;
-    throw error;
+    throw new ApiError(
+      String((detail as any)?.error || `Chat failed (${response.status})`),
+      response.status,
+      (detail as any)?.code,
+    );
   }
   if (!response.body) throw new Error('This browser cannot stream chat replies.');
 

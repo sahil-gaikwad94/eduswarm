@@ -1,11 +1,89 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
 
 // Dev server accepts any preview host and proxies API traffic to the local
 // Express server, so browser code uses relative URLs (set VITE_API_URL='' to
 // enable same-origin mode).
+
+const pwa = VitePWA({
+  registerType: 'autoUpdate',
+  injectRegister: false,
+  manifestFilename: 'site.webmanifest',
+  includeAssets: ['favicon.svg', 'brand/icon-180.png', 'brand/icon-32.png'],
+  manifest: {
+    name: 'eduSwarm',
+    short_name: 'eduSwarm',
+    description: 'A game world for serious learners: GATE CSE, full-stack engineering and AI/ML.',
+    start_url: '/',
+    display: 'standalone',
+    background_color: '#f3f5fb',
+    theme_color: '#191622',
+    icons: [
+      { src: '/brand/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/brand/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    ],
+  },
+  workbox: {
+    // Precache the app shell only: Shiki grammars, KaTeX fonts, Mermaid and
+    // Three chunks load lazily on demand (446 asset files would otherwise
+    // precache ~16 MB before first paint settles).
+    globPatterns: ['index.html', 'assets/index-*.js', 'assets/react-*.js', 'assets/motion-*.js', 'assets/icons-*.js', 'assets/*.css', 'assets/*.woff2'],
+    globIgnores: ['**/KaTeX_*'],
+    maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+    navigateFallback: '/index.html',
+    navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
+    runtimeCaching: [
+      {
+        // Network-first: a CacheFirst pack would shadow a freshly generated AI
+        // kit (and guest packs could shadow a signed-in learner's saved kit).
+        // Offline, the last good pack per topic serves from cache.
+        urlPattern: ({ url }) => url.pathname.includes('/api/learning/content/'),
+        handler: 'NetworkFirst',
+        options: {
+          cacheName: 'lesson-packs',
+          networkTimeoutSeconds: 4,
+          expiration: { maxEntries: 340, maxAgeSeconds: 30 * 24 * 60 * 60 },
+          cacheableResponse: { statuses: [200] },
+        },
+      },
+      {
+        urlPattern: ({ url }) => url.pathname.includes('/api/curriculum/'),
+        handler: 'CacheFirst',
+        options: {
+          cacheName: 'curriculum',
+          expiration: { maxEntries: 8, maxAgeSeconds: 7 * 24 * 60 * 60 },
+          cacheableResponse: { statuses: [200] },
+        },
+      },
+      {
+        // The due queue must survive a tunnel: network first, snapshot offline.
+        urlPattern: ({ url }) => url.pathname.includes('/api/flashcards/due'),
+        handler: 'NetworkFirst',
+        options: {
+          cacheName: 'due-queue',
+          networkTimeoutSeconds: 5,
+          expiration: { maxEntries: 4, maxAgeSeconds: 24 * 60 * 60 },
+          cacheableResponse: { statuses: [200] },
+        },
+      },
+      {
+        urlPattern: ({ url }) => /\/api\/(dashboard|learner\/state|study-plan|reader)/.test(url.pathname),
+        handler: 'NetworkFirst',
+        options: {
+          cacheName: 'learner-snapshots',
+          networkTimeoutSeconds: 6,
+          expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 },
+          cacheableResponse: { statuses: [200] },
+        },
+      },
+    ],
+  },
+  devOptions: { enabled: false },
+});
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), pwa],
   server: {
     host: '0.0.0.0',
     allowedHosts: true,

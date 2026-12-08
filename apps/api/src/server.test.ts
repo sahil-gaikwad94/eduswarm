@@ -734,3 +734,560 @@ test('chat rejects more than three tutorials and unknown tutorial ids', async ()
   assert.equal(unknown.status, 400);
   assert.equal(unknown.body.code, 'TUTORIAL_NOT_FOUND');
 });
+
+// ------------------------------------------------------- Sprint 2: FSRS + learner state
+
+test('flashcard reviews schedule with FSRS-5 and migrate legacy rows', async () => {
+  const headers = { 'x-demo-user': 'fsrs-learner' };
+  const reviewed = await request('/api/flashcards/review', { method: 'POST', headers, body: { cardKey: 'fsrs:t1', topicId: 'algo-complexity', question: 'Q?', answer: 'A.', quality: 4 } });
+  assert.equal(reviewed.status, 200);
+  assert.equal(typeof reviewed.body.review.stability, 'number');
+  assert.ok(reviewed.body.review.stability > 0);
+  assert.ok(reviewed.body.review.difficulty >= 1 && reviewed.body.review.difficulty <= 10);
+  assert.ok(new Date(reviewed.body.review.nextDueAt).getTime() > Date.now());
+  // A second Good recall strengthens stability.
+  const again = await request('/api/flashcards/review', { method: 'POST', headers, body: { cardKey: 'fsrs:t1', topicId: 'algo-complexity', question: 'Q?', answer: 'A.', quality: 4 } });
+  assert.ok(again.body.review.stability > 0);
+  assert.equal(again.body.review.state, 'review');
+});
+
+test('flashcard mint is idempotent and feeds the due queue', async () => {
+  const headers = { 'x-demo-user': 'mint-learner' };
+  const body = { cardKey: 'algo-complexity:repair:q1', topicId: 'algo-complexity', question: 'Recall cold: why sorted?', answer: 'O(log n) needs order.' };
+  const first = await request('/api/flashcards/mint', { method: 'POST', headers, body });
+  assert.equal(first.status, 201);
+  assert.equal(first.body.created, true);
+  const second = await request('/api/flashcards/mint', { method: 'POST', headers, body });
+  assert.equal(second.status, 200);
+  assert.equal(second.body.created, false);
+  const due = await request('/api/flashcards/due', { headers });
+  assert.ok(due.body.due.some((card: any) => card.cardKey === body.cardKey), 'minted card is due immediately');
+  const bad = await request('/api/flashcards/mint', { method: 'POST', headers, body: { topicId: 'nope', question: 'x', answer: 'y' } });
+  assert.equal(bad.status, 400);
+});
+
+test('wrong attempts propose a repair card and file the misconception ledger', async () => {
+  const headers = { 'x-demo-user': 'ledger-learner' };
+  const attempt = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'gate-cse-2021-algo-complexity', selectedAnswer: 'O(1)' } });
+  assert.equal(attempt.status, 201);
+  assert.ok(attempt.body.proposedCard, 'a cloze proposal rides along with the miss');
+  assert.match(attempt.body.proposedCard.cardKey, /^algo-complexity:/);
+  const state = await request('/api/learner/state?goal=gate-cs', { headers });
+  assert.equal(state.status, 200);
+  assert.ok(state.body.profile.activeMisconceptions.length >= 1);
+  assert.equal(state.body.profile.activeMisconceptions[0].occurrences >= 1, true);
+  assert.equal(typeof state.body.memory.projectedExamRetention, 'number');
+  assert.ok(state.body.forecast.message.length > 0);
+});
+
+test('dashboard carries the memory forecast and misconception ledger', async () => {
+  const headers = { 'x-demo-user': 'dash2-learner' };
+  const dash = await request('/api/dashboard?goal=gate-cs', { headers });
+  assert.equal(dash.status, 200);
+  assert.equal(typeof dash.body.memory.dueToday, 'number');
+  assert.equal(typeof dash.body.memory.targetRetention, 'number');
+  assert.ok(Array.isArray(dash.body.misconceptions));
+  assert.ok(Array.isArray(dash.body.weakPrerequisites));
+});
+
+// ------------------------------------------------------- Sprint 2: exam autopsy
+
+test('mock submit records pace, autopsy quadrants, and a one-click rebalance', async () => {
+  const headers = { 'x-demo-user': 'autopsy-learner' };
+  const created = await request('/api/mock-exams', { method: 'POST', headers, body: { course: 'gate-cs', count: 4 } });
+  assert.equal(created.status, 201);
+  const catalog = await request('/api/quiz/catalog?course=gate-cs&source=gate-pyq');
+  const key = new Map(catalog.body.questions.map((q: any) => [q.id, q]));
+  const qs = created.body.questions;
+  const answers: any = {
+    [qs[0].id]: (key.get(qs[0].id) as any).answer,
+    [qs[1].id]: ((key.get(qs[1].id) as any).answer + 1) % 4,
+    [qs[2].id]: ((key.get(qs[2].id) as any).answer + 1) % 4,
+  };
+  const submitted = await request(`/api/mock-exams/${created.body.id}/submit`, {
+    method: 'POST', headers,
+    body: { answers, timeSpentSec: { [qs[0].id]: 5, [qs[1].id]: 6, [qs[2].id]: 400, [qs[3].id]: 10 } },
+  });
+  assert.equal(submitted.status, 200);
+  const autopsy = submitted.body.autopsy;
+  assert.ok(autopsy, 'autopsy rides along with the grade');
+  assert.equal(autopsy.paceAvailable, true);
+  assert.equal(autopsy.quadrants['fast-correct'], 1);
+  assert.equal(autopsy.quadrants['fast-wrong'], 1);
+  assert.equal(autopsy.quadrants['slow-wrong'], 1);
+  assert.equal(autopsy.quadrants.skipped, 1);
+  assert.ok(autopsy.negativeLeakage > 0);
+  assert.ok(autopsy.rebalanceBlocks.length >= 1);
+
+  const fetched = await request(`/api/mock-exams/${created.body.id}/autopsy`, { headers });
+  assert.equal(fetched.status, 200);
+  assert.equal(fetched.body.autopsy.negativeLeakage, autopsy.negativeLeakage);
+  const foreign = await request(`/api/mock-exams/${created.body.id}/autopsy`, { headers: { 'x-demo-user': 'autopsy-thief' } });
+  assert.equal(foreign.status, 404);
+
+  const rebalanced = await request(`/api/mock-exams/${created.body.id}/rebalance`, { method: 'POST', headers, body: {} });
+  assert.equal(rebalanced.status, 200);
+  assert.ok(rebalanced.body.plan.blocks.length >= 1);
+  assert.ok(rebalanced.body.narrative.summary.length > 0);
+  const plan = await request('/api/study-plan?goal=gate-cs', { headers });
+  assert.match(String(plan.body.provider || ''), /dean-confirm:exam-autopsy/, 'confirmed rebalance owns today’s plan');
+  assert.equal(plan.body.blocks.length, rebalanced.body.plan.blocks.length);
+});
+
+// ------------------------------------------------------- Sprint 2: pending actions
+
+test('chat pending actions confirm once, reject replay/tamper/foreign/expired', async () => {
+  const { signPendingActionId } = await import('./chat.js');
+  const secret = process.env.SESSION_SECRET || 'development-only-session-secret';
+  const headers = { 'x-demo-user': 'action-owner' };
+  const session = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  const id = `test-action-${Date.now()}`;
+  const createdAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+  await store.savePendingChatAction({
+    id, ownerId: 'action-owner', sessionId: session.body.id, kind: 'flashcards',
+    payload: { cards: [{ cardKey: 'algo-complexity:props?', topicId: 'algo-complexity', question: 'Props?', answer: 'Proposed.' }] },
+    createdAt, expiresAt,
+  } as any);
+  const token = signPendingActionId(id, 'action-owner', secret);
+
+  const foreign = await request(`/api/chat/actions/${encodeURIComponent(token)}/confirm`, { method: 'POST', headers: { 'x-demo-user': 'action-thief' }, body: {} });
+  assert.equal(foreign.status, 403, 'a signature minted for another owner must not verify');
+
+  const tampered = await request(`/api/chat/actions/${encodeURIComponent(`${id}.bogus-signature` )}/confirm`, { method: 'POST', headers, body: {} });
+  assert.equal(tampered.status, 403);
+  assert.equal(tampered.body.code, 'ACTION_SIGNATURE_INVALID');
+
+  const confirmed = await request(`/api/chat/actions/${encodeURIComponent(token)}/confirm`, { method: 'POST', headers, body: {} });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.applied.cardsAdded, 1);
+  const due = await request('/api/flashcards/due', { headers });
+  assert.ok(due.body.due.some((card: any) => card.question === 'Props?'), 'confirmed cards join the deck');
+
+  const replay = await request(`/api/chat/actions/${encodeURIComponent(token)}/confirm`, { method: 'POST', headers, body: {} });
+  assert.equal(replay.status, 409);
+  assert.equal(replay.body.code, 'ACTION_CONSUMED');
+
+  // Expired proposal.
+  await store.savePendingChatAction({
+    id: 'test-action-expired', ownerId: 'action-owner', sessionId: session.body.id, kind: 'flashcards',
+    payload: { cards: [{ topicId: 'algo-complexity', question: 'Late?', answer: 'Too late.' }] },
+    createdAt: '2020-01-01T00:00:00.000Z', expiresAt: '2020-01-01T00:15:00.000Z',
+  } as any);
+  const expired = await request(`/api/chat/actions/${encodeURIComponent(signPendingActionId('test-action-expired', 'action-owner', secret))}/confirm`, { method: 'POST', headers, body: {} });
+  assert.equal(expired.status, 410);
+  assert.equal(expired.body.code, 'ACTION_EXPIRED');
+
+  // Dismiss consumes without applying.
+  await store.savePendingChatAction({
+    id: 'test-action-dismiss', ownerId: 'action-owner', sessionId: session.body.id, kind: 'plan_update',
+    payload: { after: { blocks: [{ kind: 'learn', title: 'Nope', minutes: 10 }] } },
+    createdAt, expiresAt,
+  } as any);
+  const dismissToken = signPendingActionId('test-action-dismiss', 'action-owner', secret);
+  const dismissed = await request(`/api/chat/actions/${encodeURIComponent(dismissToken)}/dismiss`, { method: 'POST', headers, body: {} });
+  assert.equal(dismissed.status, 200);
+  assert.equal(dismissed.body.dismissed, true);
+  const afterDismiss = await request(`/api/chat/actions/${encodeURIComponent(dismissToken)}/confirm`, { method: 'POST', headers, body: {} });
+  assert.equal(afterDismiss.status, 409);
+});
+
+test('confirming a plan update owns today’s study plan', async () => {
+  const { signPendingActionId } = await import('./chat.js');
+  const secret = process.env.SESSION_SECRET || 'development-only-session-secret';
+  const headers = { 'x-demo-user': 'plan-action-learner' };
+  const session = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  const createdAt = new Date().toISOString();
+  await store.savePendingChatAction({
+    id: 'test-plan-action', ownerId: 'plan-action-learner', sessionId: session.body.id, kind: 'plan_update',
+    payload: { after: { dailyMinutes: 45, focusTopicIds: ['algo-complexity'], blocks: [{ kind: 'repair', title: 'Rematch · Complexity', minutes: 15, page: 'mistakes' }, { kind: 'learn', title: 'New place · Sorting', minutes: 30, page: 'lesson' }] } },
+    createdAt, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+  } as any);
+  const token = signPendingActionId('test-plan-action', 'plan-action-learner', secret);
+  const confirmed = await request(`/api/chat/actions/${encodeURIComponent(token)}/confirm`, { method: 'POST', headers, body: {} });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.applied.totalMinutes, 45);
+  const plan = await request('/api/study-plan?goal=gate-cs', { headers });
+  assert.match(String(plan.body.provider || ''), /dean-confirm:chat/);
+  assert.equal(plan.body.blocks.length, 2);
+  const me = await request('/api/me', { headers });
+  assert.equal(me.body.dailyMinutes, 45, 'confirmed dailyMinutes lands on the account');
+});
+
+// ------------------------------------------------------- Sprint 2: reading studio state
+
+test('reading state persists scroll, highlights, and saved per learner', async () => {
+  const headers = { 'x-demo-user': 'reader-state-learner' };
+  const url = 'https://developer.mozilla.org/en-US/docs/Web/JavaScript';
+  const saved = await request('/api/reader/state', { method: 'PUT', headers, body: { url, scrollPct: 0.42, saved: true, highlights: [{ id: 'h1', text: 'A highlighted invariant', note: 'exam trap', createdAt: new Date().toISOString() }] } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.scrollPct, 0.42);
+  assert.equal(saved.body.highlights[0].note, 'exam trap');
+  const loaded = await request(`/api/reader/state?url=${encodeURIComponent(url)}`, { headers });
+  assert.equal(loaded.body.saved, true);
+  assert.equal(loaded.body.highlights.length, 1);
+  const foreign = await request(`/api/reader/state?url=${encodeURIComponent(url)}`, { headers: { 'x-demo-user': 'reader-state-thief' } });
+  assert.equal(foreign.body.highlights.length, 0, 'reading state is owner-scoped');
+  const tooMany = await request('/api/reader/state', { method: 'PUT', headers, body: { url, highlights: Array.from({ length: 101 }, (_, i) => ({ id: `h${i}`, text: 'x' })) } });
+  assert.equal(tooMany.status, 400);
+});
+
+test('reader cards mint from a highlighted passage', async () => {
+  const headers = { 'x-demo-user': 'reader-card-learner' };
+  const body = { url: 'https://lilianweng.github.io/posts/x', passage: 'Attention routes information through learned query key value matching.' };
+  const first = await request('/api/reader/cards', { method: 'POST', headers, body });
+  assert.equal(first.status, 201);
+  assert.ok(first.body.review.topicId.length > 0);
+  const second = await request('/api/reader/cards', { method: 'POST', headers, body });
+  assert.equal(second.body.created, false);
+  const short = await request('/api/reader/cards', { method: 'POST', headers, body: { passage: 'tiny' } });
+  assert.equal(short.status, 400);
+});
+
+test('reader rejects non-allowlisted hosts and unknown proxy images without fetching', async () => {
+  const blocked = await request('/api/reader?url=https%3A%2F%2Fexample.com%2Farticle');
+  assert.equal(blocked.status, 422);
+  assert.match(blocked.body.error, /Reading Room/);
+  const image = await request('/api/reader/image?url=https%3A%2F%2Fevil.example%2Fx.png');
+  assert.equal(image.status, 422);
+});
+
+// ------------------------------------------------------- audit regressions (Sprint 1+2)
+
+test('chat session list returns messageCount/preview without messages (Mongo projection contract)', async () => {
+  const headers = { 'x-demo-user': 'list-contract-learner' };
+  const created = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  assert.equal(created.status, 201);
+  await request(`/api/chat/sessions/${created.body.id}/messages`, { method: 'POST', headers, body: { content: 'Why halving works?' } });
+  const listed = await request('/api/chat/sessions', { headers });
+  assert.equal(listed.status, 200);
+  const row = listed.body.sessions.find((s: any) => s.id === created.body.id);
+  assert.ok(row, 'session appears in list');
+  assert.equal(row.messageCount >= 1, true);
+  assert.equal('messages' in row, false, 'list rows never ship transcripts');
+  assert.equal(typeof row.preview, 'string');
+});
+
+test('an invalid pending-action payload is rejected without burning the proposal', async () => {
+  const { signPendingActionId } = await import('./chat.js');
+  const secret = process.env.SESSION_SECRET || 'development-only-session-secret';
+  const headers = { 'x-demo-user': 'burn-learner' };
+  const session = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  const createdAt = new Date().toISOString();
+  await store.savePendingChatAction({
+    id: 'audit-invalid-action', ownerId: 'burn-learner', sessionId: session.body.id, kind: 'flashcards',
+    payload: { cards: [{ topicId: 'not-a-topic', question: 'Q?', answer: 'A.' }] },
+    createdAt, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+  } as any);
+  const token = signPendingActionId('audit-invalid-action', 'burn-learner', secret);
+  const bad = await request(`/api/chat/actions/${encodeURIComponent(token)}/confirm`, { method: 'POST', headers, body: {} });
+  assert.equal(bad.status, 422);
+  assert.equal(bad.body.code, 'ACTION_PAYLOAD_INVALID');
+  const dismissed = await request(`/api/chat/actions/${encodeURIComponent(token)}/dismiss`, { method: 'POST', headers, body: {} });
+  assert.equal(dismissed.status, 200, 'proposal survived the 422 and can still be dismissed');
+});
+
+test('reading state canonicalizes scheme/www/trailing-slash variants to one record', async () => {
+  const headers = { 'x-demo-user': 'canon-learner' };
+  const put = await request('/api/reader/state', { method: 'PUT', headers, body: { url: 'http://www.developer.mozilla.org/en-US/docs/Web/JavaScript/', scrollPct: 0.3, highlights: [{ id: 'h1', text: 'canonical highlight' }] } });
+  assert.equal(put.status, 200);
+  const got = await request('/api/reader/state?url=https%3A%2F%2Fdeveloper.mozilla.org%2Fen-US%2Fdocs%2FWeb%2FJavaScript', { headers });
+  assert.equal(got.body.highlights.length, 1);
+  assert.equal(got.body.scrollPct, 0.3);
+});
+
+test('a correct retry closes the rematch and earns the comeback', async () => {
+  const headers = { 'x-demo-user': 'comeback-learner' };
+  await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'gate-cse-2021-algo-complexity', selectedAnswer: 'O(1)' } });
+  let mistakes = await request('/api/mistakes', { headers });
+  assert.equal(mistakes.body.mistakes.length, 1);
+  const fixed = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'gate-cse-2021-algo-complexity', selectedAnswer: 'O(log n)' } });
+  assert.equal(fixed.body.attempt.correct, true);
+  assert.equal(fixed.body.attempt.repairedFromWrong, true);
+  mistakes = await request('/api/mistakes', { headers });
+  assert.equal(mistakes.body.mistakes.length, 0, 'repaired question leaves the rematch list');
+  const badges = await request('/api/achievements', { headers });
+  assert.equal(badges.body.achievements.find((a: any) => a.id === 'comeback-kid').unlocked, true);
+});
+
+test('mock submit sanitizes bogus answer payloads instead of grading them', async () => {
+  const headers = { 'x-demo-user': 'sanitize-learner' };
+  const created = await request('/api/mock-exams', { method: 'POST', headers, body: { course: 'gate-cs', count: 4 } });
+  const qs = created.body.questions;
+  const submitted = await request(`/api/mock-exams/${created.body.id}/submit`, {
+    method: 'POST', headers,
+    body: { answers: { [qs[0].id]: 'not-a-number', [qs[1].id]: 99, 'unknown-q': 1 }, timeSpentSec: { [qs[0].id]: -5 } },
+  });
+  assert.equal(submitted.status, 200);
+  assert.equal(submitted.body.result.skipped, 4, 'non-integer/out-of-range selections count as skipped, never wrong');
+  assert.equal(submitted.body.result.score, 0);
+});
+
+test('audit: bearer tokens with extra segments are rejected (no malleability)', async () => {
+  const { issueToken, verifyToken } = await import('./auth.js');
+  const token = issueToken('strict-user');
+  assert.equal(verifyToken(token), 'strict-user');
+  assert.equal(verifyToken(`${token}.extra`), null);
+  assert.equal(verifyToken(`extra.${token}`), null);
+});
+
+// ------------------------------------------------------- Sprint 3: The Agora
+
+test('spot-the-flaw seeds hide the answer until attempted, then grade once', async () => {
+  const headers = { 'x-demo-user': 'flaw-learner-a' };
+  const list = await request('/api/agora/flaws?goal=gate-cs', { headers });
+  assert.equal(list.status, 200);
+  assert.ok(list.body.flaws.length >= 1);
+  const first = list.body.flaws[0];
+  assert.equal('buggyLine' in first, false, 'answer key must not ship before an attempt');
+  assert.equal('explanation' in first, false);
+
+  const attempt = await request(`/api/agora/flaws/${first.id}/attempt`, { method: 'POST', headers, body: { line: 1 } });
+  assert.equal(attempt.status, 200);
+  assert.equal(typeof attempt.body.buggyLine, 'number');
+  assert.equal(attempt.body.explanation.length > 10, true);
+  assert.equal(attempt.body.alreadyAttempted, false);
+
+  const replay = await request(`/api/agora/flaws/${first.id}/attempt`, { method: 'POST', headers, body: { line: attempt.body.buggyLine } });
+  assert.equal(replay.body.alreadyAttempted, true, 'first tap stands; replays cannot farm the card');
+  assert.equal(replay.body.correct, attempt.body.correct);
+
+  const badLine = await request(`/api/agora/flaws/${first.id}/attempt`, { method: 'POST', headers: { 'x-demo-user': 'flaw-badline' }, body: { line: 99 } });
+  assert.equal(badLine.status, 400);
+
+  // A second learner who knows the revealed line earns XP exactly once.
+  const headersB = { 'x-demo-user': 'flaw-learner-b' };
+  const before = await request('/api/dashboard?goal=gate-cs', { headers: headersB });
+  const win = await request(`/api/agora/flaws/${first.id}/attempt`, { method: 'POST', headers: headersB, body: { line: attempt.body.buggyLine } });
+  assert.equal(win.body.correct, true);
+  const after = await request('/api/dashboard?goal=gate-cs', { headers: headersB });
+  assert.equal(after.body.xp - before.body.xp, 15, 'flaw-correct XP lands in the derived XP total');
+});
+
+test('users can publish flaw cards that enter the feed answer-free', async () => {
+  const headers = { 'x-demo-user': 'flaw-author' };
+  const created = await request('/api/agora/flaws', {
+    method: 'POST', headers,
+    body: { title: 'Off by one', lines: ['for (let i = 0; i <= n; i++)', '  visit(a[i])'], buggyLine: 1, explanation: 'i reaches n, one past the end.', topicId: 'algo-complexity' },
+  });
+  assert.equal(created.status, 201);
+  const list = await request('/api/agora/flaws?goal=gate-cs', { headers: { 'x-demo-user': 'flaw-reader' } });
+  const found = list.body.flaws.find((f: any) => f.id === created.body.flaw.id);
+  assert.ok(found);
+  assert.equal('buggyLine' in found, false);
+  const invalid = await request('/api/agora/flaws', { method: 'POST', headers, body: { title: 'x', lines: ['only one'], buggyLine: 9, explanation: '', topicId: 'algo-complexity' } });
+  assert.equal(invalid.status, 400);
+});
+
+test('daily blitz grades server-side, idempotent per day, and feeds the ghost pack', async () => {
+  const headers = { 'x-demo-user': 'blitz-learner' };
+  const got = await request('/api/agora/blitz?goal=gate-cs', { headers });
+  assert.equal(got.status, 200);
+  assert.equal(got.body.questions.length, 4, '3 trap PYQs + 1 flaw');
+  assert.equal(got.body.questions.at(-1).kind, 'flaw');
+  assert.equal('answer' in got.body.questions[0], false);
+
+  const submitted = await request('/api/agora/blitz/submit', {
+    method: 'POST', headers,
+    body: { goal: 'gate-cs', answers: {}, paceSec: [3, 4, 5, 6], durationSec: 18 },
+  });
+  assert.equal(submitted.status, 201);
+  assert.equal(submitted.body.blitz.pct, 0);
+  const again = await request('/api/agora/blitz/submit', {
+    method: 'POST', headers,
+    body: { goal: 'gate-cs', answers: {}, paceSec: [1, 1, 1, 1], durationSec: 4 },
+  });
+  assert.equal(again.body.alreadySubmitted, true);
+  assert.equal(again.body.blitz.createdAt, submitted.body.blitz.createdAt, 'second submit returns the stored run, not a new one');
+
+  const ghost = await request('/api/agora/blitz?goal=gate-cs', { headers: { 'x-demo-user': 'blitz-latecomer' } });
+  assert.equal(ghost.body.ghost.completions >= 1, true);
+  assert.equal(ghost.body.ghost.medianCumulativeSec.length >= 1, true);
+});
+
+test('annotations post, list with badges, and delete only for their owner', async () => {
+  const headers = { 'x-demo-user': 'annot-author' };
+  const created = await request('/api/agora/annotations', {
+    method: 'POST', headers,
+    body: { anchorType: 'lesson', anchorId: 'algo-complexity#s2', passage: 'mid = (lo + hi) / 2', body: 'Overflow trap in fixed-width languages!' },
+  });
+  assert.equal(created.status, 201);
+  const list = await request('/api/agora/annotations?anchorType=lesson&anchorId=algo-complexity', { headers });
+  assert.ok(list.body.annotations.some((a: any) => a.id === created.body.annotation.id));
+
+  await request(`/api/agora/annotations/${created.body.annotation.id}`, { method: 'DELETE', headers: { 'x-demo-user': 'annot-thief' } });
+  const stillThere = await request('/api/agora/annotations?anchorType=lesson&anchorId=algo-complexity', { headers });
+  assert.ok(stillThere.body.annotations.some((a: any) => a.id === created.body.annotation.id), 'foreign delete must not remove the note');
+
+  const removed = await request(`/api/agora/annotations/${created.body.annotation.id}`, { method: 'DELETE', headers });
+  assert.equal(removed.status, 204);
+});
+
+test('code duels verify counterexamples once per learner and pay 25 XP', async () => {
+  const author = { 'x-demo-user': 'duel-author' };
+  const created = await request('/api/agora/duels', {
+    method: 'POST', headers: author,
+    body: { title: 'Break isPrime', language: 'python', code: 'def isPrime(n):\n  return True', problem: 'True iff prime', topicId: 'algo-complexity' },
+  });
+  assert.equal(created.status, 201);
+  const duelId = created.body.duel.id;
+
+  const own = await request(`/api/agora/duels/${duelId}/tests`, { method: 'POST', headers: author, body: { input: '1', status: 'error', observedOutput: '' } });
+  assert.equal(own.status, 400, 'authors cannot duel their own code');
+
+  const peer = { 'x-demo-user': 'duel-peer' };
+  const harmless = await request(`/api/agora/duels/${duelId}/tests`, {
+    method: 'POST', headers: peer,
+    body: { input: '7', status: 'completed', observedOutput: 'True', expectedOutput: 'True' },
+  });
+  assert.equal(harmless.body.verified, false);
+
+  const before = await request('/api/dashboard?goal=gate-cs', { headers: peer });
+  const breaking = await request(`/api/agora/duels/${duelId}/tests`, {
+    method: 'POST', headers: peer,
+    body: { input: '1', status: 'completed', observedOutput: 'True', expectedOutput: 'False' },
+  });
+  assert.equal(breaking.body.verified, true);
+  assert.equal(breaking.body.xpAwarded, 25);
+  const after = await request('/api/dashboard?goal=gate-cs', { headers: peer });
+  assert.equal(after.body.xp - before.body.xp, 25);
+
+  const again = await request(`/api/agora/duels/${duelId}/tests`, {
+    method: 'POST', headers: peer,
+    body: { input: '1', status: 'error', observedOutput: '' },
+  });
+  assert.equal(again.body.xpAwarded, 0, 'one verified break per learner per duel');
+});
+
+test('forkable kits mint cards into the forker deck exactly once per card', async () => {
+  const author = { 'x-demo-user': 'kit-author' };
+  const created = await request('/api/agora/kits', { method: 'POST', headers: author, body: { topicId: 'algo-complexity' } });
+  assert.equal(created.status, 201);
+  assert.ok(created.body.kit.cards.length >= 1);
+  assert.ok(created.body.kit.slug.length > 4);
+
+  const forker = { 'x-demo-user': 'kit-forker' };
+  const forked = await request(`/api/agora/kits/${created.body.kit.slug}/fork`, { method: 'POST', headers: forker, body: {} });
+  assert.equal(forked.status, 200);
+  assert.ok(forked.body.minted >= 1);
+  const refork = await request(`/api/agora/kits/${created.body.kit.slug}/fork`, { method: 'POST', headers: forker, body: {} });
+  assert.equal(refork.body.minted, 0);
+  assert.ok(refork.body.existing >= 1);
+});
+
+test('bounties pay the marked best reply exactly once', async () => {
+  const asker = { 'x-demo-user': 'bounty-asker' };
+  const post = await request('/api/agora/posts', {
+    method: 'POST', headers: asker,
+    body: { title: 'Why does BFS need a queue?', body: 'I keep using a stack and getting wrong orders.', bountyXp: 50, topicId: 'algo-graphs' },
+  });
+  assert.equal(post.status, 201);
+  const postId = post.body.post.id;
+
+  const answerer = { 'x-demo-user': 'bounty-answerer' };
+  const reply = await request(`/api/agora/posts/${postId}/comments`, { method: 'POST', headers: answerer, body: { body: 'FIFO order is what makes BFS expand by distance layers.' } });
+  assert.equal(reply.status, 201);
+  const commentId = reply.body.post.comments.at(-1).id;
+
+  const before = await request('/api/dashboard?goal=gate-cs', { headers: answerer });
+  const wrongActor = await request(`/api/agora/posts/${postId}/best`, { method: 'POST', headers: answerer, body: { commentId } });
+  assert.equal(wrongActor.status, 403);
+
+  const marked = await request(`/api/agora/posts/${postId}/best`, { method: 'POST', headers: asker, body: { commentId } });
+  assert.equal(marked.body.xpAwarded, 50);
+  const after = await request('/api/dashboard?goal=gate-cs', { headers: answerer });
+  assert.equal(after.body.xp - before.body.xp, 50);
+
+  const second = await request(`/api/agora/posts/${postId}/comments`, { method: 'POST', headers: { 'x-demo-user': 'bounty-late' }, body: { body: 'Also: mark visited at enqueue time.' } });
+  const remark = await request(`/api/agora/posts/${postId}/best`, { method: 'POST', headers: asker, body: { commentId: second.body.post.comments.at(-1).id } });
+  assert.equal(remark.body.xpAwarded, 0, 'changing the best answer does not mint a second bounty');
+});
+
+test('feynman teach-back grades locally when the runtime is offline and files misconceptions', async () => {
+  const headers = { 'x-demo-user': 'feynman-learner' };
+  const short = await request('/api/feynman', { method: 'POST', headers, body: { topicId: 'algo-complexity', text: 'too short' } });
+  assert.equal(short.status, 400);
+
+  const graded = await request('/api/feynman', {
+    method: 'POST', headers,
+    body: {
+      topicId: 'algo-complexity',
+      text: 'Binary search only works because the array is sorted, so comparing the middle value lets us discard half the range every step. The invariant is that the target always stays inside the current interval. Empty input returns nothing, and the worst case is logarithmic.',
+    },
+  });
+  assert.equal(graded.status, 200);
+  assert.equal(graded.body.score.total, graded.body.score.accuracy + graded.body.score.invariantClarity + graded.body.score.edgeCases);
+  assert.equal(graded.body.followUps.length, 2);
+  assert.ok(['local-rubric', 'agent'].includes(graded.body.provider));
+});
+
+test('code verify degrades honestly when the runtime is asleep', async () => {
+  const headers = { 'x-demo-user': 'verify-learner' };
+  const result = await request('/api/code/verify', {
+    method: 'POST', headers,
+    body: { language: 'python', code: 'def f(x):\n  return x + 1\n' },
+  });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.provider, 'local');
+  assert.equal(result.body.degraded, true);
+  assert.deepEqual(result.body.adversarialInputs, []);
+  const bad = await request('/api/code/verify', { method: 'POST', headers, body: { language: 'cobol', code: '0123456789' } });
+  assert.equal(bad.status, 400);
+});
+
+// ------------------------------------------------------- audit round (post-Sprint-4)
+
+test('flaw threads post, list chronologically, and carry mastery badges', async () => {
+  const author = { 'x-demo-user': 'thread-author' };
+  const created = await request('/api/agora/flaws', {
+    method: 'POST', headers: author,
+    body: { title: 'Thread target', lines: ['a = 1', 'b = 2'], buggyLine: 2, explanation: 'b is wrong here.', topicId: 'algo-complexity' },
+  });
+  assert.equal(created.status, 201);
+  const flawId = created.body.flaw.id;
+
+  const commenter = { 'x-demo-user': 'thread-commenter' };
+  // Give the commenter a mastery footprint on the topic first.
+  await request('/api/practice/attempts', { method: 'POST', headers: commenter, body: { topicId: 'algo-complexity', questionId: 'gate-cse-2021-algo-complexity', selectedAnswer: 'O(log n)' } });
+
+  const posted = await request(`/api/agora/flaws/${flawId}/comments`, { method: 'POST', headers: commenter, body: { body: 'The second line breaks the invariant.' } });
+  assert.equal(posted.status, 201);
+  assert.equal(posted.body.comment.flawId, flawId);
+
+  const listed = await request(`/api/agora/flaws/${flawId}/comments`, { headers: author });
+  assert.equal(listed.body.comments.length, 1);
+  assert.equal(listed.body.comments[0].body, 'The second line breaks the invariant.');
+  assert.ok(listed.body.comments[0].masteryBadge, 'verified mastery rides along on comments');
+
+  const missing = await request('/api/agora/flaws/nope/comments', { headers: author });
+  assert.equal(missing.status, 404);
+  const empty = await request(`/api/agora/flaws/${flawId}/comments`, { method: 'POST', headers: commenter, body: { body: ' ' } });
+  assert.equal(empty.status, 400);
+});
+
+test('chat transcripts are bounded: old heavy payloads shed, history capped at 300', async () => {
+  const headers = { 'x-demo-user': 'cap-learner' };
+  const created = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  const sessionId = created.body.id;
+  const at = new Date().toISOString();
+  const seeded = Array.from({ length: 310 }, (_, i) => ({
+    id: `seed-${i}`, role: i % 2 === 0 ? 'user' : 'assistant', content: `message ${i}`,
+    createdAt: at,
+    ...(i === 0 ? { attachments: [{ id: 'att-seed', name: 'notes.txt', kind: 'text', mime: 'text/plain', size: 6, extractedChars: 6, extractedText: 'SECRET-TEXT' }] } : {}),
+  }));
+  await store.saveChatSession({
+    id: sessionId, ownerId: 'cap-learner', title: 'cap', mode: 'coach', topicId: null,
+    messages: seeded as any, createdAt: at, updatedAt: at,
+  } as any);
+
+  const sent = await request(`/api/chat/sessions/${sessionId}/messages`, { method: 'POST', headers, body: { content: 'one more turn' } });
+  assert.equal(sent.status, 200);
+
+  const reloaded = await request(`/api/chat/sessions/${sessionId}`, { headers });
+  assert.equal(reloaded.body.messages.length, 300, 'persisted transcript is capped');
+  assert.equal(reloaded.body.messages.at(-1).content, 'one more turn');
+  const firstAttachments = reloaded.body.messages[0].attachments;
+  if (firstAttachments) {
+    assert.equal(firstAttachments[0].extractedText, undefined, 'old extracted payloads are shed');
+  }
+});

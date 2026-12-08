@@ -33,6 +33,11 @@ type Mock = {
   questions: CatalogQuestion[];
 };
 type MockResult = { score: number; maxMarks: number; correct: number; wrong: number; skipped: number; accuracy: number; pct: number; timeUsedSec: number };
+type Autopsy = {
+  quadrants: Record<string, number>; negativeLeakage: number; scoreIfWrongSkipped: number | null;
+  repairTopics: string[]; recommendations: string[]; paceAvailable: boolean;
+  perQuestion: Array<{ id: string; quadrant: string; timeSpentSec: number | null; subject: string; topic: string; marksLost?: number }>;
+};
 type ReviewRow = CatalogQuestion & { selected: number | null; isCorrect: boolean; delta: number };
 
 export function Practice() {
@@ -382,7 +387,7 @@ function Filter({ label, value, onChange, options, all }: { label: string; value
 /* ----------------------------------------------------------------- mocks */
 
 function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
-  const { goal, guest, openSignIn, requireAccount, refresh } = useApp();
+  const { goal, guest, openSignIn, requireAccount, refresh, navigate } = useApp();
   const { toast } = useToast();
   const [list, setList] = useState<MockSummary[]>([]);
   const [subjects, setSubjects] = useState<string[]>([]);
@@ -398,7 +403,21 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
   const [review, setReview] = useState<ReviewRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [autopsy, setAutopsy] = useState<Autopsy | null>(null);
+  const [rebalanceBusy, setRebalanceBusy] = useState(false);
+  const [rebalancePlan, setRebalancePlan] = useState<Array<{ title: string; minutes?: number }> | null>(null);
   const autoSubmitted = useRef(false);
+  // Per-question pace for the exam autopsy: settled on every clock tick.
+  const paceRef = useRef<Record<string, number>>({});
+  const currentQidRef = useRef<string | null>(null);
+  const lastTickRef = useRef<number>(Date.now());
+  const settlePace = useCallback(() => {
+    const nowMs = Date.now();
+    const delta = Math.min(15, Math.max(0, (nowMs - lastTickRef.current) / 1000));
+    lastTickRef.current = nowMs;
+    const qid = currentQidRef.current;
+    if (qid && delta > 0) paceRef.current[qid] = (paceRef.current[qid] || 0) + delta;
+  }, []);
 
   const loadList = useCallback(() => {
     if (guest) return;
@@ -412,8 +431,17 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
       .catch(() => {});
   }, [goal, loadList]);
 
+  useEffect(() => {
+    currentQidRef.current = active?.questions[index]?.id ?? null;
+  }, [active, index]);
+
   const begin = (mock: Mock) => {
     autoSubmitted.current = false;
+    paceRef.current = {};
+    lastTickRef.current = Date.now();
+    currentQidRef.current = mock.questions[0]?.id ?? null;
+    setAutopsy(null);
+    setRebalancePlan(null);
     setActive(mock);
     setAnswers({});
     setFlagged([]);
@@ -439,9 +467,11 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
     submitting.current = true;
     setBusy(true);
     try {
+      settlePace();
       const total = (active.config?.minutes || 20) * 60;
-      const data = await apiPost(`/api/mock-exams/${active.id}/submit`, { answers: answersRef.current, timeUsedSec: total - leftRef.current });
+      const data = await apiPost(`/api/mock-exams/${active.id}/submit`, { answers: answersRef.current, timeUsedSec: total - leftRef.current, timeSpentSec: { ...paceRef.current } });
       setResult(data.result);
+      setAutopsy(data.autopsy || data.result?.autopsy || null);
       setReview(data.review || []);
       loadList();
       void refresh();
@@ -459,6 +489,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
   useEffect(() => {
     if (!active || result) return undefined;
     const timer = window.setInterval(() => {
+      settlePace();
       const left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
       setSecondsLeft(left);
       if (left <= 0 && !autoSubmitted.current) {
@@ -488,12 +519,33 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
     if (data.status === 'submitted') {
       setActive(data);
       setResult(data.result);
+      setAutopsy(data.result?.autopsy || null);
+      if (!data.result?.autopsy) {
+        apiGet(`/api/mock-exams/${id}/autopsy`).then((a) => setAutopsy(a.autopsy || null)).catch(() => {});
+      }
+      setRebalancePlan(null);
       setReview(data.review || []);
       setAnswers(data.answers || {});
       setIndex(0);
       setOpen(null);
     } else {
       begin(data);
+    }
+  };
+
+  const rebalance = async () => {
+    if (!active || rebalanceBusy) return;
+    setRebalanceBusy(true);
+    try {
+      const data = await apiPost(`/api/mock-exams/${active.id}/rebalance`, {});
+      setAutopsy(data.autopsy || autopsy);
+      setRebalancePlan(data.plan?.blocks || []);
+      toast({ text: 'Your week is rebalanced — today’s quest is updated.', tone: 'success' });
+      void refresh();
+    } catch (e) {
+      toast({ text: (e as Error).message || 'Could not rebalance this week.', tone: 'error' });
+    } finally {
+      setRebalanceBusy(false);
     }
   };
 
@@ -664,6 +716,48 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
             </div>
           </div>
         </Card>
+
+        {autopsy && (
+          <Card className="autopsy-card">
+            <p className="eyebrow">Exam autopsy</p>
+            <h2>Where the marks leaked</h2>
+            <div className="autopsy-grid" role="group" aria-label="Pace by outcome">
+              {([
+                ['fast-correct', 'Fast · right', 'automatic — keep'],
+                ['slow-correct', 'Slow · right', 'expensive wins'],
+                ['fast-wrong', 'Fast · wrong', 'careless leaks'],
+                ['slow-wrong', 'Slow · wrong', 'concept gaps'],
+              ] as const).map(([key, label, hint]) => (
+                <div className={cx('autopsy-cell', key)} key={key}>
+                  <b>{autopsy.quadrants[key] ?? 0}</b>
+                  <span>{label}</span>
+                  <small>{hint}</small>
+                </div>
+              ))}
+            </div>
+            <p className="muted">
+              Negative-mark leakage: <b>−{autopsy.negativeLeakage}</b>
+              {autopsy.scoreIfWrongSkipped !== null ? <> — skipping every wrong guess would have scored {autopsy.scoreIfWrongSkipped}</> : ''}
+              {!autopsy.paceAvailable ? ' · pace quadrants use the paper’s fair pace (per-question timing unavailable)' : ''}.
+            </p>
+            <ul className="autopsy-recs">
+              {autopsy.recommendations.map((line, i) => <li key={i}>{line}</li>)}
+            </ul>
+            {rebalancePlan ? (
+              <div className="autopsy-plan" role="status">
+                <b>Rebalanced today:</b>
+                <ul>
+                  {rebalancePlan.map((block, i) => <li key={i}>{block.title} · {block.minutes || 15}m</li>)}
+                </ul>
+                <Button variant="soft" onClick={() => navigate('plan')}>Open today’s quest</Button>
+              </div>
+            ) : (
+              <Button variant="secondary" icon={<Wrench size={16} />} disabled={rebalanceBusy} onClick={() => void rebalance()}>
+                {rebalanceBusy ? 'Rebalancing…' : 'Rebalance my week'}
+              </Button>
+            )}
+          </Card>
+        )}
 
         <div className="review-list">
           {review.map((row, i) => (

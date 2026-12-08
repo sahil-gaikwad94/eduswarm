@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import quote_plus
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from langgraph.graph import END, StateGraph
 from typing_extensions import TypedDict
@@ -54,6 +54,26 @@ except Exception:  # pragma: no cover - older/newer langgraph layouts
 GRAPH_NODES = ("dean", "research", "compose", "practice", "verify", "publish")
 
 app = FastAPI(title="EduSwarm Agent Runtime", version="1.2.0")
+
+
+@app.middleware("http")
+async def runtime_secret_gate(request: Request, call_next):
+    """Opt-in shared-secret gate for /v1/* (set RUNTIME_SECRET / AGENT_RUNTIME_SECRET).
+
+    The runtime is meant to sit behind Express on a private network; when an
+    operator sets a secret, unauthenticated callers can no longer drive the
+    LLM endpoints (or the CPU-heavy reader extraction) directly. Unset = open
+    (local dev and the existing test suite keep working). /health and /ready
+    stay open for platform probes.
+    """
+    import hmac as _hmac
+
+    secret = os.getenv("RUNTIME_SECRET", "").strip() or os.getenv("AGENT_RUNTIME_SECRET", "").strip()
+    if secret and request.url.path.startswith("/v1/"):
+        provided = request.headers.get("x-eduswarm-runtime-secret", "")
+        if not _hmac.compare_digest(provided, secret):
+            return JSONResponse({"detail": "runtime secret required"}, status_code=401)
+    return await call_next(request)
 STATE_DIR = Path(os.getenv("EDUSWARM_STATE_DIR", "/tmp/eduswarm-state"))
 STATE_DIR.mkdir(parents=True, exist_ok=True)
 JOB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
@@ -339,7 +359,7 @@ class ToolRegistry:
                 continue
             if len(valid) < 2:
                 errors.append(f"Claim {index + 1} needs at least two valid citations")
-            elif require_two_sources and len(cited_sources) != 2:
+            elif require_two_sources and len(cited_sources) < 2:
                 errors.append(f"Claim {index + 1} lacks two independent sources")
 
         def has_valid_provenance(item: dict[str, Any]) -> bool:
@@ -1019,6 +1039,15 @@ class MockAnalysisRequest(BaseModel):
     accuracy: float = 0
     per_subject: list[dict[str, Any]] = Field(default_factory=list)
     mistakes: list[str] = Field(default_factory=list)
+    # Exam autopsy (Sprint 2): quadrants, negative leakage, repair topics.
+    autopsy: dict[str, Any] | None = None
+
+
+class ReaderExtractRequest(BaseModel):
+    """Already-guarded HTML from Express; extraction only, never fetching."""
+
+    url: str = Field(min_length=8, max_length=2000, pattern=r"^https?://")
+    html: str = Field(min_length=200, max_length=400_000)
 
 
 class ChatRequest(BaseModel):
@@ -1038,6 +1067,15 @@ class ChatRequest(BaseModel):
     # Optional so older Express payloads still validate.
     attachments: list[dict[str, Any]] = Field(default_factory=list)
     tutorial_context: list[dict[str, Any]] = Field(default_factory=list)
+
+
+
+class FeynmanRequest(BaseModel):
+    topic_id: str = Field(min_length=1, max_length=200)
+    topic_title: str = Field(default="this topic", max_length=300)
+    text: str = Field(min_length=40, max_length=4000)
+    key_terms: list[str] = Field(default_factory=list, max_length=40)
+    lesson_excerpt: str = Field(default="", max_length=6000)
 
 
 @app.post("/v1/chat")
@@ -1131,15 +1169,29 @@ def study_plan(request: StudyPlanRequest):
     return {"totalMinutes": total or request.daily_minutes, "intensity": str(plan.get("intensity", "steady")), "blocks": blocks, "provider": llm_gateway.provider_name()}
 
 
+
+@app.post("/v1/feynman")
+def feynman(request: FeynmanRequest):
+    """Teach-back grading: structured LLM rubric with a deterministic fallback."""
+    from app.feynman import grade_teachback
+
+    return grade_teachback(
+        request.text, request.topic_title, request.key_terms, request.lesson_excerpt, OpenRouterRag(),
+    )
+
+
 @app.post("/v1/evaluate-code")
 def evaluate_code(request: EvaluateCodeRequest):
     """Rubric-based code review as structured JSON."""
     prompt = (
         'Return JSON only with {"verdict": str, "score": int (0-100), "findings": [str], '
-        '"strengths": [str], "complexity": str, "corrected_code": str | null}. '
+        '"strengths": [str], "complexity": str, "corrected_code": str | null, "adversarial_inputs": [str]}. '
         f"Review this {request.language} solution for: {request.problem}\n\n```{request.language}\n{request.code}\n```\n\n"
         "Be specific: name the failing input for each finding, state worst-case time/space, "
-        "and provide corrected code only when a real defect exists."
+        "and provide corrected code only when a real defect exists. "
+        "Also propose up to 5 minimal adversarial inputs (stdin text, literal values, or short call "
+        "expressions — each at most 120 characters) most likely to break this code: edge sizes, "
+        "empty/zero inputs, unsorted adversaries, and boundary values."
     )
     try:
         review = OpenRouterRag().structured_generate(prompt)
@@ -1151,14 +1203,35 @@ def evaluate_code(request: EvaluateCodeRequest):
     return review
 
 
+@app.post("/v1/reader/extract")
+def reader_extract(request: ReaderExtractRequest):
+    """Tier-4 extraction (Trafilatura, stdlib fallback) over guarded HTML.
+
+    Express owns fetching (SSRF, robots, allowlist, size caps); this endpoint
+    only extracts, so it can never be used as a fetching proxy.
+    """
+    from app.reader_extract import extract_article
+
+    return extract_article(request.html, request.url)
+
+
 @app.post("/v1/mock-analysis")
 def mock_analysis(request: MockAnalysisRequest):
     """Turn a mock score split into strengths, weaknesses, and next steps."""
+    autopsy_note = ""
+    if request.autopsy:
+        autopsy_note = (
+            f" Exam autopsy: quadrants={json.dumps(request.autopsy.get('quadrants') or {})}, "
+            f"negative leakage={request.autopsy.get('negativeLeakage')}, "
+            f"repair topics={request.autopsy.get('repairTopics') or []}, "
+            f"recommendations={request.autopsy.get('recommendations') or []}. "
+            "Name the dominant leak (careless-fast vs conceptual-slow) in the summary."
+        )
     prompt = (
         'Return JSON only with {"summary": str, "strengths": [str], "weaknesses": [str], "next_steps": [str]}. '
         f"Analyze this {request.course} mock: score {request.score}/{request.max_marks}, accuracy {request.accuracy}%. "
         f"Per-subject split: {json.dumps(request.per_subject) or 'not provided'}. "
-        f"Recent mistake topics: {request.mistakes or ['none']}. "
+        f"Recent mistake topics: {request.mistakes or ['none']}.{autopsy_note} "
         "Give exam-temperament advice: question order, time budget, and which two topics to repair before the next mock."
     )
     try:

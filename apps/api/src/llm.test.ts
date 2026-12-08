@@ -300,3 +300,9 @@ test('streaming with no reachable model throws before yielding anything', async 
   }, /Every configured AI model/);
   assert.equal(chunks.length, 0, 'callers can safely fall back when nothing was yielded');
 });
+
+test('audit: vision-vl exclusion is segment-bounded, not substring overreach', async () => {
+  const { isEligible } = await import('./llm.js');
+  assert.equal(isEligible({ id: 'acme/qwen-vl-chat' }, false), false, 'a vl segment is a vision model');
+  assert.equal(isEligible({ id: 'acme/vlx-chat-8b' }, false), true, 'vlx is not the vision segment');
+});
