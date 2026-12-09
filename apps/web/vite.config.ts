@@ -77,22 +77,42 @@ const pwa = VitePWA({
           cacheableResponse: { statuses: [200] },
         },
       },
+      // /api/discover/feed is intentionally NOT runtime-cached: Workbox keys
+      // by URL, not Authorization, so a shared browser could leak one
+      // account's edition to another. Offline Discover uses the
+      // owner-checked IDB snapshot in lib/offline.ts instead.
     ],
   },
   devOptions: { enabled: false },
 });
+
+// Security headers for dev/preview parity (audit header items). A full CSP
+// header is NOT set here: it must be applied at the production static host,
+// and the assembled policy is documented (disabled) in index.html — enabling
+// it blind in dev would break the Vite HMR client (eval/ws) and the inline
+// boot script. These three are safe everywhere. X-Frame-Options DENY also
+// covers clicks on the youtube-nocookie embeds' parent page framing.
+const securityHeaders = {
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+};
 
 export default defineConfig({
   plugins: [react(), pwa],
   server: {
     host: '0.0.0.0',
     allowedHosts: true,
+    headers: securityHeaders,
     proxy: {
       '/api': { target: 'http://localhost:4000', changeOrigin: true },
       '/auth': { target: 'http://localhost:4000', changeOrigin: true },
       '/health': { target: 'http://localhost:4000', changeOrigin: true },
       '/ready': { target: 'http://localhost:4000', changeOrigin: true },
     },
+  },
+  preview: {
+    headers: securityHeaders,
   },
   build: {
     rollupOptions: {

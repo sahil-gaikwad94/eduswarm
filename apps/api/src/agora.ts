@@ -141,6 +141,24 @@ function normalizeOutput(text: string): string {
   return String(text || '').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').trim();
 }
 
+/**
+ * Private-author anonymization (audit M5): a learner who set `private` on
+ * their profile appears as 'Anonymous learner' with no mastery badge to
+ * everyone except themselves. Cached per request.
+ */
+async function publicAuthorIdentity(
+  store: Store, authorId: string, authorName: string, requesterId: string,
+  cache: Map<string, StoredUser | null>,
+): Promise<{ authorName: string; hideBadge: boolean }> {
+  if (!authorId || authorId === requesterId || authorId === 'eduswarm-seed') {
+    return { authorName, hideBadge: false };
+  }
+  if (!cache.has(authorId)) cache.set(authorId, await store.getUser(authorId).catch(() => null));
+  return cache.get(authorId)?.private
+    ? { authorName: 'Anonymous learner', hideBadge: true }
+    : { authorName, hideBadge: false };
+}
+
 export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
   const { store, requireUser, param, now } = deps;
 
@@ -175,17 +193,19 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
     const byId = new Map<string, StoredAgoraFlaw>();
     for (const flaw of [...seeds, ...stored]) if (flaw.goal === goal) byId.set(flaw.id, flaw);
     const badgeCache = new Map<string, number | null>();
+    const authorCache = new Map<string, StoredUser | null>();
     const flaws = await Promise.all([...byId.values()].slice(0, 24).map(async (flaw) => {
       const attempt = await store.getFlawAttempt(flaw.id, user.id);
       const stats = await store.flawStats(flaw.id).catch(() => ({ attempts: 0, correct: 0 }));
+      const identity = await publicAuthorIdentity(store, flaw.authorId, flaw.authorName, user.id, authorCache);
       const base: Record<string, unknown> = {
-        id: flaw.id, authorName: flaw.authorName, goal: flaw.goal, title: flaw.title,
+        id: flaw.id, authorName: identity.authorName, goal: flaw.goal, title: flaw.title,
         lines: flaw.lines, topicId: flaw.topicId, kind: flaw.kind, createdAt: flaw.createdAt,
         attempted: Boolean(attempt), pickedLine: attempt?.pickedLine ?? null,
         correct: attempt?.correct ?? null,
         attempts: stats.attempts,
         peersCaughtPct: attempt && stats.attempts ? Math.round((stats.correct / stats.attempts) * 100) : null,
-        masteryBadge: await masteryBadge(store, flaw.authorId, flaw.goal, flaw.topicId, badgeCache),
+        masteryBadge: identity.hideBadge ? null : await masteryBadge(store, flaw.authorId, flaw.goal, flaw.topicId, badgeCache),
       };
       if (attempt) { base.buggyLine = flaw.buggyLine; base.explanation = flaw.explanation; }
       return base;
@@ -257,10 +277,15 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
     if (!flaw) return res.status(404).json({ error: 'Flaw card not found' });
     const rows = await store.listFlawComments(flaw.id);
     const badgeCache = new Map<string, number | null>();
-    const comments = await Promise.all(rows.map(async (c) => ({
-      ...c,
-      masteryBadge: await masteryBadge(store, c.authorId, flaw.goal, flaw.topicId, badgeCache),
-    })));
+    const authorCache = new Map<string, StoredUser | null>();
+    const comments = await Promise.all(rows.map(async (c) => {
+      const identity = await publicAuthorIdentity(store, c.authorId, c.authorName, user.id, authorCache);
+      return {
+        ...c,
+        authorName: identity.authorName,
+        masteryBadge: identity.hideBadge ? null : await masteryBadge(store, c.authorId, flaw.goal, flaw.topicId, badgeCache),
+      };
+    }));
     res.json({ comments });
   });
 
@@ -369,10 +394,15 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
     }
     const rows = await store.listAnnotations(anchorType, anchorId, anchorType === 'lesson');
     const badgeCache = new Map<string, number | null>();
-    const annotations = await Promise.all(rows.map(async (a) => ({
-      ...a,
-      masteryBadge: await masteryBadge(store, a.ownerId, String(user.activeGoal || 'gate-cs'), a.topicId || (a.anchorType === 'lesson' ? a.anchorId.split('#')[0] : undefined), badgeCache),
-    })));
+    const authorCache = new Map<string, StoredUser | null>();
+    const annotations = await Promise.all(rows.map(async (a) => {
+      const identity = await publicAuthorIdentity(store, a.ownerId, a.authorName, user.id, authorCache);
+      return {
+        ...a,
+        authorName: identity.authorName,
+        masteryBadge: identity.hideBadge ? null : await masteryBadge(store, a.ownerId, String(user.activeGoal || 'gate-cs'), a.topicId || (a.anchorType === 'lesson' ? a.anchorId.split('#')[0] : undefined), badgeCache),
+      };
+    }));
     res.json({ annotations });
   });
 
@@ -413,11 +443,16 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
     if (!user) return;
     const duels = await store.listDuels(30);
     const badgeCache = new Map<string, number | null>();
+    const authorCache = new Map<string, StoredUser | null>();
     res.json({
-      duels: await Promise.all(duels.map(async (d) => ({
-        ...d,
-        masteryBadge: await masteryBadge(store, d.ownerId, d.goal || 'gate-cs', d.topicId, badgeCache),
-      }))),
+      duels: await Promise.all(duels.map(async (d) => {
+        const identity = await publicAuthorIdentity(store, d.ownerId, d.authorName, user.id, authorCache);
+        return {
+          ...d,
+          authorName: identity.authorName,
+          masteryBadge: identity.hideBadge ? null : await masteryBadge(store, d.ownerId, d.goal || 'gate-cs', d.topicId, badgeCache),
+        };
+      })),
     });
   });
 
@@ -474,7 +509,14 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
   app.get('/api/agora/kits', async (req: Request, res: Response) => {
     const user = await requireUser(req, res);
     if (!user) return;
-    res.json({ kits: await store.listSharedKits(30) });
+    const kits = await store.listSharedKits(30);
+    const authorCache = new Map<string, StoredUser | null>();
+    res.json({
+      kits: await Promise.all(kits.map(async (k) => ({
+        ...k,
+        authorName: (await publicAuthorIdentity(store, k.ownerId, k.authorName, user.id, authorCache)).authorName,
+      }))),
+    });
   });
 
   app.post('/api/agora/kits', async (req: Request, res: Response) => {
@@ -532,11 +574,21 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
     if (!user) return;
     const posts = await store.listAgoraPosts(goalOf(req, user), 30);
     const badgeCache = new Map<string, number | null>();
+    const authorCache = new Map<string, StoredUser | null>();
     res.json({
-      posts: await Promise.all(posts.map(async (p) => ({
-        ...p,
-        masteryBadge: await masteryBadge(store, p.ownerId, p.goal, p.topicId, badgeCache),
-      }))),
+      posts: await Promise.all(posts.map(async (p) => {
+        const identity = await publicAuthorIdentity(store, p.ownerId, p.authorName, user.id, authorCache);
+        const comments = await Promise.all((p.comments || []).map(async (c) => ({
+          ...c,
+          authorName: (await publicAuthorIdentity(store, c.authorId, c.authorName, user.id, authorCache)).authorName,
+        })));
+        return {
+          ...p,
+          authorName: identity.authorName,
+          comments,
+          masteryBadge: identity.hideBadge ? null : await masteryBadge(store, p.ownerId, p.goal, p.topicId, badgeCache),
+        };
+      })),
     });
   });
 

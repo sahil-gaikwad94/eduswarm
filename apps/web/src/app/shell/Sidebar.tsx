@@ -1,7 +1,7 @@
 /** Desktop rail: brand, world switcher, navigation and the party card. */
 import { motion } from 'framer-motion';
 import {
-  BookOpen, ChevronDown, FileText, GraduationCap, Home, Layers, NotebookPen, Search, Send, ShieldCheck,
+  BookOpen, ChevronDown, Compass, FileText, GraduationCap, Home, Layers, Library, Search, Send, ShieldCheck,
   Sparkles, Users, Target, Trophy, User, Wrench, Zap, CheckCircle2,
 } from 'lucide-react';
 import { useApp } from '../store';
@@ -101,11 +101,16 @@ export function Sidebar() {
         <NavItem page="mistakes" icon={<Wrench />} label="Rematches" badge={dashboard?.mistakes} active={(current) => current === 'mistakes'} />
       </nav>
 
+      <nav className="nav-group" aria-label="Learn">
+        <p className="nav-group-label">Learn</p>
+        <NavItem page="sources" icon={<Library />} label="Source Library" active={(current) => current === 'sources'} />
+      </nav>
+
       <nav className="nav-group" aria-label="Explore">
         <p className="nav-group-label">Explore</p>
         <NavItem page="chat" icon={<Sparkles />} label="The Dean" active={(current) => current === 'chat'} />
         <NavItem page="agora" icon={<Users />} label="The Agora" active={(current) => current === 'agora'} />
-        <NavItem page="library" icon={<NotebookPen />} label="Archive" active={(current) => current === 'library'} />
+        <NavItem page="discover" icon={<Compass />} label="Discover" active={(current) => current === 'discover' || current === 'library'} />
       </nav>
 
       <nav className="nav-group" aria-label="You">

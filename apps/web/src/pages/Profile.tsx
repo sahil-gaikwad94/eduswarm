@@ -2,17 +2,19 @@
  * Profile — your hero sheet: avatar, level, the numbers that matter, and the
  * settings that shape the quest.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Award, BookOpen, Check, ExternalLink, Flame, LogOut, Star, Target, User as UserIcon } from 'lucide-react';
 import { useApp } from '../app/store';
-import { apiGet, apiPatch } from '../lib/api';
-import { cx, shortWeekday } from '../lib/format';
+import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
+import { migrateLegacySaves, readLegacySaveIds, removeLegacySaveId } from '../lib/discoverMigration';
+import { cx, safeExternalHref, shortWeekday } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { Bar, Ring, Segmented, Tabs } from '../motion/primitives';
 import { Button, Card, Empty, Field, Switch, useToast } from '../components/primitives';
 import { PhotoPicker, UserAvatar } from '../components/UserAvatar';
 import { ArtStage } from '../components/ArtStage';
 import type { SkillLevel } from '../app/types';
+import type { SavedItem } from '../components/discover/types';
 
 type Resource = { id: string; title: string; publisher: string; url: string; kind: string };
 type Achievement = { id: string; title: string; desc: string; current: number; target: number; unlocked: boolean };
@@ -25,17 +27,19 @@ const LEVELS: Array<{ id: SkillLevel; label: string }> = [
 ];
 const READLIST_KEY = 'eduswarm.readingList';
 
-function readList(): string[] {
-  try { return JSON.parse(localStorage.getItem(READLIST_KEY) || '[]'); } catch { return []; }
-}
-
 export function Profile() {
   const { user, setUser, dashboard, goal, signOut, navigate } = useApp();
   const { toast } = useToast();
   const [tab, setTab] = useState<Tab>('overview');
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [resources, setResources] = useState<Resource[]>([]);
-  const [saved, setSaved] = useState<string[]>(readList);
+  const [saved, setSaved] = useState<string[]>(readLegacySaveIds);
+  /** Account saved list from the discovery API; null until loaded. */
+  const [discoverSaved, setDiscoverSaved] = useState<SavedItem[] | null>(null);
+  const [savedLoadFailed, setSavedLoadFailed] = useState(false);
+  const [savedCapped, setSavedCapped] = useState(false);
+  const [legacyAdding, setLegacyAdding] = useState<string | null>(null);
+  const busyRef = useRef<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState({
@@ -48,12 +52,44 @@ export function Profile() {
     private: Boolean(user?.private),
   });
 
+  const loadDiscoverSaved = async () => {
+    const items: SavedItem[] = [];
+    let cursor: string | null = null;
+    let capped = false;
+    try {
+      while (items.length < 500) {
+        const page = (await apiGet(cursor ? `/api/discover/saved?limit=100&cursor=${encodeURIComponent(cursor)}` : '/api/discover/saved?limit=100')) as { items: SavedItem[]; nextCursor: string | null };
+        items.push(...(page.items || []));
+        cursor = page.nextCursor || null;
+        if (!cursor) break;
+        if (items.length >= 500) capped = true;
+      }
+      setDiscoverSaved(items.slice(0, 500));
+      setSavedCapped(capped || items.length >= 500);
+      setSavedLoadFailed(false);
+    } catch {
+      setSavedLoadFailed(true);
+    }
+  };
+
   useEffect(() => {
     let alive = true;
     apiGet('/api/achievements').then((data) => { if (alive) setAchievements(data.achievements || []); }).catch(() => {});
     apiGet(`/api/resources?goal=${encodeURIComponent(goal)}`).then((data) => { if (alive) setResources(data.resources || []); }).catch(() => {});
+    void loadDiscoverSaved();
+    if (user?.id) {
+      void (async () => {
+        const outcome = await migrateLegacySaves(user.id);
+        if (!alive) return;
+        if (outcome.kind === 'migrated' && outcome.migrated > 0) {
+          toast({ text: `Imported ${outcome.migrated} saved ${outcome.migrated === 1 ? 'read' : 'reads'} from this device.` });
+          await loadDiscoverSaved();
+        }
+      })();
+    }
     return () => { alive = false; };
-  }, [goal]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goal, user?.id]);
 
   const savePhoto = async (photo: string | undefined) => {
     if (!user) return;
@@ -101,11 +137,64 @@ export function Profile() {
     });
   };
 
+  const unsaveApi = async (item: SavedItem) => {
+    if (busyRef.current.has(item.candidateId)) return;
+    busyRef.current.add(item.candidateId);
+    const index = discoverSaved?.findIndex((row) => row.candidateId === item.candidateId) ?? -1;
+    setDiscoverSaved((prev) => (prev ? prev.filter((row) => row.candidateId !== item.candidateId) : prev));
+    try {
+      await apiDelete(`/api/discover/items/${encodeURIComponent(item.candidateId)}/save`);
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>('#profile-tabs-tab-saved')?.focus({ preventScroll: false });
+      });
+    } catch {
+      setDiscoverSaved((prev) => {
+        if (!prev || prev.some((row) => row.candidateId === item.candidateId)) return prev;
+        const next = [...prev];
+        next.splice(Math.max(0, Math.min(index < 0 ? next.length : index, next.length)), 0, item);
+        return next;
+      });
+      toast({ text: 'That item could not be removed — try again.', tone: 'error' });
+    } finally {
+      busyRef.current.delete(item.candidateId);
+    }
+  };
+
+  const addLegacyToAccount = async (id: string) => {
+    if (legacyAdding) return;
+    setLegacyAdding(id);
+    try {
+      await apiPost('/api/discover/migrate-saved', { ids: [id] });
+      removeLegacySaveId(id);
+      setSaved((prev) => prev.filter((v) => v !== id));
+      await loadDiscoverSaved();
+      toast({ text: 'Added to your account saved reads.' });
+    } catch (e) {
+      toast({ text: (e as Error)?.message || 'That read could not be added to your account — try again.', tone: 'error' });
+    } finally {
+      setLegacyAdding(null);
+    }
+  };
+
   const week = dashboard?.week || [];
   const maxWeek = Math.max(1, ...week.map((day) => day.xp));
   const today = new Date().toISOString().slice(0, 10);
   const unlocked = useMemo(() => achievements.filter((item) => item.unlocked), [achievements]);
   const savedResources = useMemo(() => resources.filter((resource) => saved.includes(resource.id)), [resources, saved]);
+  const legacyOnly = useMemo(() => {
+    if (!discoverSaved) return savedResources;
+    // Server saves key candidates by cand_<hash>; legacy saves key static
+    // resources by slug. Match on BOTH ids (candidateId and the curated
+    // providerItemId, which equals the resource slug) or migrated items
+    // render twice — once as the server copy, once as a stale legacy copy.
+    const serverIds = new Set<string>();
+    for (const item of discoverSaved) {
+      serverIds.add(item.candidateId);
+      if (item.candidate?.providerItemId) serverIds.add(item.candidate.providerItemId);
+    }
+    return savedResources.filter((resource) => !serverIds.has(resource.id));
+  }, [discoverSaved, savedResources]);
+  const savedCount = discoverSaved ? discoverSaved.length + legacyOnly.length : savedResources.length;
   const joined = user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : '';
 
   if (!user) return null;
@@ -154,18 +243,19 @@ export function Profile() {
       </Card>
 
       <Tabs
+        id="profile-tabs"
         label="Hero sections"
         value={tab}
         onChange={(id) => setTab(id as Tab)}
         items={[
           { id: 'overview', label: 'Overview' },
           { id: 'settings', label: 'Settings' },
-          { id: 'saved', label: 'Saved shelf', count: savedResources.length },
+          { id: 'saved', label: 'Saved shelf', count: savedCount },
         ]}
       />
 
       {tab === 'overview' && (
-        <div className="profile-grid">
+        <div className="profile-grid" role="tabpanel" id="profile-tabs-panel-overview" aria-labelledby="profile-tabs-tab-overview">
           <Card className="profile-week">
             <div className="section-head">
               <div>
@@ -220,7 +310,7 @@ export function Profile() {
       )}
 
       {tab === 'settings' && (
-        <Card className="profile-settings">
+        <Card className="profile-settings" role="tabpanel" id="profile-tabs-panel-settings" aria-labelledby="profile-tabs-tab-settings">
           <form onSubmit={saveSettings}>
             <div className="settings-grid">
               <Field label="Name">
@@ -261,30 +351,93 @@ export function Profile() {
       )}
 
       {tab === 'saved' && (
-        savedResources.length === 0 ? (
-          <Card>
-            <Empty
-              icon={<BookOpen size={26} />}
-              title="No saved reads yet"
-              text="Star a read in the Archive and it waits here."
-              action={<Button variant="secondary" onClick={() => navigate('library')}>Open the Archive</Button>}
-            />
-          </Card>
-        ) : (
-          <div className="saved-list">
-            {savedResources.map((resource) => (
-              <div className="link-row" key={resource.id}>
-                <span className="link-icon"><BookOpen size={18} /></span>
-                <span className="link-copy">
-                  <b>{resource.title}</b>
-                  <small>{resource.publisher}</small>
-                </span>
-                <a className="link" href={resource.url} target="_blank" rel="noreferrer noopener">Open <ExternalLink size={13} /></a>
-                <button type="button" className="link" onClick={() => unsave(resource.id)}>Remove</button>
+        <div role="tabpanel" id="profile-tabs-panel-saved" aria-labelledby="profile-tabs-tab-saved">
+          {savedLoadFailed && !discoverSaved && (
+            <p className="composer-notice" role="alert">Showing on-device saves (account unavailable). <button type="button" className="link" onClick={() => void loadDiscoverSaved()}>Retry</button></p>
+          )}
+          {discoverSaved && discoverSaved.length === 0 && legacyOnly.length === 0 ? (
+            <Card>
+              <Empty
+                icon={<BookOpen size={26} />}
+                title="No saved reads yet"
+                text="Save a card in Discover and it waits here, on your account."
+                action={<Button variant="secondary" onClick={() => navigate('discover')}>Open Discover</Button>}
+              />
+            </Card>
+          ) : discoverSaved ? (
+            <>
+              <div className="saved-list">
+                {discoverSaved.map((item) => (
+                  <div className="link-row" key={item.id}>
+                    <span className="link-icon"><BookOpen size={18} /></span>
+                    <span className="link-copy">
+                      {item.candidate ? (
+                        <>
+                          <b>{item.candidate.title}</b>
+                          <small>{item.candidate.publisher}</small>
+                        </>
+                      ) : (
+                        <>
+                          <b>Saved item unavailable</b>
+                          <small>This source is no longer in the catalog.</small>
+                        </>
+                      )}
+                    </span>
+                    {item.candidate && (
+                      <a className="link" href={safeExternalHref(item.candidate.canonicalUrl)} target="_blank" rel="noopener noreferrer">Open <ExternalLink size={13} /></a>
+                    )}
+                    <button type="button" className="link" onClick={() => void unsaveApi(item)}>Remove</button>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        )
+              {savedCapped && <p className="muted discover-note">Showing 500+ saved reads. Open Discover Saved to page through the rest.</p>}
+              {legacyOnly.length > 0 && (
+                <div className="legacy-saves">
+                  <h3>Older saves on this device</h3>
+                  <p className="muted discover-note">These reads live only in this browser until you add them to your account. Removing one here only affects this device.</p>
+                  <div className="saved-list">
+                    {legacyOnly.map((resource) => (
+                      <div className="link-row" key={resource.id}>
+                        <span className="link-icon"><BookOpen size={18} /></span>
+                        <span className="link-copy">
+                          <b>{resource.title}</b>
+                          <small>{resource.publisher} · On this device only</small>
+                        </span>
+                        <button type="button" className="link" disabled={legacyAdding === resource.id} onClick={() => void addLegacyToAccount(resource.id)}>
+                          {legacyAdding === resource.id ? 'Adding…' : 'Add to account'}
+                        </button>
+                        <button type="button" className="link" aria-label={`Remove ${resource.title} from this device only`} onClick={() => unsave(resource.id)}>Remove from this device</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : savedResources.length === 0 ? (
+            <Card>
+              <Empty
+                icon={<BookOpen size={26} />}
+                title="No saved reads yet"
+                text="Save a card in Discover and it waits here, on your account."
+                action={<Button variant="secondary" onClick={() => navigate('discover')}>Open Discover</Button>}
+              />
+            </Card>
+          ) : (
+            <div className="saved-list">
+              {savedResources.map((resource) => (
+                <div className="link-row" key={resource.id}>
+                  <span className="link-icon"><BookOpen size={18} /></span>
+                  <span className="link-copy">
+                    <b>{resource.title}</b>
+                    <small>{resource.publisher}</small>
+                  </span>
+                  <a className="link" href={safeExternalHref(resource.url)} target="_blank" rel="noreferrer noopener">Open <ExternalLink size={13} /></a>
+                  <button type="button" className="link" onClick={() => unsave(resource.id)}>Remove</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       <Card className="profile-goal">

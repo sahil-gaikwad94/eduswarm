@@ -314,7 +314,7 @@ export function referencesFor(topic: TopicLike): LocalReference[] {
   return [
     { title: `Practice PYQ-style questions on ${title}`, publisher: 'EduSwarm Practice Bank', url: '/practice', kind: 'practice' },
     { title: `Review your flashcards on ${topic.module || 'this module'}`, publisher: 'EduSwarm Flashcards', url: '/flashcards', kind: 'reference' },
-    { title: `Curated reads for ${topic.module || 'this module'} in the Reading Room`, publisher: 'EduSwarm Reading Room', url: '/library', kind: 'primary' },
+    { title: `Curated reads for ${topic.module || 'this module'} in Discover`, publisher: 'EduSwarm Discover', url: '/archive', kind: 'primary' },
     { title: `Next tutorials in ${title}`, publisher: 'EduSwarm syllabus', url: '/plan', kind: 'primary' },
   ];
 }

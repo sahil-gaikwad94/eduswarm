@@ -10,7 +10,7 @@ export const API = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? '' : '
 
 export type Page =
   | 'dashboard' | 'plan' | 'lesson' | 'flashcards' | 'practice' | 'kit-practice'
-  | 'library' | 'progress' | 'mistakes' | 'profile' | 'chat' | 'agora';
+  | 'discover' | 'library' | 'sources' | 'progress' | 'mistakes' | 'profile' | 'chat' | 'agora';
 
 export type Topic = {
   id: string; module: string; title: string; description: string;
@@ -54,10 +54,14 @@ async function request(path: string, init: RequestInit = {}, timeoutMs = 20000):
     const response = await fetch(`${API}${path}`, { credentials: 'include', ...init, headers, signal: controller.signal });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
+      // A revoked/expired bearer must not loop forever (audit follow-up):
+      // drop the stored token; the app store owns the signed-out state.
+      if (response.status === 401) setToken(null);
       throw new ApiError(
         String((data as any)?.error || (data as any)?.message || `Request failed (${response.status})`),
         response.status,
         (data as any)?.code,
+        data as Record<string, unknown>,
       );
     }
     return data;
@@ -72,22 +76,34 @@ async function request(path: string, init: RequestInit = {}, timeoutMs = 20000):
 export class ApiError extends Error {
   status?: number;
   code?: string;
-  constructor(message: string, status?: number, code?: string) {
+  /** Full parsed error body (e.g. runId on a 429 REFRESH_COOLDOWN). */
+  body?: Record<string, unknown>;
+  constructor(message: string, status?: number, code?: string, body?: Record<string, unknown>) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.body = body;
   }
 }
 
-export const apiGet = (path: string) => request(path);
-export const apiPost = (path: string, body?: unknown) =>
-  request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-export const apiPut = (path: string, body?: unknown) =>
-  request(path, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-export const apiPatch = (path: string, body?: unknown) =>
-  request(path, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-export const apiDelete = (path: string) => request(path, { method: 'DELETE' });
+export type RequestOpts = { timeoutMs?: number; headers?: Record<string, string> };
+
+export const apiGet = (path: string, opts?: RequestOpts) => request(path, {}, opts?.timeoutMs ?? 20000);
+export const apiPost = (path: string, body?: unknown, opts?: RequestOpts) =>
+  request(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(opts?.headers || {}) }, body: JSON.stringify(body ?? {}) }, opts?.timeoutMs ?? 20000);
+export const apiPut = (path: string, body?: unknown, opts?: RequestOpts) =>
+  request(path, { method: 'PUT', headers: { 'content-type': 'application/json', ...(opts?.headers || {}) }, body: JSON.stringify(body ?? {}) }, opts?.timeoutMs ?? 20000);
+export const apiPatch = (path: string, body?: unknown, opts?: RequestOpts) =>
+  request(path, { method: 'PATCH', headers: { 'content-type': 'application/json', ...(opts?.headers || {}) }, body: JSON.stringify(body ?? {}) }, opts?.timeoutMs ?? 20000);
+export const apiDelete = (path: string, opts?: RequestOpts & { body?: unknown }) =>
+  request(path, opts?.body !== undefined
+    ? { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify(opts.body ?? {}) }
+    : { method: 'DELETE' }, opts?.timeoutMs ?? 20000);
+
+/** Raw PUT for source uploads: file bytes as-is, bearer token attached by request(). */
+export const apiPutRaw = (path: string, body: Blob, opts?: RequestOpts) =>
+  request(path, { method: 'PUT', headers: { 'content-type': 'application/octet-stream', ...(opts?.headers || {}) }, body }, opts?.timeoutMs ?? 120000);
 
 export function greeting(hour = new Date().getHours()): string {
   if (hour < 12) return 'Good morning';

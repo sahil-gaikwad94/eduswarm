@@ -270,26 +270,60 @@ export function Bar({ value, tone = '', className, label, delay = 0 }: { value: 
 
 export type TabItem = { id: string; label: string; icon?: React.ReactNode; count?: number; disabled?: boolean };
 
-export function Tabs({ items, value, onChange, label }: { items: TabItem[]; value: string; onChange: (id: string) => void; label: string }) {
-  const id = useId();
+export function Tabs({ items, value, onChange, label, id: idProp }: {
+  items: TabItem[]; value: string; onChange: (id: string) => void; label: string;
+  /** Optional stable prefix; generates `id-tab-{item}` / `id-panel-{item}`. Generated internally when absent. */
+  id?: string;
+}) {
+  const generated = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const base = idProp || `tabs-${generated}`;
+  const tabRefs = useRef(new Map<string, HTMLButtonElement>());
+  const enabled = items.filter((item) => !item.disabled);
+
+  const focusTab = (targetId: string) => {
+    onChange(targetId);
+    tabRefs.current.get(targetId)?.focus();
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent, itemId: string) => {
+    const index = enabled.findIndex((item) => item.id === itemId);
+    if (index < 0) return;
+    let next: string | null = null;
+    if (event.key === 'ArrowRight') next = enabled[(index + 1) % enabled.length]?.id || null;
+    else if (event.key === 'ArrowLeft') next = enabled[(index - 1 + enabled.length) % enabled.length]?.id || null;
+    else if (event.key === 'Home') next = enabled[0]?.id || null;
+    else if (event.key === 'End') next = enabled[enabled.length - 1]?.id || null;
+    if (!next) return;
+    event.preventDefault();
+    focusTab(next);
+  };
+
   return (
     <div className="tabs" role="tablist" aria-label={label}>
-      {items.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          role="tab"
-          aria-selected={value === item.id}
-          className="tab"
-          disabled={item.disabled}
-          onClick={() => onChange(item.id)}
-        >
-          {item.icon}
-          {item.label}
-          {item.count !== undefined && item.count > 0 && <span className="tab-count">{item.count}</span>}
-          {value === item.id && <motion.span layoutId={`${id}-tab`} className="tab-indicator" transition={SPRING.snappy} />}
-        </button>
-      ))}
+      {items.map((item) => {
+        const selected = value === item.id;
+        return (
+          <button
+            key={item.id}
+            ref={(node) => { if (node) tabRefs.current.set(item.id, node); else tabRefs.current.delete(item.id); }}
+            type="button"
+            role="tab"
+            id={`${base}-tab-${item.id}`}
+            aria-selected={selected}
+            aria-controls={`${base}-panel-${item.id}`}
+            tabIndex={selected ? 0 : -1}
+            className="tab"
+            disabled={item.disabled}
+            onClick={() => onChange(item.id)}
+            onKeyDown={(event) => onKeyDown(event, item.id)}
+          >
+            {item.icon}
+            {item.label}
+            {item.count !== undefined && item.count > 0 && <span className="tab-count">{item.count}</span>}
+            {selected && <motion.span layoutId={`${base}-tab`} className="tab-indicator" transition={SPRING.snappy} />}
+          </button>
+        );
+      })}
     </div>
   );
 }

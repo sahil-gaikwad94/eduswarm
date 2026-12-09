@@ -7,6 +7,8 @@ export type StoredUser = {
   handle?: string; bio?: string; private?: boolean;
   skillLevel: string; dailyMinutes: number; targetDate?: string | null; avatar: Record<string, string>;
   goals: Array<Record<string, unknown>>; activeGoal?: string; createdAt: string; updatedAt: string;
+  /** Bearer revocation epoch (audit M3): bearer tokens carry `tv`; logout increments this. Absent on legacy rows = 0. */
+  tokenVersion?: number;
 };
 export type StoredJob = Record<string, any> & { id: string };
 export type StoredContent = Record<string, any> & { id: string; ownerId: string; topicId: string };
@@ -163,6 +165,8 @@ type Session = { id: string; userId: string; expiresAt: Date };
 export interface Store {
   connect(): Promise<void>;
   close(): Promise<void>;
+  /** Underlying Mongo Db when backed by Mongo (null in-memory). Discovery uses it for its own collections. */
+  getDatabase?(): unknown;
   getUser(id: string): Promise<StoredUser | null>;
   upsertUser(user: StoredUser): Promise<StoredUser>;
   getUserByProvider(provider: string, subject: string): Promise<StoredUser | null>;
@@ -248,6 +252,14 @@ export interface Store {
   listFlawComments(flawId: string): Promise<StoredFlawComment[]>;
   publish(jobId: string, event: unknown): Promise<void>;
   subscribe(jobId: string, handler: (event: any) => void): Promise<() => Promise<void>>;
+  // Privacy lifecycle (audit M5): bulk wipe + account deletion + export lists.
+  /** Delete every owner-keyed legacy/Agora/chat row (incl. all login sessions). Keeps the users row; callers bump tokenVersion to revoke bearers. Returns per-collection deleted counts. */
+  wipeOwnerData(ownerId: string): Promise<Record<string, number>>;
+  /** Delete the users row itself (full account deletion; call after wipeOwnerData). */
+  deleteUser(id: string): Promise<boolean>;
+  listNotes(ownerId: string): Promise<StoredNote[]>;
+  listReadingStates(ownerId: string): Promise<StoredReadingState[]>;
+  listLearnerProfiles(ownerId: string): Promise<StoredLearnerProfile[]>;
 }
 
 function channel(jobId: string) { return `eduswarm:job:${jobId}`; }
@@ -297,6 +309,7 @@ class MemoryStore implements Store {
 
   async connect() {}
   async close() {}
+  getDatabase() { return null; }
   async getUser(id: string) { return this.users.get(id) || null; }
   async upsertUser(user: StoredUser) { this.users.set(user.id, user); return user; }
   async getUserByProvider(provider: string, subject: string) {
@@ -557,6 +570,69 @@ class MemoryStore implements Store {
     this.listeners.set(id, set);
     return async () => { set.delete(h); };
   }
+  async listNotes(o: string) { return [...this.notes.values()].filter((n) => n.ownerId === o); }
+  async listReadingStates(o: string) { return [...this.readingStates.values()].filter((s) => s.ownerId === o); }
+  async listLearnerProfiles(o: string) { return [...this.learnerProfiles.values()].filter((p) => p.ownerId === o); }
+  async deleteUser(id: string) { return this.users.delete(id); }
+  async wipeOwnerData(ownerId: string) {
+    const counts: Record<string, number> = {};
+    const sweep = (key: string, map: Map<string, any>, matches: (value: any) => boolean) => {
+      let removed = 0;
+      for (const [mapKey, value] of [...map.entries()]) {
+        if (matches(value)) { map.delete(mapKey); removed += 1; }
+      }
+      counts[key] = removed;
+    };
+    sweep('contents', this.contents, (c) => c.ownerId === ownerId);
+    sweep('notes', this.notes, (n) => n.ownerId === ownerId);
+    sweep('progress', this.progress, (p) => p.ownerId === ownerId);
+    sweep('mistakes', this.mistakes, (m) => m.ownerId === ownerId);
+    sweep('reviews', this.reviews, (r) => r.ownerId === ownerId);
+    sweep('mocks', this.mocks, (m) => m.ownerId === ownerId);
+    const activityCount = this.activities.length;
+    this.activities = this.activities.filter((a) => a.ownerId !== ownerId);
+    counts.activities = activityCount - this.activities.length;
+    sweep('learnerProfiles', this.learnerProfiles, (p) => p.ownerId === ownerId);
+    sweep('readingStates', this.readingStates, (s) => s.ownerId === ownerId);
+    sweep('chatSessions', this.chatSessions, (s) => s.ownerId === ownerId);
+    sweep('chatAttachments', this.chatAttachments, (a) => a.ownerId === ownerId);
+    sweep('pendingChatActions', this.pendingActions, (a) => a.ownerId === ownerId);
+    sweep('sessions', this.sessions, (s) => s.userId === ownerId);
+    sweep('jobs', this.jobs, (j) => j.ownerId === ownerId);
+    // Discussions: authored rows go; authored comments on others' rows are stripped.
+    let discussionComments = 0;
+    for (const [id, post] of [...this.discussions.entries()]) {
+      if (post.authorId === ownerId) { this.discussions.delete(id); counts.discussions = (counts.discussions || 0) + 1; continue; }
+      const kept = (post.comments || []).filter((c) => c.authorId !== ownerId);
+      discussionComments += (post.comments?.length || 0) - kept.length;
+      if (kept.length !== (post.comments?.length || 0)) this.discussions.set(id, { ...post, comments: kept });
+    }
+    counts.discussionComments = discussionComments;
+    // Agora: authored flaws/duels cascade their attempts/tests/comments.
+    const ownedFlawIds = new Set([...this.agoraFlaws.values()].filter((f) => f.authorId === ownerId).map((f) => f.id));
+    sweep('agoraFlaws', this.agoraFlaws, (f) => f.authorId === ownerId);
+    sweep('flawAttempts', this.flawAttempts, (a) => a.userId === ownerId || ownedFlawIds.has(a.flawId));
+    sweep('flawComments', this.flawComments, (c) => c.authorId === ownerId || ownedFlawIds.has(c.flawId));
+    sweep('annotations', this.annotations, (a) => a.ownerId === ownerId);
+    const ownedDuelIds = new Set([...this.duels.values()].filter((d) => d.ownerId === ownerId).map((d) => d.id));
+    sweep('duels', this.duels, (d) => d.ownerId === ownerId);
+    sweep('duelTests', this.duelTests, (t) => t.userId === ownerId || ownedDuelIds.has(t.duelId));
+    sweep('blitzes', this.blitzes, (b) => b.ownerId === ownerId);
+    sweep('sharedKits', this.sharedKits, (k) => k.ownerId === ownerId);
+    let agoraPostComments = 0;
+    for (const [id, post] of [...this.agoraPosts.entries()]) {
+      if (post.ownerId === ownerId) { this.agoraPosts.delete(id); counts.agoraPosts = (counts.agoraPosts || 0) + 1; continue; }
+      const kept = (post.comments || []).filter((c) => c.authorId !== ownerId);
+      agoraPostComments += (post.comments?.length || 0) - kept.length;
+      if (kept.length !== (post.comments?.length || 0)) {
+        const next = { ...post, comments: kept };
+        if (post.bestCommentId && !kept.some((c) => c.id === post.bestCommentId)) next.bestCommentId = null;
+        this.agoraPosts.set(id, next);
+      }
+    }
+    counts.agoraPostComments = agoraPostComments;
+    return counts;
+  }
 }
 
 class MongoRedisStore implements Store {
@@ -585,6 +661,12 @@ class MongoRedisStore implements Store {
     await this.database.collection('discussions').createIndex({ authorId: 1, createdAt: -1 });
     await this.database.collection('chat_sessions').createIndex({ ownerId: 1, updatedAt: -1 });
     await this.database.collection('chat_attachments').createIndex({ ownerId: 1, expiresAt: 1 });
+    // Retention (audit M5): staged attachments carry expiresAt; the TTL monitor
+    // sweeps them even when no prune-on-read runs. Note expiresAt is stored as
+    // an ISO string today, which MongoDB's TTL monitor ignores (Date-typed
+    // values only) — pruneChatAttachments remains the operative sweep until
+    // the field is written as a BSON Date.
+    await this.database.collection('chat_attachments').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     await this.database.collection('learner_profiles').createIndex({ ownerId: 1, goal: 1 }, { unique: true });
     await this.database.collection('pending_chat_actions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     await this.database.collection('pending_chat_actions').createIndex({ ownerId: 1, id: 1 }, { unique: true });
@@ -606,6 +688,7 @@ class MongoRedisStore implements Store {
     await this.publisher.connect();
   }
   async close() { await this.publisher?.quit(); await this.mongo.close(); }
+  getDatabase() { return this.database as unknown; }
   async getUser(id: string) { return await this.database.collection<StoredUser>('users').findOne({ id }, { projection: { _id: 0 } }); }
   async upsertUser(u: StoredUser) { await this.database.collection<StoredUser>('users').replaceOne({ id: u.id }, u, { upsert: true }); return u; }
   async getUserByProvider(provider: string, providerSubject: string) {
@@ -617,7 +700,18 @@ class MongoRedisStore implements Store {
     return await this.database.collection<StoredJob>('jobs').findOneAndUpdate({ id }, { $set: patch }, { returnDocument: 'after', projection: { _id: 0 } }) || null;
   }
   async createSession(s: Session) { await this.database.collection<Session>('sessions').insertOne(s); }
-  async getSession(id: string) { return await this.database.collection<Session>('sessions').findOne({ id }, { projection: { _id: 0 } }); }
+  async getSession(id: string) {
+    // Expiry parity with MemoryStore (audit M7-part): an expired session is
+    // dead even if the TTL-monitor has not swept it yet; delete lazily.
+    const session = await this.database.collection<Session>('sessions').findOne({ id }, { projection: { _id: 0 } });
+    if (!session) return null;
+    const expiresAt = session.expiresAt ? new Date(session.expiresAt as unknown as string).getTime() : NaN;
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      await this.database.collection<Session>('sessions').deleteOne({ id });
+      return null;
+    }
+    return session;
+  }
   async deleteSession(id: string) { await this.database.collection<Session>('sessions').deleteOne({ id }); }
   async saveContent(c: StoredContent) { await this.database.collection<StoredContent>('contents').replaceOne({ ownerId: c.ownerId, topicId: c.topicId }, c, { upsert: true }); return c; }
   async getContent(o: string, t: string) { return await this.database.collection<StoredContent>('contents').findOne({ ownerId: o, topicId: t }, { projection: { _id: 0 } }); }
@@ -843,6 +937,76 @@ class MongoRedisStore implements Store {
     await sub.connect();
     await sub.subscribe(channel(id), (p) => h(JSON.parse(p)));
     return async () => { await sub.unsubscribe(channel(id)); await sub.quit(); };
+  }
+  async listNotes(o: string) { return await this.database.collection<StoredNote>('notes').find({ ownerId: o }, { projection: { _id: 0 } }).toArray(); }
+  async listReadingStates(o: string) { return await this.database.collection<StoredReadingState>('reading_state').find({ ownerId: o }, { projection: { _id: 0 } }).toArray(); }
+  async listLearnerProfiles(o: string) { return await this.database.collection<StoredLearnerProfile>('learner_profiles').find({ ownerId: o }, { projection: { _id: 0 } }).toArray(); }
+  async deleteUser(id: string) {
+    const result = await this.database.collection<StoredUser>('users').deleteOne({ id });
+    return result.deletedCount > 0;
+  }
+  async wipeOwnerData(ownerId: string) {
+    const db = this.database;
+    const counts: Record<string, number> = {};
+    const sweepMany = async (key: string, collection: string, filter: Record<string, unknown>) => {
+      const result = await db.collection(collection).deleteMany(filter);
+      counts[key] = result.deletedCount;
+    };
+    await sweepMany('contents', 'contents', { ownerId });
+    await sweepMany('notes', 'notes', { ownerId });
+    await sweepMany('progress', 'progress', { ownerId });
+    await sweepMany('mistakes', 'mistakes', { ownerId });
+    await sweepMany('reviews', 'reviews', { ownerId });
+    await sweepMany('mocks', 'mocks', { ownerId });
+    await sweepMany('activities', 'activities', { ownerId });
+    await sweepMany('learnerProfiles', 'learner_profiles', { ownerId });
+    await sweepMany('readingStates', 'reading_state', { ownerId });
+    await sweepMany('chatSessions', 'chat_sessions', { ownerId });
+    await sweepMany('chatAttachments', 'chat_attachments', { ownerId });
+    await sweepMany('pendingChatActions', 'pending_chat_actions', { ownerId });
+    await sweepMany('sessions', 'sessions', { userId: ownerId });
+    await sweepMany('jobs', 'jobs', { ownerId });
+    await sweepMany('discussions', 'discussions', { authorId: ownerId });
+    // Strip this author's comments from other people's discussions (ids first,
+    // so a resolved marker pointing at a removed comment can be cleared).
+    {
+      const candidates = await db.collection<StoredDiscussion>('discussions').find({ 'comments.authorId': ownerId }, { projection: { _id: 0, id: 1, comments: 1 } }).toArray();
+      let removed = 0;
+      for (const post of candidates) {
+        const kept = (post.comments || []).filter((c) => c.authorId !== ownerId);
+        removed += (post.comments?.length || 0) - kept.length;
+        if (kept.length !== (post.comments?.length || 0)) {
+          await db.collection('discussions').updateOne({ id: post.id }, { $set: { comments: kept } });
+        }
+      }
+      counts.discussionComments = removed;
+    }
+    const ownedFlawIds = (await db.collection<StoredAgoraFlaw>('agora_flaws').find({ authorId: ownerId }, { projection: { _id: 0, id: 1 } }).toArray()).map((f) => f.id);
+    await sweepMany('agoraFlaws', 'agora_flaws', { authorId: ownerId });
+    await sweepMany('flawAttempts', 'agora_flaw_attempts', { $or: [{ userId: ownerId }, { flawId: { $in: ownedFlawIds } }] });
+    await sweepMany('flawComments', 'agora_flaw_comments', { $or: [{ authorId: ownerId }, { flawId: { $in: ownedFlawIds } }] });
+    await sweepMany('annotations', 'annotations', { ownerId });
+    const ownedDuelIds = (await db.collection<StoredDuel>('code_duels').find({ ownerId }, { projection: { _id: 0, id: 1 } }).toArray()).map((d) => d.id);
+    await sweepMany('duels', 'code_duels', { ownerId });
+    await sweepMany('duelTests', 'duel_tests', { $or: [{ userId: ownerId }, { duelId: { $in: ownedDuelIds } }] });
+    await sweepMany('blitzes', 'daily_blitzes', { ownerId });
+    await sweepMany('sharedKits', 'shared_kits', { ownerId });
+    await sweepMany('agoraPosts', 'agora_posts', { ownerId });
+    {
+      const candidates = await db.collection<StoredAgoraPost>('agora_posts').find({ 'comments.authorId': ownerId }, { projection: { _id: 0, id: 1, comments: 1, bestCommentId: 1 } }).toArray();
+      let removed = 0;
+      for (const post of candidates) {
+        const kept = (post.comments || []).filter((c) => c.authorId !== ownerId);
+        removed += (post.comments?.length || 0) - kept.length;
+        if (kept.length !== (post.comments?.length || 0)) {
+          const patch: Record<string, unknown> = { comments: kept };
+          if (post.bestCommentId && !kept.some((c) => c.id === post.bestCommentId)) patch.bestCommentId = null;
+          await db.collection('agora_posts').updateOne({ id: post.id }, { $set: patch });
+        }
+      }
+      counts.agoraPostComments = removed;
+    }
+    return counts;
   }
 }
 

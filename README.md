@@ -21,7 +21,7 @@ runtime online.
 | **Discussions** | A public, high-signal feed for doubts and thoughts — anchored to the exact tutorial or question, with upvotes, comments, resolution, and curated cold-start threads from day one |
 | **Guest reverse-trial** | Anyone can read the full curated curriculum, PYQ lab, and discussions — no sign-in — and convert when they're ready to save progress |
 | **Study OS** | Multi-goal tracking, diagnostic calibration, global search (Ctrl+K), achievements, weekly analytics, streaks |
-| **Reading Room** | A dynamic shelf of popular, genuinely insightful free blogs scoped to each learning universe and its syllabus modules |
+| **Discover** | A finite personalized edition (For You / Following / Explore / Saved) of free reads, videos and repos matched to your goal, with account saves, follows and mutes |
 
 ## Architecture
 
@@ -38,9 +38,9 @@ flowchart LR
 - `apps/web`: React app with a token-driven design system (`src/design`), a
   three.js stage (`src/three`), a motion kit (`src/motion`) and one page per
   screen (`src/pages`): landing → onboarding → Home · Mission · Lesson ·
-  Practice (sprint, mocks, flashcards, mistake notebook) · Reading Room with an
+  Practice (sprint, mocks, flashcards, mistake notebook) · Discover with an
   in-app reader · Discussions · Progress · Profile. Below 1080px the sidebar
-  becomes a five-item dock: Home · Mission · Practice · Reading · Discuss.
+  becomes a five-item dock: Home · Mission · Practice · Discover · Discuss.
 - `apps/api`: Express API — Google OAuth + signed sessions, curriculum, **question
   bank**, jobs + SSE, content/progress, **dashboard, study plans, SRS, mocks,
   doubts (three-tier: runtime RAG → direct model → curriculum), diagnostics,
@@ -189,7 +189,7 @@ progress and keep-alive heartbeats. Bring your own key — the repo ships none.
 | Discussions | `GET /api/discussions` (public), `POST /api/discussions`, `POST /api/discussions/:id/upvote`, `POST /api/discussions/:id/comments`, `POST /api/discussions/:id/resolve` |
 | Growth | `POST /api/doubt`, `GET/POST /api/diagnostic`, `GET /api/analytics/weekly`, `GET /api/achievements`, goals CRUD |
 | Swarm Chat | `POST/GET /api/chat/sessions`, `GET/PATCH/DELETE /api/chat/sessions/:id`, `POST /api/chat/sessions/:id/messages` (SSE stream of the Dean: consultant → tool → widget → text deltas) |
-| Reading Room | `GET /api/resources?goal=&module=&q=` — curated free blogs per universe, filterable by syllabus module |
+| Discover | `GET /api/discover/feed|saved|following|preferences`, `POST /refresh|explore|items/:id/save|hide|report|transform`, follows/mutes, privacy export/reset/delete; legacy `GET /api/resources` kept for compat |
 | Guest access | `GET /api/learning/content/:topicId` serves the curated local kit to anonymous readers (never persisted); guests also browse the PYQ catalog, diagnostic, daily challenge, and discussions |
 | Auth | `POST /api/auth/exchange` (login code → Bearer token), `GET /api/auth/status` |
 | Ops | `GET /health`, `GET /ready`, `GET /api/metrics` |

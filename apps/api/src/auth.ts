@@ -11,12 +11,44 @@
  * best-effort fallback for same-origin deployments.
  *
  * Tokens and codes are HMAC-signed with SESSION_SECRET (stateless, no store).
+ *
+ * Hardening (audit M1/M3): bearer tokens (`typ:'bearer'`) and single-use
+ * login codes (`typ:'login'`) are different token types. The HMAC is computed
+ * over `typ + '.' + payloadB64` (domain separation) AND the `typ` claim is
+ * required and checked, so a login code can never be replayed as a bearer
+ * token (or vice versa). Pre-launch breaking change: legacy typeless tokens
+ * are rejected and clients must sign in again.
+ *
+ * Revocation (audit M3): bearer payloads carry `tv` (the user's
+ * `tokenVersion`). Logout increments the stored version, which revokes every
+ * bearer minted before it. `verifyBearerToken` exposes `tv` so `userFor` can
+ * compare it against the stored user record.
  */
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
+export type TokenTyp = 'bearer' | 'login';
+
+const PLACEHOLDER_SECRETS = new Set([
+  'replace-with-a-long-random-value',
+  'development-only-session-secret',
+]);
+
 function secret(): string {
-  return process.env.SESSION_SECRET || 'development-only-session-secret';
+  const value = process.env.SESSION_SECRET || '';
+  if (value) {
+    if (process.env.NODE_ENV === 'production' && (PLACEHOLDER_SECRETS.has(value) || value.length < 32)) {
+      throw new Error('SESSION_SECRET is a placeholder or shorter than 32 characters — set a long random secret in production.');
+    }
+    return value;
+  }
+  // Dev fallback ONLY outside production. In production we refuse to sign
+  // with a world-known secret (minutes of boot guard in server.ts throws
+  // first; this is the backstop for direct importers of this module).
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('SESSION_SECRET is required in production (refusing to fall back to the development secret).');
+  }
+  return 'development-only-session-secret';
 }
 
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 30;
@@ -54,55 +86,89 @@ function b64urlDecode(text: string): string | null {
   }
 }
 
-function signatureFor(payload: string): string {
-  return createHmac('sha256', secret()).update(payload).digest('base64url');
+/** Domain-separated signature: HMAC over `typ + '.' + payloadB64`. */
+function signatureFor(typ: TokenTyp, payload: string): string {
+  return createHmac('sha256', secret()).update(`${typ}.${payload}`).digest('base64url');
 }
 
-function verifiedPayload(token: string): Record<string, any> | null {
+function verifiedPayload(token: string, expectedTyp: TokenTyp): Record<string, any> | null {
   const parts = String(token || '').split('.');
   if (parts.length !== 2) return null;
   const [payload, signature] = parts;
   if (!payload || !signature) return null;
-  const expected = signatureFor(payload);
+  // Signing over the expected typ means a token minted for the other typ
+  // fails here; the explicit typ-claim check below is belt-and-braces.
+  const expected = signatureFor(expectedTyp, payload);
   const actual = Buffer.from(signature);
   const wanted = Buffer.from(expected);
   if (actual.length !== wanted.length || !timingSafeEqual(actual, wanted)) return null;
   try {
     const parsed = JSON.parse(b64urlDecode(payload) || '');
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (parsed.typ !== expectedTyp) return null;
+    return parsed;
   } catch {
     return null;
   }
 }
 
-/** Long-lived Bearer token binding a user id. */
-export function issueToken(userId: string): string {
-  const payload = b64urlEncode(JSON.stringify({ sub: userId, iat: Date.now(), exp: Date.now() + TOKEN_TTL_MS }));
-  return `${payload}.${signatureFor(payload)}`;
+/** Long-lived Bearer token binding a user id + token version (`tv`). */
+export function issueToken(userId: string, tokenVersion = 0): string {
+  const tv = Number.isFinite(Number(tokenVersion)) && Number(tokenVersion) >= 0 ? Math.trunc(Number(tokenVersion)) : 0;
+  const payload = b64urlEncode(JSON.stringify({
+    sub: userId, typ: 'bearer' satisfies TokenTyp, tv,
+    iat: Date.now(), exp: Date.now() + TOKEN_TTL_MS,
+  }));
+  return `${payload}.${signatureFor('bearer', payload)}`;
 }
 
-/** Returns the user id when the token is valid and unexpired. */
-export function verifyToken(token: string | null | undefined): string | null {
-  const parsed = verifiedPayload(token || '');
+/**
+ * Returns the user id when the token is a valid, unexpired token of the
+ * expected type. Defaults to `'bearer'` (back-compat for existing callers);
+ * pass `'login'` only via `redeemLoginCode` semantics. Legacy typeless
+ * tokens are rejected.
+ */
+export function verifyToken(
+  token: string | null | undefined,
+  expectedTyp: TokenTyp = 'bearer',
+): string | null {
+  const parsed = verifiedPayload(token || '', expectedTyp);
   if (!parsed || typeof parsed.sub !== 'string' || typeof parsed.exp !== 'number') return null;
   if (parsed.exp < Date.now()) return null;
   return parsed.sub;
 }
 
-/** Single-use login code issued at the end of the OAuth dance. */
+/** Verified bearer payload (subject + token version) or null. */
+export function verifyBearerToken(token: string | null | undefined): { sub: string; tv: number } | null {
+  // (body below; `verifyBearer` alias exported after the definition)
+  const parsed = verifiedPayload(token || '', 'bearer');
+  if (!parsed || typeof parsed.sub !== 'string' || typeof parsed.exp !== 'number') return null;
+  if (parsed.exp < Date.now()) return null;
+  const tv = Number.isFinite(Number(parsed.tv)) && Number(parsed.tv) >= 0 ? Math.trunc(Number(parsed.tv)) : 0;
+  return { sub: parsed.sub, tv };
+}
+/** Alias matching the audit wording (`verifyBearer`). */
+export const verifyBearer = verifyBearerToken;
+
+/** Single-use login code issued at the end of the OAuth dance (`typ:'login'`). */
 export function issueLoginCode(userId: string): string {
   const nonce = randomBytes(16).toString('base64url');
-  const payload = b64urlEncode(JSON.stringify({ sub: userId, nonce, exp: Date.now() + CODE_TTL_MS }));
-  return `${payload}.${signatureFor(payload)}`;
+  const payload = b64urlEncode(JSON.stringify({
+    sub: userId, typ: 'login' satisfies TokenTyp, nonce, exp: Date.now() + CODE_TTL_MS,
+  }));
+  return `${payload}.${signatureFor('login', payload)}`;
 }
 
-/** Redeems a login code exactly once; returns the user id or null. */
+/**
+ * Redeems a login code exactly once; returns the user id or null.
+ * Bearer tokens are rejected here (`typ:'bearer'` never redeems as a code).
+ */
 export function redeemLoginCode(code: string | null | undefined): string | null {
   const raw = String(code || '');
   if (!raw) return null;
   pruneUsedCodes();
   if (usedCodes.has(raw)) return null;
-  const parsed = verifiedPayload(raw);
+  const parsed = verifiedPayload(raw, 'login');
   if (!parsed || typeof parsed.sub !== 'string' || typeof parsed.exp !== 'number') return null;
   if (parsed.exp < Date.now()) return null;
   usedCodes.set(raw, parsed.exp);

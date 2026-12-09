@@ -25,6 +25,10 @@
  */
 import { createHash } from 'node:crypto';
 import { promises as dns } from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
+import { Readable } from 'node:stream';
+import { createGunzip, createInflate, createBrotliDecompress } from 'node:zlib';
 import { resourcesFor, RESOURCE_UNIVERSES } from './resources.js';
 
 export type ReaderArticle = {
@@ -83,55 +87,357 @@ function ipv4Private(ip: string): boolean {
     || (a === 198 && (b === 18 || b === 19));
 }
 
+function parseIpv6Groups(ip: string): number[] | null {
+  let addr = ip.toLowerCase().replace(/^\[/, '').replace(/\]$/, '');
+  // Embedded dotted IPv4 in the low 32 bits (e.g. ::ffff:127.0.0.1).
+  if (addr.includes('.')) {
+    const lastColon = addr.lastIndexOf(':');
+    if (lastColon < 0) return null;
+    const v4 = addr.slice(lastColon + 1).split('.').map(Number);
+    if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    const hi = ((v4[0] << 8) | v4[1]).toString(16);
+    const lo = ((v4[2] << 8) | v4[3]).toString(16);
+    addr = `${addr.slice(0, lastColon)}:${hi}:${lo}`;
+  }
+  const halves = addr.split('::');
+  if (halves.length > 2) return null;
+  const parseSide = (side: string): number[] | null => {
+    if (!side) return [];
+    const groups: number[] = [];
+    for (const part of side.split(':')) {
+      if (!/^[0-9a-f]{1,4}$/.test(part)) return null;
+      groups.push(parseInt(part, 16));
+    }
+    return groups;
+  };
+  const head = parseSide(halves[0]);
+  if (!head) return null;
+  if (halves.length === 1) return head.length === 8 ? head : null;
+  const tail = parseSide(halves[1]);
+  if (!tail) return null;
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0) return null;
+  return [...head, ...Array(missing).fill(0), ...tail];
+}
+
+function ipv4FromGroups(groups: number[]): string {
+  return `${(groups[6] >> 8) & 0xff}.${groups[6] & 0xff}.${(groups[7] >> 8) & 0xff}.${groups[7] & 0xff}`;
+}
+
 function ipv6Private(ip: string): boolean {
-  const normalized = ip.toLowerCase().split('%')[0];
-  if (normalized === '::1' || normalized === '::') return true;
-  // Unique-local (fc00::/7), link-local (fe80::/10), and IPv4-mapped forms.
-  if (/^f[cd][0-9a-f]{2}:/.test(normalized)) return true;
-  if (/^fe[89ab][0-9a-f]:/.test(normalized)) return true;
-  if (normalized.startsWith('::ffff:')) return ipv4Private(normalized.slice(7));
+  const normalized = ip.toLowerCase().split('%')[0].trim();
+  const groups = parseIpv6Groups(normalized);
+  // Fail closed: an address we cannot parse is treated as private.
+  if (!groups) return true;
+  // Unspecified, loopback.
+  if (groups.every((g) => g === 0)) return true;
+  if (groups[7] === 1 && groups.slice(0, 7).every((g) => g === 0)) return true;
+  const [g0, g1, g2, g3, g4, g5] = groups;
+  // Multicast ff00::/8 is never a legitimate fetchback target.
+  if ((g0 & 0xff00) === 0xff00) return true;
+  // 6to4 2002::/16 embeds an IPv4 in groups 1-2; block when it is private.
+  if (g0 === 0x2002) {
+    const embedded = `${(g1 >> 8) & 0xff}.${g1 & 0xff}.${(g2 >> 8) & 0xff}.${g2 & 0xff}`;
+    if (ipv4Private(embedded)) return true;
+  }
+  // Local-use NAT64 64:ff9b:1::/48 is not a public target.
+  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001) return true;
+  // Unique-local (fc00::/7), link-local (fe80::/10), deprecated site-local (fec0::/10).
+  if ((g0 & 0xfe00) === 0xfc00) return true;
+  if ((g0 & 0xffc0) === 0xfe80) return true;
+  if ((g0 & 0xffc0) === 0xfec0) return true;
+  // Discard-only 100::/64.
+  if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) return true;
+  const headZero = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
+  // IPv4-mapped ::ffff:0:0/96 and IPv4-compatible ::/96 (excluding handled ::/::1).
+  if (headZero && (g5 === 0xffff || g5 === 0)) return ipv4Private(ipv4FromGroups(groups));
+  // Well-known NAT64 64:ff9b::/96 embeds the target IPv4 in the low 32 bits.
+  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
+    return ipv4Private(ipv4FromGroups(groups));
+  }
   return false;
 }
 
-function isPrivateAddress(address: string): boolean {
+export function isPrivateAddress(address: string): boolean {
   const family = address.includes(':') ? 6 : 4;
   return family === 6 ? ipv6Private(address) : ipv4Private(address);
 }
 
-async function assertPublicUrl(raw: string): Promise<URL> {
+export type DnsLookupFn = (hostname: string, options: { all: true; verbatim: true }) => Promise<Array<{ address: string; family: number }>>;
+
+/** Injectable DNS lookup (tests) — production path is the real resolver. */
+export const defaultDnsLookup: DnsLookupFn = (host, opts) => dns.lookup(host, opts) as Promise<Array<{ address: string; family: number }>>;
+
+export type AssertPublicUrlOptions = {
+  /** Test seam only (local pinned-transport servers): permit nonstandard ports. Production never sets this. */
+  allowNonstandardPort?: boolean;
+  /** Test seam only: treat the injected resolver's answers as already validated (skip the private-range check) so a loopback test server can stand in for a public host. Production never sets this. */
+  trustLookupResults?: boolean;
+};
+
+/** A URL plus every validated address for its host — the pinning unit guardedFetch connects to. */
+export type ResolvedPublicUrl = {
+  url: URL;
+  addresses: Array<{ address: string; family: number }>;
+};
+
+/**
+ * Validate a candidate fetch URL and resolve ALL of its addresses.
+ * Fails closed when ANY answer is private (a host that sometimes answers
+ * privately is never pinned). Only the scheme's default port is allowed
+ * (443/https, 80/http; explicit default ports normalize away in URL).
+ *
+ * Back-compat: resolves to the URL itself with `.addresses` (and `.url`)
+ * attached, so existing `url.hostname` callers keep working while
+ * `const { url, addresses } = await assertPublicUrl(...)` also works.
+ */
+export async function assertPublicUrl(
+  raw: string,
+  lookupFn: DnsLookupFn = defaultDnsLookup,
+  options: AssertPublicUrlOptions = {},
+): Promise<URL> {
   let url: URL;
   try { url = new URL(raw); } catch { throw new Error('That reading link is not a valid URL.'); }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Only public http(s) reading links are supported.');
   if (url.username || url.password) throw new Error('Links with embedded credentials are not supported.');
+  if (!options.allowNonstandardPort) {
+    const port = url.port ? Number(url.port) : (url.protocol === 'https:' ? 443 : 80);
+    const allowedPort = url.protocol === 'https:' ? 443 : 80;
+    if (port !== allowedPort) throw new Error('Only standard http(s) ports are supported.');
+  }
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   if (!host || BLOCKED_HOSTS.has(host) || host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.localhost')) {
     throw new Error('That host is not available to the reader.');
   }
-  const addresses = await dns.lookup(host, { all: true, verbatim: true }).catch(() => []);
-  if (!addresses.length) throw new Error('The publisher host could not be resolved.');
-  if (addresses.some((entry) => isPrivateAddress(entry.address))) {
+  // IP-literal hosts are checked directly and are never trusted via the
+  // resolver seam: a redirect to http://127.0.0.1/... is private, full stop.
+  const isLiteralHost = /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':');
+  if (isLiteralHost && isPrivateAddress(host)) {
     throw new Error('That host resolves to a private network address.');
   }
+  const addresses = await lookupFn(host, { all: true, verbatim: true }).catch(() => []);
+  if (!addresses.length) throw new Error('The publisher host could not be resolved.');
+  if (!options.trustLookupResults && addresses.some((entry) => isPrivateAddress(entry.address))) {
+    throw new Error('That host resolves to a private network address.');
+  }
+  (url as URL & { addresses?: ResolvedPublicUrl['addresses']; url?: URL }).addresses = addresses;
+  (url as URL & { addresses?: ResolvedPublicUrl['addresses']; url?: URL }).url = url;
   return url;
 }
 
-async function guardedFetch(raw: string): Promise<{ response: Response; finalUrl: string }> {
-  let current = await assertPublicUrl(raw);
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    const response = await fetch(current, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: {
-        'user-agent': USER_AGENT,
-        accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
-        'accept-language': 'en',
-      },
+/** Explicit pinning form of assertPublicUrl: `{ url, addresses }` with no back-compat sugar. */
+export async function resolvePublicUrl(
+  raw: string,
+  lookupFn: DnsLookupFn = defaultDnsLookup,
+  options: AssertPublicUrlOptions = {},
+): Promise<ResolvedPublicUrl> {
+  const url = await assertPublicUrl(raw, lookupFn, options);
+  const addresses = (url as URL & { addresses?: ResolvedPublicUrl['addresses'] }).addresses || [];
+  return { url, addresses };
+}
+
+export type GuardedFetchOptions = {
+  lookupFn?: DnsLookupFn;
+  /** Test seam: when provided, requests go through this fetch (no real socket). Production code never injects one. */
+  fetchImpl?: typeof fetch;
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  /** Test seam forwarded to assertPublicUrl (pinned local servers). */
+  allowNonstandardPort?: boolean;
+  /** Test seam forwarded to assertPublicUrl (injected resolver = validated answers). */
+  trustLookupResults?: boolean;
+};
+
+/**
+ * SSRF-guarded fetch with connect-time DNS pinning.
+ *
+ * Each hop: validate + resolve via assertPublicUrl (ALL answers must be
+ * public, standard port only), then connect DIRECTLY to one of those
+ * validated IP literals — the hostname is never re-resolved, so a
+ * DNS-rebinding answer cannot race the check. The original Host header
+ * and (for TLS) SNI servername are preserved, and certificates verify
+ * against the hostname with rejectUnauthorized at its default. Manual
+ * redirects (<=4) are re-validated and re-pinned per hop; credential
+ * headers are stripped on cross-origin hops. Timeouts are per-hop with
+ * an overall deadline of timeoutMs * (MAX_REDIRECTS + 1) from the first
+ * hop; caller byte caps (readBodyCapped) bound the streamed body.
+ *
+ * Transport note: node:http/https directly (stdlib, testable against a
+ * local server, no new dependency). We request `Accept-Encoding:
+ * identity` and still decode gzip/deflate/br if a server insists, so
+ * decoded bytes are what the caller's byte cap sees. Residuals: direct
+ * connections only (HTTP(S) proxies and HTTP/2 ALPN are not negotiated —
+ * HTTP/1.1 only), which matches the previous fetch path in proxyless
+ * deployments.
+ */
+const REDIRECT_SENSITIVE_HEADERS = new Set([
+  'authorization', 'cookie', 'x-subscription-token', 'x-api-key', 'api-key',
+  'x-auth-token', 'proxy-authorization',
+]);
+
+type PinnedResponse = { response: Response; destroy: () => void };
+
+function pinnedAttempt(
+  url: URL,
+  address: { address: string; family: number },
+  headers: Record<string, string>,
+  deadlineAt: number,
+  signal?: AbortSignal,
+): Promise<{ res: http.IncomingMessage; req: http.ClientRequest }> {
+  return new Promise((resolve, reject) => {
+    const isHttps = url.protocol === 'https:';
+    const port = url.port ? Number(url.port) : (isHttps ? 443 : 80);
+    let settled = false;
+    const fail = (error: Error) => { if (!settled) { settled = true; reject(error); } };
+    const succeed = (value: { res: http.IncomingMessage; req: http.ClientRequest }) => { if (!settled) { settled = true; resolve(value); } };
+    const remaining = deadlineAt - Date.now();
+    if (remaining <= 0) { fail(new Error('The publisher took too long to respond.')); return; }
+    const requestOptions: http.RequestOptions & { servername?: string } = {
+      hostname: address.address,
+      family: address.family,
+      port,
+      method: 'GET',
+      path: `${url.pathname || '/'}${url.search}`,
+      headers,
+      timeout: remaining,
+    };
+    if (isHttps) {
+      // SNI + certificate verification stay bound to the URL hostname even
+      // though the socket connects to the validated IP literal.
+      requestOptions.servername = url.hostname;
+    }
+    const req = isHttps ? https.request(requestOptions) : http.request(requestOptions);
+    const onAbort = () => {
+      const error = new Error('The fetch was aborted.');
+      (error as { name?: string }).name = 'AbortError';
+      req.destroy(error);
+      fail(error);
+    };
+    if (signal) {
+      if (signal.aborted) { onAbort(); return; }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    req.setTimeout(remaining, () => {
+      const error = new Error('The publisher took too long to respond.');
+      req.destroy(error);
+      fail(error);
     });
+    req.on('error', fail);
+    req.on('response', (res) => {
+      req.off('error', fail);
+      res.on('error', fail);
+      succeed({ res, req });
+    });
+    req.end();
+  });
+}
+
+async function pinnedGet(
+  url: URL,
+  addresses: Array<{ address: string; family: number }>,
+  headers: Record<string, string>,
+  deadlineAt: number,
+  signal?: AbortSignal,
+): Promise<PinnedResponse> {
+  if (!addresses.length) throw new Error('The publisher host could not be resolved.');
+  let lastError: Error | null = null;
+  // Try validated addresses in resolver order; every candidate here was
+  // already proven public, so falling through on connect failure is safe.
+  for (const address of addresses) {
+    if (Date.now() > deadlineAt) throw new Error('The publisher took too long to respond.');
+    try {
+      const { res, req } = await pinnedAttempt(url, address, headers, deadlineAt, signal);
+      const encoding = String(res.headers['content-encoding'] || 'identity').toLowerCase();
+      let stream: Readable = res as unknown as Readable;
+      let decompressing = false;
+      if (encoding === 'gzip' || encoding === 'x-gzip') { stream = stream.pipe(createGunzip()); decompressing = true; }
+      else if (encoding === 'deflate') { stream = stream.pipe(createInflate()); decompressing = true; }
+      else if (encoding === 'br') { stream = stream.pipe(createBrotliDecompress()); decompressing = true; }
+      else if (encoding !== 'identity' && encoding !== '') {
+        res.destroy();
+        throw new Error(`The publisher used an unsupported content encoding (${encoding.slice(0, 40)}).`);
+      }
+      const destroy = () => { try { res.destroy(); } catch { /* already gone */ } try { req.destroy(); } catch { /* already gone */ } };
+      const responseHeaders = new Headers();
+      for (const [name, value] of Object.entries(res.headers)) {
+        if (value === undefined) continue;
+        if (decompressing && (name === 'content-encoding' || name === 'content-length')) continue;
+        responseHeaders.set(name, Array.isArray(value) ? value.join(', ') : String(value));
+      }
+      const noBody = res.statusCode === 204 || res.statusCode === 304;
+      if (noBody) destroy();
+      const response = new Response(noBody ? null : (Readable.toWeb(stream) as any), {
+        status: res.statusCode || 502,
+        statusText: res.statusMessage || '',
+        headers: responseHeaders,
+      });
+      return { response, destroy };
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      if ((lastError as { name?: string }).name === 'AbortError') throw lastError;
+      // Connect-level failure before any response: try the next validated address.
+    }
+  }
+  throw lastError || new Error('The publisher host could not be reached.');
+}
+
+export async function guardedFetch(raw: string, options: GuardedFetchOptions = {}): Promise<{ response: Response; finalUrl: string }> {
+  const lookupFn = options.lookupFn || defaultDnsLookup;
+  const assertOptions: AssertPublicUrlOptions = {
+    allowNonstandardPort: Boolean(options.allowNonstandardPort),
+    trustLookupResults: Boolean(options.trustLookupResults),
+  };
+  const timeoutMs = options.timeoutMs || FETCH_TIMEOUT_MS;
+  const startedAt = Date.now();
+  const overallDeadline = startedAt + timeoutMs * (MAX_REDIRECTS + 1);
+  let current = await assertPublicUrl(raw, lookupFn, assertOptions);
+  const requestHeaders: Record<string, string> = {
+    'user-agent': USER_AGENT,
+    accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
+    'accept-language': 'en',
+    ...(options.headers || {}),
+  };
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    let response: Response;
+    let destroyBody: (() => void) | null = null;
+    if (options.fetchImpl) {
+      // Injected-fetch test seam: no socket is opened, so pinning is moot;
+      // validation + redirect handling still apply exactly as production.
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
+      const signals = options.signal ? [timeoutSignal, options.signal] : [timeoutSignal];
+      const combinedSignal = signals.length > 1 && typeof (AbortSignal as any).any === 'function'
+        ? (AbortSignal as any).any(signals) : signals[signals.length - 1];
+      response = await options.fetchImpl(current, {
+        redirect: 'manual',
+        signal: combinedSignal,
+        headers: { ...requestHeaders },
+      });
+    } else {
+      const addresses = (current as URL & { addresses?: ResolvedPublicUrl['addresses'] }).addresses || [];
+      const hopDeadline = Math.min(Date.now() + timeoutMs, overallDeadline);
+      const pinned = await pinnedGet(current, addresses, {
+        ...requestHeaders,
+        host: current.host,
+        'accept-encoding': 'identity',
+      }, hopDeadline, options.signal);
+      response = pinned.response;
+      destroyBody = pinned.destroy;
+    }
     if ([301, 302, 303, 307, 308].includes(response.status)) {
-      void response.body?.cancel();
+      void response.body?.cancel().catch(() => {});
+      destroyBody?.();
       const location = response.headers.get('location');
       if (!location) throw new Error('The publisher returned an empty redirect.');
-      current = await assertPublicUrl(new URL(location, current).toString());
+      const next = await assertPublicUrl(new URL(location, current).toString(), lookupFn, assertOptions);
+      // Manual handling must strip credentials cross-origin so provider
+      // tokens (GitHub/Brave) are never forwarded to a redirect target.
+      if (next.origin !== current.origin) {
+        for (const key of Object.keys(requestHeaders)) {
+          if (REDIRECT_SENSITIVE_HEADERS.has(key.toLowerCase())) delete requestHeaders[key];
+        }
+      }
+      current = next;
       continue;
     }
     return { response, finalUrl: current.toString() };
@@ -254,18 +560,9 @@ async function assertRobotsAllowed(url: URL): Promise<void> {
   let text: string | null = cached ? cached.text : undefined as unknown as string | null;
   if (!cached || Date.now() - cached.at > ROBOTS_TTL_MS) {
     try {
-      // Same SSRF DNS gate as article fetches — robots.txt is still a fetch.
-      const robotsUrl = await assertPublicUrl(`${origin}/robots.txt`);
-      const res = await fetch(robotsUrl, {
-        signal: AbortSignal.timeout(2_500),
-        headers: { 'user-agent': USER_AGENT },
-        redirect: 'manual',
-      });
-      if (res.status >= 300 && res.status < 400) {
-        text = null;
-      } else {
-        text = res.ok ? (await res.text()).slice(0, 32_768) : null;
-      }
+      // Same pinned SSRF path as article fetches — robots.txt is still a fetch.
+      const { response } = await guardedFetch(`${origin}/robots.txt`, { timeoutMs: 2_500 });
+      text = response.ok ? (await readBodyCapped(response, 32_768)).toString('utf8') : null;
     } catch {
       text = null; // Unreachable robots.txt: most small publishers allow crawling.
     }
@@ -783,9 +1080,12 @@ async function fetchTextCapped(raw: string, maxBytes: number): Promise<string> {
 async function trafilaturaArticle(html: string, finalUrl: string, runtimeUrl?: string): Promise<ReaderArticle | null> {
   if (!runtimeUrl) return null;
   try {
+    // Parity with topic-job dispatch: the runtime authenticates callers via
+    // x-eduswarm-runtime-secret when one is configured.
+    const runtimeSecret = process.env.AGENT_RUNTIME_SECRET || process.env.RUNTIME_SECRET || '';
     const res = await fetch(`${runtimeUrl.replace(/\/$/, '')}/v1/reader/extract`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(runtimeSecret ? { 'x-eduswarm-runtime-secret': runtimeSecret } : {}) },
       body: JSON.stringify({ url: finalUrl, html: html.slice(0, 250_000) }),
       signal: AbortSignal.timeout(12_000),
     });

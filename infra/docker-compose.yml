@@ -1,7 +1,8 @@
 services:
   mongo:
     image: mongo:7
-    ports: ["27017:27017"]
+    # Loopback-only: host debugging still works, the LAN/internet cannot reach it.
+    ports: ["127.0.0.1:27017:27017"]
     volumes: ["mongo-data:/data/db"]
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
@@ -10,7 +11,7 @@ services:
       retries: 10
   redis:
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    ports: ["127.0.0.1:6379:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -18,7 +19,7 @@ services:
       retries: 10
   qdrant:
     image: qdrant/qdrant:v1.12.4
-    ports: ["6333:6333"]
+    ports: ["127.0.0.1:6333:6333"]
     volumes: ["qdrant-data:/qdrant/storage"]
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:6333/healthz"]
@@ -29,6 +30,16 @@ services:
     build: ../apps/api
     ports: ["4000:4000"]
     environment:
+      # Production posture inside compose too: google auth (never demo) and a
+      # real SESSION_SECRET from the host env (>=32 random chars; the API
+      # refuses to boot in production without one). Google OAuth values are
+      # likewise passed through for sign-in to work.
+      NODE_ENV: production
+      AUTH_MODE: google
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      AGENT_RUNTIME_SECRET: ${AGENT_RUNTIME_SECRET:-}
       PORT: 4000
       AGENT_RUNTIME_URL: http://agent-runtime:8000
       CORS_ORIGINS: http://localhost:5173
@@ -55,6 +66,10 @@ services:
     build: ../services/agent-runtime
     environment:
       PORT: 8000
+      # main.py reads RUNTIME_SECRET first, then AGENT_RUNTIME_SECRET; wire
+      # both names to the same host secret the API presents.
+      AGENT_RUNTIME_SECRET: ${AGENT_RUNTIME_SECRET:-}
+      RUNTIME_SECRET: ${AGENT_RUNTIME_SECRET:-}
       QDRANT_URL: http://qdrant:6333
       QDRANT_COLLECTION: eduswarm_knowledge
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.your-provider.com/v1}

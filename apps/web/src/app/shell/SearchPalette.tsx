@@ -1,7 +1,7 @@
 /** ⌘K palette: one input that searches places, questions and saved lessons. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Bookmark, BookOpen, CircleHelp, Search } from 'lucide-react';
+import { ArrowRight, Bookmark, BookOpen, CircleHelp, Library, Search } from 'lucide-react';
 import { useApp } from '../store';
 import type { Page, Topic } from '../types';
 import { apiGet } from '../../lib/api';
@@ -56,7 +56,8 @@ export function SearchPalette() {
         jump('mission', 'Today’s quest', 'Time-boxed plan', 'plan'),
         jump('practice', 'Arena', 'Skirmishes and boss fights', 'practice'),
         jump('cards', 'Loot', 'Spaced repetition', 'flashcards'),
-        jump('reading', 'Archive', 'Curated resources', 'library'),
+        jump('discover', 'Discover', 'Your personalized edition', 'discover'),
+        { key: 'sources', group: 'Jump to', title: 'Source Library', meta: 'Import a source and learn from it', icon: <Library />, run: () => go('sources') },
         jump('dean', 'Ask the Dean', 'Chat with files and tutorials', 'chat'),
         jump('progress', 'Journey', 'Mastery, XP and medals', 'progress'),
       );

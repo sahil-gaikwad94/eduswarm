@@ -33,6 +33,11 @@ services:
         sync: false
       - key: SESSION_SECRET
         generateValue: true
+      # Shared secret the API presents to the agent runtime. Set the SAME
+      # value on the agent service (both its RUNTIME_SECRET and
+      # AGENT_RUNTIME_SECRET names read the one secret-manager value).
+      - key: AGENT_RUNTIME_SECRET
+        sync: false
       - key: MONGODB_URI
         sync: false
       - key: REDIS_URL
@@ -73,6 +78,13 @@ services:
       mountPath: /tmp/eduswarm-state
       sizeGB: 1
     envVars:
+      # Shared-secret gate for /v1/* (main.py reads RUNTIME_SECRET first, then
+      # AGENT_RUNTIME_SECRET). Set BOTH to the same secret-manager value as
+      # AGENT_RUNTIME_SECRET on the eduswarm-api service.
+      - key: RUNTIME_SECRET
+        sync: false
+      - key: AGENT_RUNTIME_SECRET
+        sync: false
       - key: EDUSWARM_STATE_DIR
         value: /tmp/eduswarm-state
       # Same BYO provider as the API. The SQLite FTS5 index over all 299

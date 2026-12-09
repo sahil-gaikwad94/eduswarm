@@ -6,6 +6,29 @@
     <meta name="description" content="EduSwarm — the Dean-led AI learning platform. GATE CSE, full-stack engineering and AI/ML universes with evidence-gated lessons, spaced repetition and mocks." />
     <meta name="theme-color" content="#F3F5FB" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#060A14" media="(prefers-color-scheme: dark)" />
+    <meta name="referrer" content="no-referrer" />
+    <!--
+      Security headers (audit round 1): Referrer-Policy above is effective via
+      meta. X-Frame-Options/nosniff are enforced via vite server/preview
+      headers in dev/preview; production static hosting must set them (and CSP)
+      as real response headers — meta equivalents are not reliably honored.
+
+      CSP FOLLOW-UP (assembled, deliberately NOT enabled as a meta tag yet):
+      default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;
+      style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:;
+      font-src 'self' data:; media-src 'self' blob: https:;
+      frame-src https://www.youtube-nocookie.com; worker-src 'self' blob:;
+      connect-src 'self' https://eduswarm-api.onrender.com http://localhost:4000 ws://localhost:* wss://localhost:* https://cdn.jsdelivr.net;
+      manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'
+      (plus header-only: frame-ancestors 'none').
+      Why not enabled in one pass: the inline boot script/style below force
+      'unsafe-inline'; the code sandbox's Blob worker importScripts Pyodide
+      (+wasm fetches) from cdn.jsdelivr.net inside the worker; connect-src
+      origins vary per deployment (VITE_API_URL); and Vite dev HMR needs
+      eval/ws allowances. Enabling a guessed meta CSP risks silently breaking
+      the built app, so ship it as a host response header after verifying the
+      policy above against the deployed bundle (console violations first).
+    -->
     <title>EduSwarm — meet your learning swarm</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/brand/icon-32.png" />

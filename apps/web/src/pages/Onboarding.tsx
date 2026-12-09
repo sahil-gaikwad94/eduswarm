@@ -9,6 +9,7 @@ import { useApp } from '../app/store';
 import { cx } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { loadCatalog, type CatalogQuestion } from '../lib/catalog';
+import { apiPost } from '../lib/api';
 import { UNIVERSES, universeById, type UniverseId } from '../lib/theme';
 import { Segmented } from '../motion/primitives';
 import { Button, Card, Field } from '../components/primitives';
@@ -66,6 +67,7 @@ export function Onboarding() {
   const [busy, setBusy] = useState(false);
   const [diag, setDiag] = useState<Diagnostic | null>(null);
   const [diagLoading, setDiagLoading] = useState(false);
+  const [diagBusy, setDiagBusy] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
 
@@ -103,10 +105,18 @@ export function Onboarding() {
     }
   };
 
-  const answerDiagnostic = (choice: number) => {
-    if (!diag) return;
+  // Diagnostic grading is server-side (audit M2): the catalog ships no answers.
+  const answerDiagnostic = async (choice: number) => {
+    if (!diag || diagBusy) return;
     haptic('select');
-    const correct = diag.correct + (choice === diag.questions[diag.index].answer ? 1 : 0);
+    setDiagBusy(true);
+    let isRight = false;
+    try {
+      const graded = await apiPost('/api/quiz/grade', { questionId: diag.questions[diag.index].id, selectedIndex: choice });
+      isRight = Boolean(graded.correct);
+    } catch { isRight = false; }
+    setDiagBusy(false);
+    const correct = diag.correct + (isRight ? 1 : 0);
     if (diag.index + 1 < diag.questions.length) {
       setDiag({ ...diag, index: diag.index + 1, correct });
       return;
@@ -268,7 +278,7 @@ export function Onboarding() {
                   <p className="onboarding-diag-q"><PlainText text={diag.questions[diag.index].question} /></p>
                   <div className="onboarding-diag-options">
                     {diag.questions[diag.index].options.map((option, index) => (
-                      <button key={option} type="button" className="option" onClick={() => answerDiagnostic(index)}>
+                      <button key={option} type="button" className="option" disabled={diagBusy} onClick={() => void answerDiagnostic(index)}>
                         <span className="option-key" aria-hidden>{index + 1}</span>
                         <span><PlainText text={option} /></span>
                       </button>

@@ -72,7 +72,7 @@ export function KitGallery() {
         </Row>
         <Row label="Icon only">
           <Tooltip label="Search" hint="Places, questions, notes · ⌘K"><IconButton label="Search"><Search /></IconButton></Tooltip>
-          <Tooltip label="Save for later" hint="Adds to your Archive"><IconButton label="Save"><Star /></IconButton></Tooltip>
+          <Tooltip label="Save for later" hint="Adds to your Discover saves"><IconButton label="Save"><Star /></IconButton></Tooltip>
           <IconButton label="Toggle theme"><Sparkles /></IconButton>
         </Row>
       </Section>

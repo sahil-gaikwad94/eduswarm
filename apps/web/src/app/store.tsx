@@ -5,7 +5,7 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { API, apiGet, apiPatch, apiPost, getToken, setToken } from '../lib/api';
-import { loadPack, savePack } from '../lib/offline';
+import { clearSignOutCaches, loadPack, savePack } from '../lib/offline';
 import { applyUniverse, readUniverse, universeById } from '../lib/theme';
 import type {
   AuthStatus, Dashboard, Job, OnboardingPayload, Pack, Page, ProgressRow, StudyPlan, Topic, TopicMastery, UniverseId, User,
@@ -14,7 +14,7 @@ import type {
 export type View = 'landing' | 'onboarding' | 'app';
 type Status = 'booting' | 'ready' | 'error';
 
-const GUEST_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'library']);
+const GUEST_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice']);
 const GUEST_USER: User = {
   id: 'guest', name: 'Explorer', skillLevel: 'beginner', dailyMinutes: 60,
   avatar: { base: 'owl', color: 'ember', accessory: 'glasses' }, goals: [],
@@ -29,7 +29,7 @@ const GUEST_KEY = 'eduswarm.guest';
 const CHAT_SESSION_KEY = 'eduswarm.chat.session';
 
 /** Reading surfaces where the Dean drawer is allowed. */
-const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'kit-practice', 'flashcards', 'mistakes', 'library', 'progress', 'chat']);
+const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'kit-practice', 'flashcards', 'mistakes', 'discover', 'progress', 'chat']);
 
 export type ChatContext = { topicId?: string; passage?: string; tutorialIds?: string[] };
 
@@ -124,9 +124,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [goal, setGoalState] = useState<UniverseId>(readUniverse);
   const [preferred, setPreferred] = useState<UniverseId | null>(null);
   const [page, setPageState] = useState<Page>(() => {
+    // Deep links /archive and /library land on Discover at '/'.
+    try {
+      const path = window.location.pathname;
+      if (path === '/archive' || path === '/library') {
+        window.history.replaceState(null, '', '/');
+        remember(PAGE_KEY, 'discover');
+        return 'discover';
+      }
+    } catch { /* non-browser boot */ }
     const raw = stored(PAGE_KEY, 'dashboard');
-    // Removed surface: a stored legacy page value boots into chat instead.
     if (raw === 'discussions') { remember(PAGE_KEY, 'chat'); return 'chat'; }
+    if (raw === 'library') { remember(PAGE_KEY, 'discover'); return 'discover'; }
     return (raw as Page) || 'dashboard';
   });
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -478,6 +487,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [auth, proceed]);
 
   const signOut = useCallback(async () => {
+    await clearSignOutCaches().catch(() => undefined);
     setToken(null);
     try { await apiPost('/auth/logout', {}); } catch { /* cookie clearing is best-effort */ }
     setUser(null);

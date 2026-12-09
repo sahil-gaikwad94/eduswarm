@@ -9,7 +9,8 @@ import { Mistakes } from './Mistakes';
 import { Practice } from './Practice';
 import { Profile } from './Profile';
 import { Progress } from './Progress';
-import { Reading } from './Reading';
+import { Discover } from './Discover';
+import { Sources } from './Sources';
 import { Agora } from './Agora';
 
 export function Pages() {
@@ -22,7 +23,9 @@ export function Pages() {
     case 'kit-practice': return <Practice />;
     case 'flashcards': return <Flashcards />;
     case 'mistakes': return <Mistakes />;
-    case 'library': return <Reading />;
+    case 'discover':
+    case 'library': return <Discover />;
+    case 'sources': return <Sources />;
     case 'chat': return <SwarmChatPage />;
     case 'progress': return <Progress />;
     case 'profile': return <Profile />;

@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, BookOpen, Brain, Check, Clock, ExternalLink, Layers, List, MessageSquare, NotebookPen, Play, ShieldCheck, Sparkles, X, Zap,
+  ArrowLeft, ArrowRight, BookOpen, Brain, Check, Clock, Compass, ExternalLink, Layers, List, MessageSquare, Play, ShieldCheck, Sparkles, X, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
@@ -759,7 +759,8 @@ export function Lesson() {
             <div className="lesson-actions">
               <Button variant="secondary" icon={<Zap size={16} />} onClick={() => navigate('kit-practice')}>Quiz this place</Button>
               <Button variant="secondary" icon={<Layers size={16} />} onClick={() => navigate('flashcards')}>Loot</Button>
-              <Button variant="secondary" icon={<NotebookPen size={16} />} onClick={() => navigate('library')}>Archive</Button>
+              <Button variant="secondary" icon={<Compass size={16} />} onClick={() => navigate('discover')}>Discover</Button>
+              <Button variant="ghost" size="sm" icon={<BookOpen size={15} />} onClick={() => navigate('sources')}>Learn from a source</Button>
             </div>
 
             <nav className="chapter-pager" aria-label="Chapter navigation">

@@ -13,6 +13,14 @@ issues) are cited, never copied in.
 
 - [FullStack rewrite + Campfire → Agent](fullstack-rewrite-2026-12-06.md) — 2026-12-06 plan: 83 topics/11 modules, Notion SDE! AdvancedBackEnd (42) mapping, blank AdvancedFrontEnd, agent-chat replacement scope.
 
+## EduSwarm 2.0 upgrade
+
+- [Part I — Swarm Feed & Discovery (plan + findings)](eduswarm-2.0-part1-swarm-feed-2026-12-09.md) — 2026-12-09: finite editions, shared catalog + deterministic ranking, Archive migration; web findings verified, API findings pending.
+
+## EduSwarm 2.0 — Part II: Learn From Anything
+
+- [Part II — Learn From Anything (plan + contract)](eduswarm-2.0-part2-learn-from-anything-2026-12-09.md) — 2026-12-09: source library, ingestion pipeline, provenance-anchored transformations; no-dep extraction decisions (hand-rolled ZIP/PDF), storage interface.
+
 ## Categories
 
 - Decisions: gate-cse-notion-rewrite

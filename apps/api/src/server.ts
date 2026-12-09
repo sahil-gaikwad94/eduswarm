@@ -54,15 +54,36 @@ import {
 import { buildLocalPack, type PackDepth } from './localPack.js';
 import { resourcesFor } from './resources.js';
 import { fetchReaderImage, readArticle } from './reader.js';
-import { issueToken, verifyToken, issueLoginCode, redeemLoginCode, bearerFromHeader } from './auth.js';
+import { issueToken, verifyToken, verifyBearerToken, issueLoginCode, redeemLoginCode, bearerFromHeader } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
 import { completeChat, llmProviderInfo, modelChain } from './llm.js';
 import { registerChatRoutes } from './chat.js';
 import { registerAgoraRoutes } from './agora.js';
+import { registerDiscoveryRoutes } from './discovery/routes.js';
+import { registerSourcesRoutes } from './sources/routes.js';
 
 // ------------------------------------------------------------------ setup
 
 const app = express();
+// --- security headers + proxy trust (audit H3 / header items) ---
+app.disable('x-powered-by');
+// Trust X-Forwarded-For (and thus req.ip for rate limiting) ONLY behind a
+// known proxy: Render in production, or an explicit TRUST_PROXY=1 deployment.
+// Elsewhere those headers are client-spoofable and must be ignored.
+if (process.env.TRUST_PROXY === '1' || process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+app.use((_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  // This is a JSON API: nothing legitimate renders in a frame/document here.
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
 const store = createStore();
 const bootAt = Date.now();
 const metrics = { jobsCreated: 0, attemptsLogged: 0 };
@@ -83,12 +104,38 @@ const runtimeMaxWaitMs = Math.max(5000, Number(process.env.AGENT_RUNTIME_MAX_WAI
 // job receives its configured generation window.
 const staleJobRecoveryMs = runtimeMaxWaitMs + 60_000;
 const recoverWithLocalFallback = allowLocalFallback || process.env.NODE_ENV === 'production';
-const sessionSecret = process.env.SESSION_SECRET || 'development-only-session-secret';
-// Fail fast in production: with the known dev fallback, anyone could forge
-// session cookies, bearer tokens, and pending-action signatures.
-if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
-  throw new Error('SESSION_SECRET is required in production (refusing to fall back to the development secret).');
+
+const SESSION_SECRET_PLACEHOLDERS = new Set([
+  'replace-with-a-long-random-value', // value shipped in .env.example
+  'development-only-session-secret',
+]);
+/**
+ * Production config guardrails (audit M8). Throws at boot when production
+ * would run with a forgeable secret or impersonable demo auth:
+ *  - SESSION_SECRET missing, a known placeholder, or < 32 chars;
+ *  - AUTH_MODE explicitly 'demo' (anyone can impersonate any user by header).
+ * Non-production keeps the development fallback (NODE_ENV!=='production'
+ * is the explicit dev marker; auth.ts refuses the fallback in production).
+ * Factored/exported so unit tests can exercise it without rebooting.
+ */
+export function assertProductionConfig(env: NodeJS.ProcessEnv = process.env): void {
+  if (env.NODE_ENV !== 'production') return;
+  if (env.AUTH_MODE === 'demo') {
+    throw new Error('AUTH_MODE=demo is refused in production: demo auth lets anyone impersonate any user via the x-demo-user header. Set AUTH_MODE=google.');
+  }
+  const secretValue = env.SESSION_SECRET || '';
+  if (!secretValue) {
+    throw new Error('SESSION_SECRET is required in production (refusing to fall back to the development secret).');
+  }
+  if (SESSION_SECRET_PLACEHOLDERS.has(secretValue) || secretValue.length < 32) {
+    throw new Error('SESSION_SECRET must be at least 32 random characters and must not be the .env.example placeholder — generate one (e.g. `openssl rand -hex 32`).');
+  }
 }
+assertProductionConfig();
+// Fail fast in production (see assertProductionConfig): with the known dev
+// fallback, anyone could forge session cookies, bearer tokens, and
+// pending-action signatures.
+const sessionSecret = process.env.SESSION_SECRET || 'development-only-session-secret';
 const sessionCookie = 'eduswarm_session';
 const oauthStateCookie = 'eduswarm_oauth_state';
 const sessionTtlMs = 1000 * 60 * 60 * 24 * 30;
@@ -98,6 +145,8 @@ app.use(cors({ origin: (origin, cb) => cb(null, !origin || allowedOrigins.has(or
 // scoped 9mb parser below (images up to 2MB decode to ~2.8MB of base64).
 app.use((req: Request, res: Response, next: NextFunction) => {
   if (req.path === '/api/chat/attachments') return next();
+  // Raw upload bodies stream straight to the sources service (binary, capped there).
+  if (req.method === 'PUT' && req.path.startsWith('/api/sources/uploads/')) return next();
   return express.json({ limit: '1mb' })(req, res, next);
 });
 app.use('/api/chat/attachments', (req: Request, res: Response, next: NextFunction) => {
@@ -127,6 +176,37 @@ const RATE_LIMITS: Array<[RegExp, number]> = [
   [/^\/api\/chat\/attachments$/, 30],
   [/^\/api\//, 1200],
 ];
+/**
+ * Wallet buckets (audit M4): expensive LLM/runtime-backed mutations get a
+ * tighter per-user budget on top of the generic per-path limiter above.
+ * Key is the verified user id (bearer sub, demo header in demo mode, or the
+ * cookie-session user) else IP. `label` normalizes the path so e.g. every
+ * chat session shares one per-user message budget (the generic rule above
+ * keeps its per-session path key in addition).
+ * Unlike the generic limiter these are enforced in tests too (NODE_ENV=test
+ * skips only the generic rules) so the budget is provable without a reboot.
+ */
+const WALLET_LIMITS: Array<{ pattern: RegExp; perMinute: number; label: string; method: string }> = [
+  { pattern: /^\/api\/doubt$/, perMinute: 30, label: 'wallet:doubt', method: 'POST' },
+  { pattern: /^\/api\/feynman$/, perMinute: 30, label: 'wallet:feynman', method: 'POST' },
+  { pattern: /^\/api\/code\/verify$/, perMinute: 30, label: 'wallet:code-verify', method: 'POST' },
+  { pattern: /^\/api\/study-plan$/, perMinute: 10, label: 'wallet:study-plan', method: 'POST' },
+  { pattern: /^\/api\/chat\/sessions\/[^/]+\/messages$/, perMinute: 60, label: 'wallet:chat-message', method: 'POST' },
+];
+/** Consume one token from `key`'s 1-minute window; false when over budget. */
+function consumeBucket(key: string, perMinute: number, nowMs: number): boolean {
+  if (buckets.size > MAX_BUCKETS) pruneBuckets(nowMs);
+  const slot = buckets.get(key);
+  if (!slot || slot.resetAt <= nowMs) {
+    buckets.set(key, { count: 1, resetAt: nowMs + 60_000 });
+    return true;
+  }
+  slot.count += 1;
+  return slot.count <= perMinute;
+}
+function tooMany(res: Response): void {
+  res.status(429).json({ error: 'Too many requests — please slow down and retry.' });
+}
 const MAX_BUCKETS = 5000;
 /** Drop expired windows so the map stays bounded on a long-lived instance. */
 function pruneBuckets(nowMs: number): void {
@@ -140,7 +220,28 @@ function pruneBuckets(nowMs: number): void {
     buckets.delete(oldest);
   }
 }
-app.use((req: Request, res: Response, next: NextFunction) => {
+app.use(async (req: Request, res: Response, next: NextFunction) => {
+  const nowMs = Date.now();
+  // Wallet buckets run before the handler (and before the generic rules) and
+  // are enforced even in tests; key = verified user id else IP.
+  const wallet = WALLET_LIMITS.find((r) => r.method === req.method && r.pattern.test(req.path));
+  if (wallet) {
+    let walletIdentity = verifyToken(bearerFromHeader(req.headers.authorization)) || '';
+    if (!walletIdentity && currentAuthMode() === 'demo') {
+      walletIdentity = String(req.headers['x-demo-user'] || 'demo-user');
+    }
+    if (!walletIdentity) {
+      const sessionId = cookies(req)[sessionCookie];
+      if (sessionId) {
+        try { walletIdentity = (await store.getSession(sessionId))?.userId || ''; } catch { /* fall back to IP below */ }
+      }
+    }
+    const identity = String(walletIdentity || req.ip || 'anon');
+    if (!consumeBucket(`${identity}:${wallet.label}`, wallet.perMinute, nowMs)) {
+      tooMany(res);
+      return;
+    }
+  }
   if (process.env.NODE_ENV === 'test') return next();
   const rule = RATE_LIMITS.find(([pattern]) => pattern.test(req.path));
   if (!rule) return next();
@@ -151,17 +252,8 @@ app.use((req: Request, res: Response, next: NextFunction) => {
     ? String(req.headers['x-demo-user'] || '')
     : (verifyToken(bearerFromHeader(req.headers.authorization)) || '');
   const identity = String(bearerUser || req.ip || 'anon');
-  const key = `${identity}:${req.path}`;
-  const nowMs = Date.now();
-  if (buckets.size > MAX_BUCKETS) pruneBuckets(nowMs);
-  const slot = buckets.get(key);
-  if (!slot || slot.resetAt <= nowMs) {
-    buckets.set(key, { count: 1, resetAt: nowMs + 60_000 });
-    return next();
-  }
-  slot.count += 1;
-  if (slot.count > perMinute) {
-    res.status(429).json({ error: 'Too many requests — please slow down and retry.' });
+  if (!consumeBucket(`${identity}:${req.path}`, perMinute, nowMs)) {
+    tooMany(res);
     return;
   }
   next();
@@ -236,7 +328,7 @@ function defaultUser(id: string, overrides: Partial<StoredUser> = {}): StoredUse
     id, name: 'Demo Learner', skillLevel: 'beginner', dailyMinutes: 60,
     handle: profileHandle('Demo Learner', id), bio: '',
     avatar: { base: 'owl', color: 'ember', accessory: 'glasses' },
-    goals: [], createdAt: now(), updatedAt: now(), ...overrides,
+    goals: [], createdAt: now(), updatedAt: now(), tokenVersion: 0, ...overrides,
   };
 }
 
@@ -255,8 +347,17 @@ async function ready() { await store.connect(); }
 async function userFor(req: Request) {
   const token = bearerFromHeader(req.headers.authorization) || sseToken(req);
   if (token) {
-    const tokenUser = await store.getUser(verifyToken(token) || '');
-    if (tokenUser) return tokenUser;
+    // A presented bearer credential is decisive: typ must be 'bearer' and
+    // its `tv` must match the user's stored tokenVersion (logout revokes).
+    // Never fall through to demo/cookie auth on a bad/revoked bearer — that
+    // would resurrect a revoked or wrong-type (login-code) credential.
+    // Missing user/tokenVersion rows count as tv 0 (demo/legacy parity).
+    const bearer = verifyBearerToken(token);
+    if (!bearer) return null;
+    const tokenUser = await store.getUser(bearer.sub);
+    if (!tokenUser) return null;
+    if (Number(tokenUser.tokenVersion || 0) !== bearer.tv) return null;
+    return tokenUser;
   }
   if (currentAuthMode() === 'demo') {
     const id = String(req.headers['x-demo-user'] || 'demo-user');
@@ -286,6 +387,44 @@ async function requireUser(req: Request, res: Response) {
   if (!user) { res.status(401).json({ error: 'Authentication required' }); return null; }
   return user;
 }
+
+/**
+ * CSRF guard for cookie-authenticated mutations (audit M3).
+ *
+ * Applied globally here (before every route below, including chat/discovery/
+ * sources routes registered later) to non-GET/HEAD/OPTIONS requests whose
+ * auth resolves via the ambient session cookie. Bearer-token and demo-header
+ * requests are exempt (custom headers cannot be forged cross-origin by a
+ * browser without a CORS preflight we never grant evil origins), as are
+ * requests with no valid cookie session (handlers answer 401 themselves)
+ * and safe methods.
+ *
+ * A cookie-authenticated mutation must present EITHER an Origin in the
+ * CORS_ORIGINS allowlist OR a browser-sent Sec-Fetch-Site of
+ * same-origin/same-site/none. Missing both (the classic curl/CSRF shape with
+ * an ambient cookie) → 403 CSRF_REJECTED. The same-origin dev proxy sends an
+ * allowlisted Origin, and browsers always send Sec-Fetch-Site on fetch.
+ */
+app.use(async (req: Request, res: Response, next: NextFunction) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+  if (req.headers.authorization || req.headers['x-demo-user']) return next();
+  if (currentAuthMode() === 'demo') return next();
+  const sessionId = cookies(req)[sessionCookie];
+  if (!sessionId) return next();
+  let session: Awaited<ReturnType<typeof store.getSession>> = null;
+  try {
+    session = await store.getSession(sessionId);
+  } catch (error) {
+    return next(error);
+  }
+  if (!session) return next();
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+  const secFetchSite = typeof req.headers['sec-fetch-site'] === 'string' ? req.headers['sec-fetch-site'] : '';
+  const originOk = Boolean(origin && allowedOrigins.has(origin));
+  const fetchOk = secFetchSite === 'same-origin' || secFetchSite === 'same-site' || secFetchSite === 'none';
+  if (originOk || fetchOk) return next();
+  return res.status(403).json({ error: 'Cross-origin request rejected.', code: 'CSRF_REJECTED' });
+});
 function emit(jobId: string, event: unknown) { void store.publish(jobId, event); }
 
 
@@ -389,7 +528,23 @@ app.get('/auth/google/callback', async (req: Request, res: Response) => {
 });
 
 app.post('/auth/logout', async (req: Request, res: Response) => {
+  // Revoke bearer tokens (audit M3): incrementing tokenVersion invalidates
+  // every bearer minted so far, including the one presented here. Bearer is
+  // the primary credential; a cookie-only logout revokes the same way.
+  const bearer = verifyBearerToken(bearerFromHeader(req.headers.authorization));
+  let revokingUser: StoredUser | null = bearer ? await store.getUser(bearer.sub) : null;
   const id = cookies(req)[sessionCookie];
+  if (!revokingUser && id) {
+    const session = await store.getSession(id).catch(() => null);
+    if (session) revokingUser = await store.getUser(session.userId);
+  }
+  if (revokingUser) {
+    await store.upsertUser({
+      ...revokingUser,
+      tokenVersion: Number(revokingUser.tokenVersion || 0) + 1,
+      updatedAt: now(),
+    });
+  }
   if (id) await store.deleteSession(id);
   clearCookie(res, sessionCookie);
   res.status(204).end();
@@ -405,7 +560,7 @@ app.post('/api/auth/exchange', async (req: Request, res: Response) => {
   if (!userId) return res.status(401).json({ error: 'This sign-in link was already used or has expired — please sign in again.' });
   const user = await store.getUser(userId);
   if (!user) return res.status(401).json({ error: 'Account not found — please sign in again.' });
-  res.json({ token: issueToken(user.id), user });
+  res.json({ token: issueToken(user.id, user.tokenVersion || 0), user });
 });
 
 /** Diagnostic for the web app: which auth path is live, and is the AI brain up? */
@@ -470,6 +625,9 @@ app.post('/api/onboarding', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
   const body = req.body || {};
+  if (body.dailyMinutes !== undefined && !Number.isFinite(Number(body.dailyMinutes))) {
+    return res.status(400).json({ error: 'dailyMinutes must be a finite number.' });
+  }
   const updated = await store.upsertUser({
     ...user,
     name: body.name || user.name,
@@ -556,7 +714,7 @@ app.get('/api/quiz/catalog', (req: Request, res: Response) => {
   const questions = filterQuestions({ course, source, subject, topic, year, difficulty });
   const scoped = QUESTION_BANK.filter((item) => item.course === course && (source === 'all' || item.source === source));
   res.json({
-    course, source, questions,
+    course, source, questions: stripAnswers(questions),
     filters: {
       subjects: [...new Set(scoped.map((item) => item.subject))].sort(),
       topics: [...new Set(scoped.filter((item) => subject === 'all' || item.subject === subject).map((item) => item.topic))].sort(),
@@ -564,6 +722,30 @@ app.get('/api/quiz/catalog', (req: Request, res: Response) => {
       difficulties: ['easy', 'medium', 'hard'],
     },
     available: questions.length > 0,
+  });
+});
+
+/**
+ * Stateless bank grading for guests (audit M2): catalog/adaptive no longer
+ * ship answers, so a guest skirmish grades here instead of locally. Signed-in
+ * learners use POST /api/practice/attempts (persisted); this endpoint never
+ * stores anything and only reveals the key after the caller commits to an
+ * answer for a known bank question.
+ */
+app.post('/api/quiz/grade', (req: Request, res: Response) => {
+  const questionId = String(req.body?.questionId || '');
+  const canonical = questionById(questionId);
+  if (!canonical) return res.status(404).json({ error: 'Unknown question' });
+  const byIndex = req.body?.selectedIndex !== undefined && req.body?.selectedIndex !== null && req.body?.selectedIndex !== '';
+  const correct = byIndex
+    ? Number(req.body.selectedIndex) === canonical.answer
+    : String(req.body?.selectedAnswer || '') === canonical.options[canonical.answer];
+  res.json({
+    questionId,
+    correct,
+    correctIndex: canonical.answer,
+    correctAnswer: canonical.options[canonical.answer],
+    explanation: canonical.explanation,
   });
 });
 
@@ -631,6 +813,13 @@ app.get('/api/reader/image', async (req: Request, res: Response) => {
   try {
     const { buffer, contentType } = await fetchReaderImage(url);
     res.set('Content-Type', contentType);
+    // Proxied bytes are publisher-controlled (audit M7-part): never let the
+    // browser sniff them into HTML/script context. SVG keeps rendering in
+    // <img> (Content-Disposition only affects top-level navigations) but is
+    // forced to download if navigated to directly, plus the sandbox CSP.
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Content-Security-Policy', "default-src 'none'; sandbox");
+    if (contentType === 'image/svg+xml') res.set('Content-Disposition', 'attachment');
     res.set('Cache-Control', 'private, max-age=86400');
     res.set('Content-Length', String(buffer.byteLength));
     res.send(buffer);
@@ -824,11 +1013,18 @@ app.post('/api/learning/progress', async (req: Request, res: Response) => {
   // Marking a topic complete must never erase the practice history behind it:
   // fields the caller omits keep their stored value.
   const current = await store.getProgress(user.id, topicId);
+  // Counters are numbers or they are rejected (audit M2): Number('x') is NaN
+  // and must never be persisted as progress.
+  for (const field of ['solvedQuestions', 'reviewedFlashcards'] as const) {
+    if (req.body?.[field] !== undefined && !Number.isFinite(Number(req.body[field]))) {
+      return res.status(400).json({ error: `${field} must be a finite number.` });
+    }
+  }
   const progress = await store.saveProgress({
     id: `${user.id}:${topicId}`, ownerId: user.id, topicId,
     completed: req.body?.completed !== undefined ? Boolean(req.body.completed) : Boolean(current?.completed),
-    solvedQuestions: Number(req.body?.solvedQuestions ?? current?.solvedQuestions ?? 0),
-    reviewedFlashcards: Number(req.body?.reviewedFlashcards ?? current?.reviewedFlashcards ?? 0),
+    solvedQuestions: Math.trunc(Number(req.body?.solvedQuestions ?? current?.solvedQuestions ?? 0)) || 0,
+    reviewedFlashcards: Math.trunc(Number(req.body?.reviewedFlashcards ?? current?.reviewedFlashcards ?? 0)) || 0,
     attempts: current?.attempts || [],
     updatedAt: now(),
   });
@@ -840,11 +1036,32 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
   if (!user) return;
   const topicId = String(req.body?.topicId || '');
   if (!getTopic(topicId)) return res.status(400).json({ error: 'Unknown topic' });
+  if (req.body?.reviewedFlashcards !== undefined && !Number.isFinite(Number(req.body.reviewedFlashcards))) {
+    return res.status(400).json({ error: 'reviewedFlashcards must be a finite number.' });
+  }
   const current = await store.getProgress(user.id, topicId);
   const questionId = String(req.body?.questionId || randomUUID());
-  // Canonical correctness: the bank is the source of truth, never the browser.
+  // Canonical correctness (audit M2): for bank questions the server is the
+  // source of truth — client-supplied correct/correctAnswer/solution are
+  // ignored and the verdict is decided here. Unknown ids (e.g. kit quizzes
+  // authored with a lesson) accept the client claim but are marked
+  // unverified so consumers never confuse them with bank grading.
   const canonical = questionById(questionId);
   const selectedAnswer = String(req.body?.selectedAnswer || '');
+  const verified = Boolean(canonical);
+  const correctAnswerText = canonical ? canonical.options[canonical.answer] : String(req.body?.correctAnswer || '');
+  const isCorrect = canonical ? selectedAnswer === correctAnswerText : Boolean(req.body?.correct);
+  const genericSolution = {
+    approach: 'Identify the governing concept and its invariant.',
+    stepByStep: [
+      'Restate the question and list the given facts.',
+      'Name the concept or invariant that constrains the answer.',
+      'Eliminate choices that contradict the definition or edge cases.',
+      'Verify the remaining choice with a small example.',
+    ],
+    whyItWorks: String(req.body?.explanation || 'The selected answer follows from the definition and its stated constraints.'),
+    commonMistake: 'Choosing a familiar-looking option without checking the assumptions.',
+  };
   const attempt = {
     id: randomUUID(),
     questionId,
@@ -852,19 +1069,11 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
     topic: String(canonical?.topic || req.body?.topic || getTopic(topicId)?.title || topicId),
     question: String(canonical?.question || req.body?.question || ''),
     selectedAnswer,
-    correctAnswer: String(canonical ? canonical.options[canonical.answer] : req.body?.correctAnswer || ''),
-    correct: Boolean(canonical ? selectedAnswer === canonical.options[canonical.answer] : req.body?.correct),
-    solution: req.body?.solution || {
-      approach: 'Identify the governing concept and its invariant.',
-      stepByStep: [
-        'Restate the question and list the given facts.',
-        'Name the concept or invariant that constrains the answer.',
-        'Eliminate choices that contradict the definition or edge cases.',
-        'Verify the remaining choice with a small example.',
-      ],
-      whyItWorks: String(req.body?.explanation || 'The selected answer follows from the definition and its stated constraints.'),
-      commonMistake: 'Choosing a familiar-looking option without checking the assumptions.',
-    },
+    correctAnswer: correctAnswerText,
+    correctIndex: canonical ? canonical.answer : null,
+    correct: isCorrect,
+    verified,
+    solution: canonical ? { ...genericSolution, whyItWorks: canonical.explanation } : (req.body?.solution || genericSolution),
     answeredAt: now(),
   };
   // One latest attempt per question (anti XP-farming), but a correct retry of a
@@ -877,7 +1086,7 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
     id: `${user.id}:${topicId}`, ownerId: user.id, topicId,
     completed: Boolean(req.body?.completed || current?.completed),
     solvedQuestions: attempts.length,
-    reviewedFlashcards: Number(req.body?.reviewedFlashcards || current?.reviewedFlashcards || 0),
+    reviewedFlashcards: Math.trunc(Number(req.body?.reviewedFlashcards ?? current?.reviewedFlashcards ?? 0)) || 0,
     attempts, updatedAt: now(),
   });
   metrics.attemptsLogged += 1;
@@ -919,7 +1128,7 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
       await store.deleteMistake(user.id, mistake.id).catch(() => {});
     }
   }
-  res.status(201).json({ attempt, progress, proposedCard });
+  res.status(201).json({ attempt, progress, proposedCard, correct: attempt.correct, correctAnswer: attempt.correctAnswer, explanation: attempt.solution.whyItWorks, verified });
 });
 
 app.get('/api/practice/attempts', async (req: Request, res: Response) => {
@@ -956,7 +1165,7 @@ app.get('/api/practice/adaptive', async (req: Request, res: Response) => {
   const top = ranked[0];
   const topStat = stats.get(top.id);
   res.json({
-    question: top,
+    question: stripAnswers([top])[0],
     strategy: topStat && topStat.wrong > 0 ? 'repair-repeated-mistake' : 'build-recall',
     attempts: attempts.length,
   });
@@ -993,6 +1202,121 @@ app.post('/api/mistakes/:id/repair', async (req: Request, res: Response) => {
 
 registerChatRoutes(app, { store, requireUser, param, runtime, now, actionSecret: sessionSecret });
 registerAgoraRoutes(app, { store, requireUser, param, now });
+const discoveryService = registerDiscoveryRoutes(app, { store, requireUser, param, now, runtime });
+const sourcesService = registerSourcesRoutes(app, { store, requireUser, param, now, runtime, discoveryService });
+
+// ------------------------------------------- privacy lifecycle (audit M5)
+
+/**
+ * Bounded own-data export. Profile fields are allowlisted (never
+ * passwordHash/tokens/providerSubject); mock payloads drop questions and
+ * answers; chat attachments export metadata only (no imageDataUrl blobs);
+ * every list is capped and the whole payload is held under 10 MB with
+ * `truncated` naming whatever was cut. Discovery + sources exports are
+ * merged in via their services.
+ */
+app.get('/api/me/export', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const truncated: string[] = [];
+  const capped = <T,>(key: string, items: T[], max: number): T[] => {
+    if (items.length > max) { truncated.push(key); return items.slice(0, max); }
+    return items;
+  };
+  const safeList = async (run: () => Promise<any[]>) => run().catch(() => [] as any[]);
+  const [progressRows, mistakesAll, reviewsAll, mocksAll, activitiesAll, contentsAll, notesAll, readingStatesAll, learnerProfilesAll] = await Promise.all([
+    safeList(() => store.listProgress(user.id)),
+    safeList(() => store.listMistakes(user.id)),
+    safeList(() => store.listReviews(user.id)),
+    safeList(() => store.listMocks(user.id)),
+    safeList(() => store.listActivities(user.id, 500)),
+    safeList(() => store.listContent(user.id)),
+    safeList(() => store.listNotes(user.id)),
+    safeList(() => store.listReadingStates(user.id)),
+    safeList(() => store.listLearnerProfiles(user.id)),
+  ]);
+  const chatList = await store.listChatSessions(user.id, 50).catch(() => [] as any[]);
+  if (chatList.length >= 50) truncated.push('chatSessions');
+  const chatSessions: any[] = [];
+  for (const row of chatList) {
+    const full = await store.getChatSession(user.id, row.id).catch(() => null);
+    const source = full || row;
+    chatSessions.push({
+      id: source.id, title: source.title, mode: source.mode, topicId: source.topicId ?? null,
+      createdAt: source.createdAt, updatedAt: source.updatedAt,
+      messages: (source.messages || []).map((m: any) => ({
+        role: m.role, content: m.content, createdAt: m.createdAt,
+        attachments: (m.attachments || []).map((a: any) => ({
+          id: a.id, name: a.name, kind: a.kind, mime: a.mime, size: a.size,
+          extractedChars: a.extractedChars, width: a.width ?? null, height: a.height ?? null,
+        })),
+      })),
+    });
+  }
+  const discovery = await discoveryService.exportData(user.id).catch(() => ({ error: 'Discovery export unavailable.' }));
+  const sources = await sourcesService.exportData(user.id).catch(() => ({ error: 'Sources export unavailable.' }));
+  const payload: Record<string, unknown> = {
+    exportedAt: now(),
+    truncated,
+    profile: {
+      id: user.id, name: user.name, handle: user.handle ?? null, bio: user.bio ?? '',
+      private: Boolean(user.private), skillLevel: user.skillLevel, dailyMinutes: user.dailyMinutes,
+      targetDate: user.targetDate ?? null, avatar: user.avatar, goals: user.goals,
+      activeGoal: user.activeGoal ?? null, createdAt: user.createdAt, updatedAt: user.updatedAt,
+    },
+    progress: progressRows,
+    mistakes: { count: mistakesAll.length, items: capped('mistakes', mistakesAll, 500) },
+    reviews: capped('reviews', reviewsAll, 500),
+    mocks: capped('mocks', mocksAll.map((m: any) => ({
+      id: m.id, course: m.course, status: m.status, config: m.config ?? null,
+      score: m.score ?? null, maxMarks: m.maxMarks ?? null, accuracy: m.accuracy ?? null,
+      createdAt: m.createdAt ?? null, submittedAt: m.submittedAt ?? null,
+    })), 100),
+    activities: capped('activities', activitiesAll, 500),
+    contents: capped('contents', contentsAll.map((c: any) => ({
+      topicId: c.topicId, updatedAt: c.updatedAt ?? null,
+      verification: c.package?.verification?.status ?? null,
+    })), 500),
+    notes: capped('notes', notesAll, 500),
+    learnerProfiles: learnerProfilesAll,
+    readingStates: readingStatesAll,
+    chatSessions,
+    discovery,
+    sources,
+  };
+  // Hard 10 MB bound: shed the bulkiest optional lists first, flagging each cut.
+  const MAX_EXPORT_BYTES = 10 * 1024 * 1024;
+  for (const key of ['chatSessions', 'reviews', 'activities', 'notes', 'readingStates', 'progress'] as const) {
+    if (Buffer.byteLength(JSON.stringify(payload), 'utf8') <= MAX_EXPORT_BYTES) break;
+    payload[key] = key === 'progress' ? [] : [];
+    if (!truncated.includes(key)) truncated.push(key);
+  }
+  res.json(payload);
+});
+
+/**
+ * Full account deletion (audit M5): discovery+sources+legacy wipe first
+ * (DELETE /api/discover/account-data semantics, users row kept + tokens
+ * revoked), then the users row itself. Afterwards every credential is dead:
+ * bearers resolve to no user (401) and cookie sessions are gone.
+ */
+app.delete('/api/account', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  // Confirm via body {confirm:true}; the query form covers clients whose
+  // DELETE body is dropped by their HTTP stack.
+  if (req.body?.confirm !== true && req.query.confirm !== 'true') {
+    return res.status(400).json({ error: 'Send {confirm:true} to delete your account.' });
+  }
+  try {
+    await discoveryService.deleteAccountData(user.id);
+  } catch {
+    return res.status(500).json({ error: 'Account data could not be deleted — please retry.' });
+  }
+  await store.deleteUser(user.id);
+  clearCookie(res, sessionCookie);
+  res.status(204).end();
+});
 
 // ------------------------------------------------------------= INTELLIGENCE
 
@@ -2195,7 +2519,7 @@ app.use((error: any, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: 'Something went wrong on our side — please retry.' });
 });
 
-export { app, store };
+export { app, store, discoveryService, sourcesService };
 
 const serverPort = Number(process.env.PORT || 4000);
 if (process.env.NODE_ENV !== 'test') {

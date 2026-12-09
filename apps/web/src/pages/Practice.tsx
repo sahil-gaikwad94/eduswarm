@@ -146,6 +146,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
   const [difficulty, setDifficulty] = useState('all');
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [verdicts, setVerdicts] = useState<Record<string, { correct: boolean; correctIndex: number | null; explanation: string }>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [adaptive, setAdaptive] = useState<string | null>(null);
@@ -164,6 +165,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
       setFilters(data.filters || { subjects: [], topics: [], years: [], difficulties: [] });
       setIndex(0);
       setAnswers({});
+      setVerdicts({});
       setAdaptive(null);
     } catch (e) {
       setError((e as Error).message || 'Unable to load questions.');
@@ -182,27 +184,51 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
 
   const q = questions[index];
   const picked = q ? answers[q.id] : undefined;
+  const verdict = q ? verdicts[q.id] : undefined;
 
   const go = useCallback((delta: number) => {
     setIndex((current) => Math.min(questions.length - 1, Math.max(0, current + delta)));
   }, [questions.length]);
 
-  const answer = useCallback((option: number) => {
+  // Grading is server-side (audit M2): the catalog carries no answers.
+  // Guests grade statelessly; signed-in learners persist an attempt and
+  // render the verdict the server returns.
+  const answer = useCallback(async (option: number) => {
     if (!q || picked !== undefined) return;
-    const correct = option === q.answer;
-    const streak = correct ? session.streak + 1 : 0;
     setAnswers((prev) => ({ ...prev, [q.id]: option }));
-    setSession((prev) => ({ answered: prev.answered + 1, correct: prev.correct + (correct ? 1 : 0), streak, best: Math.max(prev.best, streak) }));
-    if (correct) haptic('success');
+    let result: { correct: boolean; correctIndex: number | null; explanation: string } | null = null;
+    try {
+      if (guest) {
+        const graded = await apiPost('/api/quiz/grade', { questionId: q.id, selectedIndex: option });
+        result = { correct: Boolean(graded.correct), correctIndex: typeof graded.correctIndex === 'number' ? graded.correctIndex : null, explanation: String(graded.explanation || '') };
+      } else {
+        const saved = await apiPost('/api/practice/attempts', {
+          topicId: topicForQuestion(q, topics, selected?.id),
+          questionId: q.id,
+          selectedAnswer: q.options[option],
+        });
+        const attempt = saved.attempt || {};
+        result = {
+          correct: Boolean(attempt.correct),
+          correctIndex: typeof attempt.correctIndex === 'number' ? attempt.correctIndex : null,
+          explanation: String(attempt.solution?.whyItWorks || saved.explanation || ''),
+        };
+        void refresh();
+      }
+    } catch { result = null; }
+    if (!result) return;
+    const settled = result;
+    setVerdicts((prev) => ({ ...prev, [q.id]: settled }));
+    setSession((prev) => {
+      const streak = settled.correct ? prev.streak + 1 : 0;
+      return { answered: prev.answered + 1, correct: prev.correct + (settled.correct ? 1 : 0), streak, best: Math.max(prev.best, streak) };
+    });
+    if (settled.correct) haptic('success');
     else haptic('error');
-    if (correct && (streak === 3 || streak === 5 || streak === 10)) celebrate('streak');
-    if (guest) return;
-    void apiPost('/api/practice/attempts', {
-      topicId: topicForQuestion(q, topics, selected?.id),
-      questionId: q.id,
-      selectedAnswer: q.options[option],
-      explanation: q.explanation,
-    }).then(() => refresh()).catch(() => {});
+    if (settled.correct) {
+      const streak = session.streak + 1;
+      if (streak === 3 || streak === 5 || streak === 10) celebrate('streak');
+    }
   }, [guest, picked, q, refresh, selected?.id, session.streak, topics]);
 
   const nextBest = async () => {
@@ -222,6 +248,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
       setAdaptiveSeen((prev) => [...prev, data.question.id]);
       setIndex(0);
       setAnswers({});
+      setVerdicts({});
       setAdaptive(data.strategy || 'build-recall');
     } catch (e) {
       setError((e as Error).message || 'Unable to find a next question.');
@@ -303,7 +330,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
             <h2 className="question-text"><PlainText text={q.question} /></h2>
             <div className="options" role="group" aria-label="Answer options">
               {q.options.map((option, i) => {
-                const state = picked === undefined ? '' : i === q.answer ? 'correct' : i === picked ? 'incorrect' : '';
+                const state = picked === undefined ? '' : verdict ? (i === verdict.correctIndex ? 'correct' : i === picked ? 'incorrect' : '') : '';
                 return (
                   <button key={option} type="button" className={cx('option', state)} aria-disabled={picked !== undefined} onClick={() => answer(i)}>
                     <span className="option-key">{i + 1}</span>
@@ -312,11 +339,11 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
                 );
               })}
             </div>
-            {picked !== undefined && (
-              <div className={cx('feedback', picked === q.answer ? 'good' : 'bad')} role="status">
-                <b>{picked === q.answer ? 'Correct.' : 'Not quite — here is why.'}</b>
-                <p><PlainText text={q.explanation} /></p>
-                {picked !== q.answer && !guest && <small>Filed for a rematch.</small>}
+            {picked !== undefined && verdict && (
+              <div className={cx('feedback', verdict.correct ? 'good' : 'bad')} role="status">
+                <b>{verdict.correct ? 'Correct.' : 'Not quite — here is why.'}</b>
+                <p><PlainText text={verdict.explanation} /></p>
+                {!verdict.correct && !guest && <small>Filed for a rematch.</small>}
                 {guest && (
                   <small>
                     <button type="button" className="link" onClick={() => openSignIn(true)}>Sign in</button> to save this attempt.
@@ -784,7 +811,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
                       </div>
                     ))}
                   </div>
-                  <p className="review-why"><b>Why:</b> <PlainText text={row.explanation} /></p>
+                  <p className="review-why"><b>Why:</b> <PlainText text={row.explanation || ''} /></p>
                 </div>
               )}
             </Card>

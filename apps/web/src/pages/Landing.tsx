@@ -1,7 +1,7 @@
 /**
  * Landing — the front door. A scroll-driven story in the Wayfinder language:
  * a 3D hero with proof chips, live counts, a place-name marquee, the feature
- * bento, the three-move loop, world cards with a live 3D preview, the Archive
+ * bento, the three-move loop, world cards with a live 3D preview, the Discover
  * shelf and a final invitation.
  */
 import { useEffect, useState } from 'react';
@@ -55,7 +55,7 @@ const FEATURES = [
     chips: [],
   },
   {
-    icon: BookOpen, span: 'full', tone: 'accent', title: 'The Archive',
+    icon: BookOpen, span: 'full', tone: 'accent', title: 'Discover',
     copy: 'The internet’s most insightful free blogs, curated per world and matched to your map. Every piece opens in the in-app reader with its author credited.',
     chips: ['Lil’ Log', 'Josh Comeau', 'OSTEP', 'GATE Overflow'],
   },
@@ -148,7 +148,7 @@ export function Landing() {
           <a href="#why">Why EduSwarm</a>
           <a href="#how">How it works</a>
           <a href="#universes">Worlds</a>
-          <a href="#reading">Archive</a>
+          <a href="#reading">Discover</a>
         </div>
         <Button variant={user ? 'primary' : 'ink'} onClick={primary} iconRight={user ? <ArrowRight size={16} /> : undefined}>
           {user ? 'Open app' : demo ? 'Continue' : 'Sign in'}
@@ -313,7 +313,7 @@ export function Landing() {
       {/* ----------------------------------------------------- reading room */}
       <section className="landing-section landing-band" id="reading">
         <Reveal className="landing-head">
-          <p className="eyebrow">The Archive</p>
+          <p className="eyebrow">Discover</p>
           <h2>The internet’s best free blogs, <span className="mark">already sorted onto your shelf.</span></h2>
           <p className="landing-head-lead">
             Genuinely insightful, completely free reads — curated per world and matched to your regions.

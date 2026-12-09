@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { app, store } from './server.js';
+import { QUESTION_BANK } from './questionBank.js';
 import http from 'node:http';
 
-function request(path: string, options: any = {}) { return new Promise<{status:number; body:any; raw:string}>((resolve, reject) => { const server = app.listen(0, () => { const address = server.address() as any; const req = http.request({ hostname: '127.0.0.1', port: address.port, path, method: options.method || 'GET', headers: { 'content-type': 'application/json', ...(options.headers || {}) } }, res => { let data=''; res.on('data', c => data+=c); res.on('end', () => { server.close(); let body: any = null; try { body = data ? JSON.parse(data) : null; } catch { body = null; } resolve({ status: res.statusCode || 0, body, raw: data }); }); }); req.on('error', reject); if (options.body) req.write(JSON.stringify(options.body)); req.end(); }); }); }
+function request(path: string, options: any = {}) { return new Promise<{status:number; body:any; raw:string; headers:any}>((resolve, reject) => { const server = app.listen(0, () => { const address = server.address() as any; const req = http.request({ hostname: '127.0.0.1', port: address.port, path, method: options.method || 'GET', headers: { 'content-type': 'application/json', ...(options.headers || {}) } }, res => { let data=''; res.on('data', c => data+=c); res.on('end', () => { server.close(); let body: any = null; try { body = data ? JSON.parse(data) : null; } catch { body = null; } resolve({ status: res.statusCode || 0, body, raw: data, headers: res.headers }); }); }); req.on('error', reject); if (options.body) req.write(JSON.stringify(options.body)); req.end(); }); }); }
 
 test('health endpoint is available', async () => { const result = await request('/health'); assert.equal(result.status, 200); assert.equal(result.body.ok, true); });
 test('demo session returns the isolated learner identity', async () => { const result = await request('/api/session', { headers: { 'x-demo-user': 'session-user' } }); assert.equal(result.status, 200); assert.equal(result.body.authenticated, true); assert.equal(result.body.user.id, 'session-user'); });
@@ -81,7 +82,7 @@ test('quiz catalog supports full-stack and AI/ML subject and topic filters', asy
   assert.equal(ai.status, 200);
   assert.equal(ai.body.questions.length, 2); // retrieval + cross-encoder reranker, both on RAG Systems
   assert.equal(ai.body.questions.every((q: any) => q.course === 'ai-ml'), true);
-  assert.equal(ai.body.questions[0].answer, 1);
+  assert.equal(ai.body.questions[0].answer, undefined, 'catalog ships no answers (audit M2)');
 });
 
 test('video recommendations are topic-specific, actionable, and honestly attributed', async () => {
@@ -175,8 +176,8 @@ test('mock exams hide answers then grade with negative marking', async () => {
   assert.equal(created.status, 201);
   assert.equal(created.body.questions.length, 4);
   assert.equal('answer' in created.body.questions[0], false);
-  const catalog = await request('/api/quiz/catalog?course=gate-cs&source=gate-pyq');
-  const key = new Map(catalog.body.questions.map((q: any) => [q.id, q]));
+  // Fixture key comes from the server-side bank directly: the HTTP catalog is answer-free now.
+  const key = new Map(QUESTION_BANK.map((q: any) => [q.id, q]));
   const qs = created.body.questions;
   const answers: any = { [qs[0].id]: (key.get(qs[0].id) as any).answer, [qs[1].id]: (((key.get(qs[1].id) as any).answer + 1) % 4) };
   const submitted = await request(`/api/mock-exams/${created.body.id}/submit`, { method: 'POST', headers, body: { answers } });
@@ -796,8 +797,8 @@ test('mock submit records pace, autopsy quadrants, and a one-click rebalance', a
   const headers = { 'x-demo-user': 'autopsy-learner' };
   const created = await request('/api/mock-exams', { method: 'POST', headers, body: { course: 'gate-cs', count: 4 } });
   assert.equal(created.status, 201);
-  const catalog = await request('/api/quiz/catalog?course=gate-cs&source=gate-pyq');
-  const key = new Map(catalog.body.questions.map((q: any) => [q.id, q]));
+  // Fixture key comes from the server-side bank directly: the HTTP catalog is answer-free now.
+  const key = new Map(QUESTION_BANK.map((q: any) => [q.id, q]));
   const qs = created.body.questions;
   const answers: any = {
     [qs[0].id]: (key.get(qs[0].id) as any).answer,
@@ -1290,4 +1291,336 @@ test('chat transcripts are bounded: old heavy payloads shed, history capped at 3
   if (firstAttachments) {
     assert.equal(firstAttachments[0].extractedText, undefined, 'old extracted payloads are shed');
   }
+});
+
+// ------------------------------------------------- security hardening round 1
+
+test('token types are separated: login codes are not bearers and bearers are not login codes', async () => {
+  const { issueToken, verifyToken, issueLoginCode, redeemLoginCode } = await import('./auth.js');
+  const bearer = issueToken('typ-user', 0);
+  assert.equal(verifyToken(bearer), 'typ-user');
+  assert.equal(verifyToken(bearer, 'bearer'), 'typ-user');
+  assert.equal(verifyToken(bearer, 'login'), null, 'a bearer must not verify as a login code');
+  assert.equal(redeemLoginCode(bearer), null, 'a bearer must not redeem at exchange');
+
+  const code = issueLoginCode('typ-user');
+  assert.equal(verifyToken(code), null, 'a login code must not verify as a bearer (default typ)');
+  assert.equal(verifyToken(code, 'bearer'), null);
+  assert.equal(verifyToken(code, 'login'), 'typ-user');
+  assert.equal(redeemLoginCode(code), 'typ-user');
+  assert.equal(redeemLoginCode(code), null, 'login codes stay single-use');
+});
+
+test('legacy typeless tokens are rejected (pre-launch breaking change)', async () => {
+  const { createHmac } = await import('node:crypto');
+  const { verifyToken, redeemLoginCode } = await import('./auth.js');
+  const secret = process.env.SESSION_SECRET || 'development-only-session-secret';
+  const payload = Buffer.from(JSON.stringify({ sub: 'legacy-user', exp: Date.now() + 60_000 })).toString('base64url');
+  const legacy = `${payload}.${createHmac('sha256', secret).update(payload).digest('base64url')}`;
+  assert.equal(verifyToken(legacy), null);
+  assert.equal(verifyToken(legacy, 'login'), null);
+  assert.equal(redeemLoginCode(legacy), null);
+});
+
+test('a login code presented as a Bearer token is rejected, and a bearer cannot be exchanged', async () => {
+  const { issueLoginCode, issueToken } = await import('./auth.js');
+  await request('/api/session', { headers: { 'x-demo-user': 'typ-http-learner' } });
+  const code = issueLoginCode('typ-http-learner');
+  const asBearer = await request('/api/session', { headers: { authorization: `Bearer ${code}` } });
+  assert.equal(asBearer.status, 401, 'login code must not authenticate as a bearer');
+
+  const bearer = issueToken('typ-http-learner', 0);
+  const asCode = await request('/api/auth/exchange', { method: 'POST', body: { code: bearer } });
+  assert.equal(asCode.status, 401, 'bearer token must not redeem as a login code');
+});
+
+test('logout incrementing tokenVersion revokes prior bearer tokens', async () => {
+  const { issueLoginCode } = await import('./auth.js');
+  await request('/api/session', { headers: { 'x-demo-user': 'revoke-learner' } });
+  const exchanged = await request('/api/auth/exchange', { method: 'POST', body: { code: issueLoginCode('revoke-learner') } });
+  assert.equal(exchanged.status, 200);
+  const token = exchanged.body.token;
+  const before = await request('/api/session', { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(before.status, 200);
+  assert.equal(before.body.user.id, 'revoke-learner');
+
+  const logout = await request('/auth/logout', { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+  assert.equal(logout.status, 204);
+  assert.equal((await store.getUser('revoke-learner'))?.tokenVersion, 1, 'logout bumps the revocation epoch');
+
+  const after = await request('/api/session', { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(after.status, 401, 'the pre-logout token is revoked');
+
+  const fresh = await request('/api/auth/exchange', { method: 'POST', body: { code: issueLoginCode('revoke-learner') } });
+  assert.equal(fresh.status, 200);
+  const renewed = await request('/api/session', { headers: { authorization: `Bearer ${fresh.body.token}` } });
+  assert.equal(renewed.status, 200, 'a token minted after logout carries the new epoch and works');
+  assert.equal(renewed.body.user.id, 'revoke-learner');
+});
+
+test('CSRF guard: cookie-auth mutations need an allowed Origin or Sec-Fetch-Site; bearer is exempt', async () => {
+  const { issueLoginCode } = await import('./auth.js');
+  await request('/api/session', { headers: { 'x-demo-user': 'csrf-learner' } });
+  const sessionId = 'csrf-session-1';
+  await store.createSession({ id: sessionId, userId: 'csrf-learner', expiresAt: new Date(Date.now() + 3_600_000) });
+  const cookie = { cookie: `eduswarm_session=${sessionId}` };
+  const allowedOrigin = (process.env.CORS_ORIGINS || 'http://localhost:5173').split(',').map((o) => o.trim()).filter(Boolean)[0] || 'http://localhost:5173';
+  const bearerExchange = await request('/api/auth/exchange', { method: 'POST', body: { code: issueLoginCode('csrf-learner') } });
+  assert.equal(bearerExchange.status, 200);
+  const savedMode = process.env.AUTH_MODE;
+  process.env.AUTH_MODE = 'google';
+  try {
+    const evil = await request('/api/onboarding', { method: 'POST', headers: { ...cookie, origin: 'https://evil.example.com' }, body: { name: 'Csrf' } });
+    assert.equal(evil.status, 403);
+    assert.equal(evil.body.code, 'CSRF_REJECTED');
+
+    const noOrigin = await request('/api/onboarding', { method: 'POST', headers: { ...cookie }, body: { name: 'Csrf' } });
+    assert.equal(noOrigin.status, 403);
+    assert.equal(noOrigin.body.code, 'CSRF_REJECTED');
+
+    const allowed = await request('/api/onboarding', { method: 'POST', headers: { ...cookie, origin: allowedOrigin }, body: { name: 'Csrf' } });
+    assert.equal(allowed.status, 201);
+
+    const secFetch = await request('/api/onboarding', { method: 'POST', headers: { ...cookie, 'sec-fetch-site': 'same-origin' }, body: { name: 'Csrf' } });
+    assert.equal(secFetch.status, 201);
+
+    const bearerEvilOrigin = await request('/api/onboarding', {
+      method: 'POST',
+      headers: { ...cookie, origin: 'https://evil.example.com', authorization: `Bearer ${bearerExchange.body.token}` },
+      body: { name: 'Csrf' },
+    });
+    assert.equal(bearerEvilOrigin.status, 201, 'bearer requests are CSRF-exempt even with an evil Origin');
+  } finally {
+    if (savedMode === undefined) delete process.env.AUTH_MODE; else process.env.AUTH_MODE = savedMode;
+    await store.deleteSession(sessionId);
+  }
+});
+
+test('wallet bucket: POST /api/doubt is capped at 30/min per user (31st request is 429)', async () => {
+  const savedKeys = { LLM_API_KEY: process.env.LLM_API_KEY, OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY, OPENAI_API_KEY: process.env.OPENAI_API_KEY };
+  delete process.env.LLM_API_KEY; delete process.env.OPENROUTER_API_KEY; delete process.env.OPENAI_API_KEY;
+  try {
+    const headers = { 'x-demo-user': 'wallet-doubt-learner' };
+    let last: any = null;
+    for (let i = 0; i < 31; i += 1) {
+      last = await request('/api/doubt', { method: 'POST', headers, body: { question: 'Why does binary search need sorted input?' } });
+      if (i < 30) assert.notEqual(last.status, 429, `request ${i + 1} is within budget`);
+    }
+    assert.equal(last.status, 429);
+    assert.equal(last.body.error, 'Too many requests — please slow down and retry.');
+    const otherUser = await request('/api/doubt', { method: 'POST', headers: { 'x-demo-user': 'wallet-other-learner' }, body: { question: 'Why does binary search need sorted input?' } });
+    assert.notEqual(otherUser.status, 429, 'the bucket is per-user, not global');
+  } finally {
+    for (const [k, v] of Object.entries(savedKeys)) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  }
+});
+
+test('production config guard rejects demo auth, placeholders and short secrets', async () => {
+  const { assertProductionConfig } = await import('./server.js');
+  assert.doesNotThrow(() => assertProductionConfig({ NODE_ENV: 'test' } as any));
+  assert.doesNotThrow(() => assertProductionConfig({ NODE_ENV: 'production', AUTH_MODE: 'google', SESSION_SECRET: 'x'.repeat(40) } as any));
+  assert.throws(
+    () => assertProductionConfig({ NODE_ENV: 'production', AUTH_MODE: 'google' } as any),
+    /SESSION_SECRET is required/,
+  );
+  assert.throws(
+    () => assertProductionConfig({ NODE_ENV: 'production', AUTH_MODE: 'google', SESSION_SECRET: 'replace-with-a-long-random-value' } as any),
+    /at least 32/,
+  );
+  assert.throws(
+    () => assertProductionConfig({ NODE_ENV: 'production', AUTH_MODE: 'google', SESSION_SECRET: 'too-short' } as any),
+    /at least 32/,
+  );
+  assert.throws(
+    () => assertProductionConfig({ NODE_ENV: 'production', AUTH_MODE: 'demo', SESSION_SECRET: 'x'.repeat(40) } as any),
+    /AUTH_MODE=demo is refused in production/,
+  );
+});
+
+test('API security headers are present and x-powered-by is disabled', async () => {
+  const result = await request('/health');
+  assert.equal(result.status, 200);
+  assert.equal(result.headers['x-content-type-options'], 'nosniff');
+  assert.equal(result.headers['x-frame-options'], 'DENY');
+  assert.equal(result.headers['referrer-policy'], 'no-referrer');
+  assert.match(result.headers['content-security-policy'] || '', /default-src 'none'; sandbox/);
+  assert.equal(result.headers['x-powered-by'], undefined);
+  assert.equal(result.headers['strict-transport-security'], undefined, 'HSTS is production-only');
+});
+
+// ------------------------------------------- audit round 2 (quiz/privacy)
+
+test('quiz secrecy: catalog and adaptive payloads carry no answers or explanations', async () => {
+  const catalog = await request('/api/quiz/catalog?course=gate-cs&source=all');
+  assert.equal(catalog.status, 200);
+  for (const q of catalog.body.questions) {
+    assert.equal('answer' in q, false, `catalog leaked answer for ${q.id}`);
+    assert.equal('explanation' in q, false, `catalog leaked explanation for ${q.id}`);
+  }
+  const joined = JSON.stringify(catalog.body);
+  assert.ok(!joined.includes('Round Robin cycles through ready processes'), 'bank explanation text must not ship pre-attempt');
+
+  const headers = { 'x-demo-user': 'secrecy-learner' };
+  const adaptive = await request('/api/practice/adaptive?course=gate-cs', { headers });
+  assert.equal(adaptive.status, 200);
+  assert.ok(adaptive.body.question);
+  assert.equal('answer' in adaptive.body.question, false);
+  assert.equal('explanation' in adaptive.body.question, false);
+});
+
+test('quiz secrecy: attempts are server-decided for bank ids; unknown ids unverified', async () => {
+  const headers = { 'x-demo-user': 'verdict-learner' };
+  // Client claims correct on a wrong pick: server verdict wins.
+  const lied = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'gate-cse-2021-algo-complexity', selectedAnswer: 'O(1)', correctAnswer: 'O(1)', correct: true } });
+  assert.equal(lied.status, 201);
+  assert.equal(lied.body.attempt.correct, false);
+  assert.equal(lied.body.attempt.verified, true);
+  assert.equal(lied.body.attempt.correctIndex, 1);
+  assert.equal(lied.body.correct, false);
+  // Correct pick the client claims is wrong: server still credits it.
+  const right = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'gate-cse-2021-algo-complexity', selectedAnswer: 'O(log n)', correct: false } });
+  assert.equal(right.body.attempt.correct, true);
+  assert.match(String(right.body.attempt.solution.whyItWorks), /halves the remaining search interval/);
+  // Unknown (kit-style) id: client claim accepted, marked unverified.
+  const kit = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'kit-q-1', selectedAnswer: 'A', correctAnswer: 'A', correct: true } });
+  assert.equal(kit.body.attempt.correct, true);
+  assert.equal(kit.body.attempt.verified, false);
+});
+
+test('quiz secrecy: stateless grade endpoint reveals the key only for a committed bank answer', async () => {
+  const right = await request('/api/quiz/grade', { method: 'POST', body: { questionId: 'gate-cse-2021-algo-complexity', selectedIndex: 1 } });
+  assert.equal(right.status, 200, JSON.stringify(right.body));
+  assert.equal(right.body.correct, true);
+  assert.equal(right.body.correctAnswer, 'O(log n)');
+  const wrong = await request('/api/quiz/grade', { method: 'POST', body: { questionId: 'gate-cse-2021-algo-complexity', selectedIndex: 0 } });
+  assert.equal(wrong.body.correct, false);
+  assert.equal(wrong.body.correctIndex, 1);
+  const unknown = await request('/api/quiz/grade', { method: 'POST', body: { questionId: 'nope-1', selectedIndex: 0 } });
+  assert.equal(unknown.status, 404);
+});
+
+test('NaN progress counters are rejected, never persisted', async () => {
+  const headers = { 'x-demo-user': 'nan-learner' };
+  const bad = await request('/api/learning/progress', { method: 'POST', headers, body: { topicId: 'algo-complexity', solvedQuestions: 'lots' } });
+  assert.equal(bad.status, 400, JSON.stringify(bad.body));
+  const bad2 = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'q-nan', selectedAnswer: 'x', reviewedFlashcards: 'many' } });
+  assert.equal(bad2.status, 400, JSON.stringify(bad2.body));
+  const good = await request('/api/learning/progress', { method: 'POST', headers, body: { topicId: 'algo-complexity', solvedQuestions: 3 } });
+  assert.equal(good.status, 200);
+  assert.equal(good.body.solvedQuestions, 3);
+});
+
+test('privacy: account-data wipe removes legacy rows, keeps the account, revokes tokens', async () => {
+  const uid = 'wipe-learner';
+  const headers = { 'x-demo-user': uid };
+  await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'gate-cse-2021-algo-complexity', selectedAnswer: 'O(1)' } });
+  await store.saveChatSession({
+    id: 'wipe-chat-1', ownerId: uid, title: 't', mode: 'chat',
+    messages: [{ id: 'wipe-msg-1', role: 'user', content: 'hi', createdAt: new Date().toISOString() }],
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  });
+  await store.saveChatAttachment({
+    id: 'wipe-att-1', ownerId: uid, name: 'a.png', kind: 'image', mime: 'image/png', size: 3,
+    imageDataUrl: 'data:image/png;base64,AAAA', createdAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  });
+  await store.createSession({ id: 'wipe-session-1', userId: uid, expiresAt: new Date(Date.now() + 60_000) });
+  const before = await store.getUser(uid);
+  assert.ok(before);
+  const wipe = await request('/api/discover/account-data', { method: 'DELETE', headers });
+  assert.equal(wipe.status, 200, JSON.stringify(wipe.body));
+  assert.equal((await store.listProgress(uid)).length, 0, 'progress wiped');
+  assert.equal((await store.listMistakes(uid)).length, 0, 'mistakes wiped');
+  assert.equal((await store.listChatSessions(uid)).length, 0, 'chat sessions wiped');
+  assert.equal(await store.getChatAttachment(uid, 'wipe-att-1'), null, 'chat attachments wiped');
+  assert.equal(await store.getSession('wipe-session-1'), null, 'login sessions wiped');
+  const after = await store.getUser(uid);
+  assert.ok(after, 'users row kept by the data wipe');
+  assert.equal(Number(after!.tokenVersion || 0), Number(before!.tokenVersion || 0) + 1, 'tokenVersion bumped: bearers revoked');
+});
+
+test('privacy: DELETE /api/account needs confirm, then kills user and token', async () => {
+  const { issueToken } = await import('./auth.js');
+  const uid = 'delete-me-learner';
+  const base = await store.getUser(uid);
+  if (!base) {
+    await store.upsertUser({
+      id: uid, name: 'Delete Me', skillLevel: 'beginner', dailyMinutes: 30,
+      avatar: {}, goals: [], activeGoal: 'gate-cs', tokenVersion: 0,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    });
+  }
+  const token = issueToken(uid, Number((await store.getUser(uid))?.tokenVersion || 0));
+  const headers = { authorization: `Bearer ${token}` };
+  const me = await request('/api/me', { headers });
+  assert.equal(me.status, 200, JSON.stringify(me.body));
+  const unconfirmed = await request('/api/account', { method: 'DELETE', headers, body: {} });
+  assert.equal(unconfirmed.status, 400);
+  // Content-Length matters: chunked DELETE bodies are dropped by express.json.
+  const gone = await request('/api/account?confirm=true', { method: 'DELETE', headers: { ...headers, 'content-length': String(Buffer.byteLength(JSON.stringify({ confirm: true }))) }, body: { confirm: true } });
+  assert.equal(gone.status, 204, JSON.stringify(gone.body));
+  assert.equal(await store.getUser(uid), null, 'users row deleted');
+  const after = await request('/api/me', { headers });
+  assert.equal(after.status, 401, 'dead token stays dead');
+});
+
+test('privacy: export carries own data minus secrets, answers, and image blobs', async () => {
+  const uid = 'export-learner';
+  const headers = { 'x-demo-user': uid };
+  await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'gate-cse-2021-algo-complexity', selectedAnswer: 'O(1)' } });
+  await store.saveChatSession({
+    id: 'export-chat-1', ownerId: uid, title: 'exportable', mode: 'chat',
+    messages: [{
+      id: 'export-msg-1', role: 'user', content: 'look at this', createdAt: new Date().toISOString(),
+      attachments: [{
+        id: 'export-att-1', name: 'shot.png', kind: 'image', mime: 'image/png', size: 4,
+        extractedChars: 0, imageDataUrl: 'data:image/png;base64,SECRET-BLOB',
+      }],
+    }],
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  });
+  const exp = await request('/api/me/export', { headers });
+  assert.equal(exp.status, 200, JSON.stringify(exp.body).slice(0, 400));
+  const joined = JSON.stringify(exp.body);
+  assert.ok(!joined.includes('SECRET-BLOB'), 'image blobs never export');
+  assert.ok(!joined.includes('imageDataUrl'), 'imageDataUrl field never exports');
+  assert.ok(!joined.includes('providerSubject'), 'provider subjects never export');
+  assert.ok(!joined.includes('passwordHash'), 'password hashes never export');
+  assert.ok(!joined.includes('tokenVersion'), 'token versions never export');
+  assert.equal(exp.body.mistakes.count >= 1, true);
+  assert.ok(exp.body.chatSessions.some((s: any) => s.id === 'export-chat-1'));
+  assert.ok(Array.isArray(exp.body.truncated));
+  assert.ok(exp.body.discovery && exp.body.sources, 'discovery+sources exports merged');
+  for (const mock of exp.body.mocks || []) {
+    assert.equal('questions' in mock, false, 'mock questions (with keys) never export');
+    assert.equal('answers' in mock, false);
+  }
+});
+
+test('privacy: private agora authors are anonymized for other learners', async () => {
+  const authorId = 'private-author';
+  const existing = await store.getUser(authorId);
+  if (!existing) {
+    await store.upsertUser({
+      id: authorId, name: 'Real Name Person', private: true, skillLevel: 'beginner', dailyMinutes: 30,
+      avatar: {}, goals: [], activeGoal: 'gate-cs', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    });
+  }
+  await store.saveAgoraPost({
+    id: 'private-post-1', ownerId: authorId, authorName: 'Real Name Person',
+    title: 'A private doubt', body: 'Why does this happen in detail please.',
+    topicId: 'algo-complexity', goal: 'gate-cs', bountyXp: 0, comments: [],
+    bestCommentId: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  });
+  const other = await request('/api/agora/posts?goal=gate-cs', { headers: { 'x-demo-user': 'curious-learner' } });
+  assert.equal(other.status, 200, JSON.stringify(other.body).slice(0, 300));
+  const seen = (other.body.posts || []).find((p: any) => p.id === 'private-post-1');
+  assert.ok(seen, 'post is listed');
+  assert.equal(seen.authorName, 'Anonymous learner');
+  assert.equal(seen.masteryBadge, null);
+  const own = await request('/api/agora/posts?goal=gate-cs', { headers: { 'x-demo-user': authorId } });
+  const ownSeen = (own.body.posts || []).find((p: any) => p.id === 'private-post-1');
+  assert.equal(ownSeen.authorName, 'Real Name Person', 'author still sees their own name');
 });

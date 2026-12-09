@@ -1,12 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import {
   articleFromFeed,
+  assertPublicUrl,
   assertReaderHostAllowed,
   feedLinks,
+  guardedFetch,
   isKnownReaderImage,
   isReaderHostAllowed,
   parseJsonLdMeta,
+  readBodyCapped,
   registerArticleImages,
   robotsDisallows,
   stripCdata,
@@ -156,4 +160,102 @@ test('streamed body reader enforces its byte cap mid-stream', async () => {
 test('allowlist assertion rejects credentialed URLs', async () => {
   const { assertReaderHostAllowed } = await import('./reader.js');
   assert.throws(() => assertReaderHostAllowed('https://user:pass@developer.mozilla.org/x'), /credentials/);
+});
+
+// ------------------------------------------------- DNS pinning (audit H2)
+
+test('pinning: transport connects to first validated addresses only (no re-resolution)', async () => {
+  const seen: Array<{ host?: string; url?: string }> = [];
+  const server = http.createServer((req, res) => {
+    seen.push({ host: req.headers.host, url: req.url });
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end('<p>pinned</p>');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address() as { port: number };
+    let lookupCalls = 0;
+    const lookupFn = async () => {
+      lookupCalls += 1;
+      // Rebinding simulation: a second resolution would hand back a
+      // different (public, unroutable) address. Pinning must never ask twice.
+      return lookupCalls === 1
+        ? [{ address: '127.0.0.1', family: 4 }]
+        : [{ address: '203.0.113.9', family: 4 }];
+    };
+    const spans = await assertPublicUrl('https://example.com/x', async () => [{ address: '93.184.216.34', family: 4 }]);
+    assert.equal(spans.hostname, 'example.com');
+    assert.deepEqual((spans as any).addresses, [{ address: '93.184.216.34', family: 4 }]);
+    const { url: pinnedUrl, addresses } = spans as any;
+    assert.equal(pinnedUrl.hostname, 'example.com');
+    assert.equal(addresses.length, 1);
+
+    const { response } = await guardedFetch(`http://example.com:${port}/start?x=1`, {
+      lookupFn,
+      trustLookupResults: true,
+      allowNonstandardPort: true,
+      timeoutMs: 2_000,
+    });
+    assert.equal(response.status, 200);
+    const body = await readBodyCapped(response, 10_000);
+    assert.match(body.toString(), /pinned/);
+    assert.equal(lookupCalls, 1, 'resolver consulted exactly once: the validated answer is what we connected to');
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].url, '/start?x=1');
+    assert.match(String(seen[0].host), /^example\.com/, 'Host header preserves the URL hostname');
+  } finally {
+    server.close();
+  }
+});
+
+test('pinning: mixed public+private answers are rejected before any connect', async () => {
+  let hits = 0;
+  const server = http.createServer((_req, res) => { hits += 1; res.end('nope'); });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address() as { port: number };
+    await assert.rejects(() => guardedFetch(`http://example.com:${port}/x`, {
+      lookupFn: async () => [
+        { address: '93.184.216.34', family: 4 },
+        { address: '127.0.0.1', family: 4 },
+      ],
+      allowNonstandardPort: true,
+      timeoutMs: 2_000,
+    }), /private/);
+    assert.equal(hits, 0, 'connect counter stays zero when any answer is private');
+  } finally {
+    server.close();
+  }
+});
+
+test('pinning: redirect to a private literal is rejected at hop 2', async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url === '/start') {
+      res.writeHead(302, { location: 'http://127.0.0.1:9/secret' });
+      res.end();
+      return;
+    }
+    res.writeHead(200); res.end('secret');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address() as { port: number };
+    await assert.rejects(() => guardedFetch(`http://example.com:${port}/start`, {
+      lookupFn: async () => [{ address: '127.0.0.1', family: 4 }],
+      trustLookupResults: true,
+      allowNonstandardPort: true,
+      timeoutMs: 2_000,
+    }), /private/);
+  } finally {
+    server.close();
+  }
+});
+
+test('pinning: nonstandard ports are rejected on the real resolution path', async () => {
+  const lookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
+  await assert.rejects(() => assertPublicUrl('https://example.com:8443/x', lookupFn), /standard/);
+  await assert.rejects(() => assertPublicUrl('http://example.com:8080/x', lookupFn), /standard/);
+  await assert.rejects(() => guardedFetch('https://example.com:8443/x', { lookupFn }), /standard/);
+  const ok = await assertPublicUrl('https://example.com:443/x', lookupFn);
+  assert.equal(ok.hostname, 'example.com', 'explicit default port stays allowed');
 });

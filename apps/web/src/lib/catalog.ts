@@ -8,7 +8,9 @@ import type { Topic } from './api';
 export type CatalogQuestion = {
   id: string; course: string; source: string; year?: number;
   subject: string; topic: string; difficulty: string; marks: number;
-  question: string; options: string[]; answer: number; explanation: string;
+  question: string; options: string[];
+  /** Catalog payloads are answer-free (audit M2): grading is server-side. Present only on post-attempt review rows. */
+  answer?: number; explanation?: string;
 };
 
 export type CatalogFilters = { subjects: string[]; topics: string[]; years: number[]; difficulties: string[] };
