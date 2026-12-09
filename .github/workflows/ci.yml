@@ -15,5 +15,6 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - run: pip install -r services/agent-runtime/requirements.txt
-      - run: python -m pytest services/agent-runtime/test_main.py
+      - run: python -m pytest services/agent-runtime
+      - run: python tests/evaluation/eval_suite.py
       - run: docker compose -f infra/docker-compose.yml config
