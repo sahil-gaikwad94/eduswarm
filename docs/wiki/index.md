@@ -29,6 +29,10 @@ issues) are cited, never copied in.
 
 - [Part III — Spaces & Mission Engine (plan + contract)](eduswarm-2.0-part3-spaces-missions-2026-12-09.md) — 2026-12-09: Space≠Mission, deterministic engine owns state, payload-hash approvals, plan validators, templates from existing universes.
 
+## EduSwarm — Sky Library redesign (new era)
+
+- [Sky Library redesign concept + per-page identity](eduswarm-sky-library-redesign-2026-12-10.md) — 2026-12-10: cloud-atlas study world, recent.design motifs (scrapbook/folders/stamps/flight-paths), books/covers untouched.
+
 ## Categories
 
 - Decisions: gate-cse-notion-rewrite

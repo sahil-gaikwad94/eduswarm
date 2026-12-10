@@ -113,6 +113,10 @@ export { sanitizeText };
 
 /** Stable JSON with recursively sorted keys — the bytes payload hashes bind. */
 export function canonicalJson(value: unknown): string {
+  // L2: non-finite numbers and Dates have no canonical bytes — callers must
+  // sanitize first (a silent `null`/ISO string would forge a hash collision).
+  if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('canonicalJson: non-finite number');
+  if (value instanceof Date) throw new Error('canonicalJson: Date values must be converted to ISO strings first');
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   const obj = value as Record<string, unknown>;

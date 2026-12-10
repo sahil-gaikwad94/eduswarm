@@ -16,7 +16,7 @@ import { haptic } from '../lib/haptics';
 import { universeById } from '../lib/theme';
 import { celebrate } from '../motion/celebrate';
 import { Bar, HoldButton, Ring, Segmented } from '../motion/primitives';
-import { Banner, Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
+import { Banner, Button, Card, Empty, RadioGroup, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
 
@@ -115,7 +115,7 @@ function Hub() {
           <button type="button" className="shortcut" onClick={() => navigate('flashcards')}>
             <Layers size={18} />
             <span>
-              <b>Loot</b>
+              <b>Review</b>
               <small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due now` : 'Spaced review'}</small>
             </span>
           </button>
@@ -341,7 +341,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
                 const state = picked === undefined ? '' : verdict ? (i === verdict.correctIndex ? 'correct' : i === picked ? 'incorrect' : '') : '';
                 return (
                   <button key={option} type="button" className={cx('option', state)} aria-disabled={picked !== undefined} onClick={() => void answer(i)}>
-                    <span className="option-key">{i + 1}</span>
+                    <span className="option-key">{String.fromCharCode(65 + i)}</span>
                     <PlainText text={option} />
                   </button>
                 );
@@ -637,21 +637,20 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
               <span className="pill pill-warning"><PlainText text="−⅓ if wrong" /></span>
             </div>
             <h2 className="question-text">{current.question}</h2>
-            <div className="options" role="radiogroup" aria-label="Answer options">
-              {current.options.map((option, i) => (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={answers[current.id] === i}
-                  className={cx('option', answers[current.id] === i && 'selected')}
-                  onClick={() => { haptic('select'); setAnswers((prev) => ({ ...prev, [current.id]: i })); }}
-                >
-                  <span className="option-key">{String.fromCharCode(65 + i)}</span>
-                  <PlainText text={option} />
-                </button>
-              ))}
-            </div>
+            <RadioGroup
+              className="options"
+              ariaLabel="Answer options"
+              options={current.options.map((option, i) => ({ value: String(i), label: option }))}
+              value={answers[current.id] !== undefined && answers[current.id] !== null ? String(answers[current.id]) : ''}
+              onChange={(value) => { haptic('select'); setAnswers((prev) => ({ ...prev, [current.id]: Number(value) })); }}
+              optionClassName={(_option, selected) => cx('option', selected && 'selected')}
+              renderOption={(option) => (
+                <>
+                  <span className="option-key">{String.fromCharCode(65 + Number(option.value))}</span>
+                  <PlainText text={option.label as string} />
+                </>
+              )}
+            />
             <div className="question-actions">
               <Button
                 variant="ghost"

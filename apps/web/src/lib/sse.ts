@@ -105,12 +105,15 @@ export async function postSse(
 /** GET SSE via fetch-stream with the Authorization header (item 23). Replaces
  *  EventSource + `?token=` URLs for job progress: tokens no longer ride in
  *  URLs (logs/history/proxies), and the same idle-death guard applies. */
+/** Resolves 'ended' when the stream reaches EOF. Callers must treat a clean
+ *  EOF without their terminal event as a stall and recover (poll) — the
+ *  server closing the socket is not proof the job finished. */
 export async function streamGet(
   path: string,
   onEvent: SseHandler,
   signal?: AbortSignal,
   idleTimeoutMs: number = SSE_IDLE_TIMEOUT_MS,
-): Promise<void> {
+): Promise<'ended'> {
   const response = await fetch(`${API}${path}`, {
     method: 'GET',
     credentials: 'include',
@@ -162,4 +165,5 @@ export async function streamGet(
   }
   const tail = parseSseBlock(buffer);
   if (tail) onEvent(tail);
+  return 'ended';
 }

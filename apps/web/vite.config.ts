@@ -10,7 +10,7 @@ const pwa = VitePWA({
   registerType: 'autoUpdate',
   injectRegister: false,
   manifestFilename: 'site.webmanifest',
-  includeAssets: ['favicon.svg', 'brand/icon-180.png', 'brand/icon-32.png'],
+  includeAssets: ['favicon.svg', 'brand/icon-180.png', 'brand/icon-32.png', 'fonts/preload-bricolage-latin.woff2', 'fonts/preload-instrument-latin.woff2'],
   manifest: {
     name: 'eduSwarm',
     short_name: 'eduSwarm',
@@ -51,6 +51,17 @@ const pwa = VitePWA({
         },
       },
       // /api/discover/feed is likewise NOT runtime-cached (same reason).
+      // Same-origin JS chunks (lazy pages): CacheFirst so repeat visits
+      // survive a chunk invalidation offline / on a flaky network (H1).
+      {
+        urlPattern: ({ url, request }) => url.pathname.includes('/assets/') && request.destination === 'script',
+        handler: 'CacheFirst',
+        options: {
+          cacheName: 'page-chunks-v1',
+          expiration: { maxAgeSeconds: 30 * 24 * 60 * 60, maxEntries: 60 },
+          cacheableResponse: { statuses: [200] },
+        },
+      },
     ],
   },
   devOptions: { enabled: false },

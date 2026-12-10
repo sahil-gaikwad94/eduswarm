@@ -17,8 +17,8 @@
  */
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Express, Request, Response } from 'express';
-import { getTopic } from './curriculum.js';
-import { completeChat, streamChat } from './llm.js';
+import { getTopic, catalogs } from './curriculum.js';
+import { completeChat, streamChat, summarizeFailure } from './llm.js';
 import { filterQuestions, stripAnswers } from './questionBank.js';
 import { buildLocalPack } from './localPack.js';
 import {
@@ -100,6 +100,11 @@ async function enrichedMessages(store: Store, ownerId: string, session: StoredCh
       const refId = att.attachmentId || att.id;
       if (att.attachmentId && !att.imageDataUrl) {
         const stored = await store.getChatAttachment(ownerId, att.attachmentId).catch(() => null);
+        // M8: consumed rows now expire after 30d; an expired (or missing)
+        // attachment resolves to the bare ref — never its dataUrl/text.
+        if (stored && !(new Date(stored.expiresAt).getTime() > Date.now())) {
+          return { id: refId, name: att.name, kind: att.kind, mime: att.mime, size: att.size, extractedChars: att.extractedChars || 0, width: att.width, height: att.height, expired: true };
+        }
         if (stored) {
           return {
             id: stored.id, name: att.name || stored.name, kind: att.kind || stored.kind,
@@ -497,8 +502,14 @@ function fallbackSystem(
 
 export function registerChatRoutes(app: Express, deps: ChatDeps) {
   const { store, requireUser, param, runtime, now } = deps;
-  const resolveGoal = (user: StoredUser) =>
-    deps.goalFor ? deps.goalFor(user) : String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+  const resolveGoal = (user: StoredUser) => {
+    if (deps.goalFor) return deps.goalFor(user);
+    // Fallback mirrors goalFor's M2 validation for direct registrations.
+    const valid = (v: unknown): v is string => typeof v === 'string' && Boolean(catalogs[v as keyof typeof catalogs]);
+    if (valid(user.activeGoal)) return user.activeGoal;
+    for (const g of user.goals || []) { const t = (g as any)?.type; if (valid(t)) return t; }
+    return 'gate-cs';
+  };
   const actionSecret = deps.actionSecret || process.env.SESSION_SECRET || 'development-only-session-secret';
 
   /**
@@ -934,6 +945,18 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     }
     const releaseTurnLock = () => { void store.releaseTurn(user.id, session.id, turnHolder).catch(() => undefined); };
     res.on('close', releaseTurnLock);
+    // H8: the 180s lease must outlive turns that run longer than 180s (model
+    // budgets reach 300s). Renew every 60s (holder-checked, conditional in
+    // the store); a failed renewal means the lease was lost (expired +
+    // retaken, or released) — the turn aborts at the final-append checkpoint
+    // below instead of clobbering whoever holds the session now.
+    let leaseLost = false;
+    const leaseRenewMs = Math.max(1_000, Number(process.env.CHAT_LEASE_RENEW_MS || 60_000));
+    const leaseRenewTimer = setInterval(() => {
+      void store.renewTurnLease(user.id, session.id, turnHolder).catch(() => false).then((ok) => { if (!ok) leaseLost = true; });
+    }, leaseRenewMs);
+    (leaseRenewTimer as { unref?: () => void }).unref?.();
+    const stopLeaseRenew = () => clearInterval(leaseRenewTimer);
 
     let targetUser: StoredChatMessage;
     let currentAttachments: AttachmentPayload[];
@@ -941,18 +964,24 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     if (regenerate) {
       // Pop the last assistant (persisted before streaming); if the last
       // message is the learner's (error case), stream fresh without adding one.
-      const last = session.messages.at(-1);
-      const candidate = last?.role === 'assistant' ? session.messages.at(-2) : last;
+      // H8 choice: regenerate is the one legitimate whole-array tail write.
+      // It runs on a FRESH re-read inside the lease (not the stale request
+      // snapshot), so a peer append between the GET and the acquire cannot
+      // be silently dropped by the tail replace.
+      const freshForRegen = await store.getChatSession(user.id, session.id).catch(() => null);
+      const baseMessages = [...(((freshForRegen as any)?.messages as StoredChatMessage[] | undefined) || session.messages)];
+      const last = baseMessages.at(-1);
+      const candidate = last?.role === 'assistant' ? baseMessages.at(-2) : last;
       if (!candidate || candidate.role !== 'user') {
+        stopLeaseRenew();
         releaseTurnLock();
         return res.status(400).json({ error: 'There is no message to regenerate yet.' });
       }
-      if (last?.role === 'assistant') session.messages.pop();
+      if (last?.role === 'assistant') baseMessages.pop();
       targetUser = candidate;
+      session.messages = baseMessages;
       session.mode = mode;
-      // Regenerate replaces the tail explicitly — field-level patch of the
-      // messages array (the one legitimate whole-array write).
-      await store.patchChatSession(user.id, session.id, { messages: session.messages, mode, updatedAt: now() });
+      await store.patchChatSession(user.id, session.id, { messages: baseMessages, mode, updatedAt: now() });
       // Item 6: refs resolve against chat_attachments (consumed rows live
       // there); legacy inline payloads still carry extractedText.
       currentAttachments = await Promise.all((targetUser.attachments || []).map(async (attachment: any) => {
@@ -1002,9 +1031,12 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
         mode, updatedAt: now(), ...(derivedTitle ? { title: derivedTitle } : {}),
       });
       // Consume staging rows now that the message carrying them is persisted:
-      // mark consumed + far-future expiry so the row becomes the ref payload
-      // store (item 6) instead of counting against the staged cap forever.
-      const consumedExpiresAt = new Date(Date.now() + 10 * 365 * 86_400_000).toISOString();
+      // mark consumed + 30d expiry so the row becomes the ref payload store
+      // (item 6) instead of counting against the staged cap forever. M8: the
+      // old 10-YEAR consumed TTL kept image payloads effectively forever;
+      // 30d bounds retention, and history enrichment omits dataUrl for
+      // expired rows (see enrichedMessages).
+      const consumedExpiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
       for (const attachment of resolvedAttachments) {
         await store.saveChatAttachment({
           ...attachment, consumedAt: now(), expiresAt: consumedExpiresAt,
@@ -1137,7 +1169,11 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
             widgets.push(widget);
           }
           if (event === 'tool_result') toolTrail.push({ tool: data.tool, ok: data.ok, summary: data.summary });
-          if (event === 'error' && data?.message) send('error', data);
+          if (event === 'error' && data?.message) {
+            // M9: raw runtime/provider error text never reaches the learner.
+            const summary = summarizeFailure(String(data.message));
+            send('error', { ...data, message: `${summary[0].toUpperCase()}${summary.slice(1)}.` });
+          }
           if (event === 'text_delta' || event === 'done' || event === 'ui_widget' || event === 'tool_start' || event === 'tool_result' || event === 'consultant' || event === 'thinking' || event === 'start') send(event, data);
         });
       }
@@ -1169,7 +1205,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
           // Learner stopped: keep any partial answer, attempt nothing further.
         } else if (answer.trim()) {
           // Partial answer already painted: keep it, report the interruption.
-          send('error', { type: 'error', message: String(streamError?.message || 'The reply was interrupted.').slice(0, 400) });
+          send('error', { type: 'error', message: (() => { const sum = summarizeFailure(String(streamError?.message || '')); return `The reply was interrupted — ${sum}.`; })() });
           send('done', { type: 'done', model: '', mode, fallback: true });
         } else if (turnController.signal.aborted) {
           // Turn budget/disconnect already fired: do not stack a second full
@@ -1184,7 +1220,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
             send('text_delta', { type: 'text_delta', text: answer });
             send('done', { type: 'done', model: result.model, mode, fallback: true });
           } catch (error: any) {
-            send('error', { type: 'error', message: String(error?.message || 'The Dean is offline right now. Please retry in a minute.').slice(0, 400) });
+            send('error', { type: 'error', message: (() => { const sum = summarizeFailure(String(error?.message || '')); return `${sum[0].toUpperCase()}${sum.slice(1)} — please retry in a minute.`; })() });
             send('done', { type: 'done', model: '', mode, fallback: true });
           }
         }
@@ -1194,6 +1230,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     generationDone = true;
     clearTimeout(turnTimer);
     clearInterval(heartbeat);
+    stopLeaseRenew();
     let assistantMessage: StoredChatMessage | null = null;
     if (answer.trim()) {
       assistantMessage = {
@@ -1260,13 +1297,62 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     // Item 5: atomic append for the assistant turn + field-level patches for
     // summary/compaction. A save failure is loud: structured log + SSE error
     // event (the learner saw the text; they must know it may not persist).
-    try {
+    // H8 checkpoint: the lease must still be ours at append time (interval
+    // flag OR a final holder-checked renewal). Lost lease → NO append, NO
+    // compaction patch (no clobber of the new holder's turn), SSE error.
+    let leaseOk = !leaseLost;
+    if (leaseOk) {
+      leaseOk = await store.renewTurnLease(user.id, session.id, turnHolder).catch(() => false);
+    }
+    if (!leaseOk) {
+      console.error({ kind: 'chat_turn_lease_lost', ownerId: user.id, sessionId: session.id });
+      send('error', { type: 'error', code: 'CHAT_TURN_LOST', message: 'This reply could not be saved because the chat session was taken over — please resend your message.' });
+    } else try {
       if (assistantMessage) {
         await store.appendChatMessage(session.id, user.id, assistantMessage, { mode, updatedAt: now() });
       }
       const patch: Partial<StoredChatSession> = {};
       if (summaryDirty) { patch.summary = session.summary; patch.summaryThrough = session.summaryThrough; }
-      if (compactionDirty) { patch.messages = session.messages; patch.needsSummary = session.needsSummary; }
+      if (compactionDirty) {
+        // H8: compaction is computed from a FRESH re-read (post-append), then
+        // written as field-level patches only — summary fields always;
+        // needsSummary as a scalar field; the messages array ONLY when the
+        // fresh transcript actually needs heavy-payload shedding or the
+        // >300 trim, recomputed from the fresh rows (never the stale
+        // request snapshot, which could resurrect a peer's append).
+        const fresh = await store.getChatSession(user.id, session.id).catch(() => null);
+        if (fresh) {
+          let msgs = [...(fresh.messages || [])];
+          let msgsDirty = false;
+          const HEAVY_KEEP_FRESH = 50;
+          msgs = msgs.map((message: any, idx: number) => {
+            if (idx >= msgs.length - HEAVY_KEEP_FRESH) return message;
+            if (!message?.attachments?.length) return message;
+            if (!message.attachments.some((a: any) => a.extractedText !== undefined || a.imageDataUrl !== undefined)) return message;
+            msgsDirty = true;
+            const stripped = message.attachments.map((att: any) => { const { extractedText: _t, imageDataUrl: _i, ...rest } = att; return rest; });
+            return { ...message, attachments: stripped };
+          });
+          // Fresh rows are already $slice-capped at 300 by appendChatMessage,
+          // so '>300' on the local snapshot reads as '>=300' here.
+          if (msgs.length >= 300) {
+            msgs = msgs.slice(-100);
+            msgsDirty = true;
+            patch.needsSummary = false;
+            if (!patch.summary && !fresh.summary) {
+              patch.summary = buildRollingSummary(fresh as any);
+              patch.summaryThrough = (fresh.messages || []).length;
+            }
+          } else if (msgs.length > 250) {
+            patch.needsSummary = true;
+          } else {
+            patch.needsSummary = session.needsSummary;
+          }
+          if (msgsDirty) patch.messages = msgs;
+        } else {
+          patch.messages = session.messages; patch.needsSummary = session.needsSummary;
+        }
+      }
       if (Object.keys(patch).length) await store.patchChatSession(user.id, session.id, patch);
     } catch (error) {
       const message = String((error as Error)?.message || error).slice(0, 300);

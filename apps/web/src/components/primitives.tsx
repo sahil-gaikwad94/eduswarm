@@ -266,6 +266,85 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
   );
 }
 
+/* ------------------------------------------------------------ radio group */
+
+/** Shared radiogroup (M1): roving tabindex, arrows/Home/End move+select,
+ *  aria-checked. Extracted from Segmented's internals so hand-rolled
+ *  radiogroups (quiz options, depth/type cards, chips) share one keyboard
+ *  contract while keeping their bespoke visuals via className /
+ *  optionClassName / renderOption. */
+export type RadioOption = {
+  value: string;
+  label: React.ReactNode;
+  disabled?: boolean;
+  title?: string;
+};
+
+export function RadioGroup({
+  options, value, onChange, ariaLabel, ariaLabelledBy, className, optionClassName, renderOption, size, style,
+}: {
+  options: RadioOption[];
+  value: string;
+  onChange: (value: string) => void;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
+  className?: string;
+  optionClassName?: string | ((option: RadioOption, selected: boolean) => string | undefined);
+  renderOption?: (option: RadioOption, selected: boolean) => React.ReactNode;
+  size?: string;
+  style?: React.CSSProperties;
+}) {
+  const refs = useRef(new Map<string, HTMLButtonElement>());
+  const enabled = options.filter((option) => !option.disabled);
+  const selectedValue = options.some((option) => option.value === value && !option.disabled)
+    ? value
+    : enabled[0]?.value;
+  const onKeyDown = (event: React.KeyboardEvent, optionValue: string) => {
+    const index = enabled.findIndex((item) => item.value === optionValue);
+    if (index < 0) return;
+    let next: string | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = enabled[(index + 1) % enabled.length]?.value || null;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = enabled[(index - 1 + enabled.length) % enabled.length]?.value || null;
+    else if (event.key === 'Home') next = enabled[0]?.value || null;
+    else if (event.key === 'End') next = enabled[enabled.length - 1]?.value || null;
+    if (!next) return;
+    event.preventDefault();
+    onChange(next);
+    refs.current.get(next)?.focus();
+  };
+  return (
+    <div
+      className={cx('radiogroup', size && `radiogroup-${size}`, className)}
+      style={style}
+      role="radiogroup"
+      aria-label={ariaLabelledBy ? undefined : ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        const cls = typeof optionClassName === 'function' ? optionClassName(option, selected) : optionClassName;
+        return (
+          <button
+            key={option.value}
+            ref={(node) => { if (node) refs.current.set(option.value, node); else refs.current.delete(option.value); }}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            title={option.title}
+            tabIndex={!option.disabled && option.value === selectedValue ? 0 : -1}
+            className={cls}
+            disabled={option.disabled}
+            onClick={() => onChange(option.value)}
+            onKeyDown={(event) => onKeyDown(event, option.value)}
+          >
+            {renderOption ? renderOption(option, selected) : option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------- feedback */
 
 export function Skeleton({ kind = 'line', className, style }: { kind?: 'line' | 'title' | 'pill' | 'card'; className?: string; style?: React.CSSProperties }) {

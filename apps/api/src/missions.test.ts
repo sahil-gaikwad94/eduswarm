@@ -1464,3 +1464,376 @@ test('missions item7e/13: sanitizer invents no effort; accepts capped at 4', () 
   assert.ok(accepts.length <= 4);
   assert.equal(new Set(accepts).size, accepts.length, 'accepts deduped');
 });
+
+// ------------------------------------------- backend fix program (audit round)
+
+test('H2: adaptation removing a deleted source unblocks the step (start works)', async () => {
+  const plan = quizPlan();
+  let sourceId = '';
+  let mode: 'with-source' | 'without-source' = 'with-source';
+  const llm = async (messages: any[]) => {
+    const text = messages.map((m: any) => m.content).join('\n');
+    const p = JSON.parse(JSON.stringify(plan));
+    if (text.includes('revise learning-mission')) {
+      if (mode === 'without-source') p.steps[0].sourceRefs = [];
+    } else {
+      p.steps[0].sourceRefs = [sourceId];
+      p.steps[0].expectedOutputs = { accepts: ['text', 'source'], minChars: 5 };
+    }
+    return { text: JSON.stringify(p) };
+  };
+  const h = await makeHarness({ llm, llmConfigured: () => true });
+  const space = await createTemplateSpace(h);
+  const seeded = await seedSource(h, 'user-a', 'Unblock source');
+  sourceId = seeded.id;
+  await h.request(`/api/spaces/${space.id}/sources`, { method: 'POST', headers: as('user-a'), body: { sourceId: seeded.id } });
+  const planned = await h.request('/api/missions/plan', {
+    method: 'POST', headers: as('user-a'),
+    body: { spaceId: space.id, outcome: 'Master the first GATE topic end to end' },
+  });
+  const job = await pollJob(h, `/api/missions/jobs/${planned.body.jobId}`, as('user-a'));
+  assert.equal(job.result.needsRevision, false, JSON.stringify(job));
+  const detail0 = await getMission(h, planned.body.missionId);
+  await approvePlan(h, planned.body.missionId, detail0.planVersion);
+
+  const srcRepo = await h.sourcesService.init();
+  await srcRepo.hardDeleteSource(seeded.id);
+  let detail = await getMission(h, planned.body.missionId);
+  assert.equal(stepOf(detail, 'intro').state, 'blocked', 'step blocked after source deletion');
+
+  mode = 'without-source';
+  const adapt = await h.request(`/api/missions/${planned.body.missionId}/adapt`, {
+    method: 'POST', headers: as('user-a'), body: { reason: 'the linked source is gone; drop it' },
+  });
+  assert.equal(adapt.status, 202, adapt.raw);
+  const ajob = await pollJob(h, `/api/missions/jobs/${adapt.body.jobId}`, as('user-a'));
+  assert.equal(ajob.status, 'completed', JSON.stringify(ajob));
+  detail = await getMission(h, planned.body.missionId);
+  const approved = await h.request(`/api/missions/${planned.body.missionId}/approve-adaptation`, {
+    method: 'POST', headers: as('user-a'),
+    body: { payloadHash: detail.pendingPlanVersion.payloadHash, expectedVersion: detail.mission.version },
+  });
+  assert.equal(approved.status, 200, approved.raw);
+  detail = await getMission(h, planned.body.missionId);
+  const intro = stepOf(detail, 'intro');
+  assert.equal(intro.sourceBlockedSourceId ?? null, null, 'block marker cleared');
+  assert.equal(intro.state, 'ready', `unblocked step is ready (got ${intro.state})`);
+  const start = await h.request(`/api/missions/${planned.body.missionId}/steps/intro/start`, { method: 'POST', headers: as('user-a'), body: {} });
+  assert.equal(start.status, 200, start.raw);
+  assert.equal(start.body.state, 'in_progress');
+});
+
+test('H4: changed passed step resets on adaptation; unchanged passed step retained', async () => {
+  const plan = quizPlan();
+  let adaptMode = false;
+  const llm = async (messages: any[]) => {
+    const text = messages.map((m: any) => m.content).join('\n');
+    const p = JSON.parse(JSON.stringify(plan));
+    if (adaptMode && text.includes('revise learning-mission')) {
+      // practice: quiz -> manual_ack (validation change); intro/final untouched.
+      p.steps[1].validation = { type: 'manual_ack' };
+      p.steps[1].expectedOutputs = { accepts: ['text'], minChars: 10 };
+    }
+    return { text: JSON.stringify(p) };
+  };
+  const h = await makeHarness({ llm, llmConfigured: () => true });
+  const space = await createTemplateSpace(h);
+  const planned = await h.request('/api/missions/plan', {
+    method: 'POST', headers: as('user-a'),
+    body: { spaceId: space.id, outcome: 'Master the first GATE topic end to end' },
+  });
+  const job = await pollJob(h, `/api/missions/jobs/${planned.body.jobId}`, as('user-a'));
+  assert.equal(job.result.needsRevision, false, JSON.stringify(job));
+  const detail0 = await getMission(h, planned.body.missionId);
+  await approvePlan(h, planned.body.missionId, detail0.planVersion);
+  await passManualStep(h, planned.body.missionId, 'intro');
+  await passQuizStep(h, planned.body.missionId, 'practice');
+  let detail = await getMission(h, planned.body.missionId);
+  assert.equal(stepOf(detail, 'practice').state, 'passed');
+
+  adaptMode = true;
+  const adapt = await h.request(`/api/missions/${planned.body.missionId}/adapt`, {
+    method: 'POST', headers: as('user-a'), body: { reason: 'quiz bank too thin; accept manual evidence for practice' },
+  });
+  assert.equal(adapt.status, 202, adapt.raw);
+  const ajob = await pollJob(h, `/api/missions/jobs/${adapt.body.jobId}`, as('user-a'));
+  assert.equal(ajob.status, 'completed', JSON.stringify(ajob));
+  assert.equal(ajob.result.needsRevision, false, JSON.stringify(ajob.result));
+  detail = await getMission(h, planned.body.missionId);
+  const approved = await h.request(`/api/missions/${planned.body.missionId}/approve-adaptation`, {
+    method: 'POST', headers: as('user-a'),
+    body: { payloadHash: detail.pendingPlanVersion.payloadHash, expectedVersion: detail.mission.version },
+  });
+  assert.equal(approved.status, 200, approved.raw);
+  detail = await getMission(h, planned.body.missionId);
+  const practice = stepOf(detail, 'practice');
+  assert.notEqual(practice.state, 'passed', 'changed passed step must NOT stay passed');
+  assert.equal(practice.state, 'ready', `reset to ready (deps met), got ${practice.state}`);
+  assert.equal(practice.assessment ?? null, null, 'old quiz assessment cleared');
+  assert.equal(practice.validation.type, 'manual_ack');
+  assert.equal(stepOf(detail, 'intro').state, 'passed', 'unchanged passed step retained');
+});
+
+test('H4: changed passed dep resets — dependent changed passed step locks on the NEW dep state', async () => {
+  const plan = quizPlan();
+  let adaptMode = false;
+  const llm = async (messages: any[]) => {
+    const text = messages.map((m: any) => m.content).join('\n');
+    const p = JSON.parse(JSON.stringify(plan));
+    if (adaptMode && text.includes('revise learning-mission')) {
+      p.steps[0].title = 'Intro, revised edition'; // intro changed (was passed)
+      p.steps[1].validation = { type: 'manual_ack' }; // practice changed (was passed, depends on intro)
+      p.steps[1].expectedOutputs = { accepts: ['text'], minChars: 10 };
+    }
+    return { text: JSON.stringify(p) };
+  };
+  const h = await makeHarness({ llm, llmConfigured: () => true });
+  const space = await createTemplateSpace(h);
+  const planned = await h.request('/api/missions/plan', {
+    method: 'POST', headers: as('user-a'),
+    body: { spaceId: space.id, outcome: 'Master the first GATE topic end to end' },
+  });
+  const job = await pollJob(h, `/api/missions/jobs/${planned.body.jobId}`, as('user-a'));
+  assert.equal(job.result.needsRevision, false, JSON.stringify(job));
+  const detail0 = await getMission(h, planned.body.missionId);
+  await approvePlan(h, planned.body.missionId, detail0.planVersion);
+  await passManualStep(h, planned.body.missionId, 'intro');
+  await passQuizStep(h, planned.body.missionId, 'practice');
+  adaptMode = true;
+  const adapt = await h.request(`/api/missions/${planned.body.missionId}/adapt`, {
+    method: 'POST', headers: as('user-a'), body: { reason: 'retitle intro and accept manual evidence for practice' },
+  });
+  assert.equal(adapt.status, 202, adapt.raw);
+  const ajob = await pollJob(h, `/api/missions/jobs/${adapt.body.jobId}`, as('user-a'));
+  assert.equal(ajob.status, 'completed', JSON.stringify(ajob));
+  assert.equal(ajob.result.needsRevision, false, JSON.stringify(ajob.result));
+  let detail = await getMission(h, planned.body.missionId);
+  const approved = await h.request(`/api/missions/${planned.body.missionId}/approve-adaptation`, {
+    method: 'POST', headers: as('user-a'),
+    body: { payloadHash: detail.pendingPlanVersion.payloadHash, expectedVersion: detail.mission.version },
+  });
+  assert.equal(approved.status, 200, approved.raw);
+  detail = await getMission(h, planned.body.missionId);
+  assert.equal(stepOf(detail, 'intro').state, 'ready', 'changed passed intro resets to ready (no deps)');
+  const practice = stepOf(detail, 'practice');
+  assert.equal(practice.state, 'locked', `practice must lock: its NEW prerequisite intro was reset, got ${practice.state}`);
+  assert.equal(practice.assessment ?? null, null, 'old quiz assessment cleared');
+});
+
+test('H3: adaptation reverting to superseded content creates a new approvable draft', async () => {
+  const planA = quizPlan();
+  const planB = JSON.parse(JSON.stringify(planA));
+  planB.steps[0].title = 'Intro, revised edition';
+  let current = planA;
+  const llm = async () => ({ text: JSON.stringify(current) });
+  const h = await makeHarness({ llm, llmConfigured: () => true });
+  const space = await createTemplateSpace(h);
+  const planned = await h.request('/api/missions/plan', {
+    method: 'POST', headers: as('user-a'),
+    body: { spaceId: space.id, outcome: 'Master the first GATE topic end to end' },
+  });
+  const job = await pollJob(h, `/api/missions/jobs/${planned.body.jobId}`, as('user-a'));
+  assert.equal(job.result.needsRevision, false, JSON.stringify(job));
+  const detail0 = await getMission(h, planned.body.missionId);
+  const hashA = detail0.planVersion.payloadHash;
+  await approvePlan(h, planned.body.missionId, detail0.planVersion);
+
+  current = planB;
+  let adapt = await h.request(`/api/missions/${planned.body.missionId}/adapt`, {
+    method: 'POST', headers: as('user-a'), body: { reason: 'rename the intro step' },
+  });
+  let ajob = await pollJob(h, `/api/missions/jobs/${adapt.body.jobId}`, as('user-a'));
+  assert.equal(ajob.status, 'completed', JSON.stringify(ajob));
+  let detail = await getMission(h, planned.body.missionId);
+  assert.equal(detail.pendingPlanVersion.version, 2);
+  let approved = await h.request(`/api/missions/${planned.body.missionId}/approve-adaptation`, {
+    method: 'POST', headers: as('user-a'),
+    body: { payloadHash: detail.pendingPlanVersion.payloadHash, expectedVersion: detail.mission.version },
+  });
+  assert.equal(approved.status, 200, approved.raw);
+
+  // Revert to planA content (identical to superseded v1): must mint v3 draft.
+  current = planA;
+  adapt = await h.request(`/api/missions/${planned.body.missionId}/adapt`, {
+    method: 'POST', headers: as('user-a'), body: { reason: 'revert the rename' },
+  });
+  ajob = await pollJob(h, `/api/missions/jobs/${adapt.body.jobId}`, as('user-a'));
+  assert.equal(ajob.status, 'completed', JSON.stringify(ajob));
+  detail = await getMission(h, planned.body.missionId);
+  assert.ok(detail.pendingPlanVersion, 'reverted content produced a pending draft');
+  assert.equal(detail.pendingPlanVersion.version, 3, `expected new version 3, got ${detail.pendingPlanVersion.version}`);
+  assert.equal(detail.pendingPlanVersion.payloadHash, hashA);
+  approved = await h.request(`/api/missions/${planned.body.missionId}/approve-adaptation`, {
+    method: 'POST', headers: as('user-a'),
+    body: { payloadHash: detail.pendingPlanVersion.payloadHash, expectedVersion: detail.mission.version },
+  });
+  assert.equal(approved.status, 200, approved.raw);
+  assert.equal(approved.body.mission.currentPlanVersion, 3);
+});
+
+test('M12: assess re-verifies sourceRefs — deleted source blocks instead of passing', async () => {
+  const plan = quizPlan();
+  let sourceId = '';
+  const llm = async () => {
+    const p = JSON.parse(JSON.stringify(plan));
+    p.steps[0].validation = { type: 'artifact_schema', params: { minChars: 10 } };
+    p.steps[0].sourceRefs = [sourceId];
+    p.steps[0].expectedOutputs = { accepts: ['text'], minChars: 10 };
+    return { text: JSON.stringify(p) };
+  };
+  const h = await makeHarness({ llm, llmConfigured: () => true });
+  const space = await createTemplateSpace(h);
+  const seeded = await seedSource(h, 'user-a', 'Vanishing source');
+  sourceId = seeded.id;
+  await h.request(`/api/spaces/${space.id}/sources`, { method: 'POST', headers: as('user-a'), body: { sourceId: seeded.id } });
+  const planned = await h.request('/api/missions/plan', {
+    method: 'POST', headers: as('user-a'),
+    body: { spaceId: space.id, outcome: 'Master the first GATE topic end to end' },
+  });
+  const job = await pollJob(h, `/api/missions/jobs/${planned.body.jobId}`, as('user-a'));
+  assert.equal(job.result.needsRevision, false, JSON.stringify(job));
+  const detail0 = await getMission(h, planned.body.missionId);
+  await approvePlan(h, planned.body.missionId, detail0.planVersion);
+
+  const submit = await h.request(`/api/missions/${planned.body.missionId}/steps/intro/submit`, {
+    method: 'POST', headers: as('user-a'),
+    body: { output: { text: 'A sufficiently long piece of evidence text for the schema check.' } },
+  });
+  assert.equal(submit.status, 200, submit.raw);
+  const srcRepo = await h.sourcesService.init();
+  await srcRepo.hardDeleteSource(seeded.id);
+  const assess = await h.request(`/api/missions/${planned.body.missionId}/steps/intro/assess`, { method: 'POST', headers: as('user-a'), body: {} });
+  assert.equal(assess.status, 202, assess.raw);
+  const ajob = await pollJob(h, `/api/missions/jobs/${assess.body.jobId}`, as('user-a'));
+  assert.equal(ajob.status, 'completed', JSON.stringify(ajob));
+  assert.equal(ajob.result.outcome, 'needs_revision', JSON.stringify(ajob.result));
+  assert.equal(ajob.result.reason, 'source_missing');
+  const detail = await getMission(h, planned.body.missionId);
+  assert.equal(stepOf(detail, 'intro').state, 'blocked', 'missing source at assess time blocks the step');
+});
+
+test('M12: assess-time source recheck also blocks manual_ack (auto-pass) steps', async () => {
+  const plan = quizPlan(); // intro is manual_ack by default
+  let sourceId = '';
+  const llm = async () => {
+    const p = JSON.parse(JSON.stringify(plan));
+    p.steps[0].sourceRefs = [sourceId]; // validation stays manual_ack
+    return { text: JSON.stringify(p) };
+  };
+  const h = await makeHarness({ llm, llmConfigured: () => true });
+  const space = await createTemplateSpace(h);
+  const seeded = await seedSource(h, 'user-a', 'Vanishing source (manual_ack)');
+  sourceId = seeded.id;
+  await h.request(`/api/spaces/${space.id}/sources`, { method: 'POST', headers: as('user-a'), body: { sourceId: seeded.id } });
+  const planned = await h.request('/api/missions/plan', {
+    method: 'POST', headers: as('user-a'),
+    body: { spaceId: space.id, outcome: 'Master the first GATE topic end to end' },
+  });
+  const job = await pollJob(h, `/api/missions/jobs/${planned.body.jobId}`, as('user-a'));
+  assert.equal(job.result.needsRevision, false, JSON.stringify(job));
+  const detail0 = await getMission(h, planned.body.missionId);
+  await approvePlan(h, planned.body.missionId, detail0.planVersion);
+  const submit = await h.request(`/api/missions/${planned.body.missionId}/steps/intro/submit`, {
+    method: 'POST', headers: as('user-a'),
+    body: { output: { text: 'A sufficiently long piece of evidence text.' } },
+  });
+  assert.equal(submit.status, 200, submit.raw);
+  const srcRepo = await h.sourcesService.init();
+  await srcRepo.hardDeleteSource(seeded.id);
+  const assess = await h.request(`/api/missions/${planned.body.missionId}/steps/intro/assess`, { method: 'POST', headers: as('user-a'), body: {} });
+  assert.equal(assess.status, 202, assess.raw);
+  const ajob = await pollJob(h, `/api/missions/jobs/${assess.body.jobId}`, as('user-a'));
+  assert.equal(ajob.result.outcome, 'needs_revision', JSON.stringify(ajob.result));
+  assert.equal(ajob.result.reason, 'source_missing', 'manual_ack must not auto-pass over a deleted source');
+  const detail = await getMission(h, planned.body.missionId);
+  assert.equal(stepOf(detail, 'intro').state, 'blocked');
+});
+
+test('M6: complete-review with zero required steps → needs_revision/no_required_steps', async () => {
+  const h = await makeHarness();
+  const space = await createTemplateSpace(h);
+  const repo = await h.missionsService.repository();
+  const now = new Date().toISOString();
+  const missionId = randomUUID();
+  const allOptional: any = {
+    outcome: 'Master the first GATE topic end to end',
+    successCriteria: ['Pass the final assessment at 70% or above.'],
+    steps: [
+      mkStep('intro', 'learn', [], { type: 'manual_ack' }, { optional: true }),
+      mkStep('practice', 'retrieve', ['intro'], { type: 'quiz', params: { questionCount: 5, passPct: 70 } }, { optional: true }),
+      mkStep('final', 'assess', ['practice'], { type: 'quiz', params: { questionCount: 5, passPct: 70 } }, { optional: true }),
+    ],
+  };
+  await repo.createMission({
+    id: missionId, spaceId: space.id, ownerId: 'user-a', createdBy: 'user-a',
+    outcome: allOptional.outcome, status: 'draft', version: 1, currentPlanVersion: 0,
+    createdAt: now, updatedAt: now,
+  } as any);
+  const pv: any = {
+    id: randomUUID(), missionId, version: 1, plan: allOptional, payloadHash: planPayloadHash(allOptional),
+    workflowVersion: 'missions-v1', status: 'draft', source: 'template', createdBy: 'user-a', createdAt: now,
+  };
+  await repo.createPlanVersion(pv);
+  await approvePlan(h, missionId, { version: 1, payloadHash: pv.payloadHash });
+  const review = await h.request(`/api/missions/${missionId}/complete-review`, { method: 'POST', headers: as('user-a'), body: {} });
+  assert.equal(review.status, 202, review.raw);
+  const job = await pollJob(h, `/api/missions/jobs/${review.body.jobId}`, as('user-a'));
+  assert.equal(job.status, 'completed', JSON.stringify(job));
+  assert.equal(job.result.outcome, 'needs_revision', JSON.stringify(job.result));
+  assert.ok((job.result.gaps || []).some((g: any) => g.reason === 'no_required_steps'), JSON.stringify(job.result));
+  const detail = await getMission(h, missionId);
+  assert.notEqual(detail.mission.status, 'completed');
+});
+
+test('H7: missing mission and non-member mission are indistinguishable 404s', async () => {
+  const h = await makeHarness();
+  const space = await createTemplateSpace(h);
+  const { mission } = await createTemplateMission(h, space.id);
+  const foreign = await h.request(`/api/missions/${mission.id}`, { headers: as('user-b') });
+  const missing = await h.request(`/api/missions/${randomUUID()}`, { headers: as('user-b') });
+  assert.equal(foreign.status, 404, foreign.raw);
+  assert.equal(missing.status, 404, missing.raw);
+  assert.equal(foreign.body.error, 'Mission not found.');
+  assert.equal(missing.body.error, 'Mission not found.');
+  assert.equal(foreign.body.code ?? missing.body.code, 'NOT_FOUND');
+});
+
+test('M5: turn-into-mission retry returns the same space and mission', async () => {
+  const h = await makeHarness();
+  const now = new Date().toISOString();
+  await h.ensureUser('user-a');
+  await h.store.saveChatSession({
+    id: 'chat-idem-1', ownerId: 'user-a', title: 'Idempotent chat', mode: 'coach', topicId: GATE_TOPIC,
+    messages: [{ id: 'm1', role: 'user', content: 'Explain CPU scheduling please?', createdAt: now }],
+    createdAt: now, updatedAt: now,
+  });
+  const first = await h.request('/api/missions/turn-into-mission', {
+    method: 'POST', headers: { ...as('user-a'), 'idempotency-key': 'turn-key-1' }, body: { chatSessionId: 'chat-idem-1' },
+  });
+  assert.equal(first.status, 202, first.raw);
+  const second = await h.request('/api/missions/turn-into-mission', {
+    method: 'POST', headers: { ...as('user-a'), 'idempotency-key': 'turn-key-1' }, body: { chatSessionId: 'chat-idem-1' },
+  });
+  assert.equal(second.status, 202, second.raw);
+  assert.equal(second.body.spaceId, first.body.spaceId, 'retry reuses the space');
+  assert.equal(second.body.missionId, first.body.missionId, 'retry reuses the mission');
+});
+
+test('M10: space member cap (50) enforced with member_limit', async () => {
+  const h = await makeHarness();
+  const space = await createTemplateSpace(h);
+  const repo = await h.spacesService.repository();
+  const now = new Date().toISOString();
+  // Owner row exists (1). Seed 49 more members directly to reach the cap.
+  for (let i = 0; i < 49; i += 1) {
+    await repo.upsertMember({
+      id: randomUUID(), spaceId: space.id, userId: `seeded-member-${i}`, role: 'viewer', createdAt: now, updatedAt: now,
+    } as any);
+  }
+  await h.ensureUser('one-too-many');
+  const res = await h.request(`/api/spaces/${space.id}/members`, {
+    method: 'POST', headers: as('user-a'), body: { userId: 'one-too-many', role: 'viewer' },
+  });
+  assert.equal(res.status, 400, res.raw);
+  assert.equal(res.body.code, 'member_limit');
+});

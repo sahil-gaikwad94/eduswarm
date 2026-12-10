@@ -8,11 +8,15 @@
    as a soft ambient shadow. A `.lift-sticker` utility (base.css) keeps the old
    hard shadow available for the rare deliberate CTA moment.
 
-   Palette (light): paper `#FAF8F4`, surface `#FFFDF9`, ink `#1C1917`,
-   muted stone `#78716C` family. Dark: warm charcoal `#16140F`, surface
-   `#211E18`, ink `#F5F0E8`. Universe accents keep their hue, desaturated
-   ~35% and darkened/lightened so text usages (`--accent-text`, `--link`,
+   Palette (light): paper `#FBF7EF`, surface `#FFFDF9`, ink `#1C1917`,
+   muted stone `#78716C` family. Dark: warm dusk `#171410`, surface
+   `#221E1A`, ink `#F5F0E8`. Universe accents keep their hue, desaturated
+   further toward weather tones (dawn rose, sage mist, lilac haze) and
+   darkened/lightened so text usages (`--accent-text`, `--link`,
    `--cta` with white) meet AA (≥4.5:1) on paper.
+   Sky Library (2026-12-10): gold-foil `--sky-gold*` is reserved for
+   stamps/passport moments only. Small text must use `--ink-2` (ink-3
+   measures 4.49:1 on sky-paper and fails).
    ========================================================================== */
 
 @layer reset, base, components, shell, pages, utilities;
@@ -86,8 +90,10 @@
   --z-loader: 80;
 
   /* ------------------------------------------------- neutral · daylight */
-  --bg: #faf8f4;
-  --bg-2: #f3efe6;
+  --bg: #fbf7ef;
+  --bg-2: #f3efe3;
+  --sky-paper: #fbf7ef;
+  --sky-paper-2: #f3efe3;
   --surface: #fffdf9;
   --surface-2: #f7f3ec;
   --surface-3: #efe9dd;
@@ -157,15 +163,15 @@
   /* --------------------------------------------- world · Tidewater (default) */
   /* Dusty steel-blue, desaturated. Text pairs: accent-text/link on surface
      ≈ 6.4:1 / 6.4:1; white on cta ≈ 5.1:1. */
-  --accent: #a8c3d8;
+  --accent: #adbcc9;
   --accent-strong: #5b84a6;
   --accent-ink: #24485f;
   --accent-soft: #e6eef2;
-  --accent-text: #2f5d7c;
-  --link: #2f5d7c;
+  --accent-text: #365a6f;
+  --link: #365a6f;
   --on-accent: #1e3d52;
   --hero-grad: var(--grad-sky);
-  --cta: #3e6b8c;
+  --cta: #42657d;
   --cta-ink: #ffffff;
   --flame-soft: #f9e7db;
   --flame-ink: #83401e;
@@ -174,6 +180,21 @@
   --gold: #c39a4a;
   --flame: #d98a68;
   --lime: #a9c6ae;
+
+  /* Sky Library: gold foil for stamps/passport moments only.
+     --sky-gold-ink on --sky-gold-soft ≈ 6.4:1; on sky-paper ≈ 5.5:1.
+     --sky-stamp-ink is the monochrome stamp text (ink-2 based). */
+  --sky-gold: #b98a3e;
+  --sky-gold-ink: #7a4a12;
+  --sky-gold-soft: #f7ecd2;
+  --sky-stamp-ink: #44403c;
+  --sky-stamp-line: rgba(68, 64, 60, 0.55);
+  --sky-dusk: #221e1a;
+  --sky-flight: #5b84a6;
+  --sky-verdict-good: #2e6b4a;
+  --sky-verdict-good-soft: #e3f0e8;
+  --sky-verdict-bad: #ae3a32;
+  --sky-verdict-bad-soft: #f9e5e2;
 
   /* Focus: 2px ring in the strong accent, offset 2px from the control. */
   --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-strong);
@@ -191,11 +212,11 @@
   --accent-strong: #6e9578;
   --accent-ink: #2e5238;
   --accent-soft: #e7f0e8;
-  --accent-text: #2e5238;
-  --link: #33603f;
+  --accent-text: #35523d;
+  --link: #375a42;
   --on-accent: #24402c;
   --hero-grad: var(--grad-sage);
-  --cta: #4a7a5a;
+  --cta: #4c7257;
 }
 
 [data-universe='ai-ml'] {
@@ -204,21 +225,34 @@
   --accent-strong: #8b7fb8;
   --accent-ink: #453a6b;
   --accent-soft: #ece8f5;
-  --accent-text: #4a3f75;
-  --link: #5b4b96;
+  --accent-text: #4d4378;
+  --link: #5c4f8e;
   --on-accent: #3a3159;
   --hero-grad: var(--grad-lilac);
-  --cta: #6e5fa8;
+  --cta: #6f63a0;
 }
 
 /* ------------------------------------------------------------- night */
 [data-theme='dark'] {
-  --bg: #16140f;
+  --bg: #171410;
   --bg-2: #100e0a;
-  --surface: #211e18;
+  --sky-paper: #171410;
+  --sky-paper-2: #100e0a;
+  --surface: #221e1a;
   --surface-2: #2a261e;
   --surface-3: #353024;
-  --chrome-bg: rgba(33, 30, 24, 0.86);
+  --sky-gold: #ddb06a;
+  --sky-gold-ink: #f0cd8a;
+  --sky-gold-soft: #372b12;
+  --sky-stamp-ink: #cfc6b4;
+  --sky-stamp-line: rgba(207, 198, 180, 0.55);
+  --sky-dusk: #221e1a;
+  --sky-flight: #8fb0cc;
+  --sky-verdict-good: #7fc79a;
+  --sky-verdict-good-soft: #1d3325;
+  --sky-verdict-bad: #efa08f;
+  --sky-verdict-bad-soft: #3d1e1a;
+  --chrome-bg: rgba(34, 30, 26, 0.86);
   --ink: #f5f0e8;
   --ink-2: #cfc6b4;
   --ink-3: #a8a08f;

@@ -12,6 +12,7 @@ import type {
   StoredPreferences, StoredRun, StoredSaved, StoredSource, StoredSwarmOriginal,
 } from './schemas.js';
 import { externalDedupeKey } from './candidates.js';
+import { safeCreateIndex } from '../store.js';
 
 export type CandidateListFilter = {
   providers?: string[];
@@ -159,7 +160,8 @@ export class MemoryDiscoveryRepository implements DiscoveryRepository {
     return [...this.candidates.values()]
       .filter((c) => !filter.providers?.length || filter.providers.includes(c.provider))
       .filter((c) => !filter.goal || !c.goal || c.goal === filter.goal)
-      .sort((a, b) => sortDesc(a, b))
+      // L8: deterministic {updatedAt:-1, id:-1} order (Mongo parity).
+      .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || String(b.id || '').localeCompare(String(a.id || '')))
       .slice(0, limit);
   }
 
@@ -435,22 +437,26 @@ export class MongoDiscoveryRepository implements DiscoveryRepository {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private col<T>(name: string): any { void (null as unknown as T); return this.db.collection(name); }
+  /** C2: tolerant createIndex — logs `index_failed` and init continues. */
+  private async idx(name: string, keys: Record<string, unknown>, options?: Record<string, unknown>): Promise<void> {
+    await safeCreateIndex(this.col(name), keys, options, name);
+  }
 
   async init() {
-    await this.col<StoredSource>('discovery_sources').createIndex({ id: 1 }, { unique: true });
-    await this.col<StoredSource>('discovery_sources').createIndex({ provider: 1, url: 1 }, { unique: true, sparse: true });
-    await this.col<StoredCandidate>('discovery_candidates').createIndex({ provider: 1, providerItemId: 1 }, { unique: true, sparse: true });
-    await this.col<StoredCandidate>('discovery_candidates').createIndex({ canonicalKey: 1 }, { unique: true });
-    await this.col<StoredCandidate>('discovery_candidates').createIndex({ id: 1 }, { unique: true });
-    await this.col<StoredCandidate>('discovery_candidates').createIndex({ provider: 1, updatedAt: -1 });
-    await this.col<StoredCandidate>('discovery_candidates').createIndex({ 'externalIds.doi': 1 }, { sparse: true });
-    await this.col<StoredCandidate>('discovery_candidates').createIndex({ 'externalIds.arxivId': 1 }, { sparse: true });
-    await this.col<StoredCandidate>('discovery_candidates').createIndex({ 'externalIds.repoFullName': 1 }, { sparse: true });
-    await this.col<StoredCandidate>('discovery_candidates').createIndex({ 'externalIds.videoId': 1 }, { sparse: true });
-    await this.col<StoredCandidate>('discovery_candidates').createIndex({ updatedAt: -1 });
-    await this.col<StoredEdition>('feed_editions').createIndex({ ownerId: 1, scopeKey: 1, view: 1, createdAt: -1 });
-    await this.col<StoredEdition>('feed_editions').createIndex({ id: 1 }, { unique: true });
-    await this.col<StoredFeedback>('feed_feedback').createIndex({ ownerId: 1, candidateId: 1, kind: 1 }, { unique: true });
+    await this.idx('discovery_sources', { id: 1 }, { unique: true });
+    await this.idx('discovery_sources', { provider: 1, url: 1 }, { unique: true, sparse: true });
+    await this.idx('discovery_candidates', { provider: 1, providerItemId: 1 }, { unique: true, sparse: true });
+    await this.idx('discovery_candidates', { canonicalKey: 1 }, { unique: true });
+    await this.idx('discovery_candidates', { id: 1 }, { unique: true });
+    await this.idx('discovery_candidates', { provider: 1, updatedAt: -1 });
+    await this.idx('discovery_candidates', { 'externalIds.doi': 1 }, { sparse: true });
+    await this.idx('discovery_candidates', { 'externalIds.arxivId': 1 }, { sparse: true });
+    await this.idx('discovery_candidates', { 'externalIds.repoFullName': 1 }, { sparse: true });
+    await this.idx('discovery_candidates', { 'externalIds.videoId': 1 }, { sparse: true });
+    await this.idx('discovery_candidates', { updatedAt: -1 });
+    await this.idx('feed_editions', { ownerId: 1, scopeKey: 1, view: 1, createdAt: -1 });
+    await this.idx('feed_editions', { id: 1 }, { unique: true });
+    await this.idx('feed_feedback', { ownerId: 1, candidateId: 1, kind: 1 }, { unique: true });
     // Backfill targetLower on legacy follow rows BEFORE the unique
     // {ownerId,kind,targetLower} index: pre-fix rows lack the field and
     // would all collide on null under the unique index.
@@ -464,19 +470,19 @@ export class MongoDiscoveryRepository implements DiscoveryRepository {
         await this.col<StoredFollow>('followed_sources').updateOne({ _id: row._id }, { $set: { targetLower: row.target.toLowerCase() } });
       }
     }
-    await this.col<StoredFollow>('followed_sources').createIndex({ ownerId: 1, kind: 1, targetLower: 1 }, { unique: true });
-    await this.col<StoredSaved>('saved_discoveries').createIndex({ ownerId: 1, candidateId: 1 }, { unique: true });
-    await this.col<StoredSaved>('saved_discoveries').createIndex({ ownerId: 1, createdAt: -1, id: -1 });
-    await this.col<StoredPreferences>('feed_preferences').createIndex({ ownerId: 1 }, { unique: true });
-    await this.col<StoredRun>('agent_runs').createIndex({ id: 1 }, { unique: true });
-    await this.col<StoredRun>('agent_runs').createIndex({ ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
-    await this.col<StoredRun>('agent_runs').createIndex({ ownerId: 1, scopeKey: 1, view: 1, createdAt: -1 });
-    await this.col<StoredSwarmOriginal>('swarm_originals').createIndex({ id: 1 }, { unique: true });
-    await this.col<StoredSwarmOriginal>('swarm_originals').createIndex({ runId: 1 });
-    await this.col<StoredArtifact>('learning_artifacts').createIndex({ id: 1 }, { unique: true });
-    await this.col<StoredArtifact>('learning_artifacts').createIndex({ ownerId: 1, candidateId: 1, createdAt: -1 });
-    await this.col<StoredArtifact>('learning_artifacts').createIndex({ ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
-    await this.col('provider_usage').createIndex({ day: 1, provider: 1 }, { unique: true });
+    await this.idx('followed_sources', { ownerId: 1, kind: 1, targetLower: 1 }, { unique: true });
+    await this.idx('saved_discoveries', { ownerId: 1, candidateId: 1 }, { unique: true });
+    await this.idx('saved_discoveries', { ownerId: 1, createdAt: -1, id: -1 });
+    await this.idx('feed_preferences', { ownerId: 1 }, { unique: true });
+    await this.idx('agent_runs', { id: 1 }, { unique: true });
+    await this.idx('agent_runs', { ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+    await this.idx('agent_runs', { ownerId: 1, scopeKey: 1, view: 1, createdAt: -1 });
+    await this.idx('swarm_originals', { id: 1 }, { unique: true });
+    await this.idx('swarm_originals', { runId: 1 });
+    await this.idx('learning_artifacts', { id: 1 }, { unique: true });
+    await this.idx('learning_artifacts', { ownerId: 1, candidateId: 1, createdAt: -1 });
+    await this.idx('learning_artifacts', { ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+    await this.idx('provider_usage', { day: 1, provider: 1 }, { unique: true });
   }
 
   async upsertSource(s: StoredSource) { await this.col<StoredSource>('discovery_sources').replaceOne({ id: s.id }, s, { upsert: true }); return s; }
@@ -535,7 +541,7 @@ export class MongoDiscoveryRepository implements DiscoveryRepository {
     const query: Record<string, unknown> = {};
     if (filter.providers?.length) query.provider = { $in: filter.providers };
     if (filter.goal) query.$or = [{ goal: filter.goal }, { goal: { $exists: false } }];
-    return await this.col<StoredCandidate>('discovery_candidates').find(query, { projection: { _id: 0 } }).sort({ updatedAt: -1 }).limit(limit).toArray();
+    return await this.col<StoredCandidate>('discovery_candidates').find(query, { projection: { _id: 0 } }).sort({ updatedAt: -1, id: -1 }).limit(limit).toArray();
   }
 
   async saveEdition(e: StoredEdition) { await this.col<StoredEdition>('feed_editions').replaceOne({ id: e.id }, e, { upsert: true }); return e; }

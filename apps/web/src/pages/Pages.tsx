@@ -3,9 +3,10 @@
  *  eager in App.tsx — it is the front door, not an in-app page). Deep-link
  *  page aliases (library/discussions/quest…) are normalized in store.tsx
  *  before they reach here, so the switch below is unchanged. */
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/store';
 import { Skeleton } from '../components/primitives';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 const Flashcards = lazy(() => import('./Flashcards').then((m) => ({ default: m.Flashcards })));
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
@@ -33,12 +34,47 @@ function PageSkeleton() {
   );
 }
 
-export function Pages() {
-  const { page } = useApp();
+let pageMountSeen = false;
+
+/** Focus + announce AFTER the routed page has mounted (H2). Mounted inside
+ *  Suspense, so a lazy chunk has resolved and its <h1> exists — the old
+ *  Shell effect raced the chunk and read the previous page. Keyed by
+ *  page+selected in App.tsx (PageTransition key), so this runs on page
+ *  changes only; the palette keeps its own focus management meanwhile. */
+function PageMount({ children }: { children: React.ReactNode }) {
+  const { palette } = useApp();
+  const [announce, setAnnounce] = useState('');
+  const first = useRef(!pageMountSeen);
+  useEffect(() => {
+    if (first.current) { pageMountSeen = true; first.current = false; return undefined; }
+    const main = document.getElementById('main');
+    if (!main) return undefined;
+    const heading = main.querySelector('h1')?.textContent?.trim();
+    if (heading) setAnnounce(heading);
+    if (!palette) main.focus({ preventScroll: true });
+    return undefined;
+    // Mount-only by design: this instance mounts once per page change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
-    <Suspense fallback={<PageSkeleton />}>
-      <RoutedPage page={page} />
-    </Suspense>
+    <>
+      <div className="sr-only" role="status" aria-live="polite">{announce}</div>
+      {children}
+    </>
+  );
+}
+
+export function Pages() {
+  const { page, selected, navigate } = useApp();
+  const resetKey = page === 'lesson' ? `lesson:${selected?.id || ''}` : page;
+  return (
+    <ErrorBoundary resetKey={resetKey} onHome={() => navigate('dashboard')}>
+      <Suspense fallback={<PageSkeleton />}>
+        <PageMount>
+          <RoutedPage page={page} />
+        </PageMount>
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 

@@ -34,9 +34,12 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/brand/icon-32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/brand/icon-180.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <!-- Item 20: the Bricolage + Instrument latin fonts are preloaded from
-         main.tsx (?url imports): Vite does not rewrite /node_modules hrefs
-         here, so a static link would 404 in production. -->
+    <!-- The two latin variable fonts that paint first, preloaded from stable
+         public URLs (public/fonts/, also the @font-face srcs for latin in
+         fonts.css). Fonts rarely change, so a stable name is acceptable;
+         a hashed ?url href cannot be written here statically. -->
+    <link rel="preload" href="/fonts/preload-bricolage-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+    <link rel="preload" href="/fonts/preload-instrument-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
     <meta name="application-name" content="eduSwarm" />
     <meta name="apple-mobile-web-app-title" content="eduSwarm" />
     <script>

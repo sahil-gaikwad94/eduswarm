@@ -396,7 +396,7 @@
   }
   .sheet {
     position: relative; z-index: var(--z-sheet);
-    width: min(100%, 580px); max-height: min(90vh, 880px);
+    width: min(100%, 580px); max-height: min(calc(var(--vvh, 100dvh) * 0.9), 880px);
     display: flex; flex-direction: column;
     background: var(--surface);
     border-radius: var(--r-2xl) var(--r-2xl) 0 0;
@@ -744,15 +744,12 @@
 
   /* The prop is decorative, sits behind the copy and never takes a pointer.
      No z-index here on purpose: multiply has to reach the card's own paint. */
-  .stage-view { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; pointer-events: none; }
-  .stage-view.right { justify-items: end; padding: 16px clamp(10px, 1.8vw, 26px) 16px 0; }
   .stage-art {
     width: auto; height: auto;
     max-width: min(100%, 62%); max-height: 100%;
     object-fit: contain;
     animation: art-float 7s ease-in-out infinite;
   }
-  .stage-view.right .stage-art { max-width: 46%; }
   @keyframes art-float { 50% { transform: translateY(-7px) rotate(-1.2deg); } }
 
   .stage-content { position: relative; z-index: 1; display: grid; gap: var(--s-5); align-content: start; min-width: 0; }
@@ -792,8 +789,7 @@
     .stage-sub { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     .stage-sub.forecast-line { white-space: normal; }
     .stage { min-height: 0; }
-    .stage-view, .stage-view.right { position: relative; inset: auto; order: 2; justify-items: center; padding: 0; margin-top: var(--s-2); }
-    .stage-art, .stage-view.right .stage-art { max-width: min(100%, 300px); max-height: 190px; }
+    .stage-art { max-width: min(100%, 300px); max-height: 190px; }
     .stage-content { order: 1; }
     .stage[data-view='right'] .stage-content { max-width: none; }
     .stage-bg { background-position: 68% 82%; }
@@ -804,7 +800,7 @@
     .stage-overlap { margin: 0; }
   }
   @media (max-width: 560px) {
-    .stage-art, .stage-view.right .stage-art { max-height: 230px; }
+    .stage-art { max-height: 230px; }
     /* Phones: the stage is a header, not a poster — tighter plate, smaller type. */
     .stage { padding: 20px; border-radius: var(--r-xl); }
     .stage-title { font-size: clamp(1.8rem, 8vw, 2.4rem); }

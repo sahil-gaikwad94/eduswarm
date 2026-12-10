@@ -15,7 +15,7 @@ import { universeById } from '../lib/theme';
 import { BAND_LABEL, clamp, cx, masteryBand, safeExternalHref } from '../lib/format';
 import { celebrate, originOf } from '../motion/celebrate';
 import { HoldButton, Ring } from '../motion/primitives';
-import { Banner, Button, Card, Empty, Mood, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
+import { Banner, Button, Card, Empty, Mood, RadioGroup, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
 import { ArticleReader } from '../components/Reader';
 import { BookCover } from '../components/SubjectShelf';
 import { artSrc } from '../components/ArtStage';
@@ -495,7 +495,7 @@ export function Lesson() {
                 aria-expanded={studioOpen}
                 onClick={() => { setStudioOpen((v) => !v); setStudioTab('notes'); }}
               >
-                <MessageSquare size={14} /> Studio — Dean · peer notes · scratchpad
+                <MessageSquare size={14} /> Studio — Dean · peer notes · notes desk
               </button>
             </div>
 
@@ -506,21 +506,20 @@ export function Lesson() {
                   ? 'The chapter is complete on its own. Send the party for a second, cited angle.'
                   : 'Send the party again for a fresh, cited version. This chapter stays saved.'}
               </p>
-              <div className="depth-picker" role="radiogroup" aria-label="Explanation depth">
-                {DEPTHS.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={depth === option.id}
-                    className={cx('depth-option', depth === option.id && 'active')}
-                    onClick={() => setDepth(option.id)}
-                  >
+              <RadioGroup
+                className="depth-picker"
+                ariaLabel="Explanation depth"
+                options={DEPTHS.map((option) => ({ value: option.id, label: option.label }))}
+                value={depth}
+                onChange={(value) => setDepth(value)}
+                optionClassName={(_option, selected) => cx('depth-option', selected && 'active')}
+                renderOption={(option) => (
+                  <>
                     <b>{option.label}</b>
-                    <small>{option.hint}</small>
-                  </button>
-                ))}
-              </div>
+                    <small>{DEPTHS.find((item) => item.id === option.value)?.hint}</small>
+                  </>
+                )}
+              />
               <Button variant="soft" block icon={<Sparkles size={16} />} disabled={Boolean(job)} onClick={() => void start(selected, depth, true)}>
                 {isLocal ? 'Generate AI expansion' : 'Regenerate chapter'}
               </Button>
@@ -673,7 +672,7 @@ export function Lesson() {
               </section>
             ) : null}
 
-            <div className="desk">
+            <div className="desk" id="notes-desk">
               <section className="desk-panel">
                 <header className="desk-head">
                   <div>
@@ -758,7 +757,7 @@ export function Lesson() {
 
             <div className="lesson-actions">
               <Button variant="secondary" icon={<Zap size={16} />} onClick={() => navigate('kit-practice')}>Quiz this place</Button>
-              <Button variant="secondary" icon={<Layers size={16} />} onClick={() => navigate('flashcards')}>Loot</Button>
+              <Button variant="secondary" icon={<Layers size={16} />} onClick={() => navigate('flashcards')}>Review</Button>
               <Button variant="secondary" icon={<Compass size={16} />} onClick={() => navigate('discover')}>Discover</Button>
               <Button variant="ghost" size="sm" icon={<BookOpen size={15} />} onClick={() => navigate('sources')}>Learn from a source</Button>
             </div>

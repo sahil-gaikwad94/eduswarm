@@ -442,6 +442,27 @@ export function providerDetail(raw: unknown): string {
   return text.replace(/\s+/g, ' ').replace(/sk-[A-Za-z0-9_-]{8,}/g, '[redacted]').trim().slice(0, 160);
 }
 
+/**
+ * One short, human reason for a failed model/runtime call. Raw provider
+ * detail (HTTP bodies, model ids, JSON fragments) stays in server logs only
+ * — it previously landed mid-object in learner-facing banners and SSE error
+ * frames. Shared by server.ts (job diagnostics) and chat.ts (SSE errors) so
+ * both sanitize identically (M9).
+ */
+export function summarizeFailure(reason: string): string {
+  const text = String(reason || '');
+  if (/usable note sections|only \d+ (usable )?note sections/i.test(text)) return 'the model returned a lesson that was too short';
+  if (/sections? (are|is) missing|no note section/i.test(text)) return 'the model returned no usable lesson sections';
+  if (/HTTP 429|rate.?limit|per-day|per_day/i.test(text)) return 'the AI provider is rate-limited right now';
+  if (/HTTP 401|rejected the API key|rejected the configured API key/i.test(text)) return 'the AI provider rejected the configured API key — check LLM_API_KEY';
+  if (/HTTP 404|HTTP 410|no longer exists|could not be found/i.test(text)) return 'the configured AI model is no longer available';
+  if (/timed out|timeout|time budget/i.test(text)) return 'the AI team took too long to respond';
+  if (/unreachable|ECONNREFUSED|fetch failed|Connection refused|runtime is unavailable/i.test(text)) return 'the AI runtime was asleep or unreachable';
+  if (/Every (configured )?AI model|models? (was|were) busy|busy, unavailable/i.test(text)) return 'every available AI model was busy or returned unusable output';
+  if (/citation/i.test(text)) return 'the lesson could not be verified against its sources';
+  return 'the AI team hit a provider problem';
+}
+
 async function post(payload: Record<string, unknown>, budgetMs: number): Promise<any> {
   const openrouter = isOpenRouterUrl();
   let response: Response;

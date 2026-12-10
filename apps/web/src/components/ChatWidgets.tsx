@@ -279,11 +279,11 @@ function SpotTheFlawWidget({ widget }: { widget: ChatWidget }) {
       )}
       {widget.published === false && (
         published ? (
-          <p className="chat-widget-note" role="status"><Check size={13} /> Published to the Agora feed.</p>
+          <p className="chat-widget-note" role="status"><Check size={13} /> Published to the Arena feed.</p>
         ) : (
           <div className="chat-widget-actions">
             <button type="button" className="btn btn-secondary btn-sm" disabled={publishing} onClick={() => void publish()}>
-              {publishing ? 'Publishing…' : 'Publish to the Agora'}
+              {publishing ? 'Publishing…' : 'Publish to the Arena'}
             </button>
           </div>
         )
@@ -317,7 +317,7 @@ function usePendingAction(widget: ChatWidget) {
         setState({ status: 'done', message: `Added to your SRS deck${added ? ` (${added} new${existing ? `, ${existing} already there` : ''})` : ' — they were already in your deck'}.` });
       } else {
         const blocks = Number(result?.applied?.blocks || 0);
-        setState({ status: 'done', message: `Today's quest rebalanced (${blocks} leg${blocks === 1 ? '' : 's'}).` });
+        setState({ status: 'done', message: `Today's plan rebalanced (${blocks} leg${blocks === 1 ? '' : 's'}).` });
       }
     } catch (error: any) {
       setState({ status: 'error', message: String(error?.message || 'That did not go through — it may have expired or already been used.') });

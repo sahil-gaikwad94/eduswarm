@@ -96,11 +96,14 @@ export function sanitizePlan(raw: unknown, opts: { userCustomConceptIds?: Set<st
       },
       validation: { type: valType as PlanStep['validation']['type'], ...(Object.keys(params).length ? { params: params as PlanStep['validation']['params'] } : {}) },
       // Item 7e: missing effort is a VALIDATION error, never invented
-      // numbers — NaN flows through to validatePlan's EFFORT_RANGE check.
+      // numbers — non-finite values coerce to 0 so validatePlan's
+      // EFFORT_RANGE check fires AND canonicalJson payload hashing stays
+      // total (L2: canonicalJson rejects non-finite numbers; callers
+      // sanitize first). 0 < 5 still fails EFFORT_RANGE.
       effort: {
-        minMinutes: Number(effortRaw.minMinutes),
-        maxMinutes: Number(effortRaw.maxMinutes),
-        confidence: Number(effortRaw.confidence ?? 0.5),
+        minMinutes: Number.isFinite(Number(effortRaw.minMinutes)) ? Number(effortRaw.minMinutes) : 0,
+        maxMinutes: Number.isFinite(Number(effortRaw.maxMinutes)) ? Number(effortRaw.maxMinutes) : 0,
+        confidence: Number.isFinite(Number(effortRaw.confidence ?? 0.5)) ? Number(effortRaw.confidence ?? 0.5) : 0.5,
       },
       ...(typeof step.hintPolicy === 'string' ? { hintPolicy: sanitizeText(step.hintPolicy, 200) } : {}),
       ...(step.optional === true ? { optional: true } : {}),
@@ -334,6 +337,11 @@ export function validatePlan(rawPlan: unknown, ctx: PlanValidationContext): Vali
   // Final step must be an evidence-bearing assess/review.
   const final = steps[steps.length - 1];
   if (final) {
+    // M6: an OPTIONAL final step lets a mission complete with zero required
+    // steps passed — the evidence-bearing final step must be REQUIRED.
+    if (final.optional === true) {
+      err(issues, 'FINAL_STEP_OPTIONAL', 'The final step must be required — it carries the completion evidence.', final.stepId);
+    }
     if (final.kind !== 'assess' && final.kind !== 'review') {
       err(issues, 'FINAL_STEP_INVALID', 'The final step must be an assess or review step with evidence.', final.stepId);
     } else if (final.validation?.type === 'teach_back') {

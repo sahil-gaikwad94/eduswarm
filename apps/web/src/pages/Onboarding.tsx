@@ -12,7 +12,7 @@ import { loadCatalog, type CatalogQuestion } from '../lib/catalog';
 import { apiPost } from '../lib/api';
 import { UNIVERSES, universeById, type UniverseId } from '../lib/theme';
 import { Segmented } from '../motion/primitives';
-import { Button, Card, Field } from '../components/primitives';
+import { Button, Card, Field, RadioGroup } from '../components/primitives';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
 import type { ArtKey } from '../components/ArtStage';
@@ -177,7 +177,7 @@ export function Onboarding() {
           ))}
         </ol>
 
-        <Card className="onboarding-card animate-rise">
+        <Card className="onboarding-card animate-rise sky-postcard">
           <h1 ref={heading} tabIndex={-1} className="onboarding-title">{STEPS[step].title}</h1>
 
           {step === 0 && (
@@ -199,24 +199,26 @@ export function Onboarding() {
 
           {step === 1 && (
             <div className="onboarding-body">
-              <div className="onboarding-universes" role="radiogroup" aria-label="Learning world">
-                {UNIVERSES.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={form.goal === item.id}
-                    className={cx('onboarding-universe', form.goal === item.id && 'active')}
-                    onClick={() => { haptic('select'); setForm({ ...form, goal: item.id }); }}
-                  >
-                    <span className="onboarding-universe-glyph" aria-hidden>{item.glyph}</span>
-                    <span>
-                      <b>{item.title}</b>
-                      <small>{item.blurb}</small>
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <RadioGroup
+                className="onboarding-universes"
+                ariaLabel="Learning world"
+                options={UNIVERSES.map((item) => ({ value: item.id, label: item.title }))}
+                value={form.goal}
+                onChange={(value) => { haptic('select'); setForm({ ...form, goal: value as UniverseId }); }}
+                optionClassName={(_option, selected) => cx('onboarding-universe', selected && 'active')}
+                renderOption={(option) => {
+                  const item = UNIVERSES.find((entry) => entry.id === option.value);
+                  return (
+                    <>
+                      <span className="onboarding-universe-glyph" aria-hidden>{item?.glyph}</span>
+                      <span>
+                        <b>{item?.title}</b>
+                        <small>{item?.blurb}</small>
+                      </span>
+                    </>
+                  );
+                }}
+              />
               <p className="muted onboarding-note">You can switch worlds any time; progress is kept per world.</p>
             </div>
           )}

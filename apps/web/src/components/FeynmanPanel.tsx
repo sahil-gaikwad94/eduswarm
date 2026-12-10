@@ -53,7 +53,7 @@ export function FeynmanPanel({ topicId, topicTitle }: { topicId: string; topicTi
 
   return (
     <Card className="feynman-panel">
-      <p className="eyebrow">Teach it back · Feynman gate</p>
+      <p className="eyebrow">Explain to the pilot · Feynman gate</p>
       <h2>Explain {topicTitle} like you mean it</h2>
       <p className="muted">
         3–5 sentences, your own words: the core idea, the invariant that makes it work,

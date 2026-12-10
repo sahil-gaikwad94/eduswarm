@@ -78,37 +78,49 @@ export async function loadDueSnapshot<T = any>(ownerId: string): Promise<T | nul
   return (row?.payload as T) ?? null;
 }
 
-/** Last ready discovery edition + saved list, for offline rendering. */
-export async function saveDiscoverSnapshot(payload: unknown): Promise<void> {
-  await withStore('snapshots', 'readwrite', (store) =>
-    store.put({ key: 'discover-feed', payload, savedAt: Date.now() }) as IDBRequest<any>);
+function snapshotKey(ownerId: string, name: string): string {
+  return `${ownerId || 'guest'}:${name}`;
 }
 
-export async function loadDiscoverSnapshot<T = any>(): Promise<T | null> {
-  const row: any = await withStore<any>('snapshots', 'readonly', (store) => store.get('discover-feed'));
+/** Last ready discovery edition + saved list, for offline rendering.
+ *  Owner-keyed (`${ownerId}:discover-feed`): another account's snapshot on
+ *  a shared browser is unreachable, not just checked after the fact. */
+export async function saveDiscoverSnapshot(payload: unknown, ownerId: string): Promise<void> {
+  const key = snapshotKey(ownerId, 'discover-feed');
+  await withStore('snapshots', 'readwrite', (store) =>
+    store.put({ key, ownerId: ownerId || 'guest', payload, savedAt: Date.now() }) as IDBRequest<any>);
+}
+
+export async function loadDiscoverSnapshot<T = any>(ownerId: string): Promise<T | null> {
+  const row: any = await withStore<any>('snapshots', 'readonly', (store) => store.get(snapshotKey(ownerId, 'discover-feed')));
+  if (!row || (row.ownerId || 'guest') !== (ownerId || 'guest')) return null;
   return (row?.payload as T) ?? null;
 }
 
-/** Drop the discover-feed snapshot (sign-out: never show one account's copy to the next). */
-export async function clearDiscoverSnapshot(): Promise<void> {
+/** Drop one owner's discover-feed snapshot (sign-out: never show one account's copy to the next). */
+export async function clearDiscoverSnapshot(ownerId?: string): Promise<void> {
   try {
+    await withStore('snapshots', 'readwrite', (store) => store.delete(snapshotKey(ownerId || '', 'discover-feed')) as IDBRequest<any>);
     await withStore('snapshots', 'readwrite', (store) => store.delete('discover-feed') as IDBRequest<any>);
   } catch { /* best-effort */ }
 }
 
-/** Source Library list snapshot for offline rendering (owner-checked by callers, like discover). */
-export async function saveSourcesSnapshot(payload: unknown): Promise<void> {
+/** Source Library list snapshot for offline rendering (owner-keyed like discover). */
+export async function saveSourcesSnapshot(payload: unknown, ownerId: string): Promise<void> {
+  const key = snapshotKey(ownerId, 'sources-list');
   await withStore('snapshots', 'readwrite', (store) =>
-    store.put({ key: 'sources-list', payload, savedAt: Date.now() }) as IDBRequest<any>);
+    store.put({ key, ownerId: ownerId || 'guest', payload, savedAt: Date.now() }) as IDBRequest<any>);
 }
 
-export async function loadSourcesSnapshot<T = any>(): Promise<T | null> {
-  const row: any = await withStore<any>('snapshots', 'readonly', (store) => store.get('sources-list'));
+export async function loadSourcesSnapshot<T = any>(ownerId: string): Promise<T | null> {
+  const row: any = await withStore<any>('snapshots', 'readonly', (store) => store.get(snapshotKey(ownerId, 'sources-list')));
+  if (!row || (row.ownerId || 'guest') !== (ownerId || 'guest')) return null;
   return (row?.payload as T) ?? null;
 }
 
-export async function clearSourcesSnapshot(): Promise<void> {
+export async function clearSourcesSnapshot(ownerId?: string): Promise<void> {
   try {
+    await withStore('snapshots', 'readwrite', (store) => store.delete(snapshotKey(ownerId || '', 'sources-list')) as IDBRequest<any>);
     await withStore('snapshots', 'readwrite', (store) => store.delete('sources-list') as IDBRequest<any>);
   } catch { /* best-effort */ }
 }

@@ -291,7 +291,7 @@
   /* ------------------------------------------------- search palette */
   .palette-backdrop { place-items: start center; padding: 9vh 16px 16px; }
   .palette {
-    width: min(680px, 100%); max-height: min(72vh, 640px);
+    width: min(680px, 100%); max-height: min(calc(var(--vvh, 100dvh) * 0.72), 640px);
     display: flex; flex-direction: column;
     border-radius: var(--r-xl);
     background: var(--surface); border: 1px solid var(--line);

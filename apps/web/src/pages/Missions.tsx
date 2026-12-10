@@ -21,7 +21,7 @@ import {
 import { cx, formatMinutes, humanDate, newIdempotencyKey, timeAgo } from '../lib/format';
 import { Sheet } from '../motion/primitives';
 import { Bar, Ring } from '../motion/primitives';
-import { Banner, Button, Card, Empty, Input, Select, Skeleton, Textarea, useToast } from '../components/primitives';
+import { Banner, Button, Card, Empty, Input, RadioGroup, Select, Skeleton, Textarea, useToast } from '../components/primitives';
 import type { StoredSource } from '../components/sources/types';
 
 const KIND_ICON: Record<StepKind, typeof BookOpen> = {
@@ -359,6 +359,7 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
   const [error, setError] = useState('');
   const [notFound, setNotFound] = useState(false);
   const [conflict, setConflict] = useState(false);
+  const [startReloadFailed, setStartReloadFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
   const [jobNote, setJobNote] = useState('');
@@ -380,12 +381,12 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  const load = useCallback(async (opts?: { quiet?: boolean }) => {
+  const load = useCallback(async (opts?: { quiet?: boolean }): Promise<boolean> => {
     if (!opts?.quiet) setLoading(true);
     setError('');
     try {
       const data = (await apiGet(`/api/missions/${encodeURIComponent(missionId)}`)) as MissionDetail;
-      if (!alive.current) return;
+      if (!alive.current) return false;
       setDetail(data);
       setNotFound(false);
       setConflict(false);
@@ -400,10 +401,12 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
       apiGet(`/api/spaces/${encodeURIComponent(data.mission.spaceId)}`)
         .then((sp: SpaceDetail) => { if (alive.current) { setSpace(sp); setSpaceRole(sp.role); } })
         .catch(() => { /* role-gated buttons fall back to server errors */ });
+      return true;
     } catch (e) {
-      if (!alive.current) return;
+      if (!alive.current) return false;
       if ((e as ApiError)?.status === 404) setNotFound(true);
       else setError(apiErrorText(e, 'This mission could not be loaded.'));
+      return false;
     } finally {
       if (alive.current) setLoading(false);
     }
@@ -594,14 +597,25 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
 
   const startStep = async (step: PublicStep) => {
     if (busy) return;
+    const snapshot = step;
     setBusy(`start:${step.stepId}`);
+    setStartReloadFailed(false);
     replaceStep({ ...step, state: 'in_progress' });
     try {
       const next = (await apiPost(`/api/missions/${encodeURIComponent(missionId)}/steps/${encodeURIComponent(step.stepId)}/start`, {})) as PublicStep;
       if (alive.current && next?.stepId) { replaceStep(next); void load({ quiet: true }); }
     } catch (e) {
+      // Revert the optimistic in_progress first — a failed reload must not
+      // leave a phantom started step on screen.
+      if (alive.current) replaceStep(snapshot);
       toast({ text: apiErrorText(e, 'The step could not be started.'), tone: 'error' });
-      void load({ quiet: true });
+      const ok = await load({ quiet: true });
+      if (alive.current && !ok) {
+        // Reload failed too: clear the full-page error load() set and keep
+        // the reverted step visible behind a manual reload banner.
+        setError('');
+        setStartReloadFailed(true);
+      }
     } finally {
       if (alive.current) setBusy(null);
     }
@@ -790,7 +804,7 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
       <div className="sm-stack" role="status">
         {step.awaitingConfirm && (
           <Banner tone="warning" title="Teach-back passed the rubric — owner confirmation needed" action={isOwner ? <Button size="sm" loading={busy === `confirm:${step.stepId}`} disabled={busy !== null} onClick={() => void confirmStep(step)}>Confirm step</Button> : undefined}>
-            Score {step.awaitingConfirm.score ?? '—'}{step.awaitingConfirm.feedback ? ` · ${step.awaitingConfirm.feedback}` : ''}. A rubric pass is advisory only for a final assess step — the Space owner confirms it counts. {!isOwner && 'Only the Space owner can confirm.'}
+            Score {step.awaitingConfirm.score ?? '—'}{step.awaitingConfirm.feedback ? ` · ${step.awaitingConfirm.feedback}` : ''}. A rubric pass is advisory only — every teach-back needs owner confirmation before it counts. {!isOwner && 'Only the Space owner can confirm.'}
           </Banner>
         )}
         {a && (
@@ -873,15 +887,19 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
               return (
                 <fieldset key={q.id} className="sm-question" style={{ border: 0, margin: 0, padding: '12px 0' }}>
                   <legend><b>Q{qi + 1}. {q.question}</b></legend>
-                  <div className="options" role="radiogroup" aria-label={`Question ${qi + 1} options`}>
-                    {q.options.map((opt, oi) => (
-                      <button key={oi} type="button" role="radio" aria-checked={picked === oi}
-                        className={cx('option', picked === oi && 'selected')}
-                        onClick={() => setQuizAnswers((prev) => ({ ...prev, [step.stepId]: { ...(prev[step.stepId] || {}), [q.id]: oi } }))}>
-                        <span className="option-key">{String.fromCharCode(65 + oi)}</span><span>{opt}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <RadioGroup
+                    className="options"
+                    ariaLabel={`Question ${qi + 1} options`}
+                    options={q.options.map((opt, oi) => ({ value: String(oi), label: opt }))}
+                    value={picked !== undefined && picked !== null ? String(picked) : ''}
+                    onChange={(value) => setQuizAnswers((prev) => ({ ...prev, [step.stepId]: { ...(prev[step.stepId] || {}), [q.id]: Number(value) } }))}
+                    optionClassName={(_option, selected) => cx('option', selected && 'selected')}
+                    renderOption={(option) => (
+                      <>
+                        <span className="option-key">{String.fromCharCode(65 + Number(option.value))}</span><span>{option.label as string}</span>
+                      </>
+                    )}
+                  />
                   {picked !== undefined && picked !== null && (
                     <Button variant="ghost" size="sm" onClick={() => setQuizAnswers((prev) => ({ ...prev, [step.stepId]: { ...(prev[step.stepId] || {}), [q.id]: null } }))}>Clear answer</Button>
                   )}
@@ -995,10 +1013,13 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
           </div>
         </div>
         {evidenceLevel && (
+          <>
+          <span className="sky-passport-stamp" role="status">Passport stamp · {evidenceLevel}</span>
           <Banner tone="success" title={evidenceLevel === 'verified' ? 'Completed — verified evidence' : evidenceLevel === 'mixed' ? 'Completed — mixed evidence' : 'Completed — self-acknowledged evidence'}>
             {EVIDENCE_EXPLAINER[evidenceLevel]}
             {mission.completion?.completedAt ? ` Completed ${humanDate(mission.completion.completedAt)}.` : ''}
           </Banner>
+          </>
         )}
         {mission.status !== 'completed' && gaps.length > 0 && (
           <Banner tone="warning" title="Final review gaps — exact list">
@@ -1015,6 +1036,11 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
         {conflict && (
           <Banner tone="error" title="Changed in another tab" action={<Button variant="secondary" size="sm" onClick={() => void load()}>Reload</Button>}>
             This mission changed since you loaded it. Reload before retrying — nothing was overwritten.
+          </Banner>
+        )}
+        {startReloadFailed && (
+          <Banner tone="error" title="Could not refresh after starting that step" action={<Button variant="secondary" size="sm" onClick={() => void (async () => { const ok = await load({ quiet: true }); if (ok && alive.current) { setError(''); setStartReloadFailed(false); } })()}>Reload page</Button>}>
+            The step was restored to its previous state. Reload to check the server state before trying again.
           </Banner>
         )}
         <div className="sm-actions">
@@ -1318,17 +1344,21 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
           {!skipTarget?.optional && <Banner tone="warning" title="Required step">Skipping a required step leaves a gap at final review — completion will list it exactly.</Banner>}
           <div>
             <span className="field-label" id="skip-reason-label">Reason</span>
-            <div className="sm-skip-chips" role="radiogroup" aria-labelledby="skip-reason-label" style={{ marginTop: 8 }}>
-              {SKIP_REASONS.map((reason) => (
-                <button key={reason} type="button" role="radio" aria-checked={skipReason === reason} className={cx('chip', skipReason === reason && 'active')} onClick={() => setSkipReason(reason)}>{reason}</button>
-              ))}
-            </div>
+            <RadioGroup
+              className="sm-skip-chips"
+              style={{ marginTop: 8 }}
+              ariaLabelledBy="skip-reason-label"
+              options={SKIP_REASONS.map((reason) => ({ value: reason, label: reason }))}
+              value={skipReason}
+              onChange={(value) => setSkipReason(value)}
+              optionClassName={(_option, selected) => cx('chip', selected && 'active')}
+            />
           </div>
           <Textarea label="Add a note (optional)" value={skipNote} onChange={(e) => setSkipNote(e.target.value)} rows={3} maxLength={400} placeholder="Only include what helps your future self…" />
         </div>
       </Sheet>
 
-      <Sheet open={adaptOpen} onClose={() => setAdaptOpen(false)} title="Adapt this plan" eyebrow="Mission adaptation"
+      <Sheet open={adaptOpen} onClose={() => setAdaptOpen(false)} title="Adapt this plan" eyebrow="Mission adaptation" className="sky-route-change"
         footer={(
           <>
             <Button variant="ghost" onClick={() => setAdaptOpen(false)}>Not now</Button>

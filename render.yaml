@@ -1,3 +1,21 @@
+# =============================================================================
+# PRE-DEPLOY CHECKLIST — read before the first deploy (and before touching
+# any sync:false secret: sync:false values are NEVER overwritten by this
+# blueprint, so a dashboard value silently wins over anything written here).
+#
+# [ ] RUNTIME SECRET PAIRING (C1): the API and the agent runtime must share
+#     ONE secret value or every runtime call fails HTTP 401
+#     (`runtime_rejected`). Set ALL THREE of these to the SAME random value
+#     (e.g. `openssl rand -hex 32`) in the Render dashboard:
+#       - eduswarm-api   -> AGENT_RUNTIME_SECRET
+#       - eduswarm-agent -> RUNTIME_SECRET
+#       - eduswarm-agent -> AGENT_RUNTIME_SECRET
+#     They are sync:false on purpose: generateValue minted a DIFFERENT value
+#     per service, which is exactly the drift this pairing prevents. Paste
+#     one manually generated value into all three dashboard fields.
+# [ ] GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (api), MONGODB_URI, REDIS_URL,
+#     LLM_* provider values: set in the dashboard (sync:false).
+# =============================================================================
 services:
   - type: web
     name: eduswarm-api
@@ -40,13 +58,14 @@ services:
         sync: false
       - key: SESSION_SECRET
         generateValue: true
-      # Shared secret the API presents to the agent runtime. Set the SAME
-      # value on the agent service (both its RUNTIME_SECRET and
-      # AGENT_RUNTIME_SECRET names read the one secret-manager value).
-      # generateValue (item 9): Render mints the shared secret so the API
-      # and agent can never drift into an unset-secret (fail-closed) pair.
+      # Shared secret the API presents to the agent runtime. C1: ONE value,
+      # manually pasted into the dashboard for ALL THREE slots (this service's
+      # AGENT_RUNTIME_SECRET + the agent's RUNTIME_SECRET and
+      # AGENT_RUNTIME_SECRET) — see the pre-deploy checklist at the top of
+      # this file. sync:false (NOT generateValue): generateValue minted a
+      # different value per service and every runtime call 401'd.
       - key: AGENT_RUNTIME_SECRET
-        generateValue: true
+        sync: false
       # Behind Render's proxy: trust XFF only via this explicit opt-in (item 11).
       - key: TRUST_PROXY
         value: '1'
@@ -109,12 +128,15 @@ services:
       sizeGB: 1
     envVars:
       # Shared-secret gate for /v1/* (main.py reads RUNTIME_SECRET first, then
-      # AGENT_RUNTIME_SECRET). Set BOTH to the same secret-manager value as
-      # AGENT_RUNTIME_SECRET on the eduswarm-api service.
+      # AGENT_RUNTIME_SECRET). C1: set BOTH keys — and eduswarm-api's
+      # AGENT_RUNTIME_SECRET — to the SAME manually-pasted random value in
+      # the dashboard (sync:false, never generateValue: per-service minted
+      # values drifted apart and every runtime call 401'd). See the
+      # pre-deploy checklist at the top of this file.
       - key: RUNTIME_SECRET
-        generateValue: true
+        sync: false
       - key: AGENT_RUNTIME_SECRET
-        generateValue: true
+        sync: false
       - key: EDUSWARM_STATE_DIR
         value: /tmp/eduswarm-state
       # Same BYO provider as the API. The SQLite FTS5 index over all 299

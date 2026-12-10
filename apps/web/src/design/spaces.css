@@ -38,7 +38,7 @@
   @media (min-width: 640px) { .sm-form-grid { grid-template-columns: 1fr 1fr; } .sm-form-grid .sm-span2 { grid-column: span 2; } }
   .sm-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
   .sm-actions .btn { min-height: 44px; }
-  .sm-muted-note { color: var(--ink-3); font-size: var(--text-sm); line-height: 1.5; }
+  .sm-muted-note { color: var(--ink-2); font-size: var(--text-sm); line-height: 1.5; }
   .sm-mono { font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
   .sm-num { font-variant-numeric: tabular-nums; }
   .sm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -50,7 +50,7 @@
   .sm-stepper li {
     display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 8px;
     border-radius: var(--r-pill); background: var(--surface-2); border: 1.5px solid var(--line-2);
-    color: var(--ink-3); font-size: var(--text-sm); font-weight: 700;
+    color: var(--ink-2); font-size: var(--text-sm); font-weight: 700;
   }
   .sm-stepper li.active { background: var(--accent-soft); border-color: var(--accent-strong); color: var(--accent-text); }
   .sm-stepper li.done { color: var(--success); border-color: var(--success); }
@@ -76,7 +76,7 @@
   }
   .sm-radio-card.selected .sm-radio-dot { border-color: var(--accent-strong); background: var(--accent-strong); box-shadow: inset 0 0 0 3px var(--surface); }
   .sm-radio-copy { display: grid; gap: 3px; min-width: 0; }
-  .sm-radio-copy small { color: var(--ink-3); line-height: 1.45; }
+  .sm-radio-copy small { color: var(--ink-2); line-height: 1.45; }
 
   /* ---------------------------------------------------------------- cards */
   .sm-card-button { width: 100%; text-align: left; cursor: pointer; }
@@ -85,7 +85,7 @@
   .sm-stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--s-3); }
   .sm-stat { display: grid; gap: 4px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--surface-2); border: 1px solid var(--line); }
   .sm-stat b { font-family: var(--font-display); font-size: var(--text-xl); font-variant-numeric: tabular-nums; line-height: 1.1; }
-  .sm-stat small { color: var(--ink-3); font-weight: 700; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.06em; }
+  .sm-stat small { color: var(--ink-2); font-weight: 700; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.06em; }
 
   /* ------------------------------------------------------------- timeline */
   .sm-timeline { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -126,7 +126,7 @@
   }
   .sm-issue-list { display: grid; gap: 6px; margin: 0; padding-left: 20px; }
   .sm-diff-group { display: grid; gap: 6px; }
-  .sm-diff-group h4 { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-3); }
+  .sm-diff-group h4 { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-2); }
   .sm-event-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   .sm-event-list li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; padding: 9px 10px; border-radius: var(--r-md); border-bottom: 1px solid var(--line); min-height: 44px; }
   .sm-check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

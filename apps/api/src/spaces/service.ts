@@ -521,6 +521,12 @@ export class SpacesService {
       const target = await this.store.getUser(targetId).catch(() => null);
       if (!target) throw new SpacesError('That user does not exist.', 404, 'USER_NOT_FOUND');
       const repo = await this.repo();
+      // M10: MAX_MEMBERS_PER_SPACE (50) enforced — re-adding an existing
+      // member (role change) is exempt; a NEW member at the cap is not.
+      const currentMembers = await repo.listMembers(found.space.id);
+      if (!currentMembers.some((m) => m.userId === targetId) && currentMembers.length >= MAX_MEMBERS_PER_SPACE) {
+        throw new SpacesError('This space already has the maximum number of members.', 400, 'member_limit');
+      }
       const now = this.nowIso();
       const member = await repo.upsertMember({
         id: randomUUID(), spaceId: found.space.id, userId: targetId, role, createdAt: now, updatedAt: now,

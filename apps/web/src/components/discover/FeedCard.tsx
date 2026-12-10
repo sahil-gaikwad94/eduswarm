@@ -14,7 +14,7 @@ import { MODEL_TIMEOUT_MS, apiGet, apiPost } from '../../lib/api';
 import { cx, humanDate, newIdempotencyKey, safeExternalHref } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
 import { ArticleReader } from '../Reader';
-import { Button, Card, useToast } from '../primitives';
+import { Button, Card, RadioGroup, useToast } from '../primitives';
 import type { ExplainCacheEntry, FeedCard as FeedCardData, SwarmOriginal, TransformResponse } from './types';
 
 const LANE_LABEL: Record<string, string> = {
@@ -422,20 +422,14 @@ export function FeedCard({ card, lead, saved, publisherFollowId, creatorFollowId
       {hiding && can('hide') && (
         <div className="feed-hide" id={hidePanelId} role="group" aria-label={`Hide reason for ${card.title}`}>
           <b>Hide this? Pick a reason</b>
-          <div className="feed-hide-chips" role="radiogroup" aria-label="Hide reason">
-            {HIDE_REASONS.map((reason) => (
-              <button
-                key={reason}
-                type="button"
-                role="radio"
-                aria-checked={hideReason === reason}
-                className={cx('chip', hideReason === reason && 'active')}
-                onClick={() => setHideReason(reason)}
-              >
-                {reason}
-              </button>
-            ))}
-          </div>
+          <RadioGroup
+            className="feed-hide-chips"
+            ariaLabel="Hide reason"
+            options={HIDE_REASONS.map((reason) => ({ value: reason, label: reason }))}
+            value={hideReason}
+            onChange={(value) => setHideReason(value)}
+            optionClassName={(_option, selected) => cx('chip', selected && 'active')}
+          />
           <div className="feed-report-actions">
             <Button
               variant="secondary"

@@ -1461,3 +1461,29 @@ test('memory init backfills legacy follow targetLower; case-insensitive dedupe t
   assert.equal(dupe.id, 'legacy-follow-1', 'different-case follow dedupes onto the legacy row');
   assert.equal((await repo.listFollows('legacy-user')).length, 1);
 });
+
+test('M9: transform passes remaining budgetMs to the LLM call', async () => {
+  const readerFn = async () => ({
+    markdown: `# Heading\n\n${'Substantive article text about graphs and sorting with plenty of detail for learners. '.repeat(8)}`,
+    excerpt: 'short',
+  });
+  let capturedBudgetMs: number | undefined;
+  let capturedOpts: any;
+  const llm = async (_messages: any, opts: any) => {
+    capturedOpts = opts;
+    capturedBudgetMs = opts?.budgetMs;
+    return { text: 'A helpful summary of this source for learners everywhere today, with enough detail to pass the length bar easily here.' };
+  };
+  const { request, service } = await makeHarness({ readerFn, llm, llmConfigured: () => true });
+  await service.init();
+  const repo: any = (service as any).repoOverride;
+  const curated = (await repo.listCandidates({ providers: ['curated'], limit: 500 })).find((c: any) => c.canonicalUrl.includes('developer.mozilla.org'));
+  assert.ok(curated);
+  const headers = { 'x-demo-user': 'transform-budget-user' };
+  const res = await request(`/api/discover/items/${curated.id}/transform`, { method: 'POST', headers, body: {} });
+  assert.equal(res.status, 200, res.raw);
+  assert.equal(res.body.status, 'ready');
+  assert.ok(capturedOpts, 'LLM was called');
+  assert.equal(typeof capturedBudgetMs, 'number', 'budgetMs passed to callLlm');
+  assert.ok(capturedBudgetMs! > 0 && capturedBudgetMs! <= 90_000, `budgetMs is the remaining whole-transform budget, got ${capturedBudgetMs}`);
+});

@@ -13,7 +13,7 @@
  */
 import { randomUUID, createHash } from 'node:crypto';
 import type { Express, Request, Response } from 'express';
-import { getCatalog, getTopic } from './curriculum.js';
+import { catalogs, getCatalog, getTopic } from './curriculum.js';
 import { seededShuffle, dateKey } from './intelligence.js';
 import { buildLocalPack } from './localPack.js';
 import { masteryMapFor, mintFlashcard } from './learnerState.js';
@@ -186,10 +186,16 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
     }).catch(() => {});
   }
 
-  const goalOf = (req: Request, user: StoredUser) =>
-    deps.goalFor
-      ? deps.goalFor(user, String(req.query.goal || req.body?.goal || ''))
-      : String(req.query.goal || req.body?.goal || user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+  const goalOf = (req: Request, user: StoredUser) => {
+    if (deps.goalFor) return deps.goalFor(user, String(req.query.goal || req.body?.goal || ''));
+    // Fallback mirrors goalFor validation (M1/M2): first VALID catalog goal.
+    const valid = (v: unknown): v is string => typeof v === 'string' && Boolean(catalogs[v as keyof typeof catalogs]);
+    const explicit = req.query.goal || req.body?.goal;
+    if (valid(explicit)) return explicit;
+    if (valid(user.activeGoal)) return user.activeGoal;
+    for (const g of user.goals || []) { const t = (g as any)?.type; if (valid(t)) return t; }
+    return 'gate-cs';
+  };
 
   // Item 1: awards hit the persistent XP balance (deduped, replay-safe),
   // never a bare activity row that a retention window could shrink.
@@ -429,7 +435,7 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
       return {
         ...a,
         authorName: identity.authorName,
-        masteryBadge: identity.hideBadge ? null : await masteryBadge(store, a.ownerId, String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs'), a.topicId || (a.anchorType === 'lesson' ? a.anchorId.split('#')[0] : undefined), badgeCache),
+        masteryBadge: identity.hideBadge ? null : await masteryBadge(store, a.ownerId, goalOf(req, user), a.topicId || (a.anchorType === 'lesson' ? a.anchorId.split('#')[0] : undefined), badgeCache),
       };
     }));
     res.json({ annotations });

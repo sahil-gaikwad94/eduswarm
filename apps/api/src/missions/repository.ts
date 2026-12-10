@@ -8,6 +8,7 @@
  */
 import type { Db } from 'mongodb';
 import { MAX_ATTEMPTS } from './schemas.js';
+import { safeCreateIndex } from '../store.js';
 import type {
   StoredMission, StoredMissionEvent, StoredMissionJob, StoredMissionStep, StoredPlanVersion,
 } from './schemas.js';
@@ -146,8 +147,18 @@ export class MemoryMissionsRepository implements MissionsRepository {
     return totals;
   }
   async createPlanVersion(pv: StoredPlanVersion) {
-    const existing = [...this.plans.values()].find((x) => x.missionId === pv.missionId && (x.version === pv.version || x.payloadHash === pv.payloadHash));
-    if (existing) return existing;
+    // H3: payloadHash is NOT unique anymore. Winner-return happens only for
+    // a true version collision, or a payloadHash collision with a DRAFT row
+    // from the same job context (createdByJobId when both sides carry it,
+    // status check only otherwise). A superseded version with identical
+    // content never blocks a fresh draft.
+    const byVersion = [...this.plans.values()].find((x) => x.missionId === pv.missionId && x.version === pv.version);
+    if (byVersion) return byVersion;
+    const byHash = [...this.plans.values()].find((x) => x.missionId === pv.missionId && x.payloadHash === pv.payloadHash);
+    if (byHash && byHash.status === 'draft') {
+      const sameJob = (row: StoredPlanVersion) => !(row.createdByJobId && pv.createdByJobId) || row.createdByJobId === pv.createdByJobId;
+      if (sameJob(byHash)) return byHash;
+    }
     this.plans.set(pv.id, pv);
     return pv;
   }
@@ -293,27 +304,34 @@ export class MongoMissionsRepository implements MissionsRepository {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private col(name: string): any { return this.db.collection(name); }
+  /** C2: tolerant createIndex — logs `index_failed` and init continues. */
+  private async idx(name: string, keys: Record<string, unknown>, options?: Record<string, unknown>): Promise<void> {
+    await safeCreateIndex(this.col(name), keys, options, name);
+  }
 
   async init() {
-    await this.col('missions').createIndex({ id: 1 }, { unique: true });
-    await this.col('missions').createIndex({ spaceId: 1, status: 1, updatedAt: -1 });
-    await this.col('missions').createIndex({ ownerId: 1, updatedAt: -1, id: -1 });
-    await this.col('missions').createIndex({ ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
-    await this.col('mission_plan_versions').createIndex({ id: 1 }, { unique: true });
-    await this.col('mission_plan_versions').createIndex({ missionId: 1, version: 1 }, { unique: true });
-    await this.col('mission_plan_versions').createIndex({ missionId: 1, payloadHash: 1 }, { unique: true, sparse: true });
-    await this.col('mission_steps').createIndex({ id: 1 }, { unique: true });
-    await this.col('mission_steps').createIndex({ missionId: 1, planVersion: 1, stepId: 1 }, { unique: true });
-    await this.col('mission_steps').createIndex({ missionId: 1, order: 1 });
-    await this.col('mission_events').createIndex({ id: 1 }, { unique: true });
-    await this.col('mission_events').createIndex({ missionId: 1, sequence: 1 }, { unique: true });
-    await this.col('mission_events').createIndex({ missionId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
-    await this.col('mission_event_counters').createIndex({ _id: 1 }, { unique: true });
-    await this.col('mission_plan_counters').createIndex({ _id: 1 }, { unique: true });
-    await this.col('mission_jobs').createIndex({ id: 1 }, { unique: true });
-    await this.col('mission_jobs').createIndex({ ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
-    await this.col('mission_jobs').createIndex({ ownerId: 1, status: 1, leaseExpiresAt: 1 });
-    await this.col('mission_jobs').createIndex({ missionId: 1, createdAt: -1 });
+    // H3: payloadHash uniqueness is GONE (an adaptation may legitimately
+    // revert to content identical to a superseded version). Drop the legacy
+    // unique index if an older deploy created it (guarded).
+    await this.col('mission_plan_versions').dropIndex('missionId_1_payloadHash_1').catch(() => undefined);
+    await this.idx('missions', { id: 1 }, { unique: true });
+    await this.idx('missions', { spaceId: 1, status: 1, updatedAt: -1 });
+    await this.idx('missions', { ownerId: 1, updatedAt: -1, id: -1 });
+    await this.idx('missions', { ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+    await this.idx('mission_plan_versions', { id: 1 }, { unique: true });
+    await this.idx('mission_plan_versions', { missionId: 1, version: 1 }, { unique: true });
+    await this.idx('mission_steps', { id: 1 }, { unique: true });
+    await this.idx('mission_steps', { missionId: 1, planVersion: 1, stepId: 1 }, { unique: true });
+    await this.idx('mission_steps', { missionId: 1, order: 1 });
+    await this.idx('mission_events', { id: 1 }, { unique: true });
+    await this.idx('mission_events', { missionId: 1, sequence: 1 }, { unique: true });
+    await this.idx('mission_events', { missionId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+    await this.idx('mission_event_counters', { _id: 1 }, { unique: true });
+    await this.idx('mission_plan_counters', { _id: 1 }, { unique: true });
+    await this.idx('mission_jobs', { id: 1 }, { unique: true });
+    await this.idx('mission_jobs', { ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+    await this.idx('mission_jobs', { ownerId: 1, status: 1, leaseExpiresAt: 1 });
+    await this.idx('mission_jobs', { missionId: 1, createdAt: -1 });
   }
 
   async createMission(m: StoredMission) {
@@ -383,9 +401,16 @@ export class MongoMissionsRepository implements MissionsRepository {
       return pv;
     } catch (error: any) {
       if (error?.code === 11000) {
-        const winner = (await this.getPlanVersion(pv.missionId, pv.version))
-          || (await this.col('mission_plan_versions').findOne({ missionId: pv.missionId, payloadHash: pv.payloadHash }, { projection: { _id: 0 } }));
-        if (winner) return winner as StoredPlanVersion;
+        // H3: winner-return ONLY for a version collision, or a draft
+        // payloadHash collision in the same job context. The payloadHash
+        // unique index is dropped, so the hash path is defensive only.
+        const byVersion = await this.getPlanVersion(pv.missionId, pv.version);
+        if (byVersion) return byVersion;
+        const byHash = await this.col('mission_plan_versions').findOne(
+          { missionId: pv.missionId, payloadHash: pv.payloadHash, status: 'draft' }, { projection: { _id: 0 } }) as StoredPlanVersion | null;
+        if (byHash && (!(byHash.createdByJobId && pv.createdByJobId) || byHash.createdByJobId === pv.createdByJobId)) {
+          return byHash;
+        }
       }
       throw error;
     }

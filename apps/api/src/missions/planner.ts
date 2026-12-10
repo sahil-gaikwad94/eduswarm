@@ -223,6 +223,11 @@ export function pickQuizQuestions(input: {
     for (const w of wanted) if (hay.includes(w)) score += 1;
     return { q, score };
   }).sort((a, b) => b.score - a.score || a.q.id.localeCompare(b.q.id));
-  const chosen = scored.slice(0, count).map((s) => s.q);
-  return seededShuffle(chosen, input.seedKey);
+  // M7: shuffle the FULL scored pool, THEN slice — the old slice-then-
+  // shuffle always dealt the same top-N questions on every attempt (a
+  // memorizable fixed set). The caller seeds per attempt (step version /
+  // assessment id), so selection varies; farming stays bound by
+  // questionCount/passPct per attempt (per-question booleans unchanged).
+  const shuffledPool = seededShuffle(scored, input.seedKey);
+  return shuffledPool.slice(0, count).map((s) => s.q);
 }

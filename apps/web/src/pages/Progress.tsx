@@ -176,7 +176,7 @@ export function Progress() {
             <div className="week-bars tall" role="img" aria-label={`${unit} over the last 7 days: ${days.map((day) => `${day.label} ${day[metric]}`).join(', ')}`}>
               {days.map((day) => (
                 <div key={day.date} className={cx('week-bar', day.date === today && 'today')} title={`${day.label}: ${day[metric]} ${unit}`}>
-                  <span><i style={{ height: `${day[metric] ? Math.max(6, Math.round((day[metric] / max) * 100)) : 0}%` }} /></span>
+                  <span><i className="sky-heat-tile" data-level={day[metric] ? Math.min(4, Math.max(1, Math.ceil((day[metric] / max) * 4))) : 0} style={{ height: `${day[metric] ? Math.max(6, Math.round((day[metric] / max) * 100)) : 0}%` }} /></span>
                   <small>{day.label || shortWeekday(day.date)}</small>
                 </div>
               ))}

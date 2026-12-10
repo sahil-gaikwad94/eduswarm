@@ -512,6 +512,21 @@ export function hashSeed(value: string): number {
   return hash >>> 0;
 }
 
+/**
+ * Answer-text comparison normalization (L1): trim + collapse internal
+ * whitespace. Deliberately NOT case-folded — MCQ option text is case-carrying
+ * prose, and folding would mark a differently-cased answer correct. Shared
+ * by server grading (quiz/grade + practice attempts); missions attempt
+ * grading compares option indexes, so it needs no text normalization.
+ */
+export function normalizeAnswerText(value: unknown): string {
+  return String(value ?? '').trim().replace(/\s+/g, ' ');
+}
+
+export function answersMatch(a: unknown, b: unknown): boolean {
+  return normalizeAnswerText(a) === normalizeAnswerText(b);
+}
+
 export function seededShuffle<T>(items: T[], seed: string): T[] {
   const output = [...items];
   let state = hashSeed(seed) || 1;

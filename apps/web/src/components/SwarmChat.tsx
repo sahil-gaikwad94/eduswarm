@@ -52,11 +52,7 @@ const MODES: Array<{ id: ChatMode; label: string; hint: string; icon: React.Reac
 ];
 
 /** Empty-state headline per mode — the desk greets you for the job at hand. */
-const MODE_HEADLINES: Record<ChatMode, string> = {
-  coach: 'Ask — one step at a time',
-  solve: 'Put a hard one to the Dean',
-  quiz: 'Ready when you are',
-};
+
 
 const HINTS = [
   { level: 1, label: 'Nudge' },
@@ -761,7 +757,7 @@ export function DeanChat({
         {messages.length === 0 && (
           <div className="dean-empty">
             <span className="dean-orb" aria-hidden><GraduationCap size={22} /></span>
-            <b className="dean-empty-title">{MODE_HEADLINES[mode]}</b>
+            <b className="dean-empty-title">Cockpit quiet — ask anything</b>
             <small>{modeInfo.hint}. It answers from your authored chapters, your progress and the question bank.</small>
             <div className="chip-row">
               {[...topicPrompts, ...PROMPTS[mode]].slice(0, 4).map((prompt) => (
@@ -775,6 +771,7 @@ export function DeanChat({
           <article key={message.id} className={cx('dean-msg', message.role, message.error && 'error')}>
             {message.role === 'assistant' && <span className="dean-avatar" aria-hidden><GraduationCap size={14} /></span>}
             <div className="dean-msg-main">
+              {message.role === 'assistant' && <span className="sky-channel-tag">Dean</span>}
               {message.role === 'assistant' && message.thoughts?.length ? (
                 <ThinkingBlock thoughts={message.thoughts} streaming={message.streaming} />
               ) : null}

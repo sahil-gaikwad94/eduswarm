@@ -267,7 +267,7 @@ export function Profile() {
             <div className="week-bars tall" role="img" aria-label={`XP over the last 7 days: ${week.map((day) => `${day.date} ${day.xp}`).join(', ')}`}>
               {week.map((day) => (
                 <div key={day.date} className={cx('week-bar', day.date === today && 'today')} title={`${day.date}: ${day.xp} XP`}>
-                  <span><i style={{ height: `${day.xp ? Math.max(6, Math.round((day.xp / maxWeek) * 100)) : 0}%` }} /></span>
+                  <span><i className="sky-heat-tile" data-level={day.xp ? Math.min(4, Math.max(1, Math.ceil((day.xp / maxWeek) * 4))) : 0} style={{ height: `${day.xp ? Math.max(6, Math.round((day.xp / maxWeek) * 100)) : 0}%` }} /></span>
                   <small>{shortWeekday(day.date)}</small>
                 </div>
               ))}
@@ -305,6 +305,12 @@ export function Profile() {
             <p className="fine-print">
               Used in the sidebar, the top bar and on this page. Without one we show your initials.
             </p>
+          </Card>
+
+          <Card className="profile-passport">
+            <span className="sky-stamp sky-stamp-gold">Skill Passport</span>
+            <h3>Arrives with Build Studio</h3>
+            <p className="muted">Your medals and mastery are the passport stamps so far. The Skill Passport itself arrives with Build Studio — nothing to claim yet.</p>
           </Card>
         </div>
       )}

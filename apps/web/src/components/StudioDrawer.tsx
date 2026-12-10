@@ -7,9 +7,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { GraduationCap, MessageSquare, NotebookPen, Send, Trash2, X } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiDelete, apiGet, apiPost } from '../lib/api';
-import { cx, timeAgo } from '../lib/format';
+import { timeAgo } from '../lib/format';
 import { DeanChat } from './SwarmChat';
 import { Button, Empty, useToast } from './primitives';
+import { Tabs } from '../motion/primitives';
 
 export type StudioTab = 'chat' | 'notes' | 'scratchpad';
 
@@ -73,40 +74,29 @@ export function StudioDrawer({
     await apiDelete(`/api/agora/annotations/${encodeURIComponent(id)}`).catch(() => {});
   };
 
-  const tabs: Array<{ id: StudioTab; label: string; icon: React.ReactNode }> = [
+  const tabs: Array<{ id: StudioTab; label: string; icon: React.ReactNode; count?: number }> = [
     { id: 'chat', label: 'Dean', icon: <GraduationCap size={14} /> },
-    { id: 'notes', label: `Peer notes${annotations.length ? ` (${annotations.length})` : ''}`, icon: <MessageSquare size={14} /> },
+    { id: 'notes', label: 'Peer notes', icon: <MessageSquare size={14} />, count: annotations.length },
     { id: 'scratchpad', label: 'Scratchpad', icon: <NotebookPen size={14} /> },
   ];
 
   return (
     <aside className="studio-drawer" aria-label="Studio drawer">
       <div className="studio-head">
-        <div className="studio-tabs" role="tablist" aria-label="Studio panels">
-          {tabs.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              className={cx('chip chip-sm', tab === item.id && 'active')}
-              onClick={() => onTabChange(item.id)}
-            >
-              {item.icon} {item.label}
-            </button>
-          ))}
-        </div>
+        <Tabs id="studio-tabs" label="Studio panels" value={tab} onChange={(id) => onTabChange(id as StudioTab)} items={tabs} />
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close studio drawer">
           <X size={16} />
         </button>
       </div>
 
       {tab === 'chat' && (
-        <DeanChat topicId={topicId} topicTitle={topicTitle} passage={passage} className="studio-chat" />
+        <div role="tabpanel" id="studio-tabs-panel-chat" aria-labelledby="studio-tabs-tab-chat">
+          <DeanChat topicId={topicId} topicTitle={topicTitle} passage={passage} className="studio-chat" />
+        </div>
       )}
 
       {tab === 'notes' && (
-        <div className="studio-notes">
+        <div className="studio-notes" role="tabpanel" id="studio-tabs-panel-notes" aria-labelledby="studio-tabs-tab-notes">
           {guest ? (
             <Empty title="Peer notes need an account" text="Sign in to talk inside the text with other learners." />
           ) : (
@@ -154,23 +144,30 @@ export function StudioDrawer({
       )}
 
       {tab === 'scratchpad' && (
-        <div className="studio-scratch">
-          <p className="eyebrow">My scratchpad · private</p>
+        <div className="studio-scratch" role="tabpanel" id="studio-tabs-panel-scratchpad" aria-labelledby="studio-tabs-tab-scratchpad">
+          <p className="eyebrow">My notes · the desk is the one editor</p>
           <span className="note-state" aria-live="polite">
             {noteState === 'saving' ? 'Saving…' : noteState === 'saved' ? 'Saved' : noteState === 'dirty' ? 'Unsaved' : ''}
           </span>
           {guest ? (
-            <p className="muted">Sign in and your scratchpad follows you across devices.</p>
+            <p className="muted">Sign in and your notes follow you across devices — on the notes desk below the chapter.</p>
+          ) : notes.trim() ? (
+            <p className="muted clamp-3">{notes.trim()}</p>
           ) : (
-            <textarea
-              className="textarea studio-scratch-area"
-              value={notes}
-              onChange={(event) => onNotesChange(event.target.value)}
-              rows={14}
-              placeholder="Traces, half-proofs, questions for the Dean…"
-              aria-label="Your scratchpad for this place"
-            />
+            <p className="muted">Nothing written yet. The desk below the chapter is where your notes live.</p>
           )}
+          <Button
+            variant="soft"
+            icon={<NotebookPen size={15} />}
+            onClick={() => {
+              onClose();
+              const desk = document.getElementById('notes-desk');
+              desk?.scrollIntoView({ block: 'start' });
+              desk?.querySelector('textarea')?.focus({ preventScroll: true });
+            }}
+          >
+            Open notes desk
+          </Button>
         </div>
       )}
     </aside>

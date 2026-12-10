@@ -11,6 +11,7 @@ import type { Db } from 'mongodb';
 import type { StoredArtifact } from '../discovery/schemas.js';
 import type { DiscoveryRepository } from '../discovery/repository.js';
 import { MAX_ATTEMPTS } from './schemas.js';
+import { safeCreateIndex } from '../store.js';
 import type {
   StoredChunk, StoredLearningAttempt, StoredSection, StoredSource, StoredSourceJob, StoredSourceVersion,
 } from './schemas.js';
@@ -346,34 +347,38 @@ export class MongoSourcesRepository implements SourcesRepository {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private col(name: string): any { return this.db.collection(name); }
+  /** C2: tolerant createIndex — logs `index_failed` and init continues. */
+  private async idx(name: string, keys: Record<string, unknown>, options?: Record<string, unknown>): Promise<void> {
+    await safeCreateIndex(this.col(name), keys, options, name);
+  }
 
   async init() {
-    await this.col('sources').createIndex({ id: 1 }, { unique: true });
+    await this.idx('sources', { id: 1 }, { unique: true });
     // Unique among live sources; tombstones keep identityKey for dedupe semantics.
-    await this.col('sources').createIndex(
+    await this.idx('sources', 
       { ownerId: 1, identityKey: 1 },
       { unique: true, partialFilterExpression: { status: { $ne: 'deleted' } } },
     );
-    await this.col('sources').createIndex({ ownerId: 1, createdAt: -1, id: -1 });
-    await this.col('source_versions').createIndex({ id: 1 }, { unique: true });
-    await this.col('source_versions').createIndex({ sourceId: 1, versionNumber: 1 });
-    await this.col('source_versions').createIndex({ sourceId: 1, contentHash: 1 }, { unique: true, sparse: true });
-    await this.col('source_versions').createIndex({ ownerId: 1, contentHash: 1 }, { sparse: true });
-    await this.col('source_versions').createIndex({ ownerId: 1, sizeBytes: 1 });
-    await this.col('source_sections').createIndex({ id: 1 }, { unique: true });
-    await this.col('source_sections').createIndex({ versionId: 1, index: 1 });
-    await this.col('source_chunks').createIndex({ id: 1 }, { unique: true });
-    await this.col('source_chunks').createIndex({ sourceId: 1, versionId: 1, index: 1 });
-    await this.col('source_chunks').createIndex({ ownerId: 1, versionId: 1 });
-    await this.col('import_jobs').createIndex({ id: 1 }, { unique: true });
-    await this.col('import_jobs').createIndex({ ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
-    await this.col('import_jobs').createIndex({ ownerId: 1, status: 1 });
-    await this.col('import_jobs').createIndex({ sourceId: 1, createdAt: -1 });
-    await this.col('learning_attempts').createIndex({ id: 1 }, { unique: true });
-    await this.col('learning_attempts').createIndex({ ownerId: 1, artifactId: 1, createdAt: -1 });
-    await this.col('learning_artifacts').createIndex({ ownerId: 1, sourceId: 1, createdAt: -1 }, { sparse: true });
-    await this.col('learning_artifacts').createIndex({ paramsHash: 1 }, { sparse: true });
-    await this.col('provider_usage').createIndex({ day: 1, provider: 1 }, { unique: true });
+    await this.idx('sources', { ownerId: 1, createdAt: -1, id: -1 });
+    await this.idx('source_versions', { id: 1 }, { unique: true });
+    await this.idx('source_versions', { sourceId: 1, versionNumber: 1 });
+    await this.idx('source_versions', { sourceId: 1, contentHash: 1 }, { unique: true, sparse: true });
+    await this.idx('source_versions', { ownerId: 1, contentHash: 1 }, { sparse: true });
+    await this.idx('source_versions', { ownerId: 1, sizeBytes: 1 });
+    await this.idx('source_sections', { id: 1 }, { unique: true });
+    await this.idx('source_sections', { versionId: 1, index: 1 });
+    await this.idx('source_chunks', { id: 1 }, { unique: true });
+    await this.idx('source_chunks', { sourceId: 1, versionId: 1, index: 1 });
+    await this.idx('source_chunks', { ownerId: 1, versionId: 1 });
+    await this.idx('import_jobs', { id: 1 }, { unique: true });
+    await this.idx('import_jobs', { ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+    await this.idx('import_jobs', { ownerId: 1, status: 1 });
+    await this.idx('import_jobs', { sourceId: 1, createdAt: -1 });
+    await this.idx('learning_attempts', { id: 1 }, { unique: true });
+    await this.idx('learning_attempts', { ownerId: 1, artifactId: 1, createdAt: -1 });
+    await this.idx('learning_artifacts', { ownerId: 1, sourceId: 1, createdAt: -1 }, { sparse: true });
+    await this.idx('learning_artifacts', { paramsHash: 1 }, { sparse: true });
+    await this.idx('provider_usage', { day: 1, provider: 1 }, { unique: true });
   }
 
   async createSource(s: StoredSource) {

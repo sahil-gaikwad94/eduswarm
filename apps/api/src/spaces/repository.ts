@@ -6,6 +6,7 @@
  */
 import type { Db } from 'mongodb';
 import { MAX_ATTEMPTS } from './schemas.js';
+import { safeCreateIndex } from '../store.js';
 import type { StoredSpace, StoredSpaceJob, StoredSpaceMember, StoredSpaceVersion } from './schemas.js';
 
 export type ListOpts = { limit?: number; cursor?: { updatedAt: string; id: string } | null };
@@ -192,18 +193,22 @@ export class MongoSpacesRepository implements SpacesRepository {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private col(name: string): any { return this.db.collection(name); }
+  /** C2: tolerant createIndex — logs `index_failed` and init continues. */
+  private async idx(name: string, keys: Record<string, unknown>, options?: Record<string, unknown>): Promise<void> {
+    await safeCreateIndex(this.col(name), keys, options, name);
+  }
 
   async init() {
-    await this.col('spaces').createIndex({ id: 1 }, { unique: true });
-    await this.col('spaces').createIndex({ ownerId: 1, updatedAt: -1, id: -1 });
-    await this.col('spaces').createIndex({ ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
-    await this.col('space_versions').createIndex({ id: 1 }, { unique: true });
-    await this.col('space_versions').createIndex({ spaceId: 1, version: -1, createdAt: -1 });
-    await this.col('space_members').createIndex({ spaceId: 1, userId: 1 }, { unique: true });
-    await this.col('space_members').createIndex({ userId: 1 });
-    await this.col('space_jobs').createIndex({ id: 1 }, { unique: true });
-    await this.col('space_jobs').createIndex({ ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
-    await this.col('space_jobs').createIndex({ ownerId: 1, status: 1, leaseExpiresAt: 1 });
+    await this.idx('spaces', { id: 1 }, { unique: true });
+    await this.idx('spaces', { ownerId: 1, updatedAt: -1, id: -1 });
+    await this.idx('spaces', { ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+    await this.idx('space_versions', { id: 1 }, { unique: true });
+    await this.idx('space_versions', { spaceId: 1, version: -1, createdAt: -1 });
+    await this.idx('space_members', { spaceId: 1, userId: 1 }, { unique: true });
+    await this.idx('space_members', { userId: 1 });
+    await this.idx('space_jobs', { id: 1 }, { unique: true });
+    await this.idx('space_jobs', { ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+    await this.idx('space_jobs', { ownerId: 1, status: 1, leaseExpiresAt: 1 });
   }
 
   async createSpace(s: StoredSpace) {

@@ -16,7 +16,7 @@ import {
 } from '../lib/missions';
 import { cx, formatMinutes, humanDate, newIdempotencyKey, timeAgo } from '../lib/format';
 import { Sheet } from '../motion/primitives';
-import { Banner, Button, Card, Chip, Empty, Input, Select, Skeleton, Textarea, useToast } from '../components/primitives';
+import { Banner, Button, Card, Chip, Empty, Input, RadioGroup, Select, Skeleton, Textarea, useToast } from '../components/primitives';
 import type { StoredSource } from '../components/sources/types';
 import { KIND_LABEL, MISSION_STATUS_LABEL } from '../lib/missions';
 import { Bar } from '../motion/primitives';
@@ -200,6 +200,7 @@ function SpaceList({ onOpen, onCreate }: { onOpen: (id: string) => void; onCreat
         </div>
       ) : (
         <div className="sm-stack">
+          <h2 className="sr-only">Active spaces</h2>
           <div className="sm-grid">{active.map(card)}</div>
           {archived.length > 0 && (
             <section aria-label="Archived spaces">
@@ -437,17 +438,24 @@ function SpaceCreate({ onCancel, onCreated }: { onCancel: () => void; onCreated:
 
           {templates.length > 0 && (
             <section aria-label="Start from a template" className="sm-stack">
-              <div className="sm-section-title"><h3>Start from a template</h3></div>
-              <div role="radiogroup" aria-label="Space templates" className="sm-stack">
-                {templates.map((tpl) => (
-                  <button key={tpl.templateId} type="button" role="radio" aria-checked={selectedTemplateId === tpl.templateId}
-                    className={cx('sm-radio-card', selectedTemplateId === tpl.templateId && 'selected')}
-                    onClick={() => setSelectedTemplateId(tpl.templateId)}>
-                    <span className="sm-radio-dot" aria-hidden />
-                    <span className="sm-radio-copy"><b>{tpl.title}</b><small>{tpl.goalText}</small></span>
-                  </button>
-                ))}
-              </div>
+              <div className="sm-section-title"><h2>Start from a template</h2></div>
+              <RadioGroup
+                ariaLabel="Space templates"
+                className="sm-stack"
+                options={templates.map((tpl) => ({ value: tpl.templateId, label: tpl.title }))}
+                value={selectedTemplateId || ''}
+                onChange={(value) => setSelectedTemplateId(value)}
+                optionClassName={(_option, selected) => cx('sm-radio-card', selected && 'selected')}
+                renderOption={(option) => {
+                  const tpl = templates.find((item) => item.templateId === option.value);
+                  return (
+                    <>
+                      <span className="sm-radio-dot" aria-hidden />
+                      <span className="sm-radio-copy"><b>{tpl?.title}</b><small>{tpl?.goalText}</small></span>
+                    </>
+                  );
+                }}
+              />
               {selectedTemplate && (
                 <div className="sm-actions">
                   <Button variant="secondary" disabled={!selectedTemplate} onClick={() => reviewTemplate(selectedTemplate)}>
@@ -758,7 +766,7 @@ function SpaceDetail({ spaceId, onBack, onOpenMission, onNewMission }: {
         )}
       </div>
 
-      <Card className="sm-stack">
+      <Card className="sm-stack sky-island">
         <div className="row wrap">
           <span className={cx('pill', detail.status === 'archived' ? '' : 'pill-success')}>{detail.status === 'archived' ? 'Archived' : 'Active'}</span>
           <span className="pill pill-accent">{roleLabel(role)}</span>

@@ -13,7 +13,7 @@ import { useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { cx } from '../lib/format';
 import { UNIVERSES, universeById, type UniverseId } from '../lib/theme';
-import { Magnetic, NumberTicker, Reveal, Stagger, StaggerItem, Tilt } from '../motion/primitives';
+import { NumberTicker, Reveal, Stagger, StaggerItem } from '../motion/primitives';
 import { Button } from '../components/primitives';
 import { Brand } from '../components/Brand';
 import { ArtStage } from '../components/ArtStage';
@@ -75,9 +75,9 @@ const SHELF = [
 
 const UNIVERSE_TAG: Record<UniverseId, string> = { 'gate-cs': 'PYQ-first', 'web-dev': 'Build-ready', 'ai-ml': 'Model-native' };
 const UNIVERSE_ART: Record<UniverseId, ArtKey> = { 'gate-cs': 'tidewater', 'web-dev': 'grove', 'ai-ml': 'dusk' };
-const FALLBACK_COUNTS: Record<UniverseId, { topics: number; modules: number }> = {
-  'gate-cs': { topics: 93, modules: 12 }, 'web-dev': { topics: 83, modules: 11 }, 'ai-ml': { topics: 83, modules: 12 },
-};
+/** Counts come only from /api/universes; on failure the numbers are hidden
+ *  rather than invented (M10). */
+type UniverseCounts = Partial<Record<UniverseId, { topics: number; modules: number }>>;
 
 function RotatingWord() {
   const reduced = useReducedMotion();
@@ -92,9 +92,9 @@ function RotatingWord() {
       <AnimatePresence mode="wait" initial={false}>
         <motion.em
           key={HERO_WORDS[index]}
-          initial={reduced ? { opacity: 0 } : { y: '0.55em', opacity: 0, rotate: 2 }}
-          animate={{ y: 0, opacity: 1, rotate: 0 }}
-          exit={reduced ? { opacity: 0 } : { y: '-0.55em', opacity: 0, rotate: -2 }}
+          initial={reduced ? { opacity: 0 } : { y: '0.55em', opacity: 0, rotate: 1 }}
+          animate={{ y: 0, opacity: 1, rotate: -1.5 }}
+          exit={reduced ? { opacity: 0 } : { y: '-0.55em', opacity: 0, rotate: -3.5 }}
           transition={{ type: 'spring', stiffness: 300, damping: 26 }}
         >
           {HERO_WORDS[index]}
@@ -106,7 +106,7 @@ function RotatingWord() {
 
 export function Landing() {
   const { user, auth, proceed, signIn, enterGuest, switchUniverse, preferUniverse, enterApp } = useApp();
-  const [counts, setCounts] = useState(FALLBACK_COUNTS);
+  const [counts, setCounts] = useState<UniverseCounts>({});
   const [active, setActive] = useState<UniverseId>('gate-cs');
   const ready = Boolean(user?.goals?.length);
   const demo = auth?.mode === 'demo';
@@ -116,13 +116,15 @@ export function Landing() {
     apiGet('/api/universes')
       .then((data) => {
         if (!alive) return;
-        const next = { ...FALLBACK_COUNTS };
+        const next: UniverseCounts = {};
         for (const item of data.universes || []) {
-          if (item.goal in next) next[item.goal as UniverseId] = { topics: item.topics, modules: item.modules };
+          if (typeof item.topics === 'number' && typeof item.modules === 'number') {
+            next[item.goal as UniverseId] = { topics: item.topics, modules: item.modules };
+          }
         }
         setCounts(next);
       })
-      .catch(() => { /* the fallback counts are close enough for a first paint */ });
+      .catch(() => { /* hide the numbers rather than invent them */ });
     return () => { alive = false; };
   }, []);
 
@@ -136,8 +138,10 @@ export function Landing() {
     if (user) proceed(); else signIn();
   };
 
-  const totalTopics = Object.values(counts).reduce((sum, item) => sum + item.topics, 0);
-  const totalModules = Object.values(counts).reduce((sum, item) => sum + item.modules, 0);
+  const countEntries = Object.values(counts).filter((item): item is { topics: number; modules: number } => Boolean(item));
+  const hasCounts = countEntries.length > 0;
+  const totalTopics = countEntries.reduce((sum, item) => sum + item.topics, 0);
+  const totalModules = countEntries.reduce((sum, item) => sum + item.modules, 0);
   const preview = universeById(active);
 
   return (
@@ -170,11 +174,9 @@ export function Landing() {
                 fact-checks and cheers you on — while spaced repetition makes every hour stick.
               </p>
               <div className="landing-cta">
-                <Magnetic>
-                  <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
-                    {user ? 'Open your world' : 'Start your journey free'}
-                  </Button>
-                </Magnetic>
+                <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
+                  {user ? 'Open your world' : 'Start your journey free'}
+                </Button>
                 <a className="btn btn-secondary btn-lg" href="#how">Meet the party</a>
               </div>
               {!user && (
@@ -184,16 +186,16 @@ export function Landing() {
               )}
 
               <div className="landing-proof" aria-hidden>
-                <span className="landing-proof-chip"><Flame size={14} /> 7-day streak</span>
-                <span className="landing-proof-chip"><Check size={14} /> Boss +12 marks</span>
-                <span className="landing-proof-chip"><Sparkles size={14} /> DP place lit</span>
-                <span className="landing-proof-chip"><Layers size={14} /> Loot: Transformers</span>
+                <span className="landing-proof-chip"><Flame size={14} /> Example: a streak in progress</span>
+                <span className="landing-proof-chip"><Check size={14} /> Example: a boss fight finished</span>
+                <span className="landing-proof-chip"><Sparkles size={14} /> Example: a place newly lit</span>
+                <span className="landing-proof-chip"><Layers size={14} /> Example: a due card returns</span>
               </div>
             </div>
 
             <dl className="landing-stats">
-              <div><dt>Places</dt><dd><NumberTicker value={totalTopics} /></dd></div>
-              <div><dt>Regions</dt><dd><NumberTicker value={totalModules} /></dd></div>
+              {hasCounts && <div><dt>Places</dt><dd><NumberTicker value={totalTopics} /></dd></div>}
+              {hasCounts && <div><dt>Regions</dt><dd><NumberTicker value={totalModules} /></dd></div>}
               <div><dt>Worlds</dt><dd><NumberTicker value={UNIVERSES.length} /></dd></div>
               <div><dt>Curated shelves</dt><dd>Per world</dd></div>
             </dl>
@@ -213,7 +215,7 @@ export function Landing() {
       {/* ----------------------------------------------------- feature bento */}
       <section className="landing-section" id="why">
         <Reveal className="landing-head">
-          <p className="eyebrow">Why travellers stay</p>
+          <p className="sky-plate-n">Plate 01 · Why travellers stay</p>
           <h2>Everything a serious learner needs. <span className="mark">Nothing that wastes a minute.</span></h2>
         </Reveal>
         <Stagger className="landing-bento">
@@ -247,7 +249,7 @@ export function Landing() {
       {/* ------------------------------------------------------ how it works */}
       <section className="landing-section landing-band" id="how">
         <Reveal className="landing-head">
-          <p className="eyebrow">How it works</p>
+          <p className="sky-plate-n">Plate 02 · How it works</p>
           <h2>Three moves. <span className="mark">Compounding momentum.</span></h2>
         </Reveal>
         <Stagger className="landing-steps">
@@ -266,13 +268,19 @@ export function Landing() {
       {/* --------------------------------------------------------- universes */}
       <section className="landing-section" id="universes">
         <Reveal className="landing-head">
-          <p className="eyebrow">Choose your world</p>
+          <p className="sky-plate-n">Plate 03 · Choose your world</p>
           <h2>Complete maps. <span className="mark">Zero guesswork.</span></h2>
         </Reveal>
-        <div className="landing-universes">
+        <svg className="sky-flight-path draw sky-landing-flight" viewBox="0 0 600 64" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d="M4 52 C 150 10, 300 8, 448 40 S 580 34, 596 20" />
+            <circle className="node" cx="24" cy="49" r="4" />
+            <circle className="node" cx="300" cy="24" r="4" />
+            <circle className="node" cx="576" cy="32" r="4" />
+          </svg>
+          <div className="landing-universes">
           <div className="landing-universe-cards">
             {UNIVERSES.map((universe) => (
-              <Tilt key={universe.id} className={cx('landing-universe', active === universe.id && 'active')}>
+              <div key={universe.id} className={cx('landing-universe', active === universe.id && 'active')}>
                 <button
                   type="button"
                   className="landing-universe-hit"
@@ -287,12 +295,12 @@ export function Landing() {
                   <b>{universe.title}</b>
                   <span className="landing-universe-blurb">{universe.blurb}</span>
                   <span className="landing-universe-meta">
-                    <span><b>{counts[universe.id].topics}</b> places</span>
-                    <span><b>{counts[universe.id].modules}</b> regions</span>
+                    {counts[universe.id] && <span><b>{counts[universe.id]?.topics}</b> places</span>}
+                    {counts[universe.id] && <span><b>{counts[universe.id]?.modules}</b> regions</span>}
                     <span className="landing-universe-cta">Enter world <ArrowRight size={14} /></span>
                   </span>
                 </button>
-              </Tilt>
+              </div>
             ))}
           </div>
           <div className="landing-universe-preview" data-universe={active}>
@@ -300,10 +308,12 @@ export function Landing() {
               <div className="stage-content landing-preview-content">
                 <p className="stage-eyebrow">{preview.world} world</p>
                 <h3 className="stage-title">{preview.title}</h3>
-                <div className="stage-chips">
-                  <span className="stage-chip">{counts[active].topics} places</span>
-                  <span className="stage-chip">{counts[active].modules} regions</span>
-                </div>
+                {counts[active] && (
+                  <div className="stage-chips">
+                    <span className="stage-chip">{counts[active]?.topics} places</span>
+                    <span className="stage-chip">{counts[active]?.modules} regions</span>
+                  </div>
+                )}
               </div>
             </ArtStage>
           </div>
@@ -313,7 +323,7 @@ export function Landing() {
       {/* ----------------------------------------------------- reading room */}
       <section className="landing-section landing-band" id="reading">
         <Reveal className="landing-head">
-          <p className="eyebrow">Discover</p>
+          <p className="sky-plate-n">Plate 04 · Discover</p>
           <h2>The internet’s best free blogs, <span className="mark">already sorted onto your shelf.</span></h2>
           <p className="landing-head-lead">
             Genuinely insightful, completely free reads — curated per world and matched to your regions.
@@ -345,11 +355,9 @@ export function Landing() {
             <h2>Your party is ready.</h2>
             <p>One world. One quest a day. A party of companions that never gets tired of teaching you.</p>
             <div className="landing-cta">
-              <Magnetic>
-                <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
-                  {user ? 'Open your world' : 'Start your journey free'}
-                </Button>
-              </Magnetic>
+              <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
+                {user ? 'Open your world' : 'Start your journey free'}
+              </Button>
               {!user && (
                 <button type="button" className="landing-guest" onClick={() => { void enterGuest(); }}>
                   or keep exploring as a guest — no account, no card <ArrowRight size={14} />

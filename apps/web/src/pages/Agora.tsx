@@ -13,7 +13,7 @@ import {
 import { useApp } from '../app/store';
 import { apiGet, apiPost } from '../lib/api';
 import { cx, formatClock } from '../lib/format';
-import { Segmented, Tabs } from '../motion/primitives';
+import { Tabs } from '../motion/primitives';
 import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
 import { CodeBlock } from '../components/RichText';
 import { runCode } from '../lib/sandbox';
@@ -98,7 +98,8 @@ export function Agora() {
       {tab === 'challenges' && (
         <div role="tabpanel" id="arena-tabs-panel-challenges" aria-labelledby="arena-tabs-tab-challenges">
           <div className="arena-subrow">
-            <Segmented
+            <Tabs
+              id="arena-challenge-tabs"
               label="Challenges"
               value={challengeTab}
               onChange={(id) => setChallengeTab(id as typeof challengeTab)}
@@ -112,9 +113,21 @@ export function Agora() {
               Practice drills
             </Button>
           </div>
-          {challengeTab === 'flaws' && <FlawsTab goal={goal} />}
-          {challengeTab === 'blitz' && <BlitzTab goal={goal} />}
-          {challengeTab === 'duels' && <DuelsTab goal={goal} />}
+          {challengeTab === 'flaws' && (
+            <div role="tabpanel" id="arena-challenge-tabs-panel-flaws" aria-labelledby="arena-challenge-tabs-tab-flaws">
+              <FlawsTab goal={goal} />
+            </div>
+          )}
+          {challengeTab === 'blitz' && (
+            <div role="tabpanel" id="arena-challenge-tabs-panel-blitz" aria-labelledby="arena-challenge-tabs-tab-blitz">
+              <BlitzTab goal={goal} />
+            </div>
+          )}
+          {challengeTab === 'duels' && (
+            <div role="tabpanel" id="arena-challenge-tabs-panel-duels" aria-labelledby="arena-challenge-tabs-tab-duels">
+              <DuelsTab goal={goal} />
+            </div>
+          )}
         </div>
       )}
       {tab === 'quests' && (

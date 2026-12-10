@@ -358,10 +358,6 @@
     .dean-typing i { animation: none; opacity: 1; }
   }
 
-  .dean-activity {
-    display: flex; align-items: center; gap: var(--s-2);
-    font-size: var(--text-xs); color: var(--ink-3);
-  }
   .dean-error {
     margin: 0;
     padding: var(--s-2) var(--s-3);

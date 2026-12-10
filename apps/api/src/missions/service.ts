@@ -172,9 +172,21 @@ export class MissionsService {
     const repo = await this.repo();
     const mission = await repo.getMission(missionId);
     if (!mission) throw new MissionsError('Mission not found.', 404, 'NOT_FOUND');
-    const found = await this.spaceContext(mission.spaceId, actorId);
-    this.requireRole(found, minimum);
-    return { mission, space: found.space, role: found.role };
+    // H7: a missing mission and a mission in a space the actor cannot see
+    // are INDISTINGUISHABLE — same message, same code (no existence oracle
+    // via a divergent 'Space not found.'). A member with an insufficient
+    // role still gets the honest 403.
+    let found: Awaited<ReturnType<SpacesService['getSpaceWithRole']>>;
+    try {
+      found = await this.spaceContext(mission.spaceId, actorId);
+    } catch (error) {
+      if (error instanceof MissionsError && error.code === 'NOT_FOUND') {
+        throw new MissionsError('Mission not found.', 404, 'NOT_FOUND');
+      }
+      throw error;
+    }
+    this.requireRole(found!, minimum);
+    return { mission, space: found!.space, role: found!.role };
   }
 
   private async sourcesRepo(): Promise<SourcesRepository | null> {
@@ -569,7 +581,7 @@ export class MissionsService {
     const restore = mission.preEvaluationStatus && mission.preEvaluationStatus !== 'evaluating'
       ? mission.preEvaluationStatus : 'active';
     await repo.updateMissionAtomic(mission.id, mission.version, {
-      status: restore, preEvaluationStatus: undefined, updatedAt: this.nowIso(),
+      status: restore, preEvaluationStatus: null, updatedAt: this.nowIso(),
     }).catch(() => undefined);
   }
 
@@ -720,6 +732,7 @@ export class MissionsService {
       source,
       ...(issues.length ? { issues } : {}),
       createdBy: job.ownerId,
+      createdByJobId: job.id,
       createdAt: this.nowIso(),
     };
     const stored = await repo.createPlanVersion(pv);
@@ -786,6 +799,7 @@ export class MissionsService {
       ...(issues.length ? { issues } : {}),
       diff,
       createdBy: job.ownerId,
+      createdByJobId: job.id,
       createdAt: this.nowIso(),
     };
     const stored = await repo.createPlanVersion(pv);
@@ -832,7 +846,7 @@ export class MissionsService {
     }
     const repo = await this.repo();
     const updated = await repo.updateStep(step.id, {
-      state: 'passed', assessment, awaitingConfirm: undefined, version: step.version + 1, updatedAt: this.nowIso(),
+      state: 'passed', assessment, awaitingConfirm: null, version: step.version + 1, updatedAt: this.nowIso(),
     });
     const next = updated || step;
     await this.appendEvent(mission, 'step_passed', actorId, { stepId: step.stepId, payload: { kind: assessment.kind, score: assessment.score ?? null } });
@@ -845,13 +859,37 @@ export class MissionsService {
     let state: StoredMissionStep['state'] = 'needs_revision';
     try { assertStepTransition(step.state, state); } catch { state = step.state === 'passed' ? 'passed' : 'needs_revision'; }
     const updated = await repo.updateStep(step.id, {
-      state, assessment, awaitingConfirm: undefined, version: step.version + 1, updatedAt: this.nowIso(),
+      state, assessment, awaitingConfirm: null, version: step.version + 1, updatedAt: this.nowIso(),
     });
     const next = updated || step;
     await this.appendEvent(mission, 'step_needs_revision', actorId, { stepId: step.stepId, payload: { kind: assessment.kind, score: assessment.score ?? null, feedback: assessment.feedback } });
     // Item 7c: a quiz-diagnose attempt informs dependents even on failure.
     await this.unlockDependents(mission, actorId).catch(() => undefined);
     return next;
+  }
+
+  /** M12: first missing sourceRef for a step (owned+alive), or null. */
+  private async missingSourceRef(step: StoredMissionStep, mission: StoredMission, actorId: string): Promise<string | null> {
+    for (const ref of step.sourceRefs || []) {
+      if (!(await this.sourceExists(ref, mission.ownerId, actorId))) return ref;
+    }
+    return null;
+  }
+
+  /** M12: source vanished mid-flight — needs_revision assessment, then blocked. */
+  private async blockForMissingSource(mission: StoredMission, step: StoredMissionStep, ref: string, actorId: string): Promise<Record<string, unknown>> {
+    const assessment: StepAssessment = {
+      kind: 'deterministic', passed: false, score: null, checkedAt: this.nowIso(),
+      details: { reason: 'source_missing', sourceId: ref },
+      feedback: 'A source linked to this step was deleted — the step is blocked until the plan is adapted.',
+    };
+    const revised = await this.applyStepNeedsRevision(mission, step, assessment, actorId);
+    const repo = await this.repo();
+    await repo.updateStep(revised.id, {
+      state: 'blocked', sourceBlockedSourceId: ref, version: revised.version + 1, updatedAt: this.nowIso(),
+    });
+    await this.appendEvent(mission, 'step_blocked', actorId, { stepId: step.stepId, payload: { sourceId: ref } });
+    return { outcome: 'needs_revision', stepId: step.stepId, reason: 'source_missing', sourceId: ref };
   }
 
   private async runAssessJob(job: StoredMissionJob, assertActive: () => Promise<void>): Promise<Record<string, unknown>> {
@@ -863,6 +901,12 @@ export class MissionsService {
     if (!step) throw new MissionsError('Step not found for assess job.', 404, 'STEP_NOT_FOUND');
     await assertActive();
     const actorId = job.ownerId;
+    // M12: assess-time sourceRefs recheck for EVERY validation type — a
+    // source deleted mid-flight blocks the step before any pass/issue
+    // branch (quiz/manual_ack/teach_back included), matching the lazy
+    // ensureSourceBlocks guard on read paths.
+    const missingRef = await this.missingSourceRef(step, mission, actorId);
+    if (missingRef) return this.blockForMissingSource(mission, step, missingRef, actorId);
     const output = step.output;
     if (!output) {
       const assessment: StepAssessment = {
@@ -875,7 +919,11 @@ export class MissionsService {
     const type = step.validation.type;
     if (type === 'quiz') {
       const count = step.validation.params?.questionCount ?? 5;
-      const picks = pickQuizQuestions({ conceptIds: step.conceptIds, questionCount: count, seedKey: `${step.id}:${step.version}:${step.updatedAt}` });
+      // M7: seed carries the attempt ordinal (step.version, bumped every
+      // assess/submit cycle) + a fresh assessment id, so each attempt draws
+      // a different selection from the full pool (see pickQuizQuestions).
+      const assessmentId = randomUUID();
+      const picks = pickQuizQuestions({ conceptIds: step.conceptIds, questionCount: count, seedKey: `${step.id}:${step.version}:${step.updatedAt}:${assessmentId}` });
       if (!picks.length) {
         const assessment: StepAssessment = {
           kind: 'deterministic', passed: false, score: null, checkedAt: this.nowIso(),
@@ -888,7 +936,7 @@ export class MissionsService {
       const updated = await repo.updateStep(step.id, {
         state: 'awaiting_submission',
         issuedQuestions: picks.map((q) => ({ id: q.id, question: q.question, options: [...q.options], answer: q.answer, explanation: q.explanation })),
-        assessment: undefined, awaitingConfirm: undefined, lastAttemptHash: undefined,
+        assessment: null, awaitingConfirm: null, lastAttemptHash: null,
         version: step.version + 1, updatedAt: this.nowIso(),
       });
       void updated;
@@ -1021,6 +1069,9 @@ export class MissionsService {
         passedKinds.push(record.assessment?.kind || 'deterministic');
       }
     }
+    // M6: zero REQUIRED steps can never complete vacuously.
+    const requiredTotal = plan.plan.steps.filter((s) => !s.optional).length;
+    if (requiredTotal === 0) gaps.push({ stepId: '', reason: 'no_required_steps' });
     await assertActive();
     const fresh = await repo.getMission(mission.id);
     if (!fresh) throw new MissionsError('Mission not found for complete review.', 404, 'NOT_FOUND');
@@ -1028,12 +1079,12 @@ export class MissionsService {
       await this.appendEvent(fresh, 'evaluation_completed', job.ownerId, { payload: { outcome: 'needs_revision', gaps } });
       const restore = preState === 'evaluating' ? 'active' : preState;
       await repo.updateMissionAtomic(fresh.id, fresh.version, {
-        status: restore, preEvaluationStatus: undefined,
+        status: restore, preEvaluationStatus: null,
         completion: { gaps },
         updatedAt: this.nowIso(),
       }).catch(async () => {
         const again = await repo.getMission(fresh.id);
-        if (again) await repo.updateMissionAtomic(again.id, again.version, { status: restore, preEvaluationStatus: undefined, completion: { gaps }, updatedAt: this.nowIso() });
+        if (again) await repo.updateMissionAtomic(again.id, again.version, { status: restore, preEvaluationStatus: null, completion: { gaps }, updatedAt: this.nowIso() });
       });
       return { outcome: 'needs_revision', gaps };
     }
@@ -1044,13 +1095,13 @@ export class MissionsService {
       : 'self_acknowledged';
     await this.appendEvent(fresh, 'evaluation_completed', job.ownerId, { payload: { outcome: 'completed', evidenceLevel } });
     await repo.updateMissionAtomic(fresh.id, fresh.version, {
-      status: 'completed', preEvaluationStatus: undefined,
+      status: 'completed', preEvaluationStatus: null,
       completion: { evidenceLevel, completedAt: this.nowIso(), by: job.ownerId },
       updatedAt: this.nowIso(),
     }).catch(async () => {
       const again = await repo.getMission(fresh.id);
       if (again) await repo.updateMissionAtomic(again.id, again.version, {
-        status: 'completed', preEvaluationStatus: undefined,
+        status: 'completed', preEvaluationStatus: null,
         completion: { evidenceLevel, completedAt: this.nowIso(), by: job.ownerId }, updatedAt: this.nowIso(),
       });
     });
@@ -1090,8 +1141,13 @@ export class MissionsService {
         throw new MissionsError('This mission is not awaiting plan approval.', 409, 'INVALID_TRANSITION');
       }
       this.transitionMission(mission, 'ready');
+      // M4: materialize steps BEFORE flipping the mission. If materialize
+      // throws, the mission stays draft/awaiting_approval with no
+      // currentPlanVersion pointing at unmaterialized steps (partial step
+      // rows are harmless: createStep is idempotent per (mission, plan
+      // version, stepId), so an approval retry converges).
+      await this.materializeSteps(mission, pv, actorId);
       const updated = await this.updateMission(mission, { status: 'ready', currentPlanVersion: pv.version });
-      await this.materializeSteps(updated, pv, actorId);
       const approved = await repo.updatePlanVersion(pv.id, {
         status: 'approved',
         approval: { by: actorId, at: this.nowIso(), hash: input.payloadHash },
@@ -1160,39 +1216,117 @@ export class MissionsService {
       }
       if (pv.status !== 'draft') throw new MissionsError('Only a draft adaptation can be approved.', 409, 'PLAN_NOT_APPROVABLE');
       const oldPv = await repo.getPlanVersion(mission.id, mission.currentPlanVersion);
-      const updated = await this.updateMission(mission, { currentPlanVersion: pv.version, pendingPlanVersion: undefined });
-      // Swap step materialization: passed/skipped steps keep their old record
-      // (and version stamp); pending steps found in the new plan update in
-      // place; removed pending steps are cancelled with an event; brand-new
-      // steps are materialized locked/ready.
+      const updated = await this.updateMission(mission, { currentPlanVersion: pv.version, pendingPlanVersion: null });
+      // Swap step materialization (H2/H4 retention honesty):
+      //  - passed/skipped steps are retained ONLY when the deterministic
+      //    diff shows ZERO changed fields for that stepId (kind/title/
+      //    outcome/validation/outputs/concepts/deps/sourceRefs/...);
+      //  - a CHANGED passed/skipped step resets: state by NEW deps
+      //    (locked if unmet else ready), assessment/output/issued/skipped
+      //    state cleared (there is no stored attemptCount — lastAttemptHash
+      //    is the dedupe ledger and is cleared with the assessment);
+      //  - a BLOCKED step recomputes: every NEW sourceRef owned+alive →
+      //    unblock (ready/locked by deps); still missing → stays blocked
+      //    on the first missing ref;
+      //  - awaiting_submission with a validation change → ready/locked +
+      //    issued questions cleared; a ready step gaining unmet deps →
+      //    locked. unlockDependents below re-derives the rest.
       const existing = await repo.listSteps(mission.id);
       const byStepId = new Map<string, StoredMissionStep>();
       for (const rec of existing) {
         const cur = byStepId.get(rec.stepId);
         if (!cur || (cur.state === 'cancelled' && rec.state !== 'cancelled')) byStepId.set(rec.stepId, rec);
       }
+      const diff = pv.diff || (oldPv ? diffPlans(oldPv.plan, pv.plan) : undefined);
+      const changedFields = new Map<string, string[]>((diff?.changed || []).map((c) => [c.stepId, c.fields]));
+      const depsMetBySnapshot = (prereqs: string[]): boolean =>
+        prereqs.every((depId) => { const d = byStepId.get(depId); return d ? this.depSatisfied(d) : false; });
       const newIds = new Set(pv.plan.steps.map((s) => s.stepId));
       const now = this.nowIso();
-      for (let i = 0; i < pv.plan.steps.length; i += 1) {
+      // Process in dependency order over the NEW plan's prerequisites so
+      // the projected snapshot (above) is final for every dep before a
+      // dependent's locked/ready recompute — plan array order alone is
+      // not guaranteed topological. `order` still stores the plan index.
+      const processOrder: number[] = [];
+      {
+        const done = new Set<string>();
+        const remaining = new Set(pv.plan.steps.map((_, idx) => idx));
+        while (remaining.size) {
+          let progressed = false;
+          for (const idx of [...remaining]) {
+            const prereqs = pv.plan.steps[idx].prerequisites || [];
+            if (prereqs.every((d) => !newIds.has(d) || done.has(d))) {
+              processOrder.push(idx);
+              done.add(pv.plan.steps[idx].stepId);
+              remaining.delete(idx);
+              progressed = true;
+            }
+          }
+          if (!progressed) { processOrder.push(...[...remaining].sort((a, b) => a - b)); break; }
+        }
+      }
+      for (const i of processOrder) {
         const step = pv.plan.steps[i];
         const prev = byStepId.get(step.stepId);
-        if (prev && (prev.state === 'passed' || prev.state === 'skipped_with_reason')) {
-          continue; // retained with its original version stamp
+        const changed = changedFields.has(step.stepId);
+        if (prev && (prev.state === 'passed' || prev.state === 'skipped_with_reason') && !changed) {
+          continue; // H4: unchanged terminal step retained with its version stamp
         }
         if (prev) {
-          await repo.updateStep(prev.id, {
+          const patch: Partial<StoredMissionStep> = {
             planVersion: pv.version, order: i, kind: step.kind, title: step.title, outcome: step.outcome,
-            ...(step.rationale ? { rationale: step.rationale } : { rationale: undefined }),
+            rationale: step.rationale ?? null,
             conceptIds: [...(step.conceptIds || [])],
-            customConcepts: step.customConcepts?.length ? step.customConcepts : undefined,
+            customConcepts: step.customConcepts?.length ? step.customConcepts : null,
             prerequisites: [...(step.prerequisites || [])],
             sourceRefs: [...(step.sourceRefs || [])],
             expectedOutputs: step.expectedOutputs, validation: step.validation, effort: step.effort,
-            hintPolicy: step.hintPolicy, optional: step.optional === true,
+            hintPolicy: step.hintPolicy ?? null, optional: step.optional === true,
             version: prev.version + 1, updatedAt: now,
-          });
+          };
+          if (prev.state === 'passed' || prev.state === 'skipped_with_reason') {
+            // H4: changed terminal step resets — the old pass was earned
+            // against the OLD contract, not this one.
+            patch.state = depsMetBySnapshot(step.prerequisites || []) ? 'ready' : 'locked';
+            patch.assessment = null;
+            patch.output = null;
+            patch.issuedQuestions = null;
+            patch.awaitingConfirm = null;
+            patch.lastAttemptHash = null;
+            patch.skippedReason = null;
+            patch.sourceBlockedSourceId = null;
+          } else if (prev.state === 'blocked') {
+            // H2: recompute from the NEW sourceRefs.
+            let missing: string | null = null;
+            for (const ref of step.sourceRefs || []) {
+              if (!(await this.sourceExists(ref, mission.ownerId, actorId))) { missing = ref; break; }
+            }
+            if (!missing) {
+              patch.sourceBlockedSourceId = null;
+              patch.state = depsMetBySnapshot(step.prerequisites || []) ? 'ready' : 'locked';
+            } else {
+              patch.sourceBlockedSourceId = missing;
+              patch.state = 'blocked';
+            }
+          } else if (prev.state === 'awaiting_submission' && (changedFields.get(step.stepId) || []).includes('validation')) {
+            patch.state = depsMetBySnapshot(step.prerequisites || []) ? 'ready' : 'locked';
+            patch.issuedQuestions = null;
+            patch.assessment = null;
+            patch.awaitingConfirm = null;
+            patch.lastAttemptHash = null;
+          } else if (prev.state === 'ready' && changed && !depsMetBySnapshot(step.prerequisites || [])) {
+            patch.state = 'locked';
+          }
+          await repo.updateStep(prev.id, patch);
+          // Project the NEW state/contract into the snapshot so a later
+          // step's dep check sees this step's post-adaptation state (a
+          // just-reset passed dep must not satisfy its dependents), while
+          // the prerequisite LIST checked is already the NEW plan's.
+          byStepId.set(step.stepId, { ...prev, ...patch } as StoredMissionStep);
         } else {
-          await repo.createStep(this.stepRecordFromPlan(updated, pv, step, i));
+          const record = this.stepRecordFromPlan(updated, pv, step, i);
+          await repo.createStep(record);
+          byStepId.set(step.stepId, record);
         }
       }
       for (const rec of existing) {
@@ -1441,10 +1575,10 @@ export class MissionsService {
           submittedBy: actorId,
           submittedAt: this.nowIso(),
         },
-        assessment: undefined,
-        awaitingConfirm: undefined,
-        issuedQuestions: undefined,
-        lastAttemptHash: undefined,
+        assessment: null,
+        awaitingConfirm: null,
+        issuedQuestions: null,
+        lastAttemptHash: null,
         version: step.version + 1,
         updatedAt: this.nowIso(),
       });
@@ -1535,7 +1669,7 @@ export class MissionsService {
         details: { advisoryScore: step.awaitingConfirm.score },
       };
       const updated = await repo.updateStep(step.id, {
-        state: 'passed', assessment, awaitingConfirm: undefined, version: step.version + 1, updatedAt: this.nowIso(),
+        state: 'passed', assessment, awaitingConfirm: null, version: step.version + 1, updatedAt: this.nowIso(),
       });
       const next = updated || step;
       await this.appendEvent(mission, 'step_confirmed', actorId, { stepId, payload: { score: assessment.score } });
@@ -1597,7 +1731,7 @@ export class MissionsService {
       const { mission } = await this.missionContext(missionId, actorId, 'owner');
       this.assertVersion(mission, expectedVersion, false);
       this.transitionMission(mission, 'cancelled');
-      const updated = await this.updateMission(mission, { status: 'cancelled', preEvaluationStatus: undefined, pendingPlanVersion: undefined });
+      const updated = await this.updateMission(mission, { status: 'cancelled', preEvaluationStatus: null, pendingPlanVersion: null });
       const repo = await this.repo();
       const steps = await repo.listSteps(mission.id);
       let cancelledSteps = 0;
@@ -1752,9 +1886,23 @@ export class MissionsService {
     const topic = session.topicId ? getTopic(session.topicId) : undefined;
     const goal = (session.topicId ? goalForTopic(session.topicId) : null) || topic?.id.split('-')[0];
     const user = await this.store.getUser(actorId).catch(() => null);
-    const goalSlug = goal && ['gate-cs', 'web-dev', 'ai-ml'].includes(String(goal)) ? String(goal) : (user?.activeGoal || 'gate-cs');
+    // M1/M2: validated fallback chain — topic goal, then stored user goal(s)
+    // (first VALID catalog value), gate-cs only as the legacy last resort.
+    const validGoal = (v: unknown): v is string => typeof v === 'string' && Boolean(catalogs[v as keyof typeof catalogs]);
+    let goalSlug: string | undefined = validGoal(goal) ? goal : undefined;
+    if (!goalSlug && validGoal(user?.activeGoal)) goalSlug = user!.activeGoal;
+    if (!goalSlug) {
+      for (const g of user?.goals || []) { const t = (g as any)?.type; if (validGoal(t)) { goalSlug = t; break; } }
+    }
+    if (!goalSlug) goalSlug = 'gate-cs';
     const templateId = goalSlug === 'web-dev' ? 'tpl-fullstack' : goalSlug === 'ai-ml' ? 'tpl-ai-ml' : 'tpl-gate-cs';
-    const { space } = await this.spacesService.createSpace(actorId, { templateId });
+    // M5: the space carries the SAME idempotency key (namespaced), so a
+    // retry returns the same space — and requestPlan below returns the
+    // same mission/job — instead of minting a fresh space per attempt.
+    const { space } = await this.spacesService.createSpace(actorId, {
+      templateId,
+      ...(idempotencyKey ? { idempotencyKey: `turn:${idempotencyKey}` } : {}),
+    });
     const outcome = sanitizeText(
       `Turn this chat session into a guided mission${session.title ? `: ${session.title}` : ''}${firstAsk ? ` — ${firstAsk}` : ''}`,
       1000,

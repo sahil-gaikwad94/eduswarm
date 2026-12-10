@@ -106,7 +106,7 @@ export function Mission() {
         <div className="stage-content mission-hero">
           <div className="mission-hero-text">
             <p className="stage-eyebrow">The Dean’s briefing · {longDate()}</p>
-            <h1 className="stage-title">Today’s quest</h1>
+            <h1 className="stage-title">Today’s plan</h1>
             <p className="stage-sub">
               {plan
                 ? `A ${plan.intensity || 'steady'} pace. Finish the first leg and the day counts.`
@@ -198,7 +198,7 @@ export function Mission() {
           </div>
         </Card>
       ) : !plan && !dashboard ? (
-        <div className="mission-grid" aria-busy="true" aria-label="Building today’s quest">
+        <div className="mission-grid" aria-busy="true" aria-label="Building today’s plan">
           <div className="mission-main">
             <Skeleton kind="card" /><Skeleton kind="card" />
           </div>
@@ -237,6 +237,7 @@ export function Mission() {
                           </button>
                           <div className="plan-copy">
                             <span className="pill">{KIND_LABEL[block.kind || ''] || 'leg'}</span>
+                            <span className="sky-plan-status" data-state={isDone ? 'done' : isActive ? 'now' : i === nextIndex ? 'next' : 'later'}>{isDone ? 'Done' : isActive ? 'Now' : i === nextIndex ? 'Next' : 'Later'}</span>
                             <b>{block.title}</b>
                             {block.detail && <small>{block.detail}</small>}
                             {isActive && focus && <Bar value={1 - focus.remaining / Math.max(1, focus.total)} label="Block progress" />}
@@ -379,7 +380,8 @@ function MissionFocusCard() {
     navigate('missions');
   };
   return (
-    <Card className="sm-hero-next" style={{ marginTop: 16 }}>
+    <Card className="sm-hero-next sky-postcard" style={{ marginTop: 16 }}>
+      <span className="sky-stamp sky-stamp-gold sky-stamp-corner" aria-hidden="true">Mission focus</span>
       <div className="grow" style={{ minWidth: 0 }}>
         <p className="eyebrow">Mission focus</p>
         <h2 className="clamp-2">{focus.outcome}</h2>
@@ -424,7 +426,7 @@ function DailyChallenge({ goal }: { goal: string }) {
       });
       const correct = Boolean(saved.attempt?.correct);
       setResult({ correct, why: saved.attempt?.solution?.whyItWorks });
-      if (correct) celebrate('correct');
+      if (correct) haptic('success');
       else haptic('error');
       void refresh();
     } catch {
@@ -491,7 +493,7 @@ function Momentum({ week }: { week: Array<{ date: string; attempts: number; corr
       <div className="week-bars" role="img" aria-label={`XP over the last 7 days: ${week.map((day) => `${day.date} ${day.xp}`).join(', ')}`}>
         {week.map((day) => (
           <div key={day.date} className={cx('week-bar', day.date === today && 'today')} title={`${day.date}: ${day.xp} XP`}>
-            <span><i style={{ height: `${Math.max(6, Math.round((day.xp / max) * 100))}%` }} /></span>
+            <span><i className="sky-heat-tile" data-level={day.xp ? Math.min(4, Math.max(1, Math.ceil((day.xp / max) * 4))) : 0} style={{ height: `${Math.max(6, Math.round((day.xp / max) * 100))}%` }} /></span>
             <small>{shortWeekday(day.date)}</small>
           </div>
         ))}

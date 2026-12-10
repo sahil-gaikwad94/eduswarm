@@ -190,6 +190,8 @@ export function Flashcards() {
           <button
             type="button"
             className={cx('flashcard', flipped && 'flipped')}
+            aria-pressed={flipped}
+            aria-label={flipped ? `Card back: ${card.answer}. Activate to flip back to the front.` : `Card front: ${card.question}. Activate to flip.`}
             onClick={() => { haptic('select'); setFlipped((value) => !value); }}
           >
             <span className="flashcard-inner">
@@ -230,10 +232,10 @@ export function Flashcards() {
           <Card>
             <Empty
               icon={<Check size={26} />}
-              title={done ? 'Stash cleared — superb recall.' : 'No loot is due'}
+              title={done ? 'Stash cleared — superb recall.' : 'Clear sky — nothing due'}
               text={done
                 ? `You opened ${done} chest${done === 1 ? '' : 's'} this session. They will return right before you forget.`
-                : 'Nothing is due right now. Crack a place’s stash anyway, or set out to a new place to add more.'}
+                : 'Clear sky for now. Crack a place’s stash anyway, or set out to a new place to add more.'}
               action={(
                 <div className="row wrap">
                   <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={load}>Check again</Button>

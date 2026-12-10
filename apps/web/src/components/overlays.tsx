@@ -6,7 +6,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { cx } from '../lib/format';
 import { Pop } from '../motion/primitives';
 
-type MenuContextValue = { close: () => void };
+type MenuContextValue = { close: (returnFocus?: boolean) => void };
 const MenuContext = createContext<MenuContextValue>({ close: () => {} });
 export const useMenu = () => useContext(MenuContext);
 
@@ -21,7 +21,6 @@ export function Menu({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const close = useCallback(() => setOpen(false), []);
   const toggle = useCallback(() => setOpen((value) => !value), []);
 
   const focusTrigger = useCallback(() => {
@@ -29,9 +28,14 @@ export function Menu({
     node?.focus({ preventScroll: true });
   }, []);
 
+  const close = useCallback((returnFocus = false) => {
+    setOpen(false);
+    if (returnFocus) focusTrigger();
+  }, [focusTrigger]);
+
   const menuItems = useCallback(() => (
     ref.current
-      ? Array.from(ref.current.querySelectorAll<HTMLElement>('.menu-panel button:not([disabled]), .menu-panel [role="menuitem"], .menu-panel [role="radio"]'))
+      ? Array.from(ref.current.querySelectorAll<HTMLElement>('.menu-panel [data-menu-item]:not([disabled])'))
       : []
   ), []);
 
@@ -48,6 +52,14 @@ export function Menu({
     const onKey = (event: KeyboardEvent) => {
       const items = menuItems();
       const activeIndex = items.indexOf(document.activeElement as HTMLElement);
+      // Arrow/Home/End belong to menu items only ([data-menu-item]). Inside a
+      // radiogroup (e.g. the theme Segmented) the radiogroup handles them.
+      const navKey = event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End';
+      if (navKey) {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest?.('[role="radiogroup"]')) return;
+        if (!target?.closest?.('[data-menu-item]') && activeIndex < 0) return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         setOpen(false);
@@ -108,8 +120,9 @@ export function MenuItem({ icon, children, onClick, danger, className }: {
   return (
     <button
       type="button"
+      data-menu-item=""
       className={cx('menu-item', danger && 'danger', className)}
-      onClick={() => { close(); onClick?.(); }}
+      onClick={() => { close(true); onClick?.(); }}
     >
       {icon}
       {children}

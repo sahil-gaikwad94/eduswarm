@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { apiGet, apiPost } from '../../lib/api';
-import { Button, Card, Field, useToast } from '../primitives';
+import { Button, Card, Field, RadioGroup, useToast } from '../primitives';
 import { newIdempotencyKey } from '../../lib/format';
 import {
   TRANSFORM_LABEL, hasTranscript, isProcessingStatus, pollSourceJob, stageLabel,
@@ -172,27 +172,27 @@ export function TransformPicker({ source, version, onOpenArtifact, onClose }: {
       </div>
 
       <form onSubmit={(event) => void submit(event)} className="src-picker-form">
-        <div className="src-type-grid" role="radiogroup" aria-label="Creation type">
-          {PICKER_TYPES.map((t) => {
+        <RadioGroup
+          className="src-type-grid"
+          ariaLabel="Creation type"
+          options={PICKER_TYPES.map((t) => {
             const reason = disabledReason(t, source, version);
-            const active = type === t;
+            return { value: t, label: TRANSFORM_LABEL[t], disabled: Boolean(reason), title: reason || undefined };
+          })}
+          value={type}
+          onChange={(value) => setType(value as PickerType)}
+          optionClassName={(option, selected) => `src-type-card${selected ? ' active' : ''}${option.disabled ? ' disabled' : ''}`}
+          renderOption={(option) => {
+            const t = option.value as PickerType;
+            const reason = disabledReason(t, source, version);
             return (
-              <button
-                key={t}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                disabled={Boolean(reason)}
-                title={reason || undefined}
-                className={`src-type-card${active ? ' active' : ''}${reason ? ' disabled' : ''}`}
-                onClick={() => setType(t)}
-              >
+              <>
                 <b>{TRANSFORM_LABEL[t]}</b>
                 <small>{reason || BLURB[t]}</small>
-              </button>
+              </>
             );
-          })}
-        </div>
+          }}
+        />
 
         <div className="src-picker-options">
           <Field label="Depth" hint="Sent with the request exactly as chosen.">

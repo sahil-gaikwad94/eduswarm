@@ -99,6 +99,8 @@ export type StoredPlanVersion = {
   /** Immutable once approved: restating the hash is the approval itself. */
   approval?: { by: string; at: string; hash: string };
   createdBy: string;
+  /** H3: job that produced this version (winner-return context, when present). */
+  createdByJobId?: string;
   createdAt: string;
 };
 
@@ -124,11 +126,11 @@ export type StoredMission = {
   outcome: string;
   status: MissionStatus;
   /** Status to restore after an evaluating completeness check ends in gaps. */
-  preEvaluationStatus?: MissionStatus;
+  preEvaluationStatus?: MissionStatus | null;
   version: number;
   currentPlanVersion: number;
   /** Draft adaptation awaiting owner approval, when one exists. */
-  pendingPlanVersion?: number;
+  pendingPlanVersion?: number | null;
   templateId?: string;
   constraints?: { deadline?: string; weeklyMinutes?: number };
   completion?: {
@@ -190,25 +192,25 @@ export type StoredMissionStep = {
   kind: StepKind;
   title: string;
   outcome: string;
-  rationale?: string;
+  rationale?: string | null;
   conceptIds: string[];
-  customConcepts?: Array<{ id: string; label?: string; custom: true }>;
+  customConcepts?: Array<{ id: string; label?: string; custom: true }> | null;
   prerequisites: string[];
   sourceRefs: string[];
   expectedOutputs: OutputContract;
   validation: ValidationContract;
   effort: EffortEstimate;
-  hintPolicy?: string;
+  hintPolicy?: string | null;
   optional: boolean;
   state: StepState;
-  output?: StepOutput;
-  assessment?: StepAssessment;
-  issuedQuestions?: IssuedQuestion[];
-  lastAttemptHash?: string;
-  awaitingConfirm?: { score: number | null; feedback?: string; at: string };
-  skippedReason?: string;
+  output?: StepOutput | null;
+  assessment?: StepAssessment | null;
+  issuedQuestions?: IssuedQuestion[] | null;
+  lastAttemptHash?: string | null;
+  awaitingConfirm?: { score: number | null; feedback?: string; at: string } | null;
+  skippedReason?: string | null;
   /** Lazy source-deleted guard: block once + event once per block episode. */
-  sourceBlockedSourceId?: string;
+  sourceBlockedSourceId?: string | null;
   version: number;
   createdAt: string;
   updatedAt: string;

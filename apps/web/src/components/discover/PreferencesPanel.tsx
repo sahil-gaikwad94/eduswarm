@@ -7,7 +7,7 @@ import { Check, Download, RotateCcw, Trash2, X } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../../lib/api';
 import { haptic } from '../../lib/haptics';
 import { cx } from '../../lib/format';
-import { Button, Card, Skeleton, Switch, useToast } from '../primitives';
+import { Button, Card, RadioGroup, Skeleton, Switch, useToast } from '../primitives';
 import type { FormatPrefs, PrefLevel, Preferences, TimeAppetite } from './types';
 
 const DEFAULT_FORMAT: FormatPrefs = { practical: true, theory: true, research: true, video: true };
@@ -274,23 +274,14 @@ export function PreferencesPanel({ onRecommendationsReset, onAccountDataDeleted 
           <div className="prefs-field">
             <b>Time for a read</b>
             <p className="muted prefs-hint">How much reading time your edition should assume.</p>
-            <div className="segmented prefs-time" role="radiogroup" aria-label="Time appetite">
-              {TIME_ROWS.map((row) => {
-                const selected = (prefs.timeAppetite ?? 'none') === row.id;
-                return (
-                  <button
-                    key={row.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    className={cx('seg-btn', selected && 'active')}
-                    onClick={() => setPrefs({ ...prefs, timeAppetite: row.id === 'none' ? null : row.id })}
-                  >
-                    {row.label}
-                  </button>
-                );
-              })}
-            </div>
+            <RadioGroup
+              className="segmented prefs-time"
+              ariaLabel="Time appetite"
+              options={TIME_ROWS.map((row) => ({ value: row.id, label: row.label }))}
+              value={prefs.timeAppetite ?? 'none'}
+              onChange={(value) => setPrefs({ ...prefs, timeAppetite: value === 'none' ? null : (value as TimeAppetite) })}
+              optionClassName={(_option, selected) => cx('seg-btn', selected && 'active')}
+            />
           </div>
 
           <div className="prefs-field">

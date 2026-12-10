@@ -134,7 +134,7 @@ export function Discover() {
       feed: feedRef.current,
       saved: savedRef.current,
       savedAt: Date.now(),
-    } satisfies DiscoverSnapshot);
+    } satisfies DiscoverSnapshot, ownerRef.current);
   }, []);
 
   // Complete saved-id set (server-side cap), used for badges/button states.
@@ -166,7 +166,7 @@ export function Discover() {
       setSavedError((e as Error)?.message || 'Saved items could not be loaded.');
       // Offline: render the owner-checked IDB snapshot with an honest banner.
       if (!cursor) {
-        const snap = await loadDiscoverSnapshot<DiscoverSnapshot>().catch(() => null);
+        const snap = await loadDiscoverSnapshot<DiscoverSnapshot>(ownerRef.current || 'guest').catch(() => null);
         if (snap?.saved && snap.ownerId && snap.ownerId === ownerRef.current) {
           setSavedItems(snap.saved);
           setSavedCursor(null);
@@ -221,7 +221,7 @@ export function Discover() {
       const err = e as ApiError;
       if (err?.status === 401) { stopPolling(); setFeedState('auth'); return null; }
       // Network/server failure with a snapshot: render the last edition offline.
-      const snap = await loadDiscoverSnapshot<DiscoverSnapshot>().catch(() => null);
+      const snap = await loadDiscoverSnapshot<DiscoverSnapshot>(ownerRef.current || 'guest').catch(() => null);
       if (snap?.feed && snap.ownerId && snap.ownerId === ownerRef.current) {
         setOfflineSnapshot(snap);
         setEdition(snap.feed.edition);
@@ -246,10 +246,17 @@ export function Discover() {
     pollingRun.current = id;
     setRunId(id);
     setRefreshing(true);
-    const startedAt = Date.now();
+    let startedAt = Date.now();
     let delay = 2000;
     const tick = async () => {
       if (pollingRun.current !== id) return;
+      // Hidden tabs pause polling (M7): skip this tick without burning the
+      // cap — push the deadline out by the wait and try again shortly.
+      if (typeof document !== 'undefined' && document.hidden) {
+        startedAt += 2000;
+        pollTimer.current = window.setTimeout(() => void tick(), 2000);
+        return;
+      }
       if (Date.now() - startedAt > POLL_CAP_MS) {
         stopPolling();
         setRunNote('Still building in the background — press Refresh to check again.');
@@ -761,6 +768,7 @@ export function Discover() {
           {edition && (
             <>
               <Card className="discover-head">
+                <p className="sky-masthead">Morning edition · Printed {new Date(edition.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {cards.length} sources on board</p>
                 <div className="discover-head-main">
                   <b>{humanDate(edition.createdAt, { weekday: true, year: false })}</b>
                   <span className="muted">

@@ -44,12 +44,13 @@ export function Sources() {
 
   const ownerRef = useRef<string | undefined>(user?.id);
   ownerRef.current = user?.id;
+  const retryAbortRef = useRef<AbortController | null>(null);
   const aliveRef = useRef(true);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
     aliveRef.current = true;
-    return () => { aliveRef.current = false; };
+    return () => { aliveRef.current = false; retryAbortRef.current?.abort(); };
   }, []);
 
   const loadList = useCallback(async (nextCursor?: string | null) => {
@@ -67,14 +68,14 @@ export function Sources() {
       setOffline(false);
       setOfflineAt(null);
       if (!appending && ownerRef.current) {
-        void saveSourcesSnapshot({ ownerId: ownerRef.current, items: pageItems, savedAt: Date.now() } satisfies SourcesSnapshot);
+        void saveSourcesSnapshot({ ownerId: ownerRef.current, items: pageItems, savedAt: Date.now() } satisfies SourcesSnapshot, ownerRef.current);
       }
     } catch (e) {
       if (!aliveRef.current) return;
       const status = (e as ApiError)?.status;
       if (status === 401) { setAuthNeeded(true); return; }
       if (!appending) {
-        const snap = await loadSourcesSnapshot<SourcesSnapshot>().catch(() => null);
+        const snap = await loadSourcesSnapshot<SourcesSnapshot>(ownerRef.current || 'guest').catch(() => null);
         if (snap?.ownerId && snap.ownerId === ownerRef.current && Array.isArray(snap.items)) {
           setItems(snap.items);
           setCursor(null);
@@ -152,7 +153,10 @@ export function Sources() {
       }, { headers: { 'Idempotency-Key': newIdempotencyKey('web-retry') } })) as TransformJobResponse;
       let nextId = data.artifactId;
       if (!nextId && data.jobId) {
-        const done = await pollSourceJob(data.jobId);
+        retryAbortRef.current?.abort();
+        const controller = new AbortController();
+        retryAbortRef.current = controller;
+        const done = await pollSourceJob(data.jobId, { signal: controller.signal });
         if (done.status === 'completed') nextId = done.artifactId;
         else if (done.timedOut) {
           toast({ text: 'Still retrying in the background. Reopen this source in a little while.' });
@@ -167,9 +171,11 @@ export function Sources() {
         setOpenArtifactId(nextId);
       }
     } catch (e) {
-      toast({ text: (e as Error)?.message || 'The retry could not be started — please try again.', tone: 'error' });
+      if ((e as any)?.name !== 'AbortError') {
+        toast({ text: (e as Error)?.message || 'The retry could not be started — please try again.', tone: 'error' });
+      }
     } finally {
-      setRetryBusy(false);
+      if (aliveRef.current) setRetryBusy(false);
     }
   }, [retryBusy, selectedSourceId, toast]);
 

@@ -10,6 +10,7 @@ import { apiGet } from '../lib/api';
 import { UNIVERSES, type UniverseId } from '../lib/theme';
 import { cx } from '../lib/format';
 import { MAX_TUTORIALS_PER_MESSAGE, type DeanTutorialRef } from '../lib/chatFiles';
+import { Tabs } from '../motion/primitives';
 
 type CurriculumTopic = { id: string; module: string; title: string; minutes: number };
 
@@ -116,25 +117,19 @@ export function TutorialPicker({ open, onClose, onConfirm, initialSelected }: {
   return (
     <div className="tutorial-picker" ref={panelRef} role="dialog" aria-label="Attach a tutorial">
       <div className="tutorial-picker-head">
-        <div className="tutorial-tabs" role="tablist" aria-label="Universe">
-          {UNIVERSES.map((universe) => (
-            <button
-              key={universe.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === universe.id}
-              className={cx('chip chip-sm tutorial-tab', tab === universe.id && 'active')}
-              onClick={() => setTab(universe.id)}
-            >
-              {universe.short}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          id="tutorial-tabs"
+          label="Universe"
+          value={tab}
+          onChange={(id) => setTab(id as UniverseId)}
+          items={UNIVERSES.map((universe) => ({ id: universe.id, label: universe.short }))}
+        />
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close tutorial picker">
           <X size={14} />
         </button>
       </div>
 
+      <div role="tabpanel" id={`tutorial-tabs-panel-${tab}`} aria-labelledby={`tutorial-tabs-tab-${tab}`}>
       <div className="input-icon tutorial-search">
         <Search size={14} />
         <input
@@ -191,6 +186,7 @@ export function TutorialPicker({ open, onClose, onConfirm, initialSelected }: {
             })}
           </div>
         ))}
+      </div>
       </div>
 
       <div className="tutorial-picker-foot">

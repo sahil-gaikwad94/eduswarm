@@ -281,6 +281,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setToken(data.token);
       } catch (e) {
         setToken(null);
+        void clearSignOutCaches().catch(() => undefined);
         setError((e as Error)?.message || 'That sign-in link expired. Please sign in again.');
       }
     }
@@ -292,6 +293,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       if (!isUnauthorized(e)) throw new Error('EduSwarm services are waking up or unavailable. Please wait a few seconds and try again.');
       setToken(null);
+      void clearSignOutCaches().catch(() => undefined);
     }
     apiGet('/api/auth/status').then(setAuth).catch(() => {});
 
@@ -380,6 +382,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const choose = useCallback((topic: Topic) => {
+    stream.current?.abort();
+    stream.current = null;
     remember(TOPIC_KEY, topic.id);
     setSelected(topic);
     setPack(null);
@@ -411,6 +415,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const switchUniverse = useCallback(async (next: string) => {
     if (next === goalRef.current || switching) return;
+    stream.current?.abort();
+    stream.current = null;
     setSwitching(true);
     remember(TOPIC_KEY, null);
     setGoalState(next as UniverseId);
@@ -438,6 +444,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   /** Ask the swarm to research and publish a fresh kit for a topic. */
   const start = useCallback(async (topic: Topic, depth = 'standard', regenerate = false) => {
     if (!requireAccount()) return;
+    stream.current?.abort();
+    stream.current = null;
     setSelected(topic);
     setPage('lesson');
     setError('');
@@ -457,7 +465,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     setJob(created);
 
+    let finished = false;
     const finish = async (state: Job) => {
+      finished = true;
       stream.current?.abort();
       stream.current = null;
       if (state.status === 'failed') {
@@ -482,12 +492,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     stream.current = controller;
     let recovered = false;
     const recover = () => {
-      if (recovered) return;
+      if (recovered || finished || controller.signal.aborted) return;
       recovered = true;
       let checks = 0;
       const attempt = async () => {
+        if (finished || controller.signal.aborted) return;
         checks += 1;
-        const state: Job | null = await apiGet(`/api/jobs/${created.id}`).catch(() => null);
+        let state: Job | null = null;
+        try {
+          state = await apiGet(`/api/jobs/${created.id}`, { signal: controller.signal });
+        } catch (e) {
+          if (finished || controller.signal.aborted || (e as any)?.name === 'AbortError') return;
+          const status = (e as { status?: number })?.status;
+          if (status === 401 || status === 404) {
+            setJob(null);
+            setJobError(status === 401 ? 'Your session expired — sign in again, then try again.' : 'That chapter could not be found. Reopen the place to check its latest state.');
+            return;
+          }
+          state = null;
+        }
+        if (finished || controller.signal.aborted) return;
         if (state?.status === 'completed' && (state as any).package) { await finish(state); return; }
         if (state?.status === 'failed') { await finish(state); return; }
         if (checks < 900) { setJob(state || created); window.setTimeout(attempt, 1000); }
@@ -504,7 +528,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!state || typeof state !== 'object') return;
       setJob(state);
       if (state.status === 'completed' || state.status === 'failed') void finish(state);
-    }, controller.signal).catch((error: any) => {
+    }, controller.signal).then(() => {
+      // Clean EOF without a terminal event is a stall, not completion.
+      if (!finished && !controller.signal.aborted) recover();
+    }).catch((error: any) => {
       if (error?.name === 'AbortError' || controller.signal.aborted) return;
       recover();
     });

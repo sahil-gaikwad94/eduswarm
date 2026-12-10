@@ -265,7 +265,6 @@
   .onboarding-stage-art { min-height: calc(100vh - clamp(var(--s-8), 6vw, 128px)); }
   /* Title sits at the top, the prop on the floor of the card: no overlap, and the
      empty middle reads as poster space rather than a hole. */
-  .onboarding-stage-art .stage-view { align-items: end; padding-bottom: clamp(18px, 4vh, 44px); }
   .onboarding-stage-art .stage-art { max-width: min(100%, 88%); max-height: 70%; }
   .onboarding-stage-content { align-content: end; gap: var(--s-3); }
   .onboarding-stage-content .stage-title { font-size: clamp(1.8rem, 3.2vw, 2.8rem); }
@@ -326,7 +325,6 @@
     .onboarding { grid-template-columns: minmax(0, 1fr); }
     .onboarding-stage { position: static; }
     .onboarding-stage-art { min-height: 300px; }
-    .onboarding-stage-art .stage-view { order: -1; padding-top: 0; }
     .onboarding-stage-art .stage-art { max-height: 190px; }
     .onboarding-panel { min-height: 0; }
   }

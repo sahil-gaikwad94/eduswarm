@@ -252,10 +252,14 @@ export function apiErrorText(error: unknown, fallback: string): string {
   return message ? message : fallback;
 }
 
+/** Any 409 is a conflict for the UI banner (the server code stays in the
+ *  error payload for detail); narrower codes must not suppress the banner. */
 export function isVersionConflict(error: unknown): boolean {
   const e = error as ApiError;
-  return e?.status === 409 && (e?.code === 'VERSION_CONFLICT' || e?.code === 'PAYLOAD_CHANGED');
+  return e?.status === 409;
 }
+
+export const isConflict = isVersionConflict;
 
 export function shortHash(hash?: string): string {
   if (!hash) return '—';
@@ -271,48 +275,79 @@ const POLL_CAP_MS = 150_000;
 
 /**
  * Shared job polling (Discover taxonomy): exponential backoff 2s→10s,
- * ~150s wall-clock cap, 401 stops with a sign-in explanation, 404 stops,
- * network errors keep polling until the cap.
+ * ~150s cap, 401 stops with a sign-in explanation, 404 stops, network
+ * errors keep polling until the cap. The cap counts only visible time:
+ * while the tab is hidden, ticks are skipped and hidden spans don't burn
+ * the budget (M7). `signal` aborts the loop (unmount / superseded work).
  */
 export async function pollJob<T extends { status: string }>(
   path: string,
-  opts: { onTick?: (job: T) => void; capMs?: number } = {},
+  opts: { onTick?: (job: T) => void; capMs?: number; signal?: AbortSignal } = {},
 ): Promise<T & { timedOut?: boolean }> {
-  const startedAt = Date.now();
+  const signal = opts.signal;
   const cap = opts.capMs ?? POLL_CAP_MS;
+  const startedAt = Date.now();
+  let hiddenMs = 0;
+  let hiddenSince: number | null = typeof document !== 'undefined' && document.hidden ? startedAt : null;
+  const onVisibility = () => {
+    if (document.hidden) { if (hiddenSince === null) hiddenSince = Date.now(); }
+    else if (hiddenSince !== null) { hiddenMs += Date.now() - hiddenSince; hiddenSince = null; }
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+  const visibleElapsed = () => Date.now() - startedAt - hiddenMs - (hiddenSince !== null ? Date.now() - hiddenSince : 0);
+  const abortError = () => new DOMException('Aborted', 'AbortError');
+  const sleep = (ms: number) => new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) { reject(abortError()); return; }
+    const timer = window.setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    const onAbort = () => { window.clearTimeout(timer); reject(abortError()); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+  const waitWhileHidden = async () => {
+    while (typeof document !== 'undefined' && document.hidden) {
+      if (signal?.aborted) throw abortError();
+      await sleep(1000);
+    }
+  };
   let delay = 2000;
   let last: T | null = null;
-  for (;;) {
-    if (Date.now() - startedAt > cap) {
-      if (last) return { ...(last as object), timedOut: true } as T & { timedOut?: boolean };
-      throw new Error('Still working in the background — reopen this page in a little while to check again.');
-    }
-    try {
-      const job = (await apiGet(path)) as T;
-      last = job;
-      opts.onTick?.(job);
-      if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') return job;
-    } catch (error) {
-      const status = (error as ApiError)?.status;
-      if (status === 401) throw new Error('Your session expired — sign in again, then try again.');
-      if (status === 404) throw new Error('That job could not be found. Reopen the page to check its latest state.');
-      if (Date.now() - startedAt > cap) {
+  try {
+    for (;;) {
+      if (signal?.aborted) throw abortError();
+      await waitWhileHidden();
+      if (visibleElapsed() > cap) {
         if (last) return { ...(last as object), timedOut: true } as T & { timedOut?: boolean };
         throw new Error('Still working in the background — reopen this page in a little while to check again.');
       }
+      try {
+        const job = (await apiGet(path, { signal })) as T;
+        last = job;
+        opts.onTick?.(job);
+        if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') return job;
+      } catch (error) {
+        if ((error as any)?.name === 'AbortError' || signal?.aborted) throw abortError();
+        const status = (error as ApiError)?.status;
+        if (status === 401) throw new Error('Your session expired — sign in again, then try again.');
+        if (status === 404) throw new Error('That job could not be found. Reopen the page to check its latest state.');
+        if (visibleElapsed() > cap) {
+          if (last) return { ...(last as object), timedOut: true } as T & { timedOut?: boolean };
+          throw new Error('Still working in the background — reopen this page in a little while to check again.');
+        }
+      }
+      if (visibleElapsed() > cap) {
+        if (last) return { ...(last as object), timedOut: true } as T & { timedOut?: boolean };
+        throw new Error('Still working in the background — reopen this page in a little while to check again.');
+      }
+      await sleep(delay);
+      delay = Math.min(Math.round(delay * 1.5), 10000);
     }
-    if (Date.now() - startedAt > cap) {
-      if (last) return { ...(last as object), timedOut: true } as T & { timedOut?: boolean };
-      throw new Error('Still working in the background — reopen this page in a little while to check again.');
-    }
-    await new Promise((resolve) => { window.setTimeout(resolve, delay); });
-    delay = Math.min(Math.round(delay * 1.5), 10000);
+  } finally {
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
   }
 }
 
-export const pollSpaceJob = (jobId: string, opts?: { onTick?: (job: SpaceJob) => void }) =>
+export const pollSpaceJob = (jobId: string, opts?: { onTick?: (job: SpaceJob) => void; signal?: AbortSignal }) =>
   pollJob<SpaceJob>(`/api/spaces/jobs/${encodeURIComponent(jobId)}`, opts);
-export const pollMissionJob = (jobId: string, opts?: { onTick?: (job: MissionJob) => void }) =>
+export const pollMissionJob = (jobId: string, opts?: { onTick?: (job: MissionJob) => void; signal?: AbortSignal }) =>
   pollJob<MissionJob>(`/api/missions/jobs/${encodeURIComponent(jobId)}`, opts);
 
 export const KIND_LABEL: Record<StepKind, string> = {

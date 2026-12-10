@@ -61,6 +61,9 @@ export function Home() {
 
   const level = dashboard?.level;
   const xp = dashboard?.xp || 0;
+  const dueCount = dashboard?.dueReviews ?? dashboard?.memory?.examForecast?.dueToday ?? 0;
+  const streakDays = dashboard?.streak?.current || 0;
+  const weekMax = Math.max(1, ...(dashboard?.week || []).map((day) => day.xp));
   const done = completed.size;
 
   const subjects = useMemo(() => buildSubjects(visible, completed, mastery), [visible, completed, mastery]);
@@ -132,7 +135,7 @@ export function Home() {
               </p>
             </div>
             <div className="continue-actions">
-              <Button iconRight={<ArrowRight size={17} />} onClick={() => navigate('flashcards')}>Clear due chests</Button>
+              <Button iconRight={<ArrowRight size={17} />} onClick={() => navigate('flashcards')}>Review due cards</Button>
             </div>
           </Card>
         </div>
@@ -140,15 +143,32 @@ export function Home() {
 
       {resume && (
         <div className="stage-overlap animate-rise" style={{ '--d': '140ms' } as React.CSSProperties}>
-          <Card className="continue-card">
+          <svg className="sky-flight-path draw sky-home-flight" viewBox="0 0 600 44" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d="M4 38 C 180 6, 380 4, 596 30" />
+            <circle className="node" cx="18" cy="35" r="4" />
+            <circle className="node" cx="582" cy="29" r="4" />
+          </svg>
+          <Card className="continue-card sky-postcard">
             <span className="continue-icon"><BookOpen size={22} /></span>
             <div className="grow">
               <p className="eyebrow">{done ? 'Next stop' : 'Start here'}</p>
               <h2>{resume.title}</h2>
               <p className="muted">{resume.module} · {resume.minutes} min · {BAND_LABEL[masteryBand(mastery.get(resume.id)?.score ?? 0)]}</p>
             </div>
+            <span className="sky-postcard-stub">
+              <span>Due<b>{dueCount}</b></span>
+              <span>{streakDays}-day streak</span>
+              {(dashboard?.week?.length ?? 0) > 0 && (
+                <span className="sky-skyline" aria-hidden="true">
+                  {(dashboard?.week || []).map((day) => (
+                    <span key={day.date} className={cx('sky-heat-tile', day.date === new Date().toISOString().slice(0, 10) && 'today')} data-level={day.xp > 0 ? Math.min(4, Math.max(1, Math.ceil((day.xp / weekMax) * 4))) : 0} />
+                  ))}
+                </span>
+              )}
+              <span className="sr-only">This week: {(dashboard?.week || []).reduce((sum, day) => sum + day.xp, 0)} XP across {(dashboard?.week || []).filter((day) => day.xp > 0).length} active days.</span>
+            </span>
             <div className="continue-actions">
-              <Button variant="secondary" onClick={() => navigate('plan')}>Today’s quest</Button>
+              <Button variant="secondary" onClick={() => navigate('plan')}>Today’s plan</Button>
               <Button iconRight={<ArrowRight size={17} />} onClick={() => choose(resume)}>Set out</Button>
             </div>
           </Card>
@@ -243,7 +263,7 @@ export function Home() {
   );
 }
 
-/** Part III shortcut: active Space plus the next mission step, when cheaply known. Silent failure hides it. */
+/** Part III shortcut: active Space plus the next mission step, when cheaply known. On failure it still renders the generic card — only the next-step line is hidden. */
 function SpacesShortcut({ activeSpaceTitle }: { activeSpaceTitle: string | null }) {
   const { navigate } = useApp();
   const [next, setNext] = useState<{ id: string; outcome: string; stepTitle: string; kind: string } | null>(null);
@@ -258,7 +278,7 @@ function SpacesShortcut({ activeSpaceTitle }: { activeSpaceTitle: string | null 
         if (found) setNext({ id: found.id, outcome: found.outcome, stepTitle: found.nextStep.title, kind: found.nextStep.kind });
         setLoaded(true);
       })
-      .catch(() => { /* silent: hide the shortcut */ });
+      .catch(() => { if (alive) setLoaded(true); /* generic card below; next-step line stays hidden */ });
     return () => { alive = false; };
   }, []);
   if (!loaded) return null;

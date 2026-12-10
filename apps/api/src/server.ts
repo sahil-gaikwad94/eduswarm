@@ -42,6 +42,7 @@ import {
   mockAutopsy,
   repairCardForMistake,
   isVerifiedAttempt,
+  answersMatch,
   type ProgressLike,
 } from './intelligence.js';
 import {
@@ -57,7 +58,7 @@ import { resourcesFor } from './resources.js';
 import { canonicalReaderUrl, fetchReaderImage, readArticle } from './reader.js';
 import { issueToken, verifyToken, verifyBearerToken, issueLoginCode, redeemLoginCode, bearerFromHeader } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
-import { completeChat, llmProviderInfo, modelChain } from './llm.js';
+import { completeChat, llmProviderInfo, modelChain, summarizeFailure } from './llm.js';
 import { registerChatRoutes } from './chat.js';
 import { registerAgoraRoutes } from './agora.js';
 import { registerDiscoveryRoutes } from './discovery/routes.js';
@@ -84,14 +85,12 @@ app.disable('x-powered-by');
 if (process.env.TRUST_PROXY === '1') {
   app.set('trust proxy', 1);
 }
-/** Effective client IP for rate-limit keys. Exported for tests (item 11):
- *  without TRUST_PROXY=1 a spoofed X-Forwarded-For never rotates buckets. */
+/** Effective client IP for rate-limit keys. H6: this is ALWAYS `req.ip` —
+ *  Express's trust-proxy setting (setup above, TRUST_PROXY=1 opt-in) already
+ *  resolves the client address from X-Forwarded-For (last untrusted hop).
+ *  The old hand-rolled first-XFF-entry parsing let any client spoof the
+ *  FIRST entry and rotate buckets even behind a trusted proxy. */
 export function resolveClientIp(req: Request): string {
-  if (process.env.TRUST_PROXY === '1') {
-    const xff = req.headers['x-forwarded-for'];
-    const first = Array.isArray(xff) ? xff[0] : xff;
-    if (first) return first.split(',')[0].trim();
-  }
   return req.ip || 'anon';
 }
 /** One correlation id per request (item 8f): header + res.locals + error
@@ -394,11 +393,17 @@ function now() { return new Date().toISOString(); }
  * (wired via ChatDeps.goalFor to avoid a server<->chat import cycle).
  */
 export function goalFor(user: StoredUser, explicit?: string | { goal?: unknown } | null): string {
+  const valid = (v: unknown): v is string => typeof v === 'string' && Boolean(catalogs[v as keyof typeof catalogs]);
   const raw = typeof explicit === 'string' ? explicit : (explicit?.goal !== undefined ? String(explicit.goal) : '');
-  if (raw && catalogs[raw as keyof typeof catalogs]) return raw;
-  if (user.activeGoal) return user.activeGoal;
-  const first = (user.goals?.[0] as any)?.type;
-  if (first) return String(first);
+  if (valid(raw)) return raw;
+  // M2: stored values are validated against the catalogs — an invalid
+  // activeGoal (or goals[0]) falls THROUGH to the next source instead of
+  // being trusted verbatim (getCatalog would silently substitute gate-cs).
+  if (valid(user.activeGoal)) return user.activeGoal;
+  for (const g of user.goals || []) {
+    const t = (g as any)?.type;
+    if (valid(t)) return t;
+  }
   return 'gate-cs';
 }
 function profileHandle(name: string, id: string): string {
@@ -516,15 +521,39 @@ app.use(async (req: Request, res: Response, next: NextFunction) => {
 function emit(jobId: string, event: unknown) { void store.publish(jobId, event); }
 
 
+let runtimeSecret401Warned = false;
+/** C1: first runtime 401 per process gets ONE loud hint — with a secret
+ *  configured on one side only, every job fails `runtime_rejected` and the
+ *  only clue was HTTP 401 in a log line. The fix is operational: API
+ *  AGENT_RUNTIME_SECRET and agent RUNTIME_SECRET + AGENT_RUNTIME_SECRET must
+ *  all be the SAME value (render.yaml pre-deploy checklist). */
+export function warnRuntimeSecretMismatchOnce(status: number): void {
+  if (status !== 401 || runtimeSecret401Warned) return;
+  if (!process.env.AGENT_RUNTIME_SECRET) return;
+  runtimeSecret401Warned = true;
+  console.error({
+    kind: 'runtime_secret_mismatch',
+    hint: 'Agent runtime returned HTTP 401 while AGENT_RUNTIME_SECRET is set on the API. Set API AGENT_RUNTIME_SECRET and agent RUNTIME_SECRET + AGENT_RUNTIME_SECRET to the SAME random value (see render.yaml pre-deploy checklist), then redeploy both services.',
+    status,
+  });
+}
+
 /** Runtime calls ride with an opt-in shared secret (runtime enforces it when set). */
-export function runtimeFetch(input: string, init: RequestInit = {}) {
+export async function runtimeFetch(input: string, init: RequestInit = {}) {
   const secret = process.env.AGENT_RUNTIME_SECRET || '';
+  let response: globalThis.Response;
   if (secret) {
     const headers = new Headers(init.headers || {});
     headers.set('x-eduswarm-runtime-secret', secret);
-    return fetch(input, { ...init, headers });
+    response = await fetch(input, { ...init, headers });
+  } else {
+    response = await fetch(input, init);
   }
-  return fetch(input, init);
+  // C1: ANY runtime 401 (not just topic-jobs) gets the one-time pairing
+  // hint — a mismatched secret otherwise surfaces only as silent fallbacks
+  // on the doubt/feynman/study-plan paths.
+  warnRuntimeSecretMismatchOnce(response.status);
+  return response;
 }
 
 async function logActivity(ownerId: string, kind: string, extra: Record<string, unknown> = {}) {
@@ -769,7 +798,7 @@ app.post('/api/onboarding', async (req: Request, res: Response) => {
     dailyMinutes: Number(body.dailyMinutes || user.dailyMinutes),
     targetDate: body.targetDate || null,
     avatar: body.avatar || user.avatar,
-    goals: [{ id: randomUUID(), type: body.goal || 'gate-cs', title: body.goalTitle || 'Clear GATE CS', progress: 0, paused: false }],
+    goals: [{ id: randomUUID(), type: catalogs[String(body.goal || '') as keyof typeof catalogs] ? String(body.goal) : 'gate-cs', title: body.goalTitle || 'Clear GATE CS', progress: 0, paused: false }],
     activeGoal: catalogs[String(body.goal || 'gate-cs') as keyof typeof catalogs] ? String(body.goal) : 'gate-cs',
     updatedAt: now(),
   });
@@ -883,7 +912,7 @@ app.post('/api/quiz/grade', (req: Request, res: Response) => {
   }
   const correct = hasIndex
     ? Number(req.body.selectedIndex) === canonical.answer
-    : String(req.body.selectedAnswer) === canonical.options[canonical.answer];
+    : answersMatch(req.body.selectedAnswer, canonical.options[canonical.answer]);
   res.json({
     questionId,
     correct,
@@ -1051,7 +1080,7 @@ app.get('/api/jobs/:id', async (req: Request, res: Response) => {
     // conditional claim and only the winner re-dispatches (no double-run).
     void reclaimStaleJob(job.id, job.topicId);
   }
-  res.json(job);
+  res.json(stripJobAnswers(job));
 });
 
 app.get('/api/jobs/:id/events', async (req: Request, res: Response) => {
@@ -1066,9 +1095,9 @@ app.get('/api/jobs/:id/events', async (req: Request, res: Response) => {
   // response. The browser already consumes this as an EventSource stream.
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
-  res.write(`data: ${JSON.stringify(job)}\n\n`);
+  res.write(`data: ${JSON.stringify(stripJobAnswers(job))}\n\n`);
   const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), 15_000);
-  const unsubscribe = await store.subscribe(param(req.params.id), (event) => res.write(`data: ${JSON.stringify(event)}\n\n`));
+  const unsubscribe = await store.subscribe(param(req.params.id), (event) => res.write(`data: ${JSON.stringify(stripJobAnswers(event))}\n\n`));
   req.on('close', () => {
     clearInterval(heartbeat);
     void unsubscribe();
@@ -1094,7 +1123,7 @@ app.post('/api/jobs', async (req: Request, res: Response) => {
   }
   if (idempotencyKey) {
     const prior = await store.findJobByIdempotency(user.id, idempotencyKey).catch(() => null);
-    if (prior) return res.status(202).json(prior);
+    if (prior) return res.status(202).json(stripJobAnswers(prior));
   }
   const existing = await store.getContent(user.id, topicId);
   const id = randomUUID();
@@ -1104,9 +1133,19 @@ app.post('/api/jobs', async (req: Request, res: Response) => {
     message: regenerate ? 'The team is re-researching this topic…' : 'Queued for the learning team',
     package: null, createdAt: now(), updatedAt: now(),
   };
-  await store.saveJob(job);
+  try {
+    await store.saveJob(job);
+  } catch (error: any) {
+    // M3: lost the concurrent-create race on the (ownerId, idempotencyKey)
+    // unique index — re-read the winner and return it (200) instead of 500.
+    if (error?.code === 11000 && idempotencyKey) {
+      const winner = await store.findJobByIdempotency(user.id, idempotencyKey).catch(() => null);
+      if (winner) return res.status(200).json(stripJobAnswers(winner));
+    }
+    throw error;
+  }
   metrics.jobsCreated += 1;
-  res.status(202).json(job);
+  res.status(202).json(stripJobAnswers(job));
   void startJobDispatch(id, topicId, depth);
 });
 
@@ -1118,25 +1157,83 @@ app.get('/api/content/:jobId', async (req: Request, res: Response) => {
   res.json(stripPackQuizAnswers(job.package));
 });
 
-/** Pre-attempt delivery must not carry quiz keys (item 8a): strip
- *  answer/explanation from any pack quiz before it leaves the server.
- *  Reveal happens only through grade/attempt verdicts. */
-function stripPackQuizAnswers(pack: any): any {
-  if (!pack || !Array.isArray(pack.quiz)) return pack;
-  return {
-    ...pack,
-    quiz: pack.quiz.map((item: any) => {
-      const { answer: _a, explanation: _e, ...rest } = item || {};
-      return rest;
-    }),
+const QUIZ_ANSWER_KEYS = new Set(['answer', 'explanation', 'correctIndex', 'correctAnswer', 'solution']);
+
+/** Strip answer-like fields from one quiz/exam item (shallow clone). */
+function stripAnswerFields(item: any): any {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(item)) {
+    if (!QUIZ_ANSWER_KEYS.has(k)) out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Pre-attempt delivery must not carry quiz keys (item 8a + H1): strip
+ * answer/explanation/correctIndex/solution from quiz items at ANY depth of
+ * the pack (runtime packs nest quiz items with integer `answer`), from
+ * structured `examSection` items, and the full-solution text embedded in
+ * authored `notes.sections` exam-practice bodies (L9 — the authored pack
+ * keeps its stored shape; only delivery is stripped). Reveal happens only
+ * through grade/attempt verdicts. Always returns a deep clone — the stored
+ * pack is never mutated.
+ */
+export function stripPackQuizAnswers(pack: any): any {
+  if (!pack || typeof pack !== 'object') return pack;
+  const clone = structuredClone(pack);
+  const walk = (value: any, keyHint?: string): any => {
+    if (Array.isArray(value)) {
+      if (keyHint === 'quiz' || keyHint === 'examSection') return value.map((item) => stripAnswerFields(item));
+      return value.map((item) => walk(item, keyHint));
+    }
+    if (!value || typeof value !== 'object') return value;
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (k === 'quiz' && Array.isArray(v)) {
+        out[k] = v.map((item) => stripAnswerFields(item));
+      } else if (k === 'examSection' && Array.isArray(v)) {
+        out[k] = v.map((item) => stripAnswerFields(item));
+      } else if (k === 'sections' && Array.isArray(v)) {
+        out[k] = v.map((section: any) => {
+          if (!section || typeof section !== 'object') return section;
+          const cleaned = stripAnswerFields(section);
+          if (typeof cleaned.body === 'string' && /exam practice/i.test(String(cleaned.heading || ''))) {
+            cleaned.body = cleaned.body.replace(/\*\*Full solution\.\*\*[\s\S]*?(?=\n\n### |\n### |$)/g, '').trim();
+          }
+          return cleaned;
+        });
+      } else {
+        out[k] = walk(v, k);
+      }
+    }
+    return out;
   };
+  return walk(clone);
+}
+
+/** H1: every job serialization (GET /api/jobs/:id, SSE frames, POST replay)
+ *  goes through here so the embedded package can never leak quiz keys. */
+export function stripJobAnswers(job: any): any {
+  if (!job || typeof job !== 'object') return job;
+  const clone = structuredClone(job);
+  if (clone.package) clone.package = stripPackQuizAnswers(clone.package);
+  else if (Array.isArray(clone.quiz)) return stripPackQuizAnswers(clone);
+  return clone;
 }
 
 // ------------------------------------ learning content, progress, practice
 
 app.get('/api/learning/content', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
-  if (user) res.json({ content: await store.listContent(user.id), progress: await store.listProgress(user.id) });
+  if (user) {
+    const rows = (await store.listContent(user.id)).map((row: any) => {
+      const pack = row?.package ?? row;
+      const stripped = stripPackQuizAnswers(pack);
+      return pack === row ? stripped : { ...row, package: stripped };
+    });
+    res.json({ content: rows, progress: await store.listProgress(user.id) });
+  }
 });
 
 app.get('/api/learning/content/:topicId', async (req: Request, res: Response) => {
@@ -1218,8 +1315,8 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
   const verified = Boolean(canonical) && !isKit;
   const correctAnswerText = canonical ? canonical.options[canonical.answer] : String(req.body?.correctAnswer || '');
   const isCorrect = verified
-    ? selectedAnswer === correctAnswerText
-    : (req.body?.correct !== undefined ? Boolean(req.body.correct) : (selectedAnswer !== '' && selectedAnswer === correctAnswerText));
+    ? answersMatch(selectedAnswer, correctAnswerText)
+    : (req.body?.correct !== undefined ? Boolean(req.body.correct) : (selectedAnswer !== '' && answersMatch(selectedAnswer, correctAnswerText)));
   const genericSolution = {
     approach: 'Identify the governing concept and its invariant.',
     stepByStep: [
@@ -1328,7 +1425,7 @@ app.get('/api/practice/attempts', async (req: Request, res: Response) => {
 app.get('/api/practice/adaptive', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
-  const course = String(req.query.course || 'gate-cs');
+  const course = goalFor(user, req.query.course ? String(req.query.course) : undefined);
   const subject = String(req.query.subject || 'all');
   const topic = String(req.query.topic || 'all');
   const attempts = (await store.listProgress(user.id)).flatMap((item: any) => item.attempts || []);
@@ -1935,8 +2032,9 @@ function reviewOf(mock: any) {
 app.post('/api/mock-exams', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
-  const course = String(req.body?.course || 'gate-cs');
-  if (!['gate-cs', 'web-dev', 'ai-ml'].includes(course)) return res.status(400).json({ error: 'Unknown course' });
+  const rawCourse = req.body?.course ? String(req.body.course) : undefined;
+  if (rawCourse && !catalogs[rawCourse as keyof typeof catalogs]) return res.status(400).json({ error: 'Unknown course' });
+  const course = goalFor(user, rawCourse);
   const subject = String(req.body?.subject || 'all');
   const topic = String(req.body?.topic || 'all');
   let pool = filterQuestions({ course, source: 'all', subject, topic });
@@ -2533,9 +2631,11 @@ app.put('/api/notes/:topicId', async (req: Request, res: Response) => {
 
 // ================================================== runtime job orchestration
 
-async function updateJob(id: string, patch: Record<string, unknown>) {
-  const job = await store.updateJob(id, { ...patch, updatedAt: now() });
-  if (job) emit(id, job);
+async function updateJob(id: string, patch: Record<string, unknown>, expected?: { status?: string; dispatchAttempts?: number }) {
+  const job = await store.updateJob(id, { ...patch, updatedAt: now() }, expected);
+  // H1: SSE subscribers see the same stripped shape as GET /api/jobs/:id —
+  // the RETURNED job keeps the full package for internal persistence.
+  if (job) emit(id, stripJobAnswers(job));
   return job;
 }
 
@@ -2585,25 +2685,6 @@ function attachLocalCompanion(packageData: any, topicId: string): any {
  * The failure carries structured diagnostics (stage, reason, retryable) so the
  * UI can say what actually happened instead of "the AI team is offline".
  */
-/**
- * One short, human reason for a failed generation. The raw provider detail
- * (HTTP bodies, model ids, JSON fragments) stays in server logs only — it
- * previously landed mid-object in the learner's job banner.
- */
-function summarizeFailure(reason: string): string {
-  const text = String(reason || '');
-  if (/usable note sections|only \d+ (usable )?note sections/i.test(text)) return 'the model returned a lesson that was too short';
-  if (/sections? (are|is) missing|no note section/i.test(text)) return 'the model returned no usable lesson sections';
-  if (/HTTP 429|rate.?limit|per-day|per_day/i.test(text)) return 'the AI provider is rate-limited right now';
-  if (/HTTP 401|rejected the API key/i.test(text)) return 'the AI provider rejected the configured API key — check LLM_API_KEY';
-  if (/HTTP 404|HTTP 410|no longer exists|could not be found/i.test(text)) return 'the configured AI model is no longer available';
-  if (/timed out|timeout/i.test(text)) return 'the AI team took too long to respond';
-  if (/unreachable|ECONNREFUSED|fetch failed|Connection refused|runtime is unavailable/i.test(text)) return 'the AI runtime was asleep or unreachable';
-  if (/Every (free |configured )?AI model|models? (was|were) busy|busy, unavailable/i.test(text)) return 'every available AI model was busy or returned unusable output';
-  if (/citation/i.test(text)) return 'the lesson could not be verified against its sources';
-  return 'the AI team hit a provider problem';
-}
-
 async function fallbackOrFail(id: string, topicId: string, reason: string, detail: { stage?: string; errorCode?: string } = {}) {
   const job = await store.getJob(id);
   const summary = summarizeFailure(reason);
@@ -2655,11 +2736,21 @@ async function reclaimStaleJob(id: string, topicId: string) {
   const job = await store.getJob(id).catch(() => null);
   if (!job) return;
   if ((Number(job.dispatchAttempts) || 0) >= 3) {
+    // M3: re-read before failing — a job that was just claimed/completed by
+    // a peer must not be failed by a stale snapshot. Only fail when the
+    // FRESH row is still in a stale active status with the same attempt
+    // count (conditional update by status+attempt), and null means a peer
+    // changed it first.
+    const fresh = await store.getJob(id).catch(() => null);
+    if (!fresh) return;
+    const stillStaleStatus = ['queued', 'running', 'dispatching'].includes(String(fresh.status));
+    const stillStaleTime = String(fresh.updatedAt || fresh.createdAt || '') <= new Date(Date.now() - staleJobRecoveryMs).toISOString();
+    if (!stillStaleStatus || !stillStaleTime) return;
     await updateJob(id, {
       status: 'failed', errorCode: 'attempts_exceeded',
       message: 'This generation gave up after repeated interruptions — please start it again.',
-      diagnostics: { stage: 'Runtime', reason: 'attempt cap reached', retryable: false, savedKitKept: Boolean(job.hadContent) },
-    }).catch(() => null);
+      diagnostics: { stage: 'Runtime', reason: 'attempt cap reached', retryable: false, savedKitKept: Boolean(fresh.hadContent) },
+    }, { status: String(fresh.status), dispatchAttempts: Number(fresh.dispatchAttempts || 0) }).catch(() => null);
     return;
   }
   // Claimable only when still older than the recovery cutoff — a concurrent
@@ -2721,6 +2812,7 @@ async function dispatchJob(id: string, topicId: string, depth: string = 'standar
       });
       if (!response.ok) {
         if (classifyRuntimeFailure(response.status) === 'fatal') {
+          warnRuntimeSecretMismatchOnce(response.status);
           // Permanent rejection: fail fast with a code, no retry loop (item 4).
           console.error(`[job ${id}] runtime rejected dispatch with HTTP ${response.status} — failing fast`);
           await updateJob(id, {
@@ -2757,7 +2849,7 @@ async function syncRuntimeJob(id: string) {
     await new Promise((resolve) => setTimeout(resolve, delayMs));
     try {
       const response = await runtimeFetch(`${runtime}/v1/topic-jobs/${id}`, { signal: AbortSignal.timeout(5000) });
-      if (!response.ok) throw new Error('runtime polling failed');
+      if (!response.ok) { warnRuntimeSecretMismatchOnce(response.status); throw new Error('runtime polling failed'); }
       const remote = (await response.json()) as any;
       const latest = remote.events?.at(-1);
       if (latest) await updateJob(id, { stage: latest.agent, message: latest.message });

@@ -192,6 +192,65 @@ export function isoField(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+/** Tolerant index creation (audit C2): a dirty pre-existing collection (or
+ *  a conflicting pre-existing index) must never brick boot. Logs a structured
+ *  `index_failed` line and lets startup CONTINUE — callers keep working
+ *  (just unindexed) until an operator cleans the data and reboots. */
+export async function safeCreateIndex(collection: any, keys: Record<string, unknown>, options?: Record<string, unknown>, collectionName?: string): Promise<boolean> {
+  try {
+    await collection.createIndex(keys, options);
+    return true;
+  } catch (error) {
+    console.error({
+      kind: 'index_failed',
+      collection: collectionName || collection?.collectionName || 'unknown',
+      index: keys,
+      error: String((error as Error)?.message || error).slice(0, 300),
+    });
+    return false;
+  }
+}
+
+/** C2 pre-dedupe (jobs): rows sharing (ownerId, idempotencyKey) — keep the
+ *  EARLIEST createdAt, return the `_id`s of the rest to delete. */
+export function duplicateJobIds(rows: Array<Record<string, any>>): unknown[] {
+  const groups = new Map<string, Array<Record<string, any>>>();
+  for (const row of rows) {
+    if (!row.idempotencyKey || !row.ownerId) continue;
+    const k = `${row.ownerId}:${row.idempotencyKey}`;
+    const g = groups.get(k) || [];
+    g.push(row);
+    groups.set(k, g);
+  }
+  const dup: unknown[] = [];
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const sorted = [...g].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id || '').localeCompare(String(b.id || '')));
+    for (const extra of sorted.slice(1)) dup.push(extra._id ?? extra.id);
+  }
+  return dup;
+}
+
+/** C2 pre-dedupe (contents): rows sharing (ownerId, topicId) — keep the
+ *  LATEST updatedAt, return the `_id`s of the rest to delete. */
+export function duplicateContentIds(rows: Array<Record<string, any>>): unknown[] {
+  const groups = new Map<string, Array<Record<string, any>>>();
+  for (const row of rows) {
+    if (!row.ownerId || !row.topicId) continue;
+    const k = `${row.ownerId}:${row.topicId}`;
+    const g = groups.get(k) || [];
+    g.push(row);
+    groups.set(k, g);
+  }
+  const dup: unknown[] = [];
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const sorted = [...g].sort((a, b) => String(b.updatedAt || b.savedAt || '').localeCompare(String(a.updatedAt || a.savedAt || '')) || String(b.id || '').localeCompare(String(a.id || '')));
+    for (const extra of sorted.slice(1)) dup.push(extra._id ?? extra.id);
+  }
+  return dup;
+}
+
 const cloneStamp = <T,>(value: T): T =>
   (value === null || value === undefined ? value : structuredClone(value));
 
@@ -205,7 +264,7 @@ export interface Store {
   getUserByProvider(provider: string, subject: string): Promise<StoredUser | null>;
   getJob(id: string): Promise<StoredJob | null>;
   saveJob(job: StoredJob): Promise<StoredJob>;
-  updateJob(id: string, patch: Partial<StoredJob>): Promise<StoredJob | null>;
+  updateJob(id: string, patch: Partial<StoredJob>, expected?: { status?: string; dispatchAttempts?: number }): Promise<StoredJob | null>;
   createSession(session: Session): Promise<void>;
   getSession(id: string): Promise<Session | null>;
   deleteSession(id: string): Promise<void>;
@@ -256,6 +315,8 @@ export interface Store {
   /** Item 5: DB-backed turn lease (180s TTL). False when a live lock is held. */
   tryAcquireTurn(ownerId: string, sessionId: string, holderId: string): Promise<boolean>;
   releaseTurn(ownerId: string, sessionId: string, holderId: string): Promise<void>;
+  /** Renew a held turn lease (180s TTL, H8): true only while this holder still owns it. */
+  renewTurnLease(ownerId: string, sessionId: string, holderId: string): Promise<boolean>;
   saveChatSession(session: StoredChatSession): Promise<StoredChatSession>;
   getChatSession(ownerId: string, id: string): Promise<StoredChatSession | null>;
   listChatSessions(ownerId: string, limit?: number): Promise<StoredChatSession[]>;
@@ -351,7 +412,32 @@ class MemoryStore implements Store {
   private flawComments = new Map<string, StoredFlawComment>();
   private listeners = new Map<string, Set<(event: any) => void>>();
 
-  async connect() {}
+  async connect() {
+    // C2 pre-dedupe (Memory parity with the Mongo connect path): pre-seeded
+    // duplicate rows collapse BEFORE any unique-index semantics apply.
+    {
+      const byKey = new Map<string, StoredJob>();
+      for (const job of [...this.jobs.values()]) {
+        if (!job.idempotencyKey || !job.ownerId) continue;
+        const k = `${job.ownerId}:${job.idempotencyKey}`;
+        const cur = byKey.get(k);
+        if (!cur || String(job.createdAt || '') < String(cur.createdAt || '')) byKey.set(k, job);
+      }
+      const keepIds = new Set([...byKey.values()].map((j) => j.id));
+      for (const [id, job] of [...this.jobs.entries()]) {
+        if (job.idempotencyKey && job.ownerId && !keepIds.has(id)) this.jobs.delete(id);
+      }
+    }
+    {
+      const byKey = new Map<string, StoredContent>();
+      for (const row of [...this.contents.values()]) {
+        const k = `${row.ownerId}:${row.topicId}`;
+        const cur = byKey.get(k);
+        if (!cur || String(row.updatedAt || row.savedAt || '') > String(cur.updatedAt || cur.savedAt || '')) byKey.set(k, row);
+      }
+      this.contents = new Map([...byKey.values()].map((row) => [`${row.ownerId}:${row.topicId}`, row]));
+    }
+  }
   async close() {}
   getDatabase() { return null; }
   async getUser(id: string) { return this.users.get(id) || null; }
@@ -360,10 +446,22 @@ class MemoryStore implements Store {
     return [...this.users.values()].find((u) => u.provider === provider && u.providerSubject === subject) || null;
   }
   async getJob(id: string) { return this.jobs.get(id) || null; }
-  async saveJob(job: StoredJob) { this.jobs.set(job.id, job); return job; }
-  async updateJob(id: string, patch: Partial<StoredJob>) {
+  async saveJob(job: StoredJob) {
+    if (job.idempotencyKey && job.ownerId) {
+      const clash = [...this.jobs.values()].find((j) => j.id !== job.id && j.ownerId === job.ownerId && j.idempotencyKey === job.idempotencyKey);
+      if (clash) {
+        const err: any = new Error('duplicate idempotencyKey');
+        err.code = 11000;
+        throw err;
+      }
+    }
+    this.jobs.set(job.id, job); return job;
+  }
+  async updateJob(id: string, patch: Partial<StoredJob>, expected?: { status?: string; dispatchAttempts?: number }) {
     const current = this.jobs.get(id);
     if (!current) return null;
+    if (expected?.status !== undefined && current.status !== expected.status) return null;
+    if (expected?.dispatchAttempts !== undefined && Number(current.dispatchAttempts || 0) !== expected.dispatchAttempts) return null;
     const next = { ...current, ...patch };
     this.jobs.set(id, next);
     return next;
@@ -444,9 +542,15 @@ class MemoryStore implements Store {
     for (const a of this.activities) {
       if (a.ownerId === userId && Number.isFinite(Number(a.xp))) base += Number(a.xp);
     }
-    return base;
+    // H5: the stored balance is clamped ≥0 also on the backfill path.
+    return Math.max(0, Math.round(base));
   }
   private xpDedupeKeys = new Map<string, Set<string>>();
+  /** Balance application step (H5 fault-injection seam): activity row is
+   *  already inserted when this runs, so a throw here triggers compensation. */
+  private applyXpDelta(user: StoredUser, amount: number): number {
+    return Math.max(0, Math.round(Number(user.xpBalance || 0) + amount));
+  }
   async adjustUserXp(userId: string, delta: number, opts: { dedupeKey?: string; kind?: string; extra?: Record<string, unknown> } = {}): Promise<number> {
     const user = this.users.get(userId);
     if (!user) return 0;
@@ -462,12 +566,24 @@ class MemoryStore implements Store {
       set.add(opts.dedupeKey);
       this.xpDedupeKeys.set(userId, set);
     }
-    user.xpBalance = Math.max(0, Math.round(user.xpBalance + (Number(delta) || 0)));
-    this.activities.push({
+    const activity: StoredActivity = {
       id: opts.dedupeKey || randomUUID(), ownerId: userId, kind: opts.kind || 'xp',
       date: new Date().toISOString().slice(0, 10), createdAt: new Date().toISOString(),
       xp: Math.round(Number(delta) || 0), ...(opts.extra || {}),
-    });
+    };
+    this.activities.push(activity);
+    try {
+      user.xpBalance = this.applyXpDelta(user, Math.round(Number(delta) || 0));
+    } catch (error) {
+      // H5 compensation (Memory mirror of the Mongo path): the balance did
+      // not move, so the activity row must not survive either — otherwise
+      // sumXpActivities/backfill would resurrect the phantom award. The
+      // dedupe key is released so a retry can award for real.
+      this.activities = this.activities.filter((a) => a !== activity);
+      if (opts.dedupeKey) this.xpDedupeKeys.get(userId)?.delete(opts.dedupeKey);
+      console.error({ kind: 'xp_adjust_failed', ownerId: userId, delta: Math.round(Number(delta) || 0), dedupeKey: opts.dedupeKey || null, compensated: true, error: String((error as Error)?.message || error).slice(0, 300) });
+      throw error;
+    }
     this.boundActivities(userId);
     return user.xpBalance;
   }
@@ -475,6 +591,8 @@ class MemoryStore implements Store {
     const user = this.users.get(userId);
     if (!user) return 0;
     if (user.xpBalance === undefined) user.xpBalance = this.xpBackfill(userId);
+    // H5: clamp a legacy negative stored balance in place (both impls).
+    if (user.xpBalance < 0) user.xpBalance = 0;
     return user.xpBalance;
   }
   async setUserXpBalance(userId: string, balance: number): Promise<void> {
@@ -562,6 +680,13 @@ class MemoryStore implements Store {
     const session = this.chatSessions.get(`${ownerId}:${sessionId}`);
     if (session?.turnLock?.holder === holderId) session.turnLock = null;
   }
+  async renewTurnLease(ownerId: string, sessionId: string, holderId: string): Promise<boolean> {
+    const session = this.chatSessions.get(`${ownerId}:${sessionId}`);
+    if (!session?.turnLock || session.turnLock.holder !== holderId) return false;
+    if (!(new Date(session.turnLock.expiresAt).getTime() > Date.now())) return false;
+    session.turnLock = { holder: holderId, expiresAt: new Date(Date.now() + 180_000).toISOString() };
+    return true;
+  }
   async listChatSessions(ownerId: string, limit = 30) {
     // Match the Mongo contract: list rows carry messageCount/preview, never messages.
     return [...this.chatSessions.values()].map((session) => cloneStamp(session))
@@ -579,7 +704,17 @@ class MemoryStore implements Store {
       });
   }
   async deleteChatSession(ownerId: string, id: string) {
+    const session = this.chatSessions.get(`${ownerId}:${id}`);
     this.chatSessions.delete(`${ownerId}:${id}`);
+    if (!session) return;
+    // M8: attachment rows referenced by this session's messages die with it
+    // (consumed refs would otherwise linger until their 30d TTL).
+    for (const message of session.messages || []) {
+      for (const att of message.attachments || []) {
+        const refId = (att as any).attachmentId || (att as any).id;
+        if (refId) this.chatAttachments.delete(`${ownerId}:${refId}`);
+      }
+    }
   }
   async saveChatAttachment(attachment: StoredChatAttachment) {
     this.chatAttachments.set(`${attachment.ownerId}:${attachment.id}`, attachment);
@@ -751,7 +886,10 @@ class MemoryStore implements Store {
   async listNotes(o: string) { return [...this.notes.values()].filter((n) => n.ownerId === o); }
   async listReadingStates(o: string) { return [...this.readingStates.values()].filter((s) => s.ownerId === o); }
   async listLearnerProfiles(o: string) { return [...this.learnerProfiles.values()].filter((p) => p.ownerId === o); }
-  async deleteUser(id: string) { return this.users.delete(id); }
+  async deleteUser(id: string) {
+    this.xpDedupeKeys.delete(id);
+    return this.users.delete(id);
+  }
   async wipeOwnerData(ownerId: string) {
     const counts: Record<string, number> = {};
     const sweep = (key: string, map: Map<string, any>, matches: (value: any) => boolean) => {
@@ -809,6 +947,7 @@ class MemoryStore implements Store {
       }
     }
     counts.agoraPostComments = agoraPostComments;
+    this.xpDedupeKeys.delete(ownerId);
     return counts;
   }
 }
@@ -828,51 +967,82 @@ class MongoRedisStore implements Store {
   async connect() {
     await this.mongo.connect();
     this.database = this.mongo.db();
-    await this.database.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-    await this.database.collection('sessions').createIndex({ id: 1 }, { unique: true });
-    await this.database.collection('users').createIndex({ id: 1 }, { unique: true });
-    await this.database.collection('jobs').createIndex({ id: 1 }, { unique: true });
-    await this.database.collection('jobs').createIndex({ ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
-    await this.database.collection('jobs').createIndex({ status: 1, updatedAt: 1 });
-    await this.database.collection('activities').createIndex({ id: 1 }, { unique: true, sparse: true });
-    await this.database.collection('users').createIndex({ provider: 1, providerSubject: 1 }, { unique: true, sparse: true });
-    await this.database.collection('contents').createIndex({ ownerId: 1, topicId: 1 }, { unique: true });
-    await this.database.collection('notes').createIndex({ ownerId: 1, topicId: 1 }, { unique: true });
-    await this.database.collection('progress').createIndex({ ownerId: 1, topicId: 1 }, { unique: true });
-    await this.database.collection('mistakes').createIndex({ ownerId: 1, createdAt: -1 });
-    await this.database.collection('reviews').createIndex({ ownerId: 1, cardKey: 1 }, { unique: true });
-    await this.database.collection('reviews').createIndex({ ownerId: 1, nextDueAt: 1 });
-    await this.database.collection('mocks').createIndex({ ownerId: 1, createdAt: -1 });
-    await this.database.collection('activities').createIndex({ ownerId: 1, createdAt: -1 });
-    await this.database.collection('activities').createIndex({ ownerId: 1, date: 1 });
+    // C2 pre-dedupe BEFORE unique indexes: dirty duplicate rows would make
+    // createIndex throw and brick boot. Scan is capped; extras are deleted.
+    try {
+      const jobRows = await this.database.collection<StoredJob>('jobs')
+        .find({ idempotencyKey: { $exists: true, $ne: null } }, { projection: { _id: 1, id: 1, ownerId: 1, idempotencyKey: 1, createdAt: 1 } })
+        .sort({ createdAt: 1 }).limit(5000).toArray();
+      const dupJobs = duplicateJobIds(jobRows as Array<Record<string, any>>);
+      if (dupJobs.length) {
+        await this.database.collection('jobs').deleteMany({ _id: { $in: dupJobs as any[] } });
+        console.error({ kind: 'boot_dedupe', collection: 'jobs', removed: dupJobs.length });
+      }
+    } catch (error) {
+      console.error({ kind: 'boot_dedupe_failed', collection: 'jobs', error: String((error as Error)?.message || error).slice(0, 300) });
+    }
+    try {
+      const contentRows = await this.database.collection<StoredContent>('contents')
+        .find({}, { projection: { _id: 1, id: 1, ownerId: 1, topicId: 1, updatedAt: 1, savedAt: 1 } })
+        .sort({ updatedAt: -1 }).limit(5000).toArray();
+      const dupContents = duplicateContentIds(contentRows as Array<Record<string, any>>);
+      if (dupContents.length) {
+        await this.database.collection('contents').deleteMany({ _id: { $in: dupContents as any[] } });
+        console.error({ kind: 'boot_dedupe', collection: 'contents', removed: dupContents.length });
+      }
+    } catch (error) {
+      console.error({ kind: 'boot_dedupe_failed', collection: 'contents', error: String((error as Error)?.message || error).slice(0, 300) });
+    }
+    await this.safeIdx('sessions', { expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await this.safeIdx('sessions', { id: 1 }, { unique: true });
+    await this.safeIdx('users', { id: 1 }, { unique: true });
+    await this.safeIdx('jobs', { id: 1 }, { unique: true });
+    await this.safeIdx('jobs', { ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+    await this.safeIdx('jobs', { status: 1, updatedAt: 1 });
+    // H5: XP dedupe index is owner-scoped (was global {id:1} — one user's
+    // key blocked another's identical key). Drop the legacy global index
+    // first (guarded: it may not exist, or may be the scoped one on re-boot
+    // under a different name — the scoped name differs, so this is safe).
+    await this.database.collection('activities').dropIndex('id_1').catch(() => undefined);
+    await this.safeIdx('activities', { ownerId: 1, id: 1 }, { unique: true, sparse: true });
+    await this.safeIdx('users', { provider: 1, providerSubject: 1 }, { unique: true, sparse: true });
+    await this.safeIdx('contents', { ownerId: 1, topicId: 1 }, { unique: true });
+    await this.safeIdx('notes', { ownerId: 1, topicId: 1 }, { unique: true });
+    await this.safeIdx('progress', { ownerId: 1, topicId: 1 }, { unique: true });
+    await this.safeIdx('mistakes', { ownerId: 1, createdAt: -1 });
+    await this.safeIdx('reviews', { ownerId: 1, cardKey: 1 }, { unique: true });
+    await this.safeIdx('reviews', { ownerId: 1, nextDueAt: 1 });
+    await this.safeIdx('mocks', { ownerId: 1, createdAt: -1 });
+    await this.safeIdx('activities', { ownerId: 1, createdAt: -1 });
+    await this.safeIdx('activities', { ownerId: 1, date: 1 });
     // Legacy discussions rows keep NO new indexes (write path deleted, item 14);
     // remaining rows are read only by the XP-balance backfill + privacy wipe.
-    await this.database.collection('chat_sessions').createIndex({ ownerId: 1, updatedAt: -1 });
-    await this.database.collection('chat_sessions').createIndex({ ownerId: 1, id: 1 }, { unique: true });
-    await this.database.collection('chat_attachments').createIndex({ ownerId: 1, expiresAt: 1 });
+    await this.safeIdx('chat_sessions', { ownerId: 1, updatedAt: -1 });
+    await this.safeIdx('chat_sessions', { ownerId: 1, id: 1 }, { unique: true });
+    await this.safeIdx('chat_attachments', { ownerId: 1, expiresAt: 1 });
     // Retention (audit M5/item 6): expiresAt is now written as a BSON Date
     // (toBsonTtlDoc at the Mongo write layer), so the TTL monitor sweeps
     // staged attachments even when no prune-on-read runs; pruneChatAttachments
     // also deletes legacy ISO-string rows.
-    await this.database.collection('chat_attachments').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-    await this.database.collection('learner_profiles').createIndex({ ownerId: 1, goal: 1 }, { unique: true });
-    await this.database.collection('pending_chat_actions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-    await this.database.collection('pending_chat_actions').createIndex({ ownerId: 1, id: 1 }, { unique: true });
-    await this.database.collection('reader_cache').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-    await this.database.collection('reader_cache').createIndex({ key: 1 }, { unique: true });
-    await this.database.collection('reading_state').createIndex({ ownerId: 1, url: 1 }, { unique: true });
-    await this.database.collection('agora_flaws').createIndex({ goal: 1, createdAt: -1 });
-    await this.database.collection('agora_flaws').createIndex({ id: 1 }, { unique: true });
-    await this.database.collection('agora_flaw_attempts').createIndex({ flawId: 1, userId: 1 }, { unique: true });
-    await this.database.collection('daily_blitzes').createIndex({ ownerId: 1, goal: 1, date: 1 }, { unique: true });
-    await this.database.collection('daily_blitzes').createIndex({ goal: 1, date: 1 });
-    await this.database.collection('annotations').createIndex({ anchorType: 1, anchorId: 1, createdAt: -1 });
-    await this.database.collection('code_duels').createIndex({ createdAt: -1 });
-    await this.database.collection('duel_tests').createIndex({ duelId: 1, userId: 1 });
-    await this.database.collection('shared_kits').createIndex({ slug: 1 }, { unique: true });
-    await this.database.collection('agora_posts').createIndex({ createdAt: -1 });
-    await this.database.collection('agora_posts').createIndex({ goal: 1, createdAt: -1 });
-    await this.database.collection('agora_flaw_comments').createIndex({ flawId: 1, createdAt: 1 });
+    await this.safeIdx('chat_attachments', { expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await this.safeIdx('learner_profiles', { ownerId: 1, goal: 1 }, { unique: true });
+    await this.safeIdx('pending_chat_actions', { expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await this.safeIdx('pending_chat_actions', { ownerId: 1, id: 1 }, { unique: true });
+    await this.safeIdx('reader_cache', { expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await this.safeIdx('reader_cache', { key: 1 }, { unique: true });
+    await this.safeIdx('reading_state', { ownerId: 1, url: 1 }, { unique: true });
+    await this.safeIdx('agora_flaws', { goal: 1, createdAt: -1 });
+    await this.safeIdx('agora_flaws', { id: 1 }, { unique: true });
+    await this.safeIdx('agora_flaw_attempts', { flawId: 1, userId: 1 }, { unique: true });
+    await this.safeIdx('daily_blitzes', { ownerId: 1, goal: 1, date: 1 }, { unique: true });
+    await this.safeIdx('daily_blitzes', { goal: 1, date: 1 });
+    await this.safeIdx('annotations', { anchorType: 1, anchorId: 1, createdAt: -1 });
+    await this.safeIdx('code_duels', { createdAt: -1 });
+    await this.safeIdx('duel_tests', { duelId: 1, userId: 1 });
+    await this.safeIdx('shared_kits', { slug: 1 }, { unique: true });
+    await this.safeIdx('agora_posts', { createdAt: -1 });
+    await this.safeIdx('agora_posts', { goal: 1, createdAt: -1 });
+    await this.safeIdx('agora_flaw_comments', { flawId: 1, createdAt: 1 });
     const redisSocket = {
       reconnectStrategy: (retries: number) => Math.min(retries * 200, 5000),
     };
@@ -916,6 +1086,10 @@ class MongoRedisStore implements Store {
     }
   }
   getDatabase() { return this.database as unknown; }
+  /** C2: tolerant createIndex — failure logs `index_failed` and boot continues. */
+  private async safeIdx(name: string, keys: Record<string, unknown>, options?: Record<string, unknown>): Promise<void> {
+    await safeCreateIndex(this.database.collection(name), keys, options, name);
+  }
   async getUser(id: string) { return await this.database.collection<StoredUser>('users').findOne({ id }, { projection: { _id: 0 } }); }
   async upsertUser(u: StoredUser) { await this.database.collection<StoredUser>('users').replaceOne({ id: u.id }, u, { upsert: true }); return u; }
   async getUserByProvider(provider: string, providerSubject: string) {
@@ -923,8 +1097,11 @@ class MongoRedisStore implements Store {
   }
   async getJob(id: string) { return await this.database.collection<StoredJob>('jobs').findOne({ id }, { projection: { _id: 0 } }); }
   async saveJob(j: StoredJob) { await this.database.collection<StoredJob>('jobs').replaceOne({ id: j.id }, j, { upsert: true }); return j; }
-  async updateJob(id: string, patch: Partial<StoredJob>) {
-    return await this.database.collection<StoredJob>('jobs').findOneAndUpdate({ id }, { $set: patch }, { returnDocument: 'after', projection: { _id: 0 } }) || null;
+  async updateJob(id: string, patch: Partial<StoredJob>, expected?: { status?: string; dispatchAttempts?: number }) {
+    const filter: Record<string, unknown> = { id };
+    if (expected?.status !== undefined) filter.status = expected.status;
+    if (expected?.dispatchAttempts !== undefined) filter.dispatchAttempts = expected.dispatchAttempts;
+    return await this.database.collection<StoredJob>('jobs').findOneAndUpdate(filter, { $set: patch }, { returnDocument: 'after', projection: { _id: 0 } }) || null;
   }
   async createSession(s: Session) { await this.database.collection<Session>('sessions').insertOne(s); }
   async getSession(id: string) {
@@ -967,7 +1144,7 @@ class MongoRedisStore implements Store {
   async sumXpActivities(ownerId: string): Promise<number> {
     const rows = await this.database.collection<StoredActivity>('activities').aggregate([
       { $match: { ownerId } },
-      { $group: { _id: null, total: { $sum: { $cond: [{ $isNumber: '$xp' }, '$xp', 0] } } } },
+      { $group: { _id: null, total: { $sum: { $convert: { input: '$xp', to: 'double', onError: 0, onNull: 0 } } } } },
     ]).toArray();
     return Number(rows[0]?.total || 0);
   }
@@ -983,8 +1160,15 @@ class MongoRedisStore implements Store {
   private async ensureXpBalance(userId: string): Promise<number> {
     const user = await this.getUser(userId);
     if (!user) return 0;
-    if (user.xpBalance !== undefined) return user.xpBalance;
-    const base = await this.xpBackfillBase(userId);
+    if (user.xpBalance !== undefined) {
+      // H5: clamp a legacy negative stored balance (persisted), both impls.
+      const clamped = Math.max(0, Math.round(Number(user.xpBalance) || 0));
+      if (clamped !== user.xpBalance) {
+        await this.database.collection<StoredUser>('users').updateOne({ id: userId }, { $set: { xpBalance: clamped } });
+      }
+      return clamped;
+    }
+    const base = Math.max(0, Math.round(await this.xpBackfillBase(userId)));
     await this.database.collection<StoredUser>('users').updateOne(
       { id: userId, xpBalance: { $exists: false } }, { $set: { xpBalance: base } });
     const fresh = await this.getUser(userId);
@@ -998,9 +1182,10 @@ class MongoRedisStore implements Store {
       if (dup) return balance;
     }
     const stamp = new Date().toISOString();
+    const activityId = opts.dedupeKey || randomUUID();
     try {
       await this.database.collection<StoredActivity>('activities').insertOne({
-        id: opts.dedupeKey || randomUUID(), ownerId: userId, kind: opts.kind || 'xp',
+        id: activityId, ownerId: userId, kind: opts.kind || 'xp',
         date: stamp.slice(0, 10), createdAt: stamp, xp: amount, ...(opts.extra || {}),
       } as StoredActivity);
     } catch (error: any) {
@@ -1011,10 +1196,24 @@ class MongoRedisStore implements Store {
       }
       throw error;
     }
-    const updated = await this.database.collection<StoredUser>('users').findOneAndUpdate(
-      { id: userId }, { $inc: { xpBalance: amount } },
-      { returnDocument: 'after', projection: { _id: 0, xpBalance: 1 } });
-    return Math.max(0, Number(updated?.xpBalance ?? balance + amount));
+    // H5: the balance carries the negative clamp IN the pipeline ($max) so
+    // the stored balance can never go negative, even under concurrent
+    // writers. If the increment fails, DELETE the activity row just
+    // inserted (compensation) so backfill sums cannot resurrect a phantom
+    // award the balance never received, then surface the failure.
+    try {
+      const updated = await this.database.collection<StoredUser>('users').findOneAndUpdate(
+        { id: userId },
+        [{ $set: { xpBalance: { $max: [0, { $add: [{ $ifNull: ['$xpBalance', 0] }, amount] }] } } }] as any,
+        { returnDocument: 'after', projection: { _id: 0, xpBalance: 1 } });
+      if (!updated) throw new Error('xp balance update matched no user row');
+      return Math.max(0, Number(updated.xpBalance ?? balance + amount));
+    } catch (error) {
+      await this.database.collection<StoredActivity>('activities')
+        .deleteOne({ id: activityId, ownerId: userId }).catch(() => undefined);
+      console.error({ kind: 'xp_adjust_failed', ownerId: userId, delta: amount, dedupeKey: opts.dedupeKey || null, compensated: true, error: String((error as Error)?.message || error).slice(0, 300) });
+      throw error;
+    }
   }
   async getUserXpBalance(userId: string): Promise<number> { return this.ensureXpBalance(userId); }
   async setUserXpBalance(userId: string, balance: number): Promise<void> {
@@ -1080,6 +1279,15 @@ class MongoRedisStore implements Store {
     await this.database.collection<StoredChatSession>('chat_sessions').updateOne(
       { ownerId, id: sessionId, 'turnLock.holder': holderId }, { $set: { turnLock: null } });
   }
+  async renewTurnLease(ownerId: string, sessionId: string, holderId: string): Promise<boolean> {
+    const nowIso = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 180_000).toISOString();
+    const doc = await this.database.collection<StoredChatSession>('chat_sessions').findOneAndUpdate(
+      { ownerId, id: sessionId, 'turnLock.holder': holderId, 'turnLock.expiresAt': { $gt: nowIso } },
+      { $set: { 'turnLock.expiresAt': expiresAt } },
+      { returnDocument: 'after', projection: { _id: 0, id: 1 } });
+    return Boolean(doc);
+  }
   async listChatSessions(ownerId: string, limit = 30) {
     // Never project messages out with find(): callers read messageCount/preview,
     // which the aggregation derives server-side. (Projecting messages away and
@@ -1099,7 +1307,16 @@ class MongoRedisStore implements Store {
     ]).toArray() as StoredChatSession[];
   }
   async deleteChatSession(ownerId: string, id: string) {
+    const session = await this.database.collection<StoredChatSession>('chat_sessions')
+      .findOne({ ownerId, id }, { projection: { _id: 0, messages: 1 } });
     await this.database.collection<StoredChatSession>('chat_sessions').deleteOne({ ownerId, id });
+    if (!session) return;
+    const refIds = [...new Set((session.messages || [])
+      .flatMap((m: any) => (m.attachments || []).map((a: any) => a.attachmentId || a.id))
+      .filter(Boolean))];
+    if (refIds.length) {
+      await this.database.collection('chat_attachments').deleteMany({ ownerId, id: { $in: refIds } });
+    }
   }
   async saveChatAttachment(attachment: StoredChatAttachment) {
     await this.database.collection('chat_attachments').replaceOne({ ownerId: attachment.ownerId, id: attachment.id }, toBsonTtlDoc(attachment), { upsert: true });
@@ -1148,11 +1365,16 @@ class MongoRedisStore implements Store {
     return { ...row, expiresAt, consumedAt };
   }
   async consumePendingChatAction(ownerId: string, id: string, at: string) {
-    return await this.database.collection<StoredPendingChatAction>('pending_chat_actions').findOneAndUpdate(
+    const row = await this.database.collection<StoredPendingChatAction>('pending_chat_actions').findOneAndUpdate(
       { ownerId, id, consumedAt: null },
       { $set: { consumedAt: at } },
       { returnDocument: 'after', projection: { _id: 0 } },
     );
+    if (!row) return null;
+    const expiresAt = isoField(row.expiresAt as unknown) || row.expiresAt;
+    const consumedAt = (row.consumedAt === null || row.consumedAt === undefined)
+      ? (row.consumedAt ?? null) : (isoField(row.consumedAt as unknown) || row.consumedAt);
+    return { ...row, expiresAt, consumedAt };
   }
   async getReaderCache(key: string) {
     // Expiry contract parity (item 6): expired entries read as null and are

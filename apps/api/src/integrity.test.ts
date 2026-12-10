@@ -437,3 +437,138 @@ test('item8a/8e: authored pack ships internal refs and answer-free quiz', async 
   assert.equal(delivered.status, 200);
   assert.ok((delivered.body.quiz || []).every((q: any) => q.answer === undefined), 'content delivery strips answers pre-attempt');
 });
+
+// ------------------------------------------- backend fix program (audit round)
+
+function readFirstSseFrame(path: string, headers: Record<string, string>): Promise<string> {
+  return new Promise((resolve) => {
+    let buf = '';
+    let settled = false;
+    const finish = () => { if (!settled) { settled = true; resolve(buf); } };
+    void boot().then(({ app }: any) => {
+      const server = app.listen(0, () => {
+        const address = server.address() as any;
+        const req = http.get({ hostname: '127.0.0.1', port: address.port, path, headers }, (res) => {
+          res.on('data', (c) => {
+            buf += c.toString();
+            if (buf.includes('\n\n')) { req.destroy(); server.close(); finish(); }
+          });
+          res.on('end', () => { server.close(); finish(); });
+        });
+        req.on('error', () => { server.close(); finish(); });
+        setTimeout(() => { req.destroy(); server.close(); finish(); }, 3000).unref?.();
+      });
+    });
+  });
+}
+
+test('H1: job/package serialization strips runtime pack answers on GET job, SSE, and content list', async () => {
+  await boot();
+  const ownerId = 'integrity-pack-strip';
+  const headers = { 'x-demo-user': ownerId };
+  await request('/api/me', { headers });
+  const pack: any = {
+    topicId: 'algo-complexity', title: 'Runtime pack',
+    quiz: [{ id: 'rq1', question: 'Packet Q?', options: ['a', 'b', 'c'], answer: 2, explanation: 'SECRET-EXPLANATION-MARKER', correctIndex: 2 }],
+    examSection: [{ question: 'Exam Q?', answer: 'SECRET-EXAM-ANSWER' }],
+    notes: { sections: [{ heading: 'Exam practice with full solutions', body: '### Question 1\n\nE Q?\n\n**Full solution.** SECRET-NOTE-SOLUTION' }] },
+  };
+  const jobId = randomUUID();
+  await store.saveJob({
+    id: jobId, ownerId, topicId: 'algo-complexity', depth: 'standard', status: 'completed',
+    package: pack, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  } as any);
+  await store.saveContent({ id: jobId, ownerId, topicId: 'algo-complexity', package: pack, savedAt: new Date().toISOString() } as any);
+
+  const got = await request(`/api/jobs/${jobId}`, { headers });
+  assert.equal(got.status, 200);
+  assert.ok(!got.raw.includes('SECRET'), `GET /api/jobs/:id leaked: ${got.raw.slice(0, 300)}`);
+  assert.equal(got.body.package.quiz[0].question, 'Packet Q?');
+
+  const list = await request('/api/learning/content', { headers });
+  assert.equal(list.status, 200);
+  assert.ok(!list.raw.includes('SECRET'), 'GET /api/learning/content list leaked a pack answer');
+
+  const sse = await readFirstSseFrame(`/api/jobs/${jobId}/events`, headers);
+  assert.ok(sse.includes(jobId), 'SSE initial frame is the job');
+  assert.ok(!sse.includes('SECRET'), 'SSE initial frame leaked a pack answer');
+
+  const stored = await store.getJob(jobId);
+  assert.equal(stored.package.quiz[0].answer, 2, 'stored pack keeps its answer (delivery-only stripping)');
+  assert.equal(stored.package.quiz[0].explanation, 'SECRET-EXPLANATION-MARKER');
+});
+
+test('M1: adaptive practice + mock-exams default to the user goal, never blanket gate-cs', async () => {
+  await boot();
+  const userId = 'integrity-goal-course';
+  await store.upsertUser({
+    id: userId, name: 'AI Learner', skillLevel: 'beginner', dailyMinutes: 60, avatar: {},
+    goals: [{ id: 'g1', type: 'ai-ml', title: 'AI/ML', progress: 0, paused: false }],
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  });
+  const headers = { 'x-demo-user': userId };
+  const adaptive = await request('/api/practice/adaptive', { headers });
+  assert.equal(adaptive.status, 200, adaptive.raw);
+  assert.equal(adaptive.body.question?.course, 'ai-ml', 'adaptive question comes from the user goal course');
+  const mock = await request('/api/mock-exams', { method: 'POST', headers, body: {} });
+  assert.equal(mock.status, 201, mock.raw);
+  assert.equal(mock.body.course, 'ai-ml', 'mock exam defaults to the user goal');
+  const invalid = await request('/api/mock-exams', { method: 'POST', headers, body: { course: 'bogus-course' } });
+  assert.equal(invalid.status, 400, 'explicit invalid course still 400s');
+});
+
+test('M3: legacy job create race on idempotency unique → winner returned with 200', async () => {
+  await boot();
+  const ownerId = 'integrity-job-race';
+  const headers = { 'x-demo-user': ownerId };
+  await request('/api/me', { headers });
+  const winnerId = randomUUID();
+  await store.saveJob({
+    id: winnerId, ownerId, topicId: 'algo-complexity', depth: 'standard', status: 'completed', package: null,
+    idempotencyKey: 'race-key-1', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  } as any);
+  // Bind to the store instance: findJobByIdempotency is a prototype method
+  // that reads `this.jobs`; calling the captured reference unbound throws
+  // (the server's catch → null then re-threw the dup error as a 500). The
+  // production code always calls it as a method, so the stub must too.
+  const origFind = (store as any).findJobByIdempotency.bind(store);
+  const origSave = (store as any).saveJob;
+  let findCalls = 0;
+  (store as any).findJobByIdempotency = async (...a: any[]) => {
+    findCalls += 1;
+    return findCalls === 1 ? null : origFind(...a); // pre-check misses (race), re-read hits
+  };
+  (store as any).saveJob = async () => { const e: any = new Error('E11000 duplicate key'); e.code = 11000; throw e; };
+  try {
+    const res = await request('/api/jobs', {
+      method: 'POST', headers: { ...headers, 'idempotency-key': 'race-key-1' },
+      body: { topicId: 'algo-complexity' },
+    });
+    assert.equal(res.status, 200, `race winner must return 200, got ${res.status}: ${res.raw}`);
+    assert.equal(res.body.id, winnerId);
+  } finally {
+    delete (store as any).findJobByIdempotency;
+    delete (store as any).saveJob;
+  }
+});
+
+test('H8: lost chat lease aborts the final append (CHAT_TURN_LOST, no clobber)', async () => {
+  await boot();
+  const headers = { 'x-demo-user': 'integrity-lease-lost' };
+  const created = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
+  assert.equal(created.status, 201, created.raw);
+  const sessionId = created.body.id;
+  (store as any).renewTurnLease = async () => false; // lease lost before the checkpoint
+  try {
+    const sent = await request(`/api/chat/sessions/${sessionId}/messages`, {
+      method: 'POST', headers, body: { content: 'lease probe question' },
+    });
+    assert.equal(sent.status, 200, sent.raw);
+    assert.ok(sent.raw.includes('CHAT_TURN_LOST'), `expected CHAT_TURN_LOST in SSE stream: ${sent.raw.slice(0, 400)}`);
+  } finally {
+    delete (store as any).renewTurnLease;
+  }
+  const session = await request(`/api/chat/sessions/${sessionId}`, { headers });
+  const assistants = (session.body.messages || []).filter((m: any) => m.role === 'assistant');
+  assert.equal(assistants.length, 0, 'no assistant message appended after lease loss');
+});
