@@ -175,6 +175,7 @@ export function Mistakes() {
                     </div>
                     <p className="mistake-why"><b>Why:</b> <PlainText text={why(mistake)} /></p>
                     {mistake.misconception && <p className="muted mistake-trap"><b>Watch for:</b> <PlainText text={mistake.misconception} /></p>}
+                    {minted.has(mistake.id) && <p><span className="sky-stamp sky-stamp-gold sky-retry-stamp">In your deck · stamped</span></p>}
                     <div className="mistake-actions">
                       <Button size="sm" variant="soft" icon={<Wrench size={15} />} aria-disabled={repairBusy} onClick={() => void openRepair(mistake)}>Repair lesson</Button>
                       <Button

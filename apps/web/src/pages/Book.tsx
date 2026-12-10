@@ -82,7 +82,7 @@ export function BookPage({
       </section>
 
       <div className="book-body">
-        <Card className="contents-card">
+        <Card className="contents-card sky-book-plate">
           <header className="contents-head">
             <div>
               <p className="eyebrow">Contents</p>

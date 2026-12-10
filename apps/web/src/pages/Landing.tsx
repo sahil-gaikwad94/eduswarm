@@ -5,7 +5,6 @@
  * with a CSS-art preview, the Discover shelf and a final invitation.
  */
 import { useEffect, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight, BookOpen, Check, Clock, Flame, Layers, ShieldCheck, Sparkles, Users,
 } from 'lucide-react';
@@ -13,8 +12,9 @@ import { useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { cx } from '../lib/format';
 import { UNIVERSES, universeById, type UniverseId } from '../lib/theme';
-import { NumberTicker, Reveal, Stagger, StaggerItem } from '../motion/primitives';
-import { Button } from '../components/primitives';
+import { NumberTicker, Reveal, Stagger, StaggerItem, WordRotate } from '../motion/primitives';
+import { Button, Marker } from '../components/primitives';
+import { BookCover } from '../components/SubjectShelf';
 import { Brand } from '../components/Brand';
 import { ArtStage } from '../components/ArtStage';
 import type { ArtKey } from '../components/ArtStage';
@@ -79,31 +79,6 @@ const UNIVERSE_ART: Record<UniverseId, ArtKey> = { 'gate-cs': 'tidewater', 'web-
  *  rather than invented (M10). */
 type UniverseCounts = Partial<Record<UniverseId, { topics: number; modules: number }>>;
 
-function RotatingWord() {
-  const reduced = useReducedMotion();
-  const [index, setIndex] = useState(0);
-  useEffect(() => {
-    if (reduced) return undefined;
-    const timer = window.setInterval(() => setIndex((n) => (n + 1) % HERO_WORDS.length), 2600);
-    return () => window.clearInterval(timer);
-  }, [reduced]);
-  return (
-    <span className="landing-word" aria-live="off">
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.em
-          key={HERO_WORDS[index]}
-          initial={reduced ? { opacity: 0 } : { y: '0.55em', opacity: 0, rotate: 1 }}
-          animate={{ y: 0, opacity: 1, rotate: -1.5 }}
-          exit={reduced ? { opacity: 0 } : { y: '-0.55em', opacity: 0, rotate: -3.5 }}
-          transition={{ type: 'spring', stiffness: 300, damping: 26 }}
-        >
-          {HERO_WORDS[index]}
-        </motion.em>
-      </AnimatePresence>
-    </span>
-  );
-}
-
 export function Landing() {
   const { user, auth, proceed, signIn, enterGuest, switchUniverse, preferUniverse, enterApp } = useApp();
   const [counts, setCounts] = useState<UniverseCounts>({});
@@ -163,11 +138,28 @@ export function Landing() {
       <section className="landing-hero">
         <ArtStage art="camp" view="right" className="landing-stage">
           <div className="stage-content landing-hero-content">
+            <span className="sr-only">Postcards from the three worlds: GATE CSE, Full-stack and AI / ML.</span>
+            <div className="landing-fan" aria-hidden="true">
+              <svg className="sky-flight-path landing-fan-arc" viewBox="0 0 340 56" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <path d="M6 48 C 90 6, 190 4, 334 30" />
+                <circle className="node" cx="14" cy="45" r="4" />
+                <circle className="node" cx="170" cy="14" r="4" />
+                <circle className="node" cx="326" cy="29" r="4" />
+              </svg>
+              <div className="landing-fan-stack">
+                <span className="landing-fan-card"><BookCover module="Discrete Mathematics" index={0} glyph={UNIVERSES[0].glyph} universe="GATE CSE" size="sm" /></span>
+                <span className="landing-fan-card"><BookCover module="React & TypeScript" index={1} glyph={UNIVERSES[1].glyph} universe="Full-stack" size="sm" /></span>
+                <span className="landing-fan-card"><BookCover module="Transformers" index={2} glyph={UNIVERSES[2].glyph} universe="AI / ML" size="sm" /></span>
+              </div>
+              <div className="landing-fan-chips">
+                <span>GATE CSE island</span><span>Full-stack island</span><span>AI / ML island</span>
+              </div>
+            </div>
             <div className="landing-hero-text">
               <p className="stage-eyebrow">A game world for serious learners</p>
               <h1 className="landing-title">
                 One plan a day.<br />
-                A whole map to <RotatingWord />
+                A whole map to <WordRotate words={HERO_WORDS} />
               </h1>
               <p className="landing-lead">
                 EduSwarm turns a giant syllabus into a world of places. A party of AI companions teaches, drills,
@@ -204,7 +196,7 @@ export function Landing() {
       </section>
 
       {/* --------------------------------------------------------- marquee */}
-      <div className="landing-marquee" aria-hidden>
+      <div className="landing-marquee sky-marquee" aria-hidden>
         <div className="landing-marquee-track">
           {[...MARQUEE, ...MARQUEE].map((item, index) => (
             <span key={`${item}-${index}`}><i /><b>{item}</b></span>
@@ -352,7 +344,7 @@ export function Landing() {
             <img src={`${import.meta.env.BASE_URL}art/campfire.webp`} width={552} height={466} alt="" />
           </div>
           <div>
-            <h2>Your party is ready.</h2>
+            <h2 className="sky-finale-statement">Your <Marker>party</Marker> is ready.</h2>
             <p>One world. One plan a day. A party of companions that never gets tired of teaching you.</p>
             <div className="landing-cta">
               <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>

@@ -154,8 +154,9 @@ function SpaceList({ onOpen, onCreate }: { onOpen: (id: string) => void; onCreat
 
   return (
     <>
-      <div className="page-head">
+      <div className="page-head sky-island-banner">
         <div>
+          <span className="sky-mono-code">Atlas · Islands</span>
           <p className="eyebrow">Learn · Spaces</p>
           <h1>Your Spaces</h1>
           <p className="lead">A Space is the long-lived home for one goal — its missions, linked sources and weekly rhythm.</p>

@@ -656,3 +656,13 @@
 .chat-plan-blocks li { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
 .chat-plan-blocks li small { display: block; color: var(--ink-2); font-size: var(--text-xs); }
 .chat-plan-min { font-weight: 700; color: var(--accent-text, var(--ink)); min-width: 3ch; }
+
+/* Sky layout pass 2 — chat radio slips: copy actions stay ≥44px (the
+   components-pass CopyButton will land in SwarmChat; until then the
+   existing copy button is restyled here), composer reads as cockpit bar. */
+@layer pages {
+  .dean-msg .btn-sm { min-height: 44px; }
+  .dean-msg.assistant .dean-bubble { border-left: 3px solid var(--accent-strong); }
+  .dean-compose { border-top: 2px dashed var(--line-2); }
+  .dean-compose .btn, .dean-compose .icon-btn { min-height: 44px; min-width: 44px; }
+}

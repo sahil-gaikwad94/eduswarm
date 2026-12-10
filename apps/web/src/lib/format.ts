@@ -93,6 +93,16 @@ export function humanDate(iso?: string | null, opts?: { weekday?: boolean; year?
   });
 }
 
+/** Clipboard write with a boolean outcome (false = blocked; text stays selectable). */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** One idempotency-key minter for every mutation (prefix + uuid, API ID pattern-safe). */
 export function newIdempotencyKey(prefix = 'web'): string {
   const rand = typeof crypto !== 'undefined' && 'randomUUID' in crypto

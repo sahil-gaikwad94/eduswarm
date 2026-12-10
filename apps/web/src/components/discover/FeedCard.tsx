@@ -7,14 +7,14 @@
 import type React from 'react';
 import { useId, useRef, useState } from 'react';
 import {
-  Bookmark, BookmarkCheck, BookOpen, ExternalLink, EyeOff, Flag, Lightbulb, ShieldCheck, UserCheck, UserPlus, VolumeX,
+  BookOpen, ExternalLink, EyeOff, Flag, Lightbulb, ShieldCheck, UserCheck, UserPlus, VolumeX,
 } from 'lucide-react';
 import { useApp } from '../../app/store';
 import { MODEL_TIMEOUT_MS, apiGet, apiPost } from '../../lib/api';
 import { cx, humanDate, newIdempotencyKey, safeExternalHref } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
 import { ArticleReader } from '../Reader';
-import { Button, Card, RadioGroup, useToast } from '../primitives';
+import { Button, Card, RadioGroup, SaveToggleButton, useToast } from '../primitives';
 import type { ExplainCacheEntry, FeedCard as FeedCardData, SwarmOriginal, TransformResponse } from './types';
 
 const LANE_LABEL: Record<string, string> = {
@@ -316,17 +316,12 @@ export function FeedCard({ card, lead, saved, publisherFollowId, creatorFollowId
         )}
 
         {can('save') && (
-          <Button
-            variant={saved ? 'soft' : 'ghost'}
-            size="sm"
-            icon={saved ? <BookmarkCheck size={15} aria-hidden /> : <Bookmark size={15} aria-hidden />}
-            aria-pressed={saved}
+          <SaveToggleButton
+            saved={saved}
             disabled={busyKey === 'save'}
-            onClick={toggleSave}
-            aria-label={saved ? `Remove ${card.title} from Saved` : `Save ${card.title}`}
-          >
-            {saved ? 'Saved' : 'Save'}
-          </Button>
+            onToggle={toggleSave}
+            ariaLabel={saved ? `Remove ${card.title} from Saved` : `Save ${card.title}`}
+          />
         )}
 
         {!isOriginal && (

@@ -71,9 +71,11 @@ export function Agora() {
   const [challengeTab, setChallengeTab] = useState<'flaws' | 'blitz' | 'duels'>('flaws');
   const universe = universeById(goal);
 
+  const boardCode: Record<PracticeTabId, string> = { quests: 'Gate · Quests', drills: 'Departures · Drills', challenges: 'Gate · Challenges', community: 'Letters · Community' };
   const practiceHead = (
-    <div className="page-head">
+    <div className="page-head sky-flight-board-head" data-board={tab}>
       <div>
+        <span className="sky-mono-code">{boardCode[tab]} · {universe.short}</span>
         <p className="eyebrow">Practice · {universe.short}</p>
         <h1>Practice</h1>
         <p className="lead">Place quizzes, timed drills, challenges under pressure, and a community learning out loud.</p>

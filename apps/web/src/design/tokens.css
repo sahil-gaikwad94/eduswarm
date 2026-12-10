@@ -123,7 +123,10 @@
   --pop-sun: #ebcb7a;
   --pop-violet: #a08bc4;
   --pop-mint: #8fc3ac;
-  --marker: #efe3a1;
+  /* Highlighter wash (`.sky-marker`): ink on this ≈ 13.2:1 light. */
+  --marker: #f2df9e;
+  /* Dot-grid paper texture ink (≈6% ink) for `.sky-dots`. */
+  --sky-dot: rgba(28, 25, 23, 0.06);
 
   /* Physicality, calmed: hairline-ish outline + soft ambient shadow.
      `--lift*` aliases the shadow scale so legacy pages upgrade instantly. */
@@ -250,6 +253,9 @@
   --sky-gold: #ddb06a;
   --sky-gold-ink: #f0cd8a;
   --sky-gold-soft: #372b12;
+  /* Dark highlighter wash: light ink on this ≈ 5.3:1. Dot texture inverts. */
+  --marker: #7a5f14;
+  --sky-dot: rgba(245, 240, 232, 0.07);
   --sky-stamp-ink: #cfc6b4;
   --sky-stamp-line: rgba(207, 198, 180, 0.55);
   --sky-dusk: #221e1a;

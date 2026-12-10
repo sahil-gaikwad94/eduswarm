@@ -6,6 +6,13 @@
    Book visuals and their assets are not styled by this file.
    ========================================================================== */
 
+/* Registered angle for the shine-border sweep (top-level on purpose). */
+@property --sky-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
 @layer utilities {
 
   /* ------------------------------------------------ small-text contrast
@@ -580,6 +587,131 @@
 
   /* Chat — radio slips carry a whisper of lift */
   .dean-bubble { box-shadow: var(--shadow-xs); }
+
+  /* =====================================================================
+     Components + motion rebuild (2026-12-10) — shine border, marker wash,
+     dot paper, marquee, segmented progress, flashcard flip + drag stage,
+     quiz picked-check slot, word-rotate slot, morph-icon alignment.
+     Tokens only; every animation here goes static under reduced motion.
+     ===================================================================== */
+
+  /* Scroll-progress hairline (motion ScrollProgress drives scaleX). */
+  .sky-scroll-progress {
+    position: fixed; left: 0; right: 0; top: 0; height: 2px;
+    z-index: var(--z-sticky); background: var(--accent-strong);
+    transform-origin: 0 50%; pointer-events: none;
+  }
+
+  /* Shine border: a gold conic sweep masked to the border ring only.
+     Without angle registration the static gold-tinted border remains. */
+  .sky-shine { position: relative; border: 1px solid color-mix(in srgb, var(--sky-gold) 45%, transparent); }
+  @supports (@property --sky-angle) {
+    .sky-shine::before {
+      content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px;
+      pointer-events: none;
+      background: conic-gradient(from var(--sky-angle), transparent 0deg,
+        color-mix(in srgb, var(--sky-gold) 65%, transparent) 45deg, transparent 100deg);
+      -webkit-mask: linear-gradient(black, black) content-box, linear-gradient(black, black);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(black, black) content-box, linear-gradient(black, black);
+      mask-composite: exclude;
+      animation: sky-shine-spin 5.5s linear infinite;
+    }
+    @keyframes sky-shine-spin { to { --sky-angle: 360deg; } }
+  }
+
+  /* Marker highlighter: the wash grows left→right once `.in` lands
+     (the Marker helper adds it on first view; consumers may too). */
+  .sky-marker {
+    background-image: linear-gradient(var(--marker), var(--marker));
+    background-repeat: no-repeat; background-size: 0% 76%; background-position: 0 90%;
+    padding: 0 0.12em; margin: 0 -0.12em; border-radius: 2px;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone;
+    transition: background-size 0.9s var(--ease-spring);
+  }
+  .sky-marker.in { background-size: 100% 76%; }
+
+  /* Dot-grid paper texture (token ink at low alpha, 22px grid). */
+  .sky-dots {
+    background-image: radial-gradient(var(--sky-dot) 1.2px, transparent 1.3px);
+    background-size: 22px 22px;
+  }
+
+  /* Edge-faded marquee. Content must be duplicated once by the consumer
+     so the track can loop at minus fifty percent. */
+  .sky-marquee {
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
+    mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
+  }
+  .sky-marquee-track { display: flex; width: max-content; animation: sky-marquee-run 38s linear infinite; }
+  .sky-marquee:hover .sky-marquee-track { animation-play-state: paused; }
+  @keyframes sky-marquee-run { to { transform: translateX(-50%); } }
+
+  /* Segmented progress (motion Dots): filled / next / upcoming segments. */
+  .sky-seg-progress { display: flex; gap: 4px; width: 100%; }
+  .sky-seg-progress[data-size="sm"] { gap: 3px; }
+  .sky-seg {
+    flex: 1 1 0; min-width: 10px; height: 6px; position: relative; overflow: hidden;
+    border-radius: var(--r-pill); background: var(--surface-3);
+  }
+  .sky-seg-progress[data-size="sm"] .sky-seg { height: 4px; min-width: 6px; }
+  .sky-seg-fill {
+    position: absolute; inset: 0; border-radius: inherit;
+    background: var(--accent-strong); transform-origin: 0 50%;
+  }
+  .sky-seg-fill.is-next { background: color-mix(in srgb, var(--accent-strong) 42%, var(--surface-3)); }
+
+  /* WordRotate slot: clipped inline box, descenders kept in frame. */
+  .sky-word-rotate {
+    display: inline-block; overflow: hidden; vertical-align: bottom;
+    padding-bottom: 0.1em; margin-bottom: -0.1em;
+  }
+  .sky-word-rotate > span { display: inline-block; will-change: transform; }
+
+  /* Icon-swap alignment for morphing buttons (Copy / Save). */
+  .sky-morph-icon { display: inline-flex; line-height: 0; flex: none; }
+
+  /* Flashcards — source deck 3D flip (page deck shares the timing below).
+     The button is the scene; faces keep the button's accessible label. */
+  .flashcard-inner { transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .src-flash-scene { perspective: 1400px; }
+  .src-flash-inner {
+    position: relative; display: block; width: 100%;
+    transform-style: preserve-3d;
+    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .src-flash-inner.flipped { transform: rotateY(180deg); }
+  .src-flash-face {
+    display: grid; gap: var(--s-2); justify-items: start; align-content: start;
+    height: 100%; min-height: 180px;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  }
+  .src-flash-face.src-flash-back { position: absolute; inset: 0; overflow: auto; transform: rotateY(180deg); }
+
+  /* Flashcard stage: peek of the next card + horizontal drag surface.
+     Vertical pan stays with the page (touch-action pan-y). */
+  .src-flash-stage { position: relative; isolation: isolate; max-width: 640px; }
+  .src-flash-peek {
+    position: absolute; top: 12px; left: 10px; right: 10px; bottom: -4px; z-index: 0;
+    border-radius: var(--r-2xl); background: var(--surface-2); border: 1px solid var(--line-2);
+    transform: scale(0.95) translateY(8px); transform-origin: 50% 0;
+    pointer-events: none;
+  }
+  .src-flash-drag { position: relative; z-index: 1; touch-action: pan-y; cursor: grab; }
+  .src-flash-drag:active { cursor: grabbing; }
+  .src-flash-progress { display: grid; gap: var(--s-2); max-width: 640px; }
+  .src-flash-progress .muted { margin: 0; }
+
+  /* Quiz: picked-check slot pinned to the option's trailing edge. */
+  .src-quiz-picked { display: inline-flex; flex: none; margin-left: auto; color: var(--accent-text); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sky-shine::before { display: none; }
+    .sky-marker { transition: none; background-size: 100% 76%; }
+    .sky-marquee-track { animation: none; }
+    .src-flash-inner, .flashcard-inner { transition: none; }
+  }
 
   /* =====================================================================
      Reduced motion — stamp/draw/pulse moments go static, dashes remain

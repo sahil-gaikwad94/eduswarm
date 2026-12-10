@@ -217,7 +217,7 @@ export function Profile() {
         </div>
       </ArtStage>
 
-      <Card className="profile-card">
+      <Card className="profile-card sky-logbook">
         <div className="profile-identity">
           <UserAvatar avatar={user.avatar} name={user.name} size={96} className="profile-avatar" />
           <div>

@@ -1,7 +1,9 @@
 /** Server-graded quiz. Answers are stripped by the API pre-submit and only revealed by the attempt response. */
 import { useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Check, X } from 'lucide-react';
 import { apiPost } from '../../lib/api';
+import { SPRING, Stagger, StaggerItem } from '../../motion/primitives';
 import { Button } from '../primitives';
 import { CitationChips } from './shared';
 import type { PublicArtifact, QuizAttemptResponse } from './types';
@@ -15,6 +17,7 @@ export function QuizPlayer({ artifact, onCitation }: {
   const [result, setResult] = useState<QuizAttemptResponse | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const reduced = useReducedMotion();
   const answered = questions.filter((q) => typeof answers[q.id] === 'number').length;
   const resultById = new Map((result?.results || []).map((r) => [String(r.questionId || ''), r]));
 
@@ -54,35 +57,52 @@ export function QuizPlayer({ artifact, onCitation }: {
                 <legend>
                   <b>Question {qi + 1}.</b> {question.prompt}
                 </legend>
-                <div className="src-quiz-options">
+                <Stagger className="src-quiz-options">
                   {question.options.map((option, oi) => {
                     const picked = answers[question.id] === oi;
                     const isCorrectAnswer = Boolean(result && graded?.correctIndex === oi);
                     const isWrongPick = Boolean(result && picked && graded && !graded.correct);
                     return (
-                      <label
-                        key={oi}
-                        className={[
-                          'src-quiz-option',
-                          picked && !result ? 'chosen' : '',
-                          isCorrectAnswer ? 'correct' : '',
-                          isWrongPick ? 'wrong' : '',
-                        ].filter(Boolean).join(' ')}
-                      >
-                        <input
-                          type="radio"
-                          name={`quiz-${artifact.id}-${question.id}`}
-                          value={oi}
-                          checked={picked}
-                          onChange={() => setAnswers((prev) => ({ ...prev, [question.id]: oi }))}
-                        />
-                        <span>{option}</span>
-                        {result && isCorrectAnswer && <span className="src-quiz-mark"><Check size={14} aria-hidden /> Correct answer</span>}
-                        {result && isWrongPick && <span className="src-quiz-mark"><X size={14} aria-hidden /> Your pick</span>}
-                      </label>
+                      <StaggerItem key={oi}>
+                        <motion.label
+                          whileTap={reduced ? undefined : { scale: 0.98 }}
+                          className={[
+                            'src-quiz-option',
+                            picked && !result ? 'chosen' : '',
+                            isCorrectAnswer ? 'correct' : '',
+                            isWrongPick ? 'wrong' : '',
+                          ].filter(Boolean).join(' ')}
+                        >
+                          <input
+                            type="radio"
+                            name={`quiz-${artifact.id}-${question.id}`}
+                            value={oi}
+                            checked={picked}
+                            onChange={() => setAnswers((prev) => ({ ...prev, [question.id]: oi }))}
+                          />
+                          <span>{option}</span>
+                          <AnimatePresence initial={false}>
+                            {picked && !result && (
+                              <motion.span
+                                key="picked"
+                                className="src-quiz-picked"
+                                aria-hidden
+                                initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.6 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.6 }}
+                                transition={reduced ? { duration: 0.12 } : SPRING.snappy}
+                              >
+                                <Check size={14} />
+                              </motion.span>
+                            )}
+                          </AnimatePresence>
+                          {result && isCorrectAnswer && <span className="src-quiz-mark"><Check size={14} aria-hidden /> Correct answer</span>}
+                          {result && isWrongPick && <span className="src-quiz-mark"><X size={14} aria-hidden /> Your pick</span>}
+                        </motion.label>
+                      </StaggerItem>
                     );
                   })}
-                </div>
+                </Stagger>
               </fieldset>
               <div className="src-quiz-foot">
                 {graded && (

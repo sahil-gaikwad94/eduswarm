@@ -115,19 +115,21 @@ function Hub() {
       {/* The dock has no room for loot and rematches — the hub links to them instead. */}
       {!exam && (
         <div className="practice-shortcuts">
-          <button type="button" className="shortcut" onClick={() => navigate('flashcards')}>
+          <button type="button" className="shortcut sky-departure-gate" onClick={() => navigate('flashcards')}>
             <Layers size={18} />
             <span>
               <b>Review</b>
               <small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due now` : 'Spaced review'}</small>
             </span>
+            <span className="sky-mono-code" aria-hidden="true">DP-01</span>
           </button>
-          <button type="button" className="shortcut" onClick={() => navigate('mistakes')}>
+          <button type="button" className="shortcut sky-departure-gate" onClick={() => navigate('mistakes')}>
             <Wrench size={18} />
             <span>
               <b>Rematches</b>
               <small>{dashboard?.mistakes ? `${dashboard.mistakes} to rematch` : 'All clear'}</small>
             </span>
+            <span className="sky-mono-code" aria-hidden="true">DP-02</span>
           </button>
         </div>
       )}

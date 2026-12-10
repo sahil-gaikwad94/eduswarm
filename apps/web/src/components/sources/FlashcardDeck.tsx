@@ -1,7 +1,10 @@
 /** Self-graded flashcards. Backs are real content from the API (not hidden answers). */
 import { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, RotateCcw } from 'lucide-react';
 import { apiPost } from '../../lib/api';
+import { cx } from '../../lib/format';
+import { Dots, NumberTicker } from '../../motion/primitives';
 import { Button } from '../primitives';
 import { CitationChips } from './shared';
 import type { PublicArtifact, QuizAttemptResponse } from './types';
@@ -17,6 +20,7 @@ export function FlashcardDeck({ artifact, onCitation }: {
   const [result, setResult] = useState<QuizAttemptResponse | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const reduced = useReducedMotion();
   const flipRef = useRef<HTMLButtonElement | null>(null);
   const card = cards[index];
   const gradedCount = grades.filter((g) => g !== null).length;
@@ -66,23 +70,52 @@ export function FlashcardDeck({ artifact, onCitation }: {
 
   return (
     <div className="src-flash">
-      <p className="muted" role="status">Card {index + 1} of {cards.length} · {gradedCount} graded</p>
-      <button
-        ref={flipRef}
-        type="button"
-        className="src-flash-card"
-        onClick={() => setFlipped((v) => !v)}
-        aria-pressed={flipped}
-        aria-label={flipped ? `Card ${index + 1} back: ${card.back}. Activate to see the front.` : `Card ${index + 1} front: ${card.front}. Activate to flip.`}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowRight') { event.preventDefault(); move(1); }
-          if (event.key === 'ArrowLeft') { event.preventDefault(); move(-1); }
-        }}
-      >
-        <span className="src-flash-side">{flipped ? 'Answer' : 'Question'}</span>
-        <span className="src-flash-text">{flipped ? card.back : card.front}</span>
-        <span className="src-flash-hint">{flipped ? 'Activate to flip back' : 'Activate to flip'}</span>
-      </button>
+      <div className="src-flash-progress">
+        <p className="muted" role="status">Card <NumberTicker value={index + 1} /> of {cards.length} · {gradedCount} graded</p>
+        <Dots total={cards.length} current={gradedCount} ariaLabel="Cards graded" />
+      </div>
+      <div className="src-flash-stage">
+        {index < cards.length - 1 && <div className="src-flash-peek" aria-hidden />}
+        <motion.div
+          key={index}
+          className="src-flash-drag"
+          drag={reduced ? false : 'x'}
+          dragMomentum={false}
+          dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
+          dragElastic={0.6}
+          onDragEnd={(_, info) => {
+            if (info.offset.x > 110 || info.velocity.x > 800) grade(true);
+            else if (info.offset.x < -110 || info.velocity.x < -800) grade(false);
+          }}
+        >
+          <button
+            ref={flipRef}
+            type="button"
+            className="src-flash-card src-flash-scene"
+            onClick={() => setFlipped((v) => !v)}
+            aria-pressed={flipped}
+            aria-label={flipped ? `Card ${index + 1} back: ${card.back}. Activate to see the front.` : `Card ${index + 1} front: ${card.front}. Activate to flip.`}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowRight') { event.preventDefault(); move(1); }
+              if (event.key === 'ArrowLeft') { event.preventDefault(); move(-1); }
+            }}
+          >
+            <span className={cx('src-flash-inner', flipped && 'flipped')}>
+              <span className="src-flash-face" aria-hidden={flipped}>
+                <span className="src-flash-side">Question</span>
+                <span className="src-flash-text">{card.front}</span>
+                <span className="src-flash-hint">Activate to flip</span>
+              </span>
+              <span className="src-flash-face src-flash-back" aria-hidden={!flipped}>
+                <span className="src-flash-side">Answer</span>
+                <span className="src-flash-text">{card.back}</span>
+                <span className="src-flash-hint">Activate to flip back</span>
+              </span>
+            </span>
+          </button>
+        </motion.div>
+      </div>
+      {!reduced && <p className="muted">Swipe right for Known, left for Still learning — or use the buttons below.</p>}
       <CitationChips refs={card.claimRefs} onCitation={onCitation} label={`Source passages for card ${index + 1}`} />
       {error && <p className="composer-notice" role="alert">{error}</p>}
       <div className="src-flash-actions">

@@ -9,7 +9,9 @@ import { useApp } from '../app/store';
 import { apiGet, apiPost } from '../lib/api';
 import { cx } from '../lib/format';
 import { haptic } from '../lib/haptics';
-import { Bar } from '../motion/primitives';
+import { motion, useReducedMotion } from 'framer-motion';
+import { NumberTicker } from '../motion/primitives';
+import { Dots } from '../motion/primitives';
 import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
@@ -37,6 +39,7 @@ function nextInterval(card: Card, quality: number): string {
 export function Flashcards() {
   const { topics, selected, guest, user, openSignIn, navigate, refresh, dashboard } = useApp();
   const { toast } = useToast();
+  const reduced = useReducedMotion();
   const [queue, setQueue] = useState<Card[]>([]);
   const [total, setTotal] = useState(0);
   const [done, setDone] = useState(0);
@@ -183,10 +186,25 @@ export function Flashcards() {
             <span className={cx('pill', card.fresh ? 'pill-accent' : 'pill-gold')}>{card.fresh ? 'New chest' : 'Due chest'}</span>
             {topicTitle && <span className="dim">{topicTitle}</span>}
             <span className="grow" />
-            <span className="num">{done} / {Math.max(total, done + queue.length)}</span>
+            <span className="num"><NumberTicker value={done} /> / {Math.max(total, done + queue.length)}</span>
           </div>
-          <Bar value={progress} label="Session progress" />
+          <div className="flashcard-dots-row">
+            <Dots total={Math.max(total, done + queue.length)} current={done} size="sm" ariaLabel={`Cards opened: ${done} of ${Math.max(total, done + queue.length)}`} />
+            <span className="muted" role="status">{Math.round(progress * 100)}% through the postcard stack</span>
+          </div>
 
+          <motion.div
+            key={card.cardKey}
+            className="src-flash-drag"
+            drag={reduced || !flipped || busy ? false : 'x'}
+            dragMomentum={false}
+            dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
+            dragElastic={0.6}
+            onDragEnd={(_, info) => {
+              if (info.offset.x > 110 || info.velocity.x > 800) void grade(4);
+              else if (info.offset.x < -110 || info.velocity.x < -800) void grade(1);
+            }}
+          >
           <button
             type="button"
             className={cx('flashcard', flipped && 'flipped')}
@@ -207,6 +225,7 @@ export function Flashcards() {
               </span>
             </span>
           </button>
+          </motion.div>
 
           <div className="srs-grades" role="group" aria-label="Grade your recall">
             {GRADES.map((item) => (
@@ -224,7 +243,7 @@ export function Flashcards() {
             ))}
           </div>
           <p className="muted keys-hint">
-            <kbd className="kbd">Space</kbd> flip · <kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> grade{!flipped ? ' (flip the card first)' : ''}
+            <kbd className="kbd">Space</kbd> flip · <kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> grade{!flipped ? ' (flip the card first)' : ''}{flipped && !reduced ? ' · or swipe right for Good, left for Again' : ''}
           </p>
         </div>
       ) : (

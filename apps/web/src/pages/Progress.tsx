@@ -8,7 +8,7 @@ import { Award, Check, Flag, Flame, Lock, Star, Target, TrendingUp, X } from 'lu
 import { preselectPractice, useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { cx, masteryBand, shortWeekday } from '../lib/format';
-import { Bar, Ring, Segmented } from '../motion/primitives';
+import { Bar, Dots, Ring, Segmented, Sheet } from '../motion/primitives';
 import { Button, Card, Empty, Skeleton } from '../components/primitives';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
@@ -37,6 +37,7 @@ export function Progress() {
   const [loading, setLoading] = useState(true);
   const [metric, setMetric] = useState<Metric>('attempts');
   const [open, setOpen] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<Day | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -182,6 +183,15 @@ export function Progress() {
               ))}
             </div>
           ) : <Skeleton kind="card" />}
+          {days.length > 0 && (
+            <div className="sky-day-chips" aria-label="Day details">
+              {days.map((day) => (
+                <button key={day.date} type="button" className="pill" aria-haspopup="dialog" aria-label={`${day.date}: ${day[metric]} ${unit}, ${day.attempts} attempts, ${day.correct} correct, ${day.xp} XP, ${day.reviews} reviews. Show day details.`} onClick={() => setSelectedDay(day)}>
+                  {day.label || shortWeekday(day.date)} · {day[metric]} {unit}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="progress-week-foot">
             <span className="muted">
               {activeDays} active {activeDays === 1 ? 'day' : 'days'}
@@ -208,6 +218,7 @@ export function Progress() {
                   <b>{item.module}</b>
                   <small>{item.completed}/{item.topics} places lit</small>
                 </div>
+                <Dots total={item.topics} current={item.completed} size="sm" ariaLabel={`${item.module}: ${item.completed} of ${item.topics} places lit`} />
               </div>
             ))}
           </div>
@@ -293,6 +304,19 @@ export function Progress() {
           </div>
         )}
       </section>
+
+      <Sheet open={Boolean(selectedDay)} onClose={() => setSelectedDay(null)} title={selectedDay ? selectedDay.date : ''} eyebrow="Contribution skyline · day detail">
+        {selectedDay && (
+          <div className="sky-day-sheet">
+            <div className="sky-day-stats">
+              <div><b>{selectedDay.attempts}</b><small>Attempts</small></div>
+              <div><b>{selectedDay.correct}</b><small>Correct</small></div>
+              <div><b>{selectedDay.xp}</b><small>XP</small></div>
+            </div>
+            <p className="muted">{selectedDay.reviews} flashcard reviews that day. Counts only — this is everything the weekly record keeps.</p>
+          </div>
+        )}
+      </Sheet>
     </>
   );
 }

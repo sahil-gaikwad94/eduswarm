@@ -13,7 +13,7 @@ import { API, apiGet, apiPost, apiPut } from '../lib/api';
 import { cx, safeExternalHref } from '../lib/format';
 import { useApp } from '../app/store';
 import { Sheet } from '../motion/primitives';
-import { Button, Skeleton } from './primitives';
+import { Button, Marker, Skeleton } from './primitives';
 import { RichText } from './RichText';
 
 type Article = {
@@ -418,7 +418,7 @@ export function ArticleReader({
                 <ul>
                   {highlights.map((highlight) => (
                     <li key={highlight.id}>
-                      <blockquote>{highlight.text}</blockquote>
+                      <blockquote><Marker>{highlight.text}</Marker></blockquote>
                       {highlight.note && <p className="muted">{highlight.note}</p>}
                       <button type="button" className="icon-btn" aria-label="Remove highlight" onClick={() => removeHighlight(highlight.id)}>
                         <X size={13} />

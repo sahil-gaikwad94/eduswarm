@@ -6,14 +6,14 @@
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight, BookOpen, Brain, ChevronDown, Search, Zap,
+  ArrowRight, BookOpen, Brain, CheckCircle2, ChevronDown, Clock, Flame, Search, Sun, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
 import { apiGet } from '../lib/api';
 import { UNIVERSES, universeById } from '../lib/theme';
 import { BAND_LABEL, cx, firstName, formatNumber, greeting, longDate, masteryBand } from '../lib/format';
-import { Bar, NumberTicker, Segmented } from '../motion/primitives';
+import { Bar, NumberTicker, Segmented, Sheet } from '../motion/primitives';
 import { Button, Card } from '../components/primitives';
 import { SubjectShelf, buildSubjects } from '../components/SubjectShelf';
 import { KnowledgeGraph } from '../components/KnowledgeGraph';
@@ -29,6 +29,7 @@ export function Home() {
   const [openBook, setOpenBook] = useState<string | null>(null);
   const [syllabusView, setSyllabusView] = useState<'list' | 'graph'>('list');
   const [dueTopicIds, setDueTopicIds] = useState<Set<string>>(new Set());
+  const [selectedDay, setSelectedDay] = useState<{ date: string; xp: number; attempts: number; correct: number } | null>(null);
 
   // FSRS-due topics paint amber on the graph; fetch once when it first opens.
   useEffect(() => {
@@ -65,6 +66,8 @@ export function Home() {
   const streakDays = dashboard?.streak?.current || 0;
   const weekMax = Math.max(1, ...(dashboard?.week || []).map((day) => day.xp));
   const done = completed.size;
+  // Dashboard-banner theming: copy + icon swap together by today's state.
+  const boardVariant = dueCount > 0 ? 'due' : streakDays > 0 && !dashboard?.streak?.activeToday ? 'risk' : 'clear';
 
   const subjects = useMemo(() => buildSubjects(visible, completed, mastery), [visible, completed, mastery]);
   const openSubject = subjects.find((item) => item.module === openBook) || null;
@@ -117,6 +120,12 @@ export function Home() {
         </div>
       </ArtStage>
 
+      <div className="sky-board-banner animate-rise" data-variant={boardVariant} role="status">
+        {boardVariant === 'due' && <><span className="continue-icon"><Clock size={22} /></span><div className="grow"><span className="sky-mono-code">DEP · Due reviews</span><b>Departures due</b><p className="muted">{dueCount} {dueCount === 1 ? 'card is' : 'cards are'} due — clear them before they pile up.</p></div><Button iconRight={<ArrowRight size={17} />} onClick={() => navigate('flashcards')}>Review due cards</Button></>}
+        {boardVariant === 'risk' && <><span className="continue-icon"><Flame size={22} /></span><div className="grow"><span className="sky-mono-code">DEP · Streak</span><b>Streak at risk</b><p className="muted">{streakDays}-day streak — one short session keeps it alive today.</p></div><Button iconRight={<ArrowRight size={17} />} onClick={() => navigate('plan')}>Today’s plan</Button></>}
+        {boardVariant === 'clear' && <><span className="continue-icon"><Sun size={22} /></span><div className="grow"><span className="sky-mono-code">DEP · All clear</span><b>Clear skies</b><p className="muted">Nothing due. Pick up the route below whenever you are ready.</p></div>{resume && <Button iconRight={<ArrowRight size={17} />} onClick={() => choose(resume)}>Set out</Button>}</>}
+      </div>
+
       {dashboard?.memory?.examForecast && dashboard.memory.examForecast.projectedRetention !== null && (
         <div className="stage-overlap animate-rise">
           <Card className="continue-card forecast-card">
@@ -148,7 +157,7 @@ export function Home() {
             <circle className="node" cx="18" cy="35" r="4" />
             <circle className="node" cx="582" cy="29" r="4" />
           </svg>
-          <Card className="continue-card sky-postcard">
+          <Card className="continue-card sky-postcard sky-shine">
             <span className="continue-icon"><BookOpen size={22} /></span>
             <div className="grow">
               <p className="eyebrow">{done ? 'Next stop' : 'Start here'}</p>
@@ -158,20 +167,32 @@ export function Home() {
             <span className="sky-postcard-stub">
               <span>Due<b>{dueCount}</b></span>
               <span>{streakDays}-day streak</span>
-              {(dashboard?.week?.length ?? 0) > 0 && (
-                <span className="sky-skyline" aria-hidden="true">
-                  {(dashboard?.week || []).map((day) => (
-                    <span key={day.date} className={cx('sky-heat-tile', day.date === new Date().toISOString().slice(0, 10) && 'today')} data-level={day.xp > 0 ? Math.min(4, Math.max(1, Math.ceil((day.xp / weekMax) * 4))) : 0} />
-                  ))}
-                </span>
-              )}
-              <span className="sr-only">This week: {(dashboard?.week || []).reduce((sum, day) => sum + day.xp, 0)} XP across {(dashboard?.week || []).filter((day) => day.xp > 0).length} active days.</span>
             </span>
             <div className="continue-actions">
               <Button variant="secondary" onClick={() => navigate('plan')}>Today’s plan</Button>
               <Button iconRight={<ArrowRight size={17} />} onClick={() => choose(resume)}>Set out</Button>
             </div>
           </Card>
+          {(dashboard?.week?.length ?? 0) > 0 && (
+            <div className="sky-due-rail" aria-label="This week skyline and due rail">
+              <span className="sky-mono-code">Skyline · tap a day</span>
+              {(dashboard?.week || []).map((day) => (
+                <button
+                  key={day.date}
+                  type="button"
+                  className="sky-heat-tile-btn"
+                  aria-label={`${day.date}: ${day.xp} XP, ${day.attempts} attempts, ${day.correct} correct. Show day details.`}
+                  aria-haspopup="dialog"
+                  onClick={() => setSelectedDay(day)}
+                >
+                  <span aria-hidden="true" className={cx('sky-heat-tile', day.date === new Date().toISOString().slice(0, 10) && 'today')} data-level={day.xp > 0 ? Math.min(4, Math.max(1, Math.ceil((day.xp / weekMax) * 4))) : 0} />
+                </button>
+              ))}
+              <button type="button" className="pill" onClick={() => navigate('flashcards')} aria-label={`${dueCount} cards due. Review due cards.`}>{dueCount} due</button>
+              <span className="pill"><Flame size={13} aria-hidden /> {streakDays}-day streak</span>
+              <span className="pill pill-lime">{(dashboard?.week || []).reduce((sum, day) => sum + day.xp, 0)} XP this week</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -259,6 +280,20 @@ export function Home() {
         )}
 
       </section>
+
+      <Sheet open={Boolean(selectedDay)} onClose={() => setSelectedDay(null)} title={selectedDay ? selectedDay.date : ''} eyebrow="Contribution skyline · day detail">
+        {selectedDay && (
+          <div className="sky-day-sheet">
+            <div className="sky-day-stats">
+              <div><b>{selectedDay.xp}</b><small>XP that day</small></div>
+              <div><b>{selectedDay.attempts}</b><small>Attempts</small></div>
+              <div><b>{selectedDay.correct}</b><small>Correct</small></div>
+            </div>
+            <p className="muted">Counts only — this is everything the week record keeps for that day.</p>
+            <Button variant="secondary" iconRight={<CheckCircle2 size={16} />} onClick={() => { setSelectedDay(null); navigate('progress'); }}>See the full logbook</Button>
+          </div>
+        )}
+      </Sheet>
     </>
   );
 }

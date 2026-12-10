@@ -2489,3 +2489,143 @@
   .src-panel, .src-detail-head, .src-reader-doc { padding: var(--s-4); }
   .src-flash-text { font-size: var(--text-lg); }
 }
+
+/* ============================================================================
+   Sky layout pass 2 (pages layer fallback — .sky-* utilities in sky.css
+   win when the components pass lands its versions). Tokens only.
+   ========================================================================== */
+@layer pages {
+  /* Consumed primitives (fallbacks until motion/components land theirs) */
+  .sky-copy-btn { min-height: 44px; min-width: 44px; }
+  .sky-mono-code { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.08em; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* Landing postcard fan (desktop: absolute top-right over the stage art space;
+     mobile: stacks above the headline via normal flow) */
+  .landing-fan { position: absolute; top: clamp(var(--s-5), 6vw, 72px); right: clamp(var(--s-4), 4vw, 72px); width: min(340px, 34vw); z-index: 2; pointer-events: none; }
+  .landing-fan-stack { position: relative; height: 210px; }
+  .landing-fan-card { position: absolute; left: 50%; top: 0; width: 132px; transform-origin: 50% 92%; filter: drop-shadow(var(--shadow-md)); }
+  .landing-fan-card:nth-child(1) { transform: translateX(-118%) rotate(-8deg); }
+  .landing-fan-card:nth-child(2) { transform: translateX(-50%) rotate(0deg); z-index: 2; }
+  .landing-fan-card:nth-child(3) { transform: translateX(18%) rotate(8deg); }
+  .landing-fan-arc { position: absolute; inset: auto -12% -34px -12%; width: 124%; height: 56px; overflow: visible; }
+  .landing-fan-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); justify-content: center; margin-top: var(--s-7); }
+  .landing-fan-chips span { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.06em; color: var(--card-ink); background: var(--glass-strong); border: 1px dashed var(--line-2); border-radius: var(--r-pill); padding: 6px 12px; }
+  @media (max-width: 900px) {
+    .landing-fan { position: relative; top: auto; right: auto; width: min(320px, 84vw); margin: 0 auto var(--s-4); }
+    .landing-hero-content { max-width: none; }
+  }
+  @media (max-width: 640px) {
+    .landing-fan-stack { height: 168px; }
+    .landing-fan-card { width: 104px; }
+    .landing-fan-card:nth-child(1) { transform: translateX(-112%) rotate(-8deg); }
+    .landing-fan-card:nth-child(3) { transform: translateX(12%) rotate(8deg); }
+    .landing-marquee { margin-top: var(--s-6); }
+  }
+
+  /* Home today-board banner + tappable heat tiles + due rail */
+  .sky-board-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-4) var(--s-5); margin-bottom: var(--s-4); border: 1px solid var(--line-2); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-sm); }
+  .sky-board-banner[data-variant="due"] { border-left: 4px solid var(--accent-strong); }
+  .sky-board-banner[data-variant="risk"] { border-left: 4px solid var(--sky-gold); }
+  .sky-board-banner[data-variant="clear"] { border-left: 4px solid var(--success); }
+  .sky-board-banner b { font-family: var(--font-display); font-size: var(--text-lg); }
+  .sky-board-banner .sky-mono-code { display: block; margin-bottom: 2px; }
+  .sky-board-banner .btn { margin-left: auto; min-height: 44px; }
+  .sky-heat-tile-btn { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--r-md); }
+  .sky-heat-tile-btn:focus-visible { outline: none; box-shadow: var(--focus); }
+  .sky-heat-tile-btn .sky-heat-tile { pointer-events: none; }
+  .sky-day-sheet { display: grid; gap: var(--s-3); }
+  .sky-day-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
+  .sky-day-stats > div { display: grid; gap: 2px; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+  .sky-day-stats b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-lg); }
+  .sky-day-stats small { color: var(--ink-2); }
+  .sky-due-rail { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
+  .sky-due-rail .pill { min-height: 44px; display: inline-flex; align-items: center; }
+  button.sky-heat-tile-btn { flex: none; }
+  @media (max-width: 640px) {
+    .sky-board-banner .btn { margin-left: 0; width: 100%; }
+    .sky-skyline .sky-heat-tile-btn { min-width: 44px; }
+  }
+
+  /* Today cockpit clock */
+  .mission-console .console-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; font-size: clamp(2.25rem, 6vw, 3.25rem); }
+  .plan-block .sky-mono-code { flex: none; }
+
+  /* Lesson scrapbook: taped note + completion stamp */
+  .sky-taped-note { position: relative; transform: rotate(-1deg); }
+  .sky-taped-note::before { content: ''; position: absolute; top: -12px; left: 50%; transform: translateX(-50%) rotate(-2deg); width: 104px; height: 24px; border-radius: 3px; background: var(--accent-soft); border: 1px dashed var(--line-2); opacity: 0.9; pointer-events: none; }
+  .sky-lesson-stamp { transform: rotate(-6deg); }
+  .sky-scrapbook-head { border-bottom: 3px double var(--line-2); }
+
+  /* Practice flight-board head + departure gates */
+  .sky-flight-board-head { border: 1px solid var(--line-2); border-left: 4px solid var(--accent-strong); border-radius: var(--r-xl); padding: var(--s-4) var(--s-5); background: var(--surface); }
+  .sky-flight-board-head .sky-mono-code { display: block; margin-bottom: var(--s-1); }
+  .sky-departure-gate { position: relative; }
+  .sky-departure-gate .sky-mono-code { margin-left: auto; }
+  .practice-modes { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
+  .mock-palette .palette-grid button { min-width: 44px; min-height: 44px; }
+
+  /* Flashcards dots row */
+  .flashcard-dots-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-top: var(--s-2); }
+  .flashcard-dots-row .muted { font-size: var(--text-sm); }
+
+  /* Discover morphing bar: collapsed = trigger button + wrapping chips;
+     expanded (Explore selected) = tabs scroll row, search gets full width */
+  .discover-morphbar { display: grid; gap: var(--s-3); margin-bottom: var(--s-4); min-width: 0; }
+  .discover-morph-trigger { justify-self: start; min-height: 44px; }
+  .discover-morphbar[data-state="expanded"] .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .discover-morphbar[data-state="expanded"] .discover-explore-form { width: 100%; }
+  .discover-morphbar[data-state="expanded"] .room-search { flex: 1 1 100%; }
+  @media (max-width: 640px) {
+    .discover-morphbar .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+    .discover-morph-trigger { width: 100%; justify-content: center; }
+  }
+
+  /* Sources folder fan preview */
+  .src-fan-preview-btn { min-height: 44px; }
+  .src-fan { display: grid; gap: var(--s-2); margin-top: var(--s-3); padding-top: var(--s-2); border-top: 1px dashed var(--line-2); }
+  .src-fan-item { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); font-size: var(--text-sm); font-weight: 700; color: var(--ink-2); min-width: 0; }
+  .src-fan-item:nth-child(1) { transform: rotate(-1.5deg); }
+  .src-fan-item:nth-child(2) { transform: rotate(0.6deg); }
+  .src-fan-item:nth-child(3) { transform: rotate(-0.8deg); }
+  .src-fan-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @keyframes sky-fan-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; } }
+  .src-fan-item { animation: sky-fan-up var(--dur-2) var(--ease-out) both; }
+  .src-fan-item:nth-child(2) { animation-delay: 60ms; }
+  .src-fan-item:nth-child(3) { animation-delay: 120ms; }
+
+  /* Spaces island banner + Missions dossier variants */
+  .sky-island-banner { border: 1px solid var(--line-2); border-radius: var(--r-xl); padding: var(--s-4) var(--s-5); background: var(--surface); }
+  .sky-mission-dossier[data-status="completed"] { border: 1px dashed var(--sky-gold); }
+  .sky-mission-dossier[data-status="needs_revision"], .sky-mission-dossier[data-status="paused"] { border-left: 4px solid var(--warning); }
+  .sky-mission-dossier[data-status="ready"], .sky-mission-dossier[data-status="active"] { border-left: 4px solid var(--accent-strong); }
+
+  /* Progress/Profile tappable week bars become real buttons */
+  .sky-week-bar-btn { display: grid; justify-items: center; gap: 4px; min-width: 44px; min-height: 44px; padding: 4px 2px; border: 0; background: none; cursor: pointer; border-radius: var(--r-md); color: inherit; font: inherit; }
+  .sky-week-bar-btn:focus-visible { outline: none; box-shadow: var(--focus); }
+  .sky-week-bar-btn[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--accent-strong); }
+  .mastery-row .sky-seg-progress { flex: 1 1 120px; max-width: 180px; margin-left: auto; }
+
+  /* Mistakes retry stamp slot */
+  .sky-retry-stamp { transform: rotate(-4deg); }
+
+  /* Onboarding passport stamps: done steps stamp-rotate gold */
+  .onboarding-steps li.done span { transform: rotate(-6deg); }
+  .sky-finale-statement { text-wrap: balance; }
+  .sky-logbook { border-left: 4px solid var(--accent-strong); }
+  .sky-day-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+  .sky-day-chips .pill { min-height: 44px; cursor: pointer; font: inherit; }
+  .mastery-row { flex-wrap: wrap; }
+
+  /* Book chrome plate (surrounding layout only) */
+  .sky-book-plate { border-top: 3px double var(--line-2); }
+
+  @media (max-width: 640px) {
+    .sky-taped-note { transform: none; }
+    .src-fan-item:nth-child(1), .src-fan-item:nth-child(2), .src-fan-item:nth-child(3) { transform: none; }
+    .sky-day-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .src-fan-item { animation: none; }
+    .sky-taped-note { transform: none; }
+  }
+}

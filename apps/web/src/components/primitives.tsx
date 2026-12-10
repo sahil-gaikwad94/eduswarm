@@ -1,7 +1,8 @@
 /** The shared UI vocabulary. Styling lives in design/components.css. */
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { cx, initials } from '../lib/format';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
+import { Bookmark, Check, Copy } from 'lucide-react';
+import { copyText, cx, initials } from '../lib/format';
 import { SPRING } from '../motion/primitives';
 
 /* --------------------------------------------------------------- buttons */
@@ -39,6 +40,116 @@ export function IconButton({ label, className, children, ...rest }: React.Button
     <button type="button" className={cx('icon-btn', className)} aria-label={label} title={label} {...rest}>
       {children}
     </button>
+  );
+}
+
+/* ------------------------------------------- morph actions + marker */
+
+/** Keyed icon/label swap: scale+y pop on SPRING.snappy, fade-only when reduced. */
+function MorphSwap({ morphKey, reduced, children }: { morphKey: string; reduced: boolean | null; children: React.ReactNode }) {
+  return (
+    <AnimatePresence initial={false} mode="wait">
+      <motion.span
+        key={morphKey}
+        className="sky-morph-icon"
+        initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.7, y: 3 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.7, y: -3 }}
+        transition={reduced ? { duration: 0.12 } : SPRING.snappy}
+      >
+        {children}
+      </motion.span>
+    </AnimatePresence>
+  );
+}
+
+/** Copies `text`; icon + label morph copy→check for ~1.8s (no morph when reduced). */
+export function CopyButton({ text, label = 'Copy', copiedLabel = 'Copied', ariaLabel, className, variant = 'ghost', size = 'sm', disabled }: {
+  text: string;
+  label?: string;
+  copiedLabel?: string;
+  ariaLabel?: string;
+  className?: string;
+  variant?: ButtonVariant;
+  size?: 'sm' | 'md' | 'lg';
+  disabled?: boolean;
+}) {
+  const reduced = useReducedMotion();
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = async () => {
+    if (disabled) return;
+    if (await copyText(text)) {
+      setCopied(true);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 1800);
+    }
+  };
+  const morphKey = copied ? 'copied' : 'copy';
+  return (
+    <Button
+      variant={variant}
+      size={size}
+      className={className}
+      disabled={disabled}
+      onClick={() => void copy()}
+      aria-label={copied ? copiedLabel : (ariaLabel ?? label)}
+      icon={(
+        <MorphSwap morphKey={morphKey} reduced={reduced}>
+          {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+        </MorphSwap>
+      )}
+    >
+      <MorphSwap morphKey={morphKey} reduced={reduced}>{copied ? copiedLabel : label}</MorphSwap>
+    </Button>
+  );
+}
+
+/** Bookmark toggle: outline→filled morph with aria-pressed. Handler lives with the caller. */
+export function SaveToggleButton({ saved, onToggle, saveLabel = 'Save', savedLabel = 'Saved', ariaLabel, className, variant = 'ghost', savedVariant = 'soft', size = 'sm', disabled }: {
+  saved: boolean;
+  onToggle: () => void;
+  saveLabel?: string;
+  savedLabel?: string;
+  ariaLabel?: string;
+  className?: string;
+  variant?: ButtonVariant;
+  savedVariant?: ButtonVariant;
+  size?: 'sm' | 'md' | 'lg';
+  disabled?: boolean;
+}) {
+  const reduced = useReducedMotion();
+  const morphKey = saved ? 'saved' : 'unsaved';
+  return (
+    <Button
+      variant={saved ? savedVariant : variant}
+      size={size}
+      className={className}
+      disabled={disabled}
+      aria-pressed={saved}
+      aria-label={ariaLabel ?? (saved ? savedLabel : saveLabel)}
+      onClick={onToggle}
+      icon={(
+        <MorphSwap morphKey={morphKey} reduced={reduced}>
+          <Bookmark size={15} aria-hidden fill={saved ? 'currentColor' : 'none'} />
+        </MorphSwap>
+      )}
+    >
+      <MorphSwap morphKey={morphKey} reduced={reduced}>{saved ? savedLabel : saveLabel}</MorphSwap>
+    </Button>
+  );
+}
+
+/** Highlighter wash (`.sky-marker`): grows the marker background once in view. */
+export function Marker({ children, className }: { children: React.ReactNode; className?: string }) {
+  const reduced = useReducedMotion();
+  const ref = useRef<HTMLSpanElement>(null);
+  const inView = useInView(ref, { once: true });
+  return (
+    <span ref={ref} className={cx('sky-marker', (reduced || inView) && 'in', className)}>
+      {children}
+    </span>
   );
 }
 

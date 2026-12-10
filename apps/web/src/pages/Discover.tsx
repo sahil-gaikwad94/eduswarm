@@ -702,6 +702,20 @@ export function Discover() {
         />
       )}
 
+      <div className="discover-morphbar" data-state={tab === 'explore' ? 'expanded' : 'collapsed'}>
+        {tab !== 'explore' && (
+          <Button
+            variant="secondary"
+            className="discover-morph-trigger"
+            icon={<Search size={16} aria-hidden />}
+            onClick={() => {
+              setTab('explore');
+              window.setTimeout(() => document.getElementById('discover-explore-input')?.focus(), 60);
+            }}
+          >
+            Search the catalog
+          </Button>
+        )}
       <Tabs
         id="discover-tabs"
         label="Discover views"
@@ -714,6 +728,7 @@ export function Discover() {
           { id: 'explore', label: 'Explore', icon: <Search size={16} aria-hidden /> },
         ]}
       />
+      </div>
 
       {tab === 'for-you' && (
         <div role="tabpanel" id="discover-tabs-panel-for-you" aria-labelledby="discover-tabs-tab-for-you">
@@ -1001,6 +1016,7 @@ export function Discover() {
               <div className="input-icon room-search">
                 <Search size={17} aria-hidden />
                 <input
+                  id="discover-explore-input"
                   className="input input-pill"
                   value={exploreQuery}
                   onChange={(event) => setExploreQuery(event.target.value)}

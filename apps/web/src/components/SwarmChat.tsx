@@ -7,7 +7,7 @@
  * the drawer never loses the thread.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, BookOpen, Brain, Check, ChevronDown, Copy, GraduationCap, Mic, Paperclip, RotateCcw, Sparkles, Square, Wrench, X, Zap } from 'lucide-react';
+import { ArrowUp, BookOpen, Brain, Check, ChevronDown, GraduationCap, Mic, Paperclip, RotateCcw, Sparkles, Square, Wrench, X, Zap } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
 import { postSse } from '../lib/sse';
 import { useDictation } from '../lib/speech';
@@ -17,6 +17,7 @@ import { RichText } from './RichText';
 import { ChatWidgetCard, type ChatWidget } from './ChatWidgets';
 import { ChatDropOverlay, MessageAttachments, StagedFileChips, StagedTutorialChips } from './ChatAttachments';
 import { TutorialPicker } from './TutorialPicker';
+import { CopyButton } from './primitives';
 import {
   ATTACH_ACCEPT, MAX_ATTACHMENTS_PER_MESSAGE, attachmentErrorMessage, classifyFile,
   dragCarriesFiles, filesFromDataTransfer, uploadAttachment,
@@ -113,21 +114,8 @@ function ThinkingBlock({ thoughts, streaming }: { thoughts: DeanThought[]; strea
 
 /** Raw-markdown copy, the lesson CodeBlock pattern (RichText.tsx:168-174). */
 function CopyMessageButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
   if (!text) return null;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch { /* clipboard blocked — the text stays selectable */ }
-  };
-  return (
-    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copy()} aria-label={copied ? 'Copied' : 'Copy message'}>
-      {copied ? <Check size={12} /> : <Copy size={12} />}
-      {copied ? 'Copied' : 'Copy'}
-    </button>
-  );
+  return <CopyButton text={text} label="Copy" ariaLabel="Copy message" className="sky-copy-btn" />;
 }
 
 type StreamState = { sawEvent: boolean; firstDelta: boolean; errorEvent: boolean; text: string };

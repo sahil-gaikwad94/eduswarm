@@ -236,6 +236,7 @@ export function Mission() {
                             {isDone ? <Check size={15} /> : <i />}
                           </button>
                           <div className="plan-copy">
+                            <span className="sky-mono-code" aria-hidden="true">FL-{String(i + 1).padStart(2, '0')}</span>
                             <span className="pill">{KIND_LABEL[block.kind || ''] || 'leg'}</span>
                             <span className="sky-plan-status" data-state={isDone ? 'done' : isActive ? 'now' : i === nextIndex ? 'next' : 'later'}>{isDone ? 'Done' : isActive ? 'Now' : i === nextIndex ? 'Next' : 'Later'}</span>
                             <b>{block.title}</b>

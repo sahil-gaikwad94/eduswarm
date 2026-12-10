@@ -994,7 +994,8 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
         <Button variant="ghost" size="sm" onClick={goSpace}>Space: {spaceName}</Button>
       </div>
 
-      <Card className="sm-stack">
+      <Card className="sm-stack sky-mission-dossier" data-status={mission.status}>
+        <p className="sky-mono-code">Flight board · {mission.status === 'completed' ? 'Completed — stamped' : mission.status === 'needs_revision' || mission.status === 'paused' ? 'Needs attention' : mission.status === 'ready' || mission.status === 'active' ? 'Ready to fly' : 'Briefing'}</p>
         <div className="row wrap">
           {statusPill(mission.status)}
           <span className="pill sm-mono">plan v{mission.currentPlanVersion}</span>

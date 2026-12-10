@@ -316,7 +316,7 @@ export function Lesson() {
     <>
       <ScrollProgress />
 
-      <header className="chapter-spine">
+      <header className="chapter-spine sky-scrapbook-head">
         <div className="stage-bg" style={{ backgroundImage: `url("${artSrc('books')}")` }} aria-hidden="true" />
         <div className="spine-body">
           <div className="spine-crumb">
@@ -329,6 +329,7 @@ export function Lesson() {
             <span className="crumb-fact">Vol. {String(book.index + 1).padStart(2, '0')} · Ch. {String(book.chapter).padStart(2, '0')} of {book.total}</span>
           </div>
 
+          <p className="eyebrow">Scrapbook spread · Flight stop {chapterNo} of {book.total}</p>
           <h1 className="spine-title">
             <span aria-hidden className="spine-num">{chapterNo}</span>
             <span>{selected.title}</span>
@@ -366,7 +367,7 @@ export function Lesson() {
           </div>
           <div className="plate-action" ref={completeRef}>
             {isComplete ? (
-              <span className="lit-stamp"><Check size={15} /> Place lit</span>
+              <span className="lit-stamp sky-stamp sky-stamp-gold sky-lesson-stamp"><Check size={15} /> Place lit</span>
             ) : (
               <HoldButton className="btn-primary" onConfirm={markComplete} disabled={Boolean(job)} label="Hold to light">
                 <Check size={16} /> Hold to light
@@ -673,7 +674,7 @@ export function Lesson() {
             ) : null}
 
             <div className="desk" id="notes-desk">
-              <section className="desk-panel">
+              <section className="desk-panel sky-taped-note">
                 <header className="desk-head">
                   <div>
                     <span className="eyebrow">Your notes</span>

@@ -44,7 +44,7 @@ export function KitGallery() {
   return (
     <div className="gk">
       <ScrollProgress />
-      <header className="gk-top">
+      <header className="gk-top sky-island-banner">
         <span className="sticker">Kit 2.0</span>
         <h1>Calm kit</h1>
         <p>Every primitive, every state — warm paper, soft shadows, tokens only. If it looks touchable, it is.</p>

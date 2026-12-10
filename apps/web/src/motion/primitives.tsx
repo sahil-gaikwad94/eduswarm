@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
-  AnimatePresence, animate, motion, useDragControls, useReducedMotion,
+  AnimatePresence, animate, motion, useDragControls, useReducedMotion, useScroll, useSpring,
 } from 'framer-motion';
 import { X } from 'lucide-react';
 import { clamp, cx } from '../lib/format';
@@ -18,6 +18,8 @@ export const SPRING = {
   bouncy: { type: 'spring' as const, stiffness: 320, damping: 18, mass: 0.9 },
   gentle: { type: 'spring' as const, stiffness: 190, damping: 26, mass: 1 },
   heavy: { type: 'spring' as const, stiffness: 120, damping: 22, mass: 1.2 },
+  /* Massy + overdamped: fills settle with no overshoot (segmented progress). */
+  overdamped: { type: 'spring' as const, stiffness: 600, damping: 100, mass: 10 },
 };
 
 /* ------------------------------------------------------------------ hooks */
@@ -65,8 +67,8 @@ export function Reveal({ children, delay = 0, y = 20, className }: { children: R
   return (
     <motion.div
       className={className}
-      initial={reduced ? { opacity: 0 } : { opacity: 0, y }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y, filter: 'blur(6px)' }}
+      whileInView={reduced ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
       viewport={{ once: true, margin: '-40px' }}
       transition={{ duration: 0.6, delay, ease: EASE_OUT }}
     >
@@ -77,25 +79,36 @@ export function Reveal({ children, delay = 0, y = 20, className }: { children: R
 
 const staggerVariants = (reduced: boolean | null) => ({
   hidden: {},
-  show: { transition: { staggerChildren: reduced ? 0 : 0.055, delayChildren: 0.04 } },
+  show: { transition: { staggerChildren: 0, delayChildren: reduced ? 0 : 0.04 } },
 });
+/* Per-item delay is capped (idx-based, injected by Stagger below) so long
+   lists settle within ~0.44s instead of trailing past a second. */
 const itemVariants = (reduced: boolean | null) => ({
   hidden: reduced ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 },
-  show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.5, ease: EASE_OUT } },
+  show: (index: number = 0) => ({
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { duration: 0.5, ease: EASE_OUT, delay: reduced ? 0 : Math.min(index * 0.05, 0.4) },
+  }),
 });
 
 export function Stagger({ children, className }: { children: React.ReactNode; className?: string }) {
   const reduced = useReducedMotion();
   return (
     <motion.div className={className} variants={staggerVariants(reduced)} initial="hidden" whileInView="show" viewport={{ once: true, margin: '-30px' }}>
-      {children}
+      {React.Children.map(children, (child, index) => (
+        React.isValidElement(child) && child.type === StaggerItem
+          ? React.cloneElement(child as React.ReactElement<{ index?: number }>, { index })
+          : child
+      ))}
     </motion.div>
   );
 }
 
-export function StaggerItem({ children, className }: { children: React.ReactNode; className?: string }) {
+export function StaggerItem({ children, className, index }: { children: React.ReactNode; className?: string; index?: number }) {
   const reduced = useReducedMotion();
-  return <motion.div className={className} variants={itemVariants(reduced)}>{children}</motion.div>;
+  return <motion.div className={className} custom={index ?? 0} variants={itemVariants(reduced)}>{children}</motion.div>;
 }
 
 /** Mount/unmount with a small scale + fade. */
@@ -211,6 +224,121 @@ export function Bar({ value, tone = '', className, label, delay = 0 }: { value: 
         transition={{ duration: reduced ? 0 : 0.9, ease: EASE_OUT, delay }}
       />
     </div>
+  );
+}
+
+/**
+ * 2px top hairline tracking page (or container) scroll, spring-smoothed.
+ * Distinct from the components/primitives ScrollProgress (manual listener,
+ * sticky 3px `.progress-line`): this one is fixed + transform-driven.
+ * Mount once per scroller; pass `targetRef` for an inner scroll container.
+ */
+export function ScrollProgress({ targetRef, className }: {
+  targetRef?: React.RefObject<HTMLElement | null>;
+  className?: string;
+}) {
+  const reduced = useReducedMotion();
+  const { scrollYProgress } = useScroll(targetRef ? { container: targetRef } : undefined);
+  const smooth = useSpring(scrollYProgress, { stiffness: 140, damping: 30, mass: 0.4 });
+  return (
+    <motion.div
+      aria-hidden
+      className={cx('sky-scroll-progress', className)}
+      style={{ scaleX: reduced ? scrollYProgress : smooth }}
+    />
+  );
+}
+
+/**
+ * Labeled segmented progress. `current` is the COMPLETED count (0–total):
+ * segments before it are filled, the next segment reads as active (tint),
+ * the rest stay queued. Fills settle with the overdamped spring, staggered
+ * by position (delay capped). Pair with NumberTicker for a counted readout
+ * (e.g. `<NumberTicker value={current}/> of {total}` beside the segments).
+ */
+export function Dots({ total, current, ariaLabel, size = 'md', className }: {
+  total: number;
+  current: number;
+  ariaLabel?: string;
+  size?: 'sm' | 'md';
+  className?: string;
+}) {
+  const reduced = useReducedMotion();
+  const count = Math.max(0, Math.floor(total));
+  const done = clamp(Math.floor(current), 0, count);
+  if (!count) return null;
+  return (
+    <div
+      className={cx('sky-seg-progress', className)}
+      data-size={size}
+      role="progressbar"
+      aria-valuenow={done}
+      aria-valuemin={0}
+      aria-valuemax={count}
+      aria-valuetext={`${done} of ${count}`}
+      aria-label={ariaLabel}
+    >
+      {Array.from({ length: count }, (_, i) => {
+        const state = i < done ? 'done' : i === done ? 'next' : 'todo';
+        return (
+          <span key={i} className="sky-seg" aria-hidden>
+            <motion.span
+              className={cx('sky-seg-fill', state === 'next' && 'is-next')}
+              initial={false}
+              animate={{ scaleX: state === 'todo' ? 0 : 1 }}
+              transition={reduced ? { duration: 0 } : { ...SPRING.overdamped, delay: Math.min(i * 0.03, 0.3) }}
+            />
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Rotating headline word (Landing). Swaps on an interval with a y-slide;
+ * screen readers get the full word list once via sr-only text while the
+ * animated slot is aria-hidden. Reduced motion / single word: static text.
+ */
+export function WordRotate({ words, className, intervalMs = 2400 }: {
+  words: string[];
+  className?: string;
+  intervalMs?: number;
+}) {
+  const reduced = useReducedMotion();
+  const [index, setIndex] = useState(0);
+  const count = words.length;
+
+  useEffect(() => {
+    if (reduced || count < 2) return undefined;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') setIndex((v) => (v + 1) % count);
+    }, intervalMs);
+    return () => window.clearInterval(id);
+  }, [reduced, count, intervalMs]);
+
+  if (!count) return null;
+  if (reduced || count === 1) {
+    return <span className={cx('sky-word-rotate', className)}>{words[0]}</span>;
+  }
+  return (
+    <span className={cx('sky-word-rotate', className)}>
+      <span className="sr-only">{words.join(', ')}</span>
+      <span aria-hidden>
+        <AnimatePresence initial={false} mode="popLayout">
+          <motion.span
+            key={index}
+            style={{ display: 'inline-block' }}
+            initial={{ y: '110%', opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: '-110%', opacity: 0 }}
+            transition={SPRING.snappy}
+          >
+            {words[index % count]}
+          </motion.span>
+        </AnimatePresence>
+      </span>
+    </span>
   );
 }
 
