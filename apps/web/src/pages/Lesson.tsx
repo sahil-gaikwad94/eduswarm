@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
-import { apiGet, apiPost, apiPut } from '../lib/api';
+import { MODEL_TIMEOUT_MS, apiGet, apiPost, apiPut } from '../lib/api';
 import { universeById } from '../lib/theme';
 import { BAND_LABEL, clamp, cx, masteryBand } from '../lib/format';
 import { celebrate, originOf } from '../motion/celebrate';
@@ -254,7 +254,7 @@ export function Lesson() {
     if (!requireAccount()) return;
     setDoubtBusy(true);
     try {
-      const data = await apiPost('/api/doubt', { topicId, question: clean });
+      const data = await apiPost('/api/doubt', { topicId, question: clean }, { timeoutMs: MODEL_TIMEOUT_MS });
       setDoubtAnswer({ answer: data.answer, related: data.related || [] });
     } catch (e) {
       setDoubtAnswer({ answer: (e as Error).message || 'The doubt solver is unavailable right now.' });

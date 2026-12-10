@@ -722,7 +722,7 @@ export function DeanChat({
               {message.role === 'assistant' && message.thoughts?.length ? (
                 <ThinkingBlock thoughts={message.thoughts} streaming={message.streaming} />
               ) : null}
-              <div className="dean-bubble">
+              <div className={cx('dean-bubble', message.streaming && 'streaming')}>
                 <MessageAttachments attachments={message.attachments} tutorials={message.tutorials} />
                 {message.regenerating && <p className="dean-regen-note">Regenerating…</p>}
                 {message.content ? <RichText text={message.content} /> : message.streaming ? <span className="dean-typing" aria-label="Writing"><i /><i /><i /></span> : message.error ? <p className="muted">No answer came back. Try again.</p> : null}

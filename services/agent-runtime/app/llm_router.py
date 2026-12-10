@@ -93,21 +93,67 @@ COOLDOWN_SECONDS = {
 }
 
 
-# Fixed budgets. These are NOT configurable: the whole point of this module is
-# that a deployment never has to tune model behaviour. A lesson is ~3k tokens of
-# JSON, six models is enough to survive a bad day on the free tier, and 480s
-# keeps the job inside the API's 600s wait window.
+# Budgets (env-tunable, read at call time via the accessors below so tests and
+# deployments can shorten them without a code change):
+#  - per provider call: LLM_CALL_TIMEOUT_MS (default 180s) — a slow primary is
+#    abandoned at this cap so fallbacks still get time (urllib's `timeout` is
+#    the socket connect/read timeout; there is no separate httpx/openai client
+#    here, and no hidden 90s default anywhere on this path);
+#  - whole chain: LLM_TOTAL_BUDGET_MS (default 300s) for chat; the structured
+#    lesson chain keeps 480s (LLM_STRUCTURED_TOTAL_BUDGET_MS) inside the API's
+#    600s job wait window.
+# Every attempt's deadline is min(per-call, remaining-total): variant retries
+# share one deadline (see rag._attempt_model), never a fresh full timeout.
+def _env_budget_seconds(name: str, default_ms: float) -> float:
+    raw = os.getenv(name, "").strip()
+    try:
+        value = float(raw)
+    except ValueError:
+        return default_ms / 1000.0
+    return value / 1000.0 if value >= 100 else default_ms / 1000.0
+
+
+def call_timeout_seconds() -> float:
+    """Per-provider-call socket timeout in seconds (default 180)."""
+    return _env_budget_seconds("LLM_CALL_TIMEOUT_MS", 180_000)
+
+
+def chat_total_budget_seconds() -> float:
+    """Whole chat chain budget in seconds (default 300)."""
+    return _env_budget_seconds("LLM_TOTAL_BUDGET_MS", 300_000)
+
+
+def structured_total_budget_seconds() -> float:
+    """Whole structured chain budget in seconds (default 480)."""
+    return _env_budget_seconds("LLM_STRUCTURED_TOTAL_BUDGET_MS", 480_000)
+
+
+def http_timeout_config() -> dict[str, float]:
+    """Explicit transport timeouts, assertable by tests/ops.
+
+    urllib exposes a single socket timeout (connect + each read stage to the
+    same value), so `read` carries the per-call budget while connect is
+    documented at 10s; `write` mirrors read (180s) as the design target for
+    any future httpx migration. Pool acquisition is instantaneous (urllib
+    opens a fresh connection per request), hence 10s.
+    """
+    call = call_timeout_seconds()
+    return {"connect": 10.0, "read": call, "write": call, "pool": 10.0}
+
+
 STRUCTURED_MAX_TOKENS = 4096
 # The deep lesson is long form: ~3000 words of notes in its own call needs far
 # more room than the standard budget, or the JSON truncates mid-object. Deep
 # splits notes and practice across two calls so each one fits this budget.
 STRUCTURED_MAX_TOKENS_LONG = 9000
 STRUCTURED_MAX_ATTEMPTS = 6
-STRUCTURED_ATTEMPT_TIMEOUT = 150
+# Defaults evaluated at import (kept for existing importers/tests); the live
+# chain code calls the accessors above so env changes apply without reimport.
+STRUCTURED_ATTEMPT_TIMEOUT = 180
 STRUCTURED_TOTAL_BUDGET = 480
 CHAT_MAX_TOKENS = 1400
-CHAT_ATTEMPT_TIMEOUT = 75
-CHAT_TOTAL_BUDGET = 200
+CHAT_ATTEMPT_TIMEOUT = 180
+CHAT_TOTAL_BUDGET = 300
 
 
 def paid_fallback_model() -> str:

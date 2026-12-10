@@ -924,8 +924,21 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     let generationDone = false;
     // One controller for the whole turn: client disconnect aborts the runtime
     // fetch (and the fallback model stream, which takes the same signal).
+    // The turn budget matches the model chain budget (300s default): the old
+    // 120s cap aborted healthy slow answers mid-turn. Env-tunable for tests.
+    const turnBudgetMs = Math.max(10_000, Number(process.env.CHAT_TURN_TIMEOUT_MS || 300_000));
+    const turnStartedAt = Date.now();
     const turnController = new AbortController();
-    const turnTimer = setTimeout(() => turnController.abort(), 120_000);
+    const turnTimer = setTimeout(() => turnController.abort(), turnBudgetMs);
+    // First byte NOW, then a comment heartbeat every 10s while the model
+    // thinks: the browser/proxy/Render edge never sees an idle connection,
+    // so a 60-180s first-token wait cannot be killed as a dead stream.
+    // SSE comment lines are ignored by every parser here (web + pumpSse).
+    res.write(': connected\n\n');
+    const heartbeat = setInterval(() => {
+      if (!closed && !generationDone) { try { res.write(': keep-alive\n\n'); } catch { /* closed */ } }
+    }, 10_000);
+    (heartbeat as { unref?: () => void }).unref?.();
     req.on('close', () => {
       closed = true;
       if (!generationDone) stopped = true;
@@ -1019,9 +1032,15 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
           // Partial answer already painted: keep it, report the interruption.
           send('error', { type: 'error', message: String(streamError?.message || 'The reply was interrupted.').slice(0, 400) });
           send('done', { type: 'done', model: '', mode, fallback: true });
+        } else if (turnController.signal.aborted) {
+          // Turn budget/disconnect already fired: do not stack a second full
+          // model chain on top of the aborted one.
+          send('error', { type: 'error', message: 'The model took too long — try again.' });
+          send('done', { type: 'done', model: '', mode, fallback: true });
         } else {
           try {
-            const result = await completeChat(fallbackMessages, { tier: 'strong' });
+            const remainingTurnMs = Math.max(0, turnBudgetMs - (Date.now() - turnStartedAt));
+            const result = await completeChat(fallbackMessages, { tier: 'strong', budgetMs: remainingTurnMs });
             answer = result.text;
             send('text_delta', { type: 'text_delta', text: answer });
             send('done', { type: 'done', model: result.model, mode, fallback: true });
@@ -1035,6 +1054,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
 
     generationDone = true;
     clearTimeout(turnTimer);
+    clearInterval(heartbeat);
     if (answer.trim()) {
       session.messages.push({
         id: randomUUID(), role: 'assistant', content: answer.trim(), mode,

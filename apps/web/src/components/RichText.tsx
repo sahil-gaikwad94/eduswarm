@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy, Play, Zap } from 'lucide-react';
-import { apiPost } from '../lib/api';
+import { MODEL_TIMEOUT_MS, apiPost } from '../lib/api';
 import { isRunnableLanguage, runCode, type SandboxResult } from '../lib/sandbox';
 import { cx } from '../lib/format';
 import { normalizeMermaid } from '../lib/mermaid';
@@ -297,7 +297,7 @@ export function CodeBlock({ title, language, code, explanation }: { title?: stri
     setAdvFindings([]);
     setAdvNote('');
     try {
-      const review = await apiPost('/api/code/verify', { language, code, problem: title || 'General code review' });
+      const review = await apiPost('/api/code/verify', { language, code, problem: title || 'General code review' }, { timeoutMs: MODEL_TIMEOUT_MS });
       const findings: string[] = Array.isArray(review?.findings) ? review.findings.map(String) : [];
       setAdvFindings(findings);
       const inputs: string[] = Array.isArray(review?.adversarialInputs) ? review.adversarialInputs : [];

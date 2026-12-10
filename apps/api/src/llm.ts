@@ -93,13 +93,43 @@ function firstEnv(...names: string[]): string {
 }
 
 /**
- * Fixed budgets. Deliberately NOT configurable: a deployment should never have
- * to tune model behaviour, and a stale value must not be able to break a reply.
+ * Time budgets (env-tunable, read per request so tests/deployments can
+ * shorten them without a code change):
+ *  - per provider call: LLM_CALL_TIMEOUT_MS (default 180s) — a slow primary
+ *    model is abandoned at this cap so fallbacks still get time;
+ *  - whole model chain: LLM_TOTAL_BUDGET_MS (default 300s) — every attempt's
+ *    deadline is min(per-call, remaining-total), never a fresh full budget.
+ * A caller may pass a tighter `budgetMs` (e.g. doubt's direct fallback after
+ * the runtime already burned part of the window) which caps the total.
  */
 const CHAT_MAX_TOKENS = 1400;
-const ATTEMPT_TIMEOUT_MS = 75_000;
-const TOTAL_BUDGET_MS = 200_000;
+const DEFAULT_CALL_TIMEOUT_MS = 180_000;
+const DEFAULT_TOTAL_BUDGET_MS = 300_000;
 const MAX_ATTEMPTS = 6;
+
+function parseBudgetMs(raw: string | undefined, fallback: number): number {
+  const value = Number(raw);
+  // Floor is deliberately tiny (100ms) so tests/probes can shorten budgets
+  // via env; production values are 180000/300000 (render.yaml).
+  return Number.isFinite(value) && value >= 100 ? Math.floor(value) : fallback;
+}
+
+/** Effective per-call / total budgets for this request. */
+export function llmBudgets(): { callTimeoutMs: number; totalBudgetMs: number } {
+  return {
+    callTimeoutMs: parseBudgetMs(process.env.LLM_CALL_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS),
+    totalBudgetMs: parseBudgetMs(process.env.LLM_TOTAL_BUDGET_MS, DEFAULT_TOTAL_BUDGET_MS),
+  };
+}
+
+/**
+ * Milliseconds a single provider attempt may run: the per-call cap bounded by
+ * whatever remains of the total chain budget. Pure + exported for tests.
+ */
+export function attemptBudgetMs(remainingMs: number, callTimeoutMs: number = llmBudgets().callTimeoutMs): number {
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return 0;
+  return Math.min(Math.max(1, Math.floor(callTimeoutMs)), Math.floor(remainingMs));
+}
 
 // ------------------------------------------------------------------ config
 
@@ -426,7 +456,7 @@ async function post(payload: Record<string, unknown>, budgetMs: number): Promise
         ...(openrouter ? { 'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com', 'X-Title': 'EduSwarm' } : {}),
       },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(Math.max(5_000, Math.min(ATTEMPT_TIMEOUT_MS, budgetMs))),
+      signal: AbortSignal.timeout(attemptBudgetMs(budgetMs)),
     });
   } catch (error: any) {
     throw new ModelError(String(error?.message || error), null, 'transient');
@@ -465,9 +495,14 @@ async function callModel(model: string, messages: ChatMessage[], temperature: nu
     variants.push({ ...base, ...(withJson ? { response_format: { type: 'json_object' } } : {}) });
   }
   let lastDetail = '';
+  // Variant retries (json-mode flip, empty-reply retry) share this model's
+  // deadline: each post gets only the time still remaining, capped per-call.
+  const deadline = Date.now() + budgetMs;
   for (let index = 0; index < variants.length; index += 1) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 1_000) throw new ModelError('the time budget for this model was exhausted', null, 'transient');
     try {
-      const { text, finish } = extractText(await post(variants[index], budgetMs));
+      const { text, finish } = extractText(await post(variants[index], remaining));
       if (text) return text;
       lastDetail = `empty content (finish_reason=${finish || 'unknown'})`;
       if (openrouter && !variants.some((variant) => (variant as any).reasoning?.effort)) {
@@ -507,7 +542,7 @@ async function callModel(model: string, messages: ChatMessage[], temperature: nu
  */
 export async function completeChat(
   messages: ChatMessage[],
-  options: { temperature?: number; maxModels?: number; tier?: ModelTier; json?: boolean } = {},
+  options: { temperature?: number; maxModels?: number; tier?: ModelTier; json?: boolean; budgetMs?: number } = {},
 ): Promise<LlmResult> {
   if (!llmConfigured()) {
     throw new Error('No LLM API key is configured on the API service. Set LLM_API_KEY (or OPENROUTER_API_KEY).');
@@ -518,7 +553,11 @@ export async function completeChat(
     throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
   }
   const attempts = chain.slice(0, Math.max(1, options.maxModels ?? MAX_ATTEMPTS));
-  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  const { totalBudgetMs } = llmBudgets();
+  const budgetMs = options.budgetMs && Number.isFinite(options.budgetMs) && options.budgetMs > 0
+    ? Math.min(Math.floor(options.budgetMs), totalBudgetMs)
+    : totalBudgetMs;
+  const deadline = Date.now() + budgetMs;
   const failures: string[] = [];
 
   for (const model of attempts) {
@@ -572,7 +611,8 @@ export async function* streamChat(
     throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
   }
   const openrouter = isOpenRouterUrl();
-  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  const { callTimeoutMs, totalBudgetMs } = llmBudgets();
+  const deadline = Date.now() + totalBudgetMs;
   const failures: string[] = [];
 
   for (const model of attempts) {
@@ -586,6 +626,18 @@ export async function* streamChat(
     };
     if (openrouter) payload.reasoning = { enabled: false };
     let produced = false;
+    // One controller per model: the caller's signal (client disconnect / turn
+    // deadline) plus a per-call first-delta deadline. The first-delta timer is
+    // cleared once this model produces text; after that, each read races an
+    // idle timeout (reset per chunk, bounded by the remaining total budget),
+    // so a stalled stream fails over instead of hanging forever.
+    const controller = new AbortController();
+    const onCallerAbort = () => controller.abort();
+    if (options.signal?.aborted) controller.abort();
+    else options.signal?.addEventListener('abort', onCallerAbort, { once: true });
+    const firstDeltaTimer = setTimeout(() => controller.abort(), attemptBudgetMs(remaining, callTimeoutMs));
+    const stopFirstDeltaTimer = () => clearTimeout(firstDeltaTimer);
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     try {
       const response = await fetch(`${llmBaseUrl()}/chat/completions`, {
         method: 'POST',
@@ -595,17 +647,29 @@ export async function* streamChat(
           ...(openrouter ? { 'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com', 'X-Title': 'EduSwarm' } : {}),
         },
         body: JSON.stringify(payload),
-        signal: options.signal ?? AbortSignal.timeout(Math.max(5_000, Math.min(ATTEMPT_TIMEOUT_MS, remaining))),
+        signal: controller.signal,
       });
       if (!response.ok || !response.body) {
         const detail = response.ok ? 'empty streaming body' : providerDetail(await response.text().catch(() => ''));
         throw new ModelError(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`, response.status, classifyFailure(response.status, detail));
       }
-      const reader = response.body.getReader();
+      reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
       for (;;) {
-        const { done, value } = await reader.read();
+        const idleMs = attemptBudgetMs(deadline - Date.now(), callTimeoutMs);
+        if (idleMs <= 0) throw new ModelError('the time budget for this reply was exhausted', null, 'transient');
+        let idleTimer: ReturnType<typeof setTimeout> | undefined;
+        const idle = new Promise<never>((_resolve, reject) => {
+          idleTimer = setTimeout(() => reject(new ModelError('the model stream went idle', null, 'transient')), idleMs);
+        });
+        let step: ReadableStreamReadResult<Uint8Array>;
+        try {
+          step = await Promise.race([reader.read(), idle]);
+        } finally {
+          if (idleTimer) clearTimeout(idleTimer);
+        }
+        const { done, value } = step;
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         let cut = buffer.indexOf('\n\n');
@@ -627,6 +691,7 @@ export async function* streamChat(
             const text = typeof delta?.content === 'string' ? delta.content : '';
             if (text) {
               produced = true;
+              stopFirstDeltaTimer();
               yield { type: 'delta', text };
             }
           }
@@ -640,9 +705,13 @@ export async function* streamChat(
     } catch (error: any) {
       if (options.signal?.aborted) throw error;
       if (error?.status === 401) throw new Error(`The AI provider rejected the API key — ${error.message}`);
+      try { void reader?.cancel(); } catch { /* already closed */ }
       penalise(model, error?.kind || 'transient');
       failures.push(`${model} → ${String(error?.message || error)}`);
       if (produced) throw new Error(`The stream failed after it started — ${String(error?.message || error)}`);
+    } finally {
+      stopFirstDeltaTimer();
+      options.signal?.removeEventListener('abort', onCallerAbort);
     }
   }
   throw new Error(

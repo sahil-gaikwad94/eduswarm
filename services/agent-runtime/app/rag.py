@@ -58,8 +58,11 @@ from app.llm_router import (
     STRUCTURED_MAX_TOKENS,
     STRUCTURED_MAX_TOKENS_LONG,
     STRUCTURED_TOTAL_BUDGET,
+    call_timeout_seconds,
+    chat_total_budget_seconds,
     loads_object,
     paid_fallback_model,
+    structured_total_budget_seconds,
 )
 
 EMBEDDING_SIZE = 3072
@@ -153,7 +156,7 @@ class OpenRouterRag:
         self._qdrant = None
         # Budgets are fixed constants in `llm_router` — there is nothing to
         # tune, and nothing a stale dashboard value can break.
-        self.request_timeout = STRUCTURED_ATTEMPT_TIMEOUT
+        self.request_timeout = call_timeout_seconds()
 
     @property
     def qdrant(self):
@@ -365,7 +368,7 @@ class OpenRouterRag:
                     break
         return text, str(choice.get("finish_reason") or "")
 
-    def _attempt_model(self, model: str, messages: list[dict[str, str]], *, max_tokens: int, temperature: float, json_mode: bool, timeout: float) -> tuple[str, str]:
+    def _attempt_model(self, model: str, messages: list[dict[str, str]], *, max_tokens: int, temperature: float, json_mode: bool, deadline: float) -> tuple[str, str]:
         """Ask one model, adapting the request to what that model accepts.
 
         `reasoning` is sent only to OpenRouter. JSON mode is attempted only
@@ -386,9 +389,15 @@ class OpenRouterRag:
         detail = ""
         index = 0
         while index < len(variants) and index < 4:
+            # Variant retries share this model's deadline: each post gets only
+            # the time still remaining (already ≤ the per-call cap), so a
+            # json-mode flip cannot stack a second full timeout.
+            remaining = deadline - time.monotonic()
+            if remaining <= 1:
+                raise ModelAttemptError(model, "transient", "the time budget for this model was exhausted")
             payload = variants[index]
             index += 1
-            status, body, detail = self._post(payload, timeout)
+            status, body, detail = self._post(payload, max(1.0, remaining))
             if status == 200 and body is not None:
                 text, finish = self._message_text(body)
                 if text:
@@ -447,7 +456,7 @@ class OpenRouterRag:
                     text, _finish = self._attempt_model(
                         model, attempt_messages,
                         max_tokens=max_tokens, temperature=temperature, json_mode=json_mode,
-                        timeout=min(attempt_timeout, remaining),
+                        deadline=time.monotonic() + min(attempt_timeout, remaining),
                     )
                 except ModelAttemptError as exc:
                     if exc.status == 401:
@@ -512,8 +521,8 @@ class OpenRouterRag:
             max_tokens=STRUCTURED_MAX_TOKENS_LONG if long else STRUCTURED_MAX_TOKENS,
             temperature=0.2,
             json_mode=True,
-            attempt_timeout=STRUCTURED_ATTEMPT_TIMEOUT,
-            total_budget=STRUCTURED_TOTAL_BUDGET,
+            attempt_timeout=call_timeout_seconds(),
+            total_budget=structured_total_budget_seconds(),
             max_attempts=STRUCTURED_MAX_ATTEMPTS,
             handle=handle,
             corrective=True,
@@ -545,9 +554,10 @@ class OpenRouterRag:
         if paid and paid not in attempts:
             attempts.append(paid)
         started = time.monotonic()
+        total_budget = chat_total_budget_seconds()
         failures: list[str] = []
         for model in attempts:
-            remaining = CHAT_TOTAL_BUDGET - (time.monotonic() - started)
+            remaining = total_budget - (time.monotonic() - started)
             if remaining <= 5:
                 break
             payload: dict[str, Any] = {
@@ -558,7 +568,9 @@ class OpenRouterRag:
                 payload["reasoning"] = {"enabled": False}
             produced = False
             try:
-                for delta in self._post_stream(payload, min(CHAT_ATTEMPT_TIMEOUT, remaining)):
+                # urllib timeout = per-socket-operation (connect / first byte /
+                # each next chunk read), bounded by min(per-call, remaining).
+                for delta in self._post_stream(payload, min(call_timeout_seconds(), remaining)):
                     produced = True
                     yield "delta", delta
                 if not produced:
@@ -641,8 +653,8 @@ class OpenRouterRag:
             max_tokens=CHAT_MAX_TOKENS,
             temperature=0.35,
             json_mode=False,
-            attempt_timeout=CHAT_ATTEMPT_TIMEOUT,
-            total_budget=CHAT_TOTAL_BUDGET,
+            attempt_timeout=call_timeout_seconds(),
+            total_budget=chat_total_budget_seconds(),
             max_attempts=STRUCTURED_MAX_ATTEMPTS - 1,
             handle=handle,
             tier=tier,

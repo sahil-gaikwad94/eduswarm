@@ -100,6 +100,26 @@ const allowLocalFallback =
 // request: a structured lesson can take several provider/tool steps.
 const runtimeTimeoutMs = Math.max(3000, Number(process.env.AGENT_RUNTIME_TIMEOUT_MS || 30_000));
 const runtimeMaxWaitMs = Math.max(5000, Number(process.env.AGENT_RUNTIME_MAX_WAIT_MS || 600_000));
+/**
+ * LLM-path budgets (aligned web ↔ API ↔ runtime ↔ provider):
+ *  - a single model-endpoint runtime call may run a full provider-call window
+ *    (AGENT_RUNTIME_MODEL_TIMEOUT_MS, default 180s) — the old 20s/60s fuses
+ *    aborted healthy slow answers and silently downgraded to local fallbacks;
+ *  - best-effort enhancements (study-plan, mock-analysis) have instant
+ *    deterministic fallbacks, so they keep a short 30s fuse by design rather
+ *    than blocking the learner on a cold runtime;
+ *  - the whole /api/doubt chain (runtime attempt + direct-model fallback) is
+ *    capped by MODEL_OVERALL_BUDGET_MS (default 280s) so it always finishes
+ *    inside the web client's 300s model timeout.
+ */
+const modelRuntimeTimeoutMs = Math.max(5000, Number(process.env.AGENT_RUNTIME_MODEL_TIMEOUT_MS || 180_000));
+const bestEffortRuntimeTimeoutMs = Math.max(5000, Number(process.env.AGENT_RUNTIME_BEST_EFFORT_TIMEOUT_MS || 30_000));
+const overallModelBudgetMs = Math.max(10_000, Number(process.env.MODEL_OVERALL_BUDGET_MS || 280_000));
+
+/** Time left in an overall model budget that started at `startedAtMs`. Pure + exported for tests. */
+export function remainingModelBudgetMs(startedAtMs: number, overallMs: number = overallModelBudgetMs, nowMs: number = Date.now()): number {
+  return Math.max(0, Math.floor(overallMs - (nowMs - startedAtMs)));
+}
 // A stale browser reconnect must not trigger recovery before the active runtime
 // job receives its configured generation window.
 const staleJobRecoveryMs = runtimeMaxWaitMs + 60_000;
@@ -1579,7 +1599,7 @@ async function studyPlanFor(user: StoredUser, goal: string) {
         due_reviews: dueCount + freshCount,
         next_topic: topics.find((t) => !completedIds.has(t.id))?.title || null,
       }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(bestEffortRuntimeTimeoutMs),
     });
     if (response.ok) {
       const plan = await response.json();
@@ -1866,7 +1886,7 @@ app.post('/api/mock-exams/:id/rebalance', async (req: Request, res: Response) =>
         per_subject: [...perSubject.entries()].map(([subject, v]) => ({ subject, correct: v.correct, total: v.total, timeSec: v.timeSec })),
         mistakes: autopsy.repairTopics, autopsy,
       }),
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(bestEffortRuntimeTimeoutMs),
     });
     if (response.ok) narrative = await response.json();
   } catch { /* deterministic narrative below */ }
@@ -1958,7 +1978,7 @@ app.post('/api/feynman', async (req: Request, res: Response) => {
     const response = await runtimeFetch(`${runtime}/v1/feynman`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ topic_id: topicId, topic_title: topic.title, text, key_terms: keyTerms, lesson_excerpt: packExcerpt.slice(0, 3000) }),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(modelRuntimeTimeoutMs),
     });
     if (response.ok) {
       const data: any = await response.json().catch(() => null);
@@ -2017,7 +2037,7 @@ app.post('/api/code/verify', async (req: Request, res: Response) => {
     const response = await runtimeFetch(`${runtime}/v1/evaluate-code`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ language, code, problem }),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(modelRuntimeTimeoutMs),
     });
     if (response.ok) {
       const review: any = await response.json().catch(() => null);
@@ -2052,11 +2072,12 @@ app.post('/api/doubt', async (req: Request, res: Response) => {
     const saved = await store.getContent(user.id, topicId);
     lessonContext = (saved?.package?.notes?.sections || []).slice(0, 2).map((s: any) => `${s.heading}: ${String(s.body || '').slice(0, 400)}`).join('\n\n');
   }
+  const startedAt = Date.now();
   try {
     const response = await runtimeFetch(`${runtime}/v1/doubt-solve`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ topic_id: topicId, messages: [{ role: 'user', content: question }], lesson_context: lessonContext.slice(0, 4000) }),
-      signal: AbortSignal.timeout(60000),
+      signal: AbortSignal.timeout(modelRuntimeTimeoutMs),
     });
     if (response.ok) {
       const data = await response.json();
@@ -2065,7 +2086,10 @@ app.post('/api/doubt', async (req: Request, res: Response) => {
   } catch { /* direct model below */ }
 
   // Direct model when the runtime is unavailable — doubts deserve a real answer.
-  try {
+  // It gets only the time left in the overall budget (runtime attempt already
+  // spent part of it), so the chain can never stack two full timeouts.
+  const directBudgetMs = remainingModelBudgetMs(startedAt);
+  if (directBudgetMs > 5_000) try {
     const doubtContext: DoubtContext = {
       learnerName: user.name, skillLevel: user.skillLevel,
       goal: String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs'),
@@ -2073,7 +2097,7 @@ app.post('/api/doubt', async (req: Request, res: Response) => {
       topic,
     };
     const system = `${buildDoubtSystemPrompt(doubtContext)}${lessonContext ? `\n\nLesson context:\n${lessonContext.slice(0, 3000)}` : ''}`;
-    const result = await completeChat([{ role: 'system', content: system }, { role: 'user', content: question }]);
+    const result = await completeChat([{ role: 'system', content: system }, { role: 'user', content: question }], { budgetMs: directBudgetMs });
     return res.json({ answer: result.text, provider: 'direct-model', model: result.model, topicId, related: [] });
   } catch { /* curriculum guide below */ }
 
@@ -2389,7 +2413,7 @@ async function dispatchJob(id: string, topicId: string, depth: string = 'standar
   // backoff across the whole wake window instead of one long request.
   const createTimeoutMs = process.env.NODE_ENV === 'test'
     ? 1_500
-    : Math.max(runtimeTimeoutMs, 90_000);
+    : Math.max(runtimeTimeoutMs, 180_000);
   const deadline = Date.now() + createTimeoutMs;
   let attempt = 0;
   let lastError: any = null;

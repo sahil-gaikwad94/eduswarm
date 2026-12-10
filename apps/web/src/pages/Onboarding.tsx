@@ -177,7 +177,7 @@ export function Onboarding() {
           ))}
         </ol>
 
-        <Card className="onboarding-card">
+        <Card className="onboarding-card animate-rise">
           <h1 ref={heading} tabIndex={-1} className="onboarding-title">{STEPS[step].title}</h1>
 
           {step === 0 && (

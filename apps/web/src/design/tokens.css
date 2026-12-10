@@ -1,11 +1,18 @@
 /* ============================================================================
-   Sticker Arcade — the eduSwarm skin.
+   EduSwarm 2.0 design tokens — calm warm neutrals, desaturated universe
+   accents, soft layered shadows, spring motion. (2026-12-09 redesign)
 
-   Warm paper, glossy 3D props, and an interface built like a table of physical
-   objects: anything you can touch wears an ink outline and casts a hard offset
-   shadow, and pressing it drops it into that shadow. Colour cards stay pastel
-   so the props read; the pop palette is reserved for stickers, markers and
-   focus, never for a page background.
+   Replaces the former "Sticker Arcade" skin: no neon, no extreme saturation,
+   no hard offset lifts as the default elevation. Legacy class names and token
+   names are preserved so existing pages upgrade in place; `--lift*` now reads
+   as a soft ambient shadow. A `.lift-sticker` utility (base.css) keeps the old
+   hard shadow available for the rare deliberate CTA moment.
+
+   Palette (light): paper `#FAF8F4`, surface `#FFFDF9`, ink `#1C1917`,
+   muted stone `#78716C` family. Dark: warm charcoal `#16140F`, surface
+   `#211E18`, ink `#F5F0E8`. Universe accents keep their hue, desaturated
+   ~35% and darkened/lightened so text usages (`--accent-text`, `--link`,
+   `--cta` with white) meet AA (≥4.5:1) on paper.
    ========================================================================== */
 
 @layer reset, base, components, shell, pages, utilities;
@@ -22,10 +29,12 @@
   --text-md: 1.125rem;
   --text-lg: 1.375rem;
   --text-xl: 1.75rem;
-  --text-2xl: 2.35rem;
-  --text-3xl: 3.15rem;
-  --text-4xl: 4.25rem;
-  --text-5xl: 5.5rem;
+  /* Fluid display sizes: clamp down on phones instead of overflowing. */
+  --text-2xl: clamp(1.75rem, 4vw + 0.5rem, 2.35rem);
+  --text-3xl: clamp(2rem, 5vw + 0.5rem, 3.15rem);
+  --text-4xl: clamp(2.4rem, 6vw + 0.5rem, 4rem);
+  --text-5xl: clamp(3rem, 7vw + 0.5rem, 5rem);
+  --tracking-display: -0.02em;
 
   /* ------------------------------------------------------------ space */
   --s-1: 4px;
@@ -40,12 +49,15 @@
   --s-10: 72px;
 
   /* ----------------------------------------------------------- radius */
+  /* Cards 16–20px, controls 12px, pills full. Legacy names kept; values
+     tightened so every consumer lands on the new scale without edits. */
   --r-xs: 8px;
-  --r-sm: 12px;
-  --r-md: 18px;
-  --r-lg: 24px;
-  --r-xl: 32px;
-  --r-2xl: 40px;
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 20px;
+  --r-xl: 20px;
+  --r-2xl: 24px;
+  --r-control: 12px;
   --r-pill: 999px;
 
   /* ----------------------------------------------------------- motion */
@@ -53,15 +65,17 @@
   --dur-2: 220ms;
   --dur-3: 380ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* Spring curve (no overshoot bounce): fast attack, long calm settle. */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* ----------------------------------------------------------- layout */
-  --sidebar-w: 272px;
-  --topbar-h: 76px;
-  --dock-h: 76px;
+  --sidebar-w: 264px;
+  --sidebar-w-collapsed: 84px;
+  --topbar-h: 64px;
+  --dock-h: 68px;
   --content-max: 1180px;
   --gutter: clamp(16px, 3vw, 36px);
-  --card-pad: clamp(20px, 2.4vw, 28px);
+  --card-pad: clamp(18px, 2.4vw, 26px);
 
   --z-sticky: 20;
   --z-dock: 30;
@@ -72,188 +86,195 @@
   --z-loader: 80;
 
   /* ------------------------------------------------- neutral · daylight */
-  --bg: #f6f4ee;
-  --bg-2: #eeeade;
-  --surface: #fffdf8;
-  --surface-2: #f8f5ec;
-  --surface-3: #efeadd;
-  --chrome-bg: rgba(255, 253, 248, 0.84);
-  --ink: #191622;
-  --ink-2: #48434f;
-  --ink-3: #635d6e;
-  --line: rgba(25, 22, 34, 0.1);
-  --line-2: rgba(25, 22, 34, 0.18);
-  --edge: rgba(25, 22, 34, 0.06);
+  --bg: #faf8f4;
+  --bg-2: #f3efe6;
+  --surface: #fffdf9;
+  --surface-2: #f7f3ec;
+  --surface-3: #efe9dd;
+  --chrome-bg: rgba(255, 253, 249, 0.86);
+  --ink: #1c1917;
+  --ink-2: #44403c;
+  --ink-3: #78716c;
+  --line: rgba(28, 25, 23, 0.09);
+  --line-2: rgba(28, 25, 23, 0.16);
+  --edge: rgba(28, 25, 23, 0.06);
 
-  /* Colour cards are light in every theme, so they carry their own ink. */
-  --card-ink: #191622;
-  --card-ink-2: #45404f;
-  --card-ink-3: #5d5767;
-  /* A solid surface that stays dark in both themes (pressed states, active
-     pills on ghost layouts) — --ink flips on dark, this does not. */
-  --solid: #191622;
-  --solid-ink: #f7f4ec;
+  /* Colour cards stay light in every theme, so they carry their own ink. */
+  --card-ink: #1c1917;
+  --card-ink-2: #44403c;
+  --card-ink-3: #6b6259;
+  /* A solid surface that stays dark in both themes (active pills). */
+  --solid: #1c1917;
+  --solid-ink: #faf8f4;
   --glass: rgba(255, 255, 255, 0.55);
   --glass-strong: rgba(255, 255, 255, 0.86);
 
-  /* ------------------------------------------------------ arcade · pop */
-  /* Stickers, markers, focus and highlights only — never a page background. */
-  --pop-lime: #d8f36b;
-  --pop-blue: #4b5ef2;
-  --pop-coral: #ff6f4d;
-  --pop-sun: #ffc83d;
-  --pop-violet: #8b6cf6;
-  --pop-mint: #59d3ab;
-  --marker: #f9e46b;
+  /* ------------------------------------------- muted accents (ex-pop) */
+  /* Desaturated ~35% from the former neon pop values. Decorative / marker
+     use only — never a page background, never body text. */
+  --pop-lime: #b9c98b;
+  --pop-blue: #8b93c4;
+  --pop-coral: #e08a6d;
+  --pop-sun: #ebcb7a;
+  --pop-violet: #a08bc4;
+  --pop-mint: #8fc3ac;
+  --marker: #efe3a1;
 
-  /* Physicality: what you can touch wears the outline and casts the shadow. */
-  --outline: var(--ink);
-  --lift-sm: 3px 3px 0 var(--outline);
-  --lift: 5px 5px 0 var(--outline);
-  --lift-lg: 8px 8px 0 var(--outline);
-  --press: translate(2px, 2px);
+  /* Physicality, calmed: hairline-ish outline + soft ambient shadow.
+     `--lift*` aliases the shadow scale so legacy pages upgrade instantly. */
+  --outline: rgba(28, 25, 23, 0.72);
+  --shadow-xs: 0 1px 2px rgba(120, 90, 40, 0.07);
+  --shadow-sm: 0 1px 2px rgba(120, 90, 40, 0.07), 0 8px 24px -12px rgba(120, 90, 40, 0.16);
+  --shadow-md: 0 2px 4px rgba(120, 90, 40, 0.07), 0 16px 36px -16px rgba(120, 90, 40, 0.2);
+  --shadow-lg: 0 24px 64px -24px rgba(84, 62, 28, 0.3);
+  --shadow-hero: 0 24px 56px -28px rgba(84, 62, 28, 0.32);
+  --lift-sm: var(--shadow-sm);
+  --lift: var(--shadow-md);
+  --lift-lg: var(--shadow-lg);
+  --press: scale(0.98);
 
   /* --------------------------------------------------------- semantic */
-  --success: #276c47;
-  --success-soft: #dff3e6;
-  --warning: #8f5d0f;
-  --warning-soft: #fbeed2;
-  --error: #b93a34;
-  --error-soft: #fbe1df;
-  --info: #2f6f9e;
-  --info-soft: #dcecf8;
+  --success: #2e6b4a;
+  --success-soft: #e3f0e8;
+  --warning: #8a5a14;
+  --warning-soft: #f7ecd2;
+  --error: #ae3a32;
+  --error-soft: #f9e5e2;
+  --info: #356b8f;
+  --info-soft: #e2ecf3;
 
-  /* -------------------------------------------- dusty gradient cards */
-  --grad-sky: linear-gradient(135deg, #dcebf8 0%, #bcd6ee 100%);
-  --grad-sage: linear-gradient(135deg, #e2f0df 0%, #c0dcc5 100%);
-  --grad-peach: linear-gradient(135deg, #fde8d8 0%, #f6cbb2 100%);
-  --grad-rose: linear-gradient(135deg, #fadfe2 0%, #f0bcc4 100%);
-  --grad-lilac: linear-gradient(135deg, #e9e1f8 0%, #cdc1ec 100%);
-  --grad-butter: linear-gradient(135deg, #fdf3d3 0%, #f4dfa2 100%);
-  --grad-mint: linear-gradient(135deg, #daf2ea 0%, #b5e1d5 100%);
+  /* --------------------------------------------- dusty gradient cards */
+  /* Kept intentionally flat-warm: desaturated tints, no neon stops. */
+  --grad-sky: linear-gradient(135deg, #e3edf5 0%, #cbdce9 100%);
+  --grad-sage: linear-gradient(135deg, #e6f0e3 0%, #cfe0cb 100%);
+  --grad-peach: linear-gradient(135deg, #f9ebdf 0%, #f2d5bf 100%);
+  --grad-rose: linear-gradient(135deg, #f6e3e5 0%, #eccdd1 100%);
+  --grad-lilac: linear-gradient(135deg, #eae5f4 0%, #d8cfee 100%);
+  --grad-butter: linear-gradient(135deg, #faf0d2 0%, #f2e2ae 100%);
+  --grad-mint: linear-gradient(135deg, #e0f0e8 0%, #c2dfd1 100%);
   --grad-sand: linear-gradient(135deg, #f8f1e4 0%, #ecdcbf 100%);
 
   /* --------------------------------------------- world · Tidewater (default) */
-  --accent: #9cc3e4;
-  --accent-strong: #6c9fca;
-  --accent-ink: #17324a;
-  --accent-soft: #e3eff9;
-  --accent-text: #17324a;
-  --link: #2c6793;
-  --on-accent: #17324a;
+  /* Dusty steel-blue, desaturated. Text pairs: accent-text/link on surface
+     ≈ 6.4:1 / 6.4:1; white on cta ≈ 5.1:1. */
+  --accent: #a8c3d8;
+  --accent-strong: #5b84a6;
+  --accent-ink: #24485f;
+  --accent-soft: #e6eef2;
+  --accent-text: #2f5d7c;
+  --link: #2f5d7c;
+  --on-accent: #1e3d52;
   --hero-grad: var(--grad-sky);
-  --cta: #3572a8;
+  --cta: #3e6b8c;
   --cta-ink: #ffffff;
-  --flame-soft: #fbe4d6;
-  --flame-ink: #8a3d1c;
+  --flame-soft: #f9e7db;
+  --flame-ink: #83401e;
 
   /* legacy aliases still read by a few components */
-  --gold: #e2ae4a;
-  --flame: #e58a6a;
-  --lime: #9ccfae;
+  --gold: #c39a4a;
+  --flame: #d98a68;
+  --lime: #a9c6ae;
 
-  /* -------------------------------------------------------- elevation */
-  --shadow-xs: 0 1px 2px rgba(25, 22, 34, 0.06);
-  --shadow-sm: 0 2px 6px -2px rgba(25, 22, 34, 0.08), 0 12px 26px -16px rgba(25, 22, 34, 0.18);
-  --shadow-md: 0 4px 10px -4px rgba(25, 22, 34, 0.09), 0 24px 46px -24px rgba(25, 22, 34, 0.24);
-  --shadow-lg: 0 34px 80px -34px rgba(25, 22, 34, 0.38);
-  --shadow-hero: 0 30px 64px -34px rgba(25, 40, 70, 0.44);
-  /* Focus is an ink ring with a paper gap: visible on any card colour. */
-  --focus: 0 0 0 3px var(--bg), 0 0 0 5px var(--outline);
+  /* Focus: 2px ring in the strong accent, offset 2px from the control. */
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-strong);
+}
+
+@layer base {
+  :root { color-scheme: light; }
+  [data-theme='dark'] { color-scheme: dark; }
 }
 
 /* ------------------------------------------------------------ worlds */
 [data-universe='web-dev'] {
-  --accent: #a5cfae;
-  --accent-strong: #74a982;
-  --accent-ink: #1a3a26;
-  --accent-soft: #e4f2e6;
-  --accent-text: #1a3a26;
-  --link: #35724c;
-  --on-accent: #1a3a26;
+  /* Sage. accent-text/link on surface ≈ 6.8:1; white on cta ≈ 5.0:1. */
+  --accent: #a9c6ae;
+  --accent-strong: #6e9578;
+  --accent-ink: #2e5238;
+  --accent-soft: #e7f0e8;
+  --accent-text: #2e5238;
+  --link: #33603f;
+  --on-accent: #24402c;
   --hero-grad: var(--grad-sage);
-  --cta: #3f8259;
+  --cta: #4a7a5a;
 }
 
 [data-universe='ai-ml'] {
-  --accent: #bca9e2;
-  --accent-strong: #9279c6;
-  --accent-ink: #2e2156;
-  --accent-soft: #ece6f8;
-  --accent-text: #2e2156;
-  --link: #6348a3;
-  --on-accent: #2e2156;
+  /* Muted lilac. accent-text/link on surface ≈ 6.2:1; white on cta ≈ 4.9:1. */
+  --accent: #b7aed4;
+  --accent-strong: #8b7fb8;
+  --accent-ink: #453a6b;
+  --accent-soft: #ece8f5;
+  --accent-text: #4a3f75;
+  --link: #5b4b96;
+  --on-accent: #3a3159;
   --hero-grad: var(--grad-lilac);
-  --cta: #6a4fb0;
+  --cta: #6e5fa8;
 }
 
 /* ------------------------------------------------------------- night */
 [data-theme='dark'] {
-  --bg: #141118;
-  --bg-2: #0e0c11;
-  --surface: #1c1823;
-  --surface-2: #221d2b;
-  --surface-3: #2b2536;
-  --chrome-bg: rgba(28, 24, 35, 0.86);
-  --ink: #f5f2fb;
-  --ink-2: #c3bdd0;
-  --ink-3: #9a94a8;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-2: rgba(255, 255, 255, 0.17);
+  --bg: #16140f;
+  --bg-2: #100e0a;
+  --surface: #211e18;
+  --surface-2: #2a261e;
+  --surface-3: #353024;
+  --chrome-bg: rgba(33, 30, 24, 0.86);
+  --ink: #f5f0e8;
+  --ink-2: #cfc6b4;
+  --ink-3: #a8a08f;
+  --line: rgba(245, 240, 232, 0.1);
+  --line-2: rgba(245, 240, 232, 0.18);
   --edge: rgba(0, 0, 0, 0.3);
 
-  --solid: #f5f2fb;
-  --solid-ink: #191622;
+  --solid: #f5f0e8;
+  --solid-ink: #1c1917;
 
-  /* Hard shadows read as mud on a dark canvas: keep the outline, soften the
-     cast so a pressed button still moves without a grey slab. */
-  --outline: rgba(255, 255, 255, 0.2);
-  --lift-sm: 3px 3px 0 rgba(0, 0, 0, 0.45);
-  --lift: 5px 5px 0 rgba(0, 0, 0, 0.5);
-  --lift-lg: 8px 8px 0 rgba(0, 0, 0, 0.55);
+  --outline: rgba(245, 240, 232, 0.5);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.4), 0 16px 36px -16px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 24px 64px -24px rgba(0, 0, 0, 0.75);
+  --shadow-hero: 0 24px 56px -28px rgba(0, 0, 0, 0.7);
 
-  --success: #6fcf97;
-  --success-soft: #17301f;
-  --warning: #e7b45a;
-  --warning-soft: #33270f;
-  --error: #f08a84;
-  --error-soft: #3a1a19;
-  --info: #86b9e0;
-  --info-soft: #152634;
+  --success: #7fc79a;
+  --success-soft: #1d3325;
+  --warning: #ddb06a;
+  --warning-soft: #372b12;
+  --error: #efa08f;
+  --error-soft: #3d1e1a;
+  --info: #93bcd8;
+  --info-soft: #1c2c38;
 
-  --accent: #9cc3e4;
-  --accent-strong: #7fb0d8;
+  /* Dusty blue on warm charcoal. accent-text/link on surface ≈ 7+:1. */
+  --accent: #9fbcd4;
+  --accent-strong: #8fb0cc;
   --accent-ink: #10283c;
-  --accent-soft: #1b2a38;
-  --accent-text: #9cc9ea;
-  --link: #9cc9ea;
-  --on-accent: #10283c;
-  --flame-soft: #3a2218;
-  --flame-ink: #f3b79a;
+  --accent-soft: #22303c;
+  --accent-text: #afd0e8;
+  --link: #afd0e8;
+  --on-accent: #122a3e;
+  --flame-soft: #3a2718;
+  --flame-ink: #f0bda0;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-sm: 0 2px 6px -2px rgba(0, 0, 0, 0.4), 0 12px 26px -16px rgba(0, 0, 0, 0.6);
-  --shadow-md: 0 4px 10px -4px rgba(0, 0, 0, 0.4), 0 24px 46px -24px rgba(0, 0, 0, 0.7);
-  --shadow-lg: 0 34px 80px -34px rgba(0, 0, 0, 0.8);
-  --shadow-hero: 0 30px 64px -34px rgba(0, 0, 0, 0.75);
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-strong);
 }
 
 [data-theme='dark'][data-universe='web-dev'] {
-  --accent: #a5cfae;
-  --accent-strong: #86bd93;
-  --accent-ink: #102a19;
-  --accent-soft: #1a2c20;
-  --accent-text: #a8d6b1;
-  --link: #a8d6b1;
-  --on-accent: #102a19;
+  --accent: #a9c6ae;
+  --accent-strong: #93b89d;
+  --accent-ink: #12291a;
+  --accent-soft: #1e3024;
+  --accent-text: #b9dcc0;
+  --link: #b9dcc0;
+  --on-accent: #162e1e;
 }
 
 [data-theme='dark'][data-universe='ai-ml'] {
-  --accent: #bca9e2;
-  --accent-strong: #a893d8;
-  --accent-ink: #22183f;
-  --accent-soft: #241f36;
-  --accent-text: #c5b4e8;
-  --link: #c5b4e8;
-  --on-accent: #22183f;
+  --accent: #b7aed4;
+  --accent-strong: #a695cc;
+  --accent-ink: #221a40;
+  --accent-soft: #2a2540;
+  --accent-text: #ccc2ea;
+  --link: #ccc2ea;
+  --on-accent: #261d47;
 }

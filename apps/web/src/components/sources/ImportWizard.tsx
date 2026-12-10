@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FileUp, GitBranch, Link2, Upload, Video, X } from 'lucide-react';
 import { apiPost, apiPutRaw } from '../../lib/api';
 import { Tabs } from '../../motion/primitives';
-import { Button, Card, Field, useToast } from '../primitives';
+import { Button, Card, Input, Textarea, useToast } from '../primitives';
 import { JobRail } from './shared';
 import {
   MAX_UPLOAD_BYTES, UPLOAD_ACCEPT, newIdempotencyKey, pollSourceJob,
@@ -193,18 +193,17 @@ export function ImportWizard({ onImported, onClose }: {
       <form onSubmit={(event) => void submit(event)} className="src-wizard-form">
         {tab === 'link' && (
           <div role="tabpanel" id="import-tabs-panel-link" aria-labelledby="import-tabs-tab-link" className="src-tab-panel">
-            <Field label="Public link" hint="We only fetch public pages. Login-walled pages will ask for an upload instead.">
-              <input
-                className="input"
-                type="url"
-                inputMode="url"
-                placeholder="https://example.com/article"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                disabled={busy}
-                autoComplete="off"
-              />
-            </Field>
+            <Input
+              label="Public link"
+              hint="We only fetch public pages. Login-walled pages will ask for an upload instead."
+              type="url"
+              inputMode="url"
+              placeholder="https://example.com/article"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              disabled={busy}
+              autoComplete="off"
+            />
             <label className="src-check-row">
               <input type="checkbox" checked={includePdf} onChange={(e) => setIncludePdf(e.target.checked)} disabled={busy} />
               <span>For arXiv links, also fetch the full PDF</span>
@@ -214,16 +213,15 @@ export function ImportWizard({ onImported, onClose }: {
 
         {tab === 'file' && (
           <div role="tabpanel" id="import-tabs-panel-file" aria-labelledby="import-tabs-tab-file" className="src-tab-panel">
-            <Field label="File" hint="PDF, Word, PowerPoint, Markdown, text, code, HTML or images — up to 25 MB.">
-              <input
-                className="input"
-                type="file"
-                accept={UPLOAD_ACCEPT}
-                onChange={(e) => { setFile(e.target.files?.[0] || null); setError(''); }}
-                disabled={busy}
-                aria-describedby={fileTooLarge ? 'src-file-size-error' : undefined}
-              />
-            </Field>
+            <Input
+              label="File"
+              hint="PDF, Word, PowerPoint, Markdown, text, code, HTML or images — up to 25 MB."
+              type="file"
+              accept={UPLOAD_ACCEPT}
+              onChange={(e) => { setFile(e.target.files?.[0] || null); setError(''); }}
+              disabled={busy}
+              aria-describedby={fileTooLarge ? 'src-file-size-error' : undefined}
+            />
             {file && !fileTooLarge && <p className="muted src-file-note">{file.name} · {(file.size / (1024 * 1024)).toFixed(2)} MB</p>}
             {fileTooLarge && (
               <p className="composer-notice" role="alert" id="src-file-size-error">“{file?.name}” is larger than the 25 MB import cap. Choose a smaller file.</p>
@@ -234,45 +232,43 @@ export function ImportWizard({ onImported, onClose }: {
 
         {tab === 'repo' && (
           <div role="tabpanel" id="import-tabs-panel-repo" aria-labelledby="import-tabs-tab-repo" className="src-tab-panel">
-            <Field label="GitHub repository" hint="Paste a repository link or type owner/name. The import is pinned to one commit, shown on the source page.">
-              <input
-                className="input"
-                type="text"
-                inputMode="url"
-                placeholder="https://github.com/owner/repo or owner/repo"
-                value={repo}
-                onChange={(e) => setRepo(e.target.value)}
-                disabled={busy}
-                autoComplete="off"
-              />
-            </Field>
+            <Input
+              label="GitHub repository"
+              hint="Paste a repository link or type owner/name. The import is pinned to one commit, shown on the source page."
+              type="text"
+              inputMode="url"
+              placeholder="https://github.com/owner/repo or owner/repo"
+              value={repo}
+              onChange={(e) => setRepo(e.target.value)}
+              disabled={busy}
+              autoComplete="off"
+            />
           </div>
         )}
 
         {tab === 'video' && (
           <div role="tabpanel" id="import-tabs-panel-video" aria-labelledby="import-tabs-tab-video" className="src-tab-panel">
-            <Field label="YouTube link" hint="Video details come from YouTube when available. The video itself plays in the official embedded player.">
-              <input
-                className="input"
-                type="url"
-                inputMode="url"
-                placeholder="https://www.youtube.com/watch?v=…"
-                value={videoUrl}
-                onChange={(e) => setVideoUrl(e.target.value)}
-                disabled={busy}
-                autoComplete="off"
-              />
-            </Field>
-            <Field label="Transcript (optional)" hint="Paste your own transcript, one line per segment: [01:23] text. We do not scrape transcripts.">
-              <textarea
-                className="textarea src-transcript"
-                value={transcript}
-                onChange={(e) => setTranscript(e.target.value)}
-                disabled={busy}
-                rows={5}
-                placeholder={'[00:00] Welcome back.\n[01:23] Today we look at…'}
-              />
-            </Field>
+            <Input
+              label="YouTube link"
+              hint="Video details come from YouTube when available. The video itself plays in the official embedded player."
+              type="url"
+              inputMode="url"
+              placeholder="https://www.youtube.com/watch?v=…"
+              value={videoUrl}
+              onChange={(e) => setVideoUrl(e.target.value)}
+              disabled={busy}
+              autoComplete="off"
+            />
+            <Textarea
+              label="Transcript (optional)"
+              hint="Paste your own transcript, one line per segment: [01:23] text. We do not scrape transcripts."
+              className="src-transcript"
+              value={transcript}
+              onChange={(e) => setTranscript(e.target.value)}
+              disabled={busy}
+              rows={5}
+              placeholder={'[00:00] Welcome back.\n[01:23] Today we look at…'}
+            />
           </div>
         )}
 

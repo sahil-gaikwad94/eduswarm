@@ -10,7 +10,7 @@ import {
   Bookmark, BookmarkCheck, BookOpen, ExternalLink, EyeOff, Flag, Lightbulb, ShieldCheck, UserCheck, UserPlus, VolumeX,
 } from 'lucide-react';
 import { useApp } from '../../app/store';
-import { apiGet, apiPost } from '../../lib/api';
+import { MODEL_TIMEOUT_MS, apiGet, apiPost } from '../../lib/api';
 import { cx, safeExternalHref } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
 import { ArticleReader } from '../Reader';
@@ -158,7 +158,7 @@ export function FeedCard({ card, lead, saved, publisherFollowId, creatorFollowId
       const data = (await apiPost(
         `/api/discover/items/${encodeURIComponent(card.candidateId)}/transform`,
         force ? { force: true } : {},
-        { timeoutMs: 65000, headers: { 'Idempotency-Key': explainKeyRef.current } },
+        { timeoutMs: MODEL_TIMEOUT_MS, headers: { 'Idempotency-Key': explainKeyRef.current } },
       )) as TransformResponse;
       if (data.status === 'needs_attention') {
         const reason = data.reason || 'This source could not be explained in-app. Open the original to read it.';

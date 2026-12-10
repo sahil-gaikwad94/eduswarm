@@ -6,22 +6,30 @@ import { SPRING } from '../motion/primitives';
 
 /* --------------------------------------------------------------- buttons */
 
-type ButtonVariant = 'primary' | 'ink' | 'secondary' | 'soft' | 'ghost' | 'danger' | 'flame' | 'lime';
+type ButtonVariant = 'primary' | 'ink' | 'accent' | 'secondary' | 'soft' | 'ghost' | 'danger' | 'flame' | 'lime';
 
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
-  size?: 'sm' | 'lg';
+  size?: 'sm' | 'md' | 'lg';
   block?: boolean;
   icon?: React.ReactNode;
   iconRight?: React.ReactNode;
+  /** Shows a spinner, sets aria-busy and disables the button. */
+  loading?: boolean;
 };
 
-export function Button({ variant = 'primary', size, block, icon, iconRight, className, children, type = 'button', ...rest }: ButtonProps) {
+export function Button({ variant = 'primary', size, block, icon, iconRight, loading, className, children, type = 'button', disabled, ...rest }: ButtonProps) {
   return (
-    <button type={type} className={cx('btn', `btn-${variant}`, size && `btn-${size}`, block && 'btn-block', className)} {...rest}>
-      {icon}
+    <button
+      type={type}
+      className={cx('btn', `btn-${variant}`, size && `btn-${size}`, block && 'btn-block', className)}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      {...rest}
+    >
+      {loading ? <span className="btn-spinner" aria-hidden /> : icon}
       {children}
-      {iconRight}
+      {!loading && iconRight}
     </button>
   );
 }
@@ -151,15 +159,103 @@ export function ScrollProgress({ target }: { target?: React.RefObject<HTMLElemen
 
 /* ---------------------------------------------------------------- inputs */
 
-export function Field({ label, hint, children, className }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
+export function Field({ label, hint, error, children, className }: {
+  label: string; hint?: string; error?: string; children: React.ReactNode; className?: string;
+}) {
   const id = React.useId();
+  const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
   return (
     <label className={cx('field', className)} htmlFor={id}>
       <span className="field-label">{label}</span>
-      {React.isValidElement(children) ? React.cloneElement(children as React.ReactElement<any>, { id }) : children}
-      {hint && <span className="field-hint">{hint}</span>}
+      {React.isValidElement(children)
+        ? React.cloneElement(children as React.ReactElement<any>, { id, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined })
+        : children}
+      {error
+        ? <span className="field-error" id={`${id}-error`} role="alert">{error}</span>
+        : hint && <span className="field-hint" id={`${id}-hint`}>{hint}</span>}
     </label>
   );
+}
+
+/* ------------------------------------------------- form controls (new) */
+
+type ControlProps = { label?: string; hint?: string; error?: string; icon?: React.ReactNode; fieldClassName?: string };
+
+function fieldShell(
+  { label, hint, error, icon, fieldClassName }: ControlProps,
+  controlId: string,
+  control: React.ReactNode,
+) {
+  if (!label && !hint && !error && !icon) return control;
+  return (
+    <div className={cx('field', fieldClassName)}>
+      {label && <label className="field-label" htmlFor={controlId}>{label}</label>}
+      {icon ? <span className="input-icon">{icon}{control}</span> : control}
+      {error
+        ? <span className="field-error" id={`${controlId}-error`} role="alert">{error}</span>
+        : hint && <span className="field-hint" id={`${controlId}-hint`}>{hint}</span>}
+    </div>
+  );
+}
+
+export function Input({ label, hint, error, icon, fieldClassName, className, id: idProp, ...rest }: ControlProps & React.InputHTMLAttributes<HTMLInputElement>) {
+  const generated = React.useId();
+  const id = idProp || generated;
+  const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
+  const control = (
+    <input
+      id={id}
+      className={cx('input', className)}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={describedBy}
+      {...rest}
+    />
+  );
+  return <>{fieldShell({ label, hint, error, icon, fieldClassName }, id, control)}</>;
+}
+
+export function Textarea({ label, hint, error, fieldClassName, className, id: idProp, rows, ...rest }: ControlProps & React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const generated = React.useId();
+  const id = idProp || generated;
+  const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
+  const control = (
+    <textarea
+      id={id}
+      className={cx('textarea', className)}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={describedBy}
+      rows={rows}
+      {...rest}
+    />
+  );
+  return <>{fieldShell({ label, hint, error, fieldClassName }, id, control)}</>;
+}
+
+export function Select({ label, hint, error, icon, fieldClassName, className, id: idProp, children, ...rest }: ControlProps & React.SelectHTMLAttributes<HTMLSelectElement>) {
+  const generated = React.useId();
+  const id = idProp || generated;
+  const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
+  const control = (
+    <select
+      id={id}
+      className={cx('select', className)}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={describedBy}
+      {...rest}
+    >
+      {children}
+    </select>
+  );
+  return <>{fieldShell({ label, hint, error, icon, fieldClassName }, id, control)}</>;
+}
+
+/** Quiet status badge on the pill scale (tinted surface, ink-family text). */
+export function Badge({ tone = 'neutral', className, children }: {
+  tone?: 'neutral' | 'accent' | 'success' | 'warning' | 'error' | 'flame';
+  className?: string; children: React.ReactNode;
+}) {
+  const toneClass = tone === 'neutral' ? undefined : tone === 'success' ? 'pill-success' : `pill-${tone}`;
+  return <span className={cx('pill', toneClass, className)}>{children}</span>;
 }
 
 export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (next: boolean) => void; label: string }) {

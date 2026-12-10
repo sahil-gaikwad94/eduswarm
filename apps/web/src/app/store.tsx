@@ -136,6 +136,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const raw = stored(PAGE_KEY, 'dashboard');
     if (raw === 'discussions') { remember(PAGE_KEY, 'chat'); return 'chat'; }
     if (raw === 'library') { remember(PAGE_KEY, 'discover'); return 'discover'; }
+    // Arena nav merge (2026-12-09): legacy shell labels stored as page values
+    // land on the merged Arena destination. 'kit-practice' is NOT aliased: it
+    // is a functional sub-page of Practice and keeps its own route.
+    if (raw === 'quest' || raw === 'arena') { remember(PAGE_KEY, 'agora'); return 'agora'; }
     return (raw as Page) || 'dashboard';
   });
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -176,7 +180,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const results = await Promise.allSettled([
       apiGet('/api/learning/content'),
       apiGet(`/api/dashboard?goal=${encodeURIComponent(activeGoal)}`),
-      apiGet(`/api/study-plan?goal=${encodeURIComponent(activeGoal)}`),
+      apiGet(`/api/study-plan?goal=${encodeURIComponent(activeGoal)}`, { timeoutMs: 60_000 }),
     ]);
     const learning = results[0].status === 'fulfilled' ? results[0].value : { content: [], progress: [] };
     const rows: ProgressRow[] = learning.progress || [];

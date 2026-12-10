@@ -4,8 +4,8 @@
  */
 import React, { useState } from 'react';
 import {
-  Button, Card, Chip, Field, IconButton, Marquee, Mood, ScrollProgress, Skeleton, Sticker,
-  Switch, Tooltip, useToast, Avatar, Banner, Empty,
+  Badge, Button, Card, Chip, Field, IconButton, Input, Marquee, Mood, ScrollProgress, Select, Skeleton, Sticker,
+  Switch, Textarea, Tooltip, useToast, Avatar, Banner, Empty,
 } from '../components/primitives';
 import { Ring } from '../motion/primitives';
 import { ArrowRight, BookOpen, Flame, Search, Sparkles, Star } from 'lucide-react';
@@ -45,12 +45,12 @@ export function KitGallery() {
     <div className="gk">
       <ScrollProgress />
       <header className="gk-top">
-        <span className="sticker">Kit v2</span>
-        <h1>Sticker Arcade</h1>
-        <p>Every primitive, every state. If it looks touchable, it is.</p>
+        <span className="sticker">Kit 2.0</span>
+        <h1>Calm kit</h1>
+        <p>Every primitive, every state — warm paper, soft shadows, tokens only. If it looks touchable, it is.</p>
       </header>
 
-      <Section n="01" title="Buttons" note="Outline + hard shadow; hover lifts, press sinks.">
+      <Section n="01" title="Buttons" note="Soft shadow; hover lifts, press settles. Loading shows a spinner and disables.">
         <Row label="Variants">
           <Button>Set out</Button>
           <Button variant="ink">Continue</Button>
@@ -69,6 +69,8 @@ export function KitGallery() {
           <Button>Default</Button>
           <Button size="lg" iconRight={<Sparkles />}>Large</Button>
           <Button disabled>Disabled</Button>
+          <Button loading>Saving</Button>
+          <Button variant="accent">Accent CTA</Button>
         </Row>
         <Row label="Icon only">
           <Tooltip label="Search" hint="Places, questions, notes · ⌘K"><IconButton label="Search"><Search /></IconButton></Tooltip>
@@ -131,6 +133,14 @@ export function KitGallery() {
           <Chip active={chips.includes('Saved')} onClick={() => toggle('Saved')}>Saved</Chip>
           <Chip>Disabled</Chip>
         </Row>
+        <Row label="Badges">
+          <Badge>Neutral</Badge>
+          <Badge tone="accent">Accent</Badge>
+          <Badge tone="success">Success</Badge>
+          <Badge tone="warning">Warning</Badge>
+          <Badge tone="error">Error</Badge>
+          <Badge tone="flame">Flame</Badge>
+        </Row>
       </Section>
 
       <Section n="04" title="Inputs" note="Labels live inside the field until you type.">
@@ -148,6 +158,13 @@ export function KitGallery() {
           <Field label="Note" hint="Autosaved locally.">
             <textarea className="textarea" rows={3} placeholder="What confused you?" />
           </Field>
+          <Input label="Handle (new Input)" hint="Label, hint and error wired by the primitive." placeholder="demo_learner" />
+          <Input label="With error" error="That handle is taken." defaultValue="taken" />
+          <Select label="Daily goal (new Select)" defaultValue="60">
+            <option value="60">60 minutes</option>
+            <option value="30">30 minutes</option>
+          </Select>
+          <Textarea label="Doubt (new Textarea)" rows={3} placeholder="What confused you?" />
         </div>
         <Row label="Switch">
           <Switch checked={on} onChange={setOn} label="Reduce motion" />

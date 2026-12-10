@@ -105,7 +105,9 @@ export default defineConfig({
     allowedHosts: true,
     headers: securityHeaders,
     proxy: {
-      '/api': { target: 'http://localhost:4000', changeOrigin: true },
+      // Model calls legitimately run minutes: http-proxy defaults (~30s)
+      // would kill them in dev exactly like the old client aborts did.
+      '/api': { target: 'http://localhost:4000', changeOrigin: true, proxyTimeout: 300_000, timeout: 300_000 },
       '/auth': { target: 'http://localhost:4000', changeOrigin: true },
       '/health': { target: 'http://localhost:4000', changeOrigin: true },
       '/ready': { target: 'http://localhost:4000', changeOrigin: true },

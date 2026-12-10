@@ -63,9 +63,23 @@ services:
       - key: LLM_PAID_FALLBACK_MODEL
         sync: false
       - key: AGENT_RUNTIME_TIMEOUT_MS
-        value: '30000'
+        value: '180000'
       - key: AGENT_RUNTIME_MAX_WAIT_MS
         value: '600000'
+      # LLM budgets aligned end-to-end (web 300s ↔ API ↔ runtime ↔ provider):
+      # per-call 180s, whole chain 300s. NOTE: Render's edge proxy still has
+      # its own idle/request ceilings that code cannot raise — mitigated by
+      # streaming chat + SSE heartbeats (bytes every ≤10s) so connections
+      # never idle; non-streaming model POSTs rely on the budgets below
+      # finishing inside the edge window.
+      - key: LLM_CALL_TIMEOUT_MS
+        value: '180000'
+      - key: LLM_TOTAL_BUDGET_MS
+        value: '300000'
+      - key: AGENT_RUNTIME_MODEL_TIMEOUT_MS
+        value: '180000'
+      - key: MODEL_OVERALL_BUDGET_MS
+        value: '280000'
   - type: web
     name: eduswarm-agent
     runtime: python
@@ -106,6 +120,11 @@ services:
       # Accepted in place of LLM_API_KEY (agent also tries OPENAI_API_KEY last).
       - key: OPENROUTER_API_KEY
         sync: false
+      # LLM budgets (same alignment as the API service; see note there).
+      - key: LLM_CALL_TIMEOUT_MS
+        value: '180000'
+      - key: LLM_TOTAL_BUDGET_MS
+        value: '300000'
       # Optional vector acceleration tier. Retrieval works without it.
       - key: QDRANT_URL
         sync: false

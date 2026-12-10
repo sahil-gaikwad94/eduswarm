@@ -365,22 +365,13 @@ export function SourceDetail({ sourceId, initialAnchor, onBack, onOpenArtifact, 
 
       <Card pop className="src-detail-head">
         <div className="src-specimen-top">
-          <span className="src-type-stamp">{KIND_STAMP[source.kind] || source.kind}</span>
+          <span className="src-type-stamp" data-kind={source.kind}>{KIND_STAMP[source.kind] || source.kind}</span>
           <span className={sourceStatusClass(source.status)}>{sourceStatusLabel(source)}</span>
           {pinnedSha && <span className="src-mono-sm" title={`Pinned commit ${pinnedSha}`}>@ {pinnedSha.slice(0, 10)}</span>}
         </div>
         <h1 className="src-detail-title">{source.title || 'Untitled source'}</h1>
-        <p className="src-detail-credit">
-          {credit}
-          {published && <span> · Published {published}</span>}
-          {imported && <span> · Imported {imported}</span>}
-        </p>
+        {credit && <p className="src-detail-credit">{credit}</p>}
         {typeof meta.fullName === 'string' && meta.description ? <p className="muted">{String(meta.description)}</p> : null}
-        {typeof meta.language === 'string' && <p className="muted">Primary language: {meta.language}{typeof meta.stars === 'number' ? ` · ${meta.stars} stars` : ''}</p>}
-        {Array.isArray(meta.categories) && meta.categories.length > 0 && (
-          <p className="muted">Categories: {(meta.categories as string[]).join(', ')}</p>
-        )}
-        {typeof meta.doi === 'string' && <p className="muted">DOI: {meta.doi}</p>}
         {source.failureReason && source.status !== 'ready' && (
           <Banner tone={source.status === 'failed' ? 'error' : 'warning'} icon={<ShieldAlert size={16} aria-hidden />} title={source.status === 'failed' ? 'Import failed' : 'Needs attention'}>
             {source.failureReason}
@@ -505,6 +496,22 @@ export function SourceDetail({ sourceId, initialAnchor, onBack, onOpenArtifact, 
 
         <aside className="src-detail-side" aria-label="Source details">
           <Card className="src-panel">
+            <h2 className="src-section-title">Provenance</h2>
+            <dl className="src-coverage">
+              <div><dt>Imported</dt><dd>{imported}</dd></div>
+              {published && <div><dt>Published</dt><dd>{published}</dd></div>}
+              {typeof meta.language === 'string' && (
+                <div><dt>Language</dt><dd>{meta.language}{typeof meta.stars === 'number' ? ` · ${meta.stars} stars` : ''}</dd></div>
+              )}
+              {Array.isArray(meta.categories) && meta.categories.length > 0 && (
+                <div><dt>Categories</dt><dd>{(meta.categories as string[]).join(', ')}</dd></div>
+              )}
+              {typeof meta.doi === 'string' && <div><dt>DOI</dt><dd className="src-mono-sm">{meta.doi}</dd></div>}
+              {pinnedSha && <div><dt>Pinned commit</dt><dd className="src-mono-sm">{pinnedSha.slice(0, 12)}…</dd></div>}
+            </dl>
+          </Card>
+
+          <Card className="src-panel">
             <h2 className="src-section-title">Coverage</h2>
             <dl className="src-coverage">
               {typeof coverage?.pagesWithText === 'number' && (
@@ -515,8 +522,6 @@ export function SourceDetail({ sourceId, initialAnchor, onBack, onOpenArtifact, 
               {typeof coverage?.files === 'number' && <div><dt>Files imported</dt><dd>{coverage.files}</dd></div>}
               {source.kind === 'video' && <div><dt>Transcript</dt><dd>{hasTranscript(source, detail.currentVersion) ? 'Imported' : 'Not imported'}</dd></div>}
               {coverage?.truncated ? <div><dt>Coverage</dt><dd>Partial — size cap reached</dd></div> : null}
-              <div><dt>Imported</dt><dd>{humanDate(source.createdAt)}</dd></div>
-              {published && <div><dt>Published</dt><dd>{published}</dd></div>}
             </dl>
             {allWarnings.length > 0 && (
               <div className="src-warnings">

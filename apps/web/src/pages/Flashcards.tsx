@@ -178,7 +178,7 @@ export function Flashcards() {
           <Skeleton />
         </Card>
       ) : card ? (
-        <div className="flashcard-shell">
+        <div className="flashcard-shell animate-rise">
           <div className="flashcard-progress">
             <span className={cx('pill', card.fresh ? 'pill-accent' : 'pill-gold')}>{card.fresh ? 'New chest' : 'Due chest'}</span>
             {topicTitle && <span className="dim">{topicTitle}</span>}

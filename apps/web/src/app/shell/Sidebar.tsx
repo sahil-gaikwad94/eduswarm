@@ -1,8 +1,14 @@
-/** Desktop rail: brand, world switcher, navigation and the party card. */
+/** Desktop rail: brand, world switcher, navigation and the party card.
+ *  Nav merge (2026-12-09): ONE visible "Arena" entry stands for the former
+ *  Agora + Quest(plan) + practice(kit-practice) destinations. It navigates to
+ *  'agora' today (merged Arena page: Challenges/Quests/Community). Underlying
+ *  pages stay reachable (palette commands, in-page links, deep links) and the
+ *  entry stays highlighted on all of them. Collapsible to icon-only, persisted. */
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  BookOpen, ChevronDown, Compass, FileText, GraduationCap, Home, Layers, Library, Search, Send, ShieldCheck,
-  Sparkles, Users, Target, Trophy, User, Wrench, Zap, CheckCircle2,
+  BookOpen, ChevronDown, ChevronsLeft, ChevronsRight, Compass, FileText, GraduationCap, Home, Layers, Library, Search, Send, ShieldCheck,
+  Sparkles, Trophy, User, Wrench, Zap, CheckCircle2,
 } from 'lucide-react';
 import { useApp } from '../store';
 import type { Page } from '../types';
@@ -22,13 +28,22 @@ const TEAM = [
   { id: 'publisher', name: 'Publisher', icon: <Send /> },
 ];
 
+const COLLAPSED_KEY = 'eduswarm.sidebar.collapsed';
+
 function NavItem({ page, icon, label, badge, active }: {
   page: Page; icon: React.ReactNode; label: string; badge?: number; active: (current: Page) => boolean;
 }) {
   const { page: current, navigate } = useApp();
   const isActive = active(current);
   return (
-    <button type="button" className={cx('nav-item', isActive && 'active')} onClick={() => navigate(page)} aria-current={isActive ? 'page' : undefined}>
+    <button
+      type="button"
+      className={cx('nav-item', isActive && 'active')}
+      onClick={() => navigate(page)}
+      aria-label={label}
+      title={label}
+      aria-current={isActive ? 'page' : undefined}
+    >
       {isActive && <motion.span layoutId="side-nav" className="nav-active-bg" transition={SPRING.snappy} />}
       {icon}
       <span>{label}</span>
@@ -45,7 +60,7 @@ function UniverseSwitcher() {
       align="left"
       className="universe-menu"
       trigger={({ toggle }) => (
-        <button type="button" className="universe-switcher" onClick={toggle}>
+        <button type="button" className="universe-switcher" onClick={toggle} aria-label={`Switch universe, current: ${universe.title}`}>
           <span className="sr-only">Switch world: </span>
           <span className="universe-switcher-top">
             <span className="universe-orb">{universe.glyph}</span>
@@ -60,8 +75,8 @@ function UniverseSwitcher() {
       )}
     >
       <div className="menu-head">
-        <b>Switch world</b>
-        <small>Progress is kept per world.</small>
+        <b>Switch universe</b>
+        <small>Progress is kept per universe.</small>
       </div>
       {UNIVERSES.map((item) => (
         <MenuItem
@@ -79,44 +94,55 @@ function UniverseSwitcher() {
 
 export function Sidebar() {
   const { page, selected, dashboard, guest, signIn, navigate } = useApp();
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; }
+  });
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try { localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0'); } catch { /* private mode */ }
+      return next;
+    });
+  };
+
   return (
-    <aside className="sidebar" aria-label="Primary navigation">
-      <button type="button" className="brand-button" onClick={() => navigate('dashboard')} aria-label="eduSwarm camp">
+    <aside className={cx('sidebar', collapsed && 'collapsed')} aria-label="Primary navigation">
+      <button type="button" className="brand-button" onClick={() => navigate('dashboard')} aria-label="eduSwarm home" title="Home">
         <Brand />
       </button>
 
       <UniverseSwitcher />
 
-      <nav className="nav-group" aria-label="Set out">
-        <p className="nav-group-label">Set out</p>
-        <NavItem page="dashboard" icon={<Home />} label="Camp" active={(current) => current === 'dashboard'} />
-        <NavItem page="plan" icon={<Target />} label="Quest" active={(current) => current === 'plan'} />
-        {selected && <NavItem page="lesson" icon={<BookOpen />} label="Current trail" active={(current) => current === 'lesson'} />}
+      <nav className="nav-group" aria-label="Overview">
+        <p className="nav-group-label">Overview</p>
+        <NavItem page="dashboard" icon={<Home />} label="Home" active={(current) => current === 'dashboard'} />
+        {selected && <NavItem page="lesson" icon={<BookOpen />} label="Current lesson" active={(current) => current === 'lesson'} />}
       </nav>
 
-      <nav className="nav-group" aria-label="Battle">
-        <p className="nav-group-label">Battle</p>
-        <NavItem page="practice" icon={<Zap />} label="Arena" active={(current) => current === 'practice' || current === 'kit-practice'} />
-        <NavItem page="flashcards" icon={<Layers />} label="Loot" badge={dashboard?.dueReviews} active={(current) => current === 'flashcards'} />
-        <NavItem page="mistakes" icon={<Wrench />} label="Rematches" badge={dashboard?.mistakes} active={(current) => current === 'mistakes'} />
+      <nav className="nav-group" aria-label="Practice">
+        <p className="nav-group-label">Practice</p>
+        {/* Merged Arena: single entry for Agora + Quest/plan + practice. */}
+        <NavItem
+          page="agora"
+          icon={<Zap />}
+          label="Arena"
+          active={(current) => ['agora', 'practice', 'kit-practice', 'plan'].includes(current)}
+        />
+        <NavItem page="flashcards" icon={<Layers />} label="Flashcards" badge={dashboard?.dueReviews} active={(current) => current === 'flashcards'} />
+        <NavItem page="mistakes" icon={<Wrench />} label="Mistakes" badge={dashboard?.mistakes} active={(current) => current === 'mistakes'} />
       </nav>
 
-      <nav className="nav-group" aria-label="Learn">
-        <p className="nav-group-label">Learn</p>
+      <nav className="nav-group" aria-label="Library">
+        <p className="nav-group-label">Library</p>
         <NavItem page="sources" icon={<Library />} label="Source Library" active={(current) => current === 'sources'} />
-      </nav>
-
-      <nav className="nav-group" aria-label="Explore">
-        <p className="nav-group-label">Explore</p>
-        <NavItem page="chat" icon={<Sparkles />} label="The Dean" active={(current) => current === 'chat'} />
-        <NavItem page="agora" icon={<Users />} label="The Agora" active={(current) => current === 'agora'} />
         <NavItem page="discover" icon={<Compass />} label="Discover" active={(current) => current === 'discover' || current === 'library'} />
       </nav>
 
       <nav className="nav-group" aria-label="You">
         <p className="nav-group-label">You</p>
-        <NavItem page="progress" icon={<Trophy />} label="Journey" active={(current) => current === 'progress'} />
-        <NavItem page="profile" icon={<User />} label="Hero" active={(current) => current === 'profile'} />
+        <NavItem page="chat" icon={<Sparkles />} label="Ask the Dean" active={(current) => current === 'chat'} />
+        <NavItem page="progress" icon={<Trophy />} label="Progress" active={(current) => current === 'progress'} />
+        <NavItem page="profile" icon={<User />} label="Profile" active={(current) => current === 'profile'} />
       </nav>
 
       <div className="sidebar-foot">
@@ -135,6 +161,17 @@ export function Sidebar() {
             <small>Six companions scout, write, drill and fact-check every place.</small>
           </div>
         )}
+        <button
+          type="button"
+          className="sidebar-collapse"
+          onClick={toggleCollapsed}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {collapsed ? <ChevronsRight size={17} /> : <ChevronsLeft size={17} />}
+          <span>Collapse</span>
+        </button>
         <span className="sr-only">Current page: {page}</span>
       </div>
     </aside>

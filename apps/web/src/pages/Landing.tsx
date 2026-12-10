@@ -46,12 +46,12 @@ const FEATURES = [
   },
   {
     icon: Clock, span: 'minor', tone: 'flame', title: 'Boss fights with real marking',
-    copy: 'Timed papers with GATE negative marking, a question palette, flags, and a rematch list that files every miss for you.',
+    copy: 'Timed papers in the Arena with GATE negative marking, a question palette, flags, and a rematch list that files every miss for you.',
     chips: [],
   },
   {
     icon: Sparkles, span: 'minor', tone: 'accent', title: 'Ask the Dean',
-    copy: 'Attach a file or a tutorial, keep every chat, get hints at your level. Persistent sessions, streaming replies, no endless scroll, no noise.',
+    copy: 'Attach a file or a Source Library tutorial, keep every chat, get hints at your level. Persistent sessions, streaming replies, no endless scroll, no noise.',
     chips: [],
   },
   {

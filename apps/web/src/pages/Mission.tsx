@@ -3,6 +3,7 @@
  * and finish it. Ranked actions, the daily skirmish and the mastery map
  * support that; they never compete with it.
  */
+import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight, BookOpen, Check, CheckCircle2, Compass, Flame, Layers, Pause, Play, RotateCcw, Sparkles, Timer, Wrench, Zap,
@@ -121,7 +122,7 @@ export function Mission() {
         </div>
       </ArtStage>
 
-      <div className="stage-overlap mission-overlap">
+      <div className="stage-overlap mission-overlap animate-rise" style={{ '--d': '100ms' } as React.CSSProperties}>
         <Card className="mission-console">
           {activeBlock && focus ? (
             <>

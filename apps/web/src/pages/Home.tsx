@@ -113,7 +113,7 @@ export function Home() {
       </ArtStage>
 
       {dashboard?.memory?.examForecast && (
-        <div className="stage-overlap">
+        <div className="stage-overlap animate-rise" style={{ '--d': '60ms' } as React.CSSProperties}>
           <Card className="continue-card forecast-card">
             <span className="continue-icon"><Brain size={22} /></span>
             <div className="grow">
@@ -137,7 +137,7 @@ export function Home() {
       )}
 
       {resume && (
-        <div className="stage-overlap">
+        <div className="stage-overlap animate-rise" style={{ '--d': '140ms' } as React.CSSProperties}>
           <Card className="continue-card">
             <span className="continue-icon"><BookOpen size={22} /></span>
             <div className="grow">
@@ -153,7 +153,7 @@ export function Home() {
         </div>
       )}
 
-      <section className="home-universes" aria-label="Worlds">
+      <section className="home-universes animate-rise" style={{ '--d': '200ms' } as React.CSSProperties} aria-label="Worlds">
         <div className="section-head">
           <div>
             <p className="eyebrow">Worlds</p>
@@ -188,7 +188,7 @@ export function Home() {
         </div>
       </section>
 
-      <section className="syllabus" aria-label="Your shelf">
+      <section className="syllabus animate-rise" style={{ '--d': '280ms' } as React.CSSProperties} aria-label="Your shelf">
         <div className="section-head">
           <div>
             <p className="eyebrow">Your shelf</p>

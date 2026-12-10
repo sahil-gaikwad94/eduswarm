@@ -1,17 +1,19 @@
 /**
- * The Agora (Sprint 3) — out-of-the-box social learning that works with one
- * learner: playable Spot-the-Flaw cards seeded daily, the 5-minute Concept
- * Blitz raced against ghost pace bars, executable Code Duels verified in the
- * client sandbox, bounty questions, and forkable study kits.
+ * The Arena (merged 2026-12-09) — ONE destination for practice + community:
+ * Challenges (Spot-the-Flaw, Concept Blitz, Code Duels), Quests (kit /
+ * place-quiz practice via the existing kit-practice contract), and Community
+ * (bounty posts + peer threads). Page value stays 'agora' (shell labels it
+ * Arena); legacy 'quest'/'arena' stored values boot-alias here in store.tsx.
+ * A ?kitSlug= deep link lands on Quests with the shared kit highlighted.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check, CircleHelp, Code2, Flag, Gauge, Layers, Lock, MessageSquare, Play, Plus, Sparkles, Swords, Trophy, X, Zap,
+  Check, CircleHelp, Code2, Flag, Gauge, Layers, Lock, MessageSquare, Play, Plus, Sparkles, Swords, Target, Trophy, X, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet, apiPost } from '../lib/api';
 import { cx, formatClock } from '../lib/format';
-import { Segmented } from '../motion/primitives';
+import { Segmented, Tabs } from '../motion/primitives';
 import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
 import { CodeBlock } from '../components/RichText';
 import { runCode } from '../lib/sandbox';
@@ -49,8 +51,15 @@ function Badge({ badge }: { badge?: MasteryBadge }) {
 }
 
 export function Agora() {
-  const { goal, guest, openSignIn } = useApp();
-  const [tab, setTab] = useState<'flaws' | 'blitz' | 'duels' | 'ask' | 'kits'>('flaws');
+  const { goal, guest, openSignIn, navigate } = useApp();
+  // A shared-kit deep link (?kitSlug=) lands in Quests with the kit highlighted;
+  // the plain Arena entry opens on Challenges (prior default behaviour).
+  const [tab, setTab] = useState<'challenges' | 'quests' | 'community'>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('kitSlug') ? 'quests' : 'challenges';
+    } catch { return 'challenges'; }
+  });
+  const [challengeTab, setChallengeTab] = useState<'flaws' | 'blitz' | 'duels'>('flaws');
   const universe = universeById(goal);
 
   if (guest) {
@@ -58,8 +67,8 @@ export function Agora() {
       <Card>
         <Empty
           icon={<Lock size={26} />}
-          title="The Agora needs an account"
-          text="Spot-the-flaw cards, blitz ghost races, duels and bounties all write XP to your learner state. Sign in to join in."
+          title="The Arena needs an account"
+          text="Spot-the-flaw cards, blitz ghost races, duels, quests and bounties all write XP to your learner state. Sign in to join in."
           action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
         />
       </Card>
@@ -70,28 +79,54 @@ export function Agora() {
     <>
       <div className="page-head">
         <div>
-          <p className="eyebrow">The Agora · {universe.short}</p>
-          <h1>Learn out loud, together</h1>
-          <p className="lead">Tap the broken line, race today’s blitz, break a peer’s code. Everything here works from day one — no empty-room energy.</p>
+          <p className="eyebrow">Arena · {universe.short}</p>
+          <h1>Arena</h1>
+          <p className="lead">Practice under pressure, run place quests, and learn out loud with peers.</p>
         </div>
       </div>
-      <Segmented
-        label="Agora room"
+      <Tabs
+        id="arena-tabs"
+        label="Arena"
         value={tab}
         onChange={(id) => setTab(id as typeof tab)}
         items={[
-          { id: 'flaws', label: 'Spot the flaw', icon: <CircleHelp size={16} /> },
-          { id: 'blitz', label: 'Blitz', icon: <Gauge size={16} /> },
-          { id: 'duels', label: 'Code duels', icon: <Swords size={16} /> },
-          { id: 'ask', label: 'Ask', icon: <MessageSquare size={16} /> },
-          { id: 'kits', label: 'Kits', icon: <Layers size={16} /> },
+          { id: 'challenges', label: 'Challenges', icon: <Swords size={16} /> },
+          { id: 'quests', label: 'Quests', icon: <Target size={16} /> },
+          { id: 'community', label: 'Community', icon: <MessageSquare size={16} /> },
         ]}
       />
-      {tab === 'flaws' && <FlawsTab goal={goal} />}
-      {tab === 'blitz' && <BlitzTab goal={goal} />}
-      {tab === 'duels' && <DuelsTab goal={goal} />}
-      {tab === 'ask' && <AskTab goal={goal} />}
-      {tab === 'kits' && <KitsTab goal={goal} />}
+      {tab === 'challenges' && (
+        <div role="tabpanel" id="arena-tabs-panel-challenges" aria-labelledby="arena-tabs-tab-challenges">
+          <div className="arena-subrow">
+            <Segmented
+              label="Challenges"
+              value={challengeTab}
+              onChange={(id) => setChallengeTab(id as typeof challengeTab)}
+              items={[
+                { id: 'flaws', label: 'Spot the flaw', icon: <CircleHelp size={16} /> },
+                { id: 'blitz', label: 'Blitz', icon: <Gauge size={16} /> },
+                { id: 'duels', label: 'Code duels', icon: <Swords size={16} /> },
+              ]}
+            />
+            <Button variant="soft" icon={<Target size={15} />} onClick={() => navigate('practice')}>
+              Practice drills
+            </Button>
+          </div>
+          {challengeTab === 'flaws' && <FlawsTab goal={goal} />}
+          {challengeTab === 'blitz' && <BlitzTab goal={goal} />}
+          {challengeTab === 'duels' && <DuelsTab goal={goal} />}
+        </div>
+      )}
+      {tab === 'quests' && (
+        <div role="tabpanel" id="arena-tabs-panel-quests" aria-labelledby="arena-tabs-tab-quests">
+          <KitsTab goal={goal} />
+        </div>
+      )}
+      {tab === 'community' && (
+        <div role="tabpanel" id="arena-tabs-panel-community" aria-labelledby="arena-tabs-tab-community">
+          <AskTab goal={goal} />
+        </div>
+      )}
     </>
   );
 }
@@ -219,7 +254,7 @@ function FlawsTab({ goal }: { goal: string }) {
     const lines = codeText.split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
     try {
       await apiPost('/api/agora/flaws', { goal, title: title.trim(), lines, buggyLine, explanation: explanation.trim(), topicId: topicId || undefined });
-      toast({ text: 'Flaw card published to the Agora.', tone: 'success' });
+      toast({ text: 'Flaw card published.', tone: 'success' });
       setShowComposer(false);
       setTitle(''); setCodeText(''); setExplanation(''); setBuggyLine(1);
       load();
@@ -744,6 +779,7 @@ function AskTab({ goal }: { goal: string }) {
           </form>
         </Card>
       ))}
+
     </div>
   );
 }
@@ -754,7 +790,7 @@ function KitsTab({ goal }: { goal: string }) {
   const [highlightSlug] = useState(() => {
     try { return new URLSearchParams(window.location.search).get('kitSlug') || ''; } catch { return ''; }
   });
-  const { topics, selected, refresh } = useApp();
+  const { topics, selected, refresh, navigate, choose } = useApp();
   const { toast } = useToast();
   const [kits, setKits] = useState<Kit[]>([]);
   const [loading, setLoading] = useState(true);
@@ -796,6 +832,19 @@ function KitsTab({ goal }: { goal: string }) {
 
   const objectives = useMemo(() => topics, [topics]);
 
+  // Existing kit-practice contract (Lesson "Quiz this place"): choose() loads
+  // the topic pack, then navigate() lands on kit-practice in the same tick —
+  // the quiz renders as soon as the pack arrives.
+  const startQuest = (topicId: string) => {
+    const topic = topics.find((item) => item.id === topicId);
+    if (topic) {
+      choose(topic);
+      navigate('kit-practice', topic.id);
+    } else {
+      navigate('kit-practice', topicId);
+    }
+  };
+
   if (loading) return <Card aria-busy="true"><Skeleton kind="card" /></Card>;
 
   return (
@@ -829,11 +878,26 @@ function KitsTab({ goal }: { goal: string }) {
               try {
                 await navigator.clipboard.writeText(`${window.location.origin}/?kitSlug=${encodeURIComponent(kit.slug)}`);
                 toast({ text: 'Kit link copied — anyone with it lands here.', tone: 'success' });
-              } catch { toast({ text: 'Copy failed — the kit is listed in the Agora.', tone: 'error' }); }
+              } catch { toast({ text: 'Copy failed — the kit is listed in the Arena.', tone: 'error' }); }
             }}>
               Copy link
             </Button>
             <Button variant="soft" icon={<Plus size={14} />} onClick={() => void fork(kit)}>Fork to my deck</Button>
+            <Button icon={<Target size={14} />} onClick={() => startQuest(kit.topicId)}>Start quest</Button>
+          </span>
+        </Card>
+      ))}
+      <h2>Place quizzes</h2>
+      <p className="muted">Every place quiz from your current universe — start one now, or open the place first and it will be waiting.</p>
+      {objectives.map((topic) => (
+        <Card className="arena-quest-row" key={topic.id}>
+          <div>
+            <h3>{topic.title}</h3>
+            <p className="muted">{topic.module} · {topic.minutes} min</p>
+          </div>
+          <span className="row wrap">
+            <Button variant="secondary" size="sm" onClick={() => navigate('lesson', topic.id)}>Open place</Button>
+            <Button icon={<Target size={14} />} onClick={() => startQuest(topic.id)}>Start quest</Button>
           </span>
         </Card>
       ))}

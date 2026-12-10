@@ -9,7 +9,7 @@ import {
   Bookmark, Compass, ExternalLink, History, RefreshCw, Search, ShieldAlert, SlidersHorizontal, Sparkles, Trash2, Users, WifiOff,
 } from 'lucide-react';
 import { useApp } from '../app/store';
-import { ApiError, apiDelete, apiGet, apiPost } from '../lib/api';
+import { ApiError, MODEL_TIMEOUT_MS, apiDelete, apiGet, apiPost } from '../lib/api';
 import { migrateLegacySaves } from '../lib/discoverMigration';
 import { safeExternalHref, timeAgo } from '../lib/format';
 import { haptic } from '../lib/haptics';
@@ -576,7 +576,7 @@ export function Discover() {
     setExploreLoading(true);
     setExploreError('');
     try {
-      const data = (await apiPost('/api/discover/explore', { query: clean }, { timeoutMs: 65000 })) as ExploreResponse;
+      const data = (await apiPost('/api/discover/explore', { query: clean }, { timeoutMs: MODEL_TIMEOUT_MS })) as ExploreResponse;
       setExploreItems(data.items || []);
       setExploreCoverage(data.providerCoverage || {});
     } catch (e) {

@@ -44,9 +44,14 @@ export function setToken(token: string | null): void {
   } catch { /* private mode */ }
 }
 
-async function request(path: string, init: RequestInit = {}, timeoutMs = 20000): Promise<any> {
+/** Model-calling POSTs (doubt, feynman, code-verify, explore, transforms):
+ *  aligned with the server chain budget — never the 20s read timeout. */
+export const MODEL_TIMEOUT_MS = 300_000;
+
+async function requestOnce(path: string, init: RequestInit, timeoutMs: number): Promise<any> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
   try {
     const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
     const token = getToken();
@@ -66,10 +71,30 @@ async function request(path: string, init: RequestInit = {}, timeoutMs = 20000):
     }
     return data;
   } catch (error: any) {
-    if (error?.name === 'AbortError') throw new Error('The request timed out — services may be waking up. Please retry.');
+    if (error?.name === 'AbortError') {
+      // Honest copy: a long model call that ran out its budget is not a
+      // "waking up" blip, and never surface the raw abort text.
+      throw new Error(timedOut && timeoutMs >= 60_000
+        ? 'The model took too long — try again.'
+        : 'The request timed out — services may be waking up. Please retry.');
+    }
     throw error;
   } finally {
     window.clearTimeout(timer);
+  }
+}
+
+async function request(path: string, init: RequestInit = {}, timeoutMs = 20000): Promise<any> {
+  try {
+    return await requestOnce(path, init, timeoutMs);
+  } catch (error: any) {
+    // Idempotent reads only: one retry with jittered backoff on timeout /
+    // network failure. Never retry a 4xx (or any answered ApiError).
+    const method = String(init.method || 'GET').toUpperCase();
+    const retryable = method === 'GET' && !(error instanceof ApiError);
+    if (!retryable) throw error;
+    await new Promise((resolve) => window.setTimeout(resolve, 300 + Math.round(Math.random() * 500)));
+    return requestOnce(path, init, timeoutMs);
   }
 }
 

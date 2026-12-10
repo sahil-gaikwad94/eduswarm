@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { Check, Mic, Send, Sparkles } from 'lucide-react';
 import { useApp } from '../app/store';
-import { apiPost } from '../lib/api';
+import { MODEL_TIMEOUT_MS, apiPost } from '../lib/api';
 import { cx } from '../lib/format';
 import { Bar } from '../motion/primitives';
 import { useDictation } from '../lib/speech';
@@ -38,7 +38,7 @@ export function FeynmanPanel({ topicId, topicTitle }: { topicId: string; topicTi
     if (guest && !requireAccount()) return;
     setBusy(true);
     try {
-      const data = await apiPost('/api/feynman', { topicId, text: text.trim() });
+      const data = await apiPost('/api/feynman', { topicId, text: text.trim() }, { timeoutMs: MODEL_TIMEOUT_MS });
       setResult(data);
       void refresh();
       if (data.mastered) toast({ text: `Teach-back passed (${data.score.total}/100) — place lit, +${data.xpAwarded} XP.`, tone: 'success' });

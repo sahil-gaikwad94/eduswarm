@@ -20,7 +20,7 @@ export function SourceCard({ source, onOpen }: { source: StoredSource; onOpen: (
   return (
     <Card className="src-specimen">
       <div className="src-specimen-top">
-        <span className="src-type-stamp" aria-label={`Source type: ${stamp}`}>{stamp}</span>
+        <span className="src-type-stamp" data-kind={source.kind} aria-label={`Source type: ${stamp}`}>{stamp}</span>
         <span className={sourceStatusClass(source.status)}>
           <StatusIcon status={source.status} /> {sourceStatusLabel(source)}
         </span>

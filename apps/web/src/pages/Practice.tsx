@@ -9,7 +9,7 @@ import {
   ArrowLeft, ArrowRight, Check, Clock, Eraser, Flag, Flame, Layers, Lock, Sparkles, Swords, Target, Timer, Wrench, X, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
-import { apiGet, apiPost } from '../lib/api';
+import { MODEL_TIMEOUT_MS, apiGet, apiPost } from '../lib/api';
 import { loadCatalog, topicForQuestion, type CatalogFilters, type CatalogQuestion } from '../lib/catalog';
 import { cx, formatClock, timeAgo } from '../lib/format';
 import { haptic } from '../lib/haptics';
@@ -313,7 +313,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
             <Skeleton /><Skeleton /><Skeleton /><Skeleton />
           </Card>
         ) : q ? (
-          <Card className="question-card">
+          <Card className="question-card animate-rise">
             <div className="question-meta">
               <span className={cx('pill', q.source === 'gate-pyq' ? 'pill-accent' : '')}>{q.source === 'gate-pyq' ? `PYQ ${q.year || ''}`.trim() : 'Practice'}</span>
               <span>{q.subject} · {q.topic}</span>
@@ -321,6 +321,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
               <span className={cx('pill', q.difficulty === 'hard' ? 'pill-flame' : q.difficulty === 'medium' ? 'pill-gold' : 'pill-success')}>{q.difficulty}</span>
               <span className="question-count">{index + 1} / {questions.length}</span>
             </div>
+            <Bar value={questions.length ? (index + 1) / questions.length : 0} label={`Question ${index + 1} of ${questions.length}`} />
             {adaptive && (
               <p className="adaptive-note">
                 <Sparkles size={14} />
@@ -564,7 +565,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
     if (!active || rebalanceBusy) return;
     setRebalanceBusy(true);
     try {
-      const data = await apiPost(`/api/mock-exams/${active.id}/rebalance`, {});
+      const data = await apiPost(`/api/mock-exams/${active.id}/rebalance`, {}, { timeoutMs: MODEL_TIMEOUT_MS });
       setAutopsy(data.autopsy || autopsy);
       setRebalancePlan(data.plan?.blocks || []);
       toast({ text: 'Your week is rebalanced — today’s quest is updated.', tone: 'success' });
@@ -954,12 +955,13 @@ function KitPractice() {
         <Button variant="secondary" icon={<ArrowLeft size={16} />} onClick={() => navigate('lesson')}>Back to the place</Button>
       </div>
 
-      <Card className="question-card">
+      <Card className="question-card animate-rise">
         <div className="question-meta">
           <span className="pill pill-accent">Kit quiz</span>
           <span>Question {index + 1} / {quiz.length}</span>
           <span>{Object.keys(answers).length} answered · {correctCount} correct</span>
         </div>
+        <Bar value={quiz.length ? (index + 1) / quiz.length : 0} label={`Question ${index + 1} of ${quiz.length}`} />
         <h2 className="question-text"><PlainText text={q.question} /></h2>
         <div className="options" role="group" aria-label="Answer options">
           {q.options.map((option, i) => {

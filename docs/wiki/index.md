@@ -21,6 +21,10 @@ issues) are cited, never copied in.
 
 - [Part II — Learn From Anything (plan + contract)](eduswarm-2.0-part2-learn-from-anything-2026-12-09.md) — 2026-12-09: source library, ingestion pipeline, provenance-anchored transformations; no-dep extraction decisions (hand-rolled ZIP/PDF), storage interface.
 
+## EduSwarm 2.0 — UI redesign, timeout fix, nav merge
+
+- [Redesign + 90s timeout fix + Arena/Agora/Quest merge](eduswarm-2.0-redesign-timeout-navmerge-2026-12-09.md) — 2026-12-09: calm warm modern system (no neon), spring motion, ⌘K palette, single Arena destination; timeout inventory brief.
+
 ## Categories
 
 - Decisions: gate-cse-notion-rewrite

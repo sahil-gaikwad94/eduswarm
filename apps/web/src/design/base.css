@@ -5,8 +5,8 @@
 @layer reset {
   *, *::before, *::after { box-sizing: border-box; }
   * { margin: 0; }
-  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-  body { min-height: 100vh; line-height: 1.6; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  body { min-height: 100vh; min-height: 100dvh; line-height: 1.6; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; overflow-x: hidden; }
   img, picture, svg, video, canvas { display: block; max-width: 100%; }
   input, button, textarea, select { font: inherit; color: inherit; }
   button { cursor: pointer; background: none; border: 0; padding: 0; text-align: inherit; }
@@ -33,12 +33,10 @@
     font-weight: 440;
     color: var(--ink);
     overflow-x: hidden;
-    /* Paper, not screen: a warm wash plus two soft blobs of colour, both static.
-       Fixed so the page scrolls over a still surface instead of dragging it. */
+    /* Paper, not screen: one barely-there warm wash in the universe accent.
+       Fixed so the page scrolls over a still surface. No colour blobs. */
     background-image:
-      radial-gradient(58% 46% at 12% -4%, color-mix(in srgb, var(--pop-lime) 26%, transparent), transparent 70%),
-      radial-gradient(52% 42% at 92% 2%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 72%),
-      radial-gradient(60% 50% at 50% 104%, color-mix(in srgb, var(--pop-coral) 16%, transparent), transparent 72%);
+      radial-gradient(70% 52% at 50% -6%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 72%);
     background-attachment: fixed;
     background-repeat: no-repeat;
   }
@@ -78,13 +76,18 @@
     color: var(--ink-3);
   }
 
-  :focus-visible { outline: 2.5px solid var(--link); outline-offset: 2px; border-radius: 10px; }
+  /* Global focus: 2px accent ring, 2px offset. Components that paint their
+     own ring via --focus set `outline: none` locally to avoid doubling. */
+  :focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; border-radius: var(--r-control); }
 
   #main:focus { outline: none; }
 
   /* Scrollbars: thin, quiet, never a second visual line. */
   * { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 
+  /* Reduced motion kill-switch: every CSS animation/transition (incl.
+     transform-bearing ones) collapses to an instant state change. Framer
+     Motion paths gate themselves via useReducedMotion(). */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
@@ -92,6 +95,9 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+    .btn:hover, .btn:active, .card-interactive:hover, .card-interactive:active,
+    .nav-item:hover, .dock-item, .stage-bg, .stage-art { transform: none !important; }
+    .sk { animation: none !important; }
   }
 }
 
@@ -170,4 +176,56 @@
   .page > * { min-width: 0; }
 
   .hidden { display: none; }
+
+  /* Tabular numerals for stats, timers and tables. */
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* The rare deliberate hard-shadow moment (primary CTA only). Everyday
+     elevation is the soft --shadow-* scale in tokens.css. */
+  .lift-sticker { box-shadow: 4px 4px 0 var(--outline); }
+
+  /* Overflow guards for long mono/URL strings and wide media on phones. */
+  pre { overflow-x: auto; max-width: 100%; }
+  code { overflow-wrap: anywhere; }
+  table { max-width: 100%; }
+  .table-scroll, .rich-table-wrap { overflow-x: auto; max-width: 100%; }
+
+  /* Staggered entrance (Round 2A): fade + 8px rise, spring ease. Delay via
+     the `--d` custom property inline (`style={{ '--d': '80ms' }}`); apps that
+     already animate lists with framer-motion (Stagger/Reveal) keep those. */
+  .animate-rise {
+    animation: animate-rise-in var(--dur-3) var(--ease-spring) backwards;
+    animation-delay: var(--d, 0ms);
+  }
+  @keyframes animate-rise-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-rise { animation: none; }
+  }
+
+  /* Phone tap targets (Round 2A): small controls keep their visual size in
+     dense desktop layouts but never drop below a 44px hit area on touch.
+     Utilities layer wins over components/kit without editing shared rules. */
+  .btn-sm { min-height: 44px; }
+  .chip { min-height: 44px; }
+  .tab, .seg-btn { min-height: 44px; }
+  .icon-btn { min-width: 44px; min-height: 44px; }
+  .range { min-height: 44px; }
+
+  /* Long mono/URL strings inside prose must break, not widen the page. */
+  .rich, .chapter-prose, .study-blocks, .reader-article, .src-reader-prose {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Phones: headings step down, gutters floor at 16px, no sideways scroll. */
+  @media (max-width: 640px) {
+    :root { --gutter: 16px; }
+    h1 { font-size: var(--text-2xl); }
+    h2 { font-size: var(--text-lg); }
+    .page-head h1 { font-size: var(--text-xl); }
+    .stage-title { font-size: clamp(1.7rem, 8vw, 2.2rem); }
+  }
 }

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MessageCircleQuestion } from 'lucide-react';
 import { apiGet, apiPost } from '../../lib/api';
-import { Button, Card, Field, useToast } from '../primitives';
+import { Button, Card, Input, Select, useToast } from '../primitives';
 import { CitationChips } from './shared';
 import {
   MODE_INFO, isProcessingStatus, newIdempotencyKey, pollSourceJob, stageLabel,
@@ -90,22 +90,18 @@ export function AskPanel({ source, onCitation }: {
         <p className="muted">This source is not ready to answer questions yet. {source.failureReason || 'Wait for the import to finish, then ask.'}</p>
       ) : (
         <form onSubmit={(event) => void submit(event)} className="src-ask-form">
-          <Field label="Your question">
-            <input
-              className="input"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              disabled={busy}
-              maxLength={500}
-              placeholder="Ask about something this source covers…"
-            />
-          </Field>
-          <Field label="How should answers be grounded?" hint={MODE_INFO[mode].explainer}>
-            <select className="select" value={mode} onChange={(e) => setMode(e.target.value as 'source_faithful' | 'synthesis')} disabled={busy}>
-              <option value="source_faithful">Stick to this source</option>
-              <option value="synthesis">Use background knowledge too</option>
-            </select>
-          </Field>
+          <Input
+            label="Your question"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            disabled={busy}
+            maxLength={500}
+            placeholder="Ask about something this source covers…"
+          />
+          <Select label="How should answers be grounded?" hint={MODE_INFO[mode].explainer} value={mode} onChange={(e) => setMode(e.target.value as 'source_faithful' | 'synthesis')} disabled={busy}>
+            <option value="source_faithful">Stick to this source</option>
+            <option value="synthesis">Use background knowledge too</option>
+          </Select>
           {error && <p className="composer-notice" role="alert">{error}</p>}
           {busy && (
             <div className="src-job-box">

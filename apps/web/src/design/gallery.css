@@ -27,8 +27,9 @@
 .gk-label { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); }
 .gk-items { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
-.gk-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-.gk-grid-2 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: end; }
+.gk-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.gk-grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: end; }
+.gk-items > * { min-width: 0; overflow-wrap: anywhere; }
 .gk-grid .card { display: grid; gap: 8px; align-content: start; }
 
 .gk-marquee { display: flex; align-items: center; gap: 20px; padding-right: 20px; font-family: var(--font-display); font-size: 1.1rem; }

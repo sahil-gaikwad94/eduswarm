@@ -9,12 +9,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { completeChat, isEligible, isOpenRouterUrl, modelChain, parameterBillions, resetRouter, streamChat } from './llm.js';
+import { attemptBudgetMs, completeChat, isEligible, isOpenRouterUrl, llmBudgets, modelChain, parameterBillions, resetRouter, streamChat } from './llm.js';
 
 type Behaviour = Record<string, string>;
 
-const state: { models: any[]; behaviour: Behaviour; catalogueStatus: number; requests: any[] } = {
-  models: [], behaviour: {}, catalogueStatus: 200, requests: [],
+const state: { models: any[]; behaviour: Behaviour; catalogueStatus: number; requests: any[]; delayMs: number } = {
+  models: [], behaviour: {}, catalogueStatus: 200, requests: [], delayMs: 1_500,
 };
 
 function entry(id: string, overrides: Record<string, any> = {}) {
@@ -52,10 +52,22 @@ const server = http.createServer((req, res) => {
         { choices: [{ delta: { content: 'Streaming works. ' }, finish_reason: null }] },
         { choices: [{ delta: { content: 'That is the whole answer.' }, finish_reason: 'stop' }] },
       ];
-      res.writeHead(200, { 'content-type': 'text/event-stream' });
-      for (const frame of frames) res.write(`data: ${JSON.stringify(frame)}\n\n`);
-      res.write('data: [DONE]\n\n');
-      return res.end();
+      const writeFrames = () => {
+        if (res.destroyed || res.writableEnded) return;
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        for (const frame of frames) res.write(`data: ${JSON.stringify(frame)}\n\n`);
+        res.write('data: [DONE]\n\n');
+        res.end();
+      };
+      if (mode === 'slow') return void setTimeout(writeFrames, state.delayMs);
+      if (mode === 'stall') {
+        // One frame, then silence well past any test idle cap.
+        if (res.destroyed || res.writableEnded) return void 0;
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify(frames[0])}\n\n`);
+        return void setTimeout(writeFrames, state.delayMs * 4);
+      }
+      return writeFrames();
     }
     const mode = state.behaviour[payload.model] || 'good';
     const reply = (content: unknown, finish = 'stop') => ({ choices: [{ message: { content }, finish_reason: finish }] });
@@ -72,6 +84,7 @@ const server = http.createServer((req, res) => {
       return payload.response_format ? send(400, { error: { message: 'response_format is not supported' } }) : send(200, reply(LESSON_TEXT));
     }
     if (mode === 'reasoning-field') return send(200, { choices: [{ message: { content: null, reasoning_content: LESSON_TEXT }, finish_reason: 'stop' }] });
+    if (mode === 'slow') return void setTimeout(() => { if (!res.destroyed && !res.writableEnded) send(200, reply(LESSON_TEXT)); }, state.delayMs);
     return send(200, reply(LESSON_TEXT));
   });
 });
@@ -88,13 +101,14 @@ test.after(() => server.close());
 test.beforeEach(() => {
   process.env.LLM_BASE_URL = baseUrl;
   process.env.LLM_API_KEY = 'test-key';
-  for (const name of ['LLM_STRONG_MODEL', 'LLM_FAST_MODEL', 'LLM_FALLBACK_MODELS', 'LLM_PAID_FALLBACK_MODEL', 'OPENROUTER_BASE_URL', 'OPENROUTER_MODEL', 'OPENROUTER_FALLBACK_MODELS', 'OPENROUTER_PAID_FALLBACK_MODEL']) {
+  for (const name of ['LLM_STRONG_MODEL', 'LLM_FAST_MODEL', 'LLM_FALLBACK_MODELS', 'LLM_PAID_FALLBACK_MODEL', 'OPENROUTER_BASE_URL', 'OPENROUTER_MODEL', 'OPENROUTER_FALLBACK_MODELS', 'OPENROUTER_PAID_FALLBACK_MODEL', 'LLM_CALL_TIMEOUT_MS', 'LLM_TOTAL_BUDGET_MS']) {
     delete process.env[name];
   }
   state.models = [];
   state.behaviour = {};
   state.catalogueStatus = 200;
   state.requests = [];
+  state.delayMs = 1_500;
   resetRouter();
 });
 
@@ -299,6 +313,97 @@ test('streaming with no reachable model throws before yielding anything', async 
     for await (const chunk of streamChat([{ role: 'user', content: 'hello' }])) chunks.push(chunk);
   }, /Every configured AI model/);
   assert.equal(chunks.length, 0, 'callers can safely fall back when nothing was yielded');
+});
+
+test('budget defaults are 180s per call / 300s total, env-tunable, and bounded by remaining time', () => {
+  assert.deepEqual(llmBudgets(), { callTimeoutMs: 180_000, totalBudgetMs: 300_000 });
+  process.env.LLM_CALL_TIMEOUT_MS = '45000';
+  process.env.LLM_TOTAL_BUDGET_MS = '90000';
+  assert.deepEqual(llmBudgets(), { callTimeoutMs: 45_000, totalBudgetMs: 90_000 });
+  assert.equal(attemptBudgetMs(1_000_000, 180_000), 180_000, 'per-call cap binds when total remains large');
+  assert.equal(attemptBudgetMs(30_000, 180_000), 30_000, 'remaining total binds near the end of the chain');
+  assert.equal(attemptBudgetMs(0, 180_000), 0, 'exhausted budget gives no attempt');
+  process.env.LLM_CALL_TIMEOUT_MS = 'not-a-number';
+  assert.equal(llmBudgets().callTimeoutMs, 180_000, 'invalid env falls back to the safe default');
+});
+
+test('a slow primary is abandoned at the per-call cap and the fallback answers', async () => {
+  state.models = [entry('a/slow-70b', { created: 2 }), entry('b/good-70b', { created: 1 })];
+  process.env.LLM_STRONG_MODEL = 'a/slow-70b';
+  process.env.LLM_FALLBACK_MODELS = 'b/good-70b';
+  state.behaviour = { 'a/slow-70b': 'slow', 'b/good-70b': 'good' };
+  state.delayMs = 2_000;
+  process.env.LLM_CALL_TIMEOUT_MS = '300';
+  process.env.LLM_TOTAL_BUDGET_MS = '5000';
+
+  const started = Date.now();
+  const result = await completeChat([{ role: 'user', content: 'hello' }]);
+  const elapsed = Date.now() - started;
+  assert.equal(result.model, 'b/good-70b', 'fallback answered after the slow primary hit its cap');
+  assert.ok(elapsed < 1_500, `did not wait out the slow provider (took ${elapsed}ms)`);
+});
+
+test('the total budget stops the chain instead of stacking per-call timeouts', async () => {
+  state.models = [entry('a/slow-70b', { created: 2 }), entry('b/slow-70b', { created: 1 })];
+  process.env.LLM_STRONG_MODEL = 'a/slow-70b';
+  process.env.LLM_FALLBACK_MODELS = 'b/slow-70b';
+  state.behaviour = { 'a/slow-70b': 'slow', 'b/slow-70b': 'slow' };
+  state.delayMs = 5_000;
+  process.env.LLM_CALL_TIMEOUT_MS = '400';
+  process.env.LLM_TOTAL_BUDGET_MS = '700';
+
+  const started = Date.now();
+  await assert.rejects(completeChat([{ role: 'user', content: 'hello' }]), /Every configured AI model/);
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 2_000, `chain stopped at the total budget (took ${elapsed}ms)`);
+});
+
+test('a caller budgetMs caps the whole chain below the env total', async () => {
+  state.models = [entry('a/slow-70b')];
+  process.env.LLM_STRONG_MODEL = 'a/slow-70b';
+  state.behaviour = { 'a/slow-70b': 'slow' };
+  state.delayMs = 5_000;
+  process.env.LLM_CALL_TIMEOUT_MS = '5000';
+  process.env.LLM_TOTAL_BUDGET_MS = '60000';
+
+  const started = Date.now();
+  await assert.rejects(
+    completeChat([{ role: 'user', content: 'hello' }], { budgetMs: 2_500 }),
+    /Every configured AI model/,
+  );
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed >= 2_000 && elapsed < 4_000, `caller budget (2.5s), not env total/per-call, bound the attempt (took ${elapsed}ms)`);
+});
+
+test('streaming abandons a model that never sends a first delta and falls back', async () => {
+  state.models = [entry('a/slow-70b', { created: 2 }), entry('b/good-70b', { created: 1 })];
+  process.env.LLM_STRONG_MODEL = 'a/slow-70b';
+  process.env.LLM_FALLBACK_MODELS = 'b/good-70b';
+  state.behaviour = { 'a/slow-70b': 'slow', 'b/good-70b': 'good' };
+  state.delayMs = 5_000;
+  process.env.LLM_CALL_TIMEOUT_MS = '300';
+  process.env.LLM_TOTAL_BUDGET_MS = '5000';
+
+  const started = Date.now();
+  const chunks: any[] = [];
+  for await (const chunk of streamChat([{ role: 'user', content: 'hello' }])) chunks.push(chunk);
+  assert.ok(Date.now() - started < 2_000, 'first-delta cap abandoned the silent model');
+  assert.equal(chunks.at(-1).model, 'b/good-70b');
+});
+
+test('a stalled stream fails fast on the idle cap instead of hanging', async () => {
+  state.models = [entry('a/stall-70b')];
+  process.env.LLM_STRONG_MODEL = 'a/stall-70b';
+  state.behaviour = { 'a/stall-70b': 'stall' };
+  state.delayMs = 2_000;
+  process.env.LLM_CALL_TIMEOUT_MS = '300';
+  process.env.LLM_TOTAL_BUDGET_MS = '5000';
+
+  const started = Date.now();
+  await assert.rejects(async () => {
+    for await (const chunk of streamChat([{ role: 'user', content: 'hello' }])) { void chunk; }
+  }, /stream failed after it started/);
+  assert.ok(Date.now() - started < 2_000, 'idle stream was cut at the cap, not left hanging');
 });
 
 test('audit: vision-vl exclusion is segment-bounded, not substring overreach', async () => {

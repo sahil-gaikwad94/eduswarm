@@ -358,12 +358,21 @@ def test_chat_falls_back_across_models_too(fake_openrouter):
     assert model == "b/good-70b:free" and len(text) >= 40
 
 
-def test_budgets_are_fixed_constants_inside_the_api_wait_window():
+def test_budgets_are_fixed_constants_inside_the_api_wait_window(monkeypatch):
+    # Superseded 2026-12-09: budgets became env-tunable (LLM_CALL_TIMEOUT_MS /
+    # LLM_TOTAL_BUDGET_MS) so a ~90s death could be debugged/shortened per
+    # deployment. The safety invariant now: defaults sit inside the API wait
+    # window, and invalid/tiny env values fall back to those defaults.
+    for name in ("LLM_CALL_TIMEOUT_MS", "LLM_TOTAL_BUDGET_MS", "LLM_STRUCTURED_TOTAL_BUDGET_MS"):
+        monkeypatch.delenv(name, raising=False)
     assert llm_router.STRUCTURED_TOTAL_BUDGET * 1000 < 600_000, "must finish before AGENT_RUNTIME_MAX_WAIT_MS"
     assert llm_router.STRUCTURED_ATTEMPT_TIMEOUT * llm_router.STRUCTURED_MAX_ATTEMPTS >= llm_router.STRUCTURED_TOTAL_BUDGET
     assert llm_router.CHAT_TOTAL_BUDGET < llm_router.STRUCTURED_TOTAL_BUDGET
-    assert not [name for name in dir(llm_router) if name.startswith(("structured_", "chat_")) and callable(getattr(llm_router, name))], \
-        "budgets must not be readable from the environment"
+    assert llm_router.call_timeout_seconds() == 180.0
+    assert llm_router.chat_total_budget_seconds() == 300.0
+    assert llm_router.structured_total_budget_seconds() == 480.0
+    monkeypatch.setenv("LLM_TOTAL_BUDGET_MS", "garbage")
+    assert llm_router.chat_total_budget_seconds() == 300.0, "stale/garbage env must not shrink the budget"
 
 
 def test_the_health_chain_never_triggers_a_catalogue_fetch(fake_openrouter):

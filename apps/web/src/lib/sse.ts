@@ -35,11 +35,17 @@ export function parseSseBlock(block: string): SseEvent | null {
   }
 }
 
+/** Max gap between chunks before the stream is declared dead. The server
+ *  heartbeats every 10s while a model thinks, so any chunk (incl. the
+ *  `: keep-alive` comment) resets this — 150s of true silence means death. */
+export const SSE_IDLE_TIMEOUT_MS = 150_000;
+
 export async function postSse(
   path: string,
   body: unknown,
   onEvent: SseHandler,
   signal?: AbortSignal,
+  idleTimeoutMs: number = SSE_IDLE_TIMEOUT_MS,
 ): Promise<void> {
   const response = await fetch(`${API}${path}`, {
     method: 'POST',
@@ -62,7 +68,25 @@ export async function postSse(
   const decoder = new TextDecoder();
   let buffer = '';
   for (;;) {
-    const { done, value } = await reader.read();
+    let rejectIdle: ((error: Error) => void) | undefined;
+    const idle = new Promise<never>((_resolve, reject) => { rejectIdle = reject; });
+    const idleTimer = window.setTimeout(
+      () => rejectIdle?.(new Error('The model took too long — try again.')),
+      idleTimeoutMs,
+    );
+    let step: ReadableStreamReadResult<Uint8Array>;
+    try {
+      step = await Promise.race([reader.read(), idle]);
+    } catch (error) {
+      // Idle death (not a caller abort): cancel so the connection frees up.
+      if (error instanceof Error && error.message.startsWith('The model took too long')) {
+        try { void reader.cancel(); } catch { /* already closed */ }
+      }
+      throw error;
+    } finally {
+      window.clearTimeout(idleTimer);
+    }
+    const { done, value } = step;
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
     let cut = buffer.indexOf('\n\n');
