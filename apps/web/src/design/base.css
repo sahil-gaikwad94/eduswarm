@@ -78,7 +78,7 @@
 
   /* Global focus: 2px accent ring, 2px offset. Components that paint their
      own ring via --focus set `outline: none` locally to avoid doubling. */
-  :focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; border-radius: var(--r-control); }
+  :focus-visible { outline: 1px solid var(--accent-strong); outline-offset: 2px; border-radius: var(--r-control); }
 
   #main:focus { outline: none; }
 
@@ -153,7 +153,7 @@
     display: inline-flex; align-items: center; gap: 8px;
     height: 38px; padding: 0 14px 0 10px;
     border-radius: var(--r-pill);
-    background: var(--surface); border: 1.5px solid var(--line-2);
+    background: var(--surface); border: 1px solid var(--line-2);
     color: var(--ink-2); font-weight: 800; font-size: var(--text-sm);
     transition: border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
   }

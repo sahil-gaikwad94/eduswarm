@@ -5,8 +5,7 @@
    Replaces the former "Sticker Arcade" skin: no neon, no extreme saturation,
    no hard offset lifts as the default elevation. Legacy class names and token
    names are preserved so existing pages upgrade in place; `--lift*` now reads
-   as a soft ambient shadow. A `.lift-sticker` utility (base.css) keeps the old
-   hard shadow available for the rare deliberate CTA moment.
+   as a soft ambient shadow. No hard-offset utility is shipped any more.
 
    Palette (light): paper `#FBF7EF`, surface `#FFFDF9`, ink `#1C1917`,
    muted stone `#78716C` family. Dark: warm dusk `#171410`, surface
@@ -195,6 +194,13 @@
   --sky-verdict-good-soft: #e3f0e8;
   --sky-verdict-bad: #ae3a32;
   --sky-verdict-bad-soft: #f9e5e2;
+
+  /* Code plates + stage paper: the only always-dark / always-light surfaces
+     outside the theme neutrals. Hex lives here, never in component sheets. */
+  --code-bg: #191622;
+  --code-ink: #f2eee4;
+  --code-ink-2: #cfc9bb;
+  --stage-paper: #fdfbf6;
 
   /* Focus: 2px ring in the strong accent, offset 2px from the control. */
   --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-strong);

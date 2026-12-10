@@ -279,11 +279,11 @@ function SpotTheFlawWidget({ widget }: { widget: ChatWidget }) {
       )}
       {widget.published === false && (
         published ? (
-          <p className="chat-widget-note" role="status"><Check size={13} /> Published to the Arena feed.</p>
+          <p className="chat-widget-note" role="status"><Check size={13} /> Published to the Practice community feed.</p>
         ) : (
           <div className="chat-widget-actions">
             <button type="button" className="btn btn-secondary btn-sm" disabled={publishing} onClick={() => void publish()}>
-              {publishing ? 'Publishing…' : 'Publish to the Arena'}
+              {publishing ? 'Publishing…' : 'Publish to Practice'}
             </button>
           </div>
         )

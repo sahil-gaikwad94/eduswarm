@@ -15,19 +15,20 @@ const NODE_H = 36;
 const COL_GAP = 36;
 const ROW_GAP = 14;
 
+// Theme tokens (applied via style: presentation attributes cannot take var()).
 const STATE_FILL: Record<NodeState, string> = {
-  mastered: '#0f7a4d',
-  decaying: '#b26a00',
-  progress: '#2563eb',
-  blocked: '#8a8f98',
-  fresh: '#c9ced6',
+  mastered: 'var(--success)',
+  decaying: 'var(--warning)',
+  progress: 'var(--info)',
+  blocked: 'var(--surface-3)',
+  fresh: 'var(--surface-3)',
 };
 const STATE_TEXT: Record<NodeState, string> = {
-  mastered: '#ffffff',
-  decaying: '#ffffff',
-  progress: '#ffffff',
-  blocked: '#3f4652',
-  fresh: '#3f4652',
+  mastered: 'var(--solid-ink)',
+  decaying: 'var(--solid-ink)',
+  progress: 'var(--solid-ink)',
+  blocked: 'var(--ink-2)',
+  fresh: 'var(--ink-2)',
 };
 
 export function KnowledgeGraph({
@@ -130,7 +131,7 @@ export function KnowledgeGraph({
                 key={i}
                 d={`M ${edge.x1} ${edge.y1} C ${edge.x1 + bend} ${edge.y1}, ${edge.x2 - bend} ${edge.y2}, ${edge.x2} ${edge.y2}`}
                 fill="none"
-                stroke={edge.blocked ? '#c0392b' : '#9aa3b2'}
+                style={{ stroke: edge.blocked ? 'var(--error)' : 'var(--ink-3)' }}
                 strokeOpacity={edge.blocked ? 0.55 : 0.4}
                 strokeWidth={edge.blocked ? 1.4 : 1}
                 strokeDasharray={edge.blocked ? '4 3' : undefined}
@@ -160,11 +161,11 @@ export function KnowledgeGraph({
                 }}
               >
                 <title>{`${topic.title} — ${Math.round(score)}% mastery (${state})`}</title>
-                <rect width={NODE_W} height={NODE_H} rx={9} fill={STATE_FILL[state]} stroke={state === 'blocked' ? '#c0392b' : 'transparent'} strokeWidth={state === 'blocked' ? 1.6 : 0} />
-                <text x={10} y={NODE_H / 2 + 1} dominantBaseline="middle" fill={STATE_TEXT[state]} fontSize={12} fontWeight={600}>
+                <rect width={NODE_W} height={NODE_H} rx={9} style={{ fill: STATE_FILL[state], stroke: state === 'blocked' ? 'var(--error)' : 'transparent' }} strokeWidth={state === 'blocked' ? 1.6 : 0} />
+                <text x={10} y={NODE_H / 2 + 1} dominantBaseline="middle" style={{ fill: STATE_TEXT[state] }} fontSize={12} fontWeight={600}>
                   {label}
                 </text>
-                <text x={NODE_W - 10} y={NODE_H / 2 + 1} dominantBaseline="middle" textAnchor="end" fill={STATE_TEXT[state]} fontSize={11} opacity={0.85}>
+                <text x={NODE_W - 10} y={NODE_H / 2 + 1} dominantBaseline="middle" textAnchor="end" style={{ fill: STATE_TEXT[state] }} fontSize={11} opacity={0.85}>
                   {score > 0 ? `${Math.round(score)}%` : ''}
                 </text>
               </g>

@@ -122,7 +122,7 @@ export function Mission() {
         </div>
       </ArtStage>
 
-      <div className="stage-overlap mission-overlap animate-rise" style={{ '--d': '100ms' } as React.CSSProperties}>
+      <div className="stage-overlap mission-overlap animate-rise">
         <Card className="mission-console">
           {activeBlock && focus ? (
             <>
@@ -158,7 +158,7 @@ export function Mission() {
               <div className="console-clock">
                 <p className="eyebrow">Up next · {nextBlock.minutes || 15} min</p>
                 <p className="console-time">{nextBlock.minutes || 15}<span>min</span></p>
-                <Bar value={doneCount / Math.max(1, blocks.length)} label="Quest progress" />
+                <Bar value={doneCount / Math.max(1, blocks.length)} label="Today progress" />
               </div>
               <div className="console-copy">
                 <b>{nextBlock.title}</b>
@@ -189,7 +189,7 @@ export function Mission() {
         <Card className="mission-guest">
           <div className="empty">
             <div className="empty-icon"><Timer size={26} /></div>
-            <h3>Your quest needs an account</h3>
+            <h3>Today needs an account</h3>
             <p>Sign in to get a ranked route, a focus timer that remembers your legs, and a daily skirmish that feeds your streak.</p>
             <div className="row">
               <Button onClick={() => openSignIn(true)}>Sign in free</Button>

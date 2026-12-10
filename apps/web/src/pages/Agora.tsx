@@ -1,16 +1,19 @@
 /**
- * The Arena (merged 2026-12-09) — ONE destination for practice + community:
- * Challenges (Spot-the-Flaw, Concept Blitz, Code Duels), Quests (kit /
- * place-quiz practice via the existing kit-practice contract), and Community
- * (bounty posts + peer threads). Page value stays 'agora' (shell labels it
- * Arena); legacy 'quest'/'arena' stored values boot-alias here in store.tsx.
- * A ?kitSlug= deep link lands on Quests with the shared kit highlighted.
+ * Practice — the ONE practice destination (merged 2026-12-10): Quests
+ * (shared kits + place quizzes, with the quiz runner embedded), Drills
+ * (Sprint/Mocks hub from Practice.tsx), Challenges (Spot-the-Flaw, Concept
+ * Blitz, Code Duels), and Community (bounty posts + peer threads). Page
+ * value is 'practice'; legacy stored values (agora/quest/arena/kit-practice)
+ * boot-alias here in store.tsx. A ?kitSlug= deep link lands on Quests with
+ * the shared kit highlighted. Internal names keep the old Agora/Arena
+ * identifiers (API routes, CSS classes, types) — no user-visible copy does.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check, CircleHelp, Code2, Flag, Gauge, Layers, Lock, MessageSquare, Play, Plus, Sparkles, Swords, Target, Trophy, X, Zap,
+  ArrowLeft, Check, CircleHelp, Code2, Flag, Gauge, Layers, Lock, MessageSquare, Play, Plus, Sparkles, Swords, Target, Trophy, X, Zap,
 } from 'lucide-react';
-import { useApp } from '../app/store';
+import { clearPracticePreselect, preselectPractice, readPracticePreselect, useApp, type PracticeTabId } from '../app/store';
+import { KitPractice, PracticeHub } from './Practice';
 import { apiGet, apiPost } from '../lib/api';
 import { cx, formatClock } from '../lib/format';
 import { Tabs } from '../motion/primitives';
@@ -51,55 +54,76 @@ function Badge({ badge }: { badge?: MasteryBadge }) {
 }
 
 export function Agora() {
-  const { goal, guest, openSignIn, navigate } = useApp();
-  // A shared-kit deep link (?kitSlug=) lands in Quests with the kit highlighted;
-  // the plain Arena entry opens on Challenges (prior default behaviour).
-  const [tab, setTab] = useState<'challenges' | 'quests' | 'community'>(() => {
+  const { goal, guest, openSignIn } = useApp();
+  // Tab preselect from deep links (store.tsx aliases / callers write it before
+  // navigating here). Read in the initializer, cleared after mount so a later
+  // plain visit opens on the default Quests tab. A ?kitSlug= deep link also
+  // lands on Quests with the shared kit highlighted.
+  const [tab, setTab] = useState<PracticeTabId>(() => {
+    const preselect = readPracticePreselect();
+    if (preselect.tab) return preselect.tab;
     try {
-      return new URLSearchParams(window.location.search).get('kitSlug') ? 'quests' : 'challenges';
-    } catch { return 'challenges'; }
+      return new URLSearchParams(window.location.search).get('kitSlug') ? 'quests' : 'quests';
+    } catch { return 'quests'; }
   });
+  const [runner, setRunner] = useState<boolean>(() => readPracticePreselect().runner);
+  useEffect(() => { clearPracticePreselect(); }, []);
   const [challengeTab, setChallengeTab] = useState<'flaws' | 'blitz' | 'duels'>('flaws');
   const universe = universeById(goal);
 
-  if (guest) {
+  const practiceHead = (
+    <div className="page-head">
+      <div>
+        <p className="eyebrow">Practice · {universe.short}</p>
+        <h1>Practice</h1>
+        <p className="lead">Place quizzes, timed drills, challenges under pressure, and a community learning out loud.</p>
+      </div>
+    </div>
+  );
+
+  // Guests keep the free drills hub (the old Practice page behaviour); the
+  // XP-writing tabs ask for an account. The place-quiz runner also works for
+  // guests (server-graded), so it stays reachable from a Lesson deep link.
+  if (guest && !runner) {
     return (
-      <Card>
-        <Empty
-          icon={<Lock size={26} />}
-          title="The Arena needs an account"
-          text="Spot-the-flaw cards, blitz ghost races, duels, quests and bounties all write XP to your learner state. Sign in to join in."
-          action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
-        />
-      </Card>
+      <>
+        {practiceHead}
+        <PracticeHub />
+      </>
     );
   }
 
+  const guestLock = (
+    <Card>
+      <Empty
+        icon={<Lock size={26} />}
+        title="Practice needs an account"
+        text="Challenges, shared kits and bounties write XP to your learner state. Sign in to join in — drills and place quizzes stay open."
+        action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
+      />
+    </Card>
+  );
+
   return (
     <>
-      <div className="page-head">
-        <div>
-          <p className="eyebrow">Arena · {universe.short}</p>
-          <h1>Arena</h1>
-          <p className="lead">Practice under pressure, run place quests, and learn out loud with peers.</p>
-        </div>
-      </div>
+      {practiceHead}
       <Tabs
-        id="arena-tabs"
-        label="Arena"
+        id="practice-tabs"
+        label="Practice"
         value={tab}
         onChange={(id) => setTab(id as typeof tab)}
         items={[
-          { id: 'challenges', label: 'Challenges', icon: <Swords size={16} /> },
           { id: 'quests', label: 'Quests', icon: <Target size={16} /> },
+          { id: 'drills', label: 'Drills', icon: <Zap size={16} /> },
+          { id: 'challenges', label: 'Challenges', icon: <Swords size={16} /> },
           { id: 'community', label: 'Community', icon: <MessageSquare size={16} /> },
         ]}
       />
-      {tab === 'challenges' && (
-        <div role="tabpanel" id="arena-tabs-panel-challenges" aria-labelledby="arena-tabs-tab-challenges">
+      {tab === 'challenges' && !guest && (
+        <div role="tabpanel" id="practice-tabs-panel-challenges" aria-labelledby="practice-tabs-tab-challenges">
           <div className="arena-subrow">
             <Tabs
-              id="arena-challenge-tabs"
+              id="practice-challenge-tabs"
               label="Challenges"
               value={challengeTab}
               onChange={(id) => setChallengeTab(id as typeof challengeTab)}
@@ -109,35 +133,54 @@ export function Agora() {
                 { id: 'duels', label: 'Code duels', icon: <Swords size={16} /> },
               ]}
             />
-            <Button variant="soft" icon={<Target size={15} />} onClick={() => navigate('practice')}>
-              Practice drills
+            <Button variant="soft" icon={<Zap size={15} />} onClick={() => setTab('drills')}>
+              Open drills
             </Button>
           </div>
           {challengeTab === 'flaws' && (
-            <div role="tabpanel" id="arena-challenge-tabs-panel-flaws" aria-labelledby="arena-challenge-tabs-tab-flaws">
+            <div role="tabpanel" id="practice-challenge-tabs-panel-flaws" aria-labelledby="practice-challenge-tabs-tab-flaws">
               <FlawsTab goal={goal} />
             </div>
           )}
           {challengeTab === 'blitz' && (
-            <div role="tabpanel" id="arena-challenge-tabs-panel-blitz" aria-labelledby="arena-challenge-tabs-tab-blitz">
+            <div role="tabpanel" id="practice-challenge-tabs-panel-blitz" aria-labelledby="practice-challenge-tabs-tab-blitz">
               <BlitzTab goal={goal} />
             </div>
           )}
           {challengeTab === 'duels' && (
-            <div role="tabpanel" id="arena-challenge-tabs-panel-duels" aria-labelledby="arena-challenge-tabs-tab-duels">
+            <div role="tabpanel" id="practice-challenge-tabs-panel-duels" aria-labelledby="practice-challenge-tabs-tab-duels">
               <DuelsTab goal={goal} />
             </div>
           )}
         </div>
       )}
       {tab === 'quests' && (
-        <div role="tabpanel" id="arena-tabs-panel-quests" aria-labelledby="arena-tabs-tab-quests">
-          <KitsTab goal={goal} />
+        <div role="tabpanel" id="practice-tabs-panel-quests" aria-labelledby="practice-tabs-tab-quests">
+          {runner ? (
+            <>
+              <div className="arena-subrow">
+                <Button variant="ghost" icon={<ArrowLeft size={15} />} onClick={() => setRunner(false)}>Back to quests</Button>
+              </div>
+              <KitPractice onOpenDrills={() => { setRunner(false); setTab('drills'); }} />
+            </>
+          ) : guest ? guestLock : (
+            <KitsTab goal={goal} />
+          )}
+        </div>
+      )}
+      {tab === 'drills' && (
+        <div role="tabpanel" id="practice-tabs-panel-drills" aria-labelledby="practice-tabs-tab-drills">
+          <PracticeHub />
+        </div>
+      )}
+      {tab === 'challenges' && guest && (
+        <div role="tabpanel" id="practice-tabs-panel-challenges" aria-labelledby="practice-tabs-tab-challenges">
+          {guestLock}
         </div>
       )}
       {tab === 'community' && (
-        <div role="tabpanel" id="arena-tabs-panel-community" aria-labelledby="arena-tabs-tab-community">
-          <AskTab goal={goal} />
+        <div role="tabpanel" id="practice-tabs-panel-community" aria-labelledby="practice-tabs-tab-community">
+          {guest ? guestLock : <AskTab goal={goal} />}
         </div>
       )}
     </>
@@ -858,16 +901,17 @@ function KitsTab({ goal }: { goal: string }) {
 
   const objectives = useMemo(() => topics, [topics]);
 
-  // Existing kit-practice contract (Lesson "Quiz this place"): choose() loads
-  // the topic pack, then navigate() lands on kit-practice in the same tick —
-  // the quiz renders as soon as the pack arrives.
-  const startQuest = (topicId: string) => {
+  // Existing place-quiz contract (Lesson "Quiz this place"): choose() loads
+  // the topic pack, then the Practice preselect opens the embedded runner in
+  // the same tick — the quiz renders as soon as the pack arrives.
+  const startQuiz = (topicId: string) => {
     const topic = topics.find((item) => item.id === topicId);
+    preselectPractice('quests', true);
     if (topic) {
       choose(topic);
-      navigate('kit-practice', topic.id);
+      navigate('practice', topic.id);
     } else {
-      navigate('kit-practice', topicId);
+      navigate('practice', topicId);
     }
   };
 
@@ -904,12 +948,12 @@ function KitsTab({ goal }: { goal: string }) {
               try {
                 await navigator.clipboard.writeText(`${window.location.origin}/?kitSlug=${encodeURIComponent(kit.slug)}`);
                 toast({ text: 'Kit link copied — anyone with it lands here.', tone: 'success' });
-              } catch { toast({ text: 'Copy failed — the kit is listed in the Arena.', tone: 'error' }); }
+              } catch { toast({ text: 'Copy failed — the kit is listed in Practice.', tone: 'error' }); }
             }}>
               Copy link
             </Button>
             <Button variant="soft" icon={<Plus size={14} />} onClick={() => void fork(kit)}>Fork to my deck</Button>
-            <Button icon={<Target size={14} />} onClick={() => startQuest(kit.topicId)}>Start quest</Button>
+            <Button icon={<Target size={14} />} onClick={() => startQuiz(kit.topicId)}>Start quiz</Button>
           </span>
         </Card>
       ))}
@@ -923,7 +967,7 @@ function KitsTab({ goal }: { goal: string }) {
           </div>
           <span className="row wrap">
             <Button variant="secondary" size="sm" onClick={() => navigate('lesson', topic.id)}>Open place</Button>
-            <Button icon={<Target size={14} />} onClick={() => startQuest(topic.id)}>Start quest</Button>
+            <Button icon={<Target size={14} />} onClick={() => startQuiz(topic.id)}>Start quiz</Button>
           </span>
         </Card>
       ))}

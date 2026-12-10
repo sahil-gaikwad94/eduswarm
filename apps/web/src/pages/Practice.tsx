@@ -1,14 +1,14 @@
 /**
- * Practice — the arena. Skirmish is the daily loop, boss fights are exam
- * temperament, and a place's own quiz opens when you arrive from its chapter.
- * One question is always the centre of the screen; everything else is a
- * filter or a result.
+ * Practice drills + place-quiz runner. The Hub (Skirmish sprints and timed
+ * mock papers) is embedded as the Drills tab of the ONE Practice page
+ * (pages/Agora.tsx); KitPractice is the embedded runner in its Quests tab.
+ * This file's own Practice() shell now only serves as a fallback route.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Check, Clock, Eraser, Flag, Flame, Layers, Lock, Sparkles, Swords, Target, Timer, Wrench, X, Zap,
 } from 'lucide-react';
-import { useApp } from '../app/store';
+import { preselectPractice, useApp } from '../app/store';
 import { MODEL_TIMEOUT_MS, apiGet, apiPost } from '../lib/api';
 import { loadCatalog, topicForQuestion, type CatalogFilters, type CatalogQuestion } from '../lib/catalog';
 import { cx, formatClock, timeAgo } from '../lib/format';
@@ -46,6 +46,9 @@ export function Practice() {
   return <Hub />;
 }
 
+/** The Drills tab content on the merged Practice page. */
+export { Hub as PracticeHub };
+
 /* ------------------------------------------------------------------- hub */
 
 function Hub() {
@@ -64,7 +67,7 @@ function Hub() {
         <ArtStage art={sprint ? 'arena' : 'boss'} view="right" className="practice-stage">
           <div className="stage-content practice-hero">
             <div className="practice-hero-text">
-              <p className="stage-eyebrow">The arena · {universe.short}</p>
+              <p className="stage-eyebrow">Drills · {universe.short}</p>
               <h1 className="stage-title">{sprint ? 'Skirmish' : 'Boss fights'}</h1>
               <p className="stage-sub">
                 {sprint
@@ -98,7 +101,7 @@ function Hub() {
       {!exam && (
         <div className="practice-modes">
           <Segmented
-            label="Arena mode"
+            label="Drills mode"
             value={mode}
             onChange={(id) => setMode(id as 'sprint' | 'mocks')}
             items={[
@@ -713,7 +716,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
     return (
       <div className="mock-result">
         <button type="button" className="back-link" onClick={() => { setActive(null); setResult(null); setReview([]); loadList(); }}>
-          <ArrowLeft size={16} /> Back to the arena
+          <ArrowLeft size={16} /> Back to drills
         </button>
         <ArtStage art={result.pct >= 60 ? 'win' : 'retreat'} view="right" className="result-stage">
           <div className="stage-content result-hero">
@@ -745,7 +748,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
               {result.timeUsedSec ? ` · ${formatClock(result.timeUsedSec)} used` : ''}. Wrong answers joined your rematch list.
             </p>
             <div className="row wrap">
-              <Button variant="secondary" onClick={() => { setActive(null); setResult(null); setReview([]); loadList(); }}>Back to the arena</Button>
+              <Button variant="secondary" onClick={() => { setActive(null); setResult(null); setReview([]); loadList(); }}>Back to drills</Button>
               <Button variant="soft" onClick={() => { setActive(null); setResult(null); setReview([]); }}>New boss</Button>
             </div>
           </div>
@@ -783,7 +786,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
                 <ul>
                   {rebalancePlan.map((block, i) => <li key={i}>{block.title} · {block.minutes || 15}m</li>)}
                 </ul>
-                <Button variant="soft" onClick={() => navigate('plan')}>Open today’s quest</Button>
+                <Button variant="soft" onClick={() => navigate('plan')}>Open today’s plan</Button>
               </div>
             ) : (
               <Button variant="secondary" icon={<Wrench size={16} />} disabled={rebalanceBusy} onClick={() => void rebalance()}>
@@ -893,7 +896,7 @@ type KitQuestion = { id?: string; question: string; options: string[]; answer?: 
 type KitVerdict = { correct: boolean; correctIndex: number | null; explanation: string };
 
 /** The quiz that ships inside the lesson you just read. */
-function KitPractice() {
+export function KitPractice({ onOpenDrills }: { onOpenDrills?: () => void } = {}) {
   const { selected, pack, topics, guest, openSignIn, refresh, navigate } = useApp();
   const { toast } = useToast();
   const [index, setIndex] = useState(0);
@@ -1030,7 +1033,7 @@ function KitPractice() {
         <Card className="kit-summary">
           <Clock size={18} />
           <p><b>{correctCount} of {quiz.length} correct.</b> {correctCount === quiz.length ? 'Full marks — recall is solid.' : 'Re-read the sections behind the misses, then run a skirmish.'}</p>
-          <Button variant="soft" onClick={() => navigate('practice')}>Open the arena</Button>
+          <Button variant="soft" onClick={() => { if (onOpenDrills) onOpenDrills(); else { preselectPractice('drills'); navigate('practice'); } }}>Open drills</Button>
         </Card>
       )}
     </>

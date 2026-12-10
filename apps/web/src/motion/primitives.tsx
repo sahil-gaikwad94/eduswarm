@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
-  AnimatePresence, animate, motion, useDragControls, useMotionValue, useReducedMotion, useSpring,
+  AnimatePresence, animate, motion, useDragControls, useReducedMotion,
 } from 'framer-motion';
 import { X } from 'lucide-react';
 import { clamp, cx } from '../lib/format';
@@ -135,58 +135,6 @@ export function Collapse({ open, children, className }: { open: boolean; childre
         </motion.div>
       )}
     </AnimatePresence>
-  );
-}
-
-/* ------------------------------------------------------------- pointer toys */
-
-/** A card that leans toward the cursor in 3D. Desktop only, subtle by design. */
-export function Tilt({ children, className, max = 7 }: { children: React.ReactNode; className?: string; max?: number }) {
-  const reduced = useReducedMotion();
-  const rx = useMotionValue(0);
-  const ry = useMotionValue(0);
-  const srx = useSpring(rx, { stiffness: 180, damping: 18 });
-  const sry = useSpring(ry, { stiffness: 180, damping: 18 });
-  if (reduced) return <div className={className}>{children}</div>;
-  return (
-    <motion.div
-      className={className}
-      style={{ rotateX: srx, rotateY: sry, transformPerspective: 1000 }}
-      onMouseMove={(event) => {
-        const rect = event.currentTarget.getBoundingClientRect();
-        ry.set(((event.clientX - rect.left) / rect.width - 0.5) * max * 2);
-        rx.set(-((event.clientY - rect.top) / rect.height - 0.5) * max * 2);
-      }}
-      onMouseLeave={() => { rx.set(0); ry.set(0); }}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
-/** A button that leans toward the cursor, like it wants to be clicked. */
-export function Magnetic({ children, strength = 10 }: { children: React.ReactNode; strength?: number }) {
-  const reduced = useReducedMotion();
-  const ref = useRef<HTMLDivElement>(null);
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const sx = useSpring(x, { stiffness: 240, damping: 16 });
-  const sy = useSpring(y, { stiffness: 240, damping: 16 });
-  if (reduced) return <>{children}</>;
-  return (
-    <motion.div
-      ref={ref}
-      style={{ x: sx, y: sy, display: 'inline-block' }}
-      onMouseMove={(event) => {
-        const rect = ref.current?.getBoundingClientRect();
-        if (!rect) return;
-        x.set(((event.clientX - rect.left) / rect.width - 0.5) * strength);
-        y.set(((event.clientY - rect.top) / rect.height - 0.5) * strength);
-      }}
-      onMouseLeave={() => { x.set(0); y.set(0); }}
-    >
-      {children}
-    </motion.div>
   );
 }
 

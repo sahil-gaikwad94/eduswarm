@@ -10,8 +10,12 @@ export const API = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? '' : '
 
 export type Page =
   | 'dashboard' | 'plan' | 'lesson' | 'flashcards' | 'practice' | 'kit-practice'
-  | 'discover' | 'library' | 'sources' | 'progress' | 'mistakes' | 'profile' | 'chat' | 'agora'
+  | 'discover' | 'library' | 'sources' | 'progress' | 'mistakes' | 'profile' | 'chat'
   | 'spaces' | 'missions';
+/** 'practice' is the ONE practice destination (Quests/Drills/Challenges/Community).
+ *  'kit-practice' remains in the union only as a legacy alias: navigate() in
+ *  store.tsx normalizes it to 'practice' + Quests tab + quiz runner preselect.
+ *  'plan' is Today's page (Mission) and is never aliased. */
 
 export type Topic = {
   id: string; module: string; title: string; description: string;

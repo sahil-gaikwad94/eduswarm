@@ -1,8 +1,9 @@
 /** Mobile floating dock: five core destinations in a blurred pill.
- *  Composition (≤1080px rail breakpoint): Home · Arena · Discover · Library ·
- *  Dean. Arena is the merged entry (agora target; also highlights on
- *  practice/kit-practice/plan). Profile stays in the topbar avatar menu;
- *  Flashcards/Mistakes/Progress stay in the palette and the Arena page.
+ *  Composition (≤1080px rail breakpoint): Home · Practice · Discover ·
+ *  Library · Dean. Practice is the ONE practice destination (page value
+ *  'practice': Quests/Drills/Challenges/Community). Profile stays in the
+ *  topbar avatar menu;
+ *  Flashcards/Mistakes/Progress stay in the palette and the Practice page.
  *  Static (no hide-on-scroll): hiding fought sheets/drawers and focus
  *  visibility for marginal gain — revisit only with scroll telemetry. */
 import { motion } from 'framer-motion';
@@ -14,7 +15,7 @@ import { SPRING } from '../../motion/primitives';
 
 const ITEMS: Array<{ page: Page; label: string; ariaLabel?: string; icon: React.ReactNode; active: (current: Page) => boolean }> = [
   { page: 'dashboard', label: 'Home', icon: <Home />, active: (current) => current === 'dashboard' || current === 'lesson' },
-  { page: 'agora', label: 'Arena', ariaLabel: 'Arena', icon: <Zap />, active: (current) => ['agora', 'practice', 'kit-practice', 'plan'].includes(current) },
+  { page: 'practice', label: 'Practice', ariaLabel: 'Practice', icon: <Zap />, active: (current) => current === 'practice' },
   { page: 'discover', label: 'Discover', icon: <Compass />, active: (current) => current === 'discover' || current === 'library' },
   { page: 'sources', label: 'Library', ariaLabel: 'Source Library', icon: <Library />, active: (current) => current === 'sources' },
   { page: 'chat', label: 'Dean', ariaLabel: 'Ask the Dean', icon: <GraduationCap />, active: (current) => current === 'chat' },
@@ -49,7 +50,7 @@ export function Dock() {
               {item.icon}
             </motion.span>
             <span>{item.label}</span>
-            {item.page === 'agora' && (dashboard?.dueReviews || dashboard?.mistakes) ? <i className="dock-dot" /> : null}
+            {item.page === 'practice' && (dashboard?.dueReviews || dashboard?.mistakes) ? <i className="dock-dot" /> : null}
           </button>
         );
       })}

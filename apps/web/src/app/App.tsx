@@ -24,7 +24,7 @@ function Root() {
     if (kitLandedRef.current || view !== 'app') return;
     if (new URLSearchParams(window.location.search).has('kitSlug')) {
       kitLandedRef.current = true;
-      navigate('agora');
+      navigate('practice');
     }
   }, [view, navigate]);
   // Dev-only living style guide: /?kit

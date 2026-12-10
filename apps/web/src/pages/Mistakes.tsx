@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, Layers, Lock, Trash2, Wrench } from 'lucide-react';
-import { useApp } from '../app/store';
+import { preselectPractice, useApp } from '../app/store';
 import { apiDelete, apiGet, apiPost } from '../lib/api';
 import { loadCatalog, type CatalogQuestion } from '../lib/catalog';
 import { timeAgo } from '../lib/format';
@@ -140,7 +140,7 @@ export function Mistakes() {
             icon={<Check size={26} />}
             title="No rematches pending"
             text="Miss a question in a skirmish or a boss fight and it will wait here with the fix."
-            action={<Button onClick={() => navigate('practice')}>Open the arena</Button>}
+            action={<Button onClick={() => { preselectPractice('drills'); navigate('practice'); }}>Open drills</Button>}
           />
         </Card>
       ) : (
@@ -202,7 +202,7 @@ export function Mistakes() {
         title={repair?.title}
         eyebrow="Three-minute repair"
         footer={(
-          <Button iconRight={<ArrowRight size={16} />} onClick={() => { setRepair(null); navigate('practice'); }}>
+          <Button iconRight={<ArrowRight size={16} />} onClick={() => { setRepair(null); preselectPractice('drills'); navigate('practice'); }}>
             Practise this pattern
           </Button>
         )}

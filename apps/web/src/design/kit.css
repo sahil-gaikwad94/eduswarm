@@ -1,10 +1,9 @@
 /* ============================================================================
-   Kit v2 — "Sticker Arcade".
+   Kit v2 — calm controls over components.css (same layer, later order wins).
 
    Imported after components.css, in the same layer, so these rules win by
-   order. The language: anything you can touch wears an ink outline and casts
-   a hard offset shadow; pressing it drops the object into its own shadow.
-   Cards stay soft so the pastel 3D props keep the spotlight.
+   order. The language: hairline borders, soft ambient shadows, ink-solid
+   primary, tinted-soft secondaries. No ink outlines, no offset shadows.
    ========================================================================== */
 
 @layer components {
@@ -30,7 +29,7 @@
   .btn:hover > svg:last-child { transform: translateX(2px); }
   .btn:active { transform: scale(0.98); box-shadow: var(--shadow-xs); transition-duration: 80ms; }
   .btn:focus-visible { outline: none; box-shadow: var(--focus); }
-  .btn-spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; opacity: 0.75; animation: spin 0.7s linear infinite; }
+  .btn-spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1px solid currentColor; border-top-color: transparent; opacity: 0.75; animation: spin 0.7s linear infinite; }
   .btn[disabled], .btn[aria-disabled='true'] {
     opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; filter: saturate(0.6);
   }
@@ -108,7 +107,7 @@
   .spotlight::after {
     content: '';
     position: absolute; inset: 0; pointer-events: none;
-    background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--pop-sun) 34%, transparent), transparent 68%);
+    background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--accent) 40%, transparent), transparent 68%);
     opacity: 0; transition: opacity var(--dur-3) var(--ease-out);
   }
   .spotlight:hover::after, .spotlight:focus-within::after { opacity: 1; }
@@ -118,7 +117,7 @@
     display: inline-flex; align-items: center; gap: 6px;
     height: 26px; padding: 0 11px;
     border-radius: var(--r-pill);
-    border: 1.5px solid transparent;
+    border: 1px solid transparent;
     background: var(--surface-3); color: var(--ink-2);
     font-family: var(--font-body);
     font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
@@ -146,9 +145,9 @@
   .mood-success { --mood: var(--success); }
   .mood-warning { --mood: var(--warning); }
   .mood-error { --mood: var(--error); }
-  .mood-blue { --mood: var(--pop-blue); }
-  .mood-coral { --mood: var(--pop-coral); }
-  .mood-violet { --mood: var(--pop-violet); }
+  .mood-blue { --mood: var(--info); }
+  .mood-coral { --mood: var(--flame-ink); }
+  .mood-violet { --mood: var(--accent-strong); }
 
   .chip {
     display: inline-flex; align-items: center; gap: 7px;
@@ -168,7 +167,7 @@
   .chip:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
   .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
 
-  /* Sticker kept, softened: muted tint, hairline border, whisper of tilt. */
+  /* Legacy .sticker* names retained as quiet tinted pills: hairline border, no tilt. */
   .sticker {
     display: inline-flex; align-items: center; gap: 6px;
     height: 28px; padding: 0 12px;
@@ -176,10 +175,8 @@
     background: var(--warning-soft); color: var(--warning);
     border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
     font-family: var(--font-body); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.01em;
-    transform: rotate(-1.5deg);
     white-space: nowrap;
   }
-  .sticker-tilt { transform: rotate(1.2deg); }
   .sticker-lime { background: var(--success-soft); color: var(--success); border-color: color-mix(in srgb, var(--success) 35%, transparent); }
   .sticker-coral { background: var(--flame-soft); color: var(--flame-ink); border-color: color-mix(in srgb, var(--flame-ink) 35%, transparent); }
   .sticker-blue { background: var(--accent-soft); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent-text) 35%, transparent); }
@@ -210,7 +207,7 @@
   .input:hover, .select:hover, .textarea:hover { border-color: var(--ink-3); }
   .input:focus, .select:focus, .textarea:focus {
     outline: none;
-    border-color: var(--outline);
+    border-color: var(--accent-strong);
     box-shadow: var(--focus);
     background-color: var(--surface);
   }
@@ -239,7 +236,7 @@
     padding: 4px;
     border-radius: var(--r-pill);
     background: var(--surface-3);
-    border: 1.5px solid var(--line-2);
+    border: 1px solid var(--line-2);
   }
   .tab, .seg-btn {
     position: relative; isolation: isolate;
@@ -265,8 +262,8 @@
   /* ---------------------------------------------------------- banners */
   .banner {
     border-radius: var(--r-md);
-    border: 1.5px solid var(--line-2);
-    border-left: 5px solid var(--ink-3);
+    border: 1px solid var(--line-2);
+    border-left: 3px solid var(--ink-3);
     background: var(--surface-2);
     padding: 14px 18px;
     box-shadow: var(--shadow-xs);
@@ -285,7 +282,7 @@
 
   /* ----------------------------------------------------------- avatars */
   .avatar {
-    border: 1.5px solid var(--line-2);
+    border: 1px solid var(--line-2);
     box-shadow: none;
   }
 

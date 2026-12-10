@@ -1,9 +1,9 @@
 /** Desktop rail: brand, world switcher, navigation and the party card.
- *  Nav merge (2026-12-09): ONE visible "Arena" entry stands for the former
- *  Agora + Quest(plan) + practice(kit-practice) destinations. It navigates to
- *  'agora' today (merged Arena page: Challenges/Quests/Community). Underlying
- *  pages stay reachable (palette commands, in-page links, deep links) and the
- *  entry stays highlighted on all of them. Collapsible to icon-only, persisted. */
+ *  Practice merge (2026-12-10): ONE visible "Practice" entry is the single
+ *  practice destination (page value 'practice': Quests/Drills/Challenges/
+ *  Community). Legacy stored values boot-alias in store.tsx; Today's page
+ *  ('plan') keeps its own route and is not highlighted here. Collapsible to
+ *  icon-only, persisted. */
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -119,14 +119,14 @@ export function Sidebar() {
         {selected && <NavItem page="lesson" icon={<BookOpen />} label="Current lesson" active={(current) => current === 'lesson'} />}
       </nav>
 
-      <nav className="nav-group" aria-label="Practice">
-        <p className="nav-group-label">Practice</p>
-        {/* Merged Arena: single entry for Agora + Quest/plan + practice. */}
+      <nav className="nav-group" aria-label="Training">
+        <p className="nav-group-label">Training</p>
+        {/* The ONE Practice destination (Quests/Drills/Challenges/Community). */}
         <NavItem
-          page="agora"
+          page="practice"
           icon={<Zap />}
-          label="Arena"
-          active={(current) => ['agora', 'practice', 'kit-practice', 'plan'].includes(current)}
+          label="Practice"
+          active={(current) => current === 'practice'}
         />
         <NavItem page="flashcards" icon={<Layers />} label="Flashcards" badge={dashboard?.dueReviews} active={(current) => current === 'flashcards'} />
         <NavItem page="mistakes" icon={<Wrench />} label="Mistakes" badge={dashboard?.mistakes} active={(current) => current === 'mistakes'} />

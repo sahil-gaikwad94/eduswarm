@@ -46,7 +46,7 @@ const FEATURES = [
   },
   {
     icon: Clock, span: 'minor', tone: 'flame', title: 'Boss fights with real marking',
-    copy: 'Timed papers in the Arena with GATE negative marking, a question palette, flags, and a rematch list that files every miss for you.',
+    copy: 'Timed papers in Practice with GATE negative marking, a question palette, flags, and a rematch list that files every miss for you.',
     chips: [],
   },
   {
@@ -166,7 +166,7 @@ export function Landing() {
             <div className="landing-hero-text">
               <p className="stage-eyebrow">A game world for serious learners</p>
               <h1 className="landing-title">
-                One quest a day.<br />
+                One plan a day.<br />
                 A whole map to <RotatingWord />
               </h1>
               <p className="landing-lead">
@@ -353,7 +353,7 @@ export function Landing() {
           </div>
           <div>
             <h2>Your party is ready.</h2>
-            <p>One world. One quest a day. A party of companions that never gets tired of teaching you.</p>
+            <p>One world. One plan a day. A party of companions that never gets tired of teaching you.</p>
             <div className="landing-cta">
               <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
                 {user ? 'Open your world' : 'Start your journey free'}

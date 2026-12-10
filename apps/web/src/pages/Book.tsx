@@ -160,7 +160,7 @@ export function BookPage({
               ))}
             </ul>
             <p className="book-note">
-              <Target size={14} /> Finish a chapter, then strike it in the Arena — the book tracks both.
+              <Target size={14} /> Finish a chapter, then strike it in Practice — the book tracks both.
             </p>
           </Card>
         </aside>

@@ -332,7 +332,7 @@ export function Profile() {
                 <span className="field-label">Level</span>
                 <Segmented label="Skill level" value={form.skillLevel} onChange={(id) => setForm({ ...form, skillLevel: id as SkillLevel })} items={LEVELS} />
               </div>
-              <Field label={`Daily budget · ${form.dailyMinutes} min`} hint="The quest is built to fit this.">
+              <Field label={`Daily budget · ${form.dailyMinutes} min`} hint="The plan is built to fit this.">
                 <input className="range" type="range" min={15} max={240} step={5} value={form.dailyMinutes} onChange={(event) => setForm({ ...form, dailyMinutes: Number(event.target.value) })} />
               </Field>
               <Field label="Target date" hint="Optional — the plan paces itself to it.">

@@ -156,7 +156,7 @@ export function Onboarding() {
         <ArtStage key={`${step}-${form.goal}`} art={art} scrim="top" className="onboarding-stage-art">
           <div className="stage-content onboarding-stage-content">
             <p className="stage-eyebrow">Step {step + 1} of {STEPS.length}</p>
-            <h2 className="stage-title">{step === 0 ? `Hello, ${form.name.trim() || 'learner'}.` : step === 1 ? universe.title : 'One quest a day.'}</h2>
+            <h2 className="stage-title">{step === 0 ? `Hello, ${form.name.trim() || 'learner'}.` : step === 1 ? universe.title : 'One plan a day.'}</h2>
             <div className="stage-chips">
               {step === 0 && <span className="stage-chip"><Sparkles size={15} /> Your progress lives on this device</span>}
               {step === 1 && <span className="stage-chip">{universe.world} world</span>}
@@ -249,7 +249,7 @@ export function Onboarding() {
                   aria-label="Daily study minutes"
                   onChange={(event) => setForm({ ...form, dailyMinutes: Number(event.target.value) })}
                 />
-                <span className="field-hint">About {weeklyLessons} places a week. The quest is built to fit this.</span>
+                <span className="field-hint">About {weeklyLessons} places a week. The plan is built to fit this.</span>
               </div>
 
               <div className="onboarding-row">

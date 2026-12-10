@@ -25,6 +25,13 @@ const pwa = VitePWA({
     ],
   },
   workbox: {
+    // Activate a new SW immediately on deploy. Explicit here because
+    // injectRegister:false (manual registration in main.tsx) disables the
+    // plugin's autoUpdate injection of these two (vite-plugin-pwa only adds
+    // them when injectRegister is auto/null) — without them the new SW sat
+    // in `waiting` and phones kept serving the old precache indefinitely.
+    skipWaiting: true,
+    clientsClaim: true,
     // Precache the app shell only: Shiki grammars, KaTeX fonts and Mermaid
     // chunks load lazily on demand (446 asset files would otherwise precache
     // ~16 MB before first paint settles). noto-sans-math is unicode-range
@@ -57,7 +64,8 @@ const pwa = VitePWA({
         urlPattern: ({ url, request }) => url.pathname.includes('/assets/') && request.destination === 'script',
         handler: 'CacheFirst',
         options: {
-          cacheName: 'page-chunks-v1',
+          // v2: bumped to evict the stale 30-day chunk caches on next activate.
+          cacheName: 'page-chunks-v2',
           expiration: { maxAgeSeconds: 30 * 24 * 60 * 60, maxEntries: 60 },
           cacheableResponse: { statuses: [200] },
         },

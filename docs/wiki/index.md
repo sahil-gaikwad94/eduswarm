@@ -33,6 +33,10 @@ issues) are cited, never copied in.
 
 - [Sky Library redesign concept + per-page identity](eduswarm-sky-library-redesign-2026-12-10.md) — 2026-12-10: cloud-atlas study world, recent.design motifs (scrapbook/folders/stamps/flight-paths), books/covers untouched.
 
+## EduSwarm — De-sticker rebuild + stale-deploy fix
+
+- [De-sticker rebuild](eduswarm-desticker-rebuild-2026-12-10.md) — 2026-12-10: why user saw old build (Render npm-in-subdir + SW without skipWaiting), token-only redesign failure, teardown plan + single Practice destination.
+
 ## Categories
 
 - Decisions: gate-cse-notion-rewrite

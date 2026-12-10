@@ -118,7 +118,7 @@ export function Home() {
       </ArtStage>
 
       {dashboard?.memory?.examForecast && dashboard.memory.examForecast.projectedRetention !== null && (
-        <div className="stage-overlap animate-rise" style={{ '--d': '60ms' } as React.CSSProperties}>
+        <div className="stage-overlap animate-rise">
           <Card className="continue-card forecast-card">
             <span className="continue-icon"><Brain size={22} /></span>
             <div className="grow">
@@ -142,7 +142,7 @@ export function Home() {
       )}
 
       {resume && (
-        <div className="stage-overlap animate-rise" style={{ '--d': '140ms' } as React.CSSProperties}>
+        <div className="stage-overlap animate-rise">
           <svg className="sky-flight-path draw sky-home-flight" viewBox="0 0 600 44" preserveAspectRatio="none" aria-hidden="true" focusable="false">
             <path d="M4 38 C 180 6, 380 4, 596 30" />
             <circle className="node" cx="18" cy="35" r="4" />
@@ -177,7 +177,7 @@ export function Home() {
 
       {!guest && <SpacesShortcut activeSpaceTitle={spaces.find((s) => s.id === activeSpaceId)?.title || null} />}
 
-      <section className="home-universes animate-rise" style={{ '--d': '200ms' } as React.CSSProperties} aria-label="Worlds">
+      <section className="home-universes animate-rise" aria-label="Worlds">
         <div className="section-head">
           <div>
             <p className="eyebrow">Worlds</p>
@@ -212,7 +212,7 @@ export function Home() {
         </div>
       </section>
 
-      <section className="syllabus animate-rise" style={{ '--d': '280ms' } as React.CSSProperties} aria-label="Your shelf">
+      <section className="syllabus animate-rise" aria-label="Your shelf">
         <div className="section-head">
           <div>
             <p className="eyebrow">Your shelf</p>
@@ -288,7 +288,7 @@ function SpacesShortcut({ activeSpaceTitle }: { activeSpaceTitle: string | null 
     navigate('missions');
   };
   return (
-    <div className="stage-overlap animate-rise" style={{ '--d': '170ms', marginTop: 16 } as React.CSSProperties}>
+    <div className="stage-overlap animate-rise" style={{ marginTop: 16 }}>
       <Card className="continue-card">
         <span className="continue-icon"><BookOpen size={22} /></span>
         <div className="grow">

@@ -322,7 +322,7 @@ export function CodeBlock({ title, language, code, explanation }: { title?: stri
         return;
       }
       if (!inputs.length) {
-        setAdvNote('No adversarial inputs proposed. Try Run, or feed it edge inputs in a duel (Arena).');
+        setAdvNote('No adversarial inputs proposed. Try Run, or feed it edge inputs in a duel (Practice).');
         return;
       }
       const results: Array<{ input: string; result: SandboxResult }> = [];

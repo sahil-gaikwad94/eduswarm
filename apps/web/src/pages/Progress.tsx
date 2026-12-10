@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Award, Check, Flag, Flame, Lock, Star, Target, TrendingUp, X } from 'lucide-react';
-import { useApp } from '../app/store';
+import { preselectPractice, useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { cx, masteryBand, shortWeekday } from '../lib/format';
 import { Bar, Ring, Segmented } from '../motion/primitives';
@@ -186,7 +186,7 @@ export function Progress() {
             <span className="muted">
               {activeDays} active {activeDays === 1 ? 'day' : 'days'}
             </span>
-            <button type="button" className="link" onClick={() => navigate('practice')}>Keep the rhythm →</button>
+            <button type="button" className="link" onClick={() => { preselectPractice('drills'); navigate('practice'); }}>Keep the rhythm →</button>
           </div>
         </Card>
 
@@ -255,7 +255,7 @@ export function Progress() {
               icon={<Target size={26} />}
               title="Your solved questions will appear here"
               text="Land a strike in a skirmish or a place quiz and EduSwarm saves the question, your result and the step-by-step solution for revision."
-              action={<Button onClick={() => navigate('practice')}>Open the arena</Button>}
+              action={<Button onClick={() => { preselectPractice('drills'); navigate('practice'); }}>Open drills</Button>}
             />
           </Card>
         ) : (

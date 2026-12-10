@@ -37,8 +37,8 @@
     height: 44px; padding: 0 var(--s-4);
     border-radius: var(--r-pill);
     border: 1px solid var(--line-2);
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--solid);
+    color: var(--solid-ink);
     font-weight: 700; font-size: var(--text-sm);
     box-shadow: var(--shadow-md);
     cursor: pointer;
@@ -302,7 +302,7 @@
     background: var(--surface-2);
     color: var(--ink);
     border-color: var(--line-2);
-    border-left: 3px solid var(--accent-strong);
+    border-left: 2px solid var(--accent-strong);
     border-bottom-right-radius: var(--r-xs);
   }
   .dean-msg.user .dean-bubble .rich p,

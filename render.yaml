@@ -174,12 +174,34 @@ services:
     name: eduswarm-web
     runtime: static
     rootDir: apps/web
-    buildCommand: npm install && npm run build
+    # Explicit: a push must redeploy the static site (a dashboard-off
+    # autoDeploy silently kept serving the previous build).
+    autoDeploy: true
+    # Install at the REPO ROOT (../.. from rootDir): the workspaces
+    # package-lock.json lives there, apps/web has none. `npm ci` installs
+    # the exact lock; `npm install` in the subdir resolved unlocked/fragile.
+    # `npm run build` still runs apps/web's build (tsc + vite) from rootDir,
+    # so output stays apps/web/dist = staticPublishPath below.
+    buildCommand: npm ci --prefix ../.. && npm run build
     staticPublishPath: dist
     routes:
       - type: rewrite
         source: /*
         destination: /index.html
+    headers:
+      # Hashed build assets never change at a URL: cache immutably.
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      # Entry HTML and the SW script must be revalidated every load so a
+      # deploy is picked up immediately (a cached sw.js/index.html is what
+      # stranded phones on the old build).
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
     envVars:
       - key: VITE_API_URL
         value: https://eduswarm-api.onrender.com

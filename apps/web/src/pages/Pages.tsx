@@ -1,8 +1,9 @@
 /** Page router. Each destination is a pure view over the store.
  *  Item 17: in-app pages are React.lazy code-split chunks (Landing stays
  *  eager in App.tsx — it is the front door, not an in-app page). Deep-link
- *  page aliases (library/discussions/quest…) are normalized in store.tsx
- *  before they reach here, so the switch below is unchanged. */
+ *  page aliases (library/discussions/quest/agora/kit-practice…) are
+ *  normalized in store.tsx before they reach here. 'practice' is the ONE
+ *  Practice destination; 'plan' stays the Today/Mission page. */
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/store';
 import { Skeleton } from '../components/primitives';
@@ -83,7 +84,6 @@ function RoutedPage({ page }: { page: ReturnType<typeof useApp>['page'] }) {
     case 'dashboard': return <Home />;
     case 'plan': return <Mission />;
     case 'lesson': return <Lesson />;
-    case 'practice':
     case 'kit-practice': return <Practice />;
     case 'flashcards': return <Flashcards />;
     case 'mistakes': return <Mistakes />;
@@ -93,7 +93,7 @@ function RoutedPage({ page }: { page: ReturnType<typeof useApp>['page'] }) {
     case 'chat': return <SwarmChatPage />;
     case 'progress': return <Progress />;
     case 'profile': return <Profile />;
-    case 'agora': return <Agora />;
+    case 'practice': return <Agora />;
     case 'spaces': return <Spaces />;
     case 'missions': return <MissionsPage />;
     // A stale stored page from an older build lands on Home, never a blank screen.

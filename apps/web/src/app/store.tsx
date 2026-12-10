@@ -32,7 +32,34 @@ const CHAT_SESSION_KEY = 'eduswarm.chat.session';
 const SPACE_KEY = 'eduswarm.activeSpaceId';
 
 /** Reading surfaces where the Dean drawer is allowed. */
-const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'kit-practice', 'flashcards', 'mistakes', 'discover', 'progress', 'chat']);
+const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'flashcards', 'mistakes', 'discover', 'progress', 'chat']);
+
+/** Practice tab preselect (sessionStorage): deep links land on a specific tab
+ *  of the ONE Practice page. Read-but-not-consumed on mount by the page, then
+ *  cleared in an effect so a later plain visit opens the default tab. */
+export const PRACTICE_TAB_KEY = 'eduswarm.practice.tab';
+export const PRACTICE_RUNNER_KEY = 'eduswarm.practice.runner';
+export type PracticeTabId = 'quests' | 'drills' | 'challenges' | 'community';
+export function preselectPractice(tab: PracticeTabId, runner = false): void {
+  try {
+    sessionStorage.setItem(PRACTICE_TAB_KEY, tab);
+    if (runner) sessionStorage.setItem(PRACTICE_RUNNER_KEY, '1');
+    else sessionStorage.removeItem(PRACTICE_RUNNER_KEY);
+  } catch { /* private mode: page opens on its default tab */ }
+}
+export function readPracticePreselect(): { tab: PracticeTabId | null; runner: boolean } {
+  try {
+    const raw = sessionStorage.getItem(PRACTICE_TAB_KEY);
+    const tab = raw === 'quests' || raw === 'drills' || raw === 'challenges' || raw === 'community' ? raw : null;
+    return { tab, runner: sessionStorage.getItem(PRACTICE_RUNNER_KEY) === '1' };
+  } catch { return { tab: null, runner: false }; }
+}
+export function clearPracticePreselect(): void {
+  try {
+    sessionStorage.removeItem(PRACTICE_TAB_KEY);
+    sessionStorage.removeItem(PRACTICE_RUNNER_KEY);
+  } catch { /* private mode */ }
+}
 
 export type ChatContext = { topicId?: string; passage?: string; tutorialIds?: string[] };
 
@@ -144,10 +171,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const raw = stored(PAGE_KEY, 'dashboard');
     if (raw === 'discussions') { remember(PAGE_KEY, 'chat'); return 'chat'; }
     if (raw === 'library') { remember(PAGE_KEY, 'discover'); return 'discover'; }
-    // Arena nav merge (2026-12-09): legacy shell labels stored as page values
-    // land on the merged Arena destination. 'kit-practice' is NOT aliased: it
-    // is a functional sub-page of Practice and keeps its own route.
-    if (raw === 'quest' || raw === 'arena') { remember(PAGE_KEY, 'agora'); return 'agora'; }
+    // Practice merge (2026-12-10): legacy practice page values boot-alias to
+    // the ONE Practice destination ('practice') with a tab preselect matching
+    // the old surface. 'plan' (Today/Mission) is deliberately NOT aliased.
+    // Stored 'practice' is canonical now, so it boots with no preselect.
+    const PRACTICE_BOOT_ALIASES: Record<string, { tab: PracticeTabId; runner?: boolean }> = {
+      agora: { tab: 'community' },
+      quest: { tab: 'quests' },
+      arena: { tab: 'challenges' },
+      'kit-practice': { tab: 'quests', runner: true },
+    };
+    const bootAlias = PRACTICE_BOOT_ALIASES[raw];
+    if (bootAlias) {
+      preselectPractice(bootAlias.tab, Boolean(bootAlias.runner));
+      remember(PAGE_KEY, 'practice');
+      return 'practice';
+    }
     return (raw as Page) || 'dashboard';
   });
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -404,13 +443,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [packOwnerId, setPage]);
 
   const navigate = useCallback((next: Page, topicId?: string) => {
-    if (guestRef.current && !GUEST_PAGES.has(next)) { setSignInOpen(true); return; }
+    // Legacy alias: 'kit-practice' deep links (Lesson "Quiz this place", kit
+    // "Start quiz") land on the Practice page's Quests tab with the quiz
+    // runner open. Normalized before the guest gate so guests keep the
+    // place-quiz runner (server-graded for guests).
+    let target: Page = next;
+    if (target === 'kit-practice') {
+      preselectPractice('quests', true);
+      target = 'practice';
+    }
+    if (guestRef.current && !GUEST_PAGES.has(target)) { setSignInOpen(true); return; }
     if (topicId) {
       const found = topics.find((topic) => topic.id === topicId);
-      if (found && next === 'lesson') { choose(found); return; }
+      if (found && target === 'lesson') { choose(found); return; }
       if (found) setSelected(found);
     }
-    setPage(next);
+    setPage(target);
   }, [choose, setPage, topics]);
 
   const switchUniverse = useCallback(async (next: string) => {

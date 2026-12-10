@@ -10,7 +10,7 @@ import {
   ArrowRight, BookOpen, Bookmark, CircleHelp, Compass, FolderOpen, GraduationCap, Home, Layers,
   Library, Moon, Plus, RefreshCw, Search, Sparkles, Target, Trophy, User, Wrench, Zap,
 } from 'lucide-react';
-import { useApp } from '../store';
+import { preselectPractice, useApp } from '../store';
 import type { Page, Topic } from '../types';
 import { apiGet } from '../../lib/api';
 import { UNIVERSES } from '../../lib/theme';
@@ -119,9 +119,8 @@ export function SearchPalette() {
     }
     list.push(
       nav('home', 'Home', 'Overview and today’s plan', 'dashboard', <Home />, 'camp dashboard home'),
-      nav('arena', 'Arena', 'Practice, quests and community', 'agora', <Zap />, 'arena agora quest practice plan mission kit-practice'),
-      nav('plan', 'Study plan', 'Today’s time-boxed mission', 'plan', <Target />, 'quest plan mission today'),
-      nav('practice', 'Practice drills', 'Skirmishes and boss fights', 'practice', <Zap />, 'arena practice drills mock quiz'),
+      nav('practice', 'Practice', 'Quests, drills, challenges and community', 'practice', <Zap />, 'practice arena agora quest drills quiz kit-practice skirmish mock'),
+      nav('plan', 'Study plan', 'Today’s time-boxed mission', 'plan', <Target />, 'plan mission today'),
       nav('flashcards', 'Flashcards', 'Spaced repetition', 'flashcards', <Layers />, 'loot flashcards spaced repetition review'),
       nav('mistakes', 'Mistakes', 'Rematches for missed questions', 'mistakes', <Wrench />, 'mistakes rematch weak'),
       nav('discover', 'Discover', 'Your personalized edition', 'discover', <Compass />, 'discover feed explore'),
@@ -186,7 +185,7 @@ export function SearchPalette() {
         key: `topic-${topic.id}`, group: 'Places', title: topic.title, meta: `${topic.module} · ${topic.minutes} min`, icon: <BookOpen />, run: () => go('lesson', topic.id),
       })),
       ...data.questions.slice(0, 5).map((question): Hit => ({
-        key: `question-${question.id}`, group: 'Questions', title: question.question, meta: `${question.subject} · ${question.topic} · ${question.difficulty}`, icon: <CircleHelp />, run: () => go('practice'),
+        key: `question-${question.id}`, group: 'Questions', title: question.question, meta: `${question.subject} · ${question.topic} · ${question.difficulty}`, icon: <CircleHelp />, run: () => { preselectPractice('drills'); go('practice'); },
       })),
       ...data.lessons.slice(0, 4).map((lesson): Hit => ({
         key: `lesson-${lesson.topicId}`, group: 'Saved lessons', title: lesson.title, meta: lesson.savedAt ? `Saved ${new Date(lesson.savedAt).toLocaleDateString()}` : 'Saved', icon: <Bookmark />, run: () => go('lesson', lesson.topicId),
@@ -283,7 +282,7 @@ export function SearchPalette() {
                 );
               })}
               {!busy && query.trim().length >= 2 && !hits.length && (
-                <p className="palette-empty">No matches. Try “arena”, “scheduling” or “joins”.</p>
+                <p className="palette-empty">No matches. Try “practice”, “scheduling” or “joins”.</p>
               )}
             </div>
 
