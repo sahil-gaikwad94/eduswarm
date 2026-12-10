@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../app/store';
 import { MODEL_TIMEOUT_MS, apiGet, apiPost } from '../../lib/api';
-import { cx, safeExternalHref } from '../../lib/format';
+import { cx, humanDate, newIdempotencyKey, safeExternalHref } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
 import { ArticleReader } from '../Reader';
 import { Button, Card, useToast } from '../primitives';
@@ -40,13 +40,6 @@ const TRUST_CLASS: Record<string, string> = {
 };
 
 const HIDE_REASONS = ['Not relevant', 'Too basic', 'Off-topic', 'Broken link'] as const;
-
-function humanDate(iso?: string): string {
-  if (!iso) return '';
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return '';
-  return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
 
 type ExplainState =
   | { kind: 'idle' }
@@ -140,12 +133,7 @@ export function FeedCard({ card, lead, saved, publisherFollowId, creatorFollowId
     void runAction('save', () => onToggleSave(card, !saved));
   };
 
-  const newExplainKey = () => {
-    const rand = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    return `explain-${rand}`;
-  };
+  const newExplainKey = () => newIdempotencyKey('explain');
 
   const explainNow = async (force = false) => {
     if (explain.kind === 'loading') return;
@@ -181,10 +169,7 @@ export function FeedCard({ card, lead, saved, publisherFollowId, creatorFollowId
     setLearning(true);
     haptic('select');
     try {
-      const rand = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      const data = await apiPost('/api/sources/import', { url: card.canonicalUrl }, { headers: { 'Idempotency-Key': `web-learn-${rand}` } }) as { sourceId?: string; deduplicated?: boolean };
+      const data = await apiPost('/api/sources/import', { url: card.canonicalUrl }, { headers: { 'Idempotency-Key': newIdempotencyKey('web-learn') } }) as { sourceId?: string; deduplicated?: boolean };
       if (!data?.sourceId) throw new Error('The import did not return a source. Please try again.');
       try { sessionStorage.setItem('eduswarm.pendingSourceId', data.sourceId); } catch { /* private mode */ }
       toast({ text: data.deduplicated ? 'Already in your Source Library.' : 'Importing into your Source Library…', tone: 'success' });

@@ -34,7 +34,12 @@ export interface DiscoveryRepository {
   listEditions(ownerId: string, scopeKey: string, view: FeedView, limit?: number): Promise<StoredEdition[]>;
   editionsSince(ownerId: string, sinceIso: string, limit?: number): Promise<StoredEdition[]>;
   saveFeedback(feedback: StoredFeedback): Promise<StoredFeedback>;
-  listFeedback(ownerId: string): Promise<StoredFeedback[]>;
+  /** Most-recent-first, capped (item 8): ranking only ever needs recent history. */
+  listFeedback(ownerId: string, limit?: number): Promise<StoredFeedback[]>;
+  /** Item 8: candidateIds hidden/reported by the owner (warm path projection). */
+  listFeedbackForWarmFilter(ownerId: string): Promise<Array<{ candidateId: string }>>;
+  /** Item 8: which of `candidateIds` the owner has already seen (one query). */
+  listSeenCandidateIds(ownerId: string, candidateIds: string[]): Promise<Set<string>>;
   saveFollow(follow: StoredFollow): Promise<StoredFollow>;
   listFollows(ownerId: string): Promise<StoredFollow[]>;
   deleteFollow(ownerId: string, id: string): Promise<boolean>;
@@ -57,6 +62,8 @@ export interface DiscoveryRepository {
   updateSource(id: string, patch: Partial<StoredSource>): Promise<StoredSource | null>;
   listCandidatesByIds(ids: string[]): Promise<StoredCandidate[]>;
   listActiveRuns(ownerId: string): Promise<StoredRun[]>;
+  /** All owners' active runs whose lease expired at/before cutoff (sweeper). */
+  listStaleJobs(cutoffIso: string, limit?: number): Promise<StoredRun[]>;
   listRunsByOwner(ownerId: string, limit?: number): Promise<StoredRun[]>;
   getProviderUsage(provider: string, day: string): Promise<number>;
   incrementProviderUsage(provider: string, day: string, n?: number): Promise<number>;
@@ -180,7 +187,24 @@ export class MemoryDiscoveryRepository implements DiscoveryRepository {
     this.feedback.set(existing?.id || key, stored);
     return stored;
   }
-  async listFeedback(ownerId: string) { return [...this.feedback.values()].filter((f) => f.ownerId === ownerId); }
+  async listFeedback(ownerId: string, limit = 1000) {
+    const cap = Math.min(Math.max(limit || 1000, 1), 5000);
+    return [...this.feedback.values()].filter((f) => f.ownerId === ownerId)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, cap);
+  }
+  async listFeedbackForWarmFilter(ownerId: string) {
+    return [...this.feedback.values()]
+      .filter((f) => f.ownerId === ownerId && (f.kind === 'hidden' || f.kind === 'reported'))
+      .map((f) => ({ candidateId: f.candidateId }));
+  }
+  async listSeenCandidateIds(ownerId: string, candidateIds: string[]) {
+    const wanted = new Set(candidateIds);
+    const out = new Set<string>();
+    for (const f of this.feedback.values()) {
+      if (f.ownerId === ownerId && f.kind === 'seen' && wanted.has(f.candidateId)) out.add(f.candidateId);
+    }
+    return out;
+  }
 
   async saveFollow(f: StoredFollow) {
     const normalized: StoredFollow = { ...f, targetLower: f.targetLower || f.target.toLowerCase() };
@@ -299,6 +323,12 @@ export class MemoryDiscoveryRepository implements DiscoveryRepository {
   async listActiveRuns(ownerId: string) {
     return [...this.runs.values()].filter((r) => r.ownerId === ownerId && (r.status === 'queued' || r.status === 'running')).sort(sortDesc);
   }
+  async listStaleJobs(cutoffIso: string, limit = 10) {
+    return [...this.runs.values()]
+      .filter((r) => (r.status === 'queued' || r.status === 'running') && r.leaseExpiresAt !== undefined && r.leaseExpiresAt <= cutoffIso)
+      .sort((a, b) => String(a.leaseExpiresAt).localeCompare(String(b.leaseExpiresAt)))
+      .slice(0, limit);
+  }
   async listRunsByOwner(ownerId: string, limit = 100) {
     return [...this.runs.values()].filter((r) => r.ownerId === ownerId).sort(sortDesc).slice(0, Math.min(Math.max(limit, 1), 1000));
   }
@@ -365,6 +395,10 @@ export class MemoryDiscoveryRepository implements DiscoveryRepository {
     let nFb = 0;
     for (const [id, f] of [...this.feedback.entries()]) if (nowMs - Date.parse(f.createdAt) > 180 * day) { this.feedback.delete(id); nFb += 1; }
     counts.feedback = nFb;
+    // Item 5c: swarm originals age out at 90d (editions pinning them die at 30d).
+    let nOrig = 0;
+    for (const [id, o] of [...this.originals.entries()]) if (nowMs - Date.parse(o.createdAt) > 90 * day) { this.originals.delete(id); nOrig += 1; }
+    counts.originals = nOrig;
     // Candidates are intentionally never pruned: they are the shared catalog.
     return counts;
   }
@@ -521,7 +555,20 @@ export class MongoDiscoveryRepository implements DiscoveryRepository {
     await this.col<StoredFeedback>('feed_feedback').replaceOne({ ownerId: f.ownerId, candidateId: f.candidateId, kind: f.kind }, stored, { upsert: true });
     return stored;
   }
-  async listFeedback(ownerId: string) { return await this.col<StoredFeedback>('feed_feedback').find({ ownerId }, { projection: { _id: 0 } }).toArray(); }
+  async listFeedback(ownerId: string, limit = 1000) {
+    const cap = Math.min(Math.max(limit || 1000, 1), 5000);
+    return await this.col<StoredFeedback>('feed_feedback').find({ ownerId }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(cap).toArray();
+  }
+  async listFeedbackForWarmFilter(ownerId: string) {
+    return await this.col<StoredFeedback>('feed_feedback')
+      .find({ ownerId, kind: { $in: ['hidden', 'reported'] } }, { projection: { _id: 0, candidateId: 1 } }).toArray();
+  }
+  async listSeenCandidateIds(ownerId: string, candidateIds: string[]) {
+    if (!candidateIds.length) return new Set<string>();
+    const rows = await this.col<StoredFeedback>('feed_feedback')
+      .find({ ownerId, kind: 'seen', candidateId: { $in: candidateIds } }, { projection: { _id: 0, candidateId: 1 } }).toArray();
+    return new Set<string>(rows.map((r: StoredFeedback) => r.candidateId));
+  }
 
   async saveFollow(f: StoredFollow) {
     const normalized: StoredFollow = { ...f, targetLower: f.targetLower || f.target.toLowerCase() };
@@ -653,6 +700,11 @@ export class MongoDiscoveryRepository implements DiscoveryRepository {
   async listActiveRuns(ownerId: string) {
     return await this.col<StoredRun>('agent_runs').find({ ownerId, status: { $in: ['queued', 'running'] } }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray();
   }
+  async listStaleJobs(cutoffIso: string, limit = 10) {
+    return await this.col<StoredRun>('agent_runs')
+      .find({ status: { $in: ['queued', 'running'] }, leaseExpiresAt: { $lte: cutoffIso } }, { projection: { _id: 0 } })
+      .sort({ leaseExpiresAt: 1 }).limit(limit).toArray();
+  }
   async listRunsByOwner(ownerId: string, limit = 100) {
     return await this.col<StoredRun>('agent_runs').find({ ownerId }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 1000)).toArray();
   }
@@ -716,6 +768,8 @@ export class MongoDiscoveryRepository implements DiscoveryRepository {
     counts.artifacts = aRes.deletedCount || 0;
     const fRes = await this.col<StoredFeedback>('feed_feedback').deleteMany({ createdAt: { $lt: new Date(nowMs - 180 * day).toISOString() } });
     counts.feedback = fRes.deletedCount || 0;
+    const oRes = await this.col<StoredSwarmOriginal>('swarm_originals').deleteMany({ createdAt: { $lt: new Date(nowMs - 90 * day).toISOString() } });
+    counts.originals = oRes.deletedCount || 0;
     return counts;
   }
   async saveOriginal(o: StoredSwarmOriginal) { await this.col<StoredSwarmOriginal>('swarm_originals').replaceOne({ id: o.id }, o, { upsert: true }); return o; }

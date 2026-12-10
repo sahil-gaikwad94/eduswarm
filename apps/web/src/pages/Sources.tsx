@@ -15,8 +15,9 @@ import { ArtifactReader } from '../components/sources/ArtifactReader';
 import { ImportWizard } from '../components/sources/ImportWizard';
 import { SourceCard } from '../components/sources/SourceCard';
 import { SourceDetail } from '../components/sources/SourceDetail';
+import { humanDate, newIdempotencyKey } from '../lib/format';
 import {
-  humanDate, newIdempotencyKey, pollSourceJob,
+  pollSourceJob,
   type PublicArtifact, type SourceAnchor, type SourcesListResponse, type SourcesSnapshot,
   type StoredSource, type TransformJobResponse,
 } from '../components/sources/types';

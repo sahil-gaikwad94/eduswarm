@@ -329,18 +329,39 @@ export function Tabs({ items, value, onChange, label, id: idProp }: {
 }
 
 export function Segmented({ items, value, onChange, label }: { items: TabItem[]; value: string; onChange: (id: string) => void; label: string }) {
+  // Item 13: a segmented control switches a VALUE (view/theme/level) — it is
+  // not a tablist (no tabpanels hang off these). Radiogroup semantics with
+  // arrow-key move+select, matching the real Tabs keyboard contract.
   const id = useId();
+  const refs = useRef(new Map<string, HTMLButtonElement>());
+  const enabled = items.filter((item) => !item.disabled);
+  const onKeyDown = (event: React.KeyboardEvent, itemId: string) => {
+    const index = enabled.findIndex((item) => item.id === itemId);
+    if (index < 0) return;
+    let next: string | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = enabled[(index + 1) % enabled.length]?.id || null;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = enabled[(index - 1 + enabled.length) % enabled.length]?.id || null;
+    else if (event.key === 'Home') next = enabled[0]?.id || null;
+    else if (event.key === 'End') next = enabled[enabled.length - 1]?.id || null;
+    if (!next) return;
+    event.preventDefault();
+    onChange(next);
+    refs.current.get(next)?.focus();
+  };
   return (
-    <div className="segmented" role="tablist" aria-label={label}>
+    <div className="segmented" role="radiogroup" aria-label={label}>
       {items.map((item) => (
         <button
           key={item.id}
+          ref={(node) => { if (node) refs.current.set(item.id, node); else refs.current.delete(item.id); }}
           type="button"
-          role="tab"
-          aria-selected={value === item.id}
+          role="radio"
+          aria-checked={value === item.id}
+          tabIndex={value === item.id && !item.disabled ? 0 : -1}
           className="seg-btn"
           disabled={item.disabled}
           onClick={() => onChange(item.id)}
+          onKeyDown={(event) => onKeyDown(event, item.id)}
         >
           {value === item.id && <motion.span layoutId={`${id}-seg`} className="seg-thumb" transition={SPRING.snappy} />}
           {item.icon}

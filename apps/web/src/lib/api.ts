@@ -10,7 +10,8 @@ export const API = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? '' : '
 
 export type Page =
   | 'dashboard' | 'plan' | 'lesson' | 'flashcards' | 'practice' | 'kit-practice'
-  | 'discover' | 'library' | 'sources' | 'progress' | 'mistakes' | 'profile' | 'chat' | 'agora';
+  | 'discover' | 'library' | 'sources' | 'progress' | 'mistakes' | 'profile' | 'chat' | 'agora'
+  | 'spaces' | 'missions';
 
 export type Topic = {
   id: string; module: string; title: string; description: string;
@@ -48,9 +49,12 @@ export function setToken(token: string | null): void {
  *  aligned with the server chain budget — never the 20s read timeout. */
 export const MODEL_TIMEOUT_MS = 300_000;
 
-async function requestOnce(path: string, init: RequestInit, timeoutMs: number): Promise<any> {
+async function requestOnce(path: string, init: RequestInit, timeoutMs: number, externalSignal?: AbortSignal): Promise<any> {
   const controller = new AbortController();
   let timedOut = false;
+  if (externalSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
   const timer = window.setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
   try {
     const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
@@ -71,6 +75,7 @@ async function requestOnce(path: string, init: RequestInit, timeoutMs: number): 
     }
     return data;
   } catch (error: any) {
+    if (externalSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if (error?.name === 'AbortError') {
       // Honest copy: a long model call that ran out its budget is not a
       // "waking up" blip, and never surface the raw abort text.
@@ -81,20 +86,22 @@ async function requestOnce(path: string, init: RequestInit, timeoutMs: number): 
     throw error;
   } finally {
     window.clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }
 
-async function request(path: string, init: RequestInit = {}, timeoutMs = 20000): Promise<any> {
+async function request(path: string, init: RequestInit = {}, timeoutMs = 20000, signal?: AbortSignal): Promise<any> {
   try {
-    return await requestOnce(path, init, timeoutMs);
+    return await requestOnce(path, init, timeoutMs, signal);
   } catch (error: any) {
+    if (error?.name === 'AbortError' && signal?.aborted) throw error;
     // Idempotent reads only: one retry with jittered backoff on timeout /
     // network failure. Never retry a 4xx (or any answered ApiError).
     const method = String(init.method || 'GET').toUpperCase();
     const retryable = method === 'GET' && !(error instanceof ApiError);
     if (!retryable) throw error;
     await new Promise((resolve) => window.setTimeout(resolve, 300 + Math.round(Math.random() * 500)));
-    return requestOnce(path, init, timeoutMs);
+    return requestOnce(path, init, timeoutMs, signal);
   }
 }
 
@@ -112,9 +119,9 @@ export class ApiError extends Error {
   }
 }
 
-export type RequestOpts = { timeoutMs?: number; headers?: Record<string, string> };
+export type RequestOpts = { timeoutMs?: number; headers?: Record<string, string>; signal?: AbortSignal };
 
-export const apiGet = (path: string, opts?: RequestOpts) => request(path, {}, opts?.timeoutMs ?? 20000);
+export const apiGet = (path: string, opts?: RequestOpts) => request(path, {}, opts?.timeoutMs ?? 20000, opts?.signal);
 export const apiPost = (path: string, body?: unknown, opts?: RequestOpts) =>
   request(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(opts?.headers || {}) }, body: JSON.stringify(body ?? {}) }, opts?.timeoutMs ?? 20000);
 export const apiPut = (path: string, body?: unknown, opts?: RequestOpts) =>

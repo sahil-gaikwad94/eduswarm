@@ -25,28 +25,22 @@ const pwa = VitePWA({
     ],
   },
   workbox: {
-    // Precache the app shell only: Shiki grammars, KaTeX fonts, Mermaid and
-    // Three chunks load lazily on demand (446 asset files would otherwise
-    // precache ~16 MB before first paint settles).
+    // Precache the app shell only: Shiki grammars, KaTeX fonts and Mermaid
+    // chunks load lazily on demand (446 asset files would otherwise precache
+    // ~16 MB before first paint settles). noto-sans-math is unicode-range
+    // gated in fonts.css but sits in the woff2 glob — exclude it (item 20).
     globPatterns: ['index.html', 'assets/index-*.js', 'assets/react-*.js', 'assets/motion-*.js', 'assets/icons-*.js', 'assets/*.css', 'assets/*.woff2'],
-    globIgnores: ['**/KaTeX_*'],
+    globIgnores: ['**/KaTeX_*', '**/noto-sans-math*'],
     maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
     navigateFallback: '/index.html',
     navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
+    // Item 1/SECURITY: NO runtime caching for authenticated learner
+    // endpoints (lesson packs, due queue, learner snapshots). Workbox keys
+    // responses by URL, not Authorization, so a shared browser would serve
+    // account A's pack/queue to account B after sign-out/sign-in.
+    // Offline fallbacks live in the owner-keyed IDB store (lib/offline.ts)
+    // instead. Only the public curriculum catalog stays runtime-cached.
     runtimeCaching: [
-      {
-        // Network-first: a CacheFirst pack would shadow a freshly generated AI
-        // kit (and guest packs could shadow a signed-in learner's saved kit).
-        // Offline, the last good pack per topic serves from cache.
-        urlPattern: ({ url }) => url.pathname.includes('/api/learning/content/'),
-        handler: 'NetworkFirst',
-        options: {
-          cacheName: 'lesson-packs',
-          networkTimeoutSeconds: 4,
-          expiration: { maxEntries: 340, maxAgeSeconds: 30 * 24 * 60 * 60 },
-          cacheableResponse: { statuses: [200] },
-        },
-      },
       {
         urlPattern: ({ url }) => url.pathname.includes('/api/curriculum/'),
         handler: 'CacheFirst',
@@ -56,31 +50,7 @@ const pwa = VitePWA({
           cacheableResponse: { statuses: [200] },
         },
       },
-      {
-        // The due queue must survive a tunnel: network first, snapshot offline.
-        urlPattern: ({ url }) => url.pathname.includes('/api/flashcards/due'),
-        handler: 'NetworkFirst',
-        options: {
-          cacheName: 'due-queue',
-          networkTimeoutSeconds: 5,
-          expiration: { maxEntries: 4, maxAgeSeconds: 24 * 60 * 60 },
-          cacheableResponse: { statuses: [200] },
-        },
-      },
-      {
-        urlPattern: ({ url }) => /\/api\/(dashboard|learner\/state|study-plan|reader)/.test(url.pathname),
-        handler: 'NetworkFirst',
-        options: {
-          cacheName: 'learner-snapshots',
-          networkTimeoutSeconds: 6,
-          expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 },
-          cacheableResponse: { statuses: [200] },
-        },
-      },
-      // /api/discover/feed is intentionally NOT runtime-cached: Workbox keys
-      // by URL, not Authorization, so a shared browser could leak one
-      // account's edition to another. Offline Discover uses the
-      // owner-checked IDB snapshot in lib/offline.ts instead.
+      // /api/discover/feed is likewise NOT runtime-cached (same reason).
     ],
   },
   devOptions: { enabled: false },
@@ -120,7 +90,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         // Vendor code that never changes is cached separately from app code.
-        // three.js stays inside the lazily loaded Stage chunk.
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
           if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';

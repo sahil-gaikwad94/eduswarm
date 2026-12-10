@@ -262,11 +262,11 @@
   }
   .onboarding > * { min-width: 0; }
   .onboarding-stage { position: sticky; top: clamp(var(--s-4), 3vw, var(--s-8)); }
-  .onboarding-stage-3d { min-height: calc(100vh - clamp(var(--s-8), 6vw, 128px)); }
+  .onboarding-stage-art { min-height: calc(100vh - clamp(var(--s-8), 6vw, 128px)); }
   /* Title sits at the top, the prop on the floor of the card: no overlap, and the
      empty middle reads as poster space rather than a hole. */
-  .onboarding-stage-3d .stage-view { align-items: end; padding-bottom: clamp(18px, 4vh, 44px); }
-  .onboarding-stage-3d .stage-art { max-width: min(100%, 88%); max-height: 70%; }
+  .onboarding-stage-art .stage-view { align-items: end; padding-bottom: clamp(18px, 4vh, 44px); }
+  .onboarding-stage-art .stage-art { max-width: min(100%, 88%); max-height: 70%; }
   .onboarding-stage-content { align-content: end; gap: var(--s-3); }
   .onboarding-stage-content .stage-title { font-size: clamp(1.8rem, 3.2vw, 2.8rem); }
   .onboarding-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); align-content: center; min-height: calc(100vh - clamp(var(--s-8), 6vw, 128px)); }
@@ -325,16 +325,16 @@
   @media (max-width: 980px) {
     .onboarding { grid-template-columns: minmax(0, 1fr); }
     .onboarding-stage { position: static; }
-    .onboarding-stage-3d { min-height: 300px; }
-    .onboarding-stage-3d .stage-view { order: -1; padding-top: 0; }
-    .onboarding-stage-3d .stage-art { max-height: 190px; }
+    .onboarding-stage-art { min-height: 300px; }
+    .onboarding-stage-art .stage-view { order: -1; padding-top: 0; }
+    .onboarding-stage-art .stage-art { max-height: 190px; }
     .onboarding-panel { min-height: 0; }
   }
   @media (max-width: 640px) {
     /* Phones: the stage is a short header; the question card leads. */
     .onboarding { padding: var(--s-4); gap: var(--s-4); }
-    .onboarding-stage-3d { min-height: 200px; }
-    .onboarding-stage-3d .stage-art { max-height: 120px; }
+    .onboarding-stage-art { min-height: 200px; }
+    .onboarding-stage-art .stage-art { max-height: 120px; }
     .onboarding-card { padding: var(--s-5); }
   }
   @media (max-width: 560px) {

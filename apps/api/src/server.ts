@@ -41,6 +41,7 @@ import {
   examDayForecast,
   mockAutopsy,
   repairCardForMistake,
+  isVerifiedAttempt,
   type ProgressLike,
 } from './intelligence.js';
 import {
@@ -53,7 +54,7 @@ import {
 } from './learnerState.js';
 import { buildLocalPack, type PackDepth } from './localPack.js';
 import { resourcesFor } from './resources.js';
-import { fetchReaderImage, readArticle } from './reader.js';
+import { canonicalReaderUrl, fetchReaderImage, readArticle } from './reader.js';
 import { issueToken, verifyToken, verifyBearerToken, issueLoginCode, redeemLoginCode, bearerFromHeader } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
 import { completeChat, llmProviderInfo, modelChain } from './llm.js';
@@ -61,18 +62,49 @@ import { registerChatRoutes } from './chat.js';
 import { registerAgoraRoutes } from './agora.js';
 import { registerDiscoveryRoutes } from './discovery/routes.js';
 import { registerSourcesRoutes } from './sources/routes.js';
+import { registerSpacesRoutes } from './spaces/routes.js';
+import { registerMissionsRoutes } from './missions/routes.js';
 
 // ------------------------------------------------------------------ setup
+
+// Normalize NODE_ENV once at boot (audit N9 follow-up): comparisons below and
+// in auth.ts use trim+lowercase semantics, so 'Production'/' production '
+// cannot slip past the production guardrails.
+if (process.env.NODE_ENV) process.env.NODE_ENV = process.env.NODE_ENV.trim().toLowerCase();
 
 const app = express();
 // --- security headers + proxy trust (audit H3 / header items) ---
 app.disable('x-powered-by');
-// Trust X-Forwarded-For (and thus req.ip for rate limiting) ONLY behind a
-// known proxy: Render in production, or an explicit TRUST_PROXY=1 deployment.
-// Elsewhere those headers are client-spoofable and must be ignored.
-if (process.env.TRUST_PROXY === '1' || process.env.NODE_ENV === 'production') {
+// Trust X-Forwarded-For (and thus req.ip for rate limiting) ONLY when the
+// operator explicitly says a proxy fronts us with TRUST_PROXY=1 (item 11;
+// render.yaml sets it for the Render deployment). The old NODE_ENV=production
+// auto-trust let any direct client spoof XFF and rotate rate-limit buckets
+// on non-proxied production deploys. Everywhere else those headers are
+// client-spoofable and ignored (express req.ip = socket peer).
+if (process.env.TRUST_PROXY === '1') {
   app.set('trust proxy', 1);
 }
+/** Effective client IP for rate-limit keys. Exported for tests (item 11):
+ *  without TRUST_PROXY=1 a spoofed X-Forwarded-For never rotates buckets. */
+export function resolveClientIp(req: Request): string {
+  if (process.env.TRUST_PROXY === '1') {
+    const xff = req.headers['x-forwarded-for'];
+    const first = Array.isArray(xff) ? xff[0] : xff;
+    if (first) return first.split(',')[0].trim();
+  }
+  return req.ip || 'anon';
+}
+/** One correlation id per request (item 8f): header + res.locals + error
+ *  bodies (legacy shapes gain `correlationId` additively). Module route
+ *  groups (discovery/sources/spaces/missions) set their own; the values
+ *  agree because both read/write req.correlationId. */
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const correlationId = randomUUID();
+  (req as any).correlationId = correlationId;
+  res.locals.correlationId = correlationId;
+  res.setHeader('X-Correlation-Id', correlationId);
+  next();
+});
 app.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -129,6 +161,15 @@ const SESSION_SECRET_PLACEHOLDERS = new Set([
   'replace-with-a-long-random-value', // value shipped in .env.example
   'development-only-session-secret',
 ]);
+/** Case-insensitive substring denylist (audit N9): copied template values
+ *  like 'your-secret-here-…' must not pass the length check. */
+const SESSION_SECRET_PLACEHOLDER_SUBSTRINGS = ['replace-with', 'changeme', 'example', 'your-', 'placeholder'];
+export function isPlaceholderSessionSecret(value: string): boolean {
+  const secret = String(value || '');
+  if (SESSION_SECRET_PLACEHOLDERS.has(secret)) return true;
+  const lower = secret.toLowerCase();
+  return SESSION_SECRET_PLACEHOLDER_SUBSTRINGS.some((needle) => lower.includes(needle));
+}
 /**
  * Production config guardrails (audit M8). Throws at boot when production
  * would run with a forgeable secret or impersonable demo auth:
@@ -139,15 +180,20 @@ const SESSION_SECRET_PLACEHOLDERS = new Set([
  * Factored/exported so unit tests can exercise it without rebooting.
  */
 export function assertProductionConfig(env: NodeJS.ProcessEnv = process.env): void {
-  if (env.NODE_ENV !== 'production') return;
-  if (env.AUTH_MODE === 'demo') {
+  const nodeEnv = String(env.NODE_ENV || '').trim().toLowerCase();
+  if (nodeEnv !== 'production') return;
+  const readerAnyHost = String(env.READER_ALLOW_ANY_HOST || '').trim().toLowerCase();
+  if (readerAnyHost === '1' || readerAnyHost === 'true') {
+    throw new Error('READER_ALLOW_ANY_HOST is refused in production: it turns the Reading Room into an open fetching proxy. Allowlist hosts with READER_EXTRA_HOSTS instead.');
+  }
+  if (String(env.AUTH_MODE || '').trim().toLowerCase() === 'demo') {
     throw new Error('AUTH_MODE=demo is refused in production: demo auth lets anyone impersonate any user via the x-demo-user header. Set AUTH_MODE=google.');
   }
   const secretValue = env.SESSION_SECRET || '';
   if (!secretValue) {
     throw new Error('SESSION_SECRET is required in production (refusing to fall back to the development secret).');
   }
-  if (SESSION_SECRET_PLACEHOLDERS.has(secretValue) || secretValue.length < 32) {
+  if (isPlaceholderSessionSecret(secretValue) || secretValue.length < 32) {
     throw new Error('SESSION_SECRET must be at least 32 random characters and must not be the .env.example placeholder — generate one (e.g. `openssl rand -hex 32`).');
   }
 }
@@ -212,6 +258,8 @@ const WALLET_LIMITS: Array<{ pattern: RegExp; perMinute: number; label: string; 
   { pattern: /^\/api\/code\/verify$/, perMinute: 30, label: 'wallet:code-verify', method: 'POST' },
   { pattern: /^\/api\/study-plan$/, perMinute: 10, label: 'wallet:study-plan', method: 'POST' },
   { pattern: /^\/api\/chat\/sessions\/[^/]+\/messages$/, perMinute: 60, label: 'wallet:chat-message', method: 'POST' },
+  // Item 10: the grade oracle reveals answer keys — dedicated bucket.
+  { pattern: /^\/api\/quiz\/grade$/, perMinute: 30, label: 'wallet:quiz-grade', method: 'POST' },
 ];
 /** Consume one token from `key`'s 1-minute window; false when over budget. */
 function consumeBucket(key: string, perMinute: number, nowMs: number): boolean {
@@ -256,7 +304,7 @@ app.use(async (req: Request, res: Response, next: NextFunction) => {
         try { walletIdentity = (await store.getSession(sessionId))?.userId || ''; } catch { /* fall back to IP below */ }
       }
     }
-    const identity = String(walletIdentity || req.ip || 'anon');
+    const identity = String(walletIdentity || resolveClientIp(req));
     if (!consumeBucket(`${identity}:${wallet.label}`, wallet.perMinute, nowMs)) {
       tooMany(res);
       return;
@@ -271,7 +319,7 @@ app.use(async (req: Request, res: Response, next: NextFunction) => {
   const bearerUser = currentAuthMode() === 'demo'
     ? String(req.headers['x-demo-user'] || '')
     : (verifyToken(bearerFromHeader(req.headers.authorization)) || '');
-  const identity = String(bearerUser || req.ip || 'anon');
+  const identity = String(bearerUser || resolveClientIp(req));
   if (!consumeBucket(`${identity}:${req.path}`, perMinute, nowMs)) {
     tooMany(res);
     return;
@@ -337,6 +385,22 @@ function publicWebUrl() {
   return process.env.WEB_URL || [...allowedOrigins][0] || 'http://localhost:5173';
 }
 function now() { return new Date().toISOString(); }
+
+/**
+ * Single goal-resolution rule (item 3/C5): an explicit VALID query/body goal
+ * wins, then the user's activeGoal, then their first goal's type, and only
+ * as a last resort for legacy demo users with no goals at all: 'gate-cs'.
+ * A user WITH goals never silently lands on gate-cs. Exported for chat.ts
+ * (wired via ChatDeps.goalFor to avoid a server<->chat import cycle).
+ */
+export function goalFor(user: StoredUser, explicit?: string | { goal?: unknown } | null): string {
+  const raw = typeof explicit === 'string' ? explicit : (explicit?.goal !== undefined ? String(explicit.goal) : '');
+  if (raw && catalogs[raw as keyof typeof catalogs]) return raw;
+  if (user.activeGoal) return user.activeGoal;
+  const first = (user.goals?.[0] as any)?.type;
+  if (first) return String(first);
+  return 'gate-cs';
+}
 function profileHandle(name: string, id: string): string {
   const slug = String(name || '').toLowerCase().normalize('NFKD')
     .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 18);
@@ -396,7 +460,11 @@ async function userFor(req: Request) {
  * the stream route only, and the token is never logged.
  */
 function sseToken(req: Request): string | null {
-  if (req.method !== 'GET' || !/\/events$/.test(req.path)) return null;
+  // Item 12/N8: ?token= auth is scoped to the legacy jobs SSE stream ONLY
+  // (the web EventSource consumer). Every other /events route (discovery
+  // runs, sources, spaces, missions) requires cookie/bearer header auth —
+  // those web consumers poll, they never use EventSource-with-token.
+  if (req.method !== 'GET' || !/^\/api\/jobs\/[^/]+\/events$/.test(req.path)) return null;
   const value = req.query.token;
   const raw = Array.isArray(value) ? value[0] : value;
   return typeof raw === 'string' && raw.length > 8 ? raw : null;
@@ -463,7 +531,22 @@ async function logActivity(ownerId: string, kind: string, extra: Record<string, 
   try {
     const createdAt = now();
     await store.logActivity({ id: randomUUID(), ownerId, kind, date: createdAt.slice(0, 10), createdAt, ...extra });
-  } catch { /* analytics must never break learning */ }
+  } catch (error) {
+    // Analytics must never break learning — but never silently (item 8f).
+    console.error({ kind: 'activity_log_failed', ownerId, activityKind: kind, error: String((error as Error)?.message || error).slice(0, 300) });
+  }
+}
+
+/** XP awards go through the persistent balance (item 1), never a bare
+ *  activity row: adjustUserXp dedupes replays and survives the activity
+ *  retention window. Failures are structured-logged, not swallowed. */
+async function awardXp(ownerId: string, delta: number, opts: { dedupeKey?: string; kind?: string; extra?: Record<string, unknown> } = {}): Promise<number> {
+  try {
+    return await store.adjustUserXp(ownerId, delta, opts);
+  } catch (error) {
+    console.error({ kind: 'xp_award_failed', ownerId, delta, xpKind: opts.kind || 'xp', dedupeKey: opts.dedupeKey || null, error: String((error as Error)?.message || error).slice(0, 300) });
+    return store.getUserXpBalance(ownerId).catch(() => 0);
+  }
 }
 
 // ------------------------------------------------------- health + sessions
@@ -482,8 +565,24 @@ app.get('/ready', async (_req: Request, res: Response) => {
   }
 });
 
-app.get('/api/metrics', (_req: Request, res: Response) =>
-  res.json({ ok: true, uptimeSec: Math.floor((Date.now() - bootAt) / 1000), ...metrics, timestamp: now() }));
+app.get('/api/metrics', (req: Request, res: Response) => {
+  // Item 3/N10: operations data is not public. Without METRICS_TOKEN the
+  // route does not exist (404); with one, callers present x-metrics-token
+  // (constant-time) or arrive from loopback (local probes).
+  const expected = String(process.env.METRICS_TOKEN || '');
+  if (!expected) return res.status(404).json({ error: 'Not found' });
+  const provided = String(req.headers['x-metrics-token'] || '');
+  const providedBuf = Buffer.from(provided);
+  const expectedBuf = Buffer.from(expected);
+  const tokenOk = providedBuf.length === expectedBuf.length && timingSafeEqual(providedBuf, expectedBuf);
+  const ip = resolveClientIp(req);
+  const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1' || ip === 'localhost';
+  // Loopback is the socket peer only when no proxy is trusted; with
+  // TRUST_PROXY the XFF-derived ip is client-spoofable, so require the token.
+  const loopbackOk = loopback && process.env.TRUST_PROXY !== '1';
+  if (!tokenOk && !loopbackOk) return res.status(404).json({ error: 'Not found' });
+  res.json({ ok: true, uptimeSec: Math.floor((Date.now() - bootAt) / 1000), ...metrics, timestamp: now() });
+});
 
 app.get('/api/session', async (req: Request, res: Response) => {
   const user = await userFor(req);
@@ -584,13 +683,26 @@ app.post('/api/auth/exchange', async (req: Request, res: Response) => {
 });
 
 /** Diagnostic for the web app: which auth path is live, and is the AI brain up? */
-app.get('/api/auth/status', (_req: Request, res: Response) => {
+app.get('/api/auth/status', async (req: Request, res: Response) => {
+  // Item 3/N10: unauthenticated callers get only the minimal shape the
+  // landing/sign-in UI needs — no runtime URL, no model ids, no provider
+  // host. Full diagnostics ship only to an authenticated learner.
+  const configured = {
+    google: Boolean(process.env.GOOGLE_CLIENT_ID),
+    llm: Boolean(process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY),
+  };
+  const user = await userFor(req).catch(() => null);
+  if (!user) {
+    return res.json({ authMode: currentAuthMode(), configured });
+  }
   res.json({
     mode: currentAuthMode(),
+    authMode: currentAuthMode(),
+    configured,
     tokenAuth: true,
     ai: {
       runtimeUrl: runtime,
-      runtimeKeyConfigured: Boolean(process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY),
+      runtimeKeyConfigured: configured.llm,
       provider: llmProviderInfo().baseHost === 'openrouter.ai' ? 'openrouter' : 'openai-compatible',
       ...llmProviderInfo(),
       models: modelChain().slice(0, 4),
@@ -756,10 +868,22 @@ app.post('/api/quiz/grade', (req: Request, res: Response) => {
   const questionId = String(req.body?.questionId || '');
   const canonical = questionById(questionId);
   if (!canonical) return res.status(404).json({ error: 'Unknown question' });
-  const byIndex = req.body?.selectedIndex !== undefined && req.body?.selectedIndex !== null && req.body?.selectedIndex !== '';
-  const correct = byIndex
+  // Item 10/N2: this endpoint reveals the answer key, so a selection is
+  // mandatory — exactly one of selectedIndex (int 0..3) XOR a non-empty
+  // selectedAnswer. No selection (or both/ambiguous/out-of-range) is a 400
+  // and NEVER leaks correctIndex/correctAnswer. Rate-limited (30/min/ip+user
+  // wallet bucket) so the key cannot be harvested by enumeration.
+  const hasIndex = req.body?.selectedIndex !== undefined && req.body?.selectedIndex !== null && req.body?.selectedIndex !== '';
+  const hasText = typeof req.body?.selectedAnswer === 'string' && String(req.body.selectedAnswer).trim().length > 0;
+  if (hasIndex === hasText) {
+    return res.status(400).json({ error: 'Select exactly one answer to grade.', code: 'SELECTION_REQUIRED' });
+  }
+  if (hasIndex && (!Number.isInteger(Number(req.body.selectedIndex)) || Number(req.body.selectedIndex) < 0 || Number(req.body.selectedIndex) > 3)) {
+    return res.status(400).json({ error: 'selectedIndex must be an integer between 0 and 3.', code: 'SELECTION_INVALID' });
+  }
+  const correct = hasIndex
     ? Number(req.body.selectedIndex) === canonical.answer
-    : String(req.body?.selectedAnswer || '') === canonical.options[canonical.answer];
+    : String(req.body.selectedAnswer) === canonical.options[canonical.answer];
   res.json({
     questionId,
     correct,
@@ -775,27 +899,17 @@ app.get('/api/recommendations/videos', (req: Request, res: Response) => {
   if (!topic) return res.status(404).json({ error: 'Unknown topic' });
   const title = topic.title;
   const q = (text: string) => `https://www.youtube.com/results?search_query=${encodeURIComponent(text)}`;
-  const goal = topicId.split('-')[0] || 'gate-cs';
+  // Honest attribution (item 14): these are YouTube SEARCH links, not vouched
+  // videos from named publishers — say so instead of fabricating attribution.
   const recs: Array<{ title: string; publisher: string; kind: string; url: string }> = [
-    { title: `${title} — full course for beginners to advanced`, publisher: 'freeCodeCamp', kind: 'Course', url: q(`${title} freeCodeCamp`) },
+    { title: `${title} — full course for beginners to advanced`, publisher: 'YouTube search', kind: 'Course', url: q(`${title} full course`) },
+    { title: `${title} — worked examples and traps`, publisher: 'YouTube search', kind: 'Worked examples', url: q(`${title} explained examples`) },
+    { title: `${title} — previous-year questions, solved`, publisher: 'YouTube search', kind: 'Exam practice', url: q(`${title} GATE PYQ solved`) },
   ];
-  if (goal === 'gate-cs') {
-    recs.push(
-      { title: `${title} — GATE previous-year questions, solved`, publisher: 'YouTube · PYQ practice', kind: 'Exam practice', url: q(`${title} GATE PYQ solved`) },
-      { title: `${title} — worked examples and traps`, publisher: 'YouTube · exam walkthroughs', kind: 'Worked examples', url: q(`${title} explained examples`) },
-    );
-  } else if (goal === 'web-dev') {
-    recs.push(
-      { title: `${title} — build-along project`, publisher: 'freeCodeCamp', kind: 'Project', url: q(`${title} project build`) },
-      { title: `${title} — interview-style walkthrough`, publisher: 'YouTube · engineering interviews', kind: 'Interview prep', url: q(`${title} interview explained`) },
-    );
-  } else {
-    recs.push(
-      { title: `${title} — mathematics and intuition`, publisher: 'Khan Academy', kind: 'Concept', url: q(`${title} Khan Academy`) },
-      { title: `${title} — implementation from scratch`, publisher: 'YouTube · from-scratch builds', kind: 'Implementation', url: q(`${title} from scratch`) },
-    );
-  }
-  res.json({ topicId, topic: title, recommendations: recs });
+  res.json({
+    topicId, topic: title, recommendations: recs,
+    note: 'Search links only — results vary and no specific video is endorsed or verified.',
+  });
 });
 
 // ------------------------------------------------------------ in-app reader
@@ -809,6 +923,9 @@ const readerDeps = {
     return { article: entry.article as any };
   },
   cacheSet: async (key: string, url: string, article: any, expiresAt: string) => {
+    // Item 8d: partial/non-extracted tiers stay memory-only — persisting a
+    // thin extraction to Mongo for a week would poison later reads.
+    if (!article?.extracted || article?.sourceTier === 'partial') return;
     await store.saveReaderCache({ key, url, article, fetchedAt: article.fetchedAt, expiresAt });
   },
   runtimeUrl: runtime,
@@ -855,16 +972,7 @@ app.get('/api/reader/image', async (req: Request, res: Response) => {
  * scheme/www/trailing-slash variants must collapse to one key.
  */
 function readingStateKey(rawUrl: string): string {
-  try {
-    const url = new URL(rawUrl);
-    url.protocol = 'https:';
-    url.hostname = url.hostname.toLowerCase().replace(/^www\./, '');
-    url.hash = '';
-    if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/$/, '');
-    return url.toString();
-  } catch {
-    return rawUrl;
-  }
+  return canonicalReaderUrl(rawUrl);
 }
 
 /** Reading state: scroll position, highlights/notes, and saved flag per learner+URL. */
@@ -915,7 +1023,7 @@ app.post('/api/reader/cards', async (req: Request, res: Response) => {
   if (topicId && !getTopic(topicId)) return res.status(400).json({ error: 'Unknown topic' });
   if (!topicId) {
     const url = String(req.body?.url || '');
-    const goal = String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+    const goal = goalFor(user);
     const resource = resourcesFor(goal).resources.find((r) => url && readingStateKey(r.url) === readingStateKey(url));
     const module = resource?.modules[0];
     topicId = getCatalog(goal).find((t) => t.module === module)?.id || getCatalog(goal)[0]?.id || '';
@@ -938,9 +1046,10 @@ app.get('/api/jobs/:id', async (req: Request, res: Response) => {
   const job = await store.getJob(param(req.params.id));
   if (!job || job.ownerId !== user.id) return res.status(404).json({ error: 'Job not found' });
   const age = Date.now() - new Date(job.updatedAt || job.createdAt).getTime();
-  if (['queued', 'running'].includes(job.status) && age > staleJobRecoveryMs) {
-    if (recoverWithLocalFallback) void runLocalFallback(job.id, job.topicId);
-    else void dispatchJob(job.id, job.topicId);
+  if (['queued', 'running', 'dispatching'].includes(job.status) && age > staleJobRecoveryMs) {
+    // Item 4: claim-before-dispatch — concurrent stale GETs race the
+    // conditional claim and only the winner re-dispatches (no double-run).
+    void reclaimStaleJob(job.id, job.topicId);
   }
   res.json(job);
 });
@@ -976,10 +1085,21 @@ app.post('/api/jobs', async (req: Request, res: Response) => {
   // kit, so a later offline failure keeps the saved kit instead of silently
   // overwriting it with another local placeholder.
   const regenerate = Boolean(req.body?.regenerate);
+  // Item 4: Idempotency-Key (header or body) dedupes per owner — a replay
+  // returns the original job instead of spawning a second generation.
+  const rawIdemKey = req.headers['idempotency-key'] || req.body?.idempotencyKey;
+  const idempotencyKey = rawIdemKey === undefined || rawIdemKey === null || rawIdemKey === '' ? undefined : String(rawIdemKey);
+  if (idempotencyKey !== undefined && (idempotencyKey.length > 128 || /\s/.test(idempotencyKey))) {
+    return res.status(400).json({ error: 'Invalid Idempotency-Key.', code: 'BAD_IDEMPOTENCY_KEY' });
+  }
+  if (idempotencyKey) {
+    const prior = await store.findJobByIdempotency(user.id, idempotencyKey).catch(() => null);
+    if (prior) return res.status(202).json(prior);
+  }
   const existing = await store.getContent(user.id, topicId);
   const id = randomUUID();
   const job = {
-    id, ownerId: user.id, topicId, depth, regenerate, hadContent: Boolean(existing),
+    id, ownerId: user.id, topicId, depth, regenerate, idempotencyKey, hadContent: Boolean(existing),
     status: 'queued', stage: 'Dean',
     message: regenerate ? 'The team is re-researching this topic…' : 'Queued for the learning team',
     package: null, createdAt: now(), updatedAt: now(),
@@ -987,7 +1107,7 @@ app.post('/api/jobs', async (req: Request, res: Response) => {
   await store.saveJob(job);
   metrics.jobsCreated += 1;
   res.status(202).json(job);
-  void dispatchJob(id, topicId, depth);
+  void startJobDispatch(id, topicId, depth);
 });
 
 app.get('/api/content/:jobId', async (req: Request, res: Response) => {
@@ -995,8 +1115,22 @@ app.get('/api/content/:jobId', async (req: Request, res: Response) => {
   if (!user) return;
   const job = await store.getJob(param(req.params.jobId));
   if (!job || job.ownerId !== user.id || !job.package) return res.status(404).json({ error: 'Verified package is not ready' });
-  res.json(job.package);
+  res.json(stripPackQuizAnswers(job.package));
 });
+
+/** Pre-attempt delivery must not carry quiz keys (item 8a): strip
+ *  answer/explanation from any pack quiz before it leaves the server.
+ *  Reveal happens only through grade/attempt verdicts. */
+function stripPackQuizAnswers(pack: any): any {
+  if (!pack || !Array.isArray(pack.quiz)) return pack;
+  return {
+    ...pack,
+    quiz: pack.quiz.map((item: any) => {
+      const { answer: _a, explanation: _e, ...rest } = item || {};
+      return rest;
+    }),
+  };
+}
 
 // ------------------------------------ learning content, progress, practice
 
@@ -1014,14 +1148,14 @@ app.get('/api/learning/content/:topicId', async (req: Request, res: Response) =>
   if (!user) {
     if (!topic) return res.status(404).json({ error: 'Unknown topic' });
     const pack = buildLocalPack(topic.id, topic, 'standard');
-    return res.json({ ...pack, guest: true });
+    return res.json(stripPackQuizAnswers({ ...pack, guest: true }));
   }
   const content = await store.getContent(user.id, param(req.params.topicId));
-  if (content) return res.json(content.package);
+  if (content) return res.json(stripPackQuizAnswers(content.package));
   // Local-first for signed-in learners too: the authored chapter is the
   // primary reading experience, not a failure state. AI generation is an
   // optional upgrade that replaces this pack once it is saved.
-  if (topic) return res.json({ ...buildLocalPack(topic.id, topic, 'standard'), local: true });
+  if (topic) return res.json(stripPackQuizAnswers({ ...buildLocalPack(topic.id, topic, 'standard'), local: true }));
   return res.status(404).json({ error: 'No saved learning package' });
 });
 
@@ -1040,6 +1174,7 @@ app.post('/api/learning/progress', async (req: Request, res: Response) => {
       return res.status(400).json({ error: `${field} must be a finite number.` });
     }
   }
+  const wasCompleted = Boolean(current?.completed);
   const progress = await store.saveProgress({
     id: `${user.id}:${topicId}`, ownerId: user.id, topicId,
     completed: req.body?.completed !== undefined ? Boolean(req.body.completed) : Boolean(current?.completed),
@@ -1048,6 +1183,9 @@ app.post('/api/learning/progress', async (req: Request, res: Response) => {
     attempts: current?.attempts || [],
     updatedAt: now(),
   });
+  if (progress.completed && !wasCompleted) {
+    void awardXp(user.id, 40, { dedupeKey: `xp:lesson:${user.id}:${topicId}`, kind: 'lesson', extra: { topicId } });
+  }
   res.json(progress);
 });
 
@@ -1059,18 +1197,29 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
   if (req.body?.reviewedFlashcards !== undefined && !Number.isFinite(Number(req.body.reviewedFlashcards))) {
     return res.status(400).json({ error: 'reviewedFlashcards must be a finite number.' });
   }
-  const current = await store.getProgress(user.id, topicId);
-  const questionId = String(req.body?.questionId || randomUUID());
-  // Canonical correctness (audit M2): for bank questions the server is the
-  // source of truth — client-supplied correct/correctAnswer/solution are
-  // ignored and the verdict is decided here. Unknown ids (e.g. kit quizzes
-  // authored with a lesson) accept the client claim but are marked
-  // unverified so consumers never confuse them with bank grading.
+  // Item 1/C1+C3: a questionId is mandatory — the old random-UUID fallback
+  // let callers farm XP/mastery with invented ids. Unknown ids are rejected
+  // for bank-scoped goals; ONLY an explicit source:'kit' attempt (lesson-kit
+  // quizzes whose questions are not in the bank) may record unverified, and
+  // it earns no XP, mastery, or streak credit (verified:false consumers).
+  const questionId = typeof req.body?.questionId === 'string' ? req.body.questionId.trim() : '';
+  if (!questionId) {
+    return res.status(400).json({ error: 'questionId is required.', code: 'QUESTION_ID_REQUIRED' });
+  }
+  const isKit = req.body?.source === 'kit';
   const canonical = questionById(questionId);
+  if (!canonical && !isKit) {
+    return res.status(400).json({ error: 'Unknown question', code: 'UNKNOWN_QUESTION' });
+  }
+  const current = await store.getProgress(user.id, topicId);
+  // Canonical correctness: for bank questions the server is the source of
+  // truth — client-supplied correct/correctAnswer/solution are ignored.
   const selectedAnswer = String(req.body?.selectedAnswer || '');
-  const verified = Boolean(canonical);
+  const verified = Boolean(canonical) && !isKit;
   const correctAnswerText = canonical ? canonical.options[canonical.answer] : String(req.body?.correctAnswer || '');
-  const isCorrect = canonical ? selectedAnswer === correctAnswerText : Boolean(req.body?.correct);
+  const isCorrect = verified
+    ? selectedAnswer === correctAnswerText
+    : (req.body?.correct !== undefined ? Boolean(req.body.correct) : (selectedAnswer !== '' && selectedAnswer === correctAnswerText));
   const genericSolution = {
     approach: 'Identify the governing concept and its invariant.',
     stepByStep: [
@@ -1082,6 +1231,8 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
     whyItWorks: String(req.body?.explanation || 'The selected answer follows from the definition and its stated constraints.'),
     commonMistake: 'Choosing a familiar-looking option without checking the assumptions.',
   };
+  const priorAttempts = current?.attempts || [];
+  const priorSame = priorAttempts.find((item: any) => item.questionId === questionId);
   const attempt = {
     id: randomUUID(),
     questionId,
@@ -1093,15 +1244,15 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
     correctIndex: canonical ? canonical.answer : null,
     correct: isCorrect,
     verified,
+    source: isKit ? 'kit' : 'bank',
+    attemptOrdinal: priorSame ? (Number(priorSame.attemptOrdinal) || 1) + 1 : 1,
     solution: canonical ? { ...genericSolution, whyItWorks: canonical.explanation } : (req.body?.solution || genericSolution),
     answeredAt: now(),
   };
-  // One latest attempt per question (anti XP-farming), but a correct retry of a
-  // previously missed question is flagged as a comeback and closes its rematch.
-  const priorAttempts = current?.attempts || [];
-  const priorWrong = priorAttempts.some((item: any) => item.questionId === attempt.questionId && !item.correct);
-  if (attempt.correct && priorWrong) (attempt as any).repairedFromWrong = true;
-  const attempts = [...priorAttempts.filter((item: any) => item.questionId !== attempt.questionId), attempt];
+  // One latest attempt per question (anti XP-farming), capped at the last
+  // 500 per progress doc; a correct retry of a miss flags the comeback.
+  if (attempt.correct && priorSame && !priorSame.correct) (attempt as any).repairedFromWrong = true;
+  const attempts = [...priorAttempts.filter((item: any) => item.questionId !== attempt.questionId), attempt].slice(-500);
   const progress = await store.saveProgress({
     id: `${user.id}:${topicId}`, ownerId: user.id, topicId,
     completed: Boolean(req.body?.completed || current?.completed),
@@ -1110,10 +1261,26 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
     attempts, updatedAt: now(),
   });
   metrics.attemptsLogged += 1;
-  void logActivity(user.id, 'attempt', {
-    topicId, questionId, correct: attempt.correct,
-    xp: xpForAttempt(attempt.correct, difficultyOf(questionId)),
-  });
+  if (verified) {
+    // Award the first-attempt XP once per question; a wrong->correct repair
+    // awards only the delta over the effort XP already paid (no farming).
+    const newXp = xpForAttempt(attempt.correct, difficultyOf(questionId));
+    let award = 0;
+    let dedupeKey = '';
+    if (!priorSame) {
+      award = newXp;
+      dedupeKey = `xp:attempt:${user.id}:${questionId}`;
+    } else if (!priorSame.correct && attempt.correct) {
+      award = Math.max(0, newXp - xpForAttempt(false, difficultyOf(questionId)));
+      dedupeKey = `xp:attempt-repair:${user.id}:${questionId}`;
+    }
+    if (award > 0) {
+      void awardXp(user.id, award, { dedupeKey, kind: 'attempt', extra: { topicId, questionId, correct: attempt.correct } });
+    }
+  } else {
+    // Kit/unverified: recorded for history, earns nothing (item 1).
+    void logActivity(user.id, 'attempt', { topicId, questionId, correct: attempt.correct, verified: false, xp: 0 });
+  }
   let proposedCard: ReturnType<typeof repairCardForMistake> | null = null;
   if (!attempt.correct) {
     await store.saveMistake({
@@ -1123,14 +1290,12 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
       explanation: attempt.solution.whyItWorks, misconception: attempt.solution.commonMistake,
       createdAt: attempt.answeredAt,
     });
-    // Auto-minted cloze proposal: offered, never saved until the learner accepts.
     proposedCard = repairCardForMistake({
       topicId, topic: attempt.topic, question: attempt.question,
       correctAnswer: attempt.correctAnswer, misconception: attempt.solution.commonMistake,
     });
-    // Misconception ledger (single-writer reducer): file it in the profile too.
     try {
-      const goal = String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+      const goal = goalFor(user);
       const existing = await store.getLearnerProfile(user.id, goal);
       const base = existing || buildLearnerProfile({ user, goal, progress: [], mistakes: [], reviews: [], existing: null });
       await store.saveLearnerProfile({
@@ -1140,9 +1305,10 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
         }, attempt.answeredAt),
         updatedAt: now(),
       });
-    } catch { /* the notebook row above is the durable record */ }
+    } catch (error) {
+      console.error({ kind: 'misconception_ledger_failed', ownerId: user.id, topicId, error: String((error as Error)?.message || error).slice(0, 300) });
+    }
   } else if (attempt.correct) {
-    // A repaired question leaves the rematch list instead of haunting it forever.
     const existingMistakes = await store.listMistakes(user.id).catch(() => [] as any[]);
     for (const mistake of existingMistakes.filter((m: any) => m.questionId === attempt.questionId)) {
       await store.deleteMistake(user.id, mistake.id).catch(() => {});
@@ -1220,10 +1386,13 @@ app.post('/api/mistakes/:id/repair', async (req: Request, res: Response) => {
   });
 });
 
-registerChatRoutes(app, { store, requireUser, param, runtime, now, actionSecret: sessionSecret });
-registerAgoraRoutes(app, { store, requireUser, param, now });
+registerChatRoutes(app, { store, requireUser, param, runtime, now, actionSecret: sessionSecret, goalFor });
+registerAgoraRoutes(app, { store, requireUser, param, now, goalFor });
 const discoveryService = registerDiscoveryRoutes(app, { store, requireUser, param, now, runtime });
 const sourcesService = registerSourcesRoutes(app, { store, requireUser, param, now, runtime, discoveryService });
+const sourcesRepoAccess = { repository: () => sourcesService.init() };
+const spacesService = registerSpacesRoutes(app, { store, requireUser, param, now, runtime, serviceDeps: { discoveryService, sourcesService: sourcesRepoAccess } });
+const missionsService = registerMissionsRoutes(app, { store, requireUser, param, now, runtime, serviceDeps: { discoveryService, sourcesService: sourcesRepoAccess, spacesService } });
 
 // ------------------------------------------- privacy lifecycle (audit M5)
 
@@ -1267,7 +1436,7 @@ app.get('/api/me/export', async (req: Request, res: Response) => {
       messages: (source.messages || []).map((m: any) => ({
         role: m.role, content: m.content, createdAt: m.createdAt,
         attachments: (m.attachments || []).map((a: any) => ({
-          id: a.id, name: a.name, kind: a.kind, mime: a.mime, size: a.size,
+          id: a.id || a.attachmentId, name: a.name, kind: a.kind, mime: a.mime, size: a.size,
           extractedChars: a.extractedChars, width: a.width ?? null, height: a.height ?? null,
         })),
       })),
@@ -1275,6 +1444,8 @@ app.get('/api/me/export', async (req: Request, res: Response) => {
   }
   const discovery = await discoveryService.exportData(user.id).catch(() => ({ error: 'Discovery export unavailable.' }));
   const sources = await sourcesService.exportData(user.id).catch(() => ({ error: 'Sources export unavailable.' }));
+  const spaces = await spacesService.exportData(user.id).catch(() => ({ error: 'Spaces export unavailable.' }));
+  const missions = await missionsService.exportData(user.id).catch(() => ({ error: 'Missions export unavailable.' }));
   const payload: Record<string, unknown> = {
     exportedAt: now(),
     truncated,
@@ -1303,6 +1474,8 @@ app.get('/api/me/export', async (req: Request, res: Response) => {
     chatSessions,
     discovery,
     sources,
+    spaces,
+    missions,
   };
   // Hard 10 MB bound: shed the bulkiest optional lists first, flagging each cut.
   const MAX_EXPORT_BYTES = 10 * 1024 * 1024;
@@ -1349,21 +1522,34 @@ type LearnerSnapshot = {
   activities: any[];
   content: any[];
   helpfulUpvotes: number;
+  verifiedAttempts: any[];
 };
 
 async function snapshot(userId: string): Promise<LearnerSnapshot> {
-  const [progress, mistakes, reviews, mocks, activities, content, discussions] = await Promise.all([
+  // Item 9/P4-lite: dashboard/analytics/achievements only ever read counts,
+  // XP and mastery from the snapshot — never package bodies. Summaries
+  // (id/topicId/timestamps) keep those paths off the heavy content docs;
+  // routes that need bodies (dueCards flashcards, export) load full rows.
+  const [progress, mistakes, reviews, mocks, activities, content] = await Promise.all([
     store.listProgress(userId), store.listMistakes(userId), store.listReviews(userId),
-    store.listMocks(userId), store.listActivities(userId, 500), store.listContent(userId),
-    store.listDiscussions({ authorId: userId, limit: 500 }).catch(() => [] as any[]),
+    store.listMocks(userId), store.listActivities(userId, 500), store.listContentSummaries(userId),
   ]);
-  const helpfulUpvotes = (discussions || []).reduce((sum: number, post: any) => sum + ((post.upvoterIds?.length || 0) + (post.seededVotes || 0)), 0);
-  return { progress: progress as ProgressLike[], attempts: progress.flatMap((p: any) => p.attempts || []), mistakes, reviews, mocks, activities, content, helpfulUpvotes };
+  // Legacy discussions are deleted (item 14): their upvote XP was folded
+  // into the persistent balance backfill (store legacy fold), so this
+  // aggregate is gone and helpfulUpvotes reports 0 on new derivations.
+  const attempts = progress.flatMap((p: any) => p.attempts || []);
+  return {
+    progress: progress as ProgressLike[], attempts,
+    verifiedAttempts: attempts.filter((x: any) => isVerifiedAttempt(x)),
+    mistakes, reviews, mocks, activities, content, helpfulUpvotes: 0,
+  };
 }
 
 function xpFromSnapshot(snap: LearnerSnapshot): number {
+  // Legacy fallback when the balance read itself fails: verified attempts
+  // only (item 1) — unverified rows never recompute into XP.
   let xp = 0;
-  for (const attempt of snap.attempts) xp += xpForAttempt(Boolean(attempt.correct), difficultyOf(String(attempt.questionId || '')));
+  for (const attempt of snap.verifiedAttempts) xp += xpForAttempt(Boolean(attempt.correct), difficultyOf(String(attempt.questionId || '')));
   for (const p of snap.progress) if (p.completed) xp += 40;
   xp += snap.reviews.length * 4;
   xp += snap.mocks.filter((m) => m.status === 'submitted').length * 30;
@@ -1371,7 +1557,7 @@ function xpFromSnapshot(snap: LearnerSnapshot): number {
   // Agora activities carry their own XP (flaw-correct, blitz-complete,
   // duel-verified, bounty-paid, kit-fork, annotation, feynman) — whitelisted
   // kinds only, so attempt/lesson/review/mock XP never double-counts.
-  const AGORA_XP_KINDS = new Set(['flaw-correct', 'blitz-complete', 'duel-verified', 'bounty-paid', 'kit-fork', 'annotation', 'feynman']);
+  const AGORA_XP_KINDS = new Set(['flaw-correct', 'blitz-complete', 'bounty-paid', 'kit-fork', 'annotation', 'feynman']); // duel XP removed: self-reported breaks earn none (item 2)
   for (const activity of snap.activities) {
     if (AGORA_XP_KINDS.has(String(activity.kind)) && Number.isFinite(Number(activity.xp))) xp += Number(activity.xp);
   }
@@ -1415,7 +1601,7 @@ async function dueCards(userId: string, topicId: string | null, limit = 20) {
 app.get('/api/dashboard', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
-  const goal = String(req.query.goal || (user.goals[0] as any)?.type || 'gate-cs');
+  const goal = goalFor(user, req.query.goal ? String(req.query.goal) : undefined);
   const topics = getCatalog(goal);
   const snap = await snapshot(user.id);
 
@@ -1431,11 +1617,13 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
     };
   });
 
-  const xp = xpFromSnapshot(snap);
+  const xp = await store.getUserXpBalance(user.id).catch(() => xpFromSnapshot(snap));
+  // Streak credit (item 1): verified attempts + XP-bearing activities only —
+  // kit/unverified attempts and bare progress saves earn no streak.
   const activeDates = [
-    ...snap.attempts.map((a) => dateKey(a.answeredAt || '')),
-    ...snap.progress.map((p) => dateKey(p.updatedAt || '')),
-    ...snap.activities.map((a) => a.date),
+    ...snap.verifiedAttempts.map((a) => dateKey(a.answeredAt || '')),
+    ...snap.activities.filter((a) => Number(a.xp) > 0).map((a) => a.date),
+    ...snap.progress.filter((p) => p.completed).map((p) => dateKey(p.updatedAt || '')),
   ].filter(Boolean);
   const streak = streakInfo(activeDates);
   const { dueCount, freshCount } = await dueCards(user.id, null, 1);
@@ -1447,12 +1635,12 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
   if (totalDue > 0) nextActions.push({ kind: 'review', icon: '▤', title: `Crack ${totalDue} due chest${totalDue === 1 ? '' : 's'}`, detail: 'Spaced repetition keeps recall sharp.', page: 'flashcards' });
   if (snap.mistakes.length > 0) nextActions.push({ kind: 'repair', icon: '!', title: `Rematch ${snap.mistakes.length} miss${snap.mistakes.length === 1 ? '' : 'es'}`, detail: `Start with ${snap.mistakes[0].topic || 'your latest miss'}.`, page: 'mistakes' });
   if (nextNew) nextActions.push({ kind: 'learn', icon: '◈', title: `Set out for ${nextNew.title}`, detail: nextNew.module, page: 'lesson', topicId: nextNew.id });
-  if (weakModule && snap.attempts.length > 0) nextActions.push({ kind: 'drill', icon: '✓', title: `Skirmish in ${weakModule.module}`, detail: `Mastery ${weakModule.score}% — adaptive questions first.`, page: 'practice' });
+  if (weakModule && snap.verifiedAttempts.length > 0) nextActions.push({ kind: 'drill', icon: '✓', title: `Skirmish in ${weakModule.module}`, detail: `Mastery ${weakModule.score}% — adaptive questions first.`, page: 'practice' });
   if (snap.progress.filter((p) => p.completed).length >= 3) nextActions.push({ kind: 'mock', icon: '◷', title: 'Challenge a boss', detail: 'Timed, with GATE negative marking.', page: 'practice' });
   if (!nextActions.length) nextActions.push({ kind: 'explore', icon: '▦', title: 'Scout the map', detail: 'Pick any place to open your first chapter.', page: 'dashboard' });
 
   const bySubject = new Map<string, { correct: number; total: number }>();
-  for (const a of snap.attempts) {
+  for (const a of snap.verifiedAttempts) {
     const key = a.subject || 'General';
     const entry = bySubject.get(key) || { correct: 0, total: 0 };
     entry.total += 1;
@@ -1465,10 +1653,10 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
   insights.push(completedCount === 0
     ? 'Light your first place to switch on the mastery map.'
     : `You have lit ${completedCount} of ${topics.length} places in this world.`);
-  if (snap.attempts.length >= 5) {
-    insights.push(`Strike accuracy is ${accuracyOf(snap.attempts)}% across ${snap.attempts.length} attempts.`);
+  if (snap.verifiedAttempts.length >= 5) {
+    insights.push(`Strike accuracy is ${accuracyOf(snap.verifiedAttempts)}% across ${snap.verifiedAttempts.length} attempts.`);
     if (weakSubject) insights.push(`Weakest area with real volume: ${weakSubject[0]} (${Math.round((weakSubject[1].correct / weakSubject[1].total) * 100)}%).`);
-  } else if (snap.attempts.length > 0) {
+  } else if (snap.verifiedAttempts.length > 0) {
     insights.push('Answer a few more questions to unlock weak-area detection.');
   } else {
     insights.push('Run one skirmish — adaptive picks improve with every answer.');
@@ -1480,7 +1668,7 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
   const week: any[] = [];
   for (let i = 6; i >= 0; i -= 1) {
     const date = new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10);
-    const dayAttempts = snap.attempts.filter((a) => dateKey(a.answeredAt || '') === date);
+    const dayAttempts = snap.verifiedAttempts.filter((a) => dateKey(a.answeredAt || '') === date);
     week.push({
       date,
       attempts: dayAttempts.length,
@@ -1498,8 +1686,8 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
     streak,
     completedTopics: completedCount,
     totalTopics: topics.length,
-    accuracy: accuracyOf(snap.attempts),
-    totalAttempts: snap.attempts.length,
+    accuracy: accuracyOf(snap.verifiedAttempts),
+    totalAttempts: snap.verifiedAttempts.length,
     dueReviews: totalDue,
     mistakes: snap.mistakes.length,
     mastery: modules,
@@ -1522,7 +1710,7 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
 app.get('/api/learner/state', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
-  const goal = String(req.query.goal || user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+  const goal = goalFor(user, req.query.goal ? String(req.query.goal) : undefined);
   const profile = await refreshLearnerProfile(store, user, goal);
   const reviews = await store.listReviews(user.id);
   const mocks = await store.listMocks(user.id);
@@ -1571,6 +1759,31 @@ app.get('/api/search', async (req: Request, res: Response) => {
 
 // ------------------------------------------------------------ study plan
 
+/** Runtime study-plan payloads are untrusted: pick known fields + caps
+ *  (item 8c) instead of spreading the whole object into the response. */
+function pickRuntimeStudyPlan(plan: any): { blocks: Array<Record<string, any>>; totalMinutes: number; intensity?: string } | null {
+  if (!plan || !Array.isArray(plan.blocks) || !plan.blocks.length) return null;
+  const blocks: Array<Record<string, any>> = [];
+  for (const item of plan.blocks.slice(0, 8)) {
+    const title = String(item?.title || '').trim().slice(0, 160);
+    if (!title) continue;
+    blocks.push({
+      kind: String(item?.kind || 'learn').slice(0, 30),
+      title,
+      detail: String(item?.detail || '').trim().slice(0, 300),
+      minutes: Math.max(5, Math.min(240, Math.round(Number(item?.minutes) || 15))),
+      ...(item?.topicId && getTopic(String(item.topicId)) ? { topicId: String(item.topicId) } : {}),
+      ...(item?.page ? { page: String(item.page).slice(0, 40) } : {}),
+    });
+  }
+  if (!blocks.length) return null;
+  return {
+    blocks,
+    totalMinutes: blocks.reduce((n, b) => n + Number(b.minutes || 0), 0),
+    ...(typeof plan.intensity === 'string' && plan.intensity.trim() ? { intensity: plan.intensity.trim().slice(0, 30) } : {}),
+  };
+}
+
 async function studyPlanFor(user: StoredUser, goal: string) {
   const topics = getCatalog(goal);
   const [progress, mistakes] = await Promise.all([store.listProgress(user.id), store.listMistakes(user.id)]);
@@ -1603,9 +1816,12 @@ async function studyPlanFor(user: StoredUser, goal: string) {
     });
     if (response.ok) {
       const plan = await response.json();
-      if (Array.isArray(plan.blocks) && plan.blocks.length) return { goal, date: dateKey(), provider: 'agent', ...plan };
+      const picked = pickRuntimeStudyPlan(plan);
+      if (picked) return { goal, date: dateKey(), provider: 'agent', ...picked };
     }
-  } catch { /* deterministic plan below */ }
+  } catch (error) {
+    console.error({ kind: 'study_plan_runtime_failed', ownerId: user.id, goal, error: String((error as Error)?.message || error).slice(0, 300) });
+  }
   return {
     goal, date: dateKey(), provider: 'planner',
     ...generateStudyPlan({
@@ -1620,14 +1836,14 @@ async function studyPlanFor(user: StoredUser, goal: string) {
 app.get('/api/study-plan', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
-  const goal = String(req.query.goal || (user.goals[0] as any)?.type || 'gate-cs');
+  const goal = goalFor(user, req.query.goal ? String(req.query.goal) : undefined);
   res.json(await studyPlanFor(user, goal));
 });
 
 app.post('/api/study-plan', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
-  const goal = String(req.body?.goal || req.query.goal || (user.goals[0] as any)?.type || 'gate-cs');
+  const goal = goalFor(user, req.body?.goal ? String(req.body.goal) : (req.query.goal ? String(req.query.goal) : undefined));
   res.json(await studyPlanFor(user, goal));
 });
 
@@ -1648,7 +1864,9 @@ app.post('/api/flashcards/review', async (req: Request, res: Response) => {
   if (!user) return;
   const { cardKey, topicId, question, answer, quality } = req.body || {};
   if (!cardKey || !topicId || !getTopic(String(topicId))) return res.status(400).json({ error: 'cardKey and a valid topicId are required' });
-  const q = Math.max(0, Math.min(5, Number(quality ?? 4)));
+  // Round quality ONCE at the server edge (item 8b) before both schedulers
+  // see it — gradeToFsrs/SM-2 previously read different effective grades.
+  const q = Math.round(Math.max(0, Math.min(5, Number(quality ?? 4))));
   const existing = (await store.listReviews(user.id)).find((r) => r.cardKey === String(cardKey));
   // FSRS-5 (Sprint 2): legacy SM-2 rows migrate on first FSRS review (the
   // scheduler seeds stability from the old interval). Target retention
@@ -1673,7 +1891,9 @@ app.post('/api/flashcards/review', async (req: Request, res: Response) => {
     reviewedFlashcards: Number(current?.reviewedFlashcards || 0) + 1,
     attempts: (current as any)?.attempts || [], updatedAt: now(),
   });
-  void logActivity(user.id, 'review', { topicId: String(topicId), quality: q, xp: 4 });
+  if (!existing) {
+    void awardXp(user.id, 4, { dedupeKey: `xp:review:${user.id}:${cardKey}`, kind: 'review', extra: { topicId: String(topicId), quality: q } });
+  }
   const remaining = await dueCards(user.id, null, 1);
   res.json({ review, dueRemaining: remaining.dueCount + remaining.freshCount });
 });
@@ -1801,7 +2021,7 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
   );
   const result = { ...grade, pct, timeUsedSec, timeSpentSec, autopsy };
   await store.saveMock({ ...mock, status: 'submitted', answers, result, submittedAt: now(), updatedAt: now() });
-  void logActivity(user.id, 'mock', { mockId: mock.id, score: grade.score, xp: 30 });
+  void awardXp(user.id, 30, { dedupeKey: `xp:mock:${user.id}:${mock.id}`, kind: 'mock', extra: { mockId: mock.id, score: grade.score } });
   // Wrong mock answers join the mistake notebook automatically.
   const existing = await store.listMistakes(user.id);
   const seen = new Set(existing.map((m: any) => m.questionId));
@@ -1901,8 +2121,11 @@ app.post('/api/mock-exams/:id/rebalance', async (req: Request, res: Response) =>
   }
   const blocks = autopsy.rebalanceBlocks.map((b: any) => ({ ...b }));
   const totalMinutes = blocks.reduce((n: number, b: any) => n + (Number(b.minutes) || 0), 0);
-  const goal = String(mock.course || user.activeGoal || 'gate-cs');
-  const profile = await refreshLearnerProfile(store, user, goal).catch(() => null);
+  const goal = goalFor(user, String(mock.course || ''));
+  const profile = await refreshLearnerProfile(store, user, goal).catch((error) => {
+    console.error({ kind: 'learner_profile_refresh_failed', ownerId: user.id, goal, where: 'mock-rebalance', error: String((error as Error)?.message || error).slice(0, 300) });
+    return null;
+  });
   if (profile) {
     await store.saveLearnerProfile({
       ...profile,
@@ -1999,7 +2222,7 @@ app.post('/api/feynman', async (req: Request, res: Response) => {
 
   if (misconceptions.length) {
     try {
-      const goal = String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+      const goal = goalFor(user);
       const existing = await store.getLearnerProfile(user.id, goal);
       const base = existing || buildLearnerProfile({ user, goal, progress: [], mistakes: [], reviews: [], existing: null });
       let ledger = base.activeMisconceptions;
@@ -2010,7 +2233,7 @@ app.post('/api/feynman', async (req: Request, res: Response) => {
     } catch { /* the grade below is still returned */ }
   }
   const xpAwarded = score.total >= 60 ? 60 : Math.round(score.total / 2);
-  void logActivity(user.id, 'feynman', { topicId, score: score.total, xp: xpAwarded });
+  void awardXp(user.id, xpAwarded, { kind: 'feynman', extra: { topicId, score: score.total } });
   if (score.total >= 60) await recordLessonCompletion({ ownerId: user.id, topicId });
   res.json({
     topicId, score, xpAwarded, mastered: score.total >= 60,
@@ -2042,10 +2265,19 @@ app.post('/api/code/verify', async (req: Request, res: Response) => {
     if (response.ok) {
       const review: any = await response.json().catch(() => null);
       if (review && typeof review.verdict === 'string') {
+        // Pick known fields + caps (item 8c) — never spread runtime JSON raw.
         const rawInputs = review.adversarial_inputs || review.adversarialInputs || [];
+        const strList = (v: any, cap: number, len: number) => (Array.isArray(v) ? v : []).map((x: any) => String(x).slice(0, len)).slice(0, cap);
+        const correctedCode = typeof review.corrected_code === 'string' ? review.corrected_code.slice(0, 8000) : (typeof review.correctedCode === 'string' ? review.correctedCode.slice(0, 8000) : null);
         return res.json({
-          ...review,
-          adversarialInputs: (Array.isArray(rawInputs) ? rawInputs : []).map((i: any) => String(i).slice(0, 500)).slice(0, 5),
+          verdict: review.verdict.slice(0, 200),
+          score: Math.max(0, Math.min(100, Math.round(Number(review.score) || 0))),
+          findings: strList(review.findings, 8, 500),
+          strengths: strList(review.strengths, 8, 500),
+          complexity: String(review.complexity || '').slice(0, 200),
+          corrected_code: correctedCode,
+          correctedCode,
+          adversarialInputs: strList(rawInputs, 5, 500),
           provider: 'agent',
         });
       }
@@ -2081,9 +2313,17 @@ app.post('/api/doubt', async (req: Request, res: Response) => {
     });
     if (response.ok) {
       const data = await response.json();
-      return res.json({ answer: data.reply, provider: 'agent', topicId, related: [] });
+      // Item 8c: runtime reply is untrusted — must be a string within cap,
+      // else degrade to the direct-model/local paths below.
+      const reply = typeof data?.reply === 'string' ? data.reply.slice(0, 4000) : '';
+      if (reply.trim()) {
+        return res.json({ answer: reply, provider: 'agent', topicId, related: [] });
+      }
+      console.error({ kind: 'doubt_runtime_reply_invalid', ownerId: user.id, error: 'reply missing/not a string/empty' });
     }
-  } catch { /* direct model below */ }
+  } catch (error) {
+    console.error({ kind: 'doubt_runtime_fetch_failed', ownerId: user.id, error: String((error as Error)?.message || error).slice(0, 300) });
+  }
 
   // Direct model when the runtime is unavailable — doubts deserve a real answer.
   // It gets only the time left in the overall budget (runtime attempt already
@@ -2092,8 +2332,8 @@ app.post('/api/doubt', async (req: Request, res: Response) => {
   if (directBudgetMs > 5_000) try {
     const doubtContext: DoubtContext = {
       learnerName: user.name, skillLevel: user.skillLevel,
-      goal: String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs'),
-      goalTitle: GOAL_TITLES[String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs')] || 'your syllabus',
+      goal: goalFor(user),
+      goalTitle: GOAL_TITLES[goalFor(user)] || 'your syllabus',
       topic,
     };
     const system = `${buildDoubtSystemPrompt(doubtContext)}${lessonContext ? `\n\nLesson context:\n${lessonContext.slice(0, 3000)}` : ''}`;
@@ -2109,8 +2349,8 @@ app.post('/api/doubt', async (req: Request, res: Response) => {
     .map(({ answer: _a, _score: _s, ...rest }) => rest);
   const doubtFallback = localDoubtReply({
     learnerName: user.name, skillLevel: user.skillLevel,
-    goal: String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs'),
-    goalTitle: GOAL_TITLES[String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs')] || 'your syllabus',
+    goal: goalFor(user),
+    goalTitle: GOAL_TITLES[goalFor(user)] || 'your syllabus',
     topic,
   }, question);
   const answer = related.length
@@ -2161,7 +2401,7 @@ app.get('/api/analytics/weekly', async (req: Request, res: Response) => {
   const days: any[] = [];
   for (let i = 6; i >= 0; i -= 1) {
     const date = new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10);
-    const dayAttempts = snap.attempts.filter((a) => dateKey(a.answeredAt || '') === date);
+    const dayAttempts = snap.verifiedAttempts.filter((a) => dateKey(a.answeredAt || '') === date);
     const reviews = snap.reviews.filter((r) => dateKey(r.updatedAt || '') === date).length;
     days.push({
       date,
@@ -2173,10 +2413,10 @@ app.get('/api/analytics/weekly', async (req: Request, res: Response) => {
     });
   }
   const totals = {
-    attempts: snap.attempts.length,
-    accuracy: accuracyOf(snap.attempts),
-    xp: xpFromSnapshot(snap),
-    activeDays: streakInfo(snap.attempts.map((a) => dateKey(a.answeredAt || ''))).activeDays,
+    attempts: snap.verifiedAttempts.length,
+    accuracy: accuracyOf(snap.verifiedAttempts),
+    xp: await store.getUserXpBalance(user.id).catch(() => xpFromSnapshot(snap)),
+    activeDays: streakInfo(snap.verifiedAttempts.map((a) => dateKey(a.answeredAt || ''))).activeDays,
     reviews: snap.reviews.length,
     mocks: snap.mocks.filter((m) => m.status === 'submitted').length,
   };
@@ -2189,7 +2429,7 @@ app.get('/api/achievements', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
   const snap = await snapshot(user.id);
-  const ordered = [...snap.attempts].sort((a, b) => String(a.answeredAt).localeCompare(String(b.answeredAt)));
+  const ordered = [...snap.verifiedAttempts].sort((a, b) => String(a.answeredAt).localeCompare(String(b.answeredAt)));
   const seenWrong = new Set<string>();
   let comebacks = 0;
   for (const attempt of ordered) {
@@ -2198,19 +2438,19 @@ app.get('/api/achievements', async (req: Request, res: Response) => {
     else if (attempt.repairedFromWrong || seenWrong.has(key)) { comebacks += 1; seenWrong.delete(key); }
   }
   const submitted = snap.mocks.filter((m) => m.status === 'submitted');
-  const xp = xpFromSnapshot(snap);
+  const xp = await store.getUserXpBalance(user.id).catch(() => xpFromSnapshot(snap));
   const achievements = achievementsFor({
     completedTopics: snap.progress.filter((p) => p.completed).length,
-    totalAttempts: snap.attempts.length,
-    accuracy: accuracyOf(snap.attempts),
+    totalAttempts: snap.verifiedAttempts.length,
+    accuracy: accuracyOf(snap.verifiedAttempts),
     reviews: snap.reviews.length,
     mocksSubmitted: submitted.length,
     bestMockPct: submitted.reduce((best, m) => Math.max(best, Number(m.result?.pct || 0)), 0),
     helpfulUpvotes: snap.helpfulUpvotes,
     level: levelForXp(xp).level,
-    pyqAttempts: snap.attempts.filter((a) => questionById(String(a.questionId || ''))?.source === 'gate-pyq').length,
+    pyqAttempts: snap.verifiedAttempts.filter((a) => questionById(String(a.questionId || ''))?.source === 'gate-pyq').length,
     comebacks,
-    streak: streakInfo(snap.attempts.map((a) => dateKey(a.answeredAt || ''))).current,
+    streak: streakInfo(snap.verifiedAttempts.map((a) => dateKey(a.answeredAt || ''))).current,
   });
   res.json({ achievements, unlocked: achievements.filter((a) => a.unlocked).length, total: achievements.length, xp, level: levelForXp(xp) });
 });
@@ -2396,6 +2636,59 @@ async function fallbackOrFail(id: string, topicId: string, reason: string, detai
   });
 }
 
+/** Runtime HTTP failure classification (item 4): 4xx (except 429) is a
+ *  permanent rejection — fail fast instead of retrying for 180s. 5xx,
+ *  429, and network errors are transient and retry within the deadline. */
+export function classifyRuntimeFailure(status: number): 'fatal' | 'retryable' {
+  return status >= 400 && status < 500 && status !== 429 ? 'fatal' : 'retryable';
+}
+
+/** Claim (queued->dispatching) then dispatch. Only the claim winner runs. */
+async function startJobDispatch(id: string, topicId: string, depth: string = 'standard') {
+  const claimed = await store.claimJob(id).catch(() => null);
+  if (!claimed) return;
+  await dispatchJob(id, topicId, depth);
+}
+
+/** Reclaim an expired queued/dispatching/running job (claim winner only). */
+async function reclaimStaleJob(id: string, topicId: string) {
+  const job = await store.getJob(id).catch(() => null);
+  if (!job) return;
+  if ((Number(job.dispatchAttempts) || 0) >= 3) {
+    await updateJob(id, {
+      status: 'failed', errorCode: 'attempts_exceeded',
+      message: 'This generation gave up after repeated interruptions — please start it again.',
+      diagnostics: { stage: 'Runtime', reason: 'attempt cap reached', retryable: false, savedKitKept: Boolean(job.hadContent) },
+    }).catch(() => null);
+    return;
+  }
+  // Claimable only when still older than the recovery cutoff — a concurrent
+  // GET whose winner just claimed (updatedAt=now) can never steal it back.
+  const staleBeforeIso = new Date(Date.now() - staleJobRecoveryMs).toISOString();
+  const claimed = await store.claimJob(id, staleBeforeIso).catch(() => null);
+  if (!claimed) return;
+  if (recoverWithLocalFallback) await runLocalFallback(id, topicId);
+  else await dispatchJob(id, topicId, job.depth || 'standard');
+}
+
+/**
+ * Background sweeper (item 4): recover expired legacy jobs (attempt cap 3),
+ * bounded to 10 claims per tick. Exported so tests can drive it directly;
+ * the boot interval runs it every 30s alongside the module sweepers.
+ */
+export async function sweepStaleLegacyJobs(nowMs: number = Date.now(), limit = 10): Promise<string[]> {
+  const cutoffIso = new Date(nowMs - staleJobRecoveryMs).toISOString();
+  const stale = await store.listStaleJobs(cutoffIso, limit).catch(() => [] as any[]);
+  const recovered: string[] = [];
+  for (const job of stale) {
+    recovered.push(job.id);
+    await reclaimStaleJob(job.id, job.topicId).catch((error) => {
+      console.error({ kind: 'legacy_job_sweep_failed', jobId: job.id, error: String((error as Error)?.message || error).slice(0, 300) });
+    });
+  }
+  return recovered;
+}
+
 async function dispatchJob(id: string, topicId: string, depth: string = 'standard') {
   const job = await store.getJob(id);
   const learner = await store.getUser(job?.ownerId || '');
@@ -2426,7 +2719,20 @@ async function dispatchJob(id: string, topicId: string, depth: string = 'standar
         body: payload,
         signal: AbortSignal.timeout(Math.min(remaining, 15_000)),
       });
-      if (!response.ok) throw new Error(`runtime ${response.status}`);
+      if (!response.ok) {
+        if (classifyRuntimeFailure(response.status) === 'fatal') {
+          // Permanent rejection: fail fast with a code, no retry loop (item 4).
+          console.error(`[job ${id}] runtime rejected dispatch with HTTP ${response.status} — failing fast`);
+          await updateJob(id, {
+            status: 'failed', stage: 'Runtime', errorCode: 'runtime_rejected',
+            message: 'The AI runtime rejected this generation request — please retry in a few minutes.',
+            diagnostics: { stage: 'Runtime', reason: `runtime HTTP ${response.status}`, retryable: false, savedKitKept: false },
+          });
+          return;
+        }
+        throw new Error(`runtime ${response.status}`);
+      }
+      await updateJob(id, { status: 'running', stage: 'Dean', message: 'The learning team is on it' });
       void syncRuntimeJob(id);
       return;
     } catch (error: any) {
@@ -2495,7 +2801,7 @@ async function recordLessonCompletion(job: { ownerId: string; topicId: string; r
     attempts: (current as any)?.attempts || [],
     updatedAt: now(),
   });
-  void logActivity(job.ownerId, 'lesson', { topicId: job.topicId, xp: 40 });
+  void awardXp(job.ownerId, 40, { dedupeKey: `xp:lesson:${job.ownerId}:${job.topicId}`, kind: 'lesson', extra: { topicId: job.topicId } });
 }
 
 async function runLocalFallback(id: string, topicId: string) {
@@ -2533,20 +2839,33 @@ async function runLocalFallback(id: string, topicId: string) {
 // leaked stack traces; both are JSON now.
 
 app.use('/api', (_req: Request, res: Response) => {
-  res.status(404).json({ error: 'Not found' });
+  res.status(404).json({ error: 'Not found', correlationId: res.locals.correlationId });
 });
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((error: any, _req: Request, res: Response, _next: NextFunction) => {
   console.error('[api] unhandled error:', error);
   if (res.headersSent) return;
-  res.status(500).json({ error: 'Something went wrong on our side — please retry.' });
+  res.status(500).json({ error: 'Something went wrong on our side — please retry.', correlationId: res.locals.correlationId });
 });
 
-export { app, store, discoveryService, sourcesService };
+export { app, store, discoveryService, sourcesService, spacesService, missionsService };
 
 const serverPort = Number(process.env.PORT || 4000);
 if (process.env.NODE_ENV !== 'test') {
+  // Background sweepers (item 4): legacy jobs + every module's stale-job
+  // recovery, bounded per tick, unref'd so shutdown is never blocked.
+  const sweepTimer = setInterval(() => {
+    void sweepStaleLegacyJobs().catch(() => undefined);
+    void Promise.resolve()
+      .then(async () => {
+        for (const svc of [discoveryService, sourcesService, spacesService, missionsService] as any[]) {
+          if (typeof svc?.sweepStaleOnce === 'function') await svc.sweepStaleOnce(10).catch(() => undefined);
+        }
+      })
+      .catch(() => undefined);
+  }, 30_000);
+  sweepTimer.unref?.();
   void store.connect()
     .then(() => app.listen(serverPort, () => {
       const info = llmProviderInfo();

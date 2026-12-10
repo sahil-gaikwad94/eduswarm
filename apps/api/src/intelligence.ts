@@ -11,11 +11,27 @@
 
 export type AttemptLike = {
   questionId?: string;
+  id?: string;
   correct?: boolean;
   answeredAt?: string;
   subject?: string;
   topic?: string;
+  /** Bank-verified attempts only earn mastery/XP (item 1). `verified:false`
+   *  and explicit kit attempts are excluded; rows predating the flag
+   *  (undefined) keep counting. */
+  verified?: boolean;
+  /** Explicit kit attempts (source:'kit') never count toward mastery. */
+  source?: string;
 };
+
+/** True when an attempt may feed mastery/XP/streak inputs. */
+export function isVerifiedAttempt(a: AttemptLike): boolean {
+  return a?.verified !== false && a?.source !== 'kit';
+}
+
+export function verifiedAttemptsOf(progress?: ProgressLike | null): AttemptLike[] {
+  return (progress?.attempts || []).filter(isVerifiedAttempt);
+}
 
 export type ProgressLike = {
   topicId: string;
@@ -47,7 +63,10 @@ export function bandFor(score: number): MasteryBand {
 /** Topic mastery: recent accuracy dominates, completion + recall add signal. */
 export function masteryForTopic(progress?: ProgressLike | null): TopicMastery {
   const topicId = progress?.topicId || '';
-  const attempts = progress?.attempts || [];
+  // Mastery inputs are verified bank attempts only (item 1): kit/unverified
+  // rows stay in the progress doc for history but must not inflate accuracy,
+  // volume, or the attempt-count gates downstream.
+  const attempts = verifiedAttemptsOf(progress);
   if (!progress || (attempts.length === 0 && !progress.completed)) {
     return { topicId, score: 0, band: 'nascent', attempts: 0, accuracy: 0, completed: false };
   }
@@ -56,10 +75,15 @@ export function masteryForTopic(progress?: ProgressLike | null): TopicMastery {
   const completed = Boolean(progress.completed);
   const recallBonus = Math.min(progress.reviewedFlashcards || 0, 10);
   const volumeBonus = Math.min(attempts.length, 10);
-  const score = Math.max(
+  let score = Math.max(
     0,
     Math.min(100, Math.round(accuracy * 72 + (completed ? 14 : 0) + recallBonus + volumeBonus * 0.4)),
   );
+  // Mastery floor (item 8b): 'mastered' (>=80) requires >=3 DISTINCT verified
+  // attempts. Capping at 79 keeps bandFor thresholds untouched while making
+  // a 1-2 attempt topic unable to claim mastery on accuracy + completion.
+  const distinct = new Set(attempts.map((a) => a.questionId || a.id || '')).size;
+  if (distinct < 3) score = Math.min(score, 79);
   return {
     topicId,
     score,
@@ -288,11 +312,12 @@ export type ExamForecast = {
   horizonDays: number;
   targetRetention: number;
   dueToday: number;
-  averageRetrievability: number;
-  /** Projected mean recall on exam day if nothing else is reviewed. */
-  projectedRetention: number;
+  averageRetrievability: number | null;
+  /** Projected mean recall on exam day if nothing else is reviewed.
+   *  Null (not 100) on an empty deck — there is nothing to project. */
+  projectedRetention: number | null;
   /** Projected exam-day recall if today's due cards are cleared now (simulated Good grades). */
-  projectedIfDueCleared: number;
+  projectedIfDueCleared: number | null;
   message: string;
 };
 
@@ -316,7 +341,9 @@ export function examDayForecast(
   if (!reviews.length) {
     return {
       examDate, horizonDays, targetRetention, dueToday: 0,
-      averageRetrievability: 100, projectedRetention: 100, projectedIfDueCleared: 100,
+      // Empty deck = no signal, not perfect recall (item 8b): null
+      // projections let UIs hide the forecast instead of promising 100%.
+      averageRetrievability: null, projectedRetention: null, projectedIfDueCleared: null,
       message: 'No cards are scheduled yet — review a lesson’s cards to start the memory forecast.',
     };
   }

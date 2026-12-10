@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, GraduationCap, Highlighter, Layers, MessageSquare, Star, X } from 'lucide-react';
 import { API, apiGet, apiPost, apiPut } from '../lib/api';
-import { cx } from '../lib/format';
+import { cx, safeExternalHref } from '../lib/format';
 import { useApp } from '../app/store';
 import { Sheet } from '../motion/primitives';
 import { Button, Skeleton } from './primitives';
@@ -198,6 +198,14 @@ export function ArticleReader({
     return () => document.removeEventListener('selectionchange', onSelection);
   }, []);
 
+  // Item 16: the selection bar dismisses on scroll (any scroller, capture).
+  useEffect(() => {
+    if (!selection) return undefined;
+    const dismiss = () => { setSelection(''); setBarMessage(''); };
+    window.addEventListener('scroll', dismiss, { passive: true, capture: true });
+    return () => window.removeEventListener('scroll', dismiss, { capture: true });
+  }, [selection]);
+
   const clearSelection = () => {
     window.getSelection()?.removeAllRanges();
     setSelection('');
@@ -310,7 +318,7 @@ export function ArticleReader({
           <Button variant={isSaved ? 'soft' : 'secondary'} icon={<Star size={16} />} onClick={toggleSaved}>
             {isSaved ? 'Saved to my list' : 'Save to my list'}
           </Button>
-          <a className="btn btn-ink" href={article?.finalUrl || url} target="_blank" rel="noreferrer noopener">
+          <a className="btn btn-ink" href={safeExternalHref(article?.finalUrl || url)} target="_blank" rel="noreferrer noopener">
             Read original at {publisher}
             <ExternalLink size={15} />
           </a>
@@ -360,8 +368,8 @@ export function ArticleReader({
               <div className="reader-prov-copy">
                 <p className="reader-prov-main">
                   Originally authored by{' '}
-                  {article.authorUrl ? (
-                    <a href={article.authorUrl} target="_blank" rel="noopener noreferrer">{article.byline || article.publisher}</a>
+                  {safeExternalHref(article.authorUrl) ? (
+                    <a href={safeExternalHref(article.authorUrl)} target="_blank" rel="noopener noreferrer">{article.byline || article.publisher}</a>
                   ) : (
                     <b>{article.byline || article.publisher}</b>
                   )}
@@ -371,7 +379,7 @@ export function ArticleReader({
                   {[formatPublished(article.publishedAt), `${article.readingMinutes} min read`].filter(Boolean).join(' · ')}
                 </p>
               </div>
-              <a className="btn btn-soft btn-sm reader-prov-link" href={article.finalUrl || url} target="_blank" rel="noreferrer noopener">
+              <a className="btn btn-soft btn-sm reader-prov-link" href={safeExternalHref(article.finalUrl || url)} target="_blank" rel="noreferrer noopener">
                 Original <ExternalLink size={13} />
               </a>
             </div>
@@ -393,7 +401,7 @@ export function ArticleReader({
             )}
             {article.image && (
               <figure className="reader-hero-img">
-                <img src={proxiedImageUrl(article.image)} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                <img src={proxiedImageUrl(article.image)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
               </figure>
             )}
             {!article.extracted && (
@@ -437,8 +445,8 @@ export function ArticleReader({
             <p className={cx('reader-copyright', 'muted')}>
               This page remains the property of {article.publisher}. EduSwarm presents an extracted reading view for study, with the original author
               and publisher credited. All rights belong to the original creator.
-              {article.canonicalUrl && article.canonicalUrl !== article.finalUrl && (
-                <> Canonical source: <a href={article.canonicalUrl} target="_blank" rel="noreferrer noopener">{article.canonicalUrl}</a>.</>
+              {safeExternalHref(article.canonicalUrl) && article.canonicalUrl !== article.finalUrl && (
+                <> Canonical source: <a href={safeExternalHref(article.canonicalUrl)} target="_blank" rel="noreferrer noopener">{article.canonicalUrl}</a>.</>
               )}
             </p>
           </article>

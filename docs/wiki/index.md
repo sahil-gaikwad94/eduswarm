@@ -25,6 +25,10 @@ issues) are cited, never copied in.
 
 - [Redesign + 90s timeout fix + Arena/Agora/Quest merge](eduswarm-2.0-redesign-timeout-navmerge-2026-12-09.md) — 2026-12-09: calm warm modern system (no neon), spring motion, ⌘K palette, single Arena destination; timeout inventory brief.
 
+## EduSwarm 2.0 — Part III: Spaces & Mission Engine
+
+- [Part III — Spaces & Mission Engine (plan + contract)](eduswarm-2.0-part3-spaces-missions-2026-12-09.md) — 2026-12-09: Space≠Mission, deterministic engine owns state, payload-hash approvals, plan validators, templates from existing universes.
+
 ## Categories
 
 - Decisions: gate-cse-notion-rewrite

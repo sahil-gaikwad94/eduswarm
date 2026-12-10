@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   examDayForecast,
+  masteryForTopic,
   fsrsIntervalDays,
   fsrsRetrievability,
   fsrsSchedule,
@@ -105,14 +106,18 @@ test('exam forecast: clearing due cards today beats doing nothing', () => {
   assert.equal(forecast.horizonDays, 30);
   assert.equal(forecast.targetRetention, 0.93);
   assert.equal(forecast.dueToday, 1);
-  assert.ok(forecast.projectedIfDueCleared >= forecast.projectedRetention);
-  assert.ok(forecast.projectedRetention > 0 && forecast.projectedRetention <= 100);
+  assert.ok((forecast.projectedIfDueCleared as number) >= (forecast.projectedRetention as number));
+  assert.ok((forecast.projectedRetention as number) > 0 && (forecast.projectedRetention as number) <= 100);
   assert.match(forecast.message, /Projected recall/);
 });
 
 test('exam forecast is honest with an empty deck', () => {
+  // Item 8b: no deck = no signal. The old enshrined 100% promised perfect
+  // recall for a learner with zero cards; projections are now null.
   const forecast = examDayForecast([], { targetExamDate: '2026-07-01', nowMs: Date.parse('2026-06-01T00:00:00Z') });
-  assert.equal(forecast.projectedRetention, 100);
+  assert.equal(forecast.projectedRetention, null);
+  assert.equal(forecast.projectedIfDueCleared, null);
+  assert.equal(forecast.averageRetrievability, null);
   assert.equal(forecast.dueToday, 0);
 });
 
@@ -166,4 +171,41 @@ test('repair card targets the missed question with its trap attached', () => {
   assert.equal(card.cardKey, 'algo-complexity:Worst-case binary search?');
   assert.match(card.answer, /O\(log n\)/);
   assert.match(card.answer, /trap:/i);
+});
+
+// ------------------------------------------------- mastery floor / verified (items 1, 8b)
+
+test('mastery floor: fewer than 3 distinct verified attempts cannot be mastered', () => {
+  const two = masteryForTopic({
+    topicId: 't', completed: true,
+    attempts: [
+      { questionId: 'q1', correct: true, verified: true },
+      { questionId: 'q2', correct: true, verified: true },
+    ],
+  });
+  assert.ok(two.score <= 79, `score must cap below mastered, got ${two.score}`);
+  assert.notEqual(two.band, 'mastered');
+  const three = masteryForTopic({
+    topicId: 't', completed: true,
+    attempts: [
+      { questionId: 'q1', correct: true, verified: true },
+      { questionId: 'q2', correct: true, verified: true },
+      { questionId: 'q3', correct: true, verified: true },
+    ],
+  });
+  assert.equal(three.band, 'mastered');
+});
+
+test('mastery inputs exclude unverified and kit attempts', () => {
+  const m = masteryForTopic({
+    topicId: 't', completed: false,
+    attempts: [
+      { questionId: 'k1', correct: true, verified: false },
+      { questionId: 'k2', correct: true, source: 'kit' },
+      { questionId: 'k3', correct: true, verified: false },
+    ],
+  });
+  assert.equal(m.attempts, 0);
+  assert.equal(m.score, 0);
+  assert.equal(m.band, 'nascent');
 });

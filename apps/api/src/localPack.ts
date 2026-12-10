@@ -33,7 +33,15 @@ export function relatedQuestions(topic: TopicRef, limit = 6): Question[] {
     if (haystack.includes(q.topic.toLowerCase())) score += 6;
     return { q, score };
   });
-  return scored.filter((s) => s.score > 2).sort((a, b) => b.score - a.score).slice(0, limit).map((s) => s.q);
+  const ranked = scored.filter((s) => s.score > 2).sort((a, b) => b.score - a.score);
+  // Item 8e: when the topic's module is known, prefer bank questions from
+  // that module (subject match); fall back to the scored pool only when
+  // the module has none, instead of serving cross-module substring hits.
+  if (topic.module) {
+    const inModule = ranked.filter((s) => s.q.subject === topic.module);
+    if (inModule.length) return inModule.slice(0, limit).map((s) => s.q);
+  }
+  return ranked.slice(0, limit).map((s) => s.q);
 }
 
 /**

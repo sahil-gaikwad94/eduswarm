@@ -236,6 +236,16 @@ export function DeanChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
+  // Item 16: composer autogrows to ~6 lines, then scrolls internally.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const lineHeight = Number.parseFloat(window.getComputedStyle(el).lineHeight) || 24;
+    el.style.height = `${Math.min(el.scrollHeight, lineHeight * 6 + 8)}px`;
+    el.style.overflowY = el.scrollHeight > lineHeight * 6 + 8 ? 'auto' : 'hidden';
+  }, [input]);
+
   useEffect(() => {
     if (!autoFocus) return;
     const timer = window.setTimeout(() => inputRef.current?.focus(), 120);
@@ -368,7 +378,29 @@ export function DeanChat({
     const patchAssistant = (patch: (message: DeanMessage) => DeanMessage) => {
       setMessages((prev) => prev.map((message) => (message.id === assistantId ? patch(message) : message)));
     };
+    // Item 19: coalesce streamed text deltas into at most one setState per
+    // 100ms (ordering preserved: any non-delta event flushes first, and the
+    // final flush runs when the stream ends).
+    let pendingText = '';
+    let flushTimer: number | null = null;
+    const flushText = () => {
+      if (flushTimer !== null) { window.clearTimeout(flushTimer); flushTimer = null; }
+      if (!pendingText) return;
+      const text = pendingText;
+      pendingText = '';
+      patchAssistant((message) => ({
+        ...message,
+        content: ghost ? state.text : message.content + text,
+        streaming: true, regenerating: false, stopped: false, error: false,
+      }));
+    };
+    const scheduleFlush = () => {
+      if (flushTimer !== null) return;
+      flushTimer = window.setTimeout(flushText, 100);
+    };
+    try {
     await postSse(path, body, ({ event, data }) => {
+      if (event !== 'text_delta') flushText();
       state.sawEvent = true;
       switch (event) {
         case 'consultant': {
@@ -406,11 +438,13 @@ export function DeanChat({
           if (data?.text) {
             state.firstDelta = true;
             state.text += String(data.text);
-            patchAssistant((message) => ({
-              ...message,
-              content: ghost ? state.text : message.content + data.text,
-              streaming: true, regenerating: false, stopped: false, error: false,
-            }));
+            if (ghost) {
+              // Ghost (regenerate) repaints from accumulated text on flush.
+              pendingText += String(data.text);
+            } else {
+              pendingText += String(data.text);
+            }
+            scheduleFlush();
           }
           break;
         case 'error':
@@ -424,6 +458,9 @@ export function DeanChat({
           break;
       }
     }, signal);
+    } finally {
+      flushText();
+    }
   };
 
   const sendMessage = async ({ text, includeStaged = true }: { text: string; includeStaged?: boolean }) => {
@@ -631,6 +668,23 @@ export function DeanChat({
     : [];
   const lastAssistantIndex = messages.map((message) => message.role).lastIndexOf('assistant');
 
+  // Item 13: dean modes are a radiogroup (value switch, no tabpanels) —
+  // arrows move + select, same contract as Segmented.
+  const onModeKeyDown = (event: React.KeyboardEvent) => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-mode]');
+    const current = MODES.findIndex((item) => item.id === (target?.dataset.mode || mode));
+    if (current < 0) return;
+    let next: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (current + 1) % MODES.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (current - 1 + MODES.length) % MODES.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = MODES.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    setMode(MODES[next].id);
+    event.currentTarget.querySelector<HTMLElement>(`[data-mode="${MODES[next].id}"]`)?.focus();
+  };
+
   const closeAttachMenu = () => {
     setAttachOpen(false);
     attachButtonRef.current?.focus();
@@ -662,13 +716,15 @@ export function DeanChat({
     >
       <div className="sr-only" role="status">{announce}</div>
       <header className="dean-head">
-        <div className="dean-modes" role="tablist" aria-label="How the Dean should answer">
+        <div className="dean-modes" role="radiogroup" aria-label="How the Dean should answer" onKeyDown={onModeKeyDown}>
           {MODES.map((item) => (
             <button
               key={item.id}
               type="button"
-              role="tab"
-              aria-selected={mode === item.id}
+              role="radio"
+              aria-checked={mode === item.id}
+              tabIndex={mode === item.id ? 0 : -1}
+              data-mode={item.id}
               className={cx('dean-mode', mode === item.id && 'active')}
               onClick={() => setMode(item.id)}
               title={item.hint}
@@ -706,7 +762,7 @@ export function DeanChat({
           <div className="dean-empty">
             <span className="dean-orb" aria-hidden><GraduationCap size={22} /></span>
             <b className="dean-empty-title">{MODE_HEADLINES[mode]}</b>
-            <small>{modeInfo.hint}. It answers from your 299 authored chapters, your progress and the question bank.</small>
+            <small>{modeInfo.hint}. It answers from your authored chapters, your progress and the question bank.</small>
             <div className="chip-row">
               {[...topicPrompts, ...PROMPTS[mode]].slice(0, 4).map((prompt) => (
                 <button key={prompt} type="button" className="chip chip-sm" onClick={() => void sendMessage({ text: prompt, includeStaged: false })}>{prompt}</button>
@@ -773,7 +829,10 @@ export function DeanChat({
             void stageFiles(files);
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+            // Touch keyboards: Enter is a newline (Send button submits);
+            // physical keyboards (pointer:fine) keep Enter-to-send.
+            const finePointer = typeof window !== 'undefined' && window.matchMedia('(pointer:fine)').matches;
+            if (finePointer && event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
               event.preventDefault();
               void sendMessage({ text: input });
             }

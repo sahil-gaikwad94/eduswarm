@@ -28,6 +28,8 @@ export interface SourcesRepository {
   hardDeleteSource(id: string): Promise<boolean>;
   listSources(ownerId: string, opts?: { limit?: number; cursor?: { createdAt: string; id: string } | null }): Promise<{ items: StoredSource[]; nextCursor: { createdAt: string; id: string } | null }>;
   createVersion(version: StoredSourceVersion): Promise<StoredSourceVersion>;
+  /** Item 5a: total stored bytes across the owner's versions (quota check). */
+  sumOwnerBytes(ownerId: string): Promise<number>;
   updateVersion(id: string, patch: Partial<StoredSourceVersion>): Promise<StoredSourceVersion | null>;
   getVersion(id: string): Promise<StoredSourceVersion | null>;
   listVersions(sourceId: string): Promise<StoredSourceVersion[]>;
@@ -42,6 +44,8 @@ export interface SourcesRepository {
   updateJob(id: string, patch: Partial<StoredSourceJob>, fencingToken?: number, bumpFencingToken?: boolean): Promise<StoredSourceJob | null>;
   claimJob(id: string, leaseOwner: string, leaseExpiresAtIso: string, nowIso: string): Promise<StoredSourceJob | null>;
   listActiveJobs(ownerId: string): Promise<StoredSourceJob[]>;
+  /** All owners' active jobs whose lease expired at/before cutoff (sweeper). */
+  listStaleJobs(cutoffIso: string, limit?: number): Promise<StoredSourceJob[]>;
   latestJobsForSource(sourceId: string, limit?: number): Promise<StoredSourceJob[]>;
   saveArtifact(artifact: StoredArtifact): Promise<StoredArtifact>;
   getArtifact(ownerId: string, id: string): Promise<StoredArtifact | null>;
@@ -146,6 +150,11 @@ export class MemorySourcesRepository implements SourcesRepository {
   async listVersions(sourceId: string) {
     return [...this.versions.values()].filter((v) => v.sourceId === sourceId).sort((a, b) => a.versionNumber - b.versionNumber);
   }
+  async sumOwnerBytes(ownerId: string) {
+    let total = 0;
+    for (const v of this.versions.values()) if (v.ownerId === ownerId) total += Number(v.sizeBytes) || 0;
+    return total;
+  }
 
   async saveSections(sections: StoredSection[]) {
     if (sections.length) {
@@ -214,6 +223,12 @@ export class MemorySourcesRepository implements SourcesRepository {
   }
   async listActiveJobs(ownerId: string) {
     return [...this.jobs.values()].filter((j) => j.ownerId === ownerId && (j.status === 'queued' || j.status === 'running')).sort(sortDesc);
+  }
+  async listStaleJobs(cutoffIso: string, limit = 10) {
+    return [...this.jobs.values()]
+      .filter((j) => (j.status === 'queued' || j.status === 'running') && j.leaseExpiresAt !== undefined && j.leaseExpiresAt <= cutoffIso)
+      .sort((a, b) => String(a.leaseExpiresAt).localeCompare(String(b.leaseExpiresAt)))
+      .slice(0, limit);
   }
   async latestJobsForSource(sourceId: string, limit = 10) {
     return [...this.jobs.values()].filter((j) => j.sourceId === sourceId).sort(sortDesc).slice(0, limit);
@@ -344,6 +359,7 @@ export class MongoSourcesRepository implements SourcesRepository {
     await this.col('source_versions').createIndex({ sourceId: 1, versionNumber: 1 });
     await this.col('source_versions').createIndex({ sourceId: 1, contentHash: 1 }, { unique: true, sparse: true });
     await this.col('source_versions').createIndex({ ownerId: 1, contentHash: 1 }, { sparse: true });
+    await this.col('source_versions').createIndex({ ownerId: 1, sizeBytes: 1 });
     await this.col('source_sections').createIndex({ id: 1 }, { unique: true });
     await this.col('source_sections').createIndex({ versionId: 1, index: 1 });
     await this.col('source_chunks').createIndex({ id: 1 }, { unique: true });
@@ -422,6 +438,13 @@ export class MongoSourcesRepository implements SourcesRepository {
   async listVersions(sourceId: string) {
     return await this.col('source_versions').find({ sourceId }, { projection: { _id: 0 } }).sort({ versionNumber: 1 }).toArray();
   }
+  async sumOwnerBytes(ownerId: string) {
+    const rows = await this.col('source_versions').aggregate([
+      { $match: { ownerId } },
+      { $group: { _id: null, total: { $sum: { $cond: [{ $isNumber: '$sizeBytes' }, '$sizeBytes', 0] } } } },
+    ]).toArray();
+    return Number(rows[0]?.total || 0);
+  }
 
   async saveSections(sections: StoredSection[]) {
     if (sections.length) await this.col('source_sections').deleteMany({ versionId: sections[0].versionId });
@@ -492,6 +515,11 @@ export class MongoSourcesRepository implements SourcesRepository {
   }
   async listActiveJobs(ownerId: string) {
     return await this.col('import_jobs').find({ ownerId, status: { $in: ['queued', 'running'] } }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray();
+  }
+  async listStaleJobs(cutoffIso: string, limit = 10) {
+    return await this.col('import_jobs')
+      .find({ status: { $in: ['queued', 'running'] }, leaseExpiresAt: { $lte: cutoffIso } }, { projection: { _id: 0 } })
+      .sort({ leaseExpiresAt: 1 }).limit(limit).toArray();
   }
   async latestJobsForSource(sourceId: string, limit = 10) {
     return await this.col('import_jobs').find({ sourceId }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(limit).toArray();

@@ -238,16 +238,19 @@ export function buildLearnerProfile(input: LearnerInputs): StoredLearnerProfile 
   };
 }
 
-/** Load → derive → persist the profile. Returns the fresh profile. */
+/** Load → derive → persist the profile. Returns the fresh profile.
+ *  Item 9: callers that already loaded reviews (chat learnerForTurn) pass
+ *  them via `preloaded` so listReviews runs once per turn, not twice. */
 export async function refreshLearnerProfile(
   store: Store,
   user: StoredUser,
   goal: string,
+  preloaded?: { reviews?: Awaited<ReturnType<Store['listReviews']>> },
 ): Promise<StoredLearnerProfile> {
   const [progress, mistakes, reviews, existing] = await Promise.all([
     store.listProgress(user.id),
     store.listMistakes(user.id),
-    store.listReviews(user.id),
+    preloaded?.reviews ?? store.listReviews(user.id),
     store.getLearnerProfile(user.id, goal).catch(() => null),
   ]);
   const profile = buildLearnerProfile({ user, goal, progress: progress as ProgressLike[], mistakes, reviews, existing });

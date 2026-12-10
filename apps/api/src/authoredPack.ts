@@ -98,12 +98,28 @@ export function buildAuthoredPack(
   sections.push({ heading: 'Revision schedule', body: revisionPlan(title).map((line) => `- ${line}`).join('\n') });
 
   const words = sections.reduce((total, section) => total + wordCount(section.body), 0);
-  const sourceRefs = references.filter((reference) => /^https?:/i.test(reference.url));
+  // Item 8e: internal EduSwarm references (referencesFor returns app routes)
+  // are real references — carry them as typed internal sourceRefs instead of
+  // filtering everything non-https down to an empty list. claimsChecked
+  // counts only claims that actually have refs behind them (honest zero
+  // when there are none).
+  type PackRef = { type: 'external'; url: string; title: string; publisher: string; kind: string } | { type: 'internal'; route: string; title: string; publisher: string; kind: string };
+  const sourceRefs: PackRef[] = references.flatMap((reference): PackRef[] => {
+    if (/^https?:/i.test(reference.url)) {
+      return [{ type: 'external' as const, url: reference.url, title: reference.title, publisher: reference.publisher, kind: reference.kind }];
+    }
+    if (reference.url.startsWith('/')) {
+      return [{ type: 'internal' as const, route: reference.url, title: reference.title, publisher: reference.publisher, kind: reference.kind }];
+    }
+    return [];
+  });
+  const claimsChecked = sourceRefs.length ? lesson.concepts.length + lesson.worked.length + lesson.exam.length : 0;
+  // Item 8a: quiz ships WITHOUT the key. The client grades via POST
+  // /api/quiz/grade or /api/practice/attempts verdicts; id lets it do so.
   const quiz = related.slice(0, depth === 'deep' ? 8 : 5).map((question) => ({
+    id: question.id,
     question: question.question,
     options: question.options,
-    answer: question.answer,
-    explanation: question.explanation,
   }));
   const pyqs = related.slice(0, depth === 'deep' ? 6 : 4).map((question) => ({
     year: question.year,
@@ -127,7 +143,7 @@ export function buildAuthoredPack(
       sources: ['EduSwarm curriculum team'],
       sourceRefs,
       licenseNotes: ['Original prose authored for EduSwarm. External sources informed the explanation; no third-party text is reproduced.'],
-      claimsChecked: lesson.concepts.length + lesson.worked.length + lesson.exam.length,
+      claimsChecked,
     },
     notes: { sections },
     codeExamples: lesson.code

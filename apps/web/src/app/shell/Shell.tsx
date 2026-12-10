@@ -1,5 +1,5 @@
 /** App shell: sidebar + top bar + page frame + dock, plus the guest banner. */
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GraduationCap, X } from 'lucide-react';
 import { useApp } from '../store';
 import { Sidebar } from './Sidebar';
@@ -23,14 +23,26 @@ function GuestBar() {
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const { guest, guestNote, page, selected, chatOpen, openChat, dismissGuestNote, signIn } = useApp();
+  const [announce, setAnnounce] = useState('');
+  const firstPage = useRef(true);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    // Item 12 (a11y): a page switch must move focus to <main> and announce
+    // the new page heading, or keyboard/screen-reader users stay stranded
+    // on the nav control that triggered the change. Skipped on first paint.
+    if (firstPage.current) { firstPage.current = false; return; }
+    const main = document.getElementById('main');
+    if (!main) return;
+    main.focus({ preventScroll: true });
+    const heading = main.querySelector('h1')?.textContent?.trim();
+    if (heading) setAnnounce(heading);
   }, [page, selected?.id]);
 
   return (
     <div className="app">
       <a className="skip-link" href="#main">Skip to content</a>
+      <div className="sr-only" role="status" aria-live="polite">{announce}</div>
       <Sidebar />
       <div className="main">
         <Topbar />

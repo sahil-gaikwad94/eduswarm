@@ -335,19 +335,26 @@ export function sourcePublishedAt(source: StoredSource): string | undefined {
   return typeof meta.publishedAt === 'string' ? meta.publishedAt : undefined;
 }
 
+const YOUTUBE_ID_RE = /^[\w-]{6,20}$/;
+
 export function youtubeVideoId(source: StoredSource): string | undefined {
+  // Item 22: the id lands in an embed URL at both call sites — validate the
+  // shape before it is interpolated, whatever the metadata claims.
+  const valid = (value: unknown): string | undefined =>
+    (typeof value === 'string' && YOUTUBE_ID_RE.test(value) ? value : undefined);
   const meta = source.metadata || {};
-  if (typeof meta.videoId === 'string' && meta.videoId) return meta.videoId;
+  const fromMeta = valid(meta.videoId);
+  if (fromMeta) return fromMeta;
   if (!source.canonicalUrl) return undefined;
   try {
     const url = new URL(source.canonicalUrl);
     const host = url.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
-    if (host === 'youtu.be') return url.pathname.split('/').filter(Boolean)[0] || undefined;
+    if (host === 'youtu.be') return valid(url.pathname.split('/').filter(Boolean)[0]);
     if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-      const v = url.searchParams.get('v');
-      if (v) return v;
+      const fromQuery = valid(url.searchParams.get('v'));
+      if (fromQuery) return fromQuery;
       const parts = url.pathname.split('/').filter(Boolean);
-      if (['shorts', 'embed', 'live', 'v'].includes(parts[0])) return parts[1] || undefined;
+      if (['shorts', 'embed', 'live', 'v'].includes(parts[0])) return valid(parts[1]);
     }
   } catch { /* not a URL */ }
   return undefined;
@@ -365,20 +372,6 @@ export const UPLOAD_ACCEPT = [
   '.cs', '.go', '.rs', '.sql', '.css', '.sh', '.yaml', '.yml', '.toml', '.xml',
 ].join(',');
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-
-export function newIdempotencyKey(prefix = 'web'): string {
-  const rand = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  return `${prefix}-${rand}`;
-}
-
-export function humanDate(iso?: string): string {
-  if (!iso) return '';
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return '';
-  return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
 
 export function formatBytes(bytes?: number): string {
   if (bytes === undefined || !Number.isFinite(bytes)) return '';
@@ -491,23 +484,33 @@ const POLL_CAP_MS = 150_000;
  */
 export async function pollSourceJob(
   jobId: string,
-  opts: { onStage?: (job: StoredSourceJob) => void; capMs?: number } = {},
+  opts: { onStage?: (job: StoredSourceJob) => void; capMs?: number; signal?: AbortSignal } = {},
 ): Promise<PollResult> {
   const startedAt = Date.now();
   const cap = opts.capMs ?? POLL_CAP_MS;
+  const signal = opts.signal;
   let delay = 2000;
   let last: StoredSourceJob | null = null;
+  const abortError = () => new DOMException('Aborted', 'AbortError');
+  const sleep = (ms: number) => new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) { reject(abortError()); return; }
+    const timer = window.setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    const onAbort = () => { window.clearTimeout(timer); reject(abortError()); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
   for (;;) {
+    if (signal?.aborted) throw abortError();
     if (Date.now() - startedAt > cap) {
       if (last) return { ...last, timedOut: true };
       throw new Error('Still working in the background — reopen this source in a little while to check again.');
     }
     try {
-      const job = (await apiGet(`/api/sources/jobs/${encodeURIComponent(jobId)}`)) as StoredSourceJob;
+      const job = (await apiGet(`/api/sources/jobs/${encodeURIComponent(jobId)}`, { signal })) as StoredSourceJob;
       last = job;
       opts.onStage?.(job);
       if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') return job;
     } catch (error) {
+      if ((error as any)?.name === 'AbortError' || signal?.aborted) throw abortError();
       const status = (error as ApiError)?.status;
       if (status === 401) throw new Error('Your session expired — sign in again, then try again.');
       if (status === 404) throw new Error('That job could not be found. Open the source again to check its latest state.');
@@ -520,7 +523,7 @@ export async function pollSourceJob(
       if (last) return { ...last, timedOut: true };
       throw new Error('Still working in the background — reopen this source in a little while to check again.');
     }
-    await new Promise((resolve) => { window.setTimeout(resolve, delay); });
+    await sleep(delay);
     delay = Math.min(Math.round(delay * 1.5), 10000);
   }
 }

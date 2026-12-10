@@ -1,8 +1,9 @@
 /** Specimen card for one imported source in the library catalogue. */
 import { AlertTriangle, CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { Card } from '../primitives';
+import { humanDate } from '../../lib/format';
 import {
-  KIND_STAMP, humanDate, sourceCredit, sourcePublishedAt, sourceStatusClass, sourceStatusLabel, type StoredSource,
+  KIND_STAMP, sourceCredit, sourcePublishedAt, sourceStatusClass, sourceStatusLabel, type StoredSource,
 } from './types';
 
 function StatusIcon({ status }: { status: StoredSource['status'] }) {

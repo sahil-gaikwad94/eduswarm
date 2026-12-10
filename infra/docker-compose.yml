@@ -27,7 +27,9 @@ services:
       timeout: 5s
       retries: 10
   api:
-    build: ../apps/api
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
     ports: ["4000:4000"]
     environment:
       # Production posture inside compose too: google auth (never demo) and a
@@ -46,6 +48,8 @@ services:
       ALLOW_LOCAL_FALLBACK: 'false'
       MONGODB_URI: mongodb://mongo:27017/eduswarm
       REDIS_URL: redis://redis:6379
+      SOURCE_STORAGE_DIR: /data/sources
+      SOURCE_OWNER_QUOTA_BYTES: ${SOURCE_OWNER_QUOTA_BYTES:-209715200}
       # Same provider values as the runtime: the API calls the model directly
       # whenever the runtime is down, so specialists never degrade to canned guidance.
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.your-provider.com/v1}
@@ -53,6 +57,7 @@ services:
       LLM_STRONG_MODEL: ${LLM_STRONG_MODEL:-}
       LLM_FAST_MODEL: ${LLM_FAST_MODEL:-}
       LLM_FALLBACK_MODELS: ${LLM_FALLBACK_MODELS:-}
+    volumes: ["sources-data:/data/sources"]
     depends_on:
       mongo: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -79,7 +84,8 @@ services:
       LLM_FALLBACK_MODELS: ${LLM_FALLBACK_MODELS:-}
       EDUSWARM_STATE_DIR: /tmp/eduswarm-state
     volumes: ["runtime-state:/tmp/eduswarm-state"]
-    ports: ["8000:8000"]
+    # Loopback-only (item 9): the runtime must never be LAN/internet reachable.
+    ports: ["127.0.0.1:8000:8000"]
     depends_on:
       qdrant: { condition: service_healthy }
     healthcheck:
@@ -89,7 +95,8 @@ services:
       retries: 10
   web:
     build:
-      context: ../apps/web
+      context: ../..
+      dockerfile: apps/web/Dockerfile
       args:
         VITE_API_URL: http://localhost:4000
     environment:
@@ -101,3 +108,4 @@ volumes:
   mongo-data:
   qdrant-data:
   runtime-state:
+  sources-data:

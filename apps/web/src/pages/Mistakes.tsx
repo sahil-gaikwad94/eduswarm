@@ -24,6 +24,7 @@ export function Mistakes() {
   const { goal, guest, openSignIn, navigate } = useApp();
   const { toast } = useToast();
   const [mistakes, setMistakes] = useState<Mistake[]>([]);
+  const [loadError, setLoadError] = useState('');
   const [bank, setBank] = useState<CatalogQuestion[]>([]);
   const [loading, setLoading] = useState(!guest);
   const [repair, setRepair] = useState<Repair | null>(null);
@@ -53,9 +54,10 @@ export function Mistakes() {
   const load = useCallback(() => {
     if (guest) return;
     setLoading(true);
+    setLoadError('');
     apiGet('/api/mistakes')
       .then((data) => setMistakes(data.mistakes || []))
-      .catch(() => {})
+      .catch((e: Error) => setLoadError(e?.message || 'Your rematches could not be loaded.'))
       .finally(() => setLoading(false));
   }, [guest]);
 
@@ -123,6 +125,15 @@ export function Mistakes() {
         <div className="mistake-list" aria-busy="true" aria-label="Loading your notebook">
           <Skeleton kind="card" /><Skeleton kind="card" /><Skeleton kind="card" />
         </div>
+      ) : loadError ? (
+        <Card>
+          <Empty
+            icon={<Wrench size={26} />}
+            title="Rematches could not be loaded"
+            text={loadError}
+            action={<Button variant="secondary" onClick={load}>Retry</Button>}
+          />
+        </Card>
       ) : mistakes.length === 0 ? (
         <Card>
           <Empty

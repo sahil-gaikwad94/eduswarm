@@ -27,9 +27,12 @@ export type User = {
 };
 
 export type AuthStatus = {
-  mode: 'demo' | 'google' | string;
-  tokenAuth: boolean;
-  ai: { runtimeUrl: string; runtimeKeyConfigured: boolean; models: string[] };
+  mode?: 'demo' | 'google' | string;
+  /** Minimal unauthenticated shape (item 3): full `ai` detail is authed-only. */
+  authMode?: 'demo' | 'google' | string;
+  configured?: { google: boolean; llm: boolean };
+  tokenAuth?: boolean;
+  ai?: { runtimeUrl: string; runtimeKeyConfigured: boolean; models: string[] };
 };
 
 export type ProgressRow = {

@@ -22,7 +22,7 @@ import { BookPage } from './Book';
 
 
 export function Home() {
-  const { user, goal, topics, completed, mastery, dashboard, progress, switching, switchUniverse, choose, navigate } = useApp();
+  const { user, goal, topics, completed, mastery, dashboard, progress, switching, switchUniverse, choose, navigate, spaces, activeSpaceId, guest } = useApp();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState('');
   // A pulled book takes over the screen (its own page); the shelf is the hub.
@@ -69,6 +69,8 @@ export function Home() {
   const pullBook = (module: string) => setOpenBook(module);
   const stowBook = () => setOpenBook(null);
 
+  // (SpacesShortcut below fetches its own next-step summary.)
+
   // Opening a book is a screen change, even though the page stays Home.
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -112,7 +114,7 @@ export function Home() {
         </div>
       </ArtStage>
 
-      {dashboard?.memory?.examForecast && (
+      {dashboard?.memory?.examForecast && dashboard.memory.examForecast.projectedRetention !== null && (
         <div className="stage-overlap animate-rise" style={{ '--d': '60ms' } as React.CSSProperties}>
           <Card className="continue-card forecast-card">
             <span className="continue-icon"><Brain size={22} /></span>
@@ -152,6 +154,8 @@ export function Home() {
           </Card>
         </div>
       )}
+
+      {!guest && <SpacesShortcut activeSpaceTitle={spaces.find((s) => s.id === activeSpaceId)?.title || null} />}
 
       <section className="home-universes animate-rise" style={{ '--d': '200ms' } as React.CSSProperties} aria-label="Worlds">
         <div className="section-head">
@@ -236,5 +240,49 @@ export function Home() {
 
       </section>
     </>
+  );
+}
+
+/** Part III shortcut: active Space plus the next mission step, when cheaply known. Silent failure hides it. */
+function SpacesShortcut({ activeSpaceTitle }: { activeSpaceTitle: string | null }) {
+  const { navigate } = useApp();
+  const [next, setNext] = useState<{ id: string; outcome: string; stepTitle: string; kind: string } | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    apiGet('/api/missions?summary=next&limit=20')
+      .then((data) => {
+        if (!alive) return;
+        const items = Array.isArray(data?.items) ? data.items : [];
+        const found = items.find((item: { nextStep?: unknown }) => Boolean(item?.nextStep)) || null;
+        if (found) setNext({ id: found.id, outcome: found.outcome, stepTitle: found.nextStep.title, kind: found.nextStep.kind });
+        setLoaded(true);
+      })
+      .catch(() => { /* silent: hide the shortcut */ });
+    return () => { alive = false; };
+  }, []);
+  if (!loaded) return null;
+  const continueMission = () => {
+    if (!next) return;
+    try { sessionStorage.setItem('eduswarm.pendingMissionId', next.id); } catch { /* private mode */ }
+    navigate('missions');
+  };
+  return (
+    <div className="stage-overlap animate-rise" style={{ '--d': '170ms', marginTop: 16 } as React.CSSProperties}>
+      <Card className="continue-card">
+        <span className="continue-icon"><BookOpen size={22} /></span>
+        <div className="grow">
+          <p className="eyebrow">Spaces</p>
+          <h2>{activeSpaceTitle || 'No Space yet'}</h2>
+          <p className="muted">
+            {next ? `Next: ${next.stepTitle} · ${next.kind} — ${next.outcome}` : 'Organize goals, missions and linked sources in one Space.'}
+          </p>
+        </div>
+        <div className="continue-actions">
+          <Button variant="secondary" onClick={() => navigate('spaces')}>Spaces</Button>
+          {next && <Button iconRight={<ArrowRight size={17} />} onClick={continueMission}>Continue mission</Button>}
+        </div>
+      </Card>
+    </div>
   );
 }

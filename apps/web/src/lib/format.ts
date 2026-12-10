@@ -75,6 +75,32 @@ export function longDate(date = new Date()): string {
   return date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
+/**
+ * The one human date (callers previously duplicated near-identical local
+ * copies in Discover, FeedCard and sources/types). Default matches the
+ * sources/FeedCard majority format; pass { weekday: true, year: false } for
+ * the Discover edition-head format.
+ */
+export function humanDate(iso?: string | null, opts?: { weekday?: boolean; year?: boolean }): string {
+  if (!iso) return '';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleDateString('en-US', {
+    ...(opts?.weekday ? { weekday: 'short' as const } : {}),
+    month: 'short',
+    day: 'numeric',
+    ...(opts?.year === false ? {} : { year: 'numeric' as const }),
+  });
+}
+
+/** One idempotency-key minter for every mutation (prefix + uuid, API ID pattern-safe). */
+export function newIdempotencyKey(prefix = 'web'): string {
+  const rand = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}-${rand}`;
+}
+
 export function shortWeekday(dateKey: string): string {
   return new Date(`${dateKey}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'narrow', timeZone: 'UTC' });
 }

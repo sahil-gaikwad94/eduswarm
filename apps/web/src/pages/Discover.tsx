@@ -11,7 +11,7 @@ import {
 import { useApp } from '../app/store';
 import { ApiError, MODEL_TIMEOUT_MS, apiDelete, apiGet, apiPost } from '../lib/api';
 import { migrateLegacySaves } from '../lib/discoverMigration';
-import { safeExternalHref, timeAgo } from '../lib/format';
+import { humanDate, newIdempotencyKey, safeExternalHref, timeAgo } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { loadDiscoverSnapshot, saveDiscoverSnapshot } from '../lib/offline';
 import { universeById } from '../lib/theme';
@@ -33,27 +33,6 @@ const PROVIDER_LABEL: Record<string, string> = {
 };
 
 const POLL_CAP_MS = 150_000;
-
-function humanDate(iso?: string): string {
-  if (!iso) return '';
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return '';
-  return parsed.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
-function humanDay(iso?: string): string {
-  if (!iso) return '';
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return '';
-  return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-function newIdempotencyKey(): string {
-  const rand = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  return `web-${rand}`;
-}
 
 function coveragePillClass(status: string): string {
   if (status === 'ok') return 'pill pill-success';
@@ -571,7 +550,12 @@ export function Discover() {
 
   const runExploreQuery = useCallback(async (query: string) => {
     const clean = query.trim();
-    if (clean.length < 2 || busyRef.current.has('explore')) return;
+    if (clean.length < 2) return;
+    if (busyRef.current.has('explore')) {
+      // Item 25: single-flight was a silent drop — say so.
+      toast({ text: 'Please wait… an Explore search is already running.' });
+      return;
+    }
     busyRef.current.add('explore');
     setExploreLoading(true);
     setExploreError('');
@@ -587,7 +571,7 @@ export function Discover() {
       busyRef.current.delete('explore');
       setExploreLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   const runExplore = useCallback(async (event: React.FormEvent) => {
     event.preventDefault();
@@ -728,7 +712,7 @@ export function Discover() {
         <div role="tabpanel" id="discover-tabs-panel-for-you" aria-labelledby="discover-tabs-tab-for-you">
           {offlineSnapshot && feedState === 'ready' && (
             <Banner tone="warning" icon={<WifiOff size={16} aria-hidden />} title="Offline — showing your last edition">
-              Saved {humanDay(new Date(offlineSnapshot.savedAt).toISOString())}. Reconnect to refresh.
+              Saved {humanDate(new Date(offlineSnapshot.savedAt).toISOString())}. Reconnect to refresh.
             </Banner>
           )}
           {stale && edition && !offlineSnapshot && (
@@ -778,7 +762,7 @@ export function Discover() {
             <>
               <Card className="discover-head">
                 <div className="discover-head-main">
-                  <b>{humanDate(edition.createdAt)}</b>
+                  <b>{humanDate(edition.createdAt, { weekday: true, year: false })}</b>
                   <span className="muted">
                     {cards.length} {cards.length === 1 ? 'card' : 'cards'} · built {timeAgo(edition.createdAt)}
                   </span>
@@ -836,7 +820,7 @@ export function Discover() {
                   {feedCursor && (
                     <div className="discover-more">
                       <Button variant="secondary" disabled={running} onClick={() => void loadOlder()}>
-                        Load previous edition
+                        Open previous edition
                       </Button>
                     </div>
                   )}
@@ -968,7 +952,7 @@ export function Discover() {
                             <b>{candidate.title}</b>
                             <small>
                               {candidate.publisher}
-                              {(candidate.publishedAt || candidate.updatedAt) ? ` · ${humanDay(candidate.publishedAt || candidate.updatedAt)}` : ''}
+                              {(candidate.publishedAt || candidate.updatedAt) ? ` · ${humanDate(candidate.publishedAt || candidate.updatedAt)}` : ''}
                             </small>
                           </>
                         ) : (

@@ -356,7 +356,7 @@ function FlashcardsWidget({ widget }: { widget: ChatWidget }) {
             Skip
           </button>
           {expired && <span className="chat-widget-note">This proposal expired — ask the Dean again.</span>}
-          {!pendingActionId && !expired && <span className="chat-widget-note">Confirmation unavailable for this older message.</span>}
+          {!pendingActionId && !expired && <span className="chat-widget-note">{(widget as any).confirmUnavailable ? 'This proposal could not be prepared — ask again to retry.' : 'Confirmation unavailable for this older message.'}</span>}
         </div>
       )}
       {state.status === 'error' && <p className="chat-widget-note chat-widget-error" role="alert">{state.message}</p>}
@@ -403,7 +403,7 @@ function PlanUpdateWidget({ widget }: { widget: ChatWidget }) {
             Keep my day
           </button>
           {expired && <span className="chat-widget-note">This proposal expired — ask the Dean again.</span>}
-          {!pendingActionId && !expired && <span className="chat-widget-note">Confirmation unavailable for this older message.</span>}
+          {!pendingActionId && !expired && <span className="chat-widget-note">{(widget as any).confirmUnavailable ? 'This proposal could not be prepared — ask again to retry.' : 'Confirmation unavailable for this older message.'}</span>}
         </div>
       )}
       {state.status === 'error' && <p className="chat-widget-note chat-widget-error" role="alert">{state.message}</p>}

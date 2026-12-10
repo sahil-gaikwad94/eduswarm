@@ -7,8 +7,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowRight, BookOpen, Bookmark, CircleHelp, Compass, GraduationCap, Home, Layers,
-  Library, Moon, RefreshCw, Search, Sparkles, Target, Trophy, User, Wrench, Zap,
+  ArrowRight, BookOpen, Bookmark, CircleHelp, Compass, FolderOpen, GraduationCap, Home, Layers,
+  Library, Moon, Plus, RefreshCw, Search, Sparkles, Target, Trophy, User, Wrench, Zap,
 } from 'lucide-react';
 import { useApp } from '../store';
 import type { Page, Topic } from '../types';
@@ -126,6 +126,8 @@ export function SearchPalette() {
       nav('mistakes', 'Mistakes', 'Rematches for missed questions', 'mistakes', <Wrench />, 'mistakes rematch weak'),
       nav('discover', 'Discover', 'Your personalized edition', 'discover', <Compass />, 'discover feed explore'),
       nav('sources', 'Source Library', 'Import a source and learn from it', 'sources', <Library />, 'sources library import upload'),
+      nav('spaces', 'Spaces', 'Goals, missions and sources in one place', 'spaces', <FolderOpen />, 'spaces goal missions sources'),
+      nav('missions', 'Missions', 'Outcome journeys with evidence steps', 'missions', <Target />, 'missions outcome plan steps evidence'),
       nav('chat', 'Ask the Dean', 'Chat with files and tutorials', 'chat', <Sparkles />, 'dean chat ask tutor',),
       nav('progress', 'Progress', 'Mastery, XP and medals', 'progress', <Trophy />, 'progress journey xp mastery'),
       nav('profile', 'Profile', 'You and your settings', 'profile', <User />, 'profile hero you settings'),
@@ -149,6 +151,15 @@ export function SearchPalette() {
         key: 'action-refresh', group: 'Actions', title: 'Refresh data',
         meta: 'Re-sync progress and dashboard', icon: <RefreshCw />, hint: 'Sync', keywords: 'refresh sync reload',
         run: () => { openPalette(false); void refresh(); },
+      },
+      {
+        key: 'action-new-space', group: 'Actions', title: 'New Space', meta: 'Describe a goal or start from a template', icon: <Plus />, hint: 'Create',
+        keywords: 'new space create goal template',
+        run: () => {
+          openPalette(false);
+          try { sessionStorage.setItem('eduswarm.newSpace', '1'); } catch { /* private mode */ }
+          navigate('spaces');
+        },
       },
       {
         key: 'action-dean', group: 'Actions', title: 'Ask the Dean drawer',

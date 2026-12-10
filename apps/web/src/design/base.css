@@ -180,10 +180,6 @@
   /* Tabular numerals for stats, timers and tables. */
   .tnum { font-variant-numeric: tabular-nums; }
 
-  /* The rare deliberate hard-shadow moment (primary CTA only). Everyday
-     elevation is the soft --shadow-* scale in tokens.css. */
-  .lift-sticker { box-shadow: 4px 4px 0 var(--outline); }
-
   /* Overflow guards for long mono/URL strings and wide media on phones. */
   pre { overflow-x: auto; max-width: 100%; }
   code { overflow-wrap: anywhere; }

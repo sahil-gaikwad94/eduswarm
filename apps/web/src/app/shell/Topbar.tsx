@@ -7,6 +7,7 @@ import { NumberTicker } from '../../motion/primitives';
 import { Brand } from '../../components/Brand';
 import { Button } from '../../components/primitives';
 import { AvatarMenu } from './AvatarMenu';
+import { SpaceSwitcher } from './SpaceSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 
 export function Topbar() {
@@ -37,6 +38,8 @@ export function Topbar() {
           <kbd className="kbd" aria-hidden>⌘K</kbd>
         </button>
       )}
+
+      {!guest && <SpaceSwitcher />}
 
       <div className="topbar-spacer" />
 

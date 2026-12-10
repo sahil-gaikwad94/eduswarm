@@ -140,13 +140,15 @@ function FlawThread({ flawId }: { flawId: string }) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [comments, setComments] = useState<FlawComment[] | null>(null);
+  const [commentsError, setCommentsError] = useState('');
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
+    setCommentsError('');
     apiGet(`/api/agora/flaws/${encodeURIComponent(flawId)}/comments`)
       .then((d) => setComments(d.comments || []))
-      .catch(() => setComments([]));
+      .catch((e: Error) => setCommentsError(e?.message || 'This thread could not be loaded.'));
   }, [flawId]);
 
   useEffect(() => { if (open && comments === null) load(); }, [open, comments, load]);
@@ -173,7 +175,12 @@ function FlawThread({ flawId }: { flawId: string }) {
       </Button>
       {open && (
         <>
-          {comments === null ? (
+          {comments === null && commentsError ? (
+            <span className="row wrap" role="alert">
+              <span className="composer-notice">{commentsError}</span>
+              <Button size="sm" variant="secondary" onClick={load}>Retry</Button>
+            </span>
+          ) : comments === null ? (
             <p className="muted">Loading the thread…</p>
           ) : comments.length === 0 ? (
             <p className="muted">No intuitions yet — why does that line break? Be the first voice.</p>
@@ -208,6 +215,7 @@ function FlawsTab({ goal }: { goal: string }) {
   const { topics, refresh } = useApp();
   const { toast } = useToast();
   const [flaws, setFlaws] = useState<Flaw[]>([]);
+  const [flawsError, setFlawsError] = useState('');
   const [loading, setLoading] = useState(true);
   const [picked, setPicked] = useState<Record<string, number>>({});
   const [results, setResults] = useState<Record<string, { correct: boolean; buggyLine: number; explanation: string; peersCaughtPct: number | null }>>({});
@@ -220,6 +228,7 @@ function FlawsTab({ goal }: { goal: string }) {
 
   const load = useCallback(() => {
     setLoading(true);
+    setFlawsError('');
     apiGet(`/api/agora/flaws?goal=${encodeURIComponent(goal)}`)
       .then((data) => {
         setFlaws(data.flaws || []);
@@ -231,7 +240,7 @@ function FlawsTab({ goal }: { goal: string }) {
         }
         setResults(seeded);
       })
-      .catch(() => setFlaws([]))
+      .catch((e: Error) => setFlawsError(e?.message || 'Spot-the-flaw cards could not be loaded.'))
       .finally(() => setLoading(false));
   }, [goal]);
 
@@ -302,7 +311,9 @@ function FlawsTab({ goal }: { goal: string }) {
         </Card>
       )}
 
-      {flaws.length === 0 ? (
+      {flawsError ? (
+        <Card><Empty icon={<CircleHelp size={26} />} title="Spot-the-flaw could not be loaded" text={flawsError} action={<Button variant="secondary" onClick={load}>Retry</Button>} /></Card>
+      ) : flaws.length === 0 ? (
         <Card><Empty icon={<CircleHelp size={26} />} title="No flaw cards today" text="Publish the first one — a broken line you found in the wild teaches faster than a lecture." /></Card>
       ) : flaws.map((flaw) => {
         const result = results[flaw.id];
@@ -532,7 +543,7 @@ function DuelsTab({ goal }: { goal: string }) {
   const publish = async () => {
     try {
       await apiPost('/api/agora/duels', { goal, title: title.trim(), language, code, problem: problem.trim(), topicId: topicId || undefined });
-      toast({ text: 'Duel posted — may your counterexamples be ever verified.', tone: 'success' });
+      toast({ text: 'Duel posted — may your counterexamples be ever true.', tone: 'success' });
       setShowComposer(false);
       setTitle(''); setCode(''); setProblem('');
       load();
@@ -606,11 +617,13 @@ function DuelCard({ duel, onVerified }: { duel: Duel; onVerified: () => void }) 
         input: stdin, status, observedOutput: result.stdout,
         expectedOutput: expected.trim() ? expected : null,
       });
-      if (data.verified) {
-        setVerdict(`✓ Verified counterexample (+${data.xpAwarded} XP).`);
+      // Item 2: execution ran in THIS browser; the server records a
+      // self-report (no verification, no XP). Copy says so honestly.
+      if (data.verification === 'self_reported' && data.breaksReported) {
+        setVerdict('Self-reported break recorded — unverified (it ran in your browser sandbox).');
         onVerified();
-      } else if (data.alreadyVerified) {
-        setVerdict('You already broke this duel — one verified counterexample per learner.');
+      } else if (data.alreadyReported) {
+        setVerdict('You already reported a break on this duel.');
       } else {
         setVerdict(status === 'completed' ? 'It survived that input.' : 'Reported, but not counted as a break.');
       }
@@ -629,7 +642,7 @@ function DuelCard({ duel, onVerified }: { duel: Duel; onVerified: () => void }) 
           <h3>{duel.title}</h3>
           <p className="muted">by {duel.authorName} · {duel.problem}</p>
         </div>
-        <span className="pill pill-warning">{duel.verifiedCount} verified break{duel.verifiedCount === 1 ? '' : 's'}</span>
+        <span className="pill pill-warning">{duel.verifiedCount} self-reported break{duel.verifiedCount === 1 ? '' : 's'}</span>
         <Badge badge={duel.masteryBadge} />
       </header>
       <CodeBlock title={`${duel.title}.${duel.language === 'python' ? 'py' : 'js'}`} language={duel.language} code={duel.code} />

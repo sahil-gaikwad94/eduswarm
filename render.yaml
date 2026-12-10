@@ -8,6 +8,13 @@ services:
     buildCommand: npm install && npm run build
     startCommand: npm start
     healthCheckPath: /health
+    # Persistent disk for imported source originals (item 5b/N6): without
+    # it, Render's ephemeral FS loses every uploaded/imported file on the
+    # next deploy/restart while its Mongo rows survive as dangling refs.
+    disk:
+      name: eduswarm-sources
+      mountPath: /var/data/sources
+      sizeGB: 5
     envVars:
       - key: NODE_ENV
         value: production
@@ -36,8 +43,17 @@ services:
       # Shared secret the API presents to the agent runtime. Set the SAME
       # value on the agent service (both its RUNTIME_SECRET and
       # AGENT_RUNTIME_SECRET names read the one secret-manager value).
+      # generateValue (item 9): Render mints the shared secret so the API
+      # and agent can never drift into an unset-secret (fail-closed) pair.
       - key: AGENT_RUNTIME_SECRET
-        sync: false
+        generateValue: true
+      # Behind Render's proxy: trust XFF only via this explicit opt-in (item 11).
+      - key: TRUST_PROXY
+        value: '1'
+      - key: SOURCE_STORAGE_DIR
+        value: /var/data/sources
+      - key: SOURCE_OWNER_QUOTA_BYTES
+        value: '209715200'
       - key: MONGODB_URI
         sync: false
       - key: REDIS_URL
@@ -96,9 +112,9 @@ services:
       # AGENT_RUNTIME_SECRET). Set BOTH to the same secret-manager value as
       # AGENT_RUNTIME_SECRET on the eduswarm-api service.
       - key: RUNTIME_SECRET
-        sync: false
+        generateValue: true
       - key: AGENT_RUNTIME_SECRET
-        sync: false
+        generateValue: true
       - key: EDUSWARM_STATE_DIR
         value: /tmp/eduswarm-state
       # Same BYO provider as the API. The SQLite FTS5 index over all 299

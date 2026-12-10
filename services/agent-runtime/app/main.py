@@ -56,24 +56,59 @@ GRAPH_NODES = ("dean", "research", "compose", "practice", "verify", "publish")
 app = FastAPI(title="EduSwarm Agent Runtime", version="1.2.0")
 
 
+# Item 9/N1: mutating/LLM endpoints refuse to serve when no shared secret
+# is configured, unless the operator explicitly opts into open runtime with
+# ALLOW_OPEN_RUNTIME=1 (local dev / test suites only). /health and /ready
+# stay open for platform probes; /ready reports configured:false.
+_GATED_PREFIXES = ("/v1/chat", "/v1/agent-chat", "/v1/doubt-solve", "/v1/topic-jobs", "/v1/knowledge", "/v1/reader/extract", "/v1/study-plan", "/v1/feynman", "/v1/evaluate-code", "/v1/mock-analysis")
+
+
+def _runtime_secret() -> str:
+    return os.getenv("RUNTIME_SECRET", "").strip() or os.getenv("AGENT_RUNTIME_SECRET", "").strip()
+
+
+def _runtime_configured() -> bool:
+    return bool(_runtime_secret()) or os.getenv("ALLOW_OPEN_RUNTIME", "").strip() == "1"
+
+
+def _is_gated(request: Request) -> bool:
+    if not request.url.path.startswith("/v1/"):
+        return False
+    if request.method == "GET":
+        return False
+    return any(request.url.path.startswith(prefix) for prefix in _GATED_PREFIXES)
+
+
 @app.middleware("http")
 async def runtime_secret_gate(request: Request, call_next):
-    """Opt-in shared-secret gate for /v1/* (set RUNTIME_SECRET / AGENT_RUNTIME_SECRET).
+    """Shared-secret gate for /v1/* (RUNTIME_SECRET / AGENT_RUNTIME_SECRET).
 
-    The runtime is meant to sit behind Express on a private network; when an
-    operator sets a secret, unauthenticated callers can no longer drive the
-    LLM endpoints (or the CPU-heavy reader extraction) directly. Unset = open
-    (local dev and the existing test suite keep working). /health and /ready
-    stay open for platform probes.
+    With a secret set, unauthenticated callers cannot drive LLM endpoints.
+    With NO secret and no ALLOW_OPEN_RUNTIME=1, mutating/LLM endpoints fail
+    closed with 503 runtime_not_configured (item 9) instead of running open.
     """
     import hmac as _hmac
 
-    secret = os.getenv("RUNTIME_SECRET", "").strip() or os.getenv("AGENT_RUNTIME_SECRET", "").strip()
+    secret = _runtime_secret()
     if secret and request.url.path.startswith("/v1/"):
         provided = request.headers.get("x-eduswarm-runtime-secret", "")
         if not _hmac.compare_digest(provided, secret):
             return JSONResponse({"detail": "runtime secret required"}, status_code=401)
+    elif not secret and not _runtime_configured() and _is_gated(request):
+        return JSONResponse(
+            {"detail": "runtime_not_configured: set RUNTIME_SECRET (and AGENT_RUNTIME_SECRET on the API) or ALLOW_OPEN_RUNTIME=1 for local dev", "code": "runtime_not_configured"},
+            status_code=503,
+        )
     return await call_next(request)
+
+
+if not _runtime_configured():
+    print(
+        "WARNING: agent runtime has NO RUNTIME_SECRET configured — mutating/LLM "
+        "endpoints will refuse requests (503 runtime_not_configured) until a "
+        "secret is set or ALLOW_OPEN_RUNTIME=1 is opted into explicitly.",
+        flush=True,
+    )
 STATE_DIR = Path(os.getenv("EDUSWARM_STATE_DIR", "/tmp/eduswarm-state"))
 STATE_DIR.mkdir(parents=True, exist_ok=True)
 JOB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
@@ -224,6 +259,146 @@ class StateStore:
             lock.unlink(missing_ok=True)
 
 STORE = StateStore()
+
+
+# --------------------------------------------------------------------- prunes
+# Item 10/P5: job files and MemorySaver threads must not grow unboundedly
+# on a long-lived runtime (Render free/1GB disk, in-process RAM).
+
+JOB_PRUNE_DAYS = 7
+JOB_PRUNE_MAX_FILES = 2000
+THREAD_PRUNE_DAYS = 7
+THREAD_PRUNE_MAX = 1000
+
+
+def _job_file_prunable(path: Path, cutoff_ts: float) -> bool:
+    """Old enough AND not queued/running (status read best-effort)."""
+    try:
+        if path.stat().st_mtime >= cutoff_ts:
+            return False
+    except OSError:
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        status = str(data.get("status") or "")
+    except Exception:
+        return True  # corrupt + old: safe to drop
+    return status not in {"queued", "running"}
+
+
+def prune_old_job_files(state_dir: Path | None = None, *, now_ts: float | None = None,
+                        max_age_days: int = JOB_PRUNE_DAYS,
+                        max_files: int = JOB_PRUNE_MAX_FILES, force_count: bool = False) -> int:
+    """Delete job JSONs older than `max_age_days` (never queued/running).
+
+    Boot calls this unconditionally; create_job calls it only when the
+    directory holds more than `max_files` job files (then oldest-first
+    until back under the bound or nothing prunable remains). Returns the
+    number of files removed.
+    """
+    import time as _time
+    root = state_dir or STATE_DIR
+    now_ts = _time.time() if now_ts is None else now_ts
+    cutoff = now_ts - max_age_days * 86_400
+    removed = 0
+    try:
+        files = [p for p in root.glob("*.json") if p.is_file()]
+    except OSError:
+        return 0
+    if force_count and len(files) <= max_files:
+        return 0
+    candidates: list[tuple[float, Path]] = []
+    for path in files:
+        if _job_file_prunable(path, cutoff):
+            try:
+                candidates.append((path.stat().st_mtime, path))
+            except OSError:
+                continue
+    candidates.sort()
+    if force_count:
+        excess = len(files) - max_files
+        candidates = candidates[:excess] if excess > 0 else []
+    for _mtime, path in candidates:
+        try:
+            path.unlink()
+            removed += 1
+        except OSError:
+            continue
+    return removed
+
+
+class ThreadTracker:
+    """Tracks MemorySaver thread ids + last-seen times (langgraph's
+    MemorySaver exposes no thread listing, so we keep our own registry and
+    delete_thread() threads older than the window / past the cap."""
+
+    def __init__(self, saver: Any = None, *, max_threads: int = THREAD_PRUNE_MAX,
+                 max_age_days: int = THREAD_PRUNE_DAYS):
+        self._saver = saver
+        self._seen: dict[str, float] = {}
+        self._max_threads = max_threads
+        self._max_age = max_age_days * 86_400
+
+    def register(self, thread_id: str, now_ts: float | None = None) -> None:
+        import time as _time
+        self._seen[str(thread_id)] = _time.time() if now_ts is None else now_ts
+
+    def prune(self, now_ts: float | None = None) -> int:
+        import time as _time
+        now_ts = _time.time() if now_ts is None else now_ts
+        doomed: list[str] = []
+        for tid, seen_at in list(self._seen.items()):
+            if now_ts - seen_at > self._max_age:
+                doomed.append(tid)
+        if len(self._seen) - len(doomed) > self._max_threads:
+            ordered = sorted(self._seen.items(), key=lambda kv: kv[1])
+            room = self._max_threads
+            for tid, _seen_at in ordered:
+                if tid in doomed:
+                    continue
+                if len(self._seen) - len(doomed) <= room:
+                    break
+                doomed.append(tid)
+        removed = 0
+        for tid in doomed:
+            self._seen.pop(tid, None)
+            delete_thread = getattr(self._saver, "delete_thread", None)
+            if callable(delete_thread):
+                try:
+                    delete_thread(tid)
+                except Exception:
+                    continue
+            removed += 1
+        return removed
+
+    def __len__(self) -> int:
+        return len(self._seen)
+
+
+THREAD_TRACKER = ThreadTracker(_CHECKPOINTER)
+
+
+def prune_runtime_state() -> dict[str, int]:
+    """Boot + create-path prune: job files then checkpoint threads."""
+    try:
+        jobs = prune_old_job_files()
+    except Exception:
+        jobs = 0
+    try:
+        threads = THREAD_TRACKER.prune()
+    except Exception:
+        threads = 0
+    return {"jobs": jobs, "threads": threads}
+
+
+# Boot prune (item 10): stale job JSONs from previous deploys go away now,
+# not when the disk fills. Best-effort: pruning must never block startup.
+try:
+    _boot_pruned = prune_old_job_files()
+    if _boot_pruned:
+        print(f"Pruned {_boot_pruned} stale job file(s) older than {JOB_PRUNE_DAYS}d at boot.", flush=True)
+except Exception as _prune_exc:  # pragma: no cover - startup must survive
+    print(f"WARNING: boot job prune failed: {_prune_exc}", flush=True)
 
 class TopicJob(BaseModel):
     job_id: str
@@ -925,6 +1100,9 @@ Topic: {context['topic']['title']}. These extra sections extend a deep lesson th
         whole pipeline again — that is what makes /resume a resume.
         """
         config = {"configurable": {"thread_id": self.state.job_id}}
+        # Item 10: registry + opportunistic thread prune on every execute.
+        THREAD_TRACKER.register(self.state.job_id)
+        THREAD_TRACKER.prune()
         try:
             if resume and self.state.current_node in GRAPH_NODES:
                 graph = self.build_graph(start_node=self.state.current_node)
@@ -1305,7 +1483,7 @@ def ready():
             qdrant_ready = True
         except Exception:
             qdrant_ready = False
-    return {"ok": True, "service": "agent-runtime", "mode": "langgraph-byo-fts5", "authoredCorpus": stats, "qdrant": qdrant_ready}
+    return {"ok": True, "service": "agent-runtime", "mode": "langgraph-byo-fts5", "authoredCorpus": stats, "qdrant": qdrant_ready, "configured": _runtime_configured(), "runtimeSecretConfigured": bool(_runtime_secret())}
 @app.post("/v1/knowledge/documents", status_code=202)
 def ingest_document(document: KnowledgeDocument):
     try: chunks = OpenRouterRag().ingest(**document.model_dump())
@@ -1313,6 +1491,11 @@ def ingest_document(document: KnowledgeDocument):
     return {"source_id": document.source_id, "chunks": chunks}
 @app.post("/v1/topic-jobs", status_code=202)
 async def create_job(job: TopicJob, background_tasks: BackgroundTasks):
+    # Item 10: bound the job-file directory on the create path.
+    try:
+        prune_old_job_files(force_count=True)
+    except Exception:
+        pass
     existing = STORE.load(job.job_id)
     if existing and existing.status in {"running", "completed"}: return asdict(existing)
     state = existing or JobState(**job.model_dump())

@@ -138,6 +138,7 @@ function Hub() {
 
 function Sprint({ onSession }: { onSession: (session: Session) => void }) {
   const { goal, topics, selected, guest, openSignIn, requireAccount, refresh } = useApp();
+  const { toast } = useToast();
   const [questions, setQuestions] = useState<CatalogQuestion[]>([]);
   const [filters, setFilters] = useState<CatalogFilters>({ subjects: [], topics: [], years: [], difficulties: [] });
   const [subject, setSubject] = useState('all');
@@ -215,7 +216,13 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
         };
         void refresh();
       }
-    } catch { result = null; }
+    } catch (e) {
+      // Grading failed (e.g. the server rejected the attempt): un-pick so
+      // the learner can retry instead of sitting on a dead selection.
+      setAnswers((prev) => { const next = { ...prev }; delete next[q.id]; return next; });
+      toast({ text: (e as Error).message || 'That answer could not be graded — try again.', tone: 'error' });
+      return;
+    }
     if (!result) return;
     const settled = result;
     setVerdicts((prev) => ({ ...prev, [q.id]: settled }));
@@ -229,7 +236,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
       const streak = session.streak + 1;
       if (streak === 3 || streak === 5 || streak === 10) celebrate('streak');
     }
-  }, [guest, picked, q, refresh, selected?.id, session.streak, topics]);
+  }, [guest, picked, q, refresh, selected?.id, session.streak, topics, toast]);
 
   const nextBest = async () => {
     if (!requireAccount()) return;
@@ -333,7 +340,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
               {q.options.map((option, i) => {
                 const state = picked === undefined ? '' : verdict ? (i === verdict.correctIndex ? 'correct' : i === picked ? 'incorrect' : '') : '';
                 return (
-                  <button key={option} type="button" className={cx('option', state)} aria-disabled={picked !== undefined} onClick={() => answer(i)}>
+                  <button key={option} type="button" className={cx('option', state)} aria-disabled={picked !== undefined} onClick={() => void answer(i)}>
                     <span className="option-key">{i + 1}</span>
                     <PlainText text={option} />
                   </button>
@@ -883,18 +890,21 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
 
 /* ----------------------------------------------------------- kit practice */
 
-type KitQuestion = { question: string; options: string[]; answer: number; explanation: string };
+type KitQuestion = { id?: string; question: string; options: string[]; answer?: number; explanation?: string };
+type KitVerdict = { correct: boolean; correctIndex: number | null; explanation: string };
 
 /** The quiz that ships inside the lesson you just read. */
 function KitPractice() {
   const { selected, pack, topics, guest, openSignIn, refresh, navigate } = useApp();
+  const { toast } = useToast();
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [verdicts, setVerdicts] = useState<Record<number, KitVerdict>>({});
   const quiz: KitQuestion[] = useMemo(() => pack?.quiz || [], [pack]);
   const q = quiz[index];
   const picked = answers[index];
 
-  useEffect(() => { setIndex(0); setAnswers({}); }, [pack?.topicId]);
+  useEffect(() => { setIndex(0); setAnswers({}); setVerdicts({}); }, [pack?.topicId]);
 
   if (!selected || !quiz.length) {
     const first = topics.find((topic) => topic.id === selected?.id) || topics[0];
@@ -909,40 +919,66 @@ function KitPractice() {
     );
   }
 
-  const answer = (option: number) => {
-    if (picked !== undefined) return;
-    const correct = option === q.answer;
+  // Item 8a: grading is server-side. Pack quiz questions carry bank ids and
+  // NO answer key; guests grade via /api/quiz/grade, signed-in learners via
+  // a persisted bank attempt — both return the verdict (never shipped keys).
+  const answer = async (option: number) => {
+    if (picked !== undefined || verdicts[index]) return;
     setAnswers((prev) => ({ ...prev, [index]: option }));
-    if (correct) haptic('success');
-    else haptic('error');
-    if (guest) return;
-    // Kit questions are authored with the lesson, not in the question bank, so
-    // the attempt carries its own text, key and solution for the server to grade.
-    void apiPost('/api/practice/attempts', {
-      topicId: selected.id,
-      questionId: `${selected.id}:${index}`,
-      subject: selected.module,
-      topic: selected.title,
-      question: q.question,
-      selectedAnswer: q.options[option],
-      correctAnswer: q.options[q.answer],
-      correct,
-      explanation: q.explanation,
-      solution: {
-        approach: 'Read the question, identify the governing definition or invariant, then eliminate choices that violate it.',
-        stepByStep: [
-          'Restate what the question is asking in your own words.',
-          'List the definition, invariant or constraint that determines the answer.',
-          'Test each option against that rule and a small edge case.',
-          'Choose the surviving option and explain why the distractors fail.',
-        ],
-        whyItWorks: q.explanation,
-        commonMistake: 'Skipping the precondition or selecting an option because it sounds familiar.',
-      },
-    }).then(() => refresh()).catch(() => {});
+    let verdict: KitVerdict | null = null;
+    try {
+      if (q.id) {
+        if (guest) {
+          const graded = await apiPost('/api/quiz/grade', { questionId: q.id, selectedIndex: option });
+          verdict = { correct: Boolean(graded.correct), correctIndex: typeof graded.correctIndex === 'number' ? graded.correctIndex : null, explanation: String(graded.explanation || '') };
+        } else {
+          const saved = await apiPost('/api/practice/attempts', {
+            topicId: selected.id,
+            questionId: q.id,
+            selectedAnswer: q.options[option],
+          });
+          const attempt = saved.attempt || {};
+          verdict = {
+            correct: Boolean(attempt.correct),
+            correctIndex: typeof attempt.correctIndex === 'number' ? attempt.correctIndex : null,
+            explanation: String(attempt.solution?.whyItWorks || saved.explanation || ''),
+          };
+          void refresh();
+        }
+      } else if (typeof q.answer === 'number') {
+        // Legacy cached pack (pre-verdict contract): grade locally + record
+        // an explicit unverified kit attempt (earns no XP/mastery).
+        const correct = option === q.answer;
+        verdict = { correct, correctIndex: q.answer, explanation: q.explanation || '' };
+        if (!guest) {
+          void apiPost('/api/practice/attempts', {
+            topicId: selected.id,
+            questionId: `${selected.id}:${index}`,
+            source: 'kit',
+            subject: selected.module,
+            topic: selected.title,
+            question: q.question,
+            selectedAnswer: q.options[option],
+            correctAnswer: q.options[q.answer],
+            correct,
+            explanation: q.explanation,
+          }).then(() => refresh()).catch(() => {});
+        }
+      }
+    } catch (e) {
+      // Attempt persistence failed: un-pick so the learner can retry.
+      setAnswers((prev) => { const next = { ...prev }; delete next[index]; return next; });
+      toast({ text: (e as Error).message || 'That answer could not be saved — try again.', tone: 'error' });
+    }
+    if (verdict) {
+      setVerdicts((prev) => ({ ...prev, [index]: verdict as KitVerdict }));
+      if ((verdict as KitVerdict).correct) haptic('success');
+      else haptic('error');
+    }
   };
 
-  const correctCount = Object.entries(answers).filter(([i, option]) => quiz[Number(i)]?.answer === option).length;
+  const verdict = verdicts[index];
+  const correctCount = Object.values(verdicts).filter((v) => v.correct).length;
 
   return (
     <>
@@ -965,7 +1001,7 @@ function KitPractice() {
         <h2 className="question-text"><PlainText text={q.question} /></h2>
         <div className="options" role="group" aria-label="Answer options">
           {q.options.map((option, i) => {
-            const state = picked === undefined ? '' : i === q.answer ? 'correct' : i === picked ? 'incorrect' : '';
+            const state = !verdict ? '' : i === verdict.correctIndex ? 'correct' : i === picked ? 'incorrect' : '';
             return (
               <button key={option} type="button" className={cx('option', state)} aria-disabled={picked !== undefined} onClick={() => answer(i)}>
                 <span className="option-key">{String.fromCharCode(65 + i)}</span>
@@ -974,10 +1010,10 @@ function KitPractice() {
             );
           })}
         </div>
-        {picked !== undefined && (
-          <div className={cx('feedback', picked === q.answer ? 'good' : 'bad')} role="status">
-            <b>{picked === q.answer ? 'Nice work.' : 'Not quite yet.'}</b>
-            <p><PlainText text={q.explanation} /></p>
+        {picked !== undefined && verdict && (
+          <div className={cx('feedback', verdict.correct ? 'good' : 'bad')} role="status">
+            <b>{verdict.correct ? 'Nice work.' : 'Not quite yet.'}</b>
+            {verdict.explanation && <p><PlainText text={verdict.explanation} /></p>}
             {guest && (
               <small>
                 <button type="button" className="link" onClick={() => openSignIn(true)}>Sign in</button> to save this attempt.

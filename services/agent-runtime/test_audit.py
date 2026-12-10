@@ -48,7 +48,12 @@ def test_runtime_secret_gate_leaves_health_open(monkeypatch):
     assert client.get("/health").status_code == 200
 
 
-def test_runtime_without_secret_stays_open(monkeypatch):
+def test_runtime_without_secret_fails_closed(monkeypatch):
+    # Item 9/N1: no secret + no ALLOW_OPEN_RUNTIME => 503, never open LLM.
+    # (This test previously enshrined the fail-open behaviour.)
     monkeypatch.delenv("RUNTIME_SECRET", raising=False)
     monkeypatch.delenv("AGENT_RUNTIME_SECRET", raising=False)
-    assert client.post("/v1/feynman", json=FEYNMAN_BODY).status_code == 200
+    monkeypatch.delenv("ALLOW_OPEN_RUNTIME", raising=False)
+    resp = client.post("/v1/feynman", json=FEYNMAN_BODY)
+    assert resp.status_code == 503
+    assert resp.json()["code"] == "runtime_not_configured"

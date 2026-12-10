@@ -9,8 +9,9 @@ import { apiPost, apiPutRaw } from '../../lib/api';
 import { Tabs } from '../../motion/primitives';
 import { Button, Card, Input, Textarea, useToast } from '../primitives';
 import { JobRail } from './shared';
+import { newIdempotencyKey } from '../../lib/format';
 import {
-  MAX_UPLOAD_BYTES, UPLOAD_ACCEPT, newIdempotencyKey, pollSourceJob,
+  MAX_UPLOAD_BYTES, UPLOAD_ACCEPT, pollSourceJob,
   type ImportJobResponse, type StoredSourceJob,
 } from './types';
 
@@ -47,6 +48,7 @@ export function ImportWizard({ onImported, onClose }: {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const aliveRef = useRef(true);
   const activeJobRef = useRef<string | null>(null);
+  const pollAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -58,6 +60,7 @@ export function ImportWizard({ onImported, onClose }: {
     const id = window.requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: false }));
     return () => {
       aliveRef.current = false;
+      pollAbortRef.current?.abort();
       window.cancelAnimationFrame(id);
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
@@ -65,8 +68,11 @@ export function ImportWizard({ onImported, onClose }: {
 
   const runJob = async (jobId: string, sourceId: string) => {
     activeJobRef.current = jobId;
+    pollAbortRef.current?.abort();
+    const pollController = new AbortController();
+    pollAbortRef.current = pollController;
     try {
-      const done = await pollSourceJob(jobId, { onStage: (j) => { if (aliveRef.current) setJob(j); } });
+      const done = await pollSourceJob(jobId, { signal: pollController.signal, onStage: (j) => { if (aliveRef.current) setJob(j); } });
       if (!aliveRef.current) return;
       setJob(done);
       if (done.status === 'completed') {
@@ -82,6 +88,7 @@ export function ImportWizard({ onImported, onClose }: {
         onImported(sourceId, false);
       }
     } catch (e) {
+      if ((e as any)?.name === 'AbortError') return;
       if (aliveRef.current) setError((e as Error)?.message || 'The import could not be checked — open Source Library to see its state.');
     } finally {
       activeJobRef.current = null;

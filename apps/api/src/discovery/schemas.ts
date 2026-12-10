@@ -271,9 +271,10 @@ export function parseView(value: unknown): FeedView | null {
 /** Strip HTML tags and collapse whitespace; text-only storage (XSS-safe). */
 /** Strip framing delimiters from untrusted text before it is prompt-framed (audit M6): source text must never be able to close the <<<UNTRUSTED_SOURCE_DATA>>> block early and inject instructions outside it. */
 export function escapeUntrustedDelimiters(value: string): string {
-  return String(value || '')
-    .split('<<<UNTRUSTED_SOURCE_DATA>>>').join('[removed]')
-    .split('<<<END_UNTRUSTED_SOURCE_DATA>>>').join('[removed]');
+  // Item 7i: strip ANY <<<TOKEN>>> framing (every prompt framing in the
+  // codebase: SOURCE_DATA, GOAL_TEXT, LEARNER_TEXT, USER_TEXT, ...), not
+  // just the discovery pair — untrusted text must never close a frame.
+  return String(value || '').replace(/<<<[A-Z_]+>>>/g, '[removed]');
 }
 
 export function sanitizeText(value: unknown, maxLength: number): string {

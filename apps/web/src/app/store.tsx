@@ -5,7 +5,9 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { API, apiGet, apiPatch, apiPost, getToken, setToken } from '../lib/api';
+import type { StoredSpace } from '../lib/missions';
 import { clearSignOutCaches, loadPack, savePack } from '../lib/offline';
+import { streamGet } from '../lib/sse';
 import { applyUniverse, readUniverse, universeById } from '../lib/theme';
 import type {
   AuthStatus, Dashboard, Job, OnboardingPayload, Pack, Page, ProgressRow, StudyPlan, Topic, TopicMastery, UniverseId, User,
@@ -27,6 +29,7 @@ const ONBOARDED_KEY = 'eduswarm.onboarded';
 const ONBOARDING_KEY = 'eduswarm.onboarding';
 const GUEST_KEY = 'eduswarm.guest';
 const CHAT_SESSION_KEY = 'eduswarm.chat.session';
+const SPACE_KEY = 'eduswarm.activeSpaceId';
 
 /** Reading surfaces where the Dean drawer is allowed. */
 const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'kit-practice', 'flashcards', 'mistakes', 'discover', 'progress', 'chat']);
@@ -82,6 +85,11 @@ export type AppState = {
   chatSessionId: string | null;
   completed: Set<string>;
   mastery: Map<string, TopicMastery>;
+  /** Learning Spaces (Part III): persisted active space, validated on boot. */
+  spaces: StoredSpace[];
+  activeSpaceId: string | null;
+  setActiveSpace: (id: string | null) => void;
+  refreshSpaces: () => Promise<StoredSpace[]>;
   // actions
   retry: () => void;
   navigate: (page: Page, topicId?: string) => void;
@@ -157,6 +165,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatContext, setChatContext] = useState<ChatContext | null>(null);
   const [chatSessionId, setChatSessionIdState] = useState<string | null>(() => stored(CHAT_SESSION_KEY) || null);
+  const [spaces, setSpaces] = useState<StoredSpace[]>([]);
+  const [activeSpaceId, setActiveSpaceIdState] = useState<string | null>(() => stored(SPACE_KEY) || null);
 
   const goalRef = useRef(goal);
   goalRef.current = goal;
@@ -166,13 +176,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   selectedRef.current = selected;
   const pageRef = useRef(page);
   pageRef.current = page;
+  const userRef = useRef<User | null>(null);
+  userRef.current = user;
+  /** IDB packs are owner-partitioned (item 1); guests share the guest key. */
+  const packOwnerId = useCallback(() => userRef.current?.id || 'guest', []);
   const packTopic = useRef('');
-  const stream = useRef<EventSource | null>(null);
+  const stream = useRef<AbortController | null>(null);
   const booting = useRef(false);
 
   const setPage = useCallback((next: Page) => {
     remember(PAGE_KEY, next);
     setPageState(next);
+  }, []);
+
+  const setActiveSpace = useCallback((id: string | null) => {
+    setActiveSpaceIdState(id);
+    remember(SPACE_KEY, id);
+  }, []);
+
+  /** Load the user's spaces; validate the persisted active id against this list. */
+  const refreshSpaces = useCallback(async (): Promise<StoredSpace[]> => {
+    try {
+      const data = await apiGet('/api/spaces?limit=100');
+      const items: StoredSpace[] = Array.isArray(data?.items) ? data.items : [];
+      setSpaces(items);
+      setActiveSpaceIdState((prev) => {
+        const keep = prev && items.some((s) => s.id === prev) ? prev : null;
+        const next = keep || items.find((s) => s.status === 'active')?.id || items[0]?.id || null;
+        if (next !== prev) remember(SPACE_KEY, next);
+        return next;
+      });
+      return items;
+    } catch {
+      return [];
+    }
   }, []);
 
   /** Everything that isn't needed to draw the universe streams in behind it. */
@@ -204,11 +241,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // instantly studyable instead of showing "Not generated".
     apiGet(`/api/learning/content/${encodeURIComponent(savedTopic)}`)
       .then((baseline) => {
-        void savePack(savedTopic, baseline);
+        void savePack(packOwnerId(), savedTopic, baseline);
         if (packTopic.current === savedTopic || !packTopic.current) { packTopic.current = savedTopic; setPack((prev) => prev || baseline); }
       })
       .catch(async () => {
-        const cached = await loadPack(savedTopic);
+        const cached = await loadPack(packOwnerId(), savedTopic);
         if (cached && (packTopic.current === savedTopic || !packTopic.current)) { packTopic.current = savedTopic; setPack((prev) => prev || cached); }
       });
   }, []);
@@ -281,6 +318,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const curriculum = await apiGet(`/api/curriculum/${serverGoal}`).catch(() => null);
     if (!curriculum?.topics?.length) throw new Error('The map service is still waking up. Please try again in a few seconds.');
     setTopics(curriculum.topics);
+    // Spaces are organizational context (Part III); a failure here must never block boot.
+    void refreshSpaces();
 
     const hasGoals = Boolean(me.goals?.length);
     const onboarded = stored(ONBOARDED_KEY) === '1';
@@ -306,7 +345,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     boot(goalRef.current)
       .catch((e: Error) => { setError(e.message); setStatus('error'); })
       .finally(() => { booting.current = false; });
-    return () => { stream.current?.close(); };
+    return () => { stream.current?.abort(); stream.current = null; };
     // Boot runs once; universe switches go through switchUniverse().
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -351,14 +390,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     packTopic.current = topic.id;
     apiGet(`/api/learning/content/${encodeURIComponent(topic.id)}`)
       .then((next: Pack) => {
-        void savePack(topic.id, next);
+        void savePack(packOwnerId(), topic.id, next);
         if (packTopic.current === topic.id) setPack(next);
       })
       .catch(async () => {
-        const cached = await loadPack(topic.id);
+        const cached = await loadPack(packOwnerId(), topic.id);
         if (cached && packTopic.current === topic.id) setPack(cached);
       });
-  }, [setPage]);
+  }, [packOwnerId, setPage]);
 
   const navigate = useCallback((next: Page, topicId?: string) => {
     if (guestRef.current && !GUEST_PAGES.has(next)) { setSignInOpen(true); return; }
@@ -419,7 +458,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setJob(created);
 
     const finish = async (state: Job) => {
-      stream.current?.close();
+      stream.current?.abort();
       stream.current = null;
       if (state.status === 'failed') {
         setJob(null);
@@ -429,40 +468,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         const next = await apiGet(`/api/content/${created.id}`);
-        void savePack(topic.id, next);
+        void savePack(packOwnerId(), topic.id, next);
         if (packTopic.current === topic.id || !packTopic.current) { packTopic.current = topic.id; setPack(next); }
       } catch { /* the job view keeps polling state */ }
       setJob(null);
       await refresh().catch(() => {});
     };
 
-    // EventSource cannot send headers, so the token rides along as a parameter.
-    const token = getToken();
-    const url = `${API}/api/jobs/${created.id}/events${token ? `?token=${encodeURIComponent(token)}` : ''}`;
-    const source = new EventSource(url, { withCredentials: true } as EventSourceInit);
-    stream.current = source;
-    source.onmessage = (event) => {
-      const state: Job = JSON.parse(event.data);
-      setJob(state);
-      if (state.status === 'completed' || state.status === 'failed') void finish(state);
-    };
-    source.onerror = () => {
-      source.close();
+    // Item 23: fetch-stream with the Authorization header — the bearer
+    // token no longer rides in a `?token=` URL (EventSource cannot send
+    // headers, which is why the old code needed it).
+    const controller = new AbortController();
+    stream.current = controller;
+    let recovered = false;
+    const recover = () => {
+      if (recovered) return;
+      recovered = true;
       let checks = 0;
-      const recover = async () => {
+      const attempt = async () => {
         checks += 1;
         const state: Job | null = await apiGet(`/api/jobs/${created.id}`).catch(() => null);
-        if (state?.status === 'completed' && state.package) { await finish(state); return; }
+        if (state?.status === 'completed' && (state as any).package) { await finish(state); return; }
         if (state?.status === 'failed') { await finish(state); return; }
-        if (checks < 900) { setJob(state || created); window.setTimeout(recover, 1000); }
+        if (checks < 900) { setJob(state || created); window.setTimeout(attempt, 1000); }
         else {
           setJob(state || created);
           setJobError('This chapter is taking longer than usual. Keep this place open or return later — the job is still saved and will continue safely.');
         }
       };
-      void recover();
+      void attempt();
     };
-  }, [refresh, requireAccount, setPage]);
+    void streamGet(`/api/jobs/${created.id}/events`, ({ event, data }) => {
+      if (event !== 'message' && event !== 'job') return;
+      const state = (typeof data === 'string' ? JSON.parse(data) : data) as Job;
+      if (!state || typeof state !== 'object') return;
+      setJob(state);
+      if (state.status === 'completed' || state.status === 'failed') void finish(state);
+    }, controller.signal).catch((error: any) => {
+      if (error?.name === 'AbortError' || controller.signal.aborted) return;
+      recover();
+    });
+  }, [packOwnerId, refresh, requireAccount, setPage]);
 
   const complete = useCallback(async (topic: Topic) => {
     if (!requireAccount()) return;
@@ -485,7 +531,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   const signIn = useCallback(() => {
-    if (auth?.mode === 'demo') { proceed(); return; }
+    if ((auth?.mode || auth?.authMode) === 'demo') { proceed(); return; }
     remember('eduswarm.auth.attemptedAt', String(Date.now()));
     window.location.assign(`${API}/auth/google`);
   }, [auth, proceed]);
@@ -498,6 +544,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDashboard(null);
     setPlan(null);
     setProgress([]);
+    setSpaces([]);
+    setActiveSpaceIdState(null);
+    remember(SPACE_KEY, null);
     setGuest(false);
     remember(GUEST_KEY, null);
     remember(PAGE_KEY, 'dashboard');
@@ -598,6 +647,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AppState>(() => ({
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
+    spaces, activeSpaceId, setActiveSpace, refreshSpaces,
     retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
     openPalette: setPalette, openSignIn: setSignInOpen, openChat, closeChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
     dismissGuestNote: () => setGuestNote(false),
@@ -606,6 +656,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }), [
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
+    spaces, activeSpaceId, setActiveSpace, refreshSpaces,
     retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
     openChat, closeChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding,

@@ -39,6 +39,13 @@ import {
 import { LocalFsSourceStorage, makeStorageKey, type SourceStorage } from './storage.js';
 import { guardedFetch, type DnsLookupFn } from '../reader.js';
 
+/** Per-owner storage quota (item 5a/N6): existing version bytes + the new
+ *  upload must fit, else 413 QUOTA_EXCEEDED before any bytes are stored. */
+export function sourceOwnerQuotaBytes(env: NodeJS.ProcessEnv = process.env): number {
+  const parsed = Number(env.SOURCE_OWNER_QUOTA_BYTES);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 200 * 1024 * 1024;
+}
+
 export class SourcesError extends Error {
   constructor(
     message: string,
@@ -49,7 +56,7 @@ export class SourcesError extends Error {
   ) { super(message); this.name = 'SourcesError'; }
 }
 
-export type LlmFn = (messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>, opts?: { json?: boolean }) => Promise<{ text: string }>;
+export type LlmFn = (messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>, opts?: { json?: boolean; budgetMs?: number }) => Promise<{ text: string }>;
 
 export type SourcesServiceDeps = {
   store: Store;
@@ -228,6 +235,13 @@ export class SourcesService {
           if (src && src.status !== 'deleted') return { source: src, job: existingJob, deduplicated: true };
         }
       }
+      // Item 5a: imports are size-unknown before fetch, so the quota gate
+      // here is approximate — an owner already at quota cannot queue more
+      // imports. (Uploads enforce the exact sum+size check.)
+      const existingBytes = await repo.sumOwnerBytes(ownerId).catch(() => 0);
+      if (existingBytes >= sourceOwnerQuotaBytes()) {
+        throw new SourcesError('Your source storage is full — delete a source to import more.', 413, 'QUOTA_EXCEEDED', 'too_large');
+      }
       const now = this.nowIso();
       const source: StoredSource = {
         id: randomUUID(), ownerId, kind: identity.kind, identityKey: identity.identityKey,
@@ -293,6 +307,10 @@ export class SourcesService {
     }
     return this.withLock(async () => {
       const repo = await this.init();
+      const existingBytes = await repo.sumOwnerBytes(ownerId).catch(() => 0);
+      if (existingBytes + size > sourceOwnerQuotaBytes()) {
+        throw new SourcesError('That file would exceed your source storage quota — delete a source to free space.', 413, 'QUOTA_EXCEEDED', 'too_large');
+      }
       const now = this.nowIso();
       let sourceId: string;
       if (typeof input.sourceId === 'string' && input.sourceId) {
@@ -436,6 +454,13 @@ export class SourcesService {
           await repoNow.hardDeleteSource(pending.source.id);
           return { source: byVersion, deduplicated: true };
         }
+      }
+      // Quota recheck at store time (adversarial): intents do not reserve
+      // bytes, so many intents can each pass the intent-time gate and then
+      // all complete past the budget. Re-sum under the lock before storing.
+      const existingBytesNow = await repoNow.sumOwnerBytes(ownerId).catch(() => 0);
+      if (existingBytesNow + total > sourceOwnerQuotaBytes()) {
+        await failPending('That file would exceed your source storage quota — delete a source to free space.', 'too_large', 413, 'QUOTA_EXCEEDED');
       }
       await this.storage.put(pending.storageKey, buffer);
       const now = this.nowIso();
@@ -862,6 +887,22 @@ export class SourcesService {
     });
   }
 
+
+  /** Item 4: background-sweeper entry — recover stale jobs for ALL owners
+   *  (bounded), reusing the owner-scoped sweeper+dispatch per owner found. */
+  async sweepStaleOnce(limit = 10): Promise<number> {
+    try {
+      const repo = await this.repo();
+      const stale = await repo.listStaleJobs(this.nowIso(), limit);
+      const owners = [...new Set(stale.map((j) => j.ownerId))].slice(0, limit);
+      for (const ownerId of owners) await this.sweepOwner(ownerId);
+      return owners.length;
+    } catch (error) {
+      console.error('[sources] global stale sweep failed', String((error as Error)?.message || error).slice(0, 200));
+      return 0;
+    }
+  }
+
   private async sweepOwner(ownerId: string): Promise<void> {
     try {
       const repo = await this.repo();
@@ -999,6 +1040,12 @@ export class SourcesService {
     source: StoredSource,
     input: { hash: string; mime: string; sizeBytes: number; storageKey?: string; etag?: string; metadata: Record<string, unknown>; preCreatedId?: string },
   ): Promise<{ version: StoredSourceVersion; deduplicated: boolean }> {
+    // Serialized (no caller holds the create lock here — job paths only):
+    // URL imports are size-unknown at queue time, so the queue-time gate
+    // alone lets sequential/concurrent imports store past the owner quota
+    // (each ≤5/25MB body). Re-sum under the lock at version-create time and
+    // drop the freshly stored bytes on breach so nothing leaks untracked.
+    return this.withLock(async () => {
     const repo = await this.repo();
     if (input.preCreatedId) {
       const existing = await repo.getVersion(input.preCreatedId);
@@ -1013,8 +1060,14 @@ export class SourcesService {
       mime: input.mime, sizeBytes: input.sizeBytes, storageKey: input.storageKey,
       etag: input.etag, metadata: input.metadata, createdAt: this.nowIso(),
     };
+    const existingBytes = await repo.sumOwnerBytes(source.ownerId).catch(() => 0);
+    if (existingBytes + input.sizeBytes > sourceOwnerQuotaBytes()) {
+      if (input.storageKey) await this.storage.delete(input.storageKey).catch(() => undefined);
+      throw new SourceImportError('Your source storage is full — delete a source to import more.', 'too_large');
+    }
     const stored = await repo.createVersion(version);
     return { version: stored, deduplicated: stored.id !== version.id };
+    });
   }
 
   private async runImport(
@@ -1369,13 +1422,13 @@ export class SourcesService {
     return Boolean(this.llm) || this.llmConfiguredFn();
   }
 
-  private async callLlmJson(messages: Array<{ role: string; content: string }>): Promise<string> {
+  private async callLlmJson(messages: Array<{ role: string; content: string }>, budgetMs?: number): Promise<string> {
     const typed = messages as Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
     if (this.llm) {
-      const out = await this.llm(typed, { json: true });
+      const out = await this.llm(typed, { json: true, budgetMs });
       return String(out?.text || '');
     }
-    const out = await completeChat(typed, { json: true, tier: 'fast', maxModels: 2 });
+    const out = await completeChat(typed, { json: true, tier: 'fast', maxModels: 2, budgetMs });
     return String(out.text || '');
   }
 
@@ -1535,7 +1588,9 @@ export class SourcesService {
       });
       let rawText = '';
       try {
-        rawText = await this.callLlmJson([{ role: 'user', content: prompt }]);
+        // Item 8g: remaining transform-job budget (createdAt + job cap).
+        const jobBudgetMs = Math.max(10_000, Date.parse(job.createdAt || this.nowIso()) + MAX_JOB_MS_TRANSFORM - this.nowMs());
+        rawText = await this.callLlmJson([{ role: 'user', content: prompt }], jobBudgetMs);
       } catch (error) {
         lastIssues = [`model call failed: ${sanitizeText(String((error as Error)?.message || 'model unavailable'), 200)}`];
         break;

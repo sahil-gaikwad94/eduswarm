@@ -4,8 +4,9 @@ import { MessageCircleQuestion } from 'lucide-react';
 import { apiGet, apiPost } from '../../lib/api';
 import { Button, Card, Input, Select, useToast } from '../primitives';
 import { CitationChips } from './shared';
+import { newIdempotencyKey } from '../../lib/format';
 import {
-  MODE_INFO, isProcessingStatus, newIdempotencyKey, pollSourceJob, stageLabel,
+  MODE_INFO, isProcessingStatus, pollSourceJob, stageLabel,
   type PublicArtifact, type StoredSource, type TransformJobResponse,
 } from './types';
 
@@ -23,10 +24,11 @@ export function AskPanel({ source, onCitation }: {
   const [stage, setStage] = useState<string | undefined>(undefined);
   const aliveRef = useRef(true);
   const activeJobRef = useRef<string | null>(null);
+  const pollAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     aliveRef.current = true;
-    return () => { aliveRef.current = false; };
+    return () => { aliveRef.current = false; pollAbortRef.current?.abort(); };
   }, []);
 
   const notReady = isProcessingStatus(source.status) || source.status === 'failed';
@@ -60,7 +62,10 @@ export function AskPanel({ source, onCitation }: {
       if (!artifactId) {
         if (!data.jobId) throw new Error('The question did not return a job. Please try again.');
         activeJobRef.current = data.jobId;
-        const done = await pollSourceJob(data.jobId, { onStage: (j) => { if (aliveRef.current) setStage(j.stage); } });
+        pollAbortRef.current?.abort();
+        const pollController = new AbortController();
+        pollAbortRef.current = pollController;
+        const done = await pollSourceJob(data.jobId, { signal: pollController.signal, onStage: (j) => { if (aliveRef.current) setStage(j.stage); } });
         activeJobRef.current = null;
         if (!aliveRef.current) return;
         if (done.status === 'cancelled') { setError('Question cancelled.'); return; }
@@ -74,6 +79,7 @@ export function AskPanel({ source, onCitation }: {
       setAnswer(artifact);
       setStage('ready');
     } catch (e) {
+      if ((e as any)?.name === 'AbortError') return;
       if (aliveRef.current) setError((e as Error)?.message || 'This question could not be answered — please try again.');
     } finally {
       activeJobRef.current = null;

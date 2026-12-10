@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { createClient, RedisClientType } from 'redis';
 
@@ -9,6 +10,11 @@ export type StoredUser = {
   goals: Array<Record<string, unknown>>; activeGoal?: string; createdAt: string; updatedAt: string;
   /** Bearer revocation epoch (audit M3): bearer tokens carry `tv`; logout increments this. Absent on legacy rows = 0. */
   tokenVersion?: number;
+  /** Persistent XP balance (item 1): authoritative once set. Lazily
+   *  backfilled from historical XP activities (+ legacy discussion fold)
+   *  on first read/adjust so a retention-windowed activity list can never
+   *  shrink a learner's balance. */
+  xpBalance?: number;
 };
 export type StoredJob = Record<string, any> & { id: string };
 export type StoredContent = Record<string, any> & { id: string; ownerId: string; topicId: string };
@@ -112,18 +118,9 @@ export type StoredAgoraPost = {
   bestCommentId?: string | null; createdAt: string; updatedAt: string;
 };
 export type StoredMock = Record<string, any> & { id: string; ownerId: string; status: string };
-export type StoredDiscussionComment = {
-  id: string; postId: string; authorId: string; authorName: string; body: string; createdAt: string;
-};
-export type StoredDiscussion = Record<string, any> & {
-  id: string; kind: 'doubt' | 'thought' | 'shared-kit';
-  authorId: string; authorName: string; authorStreak?: number;
-  title: string; body: string; topicId?: string; topicTitle?: string; questionId?: string;
-  upvoterIds: string[]; comments: StoredDiscussionComment[];
-  isResolved: boolean; seeded?: boolean; seededVotes?: number; createdAt: string; updatedAt: string;
-};
-export type DiscussionsFilter = {
-  kind?: string; topicId?: string; questionId?: string; search?: string; authorId?: string; limit?: number;
+type LegacyDiscussion = Record<string, any> & {
+  id: string; authorId: string; upvoterIds?: string[]; seededVotes?: number;
+  comments?: Array<{ authorId: string }>;
 };
 export type StoredActivity = {
   id: string; ownerId: string; kind: string; date: string; createdAt: string; xp?: number;
@@ -135,9 +132,17 @@ export type StoredChatAttachment = {
   extractedText?: string; extractedChars?: number;
   imageDataUrl?: string; width?: number; height?: number;
   createdAt: string; expiresAt: string;
+  /** Set on consume (item 6): the row becomes the long-lived payload store
+   *  for message refs and no longer counts against the staged cap. */
+  consumedAt?: string | null;
 };
 export type StoredChatMessageAttachment = {
-  id: string; name: string; kind: StoredChatAttachmentKind; mime: string; size: number;
+  /** Legacy rows carry the full payload under `id`; new rows store only a
+   *  ref (`attachmentId`) plus display metadata — never extractedText or
+   *  imageDataUrl bytes (item 6, session-bloat fix). */
+  id?: string;
+  attachmentId?: string;
+  name: string; kind: StoredChatAttachmentKind; mime: string; size: number;
   extractedChars: number; extractedText?: string;
   imageDataUrl?: string; width?: number; height?: number;
 };
@@ -156,11 +161,39 @@ export type StoredChatSession = {
   pinned?: boolean; messages: StoredChatMessage[];
   /** Rolling working-memory summary (Sprint 2, refreshed every 8 turns). */
   summary?: string; summaryThrough?: number;
+  /** Item 6: set when the transcript passes 250 messages; cleared once the
+   *  summary is confirmed and the transcript is trimmed to the last 100. */
+  needsSummary?: boolean;
   /** List-view denormalizations (Mongo list projection computes these without shipping messages). */
   messageCount?: number; preview?: string;
   createdAt: string; updatedAt: string;
-};
+  /** DB-backed turn lease (item 5): holder + expiry so concurrent turns
+   *  on one session serialize across instances, not just in-process. */
+  turnLock?: { holder: string; expiresAt: string } | null;
+}
 type Session = { id: string; userId: string; expiresAt: Date };
+
+/** Mongo TTL indexes only honour BSON Dates (item 6/N5): convert the
+ *  ISO-string `expiresAt` field to a Date at the Mongo write layer.
+ *  Memory keeps strings; readers normalize both back to ISO. */
+export function toBsonTtlDoc<T extends Record<string, any>>(doc: T): Record<string, any> {
+  const out: Record<string, any> = { ...doc };
+  if (typeof out.expiresAt === 'string') {
+    const t = Date.parse(out.expiresAt);
+    if (Number.isFinite(t)) out.expiresAt = new Date(t);
+  }
+  return out;
+}
+
+/** Normalize a possibly-BSON-Date field back to the ISO-string shape the
+ *  rest of the codebase (and MemoryStore) already speaks. */
+export function isoField(value: unknown): string | undefined {
+  if (value instanceof Date) return value.toISOString();
+  return typeof value === 'string' ? value : undefined;
+}
+
+const cloneStamp = <T,>(value: T): T =>
+  (value === null || value === undefined ? value : structuredClone(value));
 
 export interface Store {
   connect(): Promise<void>;
@@ -179,6 +212,8 @@ export interface Store {
   saveContent(content: StoredContent): Promise<StoredContent>;
   getContent(ownerId: string, topicId: string): Promise<StoredContent | null>;
   listContent(ownerId: string): Promise<StoredContent[]>;
+  /** Item 9: id/topic/timestamps only — no package bodies (dashboard/XP paths). */
+  listContentSummaries(ownerId: string): Promise<Array<{ id?: string; ownerId: string; topicId: string; updatedAt?: string; savedAt?: string }>>;
   saveNote(note: StoredNote): Promise<StoredNote>;
   getNote(ownerId: string, topicId: string): Promise<StoredNote | null>;
   saveProgress(progress: StoredProgress): Promise<StoredProgress>;
@@ -187,13 +222,6 @@ export interface Store {
   saveMistake(mistake: StoredMistake): Promise<StoredMistake>;
   deleteMistake(ownerId: string, id: string): Promise<void>;
   listMistakes(ownerId: string): Promise<StoredMistake[]>;
-  saveDiscussion(post: StoredDiscussion): Promise<StoredDiscussion>;
-  getDiscussion(id: string): Promise<StoredDiscussion | null>;
-  listDiscussions(filter?: DiscussionsFilter): Promise<StoredDiscussion[]>;
-  toggleDiscussionUpvote(id: string, userId: string): Promise<{ post: StoredDiscussion; upvoted: boolean } | null>;
-  addDiscussionComment(id: string, comment: StoredDiscussionComment): Promise<StoredDiscussion | null>;
-  setDiscussionResolved(id: string, resolved: boolean): Promise<StoredDiscussion | null>;
-  seedDiscussions(posts: StoredDiscussion[]): Promise<number>;
   saveReview(review: StoredReview): Promise<StoredReview>;
   listReviews(ownerId: string): Promise<StoredReview[]>;
   saveMock(mock: StoredMock): Promise<StoredMock>;
@@ -201,6 +229,33 @@ export interface Store {
   listMocks(ownerId: string): Promise<StoredMock[]>;
   logActivity(activity: StoredActivity): Promise<void>;
   listActivities(ownerId: string, limit?: number): Promise<StoredActivity[]>;
+  /** Item 1: persistent XP balance. Lazily backfills from the FULL
+   *  historical activity sum (+ legacy discussion fold) on first use,
+   *  then applies `delta` atomically ($inc / synchronous Memory). When
+   *  `dedupeKey` is given, the award is recorded as an activity with that
+   *  id and replays are no-ops returning the current balance. */
+  adjustUserXp(userId: string, delta: number, opts?: { dedupeKey?: string; kind?: string; extra?: Record<string, unknown> }): Promise<number>;
+  /** Current balance, backfilling+persisting on first read (item 1). */
+  getUserXpBalance(userId: string): Promise<number>;
+  setUserXpBalance(userId: string, balance: number): Promise<void>;
+  /** Uncapped sum of every XP-bearing activity ever logged for the owner. */
+  sumXpActivities(ownerId: string): Promise<number>;
+  /** Item 4: conditional queued->dispatching claim; only the winner may
+   *  dispatch. With `staleBeforeIso`, dispatching/running rows older than
+   *  the cutoff are claimable again (sweeper recovery). */
+  claimJob(id: string, staleBeforeIso?: string): Promise<StoredJob | null>;
+  findJobByIdempotency(ownerId: string, key: string): Promise<StoredJob | null>;
+  /** Active legacy jobs untouched since `cutoffIso`, oldest first (sweeper). */
+  listStaleJobs(cutoffIso: string, limit?: number): Promise<StoredJob[]>;
+  /** Item 1: atomic blitz claim (findOneAndUpdate $setOnInsert pattern). */
+  recordBlitz(blitz: StoredBlitz): Promise<{ blitz: StoredBlitz; created: boolean }>;
+  /** Item 5: atomic chat append ($push+$slice) instead of whole-doc replace. */
+  appendChatMessage(sessionId: string, ownerId: string, message: StoredChatMessage, meta?: { title?: string; mode?: string; updatedAt?: string }): Promise<StoredChatSession | null>;
+  /** Item 5: field-level chat session patch ($set), never whole-doc. */
+  patchChatSession(ownerId: string, id: string, patch: Partial<StoredChatSession>): Promise<StoredChatSession | null>;
+  /** Item 5: DB-backed turn lease (180s TTL). False when a live lock is held. */
+  tryAcquireTurn(ownerId: string, sessionId: string, holderId: string): Promise<boolean>;
+  releaseTurn(ownerId: string, sessionId: string, holderId: string): Promise<void>;
   saveChatSession(session: StoredChatSession): Promise<StoredChatSession>;
   getChatSession(ownerId: string, id: string): Promise<StoredChatSession | null>;
   listChatSessions(ownerId: string, limit?: number): Promise<StoredChatSession[]>;
@@ -227,6 +282,8 @@ export interface Store {
   recordFlawAttempt(attempt: StoredFlawAttempt): Promise<{ attempt: StoredFlawAttempt; created: boolean }>;
   getFlawAttempt(flawId: string, userId: string): Promise<StoredFlawAttempt | null>;
   flawStats(flawId: string): Promise<{ attempts: number; correct: number }>;
+  /** Item 9: one-query batch stats for a list of flaws. */
+  flawStatsBatch(flawIds: string[]): Promise<Map<string, { attempts: number; correct: number }>>;
   saveBlitz(blitz: StoredBlitz): Promise<StoredBlitz>;
   getBlitz(ownerId: string, goal: string, date: string): Promise<StoredBlitz | null>;
   listBlitzes(goal: string, date: string): Promise<StoredBlitz[]>;
@@ -264,19 +321,6 @@ export interface Store {
 
 function channel(jobId: string) { return `eduswarm:job:${jobId}`; }
 
-function matchesDiscussionsFilter(post: StoredDiscussion, filter?: DiscussionsFilter): boolean {
-  if (!filter) return true;
-  if (filter.kind && post.kind !== filter.kind) return false;
-  if (filter.topicId && post.topicId !== filter.topicId) return false;
-  if (filter.questionId && post.questionId !== filter.questionId) return false;
-  if (filter.authorId && post.authorId !== filter.authorId) return false;
-  if (filter.search) {
-    const haystack = `${post.title} ${post.body} ${post.authorName} ${post.topicTitle || ''} ${post.topicId || ''}`.toLowerCase();
-    if (!filter.search.toLowerCase().split(/\s+/).filter(Boolean).every((token) => haystack.includes(token))) return false;
-  }
-  return true;
-}
-
 class MemoryStore implements Store {
   private users = new Map<string, StoredUser>();
   private jobs = new Map<string, StoredJob>();
@@ -284,7 +328,7 @@ class MemoryStore implements Store {
   private contents = new Map<string, StoredContent>();
   private notes = new Map<string, StoredNote>();
   private progress = new Map<string, StoredProgress>();
-  private discussions = new Map<string, StoredDiscussion>();
+  private discussions = new Map<string, LegacyDiscussion>(); // legacy rows only: XP fold + privacy wipe (write path deleted, item 14)
   private mistakes = new Map<string, StoredMistake>();
 
   private reviews = new Map<string, StoredReview>();
@@ -334,54 +378,26 @@ class MemoryStore implements Store {
   async saveContent(c: StoredContent) { this.contents.set(`${c.ownerId}:${c.topicId}`, c); return c; }
   async getContent(o: string, t: string) { return this.contents.get(`${o}:${t}`) || null; }
   async listContent(o: string) { return [...this.contents.values()].filter((c) => c.ownerId === o); }
+  async listContentSummaries(o: string) {
+    return [...this.contents.values()].filter((c) => c.ownerId === o)
+      .map((c) => ({ id: c.id, ownerId: c.ownerId, topicId: c.topicId, updatedAt: c.updatedAt, savedAt: c.savedAt }));
+  }
   async saveNote(n: StoredNote) { this.notes.set(`${n.ownerId}:${n.topicId}`, n); return n; }
   async getNote(o: string, t: string) { return this.notes.get(`${o}:${t}`) || null; }
-  async saveProgress(p: StoredProgress) { this.progress.set(`${p.ownerId}:${p.topicId}`, p); return p; }
-  async getProgress(o: string, t: string) { return this.progress.get(`${o}:${t}`) || null; }
-  async listProgress(o: string) { return [...this.progress.values()].filter((p) => p.ownerId === o); }
-  async saveDiscussion(post: StoredDiscussion) { this.discussions.set(post.id, post); return post; }
-  async getDiscussion(id: string) { return this.discussions.get(id) || null; }
-  async listDiscussions(filter: DiscussionsFilter = {}) {
-    const limit = Math.min(Math.max(Number(filter.limit) || 30, 1), 100);
-    return [...this.discussions.values()]
-      .filter((post) => matchesDiscussionsFilter(post, filter))
-      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
-      .slice(0, limit);
+  async saveProgress(p: StoredProgress) {
+    // Clone on write+read (item 5/D1): callers must not mutate stored rows
+    // by live reference — chat sessions and progress docs only, scoped so
+    // identity-dependent legacy code elsewhere is unaffected.
+    this.progress.set(`${p.ownerId}:${p.topicId}`, cloneStamp(p)); return cloneStamp(p);
   }
-  async toggleDiscussionUpvote(id: string, userId: string) {
-    const post = this.discussions.get(id);
-    if (!post) return null;
-    const upvoterIds = new Set(post.upvoterIds || []);
-    const upvoted = !upvoterIds.has(userId);
-    if (upvoted) upvoterIds.add(userId); else upvoterIds.delete(userId);
-    const next = { ...post, upvoterIds: [...upvoterIds], updatedAt: new Date().toISOString() };
-    this.discussions.set(id, next);
-    return { post: next, upvoted };
-  }
-  async addDiscussionComment(id: string, comment: StoredDiscussionComment) {
-    const post = this.discussions.get(id);
-    if (!post) return null;
-    const next = { ...post, comments: [...(post.comments || []), comment], updatedAt: new Date().toISOString() };
-    this.discussions.set(id, next);
-    return next;
-  }
-  async setDiscussionResolved(id: string, resolved: boolean) {
-    const post = this.discussions.get(id);
-    if (!post) return null;
-    const next = { ...post, isResolved: resolved, updatedAt: new Date().toISOString() };
-    this.discussions.set(id, next);
-    return next;
-  }
-  async seedDiscussions(posts: StoredDiscussion[]) {
-    let inserted = 0;
-    for (const post of posts) {
-      if (!this.discussions.has(post.id)) { this.discussions.set(post.id, post); inserted += 1; }
-    }
-    return inserted;
-  }
+  async getProgress(o: string, t: string) { const row = this.progress.get(`${o}:${t}`); return row ? cloneStamp(row) : null; }
+  async listProgress(o: string) { return [...this.progress.values()].filter((p) => p.ownerId === o).map((row) => cloneStamp(row)); }
   async saveMistake(m: StoredMistake) { this.mistakes.set(`${m.ownerId}:${m.id}`, m); return m; }
   async deleteMistake(o: string, id: string) { this.mistakes.delete(`${o}:${id}`); }
-  async listMistakes(o: string) { return [...this.mistakes.values()].filter((m) => m.ownerId === o); }
+  async listMistakes(o: string) {
+    return [...this.mistakes.values()].filter((m) => m.ownerId === o)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  }
   async saveReview(r: StoredReview) { this.reviews.set(`${r.ownerId}:${r.cardKey}`, r); return r; }
   async listReviews(o: string) { return [...this.reviews.values()].filter((r) => r.ownerId === o); }
   async saveMock(m: StoredMock) { this.mocks.set(m.id, m); return m; }
@@ -389,20 +405,166 @@ class MemoryStore implements Store {
   async listMocks(o: string) {
     return [...this.mocks.values()].filter((m) => m.ownerId === o).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
-  async logActivity(a: StoredActivity) { this.activities.push(a); }
+  async logActivity(a: StoredActivity) {
+    this.activities.push(a);
+    this.boundActivities(a.ownerId);
+  }
+  /** Retention bound (item 1): at most 5000 activities per owner in Memory;
+   *  XP balance lives on the user row, so trimming history never shrinks it. */
+  private boundActivities(ownerId: string, cap = 5000) {
+    let owned = 0;
+    for (const a of this.activities) if (a.ownerId === ownerId) owned += 1;
+    let excess = owned - cap;
+    if (excess <= 0) return;
+    this.activities = this.activities.filter((a) => {
+      if (a.ownerId !== ownerId) return true;
+      if (excess > 0) { excess -= 1; return false; }
+      return true;
+    });
+  }
   async listActivities(o: string, limit = 500) {
-    return this.activities.filter((a) => a.ownerId === o).slice(-limit);
+    // Newest-first (Mongo parity, item 6): sort copy, tie-break by insertion.
+    return this.activities
+      .map((a, i) => ({ a, i }))
+      .filter(({ a }) => a.ownerId === o)
+      .sort((x, y) => String(y.a.createdAt).localeCompare(String(x.a.createdAt)) || y.i - x.i)
+      .slice(0, limit)
+      .map(({ a }) => a);
+  }
+  private legacyDiscussionXp(userId: string): number {
+    let votes = 0;
+    for (const post of this.discussions.values()) {
+      if (post.authorId !== userId) continue;
+      votes += (post.upvoterIds?.length || 0) + (post.seededVotes || 0);
+    }
+    return votes * 2;
+  }
+  private xpBackfill(userId: string): number {
+    let base = this.legacyDiscussionXp(userId);
+    for (const a of this.activities) {
+      if (a.ownerId === userId && Number.isFinite(Number(a.xp))) base += Number(a.xp);
+    }
+    return base;
+  }
+  private xpDedupeKeys = new Map<string, Set<string>>();
+  async adjustUserXp(userId: string, delta: number, opts: { dedupeKey?: string; kind?: string; extra?: Record<string, unknown> } = {}): Promise<number> {
+    const user = this.users.get(userId);
+    if (!user) return 0;
+    if (user.xpBalance === undefined) user.xpBalance = this.xpBackfill(userId);
+    // Dedupe keys live OUTSIDE the activity list (item 1): retention trims
+    // old activity rows, and a replay must still be a no-op afterwards.
+    const seen = this.xpDedupeKeys.get(userId);
+    if (opts.dedupeKey && (seen?.has(opts.dedupeKey) || this.activities.some((a) => a.ownerId === userId && a.id === opts.dedupeKey))) {
+      return user.xpBalance;
+    }
+    if (opts.dedupeKey) {
+      const set = seen || new Set<string>();
+      set.add(opts.dedupeKey);
+      this.xpDedupeKeys.set(userId, set);
+    }
+    user.xpBalance = Math.max(0, Math.round(user.xpBalance + (Number(delta) || 0)));
+    this.activities.push({
+      id: opts.dedupeKey || randomUUID(), ownerId: userId, kind: opts.kind || 'xp',
+      date: new Date().toISOString().slice(0, 10), createdAt: new Date().toISOString(),
+      xp: Math.round(Number(delta) || 0), ...(opts.extra || {}),
+    });
+    this.boundActivities(userId);
+    return user.xpBalance;
+  }
+  async getUserXpBalance(userId: string): Promise<number> {
+    const user = this.users.get(userId);
+    if (!user) return 0;
+    if (user.xpBalance === undefined) user.xpBalance = this.xpBackfill(userId);
+    return user.xpBalance;
+  }
+  async setUserXpBalance(userId: string, balance: number): Promise<void> {
+    const user = this.users.get(userId);
+    if (user) user.xpBalance = Math.max(0, Math.round(Number(balance) || 0));
+  }
+  async sumXpActivities(ownerId: string): Promise<number> {
+    let total = 0;
+    for (const a of this.activities) if (a.ownerId === ownerId && Number.isFinite(Number(a.xp))) total += Number(a.xp);
+    return total;
+  }
+  async claimJob(id: string, staleBeforeIso?: string) {
+    const job = this.jobs.get(id);
+    if (!job) return Promise.resolve(null);
+    const stale = staleBeforeIso !== undefined && String(job.updatedAt || '') < staleBeforeIso;
+    const claimable = job.status === 'queued'
+      || ((job.status === 'dispatching' || job.status === 'running') && stale);
+    if (!claimable) return Promise.resolve(null);
+    const next = {
+      ...job, status: 'dispatching', dispatchAttempts: (Number(job.dispatchAttempts) || 0) + 1,
+      claimedAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    this.jobs.set(id, next);
+    return next;
+  }
+  async findJobByIdempotency(ownerId: string, key: string) {
+    return [...this.jobs.values()].find((j) => j.ownerId === ownerId && j.idempotencyKey === key) || null;
+  }
+  async listStaleJobs(cutoffIso: string, limit = 10) {
+    return [...this.jobs.values()]
+      .filter((j) => ['queued', 'running', 'dispatching'].includes(String(j.status)) && String(j.updatedAt || j.createdAt || '') <= cutoffIso)
+      .sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt)))
+      .slice(0, limit);
+  }
+  async recordBlitz(b: StoredBlitz) {
+    const key = `${b.ownerId}:${b.goal}:${b.date}`;
+    const existing = this.blitzes.get(key);
+    if (existing) return { blitz: existing, created: false };
+    this.blitzes.set(key, b);
+    return { blitz: b, created: true };
   }
   async saveChatSession(session: StoredChatSession) {
-    this.chatSessions.set(`${session.ownerId}:${session.id}`, session);
-    return session;
+    // Clone at both boundaries (item 5/D1): the live-reference bug let a
+    // caller mutate the stored doc without saving (or lose a concurrent
+    // writer's append). Turns now persist via appendChatMessage/patch.
+    const stored = cloneStamp(session);
+    this.chatSessions.set(`${session.ownerId}:${session.id}`, stored);
+    return cloneStamp(stored);
   }
   async getChatSession(ownerId: string, id: string) {
-    return this.chatSessions.get(`${ownerId}:${id}`) || null;
+    const found = this.chatSessions.get(`${ownerId}:${id}`);
+    return found ? cloneStamp(found) : null;
+  }
+  async appendChatMessage(sessionId: string, ownerId: string, message: StoredChatMessage, meta: { title?: string; mode?: string; updatedAt?: string } = {}) {
+    const key = `${ownerId}:${sessionId}`;
+    const session = this.chatSessions.get(key);
+    if (!session) return null;
+    const next: StoredChatSession = {
+      ...session,
+      messages: [...(session.messages || []), cloneStamp(message)].slice(-300),
+      ...(meta.title !== undefined ? { title: meta.title } : {}),
+      ...(meta.mode !== undefined ? { mode: meta.mode } : {}),
+      updatedAt: meta.updatedAt || new Date().toISOString(),
+    };
+    this.chatSessions.set(key, next);
+    return cloneStamp(next);
+  }
+  async patchChatSession(ownerId: string, id: string, patch: Partial<StoredChatSession>) {
+    const key = `${ownerId}:${id}`;
+    const session = this.chatSessions.get(key);
+    if (!session) return null;
+    const next: StoredChatSession = { ...session, ...cloneStamp(patch), id: session.id, ownerId: session.ownerId, updatedAt: patch.updatedAt || new Date().toISOString() };
+    this.chatSessions.set(key, next);
+    return cloneStamp(next);
+  }
+  async tryAcquireTurn(ownerId: string, sessionId: string, holderId: string): Promise<boolean> {
+    const session = this.chatSessions.get(`${ownerId}:${sessionId}`);
+    if (!session) return false;
+    const lock = session.turnLock;
+    if (lock && new Date(lock.expiresAt).getTime() > Date.now()) return false;
+    session.turnLock = { holder: holderId, expiresAt: new Date(Date.now() + 180_000).toISOString() };
+    return true;
+  }
+  async releaseTurn(ownerId: string, sessionId: string, holderId: string): Promise<void> {
+    const session = this.chatSessions.get(`${ownerId}:${sessionId}`);
+    if (session?.turnLock?.holder === holderId) session.turnLock = null;
   }
   async listChatSessions(ownerId: string, limit = 30) {
     // Match the Mongo contract: list rows carry messageCount/preview, never messages.
-    return [...this.chatSessions.values()]
+    return [...this.chatSessions.values()].map((session) => cloneStamp(session))
       .filter((session) => session.ownerId === ownerId)
       .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || String(b.updatedAt).localeCompare(String(a.updatedAt)))
       .slice(0, limit)
@@ -434,6 +596,9 @@ class MemoryStore implements Store {
     let live = 0;
     for (const [key, attachment] of this.chatAttachments) {
       if (attachment.ownerId !== ownerId) continue;
+      // Consumed rows (item 6) are the payload store behind message refs:
+      // never pruned by the staging sweep and never counted as staged.
+      if (attachment.consumedAt) continue;
       const expires = new Date(attachment.expiresAt).getTime();
       if (Number.isFinite(expires) && expires <= cutoff) this.chatAttachments.delete(key);
       else live += 1;
@@ -494,6 +659,17 @@ class MemoryStore implements Store {
     const rows = [...this.flawAttempts.values()].filter((a) => a.flawId === flawId);
     return { attempts: rows.length, correct: rows.filter((a) => a.correct).length };
   }
+  async flawStatsBatch(flawIds: string[]) {
+    const out = new Map<string, { attempts: number; correct: number }>();
+    for (const id of flawIds) out.set(id, { attempts: 0, correct: 0 });
+    for (const a of this.flawAttempts.values()) {
+      const row = out.get(a.flawId);
+      if (!row) continue;
+      row.attempts += 1;
+      if (a.correct) row.correct += 1;
+    }
+    return out;
+  }
   async saveBlitz(b: StoredBlitz) { this.blitzes.set(`${b.ownerId}:${b.goal}:${b.date}`, b); return b; }
   async getBlitz(ownerId: string, goal: string, date: string) { return this.blitzes.get(`${ownerId}:${goal}:${date}`) || null; }
   async listBlitzes(goal: string, date: string) {
@@ -532,7 +708,9 @@ class MemoryStore implements Store {
       .slice(0, Math.min(Math.max(limit, 1), 100));
   }
   async bumpKitForks(id: string) {
-    const kit = this.sharedKits.get(id);
+    // Kits are keyed by slug; callers pass the kit id (item 6 slug-key bug).
+    const kit = this.sharedKits.get(id)
+      || [...this.sharedKits.values()].find((k) => k.id === id);
     if (kit) this.sharedKits.set(kit.slug, { ...kit, forkCount: (kit.forkCount || 0) + 1 });
   }
   async saveAgoraPost(p: StoredAgoraPost) { this.agoraPosts.set(p.id, p); return p; }
@@ -639,12 +817,24 @@ class MongoRedisStore implements Store {
   private mongo: MongoClient;
   private database!: ReturnType<MongoClient['db']>;
   private publisher!: RedisClientType;
+  // Item 7/P3: ONE shared subscriber with in-process fan-out per channel,
+  // replacing a duplicate() client per viewer (each SSE stream previously
+  // held its own Redis connection).
+  private subscriber: RedisClientType | null = null;
+  private subscriberPromise: Promise<RedisClientType> | null = null;
+  private channelHandlers = new Map<string, Set<(event: any) => void>>();
   constructor(private mongoUrl: string, private redisUrl: string) { this.mongo = new MongoClient(mongoUrl); }
 
   async connect() {
     await this.mongo.connect();
     this.database = this.mongo.db();
     await this.database.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await this.database.collection('sessions').createIndex({ id: 1 }, { unique: true });
+    await this.database.collection('users').createIndex({ id: 1 }, { unique: true });
+    await this.database.collection('jobs').createIndex({ id: 1 }, { unique: true });
+    await this.database.collection('jobs').createIndex({ ownerId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+    await this.database.collection('jobs').createIndex({ status: 1, updatedAt: 1 });
+    await this.database.collection('activities').createIndex({ id: 1 }, { unique: true, sparse: true });
     await this.database.collection('users').createIndex({ provider: 1, providerSubject: 1 }, { unique: true, sparse: true });
     await this.database.collection('contents').createIndex({ ownerId: 1, topicId: 1 }, { unique: true });
     await this.database.collection('notes').createIndex({ ownerId: 1, topicId: 1 }, { unique: true });
@@ -655,17 +845,15 @@ class MongoRedisStore implements Store {
     await this.database.collection('mocks').createIndex({ ownerId: 1, createdAt: -1 });
     await this.database.collection('activities').createIndex({ ownerId: 1, createdAt: -1 });
     await this.database.collection('activities').createIndex({ ownerId: 1, date: 1 });
-    await this.database.collection('discussions').createIndex({ createdAt: -1 });
-    await this.database.collection('discussions').createIndex({ topicId: 1, createdAt: -1 });
-    await this.database.collection('discussions').createIndex({ kind: 1, createdAt: -1 });
-    await this.database.collection('discussions').createIndex({ authorId: 1, createdAt: -1 });
+    // Legacy discussions rows keep NO new indexes (write path deleted, item 14);
+    // remaining rows are read only by the XP-balance backfill + privacy wipe.
     await this.database.collection('chat_sessions').createIndex({ ownerId: 1, updatedAt: -1 });
+    await this.database.collection('chat_sessions').createIndex({ ownerId: 1, id: 1 }, { unique: true });
     await this.database.collection('chat_attachments').createIndex({ ownerId: 1, expiresAt: 1 });
-    // Retention (audit M5): staged attachments carry expiresAt; the TTL monitor
-    // sweeps them even when no prune-on-read runs. Note expiresAt is stored as
-    // an ISO string today, which MongoDB's TTL monitor ignores (Date-typed
-    // values only) — pruneChatAttachments remains the operative sweep until
-    // the field is written as a BSON Date.
+    // Retention (audit M5/item 6): expiresAt is now written as a BSON Date
+    // (toBsonTtlDoc at the Mongo write layer), so the TTL monitor sweeps
+    // staged attachments even when no prune-on-read runs; pruneChatAttachments
+    // also deletes legacy ISO-string rows.
     await this.database.collection('chat_attachments').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     await this.database.collection('learner_profiles').createIndex({ ownerId: 1, goal: 1 }, { unique: true });
     await this.database.collection('pending_chat_actions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
@@ -683,11 +871,50 @@ class MongoRedisStore implements Store {
     await this.database.collection('duel_tests').createIndex({ duelId: 1, userId: 1 });
     await this.database.collection('shared_kits').createIndex({ slug: 1 }, { unique: true });
     await this.database.collection('agora_posts').createIndex({ createdAt: -1 });
+    await this.database.collection('agora_posts').createIndex({ goal: 1, createdAt: -1 });
     await this.database.collection('agora_flaw_comments').createIndex({ flawId: 1, createdAt: 1 });
-    this.publisher = createClient({ url: this.redisUrl });
+    const redisSocket = {
+      reconnectStrategy: (retries: number) => Math.min(retries * 200, 5000),
+    };
+    const logRedisError = (error: unknown) => {
+      console.error({ kind: 'redis_error', error: String((error as Error)?.message || error).slice(0, 300) });
+    };
+    this.publisher = createClient({ url: this.redisUrl, socket: redisSocket });
+    this.publisher.on('error', logRedisError);
     await this.publisher.connect();
+    this.subscriber = createClient({ url: this.redisUrl, socket: redisSocket });
+    this.subscriber.on('error', logRedisError);
+    await this.subscriber.connect();
   }
-  async close() { await this.publisher?.quit(); await this.mongo.close(); }
+  async close() {
+    try { await this.subscriber?.quit(); } catch { /* already closed */ }
+    try { await this.publisher?.quit(); } catch { /* already closed */ }
+    await this.mongo.close();
+  }
+  private async ensureSubscriber(): Promise<RedisClientType> {
+    if (this.subscriber && this.subscriber.isReady) return this.subscriber;
+    if (!this.subscriberPromise) {
+      const client = this.subscriber;
+      this.subscriberPromise = (async () => {
+        const target = client ?? createClient({
+          url: this.redisUrl,
+          socket: { reconnectStrategy: (retries: number) => Math.min(retries * 200, 5000) },
+        });
+        if (!client) target.on('error', (error: unknown) => {
+          console.error({ kind: 'redis_error', error: String((error as Error)?.message || error).slice(0, 300) });
+        });
+        this.subscriber = target as RedisClientType;
+        if (!target.isReady && !(target as any).isOpen) await target.connect();
+        return this.subscriber;
+      })();
+    }
+    try {
+      return await this.subscriberPromise;
+    } catch (error) {
+      this.subscriberPromise = null;
+      throw error;
+    }
+  }
   getDatabase() { return this.database as unknown; }
   async getUser(id: string) { return await this.database.collection<StoredUser>('users').findOne({ id }, { projection: { _id: 0 } }); }
   async upsertUser(u: StoredUser) { await this.database.collection<StoredUser>('users').replaceOne({ id: u.id }, u, { upsert: true }); return u; }
@@ -716,55 +943,15 @@ class MongoRedisStore implements Store {
   async saveContent(c: StoredContent) { await this.database.collection<StoredContent>('contents').replaceOne({ ownerId: c.ownerId, topicId: c.topicId }, c, { upsert: true }); return c; }
   async getContent(o: string, t: string) { return await this.database.collection<StoredContent>('contents').findOne({ ownerId: o, topicId: t }, { projection: { _id: 0 } }); }
   async listContent(o: string) { return await this.database.collection<StoredContent>('contents').find({ ownerId: o }, { projection: { _id: 0 } }).toArray(); }
+  async listContentSummaries(o: string) {
+    return await this.database.collection<StoredContent>('contents')
+      .find({ ownerId: o }, { projection: { _id: 0, id: 1, ownerId: 1, topicId: 1, updatedAt: 1, savedAt: 1 } }).toArray();
+  }
   async saveNote(n: StoredNote) { await this.database.collection<StoredNote>('notes').replaceOne({ ownerId: n.ownerId, topicId: n.topicId }, n, { upsert: true }); return n; }
   async getNote(o: string, t: string) { return await this.database.collection<StoredNote>('notes').findOne({ ownerId: o, topicId: t }, { projection: { _id: 0 } }); }
   async saveProgress(p: StoredProgress) { await this.database.collection<StoredProgress>('progress').replaceOne({ ownerId: p.ownerId, topicId: p.topicId }, p, { upsert: true }); return p; }
   async getProgress(o: string, t: string) { return await this.database.collection<StoredProgress>('progress').findOne({ ownerId: o, topicId: t }, { projection: { _id: 0 } }); }
   async listProgress(o: string) { return await this.database.collection<StoredProgress>('progress').find({ ownerId: o }, { projection: { _id: 0 } }).toArray(); }
-  async saveDiscussion(post: StoredDiscussion) { await this.database.collection<StoredDiscussion>('discussions').replaceOne({ id: post.id }, post, { upsert: true }); return post; }
-  async getDiscussion(id: string) { return await this.database.collection<StoredDiscussion>('discussions').findOne({ id }, { projection: { _id: 0 } }); }
-  async listDiscussions(filter: DiscussionsFilter = {}) {
-    const limit = Math.min(Math.max(Number(filter.limit) || 30, 1), 100);
-    const query: Record<string, unknown> = {};
-    if (filter.kind) query.kind = filter.kind;
-    if (filter.topicId) query.topicId = filter.topicId;
-    if (filter.questionId) query.questionId = filter.questionId;
-    if (filter.authorId) query.authorId = filter.authorId;
-    const docs = await this.database.collection<StoredDiscussion>('discussions').find(query, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(filter.search ? 500 : limit).toArray();
-    return docs.filter((post) => matchesDiscussionsFilter(post, filter)).slice(0, limit);
-  }
-  async toggleDiscussionUpvote(id: string, userId: string) {
-    const post = await this.database.collection<StoredDiscussion>('discussions').findOne({ id }, { projection: { _id: 0 } });
-    if (!post) return null;
-    const upvoterIds = new Set(post.upvoterIds || []);
-    const upvoted = !upvoterIds.has(userId);
-    if (upvoted) upvoterIds.add(userId); else upvoterIds.delete(userId);
-    const next: StoredDiscussion = { ...post, upvoterIds: [...upvoterIds], updatedAt: new Date().toISOString() };
-    await this.database.collection<StoredDiscussion>('discussions').replaceOne({ id }, next);
-    return { post: next, upvoted };
-  }
-  async addDiscussionComment(id: string, comment: StoredDiscussionComment) {
-    const post = await this.database.collection<StoredDiscussion>('discussions').findOne({ id }, { projection: { _id: 0 } });
-    if (!post) return null;
-    const next: StoredDiscussion = { ...post, comments: [...(post.comments || []), comment], updatedAt: new Date().toISOString() };
-    await this.database.collection<StoredDiscussion>('discussions').replaceOne({ id }, next);
-    return next;
-  }
-  async setDiscussionResolved(id: string, resolved: boolean) {
-    return await this.database.collection<StoredDiscussion>('discussions').findOneAndUpdate(
-      { id },
-      { $set: { isResolved: resolved, updatedAt: new Date().toISOString() } },
-      { returnDocument: 'after', projection: { _id: 0 } },
-    );
-  }
-  async seedDiscussions(posts: StoredDiscussion[]) {
-    let inserted = 0;
-    for (const post of posts) {
-      const result = await this.database.collection<StoredDiscussion>('discussions').updateOne({ id: post.id }, { $setOnInsert: post }, { upsert: true });
-      if (result.upsertedCount) inserted += 1;
-    }
-    return inserted;
-  }
   async saveMistake(m: StoredMistake) { await this.database.collection<StoredMistake>('mistakes').replaceOne({ ownerId: m.ownerId, id: m.id }, m, { upsert: true }); return m; }
   async deleteMistake(o: string, id: string) { await this.database.collection<StoredMistake>('mistakes').deleteOne({ ownerId: o, id }); }
   async listMistakes(o: string) { return await this.database.collection<StoredMistake>('mistakes').find({ ownerId: o }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray(); }
@@ -777,12 +964,121 @@ class MongoRedisStore implements Store {
   async listActivities(o: string, limit = 500) {
     return await this.database.collection<StoredActivity>('activities').find({ ownerId: o }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(limit).toArray();
   }
+  async sumXpActivities(ownerId: string): Promise<number> {
+    const rows = await this.database.collection<StoredActivity>('activities').aggregate([
+      { $match: { ownerId } },
+      { $group: { _id: null, total: { $sum: { $cond: [{ $isNumber: '$xp' }, '$xp', 0] } } } },
+    ]).toArray();
+    return Number(rows[0]?.total || 0);
+  }
+  private async xpBackfillBase(userId: string): Promise<number> {
+    let base = await this.sumXpActivities(userId);
+    // Legacy discussion fold (item 14): rows predate the deletion; their
+    // upvote XP was counted by the old snapshot aggregate (votes * 2).
+    const legacy = await this.database.collection<LegacyDiscussion>('discussions')
+      .find({ authorId: userId }, { projection: { _id: 0, upvoterIds: 1, seededVotes: 1 } }).toArray();
+    for (const post of legacy) base += ((post.upvoterIds?.length || 0) + (post.seededVotes || 0)) * 2;
+    return base;
+  }
+  private async ensureXpBalance(userId: string): Promise<number> {
+    const user = await this.getUser(userId);
+    if (!user) return 0;
+    if (user.xpBalance !== undefined) return user.xpBalance;
+    const base = await this.xpBackfillBase(userId);
+    await this.database.collection<StoredUser>('users').updateOne(
+      { id: userId, xpBalance: { $exists: false } }, { $set: { xpBalance: base } });
+    const fresh = await this.getUser(userId);
+    return fresh?.xpBalance ?? base;
+  }
+  async adjustUserXp(userId: string, delta: number, opts: { dedupeKey?: string; kind?: string; extra?: Record<string, unknown> } = {}): Promise<number> {
+    const balance = await this.ensureXpBalance(userId);
+    const amount = Math.round(Number(delta) || 0);
+    if (opts.dedupeKey) {
+      const dup = await this.database.collection<StoredActivity>('activities').findOne({ id: opts.dedupeKey, ownerId: userId });
+      if (dup) return balance;
+    }
+    const stamp = new Date().toISOString();
+    try {
+      await this.database.collection<StoredActivity>('activities').insertOne({
+        id: opts.dedupeKey || randomUUID(), ownerId: userId, kind: opts.kind || 'xp',
+        date: stamp.slice(0, 10), createdAt: stamp, xp: amount, ...(opts.extra || {}),
+      } as StoredActivity);
+    } catch (error: any) {
+      // Unique-id race: another writer already recorded this award.
+      if (error?.code === 11000) {
+        const fresh = await this.getUser(userId);
+        return fresh?.xpBalance ?? balance;
+      }
+      throw error;
+    }
+    const updated = await this.database.collection<StoredUser>('users').findOneAndUpdate(
+      { id: userId }, { $inc: { xpBalance: amount } },
+      { returnDocument: 'after', projection: { _id: 0, xpBalance: 1 } });
+    return Math.max(0, Number(updated?.xpBalance ?? balance + amount));
+  }
+  async getUserXpBalance(userId: string): Promise<number> { return this.ensureXpBalance(userId); }
+  async setUserXpBalance(userId: string, balance: number): Promise<void> {
+    await this.database.collection<StoredUser>('users').updateOne({ id: userId }, { $set: { xpBalance: Math.max(0, Math.round(Number(balance) || 0)) } });
+  }
+  async claimJob(id: string, staleBeforeIso?: string) {
+    const nowIso = new Date().toISOString();
+    const or: Record<string, unknown>[] = [{ status: 'queued' }];
+    if (staleBeforeIso) or.push({ status: { $in: ['dispatching', 'running'] }, updatedAt: { $lt: staleBeforeIso } });
+    return await this.database.collection<StoredJob>('jobs').findOneAndUpdate(
+      { id, $or: or },
+      { $set: { status: 'dispatching', claimedAt: nowIso, updatedAt: nowIso }, $inc: { dispatchAttempts: 1 } },
+      { returnDocument: 'after', projection: { _id: 0 } });
+  }
+  async findJobByIdempotency(ownerId: string, key: string) {
+    return await this.database.collection<StoredJob>('jobs').findOne({ ownerId, idempotencyKey: key }, { projection: { _id: 0 } });
+  }
+  async listStaleJobs(cutoffIso: string, limit = 10) {
+    return await this.database.collection<StoredJob>('jobs')
+      .find({ status: { $in: ['queued', 'running', 'dispatching'] }, updatedAt: { $lte: cutoffIso } }, { projection: { _id: 0 } })
+      .sort({ updatedAt: 1 }).limit(limit).toArray();
+  }
   async saveChatSession(session: StoredChatSession) {
     await this.database.collection<StoredChatSession>('chat_sessions').replaceOne({ ownerId: session.ownerId, id: session.id }, session, { upsert: true });
     return session;
   }
   async getChatSession(ownerId: string, id: string) {
     return await this.database.collection<StoredChatSession>('chat_sessions').findOne({ ownerId, id }, { projection: { _id: 0 } });
+  }
+  async appendChatMessage(sessionId: string, ownerId: string, message: StoredChatMessage, meta: { title?: string; mode?: string; updatedAt?: string } = {}) {
+    const set: Record<string, unknown> = { updatedAt: meta.updatedAt || new Date().toISOString() };
+    if (meta.title !== undefined) set.title = meta.title;
+    if (meta.mode !== undefined) set.mode = meta.mode;
+    return await this.database.collection<StoredChatSession>('chat_sessions').findOneAndUpdate(
+      { ownerId, id: sessionId },
+      { $push: { messages: { $each: [message], $slice: -300 } }, $set: set },
+      { returnDocument: 'after', projection: { _id: 0 } });
+  }
+  async patchChatSession(ownerId: string, id: string, patch: Partial<StoredChatSession>) {
+    const { id: _pid, ownerId: _poid, ...fields } = patch as Record<string, unknown>;
+    const set: Record<string, unknown> = { ...fields, updatedAt: (patch.updatedAt as string) || new Date().toISOString() };
+    return await this.database.collection<StoredChatSession>('chat_sessions').findOneAndUpdate(
+      { ownerId, id }, { $set: set },
+      { returnDocument: 'after', projection: { _id: 0 } });
+  }
+  async tryAcquireTurn(ownerId: string, sessionId: string, holderId: string): Promise<boolean> {
+    const nowIso = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 180_000).toISOString();
+    const doc = await this.database.collection<StoredChatSession>('chat_sessions').findOneAndUpdate(
+      {
+        ownerId, id: sessionId,
+        $or: [
+          { turnLock: { $exists: false } },
+          { turnLock: null },
+          { 'turnLock.expiresAt': { $lt: nowIso } },
+        ],
+      },
+      { $set: { turnLock: { holder: holderId, expiresAt } } },
+      { returnDocument: 'after', projection: { _id: 0, id: 1 } });
+    return Boolean(doc);
+  }
+  async releaseTurn(ownerId: string, sessionId: string, holderId: string): Promise<void> {
+    await this.database.collection<StoredChatSession>('chat_sessions').updateOne(
+      { ownerId, id: sessionId, 'turnLock.holder': holderId }, { $set: { turnLock: null } });
   }
   async listChatSessions(ownerId: string, limit = 30) {
     // Never project messages out with find(): callers read messageCount/preview,
@@ -806,19 +1102,31 @@ class MongoRedisStore implements Store {
     await this.database.collection<StoredChatSession>('chat_sessions').deleteOne({ ownerId, id });
   }
   async saveChatAttachment(attachment: StoredChatAttachment) {
-    await this.database.collection<StoredChatAttachment>('chat_attachments').replaceOne({ ownerId: attachment.ownerId, id: attachment.id }, attachment, { upsert: true });
+    await this.database.collection('chat_attachments').replaceOne({ ownerId: attachment.ownerId, id: attachment.id }, toBsonTtlDoc(attachment), { upsert: true });
     return attachment;
   }
   async getChatAttachment(ownerId: string, id: string) {
-    return await this.database.collection<StoredChatAttachment>('chat_attachments').findOne({ ownerId, id }, { projection: { _id: 0 } });
+    const row = await this.database.collection<StoredChatAttachment>('chat_attachments').findOne({ ownerId, id }, { projection: { _id: 0 } });
+    if (!row) return null;
+    const expiresAt = isoField(row.expiresAt as unknown);
+    const consumedAt = (row as any).consumedAt === null || (row as any).consumedAt === undefined
+      ? ((row as any).consumedAt ?? null) : (isoField((row as any).consumedAt as unknown) || (row as any).consumedAt);
+    return { ...row, ...(expiresAt ? { expiresAt } : {}), consumedAt };
   }
   async deleteChatAttachment(ownerId: string, id: string) {
     await this.database.collection<StoredChatAttachment>('chat_attachments').deleteOne({ ownerId, id });
   }
   async pruneChatAttachments(ownerId: string, now: string | Date | number = new Date()) {
-    const cutoff = now instanceof Date ? now.toISOString() : typeof now === 'number' ? new Date(now).toISOString() : now;
-    await this.database.collection<StoredChatAttachment>('chat_attachments').deleteMany({ ownerId, expiresAt: { $lte: cutoff } });
-    return await this.database.collection<StoredChatAttachment>('chat_attachments').countDocuments({ ownerId });
+    const cutoffIso = now instanceof Date ? now.toISOString() : typeof now === 'number' ? new Date(now).toISOString() : now;
+    // BSON-Date rows (new) and legacy ISO-string rows both expire here.
+    // Consumed rows (item 6) are message-ref payloads: exempt from the
+    // staging sweep (their far-future expiresAt also keeps the TTL index
+    // off them) and excluded from the staged live count.
+    const unconsumed = { $or: [{ consumedAt: { $exists: false } }, { consumedAt: null }] };
+    await this.database.collection('chat_attachments').deleteMany({
+      ownerId, $and: [unconsumed, { $or: [{ expiresAt: { $lte: new Date(cutoffIso) } }, { expiresAt: { $lte: cutoffIso } }] }],
+    });
+    return await this.database.collection<StoredChatAttachment>('chat_attachments').countDocuments({ ownerId, $or: [{ consumedAt: { $exists: false } }, { consumedAt: null }] });
   }
   async getLearnerProfile(ownerId: string, goal: string) {
     return await this.database.collection<StoredLearnerProfile>('learner_profiles').findOne({ ownerId, goal }, { projection: { _id: 0 } });
@@ -828,11 +1136,16 @@ class MongoRedisStore implements Store {
     return p;
   }
   async savePendingChatAction(a: StoredPendingChatAction) {
-    await this.database.collection<StoredPendingChatAction>('pending_chat_actions').replaceOne({ ownerId: a.ownerId, id: a.id }, a, { upsert: true });
+    await this.database.collection('pending_chat_actions').replaceOne({ ownerId: a.ownerId, id: a.id }, toBsonTtlDoc(a), { upsert: true });
     return a;
   }
   async getPendingChatAction(ownerId: string, id: string) {
-    return await this.database.collection<StoredPendingChatAction>('pending_chat_actions').findOne({ ownerId, id }, { projection: { _id: 0 } });
+    const row = await this.database.collection<StoredPendingChatAction>('pending_chat_actions').findOne({ ownerId, id }, { projection: { _id: 0 } });
+    if (!row) return null;
+    const expiresAt = isoField(row.expiresAt as unknown) || row.expiresAt;
+    const consumedAt = (row.consumedAt === null || row.consumedAt === undefined)
+      ? (row.consumedAt ?? null) : (isoField(row.consumedAt as unknown) || row.consumedAt);
+    return { ...row, expiresAt, consumedAt };
   }
   async consumePendingChatAction(ownerId: string, id: string, at: string) {
     return await this.database.collection<StoredPendingChatAction>('pending_chat_actions').findOneAndUpdate(
@@ -842,10 +1155,19 @@ class MongoRedisStore implements Store {
     );
   }
   async getReaderCache(key: string) {
-    return await this.database.collection<StoredReaderCacheEntry>('reader_cache').findOne({ key }, { projection: { _id: 0 } });
+    // Expiry contract parity (item 6): expired entries read as null and are
+    // deleted on read (both impls), instead of leaking stale articles.
+    const row = await this.database.collection<StoredReaderCacheEntry>('reader_cache').findOne({ key }, { projection: { _id: 0 } });
+    if (!row) return null;
+    const expiresAt = isoField(row.expiresAt as unknown);
+    if (!expiresAt || new Date(expiresAt).getTime() <= Date.now()) {
+      await this.database.collection('reader_cache').deleteOne({ key });
+      return null;
+    }
+    return { ...row, expiresAt };
   }
   async saveReaderCache(entry: StoredReaderCacheEntry) {
-    await this.database.collection<StoredReaderCacheEntry>('reader_cache').replaceOne({ key: entry.key }, entry, { upsert: true });
+    await this.database.collection('reader_cache').replaceOne({ key: entry.key }, toBsonTtlDoc(entry), { upsert: true });
     return entry;
   }
   async getReadingState(ownerId: string, url: string) {
@@ -877,7 +1199,28 @@ class MongoRedisStore implements Store {
     const rows = await this.database.collection<StoredFlawAttempt>('agora_flaw_attempts').find({ flawId }).toArray();
     return { attempts: rows.length, correct: rows.filter((r) => r.correct).length };
   }
+  async flawStatsBatch(flawIds: string[]) {
+    const out = new Map<string, { attempts: number; correct: number }>();
+    for (const id of flawIds) out.set(id, { attempts: 0, correct: 0 });
+    if (!flawIds.length) return out;
+    const rows = await this.database.collection<StoredFlawAttempt>('agora_flaw_attempts').aggregate([
+      { $match: { flawId: { $in: flawIds } } },
+      { $group: { _id: '$flawId', attempts: { $sum: 1 }, correct: { $sum: { $cond: ['$correct', 1, 0] } } } },
+    ]).toArray();
+    for (const row of rows as Array<{ _id: string; attempts: number; correct: number }>) {
+      out.set(String(row._id), { attempts: Number(row.attempts || 0), correct: Number(row.correct || 0) });
+    }
+    return out;
+  }
   async saveBlitz(b: StoredBlitz) { await this.database.collection<StoredBlitz>('daily_blitzes').replaceOne({ ownerId: b.ownerId, goal: b.goal, date: b.date }, b, { upsert: true }); return b; }
+  async recordBlitz(b: StoredBlitz) {
+    const doc = await this.database.collection<StoredBlitz>('daily_blitzes').findOneAndUpdate(
+      { ownerId: b.ownerId, goal: b.goal, date: b.date },
+      { $setOnInsert: b },
+      { upsert: true, returnDocument: 'after', projection: { _id: 0 } });
+    const winner = (doc || b) as StoredBlitz;
+    return { blitz: winner, created: winner.id === b.id };
+  }
   async getBlitz(ownerId: string, goal: string, date: string) {
     return await this.database.collection<StoredBlitz>('daily_blitzes').findOne({ ownerId, goal, date }, { projection: { _id: 0 } });
   }
@@ -907,7 +1250,7 @@ class MongoRedisStore implements Store {
   async listSharedKits(limit = 30) {
     return await this.database.collection<StoredSharedKit>('shared_kits').find({}, { projection: { _id: 0 } }).sort({ forkCount: -1, createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 100)).toArray();
   }
-  async bumpKitForks(id: string) { await this.database.collection<StoredSharedKit>('shared_kits').updateOne({ id }, { $inc: { forkCount: 1 } }); }
+  async bumpKitForks(id: string) { await this.database.collection<StoredSharedKit>('shared_kits').updateOne({ $or: [{ id }, { slug: id }] }, { $inc: { forkCount: 1 } }); } // slug-key bug fix (item 6)
   async saveAgoraPost(p: StoredAgoraPost) { await this.database.collection<StoredAgoraPost>('agora_posts').replaceOne({ id: p.id }, p, { upsert: true }); return p; }
   async getAgoraPost(id: string) { return await this.database.collection<StoredAgoraPost>('agora_posts').findOne({ id }, { projection: { _id: 0 } }); }
   async listAgoraPosts(goal?: string, limit = 30) {
@@ -931,12 +1274,38 @@ class MongoRedisStore implements Store {
   async listFlawComments(flawId: string) {
     return await this.database.collection<StoredFlawComment>('agora_flaw_comments').find({ flawId }, { projection: { _id: 0 } }).sort({ createdAt: 1 }).toArray();
   }
-  async publish(id: string, event: unknown) { await this.publisher.publish(channel(id), JSON.stringify(event)); }
+  async publish(id: string, event: unknown) {
+    try {
+      await this.publisher.publish(channel(id), JSON.stringify(event));
+    } catch (error) {
+      console.error({ kind: 'redis_publish_failed', jobId: id, error: String((error as Error)?.message || error).slice(0, 300) });
+    }
+  }
   async subscribe(id: string, h: (event: any) => void) {
-    const sub = this.publisher.duplicate();
-    await sub.connect();
-    await sub.subscribe(channel(id), (p) => h(JSON.parse(p)));
-    return async () => { await sub.unsubscribe(channel(id)); await sub.quit(); };
+    const name = channel(id);
+    const sub = await this.ensureSubscriber();
+    let handlers = this.channelHandlers.get(name);
+    if (!handlers) {
+      handlers = new Set();
+      this.channelHandlers.set(name, handlers);
+      await sub.subscribe(name, (message: string) => {
+        let parsed: any;
+        try { parsed = JSON.parse(message); } catch { return; }
+        for (const handler of [...(this.channelHandlers.get(name) || [])]) {
+          try { handler(parsed); } catch { /* one viewer must not break fan-out */ }
+        }
+      });
+    }
+    handlers.add(h);
+    return async () => {
+      const current = this.channelHandlers.get(name);
+      if (!current) return;
+      current.delete(h);
+      if (current.size === 0) {
+        this.channelHandlers.delete(name);
+        await sub.unsubscribe(name).catch(() => undefined);
+      }
+    };
   }
   async listNotes(o: string) { return await this.database.collection<StoredNote>('notes').find({ ownerId: o }, { projection: { _id: 0 } }).toArray(); }
   async listReadingStates(o: string) { return await this.database.collection<StoredReadingState>('reading_state').find({ ownerId: o }, { projection: { _id: 0 } }).toArray(); }
@@ -970,7 +1339,7 @@ class MongoRedisStore implements Store {
     // Strip this author's comments from other people's discussions (ids first,
     // so a resolved marker pointing at a removed comment can be cleared).
     {
-      const candidates = await db.collection<StoredDiscussion>('discussions').find({ 'comments.authorId': ownerId }, { projection: { _id: 0, id: 1, comments: 1 } }).toArray();
+      const candidates = await db.collection<LegacyDiscussion>('discussions').find({ 'comments.authorId': ownerId }, { projection: { _id: 0, id: 1, comments: 1 } }).toArray();
       let removed = 0;
       for (const post of candidates) {
         const kept = (post.comments || []).filter((c) => c.authorId !== ownerId);

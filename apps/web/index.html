@@ -34,6 +34,9 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/brand/icon-32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/brand/icon-180.png" />
     <link rel="manifest" href="/site.webmanifest" />
+    <!-- Item 20: the Bricolage + Instrument latin fonts are preloaded from
+         main.tsx (?url imports): Vite does not rewrite /node_modules hrefs
+         here, so a static link would 404 in production. -->
     <meta name="application-name" content="eduSwarm" />
     <meta name="apple-mobile-web-app-title" content="eduSwarm" />
     <script>

@@ -4,11 +4,14 @@
  * inline annotations, executable code duels, forkable kits, proof-of-mastery
  * badges, and XP bounties on questions.
  *
- * Everything here is deterministic and server-graded: flaw answers and blitz
- * keys never ship before the attempt, duel counterexamples are verified
- * against client-run sandbox output, and bounty payouts are recorded once.
+ * Flaw answers and blitz keys are server-graded and never ship before the
+ * attempt. Code duels are the honest exception (item 2): counterexample
+ * execution happens only in the browser sandbox, so duel reports are
+ * SELF-REPORTED (verified:false) and earn no XP or verifiedCount credit —
+ * Part IV's isolated server-side runner will replace self-reporting with
+ * real verification. Bounty payouts are recorded once.
  */
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import { getCatalog, getTopic } from './curriculum.js';
 import { seededShuffle, dateKey } from './intelligence.js';
@@ -24,6 +27,8 @@ type AgoraDeps = {
   requireUser: (req: Request, res: Response) => Promise<StoredUser | null>;
   param: (value: string | string[] | undefined) => string;
   now: () => string;
+  /** Shared goal rule (item 3, wired by server.ts). */
+  goalFor?: (user: StoredUser, explicit?: string) => string;
 };
 
 // ------------------------------------------------------------------ seeds
@@ -128,10 +133,17 @@ async function masteryBadge(
   if (!topic) return null;
   const loadedKey = `${authorId}:${goal}:loaded`;
   if (!cache.has(loadedKey)) {
-    const progress = await store.listProgress(authorId).catch(() => []);
-    const mastery = masteryMapFor(goal, progress as any);
-    cache.set(loadedKey, null);
-    for (const [tid, m] of mastery) cache.set(`${authorId}:${goal}:${tid}`, m.attempts > 0 ? m.score : null);
+    // Item 9: cache the PROMISE synchronously so parallel badge lookups for
+    // the same author share ONE listProgress instead of racing per flaw.
+    const loading = (async () => {
+      const progress = await store.listProgress(authorId).catch(() => []);
+      const mastery = masteryMapFor(goal, progress as any);
+      for (const [tid, m] of mastery) cache.set(`${authorId}:${goal}:${tid}`, m.attempts > 0 ? m.score : null);
+    })();
+    cache.set(loadedKey, loading as unknown as number | null);
+    await loading;
+  } else {
+    await cache.get(loadedKey);
   }
   const score = cache.get(`${authorId}:${goal}:${topicId}`);
   return score === null || score === undefined ? null : { topicId, title: topic.title, score };
@@ -175,10 +187,17 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
   }
 
   const goalOf = (req: Request, user: StoredUser) =>
-    String(req.query.goal || req.body?.goal || user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+    deps.goalFor
+      ? deps.goalFor(user, String(req.query.goal || req.body?.goal || ''))
+      : String(req.query.goal || req.body?.goal || user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
 
-  const logXp = (ownerId: string, kind: string, xp: number, extra: Record<string, unknown> = {}) => {
-    void store.logActivity({ id: randomUUID(), ownerId, kind, date: now().slice(0, 10), createdAt: now(), xp, ...extra }).catch(() => {});
+  // Item 1: awards hit the persistent XP balance (deduped, replay-safe),
+  // never a bare activity row that a retention window could shrink.
+  // Failures are structured-logged, not silently swallowed.
+  const logXp = (ownerId: string, kind: string, xp: number, extra: Record<string, unknown> = {}, dedupeKey?: string) => {
+    void store.adjustUserXp(ownerId, xp, { dedupeKey, kind, extra }).catch((error) => {
+      console.error({ kind: 'xp_award_failed', ownerId, xpKind: kind, xp, dedupeKey: dedupeKey || null, error: String((error as Error)?.message || error).slice(0, 300) });
+    });
   };
 
   // ---------------------------------------------------------- spot-the-flaw
@@ -194,9 +213,12 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
     for (const flaw of [...seeds, ...stored]) if (flaw.goal === goal) byId.set(flaw.id, flaw);
     const badgeCache = new Map<string, number | null>();
     const authorCache = new Map<string, StoredUser | null>();
-    const flaws = await Promise.all([...byId.values()].slice(0, 24).map(async (flaw) => {
+    const visibleFlaws = [...byId.values()].slice(0, 24);
+    // Item 9: one batched stats query for the whole list (was per-flaw finds).
+    const statsByFlaw = await store.flawStatsBatch(visibleFlaws.map((f) => f.id)).catch(() => new Map());
+    const flaws = await Promise.all(visibleFlaws.map(async (flaw) => {
       const attempt = await store.getFlawAttempt(flaw.id, user.id);
-      const stats = await store.flawStats(flaw.id).catch(() => ({ attempts: 0, correct: 0 }));
+      const stats = statsByFlaw.get(flaw.id) || { attempts: 0, correct: 0 };
       const identity = await publicAuthorIdentity(store, flaw.authorId, flaw.authorName, user.id, authorCache);
       const base: Record<string, unknown> = {
         id: flaw.id, authorName: identity.authorName, goal: flaw.goal, title: flaw.title,
@@ -247,6 +269,10 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
     if (!Number.isInteger(line) || line < 1 || line > flaw.lines.length) {
       return res.status(400).json({ error: 'Pick a line from the card.' });
     }
+    // Item 1: authors cannot farm their own flaw card for XP/knowledge.
+    if (flaw.authorId === user.id) {
+      return res.status(403).json({ error: 'You cannot attempt your own flaw card.', code: 'SELF_ATTEMPT' });
+    }
     const existing = await store.getFlawAttempt(flaw.id, user.id);
     if (existing) {
       const stats = await store.flawStats(flaw.id);
@@ -260,7 +286,7 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
     const { created } = await store.recordFlawAttempt({
       id: randomUUID(), flawId: flaw.id, userId: user.id, pickedLine: line, correct, createdAt: now(),
     });
-    if (created && correct) logXp(user.id, 'flaw-correct', 15, { flawId: flaw.id });
+    if (created && correct) logXp(user.id, 'flaw-correct', 15, { flawId: flaw.id }, `xp:flaw:${flaw.id}:${user.id}`);
     const stats = await store.flawStats(flaw.id);
     res.json({
       correct, buggyLine: flaw.buggyLine, explanation: flaw.explanation, pickedLine: line,
@@ -373,8 +399,11 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
       id: randomUUID(), ownerId: user.id, goal, date, score, maxMarks, pct,
       answers: answers as Record<string, number | null>, paceSec, durationSec, createdAt: now(),
     };
-    await store.saveBlitz(blitz);
-    logXp(user.id, 'blitz-complete', 20, { goal, date, pct });
+    // Item 1: atomic claim (unique owner+goal+date) — concurrent submits
+    // race $setOnInsert and exactly one wins the XP award.
+    const recorded = await store.recordBlitz(blitz);
+    if (!recorded.created) return res.json({ blitz: recorded.blitz, alreadySubmitted: true });
+    logXp(user.id, 'blitz-complete', 20, { goal, date, pct }, `xp:blitz:${user.id}:${goal}:${date}`);
     const peers = (await store.listBlitzes(goal, date).catch(() => [])).filter((b) => b.ownerId !== user.id);
     const beatPct = peers.length
       ? Math.round(((peers.filter((b) => b.pct < pct).length + peers.filter((b) => b.pct === pct).length * 0.5) / peers.length) * 100)
@@ -400,7 +429,7 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
       return {
         ...a,
         authorName: identity.authorName,
-        masteryBadge: identity.hideBadge ? null : await masteryBadge(store, a.ownerId, String(user.activeGoal || 'gate-cs'), a.topicId || (a.anchorType === 'lesson' ? a.anchorId.split('#')[0] : undefined), badgeCache),
+        masteryBadge: identity.hideBadge ? null : await masteryBadge(store, a.ownerId, String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs'), a.topicId || (a.anchorType === 'lesson' ? a.anchorId.split('#')[0] : undefined), badgeCache),
       };
     }));
     res.json({ annotations });
@@ -425,7 +454,11 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
       topicId: anchorType === 'lesson' ? anchorId.split('#')[0] : (req.body?.topicId ? String(req.body.topicId).slice(0, 120) : undefined),
       createdAt: now(),
     });
-    logXp(user.id, 'annotation', 5, { annotationId: annotation.id });
+    // Content-hash dedupe: the annotation id is minted fresh per POST, so
+    // keying the award on it let identical resubmissions farm +5 XP each.
+    // Identical (anchor, passage, body) content earns once per learner.
+    const annotationHash = createHash('sha256').update(`${user.id}|${anchorType}|${anchorId}|${passage}|${body}`).digest('hex').slice(0, 32);
+    logXp(user.id, 'annotation', 5, { annotationId: annotation.id }, `xp:annotation:${user.id}:${annotationHash}`);
     res.status(201).json({ annotation });
   });
 
@@ -495,13 +528,14 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
       id: randomUUID(), duelId: duel.id, userId: user.id, input, status,
       observedOutput, expectedOutput, breaks, createdAt: now(),
     });
-    let xpAwarded = 0;
-    if (breaks && !prior) {
-      await store.bumpDuelVerified(duel.id);
-      xpAwarded = 25;
-      logXp(user.id, 'duel-verified', 25, { duelId: duel.id });
-    }
-    res.status(201).json({ test, verified: breaks && !prior, alreadyVerified: Boolean(prior), xpAwarded });
+    // Item 2/C2: execution ran in the CLIENT sandbox — this is a
+    // self-report, not server verification. No XP, no verifiedCount credit;
+    // the row is kept as a fun completion record only. Part IV's isolated
+    // runner replaces this with real re-execution.
+    res.status(201).json({
+      test, verified: false, verification: 'self_reported',
+      breaksReported: breaks, alreadyReported: Boolean(prior), xpAwarded: 0,
+    });
   });
 
   // ---------------------------------------------------------- forkable kits
@@ -563,7 +597,7 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
       if (result.created) minted += 1; else existing += 1;
     }
     await store.bumpKitForks(kit.id);
-    logXp(user.id, 'kit-fork', 5, { kitId: kit.id });
+    logXp(user.id, 'kit-fork', 5, { kitId: kit.id }, `xp:kitFork:${user.id}:${kit.id}`);
     res.json({ ok: true, minted, existing });
   });
 
@@ -637,7 +671,7 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
     let xpAwarded = 0;
     if (!alreadyAwarded && post.bountyXp > 0 && comment.authorId !== user.id) {
       xpAwarded = post.bountyXp;
-      logXp(comment.authorId, 'bounty-paid', post.bountyXp, { postId: post.id });
+      logXp(comment.authorId, 'bounty-paid', post.bountyXp, { postId: post.id }, `xp:bounty:${post.id}`);
     }
     res.json({ post: updated, xpAwarded });
   });

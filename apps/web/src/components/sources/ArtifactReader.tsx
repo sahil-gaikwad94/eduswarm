@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ExternalLink, RefreshCw, ShieldAlert } from 'lucide-react';
 import { apiGet } from '../../lib/api';
-import { safeExternalHref } from '../../lib/format';
+import { safeExternalHref, humanDate } from '../../lib/format';
 import { Banner, Button, Card, Empty, Skeleton } from '../primitives';
 import { ConceptMap } from './ConceptMap';
 import { ExperimentView } from './ExperimentView';
@@ -15,7 +15,7 @@ import { FlashcardDeck } from './FlashcardDeck';
 import { QuizPlayer } from './QuizPlayer';
 import { CitationChips, ModeBadge } from './shared';
 import {
-  TRANSFORM_LABEL, humanDate, youtubeVideoId,
+  TRANSFORM_LABEL, youtubeVideoId,
   type PublicArtifact, type SourceDetailResponse,
 } from './types';
 

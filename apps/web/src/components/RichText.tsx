@@ -16,6 +16,18 @@ import { splitMath } from '../lib/math';
 import { highlightCode, shikiLanguage } from '../lib/highlight';
 import 'katex/dist/katex.min.css';
 
+/** Item 22: markdown image sources are payload-controlled. Allow http(s),
+ *  data:image and same-origin paths; protocol-relative //host is rejected. */
+function safeRichImageSrc(value: unknown): string | undefined {
+  const src = String(value ?? '').trim();
+  if (!src || src.startsWith('//') || src.startsWith('/\\')) return undefined;
+  if (/^https?:\/\//i.test(src)) return src;
+  if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(src)) return src;
+  if (/^blob:/i.test(src)) return src;
+  if (src.startsWith('/') || src.startsWith('./') || src.startsWith('../')) return src;
+  return undefined;
+}
+
 /**
  * Study text is full of Unicode scripts and fractions (x⁻¹, a₀, ⅓). No single
  * font carries all of them, so they are turned into real <sup>/<sub> markup —
@@ -120,12 +132,15 @@ function InlinePlain({ text }: { text: string }) {
         if (part.startsWith('`') && part.endsWith('`')) return <code key={i} className="inline-code">{part.slice(1, -1)}</code>;
         const image = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
         if (image) {
-          return <img key={i} className="rich-inline-img" src={image[2]} alt={image[1]} loading="lazy" referrerPolicy="no-referrer" />;
+          const src = safeRichImageSrc(image[2]);
+          return src ? <img key={i} className="rich-inline-img" src={src} alt={image[1]} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <PlainText key={i} text={image[1]} />;
         }
         const link = part.match(/^\[([^\]]*)\]\(([^)]+)\)$/);
         if (link) {
           const href = link[2].trim();
-          const safe = /^(https?:\/\/|mailto:|#|\/)/i.test(href);
+          // Item 22: protocol-relative (//host) and backslash tricks are NOT
+          // same-origin — reject them along with non-http(s) schemes.
+          const safe = !href.startsWith('//') && !href.startsWith('/\\') && /^(https?:\/\/|mailto:|#|\/(?![/\\]))/i.test(href);
           return (
             <a key={i} href={safe ? href : undefined} target={/^https?:\/\//i.test(href) ? '_blank' : undefined} rel="noopener noreferrer">
               <Inline text={link[1]} />
@@ -168,9 +183,10 @@ export function RichText({ text, className, headingBase }: { text: string; class
         }
         const figure = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
         if (figure) {
+          const src = safeRichImageSrc(figure[2]);
           return (
             <figure key={i} className="rich-figure">
-              <img src={figure[2]} alt={figure[1]} loading="lazy" referrerPolicy="no-referrer" />
+              {src ? <img src={src} alt={figure[1]} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : null}
               {figure[1] && <figcaption>{figure[1]}</figcaption>}
             </figure>
           );

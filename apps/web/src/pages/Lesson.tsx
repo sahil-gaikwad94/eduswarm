@@ -4,7 +4,7 @@
  * everything that writes — notes, doubts, completion — sits with the content
  * it belongs to.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, BookOpen, Brain, Check, Clock, Compass, ExternalLink, Layers, List, MessageSquare, Play, ShieldCheck, Sparkles, X, Zap,
 } from 'lucide-react';
@@ -12,7 +12,7 @@ import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
 import { MODEL_TIMEOUT_MS, apiGet, apiPost, apiPut } from '../lib/api';
 import { universeById } from '../lib/theme';
-import { BAND_LABEL, clamp, cx, masteryBand } from '../lib/format';
+import { BAND_LABEL, clamp, cx, masteryBand, safeExternalHref } from '../lib/format';
 import { celebrate, originOf } from '../motion/celebrate';
 import { HoldButton, Ring } from '../motion/primitives';
 import { Banner, Button, Card, Empty, Mood, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
@@ -151,9 +151,12 @@ export function Lesson() {
   const prev = position > 0 ? siblings[position - 1] : null;
   const next = position >= 0 && position < siblings.length - 1 ? siblings[position + 1] : null;
 
-  // Reading progress + section spy, in one scroll listener.
+  // Reading progress + section spy, in one scroll listener (rAF-throttled:
+  // item 19 — at most one progress/spy computation per frame).
   useEffect(() => {
-    const onScroll = () => {
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
       const el = articleRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
@@ -166,14 +169,24 @@ export function Lesson() {
       });
       setActive(index);
     };
-    onScroll();
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    measure();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
     return () => {
+      if (raf) cancelAnimationFrame(raf);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
   }, [topicId, pack?.topicId]);
+
+  // Item 16: the selection bar must not linger over scrolled-away text.
+  useEffect(() => {
+    if (!selText) return undefined;
+    const dismiss = () => setSelText('');
+    window.addEventListener('scroll', dismiss, { passive: true, capture: true });
+    return () => window.removeEventListener('scroll', dismiss, { capture: true });
+  }, [selText]);
 
   useEffect(() => {
     setDepth(pack?.depth || 'standard');
@@ -238,9 +251,16 @@ export function Lesson() {
   };
 
   /** A recall chip summons the Dean with the term as context. */
-  const askAbout = (term: string) => {
+  const askAbout = useCallback((term: string) => {
     openChat({ topicId, passage: `Key term from this chapter: ${term}` });
-  };
+  }, [openChat, topicId]);
+
+  const openNotesForSection = useCallback((index: number) => {
+    setStudioTab('notes');
+    setStudioOpen(true);
+    const target = articleRef.current?.querySelector<HTMLElement>(`[data-section="${index}"]`);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
 
   /** Highlighted text becomes Dean context (select-to-learn, Sprint 1 slice). */
   const captureSelection = () => {
@@ -510,34 +530,14 @@ export function Lesson() {
 
           <article className={cx('chapter-main', `read-${readSize}`)} ref={articleRef} onMouseUp={captureSelection} onKeyUp={captureSelection}>
             {sections.map((section, i) => (
-              <section className="chapter-section" key={section.heading} data-section={i}>
-                <header className="part-head">
-                  <span className="part-num" aria-hidden>{String(i + 1).padStart(2, '0')}</span>
-                  <h2>{section.heading}</h2>
-                  <span className="part-time"><Clock size={12} /> {sectionMinutes(section.body)} min</span>
-                  {(annotCounts[i] || 0) > 0 && (
-                    <button
-                      type="button"
-                      className="margin-pill"
-                      aria-label={`${annotCounts[i]} peer notes on part ${i + 1}`}
-                      onClick={() => { setStudioTab('notes'); setStudioOpen(true); goTo(i); }}
-                    >
-                      <MessageSquare size={12} /> {annotCounts[i]}
-                    </button>
-                  )}
-                </header>
-                {partTerms(section.body).length >= 2 && (
-                  <div className="part-terms" aria-label="Terms introduced in this part">
-                    <span className="part-terms-label"><Brain size={12} /> Key terms</span>
-                    {partTerms(section.body).map((term) => (
-                      <button key={term} type="button" className="part-term" onClick={() => askAbout(term)}>
-                        {term}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <StudyText body={String(section.body)} />
-              </section>
+              <ChapterSection
+                key={section.heading}
+                section={section}
+                index={i}
+                annotCount={annotCounts[i] || 0}
+                onOpenNotes={openNotesForSection}
+                onAskAbout={askAbout}
+              />
             ))}
 
             {pack.localCompanion && (
@@ -618,7 +618,7 @@ export function Lesson() {
                 </header>
                 <div className="elsewhere">
                   {videos.map((video) => (
-                    <a key={video.url} href={video.url} target="_blank" rel="noreferrer noopener" className="link-row">
+                    <a key={video.url} href={safeExternalHref(video.url)} target="_blank" rel="noreferrer noopener" className="link-row">
                       <span className="link-icon"><Play size={15} /></span>
                       <span className="link-copy">
                         <b>{video.title}</b>
@@ -827,6 +827,52 @@ export function Lesson() {
     </>
   );
 }
+
+/**
+ * One chapter part. Memoized (item 19): a scroll-spy tick, notes autosave or
+ * selection change re-renders Lesson, but unchanged sections (same section
+ * object + stable callbacks) skip their StudyText subtree entirely.
+ */
+const ChapterSection = memo(function ChapterSection({ section, index, annotCount, onOpenNotes, onAskAbout }: {
+  section: { heading: string; body: string };
+  index: number;
+  annotCount: number;
+  onOpenNotes: (index: number) => void;
+  onAskAbout: (term: string) => void;
+}) {
+  const terms = sectionTerms(String(section.body), 4);
+  const minutes = Math.max(1, Math.round(String(section.body).split(/\s+/).length / 220));
+  return (
+    <section className="chapter-section" data-section={index}>
+      <header className="part-head">
+        <span className="part-num" aria-hidden>{String(index + 1).padStart(2, '0')}</span>
+        <h2>{section.heading}</h2>
+        <span className="part-time"><Clock size={12} /> {minutes} min</span>
+        {annotCount > 0 && (
+          <button
+            type="button"
+            className="margin-pill"
+            aria-label={`${annotCount} peer notes on part ${index + 1}`}
+            onClick={() => onOpenNotes(index)}
+          >
+            <MessageSquare size={12} /> {annotCount}
+          </button>
+        )}
+      </header>
+      {terms.length >= 2 && (
+        <div className="part-terms" aria-label="Terms introduced in this part">
+          <span className="part-terms-label"><Brain size={12} /> Key terms</span>
+          {terms.map((term) => (
+            <button key={term} type="button" className="part-term" onClick={() => onAskAbout(term)}>
+              {term}
+            </button>
+          ))}
+        </div>
+      )}
+      <StudyText body={String(section.body)} />
+    </section>
+  );
+});
 
 function Pager({ topic, direction, onOpen }: { topic: Topic; direction: 'prev' | 'next'; onOpen: (topic: Topic) => void }) {
   return (

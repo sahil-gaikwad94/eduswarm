@@ -13,8 +13,10 @@ import { Landing } from '../pages/Landing';
 import { Onboarding } from '../pages/Onboarding';
 import { KitGallery } from '../pages/KitGallery';
 import { SwarmChatDrawer } from '../components/SwarmChatDrawer';
+import { useVisualViewport } from '../lib/useVisualViewport';
 
 function Root() {
+  useVisualViewport();
   const { status, view, page, selected, navigate } = useApp();
   const kitLandedRef = useRef(false);
   useEffect(() => {

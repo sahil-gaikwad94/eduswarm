@@ -489,7 +489,13 @@ export function readerAllowedHosts(): Set<string> {
  * explanation instead of turning the API into an open fetching proxy.
  */
 export function isReaderHostAllowed(rawUrl: string): boolean {
-  if (process.env.READER_ALLOW_ANY_HOST === 'true') return true;
+  const anyHost = String(process.env.READER_ALLOW_ANY_HOST || '').trim().toLowerCase();
+  if (anyHost === '1' || anyHost === 'true') {
+    // Item 4/N12: production refuses the open-proxy posture outright
+    // (server.ts boot guard throws; here we fail closed as a backstop).
+    const isProd = String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+    if (!isProd) return true;
+  }
   let url: URL;
   try { url = new URL(rawUrl); } catch { return false; }
   const host = normalizedHost(url.hostname);
@@ -1013,8 +1019,25 @@ const MAX_KNOWN_IMAGES = 5000;
 /** Images seen inside allowlisted articles — the proxy serves only these (+ allowlisted hosts). */
 const knownImages = new Map<string, number>();
 
+/** Canonical URL key (item 8d): same normalization as server.ts
+ *  readingStateKey — https scheme, www stripped, fragment dropped,
+ *  trailing slash trimmed — so cache/state variants collapse to one key.
+ *  Exported so server.ts readingStateKey can share the rule. */
+export function canonicalReaderUrl(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl);
+    url.protocol = 'https:';
+    url.hostname = url.hostname.toLowerCase().replace(/^www\./, '');
+    url.hash = '';
+    if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/$/, '');
+    return url.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 export function readerCacheKey(url: string): string {
-  return createHash('sha256').update(url).digest('hex');
+  return createHash('sha256').update(canonicalReaderUrl(url)).digest('hex');
 }
 
 /** Remember an article's images so the proxy can serve exactly them for 7 days. */
@@ -1042,10 +1065,13 @@ export function isKnownReaderImage(rawUrl: string): boolean {
 }
 
 /**
- * SSRF-safe image fetch for the reading proxy. Serves only images that
- * appeared inside an allowlisted article (registered at extraction) or on
- * an allowlisted host; enforces image content-type and a 4 MB cap through
- * the same guarded redirect/DNS path as articles.
+ * SSRF-safe image fetch for the reading proxy. Serves images on allowlisted
+ * hosts (the primary, restart-safe path) plus images registered at
+ * extraction time in this process's in-memory registry — the registry is
+ * best-effort only (lost on restart, not persisted; item 8d chosen scope),
+ * so non-allowlisted-host images may 422 after a restart until the article
+ * is re-read. Enforces image content-type and a 4 MB cap through the same
+ * guarded redirect/DNS path as articles.
  */
 export async function fetchReaderImage(rawUrl: string): Promise<{ buffer: Buffer; contentType: string; finalUrl: string }> {
   let url: URL;

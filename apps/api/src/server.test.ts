@@ -65,7 +65,7 @@ test('completed topic packages are saved to the learner and progress is readable
 });
 test('practice attempts are saved with a reusable step-by-step solution', async () => {
   const headers = { 'x-demo-user': 'revision-learner' };
-  const result = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', subject: 'Algorithms', topic: 'Complexity', questionId: 'q-1', question: 'What is binary search?', selectedAnswer: 'O(log n)', correctAnswer: 'O(log n)', correct: true, explanation: 'Each step halves the search interval.', solution: { approach: 'Use repeated halving.', stepByStep: ['Check that the array is sorted.', 'Compare with the midpoint.', 'Discard half the remaining interval.', 'Repeat until found or empty.'], whyItWorks: 'The search interval shrinks geometrically.', commonMistake: 'Using binary search on unsorted input.' } } });
+  const result = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', subject: 'Algorithms', topic: 'Complexity', questionId: 'q-1', source: 'kit', question: 'What is binary search?', selectedAnswer: 'O(log n)', correctAnswer: 'O(log n)', correct: true, explanation: 'Each step halves the search interval.', solution: { approach: 'Use repeated halving.', stepByStep: ['Check that the array is sorted.', 'Compare with the midpoint.', 'Discard half the remaining interval.', 'Repeat until found or empty.'], whyItWorks: 'The search interval shrinks geometrically.', commonMistake: 'Using binary search on unsorted input.' } } });
   assert.equal(result.status, 201);
   assert.equal(result.body.attempt.solution.stepByStep.length, 4);
   const history = await request('/api/practice/attempts', { headers });
@@ -91,7 +91,9 @@ test('video recommendations are topic-specific, actionable, and honestly attribu
   assert.equal(result.body.recommendations.length, 3);
   assert.equal(result.body.recommendations.every((item: any) => item.url.includes('youtube.com')), true);
   assert.equal(result.body.recommendations.every((item: any) => typeof item.publisher === 'string' && item.publisher.length > 2), true);
-  assert.equal(result.body.recommendations.some((item: any) => item.publisher === 'freeCodeCamp'), true);
+  // Item 14: fabricated publisher attributions removed — search links only.
+  assert.equal(result.body.recommendations.every((item: any) => item.publisher === 'YouTube search'), true);
+  assert.match(String(result.body.note), /Search links only/);
 });
 
 test('server derives canonical question correctness instead of trusting the browser', async () => {
@@ -228,10 +230,18 @@ test('analytics and achievements summarize the week', async () => {
   assert.equal(badges.body.achievements.some((a: any) => a.id === 'first-steps'), true);
 });
 
-test('metrics expose platform counters', async () => {
-  const result = await request('/api/metrics');
-  assert.equal(result.body.ok, true);
-  assert.equal(typeof result.body.jobsCreated, 'number');
+test('metrics expose platform counters (token-gated, item 3)', async () => {
+  const closed = await request('/api/metrics');
+  assert.equal(closed.status, 404, 'metrics route is closed while METRICS_TOKEN is unset');
+  const previous = process.env.METRICS_TOKEN;
+  process.env.METRICS_TOKEN = 'test-metrics-token-0123456789';
+  try {
+    const result = await request('/api/metrics', { headers: { 'x-metrics-token': 'test-metrics-token-0123456789' } });
+    assert.equal(result.body.ok, true);
+    assert.equal(typeof result.body.jobsCreated, 'number');
+  } finally {
+    if (previous === undefined) delete process.env.METRICS_TOKEN; else process.env.METRICS_TOKEN = previous;
+  }
 });
 
 test('universes expose all learning worlds with counts', async () => {
@@ -480,12 +490,15 @@ test('discussion routes are gone (404)', async () => {
 test('dashboard XP freeze: a pre-existing stored discussion still counts', async () => {
   const authorId = 'xp-freeze-learner';
   const now = new Date().toISOString();
-  await store.saveDiscussion({
+  // Item 14: the discussions write path is deleted; legacy rows survive
+  // only as data for the XP backfill fold. Seed one directly into the
+  // retained legacy store (Memory map) as a pre-deletion row would sit.
+  (store as any).discussions.set('phase4-xp-freeze-post', {
     id: 'phase4-xp-freeze-post', kind: 'doubt', authorId, authorName: 'XP Freeze',
     title: 'Stored before removal', body: 'Pre-existing stored discussion.',
     upvoterIds: ['voter-a', 'voter-b', 'voter-c'], seededVotes: 2, comments: [],
     isResolved: false, createdAt: now, updatedAt: now,
-  } as any);
+  });
   const headers = { 'x-demo-user': authorId };
   const dashboard = await request('/api/dashboard?goal=gate-cs', { headers });
   assert.equal(dashboard.status, 200);
@@ -777,7 +790,7 @@ test('wrong attempts propose a repair card and file the misconception ledger', a
   assert.equal(state.status, 200);
   assert.ok(state.body.profile.activeMisconceptions.length >= 1);
   assert.equal(state.body.profile.activeMisconceptions[0].occurrences >= 1, true);
-  assert.equal(typeof state.body.memory.projectedExamRetention, 'number');
+  assert.equal(state.body.memory.projectedExamRetention, null, 'empty deck forecasts null, not a number (item 8b)');
   assert.ok(state.body.forecast.message.length > 0);
 });
 
@@ -1124,7 +1137,7 @@ test('annotations post, list with badges, and delete only for their owner', asyn
   assert.equal(removed.status, 204);
 });
 
-test('code duels verify counterexamples once per learner and pay 25 XP', async () => {
+test('code duels are self-reported: no verification claim, no XP (item 2)', async () => {
   const author = { 'x-demo-user': 'duel-author' };
   const created = await request('/api/agora/duels', {
     method: 'POST', headers: author,
@@ -1148,16 +1161,22 @@ test('code duels verify counterexamples once per learner and pay 25 XP', async (
     method: 'POST', headers: peer,
     body: { input: '1', status: 'completed', observedOutput: 'True', expectedOutput: 'False' },
   });
-  assert.equal(breaking.body.verified, true);
-  assert.equal(breaking.body.xpAwarded, 25);
+  // Client-sandbox execution cannot be server-verified (old test enshrined
+  // the lie: verified:true + 25 XP). Now: honest self-report, zero XP,
+  // verifiedCount untouched.
+  assert.equal(breaking.body.verified, false);
+  assert.equal(breaking.body.verification, 'self_reported');
+  assert.equal(breaking.body.breaksReported, true);
+  assert.equal(breaking.body.xpAwarded, 0);
   const after = await request('/api/dashboard?goal=gate-cs', { headers: peer });
-  assert.equal(after.body.xp - before.body.xp, 25);
+  assert.equal(after.body.xp - before.body.xp, 0, 'self-reported breaks earn no XP');
 
   const again = await request(`/api/agora/duels/${duelId}/tests`, {
     method: 'POST', headers: peer,
     body: { input: '1', status: 'error', observedOutput: '' },
   });
-  assert.equal(again.body.xpAwarded, 0, 'one verified break per learner per duel');
+  assert.equal(again.body.xpAwarded, 0);
+  assert.equal(again.body.verification, 'self_reported');
 });
 
 test('forkable kits mint cards into the forker deck exactly once per card', async () => {
@@ -1266,7 +1285,7 @@ test('flaw threads post, list chronologically, and carry mastery badges', async 
   assert.equal(empty.status, 400);
 });
 
-test('chat transcripts are bounded: old heavy payloads shed, history capped at 300', async () => {
+test('chat transcripts are bounded: old heavy payloads shed, >300 trims to last 100 with summary (item 6)', async () => {
   const headers = { 'x-demo-user': 'cap-learner' };
   const created = await request('/api/chat/sessions', { method: 'POST', headers, body: {} });
   const sessionId = created.body.id;
@@ -1285,8 +1304,11 @@ test('chat transcripts are bounded: old heavy payloads shed, history capped at 3
   assert.equal(sent.status, 200);
 
   const reloaded = await request(`/api/chat/sessions/${sessionId}`, { headers });
-  assert.equal(reloaded.body.messages.length, 300, 'persisted transcript is capped');
+  assert.equal(reloaded.body.messages.length, 100, 'persisted transcript trims to the last 100 past 300');
   assert.equal(reloaded.body.messages.at(-1).content, 'one more turn');
+  const storedDoc = await store.getChatSession('cap-learner', sessionId);
+  assert.equal(typeof storedDoc?.summary, 'string', 'summary confirmed before trimming');
+  assert.ok((storedDoc!.summary || '').length > 0);
   const firstAttachments = reloaded.body.messages[0].attachments;
   if (firstAttachments) {
     assert.equal(firstAttachments[0].extractedText, undefined, 'old extracted payloads are shed');
@@ -1483,8 +1505,13 @@ test('quiz secrecy: attempts are server-decided for bank ids; unknown ids unveri
   const right = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'gate-cse-2021-algo-complexity', selectedAnswer: 'O(log n)', correct: false } });
   assert.equal(right.body.attempt.correct, true);
   assert.match(String(right.body.attempt.solution.whyItWorks), /halves the remaining search interval/);
-  // Unknown (kit-style) id: client claim accepted, marked unverified.
-  const kit = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'kit-q-1', selectedAnswer: 'A', correctAnswer: 'A', correct: true } });
+  // Item 1: unknown id WITHOUT the explicit kit flag is rejected outright.
+  const unknown = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'kit-q-1', selectedAnswer: 'A', correctAnswer: 'A', correct: true } });
+  assert.equal(unknown.status, 400);
+  assert.equal(unknown.body.code, 'UNKNOWN_QUESTION');
+  // Explicit source:'kit': client claim accepted, marked unverified.
+  const kit = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: 'kit-q-1', source: 'kit', selectedAnswer: 'A', correctAnswer: 'A', correct: true } });
+  assert.equal(kit.status, 201);
   assert.equal(kit.body.attempt.correct, true);
   assert.equal(kit.body.attempt.verified, false);
 });

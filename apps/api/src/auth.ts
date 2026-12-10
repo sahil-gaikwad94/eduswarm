@@ -33,11 +33,22 @@ const PLACEHOLDER_SECRETS = new Set([
   'replace-with-a-long-random-value',
   'development-only-session-secret',
 ]);
+const PLACEHOLDER_SUBSTRINGS = ['replace-with', 'changeme', 'example', 'your-', 'placeholder'];
+
+function isProductionEnv(): boolean {
+  return String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+}
+
+function isPlaceholderSecret(value: string): boolean {
+  if (PLACEHOLDER_SECRETS.has(value)) return true;
+  const lower = value.toLowerCase();
+  return PLACEHOLDER_SUBSTRINGS.some((needle) => lower.includes(needle));
+}
 
 function secret(): string {
   const value = process.env.SESSION_SECRET || '';
   if (value) {
-    if (process.env.NODE_ENV === 'production' && (PLACEHOLDER_SECRETS.has(value) || value.length < 32)) {
+    if (isProductionEnv() && (isPlaceholderSecret(value) || value.length < 32)) {
       throw new Error('SESSION_SECRET is a placeholder or shorter than 32 characters — set a long random secret in production.');
     }
     return value;
@@ -45,7 +56,7 @@ function secret(): string {
   // Dev fallback ONLY outside production. In production we refuse to sign
   // with a world-known secret (minutes of boot guard in server.ts throws
   // first; this is the backstop for direct importers of this module).
-  if (process.env.NODE_ENV === 'production') {
+  if (isProductionEnv()) {
     throw new Error('SESSION_SECRET is required in production (refusing to fall back to the development secret).');
   }
   return 'development-only-session-secret';

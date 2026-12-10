@@ -7,8 +7,8 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  BookOpen, ChevronDown, ChevronsLeft, ChevronsRight, Compass, FileText, GraduationCap, Home, Layers, Library, Search, Send, ShieldCheck,
-  Sparkles, Trophy, User, Wrench, Zap, CheckCircle2,
+  BookOpen, ChevronDown, ChevronsLeft, ChevronsRight, Compass, FileText, FolderOpen, GraduationCap, Home, Layers, Library, Search, Send, ShieldCheck,
+  Sparkles, Target, Trophy, User, Wrench, Zap, CheckCircle2,
 } from 'lucide-react';
 import { useApp } from '../store';
 import type { Page } from '../types';
@@ -136,6 +136,8 @@ export function Sidebar() {
         <p className="nav-group-label">Library</p>
         <NavItem page="sources" icon={<Library />} label="Source Library" active={(current) => current === 'sources'} />
         <NavItem page="discover" icon={<Compass />} label="Discover" active={(current) => current === 'discover' || current === 'library'} />
+        <NavItem page="spaces" icon={<FolderOpen />} label="Spaces" active={(current) => current === 'spaces'} />
+        <NavItem page="missions" icon={<Target />} label="Missions" active={(current) => current === 'missions'} />
       </nav>
 
       <nav className="nav-group" aria-label="You">

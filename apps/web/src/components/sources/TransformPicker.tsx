@@ -7,8 +7,9 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { apiGet, apiPost } from '../../lib/api';
 import { Button, Card, Field, useToast } from '../primitives';
+import { newIdempotencyKey } from '../../lib/format';
 import {
-  TRANSFORM_LABEL, hasTranscript, isProcessingStatus, newIdempotencyKey, pollSourceJob, stageLabel,
+  TRANSFORM_LABEL, hasTranscript, isProcessingStatus, pollSourceJob, stageLabel,
   type StoredSource, type StoredSourceJob, type StoredSourceVersion, type TransformJobResponse,
 } from './types';
 
@@ -70,11 +71,12 @@ export function TransformPicker({ source, version, onOpenArtifact, onClose }: {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const aliveRef = useRef(true);
   const activeJobRef = useRef<string | null>(null);
+  const pollAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     aliveRef.current = true;
     const id = window.requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: false }));
-    return () => { aliveRef.current = false; window.cancelAnimationFrame(id); };
+    return () => { aliveRef.current = false; pollAbortRef.current?.abort(); window.cancelAnimationFrame(id); };
   }, []);
 
   useEffect(() => {
@@ -130,7 +132,10 @@ export function TransformPicker({ source, version, onOpenArtifact, onClose }: {
       }
       if (!data.jobId) throw new Error('The creation did not return a job. Please try again.');
       activeJobRef.current = data.jobId;
-      const done = await pollSourceJob(data.jobId, { onStage: (j) => { if (aliveRef.current) setJob(j); } });
+      pollAbortRef.current?.abort();
+      const pollController = new AbortController();
+      pollAbortRef.current = pollController;
+      const done = await pollSourceJob(data.jobId, { signal: pollController.signal, onStage: (j) => { if (aliveRef.current) setJob(j); } });
       activeJobRef.current = null;
       if (!aliveRef.current) return;
       setJob(done);
@@ -145,6 +150,7 @@ export function TransformPicker({ source, version, onOpenArtifact, onClose }: {
         setError('Creation did not finish. Try again from this source.');
       }
     } catch (e) {
+      if ((e as any)?.name === 'AbortError') return;
       if (aliveRef.current) setError((e as Error)?.message || 'This could not be created — please try again.');
     } finally {
       activeJobRef.current = null;

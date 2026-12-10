@@ -8,14 +8,14 @@ import {
   ArrowLeft, ExternalLink, MessageCircleQuestion, RefreshCw, ShieldAlert, Sparkles, Trash2, WifiOff,
 } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, ApiError } from '../../lib/api';
-import { safeExternalHref, timeAgo } from '../../lib/format';
+import { safeExternalHref, timeAgo, humanDate } from '../../lib/format';
 import { Sheet } from '../../motion/primitives';
 import { Banner, Button, Card, Empty, Skeleton, useToast } from '../primitives';
 import { AskPanel } from './AskPanel';
 import { TransformPicker } from './TransformPicker';
 import { JobRail, ModeBadge, locatorLabel } from './shared';
 import {
-  KIND_STAMP, TRANSFORM_LABEL, formatBytes, hasTranscript, humanDate, isProcessingStatus,
+  KIND_STAMP, TRANSFORM_LABEL, formatBytes, hasTranscript, isProcessingStatus,
   pollSourceJob, sectionIndexForClaimRef, shortAnchor, sourceCredit, sourcePublishedAt,
   sourceStatusClass, sourceStatusLabel, stageLabel, warningLabel, youtubeVideoId,
   type DeletePreview, type PublicArtifact, type SectionsResponse, type SourceAnchor,
@@ -77,6 +77,7 @@ export function SourceDetail({ sourceId, initialAnchor, onBack, onOpenArtifact, 
   const [deleting, setDeleting] = useState(false);
 
   const aliveRef = useRef(true);
+  const pollAbortRef = useRef<AbortController | null>(null);
   const askRef = useRef<HTMLDivElement | null>(null);
   const sectionsRef = useRef<StoredSection[]>([]);
   sectionsRef.current = sections;
@@ -88,7 +89,7 @@ export function SourceDetail({ sourceId, initialAnchor, onBack, onOpenArtifact, 
 
   useEffect(() => {
     aliveRef.current = true;
-    return () => { aliveRef.current = false; };
+    return () => { aliveRef.current = false; pollAbortRef.current?.abort(); };
   }, []);
 
   const loadDetail = useCallback(async (quiet = false): Promise<SourceDetailResponse | null> => {
@@ -140,7 +141,10 @@ export function SourceDetail({ sourceId, initialAnchor, onBack, onOpenArtifact, 
     let cancelled = false;
     const activeJob = detail.jobs.find((j) => j.status === 'queued' || j.status === 'running');
     if (activeJob) {
-      void pollSourceJob(activeJob.id, { capMs: 150_000, onStage: (j) => { if (!cancelled && aliveRef.current) setProcessingStage(j.stage); } })
+      pollAbortRef.current?.abort();
+      const pollController = new AbortController();
+      pollAbortRef.current = pollController;
+      void pollSourceJob(activeJob.id, { capMs: 150_000, signal: pollController.signal, onStage: (j) => { if (!cancelled && aliveRef.current) setProcessingStage(j.stage); } })
         .then(async () => {
           if (cancelled || !aliveRef.current) return;
           const fresh = await loadDetailRef.current(true);
@@ -150,10 +154,13 @@ export function SourceDetail({ sourceId, initialAnchor, onBack, onOpenArtifact, 
           }
         })
         .catch(() => { if (!cancelled && aliveRef.current) void loadDetailRef.current(true); });
-      return () => { cancelled = true; };
+      return () => { cancelled = true; pollAbortRef.current?.abort(); };
     }
-    const timer = window.setInterval(() => { void loadDetailRef.current(true); }, 5000);
-    return () => { cancelled = true; window.clearInterval(timer); };
+    // Item 25: no 5s interval duplicate — the job lifecycle above owns
+    // polling; without an active job id we just refresh on window focus.
+    const onFocus = () => { void loadDetailRef.current(true); };
+    window.addEventListener('focus', onFocus);
+    return () => { cancelled = true; pollAbortRef.current?.abort(); window.removeEventListener('focus', onFocus); };
     // Re-runs when detail identity/status changes; terminal states stop it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [processing, detail?.source.id, detail?.source.status, detail?.jobs.length]);

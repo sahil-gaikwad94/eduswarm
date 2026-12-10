@@ -60,11 +60,24 @@ export function matchBankQuestion(text: string, goal: string): { question: Quest
     const score = tokens.filter((t) => haystack.includes(t)).length / tokens.length;
     if (!best || score > best.score) best = { question, score };
   }
-  // A pasted option list is strong evidence the learner copied a bank question.
-  // Without options, demand a much closer match — a loose hit answers the wrong
-  // question confidently, which is worse than no match at all.
-  const threshold = extractOptions(text).length >= 2 ? 0.45 : 0.7;
-  return best && best.score >= threshold ? best : null;
+  // Item 8h: a pasted option SET is strong evidence — require exact option
+  // equality (normalized) plus a >=0.5 token score. Without pasted options,
+  // demand >=0.8 token overlap: a loose hit answers the wrong question
+  // confidently, which is worse than no match at all.
+  const pasted = extractOptions(text);
+  if (pasted.length >= 2) {
+    const norm = (v: string) => v.toLowerCase().replace(/^\s*[a-d1-4][.)\]:]\s*/, '').replace(/\s+/g, ' ').trim();
+    const pastedSet = new Set(pasted.map(norm).filter(Boolean));
+    const matches = pool.filter((q) => {
+      const opts = new Set(q.options.map(norm));
+      return pastedSet.size === opts.size && [...pastedSet].every((o) => opts.has(o));
+    });
+    const scored = matches.map((q) => ({ question: q, score: tokens.filter((t) => `${q.question} ${q.topic} ${q.subject} ${q.options.join(' ')}`.toLowerCase().includes(t)).length / tokens.length }));
+    scored.sort((x, y) => y.score - x.score);
+    const top = scored[0];
+    return top && top.score >= 0.5 ? top : null;
+  }
+  return best && best.score >= 0.8 ? best : null;
 }
 
 export function buildDoubtSystemPrompt(ctx: DoubtContext): string {

@@ -48,8 +48,9 @@ const TUTORIAL_PER_CAP = 1500;
 const TUTORIAL_TOTAL_CAP = 4500;
 const ATTACHMENT_TTL_MS = 24 * 60 * 60 * 1000;
 const TURN_MARKER = '…truncated';
-/** Sessions with a turn currently streaming; a second concurrent turn is a 409. */
-const activeChatSessions = new Set<string>();
+// Turn serialization is DB-backed (item 5): store.tryAcquireTurn leases the
+// session row (180s TTL) so concurrent turns serialize across instances,
+// not just within one process. The old in-process Set only worked per-node.
 
 type ChatDeps = {
   store: Store;
@@ -59,6 +60,8 @@ type ChatDeps = {
   now: () => string;
   /** HMAC secret for signed pending-action ids (server SESSION_SECRET). */
   actionSecret?: string;
+  /** Shared goal rule (item 3, wired by server.ts to avoid an import cycle). */
+  goalFor?: (user: StoredUser, explicit?: string) => string;
 };
 
 const PENDING_ACTION_TTL_MS = 15 * 60 * 1000;
@@ -83,6 +86,38 @@ export function verifyPendingActionId(token: string, ownerId: string, secret: st
 function modeOf(value: unknown, fallback = 'coach'): string {
   const mode = String(value || '');
   return MODES.has(mode) ? mode : fallback;
+}
+
+/** Item 6/N7: stored messages carry attachment REFS only ({attachmentId} +
+ *  display metadata). The single-session read resolves refs against
+ *  chat_attachments so the web response shape is unchanged without copying
+ *  imageDataUrl/extractedText bytes into every transcript document. */
+async function enrichedMessages(store: Store, ownerId: string, session: StoredChatSession) {
+  const messages = Array.isArray(session.messages) ? session.messages : [];
+  return Promise.all(messages.map(async (message) => {
+    if (!message.attachments?.length) return message;
+    const attachments = await Promise.all(message.attachments.map(async (att: any) => {
+      const refId = att.attachmentId || att.id;
+      if (att.attachmentId && !att.imageDataUrl) {
+        const stored = await store.getChatAttachment(ownerId, att.attachmentId).catch(() => null);
+        if (stored) {
+          return {
+            id: stored.id, name: att.name || stored.name, kind: att.kind || stored.kind,
+            mime: att.mime || stored.mime, size: att.size ?? stored.size,
+            extractedChars: att.extractedChars ?? stored.extractedChars ?? 0,
+            ...(stored.kind === 'image' && stored.imageDataUrl ? { imageDataUrl: stored.imageDataUrl } : {}),
+            ...((att.width ?? stored.width) ? { width: att.width ?? stored.width } : {}),
+            ...((att.height ?? stored.height) ? { height: att.height ?? stored.height } : {}),
+          };
+        }
+        return { id: refId, name: att.name, kind: att.kind, mime: att.mime, size: att.size, extractedChars: att.extractedChars || 0, width: att.width, height: att.height };
+      }
+      // Legacy full-payload row: keep the display shape, drop extracted text.
+      const { extractedText: _dropped, ...rest } = att;
+      return rest;
+    }));
+    return { ...message, attachments };
+  }));
 }
 
 function publicSession(session: StoredChatSession, full = false) {
@@ -356,11 +391,19 @@ function historicalPayloadContent(message: StoredChatMessage): string {
 async function learnerForTurn(
   store: Store, user: StoredUser, goal: string, session: StoredChatSession,
 ): Promise<{ learner: any; profile: StoredLearnerProfile | null }> {
-  const profile = await refreshLearnerProfile(store, user, goal).catch(() => null);
+  // Item 9: load reviews ONCE and hand them to the profile refresh (which
+  // also needs them) instead of listing twice per turn.
+  const [reviews, mocks] = await Promise.all([
+    store.listReviews(user.id).catch(() => [] as Awaited<ReturnType<Store['listReviews']>>),
+    store.listMocks(user.id).catch(() => [] as Awaited<ReturnType<Store['listMocks']>>),
+  ]);
+  const profile = await refreshLearnerProfile(store, user, goal, { reviews }).catch((error) => {
+    console.error({ kind: 'learner_profile_refresh_failed', ownerId: user.id, goal, where: 'chat-turn', error: String((error as Error)?.message || error).slice(0, 300) });
+    return null;
+  });
   if (!profile) {
     return { learner: { goal, skillLevel: user.skillLevel, dailyMinutes: user.dailyMinutes }, profile: null };
   }
-  const [reviews, mocks] = await Promise.all([store.listReviews(user.id), store.listMocks(user.id)]);
   const learner: any = compactSnapshot({ user, goal, profile, reviews, mocks, rollingSummary: session.summary });
   const today = new Date().toISOString().slice(0, 10);
   if (profile.planOverride && profile.planOverride.date === today) {
@@ -454,6 +497,8 @@ function fallbackSystem(
 
 export function registerChatRoutes(app: Express, deps: ChatDeps) {
   const { store, requireUser, param, runtime, now } = deps;
+  const resolveGoal = (user: StoredUser) =>
+    deps.goalFor ? deps.goalFor(user) : String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
   const actionSecret = deps.actionSecret || process.env.SESSION_SECRET || 'development-only-session-secret';
 
   /**
@@ -597,7 +642,8 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     if (!user) return;
     const session = await store.getChatSession(user.id, param(req.params.id));
     if (!session) return res.status(404).json({ error: 'Chat not found' });
-    res.json(publicSession(session, true));
+    const enriched = { ...session, messages: await enrichedMessages(store, user.id, session) };
+    res.json(publicSession(enriched, true));
   });
 
   app.patch('/api/chat/sessions/:id', async (req: Request, res: Response) => {
@@ -605,14 +651,14 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     if (!user) return;
     const session = await store.getChatSession(user.id, param(req.params.id));
     if (!session) return res.status(404).json({ error: 'Chat not found' });
-    const next: StoredChatSession = {
-      ...session,
-      title: typeof req.body?.title === 'string' && req.body.title.trim() ? req.body.title.trim().slice(0, MAX_TITLE) : session.title,
-      pinned: typeof req.body?.pinned === 'boolean' ? req.body.pinned : session.pinned,
-      mode: req.body?.mode ? modeOf(req.body.mode, session.mode) : session.mode,
-      updatedAt: now(),
-    };
-    await store.saveChatSession(next);
+    // Field-level patch (item 5): never replace the whole doc — a concurrent
+    // turn's append must survive a rename/pin/mode change.
+    const patch: Partial<StoredChatSession> = { updatedAt: now() };
+    if (typeof req.body?.title === 'string' && req.body.title.trim()) patch.title = req.body.title.trim().slice(0, MAX_TITLE);
+    if (typeof req.body?.pinned === 'boolean') patch.pinned = req.body.pinned;
+    if (req.body?.mode) patch.mode = modeOf(req.body.mode, session.mode);
+    const next = await store.patchChatSession(user.id, session.id, patch);
+    if (!next) return res.status(404).json({ error: 'Chat not found' });
     res.json(publicSession(next));
   });
 
@@ -705,19 +751,39 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     if (action.kind === 'flashcards') {
       const cards = sanitizeFlashcardCards(action.payload.cards);
       if (!cards.length) return res.status(422).json({ error: 'None of those cards could be placed on the syllabus.', code: 'ACTION_PAYLOAD_INVALID' });
-      if (!(await consumePendingAction(res, user.id, action.id))) return;
+      // Item 5: apply FIRST (per-card results collected honestly), consume
+      // only after success. Total failure leaves the action consumable so
+      // the learner can retry; partial failure is reported per card.
+      const results: Array<Record<string, unknown>> = [];
       let added = 0;
       let existing = 0;
+      let failed = 0;
       for (const card of cards) {
-        const minted = await mintFlashcard(store, user.id, card, now());
-        if (minted.created) added += 1; else existing += 1;
+        try {
+          const minted = await mintFlashcard(store, user.id, card, now());
+          if (minted.created) added += 1; else existing += 1;
+          results.push({ cardKey: card.cardKey, ok: true, created: minted.created });
+        } catch (error) {
+          failed += 1;
+          const message = String((error as Error)?.message || error).slice(0, 300);
+          console.error({ kind: 'chat_action_apply_failed', ownerId: user.id, actionId: action.id, actionKind: action.kind, cardKey: card.cardKey, error: message });
+          results.push({ cardKey: card.cardKey, ok: false, error: message });
+        }
       }
-      return res.json({ ok: true, kind: action.kind, applied: { cardsAdded: added, cardsExisting: existing } });
+      if (added + existing === 0) {
+        return res.status(502).json({
+          error: 'None of those cards could be saved — your proposal is still there to retry.',
+          code: 'ACTION_APPLY_FAILED',
+          applied: { cardsAdded: 0, cardsExisting: 0, failed },
+          results,
+        });
+      }
+      if (!(await consumePendingAction(res, user.id, action.id))) return;
+      return res.json({ ok: true, kind: action.kind, applied: { cardsAdded: added, cardsExisting: existing, failed }, results });
     }
     // plan_update
     const blocks = sanitizePlanBlocks(action.payload.after?.blocks);
     if (!blocks.length) return res.status(422).json({ error: 'That plan had no usable blocks.', code: 'ACTION_PAYLOAD_INVALID' });
-    if (!(await consumePendingAction(res, user.id, action.id))) return;
     const totalMinutes = blocks.reduce((n, b) => n + Number(b.minutes || 0), 0);
     const rawDaily = action.payload.after?.dailyMinutes;
     const dailyMinutes = rawDaily === undefined || rawDaily === null || !Number.isFinite(Number(rawDaily))
@@ -725,9 +791,23 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
       : Math.max(15, Math.min(240, Number(rawDaily)));
     const focusTopicIds = (Array.isArray(action.payload.after?.focusTopicIds) ? action.payload.after.focusTopicIds : [])
       .map((id: any) => String(id)).filter((id: string) => getTopic(id)).slice(0, 10);
-    const goal = String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
-    const profile = await refreshLearnerProfile(store, user, goal).catch(() => null);
-    if (profile) {
+    const goal = resolveGoal(user);
+    const profile = await refreshLearnerProfile(store, user, goal).catch((error) => {
+      console.error({ kind: 'learner_profile_refresh_failed', ownerId: user.id, goal, where: 'chat-confirm', error: String((error as Error)?.message || error).slice(0, 300) });
+      return null;
+    });
+    // Item 5 honesty: no profile => nothing was applied. The old code
+    // claimed success anyway. Leave the action consumable for a retry.
+    if (!profile) {
+      return res.status(502).json({
+        error: 'Your learner profile could not be loaded, so this plan was not saved — please retry.',
+        code: 'ACTION_APPLY_FAILED',
+        applied: [],
+        results: [{ action: 'plan_update', ok: false, reason: 'learner_profile_unavailable' }],
+      });
+    }
+    const results: Array<Record<string, unknown>> = [];
+    try {
       await store.saveLearnerProfile({
         ...profile,
         planOverride: {
@@ -737,9 +817,33 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
         },
         updatedAt: now(),
       });
+      results.push({ action: 'plan_update', ok: true, blocks: blocks.length, totalMinutes });
+    } catch (error) {
+      const message = String((error as Error)?.message || error).slice(0, 300);
+      console.error({ kind: 'chat_action_apply_failed', ownerId: user.id, actionId: action.id, actionKind: action.kind, error: message });
+      results.push({ action: 'plan_update', ok: false, reason: 'profile_save_failed', error: message });
+      return res.status(502).json({
+        error: 'This plan could not be saved — please retry.',
+        code: 'ACTION_APPLY_FAILED',
+        applied: [],
+        results,
+      });
     }
-    if (dailyMinutes) await store.upsertUser({ ...user, dailyMinutes, updatedAt: now() });
-    return res.json({ ok: true, kind: action.kind, applied: { blocks: blocks.length, totalMinutes, dailyMinutes: dailyMinutes ?? null, focusTopicIds } });
+    if (dailyMinutes) {
+      try {
+        await store.upsertUser({ ...user, dailyMinutes, updatedAt: now() });
+        results.push({ action: 'daily_minutes', ok: true, dailyMinutes });
+      } catch (error) {
+        const message = String((error as Error)?.message || error).slice(0, 300);
+        console.error({ kind: 'chat_action_apply_failed', ownerId: user.id, actionId: action.id, actionKind: action.kind, step: 'daily_minutes', error: message });
+        results.push({ action: 'daily_minutes', ok: false, reason: 'user_update_failed', error: message });
+      }
+    }
+    if (!(await consumePendingAction(res, user.id, action.id))) return;
+    return res.json({
+      ok: true, kind: action.kind, results,
+      applied: { blocks: blocks.length, totalMinutes, dailyMinutes: dailyMinutes ?? null, focusTopicIds },
+    });
   });
 
   app.post('/api/chat/actions/:actionId/dismiss', async (req: Request, res: Response) => {
@@ -793,7 +897,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     if (!regenerate) {
       for (const id of attachmentIds) {
         const attachment = await store.getChatAttachment(user.id, id);
-        if (!attachment || !(new Date(attachment.expiresAt).getTime() > Date.now())) {
+        if (!attachment || attachment.consumedAt || !(new Date(attachment.expiresAt).getTime() > Date.now())) {
           return res.status(400).json({ error: 'That attachment is no longer available — please attach it again.', code: 'ATTACHMENT_NOT_FOUND' });
         }
         resolvedAttachments.push(attachment);
@@ -819,13 +923,17 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     const hintLevel = Math.max(1, Math.min(4, Number(req.body?.hintLevel || 1)));
     const passage = String(req.body?.passage || '').slice(0, 3000);
 
-    // One streaming turn per session at a time: concurrent turns would race
-    // the load-modify-save of the whole session document.
-    if (activeChatSessions.has(session.id)) {
+    // One streaming turn per session at a time (item 5): DB-backed lease
+    // (store.tryAcquireTurn, 180s TTL) so the serialize holds across
+    // instances. A second concurrent turn is a 409, never a lost message:
+    // appends are atomic $push operations on the store.
+    const turnHolder = randomUUID();
+    const acquired = await store.tryAcquireTurn(user.id, session.id, turnHolder).catch(() => false);
+    if (!acquired) {
       return res.status(409).json({ error: 'The Dean is already answering in this chat — give it a moment.' });
     }
-    activeChatSessions.add(session.id);
-    res.on('close', () => activeChatSessions.delete(session.id));
+    const releaseTurnLock = () => { void store.releaseTurn(user.id, session.id, turnHolder).catch(() => undefined); };
+    res.on('close', releaseTurnLock);
 
     let targetUser: StoredChatMessage;
     let currentAttachments: AttachmentPayload[];
@@ -836,17 +944,26 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
       const last = session.messages.at(-1);
       const candidate = last?.role === 'assistant' ? session.messages.at(-2) : last;
       if (!candidate || candidate.role !== 'user') {
-        activeChatSessions.delete(session.id);
+        releaseTurnLock();
         return res.status(400).json({ error: 'There is no message to regenerate yet.' });
       }
       if (last?.role === 'assistant') session.messages.pop();
       targetUser = candidate;
       session.mode = mode;
-      await store.saveChatSession({ ...session, updatedAt: now() });
-      currentAttachments = (targetUser.attachments || []).map((attachment) => ({
-        name: attachment.name, kind: attachment.kind, mime: attachment.mime, size: attachment.size,
-        text: attachment.kind === 'image' ? '' : attachment.extractedText || '',
+      // Regenerate replaces the tail explicitly — field-level patch of the
+      // messages array (the one legitimate whole-array write).
+      await store.patchChatSession(user.id, session.id, { messages: session.messages, mode, updatedAt: now() });
+      // Item 6: refs resolve against chat_attachments (consumed rows live
+      // there); legacy inline payloads still carry extractedText.
+      currentAttachments = await Promise.all((targetUser.attachments || []).map(async (attachment: any) => {
+        let text = attachment.kind === 'image' ? '' : attachment.extractedText || '';
+        if (!text && attachment.attachmentId) {
+          const stored = await store.getChatAttachment(user.id, attachment.attachmentId).catch(() => null);
+          if (stored && stored.kind !== 'image') text = stored.extractedText || '';
+        }
+        return { name: attachment.name, kind: attachment.kind, mime: attachment.mime, size: attachment.size, text };
       }));
+
       currentTutorials = capTutorialPayloads(
         (targetUser.tutorials || [])
           .map((tutorial) => buildTutorialContext(tutorial.topicId))
@@ -856,13 +973,13 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
       targetUser = {
         id: randomUUID(), role: 'user', content, mode, createdAt: now(),
         ...(resolvedAttachments.length ? {
+          // Item 6/N7: refs only — bytes/text live in chat_attachments and
+          // are resolved at read time (enrichedMessages).
           attachments: resolvedAttachments.map((attachment) => ({
-            id: attachment.id, name: attachment.name, kind: attachment.kind, mime: attachment.mime,
+            attachmentId: attachment.id, name: attachment.name, kind: attachment.kind, mime: attachment.mime,
             size: attachment.size, extractedChars: attachment.extractedChars ?? String(attachment.extractedText || '').length,
-            ...(attachment.extractedText ? { extractedText: attachment.extractedText } : {}),
-            ...(attachment.kind === 'image'
-              ? { imageDataUrl: attachment.imageDataUrl, width: attachment.width, height: attachment.height }
-              : {}),
+            ...(attachment.width ? { width: attachment.width } : {}),
+            ...(attachment.height ? { height: attachment.height } : {}),
           })),
         } : {}),
         ...(builtTutorials.length ? {
@@ -871,14 +988,27 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
       };
       session.messages.push(targetUser);
       session.mode = mode;
+      let derivedTitle: string | undefined;
       if (session.title === 'New chat') {
         const derived = content || resolvedAttachments[0]?.name || builtTutorials[0]?.title || '';
-        if (derived) session.title = derived.replace(/\s+/g, ' ').slice(0, 60);
+        if (derived) {
+          derivedTitle = derived.replace(/\s+/g, ' ').slice(0, 60);
+          session.title = derivedTitle;
+        }
       }
-      await store.saveChatSession({ ...session, updatedAt: now() });
-      // Consume staging rows now that the message carrying them is persisted.
+      // Atomic append (item 5) instead of whole-doc replaceOne: a concurrent
+      // PATCH/append can no longer be clobbered by this turn's stale copy.
+      await store.appendChatMessage(session.id, user.id, targetUser, {
+        mode, updatedAt: now(), ...(derivedTitle ? { title: derivedTitle } : {}),
+      });
+      // Consume staging rows now that the message carrying them is persisted:
+      // mark consumed + far-future expiry so the row becomes the ref payload
+      // store (item 6) instead of counting against the staged cap forever.
+      const consumedExpiresAt = new Date(Date.now() + 10 * 365 * 86_400_000).toISOString();
       for (const attachment of resolvedAttachments) {
-        await store.deleteChatAttachment(user.id, attachment.id).catch(() => null);
+        await store.saveChatAttachment({
+          ...attachment, consumedAt: now(), expiresAt: consumedExpiresAt,
+        }).catch(() => null);
       }
       currentAttachments = resolvedAttachments.map((attachment) => ({
         name: attachment.name, kind: attachment.kind, mime: attachment.mime, size: attachment.size,
@@ -887,7 +1017,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
       currentTutorials = builtTutorials;
     }
 
-    const goal = String(user.activeGoal || user.goals?.[0]?.type || 'gate-cs');
+    const goal = resolveGoal(user);
     const topic = session.topicId ? getTopic(session.topicId) : null;
     const [{ learner, profile }, saved] = await Promise.all([
       learnerForTurn(store, user, goal, session).catch(() => ({ learner: { goal, skillLevel: user.skillLevel }, profile: null as StoredLearnerProfile | null })),
@@ -995,7 +1125,14 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
                 widget = { ...widget, pendingActionId: signPendingActionId(id, user.id, actionSecret), expiresAt };
                 pendingActionsThisTurn += 1;
                 data = { ...data, widget };
-              } catch { /* widget still renders; confirm stays unavailable */ }
+              } catch (error) {
+                // Item 5: an unmintable confirmable widget carries an error
+                // state (client shows retry copy) instead of a dead button.
+                const message = String((error as Error)?.message || error).slice(0, 300);
+                console.error({ kind: 'chat_widget_mint_failed', ownerId: user.id, sessionId: session.id, widgetType: String(widget.type), error: message });
+                widget = { ...widget, pendingActionId: null, confirmUnavailable: true, confirmError: 'This proposal could not be prepared — please ask again.' };
+                data = { ...data, widget };
+              }
             }
             widgets.push(widget);
           }
@@ -1004,7 +1141,9 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
           if (event === 'text_delta' || event === 'done' || event === 'ui_widget' || event === 'tool_start' || event === 'tool_result' || event === 'consultant' || event === 'thinking' || event === 'start') send(event, data);
         });
       }
-    } catch { /* runtime asleep or unreachable: direct model below */ }
+    } catch (error) {
+      console.error({ kind: 'chat_runtime_fetch_failed', ownerId: user.id, sessionId: session.id, error: String((error as Error)?.message || error).slice(0, 300) });
+    }
 
     if (!stopped && (!runtimeAnswered || !answer.trim())) {
       const fallbackMessages = [
@@ -1055,20 +1194,24 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     generationDone = true;
     clearTimeout(turnTimer);
     clearInterval(heartbeat);
+    let assistantMessage: StoredChatMessage | null = null;
     if (answer.trim()) {
-      session.messages.push({
+      assistantMessage = {
         id: randomUUID(), role: 'assistant', content: answer.trim(), mode,
         widgets: widgets.slice(0, 6), createdAt: now(),
         ...(stopped ? { stopped: true } : {}),
-      });
+      };
+      session.messages.push(assistantMessage);
     }
     // Memory tiers 2+3: rolling summary every 8 turns; episodic digest
     // bucketed every 4 messages once the session has substance.
+    let summaryDirty = false;
     try {
       const turns = Math.floor(session.messages.length / 2);
       if (turns >= 8 && turns % 8 === 0 && session.summaryThrough !== session.messages.length) {
         session.summary = buildRollingSummary(session);
         session.summaryThrough = session.messages.length;
+        summaryDirty = true;
       }
       if (profile && session.messages.length >= 8) {
         const bucket = Math.floor(session.messages.length / 4) * 4;
@@ -1077,12 +1220,12 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
         }, now());
         if (withDigest !== profile) await store.saveLearnerProfile(withDigest);
       }
-    } catch { /* memory is best-effort; the transcript above is the record */ }
-    // Bound the persisted transcript: unbounded sessions eventually blow the
-    // Mongo document limit and drag megabytes per turn. Older turns keep
-    // their metadata refs but shed extracted text / image payloads (the
-    // model already only sees one-line refs for history), and anything past
-    // 300 messages folds into the rolling summary before being dropped.
+    } catch (error) {
+      console.error({ kind: 'chat_memory_tiers_failed', ownerId: user.id, sessionId: session.id, error: String((error as Error)?.message || error).slice(0, 300) });
+    }
+    // Bound the persisted transcript (see appendChatMessage $slice): older
+    // turns shed heavy attachment payloads before the 300-message cap.
+    let compactionDirty = false;
     try {
       const HEAVY_KEEP = 50;
       for (const message of session.messages.slice(0, -HEAVY_KEEP)) {
@@ -1091,16 +1234,46 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
             const { extractedText: _t, imageDataUrl: _i, ...rest } = att as any;
             return rest;
           });
+          compactionDirty = true;
         }
       }
       const MAX_STORED_MESSAGES = 300;
-      if (session.messages.length > MAX_STORED_MESSAGES) {
-        session.summary = buildRollingSummary(session);
-        session.summaryThrough = session.messages.length;
-        session.messages = session.messages.slice(-MAX_STORED_MESSAGES);
+      if (session.messages.length > 250) {
+        // Item 6/N7: flag long transcripts for summarization; the rolling
+        // summary machinery above refreshes it every 8 turns regardless.
+        session.needsSummary = true;
+        compactionDirty = true;
       }
-    } catch { /* compaction is best-effort; saving uncompacted beats failing */ }
-    await store.saveChatSession({ ...session, mode, updatedAt: now() }).catch(() => null);
+      if (session.messages.length > MAX_STORED_MESSAGES) {
+        if (!session.summary) {
+          session.summary = buildRollingSummary(session);
+          session.summaryThrough = session.messages.length;
+        }
+        summaryDirty = true;
+        session.needsSummary = false;
+        session.messages = session.messages.slice(-100);
+        compactionDirty = true;
+      }
+    } catch (error) {
+      console.error({ kind: 'chat_compaction_failed', ownerId: user.id, sessionId: session.id, error: String((error as Error)?.message || error).slice(0, 300) });
+    }
+    // Item 5: atomic append for the assistant turn + field-level patches for
+    // summary/compaction. A save failure is loud: structured log + SSE error
+    // event (the learner saw the text; they must know it may not persist).
+    try {
+      if (assistantMessage) {
+        await store.appendChatMessage(session.id, user.id, assistantMessage, { mode, updatedAt: now() });
+      }
+      const patch: Partial<StoredChatSession> = {};
+      if (summaryDirty) { patch.summary = session.summary; patch.summaryThrough = session.summaryThrough; }
+      if (compactionDirty) { patch.messages = session.messages; patch.needsSummary = session.needsSummary; }
+      if (Object.keys(patch).length) await store.patchChatSession(user.id, session.id, patch);
+    } catch (error) {
+      const message = String((error as Error)?.message || error).slice(0, 300);
+      console.error({ kind: 'chat_turn_save_failed', ownerId: user.id, sessionId: session.id, error: message });
+      send('error', { type: 'error', code: 'CHAT_SAVE_FAILED', message: 'This reply could not be saved — it is shown here but may not persist. Please try again.' });
+    }
+    releaseTurnLock();
     res.end();
   });
 }

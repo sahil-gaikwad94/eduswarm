@@ -18,3 +18,22 @@ jobs:
       - run: python -m pytest services/agent-runtime
       - run: python tests/evaluation/eval_suite.py
       - run: docker compose -f infra/docker-compose.yml config
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Build-only (no push): catches Dockerfile/lockfile breakage in CI.
+      - run: docker build -f apps/api/Dockerfile .
+      - run: docker build -f apps/web/Dockerfile .
+      - run: docker build -f services/agent-runtime/Dockerfile services/agent-runtime
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm install
+      # Report-only: surfaces advisories without failing the gate on
+      # transitive findings we do not control yet.
+      - run: npm audit --omit=dev
+        continue-on-error: true

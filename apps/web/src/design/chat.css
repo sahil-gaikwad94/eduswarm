@@ -59,7 +59,7 @@
   .selection-bar {
     position: fixed;
     left: 50%; transform: translateX(-50%);
-    bottom: calc(var(--dock-h, 72px) + var(--s-4) + 56px + env(safe-area-inset-bottom));
+    bottom: calc(var(--dock-h, 72px) + var(--s-4) + 56px + env(safe-area-inset-bottom) + var(--vv-bottom, 0px));
     z-index: var(--z-menu);
     display: flex; align-items: center; gap: var(--s-2);
     max-width: min(640px, calc(100vw - var(--s-4)));
@@ -374,7 +374,7 @@
   /* Composer: a question slip pinned to the desk — its own bordered card
      with a borderless writing area, instead of a rule under the stream. */
   .dean-compose {
-    position: sticky; bottom: 0; z-index: var(--z-sticky);
+    position: sticky; bottom: 0; bottom: var(--vv-bottom, 0px); z-index: var(--z-sticky);
     display: grid; gap: var(--s-1);
     grid-template-columns: minmax(0, 1fr);
     background: var(--surface);
@@ -518,7 +518,7 @@
   }
   .dean-msg-attach-meta { font-size: var(--text-xs); color: var(--ink-3); white-space: nowrap; }
   .dean-msg-attach-img {
-    display: block; max-width: 180px; max-height: 140px;
+    display: block; max-width: 180px; max-height: 140px; width: auto; height: auto;
     border-radius: var(--r-sm); border: 1px solid var(--line-2);
   }
 
@@ -626,7 +626,7 @@
   @media (max-width: 720px) {
     .chat-drawer {
       top: auto; left: 0; right: 0; bottom: 0;
-      width: auto; height: min(82vh, 720px); height: min(82dvh, 720px);
+      width: auto; height: min(82vh, 720px); height: min(82dvh, 720px); height: min(calc(var(--vvh, 100dvh) * 0.82), 720px);
       border-left: 0; border-top: 1px solid var(--line-2);
       border-radius: var(--r-2xl) var(--r-2xl) 0 0;
     }

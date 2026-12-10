@@ -244,10 +244,6 @@ export function difficultyOf(id: string): Question['difficulty'] {
   return questionById(id)?.difficulty || 'medium';
 }
 
-export function marksOf(id: string): number {
-  return questionById(id)?.marks || 1;
-}
-
 /** Strip answers + explanations for pre-attempt delivery (diagnostics, mocks). */
 export function stripAnswers(questions: Question[]): Array<Omit<Question, 'answer' | 'explanation'>> {
   return questions.map(({ answer: _a, explanation: _e, ...rest }) => rest);

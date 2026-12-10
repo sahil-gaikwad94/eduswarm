@@ -31,7 +31,7 @@ export function StagedFileChips({ files, onRemove }: {
           title={file.status === 'error' ? file.error : file.name}
         >
           {file.kind === 'image' && file.objectUrl ? (
-            <img className="dean-attach-thumb" src={file.objectUrl} alt="" />
+            <img className="dean-attach-thumb" src={file.objectUrl} alt="" loading="lazy" decoding="async" />
           ) : (
             <FileKindIcon kind={file.kind} />
           )}
@@ -96,7 +96,16 @@ export function MessageAttachments({ attachments, tutorials }: {
         return (
           <span key={attachment.id} className="dean-msg-attach">
             {attachment.kind === 'image' && src ? (
-              <img className="dean-msg-attach-img" src={src} alt={attachment.name} />
+              <img
+                className="dean-msg-attach-img"
+                src={src}
+                alt={attachment.name}
+                loading="lazy"
+                decoding="async"
+                width={attachment.width || undefined}
+                height={attachment.height || undefined}
+                style={attachment.width && attachment.height ? { aspectRatio: `${attachment.width} / ${attachment.height}` } : undefined}
+              />
             ) : (
               <FileKindIcon kind={attachment.kind} />
             )}

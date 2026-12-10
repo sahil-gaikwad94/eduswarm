@@ -184,6 +184,8 @@
   .switch[aria-checked='true'] { background: var(--accent); border-color: var(--link); }
   .switch[aria-checked='true'] > span { transform: translateX(22px); }
   .switch:focus-visible { outline: none; box-shadow: var(--focus); }
+  /* Item 15: the 32px track stays, the HIT AREA is 44px tall (pseudo). */
+  .switch::after { content: ''; position: absolute; inset: -6px 0; }
 
   /* ---------------------------------------------------------- skeletons */
   .sk {
@@ -198,6 +200,7 @@
   .sk-title.short, .sk.short { width: 38%; }
   .sk-pill { height: 28px; width: 112px; border-radius: var(--r-pill); }
   .sk-card { height: 168px; border-radius: var(--r-xl); }
+  .page-skeleton { display: grid; gap: var(--s-2); padding: var(--s-4); }
   @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
   /* Shimmer is the one sanctioned gradient (monochrome, skeleton only). */
   @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
@@ -464,7 +467,7 @@
   .code-head b { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 600; color: #cfc9bb; }
   .code-copy {
     display: inline-flex; align-items: center; gap: 6px;
-    height: 28px; padding: 0 11px; border-radius: var(--r-pill);
+    min-height: 44px; padding: 0 11px; border-radius: var(--r-pill);
     background: rgba(255, 255, 255, 0.12); color: #f2eee4;
     font-size: 12px; font-weight: 700;
     transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
@@ -503,6 +506,10 @@
   .rich pre { padding: 18px; border-radius: var(--r-md); background: #1d2133; color: #eef0f7; overflow-x: auto; font-size: 13.5px; line-height: 1.68; }
   .rich a { color: var(--link); font-weight: 700; }
   .rich-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); }
+  /* Item 21 CLS-lite: reserve a frame for markdown figures (no intrinsic
+     size in the payload); inline images keep natural ratio at a cap. */
+  .rich-figure img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; max-height: 480px; }
+  .rich-inline-img { max-height: 140px; }
   .rich table { width: 100%; font-size: var(--text-sm); }
   .rich th, .rich td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--line); }
   .rich th { background: var(--surface-2); font-weight: 800; }
@@ -546,9 +553,6 @@
   .page-head { display: grid; gap: var(--s-3); padding-top: var(--s-4); }
   .page-head h1 { font-size: var(--text-2xl); letter-spacing: var(--tracking-display); overflow-wrap: break-word; }
   .page-head .lead { max-width: 62ch; color: var(--ink-2); }
-
-  /* --------------------------------------------------------- link rows */
-  .link-list { display: grid; gap: 8px; }
   .link-row {
     display: flex; align-items: center; gap: 14px; width: 100%;
     padding: 12px 14px; border-radius: var(--r-md);
@@ -623,7 +627,6 @@
     font-family: var(--font-display); font-size: clamp(2.25rem, 3.6vw, 3rem); font-weight: 700; line-height: 1;
     letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink);
   }
-  .stat-delta { font-size: var(--text-xs); font-weight: 800; color: var(--success); }
 
   /* ------------------------------------------------------------ medals */
   .badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px; }
@@ -749,7 +752,6 @@
     object-fit: contain;
     animation: art-float 7s ease-in-out infinite;
   }
-  .stage-art.multiply { mix-blend-mode: multiply; }
   .stage-view.right .stage-art { max-width: 46%; }
   @keyframes art-float { 50% { transform: translateY(-7px) rotate(-1.2deg); } }
 

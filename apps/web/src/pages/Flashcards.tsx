@@ -35,7 +35,7 @@ function nextInterval(card: Card, quality: number): string {
 }
 
 export function Flashcards() {
-  const { topics, selected, guest, openSignIn, navigate, refresh, dashboard } = useApp();
+  const { topics, selected, guest, user, openSignIn, navigate, refresh, dashboard } = useApp();
   const { toast } = useToast();
   const [queue, setQueue] = useState<Card[]>([]);
   const [total, setTotal] = useState(0);
@@ -53,19 +53,19 @@ export function Flashcards() {
     setFlipped(false);
     apiGet('/api/flashcards/due?limit=30')
       .then((data) => {
-        void saveDueSnapshot(data);
+        void saveDueSnapshot(data, user?.id || 'guest');
         setQueue(data.due || []);
         setTotal((data.dueCount || 0) + (data.freshCount || 0));
       })
       .catch(async () => {
-        const cached = await loadDueSnapshot<any>();
+        const cached = await loadDueSnapshot<any>(user?.id || 'guest');
         if (cached) {
           setQueue(cached.due || []);
           setTotal((cached.dueCount || 0) + (cached.freshCount || 0));
         }
       })
       .finally(() => setLoading(false));
-  }, [guest]);
+  }, [guest, user?.id]);
 
   const forecast = dashboard?.memory?.examForecast;
   useEffect(() => { load(); }, [load]);
@@ -145,7 +145,7 @@ export function Flashcards() {
             <p className="stage-eyebrow">Loot · spaced repetition</p>
             <h1 className="stage-title">Recall, then grade the haul</h1>
             <p className="stage-sub">Say the answer before you open the chest. The scheduler brings each card back right before you would forget it.</p>
-            {forecast && (
+            {forecast && forecast.projectedRetention !== null && (
               <p className="stage-sub forecast-line" role="status">
                 Exam-day recall: <b>{forecast.projectedRetention}%</b>
                 {forecast.dueToday > 0 ? <> → <b>{forecast.projectedIfDueCleared}%</b> if you finish today’s {forecast.dueToday} due cards</> : ' — nothing due today'}

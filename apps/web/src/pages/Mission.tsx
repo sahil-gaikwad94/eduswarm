@@ -183,6 +183,8 @@ export function Mission() {
         </Card>
       </div>
 
+      {!guest && <MissionFocusCard />}
+
       {guest ? (
         <Card className="mission-guest">
           <div className="empty">
@@ -352,6 +354,39 @@ export function Mission() {
         </div>
       )}
     </>
+  );
+}
+
+/** Part III: the next mission step, when one exists. Silent failure hides the card. */
+function MissionFocusCard() {
+  const { navigate } = useApp();
+  const [focus, setFocus] = useState<{ id: string; outcome: string; nextStep: { title: string; kind: string } } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    apiGet('/api/missions?summary=next&limit=20')
+      .then((data) => {
+        if (!alive) return;
+        const items = Array.isArray(data?.items) ? data.items : [];
+        const next = items.find((item: { nextStep?: unknown }) => Boolean(item?.nextStep)) || null;
+        if (next) setFocus({ id: next.id, outcome: next.outcome, nextStep: next.nextStep });
+      })
+      .catch(() => { /* no card when Missions is unavailable */ });
+    return () => { alive = false; };
+  }, []);
+  if (!focus) return null;
+  const continueMission = () => {
+    try { sessionStorage.setItem('eduswarm.pendingMissionId', focus.id); } catch { /* private mode */ }
+    navigate('missions');
+  };
+  return (
+    <Card className="sm-hero-next" style={{ marginTop: 16 }}>
+      <div className="grow" style={{ minWidth: 0 }}>
+        <p className="eyebrow">Mission focus</p>
+        <h2 className="clamp-2">{focus.outcome}</h2>
+        <p className="muted">Next step: <b>{focus.nextStep.title}</b> · {focus.nextStep.kind}</p>
+      </div>
+      <Button iconRight={<ArrowRight size={16} />} onClick={continueMission}>Continue</Button>
+    </Card>
   );
 }
 

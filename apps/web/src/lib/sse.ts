@@ -102,8 +102,64 @@ export async function postSse(
   if (tail) onEvent(tail);
 }
 
-/** Open an authenticated EventSource stream via a query token (jobs). */
-export function jobEventUrl(jobId: string): string {
-  const token = getToken();
-  return `${API}/api/jobs/${jobId}/events${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+/** GET SSE via fetch-stream with the Authorization header (item 23). Replaces
+ *  EventSource + `?token=` URLs for job progress: tokens no longer ride in
+ *  URLs (logs/history/proxies), and the same idle-death guard applies. */
+export async function streamGet(
+  path: string,
+  onEvent: SseHandler,
+  signal?: AbortSignal,
+  idleTimeoutMs: number = SSE_IDLE_TIMEOUT_MS,
+): Promise<void> {
+  const response = await fetch(`${API}${path}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: authHeaders({ accept: 'text/event-stream' }),
+    signal,
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new ApiError(
+      String((detail as any)?.error || `Stream failed (${response.status})`),
+      response.status,
+      (detail as any)?.code,
+    );
+  }
+  if (!response.body) throw new Error('This browser cannot stream job progress.');
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    let rejectIdle: ((error: Error) => void) | undefined;
+    const idle = new Promise<never>((_resolve, reject) => { rejectIdle = reject; });
+    const idleTimer = window.setTimeout(
+      () => rejectIdle?.(new Error('The stream went quiet — reconnecting via refresh.')),
+      idleTimeoutMs,
+    );
+    let step: ReadableStreamReadResult<Uint8Array>;
+    try {
+      step = await Promise.race([reader.read(), idle]);
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('The stream went quiet')) {
+        try { void reader.cancel(); } catch { /* already closed */ }
+      }
+      throw error;
+    } finally {
+      window.clearTimeout(idleTimer);
+    }
+    const { done, value } = step;
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let cut = buffer.indexOf('\n\n');
+    while (cut >= 0) {
+      const block = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      const parsed = parseSseBlock(block);
+      if (parsed) onEvent(parsed);
+      cut = buffer.indexOf('\n\n');
+    }
+  }
+  const tail = parseSseBlock(buffer);
+  if (tail) onEvent(tail);
 }

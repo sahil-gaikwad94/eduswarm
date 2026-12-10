@@ -1,8 +1,8 @@
 /**
  * Landing — the front door. A scroll-driven story in the Wayfinder language:
- * a 3D hero with proof chips, live counts, a place-name marquee, the feature
- * bento, the three-move loop, world cards with a live 3D preview, the Discover
- * shelf and a final invitation.
+ * a CSS-art hero with proof chips, live counts (from /api/universes), a
+ * place-name marquee, the feature bento, the three-move loop, world cards
+ * with a CSS-art preview, the Discover shelf and a final invitation.
  */
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -41,7 +41,7 @@ const FEATURES = [
   },
   {
     icon: Layers, span: 'minor', tone: 'gold', title: 'Loot that comes back',
-    copy: 'Flashcards scheduled by SM-2. Grade Again, Hard, Good or Easy and the scheduler brings the right chest back at the right time.',
+    copy: 'Flashcards scheduled by FSRS-5. Grade Again, Hard, Good or Easy and the scheduler brings the right chest back at the right time.',
     chips: [],
   },
   {
@@ -195,7 +195,7 @@ export function Landing() {
               <div><dt>Places</dt><dd><NumberTicker value={totalTopics} /></dd></div>
               <div><dt>Regions</dt><dd><NumberTicker value={totalModules} /></dd></div>
               <div><dt>Worlds</dt><dd><NumberTicker value={UNIVERSES.length} /></dd></div>
-              <div><dt>Free reads curated</dt><dd><NumberTicker value={52} /></dd></div>
+              <div><dt>Curated shelves</dt><dd>Per world</dd></div>
             </dl>
           </div>
         </ArtStage>

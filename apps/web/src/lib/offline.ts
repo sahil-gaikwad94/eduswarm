@@ -1,9 +1,10 @@
 /**
  * IndexedDB offline mirror (Sprint 4): lesson packs and the FSRS due queue,
- * written whenever the network answers, read when it doesn't. The service
- * worker's CacheFirst/NetworkFirst runtime caches cover the same payloads at
- * the HTTP layer; this store survives SW eviction and gives the app a
- * structured fallback (`loadPack` returns the last good chapter offline).
+ * written whenever the network answers, read when it doesn't. There is NO
+ * service-worker runtime cache for authed learner payloads (item 1: Workbox
+ * keys by URL, so a shared browser would leak one account's pack to the
+ * next) — this owner-keyed store is the only offline fallback, and every
+ * key carries the owner id (`${ownerId}:${topicId}` / snapshot ownerId).
  *
  * No dependency: a tiny promise wrapper over the IDB API. Every operation is
  * best-effort — private-mode browsers that deny storage just skip caching.
@@ -43,24 +44,37 @@ async function withStore<T>(storeName: string, mode: IDBTransactionMode, run: (s
   });
 }
 
-export async function savePack(topicId: string, pack: unknown): Promise<void> {
+function packKey(ownerId: string, topicId: string): string {
+  return `${ownerId || 'guest'}:${topicId}`;
+}
+
+export async function savePack(ownerId: string, topicId: string, pack: unknown): Promise<void> {
   if (!topicId || !pack) return;
+  const key = packKey(ownerId, topicId);
   await withStore('packs', 'readwrite', (store) =>
-    store.put({ topicId, pack, savedAt: Date.now() }) as IDBRequest<any>);
+    store.put({ topicId: key, ownerId: ownerId || 'guest', packTopicId: topicId, pack, savedAt: Date.now() }) as IDBRequest<any>);
 }
 
-export async function loadPack<T = any>(topicId: string): Promise<T | null> {
-  const row: any = await withStore<any>('packs', 'readonly', (store) => store.get(topicId));
-  return (row?.pack as T) ?? null;
+export async function loadPack<T = any>(ownerId: string, topicId: string): Promise<T | null> {
+  const key = packKey(ownerId, topicId);
+  const row: any = await withStore<any>('packs', 'readonly', (store) => store.get(key));
+  if (row) return (row.pack as T) ?? null;
+  // Legacy unkeyed packs (pre-owner partitioning) are ignored AND deleted so
+  // a previous account's chapter can never resurface under a new owner.
+  try {
+    await withStore('packs', 'readwrite', (store) => store.delete(topicId) as IDBRequest<any>);
+  } catch { /* best-effort */ }
+  return null;
 }
 
-export async function saveDueSnapshot(payload: unknown): Promise<void> {
+export async function saveDueSnapshot(payload: unknown, ownerId: string): Promise<void> {
   await withStore('snapshots', 'readwrite', (store) =>
-    store.put({ key: 'due-queue', payload, savedAt: Date.now() }) as IDBRequest<any>);
+    store.put({ key: 'due-queue', ownerId: ownerId || 'guest', payload, savedAt: Date.now() }) as IDBRequest<any>);
 }
 
-export async function loadDueSnapshot<T = any>(): Promise<T | null> {
+export async function loadDueSnapshot<T = any>(ownerId: string): Promise<T | null> {
   const row: any = await withStore<any>('snapshots', 'readonly', (store) => store.get('due-queue'));
+  if (!row || (row.ownerId || 'guest') !== (ownerId || 'guest')) return null;
   return (row?.payload as T) ?? null;
 }
 
@@ -99,7 +113,24 @@ export async function clearSourcesSnapshot(): Promise<void> {
   } catch { /* best-effort */ }
 }
 
-/** Sign-out hygiene: wipe every service-worker cache + the discover IDB snapshot. Best-effort. */
+/** Wipe the whole offline DB (packs + every snapshot incl. due queue).
+ *  Sign-out hygiene (item 1): no other account may inherit local copies. */
+export async function clearLearnerOffline(): Promise<void> {
+  await clearDiscoverSnapshot().catch(() => undefined);
+  await clearSourcesSnapshot().catch(() => undefined);
+  await new Promise<void>((resolve) => {
+    try {
+      if (typeof indexedDB === 'undefined') { resolve(); return; }
+      const request = indexedDB.deleteDatabase(DB_NAME);
+      request.onsuccess = () => resolve();
+      request.onerror = () => resolve();
+      request.onblocked = () => resolve();
+    } catch { resolve(); }
+  });
+}
+
+/** Sign-out hygiene: wipe every service-worker cache + the whole IDB offline
+ *  DB (packs, due snapshot, discover/sources snapshots). Best-effort. */
 export async function clearSignOutCaches(): Promise<void> {
   try {
     if (typeof caches !== 'undefined') {
@@ -107,6 +138,5 @@ export async function clearSignOutCaches(): Promise<void> {
       await Promise.all(keys.map((key) => caches.delete(key).catch(() => false)));
     }
   } catch { /* best-effort */ }
-  await clearDiscoverSnapshot().catch(() => undefined);
-  await clearSourcesSnapshot().catch(() => undefined);
+  await clearLearnerOffline().catch(() => undefined);
 }
