@@ -1,10 +1,14 @@
 /**
  * You — the archive.
  *
- * Identity plate (portrait inside an aura orb, level ring, universe), the
- * instruments that actually exist server-side (XP, streak, mastery, accuracy),
- * the constellation of achievement badges, the archive of what you have lit,
- * and settings as grouped hairline rows.
+ * The cover dissolves into the page and the identity sits on it — no plate,
+ * no card, no border. Then the instruments that actually exist server-side
+ * (XP, streak, mastery, accuracy), the constellation of badges, the archive of
+ * what has been lit, and settings as grouped hairline rows.
+ *
+ * Customisation lives in ProfileStudio (components/ProfileStudio.tsx): a
+ * two-pane editor with a live preview, because a cover can only be judged
+ * next to your own name.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
@@ -19,8 +23,9 @@ import { SPRING, NumberTicker } from '../motion/primitives';
 import { Button, Chip, Field, Input, Segmented, Select, Sheet, Skeleton, Status, Switch, Textarea, useToast } from '../components/ui';
 import { Orb, Pulse, RingLabel } from '../components/noosphere';
 import { AvatarStudio, Portrait } from '../components/Portrait';
-import { Cover, CoverStudio, coverOf, userCover } from '../components/Cover';
-import type { CoverSpec, SkillLevel, User } from '../app/types';
+import { Cover, userCover } from '../components/Cover';
+import { ProfileStudio } from '../components/ProfileStudio';
+import type { SkillLevel, User } from '../app/types';
 import type { SavedItem } from '../components/discover/types';
 
 type Achievement = { id: string; title: string; desc: string; current: number; target: number; unlocked: boolean };
@@ -40,15 +45,9 @@ export function You() {
   const [saved, setSaved] = useState<SavedItem[]>([]);
   const [savedLoading, setSavedLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [identityOpen, setIdentityOpen] = useState(false);
-  const [identity, setIdentity] = useState({
-    name: user?.name || '',
-    handle: (user?.handle || '').replace(/^@/, ''),
-    bio: user?.bio || '',
-    private: Boolean(user?.private),
-  });
-  const [draftAvatar, setDraftAvatar] = useState<User['avatar']>(user?.avatar || { base: 'owl', color: 'ember', accessory: 'none' });
-  const [draftCover, setDraftCover] = useState<CoverSpec>(() => coverOf(user?.cover));
+  // `#studio` deep-links straight into customisation (from a shared link, the
+  // topbar menu, or a "make it yours" nudge elsewhere in the app).
+  const [identityOpen, setIdentityOpen] = useState(() => window.location.hash === '#studio');
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     name: user?.name || '',
@@ -115,63 +114,6 @@ export function You() {
     }
   };
 
-  /** One save for the whole identity: name, handle, bio, privacy, avatar. */
-  const saveIdentity = async () => {
-    if (!user) return;
-    const handle = identity.handle.trim().toLowerCase();
-    if (!/^[a-z0-9_]{3,24}$/.test(handle)) {
-      toast({ text: 'A handle is 3–24 letters, numbers or underscores.', tone: 'error' });
-      return;
-    }
-    setBusy(true);
-    try {
-      const saved = await apiPatch('/api/me', {
-        name: identity.name.trim() || user.name,
-        handle,
-        bio: identity.bio.trim(),
-        private: identity.private,
-        avatar: draftAvatar,
-        cover: draftCover,
-      });
-      setUser(saved);
-      setIdentityOpen(false);
-      toast({ text: 'Your identity is live.', tone: 'success' });
-    } catch (error) {
-      toast({ text: (error as Error).message || 'That did not save.', tone: 'error' });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  /** Every way into the studio starts from what is actually saved. */
-  const openIdentity = () => {
-    const spec = user?.avatar || { base: 'owl', color: 'ember', accessory: 'none' };
-    setDraftAvatar(spec);
-    setDraftCover(coverOf(user?.cover));
-    setIdentity({
-      name: user?.name || '',
-      handle: (user?.handle || '').replace(/^@/, ''),
-      bio: user?.bio || '',
-      private: Boolean(user?.private),
-    });
-    setIdentityOpen(true);
-  };
-
-  /** Covers save on their own, debounced — a banner is a picture, not a form.
-   *  Picking six swatches in a row is one save, not six. */
-  const coverTimer = useRef<number | null>(null);
-  const saveCover = (cover: CoverSpec) => {
-    setDraftCover(cover);
-    if (!user) return;
-    if (coverTimer.current) window.clearTimeout(coverTimer.current);
-    coverTimer.current = window.setTimeout(() => {
-      apiPatch('/api/me', { cover })
-        .then((saved) => setUser(saved))
-        .catch(() => toast({ text: 'That cover did not save — try again.', tone: 'error' }));
-    }, 700);
-  };
-  useEffect(() => () => { if (coverTimer.current) window.clearTimeout(coverTimer.current); }, []);
-
   const saveAvatar = async (avatar: User['avatar']) => {
     if (!user) return;
     const optimistic = { ...user, avatar };
@@ -212,12 +154,12 @@ export function You() {
           starts as colour bleeding out of the ground rather than as a panel. */}
       <motion.section className="identity" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.gentle}>
         <Cover spec={userCover(user)} fade={0.55} />
-        <button type="button" className="identity-cover-edit" onClick={() => openIdentity()} aria-label="Change your cover">
+        <button type="button" className="identity-cover-edit" onClick={() => setIdentityOpen(true)} aria-label="Change your cover">
           <Camera size={12} />
           <span>Cover</span>
         </button>
         <div className="identity-aura">
-          <button type="button" className="identity-edit" onClick={() => openIdentity()} aria-label="Customise your profile">
+          <button type="button" className="identity-edit" onClick={() => setIdentityOpen(true)} aria-label="Customise your profile">
           <Orb size={168} state="idle" />
           <span className="identity-edit-badge" aria-hidden><UserIcon size={13} /></span>
         </button>
@@ -241,7 +183,7 @@ export function You() {
             <small className="dim">{level ? `${formatNumber(Math.max(0, level.needed - level.into))} XP to L${level.level + 1}` : 'light a chapter to begin'}</small>
           </div>
           <div className="identity-actions">
-            <Button size="sm" variant="soft" icon={<UserIcon size={14} />} onClick={() => openIdentity()}>Customise</Button>
+            <Button size="sm" variant="soft" icon={<UserIcon size={14} />} onClick={() => setIdentityOpen(true)}>Customise</Button>
             <Button size="sm" variant="soft" icon={<Share2 size={14} />} onClick={() => { window.location.hash = `#/u/${user?.handle || 'demo_learner_user'}`; }}>Share profile</Button>
             <Button size="sm" variant="ghost" icon={<LogOut size={14} />} onClick={() => void signOut()}>Sign out</Button>
           </div>
@@ -409,37 +351,10 @@ export function You() {
         </div>
       </section>
 
-      {/* ------------------------------------------------- identity studio */}
-      <Sheet open={identityOpen} onClose={() => setIdentityOpen(false)} title="Your identity" eyebrow="Make it yours" footer={(
-        <div className="row" style={{ justifyContent: 'space-between', width: '100%', gap: 8 }}>
-          <Button size="sm" variant="ghost" icon={<Share2 size={13} />} onClick={() => { setIdentityOpen(false); window.location.hash = `#/u/${user?.handle || ''}`; }}>Public preview</Button>
-          <div className="row" style={{ gap: 8 }}>
-            <Button size="sm" variant="ghost" onClick={() => setIdentityOpen(false)}>Close</Button>
-            <Button size="sm" variant="primary" onClick={() => void saveIdentity()} loading={busy}>Save</Button>
-          </div>
-        </div>
-      )}>
-        <div className="stack" style={{ gap: 16 }}>
-          <div>
-            <p className="mono field-cap">Cover</p>
-            <CoverStudio value={draftCover} onChange={saveCover} />
-          </div>
-          <AvatarStudio user={{ ...user!, avatar: draftAvatar }} onSave={(next) => setDraftAvatar(next)} />
-          <Input label="Display name" value={identity.name} onChange={(event) => setIdentity((prev) => ({ ...prev, name: event.target.value }))} maxLength={60} />
-          <Input
-            label="Handle"
-            value={identity.handle}
-            onChange={(event) => setIdentity((prev) => ({ ...prev, handle: event.target.value.replace(/^@/, '').toLowerCase() }))}
-            hint={`Your public address: /#/u/${identity.handle || 'your-handle'}`}
-            maxLength={24}
-          />
-          <Textarea label="Bio" value={identity.bio} onChange={(event) => setIdentity((prev) => ({ ...prev, bio: event.target.value }))} rows={3} maxLength={160} hint={`${identity.bio.length}/160`} />
-          <div className="comfort-item" style={{ borderRadius: 'var(--r-lg)', boxShadow: 'inset 0 0 0 1px var(--line)' }}>
-            <div><b>Private profile</b><small className="dim">Your share page shows a lock instead of your numbers. The app keeps working exactly the same.</small></div>
-            <Switch checked={identity.private} onChange={(next) => setIdentity((prev) => ({ ...prev, private: next }))} label="Private profile" />
-          </div>
-        </div>
-      </Sheet>
+      {/* ------------------------------------------------- profile studio.
+          A sheet could never do this job: you judge a cover by seeing it beside
+          your own name. The studio renders the real card next to the controls. */}
+      <ProfileStudio open={identityOpen} onClose={() => setIdentityOpen(false)} />
 
       <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Edit you" eyebrow="Profile">
         <section className="comfort-row" aria-label="Atmosphere">

@@ -13,6 +13,7 @@ import './design/reads.css';
 import './design/you.css';
 import './design/cover.css';
 import './design/profile.css';
+import './design/studio.css';
 import './design/agent.css';
 import './design/chapter.css';
 import './design/landing.css';
