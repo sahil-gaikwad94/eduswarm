@@ -10,7 +10,7 @@ import { apiGet } from '../lib/api';
 import { UNIVERSES, type UniverseId } from '../lib/theme';
 import { cx } from '../lib/format';
 import { MAX_TUTORIALS_PER_MESSAGE, type DeanTutorialRef } from '../lib/chatFiles';
-import { Tabs } from '../motion/primitives';
+import { TabsLine } from './ui';
 
 type CurriculumTopic = { id: string; module: string; title: string; minutes: number };
 
@@ -117,8 +117,7 @@ export function TutorialPicker({ open, onClose, onConfirm, initialSelected }: {
   return (
     <div className="tutorial-picker" ref={panelRef} role="dialog" aria-label="Attach a tutorial">
       <div className="tutorial-picker-head">
-        <Tabs
-          id="tutorial-tabs"
+        <TabsLine
           label="Universe"
           value={tab}
           onChange={(id) => setTab(id as UniverseId)}
@@ -129,7 +128,7 @@ export function TutorialPicker({ open, onClose, onConfirm, initialSelected }: {
         </button>
       </div>
 
-      <div role="tabpanel" id={`tutorial-tabs-panel-${tab}`} aria-labelledby={`tutorial-tabs-tab-${tab}`}>
+      <div role="region" aria-label="Tutorials">
       <div className="input-icon tutorial-search">
         <Search size={14} />
         <input

@@ -12,8 +12,8 @@ import { ExternalLink, GraduationCap, Highlighter, Layers, MessageSquare, Star, 
 import { API, apiGet, apiPost, apiPut } from '../lib/api';
 import { cx, safeExternalHref } from '../lib/format';
 import { useApp } from '../app/store';
-import { Sheet } from '../motion/primitives';
 import { Button, Marker, Skeleton } from './primitives';
+import { ReaderFrame } from './ui';
 import { RichText } from './RichText';
 
 type Article = {
@@ -306,13 +306,10 @@ export function ArticleReader({
   };
 
   return (
-    <Sheet
-      open
+    <ReaderFrame
       onClose={onClose}
       title={title}
       eyebrow={article ? `${article.publisher} · ${article.readingMinutes} min read` : 'In-app reader'}
-      size="sheet-full"
-      className="reader-sheet"
       footer={(
         <div className="reader-actions">
           <Button variant={isSaved ? 'soft' : 'secondary'} icon={<Star size={16} />} onClick={toggleSaved}>
@@ -486,6 +483,6 @@ export function ArticleReader({
           {barMessage && <span className="reader-select-msg" role="status">{barMessage}</span>}
         </div>
       )}
-    </Sheet>
+    </ReaderFrame>
   );
 }

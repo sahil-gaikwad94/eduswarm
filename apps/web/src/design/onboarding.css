@@ -1,0 +1,164 @@
+/* ============================================================================
+   Onboarding — two rooms: the stage (orb + greeting) and the panel.
+   ========================================================================== */
+
+@layer page {
+
+  .onboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    min-height: 100dvh;
+    position: relative;
+    background: var(--canvas);
+    overflow: hidden;
+  }
+  .onboard-wash { position: absolute; inset: 0; background: var(--wash-b), var(--wash-a); pointer-events: none; }
+
+  /* ---------------------------------------------------------------- stage */
+  .onboard-stage {
+    position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+    padding: 48px;
+    z-index: 1;
+  }
+  .onboard-rig { opacity: 0.9; }
+  .onboard-orb { display: grid; place-items: center; }
+  .onboard-stage-copy { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+  .onboard-stage-copy h2 {
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 4.4vw, 3.2rem);
+    line-height: 1.02;
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    max-width: 22ch;
+  }
+  .onboard-stage-copy h2 em { font-style: italic; color: var(--cobalt-ink); }
+
+  /* ---------------------------------------------------------------- panel */
+  .onboard-panel {
+    position: relative;
+    z-index: 1;
+    display: flex; flex-direction: column; justify-content: center; gap: 20px;
+    padding: clamp(24px, 4vw, 56px);
+    background: var(--ground);
+    box-shadow: -30px 0 80px -60px rgba(8, 14, 30, 0.5);
+    min-height: 100dvh;
+  }
+  .onboard-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .onboard-brand { display: inline-flex; align-items: center; gap: 9px; font-family: var(--font-display); font-size: 17px; font-weight: 560; letter-spacing: -0.02em; }
+  .onboard-brand-mark { display: grid; place-items: center; }
+  .onboard-steps { display: flex; align-items: center; gap: 14px; }
+  .onboard-steps li { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+  .onboard-steps li span { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-2); font-size: 9px; }
+  .onboard-steps li.active { color: var(--ink); }
+  .onboard-steps li.active span { background: var(--ink); color: var(--ground); box-shadow: none; }
+  .onboard-steps li.done span { background: var(--moss); color: #fff; box-shadow: none; }
+
+  .onboard-card {
+    display: flex; flex-direction: column; gap: 18px;
+    padding: clamp(20px, 3vw, 30px);
+    border-radius: var(--r-2xl);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-md);
+    max-width: 520px; width: 100%;
+    margin-inline: auto;
+  }
+  .onboard-card h1 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); line-height: 1.05; outline: none; }
+  .onboard-body { display: flex; flex-direction: column; gap: 16px; }
+  .onboard-note { font-size: 12.5px; }
+  .onboard-actions { display: flex; align-items: center; gap: 10px; padding-top: 4px; }
+  .onboard-foot { font-size: 12px; text-align: center; }
+
+  .onboard-worlds { display: flex; flex-direction: column; gap: 8px; }
+  .onboard-world {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px;
+    border-radius: var(--r-lg);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: box-shadow var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+    text-align: left;
+  }
+  .onboard-world:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-sm); }
+  .onboard-world.active { box-shadow: inset 0 0 0 1.5px var(--cobalt); background: color-mix(in srgb, var(--cobalt) 5%, var(--ground)); }
+  .onboard-world b { display: block; font-size: 14px; font-weight: 560; }
+  .onboard-world small { font-size: 12px; color: var(--ink-3); line-height: 1.4; display: block; }
+  .world-check {
+    display: grid; place-items: center; flex: none;
+    width: 20px; height: 20px; border-radius: 50%;
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+  .onboard-world.active .world-check { background: var(--cobalt); color: #fff; box-shadow: none; }
+
+  .onboard-budget { display: flex; flex-direction: column; gap: 10px; }
+  .onboard-budget .range {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 6px; border-radius: 6px;
+    background: linear-gradient(90deg, var(--cobalt) var(--fill, 50%), var(--line-2) var(--fill, 50%));
+    outline: none;
+  }
+  .onboard-budget .range::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--ground);
+    box-shadow: 0 1px 4px rgba(8, 14, 30, 0.24), inset 0 0 0 1px var(--line-2);
+    cursor: grab;
+  }
+  .onboard-budget .range::-moz-range-thumb {
+    width: 20px; height: 20px; border-radius: 50%; border: 0;
+    background: var(--ground); box-shadow: 0 1px 4px rgba(8, 14, 30, 0.24);
+  }
+  .onboard-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+  .onboard-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; align-items: end; }
+
+  .onboard-diag-link { align-self: flex-start; font-size: 12.5px; color: var(--cobalt-ink); text-decoration: underline; text-underline-offset: 3px; }
+  .onboard-diag-link:hover { color: var(--ink); }
+  .onboard-diag {
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 16px;
+    border-radius: var(--r-lg);
+    background: var(--ground-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .onboard-diag-q { font-size: 14.5px; line-height: 1.55; font-weight: 500; }
+  .onboard-diag-options { display: flex; flex-direction: column; gap: 6px; }
+  .onboard-diag .option {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 13.5px; text-align: left;
+    transition: box-shadow var(--dur-1) var(--ease);
+  }
+  .onboard-diag .option:hover { box-shadow: inset 0 0 0 1px var(--cobalt); }
+  .onboard-diag .option-key {
+    display: grid; place-items: center; flex: none;
+    width: 20px; height: 20px; border-radius: 6px;
+    font-family: var(--font-mono); font-size: 10px;
+    background: var(--ground-2); color: var(--ink-2);
+  }
+  .onboard-diag.done { background: var(--moss-soft); box-shadow: none; }
+  .onboard-diag.done p { font-size: 13px; line-height: 1.5; }
+
+  @media (max-width: 940px) {
+    .onboard { grid-template-columns: minmax(0, 1fr); }
+    .onboard-stage { min-height: 300px; padding: 30px 24px 10px; }
+    .onboard-stage .onboard-rig { transform: scale(0.66); margin-block: -60px; }
+    .onboard-panel { min-height: 0; box-shadow: none; border-top: 1px solid var(--line); padding: 24px 18px 40px; }
+    .onboard-card { box-shadow: none; padding: 4px 0; }
+    .onboard-row { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
+@layer page {
+  .onboard-world-glyph {
+    display: grid; place-items: center; flex: none;
+    width: 38px; height: 38px; border-radius: 12px;
+    background: var(--ground-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 17px; line-height: 1;
+    color: var(--ink-2);
+  }
+  .onboard-world.active .onboard-world-glyph { background: color-mix(in srgb, var(--cobalt) 10%, var(--ground)); color: var(--cobalt-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cobalt) 26%, transparent); }
+}

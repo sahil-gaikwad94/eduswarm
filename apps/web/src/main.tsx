@@ -3,14 +3,21 @@ import { App } from './app/App';
 import './design/fonts.css';
 import './design/tokens.css';
 import './design/base.css';
-import './design/components.css';
-import './design/kit.css';
+import './design/ui.css';
+import './design/noosphere.css';
 import './design/shell.css';
-import './design/pages.css';
-import './design/spaces.css';
-import './design/chat.css';
+import './design/orbit.css';
+import './design/practice.css';
+import './design/reads.css';
+import './design/you.css';
+import './design/agent.css';
+import './design/chapter.css';
 import './design/landing.css';
-import './design/sky.css';
+import './design/onboarding.css';
+import './design/flashcards.css';
+import './design/legacy.css';
+import './design/workspace.css';
+import './design/dean.css';
 
 // The two latin variable fonts that paint first are preloaded statically
 // from index.html (/fonts/preload-*.woff2, stable public copies that are

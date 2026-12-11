@@ -61,22 +61,34 @@
       })();
     </script>
     <style>
-      html[data-theme='dark'] body { background: #16140f; }
-      #boot { min-height: 100vh; display: grid; place-items: center; background: #faf8f4; color: #1c1917; font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
-      html[data-theme='dark'] #boot { background: #16140f; color: #f5f0e8; }
+      /* Pre-hydration paint only — matches design/tokens.css, replaced by the app. */
+      html[data-theme='dark'] { color-scheme: dark; }
+      body { margin: 0; }
+      #boot { min-height: 100dvh; display: grid; place-items: center; background: #f2f5f8; color: #0b0e13; font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+      html[data-theme='dark'] #boot { background: #080a0f; color: #eef1f7; }
       #boot > div { padding: 32px; text-align: center; max-width: 360px; }
-      #boot img { border-radius: 16px; display: block; margin: 0 auto; }
-      #boot p { margin: 18px 0 4px; font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
-      #boot p + p { margin: 0; font-size: 13.5px; font-weight: 400; color: #78716c; }
+      /* The orb: a calm sphere that breathes. */
+      #boot .orb { position: relative; width: 76px; height: 76px; margin: 0 auto 18px; border-radius: 50%;
+        background: radial-gradient(circle at 32% 28%, #fff 0%, #dfe6ff 26%, #6a80f0 58%, #2c41e0 82%, #1a278c 100%);
+        box-shadow: 0 12px 34px -12px rgba(44, 65, 224, 0.6), inset -6px -8px 18px rgba(10, 18, 60, 0.35);
+        animation: boot-breathe 3.4s ease-in-out infinite; }
+      #boot .orb::after { content: ''; position: absolute; inset: -14px; border-radius: 50%; border: 1px solid rgba(44, 65, 224, 0.22); }
+      html[data-theme='dark'] #boot .orb { background: radial-gradient(circle at 32% 28%, #eef1f7 0%, #aebaff 26%, #5568e8 58%, #2c41e0 82%, #101a52 100%); }
+      html[data-theme='dark'] #boot .orb::after { border-color: rgba(174, 186, 255, 0.25); }
+      @keyframes boot-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+      @media (prefers-reduced-motion: reduce) { #boot .orb { animation: none; } }
+      #boot p { margin: 0 0 4px; font: 500 19px/1.2 ui-serif, Georgia, serif; letter-spacing: -0.02em; }
+      #boot p + p { margin: 0; font-size: 13px; font-weight: 400; color: #6b7383; font-family: inherit; }
+      html[data-theme='dark'] #boot p + p { color: #98a1b3; }
     </style>
   </head>
   <body>
     <div id="root">
       <div id="boot">
         <div>
-          <img src="/brand/icon-192.png" width="64" height="64" alt="" />
-          <p>EduSwarm</p>
-          <p>Loading your learning workspace…</p>
+          <span class="orb" aria-hidden="true"></span>
+          <p>eduSwarm</p>
+          <p>Pulling your orbit into view…</p>
           <noscript>Please enable JavaScript to use EduSwarm.</noscript>
         </div>
       </div>

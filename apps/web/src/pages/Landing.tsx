@@ -1,70 +1,39 @@
 /**
- * Landing — the front door. A scroll-driven story in the Wayfinder language:
- * a CSS-art hero with proof chips, live counts (from /api/universes), a
- * place-name marquee, the feature bento, the three-move loop, world cards
- * with a CSS-art preview, the Discover shelf and a final invitation.
+ * Landing — the front door.
+ *
+ * The noösphere is introduced as a physical idea: thought has mass, ideas
+ * orbit, mastery bends everything around it. One hero orb, three laws, three
+ * worlds, and an honest list of what actually ships.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import {
-  ArrowRight, BookOpen, Check, Clock, Flame, Layers, ShieldCheck, Sparkles, Users,
+  ArrowRight, BookOpen, Brain, Check, Flame, Gauge, Layers, Orbit as OrbitIcon, Radar, ShieldCheck, Sparkles,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { cx } from '../lib/format';
-import { UNIVERSES, universeById, type UniverseId } from '../lib/theme';
-import { NumberTicker, Reveal, Stagger, StaggerItem, WordRotate } from '../motion/primitives';
-import { Button, Marker } from '../components/primitives';
-import { BookCover } from '../components/SubjectShelf';
+import { UNIVERSES, type UniverseId } from '../lib/theme';
+import { SPRING, NumberTicker, Reveal, WordRotate } from '../motion/primitives';
+import { Button, Chip } from '../components/ui';
 import { Brand } from '../components/Brand';
-import { ArtStage } from '../components/ArtStage';
-import type { ArtKey } from '../components/ArtStage';
+import { Orb, OrbitRig, Pulse, Dither } from '../components/noosphere';
 
-const HERO_WORDS = ['crack GATE.', 'ship real apps.', 'master AI.', 'make it stick.'];
+const HERO_WORDS = ['becomes weight.', 'pulls ideas in.', 'bends the syllabus.', 'stays lit.'];
 
-const MARQUEE = [
-  'Discrete Math', 'React & Next.js', 'Transformers', 'SQL & Joins', 'Dynamic Programming',
-  'Karnaugh Maps', 'RAG Systems', 'Operating Systems', 'PyTorch', 'B+ Trees', 'System Design',
-  'Pumping Lemmas', 'TypeScript', 'Diffusion Models', 'TCP / IP', 'Flexbox & Grid', 'RLHF',
-  'Compiler Design', 'Docker & CI/CD', 'Graph Algorithms',
+const LAWS = [
+  { n: '01', icon: Layers, title: 'Mass', copy: 'Every idea you practise gains density. Mastery is not a badge — it is the weight of a thing you have actually handled.' },
+  { n: '02', icon: OrbitIcon, title: 'Orbit', copy: 'Attention decays. FSRS drags what you have not touched back out to the edge, right before it would have slipped away.' },
+  { n: '03', icon: Radar, title: 'Gravity', copy: 'A dense idea pulls its neighbours in. Mastery in one chapter quietly lifts everything downstream of it.' },
 ];
 
-const FEATURES = [
-  {
-    icon: Users, span: 'major', tone: 'accent', title: 'Meet your party',
-    copy: 'A Dean-led party of AI companions — Researcher, Notes Author, Drill Team, Fact-Checker and Publisher — builds every place before you set foot in it.',
-    chips: ['Dean', 'Researcher', 'Notes', 'Drills', 'Fact-check', 'Publisher'],
-  },
-  {
-    icon: ShieldCheck, span: 'minor', tone: 'lime', title: 'Evidence-gated places',
-    copy: 'Nothing opens without cited claims. Every place carries its sources and a verification stamp you can actually check.',
-    chips: [],
-  },
-  {
-    icon: Layers, span: 'minor', tone: 'gold', title: 'Loot that comes back',
-    copy: 'Flashcards scheduled by FSRS-5. Grade Again, Hard, Good or Easy and the scheduler brings the right chest back at the right time.',
-    chips: [],
-  },
-  {
-    icon: Clock, span: 'minor', tone: 'flame', title: 'Boss fights with real marking',
-    copy: 'Timed papers in Practice with GATE negative marking, a question palette, flags, and a rematch list that files every miss for you.',
-    chips: [],
-  },
-  {
-    icon: Sparkles, span: 'minor', tone: 'accent', title: 'Ask the Dean',
-    copy: 'Attach a file or a Source Library tutorial, keep every chat, get hints at your level. Persistent sessions, streaming replies, no endless scroll, no noise.',
-    chips: [],
-  },
-  {
-    icon: BookOpen, span: 'full', tone: 'accent', title: 'Discover',
-    copy: 'The internet’s most insightful free blogs, curated per world and matched to your map. Every piece opens in the in-app reader with its author credited.',
-    chips: ['Lil’ Log', 'Josh Comeau', 'OSTEP', 'GATE Overflow'],
-  },
-];
-
-const STEPS = [
-  { n: '01', title: 'Pick your world', copy: 'GATE CSE, Full-stack Engineering or AI/ML — each with a complete map, region by region.' },
-  { n: '02', title: 'Follow today’s quest', copy: 'The Dean ranks your highest-impact next stop. Reach it and the day counts.' },
-  { n: '03', title: 'Watch it compound', copy: 'XP, streaks, lit places and loot that returns turn short sessions into an unshakeable score.' },
+const SHIPPED = [
+  { icon: BookOpen, title: 'Authored chapters', copy: 'Notes, worked code, diagrams, cheat sheets, flashcards and PYQs built per topic — with citations you can open.' },
+  { icon: Brain, title: 'A swarm you can talk to', copy: 'A study companion with coach, solve and quiz modes. It reads your chapter context and can attach files or a tutorial.' },
+  { icon: Gauge, title: 'Practice that marks like an exam', copy: 'Server-graded drills, GATE negative marking, timed mock papers, an autopsy of every miss.' },
+  { icon: Flame, title: 'Memory with a schedule', copy: 'FSRS-5 decides what is due. You grade Again / Hard / Good / Easy and the deck re-forms around you.' },
+  { icon: Sparkles, title: 'Finite editions', copy: 'Reads is not an infinite feed. The swarm builds a personalised edition from RSS, GitHub, arXiv and the channels you follow.' },
+  { icon: ShieldCheck, title: 'Evidence, not vibes', copy: 'Claims carry sources. Nothing is generated without something to check it against.' },
 ];
 
 const SHELF = [
@@ -74,15 +43,19 @@ const SHELF = [
 ];
 
 const UNIVERSE_TAG: Record<UniverseId, string> = { 'gate-cs': 'PYQ-first', 'web-dev': 'Build-ready', 'ai-ml': 'Model-native' };
-const UNIVERSE_ART: Record<UniverseId, ArtKey> = { 'gate-cs': 'tidewater', 'web-dev': 'grove', 'ai-ml': 'dusk' };
-/** Counts come only from /api/universes; on failure the numbers are hidden
- *  rather than invented (M10). */
+
 type UniverseCounts = Partial<Record<UniverseId, { topics: number; modules: number }>>;
 
 export function Landing() {
   const { user, auth, proceed, signIn, enterGuest, switchUniverse, preferUniverse, enterApp } = useApp();
   const [counts, setCounts] = useState<UniverseCounts>({});
   const [active, setActive] = useState<UniverseId>('gate-cs');
+  const heroRef = useRef<HTMLElement>(null);
+  const reduce = useReducedMotion();
+  const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
+  const orbY = useTransform(scrollYProgress, [0, 1], ['0%', reduce ? '0%' : '38%']);
+  const orbScale = useTransform(scrollYProgress, [0, 1], [1, reduce ? 1 : 1.18]);
+  const orbOpacity = useTransform(scrollYProgress, [0, 0.9], [1, reduce ? 1 : 0.15]);
   const ready = Boolean(user?.goals?.length);
   const demo = auth?.mode === 'demo';
 
@@ -99,271 +72,233 @@ export function Landing() {
         }
         setCounts(next);
       })
-      .catch(() => { /* hide the numbers rather than invent them */ });
+      .catch(() => { /* hide numbers rather than invent them */ });
     return () => { alive = false; };
   }, []);
 
-  /** The primary action everywhere on this page. */
   const primary = () => { if (user) proceed(); else signIn(); };
-
-  /** A world card: remember the pick, then continue the way this visitor can. */
   const enterUniverse = (id: UniverseId) => {
     if (user && ready) { void switchUniverse(id).then(enterApp); return; }
     preferUniverse(id);
     if (user) proceed(); else signIn();
   };
 
-  const countEntries = Object.values(counts).filter((item): item is { topics: number; modules: number } => Boolean(item));
-  const hasCounts = countEntries.length > 0;
-  const totalTopics = countEntries.reduce((sum, item) => sum + item.topics, 0);
-  const totalModules = countEntries.reduce((sum, item) => sum + item.modules, 0);
-  const preview = universeById(active);
+  const entries = Object.values(counts).filter((item): item is { topics: number; modules: number } => Boolean(item));
+  const totalTopics = entries.reduce((sum, item) => sum + item.topics, 0);
+  const totalModules = entries.reduce((sum, item) => sum + item.modules, 0);
 
   return (
-    <main className="landing">
-      <nav className="landing-nav" aria-label="Landing">
+    <main className="front">
+      <nav className="front-nav" aria-label="Landing">
         <Brand />
-        <div className="landing-nav-links">
-          <a href="#why">Why EduSwarm</a>
-          <a href="#how">How it works</a>
-          <a href="#universes">Worlds</a>
-          <a href="#reading">Discover</a>
+        <div className="front-links">
+          <a href="#laws">The three laws</a>
+          <a href="#worlds">Worlds</a>
+          <a href="#shipped">What ships</a>
+          <a href="#reading">Reads</a>
         </div>
-        <Button variant={user ? 'primary' : 'ink'} onClick={primary} iconRight={user ? <ArrowRight size={16} /> : undefined}>
+        <Button variant={user ? 'primary' : 'ink'} size="sm" onClick={primary} iconRight={<ArrowRight size={14} />}>
           {user ? 'Open app' : demo ? 'Continue' : 'Sign in'}
         </Button>
       </nav>
 
       {/* ------------------------------------------------------------- hero */}
-      <section className="landing-hero">
-        <ArtStage art="camp" view="right" className="landing-stage">
-          <div className="stage-content landing-hero-content">
-            <span className="sr-only">Postcards from the three worlds: GATE CSE, Full-stack and AI / ML.</span>
-            <div className="landing-fan" aria-hidden="true">
-              <svg className="sky-flight-path landing-fan-arc" viewBox="0 0 340 56" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                <path d="M6 48 C 90 6, 190 4, 334 30" />
-                <circle className="node" cx="14" cy="45" r="4" />
-                <circle className="node" cx="170" cy="14" r="4" />
-                <circle className="node" cx="326" cy="29" r="4" />
-              </svg>
-              <div className="landing-fan-stack">
-                <span className="landing-fan-card"><BookCover module="Discrete Mathematics" index={0} glyph={UNIVERSES[0].glyph} universe="GATE CSE" size="sm" /></span>
-                <span className="landing-fan-card"><BookCover module="React & TypeScript" index={1} glyph={UNIVERSES[1].glyph} universe="Full-stack" size="sm" /></span>
-                <span className="landing-fan-card"><BookCover module="Transformers" index={2} glyph={UNIVERSES[2].glyph} universe="AI / ML" size="sm" /></span>
-              </div>
-              <div className="landing-fan-chips">
-                <span>GATE CSE island</span><span>Full-stack island</span><span>AI / ML island</span>
-              </div>
+      <section className="front-hero" ref={heroRef}>
+        <Dither className="front-hero-dither" />
+        <div className="front-hero-copy">
+          <Reveal>
+            <p className="mono front-eyebrow"><span className="front-dot" aria-hidden /> Noösphere · a study space with physics</p>
+          </Reveal>
+          <Reveal delay={0.08}>
+            <h1 className="front-title">
+              Thought has mass.<br />
+              Mastery <WordRotate words={HERO_WORDS} />
+            </h1>
+          </Reveal>
+          <Reveal delay={0.16}>
+            <p className="front-lead">
+              EduSwarm is a study body built on one idea: the ideas you practise become heavy,
+              and heavy ideas pull the rest of the syllabus into place. One plan a day, four
+              destinations, and a swarm of agents that writes, drills and checks your work.
+            </p>
+          </Reveal>
+          <Reveal delay={0.22}>
+            <div className="front-cta">
+              <Button size="lg" onClick={primary} iconRight={<ArrowRight size={17} />}>
+                {user ? 'Open your orbit' : 'Start free'}
+              </Button>
+              <a className="btn btn-soft btn-lg" href="#laws">See the three laws</a>
             </div>
-            <div className="landing-hero-text">
-              <p className="stage-eyebrow">A game world for serious learners</p>
-              <h1 className="landing-title">
-                One plan a day.<br />
-                A whole map to <WordRotate words={HERO_WORDS} />
-              </h1>
-              <p className="landing-lead">
-                EduSwarm turns a giant syllabus into a world of places. A party of AI companions teaches, drills,
-                fact-checks and cheers you on — while spaced repetition makes every hour stick.
-              </p>
-              <div className="landing-cta">
-                <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
-                  {user ? 'Open your world' : 'Start your journey free'}
-                </Button>
-                <a className="btn btn-secondary btn-lg" href="#how">Meet the party</a>
-              </div>
-              {!user && (
-                <button type="button" className="landing-guest" onClick={() => { void enterGuest(); }}>
-                  or explore the world map without an account <ArrowRight size={14} />
-                </button>
-              )}
-
-              <div className="landing-proof" aria-hidden>
-                <span className="landing-proof-chip"><Flame size={14} /> Example: a streak in progress</span>
-                <span className="landing-proof-chip"><Check size={14} /> Example: a boss fight finished</span>
-                <span className="landing-proof-chip"><Sparkles size={14} /> Example: a place newly lit</span>
-                <span className="landing-proof-chip"><Layers size={14} /> Example: a due card returns</span>
-              </div>
-            </div>
-
-            <dl className="landing-stats">
-              {hasCounts && <div><dt>Places</dt><dd><NumberTicker value={totalTopics} /></dd></div>}
-              {hasCounts && <div><dt>Regions</dt><dd><NumberTicker value={totalModules} /></dd></div>}
-              <div><dt>Worlds</dt><dd><NumberTicker value={UNIVERSES.length} /></dd></div>
-              <div><dt>Curated shelves</dt><dd>Per world</dd></div>
+          </Reveal>
+          {!user && (
+            <button type="button" className="front-guest" onClick={() => { void enterGuest(); }}>
+              or look around as a guest — no account needed <ArrowRight size={13} />
+            </button>
+          )}
+          <Reveal delay={0.3}>
+            <dl className="front-stats">
+              {entries.length > 0 && <div><dt>chapters</dt><dd><NumberTicker value={totalTopics} /></dd></div>}
+              {entries.length > 0 && <div><dt>modules</dt><dd><NumberTicker value={totalModules} /></dd></div>}
+              <div><dt>worlds</dt><dd>{UNIVERSES.length}</dd></div>
+              <div><dt>destinations</dt><dd>4 + swarm</dd></div>
             </dl>
-          </div>
-        </ArtStage>
+          </Reveal>
+        </div>
+
+        <motion.div className="front-hero-orb" style={{ y: orbY, scale: orbScale, opacity: orbOpacity }} aria-hidden>
+          <OrbitRig size={470} nodes={9}>
+            <span className="front-orb-core"><Orb size={236} state="idle" /></span>
+          </OrbitRig>
+          <span className="front-orb-caption mono">live · mastery field</span>
+        </motion.div>
       </section>
 
-      {/* --------------------------------------------------------- marquee */}
-      <div className="landing-marquee sky-marquee" aria-hidden>
-        <div className="landing-marquee-track">
-          {[...MARQUEE, ...MARQUEE].map((item, index) => (
-            <span key={`${item}-${index}`}><i /><b>{item}</b></span>
+      {/* ------------------------------------------------------------ laws */}
+      <section className="front-section" id="laws">
+        <Reveal className="front-head">
+          <p className="mono">Plate 01</p>
+          <h2>Three laws hold the whole thing together.</h2>
+          <p className="front-head-lead">Not a metaphor pasted on top — the interface literally behaves this way.</p>
+        </Reveal>
+        <div className="front-laws">
+          {LAWS.map((law, index) => (
+            <Reveal key={law.title} delay={index * 0.06}>
+              <article className="front-law">
+                <span className="front-law-n mono">{law.n}</span>
+                <law.icon size={22} className="front-law-icon" />
+                <h3>{law.title}</h3>
+                <p>{law.copy}</p>
+              </article>
+            </Reveal>
           ))}
         </div>
-      </div>
-
-      {/* ----------------------------------------------------- feature bento */}
-      <section className="landing-section" id="why">
-        <Reveal className="landing-head">
-          <p className="sky-plate-n">Plate 01 · Why travellers stay</p>
-          <h2>Everything a serious learner needs. <span className="mark">Nothing that wastes a minute.</span></h2>
-        </Reveal>
-        <Stagger className="landing-bento">
-          {FEATURES.map((feature) => {
-            const Icon = feature.icon;
-            return (
-              <StaggerItem key={feature.title} className={feature.span}>
-                <article className={cx('landing-card', `tone-${feature.tone}`)}>
-                  <span className="landing-card-icon" aria-hidden><Icon size={22} /></span>
-                  <div>
-                    <h3>{feature.title}</h3>
-                    <p>{feature.copy}</p>
-                    {feature.chips.length > 0 && (
-                      <div className="landing-pipeline">
-                        {feature.chips.map((chip, index) => (
-                          <span key={chip} className="landing-pipe-chip">
-                            {chip}
-                            {feature.span === 'major' && index < feature.chips.length - 1 && <i aria-hidden>→</i>}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </article>
-              </StaggerItem>
-            );
-          })}
-        </Stagger>
       </section>
 
-      {/* ------------------------------------------------------ how it works */}
-      <section className="landing-section landing-band" id="how">
-        <Reveal className="landing-head">
-          <p className="sky-plate-n">Plate 02 · How it works</p>
-          <h2>Three moves. <span className="mark">Compounding momentum.</span></h2>
+      {/* ---------------------------------------------------------- worlds */}
+      <section className="front-section front-worlds" id="worlds">
+        <Reveal className="front-head">
+          <p className="mono">Plate 02</p>
+          <h2>Pick a sky. The palette changes with you.</h2>
         </Reveal>
-        <Stagger className="landing-steps">
-          {STEPS.map((step) => (
-            <StaggerItem key={step.n}>
-              <article className="landing-step">
-                <span className="landing-step-n" aria-hidden>{step.n}</span>
-                <h3>{step.title}</h3>
-                <p>{step.copy}</p>
-              </article>
-            </StaggerItem>
-          ))}
-        </Stagger>
-      </section>
-
-      {/* --------------------------------------------------------- universes */}
-      <section className="landing-section" id="universes">
-        <Reveal className="landing-head">
-          <p className="sky-plate-n">Plate 03 · Choose your world</p>
-          <h2>Complete maps. <span className="mark">Zero guesswork.</span></h2>
-        </Reveal>
-        <svg className="sky-flight-path draw sky-landing-flight" viewBox="0 0 600 64" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-            <path d="M4 52 C 150 10, 300 8, 448 40 S 580 34, 596 20" />
-            <circle className="node" cx="24" cy="49" r="4" />
-            <circle className="node" cx="300" cy="24" r="4" />
-            <circle className="node" cx="576" cy="32" r="4" />
-          </svg>
-          <div className="landing-universes">
-          <div className="landing-universe-cards">
+        <div className="front-world-stage" data-universe={active}>
+          <div className="front-world-cards">
             {UNIVERSES.map((universe) => (
-              <div key={universe.id} className={cx('landing-universe', active === universe.id && 'active')}>
-                <button
-                  type="button"
-                  className="landing-universe-hit"
-                  onMouseEnter={() => setActive(universe.id)}
-                  onFocus={() => setActive(universe.id)}
-                  onClick={() => enterUniverse(universe.id)}
-                >
-                  <span className="landing-universe-top">
-                    <span className="pill">{UNIVERSE_TAG[universe.id]}</span>
-                    <span className="landing-universe-glyph" aria-hidden>{universe.glyph}</span>
-                  </span>
-                  <b>{universe.title}</b>
-                  <span className="landing-universe-blurb">{universe.blurb}</span>
-                  <span className="landing-universe-meta">
-                    {counts[universe.id] && <span><b>{counts[universe.id]?.topics}</b> places</span>}
-                    {counts[universe.id] && <span><b>{counts[universe.id]?.modules}</b> regions</span>}
-                    <span className="landing-universe-cta">Enter world <ArrowRight size={14} /></span>
-                  </span>
-                </button>
-              </div>
+              <button
+                key={universe.id}
+                type="button"
+                className={cx('front-world', active === universe.id && 'active')}
+                onMouseEnter={() => setActive(universe.id)}
+                onFocus={() => setActive(universe.id)}
+                onClick={() => enterUniverse(universe.id)}
+              >
+                <span className="front-world-top">
+                  <span className="mono">{UNIVERSE_TAG[universe.id]}</span>
+                  <span className="front-world-glyph" aria-hidden>{universe.glyph}</span>
+                </span>
+                <b>{universe.title}</b>
+                <span className="front-world-blurb">{universe.blurb}</span>
+                <span className="front-world-meta">
+                  {counts[universe.id] && <span className="mono">{counts[universe.id]?.topics} chapters</span>}
+                  <span className="front-world-cta">Enter <ArrowRight size={13} /></span>
+                </span>
+              </button>
             ))}
           </div>
-          <div className="landing-universe-preview" data-universe={active}>
-            <ArtStage key={active} art={UNIVERSE_ART[active]} className="landing-preview-stage">
-              <div className="stage-content landing-preview-content">
-                <p className="stage-eyebrow">{preview.world} world</p>
-                <h3 className="stage-title">{preview.title}</h3>
-                {counts[active] && (
-                  <div className="stage-chips">
-                    <span className="stage-chip">{counts[active]?.topics} places</span>
-                    <span className="stage-chip">{counts[active]?.modules} regions</span>
-                  </div>
-                )}
-              </div>
-            </ArtStage>
+          <div className="front-world-preview" aria-hidden>
+            <OrbitRig size={300} nodes={5}>
+              <span className="front-preview-orb"><Orb size={132} state="idle" /></span>
+            </OrbitRig>
+            <span className="mono front-preview-label">{active === 'gate-cs' ? 'cobalt sky' : active === 'web-dev' ? 'verdigris sky' : 'aubergine sky'}</span>
           </div>
         </div>
       </section>
 
-      {/* ----------------------------------------------------- reading room */}
-      <section className="landing-section landing-band" id="reading">
-        <Reveal className="landing-head">
-          <p className="sky-plate-n">Plate 04 · Discover</p>
-          <h2>The internet’s best free blogs, <span className="mark">already sorted onto your shelf.</span></h2>
-          <p className="landing-head-lead">
-            Genuinely insightful, completely free reads — curated per world and matched to your regions.
-            The shelf restocks itself when you travel.
-          </p>
+      {/* --------------------------------------------------------- shipped */}
+      <section className="front-section" id="shipped">
+        <Reveal className="front-head">
+          <p className="mono">Plate 03</p>
+          <h2>Six things that actually work today.</h2>
         </Reveal>
-        <Stagger className="landing-shelf">
-          {SHELF.map((book) => (
-            <StaggerItem key={book.title}>
-              <article className="landing-book">
-                <span className="pill">{book.universe}</span>
-                <h3>{book.title}</h3>
-                <p className="landing-book-pub">{book.publisher}</p>
-                <p>{book.blurb}</p>
+        <div className="front-shipped">
+          {SHIPPED.map((item, index) => (
+            <Reveal key={item.title} delay={index * 0.04}>
+              <article className="front-ship">
+                <item.icon size={18} className="front-ship-icon" />
+                <h3>{item.title}</h3>
+                <p>{item.copy}</p>
+                <span className="front-ship-check" aria-hidden><Check size={11} /> live</span>
               </article>
-            </StaggerItem>
+            </Reveal>
           ))}
-        </Stagger>
+        </div>
       </section>
 
-      {/* ---------------------------------------------------------- finale */}
-      <section className="landing-finale">
-        <Reveal className="landing-finale-card">
-          <div className="landing-finale-mascot" aria-hidden>
-            {/* Stand-in for the party render: the warmest prop we have. */}
-            <img src={`${import.meta.env.BASE_URL}art/campfire.webp`} width={552} height={466} alt="" />
-          </div>
-          <div>
-            <h2 className="sky-finale-statement">Your <Marker>party</Marker> is ready.</h2>
-            <p>One world. One plan a day. A party of companions that never gets tired of teaching you.</p>
-            <div className="landing-cta">
-              <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
-                {user ? 'Open your world' : 'Start your journey free'}
-              </Button>
-              {!user && (
-                <button type="button" className="landing-guest" onClick={() => { void enterGuest(); }}>
-                  or keep exploring as a guest — no account, no card <ArrowRight size={14} />
-                </button>
-              )}
+      {/* ---------------------------------------------------------- ritardando */}
+      <section className="front-band">
+        <div className="front-band-inner">
+          <Reveal>
+            <p className="mono">a week in the orbit</p>
+            <h2>Momentum you can see.</h2>
+            <p className="front-band-copy">
+              Seven cells, one truth. Practice, reviews and chapters light them up — and when a day
+              goes dark, the swarm rebuilds the plan around what you still remember.
+            </p>
+          </Reveal>
+          <Reveal delay={0.1} className="front-band-pulse">
+            <Pulse days={[{ value: 0.5 }, { value: 0.8 }, { value: 0.2 }, { value: 1 }, { value: 0.65 }, { value: 0.95 }, { value: 0.4, today: true }]} />
+            <div className="front-band-legend mono">
+              <span>mon</span><span>tue</span><span>wed</span><span>thu</span><span>fri</span><span>sat</span><span>sun</span>
             </div>
-            <small>Free to start · {demo ? 'Demo mode — no sign-in needed' : 'Sign in with Google'} · Your world awaits</small>
-          </div>
-        </Reveal>
+          </Reveal>
+        </div>
       </section>
 
-      <footer className="landing-footer">
+      {/* ----------------------------------------------------------- reads */}
+      <section className="front-section" id="reading">
+        <Reveal className="front-head">
+          <p className="mono">Plate 04</p>
+          <h2>Reads: finite, cited, yours.</h2>
+          <p className="front-head-lead">A shelf the swarm restocks from your chapters — plus briefs written for the chapter you are on.</p>
+        </Reveal>
+        <div className="front-shelf">
+          {SHELF.map((book, index) => (
+            <Reveal key={book.title} delay={index * 0.06}>
+              <article className="front-book">
+                <div className="front-book-face">
+                  <span className="mono">{book.universe}</span>
+                  <h3>{book.title}</h3>
+                  <p className="front-book-pub">{book.publisher}</p>
+                </div>
+                <p className="front-book-blurb">{book.blurb}</p>
+              </article>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      {/* --------------------------------------------------------- finale */}
+      <section className="front-finale">
+        <div className="front-finale-orb" aria-hidden>
+          <Orb size={300} state="thinking" />
+        </div>
+        <div className="front-finale-copy">
+          <h2>Your sky is empty.<br /><em>Let’s give it weight.</em></h2>
+          <p>Free to start. {demo ? 'Demo mode is on — no sign-in required.' : 'Sign in with Google when you are ready.'}</p>
+          <div className="front-cta">
+            <Button size="lg" onClick={primary} iconRight={<ArrowRight size={17} />}>{user ? 'Open your orbit' : 'Start free'}</Button>
+            {!user && <button type="button" className="front-guest" onClick={() => { void enterGuest(); }}>keep exploring as a guest</button>}
+          </div>
+        </div>
+      </section>
+
+      <footer className="front-foot">
         <Brand />
-        <p>Light one place at a time, keep the loot coming back, and watch momentum you can see.</p>
+        <p>Light one idea at a time. Keep the heavy ones close.</p>
+        <div className="row" style={{ gap: 8 }}>
+          <Chip tone="outline">FSRS-5</Chip>
+          <Chip tone="outline">server-graded</Chip>
+          <Chip tone="outline">cited</Chip>
+        </div>
       </footer>
     </main>
   );

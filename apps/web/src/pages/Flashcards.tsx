@@ -1,20 +1,21 @@
 /**
- * Flashcards — loot. One chest, one honest grade. The scheduler only works
- * when the grade is honest, so the screen stays out of the way: recall, open,
- * grade, next.
+ * Flashcards — the recall hall.
+ *
+ * One card in the air at a time. Say the answer before you turn it over, then
+ * grade honestly; FSRS decides when it comes back. The only chrome is the deck
+ * progress and the four grades.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Check, Layers, Lock, RotateCcw, Sparkles } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet, apiPost } from '../lib/api';
 import { cx } from '../lib/format';
 import { haptic } from '../lib/haptics';
-import { motion, useReducedMotion } from 'framer-motion';
-import { NumberTicker } from '../motion/primitives';
-import { Dots } from '../motion/primitives';
-import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
+import { NumberTicker, SPRING } from '../motion/primitives';
+import { Button, Chip, EmptyState, Select, Skeleton, useToast } from '../components/ui';
+import { RingLabel } from '../components/noosphere';
 import { PlainText } from '../components/RichText';
-import { ArtStage } from '../components/ArtStage';
 import { formatInterval, fsrsPreviewIntervalDays } from '../lib/fsrs';
 import { loadDueSnapshot, saveDueSnapshot } from '../lib/offline';
 
@@ -31,7 +32,6 @@ const GRADES = [
   { quality: 5, label: 'Easy', hint: 'Instant', key: '4', tone: 'easy' },
 ];
 
-/** Mirrors the server's FSRS-5 so the learner sees when a card comes back. */
 function nextInterval(card: Card, quality: number): string {
   return formatInterval(fsrsPreviewIntervalDays(card, quality));
 }
@@ -87,18 +87,16 @@ export function Flashcards() {
     try {
       await apiPost('/api/flashcards/review', { cardKey: card.cardKey, topicId: card.topicId, question: card.question, answer: card.answer, quality });
       void refresh();
-    } catch (e) {
-      // Roll the optimistic dequeue back: a failed save must not eat the card.
+    } catch (error) {
       setQueue((prev) => [card, ...prev]);
       setDone((value) => Math.max(0, value - 1));
       setFlipped(true);
-      toast({ text: (e as Error).message || 'That grade did not save.', tone: 'error' });
+      toast({ text: (error as Error).message || 'That grade did not save.', tone: 'error' });
     } finally {
       setBusy(false);
     }
   }, [busy, card, flipped, refresh, toast]);
 
-  // Space flips; 1–4 grade, but only once the answer is on screen.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -117,7 +115,6 @@ export function Flashcards() {
     return () => window.removeEventListener('keydown', onKey);
   }, [card, flipped, grade]);
 
-  /** Pull a topic's authored cards into this session when the queue is empty. */
   const studyTopic = async () => {
     if (!deckTopic || deckBusy) return;
     setDeckBusy(true);
@@ -126,159 +123,149 @@ export function Flashcards() {
       const cards: Card[] = (pack.flashcards || []).map((item: { question: string; answer: string }) => ({
         cardKey: `${deckTopic}:${item.question}`, topicId: deckTopic, question: item.question, answer: item.answer, fresh: true,
       }));
-      if (!cards.length) { toast({ text: 'That place has no cards yet.', tone: 'error' }); return; }
+      if (!cards.length) { toast({ text: 'That chapter has no cards yet.', tone: 'error' }); return; }
       setQueue(cards);
       setTotal(cards.length);
       setDone(0);
       setFlipped(false);
-    } catch (e) {
-      toast({ text: (e as Error).message || 'We could not open that deck.', tone: 'error' });
+    } catch (error) {
+      toast({ text: (error as Error).message || 'That deck could not open.', tone: 'error' });
     } finally {
       setDeckBusy(false);
     }
   };
 
-  const progress = total ? done / total : 0;
+  const remaining = Math.max(total, done + queue.length);
+  const progress = remaining ? done / remaining : 0;
+
+  if (guest) {
+    return (
+      <div className="recall">
+        <div className="recall-plate">
+          <span className="recall-plate-glyph" aria-hidden><Layers size={22} /></span>
+          <p className="mono">recall hall</p>
+          <h1>Cards need an account</h1>
+          <p className="dim" style={{ maxWidth: '42ch' }}>Sign in and the cards from your chapters come back on a spaced schedule — right before you would forget them.</p>
+          <Button icon={<Lock size={14} />} onClick={() => openSignIn(true)}>Sign in free</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <>
-      <ArtStage art="loot" view="right" className="practice-stage">
-        <div className="stage-content practice-hero">
-          <div className="practice-hero-text">
-            <p className="stage-eyebrow">Loot · spaced repetition</p>
-            <h1 className="stage-title">Recall, then grade the haul</h1>
-            <p className="stage-sub">Say the answer before you open the chest. The scheduler brings each card back right before you would forget it.</p>
-            {forecast && forecast.projectedRetention !== null && (
-              <p className="stage-sub forecast-line" role="status">
-                Exam-day recall: <b>{forecast.projectedRetention}%</b>
-                {forecast.dueToday > 0 ? <> → <b>{forecast.projectedIfDueCleared}%</b> if you finish today’s {forecast.dueToday} due cards</> : ' — nothing due today'}
-                {forecast.examDate ? ` · ${forecast.horizonDays} days to your exam` : ''}.
-              </p>
-            )}
-          </div>
-          <p className="stage-num">{queue.length}<span>chests left</span></p>
-          <div className="stage-chips">
-            <span className="stage-chip"><Layers size={15} /> {queue.length} chests left</span>
-            <span className="stage-chip"><Check size={15} /> {done} opened</span>
-            <span className="stage-chip"><Sparkles size={15} /> +{done * 4} XP</span>
-          </div>
+    <div className="recall">
+      <header className="recall-head">
+        <div>
+          <p className="mono">recall hall · fsrs-5</p>
+          <h1>Turn the card over</h1>
         </div>
-      </ArtStage>
+        <div className="recall-head-stats">
+          <span className="instrument"><b className="num"><NumberTicker value={queue.length} /></b><small>left</small></span>
+          <span className="instrument"><b className="num">{done}</b><small>graded</small></span>
+          <RingLabel value={progress * 100} size={48} stroke={4} />
+        </div>
+      </header>
 
-      {guest ? (
-        <Card>
-          <Empty
-            icon={<Lock size={26} />}
-            title="Loot needs an account"
-            text="Sign in and the cards from your places come back on a spaced schedule."
-            action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
-          />
-        </Card>
-      ) : loading ? (
-        <Card className="flashcard-shell" aria-busy="true" aria-label="Loading your review queue">
-          <Skeleton kind="pill" />
-          <Skeleton kind="card" />
-          <Skeleton />
-        </Card>
+      {forecast && forecast.projectedRetention !== null && (
+        <div className="recall-forecast">
+          <Sparkles size={14} />
+          <p>
+            Exam-day recall <b>{forecast.projectedRetention}%</b>
+            {forecast.dueToday > 0 ? <> → <b>{forecast.projectedIfDueCleared}%</b> if you clear today’s {forecast.dueToday} due</> : ' — nothing due today'}
+            {forecast.examDate ? ` · ${forecast.horizonDays} days out` : ''}
+          </p>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="recall-stage"><Skeleton kind="card" style={{ height: 320 }} /></div>
       ) : card ? (
-        <div className="flashcard-shell animate-rise">
-          <div className="flashcard-progress">
-            <span className={cx('pill', card.fresh ? 'pill-accent' : 'pill-gold')}>{card.fresh ? 'New chest' : 'Due chest'}</span>
-            {topicTitle && <span className="dim">{topicTitle}</span>}
+        <div className="recall-stage">
+          <div className="recall-meta">
+            <Chip tone={card.fresh ? 'accent' : 'moss'}>{card.fresh ? 'New card' : 'Due now'}</Chip>
+            {topicTitle && <span className="dim truncate" style={{ fontSize: 12.5 }}>{topicTitle}</span>}
             <span className="grow" />
-            <span className="num"><NumberTicker value={done} /> / {Math.max(total, done + queue.length)}</span>
-          </div>
-          <div className="flashcard-dots-row">
-            <Dots total={Math.max(total, done + queue.length)} current={done} size="sm" ariaLabel={`Cards opened: ${done} of ${Math.max(total, done + queue.length)}`} />
-            <span className="muted" role="status">{Math.round(progress * 100)}% through the postcard stack</span>
+            <span className="mono">{done + 1} / {remaining}</span>
           </div>
 
           <motion.div
             key={card.cardKey}
-            className="src-flash-drag"
+            className="recall-drag"
             drag={reduced || !flipped || busy ? false : 'x'}
             dragMomentum={false}
             dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
-            dragElastic={0.6}
+            dragElastic={0.55}
             onDragEnd={(_, info) => {
               if (info.offset.x > 110 || info.velocity.x > 800) void grade(4);
               else if (info.offset.x < -110 || info.velocity.x < -800) void grade(1);
             }}
           >
-          <button
-            type="button"
-            className={cx('flashcard', flipped && 'flipped')}
-            aria-pressed={flipped}
-            aria-label={flipped ? `Card back: ${card.answer}. Activate to flip back to the front.` : `Card front: ${card.question}. Activate to flip.`}
-            onClick={() => { haptic('select'); setFlipped((value) => !value); }}
-          >
-            <span className="flashcard-inner">
-              <span className={cx('flashcard-face front', card.question.length > 140 && 'long')} aria-hidden={flipped}>
-                <small>Question</small>
-                <strong><PlainText text={card.question} /></strong>
-                <em>Tap or press Space to open</em>
+            <button
+              type="button"
+              className={cx('flip-card', flipped && 'flipped')}
+              aria-pressed={flipped}
+              aria-label={flipped ? `Answer: ${card.answer}. Activate to flip back.` : `Question: ${card.question}. Activate to flip.`}
+              onClick={() => { haptic('select'); setFlipped((value) => !value); }}
+            >
+              <span className="flip-inner">
+                <span className={cx('flip-face front', card.question.length > 140 && 'long')} aria-hidden={flipped}>
+                  <span className="flip-eyebrow mono">question</span>
+                  <strong><PlainText text={card.question} /></strong>
+                  <span className="flip-hint">space or tap to turn</span>
+                </span>
+                <span className={cx('flip-face back', card.answer.length > 140 && 'long')} aria-hidden={!flipped}>
+                  <span className="flip-eyebrow mono">answer</span>
+                  <strong><PlainText text={card.answer} /></strong>
+                  <span className="flip-hint">grade your recall below</span>
+                </span>
               </span>
-              <span className={cx('flashcard-face back', card.answer.length > 140 && 'long')} aria-hidden={!flipped}>
-                <small>Answer</small>
-                <strong><PlainText text={card.answer} /></strong>
-                <em>Grade your recall below</em>
-              </span>
-            </span>
-          </button>
+            </button>
           </motion.div>
 
-          <div className="srs-grades" role="group" aria-label="Grade your recall">
+          <div className="recall-grades" role="group" aria-label="Grade your recall">
             {GRADES.map((item) => (
               <button
                 key={item.label}
                 type="button"
-                className={cx('srs-grade', item.tone)}
+                className={cx('recall-grade', item.tone)}
                 disabled={!flipped || busy}
                 onClick={() => void grade(item.quality)}
               >
-                <span className="srs-key" aria-hidden>{item.key}</span>
+                <span className="recall-grade-key mono">{item.key}</span>
                 <b>{item.label}</b>
-                <small>{item.hint} · {nextInterval(card, item.quality)}</small>
+                <small>{nextInterval(card, item.quality)}</small>
               </button>
             ))}
           </div>
-          <p className="muted keys-hint">
-            <kbd className="kbd">Space</kbd> flip · <kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> grade{!flipped ? ' (flip the card first)' : ''}{flipped && !reduced ? ' · or swipe right for Good, left for Again' : ''}
+          <p className="recall-keys mono">
+            <kbd className="kbd">space</kbd> flip · <kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> grade{!flipped ? ' · turn the card first' : reduced ? '' : ' · or swipe'}
           </p>
         </div>
       ) : (
-        <div className="flashcard-done">
-          <Card>
-            <Empty
-              icon={<Check size={26} />}
-              title={done ? 'Stash cleared — superb recall.' : 'Clear sky — nothing due'}
-              text={done
-                ? `You opened ${done} chest${done === 1 ? '' : 's'} this session. They will return right before you forget.`
-                : 'Clear sky for now. Crack a place’s stash anyway, or set out to a new place to add more.'}
-              action={(
-                <div className="row wrap">
-                  <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={load}>Check again</Button>
-                  <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={() => navigate('lesson')}>Back to the trail</Button>
-                </div>
-              )}
-            />
-          </Card>
+        <div className="recall-done">
+          <div className="recall-plate">
+            <span className="recall-plate-glyph" aria-hidden><Check size={22} /></span>
+            <h2>{done ? 'Stack cleared.' : 'Clear sky — nothing due.'}</h2>
+            <p className="dim" style={{ maxWidth: '44ch' }}>
+              {done ? `${done} card${done === 1 ? '' : 's'} graded this session. They return right before you would forget them.` : 'Nothing is scheduled right now. Pull a chapter’s deck in, or come back tomorrow.'}
+            </p>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Button variant="soft" icon={<RotateCcw size={14} />} onClick={load}>Check again</Button>
+              <Button variant="ghost" icon={<ArrowLeft size={14} />} onClick={() => navigate('dashboard')}>Back to orbit</Button>
+            </div>
+          </div>
 
-          <Card className="deck-picker">
-            <p className="eyebrow">Crack a stash now</p>
-            <h2>Pull a place’s cards into this session</h2>
-            <label className="field">
-              <span className="field-label">Place</span>
-              <select className="select" value={deckTopic} onChange={(event) => setDeckTopic(event.target.value)}>
-                {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.module} · {topic.title}</option>)}
-              </select>
-            </label>
-            <Button variant="soft" icon={<Layers size={16} />} disabled={deckBusy || !deckTopic} onClick={() => void studyTopic()}>
-              {deckBusy ? 'Opening…' : 'Open the stash'}
+          <div className="recall-picker">
+            <p className="mono">pull a deck in</p>
+            <Select label="Chapter" value={deckTopic} onChange={(event) => setDeckTopic(event.target.value)}>
+              {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.module} · {topic.title}</option>)}
+            </Select>
+            <Button variant="primary" icon={<Layers size={14} />} disabled={deckBusy || !deckTopic} onClick={() => void studyTopic()}>
+              {deckBusy ? 'Opening…' : 'Open the deck'}
             </Button>
-          </Card>
+          </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

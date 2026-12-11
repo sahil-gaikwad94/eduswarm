@@ -1,0 +1,138 @@
+/* ============================================================================
+   Flashcards — the recall hall: one card in the air, four honest grades.
+   ========================================================================== */
+
+@layer page {
+
+  .recall {
+    display: flex; flex-direction: column; gap: 18px;
+    max-width: 720px; margin-inline: auto;
+    min-height: calc(100dvh - var(--topbar-h) - 160px);
+  }
+
+  .recall-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .recall-head h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1; letter-spacing: -0.035em; }
+  .recall-head-stats { display: flex; align-items: center; gap: 16px; }
+  .recall-head-stats .instrument { display: flex; flex-direction: column; align-items: flex-end; }
+  .recall-head-stats .instrument b { font-family: var(--font-display); font-size: 1.35rem; font-weight: 500; line-height: 1; }
+  .recall-head-stats .instrument small { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+
+  .recall-forecast {
+    display: flex; align-items: flex-start; gap: 9px;
+    padding: 11px 14px;
+    border-radius: var(--r-md);
+    background: var(--ground-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 12.5px; line-height: 1.5; color: var(--ink-2);
+  }
+  .recall-forecast svg { color: var(--cobalt); flex: none; margin-top: 2px; }
+  .recall-forecast b { color: var(--ink); font-weight: 580; }
+
+  .recall-stage { display: flex; flex-direction: column; gap: 14px; }
+  .recall-meta { display: flex; align-items: center; gap: 10px; }
+
+  /* ------------------------------------------------------------ flip card */
+  .recall-drag { perspective: 1600px; }
+  .flip-card {
+    position: relative;
+    display: block; width: 100%;
+    min-height: clamp(280px, 42vh, 400px);
+    border-radius: var(--r-2xl);
+    transform-style: preserve-3d;
+    transition: transform 620ms var(--ease);
+    text-align: left;
+    background: none;
+  }
+  .flip-card.flipped { transform: rotateY(180deg); }
+  .flip-inner { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .flip-face {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; gap: 16px;
+    justify-content: center;
+    padding: clamp(24px, 4vw, 44px);
+    border-radius: var(--r-2xl);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-md);
+    overflow-y: auto;
+  }
+  .flip-face.front::after {
+    content: '';
+    position: absolute; inset: 0; border-radius: inherit;
+    background: var(--wash-a);
+    opacity: 0.5; pointer-events: none;
+  }
+  .flip-face.back { transform: rotateY(180deg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cobalt) 26%, transparent), var(--shadow-md); }
+  .flip-eyebrow { font-size: 9px; letter-spacing: 0.14em; position: relative; }
+  .flip-face strong {
+    position: relative;
+    font-family: var(--font-display);
+    font-size: clamp(1.3rem, 2.6vw, 1.9rem);
+    line-height: 1.28;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .flip-face.back strong { font-family: var(--font-ui); font-size: clamp(1rem, 1.9vw, 1.2rem); line-height: 1.6; font-weight: 400; letter-spacing: -0.005em; }
+  .flip-face.long strong { font-size: clamp(1.05rem, 2vw, 1.4rem); }
+  .flip-hint { position: relative; margin-top: auto; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+
+  /* -------------------------------------------------------------- grades */
+  .recall-grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .recall-grade {
+    display: flex; flex-direction: column; gap: 2px;
+    padding: 12px 12px 13px;
+    border-radius: var(--r-md);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+    text-align: left;
+    transition: transform var(--dur-1) var(--spring), box-shadow var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease);
+  }
+  .recall-grade:disabled { opacity: 0.45; }
+  .recall-grade:not(:disabled):hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--line-3), var(--shadow-sm); }
+  .recall-grade-key { font-size: 9px; color: var(--ink-3); }
+  .recall-grade b { font-size: 13px; font-weight: 560; }
+  .recall-grade small { font-size: 11px; color: var(--ink-3); }
+  .recall-grade.again:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--signal), var(--shadow-sm); }
+  .recall-grade.again:not(:disabled):hover b { color: var(--signal); }
+  .recall-grade.hard:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--amber), var(--shadow-sm); }
+  .recall-grade.good:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--cobalt), var(--shadow-sm); }
+  .recall-grade.good:not(:disabled):hover b { color: var(--cobalt-ink); }
+  .recall-grade.easy:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--moss), var(--shadow-sm); }
+  .recall-grade.easy:not(:disabled):hover b { color: var(--moss); }
+
+  .recall-keys { text-align: center; font-size: 9.5px; letter-spacing: 0.04em; color: var(--ink-3); }
+  .recall-keys .kbd { margin-inline: 1px; }
+
+  /* ---------------------------------------------------------------- rest */
+  .recall-done { display: flex; flex-direction: column; gap: 16px; }
+  .recall-plate {
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    padding: 40px 24px; text-align: center;
+    border-radius: var(--r-2xl);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .recall-plate-glyph {
+    display: grid; place-items: center;
+    width: 44px; height: 44px; border-radius: 50%;
+    background: var(--ground-2); color: var(--ink-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .recall-plate h2 { font-size: var(--text-2xl); }
+
+  .recall-picker {
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 18px;
+    border-radius: var(--r-xl);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  @media (max-width: 640px) {
+    .recall-grades { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .recall-head-stats .instrument { display: none; }
+    .flip-card { min-height: 300px; }
+  }
+}

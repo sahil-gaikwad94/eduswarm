@@ -1,27 +1,658 @@
 /**
- * Practice drills + place-quiz runner. The Hub (Skirmish sprints and timed
- * mock papers) is embedded as the Drills tab of the ONE Practice page
- * (pages/Agora.tsx); KitPractice is the embedded runner in its Quests tab.
- * This file's own Practice() shell now only serves as a fallback route.
+ * Practice — the laboratory.
+ *
+ * Three stations, each a different physical shape:
+ *   Train  — adaptive sprint: the bank ranks what you should attempt next, the
+ *            runner grades server-side and files misses into the repair queue.
+ *   Cards  — the FSRS recall deck, graded Again/Hard/Good/Easy.
+ *   Exam   — a real timed paper with negative marking and an autopsy.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowLeft, ArrowRight, Check, Clock, Eraser, Flag, Flame, Layers, Lock, Sparkles, Swords, Target, Timer, Wrench, X, Zap,
+  ArrowLeft, ArrowRight, Check, ChevronRight, Clock, Flame, Layers, Lock, RotateCcw, Timer, X, Zap,
 } from 'lucide-react';
-import { preselectPractice, useApp } from '../app/store';
+import { useApp } from '../app/store';
 import { MODEL_TIMEOUT_MS, apiGet, apiPost } from '../lib/api';
-import { loadCatalog, topicForQuestion, type CatalogFilters, type CatalogQuestion } from '../lib/catalog';
-import { cx, formatClock, timeAgo } from '../lib/format';
+import { loadCatalog, topicForQuestion, type CatalogQuestion } from '../lib/catalog';
+import { formatClock, cx, timeAgo } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { universeById } from '../lib/theme';
-import { celebrate } from '../motion/celebrate';
-import { Bar, HoldButton, Ring, Segmented } from '../motion/primitives';
-import { Banner, Button, Card, Empty, RadioGroup, Skeleton, useToast } from '../components/primitives';
+import { fsrsPreviewIntervalDays, formatInterval } from '../lib/fsrs';
+import { SPRING, NumberTicker } from '../motion/primitives';
+import { Button, Chip, EmptyState, Notice, RadioGroup, Segmented, Select, Sheet, Skeleton, Status, useToast } from '../components/ui';
+import { Orb, Pulse, RingLabel } from '../components/noosphere';
 import { PlainText } from '../components/RichText';
-import { ArtStage } from '../components/ArtStage';
 
-type Session = { answered: number; correct: number; streak: number; best: number };
-const EMPTY_SESSION: Session = { answered: 0, correct: 0, streak: 0, best: 0 };
+type Station = 'train' | 'cards' | 'exam';
+type Card = { cardKey: string; topicId: string; question: string; answer: string; fresh?: boolean; stability?: number; difficulty?: number; intervalDays?: number };
+
+const GRADES = [
+  { quality: 1, label: 'Again', hint: 'Blank', key: '1', tone: 'again' },
+  { quality: 3, label: 'Hard', hint: 'Struggled', key: '2', tone: 'hard' },
+  { quality: 4, label: 'Good', hint: 'Recalled', key: '3', tone: 'good' },
+  { quality: 5, label: 'Easy', hint: 'Instant', key: '4', tone: 'easy' },
+];
+
+export function Practice() {
+  const { goal, dashboard, guest, openSignIn, topics, navigate } = useApp();
+  const universe = universeById(goal);
+  const [station, setStation] = useState<Station>('train');
+  const due = dashboard?.dueReviews || 0;
+  const accuracy = dashboard?.accuracy ? Math.round(dashboard.accuracy) : 0;
+
+  return (
+    <div className="lab">
+      <header className="lab-head">
+        <div className="lab-head-copy">
+          <p className="mono">Practice · {universe.short}</p>
+          <h1>The laboratory</h1>
+          <p className="sky-sub">Where knowledge gets tested, not admired. Three ways in — pick the pressure you can handle tonight.</p>
+        </div>
+        <div className="lab-readout">
+          <RingLabel value={accuracy} size={72} stroke={4} label={accuracy ? `${accuracy}` : '—'} />
+          <div>
+            <p className="mono">Accuracy</p>
+            <p className="dim" style={{ fontSize: 13 }}>{dashboard?.totalAttempts ? `${dashboard.totalAttempts} attempts` : 'No attempts yet'}</p>
+          </div>
+          {due > 0 && (
+            <Chip tone="citron" size="lg">{due} due</Chip>
+          )}
+        </div>
+      </header>
+
+      <div className="station-switch">
+        <Segmented
+          label="Station"
+          value={station}
+          onChange={(id) => setStation(id as Station)}
+          items={[
+            { id: 'train', label: 'Train', icon: <Zap size={15} /> },
+            { id: 'cards', label: 'Cards', icon: <Layers size={15} />, count: due },
+            { id: 'exam', label: 'Exam', icon: <Timer size={15} /> },
+          ]}
+        />
+        {guest && <Status tone="amber">Signed out — drills stay open, cards and exams need an account</Status>}
+      </div>
+
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={station}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {station === 'train' && <TrainStation onGoCards={() => setStation('cards')} onGoExam={() => setStation('exam')} />}
+          {station === 'cards' && (guest
+            ? <LockedStation what="Cards" onChange={() => openSignIn(true)} />
+            : <CardsStation />)}
+          {station === 'exam' && (guest
+            ? <LockedStation what="Timed exams" onChange={() => openSignIn(true)} />
+            : <ExamStation />)}
+        </motion.div>
+      </AnimatePresence>
+
+      <section className="lab-foot">
+        <button type="button" className="lab-foot-link" onClick={() => navigate('flashcards')}>
+          <Layers size={15} /> Full recall surface <ChevronRight size={14} />
+        </button>
+        <span className="dim" style={{ fontSize: 12 }}>{topics.length} chapters in this universe</span>
+      </section>
+    </div>
+  );
+}
+
+function LockedStation({ what, onChange }: { what: string; onChange: () => void }) {
+  return (
+    <div className="card card-pad">
+      <EmptyState
+        icon={<Lock size={22} />}
+        title={`${what} need an account`}
+        text="Your grades, XP and the schedule that brings each card back are stored server-side, per learner."
+        action={<Button onClick={onChange}>Sign in free</Button>}
+      />
+    </div>
+  );
+}
+
+/* ================================================================= TRAIN */
+
+type Attempt = { id: string; questionId: string; correct: boolean; at: string; topicId?: string };
+
+function TrainStation({ onGoCards, onGoExam }: { onGoCards: () => void; onGoExam: () => void }) {
+  const { goal, topics, refresh, guest } = useApp();
+  const { toast } = useToast();
+  const [adaptive, setAdaptive] = useState<Array<{ questionId?: string; id?: string; topicId?: string; reason?: string; difficulty?: string }>>([]);
+  const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [running, setRunning] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.allSettled([
+      apiGet(`/api/practice/adaptive?goal=${encodeURIComponent(goal)}&limit=12`),
+      apiGet('/api/practice/attempts'),
+    ]).then(([queue, history]) => {
+      if (!alive) return;
+      if (queue.status === 'fulfilled') {
+        const items = (queue.value.items || queue.value.queue || queue.value.questions || []) as Array<Record<string, string>>;
+        setAdaptive(items.slice(0, 12));
+      }
+      if (history.status === 'fulfilled') {
+        const rows = (history.value.attempts || history.value.items || []) as Attempt[];
+        setAttempts(rows.slice(-120).reverse());
+      }
+      setLoading(false);
+    });
+    return () => { alive = false; };
+  }, [goal]);
+
+  const last10 = attempts.slice(0, 10);
+  const hitRate = last10.length ? Math.round((last10.filter((item) => item.correct).length / last10.length) * 100) : 0;
+
+  const week = useMemo(() => {
+    const byDay = new Map<string, number>();
+    for (const attempt of attempts) {
+      const key = attempt.at?.slice(0, 10);
+      if (key) byDay.set(key, (byDay.get(key) || 0) + 1);
+    }
+    const today = new Date();
+    return Array.from({ length: 28 }, (_, index) => {
+      const date = new Date(today);
+      date.setDate(today.getDate() - (27 - index));
+      const key = date.toISOString().slice(0, 10);
+      return { date: key, value: byDay.get(key) || 0, today: index === 27 };
+    });
+  }, [attempts]);
+
+  if (running) return <Runner onExit={() => { setRunning(false); void refresh(); }} />;
+
+  return (
+    <div className="train-station">
+      <div className="pad-grid">
+        <article className="pad plate-pad-sprint" style={{ gridColumn: 'span 2' }}>
+          <div className="pad-glow" aria-hidden />
+          <p className="mono">Adaptive sprint</p>
+          <h2 className="pad-title">Find the edge of what you know</h2>
+          <p className="pad-copy">
+            The bank ranks every question you have not mastered: repeated misses first, then unseen ideas at your level.
+            One question at a time, graded server-side, misfires filed for repair.
+          </p>
+          <div className="pad-stats">
+            <span className="instrument"><b className="num">{last10.length ? `${hitRate}%` : '—'}</b><small>Last ten</small></span>
+            <span className="sky-rule" aria-hidden />
+            <span className="instrument"><b className="num">{attempts.length}</b><small>Attempts filed</small></span>
+            <span className="sky-rule" aria-hidden />
+            <span className="instrument"><b className="num">{adaptive.length}</b><small>In the queue</small></span>
+          </div>
+          <Button variant="primary" size="lg" iconRight={<ArrowRight size={16} />} onClick={() => setRunning(true)}>
+            Start a sprint
+          </Button>
+        </article>
+
+        <article className="pad">
+          <p className="mono">Recall deck</p>
+          <h3 className="pad-title-sm">Cards, on schedule</h3>
+          <p className="pad-copy-sm">FSRS brings each card back right before it would fade.</p>
+          <Button variant="soft" block icon={<Layers size={15} />} onClick={onGoCards}>Open the deck</Button>
+        </article>
+
+        <article className="pad">
+          <p className="mono">Timed paper</p>
+          <h3 className="pad-title-sm">Exam conditions</h3>
+          <p className="pad-copy-sm">A real clock, real marks, −⅓ for a wrong answer. Then the autopsy.</p>
+          <Button variant="soft" block icon={<Timer size={15} />} onClick={onGoExam}>Sit a paper</Button>
+        </article>
+      </div>
+
+      <article className="queue-plate">
+        <header className="row" style={{ justifyContent: 'space-between', gap: 12 }}>
+          <div>
+            <p className="mono">Adaptive queue</p>
+            <h3>What the bank wants you to face</h3>
+          </div>
+          <Button size="sm" variant="ghost" icon={<RotateCcw size={14} />} onClick={() => setRunning(true)}>Start</Button>
+        </header>
+        {loading ? (
+          <div className="stack" style={{ gap: 8 }}>{[0, 1, 2].map((i) => <Skeleton key={i} kind="line" style={{ height: 44 }} />)}</div>
+        ) : adaptive.length ? (
+          <ol className="queue-list">
+            {adaptive.slice(0, 8).map((item, index) => {
+              const topic = topics.find((entry) => entry.id === item.topicId);
+              return (
+                <li key={item.questionId || item.id || index}>
+                  <span className="queue-rank mono">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="grow">
+                    <b>{topic ? topic.title : item.topicId || 'Mixed practice'}</b>
+                    <small className="dim">{item.reason || 'ranked for your level'}</small>
+                  </span>
+                  <Chip tone="outline">{item.difficulty || 'adaptive'}</Chip>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <p className="dim" style={{ fontSize: 13 }}>Nothing queued yet — a sprint seeds the queue from the bank.</p>
+        )}
+      </article>
+
+      <article className="pulse-plate">
+        <header className="row" style={{ justifyContent: 'space-between' }}>
+          <div><p className="mono">Pulse</p><h3>Twenty-eight days of attempts</h3></div>
+          {!guest && <span className="chip chip-outline">{attempts.length} total</span>}
+        </header>
+        <Pulse days={week} />
+      </article>
+
+      {!guest && attempts.length > 0 && (
+        <article className="queue-plate">
+          <header><p className="mono">Recent</p><h3>Your last exchanges</h3></header>
+          <ul className="recent-list">
+            {attempts.slice(0, 6).map((attempt) => (
+              <li key={attempt.id}>
+                <span className={cx('recent-mark', attempt.correct ? 'ok' : 'bad')} aria-hidden>{attempt.correct ? <Check size={12} /> : <X size={12} />}</span>
+                <span className="grow truncate">{topics.find((topic) => topic.id === attempt.topicId)?.title || attempt.questionId}</span>
+                <small className="dim">{attempt.at ? timeAgo(attempt.at) : ''}</small>
+              </li>
+            ))}
+          </ul>
+        </article>
+      )}
+    </div>
+  );
+}
+
+/* ================================================================ RUNNER */
+
+function Runner({ onExit }: { onExit: () => void }) {
+  const { goal, topics, refresh } = useApp();
+  const { toast } = useToast();
+  const [queue, setQueue] = useState<CatalogQuestion[]>([]);
+  const [index, setIndex] = useState(0);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [verdict, setVerdict] = useState<{ correct: boolean; answer?: number; explanation?: string } | null>(null);
+  const [session, setSession] = useState({ answered: 0, correct: 0, streak: 0, best: 0 });
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    loadCatalog(goal)
+      .then((all) => {
+        if (!alive) return;
+        // Shuffle once per session — the adaptive ranking happens server-side on
+        // attempts; the local order just keeps a sprint from feeling canned.
+        const shuffled = [...all].sort(() => Math.random() - 0.5);
+        setQueue(shuffled.slice(0, 12));
+      })
+      .catch(() => alive && toast({ text: 'The question bank could not open.', tone: 'error' }))
+      .finally(() => alive && setLoading(false));
+    return () => { alive = false; };
+  }, [goal, toast]);
+
+  const question = queue[index];
+  const total = queue.length;
+
+  const grade = async (optionIndex: number) => {
+    if (!question || busy || verdict) return;
+    setPicked(optionIndex);
+    setBusy(true);
+    haptic('select');
+    try {
+      const result = await apiPost('/api/quiz/grade', { questionId: question.id, selectedIndex: optionIndex });
+      const correct = Boolean(result.correct);
+      setVerdict({ correct, answer: result.answer, explanation: result.explanation });
+      setSession((prev) => ({
+        answered: prev.answered + 1,
+        correct: prev.correct + (correct ? 1 : 0),
+        streak: correct ? prev.streak + 1 : 0,
+        best: Math.max(prev.best, correct ? prev.streak + 1 : prev.streak),
+      }));
+      haptic(correct ? 'success' : 'medium');
+      void apiPost('/api/practice/attempts', {
+        questionId: question.id,
+        topicId: topicForQuestion(question, topics),
+        selectedIndex: optionIndex,
+        correct,
+        source: 'sprint',
+      }).then(() => refresh()).catch(() => {});
+    } catch (error) {
+      setPicked(null);
+      toast({ text: (error as Error).message || 'That answer could not be graded.', tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const next = () => {
+    setVerdict(null);
+    setPicked(null);
+    if (index + 1 >= total) { onExit(); return; }
+    setIndex((value) => value + 1);
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (verdict) {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); next(); }
+        return;
+      }
+      const map: Record<string, number> = { a: 0, b: 1, c: 2, d: 3, '1': 0, '2': 1, '3': 2, '4': 3 };
+      const choice = map[event.key.toLowerCase()];
+      if (choice !== undefined && choice < (question?.options.length || 0)) { event.preventDefault(); void grade(choice); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (loading) {
+    return (
+      <div className="runner">
+        <div className="runner-card stack" style={{ gap: 14 }}>
+          <Skeleton kind="title" />
+          <Skeleton kind="line" /><Skeleton kind="line" />
+          <Skeleton kind="card" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!question) {
+    return (
+      <div className="runner">
+        <div className="runner-card">
+          <EmptyState
+            icon={<Check size={22} />}
+            title="Sprint complete"
+            text={`${session.correct} of ${session.answered} correct${session.best > 1 ? ` · best run ${session.best} in a row` : ''}. Misses are already in the repair queue.`}
+            action={<div className="row" style={{ gap: 8 }}><Button variant="primary" onClick={onExit}>Back to the lab</Button></div>}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const accuracy = session.answered ? Math.round((session.correct / session.answered) * 100) : null;
+
+  return (
+    <div className="runner">
+      <header className="runner-head">
+        <button type="button" className="icon-btn" onClick={onExit} aria-label="Leave the sprint"><ArrowLeft size={18} /></button>
+        <div className="runner-progress">
+          <span className="runner-progress-bar"><i style={{ width: `${((index + (verdict ? 1 : 0)) / total) * 100}%` }} /></span>
+          <small className="mono">{index + 1} / {total}</small>
+        </div>
+        <div className="runner-session">
+          {session.streak > 1 && <Chip tone="citron"><Flame size={11} /> {session.streak} in a row</Chip>}
+          {accuracy !== null && <span className="mono">{accuracy}%</span>}
+        </div>
+      </header>
+
+      <motion.article key={question.id} className="runner-card" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.gentle}>
+        <div className="runner-meta">
+          <Chip tone="outline">{question.subject}</Chip>
+          <Chip tone="outline">{question.topic}</Chip>
+          <Chip tone="outline">{question.difficulty}</Chip>
+          {question.year && <Chip tone="outline">{question.year}</Chip>}
+          <span className="grow" />
+          <span className="mono">{question.marks} mark{question.marks === 1 ? '' : 's'}</span>
+        </div>
+
+        <h2 className="runner-question"><PlainText text={question.question} /></h2>
+
+        <RadioGroup
+          label="Answer options"
+          className="runner-options"
+          value={picked === null ? null : String(picked)}
+          onChange={(value) => { if (!verdict) void grade(Number(value)); }}
+          options={question.options.map((option, optionIndex) => {
+            const isCorrect = verdict?.answer !== undefined && verdict.answer === optionIndex;
+            const isPicked = picked === optionIndex;
+            return {
+              value: String(optionIndex),
+              disabled: Boolean(verdict),
+              tone: verdict
+                ? isCorrect ? 'good' : isPicked ? 'bad' : undefined
+                : undefined,
+              label: (
+                <span className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
+                  <span className="option-key mono">{String.fromCharCode(65 + optionIndex)}</span>
+                  <span className="grow"><PlainText text={option} /></span>
+                </span>
+              ),
+            };
+          })}
+        />
+
+        <AnimatePresence>
+          {verdict && (
+            <motion.div
+              className={cx('verdict', verdict.correct ? 'ok' : 'bad')}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={SPRING.snappy}
+              role="status"
+            >
+              <div className="row" style={{ gap: 8 }}>
+                <span className="verdict-mark" aria-hidden>{verdict.correct ? <Check size={14} /> : <X size={14} />}</span>
+                <b>{verdict.correct ? 'Correct' : 'Not quite'}</b>
+                {!verdict.correct && verdict.answer !== undefined && (
+                  <span className="dim" style={{ fontSize: 13 }}>Answer: {String.fromCharCode(65 + verdict.answer)}</span>
+                )}
+              </div>
+              {verdict.explanation && <p className="verdict-why">{verdict.explanation}</p>}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <footer className="runner-foot">
+          <span className="dim" style={{ fontSize: 12 }}>
+            {verdict ? <><kbd className="kbd">↵</kbd> next</> : <><kbd className="kbd">A</kbd>–<kbd className="kbd">D</kbd> to answer</>}
+          </span>
+          <Button variant="primary" iconRight={<ArrowRight size={15} />} onClick={next} disabled={!verdict}>
+            {index + 1 >= total ? 'Finish' : 'Next'}
+          </Button>
+        </footer>
+      </motion.article>
+    </div>
+  );
+}
+
+/* ================================================================= CARDS */
+
+function CardsStation() {
+  const { topics, user, refresh, dashboard } = useApp();
+  const { toast } = useToast();
+  const reduced = useReducedMotion();
+  const [queue, setQueue] = useState<Card[]>([]);
+  const [total, setTotal] = useState(0);
+  const [done, setDone] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [deckTopic, setDeckTopic] = useState(topics[0]?.id || '');
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setDone(0);
+    setFlipped(false);
+    apiGet('/api/flashcards/due?limit=30')
+      .then((data) => {
+        setQueue(data.due || []);
+        setTotal((data.dueCount || 0) + (data.freshCount || 0));
+      })
+      .catch(() => setQueue([]))
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const card = queue[0];
+  const topicTitle = useMemo(() => topics.find((topic) => topic.id === card?.topicId)?.title, [topics, card?.topicId]);
+  const forecast = dashboard?.memory?.examForecast;
+
+  const grade = useCallback(async (quality: number) => {
+    if (!card || busy || !flipped) return;
+    setBusy(true);
+    setQueue((prev) => prev.slice(1));
+    setDone((value) => value + 1);
+    setFlipped(false);
+    haptic(quality < 3 ? 'medium' : 'success');
+    try {
+      await apiPost('/api/flashcards/review', { cardKey: card.cardKey, topicId: card.topicId, question: card.question, answer: card.answer, quality });
+      void refresh();
+    } catch (error) {
+      setQueue((prev) => [card, ...prev]);
+      setDone((value) => Math.max(0, value - 1));
+      setFlipped(true);
+      toast({ text: (error as Error).message || 'That grade did not save.', tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, card, flipped, refresh, toast]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (!card || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === ' ' || event.key === 'Enter') {
+        if (target?.closest('button, a')) return;
+        event.preventDefault();
+        setFlipped((value) => !value);
+        return;
+      }
+      const choice = GRADES.find((item) => item.key === event.key);
+      if (choice && flipped) { event.preventDefault(); void grade(choice.quality); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [card, flipped, grade]);
+
+  const studyTopic = async () => {
+    if (!deckTopic || busy) return;
+    setBusy(true);
+    try {
+      const pack = await apiGet(`/api/learning/content/${encodeURIComponent(deckTopic)}`);
+      const cards: Card[] = (pack.flashcards || []).map((item: { question: string; answer: string }) => ({
+        cardKey: `${deckTopic}:${item.question}`, topicId: deckTopic, question: item.question, answer: item.answer, fresh: true,
+      }));
+      if (!cards.length) { toast({ text: 'That chapter has no cards yet.', tone: 'error' }); return; }
+      setQueue(cards);
+      setTotal(cards.length);
+      setDone(0);
+      setFlipped(false);
+    } catch (error) {
+      toast({ text: (error as Error).message || 'That deck could not open.', tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="card card-pad"><Skeleton kind="card" /><Skeleton kind="line" style={{ marginTop: 12 }} /></div>;
+  }
+
+  if (!card) {
+    return (
+      <div className="cards-station">
+        <div className="cards-empty">
+          <Orb size={84} state="idle" />
+          <h2>{done ? 'Deck cleared' : 'Nothing due'}</h2>
+          <p className="dim" style={{ maxWidth: '42ch' }}>
+            {done ? `${done} card${done === 1 ? '' : 's'} graded. They will return exactly when recall would start to fade.` : 'Your recall schedule is satisfied. Pull a chapter’s cards in to add more.'}
+          </p>
+          <div className="row" style={{ gap: 8 }}>
+            <Button variant="soft" icon={<RotateCcw size={15} />} onClick={load}>Check again</Button>
+          </div>
+          <div className="deck-pick">
+            <Select label="Pull a chapter’s cards" value={deckTopic} onChange={(event) => setDeckTopic(event.target.value)}>
+              {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.module} · {topic.title}</option>)}
+            </Select>
+            <Button variant="primary" icon={<Layers size={15} />} onClick={() => void studyTopic()} disabled={busy || !deckTopic}>Open deck</Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="cards-station">
+      <header className="cards-head">
+        <div className="row" style={{ gap: 8 }}>
+          <Chip tone={card.fresh ? 'accent' : 'citron'}>{card.fresh ? 'New' : 'Due'}</Chip>
+          {topicTitle && <span className="dim truncate" style={{ fontSize: 13 }}>{topicTitle}</span>}
+        </div>
+        <span className="mono">{done} / {Math.max(total, done + queue.length)}</span>
+      </header>
+
+      {forecast && forecast.projectedRetention !== null && (
+        <p className="cards-forecast">
+          Exam-day recall <b>{forecast.projectedRetention}%</b>
+          {forecast.dueToday > 0 && <> → <b>{forecast.projectedIfDueCleared}%</b> once today’s {forecast.dueToday} are cleared</>}
+        </p>
+      )}
+
+      <motion.div
+        key={card.cardKey}
+        className="deck"
+        drag={reduced || !flipped || busy ? false : 'x'}
+        dragMomentum={false}
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={0.5}
+        onDragEnd={(_, info) => {
+          if (info.offset.x > 110 || info.velocity.x > 700) void grade(4);
+          else if (info.offset.x < -110 || info.velocity.x < -700) void grade(1);
+        }}
+      >
+        <button
+          type="button"
+          className={cx('flip-card', flipped && 'flipped')}
+          onClick={() => { haptic('select'); setFlipped((value) => !value); }}
+          aria-pressed={flipped}
+          aria-label={flipped ? `Answer: ${card.answer}. Activate to see the question again.` : `Question: ${card.question}. Activate to reveal the answer.`}
+        >
+          <span className="flip-inner">
+            <span className={cx('flip-face flip-front', card.question.length > 150 && 'long')} aria-hidden={flipped}>
+              <span className="mono">Prompt</span>
+              <strong><PlainText text={card.question} /></strong>
+              <span className="flip-hint">Say it out loud, then tap</span>
+            </span>
+            <span className={cx('flip-face flip-back', card.answer.length > 150 && 'long')} aria-hidden={!flipped}>
+              <span className="mono">Answer</span>
+              <strong><PlainText text={card.answer} /></strong>
+              <span className="flip-hint">How honest was that?</span>
+            </span>
+          </span>
+        </button>
+      </motion.div>
+
+      <div className="grade-row" role="group" aria-label="Grade your recall">
+        {GRADES.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            className={cx('grade', item.tone)}
+            disabled={!flipped || busy}
+            onClick={() => void grade(item.quality)}
+          >
+            <span className="grade-key mono">{item.key}</span>
+            <b>{item.label}</b>
+            <small>{formatInterval(fsrsPreviewIntervalDays(card, item.quality))}</small>
+          </button>
+        ))}
+      </div>
+      <p className="dim" style={{ fontSize: 12, textAlign: 'center' }}>
+        <kbd className="kbd">Space</kbd> flip · <kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> grade{flipped && !reduced ? ' · or swipe' : ''}
+      </p>
+    </div>
+  );
+}
+
+/* ================================================================== EXAM */
 
 type MockSummary = {
   id: string; course: string; status: string; totalQuestions: number;
@@ -33,1011 +664,241 @@ type Mock = {
   questions: CatalogQuestion[];
 };
 type MockResult = { score: number; maxMarks: number; correct: number; wrong: number; skipped: number; accuracy: number; pct: number; timeUsedSec: number };
-type Autopsy = {
-  quadrants: Record<string, number>; negativeLeakage: number; scoreIfWrongSkipped: number | null;
-  repairTopics: string[]; recommendations: string[]; paceAvailable: boolean;
-  perQuestion: Array<{ id: string; quadrant: string; timeSpentSec: number | null; subject: string; topic: string; marksLost?: number }>;
+
+const SUBJECTS: Record<string, string[]> = {
+  'gate-cs': ['Operating Systems', 'DBMS', 'Algorithms', 'Computer Networks', 'Theory of Computation', 'Digital Logic', 'Computer Organization', 'Engineering Mathematics', 'Compiler Design', 'Data Structures'],
+  'web-dev': ['HTML & CSS', 'JavaScript', 'TypeScript', 'React', 'Node.js', 'Databases', 'System Design'],
+  'ai-ml': ['Mathematics', 'Classical ML', 'Deep Learning', 'NLP', 'Computer Vision', 'MLOps'],
 };
-type ReviewRow = CatalogQuestion & { selected: number | null; isCorrect: boolean; delta: number };
 
-export function Practice() {
-  const { page } = useApp();
-  if (page === 'kit-practice') return <KitPractice />;
-  return <Hub />;
-}
-
-/** The Drills tab content on the merged Practice page. */
-export { Hub as PracticeHub };
-
-/* ------------------------------------------------------------------- hub */
-
-function Hub() {
-  const { goal, dashboard, navigate } = useApp();
-  const [mode, setMode] = useState<'sprint' | 'mocks'>('sprint');
-  const [session, setSession] = useState<Session>(EMPTY_SESSION);
-  const [exam, setExam] = useState(false);
-  const universe = universeById(goal);
-  const accuracy = session.answered ? Math.round((session.correct / session.answered) * 100) : 0;
-  const sprint = mode === 'sprint';
-
-  // A paper in progress owns the whole screen: no stage, no mode switcher.
-  return (
-    <>
-      {!exam && (
-        <ArtStage art={sprint ? 'arena' : 'boss'} view="right" className="practice-stage">
-          <div className="stage-content practice-hero">
-            <div className="practice-hero-text">
-              <p className="stage-eyebrow">Drills · {universe.short}</p>
-              <h1 className="stage-title">{sprint ? 'Skirmish' : 'Boss fights'}</h1>
-              <p className="stage-sub">
-                {sprint
-                  ? 'Strike, learn why, move on. Every hit feeds mastery, XP and your rematch list.'
-                  : 'A real paper with a clock and negative marking. Every miss becomes a rematch.'}
-              </p>
-            </div>
-            <p className="stage-num">
-              {sprint ? session.answered : 60}
-              <span>{sprint ? 'strikes' : '% to win'}</span>
-            </p>
-            <div className="stage-chips">
-              {sprint ? (
-                <>
-                  <span className="stage-chip"><Target size={15} /> {session.answered} strikes</span>
-                  <span className="stage-chip"><Flame size={15} /> {session.streak} in a row</span>
-                  <span className="stage-chip"><Check size={15} /> {session.answered ? `${accuracy}% accuracy` : 'No strikes yet'}</span>
-                </>
-              ) : (
-                <>
-                  <span className="stage-chip"><Timer size={15} /> <PlainText text="−⅓ for a wrong answer" /></span>
-                  <span className="stage-chip"><Clock size={15} /> The clock submits for you</span>
-                  <span className="stage-chip"><Check size={15} /> Skipping is free</span>
-                </>
-              )}
-            </div>
-          </div>
-        </ArtStage>
-      )}
-
-      {!exam && (
-        <div className="practice-modes">
-          <Segmented
-            label="Drills mode"
-            value={mode}
-            onChange={(id) => setMode(id as 'sprint' | 'mocks')}
-            items={[
-              { id: 'sprint', label: 'Skirmish', icon: <Zap size={16} /> },
-              { id: 'mocks', label: 'Boss fights', icon: <Swords size={16} /> },
-            ]}
-          />
-        </div>
-      )}
-
-      {/* The dock has no room for loot and rematches — the hub links to them instead. */}
-      {!exam && (
-        <div className="practice-shortcuts">
-          <button type="button" className="shortcut sky-departure-gate" onClick={() => navigate('flashcards')}>
-            <Layers size={18} />
-            <span>
-              <b>Review</b>
-              <small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due now` : 'Spaced review'}</small>
-            </span>
-            <span className="sky-mono-code" aria-hidden="true">DP-01</span>
-          </button>
-          <button type="button" className="shortcut sky-departure-gate" onClick={() => navigate('mistakes')}>
-            <Wrench size={18} />
-            <span>
-              <b>Rematches</b>
-              <small>{dashboard?.mistakes ? `${dashboard.mistakes} to rematch` : 'All clear'}</small>
-            </span>
-            <span className="sky-mono-code" aria-hidden="true">DP-02</span>
-          </button>
-        </div>
-      )}
-
-      {sprint ? <Sprint onSession={setSession} /> : <Mocks onExam={setExam} />}
-    </>
-  );
-}
-
-/* ---------------------------------------------------------------- sprint */
-
-function Sprint({ onSession }: { onSession: (session: Session) => void }) {
-  const { goal, topics, selected, guest, openSignIn, requireAccount, refresh } = useApp();
-  const { toast } = useToast();
-  const [questions, setQuestions] = useState<CatalogQuestion[]>([]);
-  const [filters, setFilters] = useState<CatalogFilters>({ subjects: [], topics: [], years: [], difficulties: [] });
-  const [subject, setSubject] = useState('all');
-  const [topic, setTopic] = useState('all');
-  const [year, setYear] = useState('all');
-  const [difficulty, setDifficulty] = useState('all');
-  const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [verdicts, setVerdicts] = useState<Record<string, { correct: boolean; correctIndex: number | null; explanation: string }>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [adaptive, setAdaptive] = useState<string | null>(null);
-  const [adaptiveSeen, setAdaptiveSeen] = useState<string[]>([]);
-  const [session, setSession] = useState<Session>(EMPTY_SESSION);
-
-  useEffect(() => { onSession(session); }, [session, onSession]);
-
-  const load = useCallback(async (next: { subject: string; topic: string; year: string; difficulty: string }) => {
-    setLoading(true);
-    setError('');
-    try {
-      const params = new URLSearchParams({ course: goal, source: 'all', subject: next.subject, topic: next.topic, year: next.year, difficulty: next.difficulty });
-      const data = await apiGet(`/api/quiz/catalog?${params}`);
-      setQuestions(data.questions || []);
-      setFilters(data.filters || { subjects: [], topics: [], years: [], difficulties: [] });
-      setIndex(0);
-      setAnswers({});
-      setVerdicts({});
-      setAdaptive(null);
-    } catch (e) {
-      setError((e as Error).message || 'Unable to load questions.');
-    } finally {
-      setLoading(false);
-    }
-  }, [goal]);
-
-  useEffect(() => {
-    setSubject('all');
-    setTopic('all');
-    setYear('all');
-    setDifficulty('all');
-    void load({ subject: 'all', topic: 'all', year: 'all', difficulty: 'all' });
-  }, [load]);
-
-  const q = questions[index];
-  const picked = q ? answers[q.id] : undefined;
-  const verdict = q ? verdicts[q.id] : undefined;
-
-  const go = useCallback((delta: number) => {
-    setIndex((current) => Math.min(questions.length - 1, Math.max(0, current + delta)));
-  }, [questions.length]);
-
-  // Grading is server-side (audit M2): the catalog carries no answers.
-  // Guests grade statelessly; signed-in learners persist an attempt and
-  // render the verdict the server returns.
-  const answer = useCallback(async (option: number) => {
-    if (!q || picked !== undefined) return;
-    setAnswers((prev) => ({ ...prev, [q.id]: option }));
-    let result: { correct: boolean; correctIndex: number | null; explanation: string } | null = null;
-    try {
-      if (guest) {
-        const graded = await apiPost('/api/quiz/grade', { questionId: q.id, selectedIndex: option });
-        result = { correct: Boolean(graded.correct), correctIndex: typeof graded.correctIndex === 'number' ? graded.correctIndex : null, explanation: String(graded.explanation || '') };
-      } else {
-        const saved = await apiPost('/api/practice/attempts', {
-          topicId: topicForQuestion(q, topics, selected?.id),
-          questionId: q.id,
-          selectedAnswer: q.options[option],
-        });
-        const attempt = saved.attempt || {};
-        result = {
-          correct: Boolean(attempt.correct),
-          correctIndex: typeof attempt.correctIndex === 'number' ? attempt.correctIndex : null,
-          explanation: String(attempt.solution?.whyItWorks || saved.explanation || ''),
-        };
-        void refresh();
-      }
-    } catch (e) {
-      // Grading failed (e.g. the server rejected the attempt): un-pick so
-      // the learner can retry instead of sitting on a dead selection.
-      setAnswers((prev) => { const next = { ...prev }; delete next[q.id]; return next; });
-      toast({ text: (e as Error).message || 'That answer could not be graded — try again.', tone: 'error' });
-      return;
-    }
-    if (!result) return;
-    const settled = result;
-    setVerdicts((prev) => ({ ...prev, [q.id]: settled }));
-    setSession((prev) => {
-      const streak = settled.correct ? prev.streak + 1 : 0;
-      return { answered: prev.answered + 1, correct: prev.correct + (settled.correct ? 1 : 0), streak, best: Math.max(prev.best, streak) };
-    });
-    if (settled.correct) haptic('success');
-    else haptic('error');
-    if (settled.correct) {
-      const streak = session.streak + 1;
-      if (streak === 3 || streak === 5 || streak === 10) celebrate('streak');
-    }
-  }, [guest, picked, q, refresh, selected?.id, session.streak, topics, toast]);
-
-  const nextBest = async () => {
-    if (!requireAccount()) return;
-    setLoading(true);
-    setError('');
-    try {
-      const params = new URLSearchParams({ course: goal, subject, topic });
-      if (adaptiveSeen.length) params.set('exclude', adaptiveSeen.join(','));
-      const data = await apiGet(`/api/practice/adaptive?${params}`);
-      if (!data.question) {
-        setQuestions([]);
-        setError(data.reason || 'No adaptive question is available for these filters.');
-        return;
-      }
-      setQuestions([data.question]);
-      setAdaptiveSeen((prev) => [...prev, data.question.id]);
-      setIndex(0);
-      setAnswers({});
-      setVerdicts({});
-      setAdaptive(data.strategy || 'build-recall');
-    } catch (e) {
-      setError((e as Error).message || 'Unable to find a next question.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // 1–4 answer, arrows move. Never while the learner is typing or choosing a filter.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-      if (event.metaKey || event.ctrlKey || event.altKey || !q) return;
-      const number = Number(event.key);
-      if (number >= 1 && number <= q.options.length) { event.preventDefault(); answer(number - 1); return; }
-      if (event.key === 'Enter' && target?.closest('button, a')) return; // let the focused control act
-      if (event.key === 'ArrowRight' || event.key === 'Enter') { event.preventDefault(); go(1); }
-      if (event.key === 'ArrowLeft') { event.preventDefault(); go(-1); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [answer, go, q]);
-
-  const select = (kind: 'subject' | 'topic' | 'year' | 'difficulty', value: string) => {
-    const next = { subject, topic, year, difficulty, [kind]: value };
-    if (kind === 'subject') next.topic = 'all';
-    setSubject(next.subject);
-    setTopic(next.topic);
-    setYear(next.year);
-    setDifficulty(next.difficulty);
-    void load(next);
-  };
-
-  const accuracy = session.answered ? Math.round((session.correct / session.answered) * 100) : 0;
-
-  return (
-    <div className="practice-layout">
-      <div className="practice-main">
-        {guest && (
-          <Banner
-            icon={<Lock size={18} />}
-            title="Guest preview — the question bank is open."
-            action={<Button size="sm" onClick={() => openSignIn(true)}>Sign in free</Button>}
-          >
-            Sign in to save strikes, earn XP, keep a streak and build your rematch list.
-          </Banner>
-        )}
-
-        {error && !loading ? (
-          <Card>
-            <Empty
-              title="Questions could not load"
-              text={error}
-              action={<Button variant="secondary" onClick={() => void load({ subject, topic, year, difficulty })}>Try again</Button>}
-            />
-          </Card>
-        ) : loading ? (
-          <Card className="question-card" aria-busy="true" aria-label="Loading questions">
-            <Skeleton kind="pill" />
-            <Skeleton kind="title" />
-            <Skeleton /><Skeleton /><Skeleton /><Skeleton />
-          </Card>
-        ) : q ? (
-          <Card className="question-card animate-rise">
-            <div className="question-meta">
-              <span className={cx('pill', q.source === 'gate-pyq' ? 'pill-accent' : '')}>{q.source === 'gate-pyq' ? `PYQ ${q.year || ''}`.trim() : 'Practice'}</span>
-              <span>{q.subject} · {q.topic}</span>
-              <span>{q.marks || 1} mark{(q.marks || 1) > 1 ? 's' : ''}</span>
-              <span className={cx('pill', q.difficulty === 'hard' ? 'pill-flame' : q.difficulty === 'medium' ? 'pill-gold' : 'pill-success')}>{q.difficulty}</span>
-              <span className="question-count">{index + 1} / {questions.length}</span>
-            </div>
-            <Bar value={questions.length ? (index + 1) / questions.length : 0} label={`Question ${index + 1} of ${questions.length}`} />
-            {adaptive && (
-              <p className="adaptive-note">
-                <Sparkles size={14} />
-                {adaptive === 'repair-repeated-mistake' ? 'Rematch: a question you missed before.' : 'Chosen to build recall in this filter.'}
-              </p>
-            )}
-            <h2 className="question-text"><PlainText text={q.question} /></h2>
-            <div className="options" role="group" aria-label="Answer options">
-              {q.options.map((option, i) => {
-                const state = picked === undefined ? '' : verdict ? (i === verdict.correctIndex ? 'correct' : i === picked ? 'incorrect' : '') : '';
-                return (
-                  <button key={option} type="button" className={cx('option', state)} aria-disabled={picked !== undefined} onClick={() => void answer(i)}>
-                    <span className="option-key">{String.fromCharCode(65 + i)}</span>
-                    <PlainText text={option} />
-                  </button>
-                );
-              })}
-            </div>
-            {picked !== undefined && verdict && (
-              <div className={cx('feedback', verdict.correct ? 'good' : 'bad')} role="status">
-                <b>{verdict.correct ? 'Correct.' : 'Not quite — here is why.'}</b>
-                <p><PlainText text={verdict.explanation} /></p>
-                {!verdict.correct && !guest && <small>Filed for a rematch.</small>}
-                {guest && (
-                  <small>
-                    <button type="button" className="link" onClick={() => openSignIn(true)}>Sign in</button> to save this attempt.
-                  </small>
-                )}
-              </div>
-            )}
-            <div className="question-actions">
-              <Button variant="secondary" icon={<ArrowLeft size={16} />} disabled={index === 0} onClick={() => go(-1)}>Previous</Button>
-              {adaptive ? (
-                <Button icon={<Sparkles size={16} />} onClick={() => void nextBest()}>Next best question</Button>
-              ) : (
-                <Button iconRight={<ArrowRight size={16} />} disabled={index >= questions.length - 1} onClick={() => go(1)}>Next</Button>
-              )}
-            </div>
-          </Card>
-        ) : (
-          <Card>
-            <Empty
-              title="No questions match these filters"
-              text="Try another subject, topic or difficulty."
-              action={<Button variant="secondary" onClick={() => select('subject', 'all')}>Reset filters</Button>}
-            />
-          </Card>
-        )}
-      </div>
-
-      <aside className="practice-side" aria-label="Practice details">
-        <Card className="filter-card">
-          <p className="eyebrow">Filter</p>
-          <Filter label="Subject" value={subject} onChange={(value) => select('subject', value)} options={filters.subjects} all="All subjects" />
-          <Filter label="Topic" value={topic} onChange={(value) => select('topic', value)} options={filters.topics} all="All topics" />
-          <Filter label="Year" value={year} onChange={(value) => select('year', value)} options={filters.years.map(String)} all="All years" />
-          <Filter label="Difficulty" value={difficulty} onChange={(value) => select('difficulty', value)} options={filters.difficulties} all="All levels" />
-          <Button variant="soft" block icon={<Sparkles size={16} />} onClick={() => void nextBest()}>Next best question</Button>
-          <small className="muted">Adaptive: the question that helps most right now.</small>
-        </Card>
-
-        <Card>
-          <p className="eyebrow">This skirmish</p>
-          <div className="session-stats">
-            <div><b>{session.answered}</b><small>strikes</small></div>
-            <div><b>{session.answered ? `${accuracy}%` : '—'}</b><small>accuracy</small></div>
-            <div><b>{session.best}</b><small>best run</small></div>
-          </div>
-          <p className="muted keys-hint">
-            Keys: <kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> answer · <kbd className="kbd"><ArrowLeft size={11} /></kbd> <kbd className="kbd"><ArrowRight size={11} /></kbd> move
-          </p>
-        </Card>
-      </aside>
-    </div>
-  );
-}
-
-function Filter({ label, value, onChange, options, all }: { label: string; value: string; onChange: (value: string) => void; options: string[]; all: string }) {
-  const id = useId();
-  return (
-    <label className="field" htmlFor={id}>
-      <span className="field-label">{label}</span>
-      <select id={id} className="select" value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="all">{all}</option>
-        {options.map((option) => <option key={option} value={option}>{option}</option>)}
-      </select>
-    </label>
-  );
-}
-
-/* ----------------------------------------------------------------- mocks */
-
-function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
-  const { goal, guest, openSignIn, requireAccount, refresh, navigate } = useApp();
+function ExamStation() {
+  const { goal } = useApp();
   const { toast } = useToast();
   const [list, setList] = useState<MockSummary[]>([]);
-  const [subjects, setSubjects] = useState<string[]>([]);
-  const [subject, setSubject] = useState('all');
+  const [subject, setSubject] = useState(SUBJECTS[goal]?.[0] || '');
   const [count, setCount] = useState(10);
-  const [active, setActive] = useState<Mock | null>(null);
-  const [answers, setAnswers] = useState<Record<string, number | null>>({});
-  const [flagged, setFlagged] = useState<string[]>([]);
-  const [index, setIndex] = useState(0);
-  const [deadline, setDeadline] = useState(0);
-  const [secondsLeft, setSecondsLeft] = useState(0);
-  const [result, setResult] = useState<MockResult | null>(null);
-  const [review, setReview] = useState<ReviewRow[]>([]);
+  const [minutes, setMinutes] = useState(20);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
-  const [autopsy, setAutopsy] = useState<Autopsy | null>(null);
-  const [rebalanceBusy, setRebalanceBusy] = useState(false);
-  const [rebalancePlan, setRebalancePlan] = useState<Array<{ title: string; minutes?: number }> | null>(null);
-  const autoSubmitted = useRef(false);
-  // Per-question pace for the exam autopsy: settled on every clock tick.
-  const paceRef = useRef<Record<string, number>>({});
-  const currentQidRef = useRef<string | null>(null);
-  const lastTickRef = useRef<number>(Date.now());
-  const settlePace = useCallback(() => {
-    const nowMs = Date.now();
-    const delta = Math.min(15, Math.max(0, (nowMs - lastTickRef.current) / 1000));
-    lastTickRef.current = nowMs;
-    const qid = currentQidRef.current;
-    if (qid && delta > 0) paceRef.current[qid] = (paceRef.current[qid] || 0) + delta;
+  const [active, setActive] = useState<Mock | null>(null);
+  const [result, setResult] = useState<MockResult | null>(null);
+  const questions = SUBJECTS[goal] || SUBJECTS['gate-cs'];
+
+  const load = useCallback(() => {
+    apiGet('/api/mock-exams').then((data) => setList(data.mocks || [])).catch(() => setList([]));
   }, []);
-
-  const loadList = useCallback(() => {
-    if (guest) return;
-    apiGet('/api/mock-exams').then((data) => setList(data.mocks || [])).catch(() => {});
-  }, [guest]);
-
-  useEffect(() => {
-    loadList();
-    loadCatalog(goal)
-      .then((questions) => setSubjects([...new Set(questions.map((question) => question.subject))].sort()))
-      .catch(() => {});
-  }, [goal, loadList]);
-
-  useEffect(() => {
-    currentQidRef.current = active?.questions[index]?.id ?? null;
-  }, [active, index]);
-
-  const begin = (mock: Mock) => {
-    autoSubmitted.current = false;
-    paceRef.current = {};
-    lastTickRef.current = Date.now();
-    currentQidRef.current = mock.questions[0]?.id ?? null;
-    setAutopsy(null);
-    setRebalancePlan(null);
-    setActive(mock);
-    setAnswers({});
-    setFlagged([]);
-    setIndex(0);
-    setResult(null);
-    setReview([]);
-    setOpen(null);
-    const total = (mock.config?.minutes || 20) * 60;
-    setDeadline(Date.now() + total * 1000);
-    setSecondsLeft(total);
-  };
-
-  // The latest answers and the clock live in refs so the ticking interval can
-  // auto-submit at zero without being torn down and rebuilt every second.
-  const answersRef = useRef(answers);
-  answersRef.current = answers;
-  const leftRef = useRef(secondsLeft);
-  leftRef.current = secondsLeft;
-  const submitting = useRef(false);
-
-  const submit = useCallback(async () => {
-    if (!active || result || submitting.current) return;
-    submitting.current = true;
-    setBusy(true);
-    try {
-      settlePace();
-      const total = (active.config?.minutes || 20) * 60;
-      const data = await apiPost(`/api/mock-exams/${active.id}/submit`, { answers: answersRef.current, timeUsedSec: total - leftRef.current, timeSpentSec: { ...paceRef.current } });
-      setResult(data.result);
-      setAutopsy(data.autopsy || data.result?.autopsy || null);
-      setReview(data.review || []);
-      loadList();
-      void refresh();
-      if (data.result?.pct >= 60) celebrate('level');
-      else haptic('success');
-    } catch (e) {
-      autoSubmitted.current = false;
-      toast({ text: (e as Error).message || 'We could not submit that paper.', tone: 'error' });
-    } finally {
-      submitting.current = false;
-      setBusy(false);
-    }
-  }, [active, loadList, refresh, result, toast]);
-
-  useEffect(() => {
-    if (!active || result) return undefined;
-    const timer = window.setInterval(() => {
-      settlePace();
-      const left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
-      setSecondsLeft(left);
-      if (left <= 0 && !autoSubmitted.current) {
-        autoSubmitted.current = true;
-        void submit();
-      }
-    }, 500);
-    return () => window.clearInterval(timer);
-  }, [active, deadline, result, submit]);
+  useEffect(() => { load(); }, [load]);
 
   const create = async () => {
-    if (!requireAccount()) return;
     setBusy(true);
     try {
       const mock: Mock = await apiPost('/api/mock-exams', { course: goal, subject, count });
-      begin(mock);
-    } catch (e) {
-      toast({ text: (e as Error).message || 'We could not build that paper.', tone: 'error' });
+      setActive(mock);
+    } catch (error) {
+      toast({ text: (error as Error).message || 'That paper could not be set.', tone: 'error' });
     } finally {
       setBusy(false);
     }
   };
 
-  const openPast = async (id: string) => {
-    const data = await apiGet(`/api/mock-exams/${id}`).catch(() => null);
-    if (!data) return;
-    if (data.status === 'submitted') {
-      setActive(data);
-      setResult(data.result);
-      setAutopsy(data.result?.autopsy || null);
-      if (!data.result?.autopsy) {
-        apiGet(`/api/mock-exams/${id}/autopsy`).then((a) => setAutopsy(a.autopsy || null)).catch(() => {});
-      }
-      setRebalancePlan(null);
-      setReview(data.review || []);
-      setAnswers(data.answers || {});
-      setIndex(0);
-      setOpen(null);
-    } else {
-      begin(data);
-    }
-  };
-
-  const rebalance = async () => {
-    if (!active || rebalanceBusy) return;
-    setRebalanceBusy(true);
+  const resume = async (id: string) => {
     try {
-      const data = await apiPost(`/api/mock-exams/${active.id}/rebalance`, {}, { timeoutMs: MODEL_TIMEOUT_MS });
-      setAutopsy(data.autopsy || autopsy);
-      setRebalancePlan(data.plan?.blocks || []);
-      toast({ text: 'Your week is rebalanced — today’s quest is updated.', tone: 'success' });
-      void refresh();
-    } catch (e) {
-      toast({ text: (e as Error).message || 'Could not rebalance this week.', tone: 'error' });
-    } finally {
-      setRebalanceBusy(false);
+      const data = await apiGet(`/api/mock-exams/${id}`);
+      setActive((data.mock || data) as Mock);
+    } catch (error) {
+      toast({ text: (error as Error).message || 'That paper could not open.', tone: 'error' });
     }
   };
 
-  const questions = active?.questions || [];
-  const current = questions[index];
-  const total = (active?.config?.minutes || 20) * 60;
-
-  // Tell the hub to clear the stage while a paper (or its result) is on screen.
-  useEffect(() => {
-    onExam(Boolean(active));
-    return () => onExam(false);
-  }, [active, onExam]);
-
-  /* ---- an exam in progress: one question, one clock, no distractions ---- */
-  if (active && current && !result) {
-    const answeredCount = questions.filter((question) => answers[question.id] !== undefined && answers[question.id] !== null).length;
-    const low = secondsLeft < 60;
-    const standing = questions.length - answeredCount;
+  if (active) {
     return (
-      <div className="mock-exam">
-        <div className="mock-top">
-          <button type="button" className="back-link" onClick={() => { setActive(null); loadList(); }}>
-            <ArrowLeft size={16} /> Retreat (answers are not submitted)
-          </button>
-          <div className="mock-clock">
-            <Ring value={secondsLeft / Math.max(1, total)} size={56} stroke={6} tone={low ? 'flame' : ''} label="Time remaining" />
-            <div>
-              <b className={cx(low && 'danger')}>{formatClock(secondsLeft)}</b>
-              <small>Question {index + 1} of {questions.length} · {answeredCount} answered</small>
-            </div>
-          </div>
-        </div>
-
-        <div className="boss">
-          <span className="boss-face" aria-hidden>
-            <img src={`${import.meta.env.BASE_URL}art/boss.webp`} width={549} height={538} alt="" />
-          </span>
-          <div className="boss-copy">
-            <b>{universeById(active.course).title} boss</b>
-            <small>
-              {standing
-                ? `${standing} question${standing === 1 ? '' : 's'} still standing · ${flagged.length} flagged`
-                : `Every question answered · ${flagged.length} flagged — submit to see the damage`}
-            </small>
-          </div>
-          <Bar className="boss-hp" value={standing / Math.max(1, questions.length)} label="Boss health: questions still standing" />
-        </div>
-
-        <div className="mock-layout">
-          <Card className="question-card">
-            <div className="question-meta">
-              <span>{current.subject} · {current.topic}</span>
-              <span>{current.marks || 1} mark{(current.marks || 1) > 1 ? 's' : ''}</span>
-              <span className="pill pill-warning"><PlainText text="−⅓ if wrong" /></span>
-            </div>
-            <h2 className="question-text">{current.question}</h2>
-            <RadioGroup
-              className="options"
-              ariaLabel="Answer options"
-              options={current.options.map((option, i) => ({ value: String(i), label: option }))}
-              value={answers[current.id] !== undefined && answers[current.id] !== null ? String(answers[current.id]) : ''}
-              onChange={(value) => { haptic('select'); setAnswers((prev) => ({ ...prev, [current.id]: Number(value) })); }}
-              optionClassName={(_option, selected) => cx('option', selected && 'selected')}
-              renderOption={(option) => (
-                <>
-                  <span className="option-key">{String.fromCharCode(65 + Number(option.value))}</span>
-                  <PlainText text={option.label as string} />
-                </>
-              )}
-            />
-            <div className="question-actions">
-              <Button
-                variant="ghost"
-                icon={<Eraser size={16} />}
-                disabled={answers[current.id] === undefined || answers[current.id] === null}
-                onClick={() => setAnswers((prev) => ({ ...prev, [current.id]: null }))}
-              >
-                Clear
-              </Button>
-              <Button
-                variant="secondary"
-                icon={<Flag size={16} />}
-                onClick={() => setFlagged((prev) => (prev.includes(current.id) ? prev.filter((id) => id !== current.id) : [...prev, current.id]))}
-              >
-                {flagged.includes(current.id) ? 'Flagged' : 'Flag for review'}
-              </Button>
-              <span className="grow" />
-              <Button variant="secondary" icon={<ArrowLeft size={16} />} disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>Previous</Button>
-              <Button iconRight={<ArrowRight size={16} />} disabled={index >= questions.length - 1} onClick={() => setIndex((i) => i + 1)}>Save & next</Button>
-            </div>
-          </Card>
-
-          <aside className="mock-palette card" aria-label="Question palette">
-            <p className="eyebrow">Palette</p>
-            <div className="palette-grid">
-              {questions.map((question, i) => (
-                <button
-                  key={question.id}
-                  type="button"
-                  className={cx(
-                    'palette-dot',
-                    i === index && 'current',
-                    answers[question.id] !== undefined && answers[question.id] !== null && 'answered',
-                    flagged.includes(question.id) && 'flagged',
-                  )}
-                  onClick={() => setIndex(i)}
-                  aria-label={`Question ${i + 1}${flagged.includes(question.id) ? ', flagged' : ''}`}
-                >
-                  {i + 1}
-                </button>
-              ))}
-            </div>
-            <ul className="palette-legend">
-              <li><i className="answered" /> Answered</li>
-              <li><i className="flagged" /> Flagged</li>
-              <li><i /> Not visited</li>
-            </ul>
-            <HoldButton className="btn-ink" onConfirm={() => void submit()} disabled={busy}>
-              {busy ? 'Submitting…' : 'Hold to submit'}
-            </HoldButton>
-            <small className="muted">{questions.length - answeredCount} unanswered · the clock submits for you at zero.</small>
-          </aside>
-        </div>
-      </div>
+      <MockRunner
+        mock={active}
+        minutes={active.config?.minutes || minutes}
+        onExit={() => { setActive(null); setResult(null); load(); }}
+        onResult={(value) => setResult(value)}
+        result={result}
+      />
     );
   }
 
-  /* ------------------------------- result ------------------------------- */
-  if (active && result) {
-    return (
-      <div className="mock-result">
-        <button type="button" className="back-link" onClick={() => { setActive(null); setResult(null); setReview([]); loadList(); }}>
-          <ArrowLeft size={16} /> Back to drills
-        </button>
-        <ArtStage art={result.pct >= 60 ? 'win' : 'retreat'} view="right" className="result-stage">
-          <div className="stage-content result-hero">
-            <div>
-              <p className="stage-eyebrow">Fight result</p>
-              <h1 className="stage-title">{result.pct >= 60 ? 'Boss defeated' : 'The boss still stands'}</h1>
-              <p className="stage-sub">
-                {result.pct >= 60
-                  ? `${result.score} of ${result.maxMarks} marks — the paper is yours.`
-                  : `${Math.max(1, Math.round(result.maxMarks * 0.6 - result.score))} marks short of the 60% line.`}
-              </p>
-            </div>
-            <p className="stage-num">{result.pct}<span>%</span></p>
-            <Bar className="boss-hp" tone="on-stage" value={Math.max(0, 1 - result.pct / 60)} label="Boss health left before the 60% line" />
+  return (
+    <div className="exam-station">
+      <div className="pad-grid">
+        <article className="pad plate-pad-exam" style={{ gridColumn: 'span 2' }}>
+          <div className="pad-glow warm" aria-hidden />
+          <p className="mono">New paper</p>
+          <h2 className="pad-title">Set the conditions</h2>
+          <div className="exam-form">
+            <Select label="Subject" value={subject} onChange={(event) => setSubject(event.target.value)}>
+              {questions.map((item) => <option key={item} value={item}>{item}</option>)}
+            </Select>
+            <Select label="Questions" value={count} onChange={(event) => setCount(Number(event.target.value))}>
+              {[5, 10, 15, 20].map((value) => <option key={value} value={value}>{value}</option>)}
+            </Select>
+            <Select label="Minutes" value={minutes} onChange={(event) => setMinutes(Number(event.target.value))}>
+              {[10, 20, 30, 45, 60].map((value) => <option key={value} value={value}>{value}</option>)}
+            </Select>
           </div>
-        </ArtStage>
-        <Card className="result-card">
-          <Ring value={result.pct / 100} size={132} stroke={12} tone={result.pct >= 60 ? 'mastered' : result.pct >= 35 ? 'developing' : 'nascent'} label={`Score ${result.pct}%`}>
-            <div className="result-ring-label">
-              <b>{result.score}</b>
-              <small>of {result.maxMarks}</small>
-            </div>
-          </Ring>
-          <div className="result-copy">
-            <p className="eyebrow">Scorecard</p>
-            <h2>{result.pct >= 60 ? 'Solid paper.' : result.pct >= 35 ? 'The boss is wounded.' : 'This is where the marks are.'}</h2>
-            <p className="muted">
-              {result.correct} correct · {result.wrong} wrong · {result.skipped} skipped · {result.accuracy}% accuracy
-              {result.timeUsedSec ? ` · ${formatClock(result.timeUsedSec)} used` : ''}. Wrong answers joined your rematch list.
-            </p>
-            <div className="row wrap">
-              <Button variant="secondary" onClick={() => { setActive(null); setResult(null); setReview([]); loadList(); }}>Back to drills</Button>
-              <Button variant="soft" onClick={() => { setActive(null); setResult(null); setReview([]); }}>New boss</Button>
-            </div>
+          <div className="row" style={{ gap: 12, marginTop: 4, flexWrap: 'wrap' }}>
+            <Button variant="primary" icon={<Timer size={15} />} onClick={() => void create()} disabled={busy} loading={busy}>Sit the paper</Button>
+            <span className="dim" style={{ fontSize: 12 }}>−⅓ per wrong answer · skipping is free · the clock submits for you</span>
           </div>
-        </Card>
+        </article>
+      </div>
 
-        {autopsy && (
-          <Card className="autopsy-card">
-            <p className="eyebrow">Exam autopsy</p>
-            <h2>Where the marks leaked</h2>
-            <div className="autopsy-grid" role="group" aria-label="Pace by outcome">
-              {([
-                ['fast-correct', 'Fast · right', 'automatic — keep'],
-                ['slow-correct', 'Slow · right', 'expensive wins'],
-                ['fast-wrong', 'Fast · wrong', 'careless leaks'],
-                ['slow-wrong', 'Slow · wrong', 'concept gaps'],
-              ] as const).map(([key, label, hint]) => (
-                <div className={cx('autopsy-cell', key)} key={key}>
-                  <b>{autopsy.quadrants[key] ?? 0}</b>
-                  <span>{label}</span>
-                  <small>{hint}</small>
-                </div>
-              ))}
-            </div>
-            <p className="muted">
-              Negative-mark leakage: <b>−{autopsy.negativeLeakage}</b>
-              {autopsy.scoreIfWrongSkipped !== null ? <> — skipping every wrong guess would have scored {autopsy.scoreIfWrongSkipped}</> : ''}
-              {!autopsy.paceAvailable ? ' · pace quadrants use the paper’s fair pace (per-question timing unavailable)' : ''}.
-            </p>
-            <ul className="autopsy-recs">
-              {autopsy.recommendations.map((line, i) => <li key={i}>{line}</li>)}
-            </ul>
-            {rebalancePlan ? (
-              <div className="autopsy-plan" role="status">
-                <b>Rebalanced today:</b>
-                <ul>
-                  {rebalancePlan.map((block, i) => <li key={i}>{block.title} · {block.minutes || 15}m</li>)}
-                </ul>
-                <Button variant="soft" onClick={() => navigate('plan')}>Open today’s plan</Button>
-              </div>
-            ) : (
-              <Button variant="secondary" icon={<Wrench size={16} />} disabled={rebalanceBusy} onClick={() => void rebalance()}>
-                {rebalanceBusy ? 'Rebalancing…' : 'Rebalance my week'}
-              </Button>
-            )}
-          </Card>
-        )}
-
-        <div className="review-list">
-          {review.map((row, i) => (
-            <Card className="review-row" key={row.id}>
-              <button type="button" className="review-toggle" aria-expanded={open === row.id} onClick={() => setOpen(open === row.id ? null : row.id)}>
-                <span className={cx('result-dot', row.isCorrect ? 'correct' : row.selected === null ? 'skipped' : 'wrong')}>
-                  {row.isCorrect ? <Check size={15} /> : row.selected === null ? '–' : <X size={15} />}
-                </span>
-                <span className="review-copy">
-                  <b>Q{i + 1}. <PlainText text={row.question} /></b>
-                  <small>
-                    {row.isCorrect ? `+${row.marks || 1}` : row.selected === null ? 'Skipped · 0' : `${row.delta} (negative marking)`} · {row.subject} · {row.topic}
+      <article className="queue-plate">
+        <header><p className="mono">History</p><h3>Papers you have sat</h3></header>
+        {list.length ? (
+          <ul className="recent-list">
+            {list.slice(0, 8).map((mock) => (
+              <li key={mock.id}>
+                <span className={cx('recent-mark', mock.status === 'submitted' ? 'ok' : 'pending')} aria-hidden>{mock.status === 'submitted' ? <Check size={12} /> : <Clock size={12} />}</span>
+                <span className="grow">
+                  <b style={{ fontSize: 13 }}>{mock.course?.replace('gate-cs', 'GATE CSE')} · {mock.totalQuestions} questions</b>
+                  <small className="dim" style={{ display: 'block' }}>
+                    {mock.submittedAt ? `${mock.score}/${mock.maxMarks} marks · ${Math.round((mock.accuracy || 0) * 100)}%` : `Started ${timeAgo(mock.createdAt)}`}
                   </small>
                 </span>
-                <ArrowRight className={cx('review-chevron', open === row.id && 'open')} size={16} />
-              </button>
-              {open === row.id && (
-                <div className="review-detail">
-                  <div className="options">
-                    {row.options.map((option, j) => (
-                      <div key={option} className={cx('option', j === row.answer && 'correct', j === row.selected && j !== row.answer && 'incorrect')}>
-                        <span className="option-key">{String.fromCharCode(65 + j)}</span>
-                        <PlainText text={option} />
-                      </div>
-                    ))}
-                  </div>
-                  <p className="review-why"><b>Why:</b> <PlainText text={row.explanation || ''} /></p>
-                </div>
-              )}
-            </Card>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  /* --------------------------------- hub -------------------------------- */
-  return (
-    <div className="practice-layout">
-      <div className="practice-main">
-        {guest ? (
-          <Card>
-            <Empty
-              icon={<Lock size={26} />}
-              title="Boss fights need an account"
-              text="Timed papers write strikes, XP and rematches. Sign in to take one."
-              action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
-            />
-          </Card>
-        ) : (
-          <Card className="mock-setup">
-            <p className="eyebrow">Summon a boss</p>
-            <h2>Exam temperament, on demand</h2>
-            <p className="muted">GATE negative marking applies: one-third of the marks for a wrong answer. Skipping is free.</p>
-            <div className="mock-setup-grid">
-              <Filter label="Subject" value={subject} onChange={setSubject} options={subjects} all="All subjects (mixed)" />
-              <label className="field">
-                <span className="field-label">Questions</span>
-                <select className="select" value={count} onChange={(event) => setCount(Number(event.target.value))}>
-                  <option value={5}>5 · warm-up</option>
-                  <option value={10}>10 · standard</option>
-                  <option value={15}>15 · deep</option>
-                  <option value={25}>25 · full stretch</option>
-                </select>
-              </label>
-            </div>
-            <Button icon={<Timer size={16} />} disabled={busy} onClick={() => void create()}>{busy ? 'Summoning…' : 'Start the fight'}</Button>
-          </Card>
-        )}
-      </div>
-
-      <aside className="practice-side" aria-label="Practice details">
-        <Card className="mock-history">
-          <p className="eyebrow">Past fights</p>
-          {list.length === 0 ? (
-            <p className="muted">No fights yet — your first boss is one click away.</p>
-          ) : (
-            <div className="mock-list">
-              {list.map((mock) => (
-                <button key={mock.id} type="button" className="mock-row" onClick={() => void openPast(mock.id)}>
-                  <span>
-                    <b>{mock.course.toUpperCase()} · {mock.totalQuestions} questions</b>
-                    <small>{timeAgo(mock.createdAt)} · {mock.status === 'submitted' ? 'submitted' : 'in progress'}</small>
-                  </span>
-                  <span className="mock-score">{mock.score === null || mock.score === undefined ? 'Resume' : `${mock.score}/${mock.maxMarks}`}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </Card>
-      </aside>
+                <Button size="sm" variant="soft" onClick={() => void resume(mock.id)}>
+                  {mock.status === 'submitted' ? 'Review' : 'Resume'}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="dim" style={{ fontSize: 13 }}>No papers yet. A paper is the honest test — set one above.</p>}
+      </article>
     </div>
   );
 }
 
-/* ----------------------------------------------------------- kit practice */
-
-type KitQuestion = { id?: string; question: string; options: string[]; answer?: number; explanation?: string };
-type KitVerdict = { correct: boolean; correctIndex: number | null; explanation: string };
-
-/** The quiz that ships inside the lesson you just read. */
-export function KitPractice({ onOpenDrills }: { onOpenDrills?: () => void } = {}) {
-  const { selected, pack, topics, guest, openSignIn, refresh, navigate } = useApp();
+function MockRunner({ mock, minutes, onExit, onResult, result }: {
+  mock: Mock;
+  minutes: number;
+  onExit: () => void;
+  onResult: (result: MockResult) => void;
+  result: MockResult | null;
+}) {
   const { toast } = useToast();
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [flag, setFlag] = useState<Set<string>>(new Set());
   const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<number, number>>({});
-  const [verdicts, setVerdicts] = useState<Record<number, KitVerdict>>({});
-  const quiz: KitQuestion[] = useMemo(() => pack?.quiz || [], [pack]);
-  const q = quiz[index];
-  const picked = answers[index];
+  const [left, setLeft] = useState((mock.config?.minutes || minutes) * 60);
+  const [submitting, setSubmitting] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const answersRef = useRef<Record<string, number>>({});
+  answersRef.current = answers;
 
-  useEffect(() => { setIndex(0); setAnswers({}); setVerdicts({}); }, [pack?.topicId]);
+  const submit = useCallback(async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const data = await apiPost(`/api/mock-exams/${mock.id}/submit`, { answers: answersRef.current, timeUsedSec: (mock.config?.minutes || minutes) * 60 - left });
+      onResult(data.result || data);
+      haptic('success');
+    } catch (error) {
+      toast({ text: (error as Error).message || 'Submission failed — your paper is still open.', tone: 'error' });
+      setSubmitting(false);
+    }
+  }, [left, minutes, mock.config?.minutes, mock.id, onResult, submitting, toast]);
 
-  if (!selected || !quiz.length) {
-    const first = topics.find((topic) => topic.id === selected?.id) || topics[0];
+  useEffect(() => {
+    if (result) return undefined;
+    const timer = window.setInterval(() => {
+      setLeft((value) => {
+        if (value <= 1) { window.clearInterval(timer); void submit(); return 0; }
+        return value - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [result, submit]);
+
+  if (result) {
     return (
-      <Card>
-        <Empty
-          title="The quiz unlocks with a place"
-          text="Open a place and its quiz will be waiting here."
-          action={first ? <Button onClick={() => navigate('lesson', first.id)}>Open {first.title}</Button> : undefined}
-        />
-      </Card>
+      <div className="mock-result">
+        <Orb size={80} state="idle" />
+        <p className="mono">Paper closed</p>
+        <h2 className="mock-score">{result.score}<span>/{result.maxMarks}</span></h2>
+        <div className="mock-grid">
+          <div><b className="num">{result.correct}</b><small>Correct</small></div>
+          <div><b className="num">{result.wrong}</b><small>Wrong</small></div>
+          <div><b className="num">{result.skipped}</b><small>Skipped</small></div>
+          <div><b className="num">{Math.round(result.pct)}%</b><small>Score</small></div>
+          <div><b className="num">{formatClock(result.timeUsedSec)}</b><small>Time</small></div>
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          <Button variant="primary" onClick={onExit}>Back to the lab</Button>
+        </div>
+      </div>
     );
   }
 
-  // Item 8a: grading is server-side. Pack quiz questions carry bank ids and
-  // NO answer key; guests grade via /api/quiz/grade, signed-in learners via
-  // a persisted bank attempt — both return the verdict (never shipped keys).
-  const answer = async (option: number) => {
-    if (picked !== undefined || verdicts[index]) return;
-    setAnswers((prev) => ({ ...prev, [index]: option }));
-    let verdict: KitVerdict | null = null;
-    try {
-      if (q.id) {
-        if (guest) {
-          const graded = await apiPost('/api/quiz/grade', { questionId: q.id, selectedIndex: option });
-          verdict = { correct: Boolean(graded.correct), correctIndex: typeof graded.correctIndex === 'number' ? graded.correctIndex : null, explanation: String(graded.explanation || '') };
-        } else {
-          const saved = await apiPost('/api/practice/attempts', {
-            topicId: selected.id,
-            questionId: q.id,
-            selectedAnswer: q.options[option],
-          });
-          const attempt = saved.attempt || {};
-          verdict = {
-            correct: Boolean(attempt.correct),
-            correctIndex: typeof attempt.correctIndex === 'number' ? attempt.correctIndex : null,
-            explanation: String(attempt.solution?.whyItWorks || saved.explanation || ''),
-          };
-          void refresh();
-        }
-      } else if (typeof q.answer === 'number') {
-        // Legacy cached pack (pre-verdict contract): grade locally + record
-        // an explicit unverified kit attempt (earns no XP/mastery).
-        const correct = option === q.answer;
-        verdict = { correct, correctIndex: q.answer, explanation: q.explanation || '' };
-        if (!guest) {
-          void apiPost('/api/practice/attempts', {
-            topicId: selected.id,
-            questionId: `${selected.id}:${index}`,
-            source: 'kit',
-            subject: selected.module,
-            topic: selected.title,
-            question: q.question,
-            selectedAnswer: q.options[option],
-            correctAnswer: q.options[q.answer],
-            correct,
-            explanation: q.explanation,
-          }).then(() => refresh()).catch(() => {});
-        }
-      }
-    } catch (e) {
-      // Attempt persistence failed: un-pick so the learner can retry.
-      setAnswers((prev) => { const next = { ...prev }; delete next[index]; return next; });
-      toast({ text: (e as Error).message || 'That answer could not be saved — try again.', tone: 'error' });
-    }
-    if (verdict) {
-      setVerdicts((prev) => ({ ...prev, [index]: verdict as KitVerdict }));
-      if ((verdict as KitVerdict).correct) haptic('success');
-      else haptic('error');
-    }
-  };
-
-  const verdict = verdicts[index];
-  const correctCount = Object.values(verdicts).filter((v) => v.correct).length;
+  const question = mock.questions[index];
+  const answered = Object.keys(answers).length;
 
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <p className="eyebrow">Place quiz · {selected.module}</p>
-          <h1>{selected.title}</h1>
-          <p className="lead">Questions from the chapter you just read. Immediate feedback, full explanation.</p>
+    <div className="mock">
+      <header className="mock-head">
+        <button type="button" className="icon-btn" onClick={onExit} aria-label="Leave the paper"><ArrowLeft size={18} /></button>
+        <div className="mock-timer" role="timer" aria-live="off">
+          <Timer size={15} />
+          <b className="num">{formatClock(left)}</b>
         </div>
-        <Button variant="secondary" icon={<ArrowLeft size={16} />} onClick={() => navigate('lesson')}>Back to the place</Button>
-      </div>
+        <span className="mono">{answered}/{mock.questions.length} answered</span>
+        <Button size="sm" variant="soft" onClick={() => setPalette(true)}>Palette</Button>
+      </header>
 
-      <Card className="question-card animate-rise">
-        <div className="question-meta">
-          <span className="pill pill-accent">Kit quiz</span>
-          <span>Question {index + 1} / {quiz.length}</span>
-          <span>{Object.keys(answers).length} answered · {correctCount} correct</span>
-        </div>
-        <Bar value={quiz.length ? (index + 1) / quiz.length : 0} label={`Question ${index + 1} of ${quiz.length}`} />
-        <h2 className="question-text"><PlainText text={q.question} /></h2>
-        <div className="options" role="group" aria-label="Answer options">
-          {q.options.map((option, i) => {
-            const state = !verdict ? '' : i === verdict.correctIndex ? 'correct' : i === picked ? 'incorrect' : '';
-            return (
-              <button key={option} type="button" className={cx('option', state)} aria-disabled={picked !== undefined} onClick={() => answer(i)}>
-                <span className="option-key">{String.fromCharCode(65 + i)}</span>
-                {option}
-              </button>
-            );
-          })}
-        </div>
-        {picked !== undefined && verdict && (
-          <div className={cx('feedback', verdict.correct ? 'good' : 'bad')} role="status">
-            <b>{verdict.correct ? 'Nice work.' : 'Not quite yet.'}</b>
-            {verdict.explanation && <p><PlainText text={verdict.explanation} /></p>}
-            {guest && (
-              <small>
-                <button type="button" className="link" onClick={() => openSignIn(true)}>Sign in</button> to save this attempt.
-              </small>
-            )}
+      {question && (
+        <article className="runner-card">
+          <div className="runner-meta">
+            <span className="mono">Q{index + 1} / {mock.questions.length}</span>
+            <Chip tone="outline">{question.subject}</Chip>
+            <Chip tone="outline">{question.difficulty}</Chip>
+            <span className="grow" />
+            <Button size="sm" variant="ghost" icon={<Flame size={13} />} onClick={() => setFlag((prev) => { const next = new Set(prev); if (next.has(question.id)) next.delete(question.id); else next.add(question.id); return next; })}>
+              {flag.has(question.id) ? 'Flagged' : 'Flag'}
+            </Button>
           </div>
-        )}
-        <div className="question-actions">
-          <Button variant="secondary" icon={<ArrowLeft size={16} />} disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>Previous</Button>
-          <Button iconRight={<ArrowRight size={16} />} disabled={index >= quiz.length - 1} onClick={() => setIndex((i) => i + 1)}>Next</Button>
-        </div>
-      </Card>
-
-      {Object.keys(answers).length === quiz.length && (
-        <Card className="kit-summary">
-          <Clock size={18} />
-          <p><b>{correctCount} of {quiz.length} correct.</b> {correctCount === quiz.length ? 'Full marks — recall is solid.' : 'Re-read the sections behind the misses, then run a skirmish.'}</p>
-          <Button variant="soft" onClick={() => { if (onOpenDrills) onOpenDrills(); else { preselectPractice('drills'); navigate('practice'); } }}>Open drills</Button>
-        </Card>
+          <h2 className="runner-question"><PlainText text={question.question} /></h2>
+          <RadioGroup
+            label="Answer options"
+            value={answers[question.id] === undefined ? null : String(answers[question.id])}
+            onChange={(value) => setAnswers((prev) => ({ ...prev, [question.id]: Number(value) }))}
+            options={question.options.map((option, optionIndex) => ({
+              value: String(optionIndex),
+              label: (
+                <span className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
+                  <span className="option-key mono">{String.fromCharCode(65 + optionIndex)}</span>
+                  <span className="grow"><PlainText text={option} /></span>
+                </span>
+              ),
+            }))}
+          />
+          <footer className="runner-foot">
+            <Button variant="ghost" icon={<ArrowLeft size={15} />} onClick={() => setIndex((value) => Math.max(0, value - 1))} disabled={index === 0}>Previous</Button>
+            <div className="row" style={{ gap: 8 }}>
+              {index + 1 < mock.questions.length
+                ? <Button variant="primary" iconRight={<ArrowRight size={15} />} onClick={() => setIndex((value) => value + 1)}>Next</Button>
+                : <Button variant="primary" loading={submitting} onClick={() => void submit()}>Submit paper</Button>}
+            </div>
+          </footer>
+        </article>
       )}
-    </>
+
+      <Sheet open={palette} onClose={() => setPalette(false)} title="Question palette" eyebrow={`${answered} answered · ${flag.size} flagged`}>
+        <div className="palette-grid">
+          {mock.questions.map((item, itemIndex) => (
+            <button
+              key={item.id}
+              type="button"
+              className={cx('palette-cell', answers[item.id] !== undefined && 'answered', flag.has(item.id) && 'flagged', itemIndex === index && 'current')}
+              onClick={() => { setIndex(itemIndex); setPalette(false); }}
+            >
+              {itemIndex + 1}
+            </button>
+          ))}
+        </div>
+        <Button block variant="primary" style={{ marginTop: 16 }} loading={submitting} onClick={() => void submit()}>Submit now</Button>
+      </Sheet>
+    </div>
   );
 }

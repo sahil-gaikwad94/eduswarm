@@ -1,47 +1,41 @@
-/** Page router. Each destination is a pure view over the store.
- *  Item 17: in-app pages are React.lazy code-split chunks (Landing stays
- *  eager in App.tsx — it is the front door, not an in-app page). Deep-link
- *  page aliases (library/discussions/quest/agora/kit-practice…) are
- *  normalized in store.tsx before they reach here. 'practice' is the ONE
- *  Practice destination; 'plan' stays the Today/Mission page. */
+/**
+ * Page router — five destinations plus the reading surface.
+ * Orbit · Practice · Reads · You · Swarm (+ Chapter). Legacy page values are
+ * normalized in store.tsx (agora/arena/quest → practice, progress → you,
+ * library → reads, sources/missions/spaces/plan → practice's deeper stations).
+ */
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/store';
-import { Skeleton } from '../components/primitives';
+import { Skeleton } from '../components/ui';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 
-const Flashcards = lazy(() => import('./Flashcards').then((m) => ({ default: m.Flashcards })));
-const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
-const SwarmChatPage = lazy(() => import('./Chat').then((m) => ({ default: m.SwarmChatPage })));
-const Lesson = lazy(() => import('./Lesson').then((m) => ({ default: m.Lesson })));
-const Mission = lazy(() => import('./Mission').then((m) => ({ default: m.Mission })));
-const Mistakes = lazy(() => import('./Mistakes').then((m) => ({ default: m.Mistakes })));
+const Orbit = lazy(() => import('./Orbit').then((m) => ({ default: m.Orbit })));
 const Practice = lazy(() => import('./Practice').then((m) => ({ default: m.Practice })));
-const Profile = lazy(() => import('./Profile').then((m) => ({ default: m.Profile })));
-const Progress = lazy(() => import('./Progress').then((m) => ({ default: m.Progress })));
-const Discover = lazy(() => import('./Discover').then((m) => ({ default: m.Discover })));
-const Sources = lazy(() => import('./Sources').then((m) => ({ default: m.Sources })));
-const Agora = lazy(() => import('./Agora').then((m) => ({ default: m.Agora })));
-const Spaces = lazy(() => import('./Spaces').then((m) => ({ default: m.Spaces })));
-const MissionsPage = lazy(() => import('./Missions').then((m) => ({ default: m.MissionsPage })));
+const Reads = lazy(() => import('./Reads').then((m) => ({ default: m.Reads })));
+const You = lazy(() => import('./You').then((m) => ({ default: m.You })));
+const Agent = lazy(() => import('./Agent').then((m) => ({ default: m.Agent })));
+const Chapter = lazy(() => import('./Chapter').then((m) => ({ default: m.Chapter })));
+const Flashcards = lazy(() => import('./Flashcards').then((m) => ({ default: m.Flashcards })));
 
 function PageSkeleton() {
   return (
-    <div className="page-skeleton" aria-hidden>
+    <div className="stack" style={{ gap: 14 }}>
       <Skeleton kind="title" />
       <Skeleton kind="line" />
-      <Skeleton kind="line" />
-      <Skeleton kind="card" />
+      <Skeleton kind="line" style={{ width: '72%' }} />
+      <Skeleton kind="card" style={{ marginTop: 10 }} />
+      <div className="grid-2">
+        <Skeleton kind="card" />
+        <Skeleton kind="card" />
+      </div>
     </div>
   );
 }
 
 let pageMountSeen = false;
 
-/** Focus + announce AFTER the routed page has mounted (H2). Mounted inside
- *  Suspense, so a lazy chunk has resolved and its <h1> exists — the old
- *  Shell effect raced the chunk and read the previous page. Keyed by
- *  page+selected in App.tsx (PageTransition key), so this runs on page
- *  changes only; the palette keeps its own focus management meanwhile. */
+/** Focus + announce AFTER the routed page mounts (inside Suspense), so the
+ *  heading is real even when a lazy chunk resolved late. */
 function PageMount({ children }: { children: React.ReactNode }) {
   const { palette } = useApp();
   const [announce, setAnnounce] = useState('');
@@ -54,7 +48,6 @@ function PageMount({ children }: { children: React.ReactNode }) {
     if (heading) setAnnounce(heading);
     if (!palette) main.focus({ preventScroll: true });
     return undefined;
-    // Mount-only by design: this instance mounts once per page change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
@@ -81,22 +74,22 @@ export function Pages() {
 
 function RoutedPage({ page }: { page: ReturnType<typeof useApp>['page'] }) {
   switch (page) {
-    case 'dashboard': return <Home />;
-    case 'plan': return <Mission />;
-    case 'lesson': return <Lesson />;
+    case 'dashboard': return <Orbit />;
+    case 'practice':
     case 'kit-practice': return <Practice />;
-    case 'flashcards': return <Flashcards />;
-    case 'mistakes': return <Mistakes />;
     case 'discover':
-    case 'library': return <Discover />;
-    case 'sources': return <Sources />;
-    case 'chat': return <SwarmChatPage />;
-    case 'progress': return <Progress />;
-    case 'profile': return <Profile />;
-    case 'practice': return <Agora />;
-    case 'spaces': return <Spaces />;
-    case 'missions': return <MissionsPage />;
-    // A stale stored page from an older build lands on Home, never a blank screen.
-    default: return <Home />;
+    case 'library': return <Reads />;
+    case 'profile':
+    case 'progress': return <You />;
+    case 'chat': return <Agent />;
+    case 'lesson': return <Chapter />;
+    case 'flashcards': return <Flashcards />;
+    // Legacy destinations that now live inside the five worlds.
+    case 'sources':
+    case 'spaces':
+    case 'missions':
+    case 'plan':
+    case 'mistakes': return <Practice />;
+    default: return <Orbit />;
   }
 }

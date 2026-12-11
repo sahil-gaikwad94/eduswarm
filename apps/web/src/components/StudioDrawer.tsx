@@ -10,7 +10,7 @@ import { apiDelete, apiGet, apiPost } from '../lib/api';
 import { timeAgo } from '../lib/format';
 import { DeanChat } from './SwarmChat';
 import { Button, Empty, useToast } from './primitives';
-import { Tabs } from '../motion/primitives';
+import { TabsLine } from './ui';
 
 export type StudioTab = 'chat' | 'notes' | 'scratchpad';
 
@@ -83,20 +83,20 @@ export function StudioDrawer({
   return (
     <aside className="studio-drawer" aria-label="Studio drawer">
       <div className="studio-head">
-        <Tabs id="studio-tabs" label="Studio panels" value={tab} onChange={(id) => onTabChange(id as StudioTab)} items={tabs} />
+        <TabsLine label="Studio panels" value={tab} onChange={(id) => onTabChange(id as StudioTab)} items={tabs} />
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close studio drawer">
           <X size={16} />
         </button>
       </div>
 
       {tab === 'chat' && (
-        <div role="tabpanel" id="studio-tabs-panel-chat" aria-labelledby="studio-tabs-tab-chat">
+        <div role="region" aria-label="Swarm chat">
           <DeanChat topicId={topicId} topicTitle={topicTitle} passage={passage} className="studio-chat" />
         </div>
       )}
 
       {tab === 'notes' && (
-        <div className="studio-notes" role="tabpanel" id="studio-tabs-panel-notes" aria-labelledby="studio-tabs-tab-notes">
+        <div className="studio-notes" role="region" aria-label="Peer notes">
           {guest ? (
             <Empty title="Peer notes need an account" text="Sign in to talk inside the text with other learners." />
           ) : (
@@ -144,7 +144,7 @@ export function StudioDrawer({
       )}
 
       {tab === 'scratchpad' && (
-        <div className="studio-scratch" role="tabpanel" id="studio-tabs-panel-scratchpad" aria-labelledby="studio-tabs-tab-scratchpad">
+        <div className="studio-scratch" role="region" aria-label="Scratchpad">
           <p className="eyebrow">My notes · the desk is the one editor</p>
           <span className="note-state" aria-live="polite">
             {noteState === 'saving' ? 'Saving…' : noteState === 'saved' ? 'Saved' : noteState === 'dirty' ? 'Unsaved' : ''}

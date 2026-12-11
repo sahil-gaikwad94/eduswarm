@@ -1,22 +1,20 @@
-/** ⌘K command palette (2026-12-09 upgrade of SearchPalette).
- *  Grouped commands — Navigate / Universes / Actions — fuzzy-filtered locally,
- *  plus server search hits (places, questions, saved lessons) once the query
- *  is long enough. Keyboard-first: ↑/↓ + Enter + Esc, Tab trapped inside,
- *  focus returned to the trigger on close. Opened from the topbar search
- *  trigger and the global ⌘K/Ctrl+K listener in the app store. */
+/**
+ * ⌘K — the command palette. Local commands (destinations, universes, actions)
+ * fuzzy-filtered instantly, plus server search (chapters, questions, saved
+ * lessons) once the query is long enough. Keyboard-first: ↑/↓ · ↵ · Esc,
+ * focus trapped inside, focus returned to the trigger on close.
+ */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowRight, BookOpen, Bookmark, CircleHelp, Compass, FolderOpen, GraduationCap, Home, Layers,
-  Library, Moon, Plus, RefreshCw, Search, Sparkles, Target, Trophy, User, Wrench, Zap,
+  ArrowRight, Bookmark, CircleHelp, Compass, Home, Layers, Moon, RefreshCw, Search, Sparkles, User, Zap,
 } from 'lucide-react';
 import { preselectPractice, useApp } from '../store';
 import type { Page, Topic } from '../types';
 import { apiGet } from '../../lib/api';
-import { UNIVERSES } from '../../lib/theme';
-import { useTheme } from '../../lib/theme';
+import { UNIVERSES, useTheme } from '../../lib/theme';
 import { cx } from '../../lib/format';
-import { SPRING, useLockBody } from '../../motion/primitives';
+import { SPRING } from '../../motion/primitives';
 
 type Hit = {
   key: string; group: string; title: string; meta: string; icon: React.ReactNode;
@@ -30,7 +28,6 @@ type SearchData = {
 
 const EMPTY: SearchData = { topics: [], questions: [], lessons: [] };
 
-/** Subsequence fuzzy score: -Infinity if `query` is not a subsequence. */
 function fuzzyScore(query: string, text: string): number {
   const q = query.toLowerCase();
   const t = text.toLowerCase();
@@ -50,7 +47,7 @@ function fuzzyScore(query: string, text: string): number {
 }
 
 export function SearchPalette() {
-  const { palette, openPalette, navigate, goal, selected, switchUniverse, refresh, openChat } = useApp();
+  const { palette, openPalette, navigate, goal, selected, switchUniverse, refresh, openChat, dashboard } = useApp();
   const { theme, setMode } = useTheme();
   const reduced = useReducedMotion();
   const [query, setQuery] = useState('');
@@ -60,23 +57,21 @@ export function SearchPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<Element | null>(null);
-  useLockBody(palette);
 
   useEffect(() => {
-    if (!palette) return;
+    if (!palette) { document.body.style.overflow = ''; return undefined; }
     triggerRef.current = document.activeElement;
     setQuery('');
     setData(EMPTY);
     setActive(0);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const id = requestAnimationFrame(() => inputRef.current?.focus());
     const onKey = (event: KeyboardEvent) => {
-      // Tab trap: focus stays inside the panel while it is open.
       if (event.key !== 'Tab') return;
       const node = panelRef.current;
       if (!node) return;
-      const items = Array.from(node.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-      ));
+      const items = Array.from(node.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'));
       if (!items.length) return;
       const first = items[0];
       const last = items[items.length - 1];
@@ -87,6 +82,7 @@ export function SearchPalette() {
     return () => {
       cancelAnimationFrame(id);
       document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previous;
       (triggerRef.current as HTMLElement | null)?.focus?.({ preventScroll: true });
     };
   }, [palette]);
@@ -104,71 +100,65 @@ export function SearchPalette() {
   }, [query, goal, palette]);
 
   const go = (page: Page, topicId?: string) => { openPalette(false); navigate(page, topicId); };
+  const due = dashboard?.dueReviews || 0;
 
   const commands = useMemo<Hit[]>(() => {
-    const nav = (key: string, title: string, meta: string, page: Page, icon: React.ReactNode, keywords?: string): Hit => ({
-      key, group: 'Navigate', title, meta, icon, keywords, run: () => go(page),
-    });
+    const nav = (key: string, title: string, meta: string, page: Page, icon: React.ReactNode, keywords?: string): Hit => (
+      { key, group: 'Destinations', title, meta, icon, keywords, run: () => go(page) }
+    );
     const list: Hit[] = [];
     if (selected) {
       list.push({
-        key: `continue-${selected.id}`, group: 'Navigate', title: `Continue: ${selected.title}`,
-        meta: selected.module, icon: <BookOpen />, hint: 'Lesson', keywords: 'continue lesson',
+        key: `continue-${selected.id}`, group: 'Destinations', title: `Continue: ${selected.title}`,
+        meta: selected.module, icon: <Layers size={15} />, hint: 'Chapter', keywords: 'continue chapter read',
         run: () => go('lesson', selected.id),
       });
     }
     list.push(
-      nav('home', 'Home', 'Overview and today’s plan', 'dashboard', <Home />, 'camp dashboard home'),
-      nav('practice', 'Practice', 'Quests, drills, challenges and community', 'practice', <Zap />, 'practice arena agora quest drills quiz kit-practice skirmish mock'),
-      nav('plan', 'Study plan', 'Today’s time-boxed mission', 'plan', <Target />, 'plan mission today'),
-      nav('flashcards', 'Flashcards', 'Spaced repetition', 'flashcards', <Layers />, 'loot flashcards spaced repetition review'),
-      nav('mistakes', 'Mistakes', 'Rematches for missed questions', 'mistakes', <Wrench />, 'mistakes rematch weak'),
-      nav('discover', 'Discover', 'Your personalized edition', 'discover', <Compass />, 'discover feed explore'),
-      nav('sources', 'Source Library', 'Import a source and learn from it', 'sources', <Library />, 'sources library import upload'),
-      nav('spaces', 'Spaces', 'Goals, missions and sources in one place', 'spaces', <FolderOpen />, 'spaces goal missions sources'),
-      nav('missions', 'Missions', 'Outcome journeys with evidence steps', 'missions', <Target />, 'missions outcome plan steps evidence'),
-      nav('chat', 'Ask the Dean', 'Chat with files and tutorials', 'chat', <Sparkles />, 'dean chat ask tutor',),
-      nav('progress', 'Progress', 'Mastery, XP and medals', 'progress', <Trophy />, 'progress journey xp mastery'),
-      nav('profile', 'Profile', 'You and your settings', 'profile', <User />, 'profile hero you settings'),
+      nav('orbit', 'Orbit', 'Your sky and today’s plan', 'dashboard', <Home size={15} />, 'orbit home sky today dashboard'),
+      nav('practice', 'Practice', 'Sprint, cards and timed exams', 'practice', <Zap size={15} />, 'practice lab sprint quiz cards exam mock flashcards'),
+      nav('reads', 'Reads', 'Signal, briefs and saved reading', 'discover', <Compass size={15} />, 'reads discover feed briefs saved'),
+      nav('you', 'You', 'Instruments, badges and settings', 'profile', <User size={15} />, 'you profile progress settings achievements'),
+      nav('swarm', 'Swarm', 'Think it through with your agents', 'chat', <Sparkles size={15} />, 'swarm agent chat dean tutor ask'),
     );
     UNIVERSES.forEach((universe) => {
       list.push({
-        key: `universe-${universe.id}`, group: 'Universes', title: `Switch to ${universe.title}`,
-        meta: universe.blurb, icon: <span aria-hidden>{universe.glyph}</span>,
-        hint: universe.id === goal ? 'Active' : universe.short, keywords: `universe ${universe.id} ${universe.world}`,
+        key: `universe-${universe.id}`, group: 'Universes', title: `Enter ${universe.title}`,
+        meta: universe.blurb, icon: <span aria-hidden style={{ fontFamily: 'var(--font-display)' }}>{universe.glyph}</span>,
+        hint: universe.id === goal ? 'Active' : universe.short, keywords: `universe ${universe.id}`,
         run: () => { openPalette(false); void switchUniverse(universe.id); },
       });
     });
     list.push(
       {
-        key: 'action-theme', group: 'Actions', title: `Toggle ${theme === 'dark' ? 'light' : 'dark'} theme`,
-        meta: `Currently ${theme}`, icon: theme === 'dark' ? <Moon /> : <Sparkles />, hint: 'Theme',
-        keywords: 'theme dark light mode',
+        key: 'action-cards', group: 'Actions', title: due ? `Review ${due} due card${due === 1 ? '' : 's'}` : 'Open flashcards',
+        meta: 'FSRS recall queue', icon: <Layers size={15} />, hint: due ? String(due) : 'Cards', keywords: 'due review cards fsrs',
+        run: () => go('flashcards'),
+      },
+      {
+        key: 'action-sprint', group: 'Actions', title: 'Start a sprint',
+        meta: 'Adaptive practice from the question bank', icon: <Zap size={15} />, hint: 'Practice', keywords: 'sprint practice start',
+        run: () => { openPalette(false); preselectPractice('drills'); navigate('practice'); },
+      },
+      {
+        key: 'action-swarm', group: 'Actions', title: 'Ask the swarm',
+        meta: selected ? `About ${selected.title}` : 'From anywhere', icon: <Sparkles size={15} />, hint: '⌘J', keywords: 'swarm agent ask chat',
+        run: () => { openPalette(false); openChat({ topicId: selected?.id }); },
+      },
+      {
+        key: 'action-theme', group: 'Actions', title: `Switch to ${theme === 'dark' ? 'light' : 'dark'}`,
+        meta: `Currently ${theme}`, icon: <Moon size={15} />, hint: 'Theme', keywords: 'theme dark light mode',
         run: () => { openPalette(false); setMode(theme === 'dark' ? 'light' : 'dark'); },
       },
       {
-        key: 'action-refresh', group: 'Actions', title: 'Refresh data',
-        meta: 'Re-sync progress and dashboard', icon: <RefreshCw />, hint: 'Sync', keywords: 'refresh sync reload',
+        key: 'action-refresh', group: 'Actions', title: 'Refresh your sky',
+        meta: 'Re-sync progress and dashboard', icon: <RefreshCw size={15} />, hint: 'Sync', keywords: 'refresh sync reload',
         run: () => { openPalette(false); void refresh(); },
-      },
-      {
-        key: 'action-new-space', group: 'Actions', title: 'New Space', meta: 'Describe a goal or start from a template', icon: <Plus />, hint: 'Create',
-        keywords: 'new space create goal template',
-        run: () => {
-          openPalette(false);
-          try { sessionStorage.setItem('eduswarm.newSpace', '1'); } catch { /* private mode */ }
-          navigate('spaces');
-        },
-      },
-      {
-        key: 'action-dean', group: 'Actions', title: 'Ask the Dean drawer',
-        meta: 'Quick questions from anywhere', icon: <GraduationCap />, hint: '⌘J', keywords: 'dean drawer chat quick',
-        run: () => { openPalette(false); openChat({ topicId: selected?.id }); },
       },
     );
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, goal, theme]);
+  }, [selected, goal, theme, due]);
 
   const hits = useMemo<Hit[]>(() => {
     const q = query.trim();
@@ -182,13 +172,13 @@ export function SearchPalette() {
     if (q.length < 2) return commandHits;
     const serverHits: Hit[] = [
       ...data.topics.slice(0, 6).map((topic): Hit => ({
-        key: `topic-${topic.id}`, group: 'Places', title: topic.title, meta: `${topic.module} · ${topic.minutes} min`, icon: <BookOpen />, run: () => go('lesson', topic.id),
+        key: `topic-${topic.id}`, group: 'Chapters', title: topic.title, meta: `${topic.module} · ${topic.minutes} min`, icon: <Layers size={15} />, run: () => go('lesson', topic.id),
       })),
       ...data.questions.slice(0, 5).map((question): Hit => ({
-        key: `question-${question.id}`, group: 'Questions', title: question.question, meta: `${question.subject} · ${question.topic} · ${question.difficulty}`, icon: <CircleHelp />, run: () => { preselectPractice('drills'); go('practice'); },
+        key: `question-${question.id}`, group: 'Questions', title: question.question, meta: `${question.subject} · ${question.topic} · ${question.difficulty}`, icon: <CircleHelp size={15} />, run: () => { preselectPractice('drills'); go('practice'); },
       })),
       ...data.lessons.slice(0, 4).map((lesson): Hit => ({
-        key: `lesson-${lesson.topicId}`, group: 'Saved lessons', title: lesson.title, meta: lesson.savedAt ? `Saved ${new Date(lesson.savedAt).toLocaleDateString()}` : 'Saved', icon: <Bookmark />, run: () => go('lesson', lesson.topicId),
+        key: `lesson-${lesson.topicId}`, group: 'Saved', title: lesson.title, meta: lesson.savedAt ? `Saved ${new Date(lesson.savedAt).toLocaleDateString()}` : 'Saved', icon: <Bookmark size={15} />, run: () => go('lesson', lesson.topicId),
       })),
     ];
     return [...commandHits.slice(0, 5), ...serverHits];
@@ -196,10 +186,7 @@ export function SearchPalette() {
   }, [query, data, commands]);
 
   useEffect(() => { setActive(0); }, [query, hits.length]);
-
-  useEffect(() => {
-    panelRef.current?.querySelector(`[data-idx="${active}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [active]);
+  useEffect(() => { panelRef.current?.querySelector(`[data-idx="${active}"]`)?.scrollIntoView({ block: 'nearest' }); }, [active]);
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Escape') { openPalette(false); return; }
@@ -215,7 +202,7 @@ export function SearchPalette() {
     <AnimatePresence>
       {palette && (
         <motion.div
-          className="backdrop palette-backdrop"
+          className="palette-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -230,9 +217,9 @@ export function SearchPalette() {
             aria-label="Command palette"
             onClick={(event) => event.stopPropagation()}
             onKeyDown={onKeyDown}
-            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -12 }}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: -10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: -8 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: -6 }}
             transition={reduced ? { duration: 0.12 } : SPRING.snappy}
           >
             <div className="palette-input">
@@ -241,7 +228,7 @@ export function SearchPalette() {
                 ref={inputRef}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Type a command or search…"
+                placeholder="Where to?  Try “scheduling”, “cards”, “swarm”…"
                 aria-label="Command palette"
                 role="combobox"
                 aria-expanded="true"
@@ -250,7 +237,7 @@ export function SearchPalette() {
                 autoComplete="off"
                 spellCheck={false}
               />
-              {busy && <span className="spinner" aria-hidden />}
+              {busy && <span className="btn-spinner" aria-hidden />}
               <kbd className="kbd">Esc</kbd>
             </div>
 
@@ -267,30 +254,33 @@ export function SearchPalette() {
                       id={`palette-hit-${hit.key}`}
                       data-idx={index}
                       aria-selected={index === active}
-                      className={cx('palette-hit', index === active && 'active')}
+                      data-active={index === active ? 'true' : undefined}
+                      className={cx('palette-row')}
                       onMouseEnter={() => setActive(index)}
                       onClick={hit.run}
                     >
-                      <span className="palette-icon" aria-hidden>{hit.icon}</span>
-                      <span className="grow">
-                        <b className="clamp-2">{hit.title}</b>
-                        <small>{hit.meta}</small>
+                      {hit.icon}
+                      <span className="grow" style={{ minWidth: 0 }}>
+                        <b className="truncate" style={{ display: 'block', fontWeight: 540 }}>{hit.title}</b>
+                        <small className="truncate" style={{ display: 'block' }}>{hit.meta}</small>
                       </span>
-                      {hit.hint ? <span className="palette-hint">{hit.hint}</span> : <ArrowRight className="palette-go" size={15} />}
+                      {hit.hint
+                        ? <span className="chip chip-outline">{hit.hint}</span>
+                        : <ArrowRight size={15} style={{ color: 'var(--ink-3)' }} />}
                     </button>
                   </div>
                 );
               })}
               {!busy && query.trim().length >= 2 && !hits.length && (
-                <p className="palette-empty">No matches. Try “practice”, “scheduling” or “joins”.</p>
+                <p style={{ padding: 16, fontSize: 14, color: 'var(--ink-2)' }}>No matches. Try “practice”, “scheduling” or “joins”.</p>
               )}
             </div>
 
-            <div className="palette-foot">
-              <span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd> navigate</span>
+            <div style={{ display: 'flex', gap: 16, padding: '10px 16px', borderTop: '1px solid var(--line)', fontSize: 11, color: 'var(--ink-3)', flexWrap: 'wrap' }}>
+              <span><kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> move</span>
               <span><kbd className="kbd">↵</kbd> open</span>
               <span><kbd className="kbd">Esc</kbd> close</span>
-              <span><kbd className="kbd">⌘K</kbd> commands</span>
+              <span style={{ marginLeft: 'auto' }}><kbd className="kbd">⌘J</kbd> swarm</span>
             </div>
           </motion.div>
         </motion.div>
@@ -298,4 +288,3 @@ export function SearchPalette() {
     </AnimatePresence>
   );
 }
-

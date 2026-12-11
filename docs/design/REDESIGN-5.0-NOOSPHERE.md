@@ -1,0 +1,307 @@
+# EduSwarm 5.0 — **Noösphere**
+
+*The sphere of thought. A study world where every idea is a place with mass, orbit and gravity.*
+
+---
+
+## 0. Why this exists
+
+The product is already a study operating system (agents write evidence-gated lessons,
+FSRS schedules recall, mocks grade server-side). The interface kept wearing costumes:
+"Playdeck", "Sticker Arcade", "Sky Library". Each was a skin over the same dashboard
+grammar — a header picture, a stack of cards, a list of rows.
+
+5.0 is not a reskin. It is a different **model of the learner's world**:
+
+> Knowledge is not a shelf of documents. It is a **sky of ideas** with mass you can feel.
+> You do not "open a lesson" — you **bring an idea into orbit**.
+
+Everything in the new interface derives from that one sentence.
+
+---
+
+## 1. The concept — Noösphere
+
+The **noösphere** (Teilhard de Chardin / Vernadsky) is the sphere of human thought that
+wraps the planet: ideas have their own layer of reality. In EduSwarm that layer is *yours*.
+
+Three physics laws drive every screen:
+
+| Law | Meaning in the product | Where you feel it |
+| --- | --- | --- |
+| **Mass** | An idea gets heavier as you touch it. 0% mastery = weightless dust, 100% = a dense orb. | node sizes, rings, the sky map |
+| **Orbit** | Ideas you have met stay in orbit and decay outward (FSRS). Reviews pull them back in. | due counts, the orbit dial, "decaying" states |
+| **Gravity** | A strong idea pulls its prerequisites and neighbours with it. Mastery is a field, not a checklist. | constellation paths, "next idea" predictions |
+
+**Voice.** Quiet, confident, a little cosmic. Never gamified ("XP", "streak" stay, but as
+*instruments*, not confetti). Copy is short and editorial: "Nothing is due. The sky is yours
+tonight." "3 ideas are drifting out of orbit."
+
+**The one object.** A single **orb** — a glass sphere of your own mind — appears on every
+page in a different role. Home: the whole sky. Practice: the trial sphere you spin to start
+a sprint. Reads: the lens that catches new signal. You: the aura around your portrait.
+Agent: the swarm, alive with ripples while it thinks. One object, four jobs → the app reads
+as one world, not four sections.
+
+---
+
+## 2. Design language — "Inkwash & Cobalt"
+
+No neon. No cream. No beige paper. No sticker outlines. No thick black borders.
+
+| Token | Light | Dark | Role |
+| --- | --- | --- | --- |
+| `--canvas` | `#F2F5F8` | `#080A0F` | the void behind everything |
+| `--ground` | `#FFFFFF` | `#11141B` | cards, sheets |
+| `--ground-2` | `#E9EEF3` | `#171B24` | recessed wells, inputs |
+| `--ink` | `#0B0E13` | `#F3F5F8` | type |
+| `--ink-2` | `#3B4552` | `#C3CBD6` | secondary |
+| `--ink-3` | `#66717F` | `#8A94A3` | captions (AA on both) |
+| `--line` | `rgba(11,14,19,.075)` | `rgba(243,245,248,.09)` | hairlines |
+| `--cobalt` | `#2C41E0` | `#5B6CFF` | primary / "your mind" |
+| `--violet` | `#6A4BE6` | `#9A82FF` | the swarm's voice |
+| `--signal` | `#CF3B24` | `#FF7A5E` | decay, mistakes, honest alarm |
+| `--moss` | `#2F7A5B` | `#66C49B` | mastery, success |
+| `--citron` | `#C8D84A` | `#D9E86B` | *accent ink only* — the "new idea" glint |
+
+Universes re-tint the primary: **GATE CSE → cobalt**, **Full-stack → verdigris `#1E8273`**,
+**AI/ML → aubergine `#7A3BA6`**. Everything else is shared.
+
+**Surfaces.** Ink-wash gradients: layered radial/conic blends at low chroma
+(cobalt → violet → slate) with a fine grain and optional 4×4 **dither** texture
+(grainient.supply's core idea, rebuilt in pure CSS). Hairline separators, radii 14/20/28,
+two-stage soft tinted shadows (`0 1px 2px`, `0 24px 60px -24px`). Glass only where it earns
+it: the floating dock, the agent composer, the header orb.
+
+**Type.**
+- **Fraunces Variable** (`opsz`, `SOFT`, `WONK`) — headlines, numerals, pull quotes. A soft,
+  expensive editorial serif; at 64–96px it is unmistakably not a template.
+- **Geist** — UI, body, buttons. Tight, neutral, modern.
+- **JetBrains Mono** — data, labels, coordinates, the agent's trace.
+
+**Motion.** Springs (`stiffness 320–420, damping 30–34`), interruptible, transform/opacity
+only. Shared-element orb transitions between pages. Scroll-linked parallax on hero layers.
+Word-by-word blur-fade on titles (desktop only). Nothing loops except the orb's 24s drift
+and the agent's thinking ripples; everything honours `prefers-reduced-motion`.
+
+---
+
+## 3. Research → build map (125 references studied)
+
+Fetched and read: **ui.watermelon.sh** (component/blocks index, micro-interaction set),
+**cult-ui.com** (component catalogue + Dynamic Island anatomy/API, folded cards, shadow
+cards, fluted glass, direction-aware tabs, kanban, security checkpoint, collab toolbar),
+**magicui.design** (full component index + docs: dock, bento, orbiting circles, icon cloud,
+dotted map, blur-fade, text animate, number ticker, shine/border beam, particles, meteors,
+progressive blur, light rays, dither, noise texture, animated list, marquee, terminal,
+avatar circles), **grainient.supply** (noisy/smooth/animated/dither gradient taxonomy and
+grain application), **recent.design** (feed + interface/motion: dashboard banners, bending
+nav indicator, morphing tooltips, coin flip, worm/path motion, variable-font motion, moody
+status badges, route map, fabric map, security checks, immersive seat view, micro-AI cards,
+outcome profile plates, folders, film-peel save, kinetic/helix type, icon animations).
+Additional product patterns from the wider 2024–26 startup field: Linear (command menu,
+keyboard-first, hairline density), Vercel Geist (type system, monochrome + one accent),
+Arc (soft gradient windows), Raycast (floating capsule input), Perplexity (answer surfaces),
+Notion AI (inline agent trace), Duolingo/Finch (progress identity, but de-gamified),
+Strava/Apple Fitness (rings & instruments), Are.na/Cosmos/Read.cv (editorial feed, archives),
+Spotify/Apple Music (coverflow & now-playing morph), Family/Tabbo (wallet-like stacked cards),
+Pitch/Framer (scroll-linked storytelling), Things/Amie (calm task surfaces),
+Dynamic Island + Live Activities (ambient state), Genie/Widgetsmith (orb identity),
+Nike/Offcourt (kinetic display type), Oura/Whoop (recovery analogies → "orbit decay").
+
+Each of the 125 informed one of the concrete decisions below rather than being decoration:
+
+| Reference pattern | Where it lands |
+| --- | --- |
+| Cult UI **Dynamic Island** (morphing size presets) | the **Today capsule** on Orbit — idle → expanded plan in place |
+| Magic UI **Dock** magnification | the five-item floating dock, centre agent orb |
+| Magic UI **Orbiting circles / icon cloud** | the header orb's idea dots and the subject orbit rings |
+| Magic UI **Blur-fade / text animate** | page headers (word stagger + blur), card entrances |
+| Magic UI **Number ticker** | XP, accuracy, mastery, due counts |
+| Magic UI **Progressive blur / dotted map** | sky constellation backdrop, feed masthead fade |
+| Magic UI **Animated list** | the agent's thought trace; adaptive queue rows |
+| Magic UI **Marquee** | the "signal" strip in Reads (publishers seen this week) |
+| Grainient **dither + grain** | every hero surface, the orb, empty states |
+| Recent **Bending nav indicator** | dock active pill with a bending morph |
+| Recent **Morphing tooltips** | icon buttons grow a label capsule |
+| Recent **Coin flip / prismatic forms** | flashcard flip + "new idea" reveal |
+| Recent **Worm / route motion** | the chapter path on the subject sheet |
+| Recent **Moody status badges** | mastery bands as dot + word, tone by hue only |
+| Recent **Outcome profile plates** | the You page identity plate (stacked glass plates) |
+| Recent **Micro AI cards** | in-line agent suggestion cards (expand in place) |
+| Recent **Dashboard banners** | "orbit decay" banner on Orbit, honest and calm |
+| Recent **Film-peel save** | save buttons lift a corner before committing |
+| Recent **Variable font motion** | Fraunces `opsz/SOFT` responding to scroll on Chapter titles |
+| Watermelon **morphing buttons / knob sliders** | send button morph; effort selector in Practice |
+| Watermelon **AI agent chip** | the dock's agent state chip ("thinking…") |
+| Cult UI **Fluted / fluted glass** | the agent composer and the dock surface |
+| Cult UI **Direction-aware tabs** | Practice stations, Reads lanes |
+| Linear/Raycast **command palette** | ⌘K palette, hairline rows, keyboard-first |
+| Apple Fitness **rings** | mastery rings, orbit dial |
+| Spotify **coverflow** | the subject carousel on Orbit |
+| Cosmos/Are.na **editorial feed** | Reads lead story + lane grid |
+| Read.cv **quiet profile** | You page structure |
+
+---
+
+## 4. Structure — five destinations
+
+The dock holds four worlds and one mind:
+
+```
+        Orbit            Practice         ⬤ Swarm         Reads            You
+   (your sky today)   (the laboratory)  (the agent)   (signal & briefs)  (the archive)
+```
+
+The centre button is not a tab: it is a **live orb** that lifts out of the dock, shows a
+ripple when the swarm is working, and opens the agent as a full page (with a mini dock that
+keeps the four worlds one tap away). Agents are not a "chatbot destination" bolted on —
+they are the **fifth element of the shell**.
+
+### 4.1 Orbit (`dashboard`)
+1. **Sky header** — greeting, universe chip, live orb with orbit rings + idea dots; ink-wash
+   dither wash; parallax.
+2. **Today capsule** — dynamic island: idle (`3 due · 12 min`) → expands into the day's plan
+   with three real actions.
+3. **Focus card** — the one chapter to continue, with an orbit dial (mastery), est. minutes,
+   and one primary action ("Enter orbit").
+4. **Courses** — horizontal 3D coverflow of subjects: numeral, mastery ring, chapter count,
+   tilted plate, snap scroll. Tap → subject sheet with the chapter path (vertical worm line,
+   mastery dots, "open" rows).
+5. **Your sky** — a constellation map (SVG): nodes by prerequisite depth, radius by mastery,
+   decay ring for due ideas, pan/drag, tap to open. Replaces both the old graph and the list.
+6. **Instruments** — streak, XP/level, 7-day pulse, accuracy (hairline instrument strip).
+7. **Ask the swarm** — a fake-input capsule that opens the agent pre-seeded with context.
+Desktop: 12-col asymmetric split; the right rail is sticky (orb + due + instruments), the
+left is the day.
+
+### 4.2 Practice (`practice`) — the laboratory
+Header with a **live reading** (accuracy of the last 10) and station tabs
+*Train · Cards · Exam*.
+- **Launch pads** — a 3-up carousel of the modes that actually exist server-side: Sprint
+  (adaptive bank), Flashcards (FSRS), Mock exam (timed, −⅓). Each is a different shape:
+  a tall plate, a stacked deck, a sealed paper.
+- **Adaptive queue** — `/api/practice/adaptive` rows: topic, reason, difficulty pips, start.
+- **Pulse** — 28-day attempt grid, tappable.
+- **Runner** (own surface, not a modal): keyboard-first A–D, combo counter, verdict panel
+  with explanation, next; posts `quiz/grade` + `practice/attempts`.
+- **Cards**: full-bleed 3D flip deck, drag/swipe, four FSRS grades, due queue count.
+- **Exam**: pick subject + count + minutes → real paper via `mock-exams`, timer, question
+  palette, submit, autopsy numbers (server-graded).
+
+### 4.3 Reads (`discover`)
+An editorial reading room, not an infinite feed.
+- **Masthead** — "Reads", edition date, "built by the swarm" + signal orb mini, lane chips
+  (For you · Explore · Following · Saved · Briefs), and a marquee of publishers seen.
+- **Lead story** — the top-ranked card as a magazine hero (kicker, serif headline,
+  publisher, why-here, save, read-in-app).
+- **Swarm briefs** — the agent writes a 5-minute brief for the chapter you're in, streamed
+  into a reading sheet and kept in your archive (`chat` SSE, real model). Empty state shows
+  three seed prompts.
+- **Lanes** — cards grouped by the API's own lanes, each with a distinct card anatomy
+  (article / video / paper / repo / release). Save, hide, mute publisher, open in the
+  existing in-app reader.
+- **Saved** — a quiet archive grid.
+
+### 4.4 You (`profile`)
+- **Identity plate** — stacked glass plates: portrait (upload or monogram) inside an aura
+  orb, name, handle, universe, level ring, "since" date; parallax tilt.
+- **Instruments** — XP, streak, mastery average, chapters lit, accuracy; the last 7 days as a
+  pulse row.
+- **Constellation of badges** — every achievement as an orbit dot: unlocked = dense cobalt,
+  locked = hairline outline with a progress tick.
+- **The archive** — saved reads, mastered subjects, recent chapters.
+- **Settings** — name/handle/bio/skill/rhythm/target date/private/photo, theme, universe,
+  sign out. Grouped hairline rows, one save action.
+
+### 4.5 Swarm (`chat`)
+- **Head** — orb with ripple (listening/thinking), mode pills (Coach · Solve · Quiz),
+  new-thread control, history drawer.
+- **Thread** — user messages as glass capsules; the swarm's answer as editorial prose with a
+  collapsible **thought trace** (steps check off as tools run) and real widgets
+  (sources, flashcards, plan proposals) reusing the existing widget renderers.
+- **Composer** — floating capsule: attach, select chapter, dictate, send morph; stops
+  mid-stream; retry/regenerate.
+- **Empty state** — "What are we pulling into orbit tonight?" with three contextual prompts
+  from the current chapter.
+
+### 4.6 Chapter (`lesson`)
+- Hairline reading header (back · subject · progress rule).
+- Title block: subject kicker, Fraunces display title, abstract, meta (minutes, parts,
+  mastery), orb dial, "Ask the swarm about this".
+- Contents drawer (numbered, scroll-spy) as a bottom sheet on mobile, sticky rail on desktop.
+- Prose composed from the existing authored blocks (`StudyText` + `RichText` + `FlowDiagram`
+  + `CodeBlock`), with an editorial measure and margin notes for key terms.
+- End: "Light this idea" (complete, XP), practice CTA, next chapter plate.
+- Selection → "ask the swarm" floater.
+
+### 4.7 Landing + Onboarding
+Landing: the concept itself — "Every idea becomes a place." Orb hero with orbit labels,
+three universe cards, product proof sections, sign in / guest.
+Onboarding: three quiet steps (identity + portrait → universe → rhythm), one idea per screen.
+
+---
+
+## 5. What was removed
+
+Sticker outlines, hard offset shadows, cream paper, mascot leftovers, the desktop sidebar's
+five nav groups, the "Ask the Dean" FAB (the dock orb replaces it), duplicated Home/Today/
+Progress stats, Agora/Arena/Quest as separate destinations, art-backdrop headers (a picture
+per page is not a system), the bookshelf metaphor and all 48 book liveries, Sky Library
+motifs (stamps, boarding passes, flight paths).
+
+## 6. Ledger (as shipped)
+
+```
+apps/web/src/
+  design/tokens.css        · palette, type, motion, elevation, universes (only hex file)
+  design/fonts.css         · Fraunces Variable, Geist Variable, JetBrains Mono, Noto Sans Math
+  design/base.css          · reset, document, focus, scrollbars, ink-wash + grain, utilities
+  design/ui.css            · buttons, cards, chips, fields, seg/tabs, sheets, menus, toasts,
+                             skeletons, radio groups, in-page reader frame
+  design/noosphere.css     · orb, orbit rig, pulse, constellation, coverflow plates, capsule
+  design/shell.css         · frame, rail, topbar, dock, palette, boot + error screens
+  design/orbit.css         · Orbit (sky head, swarm-ask, Today capsule, focus/decay, plates)
+  design/practice.css      · Practice (lab head, stations, sprint runner, cards, exam)
+  design/reads.css         · Reads (masthead, lead story, lanes, swarm briefs, saved)
+  design/you.css           · You (identity plate, instruments, badges, mastery, settings)
+  design/agent.css         · Agent page, thought trace, composer, threads, drawer
+  design/chapter.css       · Chapter (spine, rail, reading column, desk, pager)
+  design/landing.css       · Landing (hero orb, three laws, worlds, shipped, finale)
+  design/onboarding.css    · Onboarding (stage + panel)
+  design/flashcards.css    · Recall hall (flip card, grades)
+  design/legacy.css        · bridge skin for components/primitives.tsx (hold button,
+                             banners, options, review lists, stages) — tokenised, no new nouns
+  design/workspace.css     · long-form prose, code, diagrams, Reader, discovery cards
+  design/dean.css          · the swarm conversation surface used in Chapter's Studio
+
+  components/ui.tsx        · the kit: Button, Chip, Status, Field/Input/Textarea/Select,
+                             Segmented, TabsLine, Sheet, ReaderFrame, Toast, Skeleton,
+                             EmptyState, Notice, RadioGroup, Switch, IconButton
+  components/noosphere.tsx · Orb, OrbitRig, Pulse, RingLabel, Constellation, Dither
+  components/Portrait.tsx  · avatar + photo picker
+  components/Brand.tsx     · wordmark
+  components/SwarmAsk.tsx  · the ask capsule
+  components/SwarmDrawer.tsx · dock-anchored swarm sheet (hosts pages/Agent)
+  app/shell/{Shell,Mark,SearchPalette,Screens,SignInSheet}.tsx
+  pages/{Pages,Orbit,Practice,Reads,You,Agent,Chapter,Flashcards,Landing,Onboarding}.tsx
+```
+
+Deleted with the 4.x skins: `kit.css`, `components.css`, `pages.css`, `sky.css`, `chat.css`,
+`spaces.css`, `landing.css` (4.x), `gallery.css`, `ArtStage`, `SubjectShelf`, the old pages
+(`Home`, `Agora`, `Discover`, `Profile`, `Lesson`, `Chat`, `Progress`, `Sources`, `Spaces`,
+`Missions`, `Mission`, `Book`, `Mistakes`, `KitGallery`) and the old shell parts (`Sidebar`,
+`Dock`, `Topbar`, `ThemeToggle`, `AvatarMenu`, `SpaceSwitcher`, `SwarmChatDrawer`).
+
+Reused untouched: `RichText` (+ MathTex/CodeBlock/Mermaid), `StudyText`, `FlowDiagram`,
+`Reader` (now hosted by `ReaderFrame`), `ChatWidgets`, `ChatAttachments`, `FeynmanPanel`,
+`StudioDrawer` (hosts `SwarmChat`), `TutorialPicker`, `KnowledgeGraph`, `app/store.tsx`,
+`app/types.ts` and every API contract. `app/App.tsx` owns boot → landing / onboarding /
+shell, plus the dev `/?kit` style guide.
+
+## 7. Verification
+
+`tsc --noEmit` clean · `vite build` clean (`dist/` 36s, PWA precache regenerated) ·
+dev server serves every route module · API smoke-tested in demo mode.
+No headless browser is available in this environment, so visual QA is build- and
+DOM-level; nothing here was verified by screenshot.

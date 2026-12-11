@@ -1,0 +1,184 @@
+/* ============================================================================
+   You — identity plate, instruments, badges, mastery table, archive, settings.
+   ========================================================================== */
+
+@layer page {
+
+  .you { display: flex; flex-direction: column; gap: 34px; }
+
+  /* ------------------------------------------------------- identity plate */
+  .identity {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: clamp(18px, 3vw, 32px);
+    align-items: center;
+    padding: clamp(20px, 3vw, 34px);
+    border-radius: var(--r-2xl);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-sm);
+    overflow: hidden;
+  }
+  .identity-wash { position: absolute; inset: 0; background: var(--wash-a), var(--wash-c); opacity: 0.8; pointer-events: none; }
+  .identity > *:not(.identity-wash) { position: relative; }
+
+  .identity-aura { position: relative; width: 168px; height: 168px; display: grid; place-items: center; flex: none; }
+  .identity-orb { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0.9; }
+  .identity-portrait {
+    position: relative;
+    display: grid; place-items: center;
+    width: 96px; height: 96px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--ground);
+    box-shadow: 0 0 0 4px var(--ground), 0 0 0 5px var(--line-2), var(--shadow-md);
+  }
+  .identity-portrait img { width: 100%; height: 100%; object-fit: cover; }
+  .identity-mono {
+    font-family: var(--font-display);
+    font-size: 2rem;
+    font-weight: 500;
+    color: var(--cobalt-ink);
+    letter-spacing: -0.02em;
+  }
+
+  .identity-copy { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .identity-copy h1 { font-size: clamp(1.9rem, 3.4vw, 2.8rem); line-height: 1; letter-spacing: -0.035em; }
+  .identity-handle { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); }
+  .identity-bio { font-size: 14px; color: var(--ink-2); max-width: 52ch; line-height: 1.55; }
+  .identity-level { display: flex; align-items: center; gap: 10px; margin: 6px 0 8px; flex-wrap: wrap; }
+  .identity-level .instrument b { font-size: 1.15rem; }
+  .identity-bar { width: 120px; height: 5px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
+  .identity-bar i { display: block; height: 100%; border-radius: 5px; background: var(--cobalt); transition: width 800ms var(--ease); }
+  .identity-score { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
+
+  /* ----------------------------------------------------------- instruments */
+  .instrument-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .instrument-tile {
+    display: flex; flex-direction: column; gap: 2px;
+    padding: 16px;
+    border-radius: var(--r-lg);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .instrument-tile b { font-family: var(--font-display); font-size: 1.85rem; font-weight: 500; letter-spacing: -0.03em; line-height: 1.05; margin-top: 4px; }
+  .instrument-tile small { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+  .instrument-sub { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
+  .pulse-tile { grid-column: span 1; justify-content: space-between; }
+  .pulse-tile .pulse { margin-top: 10px; }
+
+  /* ------------------------------------------------------------ you section */
+  .you-section { display: flex; flex-direction: column; gap: 14px; }
+
+  /* --------------------------------------------------------------- badges */
+  .badge-field {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 10px;
+  }
+  .badge {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 14px;
+    border-radius: var(--r-lg);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+    opacity: 0.62;
+    transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+  }
+  .badge:hover { opacity: 1; transform: translateY(-2px); }
+  .badge.unlocked { opacity: 1; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cobalt) 34%, transparent); }
+  .badge-dot {
+    display: grid; place-items: center;
+    width: 30px; height: 30px; border-radius: 50%;
+    background: var(--ground-2);
+    color: var(--ink-3);
+    box-shadow: inset 0 0 0 1px var(--line);
+    margin-bottom: 4px;
+  }
+  .badge.unlocked .badge-dot {
+    background: var(--cobalt); color: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--cobalt) 16%, transparent);
+  }
+  .badge-progress { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.02em; }
+  .badge b { font-size: 13.5px; font-weight: 560; }
+  .badge small { font-size: 11.5px; color: var(--ink-3); line-height: 1.4; }
+
+  /* --------------------------------------------------------- mastery table */
+  .mastery-table { display: flex; flex-direction: column; border-radius: var(--r-lg); overflow: hidden; background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); }
+  .mastery-row { display: flex; align-items: center; gap: 14px; padding: 11px 16px; font-size: 13.5px; }
+  .mastery-row + .mastery-row { border-top: 1px solid var(--line); }
+  .mastery-name { flex: 1; min-width: 0; color: var(--ink-2); }
+
+  /* -------------------------------------------------------------- archive */
+  .archive-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+  .archive-strip::-webkit-scrollbar { display: none; }
+  .archive-card {
+    display: flex; flex-direction: column; gap: 6px;
+    width: 220px; flex: none;
+    padding: 16px;
+    border-radius: var(--r-lg);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .archive-card h3 { font-family: var(--font-ui); font-size: 13.5px; font-weight: 540; line-height: 1.35; }
+  .archive-card small { margin-top: auto; font-size: 9px; }
+
+  /* ------------------------------------------------------------- universes */
+  .universe-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .universe-card {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px;
+    border-radius: var(--r-lg);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: box-shadow var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+    text-align: left;
+  }
+  .universe-card:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-sm); }
+  .universe-card.active { box-shadow: inset 0 0 0 1.5px var(--cobalt); }
+  .universe-card b { display: block; font-size: 13.5px; font-weight: 560; }
+  .universe-card small { font-size: 11.5px; line-height: 1.4; display: block; }
+
+  /* -------------------------------------------------------------- settings */
+  .settings-strip {
+    border-radius: var(--r-lg);
+    overflow: hidden;
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .settings-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 16px;
+  }
+  .settings-row + .settings-row { border-top: 1px solid var(--line); }
+  .settings-row b { font-size: 14px; font-weight: 540; display: block; }
+  .settings-row small { font-size: 12px; }
+
+  .you-guest {
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+    padding: 60px 24px; text-align: center;
+    border-radius: var(--r-2xl);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .you-guest h1 { font-size: var(--text-3xl); max-width: 20ch; }
+
+  @media (max-width: 1080px) {
+    .instrument-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .pulse-tile { grid-column: span 2; }
+    .universe-cards { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 760px) {
+    .identity { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+    .identity-copy { align-items: center; }
+    .identity-handle, .identity-level { justify-content: center; }
+    .identity-score { display: none; }
+    .instrument-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pulse-tile { grid-column: span 2; }
+    .identity-aura { width: 140px; height: 140px; }
+    .identity-aura .orb { --orb-size: 140px; }
+  }
+}

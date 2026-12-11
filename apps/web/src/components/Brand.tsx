@@ -1,28 +1,18 @@
-/**
- * The eduSwarm mark — a head with an asterisk where the thinking goes — inside a
- * printed ink tile, plus the wordmark. The artwork ships as a mask in
- * `public/brand/logo-mark.png`, so the mark takes its colour from CSS and stays
- * crisp on paper and on the dark theme without a second asset.
- */
+/** The wordmark, built from the armillary mark + type. Used in the rail and on
+ *  the landing page; the topbar uses the bare mark. */
 import { cx } from '../lib/format';
+import { ArmillaryMark } from '../app/shell/Mark';
 
-const BASE = import.meta.env.BASE_URL || '/';
-
-export function LogoMark({ className }: { className?: string }) {
+export function Brand({ className, sub = 'noösphere' }: { className?: string; sub?: string | null }) {
   return (
-    <span
-      className={cx('logo-mark', className)}
-      style={{ ['--logo-mark' as string]: `url("${BASE}brand/logo-mark.png")` }}
-      aria-hidden
-    />
-  );
-}
-
-export function Brand({ onStage, className }: { onStage?: boolean; className?: string }) {
-  return (
-    <span className={cx('brand', onStage && 'on-stage', className)}>
-      <span className="brand-mark"><LogoMark /></span>
-      <span className="brand-word">eduSwarm</span>
+    <span className={cx('brand-lock', className)}>
+      <span className="brand-plate" aria-hidden>
+        <ArmillaryMark size={22} tone="var(--solid-ink)" />
+      </span>
+      <span className="brand-type">
+        <b>eduSwarm</b>
+        {sub && <small className="mono">{sub}</small>}
+      </span>
     </span>
   );
 }
