@@ -468,3 +468,56 @@ ornament.
 **Known gaps.** The Blitz timeout path and the level-up banner need a click to reach, so they
 were reasoned from the state machine and compiled, not exercised; the audio graph cannot be
 heard in a headless run at all.
+
+---
+
+## 8. §7c — the cascade pass (the formatting complaint, actually solved)
+
+Everything in §6–§7 was tuned against a stylesheet that was not in control.
+
+`design/legacy.css` was authored in `@layer ui` and imported **after** `ui.css`
+in `main.tsx`. Within a layer the later file wins, so the legacy bridge — the
+skin kept only for the few primitives the kit has not replaced yet — was
+overriding the kit on **24 class names**:
+
+| class | legacy (was winning) | kit (intended) |
+| --- | --- | --- |
+| `.btn` | 48px | 40px |
+| `.btn-sm` / `.btn-lg` | 38 / 60px | 36 / 52px |
+| `.icon-btn` | 42px + 1px border | 38px + hairline shadow |
+| `.input`, `.field`, `.select` | legacy metrics | §3 field metrics |
+| `.card`, `.chip`, `.sheet`, `.menu`, `.switch`, `.toast` | legacy skin | §4 surfaces |
+
+That single ordering mistake is the mechanical explanation for "sizes that are
+wrong, small or big" on every page at once, and no amount of re-tuning tokens
+could have fixed it.
+
+**The rule now:** `@layer reset, base, ui-legacy, ui, shell, page, motion;`
+declared once in `tokens.css`. Legacy can still style anything nothing else
+claims; it cannot win a fight it should not be in. Verified by grepping the
+built bundle for the emitted `@layer` statement.
+
+### 8.1 The rest of the cascade audit
+
+- `.btn-secondary` existed **only** in legacy — promoted into the kit so the
+  variant survives demotion.
+- `.backdrop` had `position: fixed; inset: 0` but no `display`, so the sheet it
+  carries was never centred. Now `display: grid; place-items: end center`.
+- `.icon-btn` lost its surface and focus ring when legacy stopped applying;
+  both are back, and the duplicated `:hover` was collapsed.
+
+### 8.2 Weight, not just size
+
+A 1600px / 0.82-quality cover became a **118 KB data URL** in every
+`/api/session` and `/api/me` payload — and three times over inside the studio,
+where cover, stage and preview all render it. Covers now encode at 1200px / 0.72.
+Identical on screen; roughly a quarter of the bytes.
+
+### 8.3 How this pass is verified
+
+There is no working headless browser in this environment (recorded under
+Errors & Dead Ends), so verification is: `tsc --noEmit` on both workspaces,
+`vite build` with zero CSS warnings, JSDOM smoke renders of landing /
+dashboard / profile / public profile / studio / onboarding, and `audit.mjs`
+over the emitted HTML (expect `PROBLEMS 0`). `audit.mjs` no longer
+false-positives on `NaN` inside base64 image data.
