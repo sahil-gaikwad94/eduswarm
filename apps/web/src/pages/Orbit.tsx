@@ -18,7 +18,7 @@ import { universeById } from '../lib/theme';
 import { BAND_LABEL, cx, firstName, formatMinutes, formatNumber, greeting, masteryBand } from '../lib/format';
 import { SPRING } from '../motion/primitives';
 import { Button, Chip, Segmented, Sheet, Skeleton, Status } from '../components/ui';
-import { Constellation, Dither, Orb, Pulse, RingLabel, type Star } from '../components/noosphere';
+import { ArtPlate, Constellation, Dither, Orb, Pulse, RingLabel, type Star } from '../components/noosphere';
 import { SwarmAsk } from '../components/SwarmAsk';
 
 type Subject = { module: string; topics: Topic[]; done: number; mastery: number };
@@ -374,6 +374,7 @@ export function Orbit() {
             <h2>Your sky</h2>
             <p className="section-sub dim">Every dot is a chapter. Bigger means heavier — mastery you can feel. Dashed lines are prerequisites.</p>
           </div>
+          <ArtPlate name="gyroscope" className="sky-map-art" />
           <div className="legend row" style={{ gap: 14 }}>
             <Status tone="moss">Mastered</Status>
             <span className="legend-dot" style={{ background: 'var(--citron)' }} aria-hidden /> <span className="dim">Due</span>

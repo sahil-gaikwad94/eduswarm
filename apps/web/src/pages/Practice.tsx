@@ -21,7 +21,7 @@ import { universeById } from '../lib/theme';
 import { fsrsPreviewIntervalDays, formatInterval } from '../lib/fsrs';
 import { SPRING, NumberTicker } from '../motion/primitives';
 import { Button, Chip, EmptyState, Notice, RadioGroup, Segmented, Select, Sheet, Skeleton, Status, useToast } from '../components/ui';
-import { Orb, Pulse, RingLabel } from '../components/noosphere';
+import { ArtPlate, Orb, Pulse, RingLabel } from '../components/noosphere';
 import { PlainText } from '../components/RichText';
 
 type Station = 'train' | 'cards' | 'exam';
@@ -44,6 +44,7 @@ export function Practice() {
   return (
     <div className="lab">
       <header className="lab-head">
+        <ArtPlate name="prism" className="lab-head-art" />
         <div className="lab-head-copy">
           <p className="mono">Practice · {universe.short}</p>
           <h1>The laboratory</h1>

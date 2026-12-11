@@ -17,7 +17,7 @@ import { UNIVERSES, type UniverseId } from '../lib/theme';
 import { SPRING, NumberTicker, Reveal, WordRotate } from '../motion/primitives';
 import { Button, Chip } from '../components/ui';
 import { Brand } from '../components/Brand';
-import { Orb, OrbitRig, Pulse, Dither } from '../components/noosphere';
+import { ArtPlate, Orb, OrbitRig, Pulse, Dither } from '../components/noosphere';
 
 const HERO_WORDS = ['becomes weight.', 'pulls ideas in.', 'bends the syllabus.', 'stays lit.'];
 
@@ -105,6 +105,7 @@ export function Landing() {
       {/* ------------------------------------------------------------- hero */}
       <section className="front-hero" ref={heroRef}>
         <Dither className="front-hero-dither" />
+        <ArtPlate name="orb" className="front-hero-art" />
         <div className="front-hero-copy">
           <Reveal>
             <p className="mono front-eyebrow"><span className="front-dot" aria-hidden /> Noösphere · a study space with physics</p>

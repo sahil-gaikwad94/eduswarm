@@ -17,7 +17,7 @@ import { UNIVERSES, universeById, useTheme } from '../lib/theme';
 import { cx, formatMinutes, formatNumber, humanDate, initials } from '../lib/format';
 import { SPRING, NumberTicker } from '../motion/primitives';
 import { Button, Chip, Field, Input, Segmented, Select, Sheet, Skeleton, Status, Switch, Textarea, useToast } from '../components/ui';
-import { Orb, Pulse, RingLabel } from '../components/noosphere';
+import { ArtPlate, Orb, Pulse, RingLabel } from '../components/noosphere';
 import { PhotoPicker, Portrait } from '../components/Portrait';
 import type { SkillLevel } from '../app/types';
 import type { SavedItem } from '../components/discover/types';
@@ -137,6 +137,7 @@ export function You() {
       {/* ---------------------------------------------------- identity plate */}
       <motion.section className="identity" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.gentle}>
         <span className="identity-wash" aria-hidden />
+        <ArtPlate name="aura" className="identity-art" />
         <div className="identity-aura">
           <span className="identity-orb" aria-hidden><Orb size={168} state="idle" /></span>
           <span className="identity-portrait">

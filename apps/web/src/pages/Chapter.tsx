@@ -19,7 +19,7 @@ import { BAND_LABEL, clamp, cx, masteryBand, safeExternalHref } from '../lib/for
 import { celebrate, originOf } from '../motion/celebrate';
 import { HoldButton, SPRING } from '../motion/primitives';
 import { Button, Chip, IconButton, Notice, Segmented, Skeleton, useToast } from '../components/ui';
-import { RingLabel } from '../components/noosphere';
+import { ArtPlate, RingLabel } from '../components/noosphere';
 import { ArticleReader } from '../components/Reader';
 import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText';
 import { StudyText } from '../components/StudyText';
@@ -302,6 +302,7 @@ export function Chapter() {
         </div>
 
         <div className="chapter-spine-plate">
+          <ArtPlate name="ripple" className="chapter-spine-art" />
           <RingLabel value={score} size={92} stroke={5} />
           <div className="spine-plate-copy">
             <span className="mono">mass</span>

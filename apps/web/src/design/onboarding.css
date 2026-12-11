@@ -52,7 +52,7 @@
   .onboard-steps li span { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-2); font-size: 9px; }
   .onboard-steps li.active { color: var(--ink); }
   .onboard-steps li.active span { background: var(--ink); color: var(--ground); box-shadow: none; }
-  .onboard-steps li.done span { background: var(--moss); color: #fff; box-shadow: none; }
+  .onboard-steps li.done span { background: var(--moss); color: var(--on-accent); box-shadow: none; }
 
   .onboard-card {
     display: flex; flex-direction: column; gap: 18px;
@@ -88,7 +88,7 @@
     width: 20px; height: 20px; border-radius: 50%;
     box-shadow: inset 0 0 0 1px var(--line-2);
   }
-  .onboard-world.active .world-check { background: var(--cobalt); color: #fff; box-shadow: none; }
+  .onboard-world.active .world-check { background: var(--cobalt); color: var(--on-accent); box-shadow: none; }
 
   .onboard-budget { display: flex; flex-direction: column; gap: 10px; }
   .onboard-budget .range {

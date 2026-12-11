@@ -123,15 +123,15 @@
     letter-spacing: -0.028em;
     max-width: 22ch;
     text-wrap: balance;
-    color: #fff;
+    color: var(--on-accent);
   }
   .focus-meta { font-size: var(--text-sm); color: rgba(255, 255, 255, 0.68); }
   .focus-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   .focus-plate .btn-primary { --btn-bg: #fff; --btn-ink: #0b0e13; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
   .focus-plate .btn-ghost { --btn-ink: rgba(255, 255, 255, 0.8); }
   .focus-plate .btn-ghost:hover { --btn-bg: rgba(255, 255, 255, 0.1); --btn-ink: #fff; }
-  .focus-dial { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; color: #fff; }
-  .focus-dial .ring-label { color: #fff; }
+  .focus-dial { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; color: var(--on-accent); }
+  .focus-dial .ring-label { color: var(--on-accent); }
   .focus-dial .mono { color: rgba(255, 255, 255, 0.5); }
 
   .decay-plate {

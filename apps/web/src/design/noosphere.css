@@ -6,6 +6,120 @@
 
 @layer page {
 
+  /* ============================================================ art plates
+     Photoreal studio renders of the same objects. Shot on the canvas grey, so
+     they are blended with multiply in daylight and inverted at night; a radial
+     mask feathers the edges so no rectangle ever shows. */
+  .art3d {
+    position: relative;
+    display: block;
+    pointer-events: none;
+    isolation: isolate;
+  }
+  .art3d > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+    -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 96%);
+    mask-image: radial-gradient(closest-side, #000 62%, transparent 96%);
+    user-select: none;
+  }
+  [data-theme='dark'] .art3d > img {
+    /* the night render: screen only lifts what is brighter than the plate, and
+       once inverted the subject reads as lit glass. No soft-light — the grey
+       card would show through and the plate would grow a visible rectangle. */
+    mix-blend-mode: screen;
+    filter: invert(1) hue-rotate(180deg) saturate(0.78) brightness(0.6);
+  }
+
+  /* hero: the master render, feathered into the plate */
+  .front-hero-art {
+    position: absolute;
+    right: -4%;
+    bottom: -12%;
+    width: min(560px, 52vw);
+    aspect-ratio: 1408 / 768;
+    z-index: 0;
+    opacity: 0.55;
+  }
+  @media (max-width: 900px) {
+    .front-hero-art { display: none; }
+  }
+
+  /* containers that hold a render need their own blend channel, otherwise the
+     multiply/screen blend reaches through to the page behind the card. */
+  .front-hero,
+  .sky-head,
+  .lab-head,
+  .reads-head,
+  .identity,
+  .chapter-spine-plate { isolation: isolate; }
+  .sky-copy, .sky-orb,
+  .lab-head-copy, .lab-readout,
+  .identity-copy, .identity-aura, .identity-score,
+  .reads-head > :not(.art3d) { position: relative; z-index: 1; }
+
+  /* orbit: a gyroscope behind the sky map heading */
+  .sky-map-art {
+    width: 132px;
+    aspect-ratio: 1408 / 768;
+    opacity: 0.6;
+  }
+
+  /* practice: the prism sits in the lab head */
+  .lab-head-art {
+    position: absolute;
+    right: 0;
+    bottom: -6%;
+    width: min(340px, 34vw);
+    aspect-ratio: 1408 / 768;
+    opacity: 0.5;
+    z-index: 0;
+  }
+  @media (max-width: 860px) {
+    .lab-head-art { display: none; }
+  }
+
+  /* reads: the lens above the masthead rule */
+  .reads-head-art {
+    width: min(300px, 30vw);
+    aspect-ratio: 1408 / 768;
+    opacity: 0.42;
+  }
+  @media (max-width: 780px) {
+    .reads-head-art { display: none; }
+  }
+
+  /* you: the aura replaces the plain wash behind the portrait */
+  .identity-art {
+    position: absolute;
+    right: 4%;
+    top: 50%;
+    translate: 0 -50%;
+    width: min(320px, 30vw);
+    aspect-ratio: 1408 / 768;
+    opacity: 0.55;
+    z-index: 0;
+  }
+  @media (max-width: 860px) {
+    .identity-art { display: none; }
+  }
+
+  /* chapter: a small ripple under the spine plate's ring */
+  .chapter-spine-art {
+    position: absolute;
+    inset: auto 0 -6px 0;
+    width: 100%;
+    aspect-ratio: 1408 / 768;
+    opacity: 0.22;
+    z-index: 0;
+  }
+  .chapter-spine-plate { isolation: isolate; }
+  .chapter-spine-plate > * { position: relative; z-index: 1; }
+  .chapter-spine-plate > .chapter-spine-art { position: absolute; z-index: 0; }
+
   /* ================================================================ orb
      A glass sphere of "your mind": conic ink that turns slowly, a specular
      highlight, an inner core and a soft ground glow. `--orb-size` sets the
@@ -276,7 +390,7 @@
     border-radius: 16px 14px 14px 16px;
     overflow: hidden;
     text-align: left;
-    color: #fff;
+    color: var(--on-accent);
     background: linear-gradient(155deg, color-mix(in srgb, var(--cobalt) 88%, #fff) 0%, var(--cobalt) 46%, var(--cobalt-deep) 100%);
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, var(--shadow-md);
     transform: rotateY(-9deg) rotateX(2deg) translateZ(0);
@@ -329,10 +443,20 @@
   }
   .plate-ring { position: absolute; top: 14px; right: 14px; }
   .plate.v-moss {
-    background: linear-gradient(155deg, #3aa183 0%, #1e8273 48%, #14574c 100%);
+    background: linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--moss) 72%, #fff) 0%,
+      var(--moss) 48%,
+      color-mix(in srgb, var(--moss) 70%, #000) 100%
+    );
   }
   .plate.v-violet {
-    background: linear-gradient(155deg, #b071e0 0%, #7a3ba6 46%, #4d2170 100%);
+    background: linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--violet) 62%, #fff) 0%,
+      var(--violet) 46%,
+      color-mix(in srgb, var(--violet) 62%, #000) 100%
+    );
   }
 
   /* ================================================================ misc */

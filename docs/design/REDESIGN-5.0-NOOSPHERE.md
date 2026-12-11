@@ -278,20 +278,41 @@ apps/web/src/
   components/ui.tsx        · the kit: Button, Chip, Status, Field/Input/Textarea/Select,
                              Segmented, TabsLine, Sheet, ReaderFrame, Toast, Skeleton,
                              EmptyState, Notice, RadioGroup, Switch, IconButton
-  components/noosphere.tsx · Orb, OrbitRig, Pulse, RingLabel, Constellation, Dither
+  components/noosphere.tsx · Orb, OrbitRig, Pulse, RingLabel, Constellation, Dither, ArtPlate
   components/Portrait.tsx  · avatar + photo picker
   components/Brand.tsx     · wordmark
   components/SwarmAsk.tsx  · the ask capsule
   components/SwarmDrawer.tsx · dock-anchored swarm sheet (hosts pages/Agent)
   app/shell/{Shell,Mark,SearchPalette,Screens,SignInSheet}.tsx
   pages/{Pages,Orbit,Practice,Reads,You,Agent,Chapter,Flashcards,Landing,Onboarding}.tsx
+
+apps/web/public/art3d/  · six studio renders of the system's objects (110 KB total,
+                          WebP @1100px): orb, prism, gyroscope, lens, aura, ripple
 ```
 
 Deleted with the 4.x skins: `kit.css`, `components.css`, `pages.css`, `sky.css`, `chat.css`,
 `spaces.css`, `landing.css` (4.x), `gallery.css`, `ArtStage`, `SubjectShelf`, the old pages
 (`Home`, `Agora`, `Discover`, `Profile`, `Lesson`, `Chat`, `Progress`, `Sources`, `Spaces`,
-`Missions`, `Mission`, `Book`, `Mistakes`, `KitGallery`) and the old shell parts (`Sidebar`,
-`Dock`, `Topbar`, `ThemeToggle`, `AvatarMenu`, `SpaceSwitcher`, `SwarmChatDrawer`).
+`Missions`, `Mission`, `Book`, `Mistakes`, `KitGallery`), the old shell parts (`Sidebar`,
+`Dock`, `Topbar`, `ThemeToggle`, `AvatarMenu`, `SpaceSwitcher`, `SwarmChatDrawer`) and the
+orphaned 4.x components (`ArtStage`, `SubjectShelf`, `KnowledgeGraph`, `UserAvatar`,
+`components/sources/*`, `components/discover/{FeedCard,PreferencesPanel}`).
+
+### 6.1 Rendered objects
+
+The orb is drawn in CSS everywhere it must be live (dots are real due-dates). Where a page
+has room for a hero, a photoreal render of the same family of objects sits behind the copy:
+Landing gets the satellite **orb**, Orbit's sky map gets the **gyroscope** (a body held in
+three rings), Practice's lab head gets the **prism** (pressure splitting into stations),
+Reads' masthead gets the **lens** stack, You's identity plate gets the **aura** torus, and
+Chapter's spine plate gets the **ripple** disc.
+
+`ArtPlate` is the only entry point. The renders are shot on `#f2f5f8`, so in daylight they
+blend with `multiply` (edge rectangles disappear against `--canvas`) and at night the image
+is inverted, hue-rotated and screened at 0.6 brightness; the edge is always feathered with a
+radial mask. Every host card sets `isolation: isolate` so the blend stops at the card, and
+the copy in each host is lifted to `z-index: 1`. All plates are `aria-hidden` and
+`pointer-events: none`; below 780–900 px they are dropped entirely.
 
 Reused untouched: `RichText` (+ MathTex/CodeBlock/Mermaid), `StudyText`, `FlowDiagram`,
 `Reader` (now hosted by `ReaderFrame`), `ChatWidgets`, `ChatAttachments`, `FeynmanPanel`,
@@ -301,7 +322,41 @@ shell, plus the dev `/?kit` style guide.
 
 ## 7. Verification
 
-`tsc --noEmit` clean · `vite build` clean (`dist/` 36s, PWA precache regenerated) ·
-dev server serves every route module · API smoke-tested in demo mode.
-No headless browser is available in this environment, so visual QA is build- and
-DOM-level; nothing here was verified by screenshot.
+**Static**
+
+- `npx tsc --noEmit` → 0 errors (whole app, strict).
+- `npx vite build` → `✓ built in ~34 s`, PWA precache regenerated, `art3d/*.webp` emitted
+  to `dist/art3d/`.
+- `grep` sweep: no reference to a deleted module, no `:global(` left in any sheet, no
+  duplicate `@layer` order. Hex survives only in `tokens.css`, as *structural* black/white
+  in masks, shadows and gradients (never as a palette colour), and inside the six renders;
+  every applied colour including on-solid text now goes through a token
+  (`--on-accent`, `--moss`, `--violet`, …).
+
+**Runtime (DOM level)**
+
+No headless browser can be installed in this environment, so each route was rendered for
+real in JSDOM against the live demo API (a throwaway esbuild bundle of `<App />` with the
+browser globals stubbed and `fetch` proxied to `:4000`), then the emitted markup was
+checked for the page's own root class and for the absence of the error boundary:
+
+| route | root | emitted HTML |
+| --- | --- | --- |
+| `/` landing | `.front-*` | 49 KB |
+| dashboard | `.orbit` | 49 KB |
+| practice | `.lab` | 12 KB |
+| discover | `.reads` | 29 KB |
+| profile | `.you` | 85 KB |
+| chat | `.agent` | 6 KB |
+| flashcards | `.recall` | 12 KB |
+| lesson | `.chapter` | 119 KB |
+
+All eight render their 5.0 surfaces with no error boundary and no fetch failures. The dock
+(`.dock-inner`, `.dock-label`) is present on every signed-in route — note it is a sibling of
+`<main>`, so grepping `<main>` for it gives a false negative. Two console messages remain
+and are both JSDOM artefacts, not app code: `Window's scrollTo()` is unimplemented, and the
+chat page's `activeElement.attachEvent` call comes from a transitive DOM shim.
+
+**Not verified:** pixel-level appearance in a real browser (no screenshot tool available);
+the art plates' blend and the page geometry were reasoned from the compositing rules and
+spot-checked as standalone composites, not in-page.

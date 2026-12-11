@@ -136,6 +136,24 @@ export function Pulse({ days, mini, className, onPick }: {
   );
 }
 
+/* --------------------------------------------------------------- art plates */
+
+export type ArtName = 'orb' | 'prism' | 'gyroscope' | 'lens' | 'aura' | 'ripple';
+
+/**
+ * A rendered studio object. The renders are shot on the same pale ground as the
+ * canvas, so in light mode they sit on the page with `multiply` and a radial
+ * mask; in dark mode they are inverted and hue-rotated into the night palette.
+ * Decorative only — always aria-hidden.
+ */
+export function ArtPlate({ name, className, alt = '' }: { name: ArtName; className?: string; alt?: string }) {
+  return (
+    <span className={cx('art3d', className)} aria-hidden={alt ? undefined : true}>
+      <img src={`/art3d/${name}.webp`} alt={alt} loading="lazy" decoding="async" draggable={false} />
+    </span>
+  );
+}
+
 /* ------------------------------------------------------------- ring label */
 
 export function RingLabel({ value, size = 44, stroke = 3, tone, label }: {

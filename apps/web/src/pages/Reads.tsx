@@ -18,7 +18,7 @@ import { postSse } from '../lib/sse';
 import { cx, formatMinutes, humanDate, newIdempotencyKey, safeExternalHref, timeAgo } from '../lib/format';
 import { SPRING } from '../motion/primitives';
 import { Button, Chip, EmptyState, Notice, Segmented, Sheet, Skeleton, Status, TabsLine, useToast } from '../components/ui';
-import { Orb } from '../components/noosphere';
+import { ArtPlate, Orb } from '../components/noosphere';
 import { ArticleReader } from '../components/Reader';
 import { PlainText } from '../components/RichText';
 import type { FeedCard as FeedCardData, FeedResponse, SavedItem } from '../components/discover/types';
@@ -247,6 +247,7 @@ export function Reads() {
             </Button>
           </div>
         </div>
+        <ArtPlate name="lens" className="reads-head-art" />
         <p className="reads-sub">Finite editions, chosen by the swarm from what you are learning this week. No infinite scroll — when it ends, it ends.</p>
         <div className="reads-tabs">
           <TabsLine

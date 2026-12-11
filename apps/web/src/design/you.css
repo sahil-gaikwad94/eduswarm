@@ -100,7 +100,7 @@
     margin-bottom: 4px;
   }
   .badge.unlocked .badge-dot {
-    background: var(--cobalt); color: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--cobalt) 16%, transparent);
+    background: var(--cobalt); color: var(--on-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--cobalt) 16%, transparent);
   }
   .badge-progress { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.02em; }
   .badge b { font-size: 13.5px; font-weight: 560; }

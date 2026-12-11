@@ -214,7 +214,7 @@
     min-width: 15px; height: 15px; padding: 0 4px;
     display: grid; place-items: center;
     border-radius: 999px;
-    background: var(--cobalt); color: #fff;
+    background: var(--cobalt); color: var(--on-accent);
     font-family: var(--font-mono); font-size: 9px;
     box-shadow: 0 0 0 2px var(--ground);
   }
