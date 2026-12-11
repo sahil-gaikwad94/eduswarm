@@ -8,7 +8,9 @@
  * The rest (OrbitRig, Pulse, RingLabel, Constellation, Dither) are the other
  * repeated objects: rings, activity strips, mastery rings, the sky map.
  */
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
+import ForceGraph2D from 'react-force-graph-2d';
 import { cx } from '../lib/format';
 
 /* ------------------------------------------------------------------- orb */
@@ -204,116 +206,174 @@ export type Star = {
   prereqs: string[];
 };
 
-export function Constellation({ stars, height = 420, onOpen, className }: {
+/**
+ * Constellation — the sky as a real force-directed map.
+ *
+ * Built on `react-force-graph-2d` (MIT): d3-force pulls prerequisites together,
+ * so the syllabus draws its own shape instead of us guessing at columns. Nodes
+ * are painted by hand on canvas — size carries mastery, moss means lit, citron
+ * means due — and hovering springs the graph apart slightly, as if the thought
+ * has weight. Click a star to open its chapter; the map is also readable as a
+ * list for keyboard and screen-reader users.
+ */
+type ForceNode = Star & { x?: number; y?: number; fx?: number; fy?: number };
+type ForceLink = { source: string | ForceNode; target: string | ForceNode };
+
+export function Constellation({ stars, height = 460, onOpen, className }: {
   stars: Star[];
   height?: number;
   onOpen: (id: string) => void;
   className?: string;
 }) {
-  const layout = useMemo(() => {
-    const columns = new Map<number, Star[]>();
-    let maxDepth = 0;
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const graphRef = useRef<{ d3ReheatSimulation?: () => void; centerAt?: (x: number, y: number, ms?: number) => void; zoomToFit?: (ms?: number, px?: number) => void } | null>(null);
+  const [size, setSize] = useState({ w: 720, h: height });
+  const [hover, setHover] = useState<string | null>(null);
+  const [list, setList] = useState(false);
+  const reduced = useReducedMotion();
+  /**
+   * Canvas is the renderer, but it is not guaranteed: a locked-down browser or a
+   * headless test can refuse a 2D context. Fall back to the list, which carries
+   * exactly the same information, instead of throwing.
+   */
+  const [canvasOk] = useState(() => {
+    if (typeof document === 'undefined') return false;
+    try { return Boolean(document.createElement('canvas').getContext('2d')); } catch { return false; }
+  });
+
+  useEffect(() => {
+    const node = wrapRef.current;
+    if (!node) return undefined;
+    const measure = () => setSize({ w: Math.max(280, node.clientWidth), h: height });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [height]);
+
+  const data = useMemo(() => {
+    const ids = new Set(stars.map((star) => star.id));
+    const nodes: ForceNode[] = stars.map((star) => ({ ...star }));
+    const links: ForceLink[] = [];
     for (const star of stars) {
-      maxDepth = Math.max(maxDepth, star.depth);
-      const list = columns.get(star.depth) || [];
-      list.push(star);
-      columns.set(star.depth, list);
-    }
-    const columnW = 190;
-    const rows = Math.max(1, ...Array.from(columns.values()).map((list) => list.length));
-    const rowH = 74;
-    const width = Math.max(720, (maxDepth + 1) * columnW + 140);
-    const canvasHeight = Math.max(height, rows * rowH + 80);
-    const positions = new Map<string, { x: number; y: number }>();
-    for (const [depth, list] of columns) {
-      const span = (list.length - 1) * rowH;
-      const start = (canvasHeight - span) / 2;
-      list.forEach((star, index) => {
-        const jitter = ((hash(star.id) % 18) - 9);
-        positions.set(star.id, { x: 80 + depth * columnW + jitter, y: start + index * rowH });
-      });
-    }
-    const links: Array<{ from: { x: number; y: number }; to: { x: number; y: number }; hot: boolean; key: string }> = [];
-    for (const star of stars) {
-      const to = positions.get(star.id);
-      if (!to) continue;
       for (const prereq of star.prereqs) {
-        const from = positions.get(prereq);
-        if (from) links.push({ from, to, hot: Boolean(star.done), key: `${prereq}->${star.id}` });
+        if (ids.has(prereq)) links.push({ source: prereq, target: star.id });
       }
     }
-    return { width, height: canvasHeight, positions, links };
-  }, [stars, height]);
+    return { nodes, links };
+  }, [stars]);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; left: number } | null>(null);
+  const colours = useMemo(() => {
+    if (typeof window === 'undefined') return { ink: '#0b0e13', dim: '#9aa3b2', moss: '#2a7156', citron: '#c8d84a', cobalt: '#2c41e0', ground: '#ffffff', line: '#d5dbe4' };
+    const read = (name: string, fallback: string) => {
+      const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return value || fallback;
+    };
+    return {
+      ink: read('--ink', '#0b0e13'),
+      dim: read('--ink-3', '#9aa3b2'),
+      moss: read('--moss', '#2a7156'),
+      citron: read('--citron', '#c8d84a'),
+      cobalt: read('--cobalt', '#2c41e0'),
+      ground: read('--ground', '#ffffff'),
+      line: read('--line-2', '#d5dbe4'),
+    };
+  }, []);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => graphRef.current?.zoomToFit?.(reduced ? 0 : 600, 52), 380);
+    return () => window.clearTimeout(id);
+  }, [data, size.w, size.h, reduced]);
 
   return (
-    <div
-      ref={scrollRef}
-      className={cx('constellation', className)}
-      style={{ maxHeight: layout.height }}
-      onPointerDown={(event) => {
-        if ((event.target as HTMLElement).closest('button')) return;
-        const node = scrollRef.current;
-        if (!node) return;
-        drag.current = { x: event.clientX, left: node.scrollLeft };
-        node.setPointerCapture(event.pointerId);
-      }}
-      onPointerMove={(event) => {
-        const node = scrollRef.current;
-        if (!drag.current || !node) return;
-        node.scrollLeft = drag.current.left - (event.clientX - drag.current.x);
-      }}
-      onPointerUp={() => { drag.current = null; }}
-      onPointerCancel={() => { drag.current = null; }}
-    >
-      <div className="constellation-canvas" style={{ width: layout.width, height: layout.height }}>
-        <span className="constellation-grid" aria-hidden />
-        <svg className="links" width={layout.width} height={layout.height} aria-hidden>
-          {layout.links.map((link) => {
-            const midX = (link.from.x + link.to.x) / 2;
-            return (
-              <path
-                key={link.key}
-                className={link.hot ? 'hot' : undefined}
-                d={`M ${link.from.x} ${link.from.y} C ${midX} ${link.from.y}, ${midX} ${link.to.y}, ${link.to.x} ${link.to.y}`}
-              />
-            );
-          })}
-        </svg>
-        {stars.map((star) => {
-          const pos = layout.positions.get(star.id);
-          if (!pos) return null;
-          const size = 13 + Math.round((star.mastery / 100) * 22);
-          const fill = star.done
-            ? 'var(--moss)'
-            : star.due
-              ? 'var(--citron)'
-              : star.mastery > 0
-                ? 'var(--cobalt)'
-                : 'var(--ground)';
-          const ring = star.mastery > 0 || star.done ? 'transparent' : 'var(--line-3)';
-          return (
-            <button
-              key={star.id}
-              type="button"
-              className="const-star"
-              style={{ left: pos.x, top: pos.y, width: size, height: size, background: fill, boxShadow: `inset 0 0 0 1.5px ${ring}, 0 0 0 6px color-mix(in srgb, ${fill === 'var(--ground)' ? 'var(--ink)' : fill} 12%, transparent)` }}
-              onClick={() => onOpen(star.id)}
-              aria-label={`${star.label}, ${Math.round(star.mastery)}% mastery${star.due ? ', due for review' : ''}`}
-              title={`${star.label} · ${Math.round(star.mastery)}%`}
-            >
-              <span className="const-label">{star.label}</span>
-            </button>
-          );
-        })}
+    <div className={cx('constellation', className)} ref={wrapRef}>
+      <div className="constellation-toolbar">
+        <p className="mono">
+          {stars.filter((s) => s.done).length} lit · {stars.filter((s) => s.due).length} due
+          {canvasOk && !list ? ' · drag to move, scroll to zoom' : ''}
+        </p>
+        {canvasOk && (
+          <button type="button" className="constellation-view" onClick={() => setList((value: boolean) => !value)} aria-pressed={list}>
+            {list ? 'Map' : 'List'}
+          </button>
+        )}
       </div>
+
+      {list || !canvasOk ? (
+        <div className="constellation-list" role="list">
+          {[...stars].sort((a, b) => a.depth - b.depth || a.label.localeCompare(b.label)).map((star) => (
+            <button key={star.id} type="button" role="listitem" className="constellation-row" onClick={() => onOpen(star.id)}>
+              <span className={cx('constellation-dot', star.done && 'done', star.due && 'due')} aria-hidden style={{ ['--m' as string]: String(Math.max(8, star.mastery)) }} />
+              <span className="grow"><b>{star.label}</b><small className="dim">{star.mastery}% mass{star.done ? ' · lit' : ''}{star.due ? ' · due' : ''}</small></span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="constellation-canvas" style={{ height: size.h }}>
+          <ForceGraph2D
+            ref={graphRef as never}
+            width={size.w}
+            height={size.h}
+            graphData={data as never}
+            backgroundColor="rgba(0,0,0,0)"
+            cooldownTicks={reduced ? 0 : 120}
+            d3AlphaDecay={0.024}
+            d3VelocityDecay={0.32}
+            nodeRelSize={5}
+            linkColor={() => colours.line}
+            linkWidth={(link) => {
+              const source = typeof link.source === 'object' ? (link.source as ForceNode) : null;
+              return source?.done ? 1.6 : 1;
+            }}
+            linkDirectionalParticles={0}
+            onNodeHover={(node) => setHover((node as ForceNode | null)?.id || null)}
+            onNodeClick={(node) => onOpen((node as ForceNode).id)}
+            nodeCanvasObject={(node, ctx, scale) => {
+              const star = node as ForceNode;
+              const x = star.x || 0;
+              const y = star.y || 0;
+              const r = 5 + (star.mastery / 100) * 10;
+              const isHover = hover === star.id;
+              const fill = star.done ? colours.moss : star.due ? colours.citron : star.mastery > 0 ? colours.cobalt : colours.ground;
+
+              if (star.due || isHover) {
+                ctx.beginPath();
+                ctx.arc(x, y, r + 6, 0, Math.PI * 2);
+                ctx.fillStyle = star.due ? 'rgba(200, 216, 74, 0.22)' : 'rgba(44, 65, 224, 0.14)';
+                ctx.fill();
+              }
+              ctx.beginPath();
+              ctx.arc(x, y, r, 0, Math.PI * 2);
+              ctx.fillStyle = fill;
+              ctx.fill();
+              ctx.lineWidth = star.mastery > 0 || star.done ? 0 : 1;
+              ctx.strokeStyle = colours.line;
+              ctx.stroke();
+
+              if (scale > 0.85) {
+                ctx.font = `${isHover ? 600 : 500} ${11 / scale}px Geist, system-ui, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillStyle = isHover ? colours.ink : colours.dim;
+                const label = star.label.length > 26 ? `${star.label.slice(0, 25)}…` : star.label;
+                ctx.fillText(label, x, y + r + 5 / scale);
+              }
+            }}
+            nodePointerAreaPaint={(node, color, ctx) => {
+              const star = node as ForceNode;
+              const r = 6 + (star.mastery / 100) * 10;
+              ctx.beginPath();
+              ctx.arc(star.x || 0, star.y || 0, Math.max(r, 12), 0, Math.PI * 2);
+              ctx.fillStyle = color;
+              ctx.fill();
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
-/* ---------------------------------------------------------------- dither */
 
 export function Dither({ className, corner }: { className?: string; corner?: boolean }) {
   return <span className={corner ? 'dither-corner' : 'dither'} aria-hidden />;

@@ -182,3 +182,143 @@
     .identity-aura .orb { --orb-size: 140px; }
   }
 }
+
+/* ============================================================================
+   Public profile — the page a learner can hand to a friend. Same objects as
+   the private archive (identity, ring, bars, badges), none of the private data.
+   Opened through `#/u/<handle>` or from You → Share.
+   ========================================================================== */
+
+@layer page {
+
+  .public {
+    width: 100%;
+    max-width: 1080px;
+    margin-inline: auto;
+    padding: 20px var(--gutter) 96px;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  .public-bar {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .public-bar-handle { font-size: 11px; letter-spacing: 0.12em; color: var(--ink-3); flex: 1; }
+  .public-card { max-width: 620px; margin: 10vh auto 0; padding: 26px; border-radius: var(--r-2xl); background: var(--ground); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-sm); }
+  .public-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+  .public-empty h1 { font-size: clamp(1.5rem, 3vw, 2rem); }
+
+  .public-hero {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: clamp(18px, 3vw, 32px);
+    align-items: center;
+    padding: clamp(20px, 3vw, 34px);
+    border-radius: var(--r-2xl);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-sm);
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .public-hero-art { position: absolute; right: 2%; top: 50%; translate: 0 -50%; width: min(340px, 34vw); aspect-ratio: 1408 / 768; opacity: 0.5; z-index: 0; }
+  .public-identity, .public-score { position: relative; z-index: 1; }
+  .public-identity { display: flex; align-items: center; gap: clamp(16px, 2.4vw, 28px); min-width: 0; }
+  .public-avatar {
+    display: grid; place-items: center;
+    flex: none;
+    padding: 6px;
+    border-radius: 50%;
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-sm);
+  }
+  .public-copy { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .public-copy h1 { font-family: var(--font-display); font-size: clamp(2rem, 4vw + 0.4rem, 3.2rem); line-height: 1; letter-spacing: -0.03em; font-weight: 560; }
+  .public-copy > .mono { font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+  .public-handle { font-size: 12px; color: var(--ink-2); }
+  .public-bio { font-size: 14px; color: var(--ink-2); max-width: 46ch; line-height: 1.5; }
+  .public-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .public-score { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .public-score small { font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); }
+
+  .public-instruments {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .public-instrument {
+    display: flex; flex-direction: column; gap: 2px;
+    padding: 12px 14px;
+    border-radius: var(--r-lg);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .public-instrument b { font-family: var(--font-display); font-size: 1.45rem; font-weight: 560; letter-spacing: -0.02em; }
+  .public-instrument small { font-size: 11px; color: var(--ink-3); }
+
+  .public-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  .public-panel {
+    display: flex; flex-direction: column; gap: 12px;
+    padding: 18px;
+    border-radius: var(--r-xl);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .public-badges { grid-column: span 2; }
+  .public-panel-head { display: flex; align-items: baseline; justify-content: space-between; }
+  .public-panel-head h2 { font-family: var(--font-display); font-size: var(--text-md); font-weight: 560; }
+  .public-panel-head .mono { font-size: 10px; color: var(--ink-3); }
+
+  .public-modules { display: flex; flex-direction: column; gap: 11px; }
+  .public-module-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 5px; }
+  .public-module-row b { font-size: 12.5px; font-weight: 540; }
+  .public-module-row small { font-size: 11px; }
+  .public-bar { display: block; height: 4px; border-radius: 4px; background: var(--ground-2); overflow: hidden; }
+  .public-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--cobalt), var(--violet)); }
+
+  .public-showcase { display: flex; flex-direction: column; gap: 2px; }
+  .public-showcase button {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%;
+    padding: 8px 6px;
+    border-radius: var(--r-sm);
+    text-align: left;
+    color: var(--ink-2);
+  }
+  .public-showcase button:hover { background: var(--ground-2); color: var(--ink); }
+  .public-showcase b { display: block; font-size: 12.5px; font-weight: 520; color: var(--ink); }
+  .public-showcase small { font-size: 11px; }
+
+  .public-badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 8px; }
+  .public-badge {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+    background: var(--ground-2);
+    opacity: 0.58;
+  }
+  .public-badge.on { opacity: 1; background: color-mix(in srgb, var(--moss) 9%, var(--ground)); }
+  .public-badge-mark {
+    display: grid; place-items: center;
+    width: 22px; height: 22px; flex: none;
+    border-radius: 50%;
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--ink-3);
+  }
+  .public-badge.on .public-badge-mark { background: var(--moss); color: var(--on-accent); box-shadow: none; }
+  .public-badge b { display: block; font-size: 12px; font-weight: 540; }
+  .public-badge small { font-size: 10.5px; }
+
+  .public-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
+
+  @media (max-width: 860px) {
+    .public-hero { grid-template-columns: minmax(0, 1fr); }
+    .public-score { display: none; }
+    .public-hero-art { display: none; }
+    .public-instruments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .public-grid { grid-template-columns: minmax(0, 1fr); }
+    .public-badges { grid-column: auto; }
+  }
+  @media (max-width: 520px) {
+    .public-identity { flex-direction: column; align-items: flex-start; }
+  }
+}

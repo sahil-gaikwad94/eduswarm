@@ -348,6 +348,54 @@ function imageDimensions(extension: string, buffer: Buffer): { width: number; he
   return null;
 }
 
+
+/**
+ * The offline answer: a real brief composed from the authored lesson.
+ *
+ * Used when no model is reachable. It is deliberately not a stub — it picks the
+ * one idea that unlocks the chapter, three traps the lesson calls out and a
+ * question the learner should be able to answer, all from our own prose. The
+ * caller streams it exactly like a model answer, tagged `authored-curriculum`.
+ */
+function localAnswer(mode: string, topic: ReturnType<typeof getTopic> | null, question: string): string {
+  if (!topic) return '';
+  let pack: any;
+  try { pack = buildLocalPack(topic.id, topic, 'standard'); } catch { return ''; }
+  const sections: Array<{ heading: string; body: string }> = pack?.notes?.sections || [];
+  const pick = (needle: string) => sections.find((section) => section.heading.toLowerCase().includes(needle));
+  const foundations = pick('foundations') || sections[1] || sections[0];
+  const definition = pick('definition') || sections[0];
+  const recap = pick('recap') || sections[sections.length - 1];
+  const cheat: string[] = Array.isArray(pack?.cheatSheet) ? pack.cheatSheet : [];
+  const flashcards: Array<{ q?: string; question?: string }> = pack?.flashcards || [];
+  const asks = /brief/i.test(question);
+
+  const clip = (text: string | undefined, max: number) => {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= max) return clean;
+    return `${clean.slice(0, max).replace(/[\s,;:.]+\S*$/, '')}…`;
+  };
+
+  const lines: string[] = [];
+  lines.push(`**${topic.title}** — ${topic.module}${asks ? ' (brief)' : ''}`);
+  if (definition?.body) lines.push(`\n${clip(definition.body, 420)}`);
+  if (foundations && foundations !== definition) lines.push(`\n**The idea that unlocks it.** ${clip(foundations.body, 520)}`);
+  if (cheat.length) {
+    lines.push('\n**Three things that trip people up**');
+    cheat.slice(0, 3).forEach((item) => lines.push(`- ${clip(item, 200)}`));
+  }
+  if (recap?.body) lines.push(`\n**What to hold on to.** ${clip(recap.body, 380)}`);
+  const card = flashcards[0];
+  const q = card?.question || card?.q;
+  if (q) lines.push(`\n**Check yourself.** ${clip(q, 240)}`);
+  if (mode === 'quiz') {
+    const pyq = (pack?.pyqs || [])[0];
+    if (pyq?.question) lines.push(`\n**Try this one.** ${clip(pyq.question, 300)}`);
+  }
+  lines.push('\n\n_Composed from the authored EduSwarm lesson — no model was reachable, so this is our own prose rather than a generated answer._');
+  return lines.join('\n');
+}
+
 /** Framed context blocks shared shape for the direct-model fallback prompt. */
 function attachmentContextBlock(attachments: AttachmentPayload[], tutorials: TutorialPayload[]): string {
   const bits: string[] = [];
@@ -1182,6 +1230,19 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     }
 
     if (!stopped && (!runtimeAnswered || !answer.trim())) {
+      // Before reaching for a model, answer from what we already own: the
+      // authored lesson and the learner's own progress. A brief must never
+      // come back empty because a provider is down.
+      const local = localAnswer(mode, topic, String(targetUser.content || ''));
+      if (local) {
+        answer = local;
+        send('thinking', { type: 'thinking', text: 'Answering from the authored curriculum.', step: 1 });
+        send('text_delta', { type: 'text_delta', text: local });
+        send('done', { type: 'done', model: 'authored-curriculum', mode, fallback: true });
+      }
+    }
+
+    if (!stopped && !answer.trim()) {
       const fallbackMessages = [
         { role: 'system' as const, content: fallbackSystem(mode, goal, topic?.title, learner, lessonContext, attachmentsPayload, tutorialsPayload, hintLevel) },
         ...payloadMessagesFor(8).map((message) => ({ role: message.role as 'user' | 'assistant', content: message.content })),
@@ -1204,12 +1265,9 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
         if (stopped) {
           // Learner stopped: keep any partial answer, attempt nothing further.
         } else if (answer.trim()) {
-          // Partial answer already painted: keep it, report the interruption.
           send('error', { type: 'error', message: (() => { const sum = summarizeFailure(String(streamError?.message || '')); return `The reply was interrupted — ${sum}.`; })() });
           send('done', { type: 'done', model: '', mode, fallback: true });
         } else if (turnController.signal.aborted) {
-          // Turn budget/disconnect already fired: do not stack a second full
-          // model chain on top of the aborted one.
           send('error', { type: 'error', message: 'The model took too long — try again.' });
           send('done', { type: 'done', model: '', mode, fallback: true });
         } else {

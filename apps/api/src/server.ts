@@ -1693,6 +1693,103 @@ async function dueCards(userId: string, topicId: string | null, limit = 20) {
   return { due: [...due, ...fresh].slice(0, limit), dueCount: due.length, freshCount: fresh.length };
 }
 
+// -------------------------------------------------------- public profile
+
+/**
+ * GET /api/u/:handle — the shareable profile.
+ *
+ * Public by design: a learner can show what they have lit, their streak and
+ * their achievements without handing over their account. Honour `private`
+ * (statistics withheld, 403 with a reason) and never leak email, sessions or
+ * anything the learner did not put on their own profile.
+ */
+app.get('/api/u/:handle', async (req: Request, res: Response) => {
+  try {
+    const handle = String(req.params.handle || '').trim().toLowerCase().replace(/^@/, '');
+    if (!/^[a-z0-9_]{3,24}$/.test(handle)) {
+      return res.status(400).json({ error: 'That is not a handle.' });
+    }
+    const found = store.getUserByHandle ? await store.getUserByHandle(handle) : null;
+    if (!found) return res.status(404).json({ error: 'No learner holds that handle.' });
+    if (found.private) {
+      return res.status(403).json({
+        error: 'This profile is private.',
+        handle,
+        name: found.name,
+        private: true,
+      });
+    }
+
+    const goal = goalFor(found, found.activeGoal);
+    const topics = getCatalog(goal);
+    const snap = await snapshot(found.id);
+    const masteryRow = (topicId: string) => masteryForTopic(snap.progress.find((p) => p.topicId === topicId));
+    const xp = await store.getUserXpBalance(found.id).catch(() => xpFromSnapshot(snap));
+    const completed = snap.progress.filter((p) => p.completed);
+
+    const modules = [...new Set(topics.map((t) => t.module))].map((module) => {
+      const group = topics.filter((t) => t.module === module);
+      const scores = group.map((t) => masteryRow(t.id).score || 0);
+      return {
+        module,
+        score: group.length ? Math.round(scores.reduce((a, b) => a + b, 0) / group.length) : 0,
+        completed: group.filter((t) => masteryRow(t.id).completed).length,
+        topics: group.length,
+      };
+    });
+
+    const activeDates = [
+      ...snap.verifiedAttempts.map((a) => dateKey(a.answeredAt || '')),
+      ...snap.activities.filter((a) => Number(a.xp) > 0).map((a) => a.date),
+      ...snap.progress.filter((p) => p.completed).map((p) => dateKey(p.updatedAt || '')),
+    ].filter(Boolean);
+
+    const showcase = completed
+      .map((p) => topics.find((t) => t.id === p.topicId))
+      .filter((t): t is NonNullable<typeof t> => Boolean(t))
+      .slice(-6)
+      .reverse()
+      .map((t) => ({ id: t.id, title: t.title, module: t.module }));
+
+    res.json({
+      handle: found.handle || handle,
+      name: found.name,
+      bio: found.bio || '',
+      avatar: found.avatar,
+      joinedAt: found.createdAt,
+      goal,
+      goalTitle: catalogs[goal as keyof typeof catalogs] ? GOAL_TITLES[goal] || goal : goal,
+      skillLevel: found.skillLevel,
+      xp,
+      level: levelForXp(xp),
+      streak: streakInfo(activeDates),
+      completedTopics: completed.length,
+      totalTopics: topics.length,
+      accuracy: accuracyOf(snap.verifiedAttempts),
+      totalAttempts: snap.verifiedAttempts.length,
+      modules,
+      showcase,
+      achievements: achievementsFor({
+        completedTopics: completed.length,
+        totalAttempts: snap.verifiedAttempts.length,
+        accuracy: accuracyOf(snap.verifiedAttempts),
+        reviews: snap.reviews.length,
+        mocksSubmitted: snap.mocks.filter((m) => m.status === 'submitted').length,
+        bestMockPct: snap.mocks.filter((m) => m.status === 'submitted').reduce((best, m) => Math.max(best, Number(m.result?.pct || 0)), 0),
+        helpfulUpvotes: snap.helpfulUpvotes,
+        comebacks: 0,
+        streak: streakInfo(activeDates).current,
+        level: levelForXp(xp).level,
+        pyqAttempts: snap.verifiedAttempts.filter((a) => questionById(String(a.questionId || ''))?.source === 'gate-pyq').length,
+      }),
+      generatedAt: now(),
+    });
+  } catch (error) {
+    console.error('[api] public profile failed:', error);
+    res.status(500).json({ error: 'That profile could not be loaded.' });
+  }
+});
+
 // ------------------------------------------------------------- dashboard
 
 app.get('/api/dashboard', async (req: Request, res: Response) => {

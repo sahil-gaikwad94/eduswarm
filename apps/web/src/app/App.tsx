@@ -11,6 +11,7 @@ import { SearchPalette } from './shell/SearchPalette';
 import { Pages } from '../pages/Pages';
 import { Landing } from '../pages/Landing';
 import { Onboarding } from '../pages/Onboarding';
+import { PublicProfileRoute } from '../pages/PublicProfile';
 import { ArmillaryMark } from './shell/Mark';
 import { Orb } from '../components/noosphere';
 import { Button, Chip, Input, Notice, Segmented, Select, Skeleton, Status, Switch, TabsLine } from '../components/ui';
@@ -58,6 +59,8 @@ function Root() {
   if (status === 'error') return <ErrorScreen />;
   return (
     <>
+      {/* A shared profile is its own page: no shell, no session needed. */}
+      <PublicProfileRoute />
       {view === 'landing' && <Landing />}
       {view === 'onboarding' && <Onboarding />}
       {view === 'app' && (

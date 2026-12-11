@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  ArrowRight, Award, Bookmark, Check, Flame, Layers, LogOut, Moon, Shield, Sun, Target, User as UserIcon,
+  ArrowRight, Award, Bookmark, Check, Flame, Layers, LogOut, Moon, Share2, Shield, Sun, Target, User as UserIcon, Copy,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet, apiPatch } from '../lib/api';
@@ -18,8 +18,8 @@ import { cx, formatMinutes, formatNumber, humanDate, initials } from '../lib/for
 import { SPRING, NumberTicker } from '../motion/primitives';
 import { Button, Chip, Field, Input, Segmented, Select, Sheet, Skeleton, Status, Switch, Textarea, useToast } from '../components/ui';
 import { ArtPlate, Orb, Pulse, RingLabel } from '../components/noosphere';
-import { PhotoPicker, Portrait } from '../components/Portrait';
-import type { SkillLevel } from '../app/types';
+import { AvatarStudio, Portrait } from '../components/Portrait';
+import type { SkillLevel, User } from '../app/types';
 import type { SavedItem } from '../components/discover/types';
 
 type Achievement = { id: string; title: string; desc: string; current: number; target: number; unlocked: boolean };
@@ -39,6 +39,14 @@ export function You() {
   const [saved, setSaved] = useState<SavedItem[]>([]);
   const [savedLoading, setSavedLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [identityOpen, setIdentityOpen] = useState(false);
+  const [identity, setIdentity] = useState({
+    name: user?.name || '',
+    handle: (user?.handle || '').replace(/^@/, ''),
+    bio: user?.bio || '',
+    private: Boolean(user?.private),
+  });
+  const [draftAvatar, setDraftAvatar] = useState<User['avatar']>(user?.avatar || { base: 'owl', color: 'ember', accessory: 'none' });
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     name: user?.name || '',
@@ -105,12 +113,44 @@ export function You() {
     }
   };
 
-  const savePhoto = async (photo: string | undefined) => {
+  /** One save for the whole identity: name, handle, bio, privacy, avatar. */
+  const saveIdentity = async () => {
     if (!user) return;
-    const optimistic = { ...user, avatar: { ...user.avatar, photo } };
+    const handle = identity.handle.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,24}$/.test(handle)) {
+      toast({ text: 'A handle is 3–24 letters, numbers or underscores.', tone: 'error' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const saved = await apiPatch('/api/me', {
+        name: identity.name.trim() || user.name,
+        handle,
+        bio: identity.bio.trim(),
+        private: identity.private,
+        avatar: draftAvatar,
+      });
+      setUser(saved);
+      setIdentityOpen(false);
+      toast({ text: 'Your identity is live.', tone: 'success' });
+    } catch (error) {
+      toast({ text: (error as Error).message || 'That did not save.', tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveAvatar = async (avatar: User['avatar']) => {
+    if (!user) return;
+    const optimistic = { ...user, avatar };
     setUser(optimistic);
-    try { setUser(await apiPatch('/api/me', { avatar: optimistic.avatar })); }
-    catch { toast({ text: 'That portrait did not save — try a smaller image.', tone: 'error' }); }
+    try {
+      const saved = await apiPatch('/api/me', { avatar });
+      setUser(saved);
+      toast({ text: 'Identity saved.', tone: 'success' });
+    } catch {
+      toast({ text: 'That identity did not save — try again.', tone: 'error' });
+    }
   };
 
   if (guest) {
@@ -139,7 +179,10 @@ export function You() {
         <span className="identity-wash" aria-hidden />
         <ArtPlate name="aura" className="identity-art" />
         <div className="identity-aura">
-          <span className="identity-orb" aria-hidden><Orb size={168} state="idle" /></span>
+          <button type="button" className="identity-edit" onClick={() => { setDraftAvatar(user?.avatar || { base: 'owl', color: 'ember', accessory: 'none' }); setIdentityOpen(true); }} aria-label="Change your identity">
+          <Orb size={168} state="idle" />
+          <span className="identity-edit-badge" aria-hidden><UserIcon size={13} /></span>
+        </button>
           <span className="identity-portrait">
             {user?.avatar?.photo
               ? <img src={user.avatar.photo} alt="" />
@@ -160,7 +203,8 @@ export function You() {
             <small className="dim">{level ? `${formatNumber(Math.max(0, level.needed - level.into))} XP to L${level.level + 1}` : 'light a chapter to begin'}</small>
           </div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <Button size="sm" variant="soft" icon={<UserIcon size={14} />} onClick={() => setSettingsOpen(true)}>Edit you</Button>
+            <Button size="sm" variant="soft" icon={<UserIcon size={14} />} onClick={() => { setDraftAvatar(user?.avatar || { base: 'owl', color: 'ember', accessory: 'none' }); setIdentity({ name: user?.name || '', handle: (user?.handle || '').replace(/^@/, ''), bio: user?.bio || '', private: Boolean(user?.private) }); setIdentityOpen(true); }}>Customise</Button>
+            <Button size="sm" variant="soft" icon={<Share2 size={14} />} onClick={() => { window.location.hash = `#/u/${user?.handle || 'demo_learner_user'}`; }}>Share profile</Button>
             <Button size="sm" variant="ghost" icon={<LogOut size={14} />} onClick={() => void signOut()}>Sign out</Button>
           </div>
         </div>
@@ -327,6 +371,34 @@ export function You() {
         </div>
       </section>
 
+      {/* ------------------------------------------------- identity studio */}
+      <Sheet open={identityOpen} onClose={() => setIdentityOpen(false)} title="Your identity" eyebrow="Make it yours" footer={(
+        <div className="row" style={{ justifyContent: 'space-between', width: '100%', gap: 8 }}>
+          <Button size="sm" variant="ghost" icon={<Share2 size={13} />} onClick={() => { setIdentityOpen(false); window.location.hash = `#/u/${user?.handle || ''}`; }}>Public preview</Button>
+          <div className="row" style={{ gap: 8 }}>
+            <Button size="sm" variant="ghost" onClick={() => setIdentityOpen(false)}>Close</Button>
+            <Button size="sm" variant="primary" onClick={() => void saveIdentity()} loading={busy}>Save</Button>
+          </div>
+        </div>
+      )}>
+        <div className="stack" style={{ gap: 16 }}>
+          <AvatarStudio user={{ ...user!, avatar: draftAvatar }} onSave={(next) => setDraftAvatar(next)} />
+          <Input label="Display name" value={identity.name} onChange={(event) => setIdentity((prev) => ({ ...prev, name: event.target.value }))} maxLength={60} />
+          <Input
+            label="Handle"
+            value={identity.handle}
+            onChange={(event) => setIdentity((prev) => ({ ...prev, handle: event.target.value.replace(/^@/, '').toLowerCase() }))}
+            hint={`Your public address: /#/u/${identity.handle || 'your-handle'}`}
+            maxLength={24}
+          />
+          <Textarea label="Bio" value={identity.bio} onChange={(event) => setIdentity((prev) => ({ ...prev, bio: event.target.value }))} rows={3} maxLength={160} hint={`${identity.bio.length}/160`} />
+          <div className="comfort-item" style={{ borderRadius: 'var(--r-lg)', boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+            <div><b>Private profile</b><small className="dim">Your share page shows a lock instead of your numbers. The app keeps working exactly the same.</small></div>
+            <Switch checked={identity.private} onChange={(next) => setIdentity((prev) => ({ ...prev, private: next }))} label="Private profile" />
+          </div>
+        </div>
+      </Sheet>
+
       <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Edit you" eyebrow="Profile">
         <section className="comfort-row" aria-label="Atmosphere">
           <div className="comfort-item">
@@ -339,7 +411,7 @@ export function You() {
           </div>
         </section>
         <form className="stack" style={{ gap: 16 }} onSubmit={saveSettings}>
-          <PhotoPicker user={user!} onSave={savePhoto} />
+          <AvatarStudio user={user!} onSave={saveAvatar} />
           <Input label="Name" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} maxLength={60} />
           <Input label="Handle" value={form.handle} onChange={(event) => setForm((prev) => ({ ...prev, handle: event.target.value.replace(/^@/, '') }))} hint="Shown on the shared surfaces." maxLength={30} />
           <Textarea label="Bio" value={form.bio} onChange={(event) => setForm((prev) => ({ ...prev, bio: event.target.value }))} rows={3} maxLength={240} />

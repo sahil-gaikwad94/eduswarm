@@ -355,6 +355,11 @@ export function ArticleReader({
             <h3>{fallbackTitle || 'Read the original'}</h3>
             <p>We couldn’t pull the text of this page into the reader. You can still open it at the publisher — the author keeps their layout, citations and media there.</p>
             <p className="muted reader-reason">Reason: {error}</p>
+            <p className="muted reader-reason">
+              The Reading Room only fetches hosts on the curated shelves — it is not an open
+              proxy, so a URL from anywhere else will always be refused. If this is a shelved
+              source, the publisher may simply be unreachable right now.
+            </p>
           </div>
         )}
 

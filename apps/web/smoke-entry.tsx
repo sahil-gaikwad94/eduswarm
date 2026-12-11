@@ -2,7 +2,7 @@ import { JSDOM } from 'jsdom';
 
 const page = process.env.SMOKE_PAGE || 'dashboard';
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
-  url: 'http://localhost:5173/',
+  url: process.env.SMOKE_HASH ? `http://localhost:5173/${process.env.SMOKE_HASH}` : 'http://localhost:5173/',
   pretendToBeVisual: true,
 });
 const { window: win } = dom;
@@ -14,6 +14,10 @@ Object.defineProperty(g, 'navigator', { value: win.navigator, configurable: true
 g.HTMLElement = win.HTMLElement;
 g.Element = win.Element;
 g.Node = win.Node;
+g.SVGElement = win.SVGElement;
+g.HTMLCanvasElement = win.HTMLCanvasElement;
+g.CanvasRenderingContext2D = win.CanvasRenderingContext2D || class {};
+win.HTMLCanvasElement.prototype.getContext = function () { return null; };
 g.Event = win.Event;
 g.CustomEvent = win.CustomEvent;
 g.MouseEvent = win.MouseEvent;
@@ -59,7 +63,7 @@ root.render(React.createElement(App));
 
 await new Promise((r) => setTimeout(r, 4500));
 const html = win.document.getElementById('root')!.innerHTML;
-require('fs').writeFileSync(`/tmp/smoke-${page}.html`, html);
+require('fs').writeFileSync(`/tmp/smoke-${process.env.SMOKE_NAME || page}.html`, html);
 console.log('HTML LENGTH', html.length);
 console.log('SAMPLE', html.slice(0, 320));
 console.log('HAS_DOCK', html.includes('dock-inner'));

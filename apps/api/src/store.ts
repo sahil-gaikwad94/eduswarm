@@ -262,6 +262,8 @@ export interface Store {
   getUser(id: string): Promise<StoredUser | null>;
   upsertUser(user: StoredUser): Promise<StoredUser>;
   getUserByProvider(provider: string, subject: string): Promise<StoredUser | null>;
+  /** Handle lookup for the shareable profile route (null when nobody holds it). */
+  getUserByHandle?(handle: string): Promise<StoredUser | null>;
   getJob(id: string): Promise<StoredJob | null>;
   saveJob(job: StoredJob): Promise<StoredJob>;
   updateJob(id: string, patch: Partial<StoredJob>, expected?: { status?: string; dispatchAttempts?: number }): Promise<StoredJob | null>;
@@ -444,6 +446,11 @@ class MemoryStore implements Store {
   async upsertUser(user: StoredUser) { this.users.set(user.id, user); return user; }
   async getUserByProvider(provider: string, subject: string) {
     return [...this.users.values()].find((u) => u.provider === provider && u.providerSubject === subject) || null;
+  }
+  async getUserByHandle(handle: string) {
+    const want = String(handle || '').trim().toLowerCase().replace(/^@/, '');
+    if (!want) return null;
+    return [...this.users.values()].find((u) => String(u.handle || '').toLowerCase() === want) || null;
   }
   async getJob(id: string) { return this.jobs.get(id) || null; }
   async saveJob(job: StoredJob) {
@@ -1094,6 +1101,11 @@ class MongoRedisStore implements Store {
   async upsertUser(u: StoredUser) { await this.database.collection<StoredUser>('users').replaceOne({ id: u.id }, u, { upsert: true }); return u; }
   async getUserByProvider(provider: string, providerSubject: string) {
     return await this.database.collection<StoredUser>('users').findOne({ provider, providerSubject }, { projection: { _id: 0 } });
+  }
+  async getUserByHandle(handle: string) {
+    const want = String(handle || '').trim().toLowerCase().replace(/^@/, '');
+    if (!want) return null;
+    return await this.database.collection<StoredUser>('users').findOne({ handle: want }, { projection: { _id: 0 } });
   }
   async getJob(id: string) { return await this.database.collection<StoredJob>('jobs').findOne({ id }, { projection: { _id: 0 } }); }
   async saveJob(j: StoredJob) { await this.database.collection<StoredJob>('jobs').replaceOne({ id: j.id }, j, { upsert: true }); return j; }

@@ -365,6 +365,46 @@ chat page's `activeElement.attachEvent` call comes from a transitive DOM shim.
 the art plates' blend and the page geometry were reasoned from the compositing rules and
 spot-checked as standalone composites, not in-page.
 
+## 7b. Fixes from the review (the honest list)
+
+Three things were shipped broken or thin. Each is now a real surface:
+
+**The profile was not customisable.** The API has always stored an avatar spec
+(`base · color · accessory · photo`) and nothing ever drew it. `Portrait` now renders
+it natively — eight marks, six fields, five accessories, all drawn in CSS, no images —
+and `AvatarStudio` is a live-preview picker inside a new **Your identity** sheet. The
+same sheet owns display name, handle (with the public address shown as you type), bio
+with a counter, and a *Private profile* switch. The avatar in the identity plate is now
+a button: clicking your own face customises it. "Share profile" copies or shares the
+public URL.
+
+**There was no public profile.** `GET /api/u/:handle` (new, session-free) returns only
+what a learner chose to show: name, handle, bio, drawn avatar, universe, level, XP,
+streak, accuracy, module bars, lit chapters and achievements. `private` profiles answer
+403 with a reason, never a leak. `#/u/<handle>` is a full page outside the shell —
+`pages/PublicProfile.tsx` — with the identity hero, five instruments, module bars, a
+lit-chapter list that deep-links into the lesson, the badge grid, and Share (Web Share
+API, clipboard fallback). Unknown handles get their own empty state.
+
+**The sky map was fake.** It drew columns by prerequisite depth in SVG — a chart, not a
+map. It is now **`react-force-graph-2d` (MIT, v1.29.3)**: real d3-force physics, canvas
+rendering, hand-painted nodes whose radius carries mastery, moss for lit, citron for due,
+hover-to-focus with labels, drag and zoom, `zoomToFit` on mount, and a List toggle that
+carries the same data for keyboard and screen readers. If a browser refuses a 2D canvas
+context the component falls back to that list rather than throwing (the smoke harness
+caught exactly this: `Cannot read properties of null (reading 'scale')`).
+
+**Blogs opened empty.** Not a UI bug: `postSse` hit a provider error with no model
+configured, and the brief composer only saved when the stream produced text. Two fixes.
+Server: `chat.ts` now builds a **local answer from the authored lesson** before it ever
+reaches for a model — definition, the idea that unlocks the chapter, three traps from
+the lesson's own cheat sheet, the recap and a self-check question, tagged
+`authored-curriculum`. A brief can no longer come back empty because a provider is down.
+Client: a failed stream or an empty body now says so instead of leaving a blank sheet.
+
+Component sources, as asked: `react-force-graph-2d` (MIT) for the map. The rest of the
+kit is hand-built on the design tokens — no other runtime UI dependency was added.
+
 ## 8. Play — the layer that makes it fun
 
 A serious product still needs a pulse. Five additions, each built on the same physics
