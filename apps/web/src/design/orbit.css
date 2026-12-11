@@ -7,71 +7,156 @@
 
   .orbit { display: flex; flex-direction: column; gap: 40px; }
 
-  /* ------------------------------------------------------------- sky head */
-  .sky-head {
+  /* ================================================================= hero
+     The sky is painted on the page, not in a card. `.hero-sky` is the weather
+     for this hour; the mask in cover.css does the same dissolve the profile
+     cover uses, so the hero has no edge either. */
+  .hero {
     position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 24px;
-    align-items: center;
-    padding: clamp(20px, 3vw, 36px);
-    border-radius: var(--r-2xl);
-    overflow: hidden;
-    background: var(--ground);
-    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-sm);
+    padding: clamp(26px, 4vw, 52px) clamp(2px, 1vw, 8px) clamp(10px, 1.6vw, 18px);
     isolation: isolate;
   }
-  .sky-head::before {
-    content: '';
-    position: absolute; inset: -20%; z-index: -1;
-    background: var(--wash-a), var(--wash-b), var(--wash-c);
-    opacity: 0.85;
-    translate: var(--sky-x, 0px) var(--sky-y, 0px);
-    transition: translate 0.5s var(--ease);
-  }
-  /* the sky's own weather: a slow band of light that crosses the plate */
-  .sky-head::after {
-    content: '';
-    position: absolute; inset: 0; z-index: -1;
-    background: linear-gradient(104deg, transparent 30%, color-mix(in srgb, var(--cobalt) 7%, transparent) 46%, transparent 62%);
-    background-size: 260% 100%;
-    animation: sky-drift 22s linear infinite;
-    pointer-events: none;
-  }
-  @keyframes sky-drift {
-    0% { background-position: 130% 0; }
-    100% { background-position: -130% 0; }
-  }
-  .sky-copy { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  .sky-copy > .mono { font-size: 10px; }
-  .sky-head h1 {
-    display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px;
-    font-size: clamp(2.3rem, 5vw + 0.6rem, 3.9rem);
-    line-height: 0.98;
-    letter-spacing: -0.035em;
-  }
-  .sky-head h1 .serif { font-weight: 500; font-variation-settings: 'SOFT' 60, 'WONK' 1; }
-  .sky-h1-tail { font-family: var(--font-display); font-weight: 300; color: var(--ink-2); font-style: italic; }
-  .sky-sub { max-width: 46ch; color: var(--ink-2); font-size: var(--text-md); line-height: 1.5; }
-  .sky-instruments { display: flex; align-items: center; gap: 18px; margin-top: 8px; flex-wrap: wrap; }
-  .sky-rule { width: 1px; height: 26px; background: var(--line-2); }
-
-  .sky-orb { position: relative; display: grid; place-items: center; width: 210px; height: 210px; }
-  .sky-orb-caption { position: absolute; bottom: -4px; font-size: 9px; letter-spacing: 0.18em; }
-  .sky-orb-inner { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
-  .sky-moon-in-head {
+  .hero-sky {
+    --cover-a: var(--way-a);
+    --cover-b: var(--way-b);
     position: absolute;
-    right: -18px; bottom: 2px;
-    z-index: 2;
-    background: color-mix(in srgb, var(--ground) 82%, transparent);
-    backdrop-filter: blur(10px) saturate(140%);
-    -webkit-backdrop-filter: blur(10px) saturate(140%);
+    inset: -8% -6% 0;
+    z-index: 0;
+    display: block;
+    pointer-events: none;
+    background:
+      radial-gradient(62% 110% at 18% 2%, color-mix(in srgb, var(--way-a) 62%, transparent) 0%, transparent 64%),
+      radial-gradient(58% 104% at 78% 6%, color-mix(in srgb, var(--way-b) 58%, transparent) 0%, transparent 66%),
+      linear-gradient(102deg, color-mix(in srgb, var(--way-a) 44%, transparent) 0%, color-mix(in srgb, var(--way-b) 34%, transparent) 54%, transparent 92%);
+    translate: var(--hero-x, 0px) var(--hero-y, 0px);
+    transition: translate 0.6s var(--ease), background 1.2s var(--ease);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 46%, rgba(0, 0, 0, 0.5) 68%, transparent 94%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 46%, rgba(0, 0, 0, 0.5) 68%, transparent 94%);
   }
-  .sky-orb .dither {
-    mask-image: radial-gradient(closest-side, #000 30%, transparent 88%);
-    -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent 88%);
-    opacity: 0.3;
+  .hero-stars {
+    position: absolute; inset: 0;
+    background-image: radial-gradient(color-mix(in srgb, #fff 62%, transparent) 0.7px, transparent 1px);
+    background-size: 46px 46px;
+    opacity: 0.22;
+    mask-image: radial-gradient(80% 90% at 24% 10%, #000, transparent 78%);
+    -webkit-mask-image: radial-gradient(80% 90% at 24% 10%, #000, transparent 78%);
+    animation: hero-stars 90s linear infinite;
   }
+  @keyframes hero-stars {
+    0% { background-position: 0 0; }
+    100% { background-position: 46px 46px; }
+  }
+  [data-theme='dark'] .hero-sky { opacity: 0.92; }
+  [data-theme='dark'] .hero-stars { opacity: 0.34; }
+
+  .hero-body {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: clamp(18px, 3vw, 40px);
+    align-items: center;
+  }
+  .hero-copy { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+  .hero-kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--ink-2);
+  }
+  .hero-now {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--way-b);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--way-b) 22%, transparent);
+    animation: hero-pulse 3.2s var(--ease) infinite;
+  }
+  @keyframes hero-pulse {
+    0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--way-b) 20%, transparent); }
+    50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--way-b) 6%, transparent); }
+  }
+
+  .hero-line {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px;
+    font-family: var(--font-display);
+    font-size: clamp(2.5rem, 5.4vw + 0.6rem, 4.4rem);
+    line-height: 0.96;
+    letter-spacing: -0.038em;
+    font-weight: 500;
+    font-variation-settings: 'SOFT' 60, 'WONK' 1;
+  }
+  .hero-tail { font-weight: 300; font-style: italic; color: var(--ink-2); font-size: 0.54em; letter-spacing: -0.01em; }
+  .hero-say { max-width: 50ch; color: var(--ink-2); font-size: var(--text-md); line-height: 1.55; }
+
+  .hero-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+  .hero-ladder {
+    display: flex; align-items: baseline; gap: 0;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  .hero-ladder > div {
+    display: flex; flex-direction: column; gap: 1px;
+    padding-right: clamp(12px, 2vw, 22px);
+    margin-right: clamp(12px, 2vw, 22px);
+    border-right: 1px solid var(--line-2);
+  }
+  .hero-ladder > div:last-child { border-right: 0; margin-right: 0; padding-right: 0; }
+  .hero-ladder dt {
+    font-family: var(--font-mono);
+    font-size: 8.5px; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .hero-ladder dd { font-size: 1.18rem; font-weight: 560; letter-spacing: -0.02em; }
+  .hero-of { font-size: 0.7em; color: var(--ink-3); }
+
+  /* --------------------------------------------------------------- clock */
+  .hero-clock { position: relative; display: grid; place-items: center; width: clamp(170px, 20vw, 224px); flex: none; }
+  .hero-dial { width: 100%; height: auto; overflow: visible; }
+  .hero-track { fill: none; stroke: color-mix(in srgb, var(--ink) 11%, transparent); stroke-width: 1.5; }
+  .hero-night { fill: none; stroke: color-mix(in srgb, var(--ink) 5%, transparent); stroke-width: 7; }
+  .hero-spent { fill: none; stroke-width: 2.5; stroke-linecap: round; transition: stroke-dasharray 1.2s var(--ease); }
+  .hero-tick { stroke: color-mix(in srgb, var(--ink) 22%, transparent); stroke-width: 1; }
+  .hero-tick.major { stroke: color-mix(in srgb, var(--ink) 42%, transparent); stroke-width: 1.6; }
+  .hero-tick.now { stroke: var(--way-b); stroke-width: 2.2; }
+  .hero-mark { fill: var(--way-b); opacity: 0.85; }
+  .hero-comet-track { fill: none; }
+  .hero-comet { fill: var(--way-b); }
+  .hero-clock-copy { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; }
+  .hero-clock-time { font-size: 1.28rem; font-weight: 500; letter-spacing: -0.01em; }
+  .hero-clock-note { font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+
+  /* ------------------------------------------------------------ horizon */
+  .hero-horizon {
+    position: relative;
+    z-index: 1;
+    height: 1px;
+    margin-top: clamp(14px, 2vw, 22px);
+    background: linear-gradient(90deg, transparent, var(--line-2) 12%, var(--line-2) 88%, transparent);
+  }
+  .hero-horizon-head {
+    position: absolute; top: -1px;
+    width: 2px; height: 3px;
+    background: var(--way-b);
+    box-shadow: 0 0 8px 1px color-mix(in srgb, var(--way-b) 60%, transparent);
+  }
+
+  .hero-loading { min-height: 220px; }
+
+  @media (max-width: 1080px) {
+    .hero-clock { width: clamp(150px, 24vw, 190px); }
+  }
+  @media (max-width: 760px) {
+    .hero-body { grid-template-columns: minmax(0, 1fr); }
+    .hero-clock { display: none; }
+    .hero { padding-top: 18px; }
+    .hero-ladder > div { padding-right: 14px; margin-right: 14px; }
+    .hero-tail { font-size: 0.6em; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-stars, .hero-now { animation: none; }
+    .hero-sky { transition: none; }
+  }
+
 
   /* --------------------------------------------------------- today capsule */
   .today-zone { display: flex; flex-direction: column; gap: 12px; margin-top: -18px; }
@@ -255,11 +340,6 @@
   }
   @media (max-width: 760px) {
     .orbit { gap: 30px; }
-    .sky-head { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 22px; }
-    .sky-orb { width: 132px; height: 132px; margin-inline: auto; margin-top: 4px; }
-    .sky-orb .orb { --orb-size: 128px !important; }
-    .sky-instruments { gap: 14px; }
-    .sky-sub { font-size: var(--text-base); }
     .today-zone { margin-top: -12px; }
     .focus-plate { flex-direction: column; align-items: flex-start; }
     .focus-dial { flex-direction: row; gap: 10px; }

@@ -1,0 +1,223 @@
+/* ============================================================================
+   Cover — a profile's atmosphere.
+
+   The one rule this file exists to enforce: a cover has no edge. Every surface
+   that shows one clips the painted layer with a two-layer mask (a vertical
+   dissolve into the page + a radial falloff at the sides), so what you see is
+   colour bleeding out of `--ground`, never a rectangle with a border. Do not
+   give `.cover` a background, a radius, or a box-shadow — paint goes on
+   `.cover-field` inside it, masks go here.
+   ========================================================================== */
+
+@layer page {
+
+  .cover {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    pointer-events: none;
+    overflow: hidden;
+    /* Sides and corners: a wide ellipse that has already given up by the edge. */
+    -webkit-mask-image: radial-gradient(116% 156% at 50% 32%, #000 0%, #000 55%, transparent 100%);
+    mask-image: radial-gradient(116% 156% at 50% 32%, #000 0%, #000 55%, transparent 100%);
+  }
+  /* The dissolve itself, on the paint inside: opaque at the top, page at the
+     bottom. Two nested masks multiply, so nothing here depends on
+     `mask-composite` being supported — the intersection is free. */
+  .cover > .cover-field {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 calc(100% - var(--cover-fade, 45%) - 5%), rgba(0, 0, 0, 0.62) calc(100% - var(--cover-fade, 45%) * 0.42), transparent 96%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 calc(100% - var(--cover-fade, 45%) - 5%), rgba(0, 0, 0, 0.62) calc(100% - var(--cover-fade, 45%) * 0.42), transparent 96%);
+  }
+
+  /* ------------------------------------------------------------ the paint */
+  .cover-field {
+    position: absolute;
+    inset: 0;
+    display: block;
+    background-color: transparent;
+  }
+  .cover-field .cover-glow,
+  .cover-field .cover-bloom,
+  .cover-field .cover-rings,
+  .cover-field .cover-comet,
+  .cover-field .cover-tooth { position: absolute; inset: 0; display: block; }
+
+  /* aurora — bands of light lying low over the horizon */
+  .cover-aurora {
+    background:
+      radial-gradient(58% 116% at 16% 4%, color-mix(in srgb, var(--cover-a) 78%, transparent) 0%, transparent 62%),
+      radial-gradient(54% 104% at 80% 12%, color-mix(in srgb, var(--cover-b) 74%, transparent) 0%, transparent 64%),
+      linear-gradient(104deg, color-mix(in srgb, var(--cover-a) 66%, transparent) 0%, color-mix(in srgb, var(--cover-b) 52%, transparent) 58%, transparent 96%);
+  }
+  .cover-aurora .cover-glow {
+    background: linear-gradient(96deg, transparent 18%, color-mix(in srgb, #fff 42%, transparent) 44%, transparent 62%);
+    background-size: 280% 100%;
+    mix-blend-mode: soft-light;
+    animation: cover-sweep 26s linear infinite;
+  }
+
+  /* mesh — two fields crossing, screen-printed */
+  .cover-mesh {
+    background:
+      radial-gradient(70% 90% at 22% 88%, color-mix(in srgb, var(--cover-b) 82%, transparent) 0%, transparent 66%),
+      radial-gradient(64% 84% at 74% 6%, color-mix(in srgb, var(--cover-a) 80%, transparent) 0%, transparent 68%),
+      conic-gradient(from 200deg at 56% 40%, color-mix(in srgb, var(--cover-a) 40%, transparent), color-mix(in srgb, var(--cover-b) 46%, transparent), color-mix(in srgb, var(--cover-a) 40%, transparent));
+  }
+  .cover-mesh .cover-bloom {
+    background: radial-gradient(42% 70% at 50% 62%, color-mix(in srgb, #fff 26%, transparent), transparent 72%);
+    mix-blend-mode: soft-light;
+  }
+
+  /* grain — paper tooth. Almost nothing, which is the point. */
+  .cover-grain {
+    background: linear-gradient(140deg, color-mix(in srgb, var(--cover-a) 34%, transparent), color-mix(in srgb, var(--cover-b) 30%, transparent));
+  }
+  .cover-grain .cover-tooth {
+    opacity: 0.5;
+    background-image: radial-gradient(color-mix(in srgb, #fff 40%, transparent) 0.5px, transparent 0.9px);
+    background-size: 3px 3px;
+    mix-blend-mode: soft-light;
+  }
+
+  /* rings — concentric orbits out of one centre */
+  .cover-rings {
+    background: radial-gradient(90% 130% at 34% 40%, color-mix(in srgb, var(--cover-a) 62%, transparent), transparent 70%);
+  }
+  .cover-rings .cover-rings {
+    background: repeating-radial-gradient(circle at 34% 40%, color-mix(in srgb, var(--cover-b) 46%, transparent) 0 1.5px, transparent 1.5px 34px);
+    opacity: 0.75;
+  }
+
+  /* orbit — a comet's path through the dark */
+  .cover-orbit {
+    background:
+      radial-gradient(70% 120% at 12% 0%, color-mix(in srgb, var(--cover-a) 72%, transparent), transparent 62%),
+      radial-gradient(80% 120% at 88% 100%, color-mix(in srgb, var(--cover-b) 58%, transparent), transparent 66%);
+  }
+  .cover-orbit .cover-comet {
+    background: conic-gradient(from 118deg at 62% 44%, transparent 0deg, color-mix(in srgb, #fff 34%, transparent) 26deg, transparent 64deg);
+    mask-image: radial-gradient(circle at 62% 44%, transparent 0 66%, #000 70%, transparent 100%);
+    -webkit-mask-image: radial-gradient(circle at 62% 44%, transparent 0 66%, #000 70%, transparent 100%);
+    animation: cover-comet 30s linear infinite;
+  }
+
+  /* dawn — a warm horizon, bottom-lit */
+  .cover-dawn {
+    background:
+      radial-gradient(110% 96% at 50% 118%, color-mix(in srgb, var(--cover-b) 84%, transparent) 0%, transparent 62%),
+      linear-gradient(to top, color-mix(in srgb, var(--cover-a) 62%, transparent) 0%, transparent 74%);
+  }
+  .cover-dawn .cover-glow {
+    background: radial-gradient(50% 60% at 62% 108%, color-mix(in srgb, #fff 46%, transparent), transparent 70%);
+    mix-blend-mode: soft-light;
+    animation: cover-breathe 22s ease-in-out infinite;
+  }
+
+  /* an uploaded photograph, dissolved the same way as the fields */
+  .cover-image {
+    inset: 0;
+    background-position: center;
+    background-size: cover;
+    opacity: 0.9;
+  }
+
+  .cover-drift .cover-glow { will-change: background-position; }
+  @keyframes cover-sweep {
+    0% { background-position: 160% 0; }
+    100% { background-position: -160% 0; }
+  }
+  @keyframes cover-breathe {
+    0%, 100% { opacity: 0.7; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.06); }
+  }
+  @keyframes cover-comet {
+    0% { rotate: 0deg; }
+    100% { rotate: 360deg; }
+  }
+
+  /* dark sky: the fields carry more weight, the ink stays legible */
+  [data-theme='dark'] .cover-field { opacity: 0.86; }
+  [data-theme='dark'] .cover-aurora .cover-glow { opacity: 0.5; }
+  [data-theme='dark'] .cover-image { opacity: 0.62; }
+
+  /* ---------------------------------------------------------- the studio */
+  .cover-studio { display: flex; flex-direction: column; gap: 14px; }
+  .cover-studio-stage {
+    position: relative;
+    height: 168px;
+    border-radius: var(--r-lg);
+    overflow: hidden;
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .cover-studio-stage .cover { --cover-fade: 42%; }
+  .cover-studio-sample {
+    position: absolute;
+    left: 16px; right: 16px; bottom: 14px;
+    display: flex; align-items: center; gap: 10px;
+    z-index: 1;
+  }
+  .cover-studio-avatar {
+    width: 38px; height: 38px; border-radius: 50%; flex: none;
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+  .cover-studio-sample b { display: block; font-size: 13.5px; font-weight: 560; }
+  .cover-studio-sample small { font-size: 11px; color: var(--ink-3); }
+  .cover-studio-controls { display: flex; flex-direction: column; gap: 14px; }
+
+  .cover-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .cover-preset {
+    position: relative;
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 0 0 7px;
+    border-radius: var(--r-md);
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: box-shadow var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+  }
+  .cover-preset:hover { transform: translateY(-1px); }
+  .cover-preset.on { box-shadow: inset 0 0 0 1.5px var(--cobalt); }
+  .cover-preset .cover-field { position: relative; inset: auto; height: 42px; }
+  .cover-preset span:not(.cover-field) { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); padding-left: 7px; }
+  .cover-preset.on span:not(.cover-field) { color: var(--ink); }
+  .cover-preset-tick { position: absolute; top: 5px; right: 5px; color: var(--on-accent); }
+
+  .cover-patterns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cover-chip {
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    transition: background-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+  }
+  .cover-chip:hover { background: var(--ground-2); }
+  .cover-chip.on { background: var(--ink); color: var(--ground); box-shadow: none; }
+
+  .cover-color-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .cover-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cover-swatch {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    background: var(--sw);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, #000 16%, transparent);
+    transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+  }
+  .cover-swatch:hover { transform: scale(1.1); }
+  .cover-swatch.on { box-shadow: 0 0 0 2px var(--ground), 0 0 0 3.5px var(--sw); }
+
+  @media (max-width: 520px) {
+    .cover-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cover-color-row { grid-template-columns: minmax(0, 1fr); }
+    .cover-studio-stage { height: 132px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cover-field i { animation: none !important; }
+  }
+}

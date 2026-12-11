@@ -765,6 +765,23 @@ app.patch('/api/me', async (req: Request, res: Response) => {
   if (Number.isFinite(Number(body.dailyMinutes))) patch.dailyMinutes = Math.max(15, Math.min(240, Number(body.dailyMinutes)));
   if (body.targetDate === null || /^\d{4}-\d{2}-\d{2}$/.test(String(body.targetDate || ''))) patch.targetDate = body.targetDate || null;
   if (body.avatar && typeof body.avatar === 'object') patch.avatar = body.avatar;
+  if (body.cover && typeof body.cover === 'object') {
+    // A cover is either a generated field (pattern + two colours) or a small
+    // uploaded image. Both are bounded so a request cannot store a wall of data.
+    const source = String(body.cover.source || 'field');
+    const asColour = (value: unknown, fallback: string) => (/^#[0-9a-f]{3,8}$/i.test(String(value || '')) ? String(value) : fallback);
+    const image = typeof body.cover.image === 'string' ? body.cover.image : '';
+    patch.cover = {
+      source: source === 'image' && /^data:image\/(jpeg|png|webp);base64,/.test(image) ? 'image' : 'field',
+      // Only a real image data URL survives; anything else is dropped, not echoed.
+      image: source === 'image' && /^data:image\/(jpeg|png|webp);base64,/.test(image) && image.length <= 900_000 ? image : '',
+      pattern: ['aurora', 'mesh', 'grain', 'rings', 'orbit', 'dawn'].includes(String(body.cover.pattern)) ? String(body.cover.pattern) : 'aurora',
+      a: asColour(body.cover.a, '#2c41e0'),
+      b: asColour(body.cover.b, '#6a4be6'),
+      blur: Math.max(0, Math.min(24, Number(body.cover.blur) || 0)),
+      updatedAt: now(),
+    };
+  }
   // Active learning universe: switching it must survive reloads and devices.
   const activeGoal = String(body.activeGoal || '');
   if (activeGoal) {
@@ -1756,6 +1773,7 @@ app.get('/api/u/:handle', async (req: Request, res: Response) => {
       name: found.name,
       bio: found.bio || '',
       avatar: found.avatar,
+      cover: found.cover || null,
       joinedAt: found.createdAt,
       goal,
       goalTitle: catalogs[goal as keyof typeof catalogs] ? GOAL_TITLES[goal] || goal : goal,

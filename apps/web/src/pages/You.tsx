@@ -6,10 +6,10 @@
  * the constellation of achievement badges, the archive of what you have lit,
  * and settings as grouped hairline rows.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  ArrowRight, Award, Bookmark, Check, Flame, Layers, LogOut, Moon, Share2, Shield, Sun, Target, User as UserIcon, Copy,
+  ArrowRight, Award, Bookmark, Camera, Check, Flame, Layers, LogOut, Moon, Share2, Shield, Sun, Target, User as UserIcon, Copy,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet, apiPatch } from '../lib/api';
@@ -17,9 +17,10 @@ import { UNIVERSES, universeById, useTheme } from '../lib/theme';
 import { cx, formatMinutes, formatNumber, humanDate, initials } from '../lib/format';
 import { SPRING, NumberTicker } from '../motion/primitives';
 import { Button, Chip, Field, Input, Segmented, Select, Sheet, Skeleton, Status, Switch, Textarea, useToast } from '../components/ui';
-import { ArtPlate, Orb, Pulse, RingLabel } from '../components/noosphere';
+import { Orb, Pulse, RingLabel } from '../components/noosphere';
 import { AvatarStudio, Portrait } from '../components/Portrait';
-import type { SkillLevel, User } from '../app/types';
+import { Cover, CoverStudio, coverOf, userCover } from '../components/Cover';
+import type { CoverSpec, SkillLevel, User } from '../app/types';
 import type { SavedItem } from '../components/discover/types';
 
 type Achievement = { id: string; title: string; desc: string; current: number; target: number; unlocked: boolean };
@@ -47,6 +48,7 @@ export function You() {
     private: Boolean(user?.private),
   });
   const [draftAvatar, setDraftAvatar] = useState<User['avatar']>(user?.avatar || { base: 'owl', color: 'ember', accessory: 'none' });
+  const [draftCover, setDraftCover] = useState<CoverSpec>(() => coverOf(user?.cover));
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     name: user?.name || '',
@@ -129,6 +131,7 @@ export function You() {
         bio: identity.bio.trim(),
         private: identity.private,
         avatar: draftAvatar,
+        cover: draftCover,
       });
       setUser(saved);
       setIdentityOpen(false);
@@ -139,6 +142,35 @@ export function You() {
       setBusy(false);
     }
   };
+
+  /** Every way into the studio starts from what is actually saved. */
+  const openIdentity = () => {
+    const spec = user?.avatar || { base: 'owl', color: 'ember', accessory: 'none' };
+    setDraftAvatar(spec);
+    setDraftCover(coverOf(user?.cover));
+    setIdentity({
+      name: user?.name || '',
+      handle: (user?.handle || '').replace(/^@/, ''),
+      bio: user?.bio || '',
+      private: Boolean(user?.private),
+    });
+    setIdentityOpen(true);
+  };
+
+  /** Covers save on their own, debounced — a banner is a picture, not a form.
+   *  Picking six swatches in a row is one save, not six. */
+  const coverTimer = useRef<number | null>(null);
+  const saveCover = (cover: CoverSpec) => {
+    setDraftCover(cover);
+    if (!user) return;
+    if (coverTimer.current) window.clearTimeout(coverTimer.current);
+    coverTimer.current = window.setTimeout(() => {
+      apiPatch('/api/me', { cover })
+        .then((saved) => setUser(saved))
+        .catch(() => toast({ text: 'That cover did not save — try again.', tone: 'error' }));
+    }, 700);
+  };
+  useEffect(() => () => { if (coverTimer.current) window.clearTimeout(coverTimer.current); }, []);
 
   const saveAvatar = async (avatar: User['avatar']) => {
     if (!user) return;
@@ -174,12 +206,18 @@ export function You() {
 
   return (
     <div className="you">
-      {/* ---------------------------------------------------- identity plate */}
+      {/* ---------------------------------------------------- identity plate.
+          No card, no border, no wash rectangle: the cover is painted behind
+          the whole block and dissolved into the page by a mask, so the profile
+          starts as colour bleeding out of the ground rather than as a panel. */}
       <motion.section className="identity" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.gentle}>
-        <span className="identity-wash" aria-hidden />
-        <ArtPlate name="aura" className="identity-art" />
+        <Cover spec={userCover(user)} fade={0.55} />
+        <button type="button" className="identity-cover-edit" onClick={() => openIdentity()} aria-label="Change your cover">
+          <Camera size={12} />
+          <span>Cover</span>
+        </button>
         <div className="identity-aura">
-          <button type="button" className="identity-edit" onClick={() => { setDraftAvatar(user?.avatar || { base: 'owl', color: 'ember', accessory: 'none' }); setIdentityOpen(true); }} aria-label="Change your identity">
+          <button type="button" className="identity-edit" onClick={() => openIdentity()} aria-label="Customise your profile">
           <Orb size={168} state="idle" />
           <span className="identity-edit-badge" aria-hidden><UserIcon size={13} /></span>
         </button>
@@ -203,7 +241,7 @@ export function You() {
             <small className="dim">{level ? `${formatNumber(Math.max(0, level.needed - level.into))} XP to L${level.level + 1}` : 'light a chapter to begin'}</small>
           </div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <Button size="sm" variant="soft" icon={<UserIcon size={14} />} onClick={() => { setDraftAvatar(user?.avatar || { base: 'owl', color: 'ember', accessory: 'none' }); setIdentity({ name: user?.name || '', handle: (user?.handle || '').replace(/^@/, ''), bio: user?.bio || '', private: Boolean(user?.private) }); setIdentityOpen(true); }}>Customise</Button>
+            <Button size="sm" variant="soft" icon={<UserIcon size={14} />} onClick={() => openIdentity()}>Customise</Button>
             <Button size="sm" variant="soft" icon={<Share2 size={14} />} onClick={() => { window.location.hash = `#/u/${user?.handle || 'demo_learner_user'}`; }}>Share profile</Button>
             <Button size="sm" variant="ghost" icon={<LogOut size={14} />} onClick={() => void signOut()}>Sign out</Button>
           </div>
@@ -382,6 +420,10 @@ export function You() {
         </div>
       )}>
         <div className="stack" style={{ gap: 16 }}>
+          <div>
+            <p className="mono field-cap">Cover</p>
+            <CoverStudio value={draftCover} onChange={saveCover} />
+          </div>
           <AvatarStudio user={{ ...user!, avatar: draftAvatar }} onSave={(next) => setDraftAvatar(next)} />
           <Input label="Display name" value={identity.name} onChange={(event) => setIdentity((prev) => ({ ...prev, name: event.target.value }))} maxLength={60} />
           <Input

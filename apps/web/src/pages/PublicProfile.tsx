@@ -15,10 +15,11 @@ import { cx, formatNumber, humanDate, initials } from '../lib/format';
 import { useApp } from '../app/store';
 import { useTheme, universeById } from '../lib/theme';
 import { Button, Chip, Skeleton, Status, useToast } from '../components/ui';
-import { ArtPlate, Orb, RingLabel } from '../components/noosphere';
+import { Orb, RingLabel } from '../components/noosphere';
 import { Portrait } from '../components/Portrait';
+import { Cover } from '../components/Cover';
 import { SPRING } from '../motion/primitives';
-import type { AvatarSpec, User } from '../app/types';
+import type { AvatarSpec, CoverSpec, User } from '../app/types';
 
 type Achievement = { id: string; title: string; desc: string; current: number; target: number; unlocked: boolean };
 
@@ -27,6 +28,8 @@ export type PublicProfileData = {
   name: string;
   bio: string;
   avatar: AvatarSpec;
+  /** The learner's cover, or null when they have never set one. */
+  cover?: CoverSpec | null;
   joinedAt: string;
   goal: string;
   goalTitle: string;
@@ -131,7 +134,7 @@ export function PublicProfile({ handle, onBack, onOpenChapter }: {
       </header>
 
       <motion.section className="public-hero" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.gentle}>
-        <ArtPlate name="aura" className="public-hero-art" />
+        <Cover spec={data.cover} fade={0.5} />
         <div className="public-identity">
           <span className="public-avatar"><Portrait user={asUser(data)} size={112} /></span>
           <div className="public-copy">

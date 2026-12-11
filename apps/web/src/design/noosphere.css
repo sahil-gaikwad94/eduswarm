@@ -51,12 +51,12 @@
   /* containers that hold a render need their own blend channel, otherwise the
      multiply/screen blend reaches through to the page behind the card. */
   .front-hero,
-  .sky-head,
+  .hero,
   .lab-head,
   .reads-head,
   .identity,
   .chapter-spine-plate { isolation: isolate; }
-  .sky-copy, .sky-orb,
+  .hero-body,
   .lab-head-copy, .lab-readout,
   .identity-copy, .identity-aura, .identity-score,
   .reads-head > :not(.art3d) { position: relative; z-index: 1; }
@@ -587,11 +587,9 @@
   /* The sky's weather and the moon's tide are the only loops that never stop;
      they stop here for anyone who asks the system for less motion. */
   @media (prefers-reduced-motion: reduce) {
-    .sky-head::after,
     .orb-charged::before,
     .orb-charged .orb-dot,
     html[data-moon='on'] .orb::before { animation: none !important; }
-    .sky-head::before { transition: none; }
     .levelup-spark, .glint { animation: none !important; }
   }
 

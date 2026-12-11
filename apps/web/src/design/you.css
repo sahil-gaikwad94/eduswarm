@@ -7,20 +7,40 @@
   .you { display: flex; flex-direction: column; gap: 34px; }
 
   /* ------------------------------------------------------- identity plate */
+  /* The profile block is not a card. No background, no border, no radius:
+     the cover bleeds in from the page and everything sits on the ground. */
   .identity {
     position: relative;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: clamp(18px, 3vw, 32px);
     align-items: center;
-    padding: clamp(20px, 3vw, 34px);
-    border-radius: var(--r-2xl);
-    background: var(--ground);
-    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-sm);
-    overflow: hidden;
+    padding: clamp(26px, 4vw, 44px) clamp(4px, 1vw, 10px) clamp(14px, 2vw, 22px);
+    background: transparent;
+    isolation: isolate;
   }
-  .identity-wash { position: absolute; inset: 0; background: var(--wash-a), var(--wash-c); opacity: 0.8; pointer-events: none; }
-  .identity > *:not(.identity-wash) { position: relative; }
+  .identity > * { position: relative; z-index: 1; }
+  .identity > .cover { z-index: 0; }
+  .identity-cover-edit {
+    position: absolute;
+    top: 6px; right: 4px;
+    z-index: 2;
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 10px 4px 8px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--ink-3);
+    background: var(--chrome);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease);
+    opacity: 0;
+  }
+  .identity:hover .identity-cover-edit, .identity-cover-edit:focus-visible { opacity: 1; }
+  .identity-cover-edit:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
+  @media (hover: none) { .identity-cover-edit { opacity: 1; } }
 
   .identity-aura { position: relative; width: 168px; height: 168px; display: grid; place-items: center; flex: none; }
   .identity-orb { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0.9; }
@@ -206,20 +226,16 @@
   .public-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
   .public-empty h1 { font-size: clamp(1.5rem, 3vw, 2rem); }
 
+  /* Shared page, same rule: the learner's cover dissolves into the ground. */
   .public-hero {
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: clamp(18px, 3vw, 32px);
     align-items: center;
-    padding: clamp(20px, 3vw, 34px);
-    border-radius: var(--r-2xl);
-    background: var(--ground);
-    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-sm);
-    overflow: hidden;
+    padding: clamp(30px, 4.4vw, 52px) clamp(4px, 1vw, 10px) clamp(16px, 2.4vw, 26px);
     isolation: isolate;
   }
-  .public-hero-art { position: absolute; right: 2%; top: 50%; translate: 0 -50%; width: min(340px, 34vw); aspect-ratio: 1408 / 768; opacity: 0.5; z-index: 0; }
   .public-identity, .public-score { position: relative; z-index: 1; }
   .public-identity { display: flex; align-items: center; gap: clamp(16px, 2.4vw, 28px); min-width: 0; }
   .public-avatar {
@@ -313,7 +329,6 @@
   @media (max-width: 860px) {
     .public-hero { grid-template-columns: minmax(0, 1fr); }
     .public-score { display: none; }
-    .public-hero-art { display: none; }
     .public-instruments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .public-grid { grid-template-columns: minmax(0, 1fr); }
     .public-badges { grid-column: auto; }

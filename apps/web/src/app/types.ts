@@ -8,6 +8,23 @@ export type SkillLevel = 'beginner' | 'intermediate' | 'advanced';
 
 export type AvatarSpec = { base: string; color: string; accessory?: string; /** Uploaded profile picture, JPEG data URL (≤512 px). */ photo?: string };
 
+/**
+ * Cover — the band of atmosphere behind a profile. Either an uploaded photo or
+ * a generated field (pattern + two colours). It is never drawn as a card: the
+ * renderer dissolves it into the page with a radial mask, so there is no edge.
+ */
+export type CoverPattern = 'aurora' | 'mesh' | 'grain' | 'rings' | 'orbit' | 'dawn';
+export type CoverSpec = {
+  source: 'field' | 'image';
+  /** Uploaded banner, JPEG data URL (≤1600 px wide). */
+  image?: string;
+  pattern: CoverPattern;
+  a: string;
+  b: string;
+  /** Softness of the field, 0–24 px. */
+  blur?: number;
+};
+
 export type Goal = { id: string; type: string; title: string; progress: number; paused: boolean };
 
 export type User = {
@@ -20,6 +37,7 @@ export type User = {
   dailyMinutes: number;
   targetDate?: string | null;
   avatar: AvatarSpec;
+  cover?: CoverSpec;
   goals: Goal[];
   activeGoal?: string;
   createdAt: string;

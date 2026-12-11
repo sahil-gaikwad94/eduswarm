@@ -15,11 +15,11 @@ import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
 import { apiGet } from '../lib/api';
 import { universeById } from '../lib/theme';
-import { BAND_LABEL, cx, firstName, formatMinutes, formatNumber, greeting, masteryBand } from '../lib/format';
+import { BAND_LABEL, cx, firstName, formatMinutes, formatNumber, masteryBand } from '../lib/format';
 import { SPRING } from '../motion/primitives';
 import { Button, Chip, Segmented, Sheet, Skeleton, Status } from '../components/ui';
 import { ArtPlate, Constellation, Dither, Orb, Pulse, RingLabel, type Star } from '../components/noosphere';
-import { SkyMoon } from '../components/SkyMoon';
+import { SkyClock } from '../components/SkyClock';
 import { SwarmAsk } from '../components/SwarmAsk';
 
 type Subject = { module: string; topics: Topic[]; done: number; mastery: number };
@@ -129,11 +129,6 @@ export function Orbit() {
   const planBlocks = (plan?.blocks || plan?.items || []) as Array<{ id?: string; title: string; detail?: string; minutes?: number; page?: string; done?: boolean; kind?: string; topicId?: string }>;
   const totalMinutes = planBlocks.reduce((sum, block) => sum + (block.minutes || 0), 0) || (user?.dailyMinutes || 60);
 
-  const orbDots = useMemo(() => {
-    const picks = topics.slice(0, 12).map((topic) => ({ id: topic.id, due: dueIds.has(topic.id) }));
-    return picks;
-  }, [topics, dueIds]);
-
   const openSubjectData = subjects.find((subject) => subject.module === openSubject) || null;
   const openChatWith = useCallback((context: string) => {
     openChat({ passage: context });
@@ -142,11 +137,13 @@ export function Orbit() {
   if (!topics.length) {
     return (
       <div className="orbit">
-        <div className="sky-head">
-          <div className="sky-copy">
-            <p className="mono">Orbit</p>
-            <Skeleton kind="title" />
-            <Skeleton kind="line" style={{ marginTop: 12, width: '60%' }} />
+        <div className="hero hero-loading">
+          <div className="hero-body">
+            <div className="hero-copy">
+              <p className="mono">Orbit</p>
+              <Skeleton kind="title" />
+              <Skeleton kind="line" style={{ marginTop: 12, width: '60%' }} />
+            </div>
           </div>
         </div>
         <div className="grid-2" style={{ marginTop: 24 }}>
@@ -159,59 +156,25 @@ export function Orbit() {
 
   return (
     <div className="orbit">
-      {/* ------------------------------------------------------- sky head */}
-      <section
-        className="sky-head"
-        aria-label="Your sky"
-        onPointerMove={(event) => {
-          // The sky leans toward the pointer. One CSS variable, no re-render.
-          const node = event.currentTarget;
-          const rect = node.getBoundingClientRect();
-          node.style.setProperty('--sky-x', `${((event.clientX - rect.left) / rect.width - 0.5) * 14}px`);
-          node.style.setProperty('--sky-y', `${((event.clientY - rect.top) / rect.height - 0.5) * 12}px`);
-        }}
-        onPointerLeave={(event) => {
-          event.currentTarget.style.setProperty('--sky-x', '0px');
-          event.currentTarget.style.setProperty('--sky-y', '0px');
-        }}
-      >
-        <div className="sky-copy">
-          <p className="mono">{greeting()} · {universe.short}</p>
-          <h1>
-            <span className="serif">{firstName(user?.name)}</span>
-            <span className="sky-h1-tail">’s sky</span>
-          </h1>
-          <p className="sky-sub">
-            {due > 0
-              ? `${due} idea${due === 1 ? '' : 's'} drifting out of orbit. A short review pulls ${due === 1 ? 'it' : 'them'} back.`
-              : streak?.current
-                ? `Nothing is due. ${done} of ${topics.length} chapters lit — the sky is yours tonight.`
-                : 'A clean sky. Pick a chapter and give the first idea some mass.'}
-          </p>
-          <div className="sky-instruments">
-            <span className="instrument"><b className="num">{formatNumber(xp)}</b><small>XP</small></span>
-            <span className="sky-rule" aria-hidden />
-            <span className="instrument"><b className="num">L{level?.level ?? 1}</b><small>Level</small></span>
-            <span className="sky-rule" aria-hidden />
-            <span className="instrument"><b className="num">{streak?.current || 0}</b><small>Day streak</small></span>
-            <span className="sky-rule" aria-hidden />
-            <span className="instrument"><b className="num">{dashboard?.accuracy ? `${Math.round(dashboard.accuracy)}%` : '—'}</b><small>Accuracy</small></span>
-          </div>
-        </div>
-        <div className="sky-orb">
-          <Dither />
-          <motion.div
-            animate={{ y: [0, -9, 0] }}
-            transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
-          >
-            <Orb size={196} dots={orbDots} state={due > 0 ? 'thinking' : 'idle'} />
-          </motion.div>
-          <span className="sky-orb-caption mono">
-            {done}/{topics.length} lit
-          </span>
-          <SkyMoon lit={litToday} total={topics.length} compact className="sky-moon-in-head" />
-        </div>
-      </section>
+      {/* -------------------------------------------------- the sky, now.
+          Not a card: the weather for this hour is painted onto the page and
+          dissolved by a mask, and the object is the learner's own day. */}
+      <SkyClock
+        name={firstName(user?.name)}
+        universe={universe.short}
+        due={due}
+        xp={xp}
+        level={level}
+        streak={streak}
+        accuracy={dashboard?.accuracy}
+        done={done}
+        total={topics.length}
+        litToday={litToday}
+        next={resume ? { title: resume.title, minutes: resume.minutes } : null}
+        onBegin={() => { if (resume) choose(resume); }}
+        onReview={() => navigate('flashcards')}
+        onPractise={() => navigate('practice')}
+      />
 
       {/* --------------------------------------------------- today capsule */}
       <section className="today-zone" aria-label="Today">

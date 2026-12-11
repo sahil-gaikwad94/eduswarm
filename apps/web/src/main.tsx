@@ -10,6 +10,7 @@ import './design/orbit.css';
 import './design/practice.css';
 import './design/reads.css';
 import './design/you.css';
+import './design/cover.css';
 import './design/agent.css';
 import './design/chapter.css';
 import './design/landing.css';

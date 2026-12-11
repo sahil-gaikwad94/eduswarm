@@ -6,7 +6,9 @@ export type StoredUser = {
   id: string; provider?: string; providerSubject?: string; email?: string; name: string;
   /** Public @handle and short bio for the social-style profile. */
   handle?: string; bio?: string; private?: boolean;
-  skillLevel: string; dailyMinutes: number; targetDate?: string | null; avatar: Record<string, string>;
+  skillLevel: string; dailyMinutes: number; targetDate?: string | null; avatar: Record<string, any>;
+  /** Profile cover: an uploaded image (small data URL) or a generated field. */
+  cover?: Record<string, any>;
   goals: Array<Record<string, unknown>>; activeGoal?: string; createdAt: string; updatedAt: string;
   /** Bearer revocation epoch (audit M3): bearer tokens carry `tv`; logout increments this. Absent on legacy rows = 0. */
   tokenVersion?: number;
