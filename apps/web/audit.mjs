@@ -25,7 +25,10 @@ for (const file of files) {
   if (suspicious.length) { console.log('  ! bad class tokens:', suspicious.map(s => s[0]).join(', ')); problems += suspicious.length; }
 
   // 2. inline styles with obviously broken values
-  const badStyles = [...html.matchAll(/style="([^"]*)"/g)].filter(([, v]) => /NaN|undefined|Infinity/.test(v));
+  // data: URLs legitimately contain the letters NaN in base64 — never flag them
+  const badStyles = [...html.matchAll(/style="([^"]*)"/g)]
+    .filter(([, v]) => !v.includes('data:image'))
+    .filter(([, v]) => /NaN|undefined|Infinity/.test(v));
   if (badStyles.length) { console.log('  ! broken inline style:', badStyles.slice(0, 3).map(b => b[1]).join(' | ')); problems += badStyles.length; }
 
   // 3. images/data URLs missing

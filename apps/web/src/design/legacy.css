@@ -2,8 +2,16 @@
    (hold-to-light, banners, options, review lists, art stages...).
    Anything the 5.0 kit owns (.btn .card .chip .pill .input .sheet .menu
    .segmented .tabs .toast .field .select .textarea) is deliberately not
-   in this file. Sits in @layer ui so ui.css and page layers win ties. */
-@layer ui {
+   in this file. */
+/* ------------------------------------------------------------------------
+   NOTE ON PRECEDENCE (fixed this pass): this file used to sit in @layer ui,
+   declared AFTER ui.css in main.tsx. Same layer + later file = it won, so
+   legacy's .btn (48px), .input, .card, .chip, .sheet, .menu, .switch, .toast
+   and 24 other classes quietly overrode the real component system and made
+   every control the wrong size on every page. Legacy now lives in its own
+   layer below ui, so it can only style what nothing else claims.
+   ---------------------------------------------------------------------- */
+@layer ui-legacy {
   /* ------------------------------------------------------------ buttons */
     .btn {
       position: relative;

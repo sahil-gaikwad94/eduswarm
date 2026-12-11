@@ -42,6 +42,9 @@
   .btn-ink { --btn-bg: var(--solid); --btn-ink: var(--solid-ink); }
   .btn-soft { --btn-bg: var(--ground-2); --btn-ink: var(--ink); box-shadow: none; }
   .btn-soft:hover { --btn-bg: var(--ground-3); box-shadow: none; }
+  /* secondary = the quiet twin of primary: surface + hairline, no fill weight */
+  .btn-secondary { --btn-bg: var(--ground); --btn-ink: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-xs); }
+  .btn-secondary:hover { --btn-bg: var(--ground-2); box-shadow: inset 0 0 0 1px var(--line-3); }
   .btn-outline { --btn-bg: transparent; --btn-ink: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); }
   .btn-outline:hover { --btn-bg: var(--ground-2); box-shadow: inset 0 0 0 1px var(--line-3); }
   .btn-ghost { --btn-bg: transparent; --btn-ink: var(--ink-2); box-shadow: none; }
@@ -244,6 +247,7 @@
   /* ------------------------------------------------------ sheets + menu */
   .backdrop {
     position: fixed; inset: 0; z-index: var(--z-backdrop);
+    display: grid; place-items: end center;
     background: color-mix(in srgb, #05070b 46%, transparent);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
@@ -541,11 +545,14 @@
     display: inline-grid; place-items: center;
     width: 38px; height: 38px; border-radius: 50%;
     color: var(--ink-2);
-    transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: background-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
     flex: none;
   }
+  .icon-btn:hover { box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink); }
+  .icon-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .icon-btn svg { width: 18px; height: 18px; }
-  .icon-btn:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
   .icon-btn:active { transform: scale(0.94); }
 
   .sheet-foot { display: flex; gap: 8px; justify-content: flex-end; }

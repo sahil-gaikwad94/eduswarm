@@ -4,7 +4,7 @@
    No neon, no cream, no sticker ink outlines.
    ========================================================================== */
 
-@layer reset, base, ui, shell, page, motion;
+@layer reset, base, ui-legacy, ui, shell, page, motion;
 
 :root {
   /* ------------------------------------------------------------- type */

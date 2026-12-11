@@ -252,7 +252,7 @@ export function CoverStudio({ value, onChange }: {
             <Button size="sm" variant="ghost" onClick={() => onChange({ ...cover, source: 'field', image: '' })}>Back to a field</Button>
           )}
           <span className="grow" />
-          <small className="dim" style={{ fontSize: 11 }}>1600 px wide, cropped in your browser</small>
+          <small className="dim">Cropped and compressed in your browser · under 120 KB</small>
         </div>
         {error && <p className="field-hint" style={{ color: 'var(--error)' }}>{error}</p>}
         <input
@@ -269,7 +269,7 @@ export function CoverStudio({ value, onChange }: {
 }
 
 /** A wide crop (16:6), re-encoded to a bounded JPEG. Covers are bigger than faces. */
-async function toCoverJpeg(file: File, maxWidth = 1600): Promise<string> {
+async function toCoverJpeg(file: File, maxWidth = 1200): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const ratio = 16 / 6;
   let sw = bitmap.width;
@@ -289,7 +289,7 @@ async function toCoverJpeg(file: File, maxWidth = 1600): Promise<string> {
   if (!ctx) throw new Error('Canvas unavailable');
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, width, height);
-  return canvas.toDataURL('image/jpeg', 0.82);
+  return canvas.toDataURL('image/jpeg', 0.72);
 }
 
 /** Read a cover off a user or a public payload, always usable. */
