@@ -142,7 +142,7 @@
   [data-theme='dark'] .cover-image { opacity: 0.62; }
 
   /* ---------------------------------------------------------- the studio */
-  .cover-studio { display: flex; flex-direction: column; gap: 14px; }
+  .cover-studio { display: flex; flex-direction: column; gap: 12px; }
   .cover-studio-stage {
     position: relative;
     height: 168px;
@@ -155,7 +155,7 @@
   .cover-studio-sample {
     position: absolute;
     left: 16px; right: 16px; bottom: 14px;
-    display: flex; align-items: center; gap: 10px;
+    display: flex; align-items: center; gap: 8px;
     z-index: 1;
   }
   .cover-studio-avatar {
@@ -163,15 +163,15 @@
     background: var(--ground);
     box-shadow: inset 0 0 0 1px var(--line-2);
   }
-  .cover-studio-sample b { display: block; font-size: 13.5px; font-weight: 560; }
-  .cover-studio-sample small { font-size: 11px; color: var(--ink-3); }
-  .cover-studio-controls { display: flex; flex-direction: column; gap: 14px; }
+  .cover-studio-sample b { display: block; font-size: var(--text-sm); font-weight: 560; }
+  .cover-studio-sample small { font-size: var(--text-2xs); color: var(--ink-3); }
+  .cover-studio-controls { display: flex; flex-direction: column; gap: 12px; }
 
   .cover-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .cover-preset {
     position: relative;
-    display: flex; flex-direction: column; gap: 6px;
-    padding: 0 0 7px;
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 0 0 8px;
     border-radius: var(--r-md);
     overflow: hidden;
     box-shadow: inset 0 0 0 1px var(--line);
@@ -180,16 +180,16 @@
   .cover-preset:hover { transform: translateY(-1px); }
   .cover-preset.on { box-shadow: inset 0 0 0 1.5px var(--cobalt); }
   .cover-preset .cover-field { position: relative; inset: auto; height: 42px; }
-  .cover-preset span:not(.cover-field) { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); padding-left: 7px; }
+  .cover-preset span:not(.cover-field) { font-family: var(--font-mono); font-size: var(--text-3xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); padding-left: 8px; }
   .cover-preset.on span:not(.cover-field) { color: var(--ink); }
   .cover-preset-tick { position: absolute; top: 5px; right: 5px; color: var(--on-accent); }
 
-  .cover-patterns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cover-patterns { display: flex; flex-wrap: wrap; gap: 4px; }
   .cover-chip {
-    padding: 5px 11px;
+    padding: 4px 12px;
     border-radius: 999px;
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--text-3xs);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--ink-2);
@@ -200,7 +200,7 @@
   .cover-chip.on { background: var(--ink); color: var(--ground); box-shadow: none; }
 
   .cover-color-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-  .cover-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cover-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
   .cover-swatch {
     width: 24px; height: 24px;
     border-radius: 50%;

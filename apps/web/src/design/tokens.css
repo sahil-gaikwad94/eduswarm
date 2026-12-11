@@ -14,12 +14,16 @@
 
   /* Fraunces axes: optical size tracks the font-size, softness and wonk give
      the serif its warmth. Declared once so headings only set weight/size. */
-  --text-2xs: 0.6875rem;
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-base: 1rem;
-  --text-md: 1.0625rem;
-  --text-lg: 1.25rem;
+  /* One type scale. Nothing in the app sets a raw px font-size; everything
+     resolves here, so a label is the same size on every surface. 3xs is the
+     mono/tracked tier only, never body text. */
+  --text-3xs: 0.625rem;   /* 10px — mono labels, tracked caps */
+  --text-2xs: 0.6875rem;  /* 11px — metadata */
+  --text-xs: 0.75rem;     /* 12px — captions, hints */
+  --text-sm: 0.875rem;    /* 14px — secondary body */
+  --text-md: 1.0625rem;   /* 17px — reading body */
+  --text-base: 1rem;      /* 16px — default document size */
+  --text-lg: 1.25rem;     /* 20px — card titles */
   --text-xl: 1.5rem;
   --text-2xl: clamp(1.65rem, 2.4vw + 0.9rem, 2.25rem);
   --text-3xl: clamp(2.1rem, 3.6vw + 0.9rem, 3.1rem);

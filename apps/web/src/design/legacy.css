@@ -7,7 +7,7 @@
   /* ------------------------------------------------------------ buttons */
     .btn {
       position: relative;
-      display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
       height: 48px; padding: 0 24px;
       border-radius: var(--r-pill);
       font-family: var(--font-display); font-size: 1.03rem; font-weight: 600; letter-spacing: 0.005em;
@@ -67,7 +67,7 @@
     }
   /* ------------------------------------------------- pills + filter chips */
     .pill {
-      display: inline-flex; align-items: center; gap: 6px;
+      display: inline-flex; align-items: center; gap: 4px;
       height: 28px; padding: 0 12px;
       border-radius: var(--r-pill);
       background: var(--surface-3); color: var(--ink-2);
@@ -82,7 +82,7 @@
   .pill-error { background: var(--error-soft); color: var(--error); }
   .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
   /* ------------------------------------------------------------- inputs */
-    .field { display: grid; gap: 6px; min-width: 0; }
+    .field { display: grid; gap: 4px; min-width: 0; }
   /* Form feedback (Input/Textarea/Select primitives set aria-invalid). */
     .field-error { font-size: var(--text-sm); font-weight: 600; color: var(--error); }
   /* Slider: neutral track, ringed thumb. Chrome's native accent fill renders a
@@ -102,8 +102,8 @@
       background-size: 200% 100%;
       animation: shimmer 1.5s ease-in-out infinite;
     }
-  .sk-line { height: 14px; width: 100%; margin-block: 9px; }
-  .sk-title { height: 30px; width: 62%; margin-block: 10px; border-radius: var(--r-md); }
+  .sk-line { height: 14px; width: 100%; margin-block: 8px; }
+  .sk-title { height: 30px; width: 62%; margin-block: 8px; border-radius: var(--r-md); }
   .sk-title.short, .sk.short { width: 38%; }
   .sk-pill { height: 28px; width: 112px; border-radius: var(--r-pill); }
   .sk-card { height: 168px; border-radius: var(--r-xl); }
@@ -119,7 +119,7 @@
       background: var(--info-soft); color: var(--ink);
     }
   .banner > svg { flex: none; color: var(--info); }
-  .banner > div { display: grid; gap: 2px; min-width: 0; flex: 1; }
+  .banner > div { display: grid; gap: 4px; min-width: 0; flex: 1; }
   .banner b { font-size: var(--text-base); }
   .banner small { color: var(--ink-2); }
   .banner-success { background: var(--success-soft); }
@@ -134,11 +134,11 @@
       display: inline-grid; place-items: center;
       border-radius: 50%;
       background: var(--surface-3); color: var(--card-ink);
-      font-family: var(--font-display); font-size: 15px; font-weight: 600; line-height: 1;
+      font-family: var(--font-display); font-size: var(--text-sm); font-weight: 600; line-height: 1;
     }
-  .avatar-sm { width: 30px; height: 30px; font-size: 12px; }
-  .avatar-lg { width: 56px; height: 56px; font-size: 20px; }
-  .avatar-xl { width: 88px; height: 88px; font-size: 30px; }
+  .avatar-sm { width: 30px; height: 30px; font-size: var(--text-xs); }
+  .avatar-lg { width: 56px; height: 56px; font-size: var(--text-lg); }
+  .avatar-xl { width: 88px; height: 88px; font-size: var(--text-2xl); }
   .user-avatar {
       display: inline-grid; place-items: center; border-radius: 50%; overflow: hidden; flex: none;
       font-family: var(--font-display); font-weight: 700; letter-spacing: -0.01em;
@@ -193,7 +193,7 @@
   .toast-flame { background: var(--signal-soft); color: var(--signal); }
   .xp-pop {
       position: absolute; left: 50%; top: -8px; z-index: 5;
-      padding: 6px 12px; border-radius: var(--r-pill);
+      padding: 4px 12px; border-radius: var(--r-pill);
       background: var(--warning-soft); color: var(--warning); border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
       font-family: var(--font-display); font-weight: 600; font-size: var(--text-sm);
       box-shadow: var(--shadow-sm); pointer-events: none; white-space: nowrap;
@@ -242,61 +242,61 @@
   /* -------------------------------------------------------- hold button */
     .hold-btn { position: relative; isolation: isolate; overflow: hidden; }
   .hold-fill { position: absolute; inset: 0; z-index: -1; background: rgba(255, 255, 255, 0.3); transform-origin: left center; transform: scaleX(0); }
-  .hold-label { position: relative; display: inline-flex; align-items: center; gap: 9px; }
+  .hold-label { position: relative; display: inline-flex; align-items: center; gap: 8px; }
   /* --------------------------------------------------------------- code */
     code, pre { font-family: var(--font-mono); }
-  .inline-code { padding: 2px 7px; border-radius: 7px; background: var(--surface-3); font-size: 0.9em; font-weight: 600; }
+  .inline-code { padding: 4px 8px; border-radius: 8px; background: var(--surface-3); font-size: 0.9em; font-weight: 600; }
   .code {
-      border-radius: 18px; overflow: hidden;
+      border-radius: 16px; overflow: hidden;
       background: var(--code-bg); color: var(--code-ink);
       border: 1px solid var(--line-2);
       box-shadow: var(--lift-sm);
     }
   .code-head {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 10px 12px 10px 18px;
+      padding: 8px 12px 8px 16px;
       background: rgba(255, 255, 255, 0.06);
       border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     }
   .code-head b { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 600; color: var(--code-ink-2); }
   .code-copy {
-      display: inline-flex; align-items: center; gap: 6px;
-      min-height: 44px; padding: 0 11px; border-radius: var(--r-pill);
+      display: inline-flex; align-items: center; gap: 4px;
+      min-height: 44px; padding: 0 12px; border-radius: var(--r-pill);
       background: rgba(255, 255, 255, 0.12); color: var(--code-ink);
-      font-size: 12px; font-weight: 700;
+      font-size: var(--text-xs); font-weight: 700;
       transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
     }
   .code-copy:hover { background: var(--code-ink); color: var(--code-bg); }
   .code-copy:focus-visible { outline: 2px solid var(--cobalt-deep); outline-offset: 2px; }
   /* Long samples scroll sideways inside the plate (mono, no page overflow). */
     .code pre {
-      margin: 0; padding: 18px; overflow-x: auto; max-width: 100%;
-      font-size: 13.5px; line-height: 1.68;
+      margin: 0; padding: 16px; overflow-x: auto; max-width: 100%;
+      font-size: var(--text-sm); line-height: 1.68;
       white-space: pre;
     }
   .code, .code-figure { min-width: 0; max-width: 100%; }
-  .code-figure { display: grid; gap: 10px; }
+  .code-figure { display: grid; gap: 8px; }
   .code-figure figcaption { font-size: var(--text-sm); color: var(--ink-3); }
   /* --------------------------------------------------------- long form */
-    .rich { display: grid; gap: 15px; font-size: 1.0625rem; line-height: 1.74; color: var(--ink); }
-  .rich h3 { font-size: var(--text-lg); margin-top: 6px; }
+    .rich { display: grid; gap: 16px; font-size: 1.0625rem; line-height: 1.74; color: var(--ink); }
+  .rich h3 { font-size: var(--text-lg); margin-top: 4px; }
   .rich h4 { font-size: var(--text-md); }
-  .rich ul, .rich ol { display: grid; gap: 9px; }
+  .rich ul, .rich ol { display: grid; gap: 8px; }
   .rich ul li { position: relative; padding-left: 24px; }
   .rich ul li::before { content: ''; position: absolute; left: 5px; top: 0.72em; width: 8px; height: 8px; border-radius: 50%; background: var(--cobalt-deep); }
   .rich ol { counter-reset: rich-n; }
-  .rich ol li { position: relative; padding-left: 34px; counter-increment: rich-n; }
+  .rich ol li { position: relative; padding-left: 32px; counter-increment: rich-n; }
   .rich ol li::before {
       content: counter(rich-n);
       position: absolute; left: 0; top: 0.18em;
       width: 24px; height: 24px; border-radius: 50%;
       display: grid; place-items: center;
       background: var(--surface-3); color: var(--ink-2);
-      font-family: var(--font-display); font-size: 12.5px; font-weight: 600; line-height: 1;
+      font-family: var(--font-display); font-size: var(--text-xs); font-weight: 600; line-height: 1;
     }
   .rich blockquote { padding: 16px 20px; border-radius: var(--r-md); background: var(--cobalt-soft); color: var(--cobalt-ink); font-weight: 600; }
-  .rich hr { height: 1px; border: 0; margin-block: 6px; background: var(--line); }
-  .rich pre { padding: 18px; border-radius: var(--r-md); background: var(--code-bg); color: var(--code-ink); overflow-x: auto; font-size: 13.5px; line-height: 1.68; }
+  .rich hr { height: 1px; border: 0; margin-block: 4px; background: var(--line); }
+  .rich pre { padding: 16px; border-radius: var(--r-md); background: var(--code-bg); color: var(--code-ink); overflow-x: auto; font-size: var(--text-sm); line-height: 1.68; }
   .rich a { color: var(--link); font-weight: 700; }
   .rich-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); }
   /* Item 21 CLS-lite: reserve a frame for markdown figures (no intrinsic
@@ -305,14 +305,14 @@
     .rich-figure img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; max-height: 480px; }
   .rich-inline-img { max-height: 140px; }
   .rich table { width: 100%; font-size: var(--text-sm); }
-  .rich th, .rich td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--line); }
+  .rich th, .rich td { padding: 12px 12px; text-align: left; border-bottom: 1px solid var(--line); }
   .rich th { background: var(--surface-2); font-weight: 800; }
   .rich tr:last-child td { border-bottom: 0; }
   sup, sub { font-size: 0.68em; line-height: 0; position: relative; vertical-align: baseline; }
   sup { top: -0.52em; }
   sub { bottom: -0.26em; }
   .frac { white-space: nowrap; }
-  .mermaid-chart { display: grid; place-items: center; padding: 14px; border-radius: var(--r-md); background: var(--surface-2); overflow-x: auto; }
+  .mermaid-chart { display: grid; place-items: center; padding: 12px; border-radius: var(--r-md); background: var(--surface-2); overflow-x: auto; }
   /* Chapter flowcharts drawn in-app: ink boxes on paper, sized to the column. */
     .flow-svg {
       display: block; width: 100%; height: auto;
@@ -322,9 +322,9 @@
       overflow: visible;
     }
   .fd-edge { fill: none; stroke: var(--ink-3); stroke-width: 1.5; opacity: .75; }
-  .fd-edge-label { font-size: 11px; font-weight: 700; fill: var(--ink-3); }
+  .fd-edge-label { font-size: var(--text-2xs); font-weight: 700; fill: var(--ink-3); }
   .fd-shape { fill: var(--surface); stroke: var(--ink-3); stroke-width: 1.4; }
-  .fd-label { font-size: 13px; font-weight: 650; fill: var(--ink); letter-spacing: -0.005em; }
+  .fd-label { font-size: var(--text-xs); font-weight: 650; fill: var(--ink); letter-spacing: -0.005em; }
   .fd-node.entry .fd-shape { fill: var(--success-soft); stroke: var(--success); }
   .fd-node.exit .fd-shape { fill: var(--signal-soft); stroke: var(--signal); }
   .fd-node.decision .fd-shape { fill: var(--warning-soft); stroke: var(--warning); }
@@ -335,7 +335,7 @@
       .flow-svg { min-width: 460px; }
     }
   .mermaid-chart svg { max-width: 100%; height: auto; }
-  .mermaid-fallback { padding: 16px; border-radius: var(--r-md); background: var(--surface-2); font-size: 13px; overflow-x: auto; }
+  .mermaid-fallback { padding: 16px; border-radius: var(--r-md); background: var(--surface-2); font-size: var(--text-xs); overflow-x: auto; }
   /* ------------------------------------------------------- section head */
     .section-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: var(--s-3) var(--s-4); margin-bottom: var(--s-4); }
   .section-head > div { display: grid; gap: 4px; min-width: 0; }
@@ -345,8 +345,8 @@
   .page-head h1 { font-size: var(--text-2xl); letter-spacing: -0.03em; overflow-wrap: break-word; }
   .page-head .lead { max-width: 62ch; color: var(--ink-2); }
   .link-row {
-      display: flex; align-items: center; gap: 14px; width: 100%;
-      padding: 12px 14px; border-radius: var(--r-md);
+      display: flex; align-items: center; gap: 12px; width: 100%;
+      padding: 12px 12px; border-radius: var(--r-md);
       background: var(--surface-2); border: 1px solid transparent;
       text-align: left; text-decoration: none;
       transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
@@ -355,15 +355,15 @@
   .link-icon {
       width: 40px; height: 40px; flex: none;
       display: grid; place-items: center;
-      border-radius: 14px; background: var(--cobalt-soft); color: var(--cobalt-ink);
+      border-radius: 12px; background: var(--cobalt-soft); color: var(--cobalt-ink);
     }
   .link-copy { display: grid; gap: 1px; min-width: 0; flex: 1; }
   .link-copy b { font-size: var(--text-sm); line-height: 1.35; }
   .link-copy small { color: var(--ink-3); font-size: var(--text-xs); }
   /* ----------------------------------------------------- answer options */
-    .options { display: grid; gap: 10px; }
+    .options { display: grid; gap: 8px; }
   .option {
-      display: flex; align-items: center; gap: 14px; width: 100%;
+      display: flex; align-items: center; gap: 12px; width: 100%;
       min-height: 62px; padding: 12px 20px 12px 12px;
       border-radius: var(--r-lg);
       background: var(--surface); border: 1px solid var(--line-2);
@@ -393,15 +393,15 @@
   /* --------------------------------------------------------- week bars */
     .week-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: end; height: 124px; }
   .week-bars.tall { height: 176px; }
-  .week-bar { display: grid; gap: 6px; align-items: end; justify-items: center; height: 100%; min-width: 0; }
+  .week-bar { display: grid; gap: 4px; align-items: end; justify-items: center; height: 100%; min-width: 0; }
   .week-bar > span { width: 100%; height: 100%; display: flex; align-items: flex-end; border-radius: var(--r-sm); background: var(--surface-3); overflow: hidden; }
   .week-bar > span > i { display: block; width: 100%; border-radius: var(--r-sm); background: var(--accent); transition: height var(--dur-3) var(--ease); }
   .week-bar.today > span > i { background: var(--cobalt-deep); }
-  .week-bar small { font-size: 11px; font-weight: 800; color: var(--ink-3); }
+  .week-bar small { font-size: var(--text-2xs); font-weight: 800; color: var(--ink-3); }
   .week-bar.today small { color: var(--ink); }
   /* ------------------------------------------------------ mastery rows */
     .mastery-rows { display: grid; gap: 4px; }
-  .mastery-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: var(--r-md); }
+  .mastery-row { display: flex; align-items: center; gap: 12px; padding: 8px 8px; border-radius: var(--r-md); }
   .mastery-row:hover { background: var(--surface-2); }
   .mastery-row > div { display: grid; min-width: 0; }
   .mastery-row b { font-size: var(--text-sm); line-height: 1.3; }
@@ -417,7 +417,7 @@
   /* ------------------------------------------------------------ medals */
     .badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px; }
   .badge {
-      display: grid; gap: 6px; align-content: start;
+      display: grid; gap: 4px; align-content: start;
       padding: 16px; border-radius: var(--r-lg);
       background: var(--surface-2); border: 1px dashed var(--line-2);
     }
@@ -433,11 +433,11 @@
   .result-dot svg { width: 16px; height: 16px; }
   .result-dot.correct { background: var(--success-soft); color: var(--success); }
   .result-dot.wrong { background: var(--error-soft); color: var(--error); }
-  .review-list { display: grid; gap: 10px; }
+  .review-list { display: grid; gap: 8px; }
   .review-row { padding: 0; overflow: hidden; }
-  .review-toggle { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 20px; text-align: left; }
+  .review-toggle { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 20px; text-align: left; }
   .review-toggle:focus-visible { outline-offset: -3px; }
-  .review-copy { display: grid; gap: 2px; min-width: 0; flex: 1; }
+  .review-copy { display: grid; gap: 4px; min-width: 0; flex: 1; }
   .review-copy b { font-size: var(--text-base); line-height: 1.42; }
   .review-copy small { color: var(--ink-3); font-size: var(--text-xs); }
   .review-chevron { flex: none; color: var(--ink-3); transition: transform var(--dur-2) var(--ease); }
@@ -446,12 +446,12 @@
   .review-detail .option { min-height: 54px; font-size: var(--text-base); }
   .review-why { color: var(--ink-2); }
   .review-why b { color: var(--ink); }
-  .solution-steps { display: grid; gap: 6px; padding-left: 20px; list-style: decimal; }
+  .solution-steps { display: grid; gap: 4px; padding-left: 20px; list-style: decimal; }
   .solution-steps li { padding-left: 4px; }
   .solution-detail p { line-height: 1.6; }
   /* --------------------------------------------------------- small bits */
     .stamp {
-      display: inline-flex; align-items: center; gap: 6px;
+      display: inline-flex; align-items: center; gap: 4px;
       height: 30px; padding: 0 12px; border-radius: var(--r-pill);
       font-size: var(--text-xs); font-weight: 800;
     }
@@ -459,10 +459,10 @@
   .stamp.local { background: var(--success-soft); color: var(--success); }
   .stamp.ai { background: var(--cobalt-soft); color: var(--cobalt-ink); }
   .check-box { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface); color: var(--accent-ink); }
-  .brain-tag { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); font-weight: 800; color: var(--link); }
+  .brain-tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 800; color: var(--link); }
   .note-state { font-size: var(--text-xs); font-weight: 800; color: var(--ink-3); }
-  .guest-box { padding: 14px 16px; border-radius: var(--r-md); background: var(--surface-2); }
-  .keys-hint { font-size: var(--text-xs); display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .guest-box { padding: 12px 16px; border-radius: var(--r-md); background: var(--surface-2); }
+  .keys-hint { font-size: var(--text-xs); display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
   /* ---------------------------------------------------------- hero stage */
     .stage {
       --hero-grad: var(--wash-a);
@@ -472,7 +472,7 @@
       position: relative; isolation: isolate; overflow: hidden;
       display: grid; align-content: start;
       min-height: 320px;
-      padding: clamp(24px, 3.4vw, 44px);
+      padding: clamp(24px, 3.4vw, 40px);
       border-radius: var(--r-2xl);
       background: var(--wash-b);
       color: var(--card-ink);
@@ -549,8 +549,8 @@
   .stage-num span:not(.num) { font-size: var(--text-lg); font-weight: 600; letter-spacing: 0; color: var(--card-ink-2); }
   .stage-chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .stage-chip {
-      display: inline-flex; align-items: center; gap: 6px;
-      height: 36px; padding: 0 14px;
+      display: inline-flex; align-items: center; gap: 4px;
+      height: 36px; padding: 0 12px;
       border-radius: var(--r-pill);
       background: var(--glass-strong); color: var(--card-ink);
       font-size: var(--text-sm); font-weight: 800;
@@ -558,7 +558,7 @@
     }
   .stage-chip svg { width: 15px; height: 15px; }
   /* A card that rides up over the bottom edge of the stage, like the top of a deck. */
-    .stage-overlap { position: relative; z-index: 2; margin: -76px clamp(0px, 2vw, 28px) 0; }
+    .stage-overlap { position: relative; z-index: 2; margin: -72px clamp(0px, 2vw, 24px) 0; }
   @media (max-width: 899px) {
       /* Compact single-line subtitle on small screens — shown, clamped, never
          hidden or multi-line. The live forecast status keeps wrapping. */

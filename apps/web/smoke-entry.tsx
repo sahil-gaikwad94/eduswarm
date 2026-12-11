@@ -42,6 +42,11 @@ console.error = (...args: any[]) => { errors.push(args.map(String).join(' ').sli
 const realFetch = globalThis.fetch;
 g.fetch = async (input: any, init?: any) => {
   const url = typeof input === 'string' ? input : input.url;
+  // SMOKE_ANON: pretend nobody is signed in, so the landing / onboarding views
+  // are reachable at all (they are session-driven).
+  if (process.env.SMOKE_ANON === '1' && /\/api\/(session|me)$/.test(url)) {
+    return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401, headers: { 'content-type': 'application/json' } });
+  }
   const absolute = url.startsWith('http') ? url : `http://localhost:4000${url}`;
   const res = await realFetch(absolute, init);
   const text = await res.clone().text();
@@ -49,7 +54,7 @@ g.fetch = async (input: any, init?: any) => {
   return res;
 };
 
-win.localStorage.setItem('eduswarm.view', 'app');
+win.localStorage.setItem('eduswarm.view', process.env.SMOKE_VIEW || 'app');
 win.localStorage.setItem('eduswarm.page', page);
 win.localStorage.setItem('eduswarm.guest', 'false');
 if (process.env.SMOKE_TOPIC) win.localStorage.setItem('eduswarm.topic', process.env.SMOKE_TOPIC);

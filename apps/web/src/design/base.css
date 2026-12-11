@@ -58,7 +58,7 @@
   :focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
-    border-radius: 6px;
+    border-radius: 8px;
   }
 
   h1 { font-size: var(--text-3xl); line-height: 1.02; }
@@ -92,7 +92,7 @@
   }
   .skip-link {
     position: fixed; top: 10px; left: 10px; z-index: 999;
-    padding: 10px 16px; border-radius: var(--r-pill);
+    padding: 8px 16px; border-radius: var(--r-pill);
     background: var(--solid); color: var(--solid-ink);
     font-size: var(--text-sm); font-weight: 560;
     transform: translateY(-160%);

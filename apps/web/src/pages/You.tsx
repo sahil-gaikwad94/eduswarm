@@ -240,7 +240,7 @@ export function You() {
             <span className="identity-bar"><i style={{ width: `${level?.progress ?? 0}%` }} /></span>
             <small className="dim">{level ? `${formatNumber(Math.max(0, level.needed - level.into))} XP to L${level.level + 1}` : 'light a chapter to begin'}</small>
           </div>
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <div className="identity-actions">
             <Button size="sm" variant="soft" icon={<UserIcon size={14} />} onClick={() => openIdentity()}>Customise</Button>
             <Button size="sm" variant="soft" icon={<Share2 size={14} />} onClick={() => { window.location.hash = `#/u/${user?.handle || 'demo_learner_user'}`; }}>Share profile</Button>
             <Button size="sm" variant="ghost" icon={<LogOut size={14} />} onClick={() => void signOut()}>Sign out</Button>

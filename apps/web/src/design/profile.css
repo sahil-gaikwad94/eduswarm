@@ -1,0 +1,303 @@
+/* ============================================================================
+   Profile — the You page, composed as one page rather than a stack of cards.
+
+   Order of reading: cover → identity → instruments → the work. The cover
+   dissolves into the ground (cover.css owns that), so this file never draws a
+   plate behind the identity; it only places what sits on top of the sky.
+
+   Every size, gap and radius here comes from the token scale.
+   ========================================================================== */
+
+@layer page {
+
+  .you {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-8);
+    max-width: 1080px;
+    margin-inline: auto;
+  }
+
+  /* ======================================================= identity block */
+  .identity {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--s-6);
+    padding: var(--s-6) var(--s-2) 0;
+    isolation: isolate;
+  }
+  .identity > * { position: relative; z-index: 1; }
+  .identity > .cover { z-index: 0; }
+
+  /* the cover control: appears on hover, always visible on touch */
+  .identity-cover-edit {
+    position: absolute;
+    top: 0; right: var(--s-2);
+    z-index: 2;
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 8px;
+    border-radius: var(--r-pill);
+    font-family: var(--font-mono);
+    font-size: var(--text-3xs);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    background: var(--chrome);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: inset 0 0 0 1px var(--line);
+    opacity: 0;
+    transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
+  }
+  .identity:hover .identity-cover-edit,
+  .identity-cover-edit:focus-visible { opacity: 1; }
+  .identity-cover-edit:hover { color: var(--ink); }
+  @media (hover: none) { .identity-cover-edit { opacity: 1; } }
+
+  /* ------------------------------------------------------------- portrait */
+  .identity-aura {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 132px; height: 132px;
+    flex: none;
+  }
+  .identity-aura .orb { --orb-size: 132px !important; opacity: 0.85; }
+  .identity-edit { position: relative; display: grid; place-items: center; cursor: pointer; }
+  .identity-edit-badge {
+    position: absolute;
+    right: 2px; bottom: 2px;
+    display: grid; place-items: center;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: var(--ground);
+    color: var(--ink-2);
+    box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-sm);
+    transition: color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+  }
+  .identity-edit:hover .identity-edit-badge { color: var(--cobalt); transform: scale(1.06); }
+  .identity-portrait {
+    position: relative;
+    display: grid; place-items: center;
+    width: 88px; height: 88px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--ground);
+    box-shadow: 0 0 0 4px var(--ground), 0 0 0 5px var(--line-2), var(--shadow-md);
+  }
+  .identity-portrait img { width: 100%; height: 100%; object-fit: cover; }
+  .identity-mono {
+    font-family: var(--font-display);
+    font-size: var(--text-2xl);
+    font-weight: 500;
+    color: var(--cobalt-ink);
+    letter-spacing: -0.02em;
+  }
+
+  /* ---------------------------------------------------------------- copy */
+  .identity-copy { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+  .identity-copy > .mono { font-size: var(--text-3xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+  .identity-copy h1 {
+    font-family: var(--font-display);
+    font-size: var(--text-3xl);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -0.035em;
+  }
+  .identity-handle { display: flex; align-items: center; gap: var(--s-2); font-size: var(--text-sm); color: var(--ink-2); }
+  .identity-bio { font-size: var(--text-sm); color: var(--ink-2); max-width: 56ch; line-height: 1.6; margin-top: var(--s-1); }
+
+  .identity-level { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-3) 0 var(--s-1); flex-wrap: wrap; }
+  .identity-level .instrument { display: flex; flex-direction: column; }
+  .identity-level .instrument b { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 500; letter-spacing: -0.02em; line-height: 1; }
+  .identity-level .instrument small { font-family: var(--font-mono); font-size: var(--text-3xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+  .identity-bar {
+    width: 132px; height: 4px;
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--ink) 9%, transparent);
+    overflow: hidden;
+  }
+  .identity-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--cobalt); transition: width var(--dur-4) var(--ease); }
+
+  .identity-actions { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-3); }
+
+  .identity-score { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); flex: none; }
+  .identity-score .mono { font-size: var(--text-3xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+
+  /* ========================================================== instruments */
+  .instrument-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1px;
+    border-radius: var(--r-lg);
+    background: var(--line);
+    overflow: hidden;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .instrument-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--s-4);
+    background: var(--ground);
+    transition: background-color var(--dur-2) var(--ease);
+  }
+  .instrument-tile:hover { background: var(--ground-2); }
+  .instrument-tile > svg { color: var(--ink-3); }
+  .instrument-tile b {
+    font-family: var(--font-display);
+    font-size: var(--text-2xl);
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    margin-top: var(--s-2);
+  }
+  .instrument-tile small {
+    font-family: var(--font-mono);
+    font-size: var(--text-3xs);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .instrument-sub { font-size: var(--text-2xs); color: var(--ink-3); margin-top: 2px; }
+  .pulse-tile { justify-content: space-between; }
+  .pulse-tile .pulse { margin-top: var(--s-3); }
+
+  /* ============================================================== sections */
+  .you-section { display: flex; flex-direction: column; gap: var(--s-3); }
+  .you-section .section-head { align-items: flex-end; }
+
+  /* ---------------------------------------------------------------- badges */
+  .badge-field {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+    gap: var(--s-2);
+  }
+  .badge {
+    display: flex; flex-direction: column; gap: var(--s-1);
+    padding: var(--s-4);
+    border-radius: var(--r-md);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+    opacity: 0.6;
+    transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+  }
+  .badge:hover { opacity: 1; transform: translateY(-2px); }
+  .badge.unlocked { opacity: 1; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cobalt) 30%, transparent); }
+  .badge-dot {
+    display: grid; place-items: center;
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--ground-2);
+    color: var(--ink-3);
+    box-shadow: inset 0 0 0 1px var(--line);
+    margin-bottom: var(--s-1);
+  }
+  .badge.unlocked .badge-dot {
+    background: var(--cobalt);
+    color: var(--on-accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--cobalt) 14%, transparent);
+  }
+  .badge-progress { font-family: var(--font-mono); font-size: var(--text-3xs); }
+  .badge b { font-size: var(--text-sm); font-weight: 540; }
+  .badge small { font-size: var(--text-2xs); color: var(--ink-3); line-height: 1.45; }
+
+  /* ----------------------------------------------------------- mastery */
+  .mastery-table {
+    display: flex; flex-direction: column;
+    border-radius: var(--r-lg);
+    overflow: hidden;
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .mastery-row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); font-size: var(--text-sm); }
+  .mastery-row + .mastery-row { border-top: 1px solid var(--line); }
+  .mastery-name { flex: 1; min-width: 0; color: var(--ink-2); }
+
+  /* ------------------------------------------------------------ archive */
+  .archive-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: var(--s-2);
+  }
+  .archive-card {
+    display: flex; flex-direction: column; gap: var(--s-2);
+    padding: var(--s-4);
+    border-radius: var(--r-md);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: box-shadow var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+  }
+  .archive-card:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-sm); }
+
+  /* ----------------------------------------------------------- universes */
+  .universe-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+  .universe-card {
+    display: flex; align-items: center; gap: var(--s-3);
+    padding: var(--s-4);
+    border-radius: var(--r-md);
+    text-align: left;
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: box-shadow var(--dur-2) var(--ease);
+  }
+  .universe-card:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
+  .universe-card.active { box-shadow: inset 0 0 0 1.5px var(--cobalt); }
+  .universe-card b { display: block; font-size: var(--text-sm); font-weight: 540; }
+  .universe-card small { font-size: var(--text-2xs); line-height: 1.4; }
+  .uni-glyph { font-size: var(--text-lg); flex: none; color: var(--cobalt); }
+
+  /* ------------------------------------------------------------ settings */
+  .settings-strip {
+    border-radius: var(--r-lg);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+    overflow: hidden;
+    gap: 0;
+  }
+  .settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); padding: var(--s-4); }
+  .settings-row + .settings-row { border-top: 1px solid var(--line); }
+  .settings-row b { display: block; font-size: var(--text-sm); font-weight: 540; }
+  .settings-row small { font-size: var(--text-xs); line-height: 1.5; }
+  .settings-row strong { font-family: var(--font-display); font-size: var(--text-md); font-weight: 500; }
+
+  /* --------------------------------------------------------------- guest */
+  .you-guest {
+    display: flex; flex-direction: column; align-items: center; gap: var(--s-3);
+    max-width: 520px; margin: 12vh auto 0;
+    padding: var(--s-8) var(--s-6);
+    text-align: center;
+    border-radius: var(--r-xl);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .you-guest h1 { font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 500; letter-spacing: -0.03em; max-width: 20ch; line-height: 1.1; }
+
+  /* ========================================================= responsive */
+  @media (max-width: 1080px) {
+    .instrument-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .universe-cards { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 760px) {
+    .you { gap: var(--s-7); }
+    .identity {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      text-align: center;
+      gap: var(--s-4);
+      padding-top: var(--s-8);
+    }
+    .identity-copy { align-items: center; }
+    .identity-copy h1 { font-size: var(--text-2xl); }
+    .identity-handle, .identity-level, .identity-actions { justify-content: center; }
+    .identity-bio { text-align: center; }
+    .identity-score { display: none; }
+    .identity-aura { width: 116px; height: 116px; }
+    .identity-aura .orb { --orb-size: 116px !important; }
+    .identity-portrait { width: 76px; height: 76px; }
+    .instrument-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .settings-row { flex-direction: column; align-items: flex-start; gap: var(--s-2); }
+  }
+}
