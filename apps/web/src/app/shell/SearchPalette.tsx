@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowRight, Bookmark, CircleHelp, Compass, Home, Layers, Moon, RefreshCw, Search, Sparkles, User, Zap,
+  ArrowRight, Bookmark, CircleHelp, Compass, EyeOff, Home, Layers, Moon, RefreshCw, Search, Sparkles, User, Volume2, Zap,
 } from 'lucide-react';
 import { preselectPractice, useApp } from '../store';
 import type { Page, Topic } from '../types';
@@ -47,7 +47,7 @@ function fuzzyScore(query: string, text: string): number {
 }
 
 export function SearchPalette() {
-  const { palette, openPalette, navigate, goal, selected, switchUniverse, refresh, openChat, dashboard } = useApp();
+  const { palette, openPalette, navigate, goal, selected, switchUniverse, refresh, openChat, dashboard, sound, setSound, zen, setZen } = useApp();
   const { theme, setMode } = useTheme();
   const reduced = useReducedMotion();
   const [query, setQuery] = useState('');
@@ -151,6 +151,18 @@ export function SearchPalette() {
         run: () => { openPalette(false); setMode(theme === 'dark' ? 'light' : 'dark'); },
       },
       {
+        key: 'action-sound', group: 'Atmosphere', title: sound ? 'Mute the instrument' : 'Unmute the instrument',
+        meta: sound ? 'Correct answers, misses and levels have a voice' : 'Silent — haptics only', icon: <Volume2 size={15} />,
+        hint: sound ? 'On' : 'Off', keywords: 'sound audio mute volume chime sfx',
+        run: () => { openPalette(false); setSound(!sound); },
+      },
+      {
+        key: 'action-zen', group: 'Atmosphere', title: zen ? 'Leave zen mode' : 'Enter zen mode',
+        meta: zen ? 'Show the rail captions and dock labels again' : 'Hide everything that is not the page', icon: <EyeOff size={15} />,
+        hint: 'Quiet', keywords: 'zen focus quiet minimal distraction',
+        run: () => { openPalette(false); setZen(!zen); },
+      },
+      {
         key: 'action-refresh', group: 'Actions', title: 'Refresh your sky',
         meta: 'Re-sync progress and dashboard', icon: <RefreshCw size={15} />, hint: 'Sync', keywords: 'refresh sync reload',
         run: () => { openPalette(false); void refresh(); },
@@ -158,7 +170,7 @@ export function SearchPalette() {
     );
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, goal, theme, due]);
+  }, [selected, goal, theme, due, sound, zen, setSound, setZen]);
 
   const hits = useMemo<Hit[]>(() => {
     const q = query.trim();

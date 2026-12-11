@@ -351,6 +351,10 @@ checked for the page's own root class and for the absence of the error boundary:
 | flashcards | `.recall` | 12 KB |
 | lesson | `.chapter` | 119 KB |
 
+Numbers above are `<main>` payload after the shell (rail, topbar, dock) was stripped; the
+full document is ~160–270 KB once the frame and the swarm drawer are included. The run is
+now a committed harness (`apps/web/smoke-entry.tsx`) rather than a scratch file.
+
 All eight render their 5.0 surfaces with no error boundary and no fetch failures. The dock
 (`.dock-inner`, `.dock-label`) is present on every signed-in route — note it is a sibling of
 `<main>`, so grepping `<main>` for it gives a false negative. Two console messages remain
@@ -360,3 +364,67 @@ chat page's `activeElement.attachEvent` call comes from a transitive DOM shim.
 **Not verified:** pixel-level appearance in a real browser (no screenshot tool available);
 the art plates' blend and the page geometry were reasoned from the compositing rules and
 spot-checked as standalone composites, not in-page.
+
+## 8. Play — the layer that makes it fun
+
+A serious product still needs a pulse. Five additions, each built on the same physics
+rather than bolted on as decoration:
+
+**Instrument (sound).** `lib/sound.ts` synthesises every cue with oscillators — nothing is
+sampled, so there are no files to load and no licence to carry. One palette, a low bell:
+`tap`, `pick`, `correct`, `wrong`, `streak`, `level`, `complete`, `swarm`, `modal`. Correct
+answers climb a pentatonic ladder with the streak, so a run sounds like a phrase and never
+like a wrong note. The graph is created lazily on the first gesture (browsers warn about a
+context that boots without one) and the whole layer is a no-op until the learner opts in.
+Off by default? No — **on**, with a switch in You and a ⌘K command, because a study app that
+sounds good when you get it right is worth the two lines of permission. `prefers-reduced-
+motion` silences haptics but not the instrument: a sound is not motion.
+
+**Mass burst.** `motion/burst.ts` throws seven grams of the idea off the control you touched
+and pulls them back into the page. It mutates the DOM and dies in 1.1 s, so it costs no
+re-render. It fires on a correct sprint answer (moss), a miss (signal), a Good/Easy card
+(moss/citron), a chapter lit (citron) and the egg.
+
+**The orb has moods.** `charged` is new: after a hit the glass takes on a citron core, turns
+faster and throws one ring of light, then settles on its own — the runner's 30 px orb in the
+progress bar does exactly this, so the header tells you how it went before the verdict text
+does.
+
+**Blitz.** The sprint runner has a 20-second heat (`runner-blitz`, persisted per question).
+It counts down in the header with a mono timer that thumps under 5 s, and a timeout is filed
+as a real miss — same attempt, same repair queue — with the explanation "the clock graded
+this one". A streak of five fires `celebrate('streak')` on top of the ladder.
+
+**Moon and tide.** `components/SkyMoon.tsx` puts tonight's *actual* lunar phase on the Orbit
+plate, computed from the synodic month and a known new moon, so the same date shows the same
+moon to everyone. Under it, the tide is the learner's own: chapters lit today, high at night.
+It refreshes once a minute and needs no network.
+
+**Zen.** A comfort mode, not a theme. `/zen` collapses the rail to icons, fades the captions,
+topbar actions and dock labels, and leaves only the page — with a ⌘K command and a switch in
+You. Nothing on the page changes.
+
+**The sky leans.** Orbit's plate tracks the pointer through two CSS variables (14 px of
+parallax) and carries a slow band of weather light. Both are `useReducedMotion`-aware.
+
+**Egg.** Type `moon` anywhere outside an input and every orb on screen takes on mass for a
+couple of seconds. It gives nothing and takes nothing.
+
+### Level-up
+
+`complete()` in the store compares the level before and after the dashboard refresh; when it
+climbs, the shell drops a `levelup` banner from the top with a charged 38 px orb and a citron
+sweep, `sfx('level')` plays a four-note chord and confetti fires. This is the only place the
+product raises its voice, and it can only happen once per level.
+
+### Verification of this layer
+
+`tsc --noEmit` clean · `vite build` ✓ 34 s · all eight routes re-rendered through the
+harness with `ERRBOUND false` and exactly one console line each (`Window's scrollTo()`, the
+known JSDOM gap). The moon's live output on the smoke run: `--phase: 0.067`, "Waxing
+crescent", tide bar at 6 % — correct for the date, which is the point: it is a fact, not an
+ornament.
+
+**Known gaps.** The Blitz timeout path and the level-up banner need a click to reach, so they
+were reasoned from the state machine and compiled, not exercised; the audio graph cannot be
+heard in a headless run at all.

@@ -20,6 +20,8 @@ import { celebrate, originOf } from '../motion/celebrate';
 import { HoldButton, SPRING } from '../motion/primitives';
 import { Button, Chip, IconButton, Notice, Segmented, Skeleton, useToast } from '../components/ui';
 import { ArtPlate, RingLabel } from '../components/noosphere';
+import { sfx } from '../lib/sound';
+import { massBurst } from '../motion/burst';
 import { ArticleReader } from '../components/Reader';
 import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText';
 import { StudyText } from '../components/StudyText';
@@ -239,6 +241,8 @@ export function Chapter() {
     setXpPop(true);
     window.setTimeout(() => setXpPop(false), 1500);
     celebrate('complete', originOf(completeRef.current));
+    sfx('complete');
+    massBurst(originOf(completeRef.current) || { x: window.innerWidth / 2, y: window.innerHeight / 2 }, 'gold');
     void complete(selected!);
     toast({ text: 'Chapter lit · +40 XP', tone: 'success' });
   };

@@ -31,7 +31,7 @@ const SKILLS: Array<{ id: SkillLevel; label: string }> = [
 ];
 
 export function You() {
-  const { user, setUser, dashboard, goal, switchUniverse, topics, completed, navigate, signOut, guest, openSignIn } = useApp();
+  const { user, setUser, dashboard, goal, switchUniverse, topics, completed, navigate, signOut, guest, openSignIn, sound, setSound, zen, setZen } = useApp();
   const { mode, setMode } = useTheme();
   const { toast } = useToast();
   const universe = universeById(goal);
@@ -328,6 +328,16 @@ export function You() {
       </section>
 
       <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Edit you" eyebrow="Profile">
+        <section className="comfort-row" aria-label="Atmosphere">
+          <div className="comfort-item">
+            <div><b>Instrument</b><small className="dim">A voice for correct answers, misses and levels. Synthesised, never sampled.</small></div>
+            <Switch checked={sound} onChange={setSound} label="Sound" />
+          </div>
+          <div className="comfort-item">
+            <div><b>Zen mode</b><small className="dim">Strips the rail back to icons and hides the chrome. ⌘K works from anywhere.</small></div>
+            <Switch checked={zen} onChange={setZen} label="Zen mode" />
+          </div>
+        </section>
         <form className="stack" style={{ gap: 16 }} onSubmit={saveSettings}>
           <PhotoPicker user={user!} onSave={savePhoto} />
           <Input label="Name" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} maxLength={60} />

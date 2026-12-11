@@ -12,6 +12,8 @@ import { useApp } from '../app/store';
 import { apiGet, apiPost } from '../lib/api';
 import { cx } from '../lib/format';
 import { haptic } from '../lib/haptics';
+import { sfx } from '../lib/sound';
+import { massBurst } from '../motion/burst';
 import { NumberTicker, SPRING } from '../motion/primitives';
 import { Button, Chip, EmptyState, Select, Skeleton, useToast } from '../components/ui';
 import { RingLabel } from '../components/noosphere';
@@ -84,6 +86,14 @@ export function Flashcards() {
     setDone((value) => value + 1);
     setFlipped(false);
     haptic(quality < 3 ? 'medium' : 'success');
+    // The four grades have four voices: Again is a thud, Easy is the top of
+    // the ladder. Good and Easy also throw a little mass off the card.
+    sfx(quality >= 3 ? 'correct' : 'wrong', Math.max(0, quality - 1));
+    if (quality >= 3) {
+      const node = document.querySelector('.recall-stage') || document.querySelector('.flip-card');
+      const rect = node?.getBoundingClientRect();
+      massBurst(rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : { x: window.innerWidth / 2, y: window.innerHeight / 2 }, quality === 4 ? 'gold' : 'good');
+    }
     try {
       await apiPost('/api/flashcards/review', { cardKey: card.cardKey, topicId: card.topicId, question: card.question, answer: card.answer, quality });
       void refresh();
@@ -205,7 +215,7 @@ export function Flashcards() {
               className={cx('flip-card', flipped && 'flipped')}
               aria-pressed={flipped}
               aria-label={flipped ? `Answer: ${card.answer}. Activate to flip back.` : `Question: ${card.question}. Activate to flip.`}
-              onClick={() => { haptic('select'); setFlipped((value) => !value); }}
+              onClick={() => { haptic('select'); sfx(!flipped ? 'pick' : 'tap'); setFlipped((value) => !value); }}
             >
               <span className="flip-inner">
                 <span className={cx('flip-face front', card.question.length > 140 && 'long')} aria-hidden={flipped}>

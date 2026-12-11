@@ -8,6 +8,8 @@ import { API, apiGet, apiPatch, apiPost, getToken, setToken } from '../lib/api';
 import type { StoredSpace } from '../lib/missions';
 import { clearSignOutCaches, loadPack, savePack } from '../lib/offline';
 import { streamGet } from '../lib/sse';
+import { sfx, syncSound } from '../lib/sound';
+import { celebrate } from '../motion/celebrate';
 import { applyUniverse, readUniverse, universeById } from '../lib/theme';
 import type {
   AuthStatus, Dashboard, Job, OnboardingPayload, Pack, Page, ProgressRow, StudyPlan, Topic, TopicMastery, UniverseId, User,
@@ -30,6 +32,8 @@ const ONBOARDING_KEY = 'eduswarm.onboarding';
 const GUEST_KEY = 'eduswarm.guest';
 const CHAT_SESSION_KEY = 'eduswarm.chat.session';
 const SPACE_KEY = 'eduswarm.activeSpaceId';
+const SOUND_KEY = 'eduswarm.sound';
+const ZEN_KEY = 'eduswarm.zen';
 
 /** Reading surfaces where the Dean drawer is allowed. */
 const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'flashcards', 'mistakes', 'discover', 'progress', 'chat']);
@@ -112,6 +116,13 @@ export type AppState = {
   chatSessionId: string | null;
   completed: Set<string>;
   mastery: Map<string, TopicMastery>;
+  /** Sound and zen are the product's two comfort settings. Both persist. */
+  sound: boolean;
+  setSound: (on: boolean) => void;
+  /** Set for a few seconds after a level-up, so the shell can announce it. */
+  levelUp: number | null;
+  zen: boolean;
+  setZen: (on: boolean) => void;
   /** Learning Spaces (Part III): persisted active space, validated on boot. */
   spaces: StoredSpace[];
   activeSpaceId: string | null;
@@ -206,6 +217,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [chatSessionId, setChatSessionIdState] = useState<string | null>(() => stored(CHAT_SESSION_KEY) || null);
   const [spaces, setSpaces] = useState<StoredSpace[]>([]);
   const [activeSpaceId, setActiveSpaceIdState] = useState<string | null>(() => stored(SPACE_KEY) || null);
+  const [sound, setSoundState] = useState(() => stored(SOUND_KEY, 'on') !== 'off');
+  const [zen, setZenState] = useState(() => stored(ZEN_KEY) === 'on');
+  /** One-shot: the level you just reached, shown by the shell as a banner. */
+  const [levelUp, setLevelUp] = useState<number | null>(null);
+  const dashboardRef = useRef<Dashboard | null>(null);
+  dashboardRef.current = dashboard;
+
+  useEffect(() => { syncSound(sound); remember(SOUND_KEY, sound ? 'on' : 'off'); }, [sound]);
+  useEffect(() => { remember(ZEN_KEY, zen ? 'on' : 'off'); }, [zen]);
+  const setSound = useCallback((on: boolean) => setSoundState(on), []);
+  const setZen = useCallback((on: boolean) => setZenState(on), []);
 
   const goalRef = useRef(goal);
   goalRef.current = goal;
@@ -592,7 +614,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setProgress((prev) => [...prev.filter((row) => row.topicId !== topic.id), { topicId: topic.id, completed: true }]);
       setTopics((prev) => prev.map((item) => (item.id === topic.id ? { ...item, status: 'complete' } : item)));
       const data = await apiGet(`/api/dashboard?goal=${encodeURIComponent(goalRef.current)}`).catch(() => null);
-      if (data) setDashboard(data);
+      if (data) {
+        // Level is the loudest moment in the product: catch the step and let
+        // the shell celebrate it, so it fires from any page that calls complete.
+        const before = dashboardRef.current?.level?.level ?? 0;
+        const after = data.level?.level ?? 0;
+        if (after > before && before > 0) {
+          sfx('level'); celebrate('level');
+          setLevelUp(after);
+          window.setTimeout(() => setLevelUp(null), 5200);
+        }
+        setDashboard(data);
+      }
     } catch (e) {
       setError((e as Error)?.message || 'Could not light this place.');
     }
@@ -722,6 +755,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AppState>(() => ({
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
+    sound, setSound, zen, setZen, levelUp,
     spaces, activeSpaceId, setActiveSpace, refreshSpaces,
     retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
     openPalette: setPalette, openSignIn: setSignInOpen, openChat, closeChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
@@ -731,6 +765,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }), [
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
+    sound, setSound, zen, setZen, levelUp,
     spaces, activeSpaceId, setActiveSpace, refreshSpaces,
     retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
     openChat, closeChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,

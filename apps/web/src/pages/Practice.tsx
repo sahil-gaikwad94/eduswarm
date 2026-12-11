@@ -17,6 +17,9 @@ import { MODEL_TIMEOUT_MS, apiGet, apiPost } from '../lib/api';
 import { loadCatalog, topicForQuestion, type CatalogQuestion } from '../lib/catalog';
 import { formatClock, cx, timeAgo } from '../lib/format';
 import { haptic } from '../lib/haptics';
+import { sfx } from '../lib/sound';
+import { celebrate } from '../motion/celebrate';
+import { burstOrigin, massBurst } from '../motion/burst';
 import { universeById } from '../lib/theme';
 import { fsrsPreviewIntervalDays, formatInterval } from '../lib/fsrs';
 import { SPRING, NumberTicker } from '../motion/primitives';
@@ -25,6 +28,9 @@ import { ArtPlate, Orb, Pulse, RingLabel } from '../components/noosphere';
 import { PlainText } from '../components/RichText';
 
 type Station = 'train' | 'cards' | 'exam';
+
+/** Seconds per question when the runner is in blitz. */
+const BLITZ_SECONDS = 20;
 type Card = { cardKey: string; topicId: string; question: string; answer: string; fresh?: boolean; stability?: number; difficulty?: number; intervalDays?: number };
 
 const GRADES = [
@@ -276,6 +282,12 @@ function Runner({ onExit }: { onExit: () => void }) {
   const [session, setSession] = useState({ answered: 0, correct: 0, streak: 0, best: 0 });
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  /** After a hit the card's orb takes on mass, then settles. */
+  const [charged, setCharged] = useState(false);
+  const chargeRef = useRef<number | null>(null);
+  /** Blitz: the runner can be turned into a 20-second heat. Off by default. */
+  const [blitz, setBlitz] = useState(false);
+  const [clock, setClock] = useState(BLITZ_SECONDS);
 
   useEffect(() => {
     let alive = true;
@@ -294,6 +306,22 @@ function Runner({ onExit }: { onExit: () => void }) {
 
   const question = queue[index];
   const total = queue.length;
+  useEffect(() => {
+    if (!blitz || verdict || !question) return undefined;
+    if (clock <= 0) {
+      // Time out: the miss is filed exactly like a wrong answer.
+      setVerdict({ correct: false, answer: undefined, explanation: 'Out of time — the clock graded this one.' });
+      setSession((prev) => ({ ...prev, answered: prev.answered + 1, streak: 0 }));
+      sfx('wrong');
+      haptic('error');
+      return undefined;
+    }
+    const id = window.setTimeout(() => setClock((value) => value - 1), 1000);
+    return () => window.clearTimeout(id);
+  }, [blitz, clock, verdict, question]);
+
+  useEffect(() => { setClock(BLITZ_SECONDS); }, [index, blitz]);
+
 
   const grade = async (optionIndex: number) => {
     if (!question || busy || verdict) return;
@@ -311,6 +339,16 @@ function Runner({ onExit }: { onExit: () => void }) {
         best: Math.max(prev.best, correct ? prev.streak + 1 : prev.streak),
       }));
       haptic(correct ? 'success' : 'medium');
+      sfx(correct ? 'correct' : 'wrong', session.streak);
+      if (correct) {
+        massBurst(burstOrigin(document.querySelector('.runner-options .radio-item.selected') || document.querySelector('.runner-options')), 'good');
+        setCharged(true);
+        if (chargeRef.current) window.clearTimeout(chargeRef.current);
+        chargeRef.current = window.setTimeout(() => setCharged(false), 1500);
+        if ((session.streak + 1) % 5 === 0) { sfx('streak', session.streak); celebrate('streak'); }
+      } else {
+        massBurst(burstOrigin(document.querySelector('.runner-options .radio-item.selected') || document.querySelector('.runner-options')), 'bad');
+      }
       void apiPost('/api/practice/attempts', {
         questionId: question.id,
         topicId: topicForQuestion(question, topics),
@@ -383,12 +421,27 @@ function Runner({ onExit }: { onExit: () => void }) {
       <header className="runner-head">
         <button type="button" className="icon-btn" onClick={onExit} aria-label="Leave the sprint"><ArrowLeft size={18} /></button>
         <div className="runner-progress">
+          <Orb size={30} state={charged ? 'charged' : verdict ? (verdict.correct ? 'charged' : 'flat') : 'idle'} />
           <span className="runner-progress-bar"><i style={{ width: `${((index + (verdict ? 1 : 0)) / total) * 100}%` }} /></span>
           <small className="mono">{index + 1} / {total}</small>
         </div>
         <div className="runner-session">
           {session.streak > 1 && <Chip tone="citron"><Flame size={11} /> {session.streak} in a row</Chip>}
           {accuracy !== null && <span className="mono">{accuracy}%</span>}
+          {blitz && !verdict && (
+            <span className={cx('runner-clock', clock <= 5 && 'urgent')} role="timer" aria-live="off">
+              <Timer size={13} /> {clock}s
+            </span>
+          )}
+          <button
+            type="button"
+            className={cx('runner-blitz', blitz && 'on')}
+            onClick={() => { setBlitz((value) => !value); sfx('tap'); haptic('select'); }}
+            aria-pressed={blitz}
+            title="Twenty seconds a question"
+          >
+            <Timer size={13} /> Blitz
+          </button>
         </div>
       </header>
 

@@ -18,9 +18,39 @@ import { Pulse, RingLabel } from '../components/noosphere';
 import { SwarmDrawer } from '../components/SwarmDrawer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useVisualViewport } from '../lib/useVisualViewport';
+import { massBurst } from '../motion/burst';
+
+/**
+ * Egg — type `moon` anywhere and the sky answers. A gift for the people who
+ * read footers; it gives nothing and takes nothing, it just turns the orb
+ * charged and says goodnight.
+ */
+function useMoonEgg(): void {
+  useEffect(() => {
+    let buffer = '';
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key.length !== 1) return;
+      buffer = (buffer + event.key.toLowerCase()).slice(-8);
+      if (!buffer.endsWith('moon')) return;
+      buffer = '';
+      const at = { x: window.innerWidth / 2, y: window.innerHeight * 0.4 };
+      massBurst(at, 'gold');
+      window.setTimeout(() => massBurst({ x: at.x - 90, y: at.y + 30 }, 'good'), 160);
+      window.setTimeout(() => massBurst({ x: at.x + 90, y: at.y + 30 }, 'good'), 260);
+      document.documentElement.dataset.moon = 'on';
+      window.setTimeout(() => { delete document.documentElement.dataset.moon; }, 2600);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
 
 function Root() {
   useVisualViewport();
+  useMoonEgg();
   const { status, view, page, selected } = useApp();
   // Dev-only living style guide: /?kit
   if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('kit')) return <StyleGuide />;

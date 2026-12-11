@@ -21,3 +21,6 @@ qa-*.png
 
 # Design research references (downloaded, not part of the app)
 image-search/
+
+# JSDOM render harness output (build artefact, ~25 MB)
+apps/web/smoke-out.mjs

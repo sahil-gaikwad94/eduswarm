@@ -6,7 +6,7 @@
  * whose centre button is the live orb that opens the swarm.
  */
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   BookOpen, Compass, Home, Layers, Settings2, Sparkles, User, Zap,
 } from 'lucide-react';
@@ -37,14 +37,14 @@ const SECONDARY: Dest[] = [
 ];
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { page, selected, guest, guestNote, dismissGuestNote, signIn, chatOpen } = useApp();
+  const { page, selected, guest, guestNote, dismissGuestNote, signIn, chatOpen, zen, levelUp } = useApp();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [page, selected?.id]);
 
   return (
-    <div className="shell">
+    <div className={cx('shell', zen && 'zen')}>
       <a className="skip-link" href="#main">Skip to content</a>
       <Rail />
       <div className="shell-main">
@@ -60,8 +60,38 @@ export function Shell({ children }: { children: React.ReactNode }) {
         )}
         <main id="main" tabIndex={-1} className={cx('shell-page', chatOpen && 'behind-drawer')}>{children}</main>
       </div>
+      <LevelUp value={levelUp} />
       <Dock />
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------- level up
+   The one moment the product raises its voice. A banner drops from the top,
+   the orb behind it is charged, and it leaves on its own. */
+
+function LevelUp({ value }: { value: number | null }) {
+  return (
+    <AnimatePresence>
+      {value !== null && (
+        <motion.div
+          className="levelup"
+          initial={{ y: -80, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: -70, opacity: 0 }}
+          transition={SPRING.bouncy}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="levelup-orb" aria-hidden><Orb size={38} state="charged" /></span>
+          <div>
+            <p className="mono">Level {value}</p>
+            <b>The sky got heavier.</b>
+          </div>
+          <span className="levelup-spark" aria-hidden />
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

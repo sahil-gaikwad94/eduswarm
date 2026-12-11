@@ -108,6 +108,38 @@
   .runner-progress-bar { flex: 1; height: 4px; border-radius: 4px; background: var(--ground-2); overflow: hidden; }
   .runner-progress-bar i { display: block; height: 100%; border-radius: 4px; background: var(--cobalt); transition: width var(--dur-3) var(--ease); }
   .runner-session { display: flex; align-items: center; gap: 10px; }
+  .runner-clock {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 999px;
+    font-family: var(--font-mono); font-size: 11px;
+    background: var(--ground-2); color: var(--ink-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-variant-numeric: tabular-nums;
+  }
+  .runner-clock.urgent {
+    color: var(--signal);
+    background: color-mix(in srgb, var(--signal) 12%, var(--ground));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal) 34%, transparent);
+    animation: clock-thump 1s var(--ease) infinite;
+  }
+  @keyframes clock-thump {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.06); }
+  }
+  .runner-blitz {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 520;
+    color: var(--ink-3);
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
+  }
+  .runner-blitz:hover { color: var(--ink); background: var(--ground-2); }
+  .runner-blitz.on {
+    color: var(--on-accent);
+    background: var(--solid);
+    box-shadow: none;
+  }
   .runner-card {
     display: flex; flex-direction: column; gap: 16px;
     padding: clamp(20px, 3vw, 32px);

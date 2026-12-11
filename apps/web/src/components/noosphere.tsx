@@ -33,7 +33,12 @@ export function Orb({
 }: {
   size?: number;
   dots?: OrbDot[];
-  state?: 'idle' | 'thinking' | 'listening' | 'flat';
+  /**
+   * `charged` is the reward mood: after a correct answer the orb takes on mass —
+   * a citron core, a faster turn and a rim of light. It settles back to idle on
+   * its own, driven by CSS, so no timer lives in React.
+   */
+  state?: 'idle' | 'thinking' | 'listening' | 'flat' | 'charged';
   className?: string;
   style?: React.CSSProperties;
 }) {

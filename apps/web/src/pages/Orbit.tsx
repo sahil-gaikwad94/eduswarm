@@ -19,6 +19,7 @@ import { BAND_LABEL, cx, firstName, formatMinutes, formatNumber, greeting, maste
 import { SPRING } from '../motion/primitives';
 import { Button, Chip, Segmented, Sheet, Skeleton, Status } from '../components/ui';
 import { ArtPlate, Constellation, Dither, Orb, Pulse, RingLabel, type Star } from '../components/noosphere';
+import { SkyMoon } from '../components/SkyMoon';
 import { SwarmAsk } from '../components/SwarmAsk';
 
 type Subject = { module: string; topics: Topic[]; done: number; mastery: number };
@@ -119,6 +120,12 @@ export function Orbit() {
     });
   }, [week]);
 
+  /** Chapters lit today — the moon's tide reads from this. */
+  const litToday = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    return progress.filter((row) => String(row.updatedAt || '').slice(0, 10) === today).length;
+  }, [progress]);
+
   const planBlocks = (plan?.blocks || plan?.items || []) as Array<{ id?: string; title: string; detail?: string; minutes?: number; page?: string; done?: boolean; kind?: string; topicId?: string }>;
   const totalMinutes = planBlocks.reduce((sum, block) => sum + (block.minutes || 0), 0) || (user?.dailyMinutes || 60);
 
@@ -153,7 +160,21 @@ export function Orbit() {
   return (
     <div className="orbit">
       {/* ------------------------------------------------------- sky head */}
-      <section className="sky-head" aria-label="Your sky">
+      <section
+        className="sky-head"
+        aria-label="Your sky"
+        onPointerMove={(event) => {
+          // The sky leans toward the pointer. One CSS variable, no re-render.
+          const node = event.currentTarget;
+          const rect = node.getBoundingClientRect();
+          node.style.setProperty('--sky-x', `${((event.clientX - rect.left) / rect.width - 0.5) * 14}px`);
+          node.style.setProperty('--sky-y', `${((event.clientY - rect.top) / rect.height - 0.5) * 12}px`);
+        }}
+        onPointerLeave={(event) => {
+          event.currentTarget.style.setProperty('--sky-x', '0px');
+          event.currentTarget.style.setProperty('--sky-y', '0px');
+        }}
+      >
         <div className="sky-copy">
           <p className="mono">{greeting()} · {universe.short}</p>
           <h1>
@@ -188,6 +209,7 @@ export function Orbit() {
           <span className="sky-orb-caption mono">
             {done}/{topics.length} lit
           </span>
+          <SkyMoon lit={litToday} total={topics.length} compact className="sky-moon-in-head" />
         </div>
       </section>
 
