@@ -1,99 +1,203 @@
 /* ============================================================================
-   Onboarding — two rooms: the stage (orb + greeting) and the panel.
+   Onboarding — one page, three questions.
+
+   Not a card floating on a sheet. The left half is the sky (the orb, the
+   greeting, and a running summary of what you have chosen so far); the right
+   half is the question, set directly on the page with no container. On a phone
+   the page becomes a single column with a compact summary strip, and the card
+   metaphor is dropped entirely rather than restyled.
    ========================================================================== */
 
 @layer page {
 
   .onboard {
-    display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    min-height: 100dvh;
     position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    min-height: 100dvh;
     background: var(--canvas);
     overflow: hidden;
   }
-  .onboard-wash { position: absolute; inset: 0; background: var(--wash-b), var(--wash-a); pointer-events: none; }
+  .onboard-wash {
+    position: absolute; inset: 0;
+    background: var(--wash-b), var(--wash-a);
+    -webkit-mask-image: radial-gradient(90% 80% at 22% 40%, #000, transparent 78%);
+    mask-image: radial-gradient(90% 80% at 22% 40%, #000, transparent 78%);
+    pointer-events: none;
+  }
 
-  /* ---------------------------------------------------------------- stage */
+  /* ================================================================ stage */
   .onboard-stage {
     position: relative;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px;
-    padding: 48px;
     z-index: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--s-8);
+    padding: var(--s-7) var(--s-8) var(--s-8);
+    min-height: 100dvh;
   }
-  .onboard-rig { opacity: 0.9; }
+  .onboard-brand {
+    display: inline-flex; align-items: center; gap: var(--s-2);
+    align-self: flex-start;
+    font-family: var(--font-display);
+    font-size: var(--text-md);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+  .onboard-brand-mark { display: grid; place-items: center; }
+
+  .onboard-stage-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+    margin-block: auto;
+  }
+  .onboard-rig { opacity: 0.92; align-self: flex-start; margin-left: calc(var(--s-4) * -1); }
   .onboard-orb { display: grid; place-items: center; }
-  .onboard-stage-copy { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+
+  .onboard-stage-copy { display: flex; flex-direction: column; gap: var(--s-3); max-width: 30ch; }
+  .onboard-stage-copy > .mono {
+    font-size: var(--text-3xs);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
   .onboard-stage-copy h2 {
     font-family: var(--font-display);
-    font-size: clamp(2rem, 4.4vw, 3.2rem);
+    font-size: var(--text-3xl);
     line-height: 1.02;
     font-weight: 500;
     letter-spacing: -0.035em;
-    max-width: 22ch;
   }
   .onboard-stage-copy h2 em { font-style: italic; color: var(--cobalt-ink); }
 
-  /* ---------------------------------------------------------------- panel */
+  /* a running summary: what you have actually chosen, not decoration */
+  .onboard-recap { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--line-2); }
+  .onboard-recap div {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: var(--s-4);
+    padding: var(--s-3) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .onboard-recap dt {
+    font-family: var(--font-mono);
+    font-size: var(--text-3xs);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .onboard-recap dd { font-size: var(--text-sm); font-weight: 520; margin: 0; text-align: right; }
+  .onboard-recap dd.is-empty { color: var(--ink-3); font-weight: 400; }
+
+  /* ================================================================ panel */
   .onboard-panel {
     position: relative;
     z-index: 1;
-    display: flex; flex-direction: column; justify-content: center; gap: 20px;
-    padding: clamp(24px, 4vw, 56px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--s-6);
+    padding: var(--s-8) clamp(var(--s-6), 5vw, var(--s-11));
     background: var(--ground);
-    box-shadow: -30px 0 80px -60px rgba(8, 14, 30, 0.5);
+    box-shadow: -40px 0 90px -70px rgba(8, 14, 30, 0.55);
     min-height: 100dvh;
   }
-  .onboard-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .onboard-brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: var(--text-md); font-weight: 560; letter-spacing: -0.02em; }
-  .onboard-brand-mark { display: grid; place-items: center; }
-  .onboard-steps { display: flex; align-items: center; gap: 12px; }
-  .onboard-steps li { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: var(--text-3xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
-  .onboard-steps li span { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--text-3xs); }
+  .onboard-steps { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+  .onboard-steps li {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: var(--font-mono);
+    font-size: var(--text-3xs);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .onboard-steps li span {
+    display: grid; place-items: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    font-size: var(--text-3xs);
+  }
   .onboard-steps li.active { color: var(--ink); }
   .onboard-steps li.active span { background: var(--ink); color: var(--ground); box-shadow: none; }
   .onboard-steps li.done span { background: var(--moss); color: var(--on-accent); box-shadow: none; }
 
+  /* the question sits on the page — no card, no shadow, no border */
   .onboard-card {
-    display: flex; flex-direction: column; gap: 16px;
-    padding: clamp(20px, 3vw, 32px);
-    border-radius: var(--r-2xl);
-    background: var(--ground);
-    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-md);
-    max-width: 520px; width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+    width: 100%;
+    max-width: 520px;
     margin-inline: auto;
   }
-  .onboard-card h1 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); line-height: 1.05; outline: none; }
-  .onboard-body { display: flex; flex-direction: column; gap: 16px; }
-  .onboard-note { font-size: var(--text-xs); }
-  .onboard-actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
-  .onboard-foot { font-size: var(--text-xs); text-align: center; }
+  .onboard-card h1 {
+    font-family: var(--font-display);
+    font-size: var(--text-2xl);
+    line-height: 1.05;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    outline: none;
+  }
+  .onboard-body { display: flex; flex-direction: column; gap: var(--s-4); }
+  .onboard-note { font-size: var(--text-xs); line-height: 1.5; }
+  .onboard-actions { display: flex; align-items: center; gap: var(--s-2); padding-top: var(--s-2); }
+  .onboard-foot { font-size: var(--text-2xs); text-align: center; color: var(--ink-3); }
 
-  .onboard-worlds { display: flex; flex-direction: column; gap: 8px; }
+  /* --------------------------------------------------------------- worlds */
+  .onboard-worlds { display: flex; flex-direction: column; gap: var(--s-2); }
   .onboard-world {
-    display: flex; align-items: center; gap: 12px;
-    padding: 12px;
-    border-radius: var(--r-lg);
+    display: flex; align-items: center; gap: var(--s-3);
+    padding: var(--s-3);
+    border-radius: var(--r-md);
+    text-align: left;
     background: var(--ground);
     box-shadow: inset 0 0 0 1px var(--line);
     transition: box-shadow var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
-    text-align: left;
   }
   .onboard-world:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-sm); }
-  .onboard-world.active { box-shadow: inset 0 0 0 1.5px var(--cobalt); background: color-mix(in srgb, var(--cobalt) 5%, var(--ground)); }
-  .onboard-world b { display: block; font-size: var(--text-sm); font-weight: 560; }
-  .onboard-world small { font-size: var(--text-xs); color: var(--ink-3); line-height: 1.4; display: block; }
+  .onboard-world.active {
+    box-shadow: inset 0 0 0 1.5px var(--cobalt);
+    background: color-mix(in srgb, var(--cobalt) 4%, var(--ground));
+  }
+  .onboard-world b { display: block; font-size: var(--text-sm); font-weight: 540; }
+  .onboard-world small { display: block; font-size: var(--text-xs); color: var(--ink-3); line-height: 1.45; }
+  .onboard-world-glyph {
+    display: grid; place-items: center; flex: none;
+    width: 36px; height: 36px;
+    border-radius: var(--r-sm);
+    background: var(--ground-2);
+    font-size: var(--text-md);
+    line-height: 1;
+    color: var(--ink-2);
+  }
+  .onboard-world.active .onboard-world-glyph {
+    background: color-mix(in srgb, var(--cobalt) 10%, var(--ground));
+    color: var(--cobalt-ink);
+  }
   .world-check {
     display: grid; place-items: center; flex: none;
-    width: 20px; height: 20px; border-radius: 50%;
+    width: 20px; height: 20px;
+    border-radius: 50%;
     box-shadow: inset 0 0 0 1px var(--line-2);
   }
   .onboard-world.active .world-check { background: var(--cobalt); color: var(--on-accent); box-shadow: none; }
 
-  .onboard-budget { display: flex; flex-direction: column; gap: 8px; }
+  /* --------------------------------------------------------------- budget */
+  .onboard-budget { display: flex; flex-direction: column; gap: var(--s-3); }
+  .onboard-budget-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-4); }
+  .onboard-budget-head .mono { font-size: var(--text-3xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+  .onboard-budget-head strong {
+    font-family: var(--font-display);
+    font-size: var(--text-2xl);
+    font-weight: 500;
+    letter-spacing: -0.03em;
+  }
   .onboard-budget .range {
     -webkit-appearance: none; appearance: none;
-    width: 100%; height: 6px; border-radius: 8px;
+    width: 100%; height: 6px;
+    border-radius: var(--r-pill);
     background: linear-gradient(90deg, var(--cobalt) var(--fill, 50%), var(--line-2) var(--fill, 50%));
     outline: none;
   }
@@ -108,57 +212,76 @@
     width: 20px; height: 20px; border-radius: 50%; border: 0;
     background: var(--ground); box-shadow: 0 1px 4px rgba(8, 14, 30, 0.24);
   }
-  .onboard-presets { display: flex; gap: 4px; flex-wrap: wrap; }
-  .onboard-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; align-items: end; }
+  .onboard-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+  .onboard-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--s-3); align-items: end; }
 
-  .onboard-diag-link { align-self: flex-start; font-size: var(--text-xs); color: var(--cobalt-ink); text-decoration: underline; text-underline-offset: 3px; }
+  /* ----------------------------------------------------------- diagnostic */
+  .onboard-diag-link {
+    align-self: flex-start;
+    font-size: var(--text-xs);
+    color: var(--cobalt-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .onboard-diag-link:hover { color: var(--ink); }
   .onboard-diag {
-    display: flex; flex-direction: column; gap: 8px;
-    padding: 16px;
-    border-radius: var(--r-lg);
+    display: flex; flex-direction: column; gap: var(--s-2);
+    padding: var(--s-4);
+    border-radius: var(--r-md);
     background: var(--ground-2);
-    box-shadow: inset 0 0 0 1px var(--line);
   }
-  .onboard-diag-q { font-size: var(--text-sm); line-height: 1.55; font-weight: 500; }
-  .onboard-diag-options { display: flex; flex-direction: column; gap: 4px; }
+  .onboard-diag-q { font-size: var(--text-sm); line-height: 1.55; font-weight: 520; }
+  .onboard-diag-options { display: flex; flex-direction: column; gap: 6px; }
   .onboard-diag .option {
-    display: flex; gap: 8px; align-items: flex-start;
-    padding: 8px 12px;
+    display: flex; gap: var(--s-2); align-items: flex-start;
+    padding: var(--s-2) var(--s-3);
     border-radius: var(--r-sm);
     background: var(--ground);
     box-shadow: inset 0 0 0 1px var(--line);
-    font-size: var(--text-sm); text-align: left;
+    font-size: var(--text-sm);
+    text-align: left;
     transition: box-shadow var(--dur-1) var(--ease);
   }
   .onboard-diag .option:hover { box-shadow: inset 0 0 0 1px var(--cobalt); }
   .onboard-diag .option-key {
     display: grid; place-items: center; flex: none;
-    width: 20px; height: 20px; border-radius: 8px;
-    font-family: var(--font-mono); font-size: var(--text-3xs);
-    background: var(--ground-2); color: var(--ink-2);
-  }
-  .onboard-diag.done { background: var(--moss-soft); box-shadow: none; }
-  .onboard-diag.done p { font-size: var(--text-xs); line-height: 1.5; }
-
-  @media (max-width: 940px) {
-    .onboard { grid-template-columns: minmax(0, 1fr); }
-    .onboard-stage { min-height: 300px; padding: 32px 24px 8px; }
-    .onboard-stage .onboard-rig { transform: scale(0.66); margin-block: -56px; }
-    .onboard-panel { min-height: 0; box-shadow: none; border-top: 1px solid var(--line); padding: 24px 16px 40px; }
-    .onboard-card { box-shadow: none; padding: 4px 0; }
-    .onboard-row { grid-template-columns: minmax(0, 1fr); }
-  }
-}
-
-@layer page {
-  .onboard-world-glyph {
-    display: grid; place-items: center; flex: none;
-    width: 38px; height: 38px; border-radius: 12px;
+    width: 20px; height: 20px;
+    border-radius: var(--r-xs);
+    font-family: var(--font-mono);
+    font-size: var(--text-3xs);
     background: var(--ground-2);
-    box-shadow: inset 0 0 0 1px var(--line);
-    font-size: var(--text-md); line-height: 1;
     color: var(--ink-2);
   }
-  .onboard-world.active .onboard-world-glyph { background: color-mix(in srgb, var(--cobalt) 10%, var(--ground)); color: var(--cobalt-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cobalt) 26%, transparent); }
+  .onboard-diag.done { background: var(--moss-soft); }
+  .onboard-diag.done p { font-size: var(--text-xs); line-height: 1.55; }
+
+  /* =========================================================== responsive */
+  @media (max-width: 940px) {
+    .onboard { grid-template-columns: minmax(0, 1fr); }
+    .onboard-stage {
+      min-height: 0;
+      padding: var(--s-5) var(--s-5) var(--s-2);
+      gap: var(--s-3);
+    }
+    /* on a phone the sky is a header, not a room */
+    .onboard-stage-body { flex-direction: row; align-items: center; gap: var(--s-3); margin-block: 0; }
+    .onboard-rig { display: none; }
+    .onboard-stage-copy { max-width: none; gap: var(--s-1); }
+    .onboard-stage-copy h2 { font-size: var(--text-lg); }
+    .onboard-stage-copy > .mono { display: none; }
+    .onboard-recap { display: none; }
+    .onboard-panel {
+      min-height: 0;
+      padding: var(--s-4) var(--s-4) var(--s-8);
+      box-shadow: none;
+      border-top: 1px solid var(--line);
+    }
+    .onboard-card { max-width: none; }
+    .onboard-row { grid-template-columns: minmax(0, 1fr); }
+    .onboard-steps li { letter-spacing: 0.08em; }
+  }
+  @media (max-width: 480px) {
+    .onboard-steps li:not(.active):not(.done) { display: none; }
+    .onboard-actions { position: sticky; bottom: 0; background: var(--ground); padding-block: var(--s-3); }
+  }
 }

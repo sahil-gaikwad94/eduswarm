@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, Check, Sparkles, Target } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { useApp } from '../app/store';
 import { cx, formatMinutes } from '../lib/format';
 import { haptic } from '../lib/haptics';
@@ -15,7 +15,7 @@ import { loadCatalog, type CatalogQuestion } from '../lib/catalog';
 import { apiPost } from '../lib/api';
 import { UNIVERSES, universeById, type UniverseId } from '../lib/theme';
 import { SPRING } from '../motion/primitives';
-import { Button, Chip, Field, Input, Notice, Segmented } from '../components/ui';
+import { Button, Field, Input, Notice, Segmented } from '../components/ui';
 import { Orb, OrbitRig } from '../components/noosphere';
 import { PlainText } from '../components/RichText';
 import type { SkillLevel, User } from '../app/types';
@@ -151,33 +151,49 @@ export function Onboarding() {
     <main className="onboard" data-universe={form.goal}>
       <span className="onboard-wash" aria-hidden />
 
-      <section className="onboard-stage" aria-hidden>
-        <OrbitRig size={420} nodes={7} className="onboard-rig">
-          <motion.span layout className="onboard-orb" animate={{ scale: 1 }} transition={SPRING.gentle}>
-            <Orb size={orbitSize} state={step === 2 ? 'thinking' : 'idle'} />
-          </motion.span>
-        </OrbitRig>
-        <div className="onboard-stage-copy">
-          <p className="mono">Noösphere · {step + 1} / {STEPS.length}</p>
-          <h2>
-            {step === 0 && <>Hello, <em>{form.name.trim() || 'traveller'}</em>.</>}
-            {step === 1 && <>{universe.title}</>}
-            {step === 2 && <>{formatMinutes(form.dailyMinutes)} a day.</>}
-          </h2>
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {step === 0 && <Chip tone="outline"><Sparkles size={11} /> progress saved to your account</Chip>}
-            {step === 1 && <Chip tone="outline">{universe.world}</Chip>}
-            {step === 2 && <Chip tone="outline"><Target size={11} /> ≈ {weeklyChapters} chapters a week</Chip>}
+      <section className="onboard-stage">
+        <button type="button" className="onboard-brand" onClick={beginOnboarding} aria-label="EduSwarm home">
+          <span className="onboard-brand-mark" aria-hidden><Orb size={26} /></span>
+          <span>Noösphere</span>
+        </button>
+
+        <div className="onboard-stage-body">
+          <div className="onboard-rig" aria-hidden>
+            <OrbitRig size={360} nodes={7}>
+              <motion.span layout className="onboard-orb" animate={{ scale: 1 }} transition={SPRING.gentle}>
+                <Orb size={orbitSize} state={step === 2 ? 'thinking' : 'idle'} />
+              </motion.span>
+            </OrbitRig>
+          </div>
+          <div className="onboard-stage-copy">
+            <p className="mono">Noösphere · step {step + 1} of {STEPS.length}</p>
+            <h2>
+              {step === 0 && <>Hello, <em>{form.name.trim() || 'traveller'}</em>.</>}
+              {step === 1 && <>{universe.title}</>}
+              {step === 2 && <>{formatMinutes(form.dailyMinutes)} a day.</>}
+            </h2>
           </div>
         </div>
+
+        {/* what you have actually chosen so far — not decoration */}
+        <dl className="onboard-recap">
+          <div>
+            <dt>name</dt>
+            <dd className={form.name.trim() ? undefined : 'is-empty'}>{form.name.trim() || 'not set'}</dd>
+          </div>
+          <div>
+            <dt>world</dt>
+            <dd>{universe.short}</dd>
+          </div>
+          <div>
+            <dt>rhythm</dt>
+            <dd>{formatMinutes(form.dailyMinutes)} · ≈{weeklyChapters} chapters a week</dd>
+          </div>
+        </dl>
       </section>
 
       <section className="onboard-panel">
         <header className="onboard-head">
-          <button type="button" className="onboard-brand" onClick={beginOnboarding} aria-label="EduSwarm home">
-            <span className="onboard-brand-mark" aria-hidden><Orb size={26} /></span>
-            <span>Noösphere</span>
-          </button>
           <ol className="onboard-steps" aria-label="Setup progress">
             {STEPS.map((item, index) => (
               <li key={item.short} className={cx(index === step && 'active', index < step && 'done')} aria-current={index === step ? 'step' : undefined}>
@@ -238,9 +254,9 @@ export function Onboarding() {
           {step === 2 && (
             <div className="onboard-body">
               <div className="onboard-budget">
-                <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <div className="onboard-budget-head">
                   <span className="mono">daily budget</span>
-                  <strong className="num" style={{ fontFamily: 'var(--font-display)', fontSize: 28, fontWeight: 500 }}>{formatMinutes(form.dailyMinutes)}</strong>
+                  <strong className="num">{formatMinutes(form.dailyMinutes)}</strong>
                 </div>
                 <input
                   className="range"
@@ -265,7 +281,7 @@ export function Onboarding() {
                     </button>
                   ))}
                 </div>
-                <p className="dim" style={{ fontSize: 12.5 }}>About {weeklyChapters} chapters a week — the plan paces itself to this.</p>
+                <p className="dim onboard-note">About {weeklyChapters} chapters a week — the plan paces itself to this.</p>
               </div>
 
               <div className="onboard-row">

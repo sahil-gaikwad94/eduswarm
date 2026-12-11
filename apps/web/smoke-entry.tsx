@@ -33,6 +33,8 @@ class IO { observe() {} unobserve() {} disconnect() {} takeRecords() { return []
 g.ResizeObserver = RO; g.IntersectionObserver = IO;
 win.ResizeObserver = RO; win.IntersectionObserver = IO;
 g.localStorage = win.localStorage;
+win.localStorage.setItem('eduswarm.probe', '1');
+if (g.localStorage.getItem('eduswarm.probe') !== '1') { g.localStorage = win.localStorage; }
 g.sessionStorage = win.sessionStorage;
 
 const errors: string[] = [];
@@ -44,7 +46,7 @@ g.fetch = async (input: any, init?: any) => {
   const url = typeof input === 'string' ? input : input.url;
   // SMOKE_ANON: pretend nobody is signed in, so the landing / onboarding views
   // are reachable at all (they are session-driven).
-  if (process.env.SMOKE_ANON === '1' && /\/api\/(session|me)$/.test(url)) {
+  if (process.env.SMOKE_ANON === '1' && process.env.SMOKE_VIEW !== 'onboarding' && /\/api\/(session|me)$/.test(url)) {
     return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401, headers: { 'content-type': 'application/json' } });
   }
   const absolute = url.startsWith('http') ? url : `http://localhost:4000${url}`;
@@ -57,6 +59,13 @@ g.fetch = async (input: any, init?: any) => {
 win.localStorage.setItem('eduswarm.view', process.env.SMOKE_VIEW || 'app');
 win.localStorage.setItem('eduswarm.page', page);
 win.localStorage.setItem('eduswarm.guest', 'false');
+
+if (process.env.SMOKE_VIEW === 'onboarding') {
+  // No flag, no goals -> the server answers a fresh account and the app shows
+  // onboarding. Clearing the cache keeps the harness stateless between runs.
+  win.localStorage.removeItem('eduswarm.onboarded');
+  win.localStorage.removeItem('eduswarm.onboarding');
+}
 if (process.env.SMOKE_TOPIC) win.localStorage.setItem('eduswarm.topic', process.env.SMOKE_TOPIC);
 
 const { createRoot } = await import('react-dom/client');
@@ -67,6 +76,18 @@ const root = createRoot(win.document.getElementById('root')!);
 root.render(React.createElement(App));
 
 await new Promise((r) => setTimeout(r, 4500));
+
+// SMOKE_CLICK: walk a real path instead of forcing view state. Landing's
+// primary CTA calls proceed(), which routes a goal-less account to onboarding.
+if (process.env.SMOKE_CLICK) {
+  const find = () => Array.from(win.document.querySelectorAll('button, a')) as HTMLElement[];
+  const label = process.env.SMOKE_CLICK;
+  const target = find().find((el) => (el.textContent || '').trim().toLowerCase() === label.toLowerCase())
+    || find().find((el) => (el.textContent || '').toLowerCase().includes(label.toLowerCase()));
+  if (target) { target.click(); console.log('CLICKED', label); }
+  else console.log('CLICK_MISS', label);
+  await new Promise((r) => setTimeout(r, 2500));
+}
 const html = win.document.getElementById('root')!.innerHTML;
 require('fs').writeFileSync(`/tmp/smoke-${process.env.SMOKE_NAME || page}.html`, html);
 console.log('HTML LENGTH', html.length);
