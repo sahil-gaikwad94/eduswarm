@@ -521,3 +521,112 @@ Errors & Dead Ends), so verification is: `tsc --noEmit` on both workspaces,
 dashboard / profile / public profile / studio / onboarding, and `audit.mjs`
 over the emitted HTML (expect `PROBLEMS 0`). `audit.mjs` no longer
 false-positives on `NaN` inside base64 image data.
+
+---
+
+## 9. §7d — the first-party journal (Reads)
+
+The Reading Room aggregated the open web. In any environment without egress —
+a sandbox, a locked-down corporate network, an offline workshop — that means
+**every reader click dead-ends** and the feed sits at `building` forever.
+
+Treating that as an error state to style was the wrong instinct. An aggregator
+being unreachable is not an edge case; it is a normal Tuesday. So the app now
+ships reading material instead of only fetching it.
+
+**`apps/api/src/journal.ts`** holds five complete essays written for this
+curriculum: memory and the forgetting curve, cache coherence and false sharing,
+asymptotic complexity versus real constants, undecidability, and B+ trees with
+low selectivity. Each is ~900–1,100 words with real headings, tables, code and
+worked reasoning — not placeholder prose.
+
+| route | behaviour |
+| --- | --- |
+| `GET /api/journal` | public; entries as feed-shaped cards; outside the discovery pipeline |
+| `GET /api/reader?url=…journal.noosphere.dev/<slug>` | intercepted before any network call; served from memory |
+
+The interception happens **before** `readArticle`, so the journal does not
+depend on the SSRF allowlist, the fetch guard, the cache, or the extractor. It
+cannot 404 and it cannot be slow.
+
+### 9.1 Shelf order is an honesty decision
+
+The Journal is now the **default tab** in Reads, ahead of the Edition. The
+Edition is an aggregation and can legitimately be empty; a learner should not
+land on an empty shelf because a third party is down. The journal is always
+there.
+
+Visually the shelf is typed as a publication — ruled standfirst, dek, byline,
+one lead story with editorial weight, then "Also this month" — rather than
+another card grid, because that is what a publication looks like.
+
+### 9.2 The landing shelf was lying
+
+`SHELF` on the landing page advertised *Lil' Log*, *Josh W Comeau* and *OSTEP*.
+All real, all good, and the app could not open one of them. Three fake book
+spines were shipped on the front door. The shelf now shows three journal pieces
+the reader genuinely opens, with their real read times.
+
+---
+
+## 10. §7e — profile: removing furniture
+
+The complaint was "make it better, don't get irrelevant stuff". The screenshot
+showed a 132px purple orb rendering **in the same grid cell as the avatar**, so
+a sphere appeared to leak out from behind an initial letter.
+
+| was | now |
+| --- | --- |
+| Orb + initials stacked in one cell | `Portrait` component; the halo is a ring *on* the avatar |
+| 19 grey badges at 0% | earned badges as cards; one sentence when none; the 19 dark ones behind `<details>`, leading with the closest at 20% |
+| empty pulse tile wedged into a 4-up counter grid | its own week strip: total XP + "0 of 7 days active" |
+| mastery ring duplicating the level bar | removed |
+| "Customise / Share profile / Sign out" all equal weight | Customise is primary; Share is soft; Sign out is ghost |
+
+The rule this codifies: **a panel must earn its place by containing something
+true right now.** An empty 0% badge grid is not a display of progress, it is a
+display of the absence of progress, and it should not occupy the largest block
+on the page.
+
+---
+
+## 11. §7f — the cinematic layer
+
+"Code better cinematic intros, animations, videos & visuals — don't rely on
+image generation."
+
+**`apps/web/src/components/NoosphereField.tsx`** is a real n-body simulation on
+a canvas, not a video, Lottie file or generated image:
+
+- inverse-square attraction between bodies, softened (`d² + 900`) so nothing
+  diverges, with drag
+- a stable hash seeds positions on a jittered golden-angle spiral, so the sky is
+  the *same* sky on every visit rather than random noise
+- the pointer adds a gravity well; the field leans toward the cursor
+- DPR-aware, `ResizeObserver` for size, `IntersectionObserver` to stop
+  integrating offscreen, `visibilitychange` to stop in a hidden tab
+- `prefers-reduced-motion` renders **one** static frame after 40 sub-steps
+
+Why a simulation and not a loop: it reacts, it weighs nothing, and it is the
+product's own model. Thought has mass here — ideas attract each other and heavy
+ones pull light ones into orbit. The background is a picture of what the app
+does, not decoration behind it.
+
+It runs behind the landing hero, the home clock and the boot screen, so those
+three surfaces are visibly the same room.
+
+### 11.1 Masked line reveal
+
+`LineReveal` in `motion/primitives.tsx` clips each line in its own
+`overflow: hidden` box and lifts it in. Glyphs are **revealed** as they rise
+rather than faded in place. That distinction is the whole difference between
+type that feels authored and type that feels like a CSS transition. Reduced
+motion collapses to opacity with no mask, because a text rise is exactly the
+motion vestibular users opt out of.
+
+### 11.2 Continuity
+
+The hero had a moving sky and everything below it was flat, so the page read as
+one good screen followed by four panels. Added: a fixed low-opacity ambient wash
+behind the whole page, `RuleDraw` hairlines under each section head, and a
+falling (not bouncing) scroll cue at the fold.
