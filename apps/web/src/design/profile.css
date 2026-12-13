@@ -57,152 +57,137 @@
   @media (hover: none) { .identity-cover-edit { opacity: 1; } }
 
   /* ------------------------------------------------------------- portrait */
-  .identity-aura {
+  /* One element, one job. The old block stacked an Orb and the initials in the
+     same grid cell, which is why a 132px purple sphere appeared to be leaking
+     out from behind a letter. The portrait IS the avatar; the halo is a ring
+     drawn on it, not a second object competing for the same space. */
+  .identity-avatar {
     position: relative;
-    display: grid;
-    place-items: center;
-    width: 132px; height: 132px;
     flex: none;
-  }
-  .identity-aura .orb { --orb-size: 132px !important; opacity: 0.85; }
-  .identity-edit { position: relative; display: grid; place-items: center; cursor: pointer; }
-  .identity-edit-badge {
-    position: absolute;
-    right: 2px; bottom: 2px;
     display: grid; place-items: center;
-    width: 26px; height: 26px;
+    padding: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: transform var(--dur-2) var(--ease);
+  }
+  .identity-avatar:hover { transform: translateY(-2px); }
+  .identity-avatar::after {
+    content: '';
+    position: absolute; inset: -10px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+    opacity: 0;
+    transition: opacity var(--dur-2) var(--ease), inset var(--dur-2) var(--ease);
+  }
+  .identity-avatar:hover::after { opacity: 1; inset: -7px; }
+  .identity-avatar .avatar { box-shadow: 0 0 0 4px var(--ground), var(--shadow-md); }
+  .identity-avatar-edit {
+    position: absolute;
+    right: -2px; bottom: -2px;
+    display: grid; place-items: center;
+    width: var(--s-7); height: var(--s-7);
     border-radius: 50%;
     background: var(--ground);
     color: var(--ink-2);
     box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-sm);
     transition: color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
   }
-  .identity-edit:hover .identity-edit-badge { color: var(--cobalt); transform: scale(1.06); }
-  .identity-portrait {
-    position: relative;
-    display: grid; place-items: center;
-    width: 88px; height: 88px;
-    border-radius: 50%;
-    overflow: hidden;
-    background: var(--ground);
-    box-shadow: 0 0 0 4px var(--ground), 0 0 0 5px var(--line-2), var(--shadow-md);
-  }
-  .identity-portrait img { width: 100%; height: 100%; object-fit: cover; }
-  .identity-mono {
-    font-family: var(--font-display);
-    font-size: var(--text-2xl);
-    font-weight: 500;
-    color: var(--cobalt-ink);
-    letter-spacing: -0.02em;
-  }
+  .identity-avatar:hover .identity-avatar-edit { color: var(--cobalt); transform: scale(1.08); }
 
-  /* ---------------------------------------------------------------- copy */
-  .identity-copy { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
-  .identity-copy > .mono { font-size: var(--text-3xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
-  .identity-copy h1 {
-    font-family: var(--font-display);
-    font-size: var(--text-3xl);
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: -0.035em;
-  }
-  .identity-handle { display: flex; align-items: center; gap: var(--s-2); font-size: var(--text-sm); color: var(--ink-2); }
-  .identity-bio { font-size: var(--text-sm); color: var(--ink-2); max-width: 56ch; line-height: 1.6; margin-top: var(--s-1); }
+  .identity-eyebrow { color: var(--ink-3); }
 
-  .identity-level { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-3) 0 var(--s-1); flex-wrap: wrap; }
-  .identity-level .instrument { display: flex; flex-direction: column; }
-  .identity-level .instrument b { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 500; letter-spacing: -0.02em; line-height: 1; }
-  .identity-level .instrument small { font-family: var(--font-mono); font-size: var(--text-3xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+  /* ------------------------------------------------------------ level bar */
+  .identity-level {
+    display: flex; align-items: center; gap: var(--s-2);
+    max-width: 420px;
+  }
+  .identity-level-num {
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--ink-2);
+    padding: 2px 7px;
+    border-radius: var(--r-xs);
+    background: var(--ground-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
   .identity-bar {
-    width: 132px; height: 4px;
+    position: relative;
+    flex: 1 1 auto;
+    height: 3px;
+    min-width: 60px;
     border-radius: var(--r-pill);
-    background: color-mix(in srgb, var(--ink) 9%, transparent);
-    overflow: hidden;
-  }
-  .identity-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--cobalt); transition: width var(--dur-4) var(--ease); }
-
-  .identity-actions { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-3); }
-
-  .identity-score { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); flex: none; }
-  .identity-score .mono { font-size: var(--text-3xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
-
-  /* ========================================================== instruments */
-  .instrument-grid {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 1px;
-    border-radius: var(--r-lg);
     background: var(--line);
     overflow: hidden;
-    box-shadow: 0 0 0 1px var(--line);
   }
-  .instrument-tile {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: var(--s-4);
-    background: var(--ground);
-    transition: background-color var(--dur-2) var(--ease);
-  }
-  .instrument-tile:hover { background: var(--ground-2); }
-  .instrument-tile > svg { color: var(--ink-3); }
-  .instrument-tile b {
-    font-family: var(--font-display);
-    font-size: var(--text-2xl);
-    font-weight: 500;
-    letter-spacing: -0.03em;
-    line-height: 1.05;
-    margin-top: var(--s-2);
-  }
-  .instrument-tile small {
-    font-family: var(--font-mono);
-    font-size: var(--text-3xs);
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--ink-3);
-  }
-  .instrument-sub { font-size: var(--text-2xs); color: var(--ink-3); margin-top: 2px; }
-  .pulse-tile { justify-content: space-between; }
-  .pulse-tile .pulse { margin-top: var(--s-3); }
-
-  /* ============================================================== sections */
-  .you-section { display: flex; flex-direction: column; gap: var(--s-3); }
-  .you-section .section-head { align-items: flex-end; }
-
-  /* ---------------------------------------------------------------- badges */
-  .badge-field {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
-    gap: var(--s-2);
-  }
-  .badge {
-    display: flex; flex-direction: column; gap: var(--s-1);
-    padding: var(--s-4);
-    border-radius: var(--r-md);
-    background: var(--ground);
-    box-shadow: inset 0 0 0 1px var(--line);
-    opacity: 0.6;
-    transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
-  }
-  .badge:hover { opacity: 1; transform: translateY(-2px); }
-  .badge.unlocked { opacity: 1; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cobalt) 30%, transparent); }
-  .badge-dot {
-    display: grid; place-items: center;
-    width: 28px; height: 28px;
-    border-radius: 50%;
-    background: var(--ground-2);
-    color: var(--ink-3);
-    box-shadow: inset 0 0 0 1px var(--line);
-    margin-bottom: var(--s-1);
-  }
-  .badge.unlocked .badge-dot {
+  .identity-bar i {
+    position: absolute; inset: 0 auto 0 0;
+    border-radius: inherit;
     background: var(--cobalt);
-    color: var(--on-accent);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--cobalt) 14%, transparent);
+    transition: width var(--dur-3) var(--ease);
   }
-  .badge-progress { font-family: var(--font-mono); font-size: var(--text-3xs); }
-  .badge b { font-size: var(--text-sm); font-weight: 540; }
-  .badge small { font-size: var(--text-2xs); color: var(--ink-3); line-height: 1.45; }
+
+  /* ------------------------------------------------------- week strip */
+  .week-strip {
+    display: flex; flex-direction: column; gap: var(--s-3);
+    padding: var(--s-4) var(--s-5);
+    border-radius: var(--r-lg);
+    background: var(--ground);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .week-strip-head {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: var(--s-3);
+  }
+  .week-strip-head p { margin: 0; color: var(--ink-3); }
+  .week-strip-head b { font-size: var(--text-xl); font-weight: 560; letter-spacing: -0.02em; }
+  .week-strip-head > span { font-size: var(--text-xs); }
+  .week-strip .pulse { height: 96px; }
+
+  /* ------------------------------------------------------- badges */
+  .section-count { font-size: var(--text-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .badge-empty { font-size: var(--text-sm); margin: 0; }
+  .badge-field { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); }
+
+  .badge-locked {
+    margin-top: var(--s-3);
+    border-radius: var(--r-md);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .badge-locked > summary {
+    display: flex; align-items: center; gap: var(--s-2);
+    padding: var(--s-3) var(--s-4);
+    cursor: pointer;
+    list-style: none;
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+  }
+  .badge-locked > summary::-webkit-details-marker { display: none; }
+  .badge-locked > summary:hover { color: var(--ink); }
+  .badge-locked-hint { margin-left: auto; font-size: var(--text-2xs); color: var(--ink-3); }
+  .badge-locked-chev { transition: transform var(--dur-2) var(--ease); flex: none; }
+  .badge-locked[open] .badge-locked-chev { transform: rotate(180deg); }
+  .badge-locked-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+    gap: var(--s-1) var(--s-4);
+    padding: 0 var(--s-4) var(--s-4);
+  }
+  .badge-locked-row {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--s-2);
+    padding: var(--s-1) 0;
+    font-size: var(--text-xs);
+  }
+  .badge-locked-meter {
+    display: block; height: 3px; border-radius: var(--r-pill);
+    background: var(--line); overflow: hidden;
+  }
+  .badge-locked-meter i { display: block; height: 100%; background: var(--ink-3); border-radius: inherit; }
+  .badge-locked-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+  .badge-locked-pct { font-size: var(--text-2xs); }
 
   /* ----------------------------------------------------------- mastery */
   .mastery-table {
@@ -293,10 +278,8 @@
     .identity-copy h1 { font-size: var(--text-2xl); }
     .identity-handle, .identity-level, .identity-actions { justify-content: center; }
     .identity-bio { text-align: center; }
-    .identity-score { display: none; }
-    .identity-aura { width: 116px; height: 116px; }
-    .identity-aura .orb { --orb-size: 116px !important; }
-    .identity-portrait { width: 76px; height: 76px; }
+    .identity-avatar .avatar { width: 92px !important; height: 92px !important; }
+    .week-strip-head { flex-direction: column; align-items: flex-start; gap: var(--s-1); }
     .instrument-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .settings-row { flex-direction: column; align-items: flex-start; gap: var(--s-2); }
   }

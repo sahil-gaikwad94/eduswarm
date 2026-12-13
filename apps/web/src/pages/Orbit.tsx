@@ -19,6 +19,7 @@ import { BAND_LABEL, cx, firstName, formatMinutes, formatNumber, masteryBand } f
 import { SPRING } from '../motion/primitives';
 import { Button, Chip, Segmented, Sheet, Skeleton, Status } from '../components/ui';
 import { ArtPlate, Constellation, Dither, Orb, Pulse, RingLabel, type Star } from '../components/noosphere';
+import { NoosphereField } from '../components/NoosphereField';
 import { SkyClock } from '../components/SkyClock';
 import { SwarmAsk } from '../components/SwarmAsk';
 
@@ -156,6 +157,9 @@ export function Orbit() {
 
   return (
     <div className="orbit">
+      {/* The same simulated sky as the landing, quieter and wider, so the home
+          and the front door are visibly the same room. */}
+      <NoosphereField className="orbit-field" bodies={72} />
       {/* -------------------------------------------------- the sky, now.
           Not a card: the weather for this hour is painted onto the page and
           dissolved by a mask, and the object is the learner's own day. */}

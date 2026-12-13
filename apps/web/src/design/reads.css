@@ -234,3 +234,100 @@
     .saved-grid { grid-template-columns: minmax(0, 1fr); }
   }
 }
+
+/* ======================================================================
+   JOURNAL — the first-party shelf.
+   Deliberately unlike the Edition: no thumbnails, no lane chips, no score
+   badges. A journal is judged on typography, so this is a ruled editorial
+   page — measure, standfirst, byline — rather than another card grid.
+   ====================================================================== */
+.journal-body { display: flex; flex-direction: column; gap: var(--s-8); }
+
+.journal-lead {
+  position: relative;
+  display: flex; flex-direction: column; gap: var(--s-3);
+  padding-top: var(--s-5);
+  max-width: 74ch;
+}
+.journal-lead-rule {
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--ink) 0%, var(--ink) 96px, var(--line-2) 96px, var(--line-2) 100%);
+}
+.journal-kicker {
+  font-size: var(--text-3xs);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0;
+}
+.journal-lead-title {
+  font-size: var(--text-3xl);
+  line-height: 1.08;
+  letter-spacing: -0.022em;
+  font-weight: 600;
+  margin: 0;
+  text-wrap: balance;
+}
+.journal-lead-dek {
+  font-size: var(--text-lg);
+  line-height: 1.5;
+  color: var(--ink-2);
+  margin: 0;
+  max-width: 62ch;
+}
+.journal-lead-by { font-size: var(--text-sm); color: var(--ink-3); margin: 0; }
+.journal-lead-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+
+.journal-rest-wrap { display: flex; flex-direction: column; gap: var(--s-4); }
+.journal-rest {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: var(--s-4);
+}
+.journal-card {
+  display: flex; flex-direction: column; gap: var(--s-2);
+  padding: var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
+}
+.journal-card:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-sm); }
+.journal-card h3 {
+  font-size: var(--text-base);
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+  font-weight: 570;
+  margin: 0;
+  text-wrap: pretty;
+}
+.journal-card-dek {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--ink-2);
+  margin: 0;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.journal-card-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s-2);
+  margin-top: auto;
+  padding-top: var(--s-2);
+}
+.journal-save {
+  display: inline-grid; place-items: center;
+  width: var(--s-8); height: var(--s-8);
+  border-radius: 50%;
+  color: var(--ink-3);
+  transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+}
+.journal-save:hover { color: var(--ink); background: var(--ground-2); }
+.journal-skeleton { display: flex; flex-direction: column; gap: var(--s-4); }
+
+@media (max-width: 640px) {
+  .journal-lead-title { font-size: var(--text-2xl); }
+  .journal-lead-dek { font-size: var(--text-base); }
+  .journal-rest { grid-template-columns: minmax(0, 1fr); }
+}

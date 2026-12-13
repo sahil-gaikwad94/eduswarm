@@ -58,7 +58,7 @@
   .chapter-spine-plate { isolation: isolate; }
   .hero-body,
   .lab-head-copy, .lab-readout,
-  .identity-copy, .identity-aura, .identity-score,
+  .identity-copy, .identity-avatar,
   .reads-head > :not(.art3d) { position: relative; z-index: 1; }
 
   /* orbit: a gyroscope behind the sky map heading */

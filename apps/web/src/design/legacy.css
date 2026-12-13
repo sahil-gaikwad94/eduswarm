@@ -12,83 +12,12 @@
    layer below ui, so it can only style what nothing else claims.
    ---------------------------------------------------------------------- */
 @layer ui-legacy {
-  /* ------------------------------------------------------------ buttons */
-    .btn {
-      position: relative;
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      height: 48px; padding: 0 24px;
-      border-radius: var(--r-pill);
-      font-family: var(--font-display); font-size: 1.03rem; font-weight: 600; letter-spacing: 0.005em;
-      white-space: nowrap; text-decoration: none;
-      transition: transform var(--dur-1) var(--ease), box-shadow var(--dur-2) var(--ease), background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), filter var(--dur-1) var(--ease);
-    }
-  /* The one solid pill per screen: ink on paper. Accent colour is reserved
-       for the `accent` feel via --cta on secondary emphasis, never neon. */
-    .btn-primary {
-      background: var(--solid); color: var(--solid-ink);
-      box-shadow: var(--shadow-sm);
-    }
-  .btn-primary:hover { filter: brightness(1.12); }
-  .btn-ink { background: var(--solid); color: var(--solid-ink); box-shadow: var(--shadow-sm); }
-  .btn-secondary { background: var(--surface); color: var(--ink); border: 1px solid var(--line-2); box-shadow: var(--shadow-sm); }
-  .btn-secondary:hover { border-color: var(--ink-3); }
-  .btn-soft { background: var(--surface-3); color: var(--ink); }
-  .btn-soft:hover { background: color-mix(in srgb, var(--surface-3) 80%, var(--ink)); }
-  .btn-ghost { background: transparent; color: var(--ink-2); }
-  .btn-ghost:hover { background: var(--surface-3); color: var(--ink); }
-  .btn-danger { background: var(--error-soft); color: var(--error); }
-  .btn-flame { background: var(--signal-soft); color: var(--signal); border: 1px solid var(--line-2); box-shadow: var(--shadow-sm); }
-  .btn-lime { background: var(--success-soft); color: var(--success); border: 1px solid var(--line-2); box-shadow: var(--shadow-sm); }
-  .btn-sm { height: 38px; padding: 0 16px; font-size: 0.92rem; }
-  .btn-sm svg { width: 15px; height: 15px; }
-  .btn-lg { height: 60px; padding: 0 32px; font-size: 1.2rem; }
-  .btn-lg svg { width: 20px; height: 20px; }
-  .btn-block { width: 100%; }
-  .icon-btn {
-      width: 42px; height: 42px; flex: none;
-      display: inline-grid; place-items: center;
-      border-radius: 50%;
-      background: var(--surface); border: 1px solid var(--line-2); color: var(--ink-2);
-      transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
-    }
-  .icon-btn:hover { border-color: var(--ink-3); color: var(--ink); transform: translateY(-1px); }
-  .icon-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-  /* -------------------------------------------------------------- cards */
-    .card {
-      position: relative;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: var(--r-xl);
-      box-shadow: var(--shadow-sm);
-      padding: var(--card-pad);
-      min-width: 0;
-    }
-  .card-inset { background: var(--surface-2); box-shadow: none; }
-  .card-interactive {
-      cursor: pointer; text-align: left;
-      transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
-    }
-  .card-interactive:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); border-color: var(--line-2); }
-  .card-interactive:active { transform: translateY(-1px) scale(0.99); }
-  @media (prefers-reduced-motion: reduce) {
-      .card-interactive:hover, .card-interactive:active { transform: none; }
-    }
-  /* ------------------------------------------------- pills + filter chips */
-    .pill {
-      display: inline-flex; align-items: center; gap: 4px;
-      height: 28px; padding: 0 12px;
-      border-radius: var(--r-pill);
-      background: var(--surface-3); color: var(--ink-2);
-      font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.02em;
-      white-space: nowrap;
-    }
-  .pill-accent { background: var(--cobalt-soft); color: var(--cobalt-ink); }
-  .pill-gold { background: var(--warning-soft); color: var(--warning); }
-  .pill-lime, .pill-success { background: var(--success-soft); color: var(--success); }
-  .pill-warning { background: var(--warning-soft); color: var(--warning); }
-  .pill-flame { background: var(--signal-soft); color: var(--signal); }
-  .pill-error { background: var(--error-soft); color: var(--error); }
-  .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  /* The old .btn / .btn-* / .icon-btn / .card / .chip definitions lived here.
+     They were deleted in the cascade pass: the kit (ui.css) owns every one
+     of those names, and keeping a second, older copy is how the whole app
+     ended up rendering 48px buttons and a bordered .card nobody designed.
+     What follows is only the legacy bridge the old primitives still use. */
+
   /* ------------------------------------------------------------- inputs */
     .field { display: grid; gap: 4px; min-width: 0; }
   /* Form feedback (Input/Textarea/Select primitives set aria-invalid). */

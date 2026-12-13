@@ -16,6 +16,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { useApp } from '../store';
 import { Brand } from '../../components/Brand';
 import { Button } from '../../components/ui';
+import { NoosphereField } from '../../components/NoosphereField';
 
 /** Staged, honest copy. Advance is driven by time, but the exit is the truth. */
 const STAGES = [
@@ -61,8 +62,11 @@ export function BootScreen() {
       animate={leaving ? { opacity: 0 } : { opacity: 1 }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
     >
-      {/* the ground: a single soft field, no card, no border */}
+      {/* the ground: a single soft field, no card, no border — and behind it,
+          the same simulation the landing runs, so the first two seconds and the
+          front door are unmistakably the same place. */}
       <span className="boot-sky" aria-hidden />
+      <NoosphereField className="boot-field" bodies={54} interactive={false} />
 
       <div className="boot-frame">
         {/* ------------------------------------------------------- the mark */}

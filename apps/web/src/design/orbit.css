@@ -352,3 +352,28 @@
   .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   @media (max-width: 760px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
 }
+
+@layer page {
+/* ======================================================================
+   HOME FIELD — the same simulation as the landing, quieter.
+   Behind everything, invisible at the top edge, strongest behind the clock.
+   ====================================================================== */
+.orbit { position: relative; isolation: isolate; }
+.orbit-field {
+  position: absolute;
+  top: -60px; left: 50%;
+  translate: -50% 0;
+  width: min(1500px, 150%);
+  height: 920px;
+  z-index: 0;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(70% 60% at 50% 26%, #000 0%, #000 38%, transparent 78%);
+  mask-image: radial-gradient(70% 60% at 50% 26%, #000 0%, #000 38%, transparent 78%);
+  opacity: 0.62;
+}
+.orbit > *:not(.orbit-field) { position: relative; z-index: 1; }
+@media (max-width: 720px) {
+  .orbit-field { height: 620px; opacity: 0.42; }
+}
+@media (prefers-reduced-motion: reduce) { .orbit-field { opacity: 0.35; } }
+}

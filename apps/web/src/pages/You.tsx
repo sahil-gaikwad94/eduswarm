@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  ArrowRight, Award, Bookmark, Camera, Check, Flame, Layers, LogOut, Moon, Share2, Shield, Sun, Target, User as UserIcon, Copy,
+  ArrowRight, Award, Bookmark, Camera, Check, ChevronDown, Flame, Layers, LogOut, Moon, Share2, Shield, Sun, Target, User as UserIcon,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet, apiPatch } from '../lib/api';
@@ -74,7 +74,10 @@ export function You() {
     .filter((row) => row.score > 0)
     .sort((a, b) => b.score - a.score);
   const avgMastery = masteryScores.length ? Math.round(masteryScores.reduce((sum, row) => sum + row.score, 0) / masteryScores.length) : 0;
-  const unlocked = achievements.filter((item) => item.unlocked);
+  const scored = achievements.map((item) => ({ ...item, pct: (item.current / Math.max(1, item.target)) * 100 }));
+  const unlocked = scored.filter((item) => item.unlocked);
+  const locked = scored.filter((item) => !item.unlocked).sort((a, b) => b.pct - a.pct);
+  const closest = locked[0] || { title: '—', pct: 0 };
   const xp = dashboard?.xp || 0;
   const level = dashboard?.level;
 
@@ -89,6 +92,9 @@ export function You() {
       return { date: key, value: 0, today: key === today };
     });
   }, [dashboard?.week]);
+
+  const weekTotal = week.reduce((sum, day) => sum + day.value, 0);
+  const activeDays = week.filter((day) => day.value > 0).length;
 
   const saveSettings = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -158,19 +164,12 @@ export function You() {
           <Camera size={12} />
           <span>Cover</span>
         </button>
-        <div className="identity-aura">
-          <button type="button" className="identity-edit" onClick={() => setIdentityOpen(true)} aria-label="Customise your profile">
-          <Orb size={168} state="idle" />
-          <span className="identity-edit-badge" aria-hidden><UserIcon size={13} /></span>
+        <button type="button" className="identity-avatar" onClick={() => setIdentityOpen(true)} aria-label="Change your portrait">
+          <Portrait user={user} size={116} />
+          <span className="identity-avatar-edit" aria-hidden><Camera size={12} /></span>
         </button>
-          <span className="identity-portrait">
-            {user?.avatar?.photo
-              ? <img src={user.avatar.photo} alt="" />
-              : <span className="identity-mono">{initials(user?.name)}</span>}
-          </span>
-        </div>
         <div className="identity-copy">
-          <p className="mono">{universe.short} · member since {humanDate(user?.createdAt, { year: false })}</p>
+          <p className="mono identity-eyebrow">{universe.short} · since {humanDate(user?.createdAt, { year: false })}</p>
           <h1>{user?.name || 'Learner'}</h1>
           <p className="identity-handle">
             @{user?.handle || 'learner'}
@@ -178,75 +177,98 @@ export function You() {
           </p>
           {user?.bio && <p className="identity-bio">{user.bio}</p>}
           <div className="identity-level">
-            <span className="instrument"><b className="num">L{level?.level ?? 1}</b><small>Level</small></span>
+            <span className="identity-level-num num">L{level?.level ?? 1}</span>
             <span className="identity-bar"><i style={{ width: `${level?.progress ?? 0}%` }} /></span>
             <small className="dim">{level ? `${formatNumber(Math.max(0, level.needed - level.into))} XP to L${level.level + 1}` : 'light a chapter to begin'}</small>
           </div>
           <div className="identity-actions">
-            <Button size="sm" variant="soft" icon={<UserIcon size={14} />} onClick={() => setIdentityOpen(true)}>Customise</Button>
-            <Button size="sm" variant="soft" icon={<Share2 size={14} />} onClick={() => { window.location.hash = `#/u/${user?.handle || 'demo_learner_user'}`; }}>Share profile</Button>
+            <Button size="sm" variant="primary" icon={<UserIcon size={14} />} onClick={() => setIdentityOpen(true)}>Customise</Button>
+            <Button size="sm" variant="soft" icon={<Share2 size={14} />} onClick={() => { window.location.hash = `#/u/${user?.handle || 'demo_learner_user'}`; }}>Share</Button>
             <Button size="sm" variant="ghost" icon={<LogOut size={14} />} onClick={() => void signOut()}>Sign out</Button>
           </div>
-        </div>
-        <div className="identity-score">
-          <RingLabel value={avgMastery} size={104} stroke={5} />
-          <small className="mono">average mass</small>
         </div>
       </motion.section>
 
       {/* ------------------------------------------------------- instruments */}
       <section className="instrument-grid" aria-label="Instruments">
         <div className="instrument-tile">
-          <Flame size={16} className="dim" />
+          <span className="instrument-icon"><Flame size={15} /></span>
           <b className="num">{dashboard?.streak?.current || 0}</b>
           <small>day streak</small>
           <span className="instrument-sub">longest {dashboard?.streak?.longest || 0}</span>
         </div>
         <div className="instrument-tile">
-          <Target size={16} className="dim" />
+          <span className="instrument-icon"><Target size={15} /></span>
           <b className="num">{dashboard?.totalAttempts ? `${Math.round(dashboard.accuracy)}%` : '—'}</b>
           <small>accuracy</small>
           <span className="instrument-sub">{dashboard?.totalAttempts || 0} attempts</span>
         </div>
         <div className="instrument-tile">
-          <Layers size={16} className="dim" />
+          <span className="instrument-icon"><Layers size={15} /></span>
           <b className="num">{completed.size}</b>
           <small>chapters lit</small>
           <span className="instrument-sub">of {topics.length}</span>
         </div>
         <div className="instrument-tile">
-          <Award size={16} className="dim" />
+          <span className="instrument-icon"><Award size={15} /></span>
           <b className="num">{unlocked.length}</b>
           <small>badges</small>
           <span className="instrument-sub">of {achievements.length}</span>
         </div>
-        <div className="instrument-tile pulse-tile">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <small>this week</small>
-            <span className="mono">{formatNumber(xp)} xp</span>
+      </section>
+
+      <section className="week-strip" aria-label="This week">
+        <header className="week-strip-head">
+          <div>
+            <p className="mono">This week</p>
+            <b className="num">{formatNumber(weekTotal)} XP</b>
           </div>
-          <Pulse days={week} mini />
-        </div>
+          <span className="dim">{activeDays} of 7 days active</span>
+        </header>
+        <Pulse days={week} />
       </section>
 
       {/* ------------------------------------------------------ achievements */}
       <section className="you-section">
         <header className="section-head">
           <div><p className="mono">Constellation of badges</p><h2>Achievements</h2></div>
-          <span className="dim" style={{ fontSize: 13 }}>{unlocked.length} earned</span>
+          <span className="section-count">{unlocked.length} of {achievements.length}</span>
         </header>
-        <div className="badge-field">
-          {achievements.map((achievement) => (
-            <div key={achievement.id} className={cx('badge', achievement.unlocked && 'unlocked')} title={achievement.desc}>
-              <span className="badge-dot" aria-hidden>
-                {achievement.unlocked ? <Check size={12} /> : <span className="badge-progress">{Math.round((achievement.current / Math.max(1, achievement.target)) * 100)}%</span>}
-              </span>
-              <b>{achievement.title}</b>
-              <small>{achievement.desc}</small>
-            </div>
-          ))}
-          {!achievements.length && <Skeleton kind="card" style={{ height: 120 }} />}
-        </div>
+        {achievements.length ? (
+          <>
+            {unlocked.length > 0 ? (
+              <div className="badge-field">
+                {unlocked.map((achievement) => (
+                  <div key={achievement.id} className="badge unlocked" title={achievement.desc}>
+                    <span className="badge-dot" aria-hidden><Check size={12} /></span>
+                    <b>{achievement.title}</b>
+                    <small>{achievement.desc}</small>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="dim badge-empty">Nothing earned yet — your first study kit unlocks First Steps.</p>
+            )}
+            {locked.length > 0 && (
+              <details className="badge-locked">
+                <summary>
+                  <span>{locked.length} still dark</span>
+                  <span className="badge-locked-hint">closest: {closest.title} · {Math.round(closest.pct)}%</span>
+                  <ChevronDown size={14} className="badge-locked-chev" aria-hidden />
+                </summary>
+                <div className="badge-locked-grid">
+                  {locked.map((achievement) => (
+                    <div key={achievement.id} className="badge-locked-row" title={achievement.desc}>
+                      <span className="badge-locked-meter" aria-hidden><i style={{ width: `${Math.min(100, achievement.pct)}%` }} /></span>
+                      <span className="badge-locked-name">{achievement.title}</span>
+                      <span className="num dim badge-locked-pct">{Math.round(achievement.pct)}%</span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
+          </>
+        ) : <Skeleton kind="card" style={{ height: 120 }} />}
       </section>
 
       {/* --------------------------------------------------------- mastery */}

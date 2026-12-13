@@ -23,7 +23,7 @@ import { ArticleReader } from '../components/Reader';
 import { PlainText } from '../components/RichText';
 import type { FeedCard as FeedCardData, FeedResponse, SavedItem } from '../components/discover/types';
 
-type View = 'for-you' | 'briefs' | 'saved';
+type View = 'journal' | 'for-you' | 'briefs' | 'saved';
 
 const LANE_COPY: Record<string, string> = {
   'worth-your-time': 'Worth your time',
@@ -48,10 +48,21 @@ function writeBriefs(briefs: Brief[]): void {
   try { localStorage.setItem(BRIEF_KEY, JSON.stringify(briefs.slice(0, 20))); } catch { /* private mode */ }
 }
 
+type JournalEntry = {
+  cardId: string; candidateId: string; title: string; publisher: string; author?: string;
+  description: string; canonicalUrl: string; readingMinutes: number; publishedAt: string;
+  topics: string[]; lane: string;
+};
+
 export function Reads() {
   const { topics, selected, guest, user, openSignIn, choose } = useApp();
   const { toast } = useToast();
-  const [view, setView] = useState<View>('for-you');
+  // The journal is first-party and always available, so it is the honest
+  // default: aggregation can be down, moved, or behind a wall, and the learner
+  // should still land on something they can read this second.
+  const [view, setView] = useState<View>('journal');
+  const [journal, setJournal] = useState<JournalEntry[]>([]);
+  const [journalLoading, setJournalLoading] = useState(true);
 
   // ---- feed
   const [cards, setCards] = useState<FeedCardData[]>([]);
@@ -104,6 +115,15 @@ export function Reads() {
   }, [guest]);
 
   useEffect(() => { void loadFeed(); void loadSavedIds(); }, [loadFeed, loadSavedIds, owner]);
+
+  useEffect(() => {
+    let alive = true;
+    apiGet('/api/journal')
+      .then((data: { entries?: JournalEntry[] }) => { if (alive) setJournal(data.entries || []); })
+      .catch(() => { if (alive) setJournal([]); })
+      .finally(() => { if (alive) setJournalLoading(false); });
+    return () => { alive = false; };
+  }, []);
 
   // Building editions resolve by polling the run once, then reloading the feed.
   useEffect(() => {
@@ -255,6 +275,7 @@ export function Reads() {
             value={view}
             onChange={(id) => setView(id as View)}
             items={[
+              { id: 'journal', label: 'Journal', icon: <FileText size={14} />, count: journal.length || undefined },
               { id: 'for-you', label: 'Edition', icon: <Newspaper size={14} /> },
               { id: 'briefs', label: 'Swarm briefs', icon: <Sparkles size={14} />, count: briefs.length },
               { id: 'saved', label: 'Saved', icon: <Bookmark size={14} /> },
@@ -272,6 +293,59 @@ export function Reads() {
           </div>
         )}
       </header>
+
+      {view === 'journal' && (
+        <div className="reads-body journal-body">
+          {journalLoading ? (
+            <div className="journal-skeleton">
+              <Skeleton kind="card" style={{ height: 280 }} />
+              <div className="journal-rest">{[0, 1, 2, 3].map((i) => <Skeleton key={i} kind="card" style={{ height: 150 }} />)}</div>
+            </div>
+          ) : journal.length ? (
+            <>
+              {/* The lead is a real article, so it gets real editorial weight:
+                  a ruled standfirst, the dek, and the first paragraph as proof
+                  there is something behind the click. */}
+              <article className="journal-lead">
+                <div className="journal-lead-rule" aria-hidden />
+                <p className="mono journal-kicker">Noösphere Journal · {journal[0].readingMinutes} min read</p>
+                <h2 className="journal-lead-title">{journal[0].title}</h2>
+                <p className="journal-lead-dek">{journal[0].description}</p>
+                <p className="journal-lead-by">By {journal[0].author || 'the Noösphere desk'}</p>
+                <div className="journal-lead-actions">
+                  <Button variant="ink" iconRight={<ArrowUpRight size={14} />} onClick={() => { setReaderCard(null); setReaderUrl(journal[0].canonicalUrl); }}>
+                    Read now
+                  </Button>
+                  <Button variant="ghost" icon={savedIds.has(journal[0].candidateId) ? <BookmarkCheck size={14} /> : <Bookmark size={14} />} onClick={() => void toggleSave(journal[0] as unknown as FeedCardData)}>
+                    {savedIds.has(journal[0].candidateId) ? 'Saved' : 'Save'}
+                  </Button>
+                </div>
+              </article>
+
+              <section className="journal-rest-wrap" aria-label="More from the journal">
+                <header className="lane-head"><h2>Also this month</h2><span className="mono">{journal.length - 1}</span></header>
+                <div className="journal-rest">
+                  {journal.slice(1).map((entry) => (
+                    <article key={entry.candidateId} className="journal-card">
+                      <p className="mono journal-kicker">{entry.readingMinutes} min · {humanDate(entry.publishedAt, { year: false })}</p>
+                      <h3>{entry.title}</h3>
+                      <p className="journal-card-dek">{entry.description}</p>
+                      <div className="journal-card-foot">
+                        <Button size="sm" variant="soft" icon={<ArrowUpRight size={13} />} onClick={() => { setReaderCard(null); setReaderUrl(entry.canonicalUrl); }}>Read</Button>
+                        <button type="button" className="journal-save" onClick={() => void toggleSave(entry as unknown as FeedCardData)} aria-label={savedIds.has(entry.candidateId) ? 'Remove from saved' : 'Save'}>
+                          {savedIds.has(entry.candidateId) ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            </>
+          ) : (
+            <EmptyState icon={<FileText size={22} />} title="The journal is empty" text="That should not happen — these articles ship with the app. Reload, and if it persists the API is unreachable." />
+          )}
+        </div>
+      )}
 
       {view === 'for-you' && (
         <div className="reads-body">

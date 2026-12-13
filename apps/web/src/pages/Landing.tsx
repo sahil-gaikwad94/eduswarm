@@ -26,10 +26,11 @@ import { useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { cx } from '../lib/format';
 import { UNIVERSES, type UniverseId } from '../lib/theme';
-import { NumberTicker, Reveal, WordRotate } from '../motion/primitives';
+import { LineReveal, NumberTicker, Reveal, RuleDraw, WordRotate } from '../motion/primitives';
 import { Button, Chip } from '../components/ui';
 import { Brand } from '../components/Brand';
 import { Orb, OrbitRig, Pulse } from '../components/noosphere';
+import { GrainOverlay, NoosphereField } from '../components/NoosphereField';
 
 const HERO_WORDS = ['becomes weight.', 'pulls ideas in.', 'bends the syllabus.', 'stays lit.'];
 
@@ -115,16 +116,23 @@ export function Landing() {
 
       {/* ------------------------------------------------------------ hero */}
       <section className="front-hero" ref={heroRef}>
+        {/* The sky is a simulation, not a picture: bodies attract each other and
+            lean toward the cursor. It is the product's own model, so the first
+            thing a visitor sees is the thing the app actually does. */}
+        <NoosphereField className="front-field" bodies={104} />
+        <GrainOverlay opacity={0.03} />
         <div className="front-hero-copy">
           <Reveal>
             <p className="mono front-eyebrow"><span className="front-dot" aria-hidden /> Noösphere · a study space with physics</p>
           </Reveal>
-          <Reveal delay={0.08}>
-            <h1 className="front-title">
-              Thought has mass.<br />
-              Mastery <WordRotate words={HERO_WORDS} />
-            </h1>
-          </Reveal>
+          <LineReveal
+            className="front-title"
+            delay={0.12}
+            lines={[
+              <>Thought has mass.</>,
+              <>Mastery <WordRotate words={HERO_WORDS} /></>,
+            ]}
+          />
           <Reveal delay={0.16}>
             <p className="front-lead">
               The ideas you practise become heavy, and heavy ideas pull the rest of the syllabus into place.

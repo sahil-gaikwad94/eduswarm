@@ -219,3 +219,20 @@
     .boot-orbit, .boot-sweep, .boot-core, .boot-stage-dot { animation: none !important; }
   }
 }
+
+@layer shell {
+/* The boot field: almost subliminal. It exists so the loading screen has depth
+   rather than a flat wash, and so the intro and the landing share a sky. */
+.boot-field {
+  position: absolute;
+  inset: -10%;
+  width: 120%; height: 120%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.4;
+  -webkit-mask-image: radial-gradient(60% 55% at 50% 46%, #000 0%, #000 40%, transparent 76%);
+  mask-image: radial-gradient(60% 55% at 50% 46%, #000 0%, #000 40%, transparent 76%);
+}
+.boot-frame, .boot-foot { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .boot-field { opacity: 0.22; } }
+}

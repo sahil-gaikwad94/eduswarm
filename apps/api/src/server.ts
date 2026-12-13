@@ -56,6 +56,7 @@ import {
 import { buildLocalPack, type PackDepth } from './localPack.js';
 import { resourcesFor } from './resources.js';
 import { canonicalReaderUrl, fetchReaderImage, readArticle } from './reader.js';
+import { journalCards, journalEntries, journalAsArticle, journalSlugFromUrl } from './journal.js';
 import { issueToken, verifyToken, verifyBearerToken, issueLoginCode, redeemLoginCode, bearerFromHeader } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
 import { completeChat, llmProviderInfo, modelChain, summarizeFailure } from './llm.js';
@@ -977,9 +978,30 @@ const readerDeps = {
   runtimeUrl: runtime,
 };
 
+/**
+ * The Noösphere Journal. Deliberately public and deliberately outside the
+ * discovery pipeline: these articles ship with the build, so this endpoint
+ * cannot fail because an aggregator, a publisher or the network did.
+ */
+app.get('/api/journal', (_req: Request, res: Response) => {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({
+    entries: journalCards(),
+    origin: 'journal.noosphere.dev',
+    generatedAt: new Date().toISOString(),
+  });
+});
+
 app.get('/api/reader', async (req: Request, res: Response) => {
   const url = String(req.query.url || '').trim();
   if (!url) return res.status(400).json({ error: 'A reading URL is required.' });
+  // First-party journal: served from memory, so it opens even with no egress.
+  const journalSlug = journalSlugFromUrl(url);
+  if (journalSlug) {
+    const entry = journalAsArticle(journalEntries().find((row) => row.slug === journalSlug)!);
+    res.set('Cache-Control', 'private, max-age=600');
+    return res.json(entry);
+  }
   try {
     const article = await readArticle(url, readerDeps);
     res.set('Cache-Control', 'private, max-age=1800');

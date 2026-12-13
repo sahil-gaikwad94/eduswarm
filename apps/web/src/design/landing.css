@@ -305,3 +305,60 @@
     .front-stats { flex-wrap: wrap; gap: 16px 20px; }
   }
 }
+
+/* ======================================================================
+   THE FIELD — a simulated sky behind the hero, not a hero image.
+   Sits under the copy, above the page ground, and fades out at the edges so
+   it never reads as a rectangle pasted behind text.
+   ====================================================================== */
+.front-hero { position: relative; isolation: isolate; }
+.front-field {
+  position: absolute;
+  inset: -6% -10% -4%;
+  width: 120%;
+  height: 110%;
+  z-index: 0;
+  pointer-events: none;
+  /* dissolve on every edge so the canvas has no visible border */
+  -webkit-mask-image: radial-gradient(120% 90% at 62% 34%, #000 0%, #000 46%, transparent 82%);
+  mask-image: radial-gradient(120% 90% at 62% 34%, #000 0%, #000 46%, transparent 82%);
+  opacity: 0.9;
+}
+.front-hero-copy, .front-hero-stage { position: relative; z-index: 1; }
+.grain-overlay {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+:root[data-theme='dark'] .grain-overlay { mix-blend-mode: screen; opacity: 0.05 !important; }
+@media (prefers-reduced-motion: reduce) { .front-field { opacity: 0.55; } }
+@media (max-width: 900px) {
+  .front-field { inset: -2% -24% 0; width: 148%; opacity: 0.55; }
+  .front-hero-stage { display: none; }
+}
+
+/* ======================================================================
+   CINEMATIC TYPE — masked line reveal.
+   Each line is clipped by its own overflow box, so the glyphs are *revealed*
+   as they rise instead of fading in place. This is the difference between
+   type that feels authored and type that feels like a CSS transition.
+   ====================================================================== */
+.line-reveal { margin: 0; }
+.line-reveal-mask {
+  display: block;
+  overflow: hidden;
+  /* room for descenders and the italic overshoot of the rotated word */
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+.line-reveal-line { display: inline-block; will-change: transform; }
+
+.rule-draw {
+  display: block;
+  height: 1px;
+  width: 100%;
+  transform-origin: left center;
+  background: var(--line-2);
+}

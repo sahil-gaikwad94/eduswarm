@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
-  AnimatePresence, animate, motion, useDragControls, useReducedMotion, useScroll, useSpring,
+  AnimatePresence, animate, motion, useDragControls, useReducedMotion, useScroll, useSpring, useTransform,
 } from 'framer-motion';
 import { X } from 'lucide-react';
 import { clamp, cx } from '../lib/format';
@@ -397,4 +397,93 @@ export function HoldButton({
       <span className="hold-label">{children}</span>
     </button>
   );
+}
+
+/* ==========================================================================
+   Cinematic type — the reveal used by the landing and the home hero.
+
+   A blur-fade in place is what every generic site does, and it is why the type
+   never feels authored. This version masks each line behind its own overflow
+   clip and lifts it into place, so the words appear to *rise out of the
+   baseline* rather than fade in. Two properties make it feel like film rather
+   than like a CSS transition:
+
+     1. the mask means letters are revealed, not faded — no half-visible type
+     2. the stagger is per line and the easing is a long, slow out-curve
+
+   Reduced motion collapses to a plain opacity change with no mask, because a
+   text rise is exactly the kind of motion vestibular users opt out of.
+   ========================================================================== */
+
+export function LineReveal({
+  lines,
+  className,
+  delay = 0,
+  stagger = 0.075,
+  as = 'h1',
+}: {
+  lines: Array<React.ReactNode>;
+  className?: string;
+  delay?: number;
+  stagger?: number;
+  as?: 'h1' | 'h2' | 'p' | 'div';
+}) {
+  const reduced = useReducedMotion();
+  const Tag = motion[as] as typeof motion.div;
+
+  if (reduced) {
+    return <Tag className={className}>{lines.map((line, index) => <span key={index} className="line-reveal-line">{line} </span>)}</Tag>;
+  }
+
+  return (
+    <Tag className={cx('line-reveal', className)} initial="hidden" animate="show">
+      {lines.map((line, index) => (
+        <span className="line-reveal-mask" key={index}>
+          <motion.span
+            className="line-reveal-line"
+            variants={{
+              hidden: { y: '110%', opacity: 0 },
+              show: { y: '0%', opacity: 1 },
+            }}
+            transition={{ duration: 0.85, delay: delay + index * stagger, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {line}
+          </motion.span>
+        </span>
+      ))}
+    </Tag>
+  );
+}
+
+/**
+ * A slow horizontal rule that draws itself. Used to divide landing sections —
+ * a full-width hairline that animates reads as an editorial page turning rather
+ * than as a `border-bottom`.
+ */
+export function RuleDraw({ className, delay = 0 }: { className?: string; delay?: number }) {
+  const reduced = useReducedMotion();
+  return (
+    <motion.span
+      className={cx('rule-draw', className)}
+      initial={reduced ? { opacity: 0 } : { scaleX: 0, opacity: 1 }}
+      whileInView={reduced ? { opacity: 1 } : { scaleX: 1 }}
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 1.1, delay, ease: [0.16, 1, 0.3, 1] }}
+      aria-hidden
+    />
+  );
+}
+
+/**
+ * Parallax with a spring, not a scroll listener per frame.
+ *
+ * `useTransform` on a shared motion value costs no re-render, so this stays
+ * smooth on a phone. The clamp is deliberate: large parallax on text is the
+ * fastest way to make a page feel like a template.
+ */
+export function useParallax(range = 40) {
+  const reduced = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const y = useTransform(scrollYProgress, [0, 1], [0, -range]);
+  return reduced ? 0 : y;
 }
