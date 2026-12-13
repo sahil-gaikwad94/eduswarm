@@ -361,4 +361,63 @@
   width: 100%;
   transform-origin: left center;
   background: var(--line-2);
+
+  /* ------------------------------------------------------------ scroll cue
+     A hairline that travels downward, not a bouncing chevron. It says "there
+     is a page below this", which is the only job a scroll cue has. */
+  .front-scroll {
+    position: absolute;
+    left: 50%; bottom: var(--s-5);
+    translate: -50% 0;
+    display: flex; flex-direction: column; align-items: center; gap: var(--s-2);
+    z-index: 3;
+    color: var(--ink-3);
+    font-size: var(--text-3xs);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition: color var(--dur-2) var(--ease);
+  }
+  .front-scroll:hover { color: var(--ink); }
+  .front-scroll-line {
+    display: block;
+    width: 1px; height: 42px;
+    background: linear-gradient(to bottom, transparent, var(--ink-3) 40%, var(--ink-3));
+    transform-origin: top center;
+    animation: front-scroll-fall 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  @keyframes front-scroll-fall {
+    0%   { transform: scaleY(0.1); opacity: 0; }
+    35%  { transform: scaleY(1);   opacity: 1; }
+    70%  { transform: scaleY(1);   opacity: 1; }
+    100% { transform: scaleY(0.1) translateY(24px); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .front-scroll-line { animation: none; opacity: 0.6; }
+  }
+  @media (max-width: 900px) { .front-scroll { display: none; } }
+
+  /* the drawn rule that opens each section */
+  .front-rule { margin: var(--s-6) 0 0; }
+  .front-section .front-head + .front-rule { margin-bottom: var(--s-6); }
+
+  /* ---------------------------------------------- ambient page atmosphere
+     One fixed, extremely faint wash behind the whole page. This is what makes
+     the landing feel continuous instead of like four separate panels: the hero
+     field fades out, and this carries the same light down to the footer. */
+  .front { position: relative; isolation: isolate; }
+  .front::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(58% 42% at 76% 6%, color-mix(in srgb, var(--cobalt) 13%, transparent), transparent 70%),
+      radial-gradient(46% 38% at 12% 42%, color-mix(in srgb, var(--violet, var(--cobalt)) 8%, transparent), transparent 72%),
+      radial-gradient(52% 40% at 62% 92%, color-mix(in srgb, var(--cobalt) 7%, transparent), transparent 74%);
+    opacity: 0.75;
+  }
+  :root[data-theme='dark'] .front::before { opacity: 1; }
+
 }

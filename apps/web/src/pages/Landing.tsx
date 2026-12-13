@@ -49,10 +49,11 @@ const SHIPPED = [
   { icon: ShieldCheck, title: 'Evidence, not vibes', copy: 'Claims carry sources. Nothing is generated without something to check it against.' },
 ];
 
-const SHELF = [
-  { title: 'Lil’ Log', publisher: 'Lilian Weng', universe: 'AI / ML', blurb: 'Exhaustive surveys of agents, RLHF and diffusion.' },
-  { title: 'Josh W Comeau', publisher: 'Josh W Comeau', universe: 'Full-stack', blurb: 'Interactive deep dives that make frontend click.' },
-  { title: 'OSTEP', publisher: 'Arpaci-Dusseau', universe: 'GATE CSE', blurb: 'The free operating-systems book — deep and readable.' },
+/** Real journal pieces — the shelf advertises what the app can actually open. */
+const SHELF: Array<{ title: string; publisher: string; universe: string; blurb: string; minutes: number }> = [
+  { title: 'Your brain forgets on a schedule', publisher: 'Noösphere Journal', universe: 'Memory', blurb: 'Forgetting is a decay curve you can read, predict, and flatten.', minutes: 4 },
+  { title: 'The cache that lies', publisher: 'Noösphere Journal', universe: 'Systems', blurb: 'Two cores, one array, and a loop forty times slower than it should be.', minutes: 5 },
+  { title: 'Big-O is a lie you tell interviewers', publisher: 'Noösphere Journal', universe: 'Algorithms', blurb: 'O(n log n) losing to O(n²) is not a paradox. It is constants.', minutes: 4 },
 ];
 
 const UNIVERSE_TAG: Record<UniverseId, string> = { 'gate-cs': 'PYQ-first', 'web-dev': 'Build-ready', 'ai-ml': 'Model-native' };
@@ -198,6 +199,10 @@ export function Landing() {
           </div>
           <span className="front-stage-cap mono">the app, not a mockup</span>
         </motion.div>
+        <a className="front-scroll" href="#laws" aria-label="Scroll to the three laws">
+          <span className="front-scroll-line" aria-hidden />
+          <span className="mono">scroll</span>
+        </a>
       </section>
 
       {/* ------------------------------------------------------------ laws */}
@@ -207,6 +212,7 @@ export function Landing() {
           <h2>Three laws hold the whole thing together.</h2>
           <p className="front-head-lead">Not a metaphor pasted on top — the interface literally behaves this way.</p>
         </Reveal>
+        <RuleDraw className="front-rule" />
         <div className="front-laws">
           {LAWS.map((law, index) => (
             <Reveal key={law.title} delay={index * 0.06}>
@@ -319,7 +325,7 @@ export function Landing() {
                 <div className="front-book-face">
                   <span className="mono">{book.universe}</span>
                   <h3>{book.title}</h3>
-                  <p className="front-book-pub">{book.publisher}</p>
+                  <p className="front-book-pub">{book.publisher} · {book.minutes} min</p>
                 </div>
                 <p className="front-book-blurb">{book.blurb}</p>
               </article>
