@@ -1,26 +1,48 @@
 /**
- * Dev-only kit gallery — every primitive in every state on one page.
- * Open /?kit in dev to audit the component language before it is used.
+ * Swarm UI — the eduSwarm design system (dev-only, /?kit).
+ * Documentation chapters: Actions, Motion, Surfaces, Labels, Inputs,
+ * Navigation, Feedback. Everything here ships in the app.
  */
 import React, { useState } from 'react';
 import {
-  Badge, Button, Card, Chip, Field, IconButton, Input, Marquee, Mood, ScrollProgress, Select, Skeleton, Sticker,
-  Switch, Textarea, Tooltip, useToast, Avatar, Banner, Empty,
+  Badge, Banner, Button, Card, Chip, Empty, IconButton, Input, ScrollProgress,
+  Select, Skeleton, Switch, Textarea, Tooltip, useToast,
 } from '../components/primitives';
 import { Ring } from '../motion/primitives';
-import { ArrowRight, BookOpen, Flame, Search, Sparkles, Star } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BookOpen, Flame, Search, Sparkles, Star } from 'lucide-react';
 import '../design/gallery.css';
 
-function Section({ n, title, note, children }: { n: string; title: string; note?: string; children: React.ReactNode }) {
+const INDEX = [
+  { id: 'gk-actions', n: '01', title: 'Actions', desc: 'Buttons in all variants, sizes and states.' },
+  { id: 'gk-motion', n: '02', title: 'Motion', desc: 'Spring presets used across the app.' },
+  { id: 'gk-surfaces', n: '03', title: 'Surfaces', desc: 'Cards in plain, pop, spotlight and inset variants.' },
+  { id: 'gk-labels', n: '04', title: 'Labels', desc: 'Pills, chips and badges that report state.' },
+  { id: 'gk-inputs', n: '05', title: 'Inputs', desc: 'Fields with hints and errors wired in.' },
+  { id: 'gk-navigation', n: '06', title: 'Navigation', desc: 'Tabs and segmented controls, one shared thumb.' },
+  { id: 'gk-feedback', n: '07', title: 'Feedback', desc: 'Skeletons, banners, toasts and empty states.' },
+];
+
+function Section({ id, n, title, note, children }: { id: string; n: string; title: string; note?: string; children: React.ReactNode }) {
   return (
-    <section className="gk-section">
-      <header className="gk-head">
-        <span className="gk-n">{n}</span>
-        <h2>{title}</h2>
-        {note && <p>{note}</p>}
+    <section id={id} className="gk-card">
+      <header className="gk-head2">
+        <span className="gk-n2">{n}</span>
+        <div>
+          <h2>{title}</h2>
+          {note && <p>{note}</p>}
+        </div>
       </header>
       <div className="gk-body">{children}</div>
     </section>
+  );
+}
+
+function SpecRow({ name, note, children }: { name: string; note: string; children: React.ReactNode }) {
+  return (
+    <div className="gk-spec">
+      <div className="gk-spec-preview">{children}</div>
+      <div className="gk-spec-copy"><b>{name}</b><small>{note}</small></div>
+    </div>
   );
 }
 
@@ -38,52 +60,78 @@ export function KitGallery() {
   const [tab, setTab] = useState('notes');
   const [chips, setChips] = useState<string[]>(['Weak topics']);
   const [on, setOn] = useState(true);
-  const [text, setText] = useState('');
   const toggle = (c: string) => setChips((v) => (v.includes(c) ? v.filter((x) => x !== c) : [...v, c]));
 
   return (
     <div className="gk">
       <ScrollProgress />
-      <header className="gk-top sky-island-banner">
-        <span className="sticker">Kit 2.0</span>
-        <h1>Calm kit</h1>
-        <p>Every primitive, every state — warm paper, soft shadows, tokens only. If it looks touchable, it is.</p>
+
+      <header className="gk-top">
+        <span className="pill pill-gold">Design system · v6.0</span>
+        <h1>Swarm UI</h1>
+        <p>Components, states and motion tokens used across eduSwarm.</p>
+        <p className="gk-meta">7 sections · light + dark</p>
       </header>
 
-      <Section n="01" title="Buttons" note="Soft shadow; hover lifts, press settles. Loading shows a spinner and disables.">
-        <Row label="Variants">
-          <Button>Set out</Button>
-          <Button variant="ink">Continue</Button>
-          <Button variant="secondary">Review</Button>
-          <Button variant="soft">Swap world</Button>
-          <Button variant="ghost">Skip</Button>
-          <Button variant="danger">Reset</Button>
-        </Row>
-        <Row label="With icons">
-          <Button iconRight={<ArrowRight />}>Today's quest</Button>
-          <Button variant="ink" icon={<Flame />}>Light this place</Button>
-          <Button variant="secondary" icon={<BookOpen />} size="sm">Open notes</Button>
-        </Row>
-        <Row label="Sizes + states">
-          <Button size="sm">Small</Button>
-          <Button>Default</Button>
-          <Button size="lg" iconRight={<Sparkles />}>Large</Button>
+      <div className="gk-index">
+        {INDEX.map((s) => (
+          <a key={s.id} href={`#${s.id}`} className="gk-tile">
+            <span className="gk-tile-top"><span className="mono gk-tile-n">{s.n}</span><ArrowUpRight size={15} aria-hidden /></span>
+            <span className="gk-tile-title">{s.title}</span>
+            <span className="gk-tile-desc">{s.desc}</span>
+          </a>
+        ))}
+      </div>
+
+      <nav className="gk-nav" aria-label="Kit sections">
+        {INDEX.map((s) => (
+          <a key={s.id} href={`#${s.id}`}>{s.title}</a>
+        ))}
+      </nav>
+
+      <Section id="gk-actions" n="01" title="Actions" note="Squircle buttons. Hover lifts 1px (pointer-fine only), press settles to 0.97 on pointerdown, loading disables.">
+        <SpecRow name="Primary" note="The one solid action per screen."><Button>Continue</Button></SpecRow>
+        <SpecRow name="Ink" note="Same solid, used on dark surfaces."><Button variant="ink">Start drill</Button></SpecRow>
+        <SpecRow name="Secondary" note="Paired actions and low emphasis."><Button variant="secondary">Review</Button></SpecRow>
+        <SpecRow name="Ghost" note="Quiet dismissal. No fill, no border."><Button variant="ghost">Skip</Button></SpecRow>
+        <SpecRow name="Danger" note="Destructive only. Never the default focus."><Button variant="danger">Delete draft</Button></SpecRow>
+        <SpecRow name="With icons" note="18px icons, 9px gap, never both sides.">
+          <Button iconRight={<ArrowRight size={18} />}>Today&apos;s quest</Button>
+          <Button variant="ink" icon={<Flame size={18} />}>Light this place</Button>
+          <Button variant="secondary" icon={<BookOpen size={18} />} size="sm">Open notes</Button>
+        </SpecRow>
+        <SpecRow name="Sizes + states" note="Small is never below a 44px touch target in the app.">
+          <Button size="sm">Skip</Button>
+          <Button>Continue</Button>
+          <Button size="lg" iconRight={<Sparkles size={18} />}>Start free</Button>
           <Button disabled>Disabled</Button>
           <Button loading>Saving</Button>
-          <Button variant="accent">Accent CTA</Button>
-        </Row>
-        <Row label="Icon only">
+          <Button variant="accent">Review cards</Button>
+        </SpecRow>
+        <SpecRow name="Icon only" note="42px squircle well, labelled for screen readers.">
           <Tooltip label="Search" hint="Places, questions, notes · ⌘K"><IconButton label="Search"><Search /></IconButton></Tooltip>
           <Tooltip label="Save for later" hint="Adds to your Discover saves"><IconButton label="Save"><Star /></IconButton></Tooltip>
           <IconButton label="Toggle theme"><Sparkles /></IconButton>
-        </Row>
+        </SpecRow>
       </Section>
 
-      <Section n="02" title="Cards" note="Soft by default; pop when you can pick it up; spotlight when it invites the cursor.">
+      <Section id="gk-motion" n="02" title="Motion" note="Spring presets referenced by components. Exits run faster than entrances. All motion stops under reduced-motion.">
+        <SpecRow name="Press" note="Buttons and chips scale to 0.97 on pointerdown, 120ms."><Button>Continue</Button></SpecRow>
+        <SpecRow name="Enter — settle 280/22" note="Page entrances and value landings. One slight overshoot, then rest."><Chip active>Page enter</Chip></SpecRow>
+        <SpecRow name="Sheets — soft 260/24" note="Bottom sheets, drawers and large panels. Calm, no overshoot."><Chip active>Sheet</Chip></SpecRow>
+        <SpecRow name="Pop — 520/16" note="Badges, segmented thumbs and selection feedback."><Chip active>Selected</Chip></SpecRow>
+        <SpecRow name="Exit" note="Exits fade in 160ms — always faster than entrances."><Chip>Exiting</Chip></SpecRow>
+        <div className="gk-type">
+          <h1 className="mark">Big display</h1>
+          <p className="lead">Body copy is <a className="link-swipe" href="#top">Instrument Sans</a>, links highlight instead of turning blue, and numbers never shift layout while they tick.</p>
+        </div>
+      </Section>
+
+      <Section id="gk-surfaces" n="03" title="Surfaces" note="Soft by default; pop when you can pick it up; spotlight when it invites the cursor.">
         <div className="gk-grid">
           <Card>
             <span className="eyebrow">Plain</span>
-            <h3>Today's quest</h3>
+            <h3>Today&apos;s quest</h3>
             <p className="dim">Functional dependencies, three examples, one proof.</p>
           </Card>
           <Card pop>
@@ -105,27 +153,13 @@ export function KitGallery() {
         </div>
       </Section>
 
-      <Section n="03" title="Labels" note="Pills describe, stickers celebrate, moods report state.">
+      <Section id="gk-labels" n="04" title="Labels" note="Pills describe state, chips filter. Press a chip — it pops.">
         <Row label="Pills">
           <span className="pill">Unexplored</span>
           <span className="pill pill-accent">GATE CS</span>
           <span className="pill pill-gold">15 due</span>
           <span className="pill pill-lime">Mastered</span>
-          <span className="pill pill-flame">3 strikes</span>
-        </Row>
-        <Row label="Stickers">
-          <Sticker>New this week</Sticker>
-          <Sticker tone="lime" tilt>+40 XP</Sticker>
-          <Sticker tone="coral">Due today</Sticker>
-          <Sticker tone="blue">Exam trap</Sticker>
-          <Sticker tone="violet">Recall</Sticker>
-        </Row>
-        <Row label="Moods">
-          <Mood tone="success" live>Published</Mood>
-          <Mood tone="warning">Needs review</Mood>
-          <Mood tone="error">Broken link</Mood>
-          <Mood tone="blue">Draft</Mood>
-          <Mood tone="violet">In review</Mood>
+          <span className="pill pill-flame">3 mistakes</span>
         </Row>
         <Row label="Chips">
           <Chip active={chips.includes('Weak topics')} onClick={() => toggle('Weak topics')}>Weak topics</Chip>
@@ -143,28 +177,15 @@ export function KitGallery() {
         </Row>
       </Section>
 
-      <Section n="04" title="Inputs" note="Labels live inside the field until you type.">
+      <Section id="gk-inputs" n="05" title="Inputs" note="Labels, hints and errors wired by the primitives. 16px text on touch — no zoom hijack.">
         <div className="gk-grid gk-grid-2">
-          <Field label="Handle" hint="Shown on your hero card.">
-            <input className="input" placeholder="demo_learner" defaultValue="demo_learner" />
-          </Field>
-          <div className="field-float">
-            <label className="field-label" htmlFor="gk-float">Doubt about this section</label>
-            <input id="gk-float" className="input" placeholder=" " value={text} onChange={(e) => setText(e.target.value)} />
-          </div>
-          <Field label="Daily goal">
-            <select className="select" defaultValue="60"><option value="60">60 minutes</option><option value="30">30 minutes</option></select>
-          </Field>
-          <Field label="Note" hint="Autosaved locally.">
-            <textarea className="textarea" rows={3} placeholder="What confused you?" />
-          </Field>
-          <Input label="Handle (new Input)" hint="Label, hint and error wired by the primitive." placeholder="demo_learner" />
-          <Input label="With error" error="That handle is taken." defaultValue="taken" />
-          <Select label="Daily goal (new Select)" defaultValue="60">
+          <Input label="Handle" hint="Shown on your profile card." placeholder="demo_learner" />
+          <Input label="Email" error="That email is already registered." defaultValue="taken@eduswarm.app" />
+          <Select label="Daily goal" defaultValue="60">
             <option value="60">60 minutes</option>
             <option value="30">30 minutes</option>
           </Select>
-          <Textarea label="Doubt (new Textarea)" rows={3} placeholder="What confused you?" />
+          <Textarea label="Doubt" hint="Autosaved locally." rows={3} placeholder="What confused you?" />
         </div>
         <Row label="Switch">
           <Switch checked={on} onChange={setOn} label="Reduce motion" />
@@ -172,7 +193,7 @@ export function KitGallery() {
         </Row>
       </Section>
 
-      <Section n="05" title="Navigation" note="Tabs sink into an inset track.">
+      <Section id="gk-navigation" n="06" title="Navigation" note="Tabs and segmented controls share one layout-animated thumb.">
         <Row label="Tabs">
           <div className="tabs" role="tablist">
             {['notes', 'practice', 'videos'].map((k) => (
@@ -188,7 +209,7 @@ export function KitGallery() {
         </Row>
       </Section>
 
-      <Section n="06" title="Feedback" note="Skeletons, banners, empty states and toasts.">
+      <Section id="gk-feedback" n="07" title="Feedback" note="Skeletons hold space, banners explain, toasts confirm.">
         <div className="gk-grid gk-grid-2">
           <Card>
             <Skeleton kind="title" />
@@ -200,42 +221,19 @@ export function KitGallery() {
           </Card>
           <div style={{ display: 'grid', gap: 12 }}>
             <Banner tone="success" title="Saved">Your note is on this device.</Banner>
-            <Banner tone="warning" title="Two places went cold">Review them before the boss fight.</Banner>
+            <Banner tone="warning" title="Two chapters went cold">Review them before the mock.</Banner>
             <Banner tone="error" title="That diagram did not render">Reload the figure to try again.</Banner>
           </div>
         </div>
         <Row label="Toast">
-          <Button size="sm" variant="secondary" onClick={() => toast({ text: '+40 XP · Tidewater', icon: <Sparkles size={16} /> })}>Fire a toast</Button>
+          <Button size="sm" variant="secondary" onClick={() => toast({ text: '+40 XP — streak saved', icon: <Sparkles size={16} /> })}>Fire a toast</Button>
         </Row>
         <div className="gk-grid gk-grid-2">
-          <Empty icon={<Search />} title="No places here yet" text="Scout a region to fill this list." action={<Button size="sm">Scout</Button>} />
+          <Empty icon={<Search />} title="Nothing here yet" text="Try a different search or clear the filters." action={<Button size="sm">Clear filters</Button>} />
           <Card style={{ display: 'grid', placeItems: 'center', gap: 10 }}>
-            <Ring value={0.62} size={96} label="Mastery 62%"><b>62%</b></Ring>
+            <Ring value={0.62} size={76} label="Mastery 62%"><b>62%</b></Ring>
             <span className="eyebrow">Mastery</span>
           </Card>
-        </div>
-        <Row label="Avatars">
-          <Avatar name="Demo Learner" hue={28} />
-          <Avatar name="Asha Rao" hue={210} size="lg" />
-          <Avatar name="Kabir" hue={150} size="sm" />
-        </Row>
-      </Section>
-
-      <Section n="07" title="Motion objects" note="Marquee, progress, highlighters.">
-        <Marquee duration={26}>
-          <div className="gk-marquee">
-            <span>Variable fonts</span><Sticker tone="lime">Hold to confirm</Sticker>
-            <span>Morphing tooltips</span><Sticker tone="coral">Micro cards</Sticker>
-            <span>Status moods</span><Sticker tone="violet">Scroll progress</Sticker>
-          </div>
-        </Marquee>
-        <div className="gk-row">
-          <span className="gk-label">Type</span>
-          <div className="gk-items gk-type">
-            <h1 className="mark">Big display</h1>
-            <p className="lead">Body copy is <a className="link-swipe" href="#top">Instrument Sans</a>, and links swipe a highlighter underneath instead of turning blue.</p>
-            <div className="squiggle" style={{ width: 220 }} />
-          </div>
         </div>
       </Section>
     </div>

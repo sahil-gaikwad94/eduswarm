@@ -12,6 +12,7 @@ import { haptic } from '../lib/haptics';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Odometer } from '../motion/primitives';
 import { Dots } from '../motion/primitives';
+import { SubjectIcon } from '../components/SubjectIcon';
 import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
@@ -145,9 +146,9 @@ export function Flashcards() {
       <ArtStage art="loot" view="right" className="practice-stage">
         <div className="stage-content practice-hero">
           <div className="practice-hero-text">
-            <p className="stage-eyebrow">Loot · spaced repetition</p>
+            <p className="stage-eyebrow">Flashcards · spaced repetition</p>
             <h1 className="stage-title">Recall, then grade the haul</h1>
-            <p className="stage-sub">Say the answer before you open the chest. The scheduler brings each card back right before you would forget it.</p>
+            <p className="stage-sub">Say the answer aloud, then grade yourself. Cards return on a spaced schedule.</p>
             {forecast && forecast.projectedRetention !== null && (
               <p className="stage-sub forecast-line" role="status">
                 Exam-day recall: <b>{forecast.projectedRetention}%</b>
@@ -158,8 +159,8 @@ export function Flashcards() {
           </div>
           <p className="stage-num">{queue.length}<span>chests left</span></p>
           <div className="stage-chips">
-            <span className="stage-chip"><Layers size={15} /> {queue.length} chests left</span>
-            <span className="stage-chip"><Check size={15} /> {done} opened</span>
+            <span className="stage-chip"><Layers size={15} /> {queue.length} cards left</span>
+            <span className="stage-chip"><Check size={15} /> {done} reviewed</span>
             <span className="stage-chip"><Sparkles size={15} /> +{done * 4} XP</span>
           </div>
         </div>
@@ -169,7 +170,7 @@ export function Flashcards() {
         <Card>
           <Empty
             icon={<Lock size={26} />}
-            title="Loot needs an account"
+            title="Flashcards need an account"
             text="Sign in and the cards from your places come back on a spaced schedule."
             action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
           />
@@ -184,7 +185,7 @@ export function Flashcards() {
         <div className="flashcard-shell animate-rise">
           <div className="flashcard-progress">
             <span className={cx('pill', card.fresh ? 'pill-accent' : 'pill-gold')}>{card.fresh ? 'New chest' : 'Due chest'}</span>
-            {topicTitle && <span className="dim">{topicTitle}</span>}
+            {topicTitle && <span className="dim" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><SubjectIcon title={topicTitle} style={{ width: 15, height: 15, flex: 'none' }} />{topicTitle}</span>}
             <span className="grow" />
             <span className="num"><Odometer value={done} /> / {Math.max(total, done + queue.length)}</span>
           </div>
@@ -251,10 +252,10 @@ export function Flashcards() {
           <Card>
             <Empty
               icon={<Check size={26} />}
-              title={done ? 'Stash cleared — superb recall.' : 'Clear sky — nothing due'}
+              title={done ? 'Session complete.' : 'Nothing due'}
               text={done
-                ? `You opened ${done} chest${done === 1 ? '' : 's'} this session. They will return right before you forget.`
-                : 'Clear sky for now. Crack a place’s stash anyway, or set out to a new place to add more.'}
+                ? `You reviewed ${done} card${done === 1 ? '' : 's'} this session. They will return before you forget.`
+                : 'Nothing due right now. Study a topic below, or start a new chapter to add more cards.'}
               action={(
                 <div className="row wrap">
                   <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={load}>Check again</Button>
@@ -265,7 +266,7 @@ export function Flashcards() {
           </Card>
 
           <Card className="deck-picker">
-            <p className="eyebrow">Crack a stash now</p>
+            <p className="eyebrow">Study a topic now</p>
             <h2>Pull a place’s cards into this session</h2>
             <label className="field">
               <span className="field-label">Place</span>
@@ -274,7 +275,7 @@ export function Flashcards() {
               </select>
             </label>
             <Button variant="soft" icon={<Layers size={16} />} disabled={deckBusy || !deckTopic} onClick={() => void studyTopic()}>
-              {deckBusy ? 'Opening…' : 'Open the stash'}
+              {deckBusy ? 'Opening…' : 'Start these cards'}
             </Button>
           </Card>
         </div>

@@ -12,7 +12,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Check, CircleHelp, Clock, Code2, Flag, Flame, Gauge, Layers, Lock, MessageSquare, Play, Plus, Sparkles, Swords, Target, Trophy, Wrench, X, Zap,
 } from 'lucide-react';
-import { TideStage } from '../components/TideStage';
 import { clearPracticePreselect, preselectPractice, readPracticePreselect, useApp, type PracticeTabId } from '../app/store';
 import { KitPractice, PracticeHub } from './Practice';
 import { apiGet, apiPost } from '../lib/api';
@@ -76,20 +75,20 @@ export function Agora() {
   const mistakes = dashboard?.mistakes ?? 0;
   const practiceHead = (
     <>
-      <TideStage variant="chop" amplitude={Math.min(1, 0.35 + due / 18)} className="animate-rise">
-        <p className="tide-kicker">Practice · {universe.short} · {universe.world}</p>
-        <h1 className="tide-title">Open water</h1>
-        <p className="tide-sub">Short swims, timed crossings, and repairs — every attempt tells the tide what to bring back.</p>
-        <div className="tide-chips">
-          <button type="button" className="tide-chip" onClick={() => navigate('flashcards')} aria-label={`${due} cards due. Open flashcards.`}>
-            <Clock size={15} aria-hidden /> {due} due {due === 1 ? 'card' : 'cards'}
+      <div className="animate-rise">
+        <p className="eyebrow">Practice · {universe.short} · {universe.world}</p>
+        <h1 className="h6-title">Open water</h1>
+        <p className="h6-sub">Short swims, timed crossings, and repairs — every attempt tells the tide what to bring back.</p>
+        <div className="prof6-chips" style={{ marginTop: 12 }}>
+          <button type="button" className="prof6-chip" onClick={() => navigate('flashcards')} aria-label={`${due} cards due. Open flashcards.`}>
+            <Clock size={13} aria-hidden /> {due} due {due === 1 ? 'card' : 'cards'}
           </button>
-          <button type="button" className="tide-chip" onClick={() => navigate('mistakes')} aria-label={`${mistakes} mistakes to repair. Open mistake notebook.`}>
-            <Wrench size={15} aria-hidden /> {mistakes} in the undertow
+          <button type="button" className="prof6-chip" onClick={() => navigate('mistakes')} aria-label={`${mistakes} mistakes to repair. Open mistake notebook.`}>
+            <Wrench size={13} aria-hidden /> {mistakes} in the undertow
           </button>
-          <span className="tide-chip"><Flame size={15} aria-hidden /> {dashboard?.streak?.current ?? 0}-day streak</span>
+          <span className="prof6-chip"><Flame size={13} aria-hidden /> {dashboard?.streak?.current ?? 0}-day streak</span>
         </div>
-      </TideStage>
+      </div>
       <div className="tide-gates" style={{ marginTop: 14 }}>
         <button type="button" className="tide-gate" onClick={() => navigate('flashcards')}>
           <span className="tg-icon" aria-hidden><Layers size={20} /></span>

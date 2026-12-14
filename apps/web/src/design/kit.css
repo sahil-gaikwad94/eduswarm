@@ -14,8 +14,8 @@
     --btn-border: transparent;
     position: relative;
     display: inline-flex; align-items: center; justify-content: center; gap: 9px;
-    height: 48px; padding: 0 22px;
-    border-radius: var(--r-pill);
+    height: 46px; padding: 0 20px;
+    border-radius: 12px;
     border: 1px solid var(--btn-border);
     background: var(--btn-bg); color: var(--btn-ink);
     font-family: var(--font-body); font-size: 0.98rem; font-weight: 650; letter-spacing: -0.01em;
@@ -25,9 +25,11 @@
   }
   .btn svg { width: 18px; height: 18px; flex: none; }
   .btn > svg:last-child { transition: transform var(--dur-2) var(--ease-spring); }
-  .btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
-  .btn:hover > svg:last-child { transform: translateX(2px); }
-  .btn:active { transform: scale(0.98); box-shadow: var(--shadow-xs); transition-duration: 80ms; }
+  @media (hover: hover) and (pointer: fine) {
+    .btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
+    .btn:hover > svg:last-child { transform: translateX(2px); }
+  }
+  .btn:active { transform: scale(0.97); box-shadow: var(--shadow-xs); transition-duration: 80ms; }
   .btn:focus-visible { outline: none; box-shadow: var(--focus); }
   .btn-spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1px solid currentColor; border-top-color: transparent; opacity: 0.75; animation: spin 0.7s linear infinite; }
   .btn[disabled], .btn[aria-disabled='true'] {

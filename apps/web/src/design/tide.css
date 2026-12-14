@@ -10,11 +10,10 @@
      of the viewport melting into lagoon mist — white cards float on it.
      Fixed attachment = the sky stays while content scrolls over it. */
   body {
-    background-image: linear-gradient(180deg, #f7e9c8 0%, #f1ead8 34%, #f1f0ea 62%, var(--bg) 82%);
-    background-attachment: fixed;
+    background-image: none;
   }
   [data-theme='dark'] body {
-    background-image: linear-gradient(180deg, #1a1712 0%, #141310 34%, #121110 62%, var(--bg) 88%);
+    background-image: none;
   }
   html, body { overscroll-behavior: none; }
   button, a, [role="button"], .tappable { touch-action: manipulation; }
@@ -402,6 +401,113 @@
   .toc-link:active { transform: scale(0.98); }
   .week-bar i, .sky-heat-tile { transition: height 500ms cubic-bezier(0.22, 1, 0.36, 1); }
   .stat-value .odometer { font: inherit; }
+
+  /* Formatting guards: rows wrap instead of squeezing, long labels wrap. */
+  .section-head, .console-actions, .tide-actions, .spine-meta, .feed-taxonomy { flex-wrap: wrap; }
+  .gk-type .mark { width: fit-content; max-width: 100%; }
+  .h6-cmd > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 640px) {
+    .row { flex-wrap: wrap; }
+  }
+  @media (max-width: 400px) {
+    .btn { white-space: normal; text-align: center; height: auto; min-height: 48px; padding-top: 10px; padding-bottom: 10px; }
+  }
+
+  /* Overflow guards: nothing spills its container at phone widths. */
+  .page-head { flex-wrap: wrap; }
+  .page-head .sm-actions, .sm-actions { flex-wrap: wrap; }
+  .discover-morphbar { min-width: 0; }
+  .discover-morphbar input { min-width: 0; }
+  .option { overflow-wrap: anywhere; }
+  @media (max-width: 480px) {
+    .h6-top { flex-direction: column; }
+    .h6-streak { align-self: flex-start; }
+    .prof6-egg { width: 84px; height: 84px; }
+  }
+
+  /* Flat headers (finalised): no photo backdrops, no gradient stages. */
+  .stage-flat { background: transparent; box-shadow: none; border-radius: 0; overflow: visible; }
+  .stage-flat .stage-content { padding-left: 0; padding-right: 0; }
+  .chapter-spine { background: transparent; }
+  .stage-bg { display: none; }
+
+  /* Covers → flat ink tiles with progress squares (finalised Discover tile). */
+  .cover { background: var(--ink); border-color: var(--ink); }
+  .cover-art, .cover-frame, .cover-pages { display: none; }
+  .cover-title::before { display: none; }
+  .cover-inner { display: flex; flex-direction: column; }
+  .cover-title { color: var(--chalk); }
+  .cover-kicker { color: rgba(251, 250, 246, 0.6); }
+  .cover-num { color: var(--gold); }
+  .cover-foot { color: rgba(251, 250, 246, 0.55); }
+  .cover-squares { display: flex; gap: 3px; margin-top: auto; padding-top: 10px; }
+  .cover-squares i { width: 9px; height: 9px; border-radius: 2px; background: rgba(251, 250, 246, 0.85); }
+  .cover-squares i.hot { background: var(--gold); }
+  .cover-xs .cover-squares { display: none; }
+
+  /* Journey track → simple rows (finalised composition, no rail theatre). */
+  .journey-track { display: grid; grid-template-columns: 1fr; gap: 0; overflow: visible; padding: 4px 0; }
+  .journey-track::before { display: none; }
+  .journey-leg { display: flex; align-items: center; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+  .journey-leg:last-child { border-bottom: 0; }
+  .journey-node { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--line-2); background: var(--surface); color: var(--ink-2); font-family: var(--font-mono); font-size: 0.75rem; display: grid; place-items: center; flex: none; }
+  .journey-leg.mastered .journey-node { background: var(--ink); border-color: var(--ink); color: var(--chalk); }
+  .journey-leg.here .journey-node { background: var(--gold); border-color: var(--gold); color: var(--ink); animation: none; }
+  .journey-label b { font-size: 0.95rem; }
+  .journey-label small { color: var(--ink-3); }
+
+  /* Subject Book (finalised composition). */
+  .book6-top { display: flex; align-items: center; gap: 10px; }
+  .book6-back { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; color: var(--ink); transition: transform 120ms var(--ease-out); }
+  .book6-back:active { transform: scale(0.92); }
+  .book6-title { font-family: var(--font-display); font-size: clamp(1.7rem, 6vw, 2.3rem); font-weight: 700; letter-spacing: -0.04em; line-height: 1.05; margin-top: 16px; text-wrap: balance; }
+  .book6-sub { font-family: var(--font-serif); font-style: italic; color: var(--ink-3); font-size: 1rem; margin-top: 8px; }
+  .book6-bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 16px; overflow: hidden; }
+  .book6-bar > i { display: block; height: 100%; background: var(--gold); border-radius: 2px; transition: width 600ms var(--ease-out); }
+  .book6-list { margin-top: 18px; }
+  .book6-row { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 15px 2px; border: 0; border-bottom: 1px solid var(--line); background: none; cursor: pointer; transition: transform 120ms var(--ease-out), background-color var(--dur-1) var(--ease-out); }
+  .book6-row:active { transform: scale(0.99); }
+  .book6-row:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 10px; }
+  .book6-num { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-3); width: 24px; flex: none; }
+  .book6-copy { flex: 1; min-width: 0; }
+  .book6-copy b { font-size: 0.95rem; font-weight: 650; letter-spacing: -0.01em; display: block; overflow-wrap: anywhere; }
+  .book6-copy small { font-size: 0.75rem; color: var(--ink-3); display: block; margin-top: 2px; }
+  .book6-check { width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--chalk); display: grid; place-items: center; flex: none; }
+  .book6-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 11px; border-radius: var(--r-pill); font-size: 0.7rem; font-weight: 700; flex: none; border: 1.5px solid var(--ink); color: var(--ink); }
+  .book6-chip.gold { background: var(--gold); border-color: var(--gold); }
+  .book6-chev { color: var(--ink-3); flex: none; display: grid; place-items: center; }
+
+  /* Discover syllabus bento (finalised composition) + live feed below. */
+  .disc-bento { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .disc-tile { text-align: left; border-radius: 18px; padding: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); min-height: 118px; display: grid; align-content: start; gap: 6px; cursor: pointer; transition: transform 120ms var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
+  .disc-tile:active { transform: scale(0.985); }
+  .disc-tile:focus-visible { outline: none; box-shadow: var(--focus); }
+  .disc-tile.ink { background: var(--ink); color: var(--chalk); border-color: var(--ink); }
+  .disc-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-3); color: var(--ink); margin-bottom: 2px; }
+  .disc-tile.ink .disc-icon { background: rgba(251, 250, 246, 0.14); color: var(--gold); }
+  .disc-icon svg { width: 23px; height: 23px; }
+  .book6-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-3); color: var(--ink); flex: none; }
+  .book6-icon svg { width: 23px; height: 23px; }
+  .feed-topic svg { width: 15px; height: 15px; flex: none; }
+  .ta-icon svg { width: 20px; height: 20px; }
+  .cover-glyph { display: grid; place-items: center; color: var(--gold); }
+  .cover-glyph svg { width: 20px; height: 20px; }
+  .gk-face { width: 56px; height: 56px; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); flex: none; }
+  .gk-face svg { width: 100%; height: 100%; }
+  .gk-spring { display: inline-flex; flex-direction: column; gap: 7px; align-items: flex-start; background: none; border: 0; cursor: pointer; font-size: 0.78rem; font-weight: 700; color: var(--ink-2); }
+  .gk-spring-track { display: block; width: 104px; height: 36px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 4px; }
+  .gk-spring-dot { display: block; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); }
+  .disc-tile-n { font-family: var(--font-display); font-size: 1.35rem; font-weight: 700; letter-spacing: -0.03em; }
+  .disc-tile-s { font-size: 0.72rem; opacity: 0.65; }
+  .disc-tile .bar { margin-top: 8px; background: rgba(127, 127, 127, 0.28); }
+  .mq-hero { display: block; width: 100%; text-align: left; background: var(--ink); color: var(--chalk); border: 0; border-radius: 20px; padding: 18px; margin-top: 16px; cursor: pointer; transition: transform 120ms var(--ease-out); }
+  .mq-hero:active { transform: scale(0.99); }
+  .mq-hero:focus-visible { outline: none; box-shadow: var(--focus); }
+  .mq-hero-title { display: block; font-family: var(--font-display); font-size: 1.35rem; font-weight: 650; letter-spacing: -0.03em; line-height: 1.25; margin-top: 8px; color: var(--chalk); overflow-wrap: anywhere; }
+  .mq-hero-meta { display: block; font-size: 0.78rem; color: rgba(251, 250, 246, 0.6); margin-top: 6px; }
+  @media (hover: hover) and (pointer: fine) {
+    .disc-tile:hover { transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+  }
 
   /* Returning tides as list rows (finalised mock composition). */
   .tide-rail { grid-auto-flow: row; grid-auto-columns: unset; grid-template-columns: 1fr; overflow: visible; scroll-snap-type: none; padding: 4px 0 8px; }

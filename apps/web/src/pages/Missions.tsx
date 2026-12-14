@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowLeft, ArrowRight, BookOpen, Brain, Bug, Check, CheckCircle2, Code2, Compass, Eye, Lock, MessageSquare,
-  Minus, Pause, Play, Plus, RefreshCw, ShieldAlert, Sparkles, Target, Wrench, X, Zap,
+  Flame, Minus, Pause, Play, Plus, RefreshCw, ShieldAlert, Sparkles, Target, Wrench, X, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import { ApiError, apiGet, apiPost } from '../lib/api';
@@ -111,7 +111,7 @@ export function MissionsPage() {
 /* ------------------------------------------------------------------- list */
 
 function MissionList({ onOpen }: { onOpen: (id: string) => void }) {
-  const { spaces, activeSpaceId, refreshSpaces, navigate } = useApp();
+  const { spaces, activeSpaceId, refreshSpaces, navigate, dashboard } = useApp();
   const { toast } = useToast();
   const [items, setItems] = useState<MissionListItem[]>([]);
   const [templates, setTemplates] = useState<SpaceTemplate[]>([]);
@@ -226,6 +226,10 @@ function MissionList({ onOpen }: { onOpen: (id: string) => void }) {
     { key: 'cancelled', title: 'Cancelled', list: items.filter((m) => m.status === 'cancelled') },
   ];
 
+  const heroMission = groups[0].list[0] ?? items[0];
+  const heroDone = heroMission?.progress?.requiredPassed ?? 0;
+  const heroTotal = heroMission?.progress?.requiredTotal ?? 0;
+
   const card = (m: MissionListItem) => {
     const done = m.progress?.requiredPassed ?? 0;
     const total = m.progress?.requiredTotal ?? 0;
@@ -254,15 +258,25 @@ function MissionList({ onOpen }: { onOpen: (id: string) => void }) {
     <div className="sm-stack">
       <div className="page-head">
         <div>
-          <p className="eyebrow">Spaces · Missions</p>
-          <h1>Missions</h1>
+          <p className="eyebrow">Missions · this week</p>
+          <h1>Quests</h1>
           <p className="lead">A mission is a finite journey to one outcome. Progress is passed steps with evidence — never checkboxes.</p>
         </div>
         <div className="sm-actions">
+          {dashboard?.streak?.current ? <span className="h6-streak"><Flame size={13} aria-hidden /> {dashboard.streak.current}-day streak</span> : null}
           <Button icon={<Plus size={16} aria-hidden />} aria-expanded={showCreate} onClick={() => setShowCreate((v) => !v)}>New Mission</Button>
           <Button variant="secondary" onClick={() => navigate('spaces')}>Spaces</Button>
         </div>
       </div>
+
+      {heroMission && (
+        <button type="button" className="mq-hero" onClick={() => onOpen(heroMission.id)} aria-label={`Open mission ${heroMission.outcome}`}>
+          <span className="lbl" style={{ color: 'rgba(251,250,246,.55)' }}>In progress · {spaceName(heroMission.spaceId)}</span>
+          <span className="mq-hero-title">{heroMission.outcome}</span>
+          <span className="mq-hero-meta">{heroDone}/{heroTotal} passed{heroMission.nextStep ? ` · Next: ${heroMission.nextStep.title}` : ''}</span>
+          <span className="h6-bar" aria-hidden="true"><i style={{ width: `${heroTotal ? Math.round((heroDone / heroTotal) * 100) : 0}%` }} /></span>
+        </button>
+      )}
 
       {working && (
         <Banner title={working} action={<Button variant="secondary" size="sm" disabled={!jobId} onClick={() => void cancelJob()}>Cancel</Button>}>
@@ -333,12 +347,16 @@ function MissionList({ onOpen }: { onOpen: (id: string) => void }) {
           />
         </Card>
       ) : (
-        groups.filter((g) => g.list.length > 0).map((g) => (
-          <section key={g.key} aria-label={g.title}>
-            <div className="sm-section-title"><h2>{g.title}</h2><span className="pill">{g.list.length}</span></div>
-            <div className="sm-grid">{g.list.map(card)}</div>
-          </section>
-        ))
+        groups.map((g) => {
+          const list = g.list.filter((m) => m.id !== heroMission?.id);
+          if (!list.length) return null;
+          return (
+            <section key={g.key} aria-label={g.title}>
+              <div className="sm-section-title"><h2>{g.title}</h2><span className="pill">{list.length}</span></div>
+              <div className="sm-grid">{list.map(card)}</div>
+            </section>
+          );
+        })
       )}
     </div>
   );

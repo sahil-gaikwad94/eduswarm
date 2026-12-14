@@ -51,28 +51,30 @@
   --z-sheet: 60; --z-toast: 70; --z-loader: 80;
 
   /* ------------------------------------------------- neutral · paper */
-  --bg: #f1f0ea;
-  --bg-2: #e9e7de;
-  --sky-paper: #f1f0ea;
-  --sky-paper-2: #e9e7de;
-  --surface: #fbfaf6;
-  --surface-2: #f4f3ec;
-  --surface-3: #e9e7de;
-  --chrome-bg: rgba(251, 250, 246, 0.88);
+  --bg: #f4f4f2;
+  --bg-2: #ecece8;
+  --sky-paper: #f4f4f2;
+  --sky-paper-2: #ecece8;
+  --surface: #ffffff;
+  --chalk: #fbfaf6;
+  --paper: #f4f4f2;
+  --surface-2: #f0f0ed;
+  --surface-3: #e4e4de;
+  --chrome-bg: rgba(255, 255, 255, 0.72);
   --ink: #0a0a09;
-  --ink-2: #3e3c36;
-  --ink-3: #8c8981;
+  --ink-2: #3f3f3a;
+  --ink-3: #6e6e66;
   --line: rgba(10, 10, 9, 0.1);
   --line-2: rgba(10, 10, 9, 0.18);
   --edge: rgba(10, 10, 9, 0.06);
 
   --card-ink: #0a0a09;
-  --card-ink-2: #3e3c36;
-  --card-ink-3: #8c8981;
+  --card-ink-2: #3f3f3a;
+  --card-ink-3: #6e6e66;
   --solid: #0a0a09;
-  --solid-ink: #fbfaf6;
-  --glass: rgba(251, 250, 246, 0.55);
-  --glass-strong: rgba(251, 250, 246, 0.88);
+  --solid-ink: #ffffff;
+  --glass: rgba(255, 255, 255, 0.55);
+  --glass-strong: rgba(255, 255, 255, 0.72);
 
   /* ------------------------------------------- sea tints (decorative) */
   --pop-lime: #c9d2b8;
@@ -186,13 +188,13 @@
 
 /* -------------------------------------------------------- ink field */
 [data-theme='dark'] {
-  --bg: #121110;
-  --bg-2: #0c0b0a;
-  --sky-paper: #121110;
-  --sky-paper-2: #0c0b0a;
-  --surface: #1d1c19;
-  --surface-2: #242320;
-  --surface-3: #2e2c28;
+  --bg: #101010;
+  --bg-2: #0a0a0a;
+  --sky-paper: #101010;
+  --sky-paper-2: #0a0a0a;
+  --surface: #1a1a1a;
+  --surface-2: #222222;
+  --surface-3: #2a2a28;
   --sky-gold: #e3b95e;
   --sky-gold-ink: #f0d488;
   --sky-gold-soft: #33270e;

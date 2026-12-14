@@ -109,13 +109,13 @@ export function Mission() {
             <h1 className="stage-title">Today’s plan</h1>
             <p className="stage-sub">
               {plan
-                ? `A ${plan.intensity || 'steady'} pace. Finish the first leg and the day counts.`
+                ? `A ${plan.intensity || 'steady'} pace. Finish the first block to complete today.`
                 : 'A ranked route for today, built from what you missed, what is due and what comes next.'}
             </p>
           </div>
           <p className="stage-num">{plan ? totalMinutes : blocks.length}<span>{plan ? 'min today' : 'legs'}</span></p>
           <div className="stage-chips">
-            <span className="stage-chip"><Timer size={15} /> {blocks.length} legs</span>
+            <span className="stage-chip"><Timer size={15} /> {blocks.length} blocks</span>
             <span className="stage-chip"><CheckCircle2 size={15} /> {doneCount}/{blocks.length} done</span>
             <span className="stage-chip"><Flame size={15} /> {streak}-day streak</span>
           </div>
@@ -148,7 +148,7 @@ export function Mission() {
                       celebrate('streak');
                     }}
                   >
-                    Finish leg
+                    Finish block
                   </Button>
                 </div>
               </div>
@@ -173,7 +173,7 @@ export function Mission() {
             </>
           ) : (
             <div className="console-copy">
-              <b>Every leg is run for today.</b>
+              <b>Every block is done for today.</b>
               <small>Rest, or scout a new place while the streak is warm.</small>
               <div className="console-actions">
                 <Button variant="secondary" onClick={() => navigate('dashboard')}>Back to the map</Button>
@@ -214,7 +214,7 @@ export function Mission() {
                 <div className="section-head">
                   <div>
                     <p className="eyebrow">The route</p>
-                    <h2>{totalMinutes} minutes, {blocks.length} legs</h2>
+                    <h2>{totalMinutes} minutes, {blocks.length} blocks</h2>
                   </div>
                   <span className="pill pill-accent">{String(plan?.intensity || 'steady')} pace</span>
                 </div>

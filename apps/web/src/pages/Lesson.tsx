@@ -18,7 +18,6 @@ import { HoldButton, Ring } from '../motion/primitives';
 import { Banner, Button, Card, Empty, Mood, RadioGroup, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
 import { ArticleReader } from '../components/Reader';
 import { BookCover } from '../components/SubjectShelf';
-import { artSrc } from '../components/ArtStage';
 import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText';
 import { StudyText } from '../components/StudyText';
 import { FeynmanPanel } from '../components/FeynmanPanel';
@@ -317,7 +316,6 @@ export function Lesson() {
       <ScrollProgress />
 
       <header className="chapter-spine sky-scrapbook-head">
-        <div className="stage-bg" style={{ backgroundImage: `url("${artSrc('books')}")` }} aria-hidden="true" />
         <div className="spine-body">
           <div className="spine-crumb">
             <button type="button" className="back-link" onClick={() => navigate('dashboard')}>
@@ -399,7 +397,7 @@ export function Lesson() {
               </li>
             ))}
           </ol>
-          <p className="muted">The chapter below stays readable while the party works.</p>
+          <p className="muted">The chapter below stays readable while it generates.</p>
         </Card>
       )}
 
@@ -504,8 +502,8 @@ export function Lesson() {
               <p className="eyebrow">{isLocal ? 'Optional · AI expansion' : 'Regenerate with AI'}</p>
               <p className="muted">
                 {isLocal
-                  ? 'The chapter is complete on its own. Send the party for a second, cited angle.'
-                  : 'Send the party again for a fresh, cited version. This chapter stays saved.'}
+                  ? 'The chapter is complete on its own. Generate a second, cited version.'
+                  : 'Generate a fresh, cited version. This chapter stays saved.'}
               </p>
               <RadioGroup
                 className="depth-picker"
@@ -524,7 +522,7 @@ export function Lesson() {
               <Button variant="soft" block icon={<Sparkles size={16} />} disabled={Boolean(job)} onClick={() => void start(selected, depth, true)}>
                 {isLocal ? 'Generate AI expansion' : 'Regenerate chapter'}
               </Button>
-              <small className="muted">If the party is offline, the chapter you are reading stays available.</small>
+              <small className="muted">If generation is unavailable, the chapter you are reading stays available.</small>
             </div>
           </aside>
 
@@ -702,7 +700,7 @@ export function Lesson() {
               <section className="desk-panel desk-doubt">
                 <header className="desk-head">
                   <div>
-                    <span className="eyebrow">Ask the party</span>
+                    <span className="eyebrow">Ask a question</span>
                     <h2>Stuck on this place?</h2>
                   </div>
                   <span className="brain-tag"><Brain size={14} /> Grounded here</span>

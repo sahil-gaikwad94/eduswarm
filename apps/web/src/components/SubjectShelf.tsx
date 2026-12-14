@@ -9,6 +9,7 @@
 import type React from 'react';
 import type { Topic } from '../app/types';
 import { cx, formatMinutes } from '../lib/format';
+import { SubjectIcon } from './SubjectIcon';
 
 export type ShelfSubject = {
   module: string;
@@ -71,7 +72,7 @@ const volOf = (index: number) => String(index + 1).padStart(2, '0');
  * the composition is identical, which is what makes a shelf read as a set.
  */
 export function BookCover({
-  module, index, glyph, universe, total, size = 'md',
+  module, index, glyph: _glyph, universe, total, size = 'md',
 }: {
   module: string;
   index: number;
@@ -80,6 +81,7 @@ export function BookCover({
   total?: number;
   size?: 'xs' | 'sm' | 'md' | 'lg';
 }) {
+  const squares = Math.min(9, total ?? 9);
   return (
     <span className={cx('cover', size !== 'md' && `cover-${size}`)} data-ed={editionFor(module)} data-mt={motifFor(module)}>
       <span className="cover-art" aria-hidden />
@@ -87,10 +89,15 @@ export function BookCover({
       <span className="cover-num" aria-hidden>{volOf(index)}</span>
       <span className="cover-inner">
         <span className="cover-kicker">
-          <span className="cover-glyph" aria-hidden>{glyph}</span>
+          <SubjectIcon module={module} className="cover-glyph" />
           <span>{universe}</span>
         </span>
         <span className="cover-title">{module}</span>
+        <span className="cover-squares" aria-hidden>
+          {Array.from({ length: squares }, (_, i) => (
+            <i key={i} className={i === squares - 1 ? 'hot' : undefined} />
+          ))}
+        </span>
         <span className="cover-foot">
           <span>Vol. {volOf(index)}</span>
           {typeof total === 'number' && <span>{total} ch.</span>}

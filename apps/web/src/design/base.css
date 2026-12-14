@@ -33,12 +33,8 @@
     font-weight: 440;
     color: var(--ink);
     overflow-x: hidden;
-    /* Paper, not screen: one barely-there warm wash in the universe accent.
-       Fixed so the page scrolls over a still surface. No colour blobs. */
-    background-image:
-      radial-gradient(70% 52% at 50% -6%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 72%);
-    background-attachment: fixed;
-    background-repeat: no-repeat;
+    /* Flat ground (6.0): no washes, no glows. Paper is paper. */
+    background-image: none;
   }
   /* Grain: one repeating SVG turbulence, 3.5% opacity, non-interactive. */
   body::before {

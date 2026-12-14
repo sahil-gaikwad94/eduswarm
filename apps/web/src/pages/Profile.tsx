@@ -14,7 +14,7 @@ import { cx, safeExternalHref, shortWeekday } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { Bar, Ring, Segmented, Sheet, Tabs } from '../motion/primitives';
 import { Button, Card, Empty, Field, Switch, useToast } from '../components/primitives';
-import { PhotoPicker, UserAvatar } from '../components/UserAvatar';
+import { PhotoPicker, UserAvatar, monogram } from '../components/UserAvatar';
 import { FACES, FaceArt, faceById } from '../components/AvatarFaces';
 import { universeById } from '../lib/theme';
 import type { SkillLevel } from '../app/types';
@@ -46,6 +46,7 @@ export function Profile() {
   const [busy, setBusy] = useState(false);
   const [faceOpen, setFaceOpen] = useState(false);
   const [faceDraft, setFaceDraft] = useState('rook');
+  const [faceTab, setFaceTab] = useState<'faces' | 'mono' | 'photo'>('faces');
   const [error, setError] = useState('');
   const [form, setForm] = useState({
     name: user?.name || '',
@@ -113,7 +114,7 @@ export function Profile() {
     if (!user) return;
     haptic('select');
     const avatar = id
-      ? { ...user.avatar, base: `face:${id}`, color: '#D9A62E', photo: undefined }
+      ? { ...user.avatar, base: id === 'mono' ? 'mono' : `face:${id}`, color: '#D9A62E', photo: undefined }
       : { ...user.avatar, base: 'egg', photo: undefined };
     setUser({ ...user, avatar });
     try {
@@ -217,11 +218,12 @@ export function Profile() {
 
   const currentFaceId = user?.avatar.base?.startsWith('face:') ? user.avatar.base.slice(5) : undefined;
   const draftFace = faceById(faceDraft) ?? FACES[0];
+  const faceNavBtn: React.CSSProperties = { width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line-2)', background: 'var(--surface)', display: 'grid', placeItems: 'center', color: 'var(--ink)' };
 
   if (!user) return null;
 
   const proof = [
-    { label: 'Places charted', value: dashboard?.completedTopics ?? 0, action: () => navigate('progress') },
+    { label: 'Chapters lit', value: dashboard?.completedTopics ?? 0, action: () => navigate('progress') },
     { label: 'Attempts', value: dashboard?.totalAttempts ?? 0, action: () => navigate('progress') },
     { label: 'Accuracy', value: `${dashboard?.accuracy ?? 0}%`, action: () => navigate('progress') },
     { label: 'Total XP', value: dashboard?.xp ?? 0, action: () => navigate('progress') },
@@ -269,7 +271,7 @@ export function Profile() {
             <h2>{user.name}</h2>
             <p className="muted">@{user.handle || 'learner'}{joined ? ` · joined ${joined}` : ''} · sailing {universe.title}</p>
             <p className="muted" style={{ marginTop: 6 }}>
-              {dashboard?.completedTopics ?? 0} of {dashboard?.totalTopics ?? 0} places charted in this sea — what the tide held onto.
+              {dashboard?.completedTopics ?? 0} of {dashboard?.totalTopics ?? 0} chapters lit in this syllabus — what stuck.
             </p>
           </div>
           <div className="profile-level">
@@ -320,7 +322,7 @@ export function Profile() {
           <Card className="profile-achievements">
             <div className="section-head">
               <div>
-                <p className="eyebrow">Charted landmarks</p>
+                <p className="eyebrow">Achievements</p>
                 <h3>Medals</h3>
               </div>
               <button type="button" className="link" onClick={() => navigate('progress')}>See all</button>
@@ -346,7 +348,7 @@ export function Profile() {
             </div>
             <PhotoPicker value={user.avatar.photo} name={user.name} onChange={(photo) => void savePhoto(photo)} onError={(message) => toast({ text: message, tone: 'error' })} />
             <div className="photo-actions" style={{ marginTop: 10 }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setFaceDraft(currentFaceId && faceById(currentFaceId) ? currentFaceId : 'rook'); setFaceOpen(true); }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setFaceDraft(currentFaceId && faceById(currentFaceId) ? currentFaceId : 'rook'); setFaceTab('faces'); setFaceOpen(true); }}>
                 <Sparkles size={15} /> Pick a face
               </button>
               {currentFaceId && faceById(currentFaceId) && <span className="fine-print">Face: {faceById(currentFaceId)?.label}</span>}
@@ -354,11 +356,6 @@ export function Profile() {
             <p className="fine-print">Used in the sidebar, the top bar and on this page. Without a photo or a face we show your initials.</p>
           </Card>
 
-          <Card className="profile-passport">
-            <span className="sky-stamp sky-stamp-gold">Skill Passport</span>
-            <h3>Arrives with Build Studio</h3>
-            <p className="muted">Your medals and mastery are the passport stamps so far. The Skill Passport itself arrives with Build Studio — nothing to claim yet.</p>
-          </Card>
         </div>
       )}
 
@@ -508,17 +505,17 @@ export function Profile() {
           </button>
           <button type="button" className="tide-gate" onClick={() => navigate('flashcards')}>
             <span className="tg-icon" aria-hidden><Layers size={20} /></span>
-            <span><b>Rockpool checks</b><small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due today` : 'Spaced review'}</small></span>
+            <span><b>Flashcards due</b><small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due today` : 'Spaced review'}</small></span>
             <span className="tg-code" aria-hidden>PG-02</span>
           </button>
           <button type="button" className="tide-gate" onClick={() => navigate('mistakes')}>
             <span className="tg-icon" aria-hidden><Wrench size={20} /></span>
-            <span><b>Undertow repairs</b><small>{dashboard?.mistakes ? `${dashboard.mistakes} misses to repair` : 'No undertow'}</small></span>
+            <span><b>Mistakes to repair</b><small>{dashboard?.mistakes ? `${dashboard.mistakes} misses to repair` : 'No undertow'}</small></span>
             <span className="tg-code" aria-hidden>PG-03</span>
           </button>
           <button type="button" className="tide-gate" onClick={() => navigate('spaces')}>
             <span className="tg-icon" aria-hidden><FolderOpen size={20} /></span>
-            <span><b>Spaces</b><small>Goals, missions and sources in one harbour</small></span>
+            <span><b>Spaces</b><small>Study rooms, goals and sources</small></span>
             <span className="tg-code" aria-hidden>PG-04</span>
           </button>
           <button type="button" className="tide-gate" onClick={() => navigate('missions')}>
@@ -528,7 +525,7 @@ export function Profile() {
           </button>
           <button type="button" className="tide-gate" onClick={() => navigate('plan')}>
             <span className="tg-icon" aria-hidden><BookOpen size={20} /></span>
-            <span><b>Today&rsquo;s plan</b><small>The day&rsquo;s tide, block by block</small></span>
+            <span><b>Today&rsquo;s plan</b><small>Today’s plan, block by block</small></span>
             <span className="tg-code" aria-hidden>PG-06</span>
           </button>
         </div>
@@ -539,37 +536,75 @@ export function Profile() {
         onClose={() => setFaceOpen(false)}
         title="Pick a face."
         eyebrow="Characters · 12 faces"
-        footer={(
+        footer={faceTab === 'photo' ? undefined : (
           <>
-            <Button onClick={() => void saveFace(faceDraft)}>Use {draftFace.label}</Button>
+            <Button onClick={() => void saveFace(faceTab === 'mono' ? 'mono' : faceDraft)}>{faceTab === 'mono' ? 'Use monogram' : `Use ${draftFace.label}`}</Button>
             <Button variant="ghost" onClick={() => void saveFace(null)}>keep the egg</Button>
           </>
         )}
       >
         <div style={{ display: 'grid', gap: 14 }}>
-          <div style={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 20, padding: 10, display: 'grid', placeItems: 'center' }}>
-            <FaceArt id={faceDraft} style={{ width: 'min(240px, 70vw)', height: 'auto' }} />
-          </div>
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 22, letterSpacing: '-0.03em' }}>{draftFace.label}</div>
-            <p style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', color: 'var(--muted)', marginTop: 4 }}>{draftFace.blurb}</p>
-          </div>
-          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '2px 2px 10px' }} role="radiogroup" aria-label="Faces">
-            {FACES.map((f) => (
+          <div role="tablist" aria-label="Avatar type" style={{ display: 'flex', gap: 18, borderBottom: '1px solid var(--line)' }}>
+            {([['faces', 'Faces'], ['mono', 'Monogram'], ['photo', 'Photo']] as const).map(([t, label]) => (
               <button
-                key={f.id}
+                key={t}
                 type="button"
-                role="radio"
-                aria-checked={faceDraft === f.id}
-                aria-label={f.label}
-                onClick={() => { setFaceDraft(f.id); haptic('select'); }}
-                style={{ flex: '0 0 auto', width: 62, height: 68, borderRadius: 14, padding: 4, background: 'var(--surface)', border: faceDraft === f.id ? '2px solid var(--ink)' : '1px solid var(--line)', opacity: faceDraft === f.id ? 1 : 0.75 }}
+                role="tab"
+                aria-selected={faceTab === t}
+                onClick={() => setFaceTab(t)}
+                style={{ height: 32, background: 'none', border: 0, padding: '0 0 8px', fontSize: 12.5, fontWeight: 600, color: faceTab === t ? 'var(--ink)' : 'var(--ink-3)', boxShadow: faceTab === t ? 'inset 0 -2px 0 var(--ink)' : 'none' }}
               >
-                <FaceArt id={f.id} crop style={{ width: '100%', height: '100%' }} />
+                {label}{t === 'faces' && <span className="mono" style={{ fontSize: 9, marginLeft: 5, opacity: 0.55 }}>12</span>}
               </button>
             ))}
           </div>
-          <p className="fine-print" style={{ textAlign: 'center' }}>Twelve faces. One is yours — or keep the egg.</p>
+
+          {faceTab === 'mono' && (
+            <div style={{ textAlign: 'center', padding: '10px 0 4px' }}>
+              <span style={{ display: 'grid', placeItems: 'center', width: 132, height: 132, margin: '0 auto', borderRadius: '50%', background: 'var(--surface-3)', color: 'var(--ink)', fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 44, letterSpacing: '-0.03em' }} aria-hidden="true">{monogram(user.name)}</span>
+              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 20, marginTop: 12 }}>Your initials</div>
+              <p style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', color: 'var(--ink-3)', marginTop: 4 }}>The classic. No face, no egg — just you.</p>
+            </div>
+          )}
+
+          {faceTab === 'photo' && (
+            <PhotoPicker value={user.avatar.photo} name={user.name} onChange={(photo) => void savePhoto(photo)} onError={(message) => toast({ text: message, tone: 'error' })} />
+          )}
+
+          {faceTab === 'faces' && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: '132px 1fr', gap: 14, alignItems: 'center' }}>
+                <div>
+                  <div className="mono" style={{ fontSize: 10, color: 'var(--ink-3)', letterSpacing: '.12em' }}>{String(FACES.findIndex((f) => f.id === faceDraft) + 1).padStart(2, '0')} / 12</div>
+                  <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 32, letterSpacing: '-0.04em', lineHeight: 1, marginTop: 6 }}>{draftFace.label}</div>
+                  <p style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', color: 'var(--ink-3)', marginTop: 7, fontSize: 13, lineHeight: 1.35 }}><span style={{ display: 'inline-block', width: 6, height: 6, background: 'var(--gold)', marginRight: 5, verticalAlign: 1 }} aria-hidden />{draftFace.blurb}</p>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
+                    <button type="button" aria-label="Previous face" style={faceNavBtn} onClick={() => setFaceDraft(FACES[(FACES.findIndex((f) => f.id === faceDraft) - 1 + FACES.length) % FACES.length].id)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg></button>
+                    <button type="button" aria-label="Next face" style={faceNavBtn} onClick={() => setFaceDraft(FACES[(FACES.findIndex((f) => f.id === faceDraft) + 1) % FACES.length].id)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg></button>
+                  </div>
+                </div>
+                <div style={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 20, overflow: 'hidden' }}>
+                  <FaceArt id={faceDraft} crop style={{ width: '100%', height: 196, display: 'block' }} />
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '2px 2px 10px' }} role="radiogroup" aria-label="Faces">
+                {FACES.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={faceDraft === f.id}
+                    aria-label={f.label}
+                    onClick={() => { setFaceDraft(f.id); haptic('select'); }}
+                    style={{ flex: '0 0 auto', width: 62, height: 68, borderRadius: 14, padding: 4, background: 'var(--surface)', border: faceDraft === f.id ? '2px solid var(--ink)' : '1px solid var(--line)', opacity: faceDraft === f.id ? 1 : 0.75 }}
+                  >
+                    <FaceArt id={f.id} crop style={{ width: '100%', height: '100%' }} />
+                  </button>
+                ))}
+              </div>
+              <p className="fine-print" style={{ textAlign: 'center' }}>Twelve faces. One is yours — or keep the egg.</p>
+            </>
+          )}
         </div>
       </Sheet>
     </>

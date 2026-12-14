@@ -484,8 +484,8 @@
   .gk-section { border-top: 1px solid var(--line); padding-top: var(--s-5); }
   .gk-head .gk-n {
     font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 800;
-    color: var(--sky-gold-ink); -webkit-text-stroke: 0;
-    border: 1px dashed var(--sky-gold); border-radius: 6px; background: var(--sky-gold-soft);
+    color: var(--ink-2); -webkit-text-stroke: 0;
+    border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface);
     display: inline-grid; place-items: center; min-width: 40px; height: 32px; padding: 0 8px;
     letter-spacing: 0.08em;
   }

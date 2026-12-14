@@ -8,7 +8,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bookmark, Compass, ExternalLink, History, Library, RefreshCw, Search, ShieldAlert, SlidersHorizontal, Sparkles, Trash2, Users, WifiOff,
 } from 'lucide-react';
-import { TideStage } from '../components/TideStage';
+import { buildSubjects } from '../components/SubjectShelf';
+import { SubjectIcon } from '../components/SubjectIcon';
 import { useApp } from '../app/store';
 import { ApiError, MODEL_TIMEOUT_MS, apiDelete, apiGet, apiPost } from '../lib/api';
 import { migrateLegacySaves } from '../lib/discoverMigration';
@@ -55,9 +56,10 @@ function insertAt<T>(list: T[], item: T, index: number): T[] {
 }
 
 export function Discover() {
-  const { goal, guest, user, openSignIn, navigate } = useApp();
+  const { goal, guest, user, openSignIn, navigate, topics, completed, mastery } = useApp();
   const { toast } = useToast();
   const universe = universeById(goal);
+  const subjects = buildSubjects(topics, completed, mastery);
   const [tab, setTab] = useState<Tab>('for-you');
   const [showPrefs, setShowPrefs] = useState(false);
 
@@ -654,15 +656,14 @@ export function Discover() {
     <>
       <div className="sr-only" role="status" aria-live="polite">{announcer}</div>
 
-      <TideStage
-        variant="current"
-        className="animate-rise"
-        amplitude={edition ? Math.max(0.25, 1 - (Date.now() - new Date(edition.createdAt).getTime()) / 43200000) : 0.55}
-      >
-        <p className="tide-kicker">Reads · {universe.short} · {universe.world}</p>
-        <h1 className="tide-title" tabIndex={-1} ref={headingRef} data-discover-heading>What the tide brought in</h1>
-        <p className="tide-sub">A short, finite edition matched to this sea — carried in by the current, each with its reason attached. Fewer when quality is low, never padded.</p>
-        <div className="tide-actions">
+      <div className="animate-rise">
+        <p className="eyebrow">Reads · {universe.short} syllabus</p>
+        <h1 className="h6-title" tabIndex={-1} ref={headingRef} data-discover-heading>Explore the coast</h1>
+        <p className="h6-sub">A short edition matched to your syllabus, each with its reason attached.</p>
+        <button type="button" className="h6-cmd" onClick={() => setTab('explore')} aria-label="Search topics, chapters and PYQs">
+          <Search size={15} aria-hidden /> <span>Search topics, chapters, PYQs…</span> <span className="chip" style={{ marginLeft: 'auto' }}>{topics.length} topics</span>
+        </button>
+        <div className="tide-actions" style={{ marginTop: 12 }}>
           <Button
             variant="secondary"
             icon={<SlidersHorizontal size={16} aria-hidden />}
@@ -679,13 +680,31 @@ export function Discover() {
             {running ? 'Building…' : 'Refresh edition'}
           </Button>
         </div>
-      </TideStage>
+      </div>
 
       <button type="button" className="tide-gate" onClick={() => navigate('sources')} style={{ marginTop: 14 }}>
         <span className="tg-icon" aria-hidden><Library size={20} /></span>
         <span><b>Source Library</b><small>Your own uploads and saved sources, transformed by the swarm into lessons, decks and maps.</small></span>
         <span className="tg-code" aria-hidden>SL-01</span>
       </button>
+
+      {subjects.length > 0 && (
+        <section aria-label="Explore the syllabus" style={{ marginTop: 24 }}>
+          <p className="eyebrow">Reads · {universe.short} syllabus</p>
+          <h2 className="h6-title" style={{ fontSize: '1.7rem', marginTop: 8 }}>Explore the coast</h2>
+          <div className="disc-bento" style={{ marginTop: 14 }}>
+            {subjects.slice(0, 4).map((s, i) => (
+              <button key={s.module} type="button" className={`disc-tile${i === 0 ? ' ink' : ''}`} onClick={() => navigate('dashboard')}>
+                <span className="disc-icon" aria-hidden="true"><SubjectIcon module={s.module} /></span>
+                <span className="lbl" style={i === 0 ? { color: 'rgba(251,250,246,.55)' } : undefined}>{s.module}</span>
+                <span className="disc-tile-n">{s.total} chapters</span>
+                <span className="disc-tile-s">{s.done} lit · {s.score}% mastery</span>
+                <span className="bar gold" aria-hidden="true"><i style={{ width: `${s.total ? Math.round((s.done / s.total) * 100) : 0}%` }} /></span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {migrationNotice && (
         <Banner

@@ -99,9 +99,9 @@ export function Progress() {
       <ArtStage art="journey" view="right" className="hub-stage">
         <div className="stage-content hub-hero">
           <div className="hub-hero-text">
-            <p className="stage-eyebrow">Your journey</p>
+            <p className="stage-eyebrow">Progress</p>
             <h1 className="stage-title">The road so far</h1>
-            <p className="stage-sub">Lit places, accuracy, the week’s momentum and every solved question — with the reasoning that got you there.</p>
+            <p className="stage-sub">Chapters lit, accuracy, this week’s activity and solved questions.</p>
           </div>
           <p className="stage-num">{dashboard?.completedTopics ?? 0}<span>places lit</span></p>
           <div className="stage-chips">
@@ -116,7 +116,7 @@ export function Progress() {
         <div className="section-head">
           <div>
             <p className="eyebrow">The journey</p>
-            <h2>{litPlaces} of {allPlaces} places lit across {legs.length} regions</h2>
+            <h2>{litPlaces} of {allPlaces} chapters lit across {legs.length} subjects</h2>
           </div>
           <span className="pill pill-accent">{hereLeg ? `Now in ${hereLeg.module}` : 'Every region lit'}</span>
         </div>

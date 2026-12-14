@@ -15,6 +15,7 @@ import { cx, humanDate, newIdempotencyKey, safeExternalHref } from '../../lib/fo
 import { haptic } from '../../lib/haptics';
 import { ArticleReader } from '../Reader';
 import { Button, Card, RadioGroup, SaveToggleButton, useToast } from '../primitives';
+import { SubjectIcon } from '../SubjectIcon';
 import type { ExplainCacheEntry, FeedCard as FeedCardData, SwarmOriginal, TransformResponse } from './types';
 
 const LANE_LABEL: Record<string, string> = {
@@ -252,11 +253,11 @@ export function FeedCard({ card, lead, saved, publisherFollowId, creatorFollowId
               onClick={() => onTopicClick?.(topic)}
               aria-label={onTopicClick ? `Explore ${topic}` : topic}
             >
-              {topic}
+              <SubjectIcon title={topic} />{topic}
             </button>
           ))}
           {card.modules?.map((mod) => (
-            <span key={`module-${mod}`} className="pill">{mod}</span>
+            <span key={`module-${mod}`} className="pill"><SubjectIcon module={mod} />{mod}</span>
           ))}
         </div>
       ) : null}

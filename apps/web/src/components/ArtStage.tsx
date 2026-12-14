@@ -1,13 +1,9 @@
 /**
  * <ArtStage> — the header surface every page shares.
  *
- * The header of a page is a picture, not a colour: a wide matte-3D render
- * (public/art/bg-*.webp) fills the card edge to edge, and a paper-coloured
- * scrim fades it out under the copy so type never sits on texture. The pastel
- * gradient stays underneath as the paint before the image decodes (and the
- * only thing that shows if an image ever fails to load).
- *
- * No WebGL, no runtime cost: a page header is one image and one gradient.
+ * The header of a page is flat paper (6.0 finalised): no photo backdrops.
+ * `art`/`view`/`scrim` props are kept for call-site compatibility; the stage
+ * renders bare type on the page ground via `.stage-flat`.
  */
 import { cx } from '../lib/format';
 
@@ -57,8 +53,7 @@ export type ArtStageProps = {
 export function ArtStage({ art, view = 'full', scrim, className, children }: ArtStageProps) {
   const fade = scrim || (view === 'right' ? 'left' : 'bottom');
   return (
-    <div className={cx('stage', className)} data-art={art} data-view={view} data-scrim={fade}>
-      <div className="stage-bg" style={{ backgroundImage: `url("${artSrc(art)}")` }} aria-hidden="true" />
+    <div className={cx('stage', 'stage-flat', className)} data-art={art} data-view={view} data-scrim={fade}>
       {children}
     </div>
   );

@@ -117,7 +117,7 @@ export function Mistakes() {
           <Empty
             icon={<Lock size={26} />}
             title="Rematches need an account"
-            text="Sign in and every wrong answer from skirmishes and boss fights lands here with a repair lesson."
+            text="Sign in and every wrong answer from drills and mocks lands here with a repair."
             action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
           />
         </Card>
@@ -139,7 +139,7 @@ export function Mistakes() {
           <Empty
             icon={<Check size={26} />}
             title="No rematches pending"
-            text="Miss a question in a skirmish or a boss fight and it will wait here with the fix."
+            text="Miss a question in a drill or mock and it will wait here with the fix."
             action={<Button onClick={() => { preselectPractice('drills'); navigate('practice'); }}>Open drills</Button>}
           />
         </Card>
@@ -158,7 +158,7 @@ export function Mistakes() {
                   <Card className="mistake-card" key={mistake.id}>
                     <div className="mistake-head">
                       <span className="pill pill-accent">{mistake.topic}</span>
-                      {mistake.source === 'mock-exam' && <span className="pill pill-warning">From a boss fight</span>}
+                      {mistake.source === 'mock-exam' && <span className="pill pill-warning">From a mock</span>}
                       <span className="grow" />
                       <small className="dim">{timeAgo(mistake.createdAt)}</small>
                     </div>

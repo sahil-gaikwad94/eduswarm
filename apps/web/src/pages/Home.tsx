@@ -7,26 +7,18 @@
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight, BookOpen, Brain, CheckCircle2, Clock, Compass, Flame, Layers, Search, Swords, Wrench, Zap,
+  ArrowRight, BookOpen, Brain, CheckCircle2, Clock, Flame, Search,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { UNIVERSES, universeById } from '../lib/theme';
 import { BAND_LABEL, cx, firstName, greeting, longDate, masteryBand, shortWeekday } from '../lib/format';
 import { Odometer, Segmented, Sheet } from '../motion/primitives';
+import { SubjectIcon } from '../components/SubjectIcon';
 import { Button, Card } from '../components/primitives';
 import { SubjectShelf, buildSubjects } from '../components/SubjectShelf';
 import { KnowledgeGraph } from '../components/KnowledgeGraph';
 import { BookPage } from './Book';
-
-const ACTION_ICONS: Record<string, React.ReactNode> = {
-  review: <Layers size={19} />,
-  repair: <Wrench size={19} />,
-  learn: <BookOpen size={19} />,
-  drill: <Zap size={19} />,
-  mock: <Swords size={19} />,
-  explore: <Compass size={19} />,
-};
 
 export function Home() {
   const { user, goal, topics, completed, mastery, dashboard, progress, switching, switchUniverse, choose, navigate, spaces, activeSpaceId, guest, openPalette } = useApp();
@@ -126,7 +118,7 @@ export function Home() {
               {dueCount > 0
                 ? `${dueCount} ${dueCount === 1 ? 'card is' : 'cards are'} returning with today's tide.`
                 : streakDays > 0 && dashboard && !dashboard.streak.activeToday
-                  ? 'Keep today\'s streak alive with one short crossing.'
+                  ? 'Keep today\'s streak alive with one short session.'
                   : 'The water is clear. Pick up the coast below.'}
             </p>
           </div>
@@ -136,7 +128,7 @@ export function Home() {
           <button type="button" className="h6-now" onClick={() => choose(resume)} aria-label={`${completed.size ? 'Continue' : 'Start'} ${resume.title}`}>
             <span className="lbl">Now studying · {resume.module}</span>
             <span className="h6-now-title">{resume.title}</span>
-            <span className="h6-now-meta"><Clock size={12} aria-hidden /> {resume.minutes} min · {BAND_LABEL[masteryBand(mastery.get(resume.id)?.score ?? 0)]}</span>
+            <span className="h6-now-meta"><SubjectIcon module={resume.module} title={resume.title} style={{ width: 16, height: 16, verticalAlign: -3 }} /> {resume.module} · <Clock size={12} aria-hidden /> {resume.minutes} min · {BAND_LABEL[masteryBand(mastery.get(resume.id)?.score ?? 0)]}</span>
             <span className="h6-bar" aria-hidden="true"><i style={{ width: `${Math.round((level?.progress ?? 0) * 100)}%` }} /></span>
           </button>
         )}
@@ -179,7 +171,7 @@ export function Home() {
                 onClick={() => navigate(action.page, action.topicId)}
                 aria-label={`${action.title}. ${action.detail}`}
               >
-                <span className="ta-icon" aria-hidden>{ACTION_ICONS[action.kind] || <Compass size={19} />}</span>
+                <span className="ta-icon" aria-hidden><SubjectIcon title={action.title} /></span>
                 <b>{action.title}</b>
                 <p>{action.detail}</p>
                 <span className="ta-go">Catch it <ArrowRight size={15} aria-hidden /></span>
@@ -241,13 +233,13 @@ export function Home() {
         <Card className="continue-card animate-rise" style={{ marginTop: 18 }}>
           <span className="continue-icon"><BookOpen size={22} /></span>
           <div className="grow">
-            <p className="eyebrow">{completed.size ? 'Next stretch of coast' : 'First stretch'}</p>
+            <p className="eyebrow">{completed.size ? 'Continue' : 'Start here'}</p>
             <h2>{resume.title}</h2>
             <p className="muted">{resume.module} · {resume.minutes} min · {BAND_LABEL[masteryBand(mastery.get(resume.id)?.score ?? 0)]}</p>
           </div>
           <div className="continue-actions">
             <Button variant="secondary" onClick={() => navigate('plan')}>Today&rsquo;s plan</Button>
-            <Button iconRight={<ArrowRight size={17} />} onClick={() => choose(resume)}>Set out</Button>
+            <Button iconRight={<ArrowRight size={17} />} onClick={() => choose(resume)}>Start lesson</Button>
           </div>
         </Card>
       )}
@@ -257,8 +249,8 @@ export function Home() {
       <section className="home-universes animate-rise" aria-label="Seas" style={{ marginTop: 26 }}>
         <div className="section-head">
           <div>
-            <p className="eyebrow">Seas</p>
-            <h2>Sail a different sea</h2>
+            <p className="eyebrow">Worlds</p>
+            <h2>Switch your goal</h2>
           </div>
           {switching && <span className="muted row-tight"><span className="spinner" /> Changing the water…</span>}
         </div>
@@ -280,7 +272,7 @@ export function Home() {
                   <small>{item.world} — {item.blurb}</small>
                 </span>
                 <span className="universe-foot">
-                  <span className="num">{counts[item.id] ?? (active ? topics.length : '—')} places</span>
+                  <span className="num">{counts[item.id] ?? (active ? topics.length : '—')} topics</span>
                   <span className={cx('pill', active && 'pill-accent')}>{active ? 'Here' : 'Sail'}</span>
                 </span>
               </button>
@@ -292,9 +284,9 @@ export function Home() {
       <section className="syllabus animate-rise" aria-label="Your coastline" style={{ marginTop: 26 }}>
         <div className="section-head">
           <div>
-            <p className="eyebrow">Your coastline</p>
+            <p className="eyebrow">Syllabus</p>
             <h2>{subjects.length} books · {visible.length} chapters</h2>
-            <p className="muted">Every subject is a stretch of coast. Pull a book off the shelf for its contents — or trace the current between topics.</p>
+            <p className="muted">Every subject opens as a book. Pick one up where you left off.</p>
           </div>
           <Segmented
             label="Syllabus view"
@@ -345,7 +337,7 @@ export function Home() {
               <div><b>{selectedDay.correct}</b><small>Correct</small></div>
             </div>
             <p className="muted">Counts only — this is everything the week record keeps for that day.</p>
-            <Button variant="secondary" iconRight={<CheckCircle2 size={16} />} onClick={() => { setSelectedDay(null); navigate('profile'); }}>See your shoreline</Button>
+            <Button variant="secondary" iconRight={<CheckCircle2 size={16} />} onClick={() => { setSelectedDay(null); navigate('profile'); }}>See your progress</Button>
           </div>
         )}
       </Sheet>
