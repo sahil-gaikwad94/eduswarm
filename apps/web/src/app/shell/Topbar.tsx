@@ -45,13 +45,13 @@ export function Topbar() {
 
       {!guest && (
         <>
-          <button type="button" className="metric-chip flame" onClick={() => navigate('progress')}>
+          <button type="button" className="metric-chip flame" onClick={() => navigate('profile')}>
             <Flame size={16} />
             {streak}
             <span className="metric-label">{streak === 1 ? 'day' : 'days'}</span>
             <span className="sr-only"> streak</span>
           </button>
-          <button type="button" className="metric-chip lime" onClick={() => navigate('progress')}>
+          <button type="button" className="metric-chip lime" onClick={() => navigate('profile')}>
             <Zap size={16} />
             <NumberTicker value={xp} />
             <span className="metric-label">XP</span>

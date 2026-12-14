@@ -19,6 +19,7 @@ import { Bar, HoldButton, Ring, Segmented } from '../motion/primitives';
 import { Banner, Button, Card, Empty, RadioGroup, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
+import { TideStage } from '../components/TideStage';
 
 type Session = { answered: number; correct: number; streak: number; best: number };
 const EMPTY_SESSION: Session = { answered: 0, correct: 0, streak: 0, best: 0 };
@@ -61,41 +62,35 @@ function Hub() {
   const sprint = mode === 'sprint';
 
   // A paper in progress owns the whole screen: no stage, no mode switcher.
+  // Still-water poster only (canvas=false): the Practice page hero already
+  // carries the one live tide canvas on this screen.
   return (
     <>
       {!exam && (
-        <ArtStage art={sprint ? 'arena' : 'boss'} view="right" className="practice-stage">
-          <div className="stage-content practice-hero">
-            <div className="practice-hero-text">
-              <p className="stage-eyebrow">Drills · {universe.short}</p>
-              <h1 className="stage-title">{sprint ? 'Skirmish' : 'Boss fights'}</h1>
-              <p className="stage-sub">
-                {sprint
-                  ? 'Strike, learn why, move on. Every hit feeds mastery, XP and your rematch list.'
-                  : 'A real paper with a clock and negative marking. Every miss becomes a rematch.'}
-              </p>
-            </div>
-            <p className="stage-num">
-              {sprint ? session.answered : 60}
-              <span>{sprint ? 'strikes' : '% to win'}</span>
-            </p>
-            <div className="stage-chips">
-              {sprint ? (
-                <>
-                  <span className="stage-chip"><Target size={15} /> {session.answered} strikes</span>
-                  <span className="stage-chip"><Flame size={15} /> {session.streak} in a row</span>
-                  <span className="stage-chip"><Check size={15} /> {session.answered ? `${accuracy}% accuracy` : 'No strikes yet'}</span>
-                </>
-              ) : (
-                <>
-                  <span className="stage-chip"><Timer size={15} /> <PlainText text="−⅓ for a wrong answer" /></span>
-                  <span className="stage-chip"><Clock size={15} /> The clock submits for you</span>
-                  <span className="stage-chip"><Check size={15} /> Skipping is free</span>
-                </>
-              )}
-            </div>
+        <TideStage variant="chop" canvas={false} className="practice-stage">
+          <p className="tide-kicker">Drills · {universe.short}</p>
+          <h2 className="tide-title">{sprint ? 'Short swims' : 'Open-water crossings'}</h2>
+          <p className="tide-sub">
+            {sprint
+              ? 'Swim, learn why the current pulled you, move on. Every attempt feeds mastery, XP and your repair list.'
+              : 'A real paper with a clock and negative marking, crossed in open water. Every miss joins the repair list.'}
+          </p>
+          <div className="tide-chips">
+            {sprint ? (
+              <>
+                <span className="tide-chip"><Target size={15} aria-hidden /> {session.answered} attempts</span>
+                <span className="tide-chip"><Flame size={15} aria-hidden /> {session.streak} in a row</span>
+                <span className="tide-chip"><Check size={15} aria-hidden /> {session.answered ? `${accuracy}% accuracy` : 'No attempts yet'}</span>
+              </>
+            ) : (
+              <>
+                <span className="tide-chip"><Timer size={15} aria-hidden /> <PlainText text="−⅓ for a wrong answer" /></span>
+                <span className="tide-chip"><Clock size={15} aria-hidden /> The clock submits for you</span>
+                <span className="tide-chip"><Check size={15} aria-hidden /> Skipping is free</span>
+              </>
+            )}
           </div>
-        </ArtStage>
+        </TideStage>
       )}
 
       {!exam && (
@@ -105,34 +100,14 @@ function Hub() {
             value={mode}
             onChange={(id) => setMode(id as 'sprint' | 'mocks')}
             items={[
-              { id: 'sprint', label: 'Skirmish', icon: <Zap size={16} /> },
-              { id: 'mocks', label: 'Boss fights', icon: <Swords size={16} /> },
+              { id: 'sprint', label: 'Short swims', icon: <Zap size={16} /> },
+              { id: 'mocks', label: 'Crossings', icon: <Swords size={16} /> },
             ]}
           />
         </div>
       )}
 
-      {/* The dock has no room for loot and rematches — the hub links to them instead. */}
-      {!exam && (
-        <div className="practice-shortcuts">
-          <button type="button" className="shortcut sky-departure-gate" onClick={() => navigate('flashcards')}>
-            <Layers size={18} />
-            <span>
-              <b>Review</b>
-              <small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due now` : 'Spaced review'}</small>
-            </span>
-            <span className="sky-mono-code" aria-hidden="true">DP-01</span>
-          </button>
-          <button type="button" className="shortcut sky-departure-gate" onClick={() => navigate('mistakes')}>
-            <Wrench size={18} />
-            <span>
-              <b>Rematches</b>
-              <small>{dashboard?.mistakes ? `${dashboard.mistakes} to rematch` : 'All clear'}</small>
-            </span>
-            <span className="sky-mono-code" aria-hidden="true">DP-02</span>
-          </button>
-        </div>
-      )}
+      {/* Rockpool/undertow gates live in the Practice page head (Agora.tsx). */}
 
       {sprint ? <Sprint onSession={setSession} /> : <Mocks onExam={setExam} />}
     </>
@@ -396,7 +371,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
         </Card>
 
         <Card>
-          <p className="eyebrow">This skirmish</p>
+          <p className="eyebrow">This swim</p>
           <div className="session-stats">
             <div><b>{session.answered}</b><small>strikes</small></div>
             <div><b>{session.answered ? `${accuracy}%` : '—'}</b><small>accuracy</small></div>
@@ -751,7 +726,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
             </p>
             <div className="row wrap">
               <Button variant="secondary" onClick={() => { setActive(null); setResult(null); setReview([]); loadList(); }}>Back to drills</Button>
-              <Button variant="soft" onClick={() => { setActive(null); setResult(null); setReview([]); }}>New boss</Button>
+              <Button variant="soft" onClick={() => { setActive(null); setResult(null); setReview([]); }}>New crossing</Button>
             </div>
           </div>
         </Card>
@@ -841,14 +816,14 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
           <Card>
             <Empty
               icon={<Lock size={26} />}
-              title="Boss fights need an account"
+              title="Crossings need an account"
               text="Timed papers write strikes, XP and rematches. Sign in to take one."
               action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
             />
           </Card>
         ) : (
           <Card className="mock-setup">
-            <p className="eyebrow">Summon a boss</p>
+            <p className="eyebrow">Chart a crossing</p>
             <h2>Exam temperament, on demand</h2>
             <p className="muted">GATE negative marking applies: one-third of the marks for a wrong answer. Skipping is free.</p>
             <div className="mock-setup-grid">
@@ -863,14 +838,14 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
                 </select>
               </label>
             </div>
-            <Button icon={<Timer size={16} />} disabled={busy} onClick={() => void create()}>{busy ? 'Summoning…' : 'Start the fight'}</Button>
+            <Button icon={<Timer size={16} />} disabled={busy} onClick={() => void create()}>{busy ? 'Summoning…' : 'Start the crossing'}</Button>
           </Card>
         )}
       </div>
 
       <aside className="practice-side" aria-label="Practice details">
         <Card className="mock-history">
-          <p className="eyebrow">Past fights</p>
+          <p className="eyebrow">Past crossings</p>
           {list.length === 0 ? (
             <p className="muted">No fights yet — your first boss is one click away.</p>
           ) : (

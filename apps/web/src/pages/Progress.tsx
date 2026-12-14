@@ -8,7 +8,7 @@ import { Award, Check, Flag, Flame, Lock, Star, Target, TrendingUp, X } from 'lu
 import { preselectPractice, useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { cx, masteryBand, shortWeekday } from '../lib/format';
-import { Bar, Dots, Ring, Segmented, Sheet } from '../motion/primitives';
+import { Bar, Dots, Odometer, Ring, Segmented, Sheet } from '../motion/primitives';
 import { Button, Card, Empty, Skeleton } from '../components/primitives';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
@@ -138,23 +138,23 @@ export function Progress() {
       <div className="progress-stats">
         <Card className="stat-card">
           <span className="stat-label">Places lit</span>
-          <b className="stat-value">{dashboard?.completedTopics ?? 0}</b>
+          <b className="stat-value"><Odometer value={dashboard?.completedTopics ?? 0} /></b>
           <Bar value={(dashboard?.completedTopics || 0) / Math.max(1, dashboard?.totalTopics || 1)} label="World lit" />
           <small className="muted">of {dashboard?.totalTopics ?? 0} in this world</small>
         </Card>
         <Card className="stat-card">
           <span className="stat-label">Strikes landed</span>
-          <b className="stat-value">{dashboard?.totalAttempts ?? 0}</b>
+          <b className="stat-value"><Odometer value={dashboard?.totalAttempts ?? 0} /></b>
           <small className="muted">{dashboard?.accuracy ?? 0}% correct · {dashboard?.mistakes ?? 0} rematches</small>
         </Card>
         <Card className="stat-card">
           <span className="stat-label">Chests opened</span>
-          <b className="stat-value">{cardsReviewed}</b>
+          <b className="stat-value"><Odometer value={cardsReviewed} /></b>
           <small className="muted">{dashboard?.dueReviews ?? 0} due right now</small>
         </Card>
         <Card className="stat-card">
           <span className="stat-label">Boss fights fought</span>
-          <b className="stat-value">{mocks}</b>
+          <b className="stat-value"><Odometer value={mocks} /></b>
           <small className="muted">{unlocked} of {achievements.length} medals</small>
         </Card>
       </div>
@@ -164,7 +164,7 @@ export function Progress() {
           <div className="section-head">
             <div>
               <p className="eyebrow">Last 7 days</p>
-              <h2>{total} {unit}</h2>
+              <h2><Odometer value={total} /> {unit}</h2>
             </div>
             <Segmented
               label="Chart metric"

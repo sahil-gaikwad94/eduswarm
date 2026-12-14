@@ -17,8 +17,8 @@ const pwa = VitePWA({
     description: 'A game world for serious learners: GATE CSE, full-stack engineering and AI/ML.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#f3f5fb',
-    theme_color: '#191622',
+    background_color: '#E6EFF2',
+    theme_color: '#0E2634',
     icons: [
       { src: '/brand/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/brand/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

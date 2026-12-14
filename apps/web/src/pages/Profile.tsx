@@ -1,18 +1,22 @@
 /**
- * Profile — your hero sheet: avatar, level, the numbers that matter, and the
- * settings that shape the quest.
+ * Profile — your shoreline (5.0): the shape the tide has left behind.
+ * Identity first (avatar, goal line, proof strip), artefacts next
+ * (week tides, medals, photo), settings exiled to their tab, and a
+ * Collections gate so Progress/Spaces/Missions stay one tap away.
+ * Saved-reads logic is unchanged from the pre-5.0 page.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, BookOpen, Check, ExternalLink, Flame, LogOut, Star, Target, User as UserIcon } from 'lucide-react';
+import { Award, BookOpen, Check, ExternalLink, Flame, FolderOpen, Layers, LogOut, Sparkles, Star, Target, Trophy, User as UserIcon, Wrench } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { migrateLegacySaves, readLegacySaveIds, removeLegacySaveId } from '../lib/discoverMigration';
 import { cx, safeExternalHref, shortWeekday } from '../lib/format';
 import { haptic } from '../lib/haptics';
-import { Bar, Ring, Segmented, Tabs } from '../motion/primitives';
+import { Bar, Ring, Segmented, Sheet, Tabs } from '../motion/primitives';
 import { Button, Card, Empty, Field, Switch, useToast } from '../components/primitives';
 import { PhotoPicker, UserAvatar } from '../components/UserAvatar';
-import { ArtStage } from '../components/ArtStage';
+import { FACES, FaceArt, faceById } from '../components/AvatarFaces';
+import { universeById } from '../lib/theme';
 import type { SkillLevel } from '../app/types';
 import type { SavedItem } from '../components/discover/types';
 
@@ -34,13 +38,14 @@ export function Profile() {
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [resources, setResources] = useState<Resource[]>([]);
   const [saved, setSaved] = useState<string[]>(readLegacySaveIds);
-  /** Account saved list from the discovery API; null until loaded. */
   const [discoverSaved, setDiscoverSaved] = useState<SavedItem[] | null>(null);
   const [savedLoadFailed, setSavedLoadFailed] = useState(false);
   const [savedCapped, setSavedCapped] = useState(false);
   const [legacyAdding, setLegacyAdding] = useState<string | null>(null);
   const busyRef = useRef<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [faceOpen, setFaceOpen] = useState(false);
+  const [faceDraft, setFaceDraft] = useState('rook');
   const [error, setError] = useState('');
   const [form, setForm] = useState({
     name: user?.name || '',
@@ -94,7 +99,7 @@ export function Profile() {
   const savePhoto = async (photo: string | undefined) => {
     if (!user) return;
     haptic('select');
-    const optimistic = { ...user, avatar: { ...user.avatar, photo } };
+    const optimistic = { ...user, avatar: { ...user.avatar, photo, base: photo ? 'photo' : user.avatar.base } };
     setUser(optimistic);
     try {
       setUser(await apiPatch('/api/me', { avatar: optimistic.avatar }));
@@ -102,6 +107,22 @@ export function Profile() {
     } catch {
       toast({ text: 'That photo did not save — try a smaller image.', tone: 'error' });
     }
+  };
+
+  const saveFace = async (id: string | null) => {
+    if (!user) return;
+    haptic('select');
+    const avatar = id
+      ? { ...user.avatar, base: `face:${id}`, color: '#D9A62E', photo: undefined }
+      : { ...user.avatar, base: 'egg', photo: undefined };
+    setUser({ ...user, avatar });
+    try {
+      setUser(await apiPatch('/api/me', { avatar: { ...avatar, photo: null } }));
+      toast({ text: id ? `Face set — hello, ${faceById(id)?.label}` : 'Back to the egg' });
+    } catch {
+      toast({ text: 'That face did not save — try again.', tone: 'error' });
+    }
+    setFaceOpen(false);
   };
 
   const saveSettings = async (event: React.FormEvent) => {
@@ -183,10 +204,6 @@ export function Profile() {
   const savedResources = useMemo(() => resources.filter((resource) => saved.includes(resource.id)), [resources, saved]);
   const legacyOnly = useMemo(() => {
     if (!discoverSaved) return savedResources;
-    // Server saves key candidates by cand_<hash>; legacy saves key static
-    // resources by slug. Match on BOTH ids (candidateId and the curated
-    // providerItemId, which equals the resource slug) or migrated items
-    // render twice — once as the server copy, once as a stale legacy copy.
     const serverIds = new Set<string>();
     for (const item of discoverSaved) {
       serverIds.add(item.candidateId);
@@ -196,61 +213,87 @@ export function Profile() {
   }, [discoverSaved, savedResources]);
   const savedCount = discoverSaved ? discoverSaved.length + legacyOnly.length : savedResources.length;
   const joined = user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : '';
+  const universe = universeById(goal);
+
+  const currentFaceId = user?.avatar.base?.startsWith('face:') ? user.avatar.base.slice(5) : undefined;
+  const draftFace = faceById(faceDraft) ?? FACES[0];
 
   if (!user) return null;
 
+  const proof = [
+    { label: 'Places charted', value: dashboard?.completedTopics ?? 0, action: () => navigate('progress') },
+    { label: 'Attempts', value: dashboard?.totalAttempts ?? 0, action: () => navigate('progress') },
+    { label: 'Accuracy', value: `${dashboard?.accuracy ?? 0}%`, action: () => navigate('progress') },
+    { label: 'Total XP', value: dashboard?.xp ?? 0, action: () => navigate('progress') },
+  ];
+
   return (
     <>
-      <ArtStage art="medal" view="right" className="hub-stage">
-        <div className="stage-content hub-hero">
-          <div className="hub-hero-text">
-            <p className="stage-eyebrow">Your hero sheet</p>
-            <h1 className="stage-title">{user.name}</h1>
-            <p className="stage-sub">{user.bio || 'No bio yet — say what you are studying and why.'}</p>
+      <div className="prof6 animate-rise">
+        <div className="prof6-cover">
+          <div className="prof6-dots" aria-hidden="true" />
+          <svg className="prof6-egg" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 14C138 16 176 50 179 94C182 140 143 173 100 175C57 177 22 142 21 96C20 50 62 12 100 14Z" fill="#F5F4EE" /><ellipse cx="78" cy="88" rx="8" ry="15" fill="#0A0A09" /><ellipse cx="122" cy="88" rx="8" ry="15" fill="#0A0A09" /></svg>
+          <span className="prof6-since">Member since {joined || '2026'}</span>
+        </div>
+        <div className="prof6-body">
+          <div className="prof6-tile">
+            <UserAvatar avatar={user.avatar} name={user.name} size={84} className="profile-avatar" />
+            <span className="prof6-bubble" aria-hidden="true"><svg viewBox="0 0 200 200" style={{ width: 19, height: 19 }}><path d="M100 14C138 16 176 50 179 94C182 140 143 173 100 175C57 177 22 142 21 96C20 50 62 12 100 14Z" fill="#FBFAF6" /><ellipse cx="78" cy="88" rx="8" ry="15" fill="#0A0A09" /><ellipse cx="122" cy="88" rx="8" ry="15" fill="#0A0A09" /></svg></span>
           </div>
-          <p className="stage-num">{dashboard?.level.level ?? 1}<span>level</span></p>
-          <div className="stage-chips">
-            <span className="stage-chip"><UserIcon size={15} /> @{user.handle || 'learner'}</span>
-            <span className="stage-chip"><Flame size={15} /> {dashboard?.streak.current ?? 0}-day streak</span>
-            <span className="stage-chip"><Award size={15} /> {unlocked.length} medals</span>
+          <h1 className="prof6-name">{user.name}</h1>
+          <p className="prof6-bio">{user.bio || `Learning ${universe.title}${joined ? ` · since ${joined}` : ''}`}</p>
+          <div className="prof6-chips">
+            <span className="prof6-chip"><UserIcon size={13} aria-hidden /> @{user.handle || 'learner'}</span>
+            <button type="button" className="prof6-chip" onClick={() => navigate('progress')} aria-label={`${dashboard?.streak.current ?? 0} day streak. Open progress.`}>
+              <Flame size={13} aria-hidden /> {dashboard?.streak.current ?? 0}-day streak
+            </button>
+            <button type="button" className="prof6-chip" onClick={() => navigate('progress')} aria-label={`${unlocked.length} medals unlocked. Open progress.`}>
+              <Award size={13} aria-hidden /> {unlocked.length} medals
+            </button>
           </div>
         </div>
-      </ArtStage>
+      </div>
 
-      <Card className="profile-card sky-logbook">
+      <div className="proof-strip animate-rise" style={{ marginTop: 16 }} role="group" aria-label="Proof of work">
+        {proof.map((cell) => (
+          <button key={cell.label} type="button" className="proof-cell" onClick={cell.action} aria-label={`${cell.label}: ${cell.value}. Open progress.`}>
+            <b>{cell.value}</b>
+            <small>{cell.label}</small>
+          </button>
+        ))}
+      </div>
+
+      <Card className="profile-card sky-logbook animate-rise" style={{ marginTop: 16 }}>
         <div className="profile-identity">
-          <UserAvatar avatar={user.avatar} name={user.name} size={96} className="profile-avatar" />
-          <div>
+          <div className="grow">
             <h2>{user.name}</h2>
-            <p className="muted">@{user.handle || 'learner'}{joined ? ` · joined ${joined}` : ''}</p>
-            <div className="profile-stats">
-              <span><b>{dashboard?.completedTopics ?? 0}</b> places lit</span>
-              <span><b>{dashboard?.totalAttempts ?? 0}</b> strikes</span>
-              <span><b>{dashboard?.accuracy ?? 0}%</b> accuracy</span>
-              <span><b>{dashboard?.xp ?? 0}</b> XP</span>
+            <p className="muted">@{user.handle || 'learner'}{joined ? ` · joined ${joined}` : ''} · sailing {universe.title}</p>
+            <p className="muted" style={{ marginTop: 6 }}>
+              {dashboard?.completedTopics ?? 0} of {dashboard?.totalTopics ?? 0} places charted in this sea — what the tide held onto.
+            </p>
+          </div>
+          <div className="profile-level">
+            <Ring value={dashboard?.level.progress ?? 0} size={72} stroke={7} tone="lime" label={`Level ${dashboard?.level.level ?? 1}`}>
+              <b>{dashboard?.level.level ?? 1}</b>
+            </Ring>
+            <div>
+              <b>Level {dashboard?.level.level ?? 1}</b>
+              <small className="muted">{dashboard ? `${dashboard.level.needed - dashboard.level.into} XP to level ${dashboard.level.level + 1}` : 'XP grows with every attempt'}</small>
             </div>
           </div>
         </div>
-        <div className="profile-level">
-          <Ring value={dashboard?.level.progress ?? 0} size={72} stroke={7} tone="lime" label={`Level ${dashboard?.level.level ?? 1}`}>
-            <b>{dashboard?.level.level ?? 1}</b>
-          </Ring>
-          <div>
-            <b>Level {dashboard?.level.level ?? 1}</b>
-            <small className="muted">{dashboard ? `${dashboard.level.needed - dashboard.level.into} XP to level ${dashboard.level.level + 1}` : 'XP grows with every strike'}</small>
-          </div>
-        </div>
+        <Bar value={(dashboard?.completedTopics || 0) / Math.max(1, dashboard?.totalTopics || 1)} label="Sea progress" />
       </Card>
 
       <Tabs
         id="profile-tabs"
-        label="Hero sections"
+        label="Profile sections"
         value={tab}
         onChange={(id) => setTab(id as Tab)}
         items={[
           { id: 'overview', label: 'Overview' },
           { id: 'settings', label: 'Settings' },
-          { id: 'saved', label: 'Saved shelf', count: savedCount },
+          { id: 'saved', label: 'Saved reads', count: savedCount },
         ]}
       />
 
@@ -259,17 +302,17 @@ export function Profile() {
           <Card className="profile-week">
             <div className="section-head">
               <div>
-                <p className="eyebrow">This week</p>
+                <p className="eyebrow">Tidal range · this week</p>
                 <h3>{week.reduce((sum, day) => sum + day.xp, 0)} XP</h3>
               </div>
-              <span className="pill pill-lime">{week.reduce((sum, day) => sum + day.attempts, 0)} strikes</span>
+              <span className="pill pill-lime">{week.reduce((sum, day) => sum + day.attempts, 0)} attempts</span>
             </div>
-            <div className="week-bars tall" role="img" aria-label={`XP over the last 7 days: ${week.map((day) => `${day.date} ${day.xp}`).join(', ')}`}>
+            <div className="tide-range" role="group" aria-label={`XP over the last 7 days: ${week.map((day) => `${day.date} ${day.xp}`).join(', ')}`}>
               {week.map((day) => (
-                <div key={day.date} className={cx('week-bar', day.date === today && 'today')} title={`${day.date}: ${day.xp} XP`}>
-                  <span><i className="sky-heat-tile" data-level={day.xp ? Math.min(4, Math.max(1, Math.ceil((day.xp / maxWeek) * 4))) : 0} style={{ height: `${day.xp ? Math.max(6, Math.round((day.xp / maxWeek) * 100)) : 0}%` }} /></span>
+                <button key={day.date} type="button" className={cx(day.date === today && 'today')} onClick={() => navigate('progress')} aria-label={`${day.date}: ${day.xp} XP. Open progress.`}>
+                  <span className={cx('tr-bar', day.xp === 0 && 'zero')} style={{ height: `${day.xp ? Math.max(10, Math.round((day.xp / maxWeek) * 44)) : 4}px` }} aria-hidden="true" />
                   <small>{shortWeekday(day.date)}</small>
-                </div>
+                </button>
               ))}
             </div>
           </Card>
@@ -277,7 +320,7 @@ export function Profile() {
           <Card className="profile-achievements">
             <div className="section-head">
               <div>
-                <p className="eyebrow">Proof of work</p>
+                <p className="eyebrow">Charted landmarks</p>
                 <h3>Medals</h3>
               </div>
               <button type="button" className="link" onClick={() => navigate('progress')}>See all</button>
@@ -290,7 +333,7 @@ export function Profile() {
                   <small>{item.desc}</small>
                 </div>
               ))}
-              {unlocked.length === 0 && <p className="muted">Light a place or land a few strikes — the first medal is close.</p>}
+              {unlocked.length === 0 && <p className="muted">Chart a place or land a few attempts — the first medal is close.</p>}
             </div>
           </Card>
 
@@ -302,9 +345,13 @@ export function Profile() {
               </div>
             </div>
             <PhotoPicker value={user.avatar.photo} name={user.name} onChange={(photo) => void savePhoto(photo)} onError={(message) => toast({ text: message, tone: 'error' })} />
-            <p className="fine-print">
-              Used in the sidebar, the top bar and on this page. Without one we show your initials.
-            </p>
+            <div className="photo-actions" style={{ marginTop: 10 }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setFaceDraft(currentFaceId && faceById(currentFaceId) ? currentFaceId : 'rook'); setFaceOpen(true); }}>
+                <Sparkles size={15} /> Pick a face
+              </button>
+              {currentFaceId && faceById(currentFaceId) && <span className="fine-print">Face: {faceById(currentFaceId)?.label}</span>}
+            </div>
+            <p className="fine-print">Used in the sidebar, the top bar and on this page. Without a photo or a face we show your initials.</p>
           </Card>
 
           <Card className="profile-passport">
@@ -366,8 +413,8 @@ export function Profile() {
               <Empty
                 icon={<BookOpen size={26} />}
                 title="No saved reads yet"
-                text="Save a card in Discover and it waits here, on your account."
-                action={<Button variant="secondary" onClick={() => navigate('discover')}>Open Discover</Button>}
+                text="Save a card in Reads and it waits here, collected like a shell on your account."
+                action={<Button variant="secondary" onClick={() => navigate('discover')}>Open Reads</Button>}
               />
             </Card>
           ) : discoverSaved ? (
@@ -396,7 +443,7 @@ export function Profile() {
                   </div>
                 ))}
               </div>
-              {savedCapped && <p className="muted discover-note">Showing 500+ saved reads. Open Discover Saved to page through the rest.</p>}
+              {savedCapped && <p className="muted discover-note">Showing 500+ saved reads. Open Reads Saved to page through the rest.</p>}
               {legacyOnly.length > 0 && (
                 <div className="legacy-saves">
                   <h3>Older saves on this device</h3>
@@ -424,8 +471,8 @@ export function Profile() {
               <Empty
                 icon={<BookOpen size={26} />}
                 title="No saved reads yet"
-                text="Save a card in Discover and it waits here, on your account."
-                action={<Button variant="secondary" onClick={() => navigate('discover')}>Open Discover</Button>}
+                text="Save a card in Reads and it waits here, on your account."
+                action={<Button variant="secondary" onClick={() => navigate('discover')}>Open Reads</Button>}
               />
             </Card>
           ) : (
@@ -446,14 +493,85 @@ export function Profile() {
         </div>
       )}
 
-      <Card className="profile-goal">
-        <span className="link-icon"><Target size={18} /></span>
-        <span className="link-copy">
-          <b>{dashboard?.totalTopics ?? 0} places in this world</b>
-          <small>Switch worlds from the rail; progress is kept per world.</small>
-        </span>
-        <Bar value={(dashboard?.completedTopics || 0) / Math.max(1, dashboard?.totalTopics || 1)} label="World progress" />
-      </Card>
+      <section aria-label="Collections" style={{ marginTop: 22 }}>
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">Collections</p>
+            <h2>Your charts &amp; harbours</h2>
+          </div>
+        </div>
+        <div className="tide-gates">
+          <button type="button" className="tide-gate" onClick={() => navigate('progress')}>
+            <span className="tg-icon" aria-hidden><Trophy size={20} /></span>
+            <span><b>Progress log</b><small>Streaks, accuracy, solved questions</small></span>
+            <span className="tg-code" aria-hidden>PG-01</span>
+          </button>
+          <button type="button" className="tide-gate" onClick={() => navigate('flashcards')}>
+            <span className="tg-icon" aria-hidden><Layers size={20} /></span>
+            <span><b>Rockpool checks</b><small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due today` : 'Spaced review'}</small></span>
+            <span className="tg-code" aria-hidden>PG-02</span>
+          </button>
+          <button type="button" className="tide-gate" onClick={() => navigate('mistakes')}>
+            <span className="tg-icon" aria-hidden><Wrench size={20} /></span>
+            <span><b>Undertow repairs</b><small>{dashboard?.mistakes ? `${dashboard.mistakes} misses to repair` : 'No undertow'}</small></span>
+            <span className="tg-code" aria-hidden>PG-03</span>
+          </button>
+          <button type="button" className="tide-gate" onClick={() => navigate('spaces')}>
+            <span className="tg-icon" aria-hidden><FolderOpen size={20} /></span>
+            <span><b>Spaces</b><small>Goals, missions and sources in one harbour</small></span>
+            <span className="tg-code" aria-hidden>PG-04</span>
+          </button>
+          <button type="button" className="tide-gate" onClick={() => navigate('missions')}>
+            <span className="tg-icon" aria-hidden><Target size={20} /></span>
+            <span><b>Missions</b><small>Voyages planned from your goals</small></span>
+            <span className="tg-code" aria-hidden>PG-05</span>
+          </button>
+          <button type="button" className="tide-gate" onClick={() => navigate('plan')}>
+            <span className="tg-icon" aria-hidden><BookOpen size={20} /></span>
+            <span><b>Today&rsquo;s plan</b><small>The day&rsquo;s tide, block by block</small></span>
+            <span className="tg-code" aria-hidden>PG-06</span>
+          </button>
+        </div>
+      </section>
+
+      <Sheet
+        open={faceOpen}
+        onClose={() => setFaceOpen(false)}
+        title="Pick a face."
+        eyebrow="Characters · 12 faces"
+        footer={(
+          <>
+            <Button onClick={() => void saveFace(faceDraft)}>Use {draftFace.label}</Button>
+            <Button variant="ghost" onClick={() => void saveFace(null)}>keep the egg</Button>
+          </>
+        )}
+      >
+        <div style={{ display: 'grid', gap: 14 }}>
+          <div style={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 20, padding: 10, display: 'grid', placeItems: 'center' }}>
+            <FaceArt id={faceDraft} style={{ width: 'min(240px, 70vw)', height: 'auto' }} />
+          </div>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 22, letterSpacing: '-0.03em' }}>{draftFace.label}</div>
+            <p style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', color: 'var(--muted)', marginTop: 4 }}>{draftFace.blurb}</p>
+          </div>
+          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '2px 2px 10px' }} role="radiogroup" aria-label="Faces">
+            {FACES.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={faceDraft === f.id}
+                aria-label={f.label}
+                onClick={() => { setFaceDraft(f.id); haptic('select'); }}
+                style={{ flex: '0 0 auto', width: 62, height: 68, borderRadius: 14, padding: 4, background: 'var(--surface)', border: faceDraft === f.id ? '2px solid var(--ink)' : '1px solid var(--line)', opacity: faceDraft === f.id ? 1 : 0.75 }}
+              >
+                <FaceArt id={f.id} crop style={{ width: '100%', height: '100%' }} />
+              </button>
+            ))}
+          </div>
+          <p className="fine-print" style={{ textAlign: 'center' }}>Twelve faces. One is yours — or keep the egg.</p>
+        </div>
+      </Sheet>
     </>
   );
 }

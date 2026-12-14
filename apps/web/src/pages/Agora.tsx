@@ -10,8 +10,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, Check, CircleHelp, Code2, Flag, Gauge, Layers, Lock, MessageSquare, Play, Plus, Sparkles, Swords, Target, Trophy, X, Zap,
+  ArrowLeft, Check, CircleHelp, Clock, Code2, Flag, Flame, Gauge, Layers, Lock, MessageSquare, Play, Plus, Sparkles, Swords, Target, Trophy, Wrench, X, Zap,
 } from 'lucide-react';
+import { TideStage } from '../components/TideStage';
 import { clearPracticePreselect, preselectPractice, readPracticePreselect, useApp, type PracticeTabId } from '../app/store';
 import { KitPractice, PracticeHub } from './Practice';
 import { apiGet, apiPost } from '../lib/api';
@@ -54,7 +55,7 @@ function Badge({ badge }: { badge?: MasteryBadge }) {
 }
 
 export function Agora() {
-  const { goal, guest, openSignIn } = useApp();
+  const { goal, guest, openSignIn, dashboard, navigate } = useApp();
   // Tab preselect from deep links (store.tsx aliases / callers write it before
   // navigating here). Read in the initializer, cleared after mount so a later
   // plain visit opens on the default Quests tab. A ?kitSlug= deep link also
@@ -71,16 +72,37 @@ export function Agora() {
   const [challengeTab, setChallengeTab] = useState<'flaws' | 'blitz' | 'duels'>('flaws');
   const universe = universeById(goal);
 
-  const boardCode: Record<PracticeTabId, string> = { quests: 'Gate · Quests', drills: 'Departures · Drills', challenges: 'Gate · Challenges', community: 'Letters · Community' };
+  const due = dashboard?.dueReviews ?? 0;
+  const mistakes = dashboard?.mistakes ?? 0;
   const practiceHead = (
-    <div className="page-head sky-flight-board-head" data-board={tab}>
-      <div>
-        <span className="sky-mono-code">{boardCode[tab]} · {universe.short}</span>
-        <p className="eyebrow">Practice · {universe.short}</p>
-        <h1>Practice</h1>
-        <p className="lead">Place quizzes, timed drills, challenges under pressure, and a community learning out loud.</p>
+    <>
+      <TideStage variant="chop" amplitude={Math.min(1, 0.35 + due / 18)} className="animate-rise">
+        <p className="tide-kicker">Practice · {universe.short} · {universe.world}</p>
+        <h1 className="tide-title">Open water</h1>
+        <p className="tide-sub">Short swims, timed crossings, and repairs — every attempt tells the tide what to bring back.</p>
+        <div className="tide-chips">
+          <button type="button" className="tide-chip" onClick={() => navigate('flashcards')} aria-label={`${due} cards due. Open flashcards.`}>
+            <Clock size={15} aria-hidden /> {due} due {due === 1 ? 'card' : 'cards'}
+          </button>
+          <button type="button" className="tide-chip" onClick={() => navigate('mistakes')} aria-label={`${mistakes} mistakes to repair. Open mistake notebook.`}>
+            <Wrench size={15} aria-hidden /> {mistakes} in the undertow
+          </button>
+          <span className="tide-chip"><Flame size={15} aria-hidden /> {dashboard?.streak?.current ?? 0}-day streak</span>
+        </div>
+      </TideStage>
+      <div className="tide-gates" style={{ marginTop: 14 }}>
+        <button type="button" className="tide-gate" onClick={() => navigate('flashcards')}>
+          <span className="tg-icon" aria-hidden><Layers size={20} /></span>
+          <span><b>Rockpool checks</b><small>{due ? `${due} still held since the last tide` : 'Spaced review — nothing due right now'}</small></span>
+          <span className="tg-code" aria-hidden>RP-01</span>
+        </button>
+        <button type="button" className="tide-gate" onClick={() => navigate('mistakes')}>
+          <span className="tg-icon" aria-hidden><Wrench size={20} /></span>
+          <span><b>Undertow repairs</b><small>{mistakes ? `${mistakes} misses pulling sideways` : 'All clear — no undertow'}</small></span>
+          <span className="tg-code" aria-hidden>RP-02</span>
+        </button>
       </div>
-    </div>
+    </>
   );
 
   // Guests keep the free drills hub (the old Practice page behaviour); the

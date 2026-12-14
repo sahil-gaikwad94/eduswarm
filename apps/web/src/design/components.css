@@ -251,6 +251,8 @@
     box-shadow: inset 0 0 0 1px var(--line-2);
   }
   .user-avatar.has-photo { object-fit: cover; background: var(--surface-3); }
+  .user-avatar.has-face { background: var(--surface); }
+  .user-avatar.has-face svg { width: 100%; height: 100%; display: block; }
 
   /* Profile picture picker: the only place a photo is uploaded. */
   .photo-pick {

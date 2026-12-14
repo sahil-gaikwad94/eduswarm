@@ -1,29 +1,20 @@
 /* ============================================================================
-   EduSwarm 2.0 design tokens — calm warm neutrals, desaturated universe
-   accents, soft layered shadows, spring motion. (2026-12-09 redesign)
+   EduSwarm 6.0 design tokens — "Paper & Ink" (2026-12-14, from approved mocks)
 
-   Replaces the former "Sticker Arcade" skin: no neon, no extreme saturation,
-   no hard offset lifts as the default elevation. Legacy class names and token
-   names are preserved so existing pages upgrade in place; `--lift*` now reads
-   as a soft ambient shadow. No hard-offset utility is shipped any more.
-
-   Palette (light): paper `#FBF7EF`, surface `#FFFDF9`, ink `#1C1917`,
-   muted stone `#78716C` family. Dark: warm dusk `#171410`, surface
-   `#221E1A`, ink `#F5F0E8`. Universe accents keep their hue, desaturated
-   further toward weather tones (dawn rose, sage mist, lilac haze) and
-   darkened/lightened so text usages (`--accent-text`, `--link`,
-   `--cta` with white) meet AA (≥4.5:1) on paper.
-   Sky Library (2026-12-10): gold-foil `--sky-gold*` is reserved for
-   stamps/passport moments only. Small text must use `--ink-2` (ink-3
-   measures 4.49:1 on sky-paper and fails).
+   Warm paper ground #F1F0EA, chalk surfaces #FBFAF6, ink #0A0A09.
+   One flat gold accent #D9A62E (graphic + safe-text #7A5208 variants).
+   GATE (default) is monochrome ink + gold; web-dev / ai-ml keep a muted
+   universe accent for --accent-strong/--cta only, so switching seas still
+   reads. Token NAMES preserved from 3.0–5.0 so every page upgrades in
+   place; --sky-* aliases resolve into the paper palette.
    ========================================================================== */
 
 @layer reset, base, components, shell, pages, utilities;
 
 :root {
-  /* ------------------------------------------------------------- type */
   --font-display: 'Bricolage Grotesque Variable', 'Instrument Sans Variable', 'Noto Sans Math', system-ui, sans-serif;
   --font-body: 'Instrument Sans Variable', 'Noto Sans Math', system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --text-xs: 0.75rem;
@@ -32,180 +23,134 @@
   --text-md: 1.125rem;
   --text-lg: 1.375rem;
   --text-xl: 1.75rem;
-  /* Fluid display sizes: clamp down on phones instead of overflowing. */
   --text-2xl: clamp(1.75rem, 4vw + 0.5rem, 2.35rem);
   --text-3xl: clamp(2rem, 5vw + 0.5rem, 3.15rem);
   --text-4xl: clamp(2.4rem, 6vw + 0.5rem, 4rem);
   --text-5xl: clamp(3rem, 7vw + 0.5rem, 5rem);
   --tracking-display: -0.02em;
 
-  /* ------------------------------------------------------------ space */
-  --s-1: 4px;
-  --s-2: 8px;
-  --s-3: 12px;
-  --s-4: 16px;
-  --s-5: 20px;
-  --s-6: 24px;
-  --s-7: 32px;
-  --s-8: 40px;
-  --s-9: 56px;
-  --s-10: 72px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px;
+  --s-6: 24px; --s-7: 32px; --s-8: 40px; --s-9: 56px; --s-10: 72px;
 
-  /* ----------------------------------------------------------- radius */
-  /* Cards 16–20px, controls 12px, pills full. Legacy names kept; values
-     tightened so every consumer lands on the new scale without edits. */
-  --r-xs: 8px;
-  --r-sm: 10px;
-  --r-md: 16px;
-  --r-lg: 20px;
-  --r-xl: 20px;
-  --r-2xl: 24px;
-  --r-control: 12px;
-  --r-pill: 999px;
+  --r-xs: 8px; --r-sm: 10px; --r-md: 16px; --r-lg: 20px; --r-xl: 22px; --r-2xl: 28px;
+  --r-control: 12px; --r-pill: 999px;
 
-  /* ----------------------------------------------------------- motion */
-  --dur-1: 140ms;
-  --dur-2: 220ms;
-  --dur-3: 380ms;
+  --dur-1: 140ms; --dur-2: 220ms; --dur-3: 380ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  /* Spring curve (no overshoot bounce): fast attack, long calm settle. */
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* ----------------------------------------------------------- layout */
-  --sidebar-w: 264px;
+  --sidebar-w: 268px;
   --sidebar-w-collapsed: 84px;
   --topbar-h: 64px;
-  --dock-h: 68px;
+  --dock-h: 80px;
   --content-max: 1180px;
   --gutter: clamp(16px, 3vw, 36px);
   --card-pad: clamp(18px, 2.4vw, 26px);
 
-  --z-sticky: 20;
-  --z-dock: 30;
-  --z-menu: 40;
-  --z-backdrop: 50;
-  --z-sheet: 60;
-  --z-toast: 70;
-  --z-loader: 80;
+  --z-sticky: 20; --z-dock: 30; --z-menu: 40; --z-backdrop: 50;
+  --z-sheet: 60; --z-toast: 70; --z-loader: 80;
 
-  /* ------------------------------------------------- neutral · daylight */
-  --bg: #fbf7ef;
-  --bg-2: #f3efe3;
-  --sky-paper: #fbf7ef;
-  --sky-paper-2: #f3efe3;
-  --surface: #fffdf9;
-  --surface-2: #f7f3ec;
-  --surface-3: #efe9dd;
-  --chrome-bg: rgba(255, 253, 249, 0.86);
-  --ink: #1c1917;
-  --ink-2: #44403c;
-  --ink-3: #78716c;
-  --line: rgba(28, 25, 23, 0.09);
-  --line-2: rgba(28, 25, 23, 0.16);
-  --edge: rgba(28, 25, 23, 0.06);
+  /* ------------------------------------------------- neutral · paper */
+  --bg: #f1f0ea;
+  --bg-2: #e9e7de;
+  --sky-paper: #f1f0ea;
+  --sky-paper-2: #e9e7de;
+  --surface: #fbfaf6;
+  --surface-2: #f4f3ec;
+  --surface-3: #e9e7de;
+  --chrome-bg: rgba(251, 250, 246, 0.88);
+  --ink: #0a0a09;
+  --ink-2: #3e3c36;
+  --ink-3: #8c8981;
+  --line: rgba(10, 10, 9, 0.1);
+  --line-2: rgba(10, 10, 9, 0.18);
+  --edge: rgba(10, 10, 9, 0.06);
 
-  /* Colour cards stay light in every theme, so they carry their own ink. */
-  --card-ink: #1c1917;
-  --card-ink-2: #44403c;
-  --card-ink-3: #6b6259;
-  /* A solid surface that stays dark in both themes (active pills). */
-  --solid: #1c1917;
-  --solid-ink: #faf8f4;
-  --glass: rgba(255, 255, 255, 0.55);
-  --glass-strong: rgba(255, 255, 255, 0.86);
+  --card-ink: #0a0a09;
+  --card-ink-2: #3e3c36;
+  --card-ink-3: #8c8981;
+  --solid: #0a0a09;
+  --solid-ink: #fbfaf6;
+  --glass: rgba(251, 250, 246, 0.55);
+  --glass-strong: rgba(251, 250, 246, 0.88);
 
-  /* ------------------------------------------- muted accents (ex-pop) */
-  /* Desaturated ~35% from the former neon pop values. Decorative / marker
-     use only — never a page background, never body text. */
-  --pop-lime: #b9c98b;
-  --pop-blue: #8b93c4;
-  --pop-coral: #e08a6d;
-  --pop-sun: #ebcb7a;
-  --pop-violet: #a08bc4;
-  --pop-mint: #8fc3ac;
-  /* Highlighter wash (`.sky-marker`): ink on this ≈ 13.2:1 light. */
-  --marker: #f2df9e;
-  /* Dot-grid paper texture ink (≈6% ink) for `.sky-dots`. */
-  --sky-dot: rgba(28, 25, 23, 0.06);
+  /* ------------------------------------------- sea tints (decorative) */
+  --pop-lime: #c9d2b8;
+  --pop-blue: #b9c6cc;
+  --pop-coral: #e8b4a0;
+  --pop-sun: #ead9a0;
+  --pop-violet: #cfc4dc;
+  --pop-mint: #bfd8c8;
+  --marker: #f3d98b;
+  --sky-dot: rgba(10, 10, 9, 0.07);
 
-  /* Physicality, calmed: hairline-ish outline + soft ambient shadow.
-     `--lift*` aliases the shadow scale so legacy pages upgrade instantly. */
-  --outline: rgba(28, 25, 23, 0.72);
-  --shadow-xs: 0 1px 2px rgba(120, 90, 40, 0.07);
-  --shadow-sm: 0 1px 2px rgba(120, 90, 40, 0.07), 0 8px 24px -12px rgba(120, 90, 40, 0.16);
-  --shadow-md: 0 2px 4px rgba(120, 90, 40, 0.07), 0 16px 36px -16px rgba(120, 90, 40, 0.2);
-  --shadow-lg: 0 24px 64px -24px rgba(84, 62, 28, 0.3);
-  --shadow-hero: 0 24px 56px -28px rgba(84, 62, 28, 0.32);
+  --outline: rgba(10, 10, 9, 0.72);
+  --shadow-xs: 0 1px 2px rgba(10, 10, 9, 0.08);
+  --shadow-sm: 0 1px 2px rgba(10, 10, 9, 0.07), 0 10px 28px -14px rgba(10, 10, 9, 0.22);
+  --shadow-md: 0 2px 4px rgba(10, 10, 9, 0.07), 0 20px 44px -18px rgba(10, 10, 9, 0.26);
+  --shadow-lg: 0 28px 72px -28px rgba(10, 10, 9, 0.38);
+  --shadow-hero: 0 28px 64px -30px rgba(10, 10, 9, 0.4);
   --lift-sm: var(--shadow-sm);
   --lift: var(--shadow-md);
   --lift-lg: var(--shadow-lg);
-  --press: scale(0.98);
+  --press: scale(0.97);
 
-  /* --------------------------------------------------------- semantic */
-  --success: #2e6b4a;
-  --success-soft: #e3f0e8;
-  --warning: #8a5a14;
-  --warning-soft: #f7ecd2;
-  --error: #ae3a32;
-  --error-soft: #f9e5e2;
-  --info: #356b8f;
-  --info-soft: #e2ecf3;
+  --success: #17724b;
+  --success-soft: #e2efe4;
+  --warning: #8a5a08;
+  --warning-soft: #fbeecd;
+  --error: #b3261e;
+  --error-soft: #fbe3e0;
+  --info: #33526b;
+  --info-soft: #e6ebec;
 
-  /* --------------------------------------------- dusty gradient cards */
-  /* Kept intentionally flat-warm: desaturated tints, no neon stops. */
-  --grad-sky: linear-gradient(135deg, #e3edf5 0%, #cbdce9 100%);
-  --grad-sage: linear-gradient(135deg, #e6f0e3 0%, #cfe0cb 100%);
-  --grad-peach: linear-gradient(135deg, #f9ebdf 0%, #f2d5bf 100%);
-  --grad-rose: linear-gradient(135deg, #f6e3e5 0%, #eccdd1 100%);
-  --grad-lilac: linear-gradient(135deg, #eae5f4 0%, #d8cfee 100%);
-  --grad-butter: linear-gradient(135deg, #faf0d2 0%, #f2e2ae 100%);
-  --grad-mint: linear-gradient(135deg, #e0f0e8 0%, #c2dfd1 100%);
-  --grad-sand: linear-gradient(135deg, #f8f1e4 0%, #ecdcbf 100%);
+  /* --------------------------------------------- gradient tint cards */
+  --grad-sky: linear-gradient(135deg, #ece9e0 0%, #d8d4c6 100%);
+  --grad-sage: linear-gradient(135deg, #dce3d2 0%, #b9c9a8 100%);
+  --grad-peach: linear-gradient(135deg, #f6e3ce 0%, #efc9a3 100%);
+  --grad-rose: linear-gradient(135deg, #f3dce2 0%, #e7b7c4 100%);
+  --grad-lilac: linear-gradient(135deg, #e4def0 0%, #c9bbe0 100%);
+  --grad-butter: linear-gradient(135deg, #f4e8c0 0%, #ead9a0 100%);
+  --grad-mint: linear-gradient(135deg, #d9e8dc 0%, #aecdb6 100%);
+  --grad-sand: linear-gradient(135deg, #ece9e0 0%, #cfc9b8 100%);
 
-  /* --------------------------------------------- world · Tidewater (default) */
-  /* Dusty steel-blue, desaturated. Text pairs: accent-text/link on surface
-     ≈ 6.4:1 / 6.4:1; white on cta ≈ 5.1:1. */
-  --accent: #adbcc9;
-  --accent-strong: #5b84a6;
-  --accent-ink: #24485f;
-  --accent-soft: #e6eef2;
-  --accent-text: #365a6f;
-  --link: #365a6f;
-  --on-accent: #1e3d52;
-  --hero-grad: var(--grad-sky);
-  --cta: #42657d;
-  --cta-ink: #ffffff;
-  --flame-soft: #f9e7db;
-  --flame-ink: #83401e;
+  /* ------------------------------------- GATE · Ink & Gold (default) */
+  --accent: #ead9a0;
+  --accent-strong: #8a6414;
+  --accent-ink: #0a0a09;
+  --accent-soft: #f4eedc;
+  --accent-text: #6e5410;
+  --link: #6e5410;
+  --on-accent: #0a0a09;
+  --hero-grad: var(--grad-butter);
+  --cta: #0a0a09;
+  --cta-ink: #fbfaf6;
+  --flame-soft: #f7ebc8;
+  --flame-ink: #7a5208;
+  --scout: #d9a62e;
+  --scout-soft: #f7ebc8;
 
-  /* legacy aliases still read by a few components */
-  --gold: #c39a4a;
-  --flame: #d98a68;
-  --lime: #a9c6ae;
+  --gold: #b98a1f;
+  --flame: #d9a62e;
+  --lime: #2e7d4f;
 
-  /* Sky Library: gold foil for stamps/passport moments only.
-     --sky-gold-ink on --sky-gold-soft ≈ 6.4:1; on sky-paper ≈ 5.5:1.
-     --sky-stamp-ink is the monochrome stamp text (ink-2 based). */
-  --sky-gold: #b98a3e;
-  --sky-gold-ink: #7a4a12;
-  --sky-gold-soft: #f7ecd2;
-  --sky-stamp-ink: #44403c;
-  --sky-stamp-line: rgba(68, 64, 60, 0.55);
-  --sky-dusk: #221e1a;
-  --sky-flight: #5b84a6;
-  --sky-verdict-good: #2e6b4a;
-  --sky-verdict-good-soft: #e3f0e8;
-  --sky-verdict-bad: #ae3a32;
-  --sky-verdict-bad-soft: #f9e5e2;
+  --sky-gold: #b98a1f;
+  --sky-gold-ink: #7a5208;
+  --sky-gold-soft: #f7ebc8;
+  --sky-stamp-ink: #3e3c36;
+  --sky-stamp-line: rgba(62, 60, 54, 0.55);
+  --sky-dusk: #0a0a09;
+  --sky-flight: #8a6414;
+  --sky-verdict-good: #17724b;
+  --sky-verdict-good-soft: #e2efe4;
+  --sky-verdict-bad: #b3261e;
+  --sky-verdict-bad-soft: #fbe3e0;
 
-  /* Code plates + stage paper: the only always-dark / always-light surfaces
-     outside the theme neutrals. Hex lives here, never in component sheets. */
-  --code-bg: #191622;
-  --code-ink: #f2eee4;
-  --code-ink-2: #cfc9bb;
-  --stage-paper: #fdfbf6;
+  --code-bg: #171614;
+  --code-ink: #f1f0ea;
+  --code-ink-2: #a8a49a;
+  --stage-paper: #f6f5ef;
 
-  /* Focus: 2px ring in the strong accent, offset 2px from the control. */
   --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-strong);
 }
 
@@ -214,113 +159,119 @@
   [data-theme='dark'] { color-scheme: dark; }
 }
 
-/* ------------------------------------------------------------ worlds */
+/* ------------------------------------------------------------ seas */
 [data-universe='web-dev'] {
-  /* Sage. accent-text/link on surface ≈ 6.8:1; white on cta ≈ 5.0:1. */
-  --accent: #a9c6ae;
-  --accent-strong: #6e9578;
-  --accent-ink: #2e5238;
-  --accent-soft: #e7f0e8;
-  --accent-text: #35523d;
-  --link: #375a42;
-  --on-accent: #24402c;
-  --hero-grad: var(--grad-sage);
-  --cta: #4c7257;
+  --accent: #bcd8c8;
+  --accent-strong: #14705a;
+  --accent-ink: #06231b;
+  --accent-soft: #e3efe6;
+  --accent-text: #0b5a47;
+  --link: #0b5a47;
+  --on-accent: #06231b;
+  --hero-grad: var(--grad-mint);
+  --cta: #14705a;
 }
 
 [data-universe='ai-ml'] {
-  /* Muted lilac. accent-text/link on surface ≈ 6.2:1; white on cta ≈ 4.9:1. */
-  --accent: #b7aed4;
-  --accent-strong: #8b7fb8;
-  --accent-ink: #453a6b;
-  --accent-soft: #ece8f5;
-  --accent-text: #4d4378;
-  --link: #5c4f8e;
-  --on-accent: #3a3159;
+  --accent: #cfc4dc;
+  --accent-strong: #5b3a8e;
+  --accent-ink: #2e1a52;
+  --accent-soft: #eae3f8;
+  --accent-text: #4a2c78;
+  --link: #4a2c78;
+  --on-accent: #2e1a52;
   --hero-grad: var(--grad-lilac);
-  --cta: #6f63a0;
+  --cta: #5b3a8e;
 }
 
-/* ------------------------------------------------------------- night */
+/* -------------------------------------------------------- ink field */
 [data-theme='dark'] {
-  --bg: #171410;
-  --bg-2: #100e0a;
-  --sky-paper: #171410;
-  --sky-paper-2: #100e0a;
-  --surface: #221e1a;
-  --surface-2: #2a261e;
-  --surface-3: #353024;
-  --sky-gold: #ddb06a;
-  --sky-gold-ink: #f0cd8a;
-  --sky-gold-soft: #372b12;
-  /* Dark highlighter wash: light ink on this ≈ 5.3:1. Dot texture inverts. */
-  --marker: #7a5f14;
-  --sky-dot: rgba(245, 240, 232, 0.07);
-  --sky-stamp-ink: #cfc6b4;
-  --sky-stamp-line: rgba(207, 198, 180, 0.55);
-  --sky-dusk: #221e1a;
-  --sky-flight: #8fb0cc;
-  --sky-verdict-good: #7fc79a;
-  --sky-verdict-good-soft: #1d3325;
-  --sky-verdict-bad: #efa08f;
+  --bg: #121110;
+  --bg-2: #0c0b0a;
+  --sky-paper: #121110;
+  --sky-paper-2: #0c0b0a;
+  --surface: #1d1c19;
+  --surface-2: #242320;
+  --surface-3: #2e2c28;
+  --sky-gold: #e3b95e;
+  --sky-gold-ink: #f0d488;
+  --sky-gold-soft: #33270e;
+  --marker: #8a6414;
+  --sky-dot: rgba(241, 240, 234, 0.08);
+  --sky-stamp-ink: #c9c6bc;
+  --sky-stamp-line: rgba(201, 198, 188, 0.55);
+  --sky-dusk: #1d1c19;
+  --sky-flight: #e3b95e;
+  --sky-verdict-good: #6fd598;
+  --sky-verdict-good-soft: #173325;
+  --sky-verdict-bad: #f0958a;
   --sky-verdict-bad-soft: #3d1e1a;
-  --chrome-bg: rgba(34, 30, 26, 0.86);
-  --ink: #f5f0e8;
-  --ink-2: #cfc6b4;
-  --ink-3: #a8a08f;
-  --line: rgba(245, 240, 232, 0.1);
-  --line-2: rgba(245, 240, 232, 0.18);
-  --edge: rgba(0, 0, 0, 0.3);
+  --chrome-bg: rgba(23, 22, 20, 0.86);
+  --ink: #f1f0ea;
+  --ink-2: #c9c6bc;
+  --ink-3: #9b978c;
+  --line: rgba(241, 240, 234, 0.12);
+  --line-2: rgba(241, 240, 234, 0.22);
+  --edge: rgba(0, 0, 0, 0.35);
 
-  --solid: #f5f0e8;
-  --solid-ink: #1c1917;
+  --solid: #f1f0ea;
+  --solid-ink: #0a0a09;
 
-  --outline: rgba(245, 240, 232, 0.5);
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.55);
-  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.4), 0 16px 36px -16px rgba(0, 0, 0, 0.65);
-  --shadow-lg: 0 24px 64px -24px rgba(0, 0, 0, 0.75);
-  --shadow-hero: 0 24px 56px -28px rgba(0, 0, 0, 0.7);
+  --outline: rgba(241, 240, 234, 0.55);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px -14px rgba(0, 0, 0, 0.6);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.45), 0 20px 44px -18px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 28px 72px -28px rgba(0, 0, 0, 0.8);
+  --shadow-hero: 0 28px 64px -30px rgba(0, 0, 0, 0.85);
 
-  --success: #7fc79a;
-  --success-soft: #1d3325;
-  --warning: #ddb06a;
-  --warning-soft: #372b12;
-  --error: #efa08f;
+  --success: #6fd598;
+  --success-soft: #173325;
+  --warning: #e3b95e;
+  --warning-soft: #33270e;
+  --error: #f0958a;
   --error-soft: #3d1e1a;
-  --info: #93bcd8;
-  --info-soft: #1c2c38;
+  --info: #a8c8d8;
+  --info-soft: #1f2422;
+  --code-bg: #0c0b0a;
+  --code-ink: #f1f0ea;
+  --code-ink-2: #a8a49a;
+  --stage-paper: #171614;
 
-  /* Dusty blue on warm charcoal. accent-text/link on surface ≈ 7+:1. */
-  --accent: #9fbcd4;
-  --accent-strong: #8fb0cc;
-  --accent-ink: #10283c;
-  --accent-soft: #22303c;
-  --accent-text: #afd0e8;
-  --link: #afd0e8;
-  --on-accent: #122a3e;
-  --flame-soft: #3a2718;
-  --flame-ink: #f0bda0;
+  --accent: #ead9a0;
+  --accent-strong: #e3b95e;
+  --accent-ink: #0a0a09;
+  --accent-soft: #2c2617;
+  --accent-text: #f0d488;
+  --link: #f0d488;
+  --on-accent: #0a0a09;
+  --flame-soft: #33270e;
+  --flame-ink: #f0d488;
+  --cta: #f1f0ea;
+  --cta-ink: #0a0a09;
 
   --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-strong);
 }
 
 [data-theme='dark'][data-universe='web-dev'] {
-  --accent: #a9c6ae;
-  --accent-strong: #93b89d;
-  --accent-ink: #12291a;
-  --accent-soft: #1e3024;
-  --accent-text: #b9dcc0;
-  --link: #b9dcc0;
-  --on-accent: #162e1e;
+  --accent: #bcd8c8;
+  --accent-strong: #4fbf9f;
+  --accent-ink: #06231b;
+  --accent-soft: #17332a;
+  --accent-text: #8fe3c8;
+  --link: #8fe3c8;
+  --on-accent: #06231b;
+  --cta: #4fbf9f;
+  --cta-ink: #06231b;
 }
 
 [data-theme='dark'][data-universe='ai-ml'] {
-  --accent: #b7aed4;
-  --accent-strong: #a695cc;
-  --accent-ink: #221a40;
-  --accent-soft: #2a2540;
-  --accent-text: #ccc2ea;
-  --link: #ccc2ea;
-  --on-accent: #261d47;
+  --accent: #cfc4dc;
+  --accent-strong: #a97ef2;
+  --accent-ink: #1d0b3d;
+  --accent-soft: #2b1d4d;
+  --accent-text: #d3bcff;
+  --link: #d3bcff;
+  --on-accent: #1d0b3d;
+  --cta: #a97ef2;
+  --cta-ink: #1d0b3d;
 }

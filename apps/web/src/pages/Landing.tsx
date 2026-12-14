@@ -12,11 +12,12 @@ import { useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { cx } from '../lib/format';
 import { UNIVERSES, universeById, type UniverseId } from '../lib/theme';
-import { NumberTicker, Reveal, Stagger, StaggerItem, WordRotate } from '../motion/primitives';
+import { Magnetic, Odometer, Reveal, Stagger, StaggerItem, WordRotate } from '../motion/primitives';
 import { Button, Marker } from '../components/primitives';
 import { BookCover } from '../components/SubjectShelf';
 import { Brand } from '../components/Brand';
 import { ArtStage } from '../components/ArtStage';
+import { TideStage } from '../components/TideStage';
 import type { ArtKey } from '../components/ArtStage';
 
 const HERO_WORDS = ['crack GATE.', 'ship real apps.', 'master AI.', 'make it stick.'];
@@ -136,7 +137,7 @@ export function Landing() {
 
       {/* ------------------------------------------------------------- hero */}
       <section className="landing-hero">
-        <ArtStage art="camp" view="right" className="landing-stage">
+        <TideStage variant="swell" amplitude={0.6} className="landing-stage">
           <div className="stage-content landing-hero-content">
             <span className="sr-only">Postcards from the three worlds: GATE CSE, Full-stack and AI / ML.</span>
             <div className="landing-fan" aria-hidden="true">
@@ -156,24 +157,26 @@ export function Landing() {
               </div>
             </div>
             <div className="landing-hero-text">
-              <p className="stage-eyebrow">A game world for serious learners</p>
+              <p className="stage-eyebrow">Learn in tides, not cramming</p>
               <h1 className="landing-title">
                 One plan a day.<br />
                 A whole map to <WordRotate words={HERO_WORDS} />
               </h1>
               <p className="landing-lead">
-                EduSwarm turns a giant syllabus into a world of places. A party of AI companions teaches, drills,
-                fact-checks and cheers you on — while spaced repetition makes every hour stick.
+                EduSwarm turns a giant syllabus into a sea you sail in tides. Six AI companions scout, write,
+                drill and fact-check — while spaced repetition brings every topic back until it stays.
               </p>
               <div className="landing-cta">
-                <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
-                  {user ? 'Open your world' : 'Start your journey free'}
-                </Button>
+                <Magnetic>
+                  <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
+                    {user ? 'Open your world' : 'Start your journey free'}
+                  </Button>
+                </Magnetic>
                 <a className="btn btn-secondary btn-lg" href="#how">Meet the party</a>
               </div>
               {!user && (
                 <button type="button" className="landing-guest" onClick={() => { void enterGuest(); }}>
-                  or explore the world map without an account <ArrowRight size={14} />
+                  or explore the coastline without an account <ArrowRight size={14} />
                 </button>
               )}
 
@@ -186,13 +189,13 @@ export function Landing() {
             </div>
 
             <dl className="landing-stats">
-              {hasCounts && <div><dt>Places</dt><dd><NumberTicker value={totalTopics} /></dd></div>}
-              {hasCounts && <div><dt>Regions</dt><dd><NumberTicker value={totalModules} /></dd></div>}
-              <div><dt>Worlds</dt><dd><NumberTicker value={UNIVERSES.length} /></dd></div>
+              {hasCounts && <div><dt>Places</dt><dd><Odometer value={totalTopics} /></dd></div>}
+              {hasCounts && <div><dt>Regions</dt><dd><Odometer value={totalModules} /></dd></div>}
+              <div><dt>Worlds</dt><dd><Odometer value={UNIVERSES.length} /></dd></div>
               <div><dt>Curated shelves</dt><dd>Per world</dd></div>
             </dl>
           </div>
-        </ArtStage>
+        </TideStage>
       </section>
 
       {/* --------------------------------------------------------- marquee */}

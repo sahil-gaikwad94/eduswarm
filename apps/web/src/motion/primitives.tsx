@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
-  AnimatePresence, animate, motion, useDragControls, useReducedMotion, useScroll, useSpring,
+  AnimatePresence, animate, motion, useDragControls, useMotionValue, useReducedMotion, useScroll, useSpring,
 } from 'framer-motion';
 import { X } from 'lucide-react';
 import { clamp, cx } from '../lib/format';
@@ -20,6 +20,13 @@ export const SPRING = {
   heavy: { type: 'spring' as const, stiffness: 120, damping: 22, mass: 1.2 },
   /* Massy + overdamped: fills settle with no overshoot (segmented progress). */
   overdamped: { type: 'spring' as const, stiffness: 600, damping: 100, mass: 10 },
+  /* d3motion-pro presets (skill: d3motion-pro) — stiffness/damping pairs. */
+  follow: { type: 'spring' as const, stiffness: 900, damping: 50 },
+  settle: { type: 'spring' as const, stiffness: 280, damping: 22 },
+  soft: { type: 'spring' as const, stiffness: 260, damping: 24 },
+  lead: { type: 'spring' as const, stiffness: 620, damping: 36 },
+  trail: { type: 'spring' as const, stiffness: 190, damping: 19 },
+  pop: { type: 'spring' as const, stiffness: 520, damping: 16 },
 };
 
 /* ------------------------------------------------------------------ hooks */
@@ -54,8 +61,8 @@ export function PageTransition({ children, className }: { children: React.ReactN
       className={cx('page', className)}
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={reduced ? { opacity: 0 } : { opacity: 0, y: -10 }}
-      transition={{ duration: 0.34, ease: EASE_OUT }}
+      exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8, transition: { duration: 0.16, ease: EASE_OUT } }}
+      transition={reduced ? { duration: 0.12 } : SPRING.settle}
     >
       {children}
     </motion.div>
@@ -170,6 +177,37 @@ export function NumberTicker({
   }, [value, reduced]);
 
   return <span className={cx('num', className)}>{format(display)}</span>;
+}
+
+/**
+ * Odometer (d3motion-pro): per-digit columns roll on the settle spring,
+ * tabular figures, fixed 1ch columns — zero layout shift while ticking.
+ */
+export function Odometer({
+  value, className, locale = 'en-IN',
+}: { value: number; className?: string; locale?: string }) {
+  const reduced = useReducedMotion();
+  const text = Math.max(0, Math.round(value)).toLocaleString(locale);
+  return (
+    <span className={cx('num odometer', className)} style={{ fontVariantNumeric: 'tabular-nums' }} aria-label={text}>
+      {text.split('').map((ch, i) =>
+        /\d/.test(ch) ? (
+          <span key={i} className="odo-col" aria-hidden="true">
+            <motion.span
+              className="odo-strip"
+              initial={false}
+              animate={{ y: `-${Number(ch)}em` }}
+              transition={reduced ? { duration: 0 } : { ...SPRING.settle, delay: i * 0.02 }}
+            >
+              {'0123456789'.split('').map((d) => <span key={d} className="odo-digit">{d}</span>)}
+            </motion.span>
+          </span>
+        ) : (
+          <span key={i} aria-hidden="true">{ch}</span>
+        ),
+      )}
+    </span>
+  );
 }
 
 /** Circular progress with an animated stroke. `value` is 0–1. */
@@ -439,7 +477,7 @@ export function Segmented({ items, value, onChange, label }: { items: TabItem[];
           onClick={() => onChange(item.id)}
           onKeyDown={(event) => onKeyDown(event, item.id)}
         >
-          {value === item.id && <motion.span layoutId={`${id}-seg`} className="seg-thumb" transition={SPRING.snappy} />}
+          {value === item.id && <motion.span layoutId={`${id}-seg`} className="seg-thumb" transition={SPRING.pop} />}
           {item.icon}
           {item.label}
           {item.count !== undefined && item.count > 0 && <span className="tab-count">{item.count}</span>}
@@ -517,7 +555,7 @@ export function Sheet({
             initial={from}
             animate={to}
             exit={exit}
-            transition={reduced ? { duration: 0.12 } : SPRING.gentle}
+            transition={reduced ? { duration: 0.12 } : SPRING.soft}
             drag={draggable ? 'y' : false}
             dragControls={controls}
             dragListener={false}
@@ -541,6 +579,48 @@ export function Sheet({
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/* --------------------------------------------------------------- magnetic */
+
+/**
+ * Magnetic hover pull (d3motion-pro): the wrapper leans toward the pointer
+ * on the `follow` spring (900/50, no overshoot), capped at 7px, and springs
+ * home on leave. Pointer-fine devices only — touch never sees it, and
+ * reduced motion disables it outright.
+ */
+export function Magnetic({
+  children, strength = 0.35, className, style, block = false,
+}: {
+  children: React.ReactNode; strength?: number; className?: string; style?: React.CSSProperties; block?: boolean;
+}) {
+  const reduced = useReducedMotion();
+  const fine = useMediaQuery('(hover: hover) and (pointer: fine)');
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const x = useSpring(mx, { stiffness: 900, damping: 50 });
+  const y = useSpring(my, { stiffness: 900, damping: 50 });
+  const ref = useRef<HTMLDivElement>(null);
+  const enabled = fine && !reduced;
+  return (
+    <motion.div
+      ref={ref}
+      className={className}
+      style={{ ...style, x, y, display: block ? 'block' : 'inline-block' }}
+      onPointerMove={(event) => {
+        if (!enabled || event.pointerType !== 'mouse') return;
+        const rect = ref.current?.getBoundingClientRect();
+        if (!rect) return;
+        const dx = event.clientX - (rect.left + rect.width / 2);
+        const dy = event.clientY - (rect.top + rect.height / 2);
+        mx.set(Math.max(-7, Math.min(7, dx * strength)));
+        my.set(Math.max(-7, Math.min(7, dy * strength)));
+      }}
+      onPointerLeave={() => { mx.set(0); my.set(0); }}
+    >
+      {children}
+    </motion.div>
   );
 }
 

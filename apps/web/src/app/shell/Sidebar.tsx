@@ -1,14 +1,14 @@
-/** Desktop rail: brand, world switcher, navigation and the party card.
- *  Practice merge (2026-12-10): ONE visible "Practice" entry is the single
- *  practice destination (page value 'practice': Quests/Drills/Challenges/
- *  Community). Legacy stored values boot-alias in store.tsx; Today's page
- *  ('plan') keeps its own route and is not highlighted here. Collapsible to
- *  icon-only, persisted. */
+/**
+ * Desktop rail (5.0 Tide IA): the same four destinations as the mobile
+ * dock, the universe (sea) switcher, the Ask-the-Dean action card, and a
+ * quiet Collections group (Progress/Spaces/Missions/Source Library) so
+ * secondary routes stay discoverable on desktop without becoming peers.
+ * Collapsible to icon-only, persisted.
+ */
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  BookOpen, ChevronDown, ChevronsLeft, ChevronsRight, Compass, FileText, FolderOpen, GraduationCap, Home, Layers, Library, Search, Send, ShieldCheck,
-  Sparkles, Target, Trophy, User, Wrench, Zap, CheckCircle2,
+  BookMarked, ChevronsLeft, ChevronsRight, Compass, FolderOpen, Home, Library, Target, Trophy, User, Zap,
 } from 'lucide-react';
 import { useApp } from '../store';
 import type { Page } from '../types';
@@ -16,17 +16,9 @@ import { UNIVERSES, universeById } from '../../lib/theme';
 import { cx } from '../../lib/format';
 import { SPRING, Bar } from '../../motion/primitives';
 import { Brand } from '../../components/Brand';
+import { AskOrb } from '../../components/AskOrb';
 import { Menu, MenuItem } from '../../components/overlays';
 import { Button } from '../../components/primitives';
-
-const TEAM = [
-  { id: 'dean', name: 'Dean', icon: <GraduationCap /> },
-  { id: 'researcher', name: 'Researcher', icon: <Search /> },
-  { id: 'notes', name: 'Notes', icon: <FileText /> },
-  { id: 'practice', name: 'Practice', icon: <CheckCircle2 /> },
-  { id: 'checker', name: 'Fact-checker', icon: <ShieldCheck /> },
-  { id: 'publisher', name: 'Publisher', icon: <Send /> },
-];
 
 const COLLAPSED_KEY = 'eduswarm.sidebar.collapsed';
 
@@ -60,23 +52,22 @@ function UniverseSwitcher() {
       align="left"
       className="universe-menu"
       trigger={({ toggle }) => (
-        <button type="button" className="universe-switcher" onClick={toggle} aria-label={`Switch universe, current: ${universe.title}`}>
-          <span className="sr-only">Switch world: </span>
+        <button type="button" className="universe-switcher" onClick={toggle} aria-label={`Switch sea, current: ${universe.title}`}>
+          <span className="sr-only">Switch sea: </span>
           <span className="universe-switcher-top">
             <span className="universe-orb">{universe.glyph}</span>
             <span className="grow">
               <b>{universe.short}</b>
               <small>{topics.length} places · {completed.size} lit</small>
             </span>
-            <ChevronDown size={16} />
           </span>
-          <Bar value={topics.length ? completed.size / topics.length : 0} label="World progress" />
+          <Bar value={topics.length ? completed.size / topics.length : 0} label="Sea progress" />
         </button>
       )}
     >
       <div className="menu-head">
-        <b>Switch universe</b>
-        <small>Progress is kept per universe.</small>
+        <b>Switch sea</b>
+        <small>Progress is kept per sea.</small>
       </div>
       {UNIVERSES.map((item) => (
         <MenuItem
@@ -93,7 +84,7 @@ function UniverseSwitcher() {
 }
 
 export function Sidebar() {
-  const { page, selected, dashboard, guest, signIn, navigate } = useApp();
+  const { dashboard, guest, signIn, navigate } = useApp();
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; }
   });
@@ -104,6 +95,7 @@ export function Sidebar() {
       return next;
     });
   };
+  const practiceBadge = (dashboard?.dueReviews || 0) + (dashboard?.mistakes || 0) || undefined;
 
   return (
     <aside className={cx('sidebar', collapsed && 'collapsed')} aria-label="Primary navigation">
@@ -113,54 +105,30 @@ export function Sidebar() {
 
       <UniverseSwitcher />
 
-      <nav className="nav-group" aria-label="Overview">
-        <p className="nav-group-label">Overview</p>
-        <NavItem page="dashboard" icon={<Home />} label="Home" active={(current) => current === 'dashboard'} />
-        {selected && <NavItem page="lesson" icon={<BookOpen />} label="Current lesson" active={(current) => current === 'lesson'} />}
+      <nav className="nav-group" aria-label="Primary">
+        <NavItem page="dashboard" icon={<Home />} label="Home" active={(c) => c === 'dashboard' || c === 'lesson'} />
+        <NavItem page="practice" icon={<Zap />} label="Practice" badge={practiceBadge} active={(c) => c === 'practice' || c === 'flashcards' || c === 'mistakes'} />
+        <NavItem page="discover" icon={<Compass />} label="Reads" active={(c) => c === 'discover' || c === 'library' || c === 'sources'} />
+        <NavItem page="profile" icon={<User />} label={guest ? 'Log in' : 'Profile'} active={(c) => c === 'profile' || c === 'progress'} />
       </nav>
 
-      <nav className="nav-group" aria-label="Training">
-        <p className="nav-group-label">Training</p>
-        {/* The ONE Practice destination (Quests/Drills/Challenges/Community). */}
-        <NavItem
-          page="practice"
-          icon={<Zap />}
-          label="Practice"
-          active={(current) => current === 'practice'}
-        />
-        <NavItem page="flashcards" icon={<Layers />} label="Flashcards" badge={dashboard?.dueReviews} active={(current) => current === 'flashcards'} />
-        <NavItem page="mistakes" icon={<Wrench />} label="Mistakes" badge={dashboard?.mistakes} active={(current) => current === 'mistakes'} />
-      </nav>
+      <AskOrb variant="rail" />
 
-      <nav className="nav-group" aria-label="Library">
-        <p className="nav-group-label">Library</p>
-        <NavItem page="sources" icon={<Library />} label="Source Library" active={(current) => current === 'sources'} />
-        <NavItem page="discover" icon={<Compass />} label="Discover" active={(current) => current === 'discover' || current === 'library'} />
-        <NavItem page="spaces" icon={<FolderOpen />} label="Spaces" active={(current) => current === 'spaces'} />
-        <NavItem page="missions" icon={<Target />} label="Missions" active={(current) => current === 'missions'} />
-      </nav>
-
-      <nav className="nav-group" aria-label="You">
-        <p className="nav-group-label">You</p>
-        <NavItem page="chat" icon={<Sparkles />} label="Ask the Dean" active={(current) => current === 'chat'} />
-        <NavItem page="progress" icon={<Trophy />} label="Progress" active={(current) => current === 'progress'} />
-        <NavItem page="profile" icon={<User />} label="Profile" active={(current) => current === 'profile'} />
+      <nav className="nav-group" aria-label="Collections">
+        <p className="nav-group-label">Collections</p>
+        <NavItem page="progress" icon={<Trophy />} label="Progress" active={(c) => c === 'progress'} />
+        <NavItem page="sources" icon={<Library />} label="Source Library" active={(c) => c === 'sources'} />
+        <NavItem page="spaces" icon={<FolderOpen />} label="Spaces" active={(c) => c === 'spaces'} />
+        <NavItem page="missions" icon={<Target />} label="Missions" active={(c) => c === 'missions'} />
+        <NavItem page="plan" icon={<BookMarked />} label="Today's plan" active={(c) => c === 'plan'} />
       </nav>
 
       <div className="sidebar-foot">
-        {guest ? (
+        {guest && (
           <div className="swarm-mini">
             <b>Reading is free</b>
-            <small>Sign in to save your map, streak and rematches.</small>
+            <small>Sign in to save your shoreline, streak and rockpools.</small>
             <Button size="sm" onClick={signIn}>Sign in</Button>
-          </div>
-        ) : (
-          <div className="swarm-mini">
-            <div className="swarm-dots" aria-hidden>
-              {TEAM.map((agent) => <i key={agent.id} title={agent.name}>{agent.icon}</i>)}
-            </div>
-            <b>Your party is ready</b>
-            <small>Six companions scout, write, drill and fact-check every place.</small>
           </div>
         )}
         <button
@@ -174,7 +142,6 @@ export function Sidebar() {
           {collapsed ? <ChevronsRight size={17} /> : <ChevronsLeft size={17} />}
           <span>Collapse</span>
         </button>
-        <span className="sr-only">Current page: {page}</span>
       </div>
     </aside>
   );

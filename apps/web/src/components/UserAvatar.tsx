@@ -3,12 +3,13 @@
  *
  * Everything here is local-first: the file is cropped square and re-encoded in
  * the browser (canvas, 512 px, JPEG) before it ever reaches the profile API, so
- * a 6 MB phone photo becomes ~40 KB. If nobody has uploaded one yet we fall
- * back to a monogram disc — never a cartoon.
+ * a 6 MB phone photo becomes ~40 KB. Without a photo we show the learner's
+ * chosen face (`face:<id>`), the egg, or finally a monogram disc.
  */
 import { useRef, useState } from 'react';
 import { Camera, Trash2, UserRound } from 'lucide-react';
 import { cx } from '../lib/format';
+import { EggArt, FaceArt, faceById } from './AvatarFaces';
 import type { AvatarSpec } from '../app/types';
 
 const MAX_PX = 512;
@@ -88,6 +89,29 @@ export function UserAvatar({
         style={{ width: size, height: size }}
         alt=""
       />
+    );
+  }
+  const faceId = avatar?.base?.startsWith('face:') ? avatar.base.slice(5) : undefined;
+  if (faceId && faceById(faceId)) {
+    return (
+      <span
+        className={cx('user-avatar has-face', className)}
+        style={{ width: size, height: size }}
+        aria-hidden="true"
+      >
+        <FaceArt id={faceId} crop />
+      </span>
+    );
+  }
+  if (avatar?.base === 'egg') {
+    return (
+      <span
+        className={cx('user-avatar has-face', className)}
+        style={{ width: size, height: size, padding: Math.round(size * 0.14) }}
+        aria-hidden="true"
+      >
+        <EggArt />
+      </span>
     );
   }
   return (

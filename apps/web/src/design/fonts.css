@@ -6,6 +6,9 @@
    module resolution, so they work wherever npm decides to put the packages.
    ========================================================================== */
 
+@import '@fontsource/instrument-serif/400.css';
+@import '@fontsource/instrument-serif/400-italic.css';
+
 /* Latin first, latin-ext second: a browser only downloads the second file when
    the page actually contains ő ŷ ȳ ỹ ₹, which keeps the common case small. */
 

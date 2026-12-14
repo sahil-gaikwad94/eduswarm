@@ -6,8 +6,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Bookmark, Compass, ExternalLink, History, RefreshCw, Search, ShieldAlert, SlidersHorizontal, Sparkles, Trash2, Users, WifiOff,
+  Bookmark, Compass, ExternalLink, History, Library, RefreshCw, Search, ShieldAlert, SlidersHorizontal, Sparkles, Trash2, Users, WifiOff,
 } from 'lucide-react';
+import { TideStage } from '../components/TideStage';
 import { useApp } from '../app/store';
 import { ApiError, MODEL_TIMEOUT_MS, apiDelete, apiGet, apiPost } from '../lib/api';
 import { migrateLegacySaves } from '../lib/discoverMigration';
@@ -54,7 +55,7 @@ function insertAt<T>(list: T[], item: T, index: number): T[] {
 }
 
 export function Discover() {
-  const { goal, guest, user, openSignIn } = useApp();
+  const { goal, guest, user, openSignIn, navigate } = useApp();
   const { toast } = useToast();
   const universe = universeById(goal);
   const [tab, setTab] = useState<Tab>('for-you');
@@ -641,8 +642,8 @@ export function Discover() {
       <Card>
         <Empty
           icon={<ShieldAlert size={26} />}
-          title="Sign in to discover"
-          text="Your edition, saved library and follows live on your account. Sign in to build your feed."
+          title="Sign in to read"
+          text="Your edition, saved reads and follows live on your account. Sign in to see what the tide brings in."
           action={<Button onClick={() => openSignIn(true)}>Sign in</Button>}
         />
       </Card>
@@ -653,13 +654,15 @@ export function Discover() {
     <>
       <div className="sr-only" role="status" aria-live="polite">{announcer}</div>
 
-      <div className="discover-hero">
-        <div className="hub-hero-text">
-          <p className="stage-eyebrow">Discover · {universe.short}</p>
-          <h1 className="stage-title" tabIndex={-1} ref={headingRef} data-discover-heading>Your edition</h1>
-          <p className="stage-sub">A short, finite set of reads matched to this map — fewer when quality is low, never padded.</p>
-        </div>
-        <div className="discover-hero-actions">
+      <TideStage
+        variant="current"
+        className="animate-rise"
+        amplitude={edition ? Math.max(0.25, 1 - (Date.now() - new Date(edition.createdAt).getTime()) / 43200000) : 0.55}
+      >
+        <p className="tide-kicker">Reads · {universe.short} · {universe.world}</p>
+        <h1 className="tide-title" tabIndex={-1} ref={headingRef} data-discover-heading>What the tide brought in</h1>
+        <p className="tide-sub">A short, finite edition matched to this sea — carried in by the current, each with its reason attached. Fewer when quality is low, never padded.</p>
+        <div className="tide-actions">
           <Button
             variant="secondary"
             icon={<SlidersHorizontal size={16} aria-hidden />}
@@ -676,7 +679,13 @@ export function Discover() {
             {running ? 'Building…' : 'Refresh edition'}
           </Button>
         </div>
-      </div>
+      </TideStage>
+
+      <button type="button" className="tide-gate" onClick={() => navigate('sources')} style={{ marginTop: 14 }}>
+        <span className="tg-icon" aria-hidden><Library size={20} /></span>
+        <span><b>Source Library</b><small>Your own uploads and saved sources, transformed by the swarm into lessons, decks and maps.</small></span>
+        <span className="tg-code" aria-hidden>SL-01</span>
+      </button>
 
       {migrationNotice && (
         <Banner

@@ -18,7 +18,7 @@ import { loadCatalog, type CatalogQuestion } from '../lib/catalog';
 import { cx, formatClock, longDate, masteryBand, shortWeekday } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { celebrate } from '../motion/celebrate';
-import { Bar, Ring, Stagger, StaggerItem } from '../motion/primitives';
+import { Bar, Odometer, Ring, Stagger, StaggerItem } from '../motion/primitives';
 import { Button, Card, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
@@ -487,7 +487,7 @@ function Momentum({ week }: { week: Array<{ date: string; attempts: number; corr
       <div className="section-head">
         <div>
           <p className="eyebrow">This week</p>
-          <h3>{total} XP</h3>
+          <h3><Odometer value={total} /> XP</h3>
         </div>
         <span className="pill pill-lime">{week.reduce((sum, day) => sum + day.attempts, 0)} strikes</span>
       </div>

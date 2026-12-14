@@ -1,6 +1,6 @@
 /** App shell: sidebar + top bar + page frame + dock, plus the guest banner. */
 import { useEffect } from 'react';
-import { GraduationCap, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useApp } from '../store';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
@@ -22,7 +22,7 @@ function GuestBar() {
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { guest, guestNote, page, selected, chatOpen, openChat, dismissGuestNote, signIn } = useApp();
+  const { guest, guestNote, page, selected, dismissGuestNote, signIn } = useApp();
 
   // Scroll-to-top on page change stays here. Focus + heading announce moved
   // to PageMount (pages/Pages.tsx): the routed page must be mounted first,
@@ -40,18 +40,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {guest && guestNote && <GuestBar />}
         <main id="main" tabIndex={-1}>{children}</main>
       </div>
-      {!chatOpen && page !== 'chat' && page !== 'lesson' && (
-        <button
-          type="button"
-          className="dean-fab"
-          onClick={() => openChat({ topicId: selected?.id })}
-          aria-label="Ask the Dean (Ctrl+J)"
-          title="Ask the Dean · Ctrl+J"
-        >
-          <GraduationCap size={18} />
-          <span>Ask the Dean</span>
-        </button>
-      )}
+      {/* The centre Ask orb in the dock (and rail card on desktop) is the
+          one agent affordance since 5.0 — the old floating FAB is retired. */}
       <Dock />
     </div>
   );

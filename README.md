@@ -36,11 +36,16 @@ flowchart LR
 ```
 
 - `apps/web`: React app with a token-driven design system (`src/design`), a
-  three.js stage (`src/three`), a motion kit (`src/motion`) and one page per
-  screen (`src/pages`): landing → onboarding → Home · Mission · Lesson ·
-  Practice (sprint, mocks, flashcards, mistake notebook) · Discover with an
-  in-app reader · Discussions · Progress · Profile. Below 1080px the sidebar
-  becomes a five-item dock: Home · Mission · Practice · Discover · Discuss.
+  code-rendered three.js tide system (`src/three/TideSurface.tsx` — one ocean
+  in four states, amplitude driven by real learner data), a motion kit
+  (`src/motion`) and the 5.0 Tide IA (`src/pages`): landing → onboarding →
+  four destinations — Home (today's tide table + courses) · Practice
+  (quizzes, drills, mocks, flashcards, mistake notebook) · Reads (the finite
+  agent-ranked edition + in-app reader) · Profile (your shoreline) — plus a
+  raised centre **Ask** button on the dock that opens the Dean chat from
+  anywhere. Lesson, Today's plan, Progress, Spaces, Missions and the Source
+  Library keep their routes behind those four homes. Below 1080px the
+  sidebar becomes the dock: Home · Practice · Ask · Reads · Profile.
 - `apps/api`: Express API — Google OAuth + signed sessions, curriculum, **question
   bank**, jobs + SSE, content/progress, **dashboard, study plans, SRS, mocks,
   doubts (three-tier: runtime RAG → direct model → curriculum), diagnostics,
@@ -50,8 +55,9 @@ flowchart LR
   generation, evidence gating, plus doubt-solving, study-plan and Swarm Chat
   (`/v1/chat`) endpoints.
 - `packages/contracts`: shared TypeScript contracts for every API shape.
-- `docs/design/REDESIGN-3.0.md`: the approved design and build plan for the
-  current front end (palette, type, motion, 3D system, screen specs).
+- `docs/design/REDESIGN-5.0.md`: the current front-end design — the Tide
+  concept, research synthesis, palette/type/motion tokens, the WebGL tide
+  system, and per-screen specs.
 - `infra`: Docker Compose topology + Render Blueprint (`render.yaml`).
 - `services/agent-runtime/seed_knowledge.py`: seeds Qdrant with curated briefs; its opt-in, robots-aware reference mode ingests permitted public source text for every live curriculum topic.
 

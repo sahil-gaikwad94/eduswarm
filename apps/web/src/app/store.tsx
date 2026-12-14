@@ -16,7 +16,7 @@ import type {
 export type View = 'landing' | 'onboarding' | 'app';
 type Status = 'booting' | 'ready' | 'error';
 
-const GUEST_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice']);
+const GUEST_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'discover']);
 const GUEST_USER: User = {
   id: 'guest', name: 'Explorer', skillLevel: 'beginner', dailyMinutes: 60,
   avatar: { base: 'owl', color: 'ember', accessory: 'glasses' }, goals: [],

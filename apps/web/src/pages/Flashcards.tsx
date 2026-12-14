@@ -10,7 +10,7 @@ import { apiGet, apiPost } from '../lib/api';
 import { cx } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { motion, useReducedMotion } from 'framer-motion';
-import { NumberTicker } from '../motion/primitives';
+import { Odometer } from '../motion/primitives';
 import { Dots } from '../motion/primitives';
 import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
@@ -186,7 +186,7 @@ export function Flashcards() {
             <span className={cx('pill', card.fresh ? 'pill-accent' : 'pill-gold')}>{card.fresh ? 'New chest' : 'Due chest'}</span>
             {topicTitle && <span className="dim">{topicTitle}</span>}
             <span className="grow" />
-            <span className="num"><NumberTicker value={done} /> / {Math.max(total, done + queue.length)}</span>
+            <span className="num"><Odometer value={done} /> / {Math.max(total, done + queue.length)}</span>
           </div>
           <div className="flashcard-dots-row">
             <Dots total={Math.max(total, done + queue.length)} current={done} size="sm" ariaLabel={`Cards opened: ${done} of ${Math.max(total, done + queue.length)}`} />

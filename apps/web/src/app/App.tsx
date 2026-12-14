@@ -37,7 +37,10 @@ function Root() {
       {view === 'onboarding' && <Onboarding />}
       {view === 'app' && (
         <Shell>
-          <AnimatePresence mode="wait" initial={false}>
+          {/* mode="sync" (5.0): "wait" could strand an entering lazy page at
+              its exit values (opacity 0) when the chunk resolved after the
+              exit completed. Sync crossfades and mounts immediately. */}
+          <AnimatePresence mode="sync" initial={false}>
             <PageTransition key={page === 'lesson' ? `lesson:${selected?.id || ''}` : page}>
               <Pages />
             </PageTransition>

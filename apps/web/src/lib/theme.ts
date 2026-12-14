@@ -23,9 +23,9 @@ export const UNIVERSES: Array<{
   blurb: string;
   glyph: string;
 }> = [
-  { id: 'gate-cs', title: 'GATE CSE', short: 'GATE CSE', world: 'Tidewater', glyph: '∑', blurb: 'PYQ-first exam preparation across every GATE CS subject.' },
-  { id: 'web-dev', title: 'Full-stack Engineering', short: 'Full-stack', world: 'Grove', glyph: '</>', blurb: 'From HTML and TypeScript to system design and production.' },
-  { id: 'ai-ml', title: 'AI / ML Engineering', short: 'AI / ML', world: 'Dusk', glyph: 'λ', blurb: 'Math, classical ML, deep learning, LLM apps and MLOps.' },
+  { id: 'gate-cs', title: 'GATE CSE', short: 'GATE CSE', world: 'The Atlantic', glyph: '∑', blurb: 'PYQ-first exam preparation across every GATE CS subject.' },
+  { id: 'web-dev', title: 'Full-stack Engineering', short: 'Full-stack', world: 'The Reef', glyph: '</>', blurb: 'From HTML and TypeScript to system design and production.' },
+  { id: 'ai-ml', title: 'AI / ML Engineering', short: 'AI / ML', world: 'The Twilight Zone', glyph: 'λ', blurb: 'Math, classical ML, deep learning, LLM apps and MLOps.' },
 ];
 
 export function universeById(id: string) {
