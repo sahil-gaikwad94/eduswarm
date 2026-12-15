@@ -82,7 +82,7 @@ export function BookPage({
                 : `${topic.minutes} min`;
           return (
             <li key={topic.id}>
-              <button type="button" className="book6-row" onClick={() => onOpen(topic)}>
+              <button type="button" className={`book6-row${here ? ' here' : ''}`} onClick={() => onOpen(topic)}>
                 <span className="book6-num" aria-hidden>{String(number).padStart(2, '0')}</span>
                 <span className="book6-icon" aria-hidden="true"><SubjectIcon module={subject.module} title={topic.title} /></span>
                 <span className="book6-copy">

@@ -327,6 +327,9 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
                 );
               })}
             </div>
+            {picked === undefined && (
+              <p className="muted" style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', marginTop: 14 }}>Pick an answer. Wrong ones go to your repair set.</p>
+            )}
             {picked !== undefined && verdict && (
               <div className={cx('feedback', verdict.correct ? 'good' : 'bad')} role="status">
                 <b>{verdict.correct ? 'Correct.' : 'Not quite — here is why.'}</b>

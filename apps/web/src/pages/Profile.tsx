@@ -218,6 +218,12 @@ export function Profile() {
 
   const currentFaceId = user?.avatar.base?.startsWith('face:') ? user.avatar.base.slice(5) : undefined;
   const draftFace = faceById(faceDraft) ?? FACES[0];
+  const masteryList = dashboard?.mastery ?? [];
+  const litSubjects = masteryList.filter((m) => m.completed > 0).length;
+  const totalSubjects = masteryList.length;
+  const nowAction = dashboard?.nextActions?.[0];
+  const examDate = dashboard?.memory?.examForecast?.examDate;
+  const nextMockLabel = examDate ? new Date(examDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Not set';
   const faceNavBtn: React.CSSProperties = { width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line-2)', background: 'var(--surface)', display: 'grid', placeItems: 'center', color: 'var(--ink)' };
 
   if (!user) return null;
@@ -301,6 +307,43 @@ export function Profile() {
 
       {tab === 'overview' && (
         <div className="profile-grid" role="tabpanel" id="profile-tabs-panel-overview" aria-labelledby="profile-tabs-tab-overview">
+          <section aria-label="Board">
+            <div className="section-head">
+              <div>
+                <p className="eyebrow">Your board</p>
+                <h2>Board</h2>
+              </div>
+              <button type="button" className="chip" onClick={() => setTab('settings')}>Arrange</button>
+            </div>
+            <div className="prof6-board">
+              <button type="button" className="prof6-tile2" onClick={() => navigate('progress')}>
+                <span className="lbl">Streak</span>
+                <span className="prof6-tile-big">{dashboard?.streak.current ?? 0}<small> days</small></span>
+                <span style={{ justifySelf: 'end', marginTop: 'auto', color: 'var(--gold)' }} aria-hidden="true"><Flame size={16} /></span>
+              </button>
+              <button type="button" className="prof6-tile2 ink" onClick={() => (nowAction ? navigate(nowAction.page, nowAction.topicId) : navigate('dashboard'))}>
+                <span className="lbl">Now studying</span>
+                <span className="prof6-tile-title">{nowAction?.title ?? 'Continue studying'}</span>
+                <span className="prof6-tile-sub">{nowAction?.detail ?? 'Resume your plan'}</span>
+              </button>
+              <button type="button" className="prof6-tile2" onClick={() => navigate('progress')}>
+                <span className="lbl">Chapters lit</span>
+                <span className="prof6-tile-big">{litSubjects}<small> / {totalSubjects}</small></span>
+                <span className="prof6-squares" aria-hidden="true">
+                  {Array.from({ length: Math.min(9, totalSubjects || 9) }, (_, i) => (
+                    <i key={i} className={i < Math.round((litSubjects / Math.max(1, totalSubjects)) * Math.min(9, totalSubjects || 9)) ? 'hot' : undefined} />
+                  ))}
+                </span>
+              </button>
+              <button type="button" className="prof6-tile2" onClick={() => navigate('missions')}>
+                <span className="lbl">Next mock</span>
+                <span className="prof6-tile-big">{nextMockLabel}</span>
+                <span className="prof6-tile-sub">Full paper · timed</span>
+              </button>
+            </div>
+            <button type="button" className="prof6-add" onClick={() => setTab('settings')}>+ Add a tile</button>
+          </section>
+
           <Card className="profile-week">
             <div className="section-head">
               <div>
