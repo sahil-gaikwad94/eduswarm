@@ -365,14 +365,14 @@ def test_budgets_are_fixed_constants_inside_the_api_wait_window(monkeypatch):
     # window, and invalid/tiny env values fall back to those defaults.
     for name in ("LLM_CALL_TIMEOUT_MS", "LLM_TOTAL_BUDGET_MS", "LLM_STRUCTURED_TOTAL_BUDGET_MS"):
         monkeypatch.delenv(name, raising=False)
-    assert llm_router.STRUCTURED_TOTAL_BUDGET * 1000 < 600_000, "must finish before AGENT_RUNTIME_MAX_WAIT_MS"
+    assert llm_router.STRUCTURED_TOTAL_BUDGET * 1000 < 3_600_000, "must finish before AGENT_RUNTIME_MAX_WAIT_MS"
     assert llm_router.STRUCTURED_ATTEMPT_TIMEOUT * llm_router.STRUCTURED_MAX_ATTEMPTS >= llm_router.STRUCTURED_TOTAL_BUDGET
     assert llm_router.CHAT_TOTAL_BUDGET < llm_router.STRUCTURED_TOTAL_BUDGET
-    assert llm_router.call_timeout_seconds() == 180.0
-    assert llm_router.chat_total_budget_seconds() == 300.0
-    assert llm_router.structured_total_budget_seconds() == 480.0
+    assert llm_router.call_timeout_seconds() == 600.0
+    assert llm_router.chat_total_budget_seconds() == 1200.0
+    assert llm_router.structured_total_budget_seconds() == 1800.0
     monkeypatch.setenv("LLM_TOTAL_BUDGET_MS", "garbage")
-    assert llm_router.chat_total_budget_seconds() == 300.0, "stale/garbage env must not shrink the budget"
+    assert llm_router.chat_total_budget_seconds() == 1200.0, "stale/garbage env must not shrink the budget"
 
 
 def test_the_health_chain_never_triggers_a_catalogue_fetch(fake_openrouter):

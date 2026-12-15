@@ -149,10 +149,10 @@ STRUCTURED_MAX_TOKENS_LONG = 9000
 STRUCTURED_MAX_ATTEMPTS = 6
 # Defaults evaluated at import (kept for existing importers/tests); the live
 # chain code calls the accessors above so env changes apply without reimport.
-STRUCTURED_ATTEMPT_TIMEOUT = 180
+STRUCTURED_ATTEMPT_TIMEOUT = 600
 STRUCTURED_TOTAL_BUDGET = 1800
 CHAT_MAX_TOKENS = 1400
-CHAT_ATTEMPT_TIMEOUT = 180
+CHAT_ATTEMPT_TIMEOUT = 600
 CHAT_TOTAL_BUDGET = 1200
 
 

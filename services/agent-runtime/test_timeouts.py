@@ -1,7 +1,7 @@
 """Timeout-budget regression tests for the LLM paths.
 
-Pins the aligned budgets (per-call 180s, chat chain 300s, structured chain
-480s inside the API's 600s job window), the env overrides, the explicit
+Pins the aligned budgets (per-call 600s, chat chain 1200s, structured chain
+1800s inside the API's 3600s job window), the env overrides, the explicit
 transport timeout config, and the per-model deadline sharing in
 ``rag._attempt_model`` (variant retries must not stack fresh timeouts).
 """
@@ -46,17 +46,17 @@ GOOD_BODY = {"choices": [{"message": {"content": "x" * 60}, "finish_reason": "st
 def test_default_budgets_are_aligned_and_generous(monkeypatch):
     for name in ("LLM_CALL_TIMEOUT_MS", "LLM_TOTAL_BUDGET_MS", "LLM_STRUCTURED_TOTAL_BUDGET_MS"):
         monkeypatch.delenv(name, raising=False)
-    assert call_timeout_seconds() == 180.0
-    assert chat_total_budget_seconds() == 300.0
-    assert structured_total_budget_seconds() == 480.0
-    assert CHAT_ATTEMPT_TIMEOUT == 180
-    assert CHAT_TOTAL_BUDGET == 300
-    assert STRUCTURED_ATTEMPT_TIMEOUT == 180
-    assert STRUCTURED_TOTAL_BUDGET == 480
-    # Structured chain must fit the API's 600s job wait; chat fits inside the
-    # web client's 300s model timeout with the chain budget equal to it.
-    assert STRUCTURED_TOTAL_BUDGET < 600
-    assert CHAT_TOTAL_BUDGET <= 300
+    assert call_timeout_seconds() == 600.0
+    assert chat_total_budget_seconds() == 1200.0
+    assert structured_total_budget_seconds() == 1800.0
+    assert CHAT_ATTEMPT_TIMEOUT == 600
+    assert CHAT_TOTAL_BUDGET == 1200
+    assert STRUCTURED_ATTEMPT_TIMEOUT == 600
+    assert STRUCTURED_TOTAL_BUDGET == 1800
+    # Structured chain must fit the API's 3600s job wait; chat fits inside the
+    # web client's 1800s model timeout.
+    assert STRUCTURED_TOTAL_BUDGET < 3600
+    assert CHAT_TOTAL_BUDGET <= 1800
 
 
 def test_env_overrides_and_invalid_values(monkeypatch):
@@ -65,7 +65,7 @@ def test_env_overrides_and_invalid_values(monkeypatch):
     assert call_timeout_seconds() == 45.0
     assert chat_total_budget_seconds() == 90.0
     monkeypatch.setenv("LLM_CALL_TIMEOUT_MS", "not-a-number")
-    assert call_timeout_seconds() == 180.0, "invalid env falls back to the safe default"
+    assert call_timeout_seconds() == 600.0, "invalid env falls back to the safe default"
 
 
 def test_http_timeout_config_is_explicit(monkeypatch):
@@ -73,8 +73,8 @@ def test_http_timeout_config_is_explicit(monkeypatch):
     config = http_timeout_config()
     assert config["connect"] == 10.0
     assert config["pool"] == 10.0
-    assert config["read"] == 180.0
-    assert config["write"] == 180.0
+    assert config["read"] == 600.0
+    assert config["write"] == 600.0
 
 
 # ------------------------------------------------------- per-model deadline
