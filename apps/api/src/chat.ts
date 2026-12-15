@@ -1086,9 +1086,9 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     let generationDone = false;
     // One controller for the whole turn: client disconnect aborts the runtime
     // fetch (and the fallback model stream, which takes the same signal).
-    // The turn budget matches the model chain budget (300s default): the old
+    // The turn budget matches the model chain budget (1200s default): the old
     // 120s cap aborted healthy slow answers mid-turn. Env-tunable for tests.
-    const turnBudgetMs = Math.max(10_000, Number(process.env.CHAT_TURN_TIMEOUT_MS || 300_000));
+    const turnBudgetMs = Math.max(10_000, Number(process.env.CHAT_TURN_TIMEOUT_MS || 1_200_000));
     const turnStartedAt = Date.now();
     const turnController = new AbortController();
     const turnTimer = setTimeout(() => turnController.abort(), turnBudgetMs);

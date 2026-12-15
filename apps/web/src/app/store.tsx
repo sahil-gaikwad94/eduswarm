@@ -562,7 +562,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (finished || controller.signal.aborted) return;
         if (state?.status === 'completed' && (state as any).package) { await finish(state); return; }
         if (state?.status === 'failed') { await finish(state); return; }
-        if (checks < 900) { setJob(state || created); window.setTimeout(attempt, 1000); }
+        if (checks < 3600) { setJob(state || created); window.setTimeout(attempt, 1000); }
         else {
           setJob(state || created);
           setJobError('This chapter is taking longer than usual. Keep this place open or return later — the job is still saved and will continue safely.');

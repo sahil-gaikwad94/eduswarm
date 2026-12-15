@@ -58,7 +58,7 @@ import { resourcesFor } from './resources.js';
 import { canonicalReaderUrl, fetchReaderImage, readArticle } from './reader.js';
 import { issueToken, verifyToken, verifyBearerToken, issueLoginCode, redeemLoginCode, bearerFromHeader } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
-import { completeChat, llmProviderInfo, modelChain, summarizeFailure } from './llm.js';
+import { completeChat, llmConfigured, llmProviderInfo, modelChain, summarizeFailure } from './llm.js';
 import { registerChatRoutes } from './chat.js';
 import { registerAgoraRoutes } from './agora.js';
 import { registerDiscoveryRoutes } from './discovery/routes.js';
@@ -130,7 +130,7 @@ const allowLocalFallback =
 // Topic generation is intentionally allowed a longer window than a normal API
 // request: a structured lesson can take several provider/tool steps.
 const runtimeTimeoutMs = Math.max(3000, Number(process.env.AGENT_RUNTIME_TIMEOUT_MS || 30_000));
-const runtimeMaxWaitMs = Math.max(5000, Number(process.env.AGENT_RUNTIME_MAX_WAIT_MS || 600_000));
+const runtimeMaxWaitMs = Math.max(5000, Number(process.env.AGENT_RUNTIME_MAX_WAIT_MS || 3_600_000));
 /**
  * LLM-path budgets (aligned web ↔ API ↔ runtime ↔ provider):
  *  - a single model-endpoint runtime call may run a full provider-call window
@@ -140,12 +140,12 @@ const runtimeMaxWaitMs = Math.max(5000, Number(process.env.AGENT_RUNTIME_MAX_WAI
  *    deterministic fallbacks, so they keep a short 30s fuse by design rather
  *    than blocking the learner on a cold runtime;
  *  - the whole /api/doubt chain (runtime attempt + direct-model fallback) is
- *    capped by MODEL_OVERALL_BUDGET_MS (default 280s) so it always finishes
- *    inside the web client's 300s model timeout.
+ *    capped by MODEL_OVERALL_BUDGET_MS (default 1200s) so it always finishes
+ *    inside the web client's 1800s model timeout.
  */
-const modelRuntimeTimeoutMs = Math.max(5000, Number(process.env.AGENT_RUNTIME_MODEL_TIMEOUT_MS || 180_000));
+const modelRuntimeTimeoutMs = Math.max(5000, Number(process.env.AGENT_RUNTIME_MODEL_TIMEOUT_MS || 600_000));
 const bestEffortRuntimeTimeoutMs = Math.max(5000, Number(process.env.AGENT_RUNTIME_BEST_EFFORT_TIMEOUT_MS || 30_000));
-const overallModelBudgetMs = Math.max(10_000, Number(process.env.MODEL_OVERALL_BUDGET_MS || 280_000));
+const overallModelBudgetMs = Math.max(10_000, Number(process.env.MODEL_OVERALL_BUDGET_MS || 1_200_000));
 
 /** Time left in an overall model budget that started at `startedAtMs`. Pure + exported for tests. */
 export function remainingModelBudgetMs(startedAtMs: number, overallMs: number = overallModelBudgetMs, nowMs: number = Date.now()): number {
@@ -581,7 +581,17 @@ async function awardXp(ownerId: string, delta: number, opts: { dedupeKey?: strin
 // ------------------------------------------------------- health + sessions
 
 app.get('/health', (_req: Request, res: Response) =>
-  res.json({ ok: true, service: 'eduswarm-api', version: process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || 'local' }));
+  res.json({
+    ok: true, service: 'eduswarm-api',
+    version: process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || 'local',
+    // Non-secret AI wiring booleans: a missing key/secret must be visible from
+    // outside (the 2026-12-15 outage was exactly this, undiagnosable remotely).
+    ai: {
+      llmKeyConfigured: llmConfigured(),
+      runtimeSecretConfigured: Boolean(process.env.AGENT_RUNTIME_SECRET),
+      providerHost: llmProviderInfo().baseHost,
+    },
+  }));
 
 app.get('/ready', async (_req: Request, res: Response) => {
   try {
@@ -2797,7 +2807,7 @@ async function dispatchJob(id: string, topicId: string, depth: string = 'standar
   // backoff across the whole wake window instead of one long request.
   const createTimeoutMs = process.env.NODE_ENV === 'test'
     ? 1_500
-    : Math.max(runtimeTimeoutMs, 180_000);
+    : Math.max(runtimeTimeoutMs, 600_000);
   const deadline = Date.now() + createTimeoutMs;
   let attempt = 0;
   let lastError: any = null;

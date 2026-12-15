@@ -51,7 +51,7 @@ export function setToken(token: string | null): void {
 
 /** Model-calling POSTs (doubt, feynman, code-verify, explore, transforms):
  *  aligned with the server chain budget — never the 20s read timeout. */
-export const MODEL_TIMEOUT_MS = 300_000;
+export const MODEL_TIMEOUT_MS = 1_800_000;
 
 async function requestOnce(path: string, init: RequestInit, timeoutMs: number, externalSignal?: AbortSignal): Promise<any> {
   const controller = new AbortController();

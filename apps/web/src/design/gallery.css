@@ -17,10 +17,10 @@
 .gk-index { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 720px) { .gk-index { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .gk-tile:first-child { grid-column: span 2; background: var(--ink); color: var(--chalk); border-color: var(--ink); }
-.gk-tile:first-child .gk-tile-desc { color: rgba(251, 250, 246, 0.62); }
+.gk-tile:first-child .gk-tile-desc { color: color-mix(in srgb, var(--chalk) 62%, transparent); }
 .gk-tile:first-child .gk-tile-n { color: var(--gold); }
 .gk-tile:first-child .gk-tile-title { color: var(--chalk); }
-.gk-tile:first-child .gk-tile-top { color: rgba(251, 250, 246, 0.55); }
+.gk-tile:first-child .gk-tile-top { color: color-mix(in srgb, var(--chalk) 55%, transparent); }
 .gk-tile { display: grid; gap: 5px; align-content: start; padding: 16px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; transition: transform 160ms var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
 .gk-tile:active { transform: scale(0.985); }
 .gk-tile:focus-visible { outline: none; box-shadow: var(--focus); }

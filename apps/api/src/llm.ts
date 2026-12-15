@@ -95,22 +95,22 @@ function firstEnv(...names: string[]): string {
 /**
  * Time budgets (env-tunable, read per request so tests/deployments can
  * shorten them without a code change):
- *  - per provider call: LLM_CALL_TIMEOUT_MS (default 180s) — a slow primary
+ *  - per provider call: LLM_CALL_TIMEOUT_MS (default 600s) — a slow primary
  *    model is abandoned at this cap so fallbacks still get time;
- *  - whole model chain: LLM_TOTAL_BUDGET_MS (default 300s) — every attempt's
+ *  - whole model chain: LLM_TOTAL_BUDGET_MS (default 1200s) — every attempt's
  *    deadline is min(per-call, remaining-total), never a fresh full budget.
  * A caller may pass a tighter `budgetMs` (e.g. doubt's direct fallback after
  * the runtime already burned part of the window) which caps the total.
  */
 const CHAT_MAX_TOKENS = 1400;
-const DEFAULT_CALL_TIMEOUT_MS = 180_000;
-const DEFAULT_TOTAL_BUDGET_MS = 300_000;
+const DEFAULT_CALL_TIMEOUT_MS = 600_000;
+const DEFAULT_TOTAL_BUDGET_MS = 1_200_000;
 const MAX_ATTEMPTS = 6;
 
 function parseBudgetMs(raw: string | undefined, fallback: number): number {
   const value = Number(raw);
   // Floor is deliberately tiny (100ms) so tests/probes can shorten budgets
-  // via env; production values are 180000/300000 (render.yaml).
+  // via env; production values are 600000/1200000 (render.yaml).
   return Number.isFinite(value) && value >= 100 ? Math.floor(value) : fallback;
 }
 
@@ -460,6 +460,8 @@ export function summarizeFailure(reason: string): string {
   if (/unreachable|ECONNREFUSED|fetch failed|Connection refused|runtime is unavailable/i.test(text)) return 'the AI runtime was asleep or unreachable';
   if (/Every (configured )?AI model|models? (was|were) busy|busy, unavailable/i.test(text)) return 'every available AI model was busy or returned unusable output';
   if (/citation/i.test(text)) return 'the lesson could not be verified against its sources';
+  if (/runtime_not_configured|runtime secret required/i.test(text)) return 'the AI runtime is not configured — its shared secret is missing on the agent service (RUNTIME_SECRET)';
+  if (/No LLM API key is configured/i.test(text)) return 'no AI provider key is configured — set LLM_API_KEY on the API service';
   return 'the AI team hit a provider problem';
 }
 

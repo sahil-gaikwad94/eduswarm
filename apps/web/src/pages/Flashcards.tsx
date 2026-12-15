@@ -1,21 +1,18 @@
 /**
- * Flashcards — loot. One chest, one honest grade. The scheduler only works
+ * Flashcards — one card, one honest grade. The scheduler only works
  * when the grade is honest, so the screen stays out of the way: recall, open,
  * grade, next.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, Layers, Lock, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowLeft, Check, Layers, Lock, RotateCcw } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet, apiPost } from '../lib/api';
 import { cx } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Odometer } from '../motion/primitives';
-import { Dots } from '../motion/primitives';
-import { SubjectIcon } from '../components/SubjectIcon';
 import { Button, Card, Empty, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
-import { ArtStage } from '../components/ArtStage';
 import { formatInterval, fsrsPreviewIntervalDays } from '../lib/fsrs';
 import { loadDueSnapshot, saveDueSnapshot } from '../lib/offline';
 
@@ -76,7 +73,7 @@ export function Flashcards() {
   useEffect(() => { if (selected?.id) setDeckTopic(selected.id); }, [selected?.id]);
 
   const card = queue[0];
-  const topicTitle = useMemo(() => topics.find((topic) => topic.id === card?.topicId)?.title, [topics, card?.topicId]);
+  const cardTopic = useMemo(() => topics.find((topic) => topic.id === card?.topicId), [topics, card?.topicId]);
 
   const grade = useCallback(async (quality: number) => {
     if (!card || busy || !flipped) return;
@@ -143,28 +140,24 @@ export function Flashcards() {
 
   return (
     <>
-      <ArtStage art="loot" view="right" className="practice-stage">
-        <div className="stage-content practice-hero">
-          <div className="practice-hero-text">
-            <p className="stage-eyebrow">Flashcards · spaced repetition</p>
-            <h1 className="stage-title">Recall, then grade the haul</h1>
-            <p className="stage-sub">Say the answer aloud, then grade yourself. Cards return on a spaced schedule.</p>
-            {forecast && forecast.projectedRetention !== null && (
-              <p className="stage-sub forecast-line" role="status">
-                Exam-day recall: <b>{forecast.projectedRetention}%</b>
-                {forecast.dueToday > 0 ? <> → <b>{forecast.projectedIfDueCleared}%</b> if you finish today’s {forecast.dueToday} due cards</> : ' — nothing due today'}
-                {forecast.examDate ? ` · ${forecast.horizonDays} days to your exam` : ''}.
-              </p>
-            )}
-          </div>
-          <p className="stage-num">{queue.length}<span>chests left</span></p>
-          <div className="stage-chips">
-            <span className="stage-chip"><Layers size={15} /> {queue.length} cards left</span>
-            <span className="stage-chip"><Check size={15} /> {done} reviewed</span>
-            <span className="stage-chip"><Sparkles size={15} /> +{done * 4} XP</span>
-          </div>
+      <div className="fc6-head">
+        <div className="fc6-toprow">
+          <span className="fc6-kicker">Flashcards — {queue.length ? 'due today' : 'review'}</span>
+          {total > 0 && (
+            <span className="fc6-done"><Odometer value={done} />&nbsp;of {Math.max(total, done + queue.length)} done</span>
+          )}
         </div>
-      </ArtStage>
+        <div className="fc6-bar" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Cards reviewed this session">
+          <i style={{ width: `${progress * 100}%` }} />
+        </div>
+        {forecast && forecast.projectedRetention !== null && (
+          <p className="muted" role="status" style={{ margin: 0 }}>
+            Exam-day recall: <b>{forecast.projectedRetention}%</b>
+            {forecast.dueToday > 0 ? <> → <b>{forecast.projectedIfDueCleared}%</b> if you finish today’s {forecast.dueToday} due cards</> : ' — nothing due today'}
+            {forecast.examDate ? ` · ${forecast.horizonDays} days to your exam` : ''}.
+          </p>
+        )}
+      </div>
 
       {guest ? (
         <Card>
@@ -183,17 +176,6 @@ export function Flashcards() {
         </Card>
       ) : card ? (
         <div className="flashcard-shell animate-rise">
-          <div className="flashcard-progress">
-            <span className={cx('pill', card.fresh ? 'pill-accent' : 'pill-gold')}>{card.fresh ? 'New chest' : 'Due chest'}</span>
-            {topicTitle && <span className="dim" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><SubjectIcon title={topicTitle} style={{ width: 15, height: 15, flex: 'none' }} />{topicTitle}</span>}
-            <span className="grow" />
-            <span className="num"><Odometer value={done} /> / {Math.max(total, done + queue.length)}</span>
-          </div>
-          <div className="flashcard-dots-row">
-            <Dots total={Math.max(total, done + queue.length)} current={done} size="sm" ariaLabel={`Cards opened: ${done} of ${Math.max(total, done + queue.length)}`} />
-            <span className="muted" role="status">{Math.round(progress * 100)}% through the postcard stack</span>
-          </div>
-
           <motion.div
             key={card.cardKey}
             className="src-flash-drag"
@@ -215,12 +197,12 @@ export function Flashcards() {
           >
             <span className="flashcard-inner">
               <span className={cx('flashcard-face front', card.question.length > 140 && 'long')} aria-hidden={flipped}>
-                <small>Question</small>
+                <span className="fc-face-top"><span className="fc-topic">{cardTopic ? `${cardTopic.module} · ${cardTopic.title}` : 'Flashcards'} · {card.fresh ? 'new' : 'due'}</span><span className="fc-card-pill">Card {done + 1}</span></span>
                 <strong><PlainText text={card.question} /></strong>
-                <em>Tap or press Space to open</em>
+                <em>Tap card to flip</em>
               </span>
               <span className={cx('flashcard-face back', card.answer.length > 140 && 'long')} aria-hidden={!flipped}>
-                <small>Answer</small>
+                <span className="fc-face-top"><span className="fc-topic">{cardTopic ? `${cardTopic.module} · ${cardTopic.title}` : 'Flashcards'} · {card.fresh ? 'new' : 'due'}</span><span className="fc-card-pill">Card {done + 1}</span></span>
                 <strong><PlainText text={card.answer} /></strong>
                 <em>Grade your recall below</em>
               </span>
@@ -243,6 +225,7 @@ export function Flashcards() {
               </button>
             ))}
           </div>
+          <p className="fc6-left" role="status">{queue.length} card{queue.length === 1 ? '' : 's'} left</p>
           <p className="muted keys-hint">
             <kbd className="kbd">Space</kbd> flip · <kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> grade{!flipped ? ' (flip the card first)' : ''}{flipped && !reduced ? ' · or swipe right for Good, left for Again' : ''}
           </p>

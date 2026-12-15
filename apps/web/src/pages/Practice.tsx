@@ -69,11 +69,11 @@ function Hub() {
       {!exam && (
         <TideStage variant="chop" canvas={false} className="practice-stage">
           <p className="tide-kicker">Drills · {universe.short}</p>
-          <h2 className="tide-title">{sprint ? 'Short swims' : 'Open-water crossings'}</h2>
+          <h2 className="tide-title">{sprint ? 'Practice drills' : 'Timed papers'}</h2>
           <p className="tide-sub">
             {sprint
-              ? 'Swim, learn why the current pulled you, move on. Every attempt feeds mastery, XP and your repair list.'
-              : 'A real paper with a clock and negative marking, crossed in open water. Every miss joins the repair list.'}
+              ? 'One question at a time, graded straight away. Every attempt feeds mastery, XP and your repair list.'
+              : 'A real paper against the clock, with negative marking. Every miss joins the repair list.'}
           </p>
           <div className="tide-chips">
             {sprint ? (
@@ -100,8 +100,8 @@ function Hub() {
             value={mode}
             onChange={(id) => setMode(id as 'sprint' | 'mocks')}
             items={[
-              { id: 'sprint', label: 'Short swims', icon: <Zap size={16} /> },
-              { id: 'mocks', label: 'Crossings', icon: <Swords size={16} /> },
+              { id: 'sprint', label: 'Drills', icon: <Zap size={16} /> },
+              { id: 'mocks', label: 'Timed papers', icon: <Swords size={16} /> },
             ]}
           />
         </div>
@@ -301,14 +301,15 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
           </Card>
         ) : q ? (
           <Card className="question-card animate-rise">
-            <div className="question-meta">
-              <span className={cx('pill', q.source === 'gate-pyq' ? 'pill-accent' : '')}>{q.source === 'gate-pyq' ? `PYQ ${q.year || ''}`.trim() : 'Practice'}</span>
-              <span>{q.subject} · {q.topic}</span>
-              <span>{q.marks || 1} mark{(q.marks || 1) > 1 ? 's' : ''}</span>
-              <span className={cx('pill', q.difficulty === 'hard' ? 'pill-flame' : q.difficulty === 'medium' ? 'pill-gold' : 'pill-success')}>{q.difficulty}</span>
-              <span className="question-count">{index + 1} / {questions.length}</span>
+            <div className="q6-top">
+              <span className="q6-kicker">Drill — {q.subject}</span>
+              {session.streak > 0 && <span className="q6-streak"><Flame size={13} aria-hidden /> {session.streak} in a row</span>}
             </div>
             <Bar value={questions.length ? (index + 1) / questions.length : 0} label={`Question ${index + 1} of ${questions.length}`} />
+            <div className="q6-countrow">
+              <span className="q6-count">Question {index + 1} of {questions.length}</span>
+              <span className="q6-facts">{q.source === 'gate-pyq' ? `${`PYQ ${q.year || ''}`.trim()} · ` : ''}{q.topic} · {q.marks || 1} mark{(q.marks || 1) > 1 ? 's' : ''} · {q.difficulty}</span>
+            </div>
             {adaptive && (
               <p className="adaptive-note">
                 <Sparkles size={14} />
@@ -328,7 +329,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
               })}
             </div>
             {picked === undefined && (
-              <p className="muted" style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', marginTop: 14 }}>Pick an answer. Wrong ones go to your repair set.</p>
+              <p className="muted" style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', marginTop: 14 }}>Pick an answer. Wrong ones join your repair set.</p>
             )}
             {picked !== undefined && verdict && (
               <div className={cx('feedback', verdict.correct ? 'good' : 'bad')} role="status">
@@ -344,11 +345,15 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
             )}
             <div className="question-actions">
               <Button variant="secondary" icon={<ArrowLeft size={16} />} disabled={index === 0} onClick={() => go(-1)}>Previous</Button>
+              <span className="grow" />
+              {picked === undefined && !adaptive && (
+                <Button variant="secondary" disabled={index >= questions.length - 1} onClick={() => go(1)}>Skip</Button>
+              )}
               {adaptive ? (
                 <Button icon={<Sparkles size={16} />} onClick={() => void nextBest()}>Next best question</Button>
-              ) : (
+              ) : picked !== undefined ? (
                 <Button iconRight={<ArrowRight size={16} />} disabled={index >= questions.length - 1} onClick={() => go(1)}>Next</Button>
-              )}
+              ) : null}
             </div>
           </Card>
         ) : (
@@ -374,11 +379,11 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
         </Card>
 
         <Card>
-          <p className="eyebrow">This swim</p>
+          <p className="eyebrow">This session</p>
           <div className="session-stats">
-            <div><b>{session.answered}</b><small>strikes</small></div>
+            <div><b>{session.answered}</b><small>attempts</small></div>
             <div><b>{session.answered ? `${accuracy}%` : '—'}</b><small>accuracy</small></div>
-            <div><b>{session.best}</b><small>best run</small></div>
+            <div><b>{session.best}</b><small>best streak</small></div>
           </div>
           <p className="muted keys-hint">
             Keys: <kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> answer · <kbd className="kbd"><ArrowLeft size={11} /></kbd> <kbd className="kbd"><ArrowRight size={11} /></kbd> move
@@ -602,14 +607,14 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
             <img src={`${import.meta.env.BASE_URL}art/boss.webp`} width={549} height={538} alt="" />
           </span>
           <div className="boss-copy">
-            <b>{universeById(active.course).title} boss</b>
+            <b>{universeById(active.course).title} paper</b>
             <small>
               {standing
-                ? `${standing} question${standing === 1 ? '' : 's'} still standing · ${flagged.length} flagged`
-                : `Every question answered · ${flagged.length} flagged — submit to see the damage`}
+                ? `${standing} question${standing === 1 ? '' : 's'} left · ${flagged.length} flagged`
+                : `Every question answered · ${flagged.length} flagged — submit when ready`}
             </small>
           </div>
-          <Bar className="boss-hp" value={standing / Math.max(1, questions.length)} label="Boss health: questions still standing" />
+          <Bar className="boss-hp" value={standing / Math.max(1, questions.length)} label="Questions left" />
         </div>
 
         <div className="mock-layout">
@@ -701,8 +706,8 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
         <ArtStage art={result.pct >= 60 ? 'win' : 'retreat'} view="right" className="result-stage">
           <div className="stage-content result-hero">
             <div>
-              <p className="stage-eyebrow">Fight result</p>
-              <h1 className="stage-title">{result.pct >= 60 ? 'Boss defeated' : 'The boss still stands'}</h1>
+              <p className="stage-eyebrow">Result</p>
+              <h1 className="stage-title">{result.pct >= 60 ? 'Paper complete' : 'Below the line'}</h1>
               <p className="stage-sub">
                 {result.pct >= 60
                   ? `${result.score} of ${result.maxMarks} marks — the paper is yours.`
@@ -710,7 +715,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
               </p>
             </div>
             <p className="stage-num">{result.pct}<span>%</span></p>
-            <Bar className="boss-hp" tone="on-stage" value={Math.max(0, 1 - result.pct / 60)} label="Boss health left before the 60% line" />
+            <Bar className="boss-hp" tone="on-stage" value={Math.max(0, 1 - result.pct / 60)} label="Marks short of the 60% line" />
           </div>
         </ArtStage>
         <Card className="result-card">
@@ -722,7 +727,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
           </Ring>
           <div className="result-copy">
             <p className="eyebrow">Scorecard</p>
-            <h2>{result.pct >= 60 ? 'Solid paper.' : result.pct >= 35 ? 'The boss is wounded.' : 'This is where the marks are.'}</h2>
+            <h2>{result.pct >= 60 ? 'Solid paper.' : result.pct >= 35 ? 'Close to the line.' : 'This is where the marks are.'}</h2>
             <p className="muted">
               {result.correct} correct · {result.wrong} wrong · {result.skipped} skipped · {result.accuracy}% accuracy
               {result.timeUsedSec ? ` · ${formatClock(result.timeUsedSec)} used` : ''}. Wrong answers joined your rematch list.
@@ -841,7 +846,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
                 </select>
               </label>
             </div>
-            <Button icon={<Timer size={16} />} disabled={busy} onClick={() => void create()}>{busy ? 'Summoning…' : 'Start the crossing'}</Button>
+            <Button icon={<Timer size={16} />} disabled={busy} onClick={() => void create()}>{busy ? 'Summoning…' : 'Start paper'}</Button>
           </Card>
         )}
       </div>
@@ -850,7 +855,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
         <Card className="mock-history">
           <p className="eyebrow">Past crossings</p>
           {list.length === 0 ? (
-            <p className="muted">No fights yet — your first boss is one click away.</p>
+            <p className="muted">No papers yet — your first timed paper is one click away.</p>
           ) : (
             <div className="mock-list">
               {list.map((mock) => (
@@ -974,12 +979,14 @@ export function KitPractice({ onOpenDrills }: { onOpenDrills?: () => void } = {}
       </div>
 
       <Card className="question-card animate-rise">
-        <div className="question-meta">
-          <span className="pill pill-accent">Kit quiz</span>
-          <span>Question {index + 1} / {quiz.length}</span>
-          <span>{Object.keys(answers).length} answered · {correctCount} correct</span>
+        <div className="q6-top">
+          <span className="q6-kicker">Place quiz — {selected.module}</span>
         </div>
         <Bar value={quiz.length ? (index + 1) / quiz.length : 0} label={`Question ${index + 1} of ${quiz.length}`} />
+        <div className="q6-countrow">
+          <span className="q6-count">Question {index + 1} of {quiz.length}</span>
+          <span className="q6-facts">{Object.keys(answers).length} answered · {correctCount} correct</span>
+        </div>
         <h2 className="question-text"><PlainText text={q.question} /></h2>
         <div className="options" role="group" aria-label="Answer options">
           {q.options.map((option, i) => {
@@ -1005,7 +1012,9 @@ export function KitPractice({ onOpenDrills }: { onOpenDrills?: () => void } = {}
         )}
         <div className="question-actions">
           <Button variant="secondary" icon={<ArrowLeft size={16} />} disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>Previous</Button>
-          <Button iconRight={<ArrowRight size={16} />} disabled={index >= quiz.length - 1} onClick={() => setIndex((i) => i + 1)}>Next</Button>
+          <span className="grow" />
+          {picked === undefined && <Button variant="secondary" disabled={index >= quiz.length - 1} onClick={() => setIndex((i) => i + 1)}>Skip</Button>}
+          {picked !== undefined && <Button iconRight={<ArrowRight size={16} />} disabled={index >= quiz.length - 1} onClick={() => setIndex((i) => i + 1)}>Next</Button>}
         </div>
       </Card>
 

@@ -209,6 +209,10 @@
   --sky-verdict-bad: #f0958a;
   --sky-verdict-bad-soft: #3d1e1a;
   --chrome-bg: rgba(23, 22, 20, 0.86);
+  /* Ink tiles flip light in dark mode, so their chalk foreground flips dark:
+     every --chalk use is text/icons sitting on a var(--ink) background. */
+  --chalk: #0a0a09;
+  --paper: #101010;
   --ink: #f1f0ea;
   --ink-2: #c9c6bc;
   --ink-3: #9b978c;

@@ -11,13 +11,11 @@ import {
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
 import { MODEL_TIMEOUT_MS, apiGet, apiPost, apiPut } from '../lib/api';
-import { universeById } from '../lib/theme';
 import { BAND_LABEL, clamp, cx, masteryBand, safeExternalHref } from '../lib/format';
 import { celebrate, originOf } from '../motion/celebrate';
 import { HoldButton, Ring } from '../motion/primitives';
 import { Banner, Button, Card, Empty, Mood, RadioGroup, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
 import { ArticleReader } from '../components/Reader';
-import { BookCover } from '../components/SubjectShelf';
 import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText';
 import { StudyText } from '../components/StudyText';
 import { FeynmanPanel } from '../components/FeynmanPanel';
@@ -39,7 +37,7 @@ function readChecks(topicId: string): number[] {
 }
 
 export function Lesson() {
-  const { selected, pack, job, jobError, topics, completed, mastery, guest, goal, start, complete, choose, navigate, requireAccount, clearJobError, openChat } = useApp();
+  const { selected, pack, job, jobError, topics, completed, mastery, guest, start, complete, choose, navigate, requireAccount, clearJobError, openChat } = useApp();
   const { toast } = useToast();
   const articleRef = useRef<HTMLElement>(null);
   const completeRef = useRef<HTMLDivElement>(null);
@@ -105,7 +103,6 @@ export function Lesson() {
   }, [topics, selected?.module, topicId]);
 
   const chapterNo = String(book.chapter).padStart(2, '0');
-  const universe = universeById(goal);
 
   const pickReadSize = (size: 'sm' | 'md' | 'lg') => {
     setReadSize(size);
@@ -119,15 +116,27 @@ export function Lesson() {
   const sectionMinutes = (body: string) => Math.max(1, Math.round(String(body).split(/\s+/).length / 220));
 
   // Key terms and a one-line recap, both derived from the chapter itself.
-  const terms = useMemo(() => {
-    const found = new Set<string>();
-    sections.forEach((section) => {
-      String(section.body).replace(/\*\*([^*\n]{2,40})\*\*/g, (_match, term: string) => {
-        found.add(term.trim());
+  const termDefs = useMemo(() => {
+    const cleanLine = (text: string) => text.replace(/```[\s\S]*?```/g, ' ').replace(/\*\*|`|^#+\s*/gm, '').replace(/\s+/g, ' ').trim();
+    const found: Array<{ term: string; def: string }> = [];
+    const seen = new Set<string>();
+    for (const section of sections) {
+      const body = String(section.body);
+      body.replace(/\*\*([^*\n]{2,40})\*\*/g, (_match, term: string) => {
+        const name = term.trim();
+        const key = name.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          const sentences = cleanLine(body).split('. ');
+          const hit = sentences.find((line) => line.toLowerCase().includes(key));
+          const def = hit ? `${hit.trim()}${hit.trim().endsWith('.') ? '' : '.'}` : section.heading;
+          found.push({ term: name, def: def.length > 160 ? `${def.slice(0, 157)}…` : def });
+        }
         return '';
       });
-    });
-    return [...found].slice(0, 20);
+      if (found.length >= 20) break;
+    }
+    return found.slice(0, 20);
   }, [sections]);
 
   const recap = useMemo(
@@ -306,6 +315,7 @@ export function Lesson() {
     return found >= 0 ? found : 0;
   })();
   const depthLabel = pack?.depth === 'eli5' ? 'ELI5' : pack?.depth === 'deep' ? 'Deep dive' : 'Standard';
+  const minutesLeft = Math.max(1, Math.round(sections.slice(active).reduce((sum, section) => sum + String(section.body).split(/\s+/).length, 0) / 220));
   const goTo = (index: number) => {
     const target = articleRef.current?.querySelector<HTMLElement>(`[data-section="${index}"]`);
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -318,20 +328,13 @@ export function Lesson() {
       <header className="chapter-spine sky-scrapbook-head">
         <div className="spine-body">
           <div className="spine-crumb">
-            <button type="button" className="back-link" onClick={() => navigate('dashboard')}>
-              <ArrowLeft size={15} /> Map
+            <button type="button" className="back-link" aria-label="Back to map" onClick={() => navigate('dashboard')}>
+              <ArrowLeft size={17} />
             </button>
-            <span aria-hidden className="crumb-slash">/</span>
-            <BookCover size="xs" module={selected.module} index={book.index} glyph={universe.glyph} universe={universe.short} />
-            <span className="crumb">{selected.module}</span>
-            <span className="crumb-fact">Vol. {String(book.index + 1).padStart(2, '0')} · Ch. {String(book.chapter).padStart(2, '0')} of {book.total}</span>
+            <span className="crumb">{selected.module} · Ch. {chapterNo} of {book.total}</span>
           </div>
 
-          <p className="eyebrow">Scrapbook spread · Flight stop {chapterNo} of {book.total}</p>
-          <h1 className="spine-title">
-            <span aria-hidden className="spine-num">{chapterNo}</span>
-            <span>{selected.title}</span>
-          </h1>
+          <h1 className="spine-title">{selected.title}</h1>
           <p className="spine-lead">{selected.description}</p>
 
           <div className="spine-meta">
@@ -350,6 +353,12 @@ export function Lesson() {
               </>
             )}
           </div>
+          {recap[0]?.line && (
+            <div className="idea-callout">
+              <span>The idea in one line</span>
+              <p>{recap[0].line}</p>
+            </div>
+          )}
         </div>
 
         <div className="spine-plate">
@@ -659,14 +668,21 @@ export function Lesson() {
               </section>
             ) : null}
 
-            {terms.length >= 3 ? (
+            {termDefs.length >= 3 ? (
               <section className="breakout terms">
                 <header className="breakout-head">
                   <span className="eyebrow">Key terms</span>
-                  <h2>{terms.length} ideas this chapter names</h2>
+                  <h2>{termDefs.length} ideas this chapter names</h2>
                 </header>
-                <ul className="term-strip">
-                  {terms.map((term) => <li key={term}><span className="term-chip">{term}</span></li>)}
+                <ul className="term-list">
+                  {termDefs.map(({ term, def }) => (
+                    <li key={term}>
+                      <button type="button" className="term-row" onClick={() => askAbout(term)} aria-label={`Ask about ${term}`}>
+                        <b>{term}</b>
+                        <small>{def}</small>
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               </section>
             ) : null}
@@ -783,6 +799,23 @@ export function Lesson() {
                 )}
               </div>
             </footer>
+
+            {(active < sections.length - 1 || next) && (
+              <div className="read6-bar" aria-label="Reading position">
+                <div className="read6-meta">
+                  <span>Page {active + 1} of {sections.length}</span>
+                  <span>{minutesLeft} min left</span>
+                </div>
+                <div className="read6-segs">
+                  {sections.map((section, i) => (
+                    <button key={section.heading} type="button" className={cx('read6-seg', i <= active && 'done')} onClick={() => goTo(i)} aria-label={`Go to part ${i + 1}: ${section.heading}`}><i /></button>
+                  ))}
+                </div>
+                <Button className="read6-next" iconRight={<ArrowRight size={16} />} onClick={() => (active < sections.length - 1 ? goTo(active + 1) : next ? choose(next) : undefined)}>
+                  {active < sections.length - 1 ? 'Next page' : 'Next chapter'}
+                </Button>
+              </div>
+            )}
           </article>
 
           {studioOpen && (

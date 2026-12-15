@@ -95,12 +95,12 @@ COOLDOWN_SECONDS = {
 
 # Budgets (env-tunable, read at call time via the accessors below so tests and
 # deployments can shorten them without a code change):
-#  - per provider call: LLM_CALL_TIMEOUT_MS (default 180s) — a slow primary is
+#  - per provider call: LLM_CALL_TIMEOUT_MS (default 600s) — a slow primary is
 #    abandoned at this cap so fallbacks still get time (urllib's `timeout` is
 #    the socket connect/read timeout; there is no separate httpx/openai client
 #    here, and no hidden 90s default anywhere on this path);
 #  - whole chain: LLM_TOTAL_BUDGET_MS (default 300s) for chat; the structured
-#    lesson chain keeps 480s (LLM_STRUCTURED_TOTAL_BUDGET_MS) inside the API's
+#    lesson chain keeps 1800s (LLM_STRUCTURED_TOTAL_BUDGET_MS) inside the API's
 #    600s job wait window.
 # Every attempt's deadline is min(per-call, remaining-total): variant retries
 # share one deadline (see rag._attempt_model), never a fresh full timeout.
@@ -115,17 +115,17 @@ def _env_budget_seconds(name: str, default_ms: float) -> float:
 
 def call_timeout_seconds() -> float:
     """Per-provider-call socket timeout in seconds (default 180)."""
-    return _env_budget_seconds("LLM_CALL_TIMEOUT_MS", 180_000)
+    return _env_budget_seconds("LLM_CALL_TIMEOUT_MS", 600_000)
 
 
 def chat_total_budget_seconds() -> float:
     """Whole chat chain budget in seconds (default 300)."""
-    return _env_budget_seconds("LLM_TOTAL_BUDGET_MS", 300_000)
+    return _env_budget_seconds("LLM_TOTAL_BUDGET_MS", 1_200_000)
 
 
 def structured_total_budget_seconds() -> float:
     """Whole structured chain budget in seconds (default 480)."""
-    return _env_budget_seconds("LLM_STRUCTURED_TOTAL_BUDGET_MS", 480_000)
+    return _env_budget_seconds("LLM_STRUCTURED_TOTAL_BUDGET_MS", 1_800_000)
 
 
 def http_timeout_config() -> dict[str, float]:
@@ -150,10 +150,10 @@ STRUCTURED_MAX_ATTEMPTS = 6
 # Defaults evaluated at import (kept for existing importers/tests); the live
 # chain code calls the accessors above so env changes apply without reimport.
 STRUCTURED_ATTEMPT_TIMEOUT = 180
-STRUCTURED_TOTAL_BUDGET = 480
+STRUCTURED_TOTAL_BUDGET = 1800
 CHAT_MAX_TOKENS = 1400
 CHAT_ATTEMPT_TIMEOUT = 180
-CHAT_TOTAL_BUDGET = 300
+CHAT_TOTAL_BUDGET = 1200
 
 
 def paid_fallback_model() -> str:

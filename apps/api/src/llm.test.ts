@@ -316,7 +316,7 @@ test('streaming with no reachable model throws before yielding anything', async 
 });
 
 test('budget defaults are 180s per call / 300s total, env-tunable, and bounded by remaining time', () => {
-  assert.deepEqual(llmBudgets(), { callTimeoutMs: 180_000, totalBudgetMs: 300_000 });
+  assert.deepEqual(llmBudgets(), { callTimeoutMs: 600_000, totalBudgetMs: 1_200_000 });
   process.env.LLM_CALL_TIMEOUT_MS = '45000';
   process.env.LLM_TOTAL_BUDGET_MS = '90000';
   assert.deepEqual(llmBudgets(), { callTimeoutMs: 45_000, totalBudgetMs: 90_000 });
@@ -324,7 +324,7 @@ test('budget defaults are 180s per call / 300s total, env-tunable, and bounded b
   assert.equal(attemptBudgetMs(30_000, 180_000), 30_000, 'remaining total binds near the end of the chain');
   assert.equal(attemptBudgetMs(0, 180_000), 0, 'exhausted budget gives no attempt');
   process.env.LLM_CALL_TIMEOUT_MS = 'not-a-number';
-  assert.equal(llmBudgets().callTimeoutMs, 180_000, 'invalid env falls back to the safe default');
+  assert.equal(llmBudgets().callTimeoutMs, 600_000, 'invalid env falls back to the safe default');
 });
 
 test('a slow primary is abandoned at the per-call cap and the fallback answers', async () => {

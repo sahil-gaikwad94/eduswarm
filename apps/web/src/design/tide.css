@@ -362,10 +362,10 @@
   .h6-now { display: block; width: 100%; text-align: left; background: var(--ink); color: var(--chalk); border-radius: 20px; padding: 18px; margin-top: 18px; border: 0; cursor: pointer; transition: transform 120ms var(--ease-out); }
   .h6-now:active { transform: scale(0.985); }
   .h6-now:focus-visible { outline: none; box-shadow: var(--focus); }
-  .h6-now .lbl { color: rgba(251, 250, 246, 0.55); }
+  .h6-now .lbl { color: color-mix(in srgb, var(--chalk) 55%, transparent); }
   .h6-now-title { display: block; font-family: var(--font-display); font-size: 1.45rem; font-weight: 650; letter-spacing: -0.03em; margin-top: 7px; color: var(--chalk); }
-  .h6-now-meta { display: block; font-size: 0.72rem; color: rgba(251, 250, 246, 0.6); margin-top: 8px; }
-  .h6-bar { display: block; height: 5px; border-radius: 3px; background: rgba(251, 250, 246, 0.18); margin-top: 14px; overflow: hidden; }
+  .h6-now-meta { display: block; font-size: 0.72rem; color: color-mix(in srgb, var(--chalk) 60%, transparent); margin-top: 8px; }
+  .h6-bar { display: block; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--chalk) 18%, transparent); margin-top: 14px; overflow: hidden; }
   .h6-bar > i { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
 
   .prof6-cover { position: relative; height: 168px; border-radius: 24px; overflow: hidden; background: #0c0c0b; color: #f5f4ee; }
@@ -431,18 +431,25 @@
   .chapter-spine { background: transparent; }
   .stage-bg { display: none; }
 
-  /* Covers → flat ink tiles with progress squares (finalised Discover tile). */
-  .cover { background: var(--ink); border-color: var(--ink); }
-  .cover-art, .cover-frame, .cover-pages { display: none; }
-  .cover-title::before { display: none; }
+  /* Covers → printed stocks: eight flat papers, inked motifs, same face in
+     both themes (a real book cover does not flip with the room lights). */
+  .cover[data-ed='0'] { --c-bg: #c7d3af; --c-accent: #5b6b3c; }
+  .cover[data-ed='1'] { --c-bg: #aec6cf; --c-accent: #33586b; }
+  .cover[data-ed='2'] { --c-bg: #ebb694; --c-accent: #9a5527; }
+  .cover[data-ed='3'] { --c-bg: #ead9a0; --c-accent: #8a6414; }
+  .cover[data-ed='4'] { --c-bg: #cfc3de; --c-accent: #5b3a8e; }
+  .cover[data-ed='5'] { --c-bg: #bad6c2; --c-accent: #14705a; }
+  .cover[data-ed='6'] { --c-bg: #eac0cb; --c-accent: #9c3b54; }
+  .cover[data-ed='7'] { --c-bg: #ddd3b8; --c-accent: #6e5410; }
+  .cover { --c-ink: #1b1812; background: var(--c-bg); color: var(--c-ink); border-color: color-mix(in srgb, var(--c-ink) 45%, transparent); }
   .cover-inner { display: flex; flex-direction: column; }
-  .cover-title { color: var(--chalk); }
-  .cover-kicker { color: rgba(251, 250, 246, 0.6); }
-  .cover-num { color: var(--gold); }
-  .cover-foot { color: rgba(251, 250, 246, 0.55); }
-  .cover-squares { display: flex; gap: 3px; margin-top: auto; padding-top: 10px; }
-  .cover-squares i { width: 9px; height: 9px; border-radius: 2px; background: rgba(251, 250, 246, 0.85); }
-  .cover-squares i.hot { background: var(--gold); }
+  .cover-title { color: var(--c-ink); margin-top: auto; }
+  .cover-kicker { color: color-mix(in srgb, var(--c-ink) 62%, transparent); }
+  .cover-num { color: #8a6414; }
+  .cover-foot { color: color-mix(in srgb, var(--c-ink) 60%, transparent); }
+  .cover-squares { display: flex; gap: 3px; margin-top: 10px; }
+  .cover-squares i { width: 9px; height: 9px; border-radius: 2px; background: transparent; border: 1.5px solid color-mix(in srgb, var(--c-ink) 45%, transparent); }
+  .cover-squares i.hot { background: var(--c-accent); border-color: var(--c-accent); }
   .cover-xs .cover-squares { display: none; }
 
   /* Journey track → simple rows (finalised composition, no rail theatre). */
@@ -484,7 +491,7 @@
   .disc-tile:focus-visible { outline: none; box-shadow: var(--focus); }
   .disc-tile.ink { background: var(--ink); color: var(--chalk); border-color: var(--ink); }
   .disc-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-3); color: var(--ink); margin-bottom: 2px; }
-  .disc-tile.ink .disc-icon { background: rgba(251, 250, 246, 0.14); color: var(--gold); }
+  .disc-tile.ink .disc-icon { background: color-mix(in srgb, var(--chalk) 14%, transparent); color: var(--gold); }
   .disc-icon svg { width: 23px; height: 23px; }
   .book6-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-3); color: var(--ink); flex: none; }
   .book6-icon svg { width: 23px; height: 23px; }
@@ -494,7 +501,7 @@
   /* Consistency fixes from deployed screenshots: topbar sizing, brand tile,
      inline meta icons, dock clearance, flashcard column. */
   .brand-mark { background: var(--ink); border: 1px solid var(--ink); }
-  .logo-mark { background: #fbfaf6; }
+  .logo-mark { background: var(--chalk); }
   .topbar .icon-btn { width: 44px; height: 44px; }
   .space-switcher { border-style: solid; border-color: var(--line-2); }
   .space-switcher svg { color: var(--ink-2); }
@@ -536,7 +543,7 @@
   .flashcard-face strong { font-family: var(--font-serif); font-weight: 400; font-size: 2rem; letter-spacing: -0.01em; line-height: 1.2; }
   .srs-grade { border-radius: 16px; }
   .srs-grade.good { background: var(--ink); color: var(--chalk); border-color: var(--ink); }
-  .srs-grade.good small { color: rgba(251, 250, 246, 0.65); }
+  .srs-grade.good small { color: color-mix(in srgb, var(--chalk) 65%, transparent); }
   .book6-row.here { background: var(--surface-2); border-radius: 12px; padding-left: 10px; padding-right: 10px; }
   .prof6-board { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
   .prof6-tile2 { text-align: left; border-radius: 18px; padding: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); min-height: 118px; display: grid; align-content: start; gap: 6px; cursor: pointer; transition: transform 120ms var(--ease-out); }
@@ -544,18 +551,18 @@
   .prof6-tile2:focus-visible { outline: none; box-shadow: var(--focus); }
   .prof6-tile2.ink { background: var(--ink); color: var(--chalk); border-color: var(--ink); }
   .prof6-tile2 .lbl { color: var(--ink-3); }
-  .prof6-tile2.ink .lbl { color: rgba(251, 250, 246, 0.55); }
+  .prof6-tile2.ink .lbl { color: color-mix(in srgb, var(--chalk) 55%, transparent); }
   .prof6-tile-big { font-family: var(--font-display); font-size: 1.7rem; font-weight: 700; letter-spacing: -0.035em; line-height: 1; }
   .prof6-tile-big small { font-family: var(--font-serif); font-style: italic; font-weight: 400; font-size: 0.85rem; color: var(--ink-3); }
   .prof6-tile-title { font-family: var(--font-display); font-size: 1.15rem; font-weight: 650; letter-spacing: -0.025em; line-height: 1.25; overflow-wrap: anywhere; }
   .prof6-tile-sub { font-size: 0.72rem; color: var(--ink-3); }
-  .prof6-tile2.ink .prof6-tile-sub { color: rgba(251, 250, 246, 0.6); }
+  .prof6-tile2.ink .prof6-tile-sub { color: color-mix(in srgb, var(--chalk) 60%, transparent); }
   .prof6-squares { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
   .prof6-squares i { width: 13px; height: 13px; border-radius: 3px; border: 1.5px solid var(--line-2); background: transparent; }
   .prof6-squares i.hot { background: var(--ink); border-color: var(--ink); }
   .prof6-add { width: 100%; margin-top: 10px; border: 1.5px dashed var(--line-2); border-radius: 16px; padding: 14px; background: none; color: var(--ink-3); font-weight: 700; font-size: 0.8rem; cursor: pointer; }
   .prof6-add:active { transform: scale(0.99); }
-  .cover-glyph { display: grid; place-items: center; color: var(--gold); }
+  .cover-glyph { display: grid; place-items: center; color: var(--c-accent); border-color: color-mix(in srgb, var(--c-accent) 65%, transparent); }
   .cover-glyph svg { width: 20px; height: 20px; }
   .gk-face { width: 56px; height: 56px; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); flex: none; }
   .gk-face svg { width: 100%; height: 100%; }
@@ -569,7 +576,7 @@
   .mq-hero:active { transform: scale(0.99); }
   .mq-hero:focus-visible { outline: none; box-shadow: var(--focus); }
   .mq-hero-title { display: block; font-family: var(--font-display); font-size: 1.35rem; font-weight: 650; letter-spacing: -0.03em; line-height: 1.25; margin-top: 8px; color: var(--chalk); overflow-wrap: anywhere; }
-  .mq-hero-meta { display: block; font-size: 0.78rem; color: rgba(251, 250, 246, 0.6); margin-top: 6px; }
+  .mq-hero-meta { display: block; font-size: 0.78rem; color: color-mix(in srgb, var(--chalk) 60%, transparent); margin-top: 6px; }
   @media (hover: hover) and (pointer: fine) {
     .disc-tile:hover { transform: translateY(-2px); box-shadow: var(--shadow-sm); }
   }
@@ -582,6 +589,84 @@
   .tide-action b { grid-area: title; }
   .tide-action p { grid-area: detail; }
   .tide-action .ta-go { grid-area: go; margin-top: 0; margin-left: auto; padding-left: 12px; white-space: nowrap; }
+
+  /* Finalised Lesson reader (06): flat spine, serif body, ink idea card,
+     key-terms list, fixed page bar. Logic (rail, studio, pager) untouched. */
+  .chapter-spine { background: transparent; border: 0; box-shadow: none; padding: 2px 2px 0; margin-bottom: var(--s-4); }
+  .chapter-spine::before { display: none; }
+  .spine-title { grid-template-columns: minmax(0, 1fr); font-size: clamp(2rem, 5.5vw, 2.7rem); font-weight: 700; }
+  .spine-num { display: none; }
+  .spine-lead { font-family: var(--font-serif); font-size: 1.18rem; line-height: 1.55; color: var(--ink); max-width: 62ch; }
+  .idea-callout { background: var(--ink); color: var(--chalk); border-radius: 20px; padding: 20px 22px; display: grid; gap: 8px; max-width: 62ch; }
+  .idea-callout span { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, var(--chalk) 60%, transparent); }
+  .idea-callout p { margin: 0; font-family: var(--font-serif); font-style: italic; font-size: 1.32rem; line-height: 1.45; overflow-wrap: anywhere; }
+  .chapter-prose { font-family: var(--font-serif); color: var(--ink); }
+  .chapter-main.read-sm .chapter-prose { font-size: 1.04rem; line-height: 1.6; }
+  .chapter-main.read-md .chapter-prose { font-size: 1.22rem; line-height: 1.55; }
+  .chapter-main.read-lg .chapter-prose { font-size: 1.36rem; line-height: 1.55; }
+  .chapter-prose .rich p { overflow-wrap: anywhere; }
+  .chapter-section[data-section='0'] .chapter-prose > .rich > p:first-of-type { font-size: inherit; line-height: inherit; }
+  .chapter-section[data-section='0'] .chapter-prose > .rich > p:first-of-type::first-letter { float: none; font-family: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; padding: 0; }
+  .part-head { grid-template-columns: minmax(0, 1fr) auto; border-bottom: 0; padding-bottom: 0; }
+  .part-num { display: none; }
+  .part-head h2 { font-size: 1.5rem; font-weight: 700; }
+  .term-list { display: grid; margin: 0; padding: 0; list-style: none; }
+  .term-row { width: 100%; display: grid; gap: 2px; text-align: left; padding: 14px 2px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); cursor: pointer; font: inherit; }
+  .term-row b { font-size: 1.02rem; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+  .term-row small { font-size: 0.88rem; color: var(--ink-3); line-height: 1.45; overflow-wrap: anywhere; }
+  .term-row:active { transform: scale(0.995); }
+  .term-row:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
+  .read6-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px) + 8px); z-index: 25; width: min(var(--content-max), calc(100% - 32px)); display: grid; gap: 8px; padding: 12px 16px 14px; border-radius: 20px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line-2); box-shadow: var(--shadow-md); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .read6-meta { display: flex; justify-content: space-between; gap: 12px; font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+  .read6-segs { display: flex; gap: 5px; }
+  .read6-seg { flex: 1; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; align-items: center; }
+  .read6-seg i { display: block; height: 4px; border-radius: 2px; background: var(--surface-3); transition: background-color var(--dur-1) var(--ease-out); }
+  .read6-seg.done i { background: var(--ink); }
+  .read6-seg:focus-visible { outline: none; } .read6-seg:focus-visible i { box-shadow: var(--focus); }
+  .read6-next { width: 100%; min-height: 52px; border-radius: 16px; }
+  @media (max-width: 1080px) {
+    .spine-plate { display: none; }
+    .chapter-pager { display: none; }
+    .chapter-main { padding-bottom: 118px; }
+  }
+  @media (max-width: 720px) {
+    .spine-meta .stamp, .spine-meta .mood { display: none; }
+  }
+  @media (min-width: 1081px) {
+    .read6-bar { display: none; }
+  }
+
+  /* Finalised Practice drill (07): kicker + streak pill, count row, footer pair. */
+  .q6-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .q6-kicker { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .q6-streak { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 12px; border-radius: var(--r-pill); background: var(--gold); color: #0a0a09; font-size: 0.75rem; font-weight: 800; }
+  .q6-countrow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 14px; }
+  .q6-count { font-family: var(--font-mono); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+  .q6-facts { font-size: 0.78rem; font-weight: 600; color: var(--ink-3); text-align: right; }
+  .question-actions .btn { min-height: 52px; border-radius: 16px; }
+  .boss-face { display: none; }
+
+  /* Finalised Flashcards (08): header row + bar, centred serif card, grades. */
+  .fc6-head { display: grid; gap: 12px; margin-bottom: 16px; }
+  .fc6-toprow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .fc6-kicker { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fc6-done { margin-left: auto; flex: none; display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: var(--r-pill); background: var(--gold); color: #0a0a09; font-size: 0.8rem; font-weight: 800; }
+  .fc6-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+  .fc6-bar i { display: block; height: 100%; background: var(--ink); border-radius: 3px; transition: width 260ms var(--ease-out); }
+  .flashcard-face { display: flex; flex-direction: column; }
+  .fc-face-top { width: 100%; display: flex; align-items: center; gap: 10px; }
+  .fc-face-top .fc-topic { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fc-card-pill { margin-left: auto; flex: none; display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: var(--r-pill); border: 1.5px solid var(--line-2); font-size: 0.75rem; font-weight: 700; color: var(--ink-2); }
+  .flashcard-face strong { flex: 1; display: grid; place-items: center; align-content: center; padding: 18px 0; }
+  .flashcard-face em { text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.68rem; }
+  .flashcard-face.long { justify-items: stretch; }
+  .fc6-left { margin: 14px 0 4px; text-align: center; font-family: var(--font-serif); font-style: italic; font-size: 1.05rem; color: var(--ink-3); }
+  .srs-grades { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 560px) {
+    .srs-grade { padding: 12px 6px; }
+    .srs-grade b { font-size: 0.85rem; }
+    .srs-grade small { font-size: 0.65rem; }
+  }
 
   /* Formatting guards: long words, spine header, dock at small widths. */
   .option, .feed-card, .tide-action b, .tide-action p { overflow-wrap: anywhere; }

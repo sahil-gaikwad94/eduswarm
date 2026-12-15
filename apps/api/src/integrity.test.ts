@@ -244,7 +244,7 @@ test('item4: Idempotency-Key replay returns the same job', async () => {
 test('item4: concurrent stale GETs dispatch exactly once (claim winner)', async () => {
   await boot();
   const ownerId = 'integrity-sweep-user';
-  const old = new Date(Date.now() - 700_000).toISOString();
+  const old = new Date(Date.now() - 3_700_000).toISOString();
   const jobId = randomUUID();
   await store.saveJob({
     id: jobId, ownerId, topicId: 'algo-complexity', depth: 'standard', status: 'queued',
@@ -272,7 +272,7 @@ test('item4: sweeper recovers an expired queued legacy job', async () => {
   await boot();
   const ownerId = 'integrity-sweep-user';
   const headers = { 'x-demo-user': ownerId };
-  const old = new Date(Date.now() - 700_000).toISOString();
+  const old = new Date(Date.now() - 3_700_000).toISOString();
   const jobId = randomUUID();
   await store.saveJob({
     id: jobId, ownerId, topicId: 'algo-sorting', depth: 'standard', status: 'queued',
