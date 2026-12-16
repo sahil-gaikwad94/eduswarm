@@ -36,7 +36,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <a className="skip-link" href="#main">Skip to content</a>
       <Sidebar />
       <div className="main">
-        <Topbar />
+        {page !== 'chat' && <Topbar />}
         {guest && guestNote && <GuestBar />}
         <main id="main" tabIndex={-1}>{children}</main>
       </div>

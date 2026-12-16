@@ -4,7 +4,8 @@
  * Research-backed shape: a raised, filled, never-selected verb button
  * (TikTok/Popl centre-action pattern; Material FAB guidance). It opens
  * the Dean chat drawer and the current tab stays selected behind it.
- * The orb carries six orbiting dots for the six agents. `variant="rail"`
+ * It opens the full Ask page (not a popup). The orb carries six orbiting
+ * dots for the six agents. `variant="rail"`
  * is the wide desktop-sidebar card; `variant="dock"` is the centre item.
  */
 import { motion } from 'framer-motion';
@@ -34,7 +35,8 @@ function OrbCore({ awake = false }: { awake?: boolean }) {
 }
 
 export function AskOrb({ variant = 'dock' }: { variant?: 'dock' | 'rail' }) {
-  const { openChat, selected, chatOpen } = useApp();
+  const { openChat, selected, page } = useApp();
+  const chatOpen = page === 'chat';
   const onAsk = () => openChat({ topicId: selected?.id });
 
   if (variant === 'rail') {
@@ -45,8 +47,6 @@ export function AskOrb({ variant = 'dock' }: { variant?: 'dock' | 'rail' }) {
         className="ask-rail"
         onClick={onAsk}
         aria-label="Ask the Dean"
-        aria-haspopup="dialog"
-        aria-expanded={chatOpen}
         title="Ask the Dean · Ctrl+J"
       >
         <OrbCore awake={chatOpen} />
@@ -67,8 +67,6 @@ export function AskOrb({ variant = 'dock' }: { variant?: 'dock' | 'rail' }) {
       className={cx('dock-item', 'ask-center')}
       onClick={onAsk}
       aria-label="Ask the Dean"
-      aria-haspopup="dialog"
-      aria-expanded={chatOpen}
       title="Ask the Dean · Ctrl+J"
     >
       <OrbCore awake={chatOpen} />

@@ -7,7 +7,7 @@
  * invisibly in the runtime.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, MessagesSquare, Pencil, Pin, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, MessagesSquare, Pencil, Pin, Plus, Search, Trash2 } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiDelete, apiGet, apiPatch } from '../lib/api';
 import { cx } from '../lib/format';
@@ -24,7 +24,7 @@ const MODE_LABEL: Record<string, string> = { coach: 'Coach', solve: 'Solve', qui
 export function SwarmChatPage() {
   const {
     guest, requireAccount, selected, topics, chatSessionId, setChatSession,
-    chatContext, clearChatPassage, clearChatContext, setChatTutorials,
+    chatContext, clearChatPassage, clearChatContext, setChatTutorials, backFromChat,
   } = useApp();
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [query, setQuery] = useState('');
@@ -243,6 +243,18 @@ export function SwarmChatPage() {
 
   return (
     <div className="chat-page">
+      <header className="chat-page-head">
+        <button type="button" className="icon-btn" onClick={backFromChat} aria-label="Back">
+          <ArrowLeft size={19} />
+        </button>
+        <div className="chat-page-head-copy">
+          <b>Ask</b>
+          <small>The Dean · your study co-pilot</small>
+        </div>
+        <button type="button" className="icon-btn chat-rail-toggle2" onClick={() => setRailOpen((open) => !open)} aria-expanded={railOpen} aria-label="Toggle chats list">
+          <MessagesSquare size={18} />
+        </button>
+      </header>
       <aside className={cx('chat-rail', railOpen && 'open')} aria-label="Your chats">
         <div className="chat-rail-head">
           <p className="eyebrow">Swarm Chat</p>
@@ -302,7 +314,7 @@ export function SwarmChatPage() {
               <p className="muted chat-rail-note">Showing 50 most recent chats.</p>
             )}
           </div>
-          <p className="muted chat-rail-foot"><kbd className="kbd">Ctrl+J</kbd> opens the Dean anywhere.</p>
+          <p className="muted chat-rail-foot"><kbd className="kbd">Ctrl+J</kbd> opens Ask anywhere.</p>
         </div>
       </aside>
 

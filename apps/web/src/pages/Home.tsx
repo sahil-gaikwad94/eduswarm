@@ -13,11 +13,10 @@ import { useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { UNIVERSES, universeById } from '../lib/theme';
 import { BAND_LABEL, cx, firstName, greeting, longDate, masteryBand, shortWeekday } from '../lib/format';
-import { Odometer, Segmented, Sheet } from '../motion/primitives';
+import { Odometer, Sheet } from '../motion/primitives';
 import { SubjectIcon } from '../components/SubjectIcon';
 import { Button, Card } from '../components/primitives';
 import { SubjectShelf, buildSubjects } from '../components/SubjectShelf';
-import { KnowledgeGraph } from '../components/KnowledgeGraph';
 import { BookPage } from './Book';
 
 export function Home() {
@@ -25,20 +24,7 @@ export function Home() {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState('');
   const [openBook, setOpenBook] = useState<string | null>(null);
-  const [syllabusView, setSyllabusView] = useState<'list' | 'graph'>('list');
-  const [dueTopicIds, setDueTopicIds] = useState<Set<string>>(new Set());
   const [selectedDay, setSelectedDay] = useState<{ date: string; xp: number; attempts: number; correct: number } | null>(null);
-
-  useEffect(() => {
-    if (syllabusView !== 'graph' || dueTopicIds.size) return undefined;
-    let alive = true;
-    apiGet('/api/flashcards/due?limit=50')
-      .then((data) => {
-        if (alive) setDueTopicIds(new Set((data.due || []).map((card: any) => card.topicId)));
-      })
-      .catch(() => {});
-    return () => { alive = false; };
-  }, [syllabusView, dueTopicIds.size]);
 
   useEffect(() => {
     apiGet('/api/universes')
@@ -288,15 +274,6 @@ export function Home() {
             <h2>{subjects.length} books · {visible.length} chapters</h2>
             <p className="muted">Every subject opens as a book. Pick one up where you left off.</p>
           </div>
-          <Segmented
-            label="Syllabus view"
-            value={syllabusView}
-            onChange={(id) => setSyllabusView(id as 'list' | 'graph')}
-            items={[
-              { id: 'list', label: 'Shelf' },
-              { id: 'graph', label: 'Graph' },
-            ]}
-          />
           <label className="input-icon syllabus-search">
             <Search size={17} />
             <input
@@ -309,9 +286,7 @@ export function Home() {
           </label>
         </div>
 
-        {syllabusView === 'graph' ? (
-          <KnowledgeGraph topics={visible} completed={completed} mastery={mastery} dueTopicIds={dueTopicIds} onOpen={choose} />
-        ) : subjects.length ? (
+        {subjects.length ? (
           <SubjectShelf
             subjects={subjects}
             glyph={universe.glyph}

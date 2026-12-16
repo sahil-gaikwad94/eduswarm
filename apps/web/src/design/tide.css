@@ -500,8 +500,8 @@
 
   /* Consistency fixes from deployed screenshots: topbar sizing, brand tile,
      inline meta icons, dock clearance, flashcard column. */
-  .brand-mark { background: var(--ink); border: 1px solid var(--ink); }
-  .logo-mark { background: var(--chalk); }
+  .brand-mark { background: #0a0a09; border: 1px solid #0a0a09; }
+  .logo-mark { background: #fbfaf6; }
   .topbar .icon-btn { width: 44px; height: 44px; }
   .space-switcher { border-style: solid; border-color: var(--line-2); }
   .space-switcher svg { color: var(--ink-2); }
@@ -666,6 +666,60 @@
     .srs-grade { padding: 12px 6px; }
     .srs-grade b { font-size: 0.85rem; }
     .srs-grade small { font-size: 0.65rem; }
+  }
+
+  /* Paged lesson reader: one section per page, story-style edge taps. */
+  .chapter-section { animation: pageIn 260ms var(--ease-out); }
+  @keyframes pageIn { from { opacity: 0; transform: translateX(14px); } }
+  @media (prefers-reduced-motion: reduce) { .chapter-section { animation: none; } }
+  .page-tap { display: none; }
+  @media (max-width: 1080px) {
+    .page-tap { display: grid; place-items: center; position: fixed; top: calc(var(--topbar-h) + 12px); bottom: calc(var(--dock-h) + 122px + env(safe-area-inset-bottom, 0px)); width: 42px; z-index: 18; background: none; border: 0; color: var(--ink-3); opacity: 0.45; cursor: pointer; }
+    .page-tap.prev { left: 2px; } .page-tap.next { right: 2px; }
+    .page-tap:active { opacity: 1; }
+    .page-tap:disabled { opacity: 0.15; cursor: default; }
+    .page-tap:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 12px; }
+  }
+
+  /* Profile: layered IG-style — sand cover, menu button, avatar tap opens
+     the character sheet, editing lives in sheets behind nav rows. */
+  .prof6-cover { background: #e7dfc8; color: #171512; }
+  .prof6-since { color: color-mix(in srgb, #171512 55%, transparent); }
+  .prof6-menu { position: absolute; top: 12px; right: 12px; background: color-mix(in srgb, var(--surface) 82%, transparent); }
+  .prof6-avatar-btn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+  .prof6-avatar-btn:active { transform: scale(0.97); }
+  .prof6-avatar-btn:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 50%; }
+  .profile-level-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 16px; }
+  .profile-level-row .grow { flex: 1 1 200px; min-width: 0; display: grid; gap: 4px; }
+  .profile-level-row .bar { margin-top: 4px; }
+  .prof-now { width: 100%; margin-top: 16px; text-align: left; min-height: 0; }
+  .prof-nav { padding: 6px; display: grid; gap: 2px; margin-top: 16px; }
+  .prof-nav-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 11px 10px; border-radius: 14px; border: 0; background: none; color: var(--ink); cursor: pointer; font: inherit; transition: background-color 120ms var(--ease-out), transform 120ms var(--ease-out); }
+  .prof-nav-row:active { background: var(--surface-2); transform: scale(0.99); }
+  .prof-nav-row:focus-visible { outline: none; box-shadow: var(--focus); }
+  .prof-nav-icon { width: 38px; height: 38px; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; flex: none; color: var(--ink-2); }
+  .prof-nav-copy { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .prof-nav-copy b { font-size: 0.95rem; font-weight: 650; letter-spacing: -0.01em; }
+  .prof-nav-copy small { font-size: 0.78rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prof-nav-chev { color: var(--ink-3); flex: none; }
+
+  /* Ask is a full page now (not a popup): own header, fills the viewport,
+     sessions rail collapses on phones, composer pinned by the flex column. */
+  .chat-page { height: calc(100dvh - 40px); align-items: stretch; }
+  .chat-page-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .chat-page-head-copy { display: grid; gap: 0; min-width: 0; }
+  .chat-page-head-copy b { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+  .chat-page-head-copy small { color: var(--ink-3); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-rail-toggle2 { margin-left: auto; flex: none; }
+  .chat-rail { height: 100%; max-height: none; }
+  .chat-stage { height: 100%; min-height: 0; }
+  .chat-page-body { min-height: 0; }
+  @media (min-width: 901px) { .chat-rail-toggle2 { display: none; } }
+  @media (max-width: 1080px) { .chat-page { height: calc(100dvh - 150px); } }
+  @media (max-width: 900px) {
+    .chat-rail:not(.open) .chat-rail-body { display: none; }
+    .chat-rail.open { flex: none; }
+    .chat-stage { height: auto; min-height: 0; }
   }
 
   /* Formatting guards: long words, spine header, dock at small widths. */

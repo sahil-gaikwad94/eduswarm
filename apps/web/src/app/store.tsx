@@ -106,7 +106,7 @@ export type AppState = {
   palette: boolean;
   signInOpen: boolean;
   guestNote: boolean;
-  /** Ctrl+J Dean drawer state. */
+  /** Ask (Dean) page state — chat is a full page, not a popup. */
   chatOpen: boolean;
   chatContext: ChatContext | null;
   chatSessionId: string | null;
@@ -131,6 +131,7 @@ export type AppState = {
   openSignIn: (open: boolean) => void;
   openChat: (context?: ChatContext) => void;
   closeChat: () => void;
+  backFromChat: () => void;
   clearChatPassage: () => void;
   clearChatContext: () => void;
   setChatTutorials: (ids: string[]) => void;
@@ -202,6 +203,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [signInOpen, setSignInOpen] = useState(false);
   const [guestNote, setGuestNote] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
+  const chatBackRef = useRef<Page>('dashboard');
   const [chatContext, setChatContext] = useState<ChatContext | null>(null);
   const [chatSessionId, setChatSessionIdState] = useState<string | null>(() => stored(CHAT_SESSION_KEY) || null);
   const [spaces, setSpaces] = useState<StoredSpace[]>([]);
@@ -402,10 +404,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') {
         event.preventDefault();
         if (guestRef.current) { setSignInOpen(true); return; }
+        if (pageRef.current === 'chat') { setPage(chatBackRef.current === 'chat' ? 'dashboard' : chatBackRef.current); return; }
         if (!CHAT_PAGES.has(pageRef.current)) return;
         const selection = String(window.getSelection()?.toString() || '').trim().slice(0, 3000);
         setChatContext({ passage: selection || undefined, topicId: selectedRef.current?.id });
-        setChatOpen(true);
+        chatBackRef.current = pageRef.current;
+        setChatOpen(false);
+        setPage('chat');
       }
     };
     window.addEventListener('keydown', onKey);
@@ -453,6 +458,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       target = 'practice';
     }
     if (guestRef.current && !GUEST_PAGES.has(target)) { setSignInOpen(true); return; }
+    if (target !== 'chat') chatBackRef.current = pageRef.current;
     if (topicId) {
       const found = topics.find((topic) => topic.id === topicId);
       if (found && target === 'lesson') { choose(found); return; }
@@ -689,10 +695,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ? [...new Set(context.tutorialIds)].slice(0, 3)
       : undefined;
     setChatContext({ passage, tutorialIds, topicId: context?.topicId || selectedRef.current?.id });
-    setChatOpen(true);
+    if (pageRef.current !== 'chat') chatBackRef.current = pageRef.current;
+    setChatOpen(false);
+    setPage('chat');
   }, []);
 
   const closeChat = useCallback(() => setChatOpen(false), []);
+  const backFromChat = useCallback(() => { setPage(chatBackRef.current === 'chat' ? 'dashboard' : chatBackRef.current); }, []);
 
   const clearChatPassage = useCallback(() => {
     setChatContext((prev) => (prev ? { ...prev, passage: undefined } : prev));
@@ -724,7 +733,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
     spaces, activeSpaceId, setActiveSpace, refreshSpaces,
     retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
-    openPalette: setPalette, openSignIn: setSignInOpen, openChat, closeChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
+    openPalette: setPalette, openSignIn: setSignInOpen, openChat, closeChat, backFromChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
     dismissGuestNote: () => setGuestNote(false),
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding, setUser,
     clearJobError: () => setJobError(''),
@@ -733,7 +742,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
     spaces, activeSpaceId, setActiveSpace, refreshSpaces,
     retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
-    openChat, closeChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
+    openChat, closeChat, backFromChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding,
   ]);
 

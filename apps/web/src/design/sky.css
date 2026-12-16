@@ -166,7 +166,7 @@
      Shell — sky emblem container, cloud Dock pill, sky-chart switcher
      ===================================================================== */
   .brand-button, .sidebar .brand-mark { border-radius: var(--r-lg); }
-  .sidebar .brand-mark, .brand .brand-mark { background: var(--surface-2); border: 1px solid var(--line); padding: 4px; }
+  .sidebar .brand-mark, .brand .brand-mark { background: #0a0a09; border: 1px solid #0a0a09; padding: 4px; }
   .nav-active-bg { border-radius: var(--r-pill); background: var(--accent-soft); }
   .dock-thumb { border-radius: var(--r-pill); background: var(--accent-soft); border: 1px dashed color-mix(in srgb, var(--accent-strong) 45%, transparent); }
   .dock-item.active { color: var(--accent-text); }

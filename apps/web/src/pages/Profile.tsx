@@ -6,13 +6,13 @@
  * Saved-reads logic is unchanged from the pre-5.0 page.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, BookOpen, Check, ExternalLink, Flame, FolderOpen, Layers, LogOut, Sparkles, Star, Target, Trophy, User as UserIcon, Wrench } from 'lucide-react';
+import { Award, BookOpen, Check, ChevronRight, ExternalLink, Flame, FolderOpen, Layers, ListChecks, LogOut, Menu, Sparkles, Star, Target, Trophy, User as UserIcon, Wrench } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { migrateLegacySaves, readLegacySaveIds, removeLegacySaveId } from '../lib/discoverMigration';
 import { cx, safeExternalHref, shortWeekday } from '../lib/format';
 import { haptic } from '../lib/haptics';
-import { Bar, Ring, Segmented, Sheet, Tabs } from '../motion/primitives';
+import { Bar, Ring, Segmented, Sheet } from '../motion/primitives';
 import { Button, Card, Empty, Field, Switch, useToast } from '../components/primitives';
 import { PhotoPicker, UserAvatar, monogram } from '../components/UserAvatar';
 import { FACES, FaceArt, faceById } from '../components/AvatarFaces';
@@ -22,7 +22,6 @@ import type { SavedItem } from '../components/discover/types';
 
 type Resource = { id: string; title: string; publisher: string; url: string; kind: string };
 type Achievement = { id: string; title: string; desc: string; current: number; target: number; unlocked: boolean };
-type Tab = 'overview' | 'settings' | 'saved';
 
 const LEVELS: Array<{ id: SkillLevel; label: string }> = [
   { id: 'beginner', label: 'Beginner' },
@@ -34,7 +33,8 @@ const READLIST_KEY = 'eduswarm.readingList';
 export function Profile() {
   const { user, setUser, dashboard, goal, signOut, navigate } = useApp();
   const { toast } = useToast();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [editOpen, setEditOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [resources, setResources] = useState<Resource[]>([]);
   const [saved, setSaved] = useState<string[]>(readLegacySaveIds);
@@ -144,6 +144,7 @@ export function Profile() {
       setUser(updated);
       haptic('success');
       toast({ text: 'Settings saved.', icon: <Check size={16} /> });
+      setEditOpen(false);
     } catch (e) {
       setError((e as Error).message || 'Those settings could not be saved.');
     } finally {
@@ -166,9 +167,6 @@ export function Profile() {
     setDiscoverSaved((prev) => (prev ? prev.filter((row) => row.candidateId !== item.candidateId) : prev));
     try {
       await apiDelete(`/api/discover/items/${encodeURIComponent(item.candidateId)}/save`);
-      window.requestAnimationFrame(() => {
-        document.querySelector<HTMLElement>('#profile-tabs-tab-saved')?.focus({ preventScroll: false });
-      });
     } catch {
       setDiscoverSaved((prev) => {
         if (!prev || prev.some((row) => row.candidateId === item.candidateId)) return prev;
@@ -218,12 +216,7 @@ export function Profile() {
 
   const currentFaceId = user?.avatar.base?.startsWith('face:') ? user.avatar.base.slice(5) : undefined;
   const draftFace = faceById(faceDraft) ?? FACES[0];
-  const masteryList = dashboard?.mastery ?? [];
-  const litSubjects = masteryList.filter((m) => m.completed > 0).length;
-  const totalSubjects = masteryList.length;
   const nowAction = dashboard?.nextActions?.[0];
-  const examDate = dashboard?.memory?.examForecast?.examDate;
-  const nextMockLabel = examDate ? new Date(examDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Not set';
   const faceNavBtn: React.CSSProperties = { width: 34, height: 34, borderRadius: 10, border: '1px solid var(--line-2)', background: 'var(--surface)', display: 'grid', placeItems: 'center', color: 'var(--ink)' };
 
   if (!user) return null;
@@ -235,19 +228,32 @@ export function Profile() {
     { label: 'Total XP', value: dashboard?.xp ?? 0, action: () => navigate('progress') },
   ];
 
+  const openFace = () => {
+    setFaceDraft(currentFaceId && faceById(currentFaceId) ? currentFaceId : 'rook');
+    setFaceTab('faces');
+    setFaceOpen(true);
+  };
+  const levelLabel = LEVELS.find((level) => level.id === user.skillLevel)?.label || 'Learner';
+  const characterSub = currentFaceId && faceById(currentFaceId)
+    ? `Face · ${faceById(currentFaceId)?.label}`
+    : user.avatar.photo ? 'Photo' : 'Initials';
+
   return (
     <>
       <div className="prof6 animate-rise">
         <div className="prof6-cover">
           <div className="prof6-dots" aria-hidden="true" />
-          <svg className="prof6-egg" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 14C138 16 176 50 179 94C182 140 143 173 100 175C57 177 22 142 21 96C20 50 62 12 100 14Z" fill="#F5F4EE" /><ellipse cx="78" cy="88" rx="8" ry="15" fill="#0A0A09" /><ellipse cx="122" cy="88" rx="8" ry="15" fill="#0A0A09" /></svg>
+          <svg className="prof6-egg" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 14C138 16 176 50 179 94C182 140 143 173 100 175C57 177 22 142 21 96C20 50 62 12 100 14Z" fill="#171512" /><ellipse cx="78" cy="88" rx="8" ry="15" fill="#E7DFC8" /><ellipse cx="122" cy="88" rx="8" ry="15" fill="#E7DFC8" /></svg>
           <span className="prof6-since">Member since {joined || '2026'}</span>
+          <button type="button" className="icon-btn prof6-menu" onClick={() => setEditOpen(true)} aria-label="Edit profile">
+            <Menu size={18} />
+          </button>
         </div>
         <div className="prof6-body">
-          <div className="prof6-tile">
+          <button type="button" className="prof6-tile prof6-avatar-btn" onClick={openFace} aria-label="Change character and photo">
             <UserAvatar avatar={user.avatar} name={user.name} size={84} className="profile-avatar" />
             <span className="prof6-bubble" aria-hidden="true"><svg viewBox="0 0 200 200" style={{ width: 19, height: 19 }}><path d="M100 14C138 16 176 50 179 94C182 140 143 173 100 175C57 177 22 142 21 96C20 50 62 12 100 14Z" fill="#FBFAF6" /><ellipse cx="78" cy="88" rx="8" ry="15" fill="#0A0A09" /><ellipse cx="122" cy="88" rx="8" ry="15" fill="#0A0A09" /></svg></span>
-          </div>
+          </button>
           <h1 className="prof6-name">{user.name}</h1>
           <p className="prof6-bio">{user.bio || `Learning ${universe.title}${joined ? ` · since ${joined}` : ''}`}</p>
           <div className="prof6-chips">
@@ -271,308 +277,233 @@ export function Profile() {
         ))}
       </div>
 
-      <Card className="profile-card sky-logbook animate-rise" style={{ marginTop: 16 }}>
-        <div className="profile-identity">
-          <div className="grow">
-            <h2>{user.name}</h2>
-            <p className="muted">@{user.handle || 'learner'}{joined ? ` · joined ${joined}` : ''} · sailing {universe.title}</p>
-            <p className="muted" style={{ marginTop: 6 }}>
-              {dashboard?.completedTopics ?? 0} of {dashboard?.totalTopics ?? 0} chapters lit in this syllabus — what stuck.
-            </p>
-          </div>
-          <div className="profile-level">
-            <Ring value={dashboard?.level.progress ?? 0} size={72} stroke={7} tone="lime" label={`Level ${dashboard?.level.level ?? 1}`}>
-              <b>{dashboard?.level.level ?? 1}</b>
-            </Ring>
-            <div>
-              <b>Level {dashboard?.level.level ?? 1}</b>
-              <small className="muted">{dashboard ? `${dashboard.level.needed - dashboard.level.into} XP to level ${dashboard.level.level + 1}` : 'XP grows with every attempt'}</small>
-            </div>
-          </div>
+      <Card className="profile-level-row animate-rise">
+        <Ring value={dashboard?.level.progress ?? 0} size={64} stroke={7} tone="lime" label={`Level ${dashboard?.level.level ?? 1}`}>
+          <b>{dashboard?.level.level ?? 1}</b>
+        </Ring>
+        <div className="grow">
+          <b>Level {dashboard?.level.level ?? 1}</b>
+          <small className="muted" style={{ display: 'block' }}>{dashboard ? `${dashboard.level.needed - dashboard.level.into} XP to level ${dashboard.level.level + 1}` : 'XP grows with every attempt'} · {dashboard?.completedTopics ?? 0} of {dashboard?.totalTopics ?? 0} chapters lit</small>
+          <Bar value={(dashboard?.completedTopics || 0) / Math.max(1, dashboard?.totalTopics || 1)} label="Syllabus progress" />
         </div>
-        <Bar value={(dashboard?.completedTopics || 0) / Math.max(1, dashboard?.totalTopics || 1)} label="Sea progress" />
       </Card>
 
-      <Tabs
-        id="profile-tabs"
-        label="Profile sections"
-        value={tab}
-        onChange={(id) => setTab(id as Tab)}
-        items={[
-          { id: 'overview', label: 'Overview' },
-          { id: 'settings', label: 'Settings' },
-          { id: 'saved', label: 'Saved reads', count: savedCount },
-        ]}
-      />
-
-      {tab === 'overview' && (
-        <div className="profile-grid" role="tabpanel" id="profile-tabs-panel-overview" aria-labelledby="profile-tabs-tab-overview">
-          <section aria-label="Board">
-            <div className="section-head">
-              <div>
-                <p className="eyebrow">Your board</p>
-                <h2>Board</h2>
-              </div>
-              <button type="button" className="chip" onClick={() => setTab('settings')}>Arrange</button>
-            </div>
-            <div className="prof6-board">
-              <button type="button" className="prof6-tile2" onClick={() => navigate('progress')}>
-                <span className="lbl">Streak</span>
-                <span className="prof6-tile-big">{dashboard?.streak.current ?? 0}<small> days</small></span>
-                <span style={{ justifySelf: 'end', marginTop: 'auto', color: 'var(--gold)' }} aria-hidden="true"><Flame size={16} /></span>
-              </button>
-              <button type="button" className="prof6-tile2 ink" onClick={() => (nowAction ? navigate(nowAction.page, nowAction.topicId) : navigate('dashboard'))}>
-                <span className="lbl">Now studying</span>
-                <span className="prof6-tile-title">{nowAction?.title ?? 'Continue studying'}</span>
-                <span className="prof6-tile-sub">{nowAction?.detail ?? 'Resume your plan'}</span>
-              </button>
-              <button type="button" className="prof6-tile2" onClick={() => navigate('progress')}>
-                <span className="lbl">Chapters lit</span>
-                <span className="prof6-tile-big">{litSubjects}<small> / {totalSubjects}</small></span>
-                <span className="prof6-squares" aria-hidden="true">
-                  {Array.from({ length: Math.min(9, totalSubjects || 9) }, (_, i) => (
-                    <i key={i} className={i < Math.round((litSubjects / Math.max(1, totalSubjects)) * Math.min(9, totalSubjects || 9)) ? 'hot' : undefined} />
-                  ))}
-                </span>
-              </button>
-              <button type="button" className="prof6-tile2" onClick={() => navigate('missions')}>
-                <span className="lbl">Next mock</span>
-                <span className="prof6-tile-big">{nextMockLabel}</span>
-                <span className="prof6-tile-sub">Full paper · timed</span>
-              </button>
-            </div>
-            <button type="button" className="prof6-add" onClick={() => setTab('settings')}>+ Add a tile</button>
-          </section>
-
-          <Card className="profile-week">
-            <div className="section-head">
-              <div>
-                <p className="eyebrow">Tidal range · this week</p>
-                <h3>{week.reduce((sum, day) => sum + day.xp, 0)} XP</h3>
-              </div>
-              <span className="pill pill-lime">{week.reduce((sum, day) => sum + day.attempts, 0)} attempts</span>
-            </div>
-            <div className="tide-range" role="group" aria-label={`XP over the last 7 days: ${week.map((day) => `${day.date} ${day.xp}`).join(', ')}`}>
-              {week.map((day) => (
-                <button key={day.date} type="button" className={cx(day.date === today && 'today')} onClick={() => navigate('progress')} aria-label={`${day.date}: ${day.xp} XP. Open progress.`}>
-                  <span className={cx('tr-bar', day.xp === 0 && 'zero')} style={{ height: `${day.xp ? Math.max(10, Math.round((day.xp / maxWeek) * 44)) : 4}px` }} aria-hidden="true" />
-                  <small>{shortWeekday(day.date)}</small>
-                </button>
-              ))}
-            </div>
-          </Card>
-
-          <Card className="profile-achievements">
-            <div className="section-head">
-              <div>
-                <p className="eyebrow">Achievements</p>
-                <h3>Medals</h3>
-              </div>
-              <button type="button" className="link" onClick={() => navigate('progress')}>See all</button>
-            </div>
-            <div className="profile-badges">
-              {unlocked.slice(0, 4).map((item) => (
-                <div key={item.id} className="badge unlocked">
-                  <span className="badge-icon"><Star size={18} /></span>
-                  <b>{item.title}</b>
-                  <small>{item.desc}</small>
-                </div>
-              ))}
-              {unlocked.length === 0 && <p className="muted">Chart a place or land a few attempts — the first medal is close.</p>}
-            </div>
-          </Card>
-
-          <Card className="profile-look">
-            <div className="section-head">
-              <div>
-                <p className="eyebrow">Your photo</p>
-                <h3>Profile picture</h3>
-              </div>
-            </div>
-            <PhotoPicker value={user.avatar.photo} name={user.name} onChange={(photo) => void savePhoto(photo)} onError={(message) => toast({ text: message, tone: 'error' })} />
-            <div className="photo-actions" style={{ marginTop: 10 }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setFaceDraft(currentFaceId && faceById(currentFaceId) ? currentFaceId : 'rook'); setFaceTab('faces'); setFaceOpen(true); }}>
-                <Sparkles size={15} /> Pick a face
-              </button>
-              {currentFaceId && faceById(currentFaceId) && <span className="fine-print">Face: {faceById(currentFaceId)?.label}</span>}
-            </div>
-            <p className="fine-print">Used in the sidebar, the top bar and on this page. Without a photo or a face we show your initials.</p>
-          </Card>
-
-        </div>
+      {nowAction && (
+        <button type="button" className="prof6-tile2 ink prof-now animate-rise" onClick={() => navigate(nowAction.page, nowAction.topicId)}>
+          <span className="lbl">Now studying</span>
+          <span className="prof6-tile-title">{nowAction.title}</span>
+          <span className="prof6-tile-sub">{nowAction.detail}</span>
+        </button>
       )}
 
-      {tab === 'settings' && (
-        <Card className="profile-settings" role="tabpanel" id="profile-tabs-panel-settings" aria-labelledby="profile-tabs-tab-settings">
-          <form onSubmit={saveSettings}>
-            <div className="settings-grid">
-              <Field label="Name">
-                <input className="input" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} maxLength={80} autoComplete="name" />
-              </Field>
-              <Field label="Handle" hint="3–24 letters, numbers or underscores.">
-                <input className="input" value={form.handle} onChange={(event) => setForm({ ...form, handle: event.target.value })} maxLength={24} autoComplete="username" />
-              </Field>
-              <Field label="Bio" className="settings-wide">
-                <textarea className="textarea" value={form.bio} onChange={(event) => setForm({ ...form, bio: event.target.value })} maxLength={160} rows={3} />
-              </Field>
-              <div className="field settings-wide">
-                <span className="field-label">Level</span>
-                <Segmented label="Skill level" value={form.skillLevel} onChange={(id) => setForm({ ...form, skillLevel: id as SkillLevel })} items={LEVELS} />
-              </div>
-              <Field label={`Daily budget · ${form.dailyMinutes} min`} hint="The plan is built to fit this.">
-                <input className="range" type="range" min={15} max={240} step={5} value={form.dailyMinutes} onChange={(event) => setForm({ ...form, dailyMinutes: Number(event.target.value) })} />
-              </Field>
-              <Field label="Target date" hint="Optional — the plan paces itself to it.">
-                <input className="input" type="date" value={form.targetDate} onChange={(event) => setForm({ ...form, targetDate: event.target.value })} />
-              </Field>
-              <div className="settings-switch settings-wide">
-                <div>
-                  <b>Private profile</b>
-                  <small className="muted">Hide your handle and stats from other learners.</small>
-                </div>
-                <Switch checked={form.private} onChange={(next) => setForm({ ...form, private: next })} label="Private profile" />
-              </div>
-            </div>
-            {error && <p className="composer-notice" role="alert">{error}</p>}
-            <div className="settings-actions">
-              <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</Button>
-              <span className="grow" />
-              <Button type="button" variant="ghost" icon={<LogOut size={16} />} onClick={() => void signOut()}>Sign out</Button>
-            </div>
-          </form>
-        </Card>
-      )}
+      <nav className="prof-nav card animate-rise" aria-label="Profile and library">
+        <button type="button" className="prof-nav-row" onClick={() => setEditOpen(true)}>
+          <span className="prof-nav-icon" aria-hidden><UserIcon size={17} /></span>
+          <span className="prof-nav-copy"><b>Edit profile</b><small>@{user.handle || 'learner'} · {levelLabel} · {form.dailyMinutes} min a day</small></span>
+          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
+        </button>
+        <button type="button" className="prof-nav-row" onClick={openFace}>
+          <span className="prof-nav-icon" aria-hidden><Sparkles size={17} /></span>
+          <span className="prof-nav-copy"><b>Character &amp; photo</b><small>{characterSub}</small></span>
+          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
+        </button>
+        <button type="button" className="prof-nav-row" onClick={() => setSavedOpen(true)}>
+          <span className="prof-nav-icon" aria-hidden><BookOpen size={17} /></span>
+          <span className="prof-nav-copy"><b>Saved reads</b><small>{savedCount} saved</small></span>
+          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
+        </button>
+        <button type="button" className="prof-nav-row" onClick={() => navigate('progress')}>
+          <span className="prof-nav-icon" aria-hidden><Trophy size={17} /></span>
+          <span className="prof-nav-copy"><b>Progress</b><small>{dashboard?.streak.current ?? 0}-day streak · {dashboard?.accuracy ?? 0}% accuracy</small></span>
+          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
+        </button>
+        <button type="button" className="prof-nav-row" onClick={() => navigate('flashcards')}>
+          <span className="prof-nav-icon" aria-hidden><Layers size={17} /></span>
+          <span className="prof-nav-copy"><b>Flashcards due</b><small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due today` : 'Spaced review'}</small></span>
+          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
+        </button>
+        <button type="button" className="prof-nav-row" onClick={() => navigate('mistakes')}>
+          <span className="prof-nav-icon" aria-hidden><Wrench size={17} /></span>
+          <span className="prof-nav-copy"><b>Mistakes to repair</b><small>{dashboard?.mistakes ? `${dashboard.mistakes} misses to repair` : 'Nothing waiting'}</small></span>
+          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
+        </button>
+        <button type="button" className="prof-nav-row" onClick={() => navigate('plan')}>
+          <span className="prof-nav-icon" aria-hidden><ListChecks size={17} /></span>
+          <span className="prof-nav-copy"><b>Today&rsquo;s plan</b><small>Today, block by block</small></span>
+          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
+        </button>
+        <button type="button" className="prof-nav-row" onClick={() => navigate('missions')}>
+          <span className="prof-nav-icon" aria-hidden><Target size={17} /></span>
+          <span className="prof-nav-copy"><b>Missions</b><small>Quests planned from your goals</small></span>
+          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
+        </button>
+        <button type="button" className="prof-nav-row" onClick={() => navigate('spaces')}>
+          <span className="prof-nav-icon" aria-hidden><FolderOpen size={17} /></span>
+          <span className="prof-nav-copy"><b>Spaces</b><small>Study rooms, goals and sources</small></span>
+          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
+        </button>
+      </nav>
 
-      {tab === 'saved' && (
-        <div role="tabpanel" id="profile-tabs-panel-saved" aria-labelledby="profile-tabs-tab-saved">
-          {savedLoadFailed && !discoverSaved && (
-            <p className="composer-notice" role="alert">Showing on-device saves (account unavailable). <button type="button" className="link" onClick={() => void loadDiscoverSaved()}>Retry</button></p>
-          )}
-          {discoverSaved && discoverSaved.length === 0 && legacyOnly.length === 0 ? (
-            <Card>
-              <Empty
-                icon={<BookOpen size={26} />}
-                title="No saved reads yet"
-                text="Save a card in Reads and it waits here, collected like a shell on your account."
-                action={<Button variant="secondary" onClick={() => navigate('discover')}>Open Reads</Button>}
-              />
-            </Card>
-          ) : discoverSaved ? (
-            <>
-              <div className="saved-list">
-                {discoverSaved.map((item) => (
-                  <div className="link-row" key={item.id}>
-                    <span className="link-icon"><BookOpen size={18} /></span>
-                    <span className="link-copy">
-                      {item.candidate ? (
-                        <>
-                          <b>{item.candidate.title}</b>
-                          <small>{item.candidate.publisher}</small>
-                        </>
-                      ) : (
-                        <>
-                          <b>Saved item unavailable</b>
-                          <small>This source is no longer in the catalog.</small>
-                        </>
-                      )}
-                    </span>
-                    {item.candidate && (
-                      <a className="link" href={safeExternalHref(item.candidate.canonicalUrl)} target="_blank" rel="noopener noreferrer">Open <ExternalLink size={13} /></a>
-                    )}
-                    <button type="button" className="link" onClick={() => void unsaveApi(item)}>Remove</button>
-                  </div>
-                ))}
-              </div>
-              {savedCapped && <p className="muted discover-note">Showing 500+ saved reads. Open Reads Saved to page through the rest.</p>}
-              {legacyOnly.length > 0 && (
-                <div className="legacy-saves">
-                  <h3>Older saves on this device</h3>
-                  <p className="muted discover-note">These reads live only in this browser until you add them to your account. Removing one here only affects this device.</p>
-                  <div className="saved-list">
-                    {legacyOnly.map((resource) => (
-                      <div className="link-row" key={resource.id}>
-                        <span className="link-icon"><BookOpen size={18} /></span>
-                        <span className="link-copy">
-                          <b>{resource.title}</b>
-                          <small>{resource.publisher} · On this device only</small>
-                        </span>
-                        <button type="button" className="link" disabled={legacyAdding === resource.id} onClick={() => void addLegacyToAccount(resource.id)}>
-                          {legacyAdding === resource.id ? 'Adding…' : 'Add to account'}
-                        </button>
-                        <button type="button" className="link" aria-label={`Remove ${resource.title} from this device only`} onClick={() => unsave(resource.id)}>Remove from this device</button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          ) : savedResources.length === 0 ? (
-            <Card>
-              <Empty
-                icon={<BookOpen size={26} />}
-                title="No saved reads yet"
-                text="Save a card in Reads and it waits here, on your account."
-                action={<Button variant="secondary" onClick={() => navigate('discover')}>Open Reads</Button>}
-              />
-            </Card>
-          ) : (
-            <div className="saved-list">
-              {savedResources.map((resource) => (
-                <div className="link-row" key={resource.id}>
-                  <span className="link-icon"><BookOpen size={18} /></span>
-                  <span className="link-copy">
-                    <b>{resource.title}</b>
-                    <small>{resource.publisher}</small>
-                  </span>
-                  <a className="link" href={safeExternalHref(resource.url)} target="_blank" rel="noreferrer noopener">Open <ExternalLink size={13} /></a>
-                  <button type="button" className="link" onClick={() => unsave(resource.id)}>Remove</button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <section aria-label="Collections" style={{ marginTop: 22 }}>
+      <Card className="profile-week animate-rise" style={{ marginTop: 16 }}>
         <div className="section-head">
           <div>
-            <p className="eyebrow">Collections</p>
-            <h2>Your charts &amp; harbours</h2>
+            <p className="eyebrow">This week</p>
+            <h3>{week.reduce((sum, day) => sum + day.xp, 0)} XP</h3>
           </div>
+          <span className="pill pill-lime">{week.reduce((sum, day) => sum + day.attempts, 0)} attempts</span>
         </div>
-        <div className="tide-gates">
-          <button type="button" className="tide-gate" onClick={() => navigate('progress')}>
-            <span className="tg-icon" aria-hidden><Trophy size={20} /></span>
-            <span><b>Progress log</b><small>Streaks, accuracy, solved questions</small></span>
-            <span className="tg-code" aria-hidden>PG-01</span>
-          </button>
-          <button type="button" className="tide-gate" onClick={() => navigate('flashcards')}>
-            <span className="tg-icon" aria-hidden><Layers size={20} /></span>
-            <span><b>Flashcards due</b><small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due today` : 'Spaced review'}</small></span>
-            <span className="tg-code" aria-hidden>PG-02</span>
-          </button>
-          <button type="button" className="tide-gate" onClick={() => navigate('mistakes')}>
-            <span className="tg-icon" aria-hidden><Wrench size={20} /></span>
-            <span><b>Mistakes to repair</b><small>{dashboard?.mistakes ? `${dashboard.mistakes} misses to repair` : 'No undertow'}</small></span>
-            <span className="tg-code" aria-hidden>PG-03</span>
-          </button>
-          <button type="button" className="tide-gate" onClick={() => navigate('spaces')}>
-            <span className="tg-icon" aria-hidden><FolderOpen size={20} /></span>
-            <span><b>Spaces</b><small>Study rooms, goals and sources</small></span>
-            <span className="tg-code" aria-hidden>PG-04</span>
-          </button>
-          <button type="button" className="tide-gate" onClick={() => navigate('missions')}>
-            <span className="tg-icon" aria-hidden><Target size={20} /></span>
-            <span><b>Missions</b><small>Voyages planned from your goals</small></span>
-            <span className="tg-code" aria-hidden>PG-05</span>
-          </button>
-          <button type="button" className="tide-gate" onClick={() => navigate('plan')}>
-            <span className="tg-icon" aria-hidden><BookOpen size={20} /></span>
-            <span><b>Today&rsquo;s plan</b><small>Today’s plan, block by block</small></span>
-            <span className="tg-code" aria-hidden>PG-06</span>
-          </button>
+        <div className="tide-range" role="group" aria-label={`XP over the last 7 days: ${week.map((day) => `${day.date} ${day.xp}`).join(', ')}`}>
+          {week.map((day) => (
+            <button key={day.date} type="button" className={cx(day.date === today && 'today')} onClick={() => navigate('progress')} aria-label={`${day.date}: ${day.xp} XP. Open progress.`}>
+              <span className={cx('tr-bar', day.xp === 0 && 'zero')} style={{ height: `${day.xp ? Math.max(10, Math.round((day.xp / maxWeek) * 44)) : 4}px` }} aria-hidden="true" />
+              <small>{shortWeekday(day.date)}</small>
+            </button>
+          ))}
         </div>
-      </section>
+      </Card>
+
+      <Card className="profile-achievements animate-rise" style={{ marginTop: 16 }}>
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">Achievements</p>
+            <h3>Medals</h3>
+          </div>
+          <button type="button" className="link" onClick={() => navigate('progress')}>See all</button>
+        </div>
+        <div className="profile-badges">
+          {unlocked.slice(0, 4).map((item) => (
+            <div key={item.id} className="badge unlocked">
+              <span className="badge-icon"><Star size={18} /></span>
+              <b>{item.title}</b>
+              <small>{item.desc}</small>
+            </div>
+          ))}
+          {unlocked.length === 0 && <p className="muted">Chart a place or land a few attempts — the first medal is close.</p>}
+        </div>
+      </Card>
+
+      <Sheet open={editOpen} onClose={() => setEditOpen(false)} title="Edit profile" eyebrow="Profile">
+        <form onSubmit={saveSettings}>
+          <div className="settings-grid">
+            <Field label="Name">
+              <input className="input" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} maxLength={80} autoComplete="name" />
+            </Field>
+            <Field label="Handle" hint="3–24 letters, numbers or underscores.">
+              <input className="input" value={form.handle} onChange={(event) => setForm({ ...form, handle: event.target.value })} maxLength={24} autoComplete="username" />
+            </Field>
+            <Field label="Bio" className="settings-wide">
+              <textarea className="textarea" value={form.bio} onChange={(event) => setForm({ ...form, bio: event.target.value })} maxLength={160} rows={3} />
+            </Field>
+            <div className="field settings-wide">
+              <span className="field-label">Level</span>
+              <Segmented label="Skill level" value={form.skillLevel} onChange={(id) => setForm({ ...form, skillLevel: id as SkillLevel })} items={LEVELS} />
+            </div>
+            <Field label={`Daily budget · ${form.dailyMinutes} min`} hint="The plan is built to fit this.">
+              <input className="range" type="range" min={15} max={240} step={5} value={form.dailyMinutes} onChange={(event) => setForm({ ...form, dailyMinutes: Number(event.target.value) })} />
+            </Field>
+            <Field label="Target date" hint="Optional — the plan paces itself to it.">
+              <input className="input" type="date" value={form.targetDate} onChange={(event) => setForm({ ...form, targetDate: event.target.value })} />
+            </Field>
+            <div className="settings-switch settings-wide">
+              <div>
+                <b>Private profile</b>
+                <small className="muted">Hide your handle and stats from other learners.</small>
+              </div>
+              <Switch checked={form.private} onChange={(next) => setForm({ ...form, private: next })} label="Private profile" />
+            </div>
+          </div>
+          {error && <p className="composer-notice" role="alert">{error}</p>}
+          <div className="settings-actions">
+            <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</Button>
+            <span className="grow" />
+            <Button type="button" variant="ghost" icon={<LogOut size={16} />} onClick={() => void signOut()}>Sign out</Button>
+          </div>
+        </form>
+      </Sheet>
+
+      <Sheet open={savedOpen} onClose={() => setSavedOpen(false)} title="Saved reads" eyebrow="Library">
+        {savedLoadFailed && !discoverSaved && (
+          <p className="composer-notice" role="alert">Showing on-device saves (account unavailable). <button type="button" className="link" onClick={() => void loadDiscoverSaved()}>Retry</button></p>
+        )}
+        {discoverSaved && discoverSaved.length === 0 && legacyOnly.length === 0 ? (
+          <Empty
+            icon={<BookOpen size={26} />}
+            title="No saved reads yet"
+            text="Save a card in Reads and it waits here, collected like a shell on your account."
+            action={<Button variant="secondary" onClick={() => navigate('discover')}>Open Reads</Button>}
+          />
+        ) : discoverSaved ? (
+          <>
+            <div className="saved-list">
+              {discoverSaved.map((item) => (
+                <div className="link-row" key={item.id}>
+                  <span className="link-icon"><BookOpen size={18} /></span>
+                  <span className="link-copy">
+                    {item.candidate ? (
+                      <>
+                        <b>{item.candidate.title}</b>
+                        <small>{item.candidate.publisher}</small>
+                      </>
+                    ) : (
+                      <>
+                        <b>Saved item unavailable</b>
+                        <small>This source is no longer in the catalog.</small>
+                      </>
+                    )}
+                  </span>
+                  {item.candidate && (
+                    <a className="link" href={safeExternalHref(item.candidate.canonicalUrl)} target="_blank" rel="noopener noreferrer">Open <ExternalLink size={13} /></a>
+                  )}
+                  <button type="button" className="link" onClick={() => void unsaveApi(item)}>Remove</button>
+                </div>
+              ))}
+            </div>
+            {savedCapped && <p className="muted discover-note">Showing 500+ saved reads. Open Reads Saved to page through the rest.</p>}
+            {legacyOnly.length > 0 && (
+              <div className="legacy-saves">
+                <h3>Older saves on this device</h3>
+                <p className="muted discover-note">These reads live only in this browser until you add them to your account. Removing one here only affects this device.</p>
+                <div className="saved-list">
+                  {legacyOnly.map((resource) => (
+                    <div className="link-row" key={resource.id}>
+                      <span className="link-icon"><BookOpen size={18} /></span>
+                      <span className="link-copy">
+                        <b>{resource.title}</b>
+                        <small>{resource.publisher} · On this device only</small>
+                      </span>
+                      <button type="button" className="link" disabled={legacyAdding === resource.id} onClick={() => void addLegacyToAccount(resource.id)}>
+                        {legacyAdding === resource.id ? 'Adding…' : 'Add to account'}
+                      </button>
+                      <button type="button" className="link" aria-label={`Remove ${resource.title} from this device only`} onClick={() => unsave(resource.id)}>Remove from this device</button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        ) : savedResources.length === 0 ? (
+          <Empty
+            icon={<BookOpen size={26} />}
+            title="No saved reads yet"
+            text="Save a card in Reads and it waits here, on your account."
+            action={<Button variant="secondary" onClick={() => navigate('discover')}>Open Reads</Button>}
+          />
+        ) : (
+          <div className="saved-list">
+            {savedResources.map((resource) => (
+              <div className="link-row" key={resource.id}>
+                <span className="link-icon"><BookOpen size={18} /></span>
+                <span className="link-copy">
+                  <b>{resource.title}</b>
+                  <small>{resource.publisher}</small>
+                </span>
+                <a className="link" href={safeExternalHref(resource.url)} target="_blank" rel="noreferrer noopener">Open <ExternalLink size={13} /></a>
+                <button type="button" className="link" onClick={() => unsave(resource.id)}>Remove</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Sheet>
 
       <Sheet
         open={faceOpen}

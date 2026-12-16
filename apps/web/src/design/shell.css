@@ -51,7 +51,7 @@
   .logo-mark {
     display: block; width: 24px; height: 25px;
     /* Stay paper-light in both themes: the tile behind it is always dark ink. */
-    background: var(--glass-strong);
+    background: #fbfaf6;
     -webkit-mask: var(--logo-mark) center / contain no-repeat;
     mask: var(--logo-mark) center / contain no-repeat;
   }

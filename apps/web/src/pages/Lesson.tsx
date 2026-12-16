@@ -40,8 +40,8 @@ export function Lesson() {
   const { selected, pack, job, jobError, topics, completed, mastery, guest, start, complete, choose, navigate, requireAccount, clearJobError, openChat } = useApp();
   const { toast } = useToast();
   const articleRef = useRef<HTMLElement>(null);
+  const touchXRef = useRef<number | null>(null);
   const completeRef = useRef<HTMLDivElement>(null);
-  const [progress, setProgress] = useState(0);
   const [active, setActive] = useState(0);
   const [depth, setDepth] = useState('standard');
   const [bannerOpen, setBannerOpen] = useState(true);
@@ -82,6 +82,7 @@ export function Lesson() {
     return () => { alive = false; };
   }, [topicId, guest]);
   const sections: Array<{ heading: string; body: string }> = pack?.notes?.sections || [];
+  const progress = sections.length ? Math.min(1, (active + 1) / sections.length) : 0;
   const isLocal = Boolean(pack && (pack.local || pack.guest || pack.baseline || pack.verification?.status === 'local' || pack.verification?.status === 'fallback'));
   const sourceRefs = (pack?.verification?.sourceRefs || []).filter((ref: { url?: string }) => /^https?:/i.test(String(ref.url || '')));
   const score = mastery.get(topicId)?.score ?? 0;
@@ -159,35 +160,6 @@ export function Lesson() {
   const prev = position > 0 ? siblings[position - 1] : null;
   const next = position >= 0 && position < siblings.length - 1 ? siblings[position + 1] : null;
 
-  // Reading progress + section spy, in one scroll listener (rAF-throttled:
-  // item 19 — at most one progress/spy computation per frame).
-  useEffect(() => {
-    let raf = 0;
-    const measure = () => {
-      raf = 0;
-      const el = articleRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const span = rect.height - window.innerHeight * 0.6;
-      setProgress(span <= 0 ? 1 : clamp((window.innerHeight * 0.25 - rect.top) / span));
-      let index = 0;
-      el.querySelectorAll<HTMLElement>('[data-section]').forEach((section, i) => {
-        // A heading counts as "current" once it clears the topbar + a line of air.
-        if (section.getBoundingClientRect().top <= 190) index = i;
-      });
-      setActive(index);
-    };
-    const onScroll = () => { if (!raf) raf = requestAnimationFrame(measure); };
-    measure();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, [topicId, pack?.topicId]);
-
   // Item 16: the selection bar must not linger over scrolled-away text.
   useEffect(() => {
     if (!selText) return undefined;
@@ -202,6 +174,7 @@ export function Lesson() {
 
   useEffect(() => {
     if (!topicId) return;
+    setActive(0);
     setBannerOpen(true);
     setChecks(readChecks(topicId));
     setDoubt('');
@@ -266,8 +239,8 @@ export function Lesson() {
   const openNotesForSection = useCallback((index: number) => {
     setStudioTab('notes');
     setStudioOpen(true);
-    const target = articleRef.current?.querySelector<HTMLElement>(`[data-section="${index}"]`);
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setActive(index);
+    articleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
   /** Highlighted text becomes Dean context (select-to-learn, Sprint 1 slice). */
@@ -317,9 +290,27 @@ export function Lesson() {
   const depthLabel = pack?.depth === 'eli5' ? 'ELI5' : pack?.depth === 'deep' ? 'Deep dive' : 'Standard';
   const minutesLeft = Math.max(1, Math.round(sections.slice(active).reduce((sum, section) => sum + String(section.body).split(/\s+/).length, 0) / 220));
   const goTo = (index: number) => {
-    const target = articleRef.current?.querySelector<HTMLElement>(`[data-section="${index}"]`);
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setActive(index);
+    articleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+  const nextPage = useCallback(() => {
+    if (active < sections.length) goTo(active + 1);
+  }, [active, sections.length]);
+  const prevPage = useCallback(() => {
+    if (active > 0) goTo(active - 1);
+  }, [active]);
+
+  // Arrow keys turn pages (never while typing or interacting with a control).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
+      if (event.key === 'ArrowRight') { event.preventDefault(); nextPage(); }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); prevPage(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [nextPage, prevPage]);
 
   return (
     <>
@@ -535,18 +526,27 @@ export function Lesson() {
             </div>
           </aside>
 
-          <article className={cx('chapter-main', `read-${readSize}`)} ref={articleRef} onMouseUp={captureSelection} onKeyUp={captureSelection}>
-            {sections.map((section, i) => (
+          <article className={cx('chapter-main', `read-${readSize}`)} ref={articleRef} onMouseUp={captureSelection} onKeyUp={captureSelection}
+            onTouchStart={(event) => { touchXRef.current = event.touches[0]?.clientX ?? null; }}
+            onTouchEnd={(event) => {
+              const startX = touchXRef.current; touchXRef.current = null;
+              const endX = event.changedTouches[0]?.clientX;
+              if (startX === null || endX === undefined) return;
+              const delta = endX - startX;
+              if (delta < -56) nextPage(); else if (delta > 56) prevPage();
+            }}>
+            {active < sections.length && (
               <ChapterSection
-                key={section.heading}
-                section={section}
-                index={i}
-                annotCount={annotCounts[i] || 0}
+                key={sections[active].heading}
+                section={sections[active]}
+                index={active}
+                annotCount={annotCounts[active] || 0}
                 onOpenNotes={openNotesForSection}
                 onAskAbout={askAbout}
               />
-            ))}
+            )}
 
+            {active >= sections.length && (<>
             {pack.localCompanion && (
               <section className="breakout">
                 <header className="breakout-head">
@@ -799,21 +799,31 @@ export function Lesson() {
                 )}
               </div>
             </footer>
+            </>)}
 
-            {(active < sections.length - 1 || next) && (
+            {sections.length > 1 && (
+              <>
+                <button type="button" className="page-tap prev" onClick={prevPage} disabled={active === 0} aria-label="Previous page"><ArrowLeft size={20} /></button>
+                <button type="button" className="page-tap next" onClick={nextPage} disabled={active >= sections.length} aria-label="Next page"><ArrowRight size={20} /></button>
+              </>
+            )}
+
+            {sections.length > 0 && (
               <div className="read6-bar" aria-label="Reading position">
                 <div className="read6-meta">
-                  <span>Page {active + 1} of {sections.length}</span>
-                  <span>{minutesLeft} min left</span>
+                  <span>Page {Math.min(active + 1, sections.length)} of {sections.length}</span>
+                  <span>{active >= sections.length ? 'End of chapter' : `${minutesLeft} min left`}</span>
                 </div>
                 <div className="read6-segs">
                   {sections.map((section, i) => (
                     <button key={section.heading} type="button" className={cx('read6-seg', i <= active && 'done')} onClick={() => goTo(i)} aria-label={`Go to part ${i + 1}: ${section.heading}`}><i /></button>
                   ))}
                 </div>
-                <Button className="read6-next" iconRight={<ArrowRight size={16} />} onClick={() => (active < sections.length - 1 ? goTo(active + 1) : next ? choose(next) : undefined)}>
-                  {active < sections.length - 1 ? 'Next page' : 'Next chapter'}
-                </Button>
+                {active < sections.length && (
+                  <Button className="read6-next" iconRight={<ArrowRight size={16} />} onClick={() => goTo(active + 1)}>
+                    {active < sections.length - 1 ? 'Next page' : 'Finish'}
+                  </Button>
+                )}
               </div>
             )}
           </article>

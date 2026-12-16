@@ -12,7 +12,6 @@ import { Pages } from '../pages/Pages';
 import { Landing } from '../pages/Landing';
 import { Onboarding } from '../pages/Onboarding';
 import { KitGallery } from '../pages/KitGallery';
-import { SwarmChatDrawer } from '../components/SwarmChatDrawer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useVisualViewport } from '../lib/useVisualViewport';
 
@@ -49,7 +48,6 @@ function Root() {
       )}
       <SignInSheet />
       <SearchPalette />
-      {view === 'app' && <SwarmChatDrawer />}
     </>
   );
 }
