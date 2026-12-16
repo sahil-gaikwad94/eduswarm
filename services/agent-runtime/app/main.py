@@ -1277,7 +1277,8 @@ def chat(request: ChatRequest):
         except Exception as exc:
             payload = {"type": "error", "message": str(exc)[:500]}
             yield f"event: error\ndata: {json.dumps(payload)}\n\n"
-            yield 'event: done\ndata: {"type":"done","model":"","mode":"coach"}\n\n'
+            done_payload = {"type": "done", "model": "", "mode": request.mode}
+            yield f"event: done\ndata: {json.dumps(done_payload)}\n\n"
 
     return StreamingResponse(
         events(),
@@ -1456,8 +1457,11 @@ def health():
     rag = OpenRouterRag()
     return {
         "ok": True, "service": "agent-runtime", "mode": "langgraph-byo-fts5",
+        "configured": _runtime_configured(),
+        "runtimeSecretConfigured": bool(_runtime_secret()),
         "providerConfigured": bool(llm_gateway.api_key()),
         "provider": llm_gateway.provider_name(),
+        "modelConfigured": bool(llm_gateway.configured_models()),
         "model": getattr(getattr(rag, "settings", None), "model", ""),
         # Cached catalogue only: the health check must never wait on a live
         # provider request.

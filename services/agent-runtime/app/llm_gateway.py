@@ -43,8 +43,8 @@ def _first_env(*names: str) -> str:
 
 
 def base_url() -> str:
-    raw = (_first_env("LLM_BASE_URL", "OPENROUTER_BASE_URL") or DEFAULT_OPENROUTER_BASE).strip()
-    # Tolerate a base URL pasted with the endpoint already appended.
+    raw = (_first_env("LLM_BASE_URL", "OPENROUTER_BASE_URL") or DEFAULT_OPENROUTER_BASE).strip().rstrip("/")
+    # Tolerate a base URL pasted with the endpoint already appended (with or without a trailing slash).
     if raw.endswith("/chat/completions"):
         raw = raw[: -len("/chat/completions")]
     return raw.rstrip("/")
@@ -106,10 +106,10 @@ def configured_models(tier: str = "strong") -> list[str]:
     return list(dict.fromkeys([model for model in [*ordered, *fallback_models()] if model]))
 
 
-def prefer_tier(chain: list[str], tier: str) -> list[str]:
-    """Move the tier's configured model to the front when it is in the chain."""
+def prefer_tier(chain: list[str], tier: str, is_cooling: Any = None) -> list[str]:
+    """Move the tier's configured model to the front when it is in the chain and healthy."""
     preferred = fast_model() if tier == "fast" else strong_model()
-    if preferred and preferred in chain:
+    if preferred and preferred in chain and not (callable(is_cooling) and is_cooling(preferred)):
         return [preferred, *[model for model in chain if model != preferred]]
     return chain
 

@@ -1108,7 +1108,7 @@ async function trafilaturaArticle(html: string, finalUrl: string, runtimeUrl?: s
   try {
     // Parity with topic-job dispatch: the runtime authenticates callers via
     // x-eduswarm-runtime-secret when one is configured.
-    const runtimeSecret = process.env.AGENT_RUNTIME_SECRET || process.env.RUNTIME_SECRET || '';
+    const runtimeSecret = (process.env.AGENT_RUNTIME_SECRET || process.env.RUNTIME_SECRET || '').trim();
     const res = await fetch(`${runtimeUrl.replace(/\/$/, '')}/v1/reader/extract`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(runtimeSecret ? { 'x-eduswarm-runtime-secret': runtimeSecret } : {}) },

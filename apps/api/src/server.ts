@@ -58,7 +58,7 @@ import { resourcesFor } from './resources.js';
 import { canonicalReaderUrl, fetchReaderImage, readArticle } from './reader.js';
 import { issueToken, verifyToken, verifyBearerToken, issueLoginCode, redeemLoginCode, bearerFromHeader } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
-import { completeChat, llmConfigured, llmProviderInfo, modelChain, summarizeFailure } from './llm.js';
+import { completeChat, configuredModels, isOpenRouterUrl, llmConfigured, llmProviderInfo, modelChain, summarizeFailure } from './llm.js';
 import { registerChatRoutes } from './chat.js';
 import { registerAgoraRoutes } from './agora.js';
 import { registerDiscoveryRoutes } from './discovery/routes.js';
@@ -522,6 +522,10 @@ function emit(jobId: string, event: unknown) { void store.publish(jobId, event);
 
 
 let runtimeSecret401Warned = false;
+function readRuntimeSecret(): string {
+  return (process.env.AGENT_RUNTIME_SECRET || process.env.RUNTIME_SECRET || '').trim();
+}
+
 /** C1: first runtime 401 per process gets ONE loud hint — with a secret
  *  configured on one side only, every job fails `runtime_rejected` and the
  *  only clue was HTTP 401 in a log line. The fix is operational: API
@@ -529,18 +533,20 @@ let runtimeSecret401Warned = false;
  *  all be the SAME value (render.yaml pre-deploy checklist). */
 export function warnRuntimeSecretMismatchOnce(status: number): void {
   if (status !== 401 || runtimeSecret401Warned) return;
-  if (!process.env.AGENT_RUNTIME_SECRET) return;
+  const hasSecret = Boolean(readRuntimeSecret());
   runtimeSecret401Warned = true;
   console.error({
     kind: 'runtime_secret_mismatch',
-    hint: 'Agent runtime returned HTTP 401 while AGENT_RUNTIME_SECRET is set on the API. Set API AGENT_RUNTIME_SECRET and agent RUNTIME_SECRET + AGENT_RUNTIME_SECRET to the SAME random value (see render.yaml pre-deploy checklist), then redeploy both services.',
+    hint: hasSecret
+      ? 'Agent runtime returned HTTP 401 while AGENT_RUNTIME_SECRET is set on the API. Set API AGENT_RUNTIME_SECRET and agent RUNTIME_SECRET + AGENT_RUNTIME_SECRET to the SAME random value (see render.yaml pre-deploy checklist), then redeploy both services.'
+      : 'Agent runtime returned HTTP 401 and no AGENT_RUNTIME_SECRET/RUNTIME_SECRET is set on the API. Set API AGENT_RUNTIME_SECRET and agent RUNTIME_SECRET to the SAME random value (see render.yaml pre-deploy checklist), then redeploy both services.',
     status,
   });
 }
 
 /** Runtime calls ride with an opt-in shared secret (runtime enforces it when set). */
 export async function runtimeFetch(input: string, init: RequestInit = {}) {
-  const secret = process.env.AGENT_RUNTIME_SECRET || '';
+  const secret = readRuntimeSecret();
   let response: globalThis.Response;
   if (secret) {
     const headers = new Headers(init.headers || {});
@@ -588,7 +594,9 @@ app.get('/health', (_req: Request, res: Response) =>
     // outside (the 2026-12-15 outage was exactly this, undiagnosable remotely).
     ai: {
       llmKeyConfigured: llmConfigured(),
-      runtimeSecretConfigured: Boolean(process.env.AGENT_RUNTIME_SECRET),
+      modelConfigured: configuredModels().length > 0,
+      byoMode: !isOpenRouterUrl(),
+      runtimeSecretConfigured: Boolean(readRuntimeSecret()),
       providerHost: llmProviderInfo().baseHost,
     },
   }));
@@ -728,7 +736,7 @@ app.get('/api/auth/status', async (req: Request, res: Response) => {
   // host. Full diagnostics ship only to an authenticated learner.
   const configured = {
     google: Boolean(process.env.GOOGLE_CLIENT_ID),
-    llm: Boolean(process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY),
+    llm: llmConfigured(),
   };
   const user = await userFor(req).catch(() => null);
   if (!user) {
@@ -742,7 +750,7 @@ app.get('/api/auth/status', async (req: Request, res: Response) => {
     ai: {
       runtimeUrl: runtime,
       runtimeKeyConfigured: configured.llm,
-      provider: llmProviderInfo().baseHost === 'openrouter.ai' ? 'openrouter' : 'openai-compatible',
+      provider: isOpenRouterUrl() ? 'openrouter' : 'openai-compatible',
       ...llmProviderInfo(),
       models: modelChain().slice(0, 4),
     },
@@ -1500,7 +1508,7 @@ app.post('/api/mistakes/:id/repair', async (req: Request, res: Response) => {
   });
 });
 
-registerChatRoutes(app, { store, requireUser, param, runtime, now, actionSecret: sessionSecret, goalFor });
+registerChatRoutes(app, { store, requireUser, param, runtime, now, runtimeFetch, actionSecret: sessionSecret, goalFor });
 registerAgoraRoutes(app, { store, requireUser, param, now, goalFor });
 const discoveryService = registerDiscoveryRoutes(app, { store, requireUser, param, now, runtime });
 const sourcesService = registerSourcesRoutes(app, { store, requireUser, param, now, runtime, discoveryService });
@@ -1932,6 +1940,8 @@ async function studyPlanFor(user: StoredUser, goal: string) {
       const plan = await response.json();
       const picked = pickRuntimeStudyPlan(plan);
       if (picked) return { goal, date: dateKey(), provider: 'agent', ...picked };
+    } else {
+      console.error({ kind: 'study_plan_runtime_rejected', ownerId: user.id, goal, status: response.status });
     }
   } catch (error) {
     console.error({ kind: 'study_plan_runtime_failed', ownerId: user.id, goal, error: String((error as Error)?.message || error).slice(0, 300) });
@@ -2224,7 +2234,10 @@ app.post('/api/mock-exams/:id/rebalance', async (req: Request, res: Response) =>
       signal: AbortSignal.timeout(bestEffortRuntimeTimeoutMs),
     });
     if (response.ok) narrative = await response.json();
-  } catch { /* deterministic narrative below */ }
+    else console.error({ kind: 'mock_analysis_runtime_rejected', ownerId: user.id, status: response.status });
+  } catch (error) {
+    console.error({ kind: 'mock_analysis_runtime_failed', ownerId: user.id, error: String((error as Error)?.message || error).slice(0, 300) });
+  }
   if (!narrative?.summary) {
     narrative = {
       summary: autopsy.recommendations[0] || 'Balanced paper — raise the difficulty.',
@@ -2321,8 +2334,12 @@ app.post('/api/feynman', async (req: Request, res: Response) => {
     if (response.ok) {
       const data: any = await response.json().catch(() => null);
       if (data?.score && typeof data.score.total === 'number') { graded = data; provider = 'agent'; }
+    } else {
+      console.error({ kind: 'feynman_runtime_rejected', ownerId: user.id, status: response.status });
     }
-  } catch { /* deterministic local rubric below */ }
+  } catch (error) {
+    console.error({ kind: 'feynman_runtime_failed', ownerId: user.id, error: String((error as Error)?.message || error).slice(0, 300) });
+  }
   if (!graded) graded = localFeynmanGrade(text, keyTerms);
 
   const score = {
@@ -2396,8 +2413,12 @@ app.post('/api/code/verify', async (req: Request, res: Response) => {
           provider: 'agent',
         });
       }
+    } else {
+      console.error({ kind: 'code_verify_runtime_rejected', ownerId: user.id, status: response.status });
     }
-  } catch { /* degraded deterministic response below */ }
+  } catch (error) {
+    console.error({ kind: 'code_verify_runtime_failed', ownerId: user.id, error: String((error as Error)?.message || error).slice(0, 300) });
+  }
   res.json({
     verdict: 'unavailable', score: 0, findings: [], strengths: [], complexity: '',
     corrected_code: null, adversarialInputs: [], provider: 'local', degraded: true,
@@ -2435,6 +2456,9 @@ app.post('/api/doubt', async (req: Request, res: Response) => {
         return res.json({ answer: reply, provider: 'agent', topicId, related: [] });
       }
       console.error({ kind: 'doubt_runtime_reply_invalid', ownerId: user.id, error: 'reply missing/not a string/empty' });
+    } else {
+      const bodyText = await response.text().catch(() => '');
+      console.error({ kind: 'doubt_runtime_rejected', ownerId: user.id, status: response.status, detail: bodyText.slice(0, 240) });
     }
   } catch (error) {
     console.error({ kind: 'doubt_runtime_fetch_failed', ownerId: user.id, error: String((error as Error)?.message || error).slice(0, 300) });
@@ -2454,7 +2478,9 @@ app.post('/api/doubt', async (req: Request, res: Response) => {
     const system = `${buildDoubtSystemPrompt(doubtContext)}${lessonContext ? `\n\nLesson context:\n${lessonContext.slice(0, 3000)}` : ''}`;
     const result = await completeChat([{ role: 'system', content: system }, { role: 'user', content: question }], { budgetMs: directBudgetMs });
     return res.json({ answer: result.text, provider: 'direct-model', model: result.model, topicId, related: [] });
-  } catch { /* curriculum guide below */ }
+  } catch (error) {
+    console.error({ kind: 'doubt_direct_model_failed', ownerId: user.id, error: String((error as Error)?.message || error).slice(0, 300) });
+  }
 
   const related = QUESTION_BANK
     .map((item) => ({ ...item, _score: searchScore(question, `${item.question} ${item.subject} ${item.topic}`) + (topic ? searchScore(topic.title, `${item.subject} ${item.topic}`) : 0) }))
@@ -2828,13 +2854,30 @@ async function dispatchJob(id: string, topicId: string, depth: string = 'standar
         signal: AbortSignal.timeout(Math.min(remaining, 15_000)),
       });
       if (!response.ok) {
+        if (response.status === 503) {
+          const bodyText = await response.text().catch(() => '');
+          if (/runtime_not_configured|LLM_API_KEY|OPENROUTER_API_KEY/i.test(bodyText)) {
+            const summary = summarizeFailure(bodyText);
+            console.error(`[job ${id}] runtime misconfigured (HTTP 503) — failing fast: ${bodyText.slice(0, 200)}`);
+            await updateJob(id, {
+              status: 'failed', stage: 'Runtime',
+              errorCode: /runtime_not_configured/i.test(bodyText) ? 'runtime_not_configured' : 'provider_not_configured',
+              message: `${summary[0].toUpperCase()}${summary.slice(1)}.`,
+              diagnostics: { stage: 'Runtime', reason: bodyText.slice(0, 240) || 'runtime HTTP 503', retryable: false, savedKitKept: false },
+            });
+            return;
+          }
+        }
         if (classifyRuntimeFailure(response.status) === 'fatal') {
           warnRuntimeSecretMismatchOnce(response.status);
+          const message = response.status === 401
+            ? 'The AI runtime secret does not match between eduswarm-api (AGENT_RUNTIME_SECRET) and eduswarm-agent (RUNTIME_SECRET).'
+            : 'The AI runtime rejected this generation request — please retry in a few minutes.';
           // Permanent rejection: fail fast with a code, no retry loop (item 4).
           console.error(`[job ${id}] runtime rejected dispatch with HTTP ${response.status} — failing fast`);
           await updateJob(id, {
             status: 'failed', stage: 'Runtime', errorCode: 'runtime_rejected',
-            message: 'The AI runtime rejected this generation request — please retry in a few minutes.',
+            message,
             diagnostics: { stage: 'Runtime', reason: `runtime HTTP ${response.status}`, retryable: false, savedKitKept: false },
           });
           return;

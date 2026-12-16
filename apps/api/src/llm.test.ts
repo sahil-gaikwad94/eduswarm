@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { attemptBudgetMs, completeChat, isEligible, isOpenRouterUrl, llmBudgets, modelChain, parameterBillions, resetRouter, streamChat } from './llm.js';
+import { attemptBudgetMs, completeChat, isEligible, isNonRetryableLlmError, isOpenRouterUrl, llmBudgets, modelChain, parameterBillions, resetRouter, streamChat, summarizeFailure } from './llm.js';
 
 type Behaviour = Record<string, string>;
 
@@ -47,6 +47,9 @@ const server = http.createServer((req, res) => {
     if (payload.stream) {
       const mode = state.behaviour[payload.model] || 'good';
       if (mode === '404') return send(404, { error: { message: 'This model is unavailable' } });
+      if (mode === 'no-reasoning') {
+        if ('reasoning' in payload) return send(400, { error: { message: 'reasoning is not supported' } });
+      }
       const frames = [
         { choices: [{ delta: { content: '## Answer\n' }, finish_reason: null }] },
         { choices: [{ delta: { content: 'Streaming works. ' }, finish_reason: null }] },
@@ -55,10 +58,20 @@ const server = http.createServer((req, res) => {
       const writeFrames = () => {
         if (res.destroyed || res.writableEnded) return;
         res.writeHead(200, { 'content-type': 'text/event-stream' });
-        for (const frame of frames) res.write(`data: ${JSON.stringify(frame)}\n\n`);
-        res.write('data: [DONE]\n\n');
+        const sep = mode === 'crlf' ? '\r\n\r\n' : '\n\n';
+        for (let i = 0; i < frames.length; i += 1) {
+          const isLast = i === frames.length - 1;
+          res.write(`data: ${JSON.stringify(frames[i])}${isLast && mode === 'trailing' ? '' : sep}`);
+        }
+        if (mode !== 'trailing') res.write(`data: [DONE]${sep}`);
         res.end();
       };
+      if (mode === 'list-delta') {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: [{ type: 'text', text: 'List delta works.' }] }, finish_reason: 'stop' }] })}\n\n`);
+        res.write('data: [DONE]\n\n');
+        return res.end();
+      }
       if (mode === 'slow') return void setTimeout(writeFrames, state.delayMs);
       if (mode === 'stall') {
         // One frame, then silence well past any test idle cap.
@@ -410,4 +423,79 @@ test('audit: vision-vl exclusion is segment-bounded, not substring overreach', a
   const { isEligible } = await import('./llm.js');
   assert.equal(isEligible({ id: 'acme/qwen-vl-chat' }, false), false, 'a vl segment is a vision model');
   assert.equal(isEligible({ id: 'acme/vlx-chat-8b' }, false), true, 'vlx is not the vision segment');
+});
+
+test('summarizeFailure distinguishes runtime secret, agent key, API key, model, billing and auth errors', () => {
+  assert.match(summarizeFailure('runtime HTTP 503: runtime_not_configured: set RUNTIME_SECRET'), /RUNTIME_SECRET/);
+  assert.match(summarizeFailure('runtime HTTP 401: runtime secret required'), /does not match/i);
+  assert.doesNotMatch(summarizeFailure('runtime HTTP 401: runtime secret required'), /LLM_API_KEY/);
+  assert.match(summarizeFailure('LLM_API_KEY (or OPENROUTER_API_KEY) is required for the intelligent agent runtime'), /agent service/i);
+  assert.match(summarizeFailure('No LLM API key is configured on the API service.'), /API service/i);
+  assert.match(summarizeFailure('No AI model is configured. Set LLM_STRONG_MODEL'), /LLM_STRONG_MODEL/);
+  assert.match(summarizeFailure('HTTP 402: insufficient credits'), /credits|billing/i);
+  assert.match(summarizeFailure('HTTP 403: forbidden'), /HTTP 403/);
+  assert.match(summarizeFailure('Every free AI model was busy'), /busy/);
+  assert.equal(isNonRetryableLlmError('No LLM API key is configured'), true);
+  assert.equal(isNonRetryableLlmError('The AI provider rejected the API key — HTTP 401'), true);
+  assert.equal(isNonRetryableLlmError('No AI model is configured'), true);
+  assert.equal(isNonRetryableLlmError('HTTP 429: rate limit'), false);
+});
+
+test('streamChat parses CRLF frames, trailing blocks without blank line, and list deltas', async () => {
+  state.models = [entry('provider/crlf-70b')];
+  process.env.LLM_STRONG_MODEL = 'provider/crlf-70b';
+  for (const mode of ['crlf', 'trailing']) {
+    state.behaviour = { 'provider/crlf-70b': mode };
+    const chunks: any[] = [];
+    for await (const chunk of streamChat([{ role: 'user', content: 'hi' }])) chunks.push(chunk);
+    assert.equal(chunks.filter((c) => c.type === 'delta').map((c) => c.text).join(''), '## Answer\nStreaming works. That is the whole answer.');
+  }
+  state.behaviour = { 'provider/crlf-70b': 'list-delta' };
+  const listChunks: any[] = [];
+  for await (const chunk of streamChat([{ role: 'user', content: 'hi' }])) listChunks.push(chunk);
+  assert.equal(listChunks.filter((c) => c.type === 'delta').map((c) => c.text).join(''), 'List delta works.');
+});
+
+test('completeChat keeps LLM_PAID_FALLBACK_MODEL even when maxModels caps the free chain', async () => {
+  state.models = [entry('a/dead-70b', { created: 3 }), entry('b/dead-70b', { created: 2 }), entry('c/dead-70b', { created: 1 })];
+  process.env.LLM_STRONG_MODEL = 'a/dead-70b';
+  process.env.LLM_FALLBACK_MODELS = 'b/dead-70b,c/dead-70b';
+  process.env.LLM_PAID_FALLBACK_MODEL = 'paid/last-resort';
+  state.behaviour = { 'a/dead-70b': '404', 'b/dead-70b': '404', 'c/dead-70b': '404', 'paid/last-resort': 'good' };
+
+  const result = await completeChat([{ role: 'user', content: 'hi' }], { maxModels: 2 });
+  assert.equal(result.model, 'paid/last-resort');
+  assert.equal(state.requests.length, 3, '2 free attempts + preserved paid fallback');
+});
+
+test('capability cache is scoped by provider base URL', async () => {
+  const other = http.createServer((req, res) => {
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ data: [entry('shared/model-70b')] }));
+      return;
+    }
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      const payload = JSON.parse(raw || '{}');
+      state.requests.push({ host: 'other', hasFormat: 'response_format' in payload });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { content: LESSON_TEXT }, finish_reason: 'stop' }] }));
+    });
+  });
+  await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve));
+  try {
+    state.models = [entry('shared/model-70b')];
+    process.env.LLM_STRONG_MODEL = 'shared/model-70b';
+    state.behaviour = { 'shared/model-70b': 'bare-only' };
+    await completeChat([{ role: 'user', content: 'json' }], { json: true });
+
+    state.requests = [];
+    process.env.LLM_BASE_URL = `http://127.0.0.1:${(other.address() as any).port}`;
+    await completeChat([{ role: 'user', content: 'json' }], { json: true });
+    assert.equal(state.requests[0].hasFormat, true, 'different base URL must not inherit bare-only flag');
+  } finally {
+    other.close();
+  }
 });

@@ -87,8 +87,12 @@ export async function postSse(
       window.clearTimeout(idleTimer);
     }
     const { done, value } = step;
-    if (done) break;
+    if (done) {
+      buffer += decoder.decode();
+      break;
+    }
     buffer += decoder.decode(value, { stream: true });
+    buffer = buffer.replace(/\r\n/g, '\n');
     let cut = buffer.indexOf('\n\n');
     while (cut >= 0) {
       const block = buffer.slice(0, cut);
@@ -98,7 +102,7 @@ export async function postSse(
       cut = buffer.indexOf('\n\n');
     }
   }
-  const tail = parseSseBlock(buffer);
+  const tail = parseSseBlock(buffer.replace(/\r\n/g, '\n'));
   if (tail) onEvent(tail);
 }
 
@@ -152,8 +156,12 @@ export async function streamGet(
       window.clearTimeout(idleTimer);
     }
     const { done, value } = step;
-    if (done) break;
+    if (done) {
+      buffer += decoder.decode();
+      break;
+    }
     buffer += decoder.decode(value, { stream: true });
+    buffer = buffer.replace(/\r\n/g, '\n');
     let cut = buffer.indexOf('\n\n');
     while (cut >= 0) {
       const block = buffer.slice(0, cut);
@@ -163,7 +171,7 @@ export async function streamGet(
       cut = buffer.indexOf('\n\n');
     }
   }
-  const tail = parseSseBlock(buffer);
+  const tail = parseSseBlock(buffer.replace(/\r\n/g, '\n'));
   if (tail) onEvent(tail);
   return 'ended';
 }

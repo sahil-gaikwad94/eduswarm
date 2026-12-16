@@ -386,3 +386,64 @@ def test_chat_request_attachment_fields_default_empty_for_old_payloads():
     turn = ChatTurn(messages=[{"role": "user", "content": "hi"}]).clean()
     assert turn.attachments == []
     assert turn.tutorial_context == []
+
+
+def test_base_url_strips_chat_completions_with_trailing_slash(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.example.com/v1/chat/completions/")
+    assert llm_gateway.base_url() == "https://api.example.com/v1"
+
+
+def test_prefer_tier_skips_cooled_down_model(monkeypatch):
+    monkeypatch.setenv("LLM_STRONG_MODEL", "m-strong")
+    chain = ["m-healthy", "m-strong"]
+    assert llm_gateway.prefer_tier(chain, "strong") == ["m-strong", "m-healthy"]
+    assert llm_gateway.prefer_tier(chain, "strong", is_cooling=lambda m: m == "m-strong") == ["m-healthy", "m-strong"]
+
+
+def test_run_chat_fails_fast_without_api_key_or_on_401():
+    from types import SimpleNamespace
+
+    called = {"consult": 0, "stream": 0}
+
+    class KeylessRag:
+        settings = SimpleNamespace(api_key="")
+
+        def chat_with_model(self, *_args, **_kwargs):
+            called["consult"] += 1
+            raise AssertionError("must not call provider without key")
+
+        def stream_chat(self, *_args, **_kwargs):
+            called["stream"] += 1
+            yield from ()
+
+    turn = ChatTurn(mode="coach", messages=[{"role": "user", "content": "hi"}])
+    events = list(run_chat(turn, KeylessRag()))
+    assert called == {"consult": 0, "stream": 0}
+    assert any(e["type"] == "error" and "LLM_API_KEY" in e["message"] for e in events)
+    assert events[-1]["type"] == "done"
+
+    class AuthFailRag:
+        calls = 0
+
+        def chat_with_model(self, *_args, **_kwargs):
+            self.calls += 1
+            raise RuntimeError("The AI provider rejected the API key — HTTP 401")
+
+        def stream_chat(self, *_args, **_kwargs):
+            raise AssertionError("must not reach stream_chat after 401")
+
+    auth_rag = AuthFailRag()
+    auth_events = list(run_chat(turn, auth_rag))
+    assert auth_rag.calls == 1
+    assert any(e["type"] == "error" and "rejected the API key" in e["message"] for e in auth_events)
+    assert auth_events[-1]["type"] == "done"
+
+
+def test_health_exposes_runtime_and_model_flags():
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "configured" in body
+    assert "runtimeSecretConfigured" in body
+    assert "providerConfigured" in body
+    assert "modelConfigured" in body

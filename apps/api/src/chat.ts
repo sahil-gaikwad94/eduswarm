@@ -18,7 +18,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import { getTopic, catalogs } from './curriculum.js';
-import { completeChat, streamChat, summarizeFailure } from './llm.js';
+import { completeChat, isNonRetryableLlmError, llmConfigured, streamChat, summarizeFailure } from './llm.js';
 import { filterQuestions, stripAnswers } from './questionBank.js';
 import { buildLocalPack } from './localPack.js';
 import {
@@ -58,6 +58,8 @@ type ChatDeps = {
   param: (value: string | string[] | undefined) => string;
   runtime: string;
   now: () => string;
+  /** Shared runtime fetch helper (adds secret header + one-time 401 mismatch warn). */
+  runtimeFetch?: (input: string, init?: RequestInit) => Promise<globalThis.Response>;
   /** HMAC secret for signed pending-action ids (server SESSION_SECRET). */
   actionSecret?: string;
   /** Shared goal rule (item 3, wired by server.ts to avoid an import cycle). */
@@ -351,10 +353,27 @@ function imageDimensions(extension: string, buffer: Buffer): { width: number; he
 /** One learner-facing failure line. Configuration faults get no false "retry
  * in a minute" promise; transient provider faults still invite a retry. */
 function learnerFailureLine(summary: string): string {
-  const clean = summary.trim().replace(/\.$/, '');
+  const clean = String(summary || '').trim().replace(/\.$/, '') || 'the AI team hit a provider problem';
   const sentence = `${clean[0].toUpperCase()}${clean.slice(1)}.`;
-  if (/missing|not connected|not paired|api key/i.test(clean)) return sentence;
+  if (/missing|not connected|not paired|api key|does not match|no ai model|insufficient credit|refused access|set runtime_secret|set llm_/i.test(clean)) return sentence;
   return `${sentence.slice(0, -1)} — please retry in a minute.`;
+}
+
+function runtimeFailureDetail(status: number, rawBody: string): { code: string; detail: string; reason: string } {
+  const trimmed = String(rawBody || '').trim();
+  let code = '';
+  let detail = '';
+  try {
+    const parsed = JSON.parse(trimmed);
+    code = typeof parsed?.code === 'string' ? parsed.code.trim() : '';
+    const rawDetail = parsed?.detail ?? parsed?.error ?? parsed?.message;
+    detail = typeof rawDetail === 'string' ? rawDetail.trim() : '';
+  } catch {
+    detail = trimmed.replace(/\s+/g, ' ');
+  }
+  detail = detail.slice(0, 300);
+  const parts = [`runtime HTTP ${status}`, code, detail].filter(Boolean);
+  return { code, detail, reason: parts.join(': ') };
 }
 
 /** Framed context blocks shared shape for the direct-model fallback prompt. */
@@ -458,26 +477,35 @@ async function pumpSse(body: ReadableStream<Uint8Array>, onEvent: (event: string
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  const dispatchBlock = async (block: string) => {
+    let event = 'message';
+    const dataLines: string[] = [];
+    for (const rawLine of block.split('\n')) {
+      const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+    }
+    if (dataLines.length) {
+      try { await onEvent(event, JSON.parse(dataLines.join('\n'))); } catch { /* keep-alive or malformed frame */ }
+    }
+  };
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) {
+      buffer += decoder.decode();
+      break;
+    }
     buffer += decoder.decode(value, { stream: true });
+    buffer = buffer.replace(/\r\n/g, '\n');
     let cut = buffer.indexOf('\n\n');
     while (cut >= 0) {
       const block = buffer.slice(0, cut);
       buffer = buffer.slice(cut + 2);
-      let event = 'message';
-      const dataLines: string[] = [];
-      for (const line of block.split('\n')) {
-        if (line.startsWith('event:')) event = line.slice(6).trim();
-        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
-      }
-      if (dataLines.length) {
-        try { await onEvent(event, JSON.parse(dataLines.join('\n'))); } catch { /* keep-alive or malformed frame */ }
-      }
+      await dispatchBlock(block);
       cut = buffer.indexOf('\n\n');
     }
   }
+  if (buffer.trim()) await dispatchBlock(buffer.replace(/\r\n/g, '\n'));
 }
 
 export const HINT_LADDER: Record<number, string> = {
@@ -1123,11 +1151,19 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     const widgets: any[] = [];
     const toolTrail: any[] = [];
     let runtimeAnswered = false;
+    let runtimeErrorReason = '';
+    let runtimeStatus: number | null = null;
+    let runtimeFetchFailed = false;
+    const callRuntime = deps.runtimeFetch || (async (input: string, init: RequestInit = {}) => {
+      const runtimeSecret = (process.env.AGENT_RUNTIME_SECRET || process.env.RUNTIME_SECRET || '').trim();
+      const headers = new Headers(init.headers || {});
+      if (runtimeSecret) headers.set('x-eduswarm-runtime-secret', runtimeSecret);
+      return fetch(input, { ...init, headers });
+    });
     try {
-      const runtimeSecret = process.env.AGENT_RUNTIME_SECRET || '';
-      const response = await fetch(`${runtime}/v1/chat`, {
+      const response = await callRuntime(`${runtime}/v1/chat`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', ...(runtimeSecret ? { 'x-eduswarm-runtime-secret': runtimeSecret } : {}) },
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           mode,
           messages: payloadMessagesFor(10),
@@ -1179,57 +1215,97 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
           }
           if (event === 'tool_result') toolTrail.push({ tool: data.tool, ok: data.ok, summary: data.summary });
           if (event === 'error' && data?.message) {
-            // M9: raw runtime/provider error text never reaches the learner.
-            send('error', { ...data, message: learnerFailureLine(summarizeFailure(String(data.message))) });
+            runtimeErrorReason = String(data.message);
+            // If no answer text has streamed yet, hold back the error so the
+            // direct-model fallback can recover cleanly without emitting a
+            // premature failure + duplicate done frame.
+            if (answer.trim()) {
+              send('error', { ...data, message: learnerFailureLine(summarizeFailure(runtimeErrorReason)) });
+            }
+            return;
           }
-          if (event === 'text_delta' || event === 'done' || event === 'ui_widget' || event === 'tool_start' || event === 'tool_result' || event === 'consultant' || event === 'thinking' || event === 'start') send(event, data);
+          if (event === 'done') {
+            if (answer.trim()) send(event, data);
+            return;
+          }
+          if (event === 'text_delta' || event === 'ui_widget' || event === 'tool_start' || event === 'tool_result' || event === 'consultant' || event === 'thinking' || event === 'start') send(event, data);
         });
+      } else {
+        runtimeStatus = response.status;
+        const bodyText = await response.text().catch(() => '');
+        const { code, detail, reason } = runtimeFailureDetail(response.status, bodyText);
+        runtimeErrorReason = reason;
+        console.error({ kind: 'chat_runtime_rejected', ownerId: user.id, sessionId: session.id, status: response.status, code: code || null, detail: detail || null });
       }
     } catch (error) {
-      console.error({ kind: 'chat_runtime_fetch_failed', ownerId: user.id, sessionId: session.id, error: String((error as Error)?.message || error).slice(0, 300) });
+      runtimeFetchFailed = true;
+      runtimeErrorReason = String((error as Error)?.message || error).slice(0, 300);
+      console.error({ kind: 'chat_runtime_fetch_failed', ownerId: user.id, sessionId: session.id, error: runtimeErrorReason });
     }
 
     if (!stopped && (!runtimeAnswered || !answer.trim())) {
-      const fallbackMessages = [
-        { role: 'system' as const, content: fallbackSystem(mode, goal, topic?.title, learner, lessonContext, attachmentsPayload, tutorialsPayload, hintLevel) },
-        ...payloadMessagesFor(8).map((message) => ({ role: message.role as 'user' | 'assistant', content: message.content })),
-      ];
-      try {
-        // Streamed direct-model path first (tokens reach the learner at TTFT,
-        // not after the whole completion); non-streaming only as last resort.
-        let streamedModel = '';
-        send('thinking', { type: 'thinking', text: 'The study runtime is asleep — answering directly from your configured model…', step: 1 });
-        for await (const chunk of streamChat(fallbackMessages, { tier: 'strong', signal: turnController.signal })) {
-          if (chunk.type === 'delta') {
-            answer += chunk.text;
-            send('text_delta', { type: 'text_delta', text: chunk.text });
-          } else {
-            streamedModel = chunk.model;
+      if (turnController.signal.aborted) {
+        send('error', { type: 'error', message: 'The model took too long — try again.' });
+        send('done', { type: 'done', model: '', mode, fallback: true });
+      } else if (!llmConfigured()) {
+        // Never mask a runtime secret/config/provider error with a bogus
+        // "missing key on API service" message when the runtime itself replied.
+        const message = runtimeErrorReason && !runtimeFetchFailed
+          ? learnerFailureLine(summarizeFailure(runtimeErrorReason))
+          : 'The AI runtime was unreachable and no AI provider key is configured on the API service — set LLM_API_KEY (or sync render.yaml).';
+        send('error', { type: 'error', message });
+        send('done', { type: 'done', model: '', mode, fallback: true });
+      } else {
+        const fallbackMessages = [
+          { role: 'system' as const, content: fallbackSystem(mode, goal, topic?.title, learner, lessonContext, attachmentsPayload, tutorialsPayload, hintLevel) },
+          ...payloadMessagesFor(8).map((message) => ({ role: message.role as 'user' | 'assistant', content: message.content })),
+        ];
+        const fallbackNote = runtimeFetchFailed
+          ? 'The study runtime is asleep — answering directly from your configured model…'
+          : runtimeStatus
+            ? 'The study runtime returned an error — answering directly from your configured model…'
+            : 'The study runtime couldn’t finish — answering directly from your configured model…';
+        try {
+          // Streamed direct-model path first (tokens reach the learner at TTFT,
+          // not after the whole completion); non-streaming only as last resort.
+          let streamedModel = '';
+          send('thinking', { type: 'thinking', text: fallbackNote, step: 1 });
+          for await (const chunk of streamChat(fallbackMessages, { tier: 'strong', signal: turnController.signal })) {
+            if (chunk.type === 'delta') {
+              answer += chunk.text;
+              send('text_delta', { type: 'text_delta', text: chunk.text });
+            } else {
+              streamedModel = chunk.model;
+            }
           }
-        }
-        send('done', { type: 'done', model: streamedModel, mode, fallback: true });
-      } catch (streamError: any) {
-        if (stopped) {
-          // Learner stopped: keep any partial answer, attempt nothing further.
-        } else if (answer.trim()) {
-          // Partial answer already painted: keep it, report the interruption.
-          send('error', { type: 'error', message: (() => { const sum = summarizeFailure(String(streamError?.message || '')); return `The reply was interrupted — ${sum}.`; })() });
-          send('done', { type: 'done', model: '', mode, fallback: true });
-        } else if (turnController.signal.aborted) {
-          // Turn budget/disconnect already fired: do not stack a second full
-          // model chain on top of the aborted one.
-          send('error', { type: 'error', message: 'The model took too long — try again.' });
-          send('done', { type: 'done', model: '', mode, fallback: true });
-        } else {
-          try {
-            const remainingTurnMs = Math.max(0, turnBudgetMs - (Date.now() - turnStartedAt));
-            const result = await completeChat(fallbackMessages, { tier: 'strong', budgetMs: remainingTurnMs });
-            answer = result.text;
-            send('text_delta', { type: 'text_delta', text: answer });
-            send('done', { type: 'done', model: result.model, mode, fallback: true });
-          } catch (error: any) {
-            send('error', { type: 'error', message: learnerFailureLine(summarizeFailure(String(error?.message || ''))) });
+          send('done', { type: 'done', model: streamedModel, mode, fallback: true });
+        } catch (streamError: any) {
+          const streamMsg = String(streamError?.message || '');
+          if (stopped) {
+            // Learner stopped: keep any partial answer, attempt nothing further.
+          } else if (answer.trim()) {
+            // Partial answer already painted: keep it, report the interruption.
+            send('error', { type: 'error', message: `The reply was interrupted — ${summarizeFailure(streamMsg)}.` });
             send('done', { type: 'done', model: '', mode, fallback: true });
+          } else if (turnController.signal.aborted) {
+            // Turn budget/disconnect already fired: do not stack a second full
+            // model chain on top of the aborted one.
+            send('error', { type: 'error', message: 'The model took too long — try again.' });
+            send('done', { type: 'done', model: '', mode, fallback: true });
+          } else if (isNonRetryableLlmError(streamMsg)) {
+            send('error', { type: 'error', message: learnerFailureLine(summarizeFailure(streamMsg)) });
+            send('done', { type: 'done', model: '', mode, fallback: true });
+          } else {
+            try {
+              const remainingTurnMs = Math.max(0, turnBudgetMs - (Date.now() - turnStartedAt));
+              const result = await completeChat(fallbackMessages, { tier: 'strong', budgetMs: remainingTurnMs });
+              answer = result.text;
+              send('text_delta', { type: 'text_delta', text: answer });
+              send('done', { type: 'done', model: result.model, mode, fallback: true });
+            } catch (error: any) {
+              send('error', { type: 'error', message: learnerFailureLine(summarizeFailure(String(error?.message || ''))) });
+              send('done', { type: 'done', model: '', mode, fallback: true });
+            }
           }
         }
       }

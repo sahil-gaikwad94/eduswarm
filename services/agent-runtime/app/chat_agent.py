@@ -237,6 +237,17 @@ def _final_system(turn: ChatTurn, observations: list[dict[str, Any]], consultant
 
 def consult(turn: ChatTurn, rag: Any) -> dict[str, Any]:
     """Pick a pedagogical move before teaching. Best effort, never blocking."""
+def _is_fatal_provider_error(exc: Exception) -> bool:
+    text = str(exc)
+    return any(marker in text for marker in (
+        "is required for the intelligent agent runtime",
+        "rejected the API key",
+        "No AI model is configured",
+    ))
+
+
+def consult(turn: ChatTurn, rag: Any) -> dict[str, Any]:
+    """Pedagogy consultant (fast tier). Never blocks a turn on transient failure."""
     if turn.mode != "coach":
         return {}
     latest = next((message["content"] for message in reversed(turn.messages) if message["role"] == "user"), "")
@@ -255,7 +266,9 @@ def consult(turn: ChatTurn, rag: Any) -> dict[str, Any]:
             "strategy": strategy if strategy in COACH_STRATEGIES else "invariant_check",
             "misconception": str(parsed.get("misconception") or "").strip()[:300],
         }
-    except Exception:
+    except Exception as exc:
+        if _is_fatal_provider_error(exc):
+            raise
         return {"strategy": "invariant_check", "misconception": ""}
 
 
@@ -270,9 +283,22 @@ def run_chat(turn: ChatTurn, rag: Any) -> Iterator[dict[str, Any]]:
     ctx = ToolContext(topic_id=turn.topic_id, learner_context=turn.learner_context, pyq_pool=turn.pyq_pool)
     yield {"type": "start", "mode": turn.mode, "hintLevel": turn.hint_level}
 
+    # Fail fast if a real provider wrapper is missing its API key instead of
+    # burning multiple timeouts inside consult() and the ReAct planner.
+    settings = getattr(rag, "settings", None)
+    if settings is not None and hasattr(settings, "api_key") and not settings.api_key:
+        yield {"type": "error", "message": "LLM_API_KEY (or OPENROUTER_API_KEY) is required for the intelligent agent runtime"}
+        yield {"type": "done", "model": "", "mode": turn.mode}
+        return
+
     advice: dict[str, Any] = {}
     if turn.mode == "coach":
-        advice = consult(turn, rag)
+        try:
+            advice = consult(turn, rag)
+        except Exception as exc:
+            yield {"type": "error", "message": f"The Dean could not answer right now: {str(exc)[:400]}"}
+            yield {"type": "done", "model": "", "mode": turn.mode}
+            return
         if advice:
             yield {"type": "consultant", "strategy": advice.get("strategy"), "misconception": advice.get("misconception")}
 
@@ -282,7 +308,11 @@ def run_chat(turn: ChatTurn, rag: Any) -> Iterator[dict[str, Any]]:
         try:
             decision_text, _decision_model = rag.chat_with_model(transcript, _planner_system(turn), tier="fast")
             decision, _repaired = loads_object(decision_text)
-        except Exception:
+        except Exception as exc:
+            if _is_fatal_provider_error(exc):
+                yield {"type": "error", "message": f"The Dean could not answer right now: {str(exc)[:400]}"}
+                yield {"type": "done", "model": "", "mode": turn.mode}
+                return
             break
         action = str(decision.get("action") or "final").strip()
         thought = str(decision.get("thought") or "").strip()

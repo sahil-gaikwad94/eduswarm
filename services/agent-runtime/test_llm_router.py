@@ -469,3 +469,56 @@ def test_a_thin_lesson_is_rejected_so_the_next_model_is_tried(fake_openrouter):
 
     assert len(lesson["notes"]["sections"]) >= MIN_SECTIONS
     assert ROUTER.last_good() == "b/full-70b:free", "the terse model was skipped"
+
+
+def test_byo_empty_chain_reports_missing_model_not_busy_free_models(fake_openrouter, monkeypatch):
+    FakeOpenRouter.catalogue_status = 500
+    monkeypatch.setenv("LLM_BASE_URL", fake_openrouter)
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.delenv("LLM_STRONG_MODEL", raising=False)
+    monkeypatch.delenv("LLM_FAST_MODEL", raising=False)
+    monkeypatch.delenv("LLM_FALLBACK_MODELS", raising=False)
+    monkeypatch.delenv("LLM_PAID_FALLBACK_MODEL", raising=False)
+    rag = build_rag(fake_openrouter)
+    with pytest.raises(RuntimeError, match="No AI model is configured"):
+        rag.structured_generate("lesson")
+
+
+def test_byo_exhausted_chain_uses_configured_label_and_not_free(fake_openrouter, monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", fake_openrouter)
+    monkeypatch.setenv("LLM_STRONG_MODEL", "a/dead-70b")
+    FakeOpenRouter.behaviour = {"a/dead-70b": "404"}
+    rag = build_rag(fake_openrouter)
+    with pytest.raises(RuntimeError, match="Every configured AI model"):
+        rag.structured_generate("lesson")
+
+
+def test_catalogue_cache_invalidates_when_base_url_changes(fake_openrouter):
+    FakeOpenRouter.models = [catalogue_entry("a/first-70b:free")]
+    assert ROUTER.catalogue(fake_openrouter, "test-key") is not None
+    assert "a/first-70b:free" in (ROUTER.catalogue(fake_openrouter, "test-key", fetch=False) or {})
+    assert ROUTER.catalogue("http://127.0.0.1:9/v1", "test-key", fetch=False) is None
+
+
+def test_stream_chat_retries_without_reasoning_on_openrouter_400(fake_openrouter, monkeypatch):
+    from app import llm_gateway
+    from app.rag import ModelAttemptError
+
+    llm_gateway.reset_capabilities()
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("OPENROUTER_BASE_URL", raising=False)
+    FakeOpenRouter.models = [catalogue_entry("a/no-reason-70b:free")]
+    rag = build_rag(fake_openrouter)
+    seen = []
+
+    def fake_stream(payload, _timeout):
+        seen.append(dict(payload))
+        if "reasoning" in payload:
+            raise ModelAttemptError(payload["model"], "bad_request", "HTTP 400: reasoning not supported", 400)
+        yield "Hello from stream."
+
+    rag._post_stream = fake_stream  # type: ignore[method-assign]
+    events = list(rag.stream_chat([{"role": "user", "content": "hi"}], "be helpful"))
+    assert events == [("delta", "Hello from stream."), ("model", "a/no-reason-70b:free")]
+    assert "reasoning" in seen[0] and "reasoning" not in seen[1]
+    assert not llm_gateway.supports("a/no-reason-70b:free", "reasoning", fake_openrouter)
