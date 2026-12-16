@@ -40,7 +40,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {guest && guestNote && <GuestBar />}
         <main id="main" tabIndex={-1}>{children}</main>
       </div>
-      {/* The centre Ask orb in the dock (and rail card on desktop) is the
+      {/* The centre agent badge in the dock (and rail card on desktop) is the
           one agent affordance since 5.0 — the old floating FAB is retired. */}
       <Dock />
     </div>

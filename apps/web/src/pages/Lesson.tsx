@@ -20,9 +20,9 @@ import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText'
 import { StudyText } from '../components/StudyText';
 import { FeynmanPanel } from '../components/FeynmanPanel';
 import { StudioDrawer, type StudioTab } from '../components/StudioDrawer';
+import { SwarmJobCard } from '../components/SwarmJobCard';
 import { sectionTerms } from '../lib/study';
 
-const STAGES = ['Dean', 'Researcher', 'Notes Author', 'Practice Team', 'Fact-Checker', 'Publisher'];
 const DEPTHS = [
   { id: 'eli5', label: 'ELI5', hint: 'Story first, no jargon' },
   { id: 'standard', label: 'Standard', hint: 'Full exam-grade kit' },
@@ -61,6 +61,7 @@ export function Lesson() {
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioTab, setStudioTab] = useState<StudioTab>('notes');
   const [annotCounts, setAnnotCounts] = useState<Record<number, number>>({});
+  const [tocOpen, setTocOpen] = useState(false);
 
   const topicId = selected?.id || '';
 
@@ -176,6 +177,7 @@ export function Lesson() {
     if (!topicId) return;
     setActive(0);
     setBannerOpen(true);
+    setTocOpen(false);
     setChecks(readChecks(topicId));
     setDoubt('');
     setDoubtAnswer(null);
@@ -273,27 +275,19 @@ export function Lesson() {
     toast({ text: 'Place lit · +40 XP', tone: 'success', icon: <Check size={16} /> });
   };
 
-  // Runtime agent names drift from pill labels ('Practice Author' vs
-  // 'Practice Team', 'Runtime'/'Provider' fallbacks) — alias them so the
-  // progress pills light the right step instead of resetting to Dean.
-  const stageIndex = (() => {
-    const raw = String(job?.stage || '').toLowerCase();
-    const alias: Record<string, string> = {
-      'practice author': 'practice team',
-      runtime: 'dean',
-      provider: 'notes author',
-    };
-    const key = alias[raw] || raw;
-    const found = STAGES.findIndex((stage) => stage.toLowerCase() === key);
-    return found >= 0 ? found : 0;
-  })();
   const depthLabel = pack?.depth === 'eli5' ? 'ELI5' : pack?.depth === 'deep' ? 'Deep dive' : 'Standard';
   const minutesLeft = Math.max(1, Math.round(sections.slice(active).reduce((sum, section) => sum + String(section.body).split(/\s+/).length, 0) / 220));
   const [turn, setTurn] = useState<'next' | 'prev'>('next');
   const goTo = (index: number) => {
     setTurn(index < active ? 'prev' : 'next');
     setActive(index);
-    articleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTocOpen(false);
+    // Wait for the new page (and any closed contents panel) to commit before
+    // scrolling, otherwise a long -> short swap leaves the view past the top.
+    window.setTimeout(() => {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      articleRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    }, 30);
   };
   const nextPage = useCallback(() => {
     if (active < sections.length) goTo(active + 1);
@@ -301,6 +295,16 @@ export function Lesson() {
   const prevPage = useCallback(() => {
     if (active > 0) goTo(active - 1);
   }, [active]);
+
+  // On narrow screens the contents rail becomes a panel above the article;
+  // bring it into view so the tap on "Contents" visibly opens something.
+  useEffect(() => {
+    if (!tocOpen) return;
+    const id = window.setTimeout(() => {
+      document.getElementById('chapter-contents')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [tocOpen]);
 
   // Arrow keys turn pages (never while typing or interacting with a control).
   useEffect(() => {
@@ -347,7 +351,7 @@ export function Lesson() {
             )}
           </div>
           {recap[0]?.line && (
-            <div className="idea-callout">
+            <div className="idea-callout spine-idea">
               <span>The idea in one line</span>
               <p>{recap[0].line}</p>
             </div>
@@ -382,26 +386,7 @@ export function Lesson() {
         </div>
       </header>
 
-      {job && (
-        <Card className="job-card" role="status" aria-live="polite">
-          <div className="job-head">
-            <span className="spinner" />
-            <div>
-              <b>{job.stage || 'Dean'} is on it</b>
-              <small>{job.message}</small>
-            </div>
-          </div>
-          <ol className="job-steps">
-            {STAGES.map((stage, i) => (
-              <li key={stage} className={cx(i < stageIndex && 'done', i === stageIndex && 'now')}>
-                <span>{i < stageIndex ? <Check size={12} /> : i + 1}</span>
-                {stage}
-              </li>
-            ))}
-          </ol>
-          <p className="muted">The chapter below stays readable while it generates.</p>
-        </Card>
-      )}
+      {job && <SwarmJobCard job={job} />}
 
       {!job && jobError && (
         <Banner
@@ -443,12 +428,15 @@ export function Lesson() {
       )}
 
       {pack && (
-        <div className={cx('chapter-body', studioOpen && 'studio-open')}>
-          <aside className="chapter-rail" aria-label="Chapter contents and tools">
+        <div className={cx('chapter-body', studioOpen && 'studio-open', tocOpen && 'toc-open')}>
+          <aside className="chapter-rail" id="chapter-contents" aria-label="Chapter contents and tools">
             <div className="rail-block">
               <div className="rail-head">
                 <p className="eyebrow">In this place</p>
                 <span className="pill">{sections.length}</span>
+                <button type="button" className="rail-close" aria-label="Close contents" onClick={() => setTocOpen(false)}>
+                  <X size={15} />
+                </button>
               </div>
               <nav className="toc" aria-label="Sections">
                 {sections.map((section, i) => (
@@ -538,14 +526,40 @@ export function Lesson() {
               if (delta < -56) nextPage(); else if (delta > 56) prevPage();
             }}>
             {active < sections.length && (
+              <>
+              <div className="reader-mobile-bar" aria-label="Reader controls">
+                <button
+                  type="button"
+                  className={cx('reader-mobile-btn', tocOpen && 'active')}
+                  onClick={() => setTocOpen((open) => !open)}
+                  aria-expanded={tocOpen}
+                  aria-controls="chapter-contents"
+                >
+                  <List size={15} />
+                  Contents
+                  <span className="reader-mobile-count">{Math.min(active + 1, sections.length)}/{sections.length}</span>
+                </button>
+                <button
+                  type="button"
+                  className="reader-mobile-btn reader-mobile-aa"
+                  onClick={() => pickReadSize(readSize === 'sm' ? 'md' : readSize === 'md' ? 'lg' : 'sm')}
+                  aria-label={`Text size: ${readSize === 'sm' ? 'small' : readSize === 'lg' ? 'large' : 'default'}. Tap to change.`}
+                >
+                  <span aria-hidden>Aa</span>
+                  {readSize === 'sm' ? 'Small' : readSize === 'lg' ? 'Large' : 'Default'}
+                </button>
+              </div>
+
               <ChapterSection
                 key={sections[active].heading}
                 section={sections[active]}
                 index={active}
                 annotCount={annotCounts[active] || 0}
+                idea={active === 0 ? recap[0]?.line : undefined}
                 onOpenNotes={openNotesForSection}
                 onAskAbout={askAbout}
               />
+              </>
             )}
 
             {active >= sections.length && (<>
@@ -803,32 +817,39 @@ export function Lesson() {
             </footer>
             </>)}
 
-            {sections.length > 1 && (
-              <>
-                <button type="button" className="page-tap prev" onClick={prevPage} disabled={active === 0} aria-label="Previous page"><ArrowLeft size={20} /></button>
-                <button type="button" className="page-tap next" onClick={nextPage} disabled={active >= sections.length} aria-label="Next page"><ArrowRight size={20} /></button>
-              </>
-            )}
+          </article>
 
-            {sections.length > 0 && (
-              <div className="read6-bar" aria-label="Reading position">
-                <div className="read6-meta">
-                  <span>Page {Math.min(active + 1, sections.length)} of {sections.length}</span>
-                  <span>{active >= sections.length ? 'End of chapter' : `${minutesLeft} min left`}</span>
-                </div>
-                <div className="read6-segs">
-                  {sections.map((section, i) => (
-                    <button key={section.heading} type="button" className={cx('read6-seg', i <= active && 'done')} onClick={() => goTo(i)} aria-label={`Go to part ${i + 1}: ${section.heading}`}><i /></button>
-                  ))}
-                </div>
-                {active < sections.length && (
+          {sections.length > 0 && (
+            <div className="read6-bar" aria-label="Reading position">
+              <div className="read6-meta">
+                <span>{active >= sections.length ? `All ${sections.length} parts` : `Page ${active + 1} of ${sections.length}`}</span>
+                <span>{active >= sections.length ? 'End of chapter' : active === sections.length - 1 ? 'Last part · finish to review' : `${minutesLeft} min left`}</span>
+              </div>
+              <div className="read6-segs">
+                {sections.map((section, i) => (
+                  <button key={section.heading} type="button" className={cx('read6-seg', i <= active && 'done')} onClick={() => goTo(i)} aria-label={`Go to part ${i + 1}: ${section.heading}`} aria-current={active === i ? 'step' : undefined}><i /></button>
+                ))}
+              </div>
+              {active < sections.length ? (
+                <div className="read6-actions">
+                  {active > 0 && (
+                    <button type="button" className="read6-prev" onClick={prevPage} aria-label="Previous page">
+                      <ArrowLeft size={18} />
+                    </button>
+                  )}
                   <Button className="read6-next" iconRight={<ArrowRight size={16} />} onClick={() => goTo(active + 1)}>
                     {active < sections.length - 1 ? 'Next page' : 'Finish'}
                   </Button>
-                )}
-              </div>
-            )}
-          </article>
+                </div>
+              ) : (
+                <div className="read6-actions">
+                  <Button variant="secondary" className="read6-next" icon={<ArrowLeft size={16} />} onClick={() => goTo(0)}>
+                    Back to part 1
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
 
           {studioOpen && (
             <StudioDrawer
@@ -876,10 +897,11 @@ export function Lesson() {
  * selection change re-renders Lesson, but unchanged sections (same section
  * object + stable callbacks) skip their StudyText subtree entirely.
  */
-const ChapterSection = memo(function ChapterSection({ section, index, annotCount, onOpenNotes, onAskAbout }: {
+const ChapterSection = memo(function ChapterSection({ section, index, annotCount, idea, onOpenNotes, onAskAbout }: {
   section: { heading: string; body: string };
   index: number;
   annotCount: number;
+  idea?: string;
   onOpenNotes: (index: number) => void;
   onAskAbout: (term: string) => void;
 }) {
@@ -902,6 +924,13 @@ const ChapterSection = memo(function ChapterSection({ section, index, annotCount
           </button>
         )}
       </header>
+      <StudyText body={String(section.body)} />
+      {idea && (
+        <div className="idea-callout section-idea">
+          <span>The idea in one line</span>
+          <p>{idea}</p>
+        </div>
+      )}
       {terms.length >= 2 && (
         <div className="part-terms" aria-label="Terms introduced in this part">
           <span className="part-terms-label"><Brain size={12} /> Key terms</span>
@@ -912,7 +941,6 @@ const ChapterSection = memo(function ChapterSection({ section, index, annotCount
           ))}
         </div>
       )}
-      <StudyText body={String(section.body)} />
     </section>
   );
 });
