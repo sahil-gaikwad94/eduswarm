@@ -1,16 +1,16 @@
 /**
  * Swarm Chat — full-screen Dean studio.
  *
- * One unified co-pilot with three tactile modes (Coach · Solve · Quiz Me), a
- * persistent, searchable, pinnable session rail, and the same conversation
- * surface the Ctrl+J drawer uses. No persona dropdown: routing happens
- * invisibly in the runtime.
+ * A single study co-pilot with three tactile modes (Coach · Solve · Quiz Me),
+ * a searchable, pinnable session index that becomes a slide-in sheet on
+ * phones, and the same conversation surface the Studio drawer uses.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronUp, MessagesSquare, Pencil, Pin, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, MessagesSquare, Pencil, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiDelete, apiGet, apiPatch } from '../lib/api';
 import { cx } from '../lib/format';
+import { AgentBadge } from '../components/AgentBadge';
 import { DeanChat } from '../components/SwarmChat';
 import { Button, Card, Empty } from '../components/primitives';
 
@@ -55,6 +55,19 @@ export function SwarmChatPage() {
     return () => { alive = false; };
   }, [guest, refreshTick]);
 
+  // Phone history sheet: Escape closes, and the page behind doesn't scroll.
+  useEffect(() => {
+    if (!railOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setRailOpen(false); };
+    document.addEventListener('keydown', onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [railOpen]);
+
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return sessions;
@@ -64,8 +77,11 @@ export function SwarmChatPage() {
   const pinnedSessions = visible.filter((session) => session.pinned);
   const recentSessions = visible.filter((session) => !session.pinned);
 
+  const closeRail = () => setRailOpen(false);
+
   const startNew = () => {
     setChatSession('');
+    setRailOpen(false);
     setRefreshTick((value) => value + 1);
   };
 
@@ -188,45 +204,50 @@ export function SwarmChatPage() {
             <button
               type="button"
               className="chat-session-main"
-              onClick={() => setChatSession(session.id)}
+              onClick={() => { setChatSession(session.id); closeRail(); }}
               aria-current={chatSessionId === session.id ? 'true' : undefined}
             >
               <span className="chat-session-title">
                 {session.pinned && <Pin size={11} aria-label="Pinned" />}
                 {session.title}
               </span>
-              <small>{session.preview || `${session.messageCount} messages`} · {MODE_LABEL[session.mode] || session.mode}</small>
+              <small>
+                <span className="chat-session-mode">{MODE_LABEL[session.mode] || session.mode}</span>
+                {session.preview || `${session.messageCount} messages`}
+              </small>
             </button>
           )}
-          <button
-            type="button"
-            className="icon-btn chat-session-action"
-            onClick={() => void togglePin(session)}
-            aria-pressed={Boolean(session.pinned)}
-            aria-label={session.pinned ? `Unpin chat ${session.title}` : `Pin chat ${session.title}`}
-            title={session.pinned ? 'Unpin chat' : 'Pin chat'}
-          >
-            <Pin size={14} />
-          </button>
           {!renaming && (
-            <button
-              type="button"
-              className="icon-btn chat-session-action"
-              onClick={() => startRename(session)}
-              aria-label={`Rename chat ${session.title}`}
-              title="Rename chat"
-            >
-              <Pencil size={13} />
-            </button>
+            <span className="chat-session-tools">
+              <button
+                type="button"
+                className="icon-btn chat-session-action"
+                onClick={() => void togglePin(session)}
+                aria-pressed={Boolean(session.pinned)}
+                aria-label={session.pinned ? `Unpin chat ${session.title}` : `Pin chat ${session.title}`}
+                title={session.pinned ? 'Unpin chat' : 'Pin chat'}
+              >
+                <Pin size={14} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn chat-session-action"
+                onClick={() => startRename(session)}
+                aria-label={`Rename chat ${session.title}`}
+                title="Rename chat"
+              >
+                <Pencil size={13} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn chat-session-delete"
+                onClick={() => setConfirmDeleteId(session.id)}
+                aria-label={`Delete chat ${session.title}`}
+              >
+                <Trash2 size={14} />
+              </button>
+            </span>
           )}
-          <button
-            type="button"
-            className="icon-btn chat-session-delete"
-            onClick={() => setConfirmDeleteId(session.id)}
-            aria-label={`Delete chat ${session.title}`}
-          >
-            <Trash2 size={14} />
-          </button>
         </div>
         {renaming && renameError && <p className="chat-row-error" role="alert">{renameError}</p>}
         {confirming && !renaming && (
@@ -243,34 +264,21 @@ export function SwarmChatPage() {
 
   return (
     <div className="chat-page">
-      <header className="chat-page-head">
-        <button type="button" className="icon-btn" onClick={backFromChat} aria-label="Back">
-          <ArrowLeft size={19} />
-        </button>
-        <div className="chat-page-head-copy">
-          <b>Ask</b>
-          <small>The Dean · your study co-pilot</small>
-        </div>
-        <button type="button" className="icon-btn chat-rail-toggle2" onClick={() => setRailOpen((open) => !open)} aria-expanded={railOpen} aria-label="Toggle chats list">
-          <MessagesSquare size={18} />
-        </button>
-      </header>
+      {railOpen && <button type="button" className="chat-rail-backdrop" aria-label="Close chats list" onClick={closeRail} />}
       <aside className={cx('chat-rail', railOpen && 'open')} aria-label="Your chats">
-        <div className="chat-rail-head">
-          <p className="eyebrow">Swarm Chat</p>
-          <span className="chat-rail-head-actions">
-            <Button size="sm" variant="soft" icon={<Plus size={14} />} onClick={startNew}>New chat</Button>
-            <button
-              type="button"
-              className="icon-btn chat-rail-toggle"
-              onClick={() => setRailOpen((open) => !open)}
-              aria-expanded={railOpen}
-              aria-label={railOpen ? 'Collapse chats list' : 'Expand chats list'}
-            >
-              {railOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </button>
-          </span>
+        <div className="chat-rail-brand">
+          <AgentBadge />
+          <div className="chat-rail-brand-copy">
+            <span className="eyebrow">Swarm chat</span>
+            <b>Ask the Dean</b>
+          </div>
+          <button type="button" className="icon-btn chat-rail-close" onClick={closeRail} aria-label="Close chats">
+            <X size={17} />
+          </button>
         </div>
+        <Button className="chat-rail-new" variant="primary" icon={<Plus size={16} />} onClick={startNew}>
+          New chat
+        </Button>
         <div className="chat-rail-body">
           <div className="input-icon chat-search">
             <Search size={15} />
@@ -318,20 +326,49 @@ export function SwarmChatPage() {
         </div>
       </aside>
 
-      <Card className="chat-stage">
-        <DeanChat
-          topicId={effectiveTopicId}
-          topicTitle={topicTitle}
-          passage={chatContext?.passage}
-          initialTutorialIds={chatContext?.tutorialIds}
-          sessionId={chatSessionId}
-          onSession={(id) => { setChatSession(id); if (id) setRefreshTick((value) => value + 1); }}
-          onClearPassage={clearChatPassage}
-          onClearContext={clearChatContext}
-          onTutorialsChange={setChatTutorials}
-          className="chat-page-body"
-        />
-      </Card>
+      <div className="chat-shell">
+        <header className="chat-page-head">
+          <button type="button" className="icon-btn chat-back-btn" onClick={backFromChat} aria-label="Back">
+            <ArrowLeft size={19} />
+          </button>
+          <AgentBadge className="chat-head-badge" />
+          <div className="chat-page-head-copy">
+            <h1>Ask the Dean</h1>
+            <small>{topicTitle ? `Grounded in · ${topicTitle}` : 'Study co-pilot · grounded in your chapters'}</small>
+          </div>
+          <div className="chat-head-actions">
+            <button type="button" className="icon-btn chat-head-new" onClick={startNew} aria-label="New chat" title="New chat">
+              <Plus size={18} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn chat-rail-toggle2"
+              onClick={() => setRailOpen((open) => !open)}
+              aria-expanded={railOpen}
+              aria-label="Your chats"
+              title="Your chats"
+            >
+              <MessagesSquare size={18} />
+              {sessions.length > 0 && <span className="chat-rail-count" aria-hidden>{sessions.length > 99 ? '99+' : sessions.length}</span>}
+            </button>
+          </div>
+        </header>
+
+        <section className="chat-stage" aria-label="Conversation with the Dean">
+          <DeanChat
+            topicId={effectiveTopicId}
+            topicTitle={topicTitle}
+            passage={chatContext?.passage}
+            initialTutorialIds={chatContext?.tutorialIds}
+            sessionId={chatSessionId}
+            onSession={(id) => { setChatSession(id); if (id) setRefreshTick((value) => value + 1); }}
+            onClearPassage={clearChatPassage}
+            onClearContext={clearChatContext}
+            onTutorialsChange={setChatTutorials}
+            className="chat-page-body"
+          />
+        </section>
+      </div>
     </div>
   );
 }

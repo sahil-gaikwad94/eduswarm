@@ -18,7 +18,7 @@ export function AgentBadge({ awake = false, className }: { awake?: boolean; clas
       animate={awake && !reduceMotion ? { scale: [1, 1.055, 1] } : undefined}
       transition={awake && !reduceMotion ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' } : undefined}
     >
-      <img className="agent-badge-art" src="/brand/ask-agent.png" alt="" draggable={false} />
+      <span className="agent-badge-art" />
     </motion.span>
   );
 }

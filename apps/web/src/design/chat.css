@@ -73,321 +73,468 @@
   @media (min-width: 1081px) { .selection-bar { bottom: calc(var(--s-5) + 56px + env(safe-area-inset-bottom)); } }
 
   /* ------------------------------------------------------------- chat page */
-
+  /* Full-viewport studio: phone-first (single column, history becomes a
+     slide-in sheet, composer hugs the bottom edge) and a two-column desk
+     with a persistent chat index from 901px up. */
   .chat-page {
-    display: grid;
-    grid-template-columns: 300px minmax(0, 1fr);
-    gap: var(--s-4);
-    align-items: start;
+    position: relative;
+    display: flex; flex-direction: column;
+    height: 100vh; height: 100dvh;
+    width: 100%; min-width: 0; min-height: 0;
+    background: var(--bg);
+    overflow: hidden;
   }
+
   .chat-rail {
-    position: sticky; top: var(--s-4);
-    display: grid; gap: var(--s-3);
-    padding: var(--s-4);
+    position: fixed; inset: 0 auto 0 0; z-index: var(--z-sheet);
+    width: min(86vw, 344px); height: 100vh; height: 100dvh;
+    display: flex; flex-direction: column; gap: 12px;
+    padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
     background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--r-xl);
-    box-shadow: var(--shadow-sm);
-    max-height: calc(100vh - 2 * var(--s-4));
+    border-right: 1px solid var(--line-2);
+    border-radius: 0 var(--r-xl) var(--r-xl) 0;
+    box-shadow: var(--shadow-lg);
+    transform: translateX(-105%); visibility: hidden;
+    transition: transform var(--dur-3) var(--ease-out), visibility var(--dur-3);
+    overflow: hidden; min-width: 0; min-height: 0;
   }
-  .chat-rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
-  .chat-rail-head .eyebrow { margin: 0; }
-  .chat-search .input { width: 100%; }
-  .chat-session-list { display: grid; gap: var(--s-1); overflow-y: auto; min-height: 60px; }
-  .chat-rail-note { padding: var(--s-2); }
-  .chat-rail-foot { font-size: var(--text-xs); }
+  .chat-rail.open { transform: translateX(0); visibility: visible; }
+  .chat-rail-backdrop {
+    position: fixed; inset: 0; z-index: calc(var(--z-sheet) - 1);
+    border: 0; padding: 0; margin: 0;
+    background: rgba(10, 10, 9, 0.44);
+    -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+    cursor: pointer;
+    animation: chat-fade 180ms var(--ease-out) both;
+  }
+  @keyframes chat-fade { from { opacity: 0; } to { opacity: 1; } }
+  .chat-rail-brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: none; }
+  .chat-rail-brand .agent-badge { width: 42px; height: 42px; }
+  .chat-rail-brand-copy { display: grid; gap: 0; min-width: 0; flex: 1; }
+  .chat-rail-brand-copy .eyebrow { margin: 0; font-size: 0.6rem; letter-spacing: 0.14em; }
+  .chat-rail-brand-copy b { font-family: var(--font-display); font-size: 1.12rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+  .chat-rail-close { display: inline-grid; width: 40px; height: 40px; border-radius: 12px; }
+  .chat-rail-new { width: 100%; height: 44px; border-radius: var(--r-pill); font-size: 0.95rem; flex: none; }
+  .chat-rail-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1; }
+  .chat-search .input { width: 100%; height: 44px; border-radius: var(--r-pill); padding-left: 42px; font-size: 0.9rem; }
+  .chat-search.input-icon > svg { left: 14px; }
+  .chat-session-list { display: grid; gap: 6px; overflow-y: auto; min-height: 0; flex: 1; align-content: start; padding-right: 2px; overscroll-behavior: contain; }
+  .chat-rail-note { padding: 8px 4px; font-size: 0.85rem; line-height: 1.45; }
+  .chat-rail-foot { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 0.7rem; }
+  .chat-session-group { margin: 6px 2px 0; font-family: var(--font-mono); font-size: 0.58rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+  .chat-session-item { display: grid; gap: 4px; min-width: 0; }
   .chat-session-row {
-    display: flex; align-items: center; gap: var(--s-1);
-    border-radius: var(--r-md);
-    border: 1px solid var(--line-2);
-    background: var(--surface-2);
+    position: relative;
+    display: flex; flex-wrap: wrap; align-items: stretch; gap: 2px; min-width: 0;
+    border-radius: 14px; border: 1px solid transparent; background: transparent;
+    transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
   }
-  .chat-session-row:hover { background: var(--bg-2); }
-  .chat-session-row.active { background: var(--accent-soft); border-color: var(--accent-strong); }
+  .chat-session-row:hover { background: var(--surface-2); }
+  .chat-session-row.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent-strong) 26%, var(--line)); }
   .chat-session-main {
-    flex: 1; min-width: 0;
-    display: grid; gap: 2px;
-    padding: var(--s-2) var(--s-3);
-    background: none; border: 0; text-align: left; cursor: pointer;
-    color: var(--ink);
+    flex: 1; min-width: 0; display: grid; gap: 2px;
+    padding: 10px 4px 10px 12px; background: none; border: 0; border-radius: 12px;
+    text-align: left; cursor: pointer; color: var(--ink);
   }
-  .chat-session-title { display: flex; align-items: center; gap: var(--s-1); font-weight: 700; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chat-session-main small { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chat-session-delete { opacity: 0.55; }
-  /* The stage is an open ruled notebook page on the Dean's desk — not a
-     generic card. Discussion happens in a centered 46rem column on it. */
+  .chat-session-main:focus-visible { outline: none; box-shadow: var(--focus); }
+  .chat-session-title { display: flex; align-items: center; gap: 5px; min-width: 0; font-weight: 650; font-size: 0.88rem; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-session-title svg { flex: none; color: var(--gold); }
+  .chat-session-main small { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 0.73rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-session-mode { flex: none; font-family: var(--font-mono); font-size: 0.55rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 6px; border-radius: var(--r-pill); background: var(--surface-3); color: var(--ink-2); }
+  .chat-session-row.active .chat-session-mode { background: var(--surface); color: var(--accent-text); }
+  .chat-session-tools {
+    display: none; order: 2; width: 100%;
+    align-items: center; justify-content: flex-end; gap: 0;
+    padding: 0 4px 4px; border-radius: 0 0 12px 12px;
+  }
+  .chat-session-row.active .chat-session-tools { display: flex; }
+  .chat-session-tools .icon-btn {
+    width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+    border: 0; background: transparent; border-radius: 12px; box-shadow: none;
+    color: var(--ink-3); pointer-events: auto;
+  }
+  .chat-session-tools .icon-btn:hover { background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--ink); transform: none; }
+  .chat-session-delete:hover { color: var(--error) !important; }
+  .chat-rename-input { width: 100%; height: 40px; }
+
+  .chat-shell { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; height: 100%; }
+  .chat-page-head {
+    display: flex; align-items: center; gap: 8px; min-width: 0; flex: none;
+    padding: max(8px, env(safe-area-inset-top)) 10px 8px;
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+  }
+  .chat-back-btn, .chat-head-new, .chat-rail-toggle2 { width: 44px; height: 44px; border-radius: 14px; flex: none; }
+  .chat-back-btn { background: transparent; border-color: transparent; }
+  .chat-head-badge.agent-badge {
+    width: 36px; height: 36px; border-width: 1.5px;
+    box-shadow: 0 0 0 1.5px #b98a1f, 0 6px 12px -6px rgba(10, 10, 9, 0.45);
+  }
+  .chat-head-badge.agent-badge::after { display: none; }
+  .chat-page-head-copy { display: grid; gap: 1px; min-width: 0; flex: 1; }
+  .chat-page-head-copy h1 {
+    margin: 0; font-family: var(--font-display); font-size: 1.02rem; font-weight: 700;
+    letter-spacing: -0.02em; line-height: 1.15; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chat-page-head-copy small { color: var(--ink-3); font-size: 0.7rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-head-actions { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+  .chat-rail-toggle2 { position: relative; }
+  .chat-rail-count {
+    position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px;
+    display: grid; place-items: center; border-radius: var(--r-pill);
+    background: var(--gold); color: #17120a;
+    font-family: var(--font-mono); font-size: 0.52rem; font-weight: 800; line-height: 1;
+  }
   .chat-stage {
-    min-height: 70vh; display: flex; min-width: 0;
-    border: 1px solid var(--line);
-    border-radius: var(--r-xl);
-    box-shadow: var(--shadow-sm);
-    background: var(--surface);
-    padding: var(--s-5) var(--s-4);
+    flex: 1; min-height: 0; min-width: 0; display: flex;
+    background: transparent; border: 0; border-radius: 0; box-shadow: none;
+    padding: 0; overflow: hidden;
   }
   .chat-stage > * { min-width: 0; }
-  .chat-page > * { min-width: 0; }
-  .chat-page-body { flex: 1; min-width: 0; min-height: 60vh; }
-  .chat-page-body .dean-head,
-  .chat-page-body .dean-hints,
-  .chat-page-body .dean-passage,
-  .chat-page-body .dean-stream,
-  .chat-page-body .dean-error,
-  .chat-page-body .dean-compose { width: min(46rem, 100%); margin-inline: auto; }
-
-  @media (max-width: 900px) {
-    .chat-page { grid-template-columns: 1fr; }
-    .chat-rail { position: static; max-height: none; }
-    .chat-session-list { max-height: 150px; }
-    /* The composer stays pinned: the stage gets the remaining viewport height
-       instead of pushing the input below the fold. */
-    .chat-stage { height: calc(100vh - 300px); height: calc(100dvh - 300px); min-height: 430px; }
-    .chat-page-body { min-height: 0; height: 100%; }
-  }
+  .chat-page-body { flex: 1; min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; }
 
   /* ------------------------------------------------------------ dean chat */
 
-  .dean-chat {
-    display: flex; flex-direction: column; gap: var(--s-3);
-    min-width: 0;
-    min-height: 0;
-  }
-  .dean-chat > * { flex: none; }
-  .dean-head { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--s-2); min-width: 0; }
-  .dean-head .icon-btn { flex: none; }
-  /* Mode switch: three stamped tabs. The active tab inverts to solid ink —
-     a rubber-stamp press, not a soft segmented control. Labels never wrap:
-     the span ellipsizes instead of breaking mid-word (the "Quiz / Me" bug). */
+  .dean-chat { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+  .dean-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 8px 12px 0; flex: none; }
   .dean-modes {
-    display: inline-flex; gap: 4px; padding: 4px;
-    min-width: 0; flex: 1 1 auto;
-    overflow-x: auto;
-    scrollbar-width: none;
+    display: inline-flex; align-items: center; gap: 2px;
+    flex: 1; min-width: 0; padding: 3px;
+    overflow-x: auto; scrollbar-width: none;
     background: var(--surface-2);
     border: 1px solid var(--line);
     border-radius: var(--r-pill);
   }
   .dean-modes::-webkit-scrollbar { display: none; }
   .dean-mode {
-    flex: none;
-    display: inline-flex; align-items: center; gap: var(--s-1);
-    padding: 6px 14px;
+    flex: 1 1 0; min-width: 0;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    min-height: 36px; padding: 0 8px;
     border: 0; border-radius: var(--r-pill);
     background: transparent; color: var(--ink-2);
-    font-weight: 700; font-size: var(--text-sm);
-    cursor: pointer;
-    white-space: nowrap;
+    font-weight: 700; font-size: 0.78rem;
+    cursor: pointer; white-space: nowrap;
+    transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
   }
-  .dean-mode.active { background: var(--solid); color: var(--solid-ink); }
-  .dean-mode svg { width: 14px; height: 14px; flex: none; }
+  .dean-mode.active { background: var(--solid); color: var(--solid-ink); box-shadow: var(--shadow-xs); }
+  .dean-mode svg { width: 13px; height: 13px; flex: none; }
   .dean-mode-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dean-reset { width: 40px; height: 40px; border-radius: 13px; flex: none; background: var(--surface); }
 
+  .dean-hints-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px 0; min-width: 0; flex: none; }
+  .dean-hints-label { display: none; flex: none; font-family: var(--font-mono); font-size: 0.56rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
   .dean-hints {
-    display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
-    gap: var(--s-1); padding-bottom: 2px; max-width: 100%; min-width: 0; width: 100%;
-    -webkit-mask-image: linear-gradient(90deg, black calc(100% - 28px), transparent);
-    mask-image: linear-gradient(90deg, black calc(100% - 28px), transparent);
+    display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0;
+    overflow-x: auto; scrollbar-width: none; padding: 3px;
+    background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+    border: 1px solid var(--line); border-radius: var(--r-pill);
   }
   .dean-hints::-webkit-scrollbar { display: none; }
-  .dean-hints .chip { flex: none; }
-  .chip-sm { padding: 4px 10px; font-size: var(--text-xs); }
+  .dean-hints .chip { flex: none; height: 30px; padding: 0 10px; border: 0; background: transparent; box-shadow: none; color: var(--ink-3); font-size: 0.72rem; font-weight: 650; }
+  .dean-hints .chip.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-xs); }
 
   .dean-passage {
-    display: flex; align-items: flex-start; gap: var(--s-2);
-    max-height: 104px; overflow-y: auto;
-    padding: var(--s-2) var(--s-3);
+    display: flex; align-items: center; gap: 8px;
+    margin: 8px 12px 0; padding: 8px 8px 8px 12px;
     background: var(--accent-soft);
-    border-radius: var(--r-md);
-    font-size: var(--text-sm); color: var(--accent-text);
+    border: 1px solid color-mix(in srgb, var(--accent-strong) 20%, transparent);
+    border-left: 3px solid var(--accent-strong);
+    border-radius: 12px;
+    font-size: 0.8rem; color: var(--ink-2);
+    min-width: 0; flex: none;
   }
-  .dean-passage span { flex: 1; min-width: 0; }
-  .dean-passage svg:first-child { flex: none; margin-top: 2px; }
+  .dean-passage-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 0.55rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-text); }
+  .dean-passage-text { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; }
+  .dean-passage-clear { width: 34px; height: 34px; border: 0; background: transparent; box-shadow: none; flex: none; }
 
-  /* Agent thinking trace: pencil margin notes beside the answer, dashed
-     rule instead of a boxed card — reasoning sits in the margin, prose
-     stays in the column. */
+  /* Agent reasoning trace — a quiet margin note above the answer. */
   .dean-thinking {
-    width: 100%;
-    max-width: 44rem;
-    background: transparent;
-    border: 0;
-    border-left: 1px dashed color-mix(in srgb, var(--accent-text) 45%, var(--line-2));
+    width: 100%; max-width: 44rem; margin-top: 2px;
+    background: transparent; border: 0;
+    border-left: 2px solid color-mix(in srgb, var(--accent-strong) 28%, transparent);
     border-radius: 0;
-    padding: var(--s-1) 0 var(--s-1) var(--s-3);
+    padding: 0 0 0 10px;
   }
   .dean-thinking-head {
-    display: flex; align-items: center; gap: var(--s-2);
-    width: 100%;
-    background: none; border: 0; padding: 2px 0;
+    display: inline-flex; align-items: center; gap: 7px;
+    min-height: 32px; padding: 2px 4px 2px 0;
+    background: none; border: 0;
     color: var(--ink-2); cursor: pointer;
-    font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+    font-size: 0.75rem; font-weight: 650;
   }
-  .dean-thinking-head svg { color: var(--accent-text); flex: none; }
-  .dean-thinking-head .rot { transition: transform var(--dur-2) var(--ease-out); margin-left: auto; }
+  .dean-thinking-head:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
+  .dean-thinking-label { display: inline-flex; align-items: center; gap: 6px; }
+  .dean-thinking-label svg { color: var(--accent-text); flex: none; }
+  .dean-thinking-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; }
+  .dean-thinking-eq i { width: 2px; height: 100%; border-radius: 2px; background: var(--accent-strong); transform-origin: bottom; animation: dean-eq 0.9s ease-in-out infinite; }
+  .dean-thinking-eq i:nth-child(2) { animation-delay: 0.15s; }
+  .dean-thinking-eq i:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes dean-eq { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
+  .dean-thinking-head .rot { transition: transform var(--dur-2) var(--ease-out); }
   .dean-thinking-head .rot.open { transform: rotate(180deg); }
-  .dean-thinking.live .dean-thinking-head span {
-    background: linear-gradient(90deg, var(--ink-2) 30%, var(--accent-text) 50%, var(--ink-2) 70%);
-    background-size: 200% 100%;
-    -webkit-background-clip: text; background-clip: text;
-    -webkit-text-fill-color: transparent; color: transparent;
-    animation: dean-shimmer 1.6s linear infinite;
-  }
-  @keyframes dean-shimmer { from { background-position: 120% 0; } to { background-position: -80% 0; } }
-  .dean-thoughts {
-    list-style: none;
-    margin: var(--s-2) 0 var(--s-1);
-    padding: 0;
-    display: grid; gap: var(--s-2);
-  }
-  .dean-thought { display: flex; align-items: flex-start; gap: var(--s-2); font-size: var(--text-sm); color: var(--ink-2); line-height: 1.5; }
+  .dean-thinking.live .dean-thinking-label { color: var(--accent-text); }
+  .dean-thoughts { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 8px; }
+  .dean-thought { display: flex; align-items: flex-start; gap: 8px; font-size: 0.8rem; line-height: 1.5; color: var(--ink-3); }
   .dean-thought.consultant { color: var(--accent-text); font-weight: 600; }
   .dean-thought-dot {
-    flex: none;
-    display: grid; place-items: center;
+    flex: none; display: grid; place-items: center;
     width: 18px; height: 18px; margin-top: 1px;
     border-radius: var(--r-pill);
-    background: var(--surface);
-    border: 1px solid var(--line-2);
-    color: var(--ink-3);
+    background: var(--surface); border: 1px solid var(--line-2); color: var(--ink-3);
   }
-  .dean-thought.done .dean-thought-dot { color: var(--success); border-color: var(--success); }
-  .dean-thought-pulse {
-    width: 7px; height: 7px; border-radius: 50%;
-    background: var(--accent-text);
-    animation: dean-blink 1s infinite ease-in-out;
-  }
+  .dean-thought.done .dean-thought-dot { color: var(--success); border-color: color-mix(in srgb, var(--success) 45%, transparent); background: var(--success-soft); }
+  .dean-thought-pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-strong); animation: dean-blink 1s infinite ease-in-out; }
 
   .dean-stream {
-    flex: 1 1 auto; min-height: 120px; overflow-y: auto;
-    display: flex; flex-direction: column; gap: var(--s-3);
-    padding-right: 2px;
+    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 18px;
+    padding: 16px 12px 18px;
+    overscroll-behavior: contain;
   }
-  .dean-empty { display: grid; gap: var(--s-2); place-items: start; padding: var(--s-3) 0; }
-  .dean-empty small { color: var(--ink-3); max-width: 46ch; }
-  .dean-empty-title {
-    font-family: var(--font-display);
-    font-size: clamp(1.45rem, 3vw, 2rem);
-    letter-spacing: -0.02em; line-height: 1.12;
-  }
-  /* The Dean's seal: a tilted stamped disc, not a chat avatar bubble. */
-  .dean-orb {
-    display: grid; place-items: center;
-    width: 44px; height: 44px; border-radius: var(--r-pill);
-    background: var(--accent-soft); color: var(--accent-text);
-    border: 1px solid var(--line-2);
-    box-shadow: var(--shadow-xs);
-  }
-  /* Avatar-less rows: assistant voice is plain prose, user voice is the bubble. */
-  .dean-msg .dean-avatar { display: none; }
+  .dean-stream > * { flex: none; width: 100%; max-width: 46rem; margin-inline: auto; }
 
-  .dean-msg { display: flex; gap: var(--s-2); align-items: flex-start; }
+  /* Empty state: a printed invitation, with four editor's prompt slips. */
+  .dean-empty { display: grid; gap: 16px; padding: clamp(8px, 4vh, 36px) 2px 4px; }
+  .dean-empty-hero { display: grid; gap: 7px; justify-items: start; }
+  .dean-empty-badge.agent-badge { width: 60px; height: 60px; margin-bottom: 4px; box-shadow: 0 0 0 2px #b98a1f, 0 18px 30px -16px rgba(10, 10, 9, 0.45); }
+  .dean-empty-badge.agent-badge::after { display: none; }
+  .dean-empty-kicker { font-family: var(--font-mono); font-size: 0.6rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+  .dean-empty-title { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: clamp(1.85rem, 8vw, 2.4rem); line-height: 1.06; letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
+  .dean-empty-sub { margin: 0; max-width: 44ch; color: var(--ink-3); font-size: 0.86rem; line-height: 1.55; }
+  .dean-prompt-grid { display: grid; grid-template-columns: 1fr; gap: 8px; width: 100%; margin-top: 2px; }
+  .dean-prompt {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px;
+    padding: 9px 11px; border-radius: 15px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    text-align: left; font: inherit; font-size: 0.84rem; font-weight: 600; line-height: 1.35;
+    cursor: pointer; box-shadow: var(--shadow-xs);
+    transition: transform var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+  }
+  .dean-prompt:active { transform: scale(0.985); }
+  .dean-prompt:hover { border-color: color-mix(in srgb, var(--accent-strong) 45%, var(--line)); background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); }
+  .dean-prompt:focus-visible { outline: none; box-shadow: var(--focus); }
+  .dean-prompt-index { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; background: var(--surface-2); color: var(--ink-3); font-family: var(--font-mono); font-size: 0.58rem; font-weight: 700; }
+  .dean-prompt-text { flex: 1; min-width: 0; }
+  .dean-prompt-go { flex: none; color: var(--ink-3); }
+
+  /* Messages: Dean speaks as editorial prose; the learner writes on an ink slip. */
+  .dean-msg { display: flex; align-items: flex-start; gap: 8px; min-width: 0; animation: dean-msg-in 280ms var(--ease-out) both; }
+  @keyframes dean-msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   .dean-msg.user { justify-content: flex-end; }
-  .dean-avatar {
-    flex: none;
-    display: grid; place-items: center;
-    width: 28px; height: 28px; border-radius: 9px;
-    background: var(--accent-soft); color: var(--accent-text);
-    border: 1px solid var(--line-2);
-    margin-top: 2px;
+  .dean-avatar-badge.agent-badge {
+    width: 28px; height: 28px; margin-top: 22px; border-width: 1.5px;
+    box-shadow: 0 0 0 1.5px #b98a1f, 0 6px 10px -6px rgba(10, 10, 9, 0.4);
   }
-  .dean-bubble {
-    max-width: 88%;
-    padding: var(--s-3) var(--s-4);
-    border-radius: var(--r-lg);
-    background: var(--bg-2);
-    border: 1px solid var(--line);
-    font-size: var(--text-base);
-    overflow-wrap: anywhere;
-  }
+  .dean-avatar-badge.agent-badge::after { display: none; }
+  .dean-msg-main { display: grid; gap: 5px; min-width: 0; max-width: min(100%, 44rem); flex: 1; justify-items: start; }
+  .dean-msg.user .dean-msg-main { flex: none; max-width: 86%; justify-items: end; }
+  .dean-msg-meta { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .dean-msg-meta b { font-family: var(--font-display); font-size: 0.8rem; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+  .dean-msg-meta span { font-family: var(--font-mono); font-size: 0.54rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dean-bubble { max-width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; font-size: 0.95rem; line-height: 1.62; overflow-wrap: anywhere; }
   .dean-msg.user .dean-bubble {
-    background: var(--surface-2);
-    color: var(--ink);
-    border-color: var(--line-2);
-    border-left: 2px solid var(--accent-strong);
-    border-bottom-right-radius: var(--r-xs);
+    max-width: 100%; padding: 10px 14px;
+    border-radius: 18px 18px 5px 18px;
+    background: var(--ink); color: var(--chalk);
+    border: 0; box-shadow: var(--shadow-sm);
+    font-size: 0.92rem; line-height: 1.5;
   }
+  .dean-bubble .rich { font-size: inherit; line-height: inherit; gap: 10px; }
+  .dean-bubble .rich p { margin: 0; }
+  .dean-bubble .rich p + p { margin-top: 8px; }
+  .dean-msg.user .dean-bubble .rich { color: inherit; gap: 8px; }
   .dean-msg.user .dean-bubble .rich p,
-  .dean-msg.user .dean-bubble .rich li { color: inherit; }
-  .dean-msg.assistant .dean-bubble { border-bottom-left-radius: var(--r-xs); }
-  /* Editorial assistant voice: answers read as prose, not boxed cards.
-     Widgets inside keep their own framed surfaces for contrast. */
-  .dean-msg.assistant .dean-msg-main { max-width: min(100%, 44rem); }
-  .dean-msg.assistant .dean-bubble {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    padding: 2px 0;
-    font-size: 1.02em;
-  }
-  .dean-msg.error .dean-bubble {
-    border: 1px solid var(--error);
-    background: var(--error-soft);
-    border-radius: var(--r-lg);
-    padding: var(--s-3) var(--s-4);
-  }
-  .dean-msg.user .dean-msg-main { justify-items: end; }
-  .dean-empty .chip-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); width: 100%; }
-  .dean-empty .chip {
-    display: block; width: auto; min-width: 0; min-height: 44px; line-height: 44px; text-align: left;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  @media (max-width: 560px) { .dean-empty .chip-row { grid-template-columns: 1fr; } }
-  .dean-msg.error .dean-bubble { border-color: var(--error); }
-
-  .dean-bubble.streaming::after {
-    content: '';
-    display: inline-block;
-    width: 8px; height: 1em;
-    margin-left: 3px;
-    border-radius: 2px;
-    background: var(--accent-strong);
-    vertical-align: -0.15em;
-    animation: dean-caret 1.1s ease-in-out infinite;
+  .dean-msg.user .dean-bubble .rich li,
+  .dean-msg.user .dean-bubble .rich strong,
+  .dean-msg.user .dean-bubble .rich em,
+  .dean-msg.user .dean-bubble .rich h3,
+  .dean-msg.user .dean-bubble .rich h4 { color: inherit; }
+  .dean-msg.user .dean-bubble .rich a { color: inherit; text-decoration: underline; }
+  .dean-msg.user .dean-bubble :not(pre) > code { background: color-mix(in srgb, var(--chalk) 18%, transparent); color: inherit; }
+  .dean-msg.user .dean-bubble .rich ul li::before { background: currentColor; }
+  .dean-bubble.streaming:not(.is-waiting)::after {
+    content: ''; display: inline-block; width: 7px; height: 1.05em;
+    margin-left: 3px; border-radius: 2px; background: var(--accent-strong);
+    vertical-align: -0.16em; animation: dean-caret 1s ease-in-out infinite;
   }
   @keyframes dean-caret { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.9; } }
-  @media (prefers-reduced-motion: reduce) { .dean-bubble.streaming::after { animation: none; opacity: 0.9; } }
-  .dean-typing { display: inline-flex; gap: 5px; padding: var(--s-2) 0; }
-  .dean-typing i {
-    width: 7px; height: 7px; border-radius: 50%;
-    background: var(--ink-3);
-    animation: dean-blink 1s infinite ease-in-out;
-  }
+  .dean-typing-wrap { display: inline-flex; align-items: center; gap: 10px; padding: 4px 0; }
+  .dean-typing-wrap small { color: var(--ink-3); font-size: 0.78rem; }
+  .dean-typing { display: inline-flex; align-items: center; gap: 4px; }
+  .dean-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); animation: dean-blink 1.1s infinite ease-in-out; }
   .dean-typing i:nth-child(2) { animation-delay: 0.15s; }
   .dean-typing i:nth-child(3) { animation-delay: 0.3s; }
-  @keyframes dean-blink { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) {
-    .dean-typing i { animation: none; opacity: 1; }
-  }
+  @keyframes dean-blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
 
+  .dean-fail { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: 15px; background: var(--error-soft); border: 1px solid color-mix(in srgb, var(--error) 26%, transparent); }
+  .dean-fail-icon { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--error); }
+  .dean-fail-copy { min-width: 0; display: grid; gap: 2px; }
+  .dean-fail-copy b { font-size: 0.86rem; color: var(--error); font-weight: 700; }
+  .dean-fail-copy p { margin: 0; font-size: 0.78rem; line-height: 1.45; color: color-mix(in srgb, var(--error) 86%, var(--ink)); overflow-wrap: anywhere; }
+  .dean-inline-error { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; font-size: 0.78rem; line-height: 1.45; color: var(--error); font-weight: 600; }
+  .dean-inline-error svg { flex: none; margin-top: 2px; }
+  .dean-stopped-copy { margin: 0; color: var(--ink-3); font-size: 0.84rem; }
   .dean-error {
-    margin: 0;
-    padding: var(--s-2) var(--s-3);
-    border-radius: var(--r-md);
+    display: flex; align-items: center; gap: 8px;
+    width: calc(100% - 24px); max-width: 46rem; margin: 0 auto 8px;
+    padding: 9px 9px 9px 12px; border-radius: 13px;
     background: var(--error-soft);
-    color: var(--error);
-    font-size: var(--text-sm); font-weight: 600;
+    border: 1px solid color-mix(in srgb, var(--error) 22%, transparent);
+    color: var(--error); font-size: 0.78rem; font-weight: 600; line-height: 1.4;
   }
+  .dean-error > svg { flex: none; }
+  .dean-error > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .dean-error-dismiss { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent; color: inherit; cursor: pointer; }
+  .dean-error-dismiss:hover { background: color-mix(in srgb, var(--error) 12%, transparent); }
+  .dean-error-dismiss:focus-visible { outline: none; box-shadow: var(--focus); }
 
-  /* Composer: a question slip pinned to the desk — its own bordered card
-     with a borderless writing area, instead of a rule under the stream. */
+  .dean-msg-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 1px; }
+  .dean-msg-actions .btn, .dean-msg-actions .sky-copy-btn { min-height: 36px; height: 36px; padding: 0 9px; font-size: 0.76rem; border-radius: 10px; color: var(--ink-3); }
+  .dean-msg-actions .btn:hover { color: var(--ink); background: var(--surface-2); }
+  .dean-msg-actions .btn svg { width: 13px; height: 13px; }
+  .dean-retry { color: var(--accent-text) !important; font-weight: 700; }
+  .dean-stopped { padding: 2px 8px; border-radius: var(--r-pill); background: var(--warning-soft); color: var(--warning); font-size: 0.66rem; font-weight: 700; }
+  .dean-regen-note { margin: 0 0 4px; font-size: 0.72rem; font-weight: 700; color: var(--ink-3); }
+
+  /* Composer: a rounded writing slip anchored to the bottom edge. */
   .dean-compose {
-    position: sticky; bottom: 0; bottom: var(--vv-bottom, 0px); z-index: var(--z-sticky);
-    display: grid; gap: var(--s-1);
-    grid-template-columns: minmax(0, 1fr);
+    position: relative; flex: none; z-index: var(--z-sticky);
+    display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr);
+    width: calc(100% - 20px); max-width: 46rem;
+    margin: 0 auto max(10px, env(safe-area-inset-bottom));
+    padding: 8px 8px 8px 12px;
     background: var(--surface);
     border: 1px solid var(--line-2);
-    border-radius: var(--r-lg);
-    box-shadow: var(--shadow-sm);
-    padding: var(--s-2) var(--s-3) max(var(--s-3), env(safe-area-inset-bottom));
+    border-radius: 22px;
+    box-shadow: 0 14px 36px -22px rgba(10, 10, 9, 0.42), var(--shadow-xs);
+  }
+  .dean-compose:focus-within {
+    border-color: color-mix(in srgb, var(--accent-strong) 55%, var(--line-2));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-strong) 13%, transparent), 0 14px 36px -22px rgba(10, 10, 9, 0.42);
   }
   .dean-compose .dean-input {
     border: 0; background: transparent; box-shadow: none;
-    padding: 2px; min-height: 48px;
+    padding: 4px 4px 2px 2px; min-height: 44px; max-height: 180px;
     width: 100%; max-width: 100%; min-width: 0;
+    font-size: 1rem; line-height: 1.5; resize: none;
   }
   .dean-compose .dean-input:focus-visible { box-shadow: none; outline: none; }
-  .dean-compose-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
-  .dean-compose-left { display: flex; align-items: center; gap: var(--s-2); min-width: 0; flex: 1; }
-  .dean-compose-left > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dean-compose .dean-input::placeholder { color: var(--ink-3); opacity: 0.85; }
+  .dean-compose-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+  .dean-compose-left { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1; }
+  .dean-tool {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    flex: none; width: 44px; height: 44px; padding: 0;
+    border: 0; border-radius: 14px; background: transparent; color: var(--ink-2);
+    font: inherit; font-size: 0.78rem; font-weight: 650; cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+  }
+  .dean-tool span { display: none; }
+  .dean-tool:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+  .dean-tool:focus-visible { outline: none; box-shadow: var(--focus); }
+  .dean-tool[disabled] { opacity: 0.45; cursor: not-allowed; }
+  .dean-tool.is-active, .dean-tool[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent-text); }
+  .dean-tool.is-listening { background: var(--error-soft); color: var(--error); }
+  .dean-compose-hint { display: none; }
+  .dean-send {
+    flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-width: 44px; height: 44px; padding: 0 14px;
+    border-radius: 15px; border: 1px solid var(--solid);
+    background: var(--solid); color: var(--solid-ink);
+    font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: transform var(--dur-1) var(--ease-out), filter var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
+  }
+  .dean-send span { display: none; }
+  .dean-send:hover:not(:disabled) { filter: brightness(1.12); }
+  .dean-send:active:not(:disabled) { transform: scale(0.96); }
+  .dean-send:focus-visible { outline: none; box-shadow: var(--focus); }
+  .dean-send:disabled { opacity: 0.38; cursor: not-allowed; box-shadow: none; }
+  .dean-stop { background: var(--error-soft); color: var(--error); border-color: color-mix(in srgb, var(--error) 30%, transparent); }
+
+  @media (min-width: 560px) {
+    .dean-prompt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dean-hints-label { display: inline; }
+    .dean-tool { width: auto; padding: 0 10px; }
+    .dean-tool span { display: inline; }
+    .dean-send { padding: 0 15px; border-radius: var(--r-pill); }
+    .dean-send span { display: inline; }
+    .dean-compose { padding: 10px 10px 10px 14px; }
+    .dean-compose-hint { display: block; min-width: 0; margin-left: 6px; font-size: 0.7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+
+  @media (min-width: 901px) {
+    .chat-page { flex-direction: row; gap: 16px; height: calc(100vh - 32px); height: calc(100dvh - 32px); max-width: 1500px; margin-inline: auto; }
+    .chat-rail {
+      position: relative; inset: auto; z-index: 1;
+      transform: none; visibility: visible; transition: none;
+      width: 286px; flex: none; height: 100%;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-xl);
+      box-shadow: var(--shadow-sm);
+      background: linear-gradient(180deg, var(--surface) 0%, color-mix(in srgb, var(--surface) 82%, var(--surface-2)) 100%);
+    }
+    .chat-rail-close, .chat-rail-backdrop { display: none; }
+    .chat-shell { gap: 10px; height: 100%; }
+    .chat-page-head { background: transparent; padding: 2px 4px; gap: 10px; }
+    .chat-back-btn { width: 42px; height: 42px; background: var(--surface); border-color: var(--line-2); }
+    .chat-head-badge.agent-badge { width: 42px; height: 42px; }
+    .chat-page-head-copy h1 { font-size: 1.32rem; }
+    .chat-page-head-copy small { font-size: 0.78rem; }
+    .chat-head-new, .chat-rail-toggle2 { display: none; }
+    .chat-stage {
+      flex: 1; min-height: 0;
+      background:
+        radial-gradient(90% 55% at 100% 0%, color-mix(in srgb, var(--gold) 8%, transparent), transparent 58%),
+        var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-2xl);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .chat-session-row { flex-wrap: nowrap; }
+    .chat-session-tools {
+      position: absolute; top: 50%; right: 3px; transform: translateY(-50%);
+      display: flex; order: 0; width: auto; padding: 0 0 0 18px;
+      border-radius: 0 12px 12px 0;
+      background: linear-gradient(90deg, transparent, var(--surface) 20%);
+      opacity: 0; pointer-events: none;
+      transition: opacity var(--dur-1) var(--ease-out);
+    }
+    .chat-session-row.active .chat-session-tools { background: linear-gradient(90deg, transparent, var(--accent-soft) 20%); }
+    .chat-session-row:hover .chat-session-tools,
+    .chat-session-row:focus-within .chat-session-tools,
+    .chat-session-row.active .chat-session-tools { opacity: 1; }
+    .chat-session-tools .icon-btn { width: 32px; height: 32px; min-width: 0; min-height: 0; border-radius: 10px; }
+    .chat-session-tools .icon-btn:hover { background: var(--surface); }
+    .chat-session-row.active .chat-session-main { padding-right: 100px; }
+    .dean-head { padding: 14px 18px 0; }
+    .dean-reset { width: 42px; height: 42px; }
+    .dean-hints-row { padding: 10px 18px 0; }
+    .dean-passage { margin: 10px 18px 0; }
+    .dean-stream { padding: 18px 18px 22px; gap: 20px; }
+    .dean-compose { width: calc(100% - 36px); margin-bottom: 16px; padding: 12px 12px 12px 16px; }
+    .dean-empty { padding-top: clamp(12px, 5vh, 48px); }
+  }
+
+  @media (max-width: 480px) {
+    .chat-head-new { display: none; }
+  }
+  @media (max-width: 340px) {
+    .dean-mode svg { display: none; }
+    .dean-mode { padding: 0 4px; font-size: 0.76rem; }
+  }
+  @media (max-width: 359px) {
+    .chat-head-badge { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chat-rail, .chat-rail-backdrop { transition: none; animation: none; }
+    .dean-msg, .dean-prompt, .dean-send, .dean-tool { animation: none; transition: none; }
+    .dean-bubble.streaming:not(.is-waiting)::after,
+    .dean-typing i, .dean-thought-pulse, .dean-thinking-eq i { animation: none; opacity: 0.9; }
+  }
 
   /* ------------------------------------------------------------- widgets */
 
@@ -467,20 +614,6 @@
   .chat-flaw-reveal.bad { color: var(--warning); }
 
   /* ------------------------------------------- attachments + tutorials */
-
-  .dean-chat { position: relative; }
-  .dean-compose-left { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
-
-  .dean-msg-main { display: grid; gap: var(--s-1); max-width: 88%; min-width: 0; }
-  .dean-msg-main .dean-bubble { max-width: 100%; }
-  .dean-msg.user .dean-msg-main { justify-items: end; }
-  .dean-msg-actions { display: flex; align-items: center; gap: var(--s-1); flex-wrap: wrap; }
-  .dean-stopped {
-    padding: 2px 8px; border-radius: var(--r-pill);
-    background: var(--warning-soft); color: var(--warning);
-    font-size: var(--text-xs); font-weight: 700;
-  }
-  .dean-regen-note { margin: 0 0 var(--s-1); font-size: var(--text-xs); font-weight: 700; color: var(--ink-3); }
 
   .dean-staged-row { display: grid; gap: var(--s-1); }
   .dean-staged { display: flex; flex-wrap: wrap; gap: var(--s-1); }
@@ -586,63 +719,6 @@
   }
   .tutorial-picker-actions { display: inline-flex; gap: var(--s-1); }
 
-  /* --------------------------------------------------------- rail extras */
-
-  .chat-rail-body { display: grid; gap: var(--s-3); }
-  .chat-rail-head-actions { display: inline-flex; align-items: center; gap: var(--s-1); flex: none; }
-  .chat-rail-head .eyebrow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chat-rail-toggle { display: none; }
-  .chat-session-group { margin: var(--s-1) 0 0; font-size: var(--text-xs); font-weight: 700; color: var(--ink-3); }
-  .chat-session-item { display: grid; gap: var(--s-1); }
-  .chat-session-action { opacity: 0.55; }
-  .chat-session-row:hover .chat-session-action,
-  .chat-session-row:focus-within .chat-session-action { opacity: 1; }
-  .chat-row-error {
-    margin: 0; padding: var(--s-1) var(--s-2);
-    background: var(--error-soft); color: var(--error);
-    border-radius: var(--r-sm);
-    font-size: var(--text-xs); font-weight: 600;
-  }
-  .chat-delete-confirm {
-    margin: 0; padding: var(--s-1) var(--s-2);
-    display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1);
-    font-size: var(--text-sm); font-weight: 600;
-  }
-  .chat-rename-form { flex: 1; min-width: 0; padding: var(--s-1); }
-  .chat-rename-input { width: 100%; }
-
-  @media (max-width: 900px) {
-    .chat-rail-toggle { display: inline-flex; }
-    .chat-rail-body { display: none; }
-    .chat-rail.open .chat-rail-body { display: grid; }
-  }
-
-  /* ------------------------------------------------------------- mobile */
-
-  @media (max-width: 720px) {
-    .chat-drawer {
-      top: auto; left: 0; right: 0; bottom: 0;
-      width: auto; height: min(82vh, 720px); height: min(82dvh, 720px); height: min(calc(var(--vvh, 100dvh) * 0.82), 720px);
-      border-left: 0; border-top: 1px solid var(--line-2);
-      border-radius: var(--r-2xl) var(--r-2xl) 0 0;
-    }
-    .dean-bubble { max-width: 94%; }
-    .dean-msg-main { max-width: 94%; }
-    /* Equal thirds stamped tabs; labels ellipsize, never wrap mid-word. */
-    .dean-modes { display: flex; width: 100%; flex: 1 1 auto; }
-    .dean-mode { flex: 1 1 0; min-width: 0; justify-content: center; padding: 6px 2px; font-size: var(--text-xs); }
-    .chat-stage { padding: var(--s-4) var(--s-3); }
-    .dean-compose-foot { flex-wrap: nowrap; }
-    .dean-compose-foot small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* Phones are short: two prompt slips, not four stacked rows pushing the
-       empty state out of the top of its scroll box. */
-    .dean-empty .chip-row > :nth-child(n + 3) { display: none; }
-    .dean-staged { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--s-1); }
-    .dean-attach-chip { flex: none; }
-    /* Icon-only FAB on phones: the labeled pill covered headings and text. */
-    .dean-fab { width: 50px; padding: 0; justify-content: center; }
-    .dean-fab span { display: none; }
-  }
 }
 
 /* Sprint 2: confirmable write-tool widgets */
@@ -657,12 +733,12 @@
 .chat-plan-blocks li small { display: block; color: var(--ink-2); font-size: var(--text-xs); }
 .chat-plan-min { font-weight: 700; color: var(--accent-text, var(--ink)); min-width: 3ch; }
 
-/* Sky layout pass 2 — chat radio slips: copy actions stay ≥44px (the
-   components-pass CopyButton will land in SwarmChat; until then the
-   existing copy button is restyled here), composer reads as cockpit bar. */
-@layer pages {
-  .dean-msg .btn-sm { min-height: 44px; }
-  .dean-msg.assistant .dean-bubble { border-left: 3px solid var(--accent-strong); }
-  .dean-compose { border-top: 2px dashed var(--line-2); }
-  .dean-compose .btn, .dean-compose .icon-btn { min-height: 44px; min-width: 44px; }
+/* Full-bleed studio overrides shell/dock clearance rules that live in the
+   utilities layer (higher precedence than pages). */
+@layer utilities {
+  #main:has(.chat-page) { padding: 0; max-width: none; }
+  #main:has(.chat-page) .page { padding-bottom: 0; }
+  @media (min-width: 901px) {
+    .chat-session-tools .icon-btn { width: 32px; height: 32px; min-width: 0; min-height: 0; }
+  }
 }

@@ -118,35 +118,55 @@
   .tide-still .tide-title { font-size: clamp(1.5rem, 3.4vw, 2.2rem); max-width: 22ch; }
 
   /* ---------------------------------------------------- Agent badge */
-  /* The mascot medallion: warm paper field, ink edge, thin gold rim and a
-     soft glass sheen. Shared by the dock action, sidebar card and Swarm card. */
+  /* The new emblem, rendered as a colour-adaptive ink mask on a paper/ink
+     medallion. The white star cutout lets the field (with a warm gold glow)
+     show through, so the same artwork reads as ink-on-paper in light and
+     paper-on-ink in dark. Shared by the dock, sidebar rail, Swarm job card
+     and Dean chat. */
   .agent-badge {
+    --badge-ink: #14110c;
+    --badge-field-1: #fffdf7;
+    --badge-field-2: #f6edD8;
+    --badge-field-3: #e6d2aa;
     position: relative; flex: none;
     width: 52px; height: 52px;
     border-radius: 50%;
     display: block; overflow: hidden;
-    background: radial-gradient(circle at 34% 24%, #fffdf6 0%, #f7efdd 58%, #ead8b6 100%);
+    background:
+      radial-gradient(circle at 32% 72%, rgba(217, 166, 46, 0.42) 0%, rgba(217, 166, 46, 0) 30%),
+      radial-gradient(circle at 34% 24%, var(--badge-field-1) 0%, var(--badge-field-2) 58%, var(--badge-field-3) 100%);
     border: 2px solid #0a0a09;
     box-shadow:
       0 0 0 2px #b98a1f,
       0 14px 24px -12px rgba(10, 10, 9, 0.55),
       inset 0 1px 0 rgba(255, 255, 255, 0.72);
-    transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+    transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
   }
   .agent-badge::after {
     content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
-    background: linear-gradient(145deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 36%, rgba(10, 10, 9, 0) 68%, rgba(10, 10, 9, 0.14) 100%);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 34%, rgba(10, 10, 9, 0) 66%, rgba(10, 10, 9, 0.16) 100%);
   }
   .agent-badge-art {
     position: absolute; inset: 0; width: 100%; height: 100%;
-    display: block; object-fit: contain;
+    display: block;
+    background-color: var(--badge-ink);
+    -webkit-mask: url('/brand/ask-agent.png') center / 100% 100% no-repeat;
+    mask: url('/brand/ask-agent.png') center / 100% 100% no-repeat;
     pointer-events: none; user-select: none;
   }
   [data-theme='dark'] .agent-badge {
+    --badge-ink: #f6ecd6;
+    --badge-field-1: #2a251c;
+    --badge-field-2: #1a1612;
+    --badge-field-3: #0b0a09;
+    border-color: #0a0a09;
+    background:
+      radial-gradient(circle at 32% 72%, rgba(227, 185, 94, 0.48) 0%, rgba(227, 185, 94, 0) 32%),
+      radial-gradient(circle at 34% 24%, var(--badge-field-1) 0%, var(--badge-field-2) 58%, var(--badge-field-3) 100%);
     box-shadow:
       0 0 0 2px #d9a62e,
       0 16px 28px -10px rgba(0, 0, 0, 0.78),
-      inset 0 1px 0 rgba(255, 255, 255, 0.72);
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
   }
   .agent-badge.awake { box-shadow: 0 0 0 2px #d9a62e, 0 0 0 5px color-mix(in srgb, var(--gold) 26%, transparent), 0 14px 24px -12px rgba(10, 10, 9, 0.55); }
 
@@ -749,15 +769,6 @@
   .h6-cmd .kbd { flex: none; white-space: nowrap; }
   .flashcard-shell { width: min(640px, 100%); margin-inline: auto; }
   .flashcard-face.back { background: var(--surface); }
-  .dean-modes { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .dean-modes::-webkit-scrollbar, .dean-hints::-webkit-scrollbar { display: none; }
-  .dean-mode { flex: none; }
-  .dean-hints { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
-  .dean-hints .chip { flex: none; }
-  .dean-compose-foot { flex-wrap: wrap; gap: 8px; }
-  .dean-compose-left { flex-wrap: wrap; min-width: 0; }
-  .dean-compose-left .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dean-compose-foot > .btn { flex: none; }
   .chapter-body section[id], .chapter-body [id] { scroll-margin-top: 96px; }
   @media (max-width: 1080px) {
     #main { padding-bottom: calc(var(--dock-h) + 58px + env(safe-area-inset-bottom, 0px)); }
@@ -1091,25 +1102,6 @@
   .prof-nav-copy b { font-size: 0.95rem; font-weight: 650; letter-spacing: -0.01em; }
   .prof-nav-copy small { font-size: 0.78rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .prof-nav-chev { color: var(--ink-3); flex: none; }
-
-  /* Ask is a full page now (not a popup): own header, fills the viewport,
-     sessions rail collapses on phones, composer pinned by the flex column. */
-  .chat-page { height: calc(100dvh - 40px); align-items: stretch; }
-  .chat-page-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .chat-page-head-copy { display: grid; gap: 0; min-width: 0; }
-  .chat-page-head-copy b { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
-  .chat-page-head-copy small { color: var(--ink-3); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chat-rail-toggle2 { margin-left: auto; flex: none; }
-  .chat-rail { height: 100%; max-height: none; }
-  .chat-stage { height: 100%; min-height: 0; }
-  .chat-page-body { min-height: 0; }
-  @media (min-width: 901px) { .chat-rail-toggle2 { display: none; } }
-  @media (max-width: 1080px) { .chat-page { height: calc(100dvh - 150px); } }
-  @media (max-width: 900px) {
-    .chat-rail:not(.open) .chat-rail-body { display: none; }
-    .chat-rail.open { flex: none; }
-    .chat-stage { height: auto; min-height: 0; }
-  }
 
   /* Formatting guards: long words, spine header, dock at small widths. */
   .option, .feed-card, .tide-action b, .tide-action p { overflow-wrap: anywhere; }

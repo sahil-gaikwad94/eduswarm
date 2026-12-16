@@ -428,24 +428,6 @@
   /* =====================================================================
      Chat — transmission slips + radio-bar composer
      ===================================================================== */
-  .dean-msg.assistant .dean-bubble {
-    background: var(--surface); border: 1px solid var(--line);
-    border-left: 2px solid var(--accent-strong); border-radius: var(--r-lg);
-  }
-  .dean-msg.user .dean-bubble { background: var(--surface-2); border-radius: var(--r-lg); }
-  .sky-channel-tag {
-    display: inline-flex; align-items: center; margin-bottom: var(--s-1);
-    font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 800;
-    letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-text);
-    border: 1px dashed var(--sky-stamp-line); border-radius: 4px; padding: 2px 8px;
-    background: var(--accent-soft);
-  }
-  .dean-compose {
-    border-top: 1px solid var(--line-2);
-    padding-bottom: calc(var(--s-3) + env(safe-area-inset-bottom, 0px));
-    background: var(--surface);
-  }
-  .dean-empty-title { letter-spacing: -0.02em; }
 
   /* =====================================================================
      Progress / Profile — logbook skylines + instrument band
@@ -585,8 +567,6 @@
     .sm-grid .sm-card-button:last-child::after { display: none; }
   }
 
-  /* Chat — radio slips carry a whisper of lift */
-  .dean-bubble { box-shadow: var(--shadow-xs); }
 
   /* =====================================================================
      Components + motion rebuild (2026-12-10) — shine border, marker wash,

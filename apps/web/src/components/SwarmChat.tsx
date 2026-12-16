@@ -7,7 +7,7 @@
  * the drawer never loses the thread.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, BookOpen, Brain, Check, ChevronDown, GraduationCap, Mic, Paperclip, RotateCcw, Sparkles, Square, Wrench, X, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowUp, ArrowUpRight, BookOpen, Brain, BrainCircuit, Check, ChevronDown, GraduationCap, Mic, Paperclip, RotateCcw, Square, Wrench, X, Zap } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
 import { postSse } from '../lib/sse';
 import { useDictation } from '../lib/speech';
@@ -17,6 +17,7 @@ import { RichText } from './RichText';
 import { ChatWidgetCard, type ChatWidget } from './ChatWidgets';
 import { ChatDropOverlay, MessageAttachments, StagedFileChips, StagedTutorialChips } from './ChatAttachments';
 import { TutorialPicker } from './TutorialPicker';
+import { AgentBadge } from './AgentBadge';
 import { CopyButton } from './primitives';
 import {
   ATTACH_ACCEPT, MAX_ATTACHMENTS_PER_MESSAGE, attachmentErrorMessage, classifyFile,
@@ -40,6 +41,7 @@ export type DeanMessage = {
   thoughts?: DeanThought[];
   streaming?: boolean;
   error?: boolean;
+  errorText?: string;
   stopped?: boolean;
   regenerating?: boolean;
   attachments?: DeanAttachmentRef[];
@@ -52,8 +54,18 @@ const MODES: Array<{ id: ChatMode; label: string; hint: string; icon: React.Reac
   { id: 'quiz', label: 'Quiz Me', hint: 'Active recall from the canonical bank', icon: <Brain size={14} /> },
 ];
 
-/** Empty-state headline per mode — the desk greets you for the job at hand. */
+/** Empty-state copy per mode — the desk greets you for the job at hand. */
+const EMPTY_HEADLINE: Record<ChatMode, string> = {
+  coach: 'Let’s work through it, one step at a time.',
+  solve: 'Bring the problem. Get the full working.',
+  quiz: 'Let’s test what actually stuck.',
+};
 
+const EMPTY_SUB: Record<ChatMode, string> = {
+  coach: 'Socratic hints that nudge without giving the answer away, grounded in your chapters, progress and question bank.',
+  solve: 'A clear derivation, proof or debug patch, built from your authored lessons and the canonical question bank.',
+  quiz: 'Exam-style questions from the canonical bank, with the usual traps called out as you go.',
+};
 
 const HINTS = [
   { level: 1, label: 'Nudge' },
@@ -67,6 +79,14 @@ const PROMPTS: Record<ChatMode, string[]> = {
   solve: ['Derive the time complexity', 'Debug this snippet', 'Show the invariant formally'],
   quiz: ['Quiz me on this topic', 'Give me a hard PYQ', 'Test the usual exam trap'],
 };
+
+/** Failure heading in the learner's language: configuration faults read as a
+ * connection problem, not a mysterious empty reply. */
+function errorHeading(message?: string): string {
+  return /not connected|not paired|missing on the|check LLM_API_KEY|RUNTIME_SECRET/i.test(message || '')
+    ? 'The Dean isn’t connected yet'
+    : 'No answer came back';
+}
 
 let localId = 0;
 const nextId = () => `m-${Date.now()}-${(localId += 1)}`;
@@ -94,9 +114,12 @@ function ThinkingBlock({ thoughts, streaming }: { thoughts: DeanThought[]; strea
         aria-expanded={open}
         aria-label={open ? 'Hide agent thinking' : 'Show agent thinking'}
       >
-        <Sparkles size={13} />
-        <span>{streaming ? 'Thinking' : doneCount === thoughts.length ? 'Thought process' : 'Reasoning'}</span>
-        <ChevronDown size={13} className={cx('rot', open && 'open')} />
+        <span className="dean-thinking-label">
+          <BrainCircuit size={14} />
+          {streaming ? 'Thinking' : doneCount === thoughts.length ? 'Thought process' : 'Reasoning'}
+        </span>
+        {streaming && <span className="dean-thinking-eq" aria-hidden><i /><i /><i /></span>}
+        <ChevronDown size={14} className={cx('rot', open && 'open')} />
       </button>
       {open && (
         <ol className="dean-thoughts">
@@ -118,7 +141,7 @@ function CopyMessageButton({ text }: { text: string }) {
   return <CopyButton text={text} label="Copy" ariaLabel="Copy message" className="sky-copy-btn" />;
 }
 
-type StreamState = { sawEvent: boolean; firstDelta: boolean; errorEvent: boolean; text: string };
+type StreamState = { sawEvent: boolean; firstDelta: boolean; errorEvent: boolean; errorText: string; text: string };
 
 export function DeanChat({
   topicId, passage, sessionId, onSession, onClearPassage, className, autoFocus,
@@ -157,6 +180,7 @@ export function DeanChat({
   const abort = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const prevCount = useRef(0);
+  const forceScroll = useRef(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachButtonRef = useRef<HTMLButtonElement>(null);
@@ -243,10 +267,12 @@ export function DeanChat({
     const grew = messages.length > prevCount.current;
     const firstLoad = grew && prevCount.current === 0;
     prevCount.current = messages.length;
-    const lastUser = messages[messages.length - 1]?.role === 'user';
-    // Only follow the stream when the reader is already at the bottom (their
-    // own send and the first load always land there).
-    if (nearBottom || firstLoad || (grew && lastUser)) node.scrollTop = node.scrollHeight;
+    // Follow the stream when the reader is already at the bottom; their own
+    // send and the first load always land there.
+    if (nearBottom || firstLoad || forceScroll.current) {
+      node.scrollTop = node.scrollHeight;
+      forceScroll.current = false;
+    }
   }, [messages]);
 
   useEffect(() => () => {
@@ -431,10 +457,13 @@ export function DeanChat({
             scheduleFlush();
           }
           break;
-        case 'error':
+        case 'error': {
           state.errorEvent = true;
-          setError(String(data?.message || 'The Dean could not answer right now.'));
+          const messageText = String(data?.message || 'The Dean could not answer right now.');
+          state.errorText = messageText;
+          patchAssistant((message) => ({ ...message, error: !message.content, errorText: messageText }));
           break;
+        }
         case 'done':
           patchAssistant((message) => ({ ...message, streaming: false, error: !message.content }));
           break;
@@ -471,10 +500,11 @@ export function DeanChat({
     };
     const assistantId = nextId();
     activeAssistantRef.current = assistantId;
+    forceScroll.current = true;
     setMessages((prev) => [...prev, userMessage, { id: assistantId, role: 'assistant', content: '', streaming: true, widgets: [] }]);
     const controller = new AbortController();
     abort.current = controller;
-    const streamState: StreamState = { sawEvent: false, firstDelta: false, errorEvent: false, text: '' };
+    const streamState: StreamState = { sawEvent: false, firstDelta: false, errorEvent: false, errorText: '', text: '' };
     const patchById = (patch: (message: DeanMessage) => DeanMessage) => {
       setMessages((prev) => prev.map((message) => (message.id === assistantId ? patch(message) : message)));
     };
@@ -516,8 +546,8 @@ export function DeanChat({
         setError(String(caught?.message || 'The Dean is offline right now. Please retry.'));
         setAnnounce('Dean’s reply failed — Retry available');
       } else {
-        setError(String(caught?.message || 'The Dean is offline right now. Please retry.'));
-        patchById((message) => ({ ...message, streaming: false, error: !message.content }));
+        const messageText = String(caught?.message || 'The Dean is offline right now. Please retry.');
+        patchById((message) => ({ ...message, streaming: false, error: !message.content, errorText: messageText }));
         setAnnounce('Dean’s reply failed — Retry available');
       }
     } finally {
@@ -548,19 +578,20 @@ export function DeanChat({
 
     const assistantId = ghost?.id || nextId();
     activeAssistantRef.current = assistantId;
+    forceScroll.current = true;
     setError('');
     setBusy(true);
     setAnnounce('Dean is answering…');
     if (ghost) {
       setMessages((prev) => prev.map((message) => (message.id === ghost.id
-        ? { ...message, regenerating: true, streaming: true, stopped: false }
+        ? { ...message, regenerating: true, streaming: true, stopped: false, error: false, errorText: undefined }
         : message)));
     } else {
       setMessages((prev) => [...prev, { id: assistantId, role: 'assistant', content: '', streaming: true, widgets: [] }]);
     }
     const controller = new AbortController();
     abort.current = controller;
-    const streamState: StreamState = { sawEvent: false, firstDelta: false, errorEvent: false, text: '' };
+    const streamState: StreamState = { sawEvent: false, firstDelta: false, errorEvent: false, errorText: '', text: '' };
     const patchById = (patch: (message: DeanMessage) => DeanMessage) => {
       setMessages((prev) => prev.map((message) => (message.id === assistantId ? patch(message) : message)));
     };
@@ -575,8 +606,7 @@ export function DeanChat({
       if (ghost && !streamState.firstDelta) {
         // Hard failure after the server popped the old answer: the ghost is
         // display-only locally, Retry stays available.
-        patchById((message) => ({ ...message, streaming: false, regenerating: false }));
-        setError('Regenerating didn’t come back — try Retry again.');
+        patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !message.content, errorText: 'Regenerating didn’t come back — try Retry again.' }));
         setAnnounce('Dean’s reply failed — Retry available');
       } else {
         patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !message.content }));
@@ -588,8 +618,8 @@ export function DeanChat({
         setAnnounce('Dean stopped');
         inputRef.current?.focus();
       } else {
-        setError(String(caught?.message || 'The Dean is offline right now. Please retry.'));
-        patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !message.content ? true : message.error }));
+        const messageText = String(caught?.message || 'The Dean is offline right now. Please retry.');
+        patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !message.content ? true : message.error, errorText: messageText }));
         setAnnounce('Dean’s reply failed — Retry available');
       }
     } finally {
@@ -699,6 +729,7 @@ export function DeanChat({
       }}
     >
       <div className="sr-only" role="status">{announce}</div>
+
       <header className="dean-head">
         <div className="dean-modes" role="radiogroup" aria-label="How the Dean should answer" onKeyDown={onModeKeyDown}>
           {MODES.map((item) => (
@@ -718,65 +749,132 @@ export function DeanChat({
             </button>
           ))}
         </div>
-        <button type="button" className="icon-btn" onClick={reset} aria-label="Start a new chat" title="New chat">
+        <button type="button" className="icon-btn dean-reset" onClick={reset} aria-label="Start a new chat" title="New chat">
           <RotateCcw size={15} />
         </button>
       </header>
 
       {mode === 'coach' && (
-        <div className="dean-hints" role="group" aria-label="Hint level">
-          {HINTS.map((hint) => (
-            <button key={hint.level} type="button" className={cx('chip chip-sm', hintLevel === hint.level && 'active')} aria-pressed={hintLevel === hint.level} onClick={() => setHintLevel(hint.level)}>
-              L{hint.level} {hint.label}
-            </button>
-          ))}
+        <div className="dean-hints-row">
+          <span className="dean-hints-label">Hint level</span>
+          <div className="dean-hints" role="group" aria-label="Hint level">
+            {HINTS.map((hint) => (
+              <button
+                key={hint.level}
+                type="button"
+                className={cx('chip chip-sm', hintLevel === hint.level && 'active')}
+                aria-pressed={hintLevel === hint.level}
+                onClick={() => setHintLevel(hint.level)}
+              >
+                L{hint.level} {hint.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
       {passage && (
         <div className="dean-passage">
-          <Paperclip size={13} />
-          <span>{passage.length > 180 ? `${passage.slice(0, 180)}…` : passage}</span>
-          {onClearPassage && <button type="button" className="icon-btn" onClick={onClearPassage} aria-label="Remove attached passage"><X size={13} /></button>}
+          <span className="dean-passage-tag"><Paperclip size={12} aria-hidden /> Passage</span>
+          <span className="dean-passage-text">{passage.length > 180 ? `${passage.slice(0, 180)}…` : passage}</span>
+          {onClearPassage && (
+            <button type="button" className="icon-btn dean-passage-clear" onClick={onClearPassage} aria-label="Remove attached passage">
+              <X size={13} />
+            </button>
+          )}
         </div>
       )}
 
       <div className="dean-stream" ref={scroller} aria-busy={busy}>
         {messages.length === 0 && (
           <div className="dean-empty">
-            <span className="dean-orb" aria-hidden><GraduationCap size={22} /></span>
-            <b className="dean-empty-title">Cockpit quiet — ask anything</b>
-            <small>{modeInfo.hint}. It answers from your authored chapters, your progress and the question bank.</small>
-            <div className="chip-row">
-              {[...topicPrompts, ...PROMPTS[mode]].slice(0, 4).map((prompt) => (
-                <button key={prompt} type="button" className="chip chip-sm" onClick={() => void sendMessage({ text: prompt, includeStaged: false })}>{prompt}</button>
+            <div className="dean-empty-hero">
+              <AgentBadge className="dean-empty-badge" />
+              <span className="dean-empty-kicker">Ask the Dean · {modeInfo.label}</span>
+              <p className="dean-empty-title">{EMPTY_HEADLINE[mode]}</p>
+              <p className="dean-empty-sub">{EMPTY_SUB[mode]}</p>
+            </div>
+            <div className="dean-prompt-grid">
+              {[...topicPrompts, ...PROMPTS[mode]].slice(0, 4).map((prompt, promptIndex) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  className="dean-prompt"
+                  onClick={() => void sendMessage({ text: prompt, includeStaged: false })}
+                >
+                  <span className="dean-prompt-index" aria-hidden>0{promptIndex + 1}</span>
+                  <span className="dean-prompt-text">{prompt}</span>
+                  <ArrowUpRight size={15} className="dean-prompt-go" aria-hidden />
+                </button>
               ))}
             </div>
           </div>
         )}
 
         {messages.map((message, index) => (
-          <article key={message.id} className={cx('dean-msg', message.role, message.error && 'error')}>
-            {message.role === 'assistant' && <span className="dean-avatar" aria-hidden><GraduationCap size={14} /></span>}
+          <article
+            key={message.id}
+            className={cx('dean-msg', message.role, (message.error || message.errorText) && 'has-error')}
+          >
+            {message.role === 'assistant' && (
+              <AgentBadge awake={Boolean(message.streaming)} className="dean-avatar-badge" />
+            )}
             <div className="dean-msg-main">
-              {message.role === 'assistant' && <span className="sky-channel-tag">Dean</span>}
+              {message.role === 'assistant' && (
+                <div className="dean-msg-meta">
+                  <b>Dean</b>
+                  <span>
+                    {message.streaming
+                      ? (message.thoughts?.length ? 'Thinking it through…' : 'Writing…')
+                      : message.error
+                        ? 'Couldn’t finish'
+                        : message.stopped
+                          ? 'Stopped'
+                          : 'Study co-pilot'}
+                  </span>
+                </div>
+              )}
               {message.role === 'assistant' && message.thoughts?.length ? (
                 <ThinkingBlock thoughts={message.thoughts} streaming={message.streaming} />
               ) : null}
               <div className={cx('dean-bubble', message.streaming && 'streaming')}>
                 <MessageAttachments attachments={message.attachments} tutorials={message.tutorials} />
                 {message.regenerating && <p className="dean-regen-note">Regenerating…</p>}
-                {message.content ? <RichText text={message.content} /> : message.streaming ? <span className="dean-typing" aria-label="Writing"><i /><i /><i /></span> : message.error ? <p className="muted">No answer came back. Try again.</p> : null}
+                {message.content ? (
+                  <RichText text={message.content} />
+                ) : message.streaming ? (
+                  <div className="dean-typing-wrap" aria-label="Writing">
+                    <span className="dean-typing" aria-hidden><i /><i /><i /></span>
+                    <small>{message.thoughts?.length ? 'Working through your question…' : 'Reading your chapters…'}</small>
+                  </div>
+                ) : message.error ? (
+                  <div className="dean-fail" role="alert">
+                    <span className="dean-fail-icon" aria-hidden><AlertTriangle size={16} /></span>
+                    <div className="dean-fail-copy">
+                      <b>{errorHeading(message.errorText)}</b>
+                      <p>{message.errorText || 'The Dean didn’t return a reply. Retry when you’re ready.'}</p>
+                    </div>
+                  </div>
+                ) : message.stopped ? (
+                  <p className="dean-stopped-copy">Stopped before an answer.</p>
+                ) : null}
+                {message.content && message.errorText && (
+                  <p className="dean-inline-error" role="alert"><AlertTriangle size={13} aria-hidden /> {message.errorText}</p>
+                )}
                 {(message.widgets || []).map((widget, widgetIndex) => (
                   <ChatWidgetCard key={`${message.id}-w-${widgetIndex}`} widget={widget} topicId={topicId} />
                 ))}
               </div>
-              {(message.content || message.error || message.stopped) && (
+              {(message.content || message.error || message.stopped || message.errorText) && (
                 <div className="dean-msg-actions">
                   {message.stopped && <span className="dean-stopped">Stopped</span>}
                   <CopyMessageButton text={message.content} />
                   {message.role === 'assistant' && index === lastAssistantIndex && !busy && (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void regenerate()}>
+                    <button
+                      type="button"
+                      className={cx('btn btn-ghost btn-sm', (message.error || message.stopped) && 'dean-retry')}
+                      onClick={() => void regenerate()}
+                    >
                       <RotateCcw size={12} /> {message.error || message.stopped ? 'Retry' : 'Regenerate'}
                     </button>
                   )}
@@ -787,7 +885,15 @@ export function DeanChat({
         ))}
       </div>
 
-      {error && <p className="dean-error" role="alert">{error}</p>}
+      {error && (
+        <div className="dean-error" role="alert">
+          <AlertTriangle size={15} aria-hidden />
+          <span>{error}</span>
+          <button type="button" className="dean-error-dismiss" onClick={() => setError('')} aria-label="Dismiss error">
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       <form
         className="dean-compose"
@@ -822,9 +928,9 @@ export function DeanChat({
               void sendMessage({ text: input });
             }
           }}
-          rows={2}
+          rows={1}
           maxLength={4000}
-          placeholder={`Ask the Dean · ${modeInfo.label} mode`}
+          placeholder={`Message the Dean · ${modeInfo.label}`}
           aria-label="Message the Dean"
         />
         <div className="dean-compose-foot">
@@ -832,26 +938,28 @@ export function DeanChat({
             {micSupported && (
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className={cx('dean-tool', micListening && 'is-listening')}
                 aria-pressed={micListening}
                 aria-label={micListening ? 'Stop dictation' : 'Dictate your message'}
                 title={micListening ? 'Listening… tap to stop' : 'Dictate'}
                 onClick={toggleMic}
               >
-                <Mic size={14} /> {micListening ? 'Listening…' : 'Dictate'}
+                <Mic size={17} /> <span>{micListening ? 'Listening…' : 'Dictate'}</span>
               </button>
             )}
             <div className="dean-attach" ref={attachMenuRef}>
               <button
                 ref={attachButtonRef}
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className={cx('dean-tool', attachOpen && 'is-active')}
+                aria-label="Attach a file or tutorial"
                 aria-haspopup="menu"
                 aria-expanded={attachOpen}
+                title="Attach"
                 disabled={busy}
                 onClick={() => setAttachOpen((open) => !open)}
               >
-                <Paperclip size={14} /> Attach
+                <Paperclip size={17} /> <span>Attach</span>
               </button>
               {attachOpen && (
                 <div
@@ -890,13 +998,15 @@ export function DeanChat({
                 }}
               />
             </div>
-            <small className="muted">{composerHint}</small>
+            <small className="muted dean-compose-hint">{composerHint}</small>
           </div>
           {busy ? (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={stop}><Square size={13} /> Stop</button>
+            <button type="button" className="dean-send dean-stop" onClick={stop} aria-label="Stop generating">
+              <Square size={13} fill="currentColor" /> <span>Stop</span>
+            </button>
           ) : (
-            <button type="submit" className="btn btn-primary btn-sm" disabled={!canSend} aria-label="Send">
-              <ArrowUp size={15} /> Send
+            <button type="submit" className="dean-send" disabled={!canSend} aria-label="Send message">
+              <ArrowUp size={18} strokeWidth={2.4} /> <span>Send</span>
             </button>
           )}
         </div>
