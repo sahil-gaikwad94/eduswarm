@@ -268,6 +268,7 @@ def supports_structured_output(entry: dict[str, Any]) -> bool:
 @dataclass
 class _CatalogueCache:
     entries: dict[str, dict[str, Any]] | None = None
+    base_url: str = ""
     fetched_at: float = 0.0
     failed_at: float = 0.0
 
@@ -290,7 +291,11 @@ class ModelRouter:
     def _fetch_catalogue(self, base_url: str, api_key: str) -> dict[str, dict[str, Any]] | None:
         request = urllib.request.Request(
             f"{base_url.rstrip('/')}/models",
-            headers={"Accept": "application/json", **({"Authorization": f"Bearer {api_key}"} if api_key else {})},
+            headers={
+                "Accept": "application/json",
+                "User-Agent": "EduSwarm/1.2",
+                **({"Authorization": f"Bearer {api_key}"} if api_key else {}),
+            },
             method="GET",
         )
         try:
@@ -309,20 +314,25 @@ class ModelRouter:
 
     def catalogue(self, base_url: str, api_key: str = "", fetch: bool = True) -> dict[str, dict[str, Any]] | None:
         """Cached catalogue. Returns None when it has never been fetched."""
+        normalized_base = base_url.rstrip("/")
         with self._lock:
             cache = self._cache
+            if cache.base_url and cache.base_url != normalized_base:
+                self._cache = _CatalogueCache()
+                cache = self._cache
             now = time.monotonic()
-            fresh = cache.entries is not None and (now - cache.fetched_at) < CATALOGUE_TTL_SECONDS
+            fresh = cache.entries is not None and cache.base_url == normalized_base and (now - cache.fetched_at) < CATALOGUE_TTL_SECONDS
             retry_ok = (now - cache.failed_at) >= CATALOGUE_RETRY_SECONDS
             if not fetch or fresh or not retry_ok:
                 return cache.entries
-        entries = self._fetch_catalogue(base_url, api_key)
+        entries = self._fetch_catalogue(normalized_base, api_key)
         with self._lock:
             if entries:
-                self._cache = _CatalogueCache(entries=entries, fetched_at=time.monotonic())
+                self._cache = _CatalogueCache(entries=entries, base_url=normalized_base, fetched_at=time.monotonic())
             else:
                 # Keep serving the previous catalogue; just remember the failure.
-                self._cache.failed_at = time.monotonic()
+                if not self._cache.base_url or self._cache.base_url == normalized_base:
+                    self._cache.failed_at = time.monotonic()
             return self._cache.entries
 
     # ------------------------------------------------------------- ledger ---

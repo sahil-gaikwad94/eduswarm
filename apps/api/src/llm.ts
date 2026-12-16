@@ -68,8 +68,9 @@ const COOLDOWN_MS: Record<string, number> = {
 
 type CatalogueEntry = Record<string, any>;
 
-const catalogue: { entries: Map<string, CatalogueEntry> | null; fetchedAt: number; failedAt: number; inFlight: Promise<void> | null } = {
+const catalogue: { entries: Map<string, CatalogueEntry> | null; baseUrl: string; fetchedAt: number; failedAt: number; inFlight: Promise<void> | null } = {
   entries: null,
+  baseUrl: '',
   fetchedAt: 0,
   failedAt: 0,
   inFlight: null,
@@ -77,8 +78,16 @@ const catalogue: { entries: Map<string, CatalogueEntry> | null; fetchedAt: numbe
 const cooldowns = new Map<string, number>();
 let lastGood: string | null = null;
 
-/** Per-model request capabilities learned from provider responses. */
+/** Per-model request capabilities learned from provider responses (keyed by provider + model). */
 const capabilities = new Map<string, { json?: boolean; reasoning?: boolean }>();
+
+function capabilityKey(model: string): string {
+  return `${llmBaseUrl()}\0${model}`;
+}
+
+export function isNonRetryableLlmError(message: string): boolean {
+  return /No LLM API key is configured|No AI model is configured|rejected the API key|HTTP 401/i.test(String(message || ''));
+}
 
 function splitList(value: string | undefined): string[] {
   return String(value || '').split(',').map((part) => part.trim()).filter(Boolean);
@@ -265,11 +274,18 @@ function supportsStructuredOutput(entry: CatalogueEntry): boolean {
  */
 function refreshCatalogue(): void {
   const now = Date.now();
-  const fresh = catalogue.entries && now - catalogue.fetchedAt < CATALOGUE_TTL_MS;
+  const baseUrl = llmBaseUrl();
+  if (catalogue.baseUrl && catalogue.baseUrl !== baseUrl) {
+    catalogue.entries = null;
+    catalogue.baseUrl = '';
+    catalogue.fetchedAt = 0;
+    catalogue.failedAt = 0;
+  }
+  const fresh = catalogue.entries && catalogue.baseUrl === baseUrl && now - catalogue.fetchedAt < CATALOGUE_TTL_MS;
   if (fresh || catalogue.inFlight || now - catalogue.failedAt < CATALOGUE_RETRY_MS) return;
   catalogue.inFlight = (async () => {
     try {
-      const response = await fetch(`${llmBaseUrl()}/models`, {
+      const response = await fetch(`${baseUrl}/models`, {
         headers: { accept: 'application/json', ...(apiKey() ? { authorization: `Bearer ${apiKey()}` } : {}) },
         signal: AbortSignal.timeout(CATALOGUE_TIMEOUT_MS),
       });
@@ -279,11 +295,14 @@ function refreshCatalogue(): void {
       if (!Array.isArray(data) || !data.length) throw new Error('empty catalogue');
       const entries = new Map<string, CatalogueEntry>();
       for (const entry of data) if (entry?.id) entries.set(String(entry.id), entry);
-      catalogue.entries = entries;
-      catalogue.fetchedAt = Date.now();
+      if (llmBaseUrl() === baseUrl) {
+        catalogue.entries = entries;
+        catalogue.baseUrl = baseUrl;
+        catalogue.fetchedAt = Date.now();
+      }
     } catch {
       // Keep the previous catalogue; just remember when to retry.
-      catalogue.failedAt = Date.now();
+      if (!catalogue.baseUrl || catalogue.baseUrl === baseUrl) catalogue.failedAt = Date.now();
     } finally {
       catalogue.inFlight = null;
     }
@@ -325,6 +344,7 @@ function cooldownRemaining(model: string): number {
 /** Test helper: clear the catalogue cache, cool-downs, capabilities and last-good model. */
 export function resetRouter(): void {
   catalogue.entries = null;
+  catalogue.baseUrl = '';
   catalogue.fetchedAt = 0;
   catalogue.failedAt = 0;
   cooldowns.clear();
@@ -453,15 +473,27 @@ export function summarizeFailure(reason: string): string {
   const text = String(reason || '');
   if (/usable note sections|only \d+ (usable )?note sections/i.test(text)) return 'the model returned a lesson that was too short';
   if (/sections? (are|is) missing|no note section/i.test(text)) return 'the model returned no usable lesson sections';
+  // Check runtime secret wiring BEFORE HTTP 401 so a runtime 401 never blames LLM_API_KEY.
+  if (/runtime_not_configured/i.test(text)) return 'the AI runtime secret is missing on the agent service — set RUNTIME_SECRET, then retry';
+  if (/runtime_secret_mismatch|runtime secret required|runtime HTTP 401|secret.*mismatch/i.test(text)) {
+    return 'the AI runtime secret does not match between the API service (AGENT_RUNTIME_SECRET) and the agent service (RUNTIME_SECRET) — set both to the same value';
+  }
+  if (/LLM_API_KEY.*is required|OPENROUTER_API_KEY.*is required/i.test(text)) return 'the AI provider key is missing on the agent service — set LLM_API_KEY on eduswarm-agent, then retry';
+  if (/No LLM API key is configured|LLM_API_KEY.*not configured|OPENROUTER_API_KEY.*not configured/i.test(text)) {
+    return /agent\b/i.test(text)
+      ? 'the AI provider key is missing on the agent service — set LLM_API_KEY on eduswarm-agent, then retry'
+      : 'the AI provider key is missing on the API service — set LLM_API_KEY, then retry';
+  }
+  if (/No AI model is configured/i.test(text)) return 'no AI model is configured — set LLM_STRONG_MODEL, then retry';
   if (/HTTP 429|rate.?limit|per-day|per_day/i.test(text)) return 'the AI provider is rate-limited right now';
   if (/HTTP 401|rejected the API key|rejected the configured API key/i.test(text)) return 'the AI provider rejected the configured API key — check LLM_API_KEY';
+  if (/HTTP 402|insufficient.*credit|payment required/i.test(text)) return 'the AI provider rejected the request — insufficient credits or billing required';
+  if (/HTTP 403|forbidden/i.test(text)) return 'the AI provider refused access (HTTP 403) — check API key permissions and model access';
   if (/HTTP 404|HTTP 410|no longer exists|could not be found/i.test(text)) return 'the configured AI model is no longer available';
   if (/timed out|timeout|time budget/i.test(text)) return 'the AI team took too long to respond';
   if (/unreachable|ECONNREFUSED|fetch failed|Connection refused|runtime is unavailable/i.test(text)) return 'the AI runtime was asleep or unreachable';
-  if (/Every (configured )?AI model|models? (was|were) busy|busy, unavailable/i.test(text)) return 'every available AI model was busy or returned unusable output';
+  if (/Every (configured |free )?AI model|models? (was|were) busy|busy, unavailable/i.test(text)) return 'every available AI model was busy or returned unusable output';
   if (/citation/i.test(text)) return 'the lesson could not be verified against its sources';
-  if (/runtime_not_configured|runtime secret required/i.test(text)) return 'the AI runtime secret is missing on the agent service — set RUNTIME_SECRET, then retry';
-  if (/No LLM API key is configured|LLM_API_KEY.*not configured|OPENROUTER_API_KEY.*not configured/i.test(text)) return 'the AI provider key is missing on the API service — set LLM_API_KEY, then retry';
   return 'the AI team hit a provider problem';
 }
 
@@ -508,11 +540,12 @@ async function post(payload: Record<string, unknown>, budgetMs: number): Promise
  */
 async function callModel(model: string, messages: ChatMessage[], temperature: number, budgetMs: number, jsonMode = false): Promise<string> {
   const openrouter = isOpenRouterUrl();
-  const capability = capabilities.get(model) || {};
+  const capKey = capabilityKey(model);
+  const capability = capabilities.get(capKey) || {};
   const base: Record<string, unknown> = { model, messages, temperature, max_tokens: CHAT_MAX_TOKENS, stream: false };
   const variants: Record<string, unknown>[] = [];
   const withJson = jsonMode && capability.json !== false;
-  if (openrouter) {
+  if (openrouter && capability.reasoning !== false) {
     variants.push({ ...base, ...(withJson ? { response_format: { type: 'json_object' } } : {}), reasoning: { enabled: false } });
   } else {
     variants.push({ ...base, ...(withJson ? { response_format: { type: 'json_object' } } : {}) });
@@ -542,12 +575,12 @@ async function callModel(model: string, messages: ChatMessage[], temperature: nu
       if (!(error instanceof ModelError)) throw error;
       if (error.kind === 'bad_request') {
         if ((variants[index] as any).response_format) {
-          capabilities.set(model, { ...capability, json: false });
+          capabilities.set(capKey, { ...capability, json: false });
           variants.push({ ...base });
           continue;
         }
         if ((variants[index] as any).reasoning) {
-          capabilities.set(model, { ...capability, reasoning: false });
+          capabilities.set(capKey, { ...capability, reasoning: false });
           variants.push({ ...base, ...(withJson ? { response_format: { type: 'json_object' } } : {}) });
           continue;
         }
@@ -556,6 +589,24 @@ async function callModel(model: string, messages: ChatMessage[], temperature: nu
     }
   }
   throw new ModelError(lastDetail || 'no usable reply', null, 'unusable');
+}
+
+function selectAttempts(chain: string[], maxModels: number): string[] {
+  const paid = paidFallbackModel();
+  const limit = Math.max(1, maxModels);
+  const nonPaid = paid ? chain.filter((id) => id !== paid) : chain;
+  const attempts = nonPaid.slice(0, limit);
+  if (paid && chain.includes(paid) && !attempts.includes(paid)) attempts.push(paid);
+  return attempts;
+}
+
+function extractDeltaText(delta: any): string {
+  const content = delta?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.map((part: any) => (typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : '')).join('');
+  }
+  return '';
 }
 
 /**
@@ -575,7 +626,7 @@ export async function completeChat(
   if (!chain.length) {
     throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
   }
-  const attempts = chain.slice(0, Math.max(1, options.maxModels ?? MAX_ATTEMPTS));
+  const attempts = selectAttempts(chain, options.maxModels ?? MAX_ATTEMPTS);
   const { totalBudgetMs } = llmBudgets();
   const budgetMs = options.budgetMs && Number.isFinite(options.budgetMs) && options.budgetMs > 0
     ? Math.min(Math.floor(options.budgetMs), totalBudgetMs)
@@ -629,7 +680,7 @@ export async function* streamChat(
   }
   await ensureCatalogue();
   const chain = modelChain({ includePaid: true, tier: options.tier });
-  const attempts = chain.slice(0, MAX_ATTEMPTS);
+  const attempts = selectAttempts(chain, MAX_ATTEMPTS);
   if (!attempts.length) {
     throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
   }
@@ -644,65 +695,65 @@ export async function* streamChat(
       failures.push('the time budget for this reply was exhausted');
       break;
     }
-    const payload: Record<string, unknown> = {
-      model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true,
-    };
-    if (openrouter) payload.reasoning = { enabled: false };
+    const capKey = capabilityKey(model);
+    const capability = capabilities.get(capKey) || {};
+    const sendReasoning = openrouter && capability.reasoning !== false;
+    const payloads: Record<string, unknown>[] = [
+      {
+        model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true,
+        ...(sendReasoning ? { reasoning: { enabled: false } } : {}),
+      },
+    ];
     let produced = false;
-    // One controller per model: the caller's signal (client disconnect / turn
-    // deadline) plus a per-call first-delta deadline. The first-delta timer is
-    // cleared once this model produces text; after that, each read races an
-    // idle timeout (reset per chunk, bounded by the remaining total budget),
-    // so a stalled stream fails over instead of hanging forever.
-    const controller = new AbortController();
-    const onCallerAbort = () => controller.abort();
-    if (options.signal?.aborted) controller.abort();
-    else options.signal?.addEventListener('abort', onCallerAbort, { once: true });
-    const firstDeltaTimer = setTimeout(() => controller.abort(), attemptBudgetMs(remaining, callTimeoutMs));
-    const stopFirstDeltaTimer = () => clearTimeout(firstDeltaTimer);
-    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-    try {
-      const response = await fetch(`${llmBaseUrl()}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${apiKey()}`,
-          'content-type': 'application/json',
-          ...(openrouter ? { 'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com', 'X-Title': 'EduSwarm' } : {}),
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-      if (!response.ok || !response.body) {
-        const detail = response.ok ? 'empty streaming body' : providerDetail(await response.text().catch(() => ''));
-        throw new ModelError(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`, response.status, classifyFailure(response.status, detail));
+    let shouldBreak = false;
+    for (let variantIndex = 0; variantIndex < payloads.length; variantIndex += 1) {
+      const payload = payloads[variantIndex];
+      const variantRemaining = deadline - Date.now();
+      if (variantRemaining <= 2000) {
+        failures.push('the time budget for this reply was exhausted');
+        shouldBreak = true;
+        break;
       }
-      reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      for (;;) {
-        const idleMs = attemptBudgetMs(deadline - Date.now(), callTimeoutMs);
-        if (idleMs <= 0) throw new ModelError('the time budget for this reply was exhausted', null, 'transient');
-        let idleTimer: ReturnType<typeof setTimeout> | undefined;
-        const idle = new Promise<never>((_resolve, reject) => {
-          idleTimer = setTimeout(() => reject(new ModelError('the model stream went idle', null, 'transient')), idleMs);
+      // One controller per model attempt: the caller's signal (client disconnect
+      // / turn deadline) plus a per-call first-delta deadline. The first-delta
+      // timer is cleared once this model produces text; after that, each read
+      // races an idle timeout (reset per chunk, bounded by the remaining total
+      // budget), so a stalled stream fails over instead of hanging forever.
+      const controller = new AbortController();
+      const onCallerAbort = () => controller.abort();
+      if (options.signal?.aborted) controller.abort();
+      else options.signal?.addEventListener('abort', onCallerAbort, { once: true });
+      const firstDeltaTimer = setTimeout(() => controller.abort(), attemptBudgetMs(variantRemaining, callTimeoutMs));
+      const stopFirstDeltaTimer = () => clearTimeout(firstDeltaTimer);
+      let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+      try {
+        const response = await fetch(`${llmBaseUrl()}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${apiKey()}`,
+            'content-type': 'application/json',
+            ...(openrouter ? { 'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com', 'X-Title': 'EduSwarm' } : {}),
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
         });
-        let step: ReadableStreamReadResult<Uint8Array>;
-        try {
-          step = await Promise.race([reader.read(), idle]);
-        } finally {
-          if (idleTimer) clearTimeout(idleTimer);
+        if (!response.ok || !response.body) {
+          const detail = response.ok ? 'empty streaming body' : providerDetail(await response.text().catch(() => ''));
+          throw new ModelError(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`, response.status, classifyFailure(response.status, detail));
         }
-        const { done, value } = step;
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let cut = buffer.indexOf('\n\n');
-        while (cut >= 0) {
-          const block = buffer.slice(0, cut);
-          buffer = buffer.slice(cut + 2);
-          for (const line of block.split('\n')) {
+        reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let sawDone = false;
+        const parseBlock = (block: string): { texts: string[]; done: boolean } => {
+          const texts: string[] = [];
+          let done = false;
+          for (const rawLine of block.split('\n')) {
+            const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
             if (!line.startsWith('data:')) continue;
             const data = line.slice(5).trim();
-            if (!data || data === '[DONE]') continue;
+            if (!data) continue;
+            if (data === '[DONE]') { done = true; break; }
             let body: any;
             try { body = JSON.parse(data); } catch { continue; }
             if (body?.error) {
@@ -710,32 +761,78 @@ export async function* streamChat(
               const em = providerDetail(body.error.message || 'provider error');
               throw new ModelError(`HTTP ${status}: ${em}`, status, classifyFailure(status, em));
             }
-            const delta = body?.choices?.[0]?.delta;
-            const text = typeof delta?.content === 'string' ? delta.content : '';
-            if (text) {
+            const text = extractDeltaText(body?.choices?.[0]?.delta);
+            if (text) texts.push(text);
+          }
+          return { texts, done };
+        };
+        while (!sawDone) {
+          const idleMs = attemptBudgetMs(deadline - Date.now(), callTimeoutMs);
+          if (idleMs <= 0) throw new ModelError('the time budget for this reply was exhausted', null, 'transient');
+          let idleTimer: ReturnType<typeof setTimeout> | undefined;
+          const idle = new Promise<never>((_resolve, reject) => {
+            idleTimer = setTimeout(() => reject(new ModelError('the model stream went idle', null, 'transient')), idleMs);
+          });
+          let step: ReadableStreamReadResult<Uint8Array>;
+          try {
+            step = await Promise.race([reader.read(), idle]);
+          } finally {
+            if (idleTimer) clearTimeout(idleTimer);
+          }
+          const { done, value } = step;
+          if (done) {
+            buffer += decoder.decode();
+            break;
+          }
+          buffer += decoder.decode(value, { stream: true });
+          buffer = buffer.replace(/\r\n/g, '\n');
+          let cut = buffer.indexOf('\n\n');
+          while (cut >= 0) {
+            const block = buffer.slice(0, cut);
+            buffer = buffer.slice(cut + 2);
+            const parsed = parseBlock(block);
+            for (const text of parsed.texts) {
               produced = true;
               stopFirstDeltaTimer();
               yield { type: 'delta', text };
             }
+            if (parsed.done) { sawDone = true; break; }
+            cut = buffer.indexOf('\n\n');
           }
-          cut = buffer.indexOf('\n\n');
         }
+        if (!sawDone && buffer.trim()) {
+          const parsed = parseBlock(buffer.replace(/\r\n/g, '\n'));
+          for (const text of parsed.texts) {
+            produced = true;
+            stopFirstDeltaTimer();
+            yield { type: 'delta', text };
+          }
+        }
+        if (sawDone) {
+          try { void reader.cancel(); } catch { /* already closed */ }
+        }
+        if (!produced) throw new ModelError('the stream produced no content', null, 'unusable');
+        markOk(model);
+        yield { type: 'model', model, provider: providerName() };
+        return;
+      } catch (error: any) {
+        if (options.signal?.aborted) throw error;
+        if (error?.status === 401) throw new Error(`The AI provider rejected the API key — ${error.message}`);
+        try { void reader?.cancel(); } catch { /* already closed */ }
+        if (!produced && error?.kind === 'bad_request' && (payload as any).reasoning && variantIndex === 0) {
+          capabilities.set(capKey, { ...capability, reasoning: false });
+          payloads.push({ model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true });
+          continue;
+        }
+        penalise(model, error?.kind || 'transient');
+        failures.push(`${model} → ${String(error?.message || error)}`);
+        if (produced) throw new Error(`The stream failed after it started — ${String(error?.message || error)}`);
+      } finally {
+        stopFirstDeltaTimer();
+        options.signal?.removeEventListener('abort', onCallerAbort);
       }
-      if (!produced) throw new ModelError('the stream produced no content', null, 'unusable');
-      markOk(model);
-      yield { type: 'model', model, provider: providerName() };
-      return;
-    } catch (error: any) {
-      if (options.signal?.aborted) throw error;
-      if (error?.status === 401) throw new Error(`The AI provider rejected the API key — ${error.message}`);
-      try { void reader?.cancel(); } catch { /* already closed */ }
-      penalise(model, error?.kind || 'transient');
-      failures.push(`${model} → ${String(error?.message || error)}`);
-      if (produced) throw new Error(`The stream failed after it started — ${String(error?.message || error)}`);
-    } finally {
-      stopFirstDeltaTimer();
-      options.signal?.removeEventListener('abort', onCallerAbort);
     }
+    if (shouldBreak) break;
   }
   throw new Error(
     `Every configured AI model was busy, unavailable or returned unusable output (tried ${attempts.length}). ` +

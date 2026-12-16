@@ -42,6 +42,7 @@ from app.llm_gateway import (
     api_key as gateway_api_key,
     base_url as gateway_base_url,
     byo_mode,
+    fast_model as gateway_fast_model,
     is_openrouter,
     mark_unsupported,
     prefer_tier,
@@ -130,7 +131,7 @@ class Settings:
             os.getenv("QDRANT_COLLECTION", "eduswarm_knowledge"),
             strong_model(),  # an optional hint, not a requirement
             gateway_base_url(),
-            os.getenv("LLM_FAST_MODEL", ""),
+            gateway_fast_model(),
         )
 
 
@@ -305,6 +306,7 @@ class OpenRouterRag:
         headers = {
             "Authorization": f"Bearer {self.settings.api_key}",
             "Content-Type": "application/json",
+            "User-Agent": "EduSwarm/1.2",
         }
         # Attribution headers are an OpenRouter convention; strict
         # OpenAI-compatible servers may reject unknown headers.
@@ -331,7 +333,7 @@ class OpenRouterRag:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 raw = response.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            detail = exc.read().decode("utf-8", errors="replace")[:1000]
             return exc.code, None, detail
         except Exception as exc:  # URLError, timeout, socket error
             return None, None, f"{type(exc).__name__}: {exc}"
@@ -439,10 +441,12 @@ class OpenRouterRag:
         """
         self._require_key()
         chain = ROUTER.model_chain(self.settings.base_url, self.settings.api_key, include_paid=True)
-        chain = prefer_tier(chain, tier)
+        chain = prefer_tier(chain, tier, is_cooling=lambda model: ROUTER.cooldown_remaining(model) > 0)
         paid = paid_fallback_model()
         free_chain = [model for model in chain if model != paid][:max_attempts]
         models_to_try = free_chain + ([paid] if paid and paid not in free_chain else [])
+        if not models_to_try:
+            raise RuntimeError("No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.")
         started = time.monotonic()
         failures: list[str] = []
         for model in models_to_try:
@@ -487,8 +491,9 @@ class OpenRouterRag:
                 return value, model
             if failures and failures[-1] == "the time budget for this step was exhausted":
                 break
+        label = "configured" if byo_mode(self.settings.base_url) else "free"
         raise RuntimeError(
-            f"Every free AI model was busy, unavailable or returned unusable output (tried {len(models_to_try)}). "
+            f"Every {label} AI model was busy, unavailable or returned unusable output (tried {len(models_to_try)}). "
             "Please retry in a minute. — " + " | ".join(failures[:4])
         )
 
@@ -548,11 +553,17 @@ class OpenRouterRag:
         latest = normalized[-1]["content"] if normalized else ""
         reinforced = system + f"\n\nThe latest learner message is exactly: <learner_message>{latest}</learner_message>\nAnswer it directly."
         full_messages = [{"role": "system", "content": reinforced}, *normalized]
-        chain = prefer_tier(ROUTER.model_chain(self.settings.base_url, self.settings.api_key, include_paid=True), tier)
+        chain = prefer_tier(
+            ROUTER.model_chain(self.settings.base_url, self.settings.api_key, include_paid=True),
+            tier,
+            is_cooling=lambda model: ROUTER.cooldown_remaining(model) > 0,
+        )
         paid = paid_fallback_model()
         attempts = [model for model in chain if model != paid][:STRUCTURED_MAX_ATTEMPTS - 1]
         if paid and paid not in attempts:
             attempts.append(paid)
+        if not attempts:
+            raise RuntimeError("No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.")
         started = time.monotonic()
         total_budget = chat_total_budget_seconds()
         failures: list[str] = []
@@ -560,35 +571,48 @@ class OpenRouterRag:
             remaining = total_budget - (time.monotonic() - started)
             if remaining <= 5:
                 break
-            payload: dict[str, Any] = {
+            base_payload: dict[str, Any] = {
                 "model": model, "messages": full_messages, "temperature": 0.35,
                 "max_tokens": CHAT_MAX_TOKENS, "stream": True,
             }
-            if not byo_mode(self.settings.base_url):
-                payload["reasoning"] = {"enabled": False}
+            payloads = [base_payload]
+            if not byo_mode(self.settings.base_url) and supports(model, "reasoning", self.settings.base_url):
+                payloads = [{**base_payload, "reasoning": {"enabled": False}}]
             produced = False
-            try:
-                # urllib timeout = per-socket-operation (connect / first byte /
-                # each next chunk read), bounded by min(per-call, remaining).
-                for delta in self._post_stream(payload, min(call_timeout_seconds(), remaining)):
-                    produced = True
-                    yield "delta", delta
-                if not produced:
-                    raise ModelAttemptError(model, "unusable", "the stream produced no content")
-                ROUTER.mark_ok(model)
-                yield "model", model
-                return
-            except ModelAttemptError as exc:
-                if exc.status == 401:
-                    raise RuntimeError(f"The AI provider rejected the API key — {_clean_detail(exc.detail)}") from exc
-                ROUTER.penalise(model, exc.kind, exc.detail)
-                failures.append(f"{model} {_clean_detail(exc.detail)}")
-                if produced:
-                    # The learner already saw partial text; never splice.
-                    raise RuntimeError(f"The stream failed after it started: {exc.detail}") from exc
-                continue
+            index = 0
+            while index < len(payloads):
+                payload = payloads[index]
+                index += 1
+                remaining = total_budget - (time.monotonic() - started)
+                if remaining <= 5:
+                    break
+                try:
+                    # urllib timeout = per-socket-operation (connect / first byte /
+                    # each next chunk read), bounded by min(per-call, remaining).
+                    for delta in self._post_stream(payload, min(call_timeout_seconds(), remaining)):
+                        produced = True
+                        yield "delta", delta
+                    if not produced:
+                        raise ModelAttemptError(model, "unusable", "the stream produced no content")
+                    ROUTER.mark_ok(model)
+                    yield "model", model
+                    return
+                except ModelAttemptError as exc:
+                    if exc.status == 401:
+                        raise RuntimeError(f"The AI provider rejected the API key — {_clean_detail(exc.detail)}") from exc
+                    if not produced and exc.status in (400, 422) and payload.get("reasoning") and len(payloads) == 1:
+                        mark_unsupported(model, "reasoning", self.settings.base_url)
+                        payloads.append(base_payload)
+                        continue
+                    ROUTER.penalise(model, exc.kind, exc.detail)
+                    failures.append(f"{model} {_clean_detail(exc.detail)}")
+                    if produced:
+                        # The learner already saw partial text; never splice.
+                        raise RuntimeError(f"The stream failed after it started: {exc.detail}") from exc
+                    break
+        label = "configured" if byo_mode(self.settings.base_url) else "free"
         raise RuntimeError(
-            "Every configured AI model was busy, unavailable or returned unusable output. "
+            f"Every {label} AI model was busy, unavailable or returned unusable output (tried {len(attempts)}). "
             "Please retry in a minute. — " + " | ".join(failures[:4])
         )
 
@@ -603,7 +627,7 @@ class OpenRouterRag:
         try:
             response = urllib.request.urlopen(request, timeout=timeout)
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            detail = exc.read().decode("utf-8", errors="replace")[:1000]
             raise ModelAttemptError(str(payload.get("model")), ROUTER.classify(exc.code, detail), f"HTTP {exc.code}: {detail}", exc.code) from exc
         except Exception as exc:
             raise ModelAttemptError(str(payload.get("model")), "transient", f"{type(exc).__name__}: {exc}") from exc
@@ -621,6 +645,8 @@ class OpenRouterRag:
                     body = json.loads(data)
                 except json.JSONDecodeError:
                     continue
+                if not isinstance(body, dict):
+                    continue
                 if isinstance(body.get("error"), dict):
                     error = body["error"]
                     status = error.get("code") if isinstance(error.get("code"), int) else 502
@@ -630,6 +656,8 @@ class OpenRouterRag:
                     continue
                 delta = choices[0].get("delta") or {}
                 content = delta.get("content")
+                if isinstance(content, list):
+                    content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
                 if isinstance(content, str) and content:
                     yield content
 

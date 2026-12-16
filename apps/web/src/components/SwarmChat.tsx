@@ -83,7 +83,7 @@ const PROMPTS: Record<ChatMode, string[]> = {
 /** Failure heading in the learner's language: configuration faults read as a
  * connection problem, not a mysterious empty reply. */
 function errorHeading(message?: string): string {
-  return /not connected|not paired|missing on the|check LLM_API_KEY|RUNTIME_SECRET/i.test(message || '')
+  return /not connected|not paired|missing on the|does not match|no AI model|check LLM_API_KEY|LLM_STRONG_MODEL|RUNTIME_SECRET|AGENT_RUNTIME_SECRET|insufficient credit|refused access/i.test(message || '')
     ? 'The Dean isn’t connected yet'
     : 'No answer came back';
 }
@@ -401,7 +401,7 @@ export function DeanChat({
       patchAssistant((message) => ({
         ...message,
         content: ghost ? state.text : message.content + text,
-        streaming: true, regenerating: false, stopped: false, error: false,
+        streaming: true, regenerating: false, stopped: false, error: false, errorText: undefined,
       }));
     };
     const scheduleFlush = () => {
@@ -605,8 +605,14 @@ export function DeanChat({
       );
       if (ghost && !streamState.firstDelta) {
         // Hard failure after the server popped the old answer: the ghost is
-        // display-only locally, Retry stays available.
-        patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !message.content, errorText: 'Regenerating didn’t come back — try Retry again.' }));
+        // display-only locally, Retry stays available with the actual error.
+        patchById((message) => ({
+          ...message,
+          streaming: false,
+          regenerating: false,
+          error: !message.content,
+          errorText: streamState.errorText || 'Regenerating didn’t come back — try Retry again.',
+        }));
         setAnnounce('Dean’s reply failed — Retry available');
       } else {
         patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !message.content }));

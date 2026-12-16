@@ -16,6 +16,7 @@ import http from 'node:http';
 // ---------------------------------------------------------------- fake runtime
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+let chatMode: 'delayed' | '503-unconfigured' | '401-mismatch' | 'sse-error' | 'sse-error-empty-recover' = 'delayed';
 
 const runtime = http.createServer((req, res) => {
   const sendJson = (status: number, body: unknown) => {
@@ -39,6 +40,18 @@ const runtime = http.createServer((req, res) => {
       });
     }
     if (req.url === '/v1/chat') {
+      if (chatMode === '503-unconfigured') {
+        return sendJson(503, { code: 'runtime_not_configured', detail: 'runtime_not_configured: set RUNTIME_SECRET' });
+      }
+      if (chatMode === '401-mismatch') {
+        return sendJson(401, { detail: 'runtime secret required' });
+      }
+      if (chatMode === 'sse-error' || chatMode === 'sse-error-empty-recover') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+        res.write('event: error\ndata: {"type":"error","message":"The AI provider rejected the API key — HTTP 401"}\n\n');
+        res.write('event: done\ndata: {"type":"done","model":"","mode":"coach"}\n\n');
+        return res.end();
+      }
       await delay(2_000);
       if (res.destroyed || res.writableEnded) return;
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
@@ -173,4 +186,67 @@ test('chat stream first byte arrives immediately while the runtime thinks', asyn
     `first byte well before the 2s-delayed runtime answer (took ${turn.firstChunkMs}ms)`);
   assert.match(turn.raw, /: connected/, 'immediate SSE comment byte');
   assert.match(turn.raw, /Delayed hello from the Dean\./, 'delayed runtime answer still delivered');
+});
+
+test('chat surfaces runtime 503/401/SSE errors accurately instead of masking them as missing API LLM_API_KEY', async () => {
+  const saved = { LLM_API_KEY: process.env.LLM_API_KEY, OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY, OPENAI_API_KEY: process.env.OPENAI_API_KEY, LLM_BASE_URL: process.env.LLM_BASE_URL, LLM_STRONG_MODEL: process.env.LLM_STRONG_MODEL };
+  delete process.env.LLM_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+  try {
+    const session = await call('/api/chat/sessions', {
+      method: 'POST', headers: demo, body: { title: 'Error diag', mode: 'coach' },
+    });
+    assert.equal(session.status, 201);
+
+    chatMode = '503-unconfigured';
+    const r503 = await streamCall(`/api/chat/sessions/${session.body.id}/messages`, { content: 'hi' }, demo);
+    assert.match(r503.raw, /RUNTIME_SECRET/);
+    assert.doesNotMatch(r503.raw, /missing on the API service/);
+    assert.doesNotMatch(r503.raw, /study runtime is asleep/);
+    assert.equal((r503.raw.match(/event: done/g) || []).length, 1);
+
+    chatMode = '401-mismatch';
+    const r401 = await streamCall(`/api/chat/sessions/${session.body.id}/messages`, { content: 'hi' }, demo);
+    assert.match(r401.raw, /does not match/);
+    assert.doesNotMatch(r401.raw, /LLM_API_KEY/);
+    assert.equal((r401.raw.match(/event: done/g) || []).length, 1);
+
+    chatMode = 'sse-error';
+    const rsse = await streamCall(`/api/chat/sessions/${session.body.id}/messages`, { content: 'hi' }, demo);
+    assert.match(rsse.raw, /rejected the configured API key/);
+    assert.equal((rsse.raw.match(/event: error/g) || []).length, 1);
+    assert.equal((rsse.raw.match(/event: done/g) || []).length, 1);
+
+    // When the API DOES have a working direct model, empty runtime SSE error recovers with zero error/duplicate done.
+    const fakeLlm = http.createServer((req, res) => {
+      if (req.method === 'GET') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ data: [{ id: 'fake/model-70b' }] }));
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('data: {"choices":[{"delta":{"content":"Recovered from direct model."}}]}\n\n');
+      res.write('data: [DONE]\n\n');
+      res.end();
+    });
+    await new Promise<void>((resolve) => fakeLlm.listen(0, '127.0.0.1', resolve));
+    try {
+      chatMode = 'sse-error-empty-recover';
+      process.env.LLM_BASE_URL = `http://127.0.0.1:${(fakeLlm.address() as any).port}`;
+      process.env.LLM_API_KEY = 'fake-key';
+      process.env.LLM_STRONG_MODEL = 'fake/model-70b';
+      const recovered = await streamCall(`/api/chat/sessions/${session.body.id}/messages`, { content: 'hi' }, demo);
+      assert.match(recovered.raw, /Recovered from direct model\./);
+      assert.equal((recovered.raw.match(/event: error/g) || []).length, 0);
+      assert.equal((recovered.raw.match(/event: done/g) || []).length, 1);
+    } finally {
+      fakeLlm.close();
+    }
+  } finally {
+    chatMode = 'delayed';
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
