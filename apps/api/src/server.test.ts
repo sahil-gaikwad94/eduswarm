@@ -211,6 +211,15 @@ test('goals support full lifecycle and profile is editable', async () => {
   assert.equal(patched.body.paused, true);
   const me = await request('/api/me', { method: 'PATCH', headers, body: { dailyMinutes: 45 } });
   assert.equal(me.body.dailyMinutes, 45);
+  // Cover: presets and compressed photos persist; anything else is ignored.
+  const cover = await request('/api/me', { method: 'PATCH', headers, body: { profileCover: 'art:sand' } });
+  assert.equal(cover.body.profileCover, 'art:sand');
+  const reloaded = await request('/api/me', { headers });
+  assert.equal(reloaded.body.profileCover, 'art:sand');
+  const rejected = await request('/api/me', { method: 'PATCH', headers, body: { profileCover: 'javascript:alert(1)' } });
+  assert.equal(rejected.body.profileCover, 'art:sand');
+  const cleared = await request('/api/me', { method: 'PATCH', headers, body: { profileCover: null } });
+  assert.equal(cleared.body.profileCover, null);
   const removed = await request(`/api/goals/${created.body.id}`, { method: 'DELETE', headers });
   assert.equal(removed.status, 204);
 });

@@ -369,9 +369,7 @@
   .h6-bar > i { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
 
   .prof6-cover { position: relative; height: 168px; border-radius: 24px; overflow: hidden; background: #0c0c0b; color: #f5f4ee; }
-  .prof6-dots { position: absolute; inset: 0; background-image: radial-gradient(circle, rgba(245, 244, 238, 0.16) 1px, transparent 1.5px); background-size: 5px 5px; opacity: 0.55; }
-  .prof6-egg { position: absolute; right: 18px; top: 20px; width: 106px; height: 106px; }
-  .prof6-since { position: absolute; left: 20px; bottom: 14px; font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(245, 244, 238, 0.45); }
+  .prof6-since { position: absolute; left: 14px; bottom: 14px; padding: 5px 8px 4px; border-radius: 5px; background: color-mix(in srgb, var(--chalk) 80%, transparent); color: var(--ink); font-family: var(--font-mono); font-size: 8px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; backdrop-filter: blur(6px); }
   .prof6-body { padding: 0 6px; }
   .prof6-tile { margin-top: -46px; position: relative; z-index: 2; width: 88px; }
   .prof6-bubble { position: absolute; left: -10px; bottom: -6px; width: 30px; height: 30px; border-radius: 10px; background: var(--ink); border: 2.5px solid var(--bg); display: grid; place-items: center; z-index: 3; }
@@ -431,26 +429,262 @@
   .chapter-spine { background: transparent; }
   .stage-bg { display: none; }
 
-  /* Covers → printed stocks: eight flat papers, inked motifs, same face in
-     both themes (a real book cover does not flip with the room lights). */
-  .cover[data-ed='0'] { --c-bg: #c7d3af; --c-accent: #5b6b3c; }
-  .cover[data-ed='1'] { --c-bg: #aec6cf; --c-accent: #33586b; }
-  .cover[data-ed='2'] { --c-bg: #ebb694; --c-accent: #9a5527; }
-  .cover[data-ed='3'] { --c-bg: #ead9a0; --c-accent: #8a6414; }
-  .cover[data-ed='4'] { --c-bg: #cfc3de; --c-accent: #5b3a8e; }
-  .cover[data-ed='5'] { --c-bg: #bad6c2; --c-accent: #14705a; }
-  .cover[data-ed='6'] { --c-bg: #eac0cb; --c-accent: #9c3b54; }
-  .cover[data-ed='7'] { --c-bg: #ddd3b8; --c-accent: #6e5410; }
-  .cover { --c-ink: #1b1812; background: var(--c-bg); color: var(--c-ink); border-color: color-mix(in srgb, var(--c-ink) 45%, transparent); }
-  .cover-inner { display: flex; flex-direction: column; }
-  .cover-title { color: var(--c-ink); margin-top: auto; }
-  .cover-kicker { color: color-mix(in srgb, var(--c-ink) 62%, transparent); }
-  .cover-num { color: #8a6414; }
-  .cover-foot { color: color-mix(in srgb, var(--c-ink) 60%, transparent); }
-  .cover-squares { display: flex; gap: 3px; margin-top: 10px; }
-  .cover-squares i { width: 9px; height: 9px; border-radius: 2px; background: transparent; border: 1.5px solid color-mix(in srgb, var(--c-ink) 45%, transparent); }
-  .cover-squares i.hot { background: var(--c-accent); border-color: var(--c-accent); }
-  .cover-xs .cover-squares { display: none; }
+  /* Covers → printed jackets (6.1). Eight paper stocks, twelve subject-aware
+     art plates, two spot inks with a misregistered overprint pass, halftone
+     and grain. Type-led band, built to read at 60 px and at 176 px. A real
+     book cover keeps its face in both themes. */
+  .cover[data-ed='0'] { --c-bg: #c9cfb8; --c-accent: #4f6136; }
+  .cover[data-ed='1'] { --c-bg: #b8c6c9; --c-accent: #2f5a70; }
+  .cover[data-ed='2'] { --c-bg: #ddb79c; --c-accent: #9a4f1f; }
+  .cover[data-ed='3'] { --c-bg: #e3d6ab; --c-accent: #8a6414; }
+  .cover[data-ed='4'] { --c-bg: #d0c9d8; --c-accent: #56347f; }
+  .cover[data-ed='5'] { --c-bg: #bfd0c4; --c-accent: #146b55; }
+  .cover[data-ed='6'] { --c-bg: #e0c3c7; --c-accent: #96354d; }
+  .cover[data-ed='7'] { --c-bg: #d8d0bc; --c-accent: #6e5410; }
+
+  .cover {
+    --c-ink: #171512;
+    container-type: inline-size;
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    border-radius: 5px 11px 11px 5px;
+    background: var(--c-bg);
+    color: var(--c-ink);
+    border: 1.5px solid color-mix(in srgb, var(--c-ink) 68%, transparent);
+    box-shadow: var(--shadow-md);
+    transform: rotateY(-13deg) rotateX(1.5deg) rotateZ(-0.4deg);
+    transform-origin: left center;
+    transition: transform 520ms var(--ease-out), box-shadow 520ms var(--ease-out);
+    isolation: isolate;
+  }
+
+  .cover-art {
+    position: absolute; inset: 0; z-index: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    background: var(--c-bg);
+  }
+  .cover-art-svg {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    transform-origin: 50% 38%;
+    transition: transform 720ms var(--ease-out);
+  }
+  .cover-art-svg .ink { fill: var(--c-ink); }
+  .cover-art-svg .line { fill: none; stroke: var(--c-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .cover-art-svg .accent { fill: var(--c-accent); }
+  .cover-art-svg .accent-line { fill: none; stroke: var(--c-accent); stroke-width: 2.4; stroke-linecap: round; }
+  .cover-art-svg .paper { fill: var(--c-bg); }
+  .cover-art-svg .paper-line { fill: none; stroke: var(--c-bg); stroke-linecap: round; }
+  .cover-art-svg .paper-mark {
+    fill: var(--c-bg); font-family: var(--font-mono); font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .cover-art-svg .type-mark.ghost { fill: var(--c-accent); }
+  .cover-marks .reg { fill: none; stroke: color-mix(in srgb, var(--c-ink) 40%, transparent); stroke-width: 1.1; }
+  .cover-marks .mark { fill: color-mix(in srgb, var(--c-ink) 55%, transparent); }
+  .cover-art-svg .mark {
+    fill: color-mix(in srgb, var(--c-ink) 62%, transparent);
+    font-family: var(--font-mono); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  .cover-art-svg .type-mark {
+    fill: var(--c-ink); font-family: var(--font-display); font-weight: 800; letter-spacing: -0.09em;
+  }
+  /* Risograph misregistration: a whole accent pass, offset a hair, under the
+     key-ink pass. The edge is what makes it feel printed, not generated. */
+  .cover-art-reg {
+    opacity: 0.4;
+    mix-blend-mode: multiply;
+    transform: translate(2.4px, -1.8px);
+  }
+  .cover-art-reg .ink, .cover-art-reg .accent { fill: var(--c-accent); }
+  .cover-art-reg .line, .cover-art-reg .accent-line { stroke: var(--c-accent); }
+  .cover-art-reg .paper { fill: var(--c-bg); }
+  .cover-art-reg .paper-line { stroke: var(--c-bg); }
+  .cover-art-reg .paper-mark { fill: var(--c-bg); }
+  .cover-art-reg .mark, .cover-art-reg .type-mark { fill: var(--c-accent); }
+  .cover-art-key { mix-blend-mode: multiply; }
+
+  .cover-halftone {
+    position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--c-ink) 24%, transparent) 1px, transparent 1.25px);
+    background-size: 9px 9px;
+    opacity: 0.16;
+    mix-blend-mode: multiply;
+  }
+  .cover-grain {
+    position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    opacity: 0.22;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)'/%3E%3C/svg%3E");
+  }
+  /* A single travelling light pass on hover; clipped by the plate. */
+  .cover-art::after {
+    content: '';
+    position: absolute; inset: 0; z-index: 3;
+    background: linear-gradient(112deg, transparent 38%, rgba(255, 255, 255, 0.32) 50%, transparent 62%);
+    transform: translateX(-140%) skewX(-12deg);
+    transition: transform 900ms var(--ease-out);
+    pointer-events: none;
+  }
+
+  .cover-frame {
+    position: absolute; inset: 6px; z-index: 2;
+    border: 1px solid color-mix(in srgb, var(--c-ink) 22%, transparent);
+    border-radius: 3px 8px 8px 3px;
+    pointer-events: none;
+  }
+
+  .cover-kicker {
+    position: absolute; z-index: 4; top: 11px; left: 11px;
+    display: inline-flex; align-items: center; gap: 6px;
+    max-width: 72%; padding: 3px 7px 3px 3px;
+    background: color-mix(in srgb, var(--c-bg) 90%, #fff 10%);
+    border: 1px solid color-mix(in srgb, var(--c-ink) 72%, transparent);
+    border-radius: 3px;
+    box-shadow: 1px 1px 0 color-mix(in srgb, var(--c-ink) 22%, transparent);
+    transform: rotate(-1.2deg);
+    font-family: var(--font-mono); font-size: 0.47rem; font-weight: 700;
+    letter-spacing: 0.13em; text-transform: uppercase;
+    color: var(--c-ink);
+  }
+  .cover-kicker-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cover-glyph {
+    width: 17px; height: 17px; flex: none;
+    display: grid; place-items: center;
+    border: 0; border-radius: 50%;
+    background: var(--c-accent); color: var(--c-bg);
+  }
+  .cover-glyph svg { width: 11px; height: 11px; }
+
+  .cover-num {
+    position: absolute; z-index: 4; top: 11px; right: 11px;
+    width: clamp(29px, 2.6vw, 37px); height: clamp(29px, 2.6vw, 37px);
+    display: grid; place-items: center;
+    border: 1.5px solid var(--c-ink); border-radius: 50%;
+    background: color-mix(in srgb, var(--c-bg) 92%, #fff 8%);
+    color: var(--c-ink);
+    font-family: var(--font-display); font-size: 0.82rem; font-weight: 800;
+    letter-spacing: -0.04em;
+    transform: rotate(5deg);
+  }
+
+  .cover-band {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 5px;
+    min-height: 38%;
+    padding: 12px 12px 10px 22px;
+    background: color-mix(in srgb, var(--c-bg) 86%, #fff 14%);
+    border-top: 1.5px solid var(--c-ink);
+  }
+  .cover-band::before {
+    content: '';
+    position: absolute; top: -2.5px; left: 22px;
+    width: 38px; height: 4px;
+    background: var(--c-accent);
+  }
+  .cover-ticks { display: flex; gap: 2px; width: 100%; }
+  .cover-ticks i { flex: 1; height: 3px; border-radius: 1px; background: color-mix(in srgb, var(--c-ink) 20%, transparent); }
+  .cover-ticks i.lit { background: var(--c-ink); }
+  .cover-ticks i.next { background: var(--c-accent); }
+  .cover-title {
+    font-family: var(--font-display);
+    /* The jacket is the container: type scales with the book, not the
+       viewport, so a thumb-sized edition never breaks a word in half. */
+    font-size: clamp(1rem, 1.42vw, 1.3rem);
+    font-size: clamp(0.62rem, 9cqw, 1.2rem);
+    font-weight: 800; line-height: 0.98; letter-spacing: -0.04em;
+    color: var(--c-ink);
+    text-wrap: balance; overflow-wrap: break-word; hyphens: auto;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .cover-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding-top: 4px;
+    border-top: 1px dashed color-mix(in srgb, var(--c-ink) 34%, transparent);
+    font-family: var(--font-mono); font-size: 0.45rem; font-weight: 700;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: color-mix(in srgb, var(--c-ink) 68%, transparent);
+  }
+
+  /* Trade-book anatomy: a spine on the left, a page block on the right. */
+  .cover-spine {
+    position: absolute; inset: 0 auto 0 0; width: 14px; z-index: 5;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.04) 44%, rgba(0, 0, 0, 0.33));
+    border-right: 1.5px solid color-mix(in srgb, var(--c-ink) 55%, transparent);
+    border-radius: 4px 0 0 4px;
+  }
+  .cover-pages {
+    position: absolute; top: 4px; bottom: 4px; right: -7px; width: 7px; z-index: 0;
+    border-radius: 0 4px 4px 0;
+    background: repeating-linear-gradient(90deg, #f7f4ea 0 1px, #cfc9ba 1px 2px);
+    border: 1px solid rgba(20, 16, 12, 0.4);
+    border-left: 0;
+  }
+
+  /* Motion layer: the jacket leans out, the plate drifts inside it, a light
+     pass crosses once. Touch gets the press, never a stuck hover. */
+  @media (hover: hover) and (pointer: fine) {
+    .book:hover .cover { transform: rotateY(-5deg) rotateX(0) rotateZ(0) translateY(-6px); box-shadow: var(--shadow-lg); }
+    .book:hover .cover-art-svg { transform: scale(1.05) translateY(-3px); }
+    .book:hover .cover-art::after { transform: translateX(140%) skewX(-12deg); }
+  }
+  .book:active .cover { transform: rotateY(-9deg) translateY(-1px) scale(0.988); transition-duration: 120ms; }
+  .book.open .cover { transform: rotateY(-3deg) translateY(-3px); }
+
+  .book-ribbon {
+    position: absolute; z-index: 6; top: -2px; right: 12px;
+    padding: 5px 7px 6px;
+    background: var(--gold);
+    color: #0a0a09;
+    border: 2px solid #0a0a09;
+    border-top: 0;
+    font-size: 0.5625rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+  }
+
+  /* Small editions: same plate, less furniture. */
+  .cover-sm { transform: none; border-radius: 3px 7px 7px 3px; box-shadow: var(--shadow-xs); }
+  .cover-sm .cover-band { min-height: 44%; padding: 6px 5px 6px 10px; gap: 3px; }
+  .cover-sm .cover-band::before { left: 10px; width: 18px; height: 2.5px; top: -2px; }
+  .cover-sm .cover-title { font-size: 0.58rem; line-height: 1.02; -webkit-line-clamp: 3; }
+  .cover-sm .cover-kicker { top: 5px; left: 5px; padding: 2px 4px 2px 2px; font-size: 0.3rem; gap: 3px; transform: none; }
+  .cover-sm .cover-glyph { width: 11px; height: 11px; }
+  .cover-sm .cover-glyph svg { width: 7px; height: 7px; }
+  .cover-sm .cover-num, .cover-sm .cover-foot, .cover-sm .cover-ticks { display: none; }
+  .cover-sm .cover-spine { width: 7px; }
+  .cover-sm .cover-pages { right: -5px; width: 5px; }
+  .cover-sm .cover-frame { inset: 3px; }
+
+  /* Thumbnail editions: the superstructure steps back so the title and the
+     plate keep the space. Container queries follow the jacket, whichever
+     shelf, card or strip it is dropped into. */
+  @container (max-width: 132px) {
+    .cover-kicker-text { display: none; }
+    .cover-kicker { top: 7px; left: 7px; padding: 2px; gap: 0; }
+    .cover-kicker .cover-glyph { width: 15px; height: 15px; }
+    .cover-num { top: 7px; right: 7px; width: 24px; height: 24px; border-width: 1px; font-size: 0.62rem; }
+    .cover-band { padding: 9px 8px 8px 13px; gap: 4px; }
+    .cover-band::before { left: 13px; width: 24px; height: 3px; }
+  }
+
+  .cover-xs { transform: none; border-radius: 3px 6px 6px 3px; box-shadow: var(--shadow-xs); }
+  .cover-xs .cover-band, .cover-xs .cover-kicker, .cover-xs .cover-num, .cover-xs .cover-frame { display: none; }
+  .cover-xs .cover-spine { width: 4px; }
+  .cover-xs .cover-pages { right: -4px; width: 4px; }
+  .cover-xs .cover-halftone { opacity: 0.1; }
+
+  @media (max-width: 640px) {
+    .cover { transform: rotateY(-8deg) rotateZ(-0.3deg); }
+    .cover-band { padding-left: 18px; }
+    .cover-band::before { left: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cover, .cover-art-svg, .cover-art::after { transition: none; }
+    .book:hover .cover, .book:hover .cover-art-svg { transform: none; }
+  }
 
   /* Journey track → simple rows (finalised composition, no rail theatre). */
   .journey-track { display: grid; grid-template-columns: 1fr; gap: 0; overflow: visible; padding: 4px 0; }
@@ -562,8 +796,6 @@
   .prof6-squares i.hot { background: var(--ink); border-color: var(--ink); }
   .prof6-add { width: 100%; margin-top: 10px; border: 1.5px dashed var(--line-2); border-radius: 16px; padding: 14px; background: none; color: var(--ink-3); font-weight: 700; font-size: 0.8rem; cursor: pointer; }
   .prof6-add:active { transform: scale(0.99); }
-  .cover-glyph { display: grid; place-items: center; color: var(--c-accent); border-color: color-mix(in srgb, var(--c-accent) 65%, transparent); }
-  .cover-glyph svg { width: 20px; height: 20px; }
   .gk-face { width: 56px; height: 56px; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); flex: none; }
   .gk-face svg { width: 100%; height: 100%; }
   .gk-spring { display: inline-flex; flex-direction: column; gap: 7px; align-items: flex-start; background: none; border: 0; cursor: pointer; font-size: 0.78rem; font-weight: 700; color: var(--ink-2); }
@@ -669,9 +901,28 @@
   }
 
   /* Paged lesson reader: one section per page, story-style edge taps. */
-  .chapter-section { animation: pageIn 260ms var(--ease-out); }
-  @keyframes pageIn { from { opacity: 0; transform: translateX(14px); } }
-  @media (prefers-reduced-motion: reduce) { .chapter-section { animation: none; } }
+  .chapter-section { position: relative; animation: pageIn 320ms var(--ease-out); }
+  .chapter-main[data-turn='prev'] .chapter-section { animation-name: pageInPrev; }
+  @keyframes pageIn { from { opacity: 0; transform: translateX(18px); } }
+  @keyframes pageInPrev { from { opacity: 0; transform: translateX(-18px); } }
+  /* A sheet of paper catching the light as it lands. */
+  .chapter-section::after {
+    content: ''; position: absolute; inset: -4px -10px; z-index: 2; pointer-events: none;
+    background: linear-gradient(102deg, transparent 40%, color-mix(in srgb, var(--ink) 5%, transparent) 50%, transparent 60%);
+    opacity: 0; animation: pageSheen 560ms var(--ease-out) both;
+  }
+  @keyframes pageSheen {
+    0% { opacity: 0; transform: translateX(-32%); }
+    14% { opacity: 1; }
+    100% { opacity: 0; transform: translateX(32%); }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .read6-seg:hover i { background: var(--ink-3); }
+    .read6-seg.done:hover i { background: var(--ink); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chapter-section, .chapter-section::after { animation: none; }
+  }
   .page-tap { display: none; }
   @media (max-width: 1080px) {
     .page-tap { display: grid; place-items: center; position: fixed; top: calc(var(--topbar-h) + 12px); bottom: calc(var(--dock-h) + 122px + env(safe-area-inset-bottom, 0px)); width: 42px; z-index: 18; background: none; border: 0; color: var(--ink-3); opacity: 0.45; cursor: pointer; }
@@ -683,8 +934,8 @@
 
   /* Profile: layered IG-style — sand cover, menu button, avatar tap opens
      the character sheet, editing lives in sheets behind nav rows. */
-  .prof6-cover { background: #e7dfc8; color: #171512; }
-  .prof6-since { color: color-mix(in srgb, #171512 55%, transparent); }
+  .prof6-cover { background: #12110f; color: #171512; }
+  .prof6-since { color: var(--ink); }
   .prof6-menu { position: absolute; top: 12px; right: 12px; background: color-mix(in srgb, var(--surface) 82%, transparent); }
   .prof6-avatar-btn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
   .prof6-avatar-btn:active { transform: scale(0.97); }
@@ -733,5 +984,77 @@
     .dock-item { font-size: 10px; }
     .ask-orb-core { width: 46px; height: 46px; }
     .h6-feed-agent { width: 64px; }
+  }
+}
+
+
+@layer utilities {
+  /* Profile cover (6.1) — printed editions and photographs.
+     The art fills the banner; chrome floats on chalk chips so it stays legible
+     on ink, sand and photo alike. */
+  .pcover { position: absolute; inset: 0; display: block; overflow: hidden; }
+  .pcover > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .pcover-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pcover-scrim { display: none; }
+  .pcover-halftone {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0.13; mix-blend-mode: multiply;
+    background-image: radial-gradient(circle, rgba(10, 10, 9, 0.6) 1px, transparent 1.3px);
+    background-size: 7px 7px;
+  }
+  .pcover-grain {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0.18; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='pg'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23pg)'/%3E%3C/svg%3E");
+  }
+  .pcover-photo .pcover-halftone { opacity: 0.05; }
+  .pcover-photo .pcover-grain { opacity: 0.08; }
+
+  .prof6-edit {
+    position: absolute; right: 12px; bottom: 12px; z-index: 2;
+    display: inline-flex; align-items: center; gap: 5px;
+    min-height: 30px; padding: 0 11px; border-radius: var(--r-pill);
+    border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
+    background: color-mix(in srgb, var(--chalk) 86%, transparent);
+    color: var(--ink); font: inherit; font-size: 0.72rem; font-weight: 750;
+    cursor: pointer; backdrop-filter: blur(8px);
+    transition: transform 120ms var(--ease-out), background-color 120ms var(--ease-out);
+  }
+  .prof6-edit:active { transform: scale(0.96); }
+  .prof6-edit:focus-visible { outline: none; box-shadow: var(--focus); }
+  @media (hover: hover) and (pointer: fine) { .prof6-edit:hover { background: var(--chalk); } }
+
+  .pcover-sheet { display: grid; gap: 14px; }
+  .pcover-preview {
+    position: relative; display: block; width: 100%; aspect-ratio: 3 / 1;
+    border-radius: 12px; overflow: hidden; background: var(--surface-2);
+    border: 1px solid var(--line);
+  }
+  .pcover-lead { aspect-ratio: 900 / 300; border-radius: 16px; box-shadow: var(--shadow-sm); }
+  .pcover-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .pcover-choice {
+    position: relative; display: grid; gap: 6px; padding: 6px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    cursor: pointer; text-align: left; transition: transform 120ms var(--ease-out), border-color 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+  }
+  .pcover-choice:active { transform: scale(0.97); }
+  .pcover-choice:focus-visible { outline: none; box-shadow: var(--focus); }
+  .pcover-choice.selected { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+  .pcover-choice-label { font-size: 0.72rem; font-weight: 750; color: var(--ink-2); padding-left: 2px; }
+  .pcover-choice-tick {
+    position: absolute; top: 11px; right: 11px; width: 19px; height: 19px;
+    display: grid; place-items: center; border-radius: 50%;
+    background: var(--ink); color: var(--chalk); border: 1.5px solid var(--chalk);
+  }
+  .pcover-upload {
+    display: grid; place-items: center; align-content: center; gap: 3px;
+    aspect-ratio: 3 / 1; padding: 8px; text-align: center;
+    border: 1px dashed var(--line-2); border-radius: 12px;
+    background: var(--surface-2); color: var(--ink-3);
+  }
+  .pcover-upload b { font-size: 0.72rem; color: var(--ink-2); }
+  .pcover-upload small { font-size: 0.56rem; line-height: 1.25; }
+  .pcover-sheet .fine-print { text-align: center; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .prof6-edit, .pcover-choice { transition: none; }
   }
 }

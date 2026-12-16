@@ -6,7 +6,7 @@
  * Saved-reads logic is unchanged from the pre-5.0 page.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, BookOpen, Check, ChevronRight, ExternalLink, Flame, FolderOpen, Layers, ListChecks, LogOut, Menu, Sparkles, Star, Target, Trophy, User as UserIcon, Wrench } from 'lucide-react';
+import { Award, BookOpen, Check, ChevronRight, ExternalLink, Flame, FolderOpen, ImagePlus, Layers, ListChecks, LogOut, Menu, Pencil, Sparkles, Star, Target, Trophy, User as UserIcon, Wrench } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { migrateLegacySaves, readLegacySaveIds, removeLegacySaveId } from '../lib/discoverMigration';
@@ -15,6 +15,7 @@ import { haptic } from '../lib/haptics';
 import { Bar, Ring, Segmented, Sheet } from '../motion/primitives';
 import { Button, Card, Empty, Field, Switch, useToast } from '../components/primitives';
 import { PhotoPicker, UserAvatar, monogram } from '../components/UserAvatar';
+import { PROFILE_COVERS, ProfileCoverArt, ProfileCoverPreview, parseProfileCover, readCoverPhoto, serializeProfileCover, type ProfileCoverValue } from '../components/ProfileCover';
 import { FACES, FaceArt, faceById } from '../components/AvatarFaces';
 import { universeById } from '../lib/theme';
 import type { SkillLevel } from '../app/types';
@@ -45,6 +46,10 @@ export function Profile() {
   const busyRef = useRef<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [faceOpen, setFaceOpen] = useState(false);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [coverDraft, setCoverDraft] = useState<ProfileCoverValue>({ kind: 'art', id: 'ink' });
+  const [coverBusy, setCoverBusy] = useState(false);
+  const coverInputRef = useRef<HTMLInputElement>(null);
   const [faceDraft, setFaceDraft] = useState('rook');
   const [faceTab, setFaceTab] = useState<'faces' | 'mono' | 'photo'>('faces');
   const [error, setError] = useState('');
@@ -124,6 +129,37 @@ export function Profile() {
       toast({ text: 'That face did not save — try again.', tone: 'error' });
     }
     setFaceOpen(false);
+  };
+
+  const openCover = () => {
+    setCoverDraft(parseProfileCover(user?.profileCover));
+    setCoverOpen(true);
+  };
+
+  const uploadCover = async (file: File | undefined) => {
+    if (!file) return;
+    setCoverBusy(true);
+    try {
+      setCoverDraft({ kind: 'photo', photo: await readCoverPhoto(file) });
+    } catch (err) {
+      toast({ text: err instanceof Error ? err.message : 'That photo could not be read.', tone: 'error' });
+    } finally {
+      setCoverBusy(false);
+    }
+  };
+
+  const saveCover = async () => {
+    if (!user) return;
+    haptic('select');
+    const serialized = serializeProfileCover(coverDraft);
+    setUser({ ...user, profileCover: serialized });
+    setCoverOpen(false);
+    try {
+      setUser(await apiPatch('/api/me', { profileCover: serialized }));
+      toast({ text: coverDraft.kind === 'photo' ? 'Cover photo set' : 'Cover updated' });
+    } catch {
+      toast({ text: 'That cover did not save — try again.', tone: 'error' });
+    }
   };
 
   const saveSettings = async (event: React.FormEvent) => {
@@ -242,9 +278,11 @@ export function Profile() {
     <>
       <div className="prof6 animate-rise">
         <div className="prof6-cover">
-          <div className="prof6-dots" aria-hidden="true" />
-          <svg className="prof6-egg" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 14C138 16 176 50 179 94C182 140 143 173 100 175C57 177 22 142 21 96C20 50 62 12 100 14Z" fill="#171512" /><ellipse cx="78" cy="88" rx="8" ry="15" fill="#E7DFC8" /><ellipse cx="122" cy="88" rx="8" ry="15" fill="#E7DFC8" /></svg>
+          <ProfileCoverArt value={parseProfileCover(user.profileCover)} name={user.name} />
           <span className="prof6-since">Member since {joined || '2026'}</span>
+          <button type="button" className="prof6-edit" onClick={openCover}>
+            <Pencil size={11} aria-hidden /> Edit cover
+          </button>
           <button type="button" className="icon-btn prof6-menu" onClick={() => setEditOpen(true)} aria-label="Edit profile">
             <Menu size={18} />
           </button>
@@ -305,6 +343,11 @@ export function Profile() {
         <button type="button" className="prof-nav-row" onClick={openFace}>
           <span className="prof-nav-icon" aria-hidden><Sparkles size={17} /></span>
           <span className="prof-nav-copy"><b>Character &amp; photo</b><small>{characterSub}</small></span>
+          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
+        </button>
+        <button type="button" className="prof-nav-row" onClick={openCover}>
+          <span className="prof-nav-icon" aria-hidden><ImagePlus size={17} /></span>
+          <span className="prof-nav-copy"><b>Cover</b><small>{user.profileCover?.startsWith('photo:') ? 'Your photo' : 'Printed edition'}</small></span>
           <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
         </button>
         <button type="button" className="prof-nav-row" onClick={() => setSavedOpen(true)}>
@@ -579,6 +622,65 @@ export function Profile() {
               <p className="fine-print" style={{ textAlign: 'center' }}>Twelve faces. One is yours — or keep the egg.</p>
             </>
           )}
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={coverOpen}
+        onClose={() => setCoverOpen(false)}
+        title="Set the cover."
+        eyebrow="Profile edition"
+        footer={(
+          <>
+            <Button onClick={() => void saveCover()}>Use this cover</Button>
+            <Button variant="ghost" onClick={() => setCoverDraft({ kind: 'art', id: 'ink' })}>Reset</Button>
+          </>
+        )}
+      >
+        <div className="pcover-sheet">
+          <ProfileCoverPreview value={coverDraft} name={user.name} className="pcover-lead" />
+          <div className="pcover-grid" role="radiogroup" aria-label="Cover designs">
+            {PROFILE_COVERS.map((item) => {
+              const value: ProfileCoverValue = { kind: 'art', id: item.id };
+              const selected = coverDraft.kind === 'art' && coverDraft.id === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={cx('pcover-choice', selected && 'selected')}
+                  onClick={() => { setCoverDraft(value); haptic('select'); }}
+                >
+                  <ProfileCoverPreview value={value} name={user.name} />
+                  <span className="pcover-choice-label">{item.label}</span>
+                  {selected && <span className="pcover-choice-tick" aria-hidden><Check size={11} /></span>}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={coverDraft.kind === 'photo'}
+              className={cx('pcover-choice pcover-choice-photo', coverDraft.kind === 'photo' && 'selected')}
+              onClick={() => coverInputRef.current?.click()}
+              disabled={coverBusy}
+            >
+              {coverDraft.kind === 'photo'
+                ? <ProfileCoverPreview value={coverDraft} name={user.name} />
+                : <span className="pcover-upload"><ImagePlus size={20} aria-hidden /><b>{coverBusy ? 'Reading…' : 'Your photo'}</b><small>Wide crop, stored on your account</small></span>}
+              <span className="pcover-choice-label">{coverDraft.kind === 'photo' ? 'Replace photo' : 'Upload photo'}</span>
+              {coverDraft.kind === 'photo' && <span className="pcover-choice-tick" aria-hidden><Check size={11} /></span>}
+            </button>
+          </div>
+          <input
+            ref={coverInputRef}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(event) => { void uploadCover(event.target.files?.[0]); event.target.value = ''; }}
+          />
+          <p className="fine-print">Eight printed editions, or a photograph of your own. The cover is cropped wide and kept with your profile.</p>
         </div>
       </Sheet>
     </>

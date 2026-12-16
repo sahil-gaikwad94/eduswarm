@@ -20,6 +20,8 @@ export type User = {
   dailyMinutes: number;
   targetDate?: string | null;
   avatar: AvatarSpec;
+  /** Printed profile cover preset (`art:ink`) or an uploaded photo (`photo:data:…`). */
+  profileCover?: string | null;
   goals: Goal[];
   activeGoal?: string;
   createdAt: string;

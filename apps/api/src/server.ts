@@ -775,6 +775,13 @@ app.patch('/api/me', async (req: Request, res: Response) => {
   if (Number.isFinite(Number(body.dailyMinutes))) patch.dailyMinutes = Math.max(15, Math.min(240, Number(body.dailyMinutes)));
   if (body.targetDate === null || /^\d{4}-\d{2}-\d{2}$/.test(String(body.targetDate || ''))) patch.targetDate = body.targetDate || null;
   if (body.avatar && typeof body.avatar === 'object') patch.avatar = body.avatar;
+  if (body.profileCover === null) patch.profileCover = null;
+  else if (typeof body.profileCover === 'string' && /^(art:[a-z]+|photo:data:image\/[a-z+]+;base64,)/.test(body.profileCover)) {
+    // Covers are client-compressed (1280×480 JPEG) but cap the payload so a
+    // hand-rolled request cannot store an arbitrary document in the user row.
+    if (body.profileCover.length > 900_000) return res.status(413).json({ error: 'Cover image is too large.' });
+    patch.profileCover = body.profileCover;
+  }
   // Active learning universe: switching it must survive reloads and devices.
   const activeGoal = String(body.activeGoal || '');
   if (activeGoal) {

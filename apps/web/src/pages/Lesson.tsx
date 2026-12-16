@@ -289,7 +289,9 @@ export function Lesson() {
   })();
   const depthLabel = pack?.depth === 'eli5' ? 'ELI5' : pack?.depth === 'deep' ? 'Deep dive' : 'Standard';
   const minutesLeft = Math.max(1, Math.round(sections.slice(active).reduce((sum, section) => sum + String(section.body).split(/\s+/).length, 0) / 220));
+  const [turn, setTurn] = useState<'next' | 'prev'>('next');
   const goTo = (index: number) => {
+    setTurn(index < active ? 'prev' : 'next');
     setActive(index);
     articleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -526,7 +528,7 @@ export function Lesson() {
             </div>
           </aside>
 
-          <article className={cx('chapter-main', `read-${readSize}`)} ref={articleRef} onMouseUp={captureSelection} onKeyUp={captureSelection}
+          <article className={cx('chapter-main', `read-${readSize}`)} data-turn={turn} ref={articleRef} onMouseUp={captureSelection} onKeyUp={captureSelection}
             onTouchStart={(event) => { touchXRef.current = event.touches[0]?.clientX ?? null; }}
             onTouchEnd={(event) => {
               const startX = touchXRef.current; touchXRef.current = null;

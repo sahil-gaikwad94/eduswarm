@@ -9,6 +9,8 @@ import {
   Select, Skeleton, Switch, Textarea, Tooltip, useToast,
 } from '../components/primitives';
 import { Ring } from '../motion/primitives';
+import { BookCover } from '../components/SubjectShelf';
+import { PROFILE_COVERS, ProfileCoverPreview } from '../components/ProfileCover';
 import { ArrowRight, ArrowUpRight, BookOpen, Flame, Search, Sparkles, Star } from 'lucide-react';
 import '../design/gallery.css';
 
@@ -20,6 +22,7 @@ const INDEX = [
   { id: 'gk-inputs', n: '05', title: 'Inputs', desc: 'Fields with hints and errors wired in.' },
   { id: 'gk-navigation', n: '06', title: 'Navigation', desc: 'Tabs and segmented controls, one shared thumb.' },
   { id: 'gk-feedback', n: '07', title: 'Feedback', desc: 'Skeletons, banners, toasts and empty states.' },
+  { id: 'gk-jackets', n: '08', title: 'Jackets', desc: 'Subject-aware plates, two spot inks, type-led bands.' },
 ];
 
 function Section({ id, n, title, note, children }: { id: string; n: string; title: string; note?: string; children: React.ReactNode }) {
@@ -207,6 +210,30 @@ export function KitGallery() {
             <button className="seg-btn">Dark</button>
           </div>
         </Row>
+      </Section>
+
+      <Section id="gk-jackets" n="08" title="Jackets" note="Every subject has a printed jacket: a stock, a subject-aware plate, a misregistered accent pass, halftone, grain, and a title band that survives a 60 px thumbnail.">
+        <div className="gk-jacket-grid">
+          {['Operating Systems', 'DBMS', 'Computer Networks', 'Theory of Computation', 'Data Structures & Algorithms', 'Machine Learning', 'Discrete Mathematics', 'Computer Organization', 'Compiler Design', 'Calculus', 'Digital Logic', 'Organic Chemistry'].map((module, i) => (
+            <div className="gk-jacket" key={module}>
+              <BookCover module={module} index={i} glyph="" universe="GATE CSE" total={9} done={i % 6} />
+              <small>{module}</small>
+            </div>
+          ))}
+        </div>
+        <div className="gk-jacket-sizes">
+          <BookCover module="Operating Systems" index={0} glyph="" universe="GATE CSE" total={9} done={5} size="sm" />
+          <BookCover module="DBMS" index={1} glyph="" universe="GATE CSE" total={7} done={3} size="xs" />
+          <span className="muted">sm · xs — the same face at chip and fan sizes</span>
+        </div>
+        <div className="gk-profile-covers">
+          {PROFILE_COVERS.map((cover) => (
+            <div className="gk-profile-cover" key={cover.id}>
+              <ProfileCoverPreview value={{ kind: 'art', id: cover.id }} name="Aarav Mehta" />
+              <small>{cover.label}</small>
+            </div>
+          ))}
+        </div>
       </Section>
 
       <Section id="gk-feedback" n="07" title="Feedback" note="Skeletons hold space, banners explain, toasts confirm.">

@@ -1,7 +1,7 @@
 /** The shared UI vocabulary. Styling lives in design/components.css. */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
-import { Bookmark, Check, Copy } from 'lucide-react';
+import { Bookmark, Check, Copy, X } from 'lucide-react';
 import { copyText, cx, initials } from '../lib/format';
 import { SPRING } from '../motion/primitives';
 
@@ -370,9 +370,17 @@ export function Badge({ tone = 'neutral', className, children }: {
 }
 
 export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (next: boolean) => void; label: string }) {
+  const reduced = useReducedMotion();
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} className="switch" onClick={() => onChange(!checked)}>
-      <span />
+      {/* The knob rides a spring, not a keyframe: it settles into place with a
+          little mass, and squashes under the finger via CSS. */}
+      <motion.span
+        aria-hidden
+        initial={false}
+        animate={{ x: checked ? 22 : 0 }}
+        transition={reduced ? { duration: 0 } : SPRING.pop}
+      />
     </button>
   );
 }
@@ -516,14 +524,27 @@ const ToastContext = createContext<{ toast: (input: ToastInput) => void }>({ toa
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const reduced = useReducedMotion();
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
+  const timers = useRef(new Map<number, number>());
+
+  const dismiss = useCallback((id: number) => {
+    window.clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
+    setItems((prev) => prev.filter((item) => item.id !== id));
+  }, []);
 
   const toast = useCallback((input: ToastInput) => {
     const id = nextId.current++;
     setItems((prev) => [...prev.slice(-3), { ...input, id }]);
-    window.setTimeout(() => setItems((prev) => prev.filter((item) => item.id !== id)), 3400);
+    timers.current.set(id, window.setTimeout(() => {
+      timers.current.delete(id);
+      setItems((prev) => prev.filter((item) => item.id !== id));
+    }, 3400));
   }, []);
+
+  useEffect(() => () => { timers.current.forEach((timer) => window.clearTimeout(timer)); }, []);
 
   const value = useMemo(() => ({ toast }), [toast]);
 
@@ -544,6 +565,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             >
               {item.icon}
               <span>{item.text}</span>
+              <button type="button" className="toast-close" onClick={() => dismiss(item.id)} aria-label="Dismiss">
+                <X size={12} aria-hidden />
+              </button>
+              {!reduced && <motion.span className="toast-bar" aria-hidden initial={{ scaleX: 1 }} animate={{ scaleX: 0 }} transition={{ duration: 3.4, ease: 'linear' }} />}
             </motion.div>
           ))}
         </AnimatePresence>
