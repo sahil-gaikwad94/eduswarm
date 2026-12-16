@@ -460,8 +460,8 @@ export function summarizeFailure(reason: string): string {
   if (/unreachable|ECONNREFUSED|fetch failed|Connection refused|runtime is unavailable/i.test(text)) return 'the AI runtime was asleep or unreachable';
   if (/Every (configured )?AI model|models? (was|were) busy|busy, unavailable/i.test(text)) return 'every available AI model was busy or returned unusable output';
   if (/citation/i.test(text)) return 'the lesson could not be verified against its sources';
-  if (/runtime_not_configured|runtime secret required/i.test(text)) return 'the AI runtime is not configured — its shared secret is missing on the agent service (RUNTIME_SECRET)';
-  if (/No LLM API key is configured/i.test(text)) return 'no AI provider key is configured — set LLM_API_KEY on the API service';
+  if (/runtime_not_configured|runtime secret required/i.test(text)) return 'the AI runtime secret is missing on the agent service — set RUNTIME_SECRET, then retry';
+  if (/No LLM API key is configured|LLM_API_KEY.*not configured|OPENROUTER_API_KEY.*not configured/i.test(text)) return 'the AI provider key is missing on the API service — set LLM_API_KEY, then retry';
   return 'the AI team hit a provider problem';
 }
 

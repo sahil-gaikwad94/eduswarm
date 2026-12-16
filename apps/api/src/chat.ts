@@ -348,6 +348,15 @@ function imageDimensions(extension: string, buffer: Buffer): { width: number; he
   return null;
 }
 
+/** One learner-facing failure line. Configuration faults get no false "retry
+ * in a minute" promise; transient provider faults still invite a retry. */
+function learnerFailureLine(summary: string): string {
+  const clean = summary.trim().replace(/\.$/, '');
+  const sentence = `${clean[0].toUpperCase()}${clean.slice(1)}.`;
+  if (/missing|not connected|not paired|api key/i.test(clean)) return sentence;
+  return `${sentence.slice(0, -1)} — please retry in a minute.`;
+}
+
 /** Framed context blocks shared shape for the direct-model fallback prompt. */
 function attachmentContextBlock(attachments: AttachmentPayload[], tutorials: TutorialPayload[]): string {
   const bits: string[] = [];
@@ -1171,8 +1180,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
           if (event === 'tool_result') toolTrail.push({ tool: data.tool, ok: data.ok, summary: data.summary });
           if (event === 'error' && data?.message) {
             // M9: raw runtime/provider error text never reaches the learner.
-            const summary = summarizeFailure(String(data.message));
-            send('error', { ...data, message: `${summary[0].toUpperCase()}${summary.slice(1)}.` });
+            send('error', { ...data, message: learnerFailureLine(summarizeFailure(String(data.message))) });
           }
           if (event === 'text_delta' || event === 'done' || event === 'ui_widget' || event === 'tool_start' || event === 'tool_result' || event === 'consultant' || event === 'thinking' || event === 'start') send(event, data);
         });
@@ -1220,7 +1228,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
             send('text_delta', { type: 'text_delta', text: answer });
             send('done', { type: 'done', model: result.model, mode, fallback: true });
           } catch (error: any) {
-            send('error', { type: 'error', message: (() => { const sum = summarizeFailure(String(error?.message || '')); return `${sum[0].toUpperCase()}${sum.slice(1)} — please retry in a minute.`; })() });
+            send('error', { type: 'error', message: learnerFailureLine(summarizeFailure(String(error?.message || ''))) });
             send('done', { type: 'done', model: '', mode, fallback: true });
           }
         }

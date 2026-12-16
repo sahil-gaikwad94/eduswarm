@@ -10,8 +10,15 @@
 # every /v1/* AI call 503'd `runtime_not_configured`, and the API's direct
 # fallback had no provider key either — all AI was dead.)
 # After editing this file: Dashboard -> Blueprint -> Sync (one click), then
-# redeploy both services. Verify: GET agent /ready shows
-# runtimeSecretConfigured:true; GET api /health shows ai.llmKeyConfigured.
+# redeploy BOTH eduswarm-api and eduswarm-agent. Verify:
+#   GET https://eduswarm-api.onrender.com/health
+#     -> ai.llmKeyConfigured:true, ai.runtimeSecretConfigured:true
+#   GET https://eduswarm-agent.onrender.com/ready
+#     -> runtimeSecretConfigured:true
+# If ai.llmKeyConfigured is still false, open eduswarm-api -> Environment and
+# confirm LLM_API_KEY / LLM_STRONG_MODEL exist there (Blueprint fromService
+# copies them from eduswarm-agent on Sync; dashboard-only edits on the agent
+# are not noticed until the next Sync).
 # [ ] Still dashboard-set (sync:false): GOOGLE_CLIENT_ID/SECRET (api),
 #     MONGODB_URI, REDIS_URL (api), and the provider keys on eduswarm-agent
 #     (LLM_API_KEY or OPENROUTER_API_KEY, plus LLM_BASE_URL / LLM_STRONG_MODEL
@@ -94,26 +101,15 @@ services:
           name: eduswarm-agent
           type: web
           envVarKey: LLM_API_KEY
-      - key: OPENROUTER_API_KEY
-        fromService:
-          name: eduswarm-agent
-          type: web
-          envVarKey: OPENROUTER_API_KEY
       - key: LLM_STRONG_MODEL
         fromService:
           name: eduswarm-agent
           type: web
           envVarKey: LLM_STRONG_MODEL
       - key: LLM_FAST_MODEL
-        fromService:
-          name: eduswarm-agent
-          type: web
-          envVarKey: LLM_FAST_MODEL
+        sync: false
       - key: LLM_FALLBACK_MODELS
-        fromService:
-          name: eduswarm-agent
-          type: web
-          envVarKey: LLM_FALLBACK_MODELS
+        sync: false
       - key: LLM_PAID_FALLBACK_MODEL
         sync: false
       - key: AGENT_RUNTIME_TIMEOUT_MS
@@ -151,16 +147,11 @@ services:
     envVars:
       # Shared-secret gate for /v1/* (main.py reads RUNTIME_SECRET first, then
       # AGENT_RUNTIME_SECRET). C1: RUNTIME_SECRET is the single generated
-      # source; AGENT_RUNTIME_SECRET here and the API's slot both copy it via
-      # fromService, so the pairing cannot drift or be left unset (the
-      # 2026-12-15 outage was exactly "unset -> 503 runtime_not_configured").
+      # source; the API's AGENT_RUNTIME_SECRET slot copies it via fromService,
+      # so the pairing cannot drift or be left unset (the 2026-12-15 outage was
+      # exactly "unset -> 503 runtime_not_configured").
       - key: RUNTIME_SECRET
         generateValue: true
-      - key: AGENT_RUNTIME_SECRET
-        fromService:
-          name: eduswarm-agent
-          type: web
-          envVarKey: RUNTIME_SECRET
       - key: EDUSWARM_STATE_DIR
         value: /tmp/eduswarm-state
       # Same BYO provider as the API. The SQLite FTS5 index over all 299
