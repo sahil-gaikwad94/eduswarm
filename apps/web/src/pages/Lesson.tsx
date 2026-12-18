@@ -14,7 +14,7 @@ import { MODEL_TIMEOUT_MS, apiGet, apiPost, apiPut } from '../lib/api';
 import { BAND_LABEL, clamp, cx, masteryBand, safeExternalHref } from '../lib/format';
 import { celebrate, originOf } from '../motion/celebrate';
 import { HoldButton, Ring } from '../motion/primitives';
-import { Banner, Button, Card, Empty, Mood, RadioGroup, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
+import { Banner, Button, Card, Empty, Mood, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
 import { ArticleReader } from '../components/Reader';
 import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText';
 import { StudyText } from '../components/StudyText';
@@ -23,11 +23,6 @@ import { StudioDrawer, type StudioTab } from '../components/StudioDrawer';
 import { SwarmJobCard } from '../components/SwarmJobCard';
 import { sectionTerms } from '../lib/study';
 
-const DEPTHS = [
-  { id: 'eli5', label: 'ELI5', hint: 'Story first, no jargon' },
-  { id: 'standard', label: 'Standard', hint: 'Full exam-grade kit' },
-  { id: 'deep', label: 'Deep', hint: 'Proofs, systems, drills' },
-];
 const PROMPTS = ['Why does this fail on empty input?', 'Give me a worked example', 'What is the usual exam trap?'];
 
 type DoubtAnswer = { answer: string; related?: Array<{ id: string; question: string; explanation: string }> };
@@ -37,13 +32,16 @@ function readChecks(topicId: string): number[] {
 }
 
 export function Lesson() {
-  const { selected, pack, job, jobError, topics, completed, mastery, guest, start, complete, choose, navigate, requireAccount, clearJobError, openChat } = useApp();
+  const { selected, pack, job, jobError, topics, completed, mastery, guest, start, activateEdition, complete, choose, navigate, requireAccount, clearJobError, openChat } = useApp();
   const { toast } = useToast();
   const articleRef = useRef<HTMLElement>(null);
   const touchXRef = useRef<number | null>(null);
   const completeRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
-  const [depth, setDepth] = useState('standard');
+  const [editions, setEditions] = useState<any[]>([]);
+  const [editionBusy, setEditionBusy] = useState(false);
+  const [plannedManifest, setPlannedManifest] = useState<any>(null);
+  const [comparison, setComparison] = useState<Record<string, any>>({});
   const [bannerOpen, setBannerOpen] = useState(true);
   const [checks, setChecks] = useState<number[]>([]);
   const [readSize, setReadSize] = useState<'sm' | 'md' | 'lg'>(() => {
@@ -169,9 +167,28 @@ export function Lesson() {
     return () => window.removeEventListener('scroll', dismiss, { capture: true });
   }, [selText]);
 
+  // Planned scope before spending a model call: the authored manifest is the
+  // coverage contract the learner can inspect. There is one generation type
+  // (the exhaustive complete chapter), so no mode/level parameters are sent.
   useEffect(() => {
-    setDepth(pack?.depth || 'standard');
-  }, [pack?.topicId, pack?.depth]);
+    if (!topicId) { setPlannedManifest(null); return undefined; }
+    let alive = true;
+    apiGet(`/api/learning/plan?topicId=${encodeURIComponent(topicId)}`)
+      .then((data) => { if (alive) setPlannedManifest(data?.manifest || null); })
+      .catch(() => { if (alive) setPlannedManifest(null); });
+    return () => { alive = false; };
+  }, [topicId]);
+
+  // Edition history (authored baseline + every generated version). Refetched
+  // when a job settles so a new edition appears without a reload.
+  useEffect(() => {
+    if (!topicId || guest) { setEditions([]); return undefined; }
+    let alive = true;
+    apiGet(`/api/learning/editions/${encodeURIComponent(topicId)}`)
+      .then((data) => { if (alive) setEditions(Array.isArray(data.editions) ? data.editions : []); })
+      .catch(() => { if (alive) setEditions([]); });
+    return () => { alive = false; };
+  }, [topicId, guest, job]);
 
   useEffect(() => {
     if (!topicId) return;
@@ -275,7 +292,35 @@ export function Lesson() {
     toast({ text: 'Place lit · +40 XP', tone: 'success', icon: <Check size={16} /> });
   };
 
-  const depthLabel = pack?.depth === 'eli5' ? 'ELI5' : pack?.depth === 'deep' ? 'Deep dive' : 'Standard';
+  const restoreEdition = async (editionId: string) => {
+    if (!selected || editionBusy) return;
+    setEditionBusy(true);
+    try {
+      await activateEdition(selected, editionId);
+      const history = await apiGet(`/api/learning/editions/${encodeURIComponent(selected.id)}`).catch(() => null);
+      if (history) setEditions(Array.isArray(history.editions) ? history.editions : []);
+      setComparison({});
+      toast({ text: 'Edition restored', tone: 'success', icon: <Check size={16} /> });
+    } catch (e) {
+      toast({ text: (e as Error).message || 'Could not restore that edition.', tone: 'error' });
+    } finally {
+      setEditionBusy(false);
+    }
+  };
+
+  const compareEdition = async (editionId: string) => {
+    const active = editions.find((edition) => edition.active);
+    if (!selected || !active || active.id === editionId) return;
+    try {
+      const data = await apiGet(`/api/learning/editions/${encodeURIComponent(selected.id)}/compare?from=${encodeURIComponent(editionId)}&to=${encodeURIComponent(active.id)}`);
+      setComparison((prev) => ({ ...prev, [editionId]: data }));
+    } catch (e) {
+      toast({ text: (e as Error).message || 'Could not compare editions.', tone: 'error' });
+    }
+  };
+
+  const scope = plannedManifest || pack?.manifest;
+  const scopeTarget = (scope?.sections || []).reduce((sum: number, section: any) => sum + Number(section?.targetWords?.ideal || 0), 0);
   const minutesLeft = Math.max(1, Math.round(sections.slice(active).reduce((sum, section) => sum + String(section.body).split(/\s+/).length, 0) / 220));
   const [turn, setTurn] = useState<'next' | 'prev'>('next');
   const goTo = (index: number) => {
@@ -346,7 +391,6 @@ export function Lesson() {
                 </Mood>
                 <span className="meta-fact"><Clock size={14} /> {pack.readingMinutes || selected.minutes} min</span>
                 <span className="meta-fact"><List size={14} /> {sections.length} parts</span>
-                <span className="meta-fact"><Layers size={14} /> {depthLabel}</span>
               </>
             )}
           </div>
@@ -420,7 +464,7 @@ export function Lesson() {
             {guest ? (
               <Button size="sm" onClick={() => requireAccount()}>Sign in free</Button>
             ) : (
-              <Button size="sm" variant="soft" icon={<Sparkles size={14} />} onClick={() => void start(selected, depth, true)}>AI expansion</Button>
+              <Button size="sm" variant="soft" icon={<Sparkles size={14} />} onClick={() => void start(selected, true)}>AI expansion</Button>
             )}
             <Button size="sm" variant="ghost" onClick={() => setBannerOpen(false)}>Keep reading</Button>
           </div>
@@ -495,24 +539,42 @@ export function Lesson() {
                   ? 'The chapter is complete on its own. Generate a second, cited version.'
                   : 'Generate a fresh, cited version. This chapter stays saved.'}
               </p>
-              <RadioGroup
-                className="depth-picker"
-                ariaLabel="Explanation depth"
-                options={DEPTHS.map((option) => ({ value: option.id, label: option.label }))}
-                value={depth}
-                onChange={(value) => setDepth(value)}
-                optionClassName={(_option, selected) => cx('depth-option', selected && 'active')}
-                renderOption={(option) => (
-                  <>
-                    <b>{option.label}</b>
-                    <small>{DEPTHS.find((item) => item.id === option.value)?.hint}</small>
-                  </>
-                )}
-              />
-              <Button variant="soft" block icon={<Sparkles size={16} />} disabled={Boolean(job)} onClick={() => void start(selected, depth, true)}>
+              {scope && (
+                <small className="muted">
+                  Planned scope: {scope.sections?.length || 0} sections · {scope.wordFloor || scope.word_floor || 0}+ words
+                  {scopeTarget ? ` · ~${scopeTarget} target` : ''}
+                </small>
+              )}
+              <Button variant="soft" block icon={<Sparkles size={16} />} disabled={Boolean(job)} onClick={() => void start(selected, true)}>
                 {isLocal ? 'Generate AI expansion' : 'Regenerate chapter'}
               </Button>
               <small className="muted">If generation is unavailable, the chapter you are reading stays available.</small>
+              {editions.length > 1 && (
+                <details>
+                  <summary className="muted">Edition history ({editions.length})</summary>
+                  <div style={{ display: 'grid', gap: 6, marginTop: 6 }}>
+                    {editions.slice(0, 6).map((edition: any) => (
+                      <div key={edition.id} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span className="pill">v{edition.version}</span>
+                        <small className="muted">{edition.kind === 'authored_baseline' ? 'Authored' : 'Generated edition'} · {edition.sectionCount || 0} parts</small>
+                        {edition.active
+                          ? <span className="pill pill-lime">Active</span>
+                          : (
+                            <>
+                              <button type="button" className="btn btn-ghost btn-sm" disabled={editionBusy} onClick={() => void restoreEdition(edition.id)}>Restore</button>
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void compareEdition(edition.id)}>Compare</button>
+                            </>
+                          )}
+                        {comparison[edition.id] && (
+                          <small className="muted" style={{ flexBasis: '100%' }}>
+                            vs active: +{comparison[edition.id].sections?.added?.length || 0} / −{comparison[edition.id].sections?.removed?.length || 0} sections · {comparison[edition.id].words?.from || 0} → {comparison[edition.id].words?.to || 0} words
+                          </small>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
             </div>
           </aside>
 

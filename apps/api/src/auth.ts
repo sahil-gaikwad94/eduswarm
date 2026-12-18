@@ -6,11 +6,14 @@
  * which caused the endless "sign in with Google again" loop on new browsers.
  *
  * Fix: after OAuth, the API redirects to the web app with a single-use login
- * code. The app exchanges it for a long-lived signed Bearer token stored in
- * localStorage and sent as an Authorization header. Cookies remain as a
+ * code. The app exchanges it for a short-lived (two-hour) signed Bearer access
+ * token plus a rotating refresh token backed by a server-side session row;
+ * the access token rides in the Authorization header. Cookies remain as a
  * best-effort fallback for same-origin deployments.
  *
- * Tokens and codes are HMAC-signed with SESSION_SECRET (stateless, no store).
+ * Access tokens and login codes are HMAC-signed with SESSION_SECRET
+ * (stateless). Refresh tokens are signed the same way but bound to a
+ * server-side session row so they can rotate, expire and be revoked.
  *
  * Hardening (audit M1/M3): bearer tokens (`typ:'bearer'`) and single-use
  * login codes (`typ:'login'`) are different token types. The HMAC is computed
@@ -27,7 +30,7 @@
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
-export type TokenTyp = 'bearer' | 'login';
+export type TokenTyp = 'bearer' | 'login' | 'refresh';
 
 const PLACEHOLDER_SECRETS = new Set([
   'replace-with-a-long-random-value',
@@ -62,7 +65,13 @@ function secret(): string {
   return 'development-only-session-secret';
 }
 
-const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 30;
+/**
+ * Access-token lifetime (audit P2/XSS mitigation): a stolen localStorage
+ * bearer is useless after this window; the refresh token rotates on every
+ * use and a replayed one revokes the family.
+ */
+export const ACCESS_TOKEN_TTL_MS = 1000 * 60 * 60 * 2;
+export const REFRESH_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 const CODE_TTL_MS = 1000 * 60 * 5;
 /** Redeemed login codes → their expiry (ms). Insertion-ordered for eviction. */
 const usedCodes = new Map<string, number>();
@@ -123,12 +132,12 @@ function verifiedPayload(token: string, expectedTyp: TokenTyp): Record<string, a
   }
 }
 
-/** Long-lived Bearer token binding a user id + token version (`tv`). */
-export function issueToken(userId: string, tokenVersion = 0): string {
+/** Short-lived Bearer access token binding a user id + token version (`tv`). */
+export function issueToken(userId: string, tokenVersion = 0, ttlMs: number = ACCESS_TOKEN_TTL_MS): string {
   const tv = Number.isFinite(Number(tokenVersion)) && Number(tokenVersion) >= 0 ? Math.trunc(Number(tokenVersion)) : 0;
   const payload = b64urlEncode(JSON.stringify({
     sub: userId, typ: 'bearer' satisfies TokenTyp, tv,
-    iat: Date.now(), exp: Date.now() + TOKEN_TTL_MS,
+    iat: Date.now(), exp: Date.now() + ttlMs,
   }));
   return `${payload}.${signatureFor('bearer', payload)}`;
 }
@@ -160,6 +169,38 @@ export function verifyBearerToken(token: string | null | undefined): { sub: stri
 }
 /** Alias matching the audit wording (`verifyBearer`). */
 export const verifyBearer = verifyBearerToken;
+
+/**
+ * Refresh token: long-lived, but bound to a server-side session id (`sid`)
+ * and the user's token version. The session row is deleted and re-created on
+ * every rotation, so replaying an old refresh token is detectable.
+ */
+export function issueRefreshToken(
+  userId: string, sessionId: string, tokenVersion = 0, ttlMs: number = REFRESH_TOKEN_TTL_MS,
+): string {
+  const tv = Number.isFinite(Number(tokenVersion)) && Number(tokenVersion) >= 0 ? Math.trunc(Number(tokenVersion)) : 0;
+  const payload = b64urlEncode(JSON.stringify({
+    sub: userId, typ: 'refresh' satisfies TokenTyp, sid: sessionId, tv,
+    iat: Date.now(), exp: Date.now() + ttlMs,
+  }));
+  return `${payload}.${signatureFor('refresh', payload)}`;
+}
+
+/** Verified refresh payload, or null when malformed/expired/wrong type. */
+export function verifyRefreshToken(
+  token: string | null | undefined,
+): { sub: string; sid: string; tv: number; exp: number } | null {
+  const parsed = verifiedPayload(token || '', 'refresh');
+  if (!parsed || typeof parsed.sub !== 'string' || typeof parsed.sid !== 'string' || typeof parsed.exp !== 'number') return null;
+  if (parsed.exp < Date.now()) return null;
+  const tv = Number.isFinite(Number(parsed.tv)) && Number(parsed.tv) >= 0 ? Math.trunc(Number(parsed.tv)) : 0;
+  return { sub: parsed.sub, sid: parsed.sid, tv, exp: parsed.exp };
+}
+
+/** Absolute expiry for a refresh session row. */
+export function refreshExpiry(ttlMs: number = REFRESH_TOKEN_TTL_MS): Date {
+  return new Date(Date.now() + ttlMs);
+}
 
 /** Single-use login code issued at the end of the OAuth dance (`typ:'login'`). */
 export function issueLoginCode(userId: string): string {

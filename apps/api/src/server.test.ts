@@ -47,6 +47,24 @@ test('runtime outage completes through the local recovery path', async () => {
   if (previous === undefined) delete process.env.AGENT_RUNTIME_URL; else process.env.AGENT_RUNTIME_URL = previous;
 });
 
+test('job SSE no longer accepts a bearer token in the URL', async () => {
+  const { issueToken } = await import('./auth.js');
+  const previous = process.env.AUTH_MODE;
+  process.env.AUTH_MODE = 'google';
+  try {
+    const result = await request(`/api/jobs/some-job/events?token=${encodeURIComponent(issueToken('url-token-user'))}`);
+    assert.equal(result.status, 401, 'tokens must ride in the Authorization header, never the URL');
+  } finally {
+    if (previous === undefined) delete process.env.AUTH_MODE; else process.env.AUTH_MODE = previous;
+  }
+});
+
+test('a topic job without a topicId uses a real default topic', async () => {
+  const created = await request('/api/jobs', { method: 'POST', headers: { 'x-demo-user': 'default-topic-learner' }, body: {} });
+  assert.equal(created.status, 202);
+  assert.equal(created.body.topicId, 'algo-complexity');
+});
+
 test('jobs cannot be read by another learner', async () => {
   const created = await request('/api/jobs', { method: 'POST', headers: { 'x-demo-user': 'owner-user' }, body: { topicId: 'algo-complexity' } });
   const result = await request(`/api/jobs/${created.body.id}`, { headers: { 'x-demo-user': 'other-user' } });
@@ -344,6 +362,66 @@ test('token auth round-trips and login codes are single-use', async () => {
   assert.equal(redeemLoginCode(code), 'user-1');
   assert.equal(redeemLoginCode(code), null);
 });
+
+test('refresh tokens rotate once and a replayed token revokes the family', async () => {
+  const { issueLoginCode } = await import('./auth.js');
+  await request('/api/session', { headers: { 'x-demo-user': 'refresh-learner' } });
+  const exchanged = await request('/api/auth/exchange', { method: 'POST', body: { code: issueLoginCode('refresh-learner') } });
+  assert.equal(exchanged.status, 200);
+  assert.equal(typeof exchanged.body.accessToken, 'string');
+  assert.equal(typeof exchanged.body.refreshToken, 'string');
+  const first = exchanged.body.refreshToken;
+
+  const rotated = await request('/api/auth/refresh', { method: 'POST', body: { refreshToken: first } });
+  assert.equal(rotated.status, 200);
+  assert.notEqual(rotated.body.refreshToken, first, 'every use rotates the token');
+  const session = await request('/api/session', { headers: { authorization: `Bearer ${rotated.body.accessToken}` } });
+  assert.equal(session.body.user.id, 'refresh-learner');
+
+  const replay = await request('/api/auth/refresh', { method: 'POST', body: { refreshToken: first } });
+  assert.equal(replay.status, 401);
+  assert.equal(replay.body.code, 'REFRESH_REUSED', 'a replayed refresh token is detected');
+  const afterRevoke = await request('/api/auth/refresh', { method: 'POST', body: { refreshToken: rotated.body.refreshToken } });
+  assert.equal(afterRevoke.status, 401);
+  assert.equal(afterRevoke.body.code, 'REFRESH_REVOKED', 'reuse revoked the whole family');
+  const dead = await request('/api/session', { headers: { authorization: `Bearer ${rotated.body.accessToken}` } });
+  assert.equal(dead.status, 401, 'access tokens of the revoked family stop working');
+});
+
+test('logout revokes the refresh session even without a bearer', async () => {
+  const { issueLoginCode } = await import('./auth.js');
+  await request('/api/session', { headers: { 'x-demo-user': 'logout-refresh' } });
+  const exchanged = await request('/api/auth/exchange', { method: 'POST', body: { code: issueLoginCode('logout-refresh') } });
+  const refreshToken = exchanged.body.refreshToken;
+  const logout = await request('/auth/logout', { method: 'POST', body: { refreshToken } });
+  assert.equal(logout.status, 204);
+  const refresh = await request('/api/auth/refresh', { method: 'POST', body: { refreshToken } });
+  assert.equal(refresh.status, 401);
+  const session = await request('/api/session', { headers: { authorization: `Bearer ${exchanged.body.accessToken}` } });
+  assert.equal(session.status, 401, 'the access token is revoked with the session');
+});
+
+test('parallel refresh replays rotate at most once', async () => {
+  const { issueLoginCode } = await import('./auth.js');
+  await request('/api/session', { headers: { 'x-demo-user': 'refresh-race' } });
+  const exchanged = await request('/api/auth/exchange', { method: 'POST', body: { code: issueLoginCode('refresh-race') } });
+  const token = exchanged.body.refreshToken;
+  const [first, second] = await Promise.all([
+    request('/api/auth/refresh', { method: 'POST', body: { refreshToken: token } }),
+    request('/api/auth/refresh', { method: 'POST', body: { refreshToken: token } }),
+  ]);
+  const statuses = [first.status, second.status].sort();
+  assert.deepEqual(statuses, [200, 401], JSON.stringify([first.body, second.body]));
+});
+
+test('access tokens expire and refresh tokens are not bearers', async () => {
+  const { issueToken, verifyToken, issueRefreshToken, verifyRefreshToken } = await import('./auth.js');
+  assert.equal(verifyToken(issueToken('expiry-user', 0, -1000)), null, 'an expired access token is rejected');
+  assert.equal(verifyRefreshToken(issueRefreshToken('expiry-user', 'sid-1', 0, -1000)), null, 'an expired refresh token is rejected');
+  const liveRefresh = issueRefreshToken('expiry-user', 'sid-1');
+  assert.equal(verifyToken(liveRefresh), null, 'refresh tokens are not bearer tokens');
+  assert.equal(verifyRefreshToken(liveRefresh)?.sid, 'sid-1');
+});
 test('topic jobs accept an explanation depth', async () => {
   const headers = { 'x-demo-user': 'depth-learner' };
   const created = await request('/api/jobs', { method: 'POST', headers, body: { topicId: 'algo-complexity', depth: 'eli5' } });
@@ -352,6 +430,122 @@ test('topic jobs accept an explanation depth', async () => {
   for (let attempt = 0; attempt < 20; attempt += 1) { await new Promise((r) => setTimeout(r, 100)); result = await request(`/api/jobs/${created.body.id}`, { headers }); if (result.body.status === 'completed') break; }
   assert.equal(result.body.status, 'completed');
   assert.equal(result.body.package.depth, 'eli5');
+});
+
+test('generation mode is strict, persisted with the authored manifest, and defaults to complete chapter', async () => {
+  const headers = { 'x-demo-user': 'mode-learner' };
+  const invalid = await request('/api/jobs', { method: 'POST', headers, body: { topicId: 'algo-complexity', generationMode: 'compact' } });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.body.code, 'BAD_GENERATION_MODE');
+  const invalidLevel = await request('/api/jobs', { method: 'POST', headers, body: { topicId: 'algo-complexity', readingLevel: 'expert' } });
+  assert.equal(invalidLevel.status, 400);
+  assert.equal(invalidLevel.body.code, 'BAD_READING_LEVEL');
+
+  const created = await request('/api/jobs', { method: 'POST', headers, body: { topicId: 'algo-complexity', generationMode: 'quick_revision', readingLevel: 'advanced' } });
+  assert.equal(created.status, 202);
+  assert.equal(created.body.generationMode, 'quick_revision');
+  assert.equal(created.body.readingLevel, 'advanced');
+  assert.equal(created.body.depth, 'eli5', 'legacy depth stays populated for older clients');
+  assert.equal(created.body.manifest.mode, 'quick_revision');
+  assert.equal(created.body.manifest.summary, true);
+  assert.ok(created.body.manifest.sections.length >= 4);
+
+  const completeJob = await request('/api/jobs', { method: 'POST', headers, body: { topicId: 'algo-complexity' } });
+  assert.equal(completeJob.body.generationMode, 'complete_chapter');
+  assert.equal(completeJob.body.manifest.wordFloor, completeJob.body.manifest.sourceWordCount, 'complete mode floors at source parity');
+  const manifestIds = completeJob.body.manifest.sections.map((section: any) => section.id);
+  assert.ok(manifestIds.includes('code-walkthrough'), 'authored code is covered');
+  assert.ok(manifestIds.includes('visual-map'), 'authored diagrams are covered');
+  assert.ok(manifestIds.includes('cheat-sheet'), 'the authored cheat sheet is covered');
+
+  const legacy = await request('/api/jobs', { method: 'POST', headers, body: { topicId: 'algo-complexity', depth: 'deep' } });
+  assert.equal(legacy.body.generationMode, 'deep_mastery');
+  assert.equal(legacy.body.manifest.mode, 'deep_mastery');
+  assert.ok(legacy.body.manifest.sections.length > created.body.manifest.sections.length);
+
+  const rejectedDepth = await request('/api/jobs', { method: 'POST', headers, body: { topicId: 'algo-complexity', depth: 'ultra' } });
+  assert.equal(rejectedDepth.status, 400, 'an explicit invalid legacy depth is not silently downgraded');
+});
+
+test('planned-scope preview reflects mode and reading level before generation', async () => {
+  const complete = await request('/api/learning/plan?topicId=algo-complexity');
+  assert.equal(complete.status, 200);
+  assert.equal(complete.body.generationMode, 'complete_chapter');
+  assert.equal(complete.body.available, true);
+  assert.ok(complete.body.manifest.sections.length >= 10);
+  assert.equal(complete.body.manifest.wordFloor, complete.body.manifest.sourceWordCount, 'complete preview declares source parity');
+  const quick = await request('/api/learning/plan?topicId=algo-complexity&generationMode=quick_revision&readingLevel=advanced');
+  assert.equal(quick.body.generationMode, 'quick_revision');
+  assert.equal(quick.body.readingLevel, 'advanced');
+  assert.equal(quick.body.summary, true);
+  assert.equal(quick.body.sectionCount, 4);
+  assert.equal(quick.body.wordFloor, 600);
+  const invalid = await request('/api/learning/plan?topicId=algo-complexity&generationMode=compact');
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.body.code, 'BAD_GENERATION_MODE');
+  const unknown = await request('/api/learning/plan?topicId=not-a-topic');
+  assert.equal(unknown.status, 400);
+});
+
+test('editions preserve the authored baseline, append versions, and support rollback + compare', async () => {
+  const headers = { 'x-demo-user': 'edition-learner' };
+  const created = await request('/api/jobs', { method: 'POST', headers, body: { topicId: 'algo-complexity' } });
+  assert.equal(created.status, 202);
+  const settled = await waitForJob(created.body.id, headers);
+  assert.equal(settled.status, 'completed');
+
+  const history = await request('/api/learning/editions/algo-complexity', { headers });
+  assert.equal(history.status, 200);
+  const baseline = history.body.editions.find((edition: any) => edition.kind === 'authored_baseline');
+  assert.ok(baseline, 'the authored edition is preserved before any generated one');
+  assert.equal(baseline.id, 'authored:algo-complexity:v1');
+  assert.equal(baseline.version, 1);
+  const active = history.body.editions.find((edition: any) => edition.active);
+  assert.ok(active, 'a generated edition became active');
+  assert.notEqual(active.id, baseline.id);
+  assert.equal(active.parentEditionId, baseline.id);
+  assert.equal(history.body.activeEditionId, active.id);
+  assert.equal(history.body.editions.every((edition: any) => edition.package === undefined), true, 'history ships metadata only');
+
+  const content = await request('/api/learning/content/algo-complexity', { headers });
+  assert.equal(content.body.editionId, active.id);
+
+  const compare = await request(`/api/learning/editions/algo-complexity/compare?from=${encodeURIComponent(baseline.id)}&to=${encodeURIComponent(active.id)}`, { headers });
+  assert.equal(compare.status, 200);
+  assert.equal(compare.body.from.id, baseline.id);
+  assert.equal(compare.body.to.id, active.id);
+  assert.ok(compare.body.words.to > 0);
+
+  const rolledBack = await request(`/api/learning/editions/algo-complexity/${encodeURIComponent(baseline.id)}/activate`, { method: 'POST', headers, body: {} });
+  assert.equal(rolledBack.status, 200);
+  assert.equal(rolledBack.body.activeEditionId, baseline.id);
+  const afterRollback = await request('/api/learning/content/algo-complexity', { headers });
+  assert.equal(afterRollback.body.editionId, baseline.id);
+  assert.equal(afterRollback.body.authored, true);
+
+  const foreign = await request(`/api/learning/editions/algo-complexity/${encodeURIComponent(baseline.id)}`, { headers: { 'x-demo-user': 'edition-thief' } });
+  assert.equal(foreign.status, 404, 'editions are owner-scoped');
+
+  // A new regeneration is versioned from the ACTIVE edition, not always the
+  // authored baseline.
+  const regen = await request('/api/jobs', { method: 'POST', headers, body: { topicId: 'algo-complexity', regenerate: true } });
+  assert.equal(regen.status, 202);
+  assert.equal(regen.body.sourceEditionId, baseline.id, 'after rollback the source is the active authored edition');
+});
+
+test('effective config reports non-secret settings and never echoes secrets', async () => {
+  const result = await request('/api/config/effective', { headers: { 'x-demo-user': 'config-learner' } });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.generation.defaultMode, 'complete_chapter');
+  assert.deepEqual(result.body.generation.modes, ['complete_chapter', 'quick_revision', 'deep_mastery']);
+  assert.deepEqual(result.body.generation.readingLevels, ['beginner', 'intermediate', 'advanced']);
+  assert.equal(result.body.generation.legacyDepthToMode.eli5, 'quick_revision');
+  assert.equal(typeof result.body.timeouts.runtimeMaxWaitMs, 'number');
+  assert.equal(result.body.curriculum.topics, 299);
+  const serialized = JSON.stringify(result.body);
+  const sessionSecret = process.env.SESSION_SECRET || 'development-only-session-secret';
+  assert.equal(serialized.includes(sessionSecret), false, 'session secret is never serialized');
+  assert.equal(serialized.includes('apiKey'), false);
 });
 
 // --------------------------------------------------- universe switching + auth

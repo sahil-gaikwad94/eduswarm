@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sprint 4 golden evaluation suite (30 cases, deterministic, offline).
+"""Golden evaluation suite (deterministic, offline; live checks opt-in).
 
 Suites:
   * Retrieval recall@3 — 18 queries across GATE / Web / AI-ML against the
@@ -8,9 +8,13 @@ Suites:
     ReAct loop must select the expected ACI tool.
   * Structured-JSON shape — 6 lesson-package fixtures through the real
     `check_lesson_shape` gate (the JSON pass-rate suite).
+  * Chapter quality gates — 12 golden authored topics checked for manifest
+    coverage/parity, quick-summary shape, deep extension, and explicit
+    practice provenance.
+  * Live model checks (opt-in with EDU_EVAL_LIVE=1 + a provider key).
 
-Gates: JSON pass rate >= 98%, retrieval recall@3 >= 90%, tool routing >= 90%.
-Exit 0 only when every gate passes. Run from anywhere:
+Gates: JSON pass rate >= 98%, retrieval recall@3 >= 90%, tool routing >= 90%,
+chapter gates >= 95%. Exit 0 only when every gate passes. Run from anywhere:
 
     python tests/evaluation/eval_suite.py
 """
@@ -164,6 +168,81 @@ def eval_json() -> tuple[int, int]:
 
 
 
+# ------------------------------------------------- chapter quality gates
+#
+# Golden chapter checks (audit Phase 3): deterministic coverage/parity/mode/
+# provenance assertions over a fixed sample of the authored corpus. They need
+# no model and no network, so they gate every change to the chapter pipeline.
+
+def _golden_chapters() -> list[dict]:
+    """Pinned chapter specs from golden_chapters.json.
+
+    The file is the reviewed expectation: changing an authored lesson or the
+    manifest builder must regenerate it deliberately, in the same change.
+    """
+    path = Path(__file__).with_name('golden_chapters.json')
+    data = json.loads(path.read_text(encoding='utf-8'))
+    return [case for case in (data.get('cases') or []) if isinstance(case, dict)]
+
+
+def eval_chapters() -> tuple[int, int]:
+    from app.chapter import (
+        build_authored_manifest, build_quick_manifest, extend_for_deep_mastery, normalize_practice_item,
+    )
+    from app.fts_rag import lesson_record
+    from app.main import resolve_topic
+
+    passed = 0
+    cases = _golden_chapters()
+    for case in cases:
+        topic_id = str(case.get('topicId') or '')
+        topic = resolve_topic(topic_id)
+        lesson = lesson_record(topic_id)
+        problems: list[str] = []
+        if not lesson:
+            problems.append('no authored lesson')
+        else:
+            complete = build_authored_manifest(topic_id, topic, lesson, mode='complete_chapter', reading_level='beginner')
+            sections = [section for section in (complete.get('sections') or []) if isinstance(section, dict)]
+            ids = [section.get('id') for section in sections]
+            if not sections:
+                problems.append('no sections')
+            if len(sections) != int(case.get('sectionCount') or 0):
+                problems.append(f"sections {len(sections)} != golden {case.get('sectionCount')}")
+            if len(complete.get('objectives') or []) != int(case.get('objectiveCount') or 0):
+                problems.append(f"objectives {len(complete.get('objectives') or [])} != golden {case.get('objectiveCount')}")
+            for required in case.get('requiredSections') or []:
+                if required not in ids:
+                    problems.append(f'missing required section {required}')
+            if any(not section.get('objectiveIds') or not (section.get('targetWords') or {}).get('min') for section in sections):
+                problems.append('section without objective or word target')
+            source_words = int(complete.get('sourceWordCount') or 0)
+            if source_words != int(case.get('sourceWordCount') or 0):
+                problems.append(f"source words {source_words} != golden {case.get('sourceWordCount')}")
+            if source_words <= 0 or int(complete.get('wordFloor') or 0) != source_words:
+                problems.append('complete floor is not source parity')
+            quick = build_quick_manifest(topic_id, topic, lesson, 'beginner')
+            if not quick.get('summary') or len(quick.get('sections') or []) != int(case.get('quickSectionCount') or 4):
+                problems.append('quick is not the golden labelled summary')
+            if quick.get('wordFloor') != int(case.get('quickWordFloor') or 600) or quick.get('wordCeiling') != int(case.get('quickWordCeiling') or 1000):
+                problems.append('quick floor/ceiling drifted')
+            deep = extend_for_deep_mastery(complete, topic_id, topic, 'beginner')
+            if len(deep.get('sections') or []) != len(sections) + 3:
+                problems.append('deep does not add three extension sections')
+            if int(deep.get('wordFloor') or 0) < int(source_words * 1.15):
+                problems.append('deep floor below 115% of source')
+        generated = normalize_practice_item({'question': 'Apply it.', 'year': 2026})
+        if generated.get('sourceType') != 'generated_practice' or 'year' in generated or not generated.get('label'):
+            problems.append('generated practice keeps a fabricated year or loses its label')
+        verified = normalize_practice_item({'sourceType': 'verified_pyq', 'year': 2024, 'paper': 'GATE CS'})
+        if verified.get('sourceType') != 'verified_pyq' or verified.get('year') != 2024:
+            problems.append('explicit verified PYQ provenance was altered')
+        ok = not problems
+        passed += int(ok)
+        print(f"  {'PASS' if ok else 'FAIL'}  {topic_id[:64]}" + ('' if ok else f" ({'; '.join(problems)})"))
+    return passed, len(cases)
+
+
 # ------------------------------------------------------------- live mode (opt-in)
 #
 # EDU_EVAL_LIVE=1 python tests/evaluation/eval_suite.py
@@ -238,20 +317,24 @@ def main() -> int:
     t_pass, t_total = eval_tools()
     print("== Structured JSON shape (6 fixtures) ==")
     j_pass, j_total = eval_json()
+    print("== Chapter quality gates (12 golden topics) ==")
+    c_pass, c_total = eval_chapters()
     print("== Live model checks (opt-in) ==")
     l_pass, l_total = eval_live()
 
     r_rate = r_pass / r_total
     t_rate = t_pass / t_total
     j_rate = j_pass / j_total
-    total_pass, total = r_pass + t_pass + j_pass + l_pass, r_total + t_total + j_total + l_total
+    c_rate = c_pass / c_total
+    total_pass, total = r_pass + t_pass + j_pass + c_pass + l_pass, r_total + t_total + j_total + c_total + l_total
     print(f"\nRetrieval recall@3 : {r_pass}/{r_total} = {r_rate:.0%} (gate >= 90%)")
     print(f"Tool routing       : {t_pass}/{t_total} = {t_rate:.0%} (gate >= 90%)")
     print(f"JSON pass rate     : {j_pass}/{j_total} = {j_rate:.0%} (gate >= 98%)")
+    print(f"Chapter gates      : {c_pass}/{c_total} = {c_rate:.0%} (gate >= 95%)")
     print(f"Overall            : {total_pass}/{total} = {total_pass / total:.0%}")
     live_ok = l_total == 0 or (l_pass / l_total) >= 0.8
     print(f"Live checks        : {l_pass}/{l_total}" + (" (skipped)" if l_total == 0 else f" = {l_pass / l_total:.0%} (gate >= 80% when enabled)"))
-    passed = r_rate >= 0.9 and t_rate >= 0.9 and j_rate >= 0.98 and live_ok
+    passed = r_rate >= 0.9 and t_rate >= 0.9 and j_rate >= 0.98 and c_rate >= 0.95 and live_ok
     print("EVAL SUITE", "PASS" if passed else "FAIL")
     return 0 if passed else 1
 

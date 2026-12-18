@@ -4,7 +4,7 @@
  * contracts are untouched.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { API, apiGet, apiPatch, apiPost, getToken, setToken } from '../lib/api';
+import { API, apiGet, apiPatch, apiPost, clearTokens, getRefreshToken, setRefreshToken, setToken } from '../lib/api';
 import type { StoredSpace } from '../lib/missions';
 import { clearSignOutCaches, loadPack, savePack } from '../lib/offline';
 import { streamGet } from '../lib/sse';
@@ -121,7 +121,9 @@ export type AppState = {
   retry: () => void;
   navigate: (page: Page, topicId?: string) => void;
   choose: (topic: Topic) => void;
-  start: (topic: Topic, depth?: string, regenerate?: boolean) => Promise<void>;
+  start: (topic: Topic, regenerate?: boolean) => Promise<void>;
+  /** Roll the topic back/forward to a stored edition (authored baseline included). */
+  activateEdition: (topic: Topic, editionId: string) => Promise<void>;
   complete: (topic: Topic) => Promise<void>;
   switchUniverse: (id: string) => Promise<void>;
   preferUniverse: (id: string) => void;
@@ -170,7 +172,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     } catch { /* non-browser boot */ }
     const raw = stored(PAGE_KEY, 'dashboard');
-    if (raw === 'discussions') { remember(PAGE_KEY, 'chat'); return 'chat'; }
+    if (raw === 'discussions') { preselectPractice('community'); remember(PAGE_KEY, 'practice'); return 'practice'; }
     if (raw === 'library') { remember(PAGE_KEY, 'discover'); return 'discover'; }
     // Practice merge (2026-12-10): legacy practice page values boot-alias to
     // the ONE Practice destination ('practice') with a tab preselect matching
@@ -319,9 +321,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.history.replaceState(null, '', clean);
       try {
         const data = await apiPost('/api/auth/exchange', { code: loginCode });
-        setToken(data.token);
+        setToken(data.accessToken || data.token);
+        if (data.refreshToken) setRefreshToken(data.refreshToken);
       } catch (e) {
-        setToken(null);
+        clearTokens();
         void clearSignOutCaches().catch(() => undefined);
         setError((e as Error)?.message || 'That sign-in link expired. Please sign in again.');
       }
@@ -333,7 +336,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       session = await apiGet('/api/session');
     } catch (e) {
       if (!isUnauthorized(e)) throw new Error('EduSwarm services are waking up or unavailable. Please wait a few seconds and try again.');
-      setToken(null);
+      clearTokens();
       void clearSignOutCaches().catch(() => undefined);
     }
     apiGet('/api/auth/status').then(setAuth).catch(() => {});
@@ -496,7 +499,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [hydrate, setPage, switching]);
 
   /** Ask the swarm to research and publish a fresh kit for a topic. */
-  const start = useCallback(async (topic: Topic, depth = 'standard', regenerate = false) => {
+  const start = useCallback(async (topic: Topic, regenerate = false) => {
     if (!requireAccount()) return;
     stream.current?.abort();
     stream.current = null;
@@ -507,11 +510,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // Keep the local chapter on screen while the optional AI expansion runs.
     setJob({
       id: '', topicId: topic.id, status: 'queued', stage: 'Dean',
+      generationMode: 'complete_chapter', readingLevel: 'beginner',
       message: regenerate ? 'The party is re-researching this place…' : 'The party is setting out…',
     });
     let created: Job;
     try {
-      created = await apiPost('/api/jobs', { topicId: topic.id, depth, regenerate });
+      // One generation type: exhaustive complete chapter, beginner-friendly
+      // explanations. No small/mid/high or level choice is sent.
+      created = await apiPost('/api/jobs', { topicId: topic.id, generationMode: 'complete_chapter', readingLevel: 'beginner', regenerate });
     } catch (e) {
       setJob(null);
       setJobError((e as Error)?.message || 'Unable to open this place.');
@@ -591,6 +597,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [packOwnerId, refresh, requireAccount, setPage]);
 
+  const activateEdition = useCallback(async (topic: Topic, editionId: string) => {
+    await apiPost(`/api/learning/editions/${encodeURIComponent(topic.id)}/${encodeURIComponent(editionId)}/activate`, {});
+    const next: Pack = await apiGet(`/api/learning/content/${encodeURIComponent(topic.id)}`);
+    void savePack(packOwnerId(), topic.id, next);
+    if (packTopic.current === topic.id) setPack(next);
+  }, [packOwnerId]);
+
   const complete = useCallback(async (topic: Topic) => {
     if (!requireAccount()) return;
     try {
@@ -618,9 +631,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [auth, proceed]);
 
   const signOut = useCallback(async () => {
+    const refreshToken = getRefreshToken();
+    // Revoke server-side first (bearer + refresh session), then drop local copies.
+    try { await apiPost('/auth/logout', { refreshToken }); } catch { /* cookie clearing is best-effort */ }
     await clearSignOutCaches().catch(() => undefined);
-    setToken(null);
-    try { await apiPost('/auth/logout', {}); } catch { /* cookie clearing is best-effort */ }
+    clearTokens();
     setUser(null);
     setDashboard(null);
     setPlan(null);
@@ -732,7 +747,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
     spaces, activeSpaceId, setActiveSpace, refreshSpaces,
-    retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
+    retry, navigate, choose, start, activateEdition, complete, switchUniverse, preferUniverse, refresh, requireAccount,
     openPalette: setPalette, openSignIn: setSignInOpen, openChat, closeChat, backFromChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
     dismissGuestNote: () => setGuestNote(false),
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding, setUser,
@@ -741,7 +756,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
     spaces, activeSpaceId, setActiveSpace, refreshSpaces,
-    retry, navigate, choose, start, complete, switchUniverse, preferUniverse, refresh, requireAccount,
+    retry, navigate, choose, start, activateEdition, complete, switchUniverse, preferUniverse, refresh, requireAccount,
     openChat, closeChat, backFromChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding,
   ]);

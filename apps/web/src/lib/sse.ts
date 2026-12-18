@@ -7,7 +7,7 @@
  * `fetch`'s ReadableStream, with abort support and a frame-safe buffer split
  * across chunk boundaries.
  */
-import { API, ApiError, getToken } from './api';
+import { API, ApiError, clearTokens, getRefreshToken, getToken, refreshAccessToken } from './api';
 
 export type SseEvent = { event: string; data: any };
 export type SseHandler = (event: SseEvent) => void;
@@ -15,6 +15,17 @@ export type SseHandler = (event: SseEvent) => void;
 function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
   const token = getToken();
   return { ...extra, ...(token ? { authorization: `Bearer ${token}` } : {}) };
+}
+
+/** Fetch with one silent refresh + replay when the access token expired. */
+async function authorizedFetch(input: string, init: RequestInit): Promise<Response> {
+  const send = () => fetch(input, { ...init, headers: authHeaders(init.headers as Record<string, string> | undefined) });
+  let response = await send();
+  if (response.status === 401 && getRefreshToken() && await refreshAccessToken()) {
+    response = await send();
+  }
+  if (response.status === 401 && !getRefreshToken()) clearTokens();
+  return response;
 }
 
 /** Parse one SSE block ("event: x\ndata: {...}") into an event. */
@@ -47,10 +58,10 @@ export async function postSse(
   signal?: AbortSignal,
   idleTimeoutMs: number = SSE_IDLE_TIMEOUT_MS,
 ): Promise<void> {
-  const response = await fetch(`${API}${path}`, {
+  const response = await authorizedFetch(`${API}${path}`, {
     method: 'POST',
     credentials: 'include',
-    headers: authHeaders({ 'content-type': 'application/json', accept: 'text/event-stream' }),
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
     body: JSON.stringify(body),
     signal,
   });
@@ -118,10 +129,10 @@ export async function streamGet(
   signal?: AbortSignal,
   idleTimeoutMs: number = SSE_IDLE_TIMEOUT_MS,
 ): Promise<'ended'> {
-  const response = await fetch(`${API}${path}`, {
+  const response = await authorizedFetch(`${API}${path}`, {
     method: 'GET',
     credentials: 'include',
-    headers: authHeaders({ accept: 'text/event-stream' }),
+    headers: { accept: 'text/event-stream' },
     signal,
   });
   if (!response.ok) {

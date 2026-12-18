@@ -22,6 +22,14 @@ export type Question = {
   options: [string, string, string, string];
   answer: number;
   explanation: string;
+  /** Optional PYQ provenance. A practice item is only labelled `verified_pyq`
+   *  when every one of these is present; otherwise it stays generated practice. */
+  paper?: string;
+  exam?: string;
+  session?: string;
+  questionNumber?: string;
+  sourceUrl?: string;
+  evidence?: string;
 };
 
 export const QUESTION_BANK: Question[] = [

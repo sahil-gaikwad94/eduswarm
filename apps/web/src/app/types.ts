@@ -133,6 +133,9 @@ export type Job = {
   id: string;
   topicId: string;
   depth?: string;
+  generationMode?: 'complete_chapter' | 'quick_revision' | 'deep_mastery';
+  readingLevel?: 'beginner' | 'intermediate' | 'advanced';
+  manifest?: unknown;
   regenerate?: boolean;
   status: 'queued' | 'running' | 'completed' | 'failed';
   stage?: string;

@@ -33,7 +33,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm install
-      # Report-only: surfaces advisories without failing the gate on
-      # transitive findings we do not control yet.
+      # Gating: production (non-dev) dependencies must stay advisory-free.
+      # Dev-only transitive advisories are reported by `npm audit` locally.
       - run: npm audit --omit=dev
-        continue-on-error: true

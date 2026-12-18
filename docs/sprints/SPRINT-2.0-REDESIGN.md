@@ -147,7 +147,7 @@ Each phase ends with: `npm run build` green, screenshots at 390/768/1440 attache
 
 ## 12. Status update — 2026-11-11 (verification + full polish pass)
 
-The redesign is implemented token-native (Astryx removed per directive) and **visually verified on a reachable host** via MCP Playwright (`localhost:5199`, dev API on :4000). Evidence lives in `docs/sprints/evidence/s2-*.png`.
+The redesign is implemented token-native (Astryx removed per directive) and **visually verified on a reachable host** via MCP Playwright (`localhost:5199`, dev API on :4000). Evidence screenshots were removed from the repository; the sprint notes below are the record.
 
 **Verified this pass:**
 

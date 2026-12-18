@@ -13,33 +13,6 @@ export type ArtKey =
   | 'welcome' | 'trail' | 'win' | 'retreat'
   | 'tidewater' | 'grove' | 'dusk';
 
-/** Which rendered backdrop stands behind each page. */
-const BG: Record<ArtKey, string> = {
-  camp: 'bg-camp',
-  quest: 'bg-quest',
-  arena: 'bg-arena',
-  boss: 'bg-boss',
-  loot: 'bg-loot',
-  rematch: 'bg-arena',
-  journey: 'bg-journey',
-  medal: 'bg-medal',
-  books: 'bg-books',
-  welcome: 'bg-camp',
-  trail: 'bg-quest',
-  win: 'bg-win',
-  retreat: 'bg-boss',
-  tidewater: 'bg-books',
-  grove: 'bg-camp',
-  dusk: 'bg-boss',
-};
-
-const base = import.meta.env.BASE_URL;
-
-/** The backdrop file for a page, for surfaces that draw their own header. */
-export function artSrc(key: ArtKey): string {
-  return `${base}art/${BG[key]}.webp`;
-}
-
 export type ArtStageProps = {
   art: ArtKey;
   /** 'right' keeps the left half of the card for copy; 'full' centres it. */

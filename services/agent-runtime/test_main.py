@@ -1,3 +1,4 @@
+import json
 import re
 import time
 
@@ -12,6 +13,138 @@ from app.rag import EvidenceChunk
 client = TestClient(app)
 
 
+def _parse_prompt_sections(prompt: str) -> list[dict]:
+    """Read the section contracts the production prompt asks the model to write."""
+    if "SECTION CONTRACTS:" not in prompt:
+        return []
+    body = prompt.split("SECTION CONTRACTS:", 1)[1].split("\nEVIDENCE:", 1)[0]
+    out: list[dict] = []
+    for block in re.split(r"\n(?=- sectionId: )", body):
+        sid = re.search(r"^- sectionId: (.+)$", block, re.M)
+        if not sid:
+            continue
+        heading = re.search(r"^  heading: (.+)$", block, re.M)
+        target = re.search(r"target words: (\d+)-(\d+) \(aim for (\d+)\)", block)
+        terms_line = re.search(r"^  required terms[^:]*: (.+)$", block, re.M)
+        comps_line = re.search(r"^  required components: (.+)$", block, re.M)
+        out.append({
+            "id": sid.group(1).strip(),
+            "heading": heading.group(1).strip() if heading else sid.group(1).strip(),
+            "target": {"min": int(target.group(1)), "ideal": int(target.group(3)), "max": int(target.group(2))}
+            if target else {"min": 40, "ideal": 120, "max": 200},
+            "terms": [t.strip() for t in terms_line.group(1).split(",") if t.strip()] if terms_line else [],
+            "components": [c.strip() for c in comps_line.group(1).split(",") if c.strip()] if comps_line else [],
+        })
+    return out
+
+
+def _parse_prompt_evidence(prompt: str) -> list[dict]:
+    if "EVIDENCE:" not in prompt or "EVIDENCE: none" in prompt:
+        return []
+    tail = prompt.split("EVIDENCE:", 1)[1]
+    items: list[dict] = []
+    for raw in re.split(r"\n\n(?=\[chunk_id=)", tail.strip()):
+        match = re.match(r"\[chunk_id=([^;\]]+); source=([^;\]]+); title=(.*?); url=([^\]]*)\]\n?(.*)", raw, re.S)
+        if not match:
+            continue
+        chunk_id, source_id, title, url, text = match.groups()
+        items.append({
+            "chunk_id": chunk_id.strip(),
+            "source_id": source_id.strip(),
+            "title": title.strip(),
+            "url": url.strip(),
+            "text": text.strip(),
+        })
+    return items
+
+
+def _compliant_body(spec: dict, index: int) -> str:
+    sid = spec["id"]
+    heading = spec["heading"]
+    ideal = max(20, int(spec["target"]["ideal"]))
+    terms = spec.get("terms") or []
+    parts = [f"In section {sid} we study {heading} with a concrete beginner-first explanation."]
+    if terms:
+        parts.append("The key vocabulary is defined now: " + ", ".join(terms) + " each means one precise idea used below.")
+    parts.append(
+        f"The mechanism for {heading} works step by step: first observe the input, then apply the invariant, "
+        f"therefore the result follows because every intermediate state satisfies the rule."
+    )
+    parts.append(
+        "For example, suppose a small worked example for step one, step two and step three; the checked result matches the rule."
+    )
+    parts.append(
+        f"An important edge case and common misconception in {sid} is assuming the rule holds without its assumptions; "
+        f"in application, trade-offs decide when it is useful."
+    )
+    words = " ".join(parts).split()
+    counter = 1
+    while len(words) < ideal:
+        words.extend(
+            f"For {sid}, layer {counter} checks {heading} and confirms step {counter} keeps the invariant distinct.".split()
+        )
+        counter += 1
+    return " ".join(words[:max(ideal, 30)])
+
+
+def _notes_package(prompt: str) -> dict:
+    specs = _parse_prompt_sections(prompt)
+    if not specs and '"notes"' not in prompt:
+        return {}
+    evidence = _parse_prompt_evidence(prompt)
+    synthesis = not evidence
+    claims: list[dict] = []
+    sections: list[dict] = []
+    # Select deterministic, source-diverse citations from this batch's evidence.
+    chosen: list[dict] = []
+    if evidence:
+        chosen.append(evidence[0])
+        second = next((item for item in evidence if item["source_id"] != evidence[0]["source_id"]), None)
+        if second is None and len(evidence) > 1:
+            second = evidence[1]
+        if second is not None and second["chunk_id"] != evidence[0]["chunk_id"]:
+            chosen.append(second)
+        if len(chosen) == 1 and len(evidence) > 1:
+            chosen.append(evidence[1])
+    evidence_ids = [item["chunk_id"] for item in chosen]
+    evidence_text = " ".join(item["text"][:180] for item in chosen).strip()
+    for index, spec in enumerate(specs):
+        claim_ids: list[int] = []
+        if not synthesis and evidence_ids:
+            claim_text = (evidence_text or "grounded course explanation") + f" Section {spec['id']} applies this principle."
+            claims.append({"text": claim_text, "evidenceIds": list(evidence_ids)})
+            claim_ids = [index]
+        sections.append({
+            "sectionId": spec["id"],
+            "heading": spec["heading"],
+            "body": _compliant_body(spec, index),
+            "claimIds": claim_ids,
+        })
+    return {"notes": {"sections": sections}, "claims": claims}
+
+
+def _practice_package(prompt: str) -> dict:
+    match = re.search(r"Create exactly (\d+) active-recall flashcards, (\d+) four-option quiz questions, and (\d+) application", prompt)
+    cards, quizzes, prompts = (int(match.group(i)) for i in (1, 2, 3)) if match else (5, 4, 3)
+    return {
+        "flashcards": [{"question": f"Flashcard {i}: what is the key idea?", "answer": f"Grounded answer {i}.", "claimIds": [i % 5]} for i in range(cards)],
+        "quiz": [{
+            "question": f"Quiz {i}: which option follows the reasoning?",
+            "options": ["Grounded option", "A contradicted option", "An unrelated option", "None"],
+            "answer": 0,
+            "explanation": "The first option follows the governing rule; the tempting distractor drops an assumption.",
+            "claimIds": [i % 5],
+        } for i in range(quizzes)],
+        "pyqs": [{
+            "sourceType": "generated_practice",
+            "label": "AI-generated practice — not a verified PYQ",
+            "question": f"Apply the claim in a multi-step problem {i}.",
+            "difficulty": ("easy", "medium", "hard")[i % 3],
+            "claimIds": [i % 5],
+        } for i in range(prompts)],
+    }
+
+
 class FakeProviderRag:
     def retrieve(self, _query, _topic_id):
         return [
@@ -21,17 +154,20 @@ class FakeProviderRag:
 
     @staticmethod
     def sections_requested(prompt, default=6):
-        """Behave like a compliant model: write the number of sections asked for."""
-        match = re.search(r'write exactly (\d+) note sections', prompt, re.IGNORECASE)
+        specs = _parse_prompt_sections(prompt)
+        if specs:
+            return len(specs)
+        match = re.search(r'Write exactly (\d+) note sections', prompt, re.IGNORECASE)
         return int(match.group(1)) if match else default
 
     def structured_generate(self, prompt, validator=None, long=False):
         if '"notes"' in prompt:
-            package = {'notes': {'sections': [{'heading': f'Core idea {index}', 'body': 'Use the retrieved evidence.', 'claimIds': [0]} for index in range(self.sections_requested(prompt))]}, 'claims': [{'text': 'A supported claim.', 'evidenceIds': ['mit-0', 'nptel-0']}]}
-            if validator:
-                validator(package)
-            return package
-        return {'flashcards': [{'question': 'Q?', 'answer': 'A.', 'claimIds': [0]}], 'quiz': [{'question': 'Quiz?', 'options': ['A', 'B', 'C', 'D'], 'answer': 0, 'explanation': 'Evidence-backed.', 'claimIds': [0]}], 'pyqs': [{'year': 2023, 'question': 'Apply it.', 'difficulty': 'beginner', 'claimIds': [0]}]}
+            package = _notes_package(prompt)
+        else:
+            package = _practice_package(prompt)
+        if validator:
+            validator(package)
+        return package
 
 
 @pytest.fixture(autouse=True)
@@ -39,10 +175,15 @@ def fake_rag(monkeypatch):
     monkeypatch.setattr('app.main.OpenRouterRag', FakeProviderRag)
 
 
-def test_health_reports_agent_graph_mode():
+def test_health_reports_agent_graph_mode_and_effective_generation_settings():
     response = client.get('/health')
     assert response.status_code == 200
-    assert response.json()['mode'] == 'langgraph-byo-fts5'
+    body = response.json()
+    assert body['mode'] == 'langgraph-byo-fts5'
+    assert body['generation']['defaultMode'] == 'complete_chapter'
+    assert body['generation']['modes'] == ['complete_chapter', 'deep_mastery', 'quick_revision']
+    assert body['generation']['readingLevels'] == ['advanced', 'beginner', 'intermediate']
+    assert body['generation']['structuredMaxTokensLong'] > body['generation']['structuredMaxTokens']
 
 
 def test_every_live_topic_has_its_real_scope_and_two_reference_routes():
@@ -60,31 +201,46 @@ def test_every_live_topic_has_its_real_scope_and_two_reference_routes():
 
 def test_topic_job_runs_agents_and_publishes_verified_package():
     job_id = 'test-agent-graph'
+    (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
     response = client.post('/v1/topic-jobs', json={'job_id': job_id, 'topic_id': 'algo-complexity'})
     assert response.status_code == 202
 
     result = None
-    for _ in range(30):
+    for _ in range(200):
         result = client.get(f'/v1/topic-jobs/{job_id}').json()
-        if result['status'] == 'completed':
+        if result['status'] in {'completed', 'failed'}:
             break
         time.sleep(0.02)
 
     assert result is not None
-    assert result['status'] == 'completed'
+    assert result['status'] == 'completed', result.get('error')
     assert result['package']['verification']['status'] == 'approved'
     assert len(result['package']['verification']['sources']) >= 2
     assert result['package']['notes']['sections']
-    assert result['context']['section_target'] == 6
-    assert result['context']['word_budget'] == 900
+    # Complete Chapter is the default: it follows the authored chapter, not
+    # the old 6-section / 900-word compact contract.
+    assert result['generation_mode'] == 'complete_chapter'
+    assert result['context']['section_target'] == 20
+    assert result['context']['word_budget'] >= result['context']['word_floor'] >= 4000
+    assert len(result['package']['notes']['sections']) == 20
+    assert result['package']['videos'] == []
+    for item in result['package']['pyqs']:
+        assert item['sourceType'] == 'generated_practice'
+        assert 'year' not in item
 
     trace = client.get(f'/v1/topic-jobs/{job_id}/trace').json()
     agents = [run['agent'] for run in trace['trace']]
-    assert agents == ['Dean', 'Researcher', 'Notes Author', 'Practice Author', 'Practice Team', 'Fact-Checker', 'Publisher']
+    assert agents[0:2] == ['Dean', 'Researcher']
+    assert agents.count('Notes Author') >= 5
+    assert agents[-3:] == ['Practice Team', 'Fact-Checker', 'Publisher']
     practice = next(run for run in trace['trace'] if run['agent'] == 'Practice Team')
     assert practice['tool'] == 'local_practice_curator'
     assert practice['output']['curated_locally'] is True
-    assert trace['checkpoints'] >= 6
+    assert trace['checkpoints'] >= 8
+    first = trace['trace'][0]
+    assert first['input']['prompt_version'] == 'chapter-pipeline-v2'
+    assert first['input']['manifest_hash']
+    assert first['input_hash'] and first['output_hash']
 
     (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
 
@@ -92,14 +248,30 @@ def test_topic_job_runs_agents_and_publishes_verified_package():
 def test_all_advertised_topics_publish_and_path_ids_are_rejected():
     for topic_id in ('algo-complexity', 'algo-arrays', 'algo-graphs'):
         job_id = f'test-{topic_id}'
+        (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
         response = client.post('/v1/topic-jobs', json={'job_id': job_id, 'topic_id': topic_id, 'learner_level': 'advanced', 'daily_minutes': 90})
         assert response.status_code == 202
         result = client.get(f'/v1/topic-jobs/{job_id}').json()
-        assert result['status'] == 'completed'
+        assert result['status'] == 'completed', result.get('error')
         assert result['package']['verification']['claimsChecked'] > 0
         (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
     invalid = client.post('/v1/topic-jobs', json={'job_id': '../escape', 'topic_id': 'algo-complexity'})
     assert invalid.status_code == 422
+
+
+def test_generation_mode_and_reading_level_are_validated():
+    unknown = client.post('/v1/topic-jobs', json={'job_id': 'bad-mode', 'topic_id': 'algo-complexity', 'generation_mode': 'compact'})
+    assert unknown.status_code == 422
+    quick = client.post('/v1/topic-jobs', json={'job_id': 'quick-mode-test', 'topic_id': 'algo-complexity', 'generation_mode': 'quick_revision', 'reading_level': 'advanced'})
+    assert quick.status_code == 202
+    body = client.get('/v1/topic-jobs/quick-mode-test').json()
+    assert body['generation_mode'] == 'quick_revision'
+    assert body['reading_level'] == 'advanced'
+    if body['status'] == 'completed':
+        assert body['package']['manifest']['mode'] == 'quick_revision'
+        assert body['package']['manifest']['summary'] is True
+        assert 600 <= body['package']['wordCount'] <= 1000
+    (STATE_DIR / 'quick-mode-test.json').unlink(missing_ok=True)
 
 
 def test_missing_provider_configuration_fails_job_without_crashing_request(monkeypatch):
@@ -129,11 +301,6 @@ def test_unindexed_curriculum_topic_grounds_in_the_authored_fts_corpus(monkeypat
     class EmptyEvidenceRag(FakeProviderRag):
         def retrieve(self, _query, _topic_id):
             return []
-
-        def structured_generate(self, prompt, validator=None, long=False):
-            if '"notes"' in prompt:
-                return {'notes': {'sections': [{'heading': f'Preview {index}', 'body': 'Use the authored evidence.', 'claimIds': [0]} for index in range(self.sections_requested(prompt))]}, 'claims': [{'text': 'An authored claim.', 'evidenceIds': chunk_ids}]}
-            return {'flashcards': [{'question': 'Q?', 'answer': 'A.', 'claimIds': [0]}], 'quiz': [{'question': 'Quiz?', 'options': ['A', 'B', 'C', 'D'], 'answer': 0, 'explanation': 'Evidence-backed.', 'claimIds': [0]}], 'pyqs': [{'year': 2023, 'question': 'Apply it.', 'difficulty': 'beginner', 'claimIds': [0]}]}
 
     monkeypatch.setattr('app.main.OpenRouterRag', EmptyEvidenceRag)
     job_id = 'unindexed-curriculum-authored'
@@ -265,20 +432,9 @@ def test_agent_chat_falls_back_to_its_own_prompt_without_a_system(monkeypatch):
 
 def test_an_unreachable_index_falls_through_instead_of_failing_the_topic(monkeypatch):
     """Qdrant is an optimisation, not a dependency: an outage must not fail jobs."""
-    from app.fts_rag import corpus
-    topic = resolve_topic('algo-complexity')
-    chunk_ids = [chunk.chunk_id for chunk in corpus().search(f"{topic['title']}: {topic['description']}", 'algo-complexity', limit=2)]
-
     class DeadIndexRag(FakeProviderRag):
         def retrieve(self, _query, _topic_id):
             raise ConnectionRefusedError('[Errno 111] Connection refused')
-
-        def structured_generate(self, prompt, validator=None, long=False):
-            package = {'notes': {'sections': [{'heading': f'Preview {index}', 'body': 'From the authored corpus.', 'claimIds': [0]} for index in range(self.sections_requested(prompt))]},
-                       'claims': [{'text': 'An authored claim.', 'evidenceIds': chunk_ids}]}
-            if validator:
-                validator(package)
-            return package
 
     monkeypatch.setattr('app.main.OpenRouterRag', DeadIndexRag)
     job_id = 'dead-index-regression'
@@ -295,29 +451,34 @@ def test_an_unreachable_index_falls_through_instead_of_failing_the_topic(monkeyp
     (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
 
 
-def test_every_depth_publishes_at_least_five_sections_and_deep_gives_more():
-    """5-6 sections at eli5/standard; deep genuinely teaches more."""
-    from app.main import DEEP_MIN_SECTIONS, MAX_SECTIONS, MIN_SECTIONS
-
+def test_every_legacy_depth_publishes_and_maps_to_generation_modes():
+    """Legacy depth is accepted, but complete_chapter/deep_mastery are no longer compact."""
     counts = {}
-    for depth in ('eli5', 'standard', 'deep'):
+    modes = {}
+    for depth, mode in (('eli5', 'quick_revision'), ('standard', 'complete_chapter'), ('deep', 'deep_mastery')):
         job_id = f'depth-{depth}'
         (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
         client.post('/v1/topic-jobs', json={'job_id': job_id, 'topic_id': 'algo-complexity', 'depth': depth})
         result = client.get(f'/v1/topic-jobs/{job_id}').json()
         assert result['status'] == 'completed', result.get('error')
         counts[depth] = len(result['package']['notes']['sections'])
-        assert result['context']['section_target'] >= MIN_SECTIONS
+        modes[depth] = result['generation_mode']
+        if mode == 'quick_revision':
+            assert result['package']['manifest']['summary'] is True
+            assert 600 <= result['package']['wordCount'] <= 1000
+        else:
+            assert result['package']['wordCount'] >= result['package']['manifest']['wordFloor']
         (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
 
-    assert all(count >= MIN_SECTIONS for count in counts.values()), counts
-    assert counts['eli5'] <= MAX_SECTIONS and counts['standard'] <= MAX_SECTIONS, counts
-    assert counts['deep'] >= DEEP_MIN_SECTIONS, f"deep must be a long-form treatment: {counts}"
-    assert counts['deep'] >= 2 * counts['standard'], f"deep should be substantially deeper, not marginally: {counts}"
+    assert modes == {'eli5': 'quick_revision', 'standard': 'complete_chapter', 'deep': 'deep_mastery'}
+    assert counts['eli5'] == 4, counts
+    assert counts['standard'] == 20, counts
+    assert counts['deep'] == 23, 'deep mastery extends the complete chapter rather than shrinking it'
+    assert counts['deep'] > counts['standard'] > counts['eli5']
 
 
 def test_a_deep_lesson_asks_for_a_larger_output_budget():
-    """Deep needs more tokens than standard, or its extra sections truncate."""
+    """Deep needs more tokens than the compact quick revision path."""
     from app.llm_router import STRUCTURED_MAX_TOKENS, STRUCTURED_MAX_TOKENS_LONG
 
     seen: list[bool] = []
@@ -325,7 +486,7 @@ def test_a_deep_lesson_asks_for_a_larger_output_budget():
     class BudgetRag(FakeProviderRag):
         def structured_generate(self, prompt, validator=None, long=False):
             seen.append(long)
-            return FakeProviderRag.structured_generate(self, prompt, validator)
+            return FakeProviderRag.structured_generate(self, prompt, validator, long=long)
 
     assert STRUCTURED_MAX_TOKENS_LONG > STRUCTURED_MAX_TOKENS
 
@@ -333,43 +494,29 @@ def test_a_deep_lesson_asks_for_a_larger_output_budget():
     original = main_module.OpenRouterRag
     main_module.OpenRouterRag = BudgetRag
     try:
-        for depth, expected in (('standard', False), ('deep', True)):
+        for depth, expected in (('eli5', False), ('deep', True)):
             job_id = f'budget-{depth}'
             (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
             seen.clear()
             client.post('/v1/topic-jobs', json={'job_id': job_id, 'topic_id': 'algo-complexity', 'depth': depth})
-            assert seen and seen[0] is expected, f'{depth} should request long={expected}'
+            assert seen and seen[0] is expected, f'{depth} should request long={expected}: {seen}'
             (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
     finally:
         main_module.OpenRouterRag = original
 
 
-def test_deep_splits_notes_and_practice_into_two_calls():
-    """Deep is long form, so its notes get whole responses to themselves.
-
-    One call cannot hold ~5250 words of notes plus 10 cards, 8 quiz items and
-    5 prompts without truncating, and a truncated deep lesson is worse than a
-    short one. Deep notes are authored in three batched calls (foundations,
-    mechanics, judgment; 16 sections total) with batch-local claimIds
-    remapped on merge, then practice is authored against the merged claims.
-    """
+def test_deep_splits_notes_and_practice_into_bounded_calls():
+    """Deep batches are bounded, long-budget and checkpointed, then practice runs separately."""
     calls: list[str] = []
+    seen_batches: list[int] = []
 
     class TwoCallRag(FakeProviderRag):
         def structured_generate(self, prompt, validator=None, long=False):
             calls.append('notes' if '"notes"' in prompt else 'practice')
-            assert long, 'both deep calls need the long output budget'
+            assert long, 'deep calls need the long output budget'
             if '"notes"' in prompt:
-                package = {'notes': {'sections': [{'heading': f'H{index}', 'body': 'Body.', 'claimIds': [0]} for index in range(self.sections_requested(prompt))]},
-                           'claims': [{'text': f'Claim {index}.', 'evidenceIds': ['mit-0', 'nptel-0']} for index in range(10)]}
-                if validator:
-                    validator(package)
-                return package
-            package = {'flashcards': [{'question': f'Q{i}?', 'answer': 'A.', 'claimIds': [0]} for i in range(10)],
-                       'quiz': [{'question': f'Quiz {i}?', 'options': ['A', 'B', 'C', 'D'], 'answer': 0, 'explanation': 'Rule.', 'claimIds': [0]} for i in range(8)],
-                       'pyqs': [{'year': 2024, 'question': f'Apply {i}.', 'difficulty': 'hard', 'claimIds': [0]} for i in range(5)]}
-            if validator:
-                validator(package)
+                seen_batches.append(len(_parse_prompt_sections(prompt)))
+            package = FakeProviderRag.structured_generate(self, prompt, validator, long=long)
             return package
 
     import app.main as main_module
@@ -384,15 +531,14 @@ def test_deep_splits_notes_and_practice_into_two_calls():
         main_module.OpenRouterRag = original
 
     assert result['status'] == 'completed', result.get('error')
-    # Three blueprint batches (plus one expansion batch because this fake
-    # returns one-word bodies, far under the 4,500-word floor), then practice.
-    assert calls[-1] == 'practice' and calls.count('notes') >= 3, calls
+    assert calls[-1] == 'practice' and calls.count('notes') >= 5, calls
+    assert all(2 <= size <= 4 for size in seen_batches), seen_batches
     package = result['package']
-    assert len(package['notes']['sections']) >= 12
-    assert result['context']['word_budget'] == 5250
-    assert result['context']['section_target'] == 16
+    assert len(package['notes']['sections']) == 23
+    assert result['context']['word_budget'] >= result['context']['word_floor'] > 5136
+    assert result['context']['section_target'] == 23
     claim_count = len(package.get('claims') or [])
-    assert claim_count >= 16, claim_count
+    assert claim_count >= 20, claim_count
     for section in package['notes']['sections']:
         assert set(section.get('claimIds') or []) <= set(range(claim_count)), section
     assert len(package['flashcards']) == 10 and len(package['quiz']) == 8 and len(package['pyqs']) == 5
@@ -407,11 +553,7 @@ def test_deep_keeps_its_notes_when_the_practice_call_fails():
         def structured_generate(self, prompt, validator=None, long=False):
             if '"notes"' not in prompt:
                 raise RuntimeError('Every free AI model was busy (tried 6).')
-            package = {'notes': {'sections': [{'heading': f'H{index}', 'body': 'Body.', 'claimIds': [0]} for index in range(self.sections_requested(prompt))]},
-                       'claims': [{'text': f'Claim {index}.', 'evidenceIds': ['mit-0', 'nptel-0']} for index in range(10)]}
-            if validator:
-                validator(package)
-            return package
+            return FakeProviderRag.structured_generate(self, prompt, validator, long=long)
 
     import app.main as main_module
     original = main_module.OpenRouterRag
@@ -425,6 +567,87 @@ def test_deep_keeps_its_notes_when_the_practice_call_fails():
         main_module.OpenRouterRag = original
 
     assert result['status'] == 'completed', result.get('error')
-    assert len(result['package']['notes']['sections']) >= 12, 'the long-form notes survived'
+    assert len(result['package']['notes']['sections']) == 23, 'the long-form notes survived'
     assert result['package']['flashcards'], 'the local curator filled practice from the claims'
+    assert all(item['sourceType'] == 'generated_practice' and 'year' not in item for item in result['package']['pyqs'])
     (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
+
+
+def test_compose_resumes_only_missing_sections_and_keeps_approved_drafts():
+    """Mid-job restart: approved section checkpoints are never rewritten."""
+    from app.chapter import manifest_hash, normalize_manifest
+    from app.fts_rag import lesson_record
+    from app.main import AgentGraph, JobState, resolve_topic
+
+    topic_id = 'algo-complexity'
+    topic = resolve_topic(topic_id)
+    manifest = normalize_manifest(topic_id, topic, lesson_record(topic_id), mode='complete_chapter', reading_level='beginner')
+    state = JobState(
+        job_id='resume-section-checkpoints', topic_id=topic_id, depth='standard',
+        generation_mode='complete_chapter', reading_level='beginner', manifest=manifest,
+    )
+    graph = AgentGraph(state)
+    graph.state.context = {
+        'topic': topic, 'manifest': manifest, 'manifest_hash': manifest_hash(manifest),
+        'generation_mode': 'complete_chapter', 'reading_level': 'beginner',
+        'tone': 'a patient tutor', 'evidence_mode': 'synthesis',
+        'section_evidence': {}, 'evidence': [],
+    }
+    specs = [spec for spec in manifest['sections'] if isinstance(spec, dict)]
+    approved = {
+        spec['id']: {
+            'status': 'approved', 'idempotencyKey': graph._section_key(spec['id']),
+            'body': 'Approved authored body that must stay untouched.',
+            'heading': spec['title'], 'claims': [], 'claimIdsLocal': [],
+        }
+        for spec in specs[:-1]
+    }
+    graph.state.section_drafts = dict(approved)
+    calls: list[list[str]] = []
+
+    class OneBatchRag:
+        last_meta: dict = {}
+
+        def structured_generate(self, prompt, validator=None, long=False):
+            batch = _parse_prompt_sections(prompt)
+            calls.append([spec['id'] for spec in batch])
+            package = {
+                'notes': {'sections': [
+                    {
+                        'sectionId': spec['id'], 'heading': spec['heading'],
+                        'body': 'Freshly written teaching prose for the missing section with enough words to pass the validator. ' * 4,
+                        'claimIds': [],
+                    } for spec in batch
+                ]},
+                'claims': [],
+            }
+            if validator:
+                validator(package)
+            return package
+
+    graph.rag = OneBatchRag()
+    graph._author_practice = lambda: None
+    graph.compose()
+
+    missing_id = specs[-1]['id']
+    assert calls == [[missing_id]], calls
+    for section_id, draft in approved.items():
+        assert graph.state.section_drafts[section_id]['body'] == draft['body']
+    assert graph.state.section_drafts[missing_id]['body']
+    assert graph.state.section_drafts[missing_id]['idempotencyKey'] == graph._section_key(missing_id)
+
+
+def test_trace_redaction_hides_secrets_and_bounds_values():
+    from app.chapter import redact_text, redact_value
+
+    redacted = redact_value({
+        "api_key": "sk-live-123456789",
+        "nested": {"authorization": "Bearer abcdefghijkl", "note": "kept"},
+        "items": ["x" * 5000],
+    })
+    assert redacted["api_key"] == "[redacted]"
+    assert redacted["nested"]["authorization"] == "[redacted]"
+    assert redacted["nested"]["note"] == "kept"
+    assert len(redacted["items"][0]) <= 2000, "trace strings are bounded"
+    assert "sk-live-123456789" not in json.dumps(redacted)
+    assert "[redacted]" in redact_text("token=supersecret")

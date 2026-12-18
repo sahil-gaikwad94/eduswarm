@@ -12,7 +12,7 @@ import { parseArxivFeed, createArxivAdapter } from './discovery/adapters/arxiv.j
 import { createYoutubeAdapter, parseYoutubeSearch } from './discovery/adapters/youtube.js';
 import { createSearchAdapter, parseBraveResults } from './discovery/adapters/search.js';
 import { assertPublicUrl, guardedFetch } from './reader.js';
-import { curatedCandidates, RSS_SOURCES } from './discovery/sources.js';
+import { curatedCandidates, RSS_SOURCES, githubCutoff, githubQueriesFor } from './discovery/sources.js';
 import { DiscoveryService, deterministicOriginalId } from './discovery/service.js';
 import { makeRun, recoverStaleRun } from './discovery/jobs.js';
 import { MemoryDiscoveryRepository } from './discovery/repository.js';
@@ -1486,4 +1486,16 @@ test('M9: transform passes remaining budgetMs to the LLM call', async () => {
   assert.ok(capturedOpts, 'LLM was called');
   assert.equal(typeof capturedBudgetMs, 'number', 'budgetMs passed to callLlm');
   assert.ok(capturedBudgetMs! > 0 && capturedBudgetMs! <= 90_000, `budgetMs is the remaining whole-transform budget, got ${capturedBudgetMs}`);
+});
+
+test('GitHub discovery queries use a dynamic lookback window, not frozen dates', () => {
+  const frozen = new Date('2026-12-18T00:00:00Z');
+  const web = githubQueriesFor('web-dev', frozen);
+  assert.equal(web.length, 2);
+  assert.equal(web.every((query) => query.includes('pushed:>2025-12-18')), true, web.join('\n'));
+  const nextYear = githubQueriesFor('web-dev', new Date('2027-12-18T00:00:00Z'));
+  assert.equal(nextYear.every((query) => query.includes('pushed:>2026-12-18')), true, 'the cutoff moves with the clock');
+  const gate = githubCutoff('gate-cs', frozen);
+  assert.match(gate, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(gate < githubCutoff('web-dev', frozen), 'each goal keeps its own window');
 });

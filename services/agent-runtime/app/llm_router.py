@@ -124,7 +124,7 @@ def chat_total_budget_seconds() -> float:
 
 
 def structured_total_budget_seconds() -> float:
-    """Whole structured chain budget in seconds (default 480)."""
+    """Whole structured chain budget in seconds (default 1800)."""
     return _env_budget_seconds("LLM_STRUCTURED_TOTAL_BUDGET_MS", 1_800_000)
 
 
@@ -151,7 +151,7 @@ STRUCTURED_MAX_ATTEMPTS = 6
 # chain code calls the accessors above so env changes apply without reimport.
 STRUCTURED_ATTEMPT_TIMEOUT = 600
 STRUCTURED_TOTAL_BUDGET = 1800
-CHAT_MAX_TOKENS = 1400
+CHAT_MAX_TOKENS = 3000
 CHAT_ATTEMPT_TIMEOUT = 600
 CHAT_TOTAL_BUDGET = 1200
 

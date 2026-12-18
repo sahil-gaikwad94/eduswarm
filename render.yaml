@@ -206,6 +206,17 @@ services:
         source: /*
         destination: /index.html
     headers:
+      # Security headers the dev server already sends (vite.config.ts). The
+      # assembled CSP is deliberately not enabled here yet; see index.html.
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
       # Hashed build assets never change at a URL: cache immutably.
       - path: /assets/*
         name: Cache-Control

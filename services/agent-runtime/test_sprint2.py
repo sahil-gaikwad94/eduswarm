@@ -202,7 +202,11 @@ def test_citation_gate_accepts_three_independent_sources():
         "claims": [{"text": "A claim.", "evidenceIds": ["a-0", "b-0", "c-0"]}],
         "flashcards": [{"question": "Q?", "answer": "A.", "claimIds": [0]}],
         "quiz": [{"question": "Q?", "options": ["a", "b", "c", "d"], "answer": 0, "claimIds": [0]}],
-        "pyqs": [{"year": 2024, "question": "Apply?", "claimIds": [0]}],
+        "pyqs": [{
+            "sourceType": "generated_practice",
+            "label": "AI-generated practice — not a verified PYQ",
+            "question": "Apply?", "claimIds": [0],
+        }],
     }
     result = TOOLS.validate_package(package, evidence, "indexed")
     assert result["status"] == "approved", result
@@ -232,3 +236,98 @@ def test_confirmable_proposal_is_not_reported_as_applied():
     }]
     system = _final_system(turn, observations, None)
     assert "NOT been saved" in system
+
+
+# ---------------------------------------------------- chapter quality gates
+
+def _two_section_manifest():
+    return {
+        "topicId": "algo-complexity", "mode": "complete_chapter", "readingLevel": "beginner",
+        "sourceWordCount": 200, "wordFloor": 200,
+        "sections": [
+            {"id": "intro", "title": "Definition and scope", "objectiveIds": ["intro:objective"],
+             "targetWords": {"min": 40, "ideal": 60, "max": 90}, "requiredTerms": [], "requiredComponents": []},
+            {"id": "recap", "title": "Recap", "objectiveIds": ["recap:objective"],
+             "targetWords": {"min": 40, "ideal": 60, "max": 90}, "requiredTerms": [], "requiredComponents": []},
+        ],
+        "objectives": [
+            {"id": "intro:objective", "importance": "critical"},
+            {"id": "recap:objective", "importance": "critical"},
+        ],
+    }
+
+
+def _supported_evidence(text: str = "Asymptotic analysis describes growth as input size increases."):
+    return [
+        {"chunk_id": "mit-0", "source_id": "mit", "title": "MIT Algorithms", "url": "https://mit.example", "text": text},
+        {"chunk_id": "nptel-0", "source_id": "nptel", "title": "NPTEL Algorithms", "url": "https://nptel.example", "text": text},
+    ]
+
+
+def _chapter_package(sections, claim_text: str = "Asymptotic analysis describes growth as input size increases."):
+    return {
+        "notes": {"sections": sections},
+        "claims": [{"text": claim_text, "evidenceIds": ["mit-0", "nptel-0"]}],
+        "flashcards": [{"question": "Q?", "answer": "A.", "claimIds": [0]}],
+        "quiz": [{"question": "Q?", "options": ["a", "b", "c", "d"], "answer": 0, "claimIds": [0]}],
+        "pyqs": [{"sourceType": "generated_practice", "label": "AI-generated practice — not a verified PYQ", "question": "Apply?", "claimIds": [0]}],
+    }
+
+
+def test_coverage_gate_blocks_a_missing_critical_section():
+    body = "Asymptotic analysis describes growth as input size increases. " * 8
+    package = _chapter_package([{"sectionId": "intro", "heading": "Definition and scope", "body": body, "claimIds": [0]}])
+    result = TOOLS.validate_package(package, _supported_evidence(), "indexed", _two_section_manifest())
+    assert result["status"] == "rejected"
+    assert any(issue["category"] == "coverage" and "recap" in issue["reason"].lower() for issue in result["blockingIssues"]), result["blockingIssues"]
+
+
+def test_coverage_gate_flags_a_section_below_its_contract_minimum():
+    long_body = "Asymptotic analysis describes growth as input size increases. " * 8
+    package = _chapter_package([
+        {"sectionId": "intro", "heading": "Definition and scope", "body": long_body, "claimIds": [0]},
+        {"sectionId": "recap", "heading": "Recap", "body": "Too short to teach anything.", "claimIds": []},
+    ])
+    result = TOOLS.validate_package(package, _supported_evidence(), "indexed", _two_section_manifest())
+    assert result["status"] == "rejected"
+    assert any(issue["category"] == "coverage" and "too short" in issue["reason"].lower() and issue["sectionId"] == "recap" for issue in result["blockingIssues"]), result["blockingIssues"]
+
+
+def test_claim_support_rejects_a_valid_but_irrelevant_citation():
+    body = "Asymptotic analysis describes growth as input size increases. " * 8
+    package = _chapter_package([
+        {"sectionId": "intro", "heading": "Definition and scope", "body": body, "claimIds": [0]},
+        {"sectionId": "recap", "heading": "Recap", "body": body, "claimIds": [0]},
+    ])
+    irrelevant = _supported_evidence("Cooking pasta requires boiling water and a pinch of salt.")
+    result = TOOLS.validate_package(package, irrelevant, "indexed", _two_section_manifest())
+    assert result["status"] == "rejected"
+    assert any(issue["category"] == "evidence" and "not supported" in issue["reason"].lower() for issue in result["blockingIssues"]), result["blockingIssues"]
+
+
+def test_technical_gate_catches_a_broken_code_example():
+    body = "Here is the rule explained in prose for a beginner with enough context words. " * 3
+    broken = body + "\n```python\ndef broken(:\n    return 1\n```"
+    package = _chapter_package([
+        {"sectionId": "intro", "heading": "Definition and scope", "body": broken, "claimIds": [0]},
+        {"sectionId": "recap", "heading": "Recap", "body": body, "claimIds": [0]},
+    ])
+    result = TOOLS.validate_package(package, _supported_evidence(), "indexed", _two_section_manifest())
+    assert result["status"] == "rejected"
+    assert any(issue["category"] == "accuracy" and "syntax" in issue["reason"].lower() for issue in result["blockingIssues"]), result["blockingIssues"]
+
+
+def test_practice_provenance_gate_rejects_invented_years_and_incomplete_pyqs():
+    from app.tools import review_practice_provenance
+
+    invented = review_practice_provenance({"pyqs": [{"sourceType": "generated_practice", "label": "AI practice", "year": 2026}]})
+    assert any("fabricated year" in issue["reason"].lower() for issue in invented), invented
+
+    incomplete = review_practice_provenance({"pyqs": [{"sourceType": "verified_pyq", "question": "Q?", "year": 2024}]})
+    assert any("lacks complete provenance" in issue["reason"].lower() for issue in incomplete), incomplete
+
+    untyped = review_practice_provenance({"pyqs": [{"question": "Q?"}]})
+    assert any("no explicit sourcetype" in issue["reason"].lower() for issue in untyped), untyped
+
+    honest = review_practice_provenance({"pyqs": [{"sourceType": "generated_practice", "label": "AI-generated practice — not a verified PYQ", "question": "Q?", "difficulty": "medium"}]})
+    assert honest == []

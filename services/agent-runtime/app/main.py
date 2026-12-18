@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
 import tempfile
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -20,9 +22,43 @@ from typing_extensions import TypedDict
 from app.rag import EvidenceChunk, OpenRouterRag
 from app.curriculum import topic_for
 from app.local_kits import has_kit, kit_sources
-from app.fts_rag import corpus as authored_corpus
+from app.fts_rag import corpus as authored_corpus, lesson_record
 from app import llm_gateway
 from app.chat_agent import ChatTurn, run_chat
+from app.tools import (
+    validate_citation_integrity,
+    review_claim_support,
+    review_technical_correctness,
+    review_coverage,
+    review_pedagogy,
+    review_practice_provenance,
+    validate_package as composite_validate_package,
+)
+from app.chapter import (
+    GENERATION_MODES,
+    READING_LEVELS,
+    LEGACY_DEPTH_TO_MODE,
+    MODE_TO_LEGACY_DEPTH,
+    PROMPT_VERSION,
+    batched as batch_sections,
+    build_authored_manifest,
+    build_quick_manifest,
+    extend_for_deep_mastery,
+    manifest_hash,
+    normalize_manifest,
+    normalize_practice_item,
+    redact_text,
+    redact_value,
+    stable_hash,
+    word_count,
+)
+
+# Audit P0/P1: generation intent is separate from reading style. `depth` is
+# still accepted for legacy API/job payloads and mapped once at the boundary.
+SECTION_BATCH_SIZE = 3
+MAX_REPAIR_ROUNDS = 2
+QUICK_WORD_BUDGET = 850
+QUICK_WORD_FLOOR = 600
 
 class GraphState(TypedDict):
     """Typed LangGraph state for one topic job.
@@ -36,8 +72,12 @@ class GraphState(TypedDict):
     status: str
     topic_id: str
     depth: str
+    generation_mode: str
+    reading_level: str
+    manifest: dict[str, Any]
     context: dict[str, Any]
     artifacts: dict[str, Any]
+    section_drafts: dict[str, Any]
     evidence: list[dict[str, Any]]
     verification: dict[str, Any]
     error: str | None
@@ -215,18 +255,39 @@ class JobState:
     learner_level: str = "beginner"
     daily_minutes: int = 60
     depth: str = "standard"
+    generation_mode: str = ""
+    reading_level: str = ""
+    manifest: dict[str, Any] = field(default_factory=dict)
+    source_edition_id: str = ""
     force_research: bool = False
     status: str = "queued"
     current_node: str = "dean"
     iteration: int = 0
     context: dict[str, Any] = field(default_factory=dict)
     artifacts: dict[str, Any] = field(default_factory=dict)
+    section_drafts: dict[str, Any] = field(default_factory=dict)
     sources: list[dict[str, Any]] = field(default_factory=list)
     verification: dict[str, Any] = field(default_factory=lambda: {"status": "pending", "claimsChecked": 0, "sources": [], "errors": []})
     trace: list[dict[str, Any]] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
     lease_until: str | None = None
+
+    def __post_init__(self):
+        # Backward compatibility for persisted legacy jobs and direct JobState
+        # fixtures: resolve a missing generation_mode from the legacy depth.
+        if self.depth not in ("eli5", "standard", "deep"):
+            self.depth = "standard"
+        if self.generation_mode not in GENERATION_MODES:
+            self.generation_mode = LEGACY_DEPTH_TO_MODE.get(self.depth, "complete_chapter")
+        if not self.reading_level:
+            self.reading_level = self.learner_level if self.learner_level in READING_LEVELS else "beginner"
+        if not self.source_edition_id:
+            self.source_edition_id = f"authored:{self.topic_id}:v1"
+        if not isinstance(self.manifest, dict):
+            self.manifest = {}
+        if not isinstance(self.section_drafts, dict):
+            self.section_drafts = {}
 
 class StateStore:
     def path(self, job_id: str) -> Path:
@@ -405,13 +466,38 @@ class TopicJob(BaseModel):
     topic_id: str
     learner_level: str = Field(default="beginner", pattern="^(beginner|intermediate|advanced)$")
     daily_minutes: int = Field(default=60, ge=15, le=240)
-    depth: str = Field(default="standard", pattern="^(eli5|standard|deep)$")
+    # Legacy depth stays accepted; unknown values are validation errors (422),
+    # never silently converted to a compact generation.
+    depth: str | None = Field(default=None, pattern="^(eli5|standard|deep)$")
+    generation_mode: str | None = Field(default=None, pattern="^(complete_chapter|quick_revision|deep_mastery)$")
+    reading_level: str | None = Field(default=None, pattern="^(beginner|intermediate|advanced)$")
+    manifest: dict[str, Any] | None = None
+    source_edition_id: str | None = None
     force_research: bool = False
     @field_validator("job_id")
     @classmethod
     def valid_job_id(cls, value: str) -> str:
         if not JOB_ID.fullmatch(value): raise ValueError("job_id must be a safe identifier")
         return value
+    @field_validator("generation_mode", mode="before")
+    @classmethod
+    def valid_generation_mode(cls, value):
+        if value is None:
+            return None
+        text = str(value).strip()
+        if text not in GENERATION_MODES:
+            raise ValueError(f"generation_mode must be one of {', '.join(GENERATION_MODES)}")
+        return text
+    def resolved_generation_mode(self) -> str:
+        if self.generation_mode:
+            return self.generation_mode
+        return LEGACY_DEPTH_TO_MODE.get(self.depth or "standard", "complete_chapter")
+    def resolved_depth(self) -> str:
+        if self.depth:
+            return self.depth
+        return MODE_TO_LEGACY_DEPTH.get(self.resolved_generation_mode(), "standard")
+    def resolved_reading_level(self) -> str:
+        return self.reading_level or (self.learner_level if self.learner_level in READING_LEVELS else "beginner")
 
 class KnowledgeDocument(BaseModel):
     source_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,80}$")
@@ -427,20 +513,14 @@ class KnowledgeDocument(BaseModel):
         if any(value not in TOPICS and topic_for(value) is None for value in values): raise ValueError("Unknown topic ID")
         return values
 
-# Every published lesson carries at least MIN_SECTIONS note sections, whichever
-# model wrote it: a model that returns two paragraphs is a weak reply, not a
-# lesson. Deep is a genuinely different artifact — a long-form treatment, not
-# the standard lesson with two extra headings — so it gets its own window and
-# is generated in two calls (see AgentGraph.compose).
+# Legacy shape caps for callers WITHOUT a chapter manifest (older persisted
+# jobs and the JSON eval fixtures). Manifest-driven jobs are never trimmed to
+# these counts: the authored section list is their contract. Deep keeps a
+# wider legacy window because it was historically a different artifact.
 MIN_SECTIONS = 5
 MAX_SECTIONS = 6
-# Deep is a 5,000–5,550-word treatment in 16 sections, authored in three
-# batched calls (see AgentGraph.compose_deep): one response cannot hold
-# ~5k words of notes plus claims without truncating on free-tier models.
 DEEP_MIN_SECTIONS = 12
 DEEP_MAX_SECTIONS = 18
-DEEP_WORD_BUDGET = 5250
-DEEP_WORD_FLOOR = 4500
 
 
 def lesson_shape_checker(minimum: int = MIN_SECTIONS, require_claims: bool = True) -> Callable[[Any], None]:
@@ -498,118 +578,254 @@ def check_lesson_shape(package: Any, minimum: int = MIN_SECTIONS, require_claims
 
 
 class ToolRegistry:
-    def validate_package(self, package: dict[str, Any], evidence: list[dict[str, Any]], mode: str = "indexed") -> dict[str, Any]:
-        """Verify a package against the evidence tier that produced it.
+    def validate_package(self, package: dict[str, Any], evidence: list[dict[str, Any]], mode: str = "indexed", manifest: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Composite, structured publication gate (see app.tools).
 
-        Citation rules by mode:
-
-        * ``indexed`` / ``local-kit`` / ``curriculum-preview``: every claim
-          needs at least two valid chunk ids from two independent sources
-          (the old ``!= 2`` rejected a claim with three valid citations).
-        * ``authored-grounded``: the 299 authored chapters are one trusted
-          source, so two distinct chunks are enough; requiring two source ids
-          would deadlock every topic.
-        * ``synthesis``: no retrieved evidence exists. The package is approved
-          as an explicitly labelled synthesis, never passed off as cited.
+        Keeps the historical result keys (status/claimsChecked/sources/errors/
+        evidenceMode/synthesis) and adds typed ReviewIssue lists per gate:
+        citation integrity is separate from claim support, technical
+        correctness, coverage, pedagogy, and practice provenance.
         """
-        evidence_by_id = {item["chunk_id"]: item for item in evidence}
-        known = set(evidence_by_id)
-        errors: list[str] = []
-        claims = package.get("claims", []) or []
-        valid_claim_ids = set(range(len(claims)))
-        source_ids = {item.get("source_id") for item in evidence if item.get("source_id")}
-        synthesis = mode == "synthesis"
-        require_two_sources = mode in {"indexed", "local-kit", "curriculum-preview"}
-        if require_two_sources and len(source_ids) < 2:
-            errors.append("At least two independent trusted sources are required")
-        if not claims and not synthesis:
-            errors.append("No factual claims were produced")
-        for index, claim in enumerate(claims):
-            cited = set(claim.get("evidenceIds", []))
-            valid = cited & known
-            cited_sources = {evidence_by_id[item].get("source_id") for item in valid}
-            if synthesis:
-                if cited and len(valid) != len(cited):
-                    errors.append(f"Claim {index + 1} cites an unknown chunk id")
-                continue
-            if len(valid) < 2:
-                errors.append(f"Claim {index + 1} needs at least two valid citations")
-            elif require_two_sources and len(cited_sources) < 2:
-                errors.append(f"Claim {index + 1} lacks two independent sources")
-
-        def has_valid_provenance(item: dict[str, Any]) -> bool:
-            claim_ids = item.get("claimIds", [])
-            return isinstance(claim_ids, list) and bool(claim_ids) and set(claim_ids) <= valid_claim_ids
-
-        check_provenance = bool(claims) or not synthesis
-        for artifact in ("flashcards", "quiz", "pyqs"):
-            values = package.get(artifact)
-            if not values:
-                errors.append(f"{artifact} is missing")
-            elif check_provenance and any(not isinstance(item, dict) or not has_valid_provenance(item) for item in values):
-                errors.append(f"{artifact} lacks valid claim provenance")
-        sections = package.get("notes", {}).get("sections", [])
-        if not sections:
-            errors.append("Notes Author produced no sections")
-        elif check_provenance and any(not isinstance(section, dict) or not has_valid_provenance(section) for section in sections):
-            errors.append("Notes sections lack valid claim provenance")
-        return {
-            "status": "approved" if not errors else "rejected",
-            "claimsChecked": len(claims),
-            "sources": sorted({item["title"] for item in evidence}),
-            "errors": errors,
-            "evidenceMode": mode,
-            "synthesis": synthesis,
-        }
+        return composite_validate_package(package, evidence, mode, manifest)
 
 
 TOOLS = ToolRegistry()
 
+def _verified_pyq_provenance_complete(item: dict[str, Any]) -> bool:
+    if item.get("sourceType") != "verified_pyq":
+        return False
+    for key in ("paper", "exam", "session", "questionNumber", "sourceUrl", "evidence"):
+        if not str(item.get(key) or "").strip():
+            return False
+    if not isinstance(item.get("year"), int) or item.get("year") < 1950:
+        return False
+    if not isinstance(item.get("marks"), (int, float)):
+        return False
+    if not str(item.get("sourceUrl") or "").startswith(("http://", "https://")):
+        return False
+    return bool(str(item.get("question") or "").strip())
+
+
+def _summarize_trace_value(value: Any, depth: int = 0) -> Any:
+    """Compact, secret-redacted trace payloads.
+
+    Full chapter bodies stay in durable artifacts; the audit trail keeps hashes,
+    counts and previews so a trace is useful for debugging without growing
+    linearly with every generated chapter or leaking provider/learner secrets.
+    """
+    if depth > 4:
+        return "[truncated]"
+    if isinstance(value, dict):
+        out: dict[str, Any] = {}
+        for key, item in list(value.items())[:40]:
+            key_text = str(key)
+            if key_text in {"body", "markdown", "text", "content", "prompt"} and isinstance(item, str):
+                out[key_text] = {
+                    "chars": len(item),
+                    "sha256": stable_hash(item)[:16],
+                    "preview": redact_text(item, 140),
+                }
+            elif key_text in {"notes"} and isinstance(item, dict):
+                sections = item.get("sections") if isinstance(item.get("sections"), list) else []
+                out[key_text] = {
+                    "section_count": len(sections),
+                    "body_hashes": [stable_hash(str(s.get("body", "")))[:12] for s in sections[:24] if isinstance(s, dict)],
+                }
+            elif key_text in {"claims", "sections", "flashcards", "quiz", "pyqs", "issues", "blockingIssues"} and isinstance(item, list):
+                out[key_text] = {"count": len(item)}
+            else:
+                out[key_text] = _summarize_trace_value(item, depth + 1)
+        return redact_value(out)
+    if isinstance(value, (list, tuple)):
+        return [ _summarize_trace_value(item, depth + 1) for item in list(value)[:12] ]
+    if isinstance(value, str):
+        return redact_text(value, 600)
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    return redact_text(value, 300)
+
+
 class AgentGraph:
-    def __init__(self, state: JobState): self.state = state; self.rag: OpenRouterRag | None = None
-    def save(self): STORE.save(self.state)
+    def __init__(self, state: JobState):
+        self.state = state
+        self.rag: OpenRouterRag | None = None
+
+    def save(self):
+        STORE.save(self.state)
+
     def event(self, agent: str, message: str, status: str = "running"):
-        self.state.events.append({"id": len(self.state.events) + 1, "agent": agent, "message": message, "status": status, "node": self.state.current_node, "iteration": self.state.iteration, "timestamp": now()}); self.save()
-    def run_agent(self, agent: str, action: str, rationale: str, fn: Callable[[], dict[str, Any]], tool: str | None = None):
-        started = now(); self.event(agent, action)
-        try: output = fn(); status = "completed"
-        except Exception as exc: output = {"error": str(exc)}; status = "failed"
-        self.state.trace.append({"agent": agent, "action": action, "rationale": rationale, "tool": tool, "input": {}, "output": output, "started_at": started, "finished_at": now(), "status": status}); self.state.iteration += 1; self.save()
-        if status == "failed": raise RuntimeError(f"{agent}: {output['error']}")
+        self.state.events.append({
+            "id": len(self.state.events) + 1,
+            "agent": agent,
+            "message": message,
+            "status": status,
+            "node": self.state.current_node,
+            "iteration": self.state.iteration,
+            "timestamp": now(),
+        })
+        self.save()
+
+    def _trace_input(self, agent: str, action: str, input_meta: dict[str, Any] | None = None) -> dict[str, Any]:
+        manifest = self.state.context.get("manifest") if isinstance(self.state.context, dict) else None
+        if not isinstance(manifest, dict) or not manifest:
+            manifest = self.state.manifest if isinstance(self.state.manifest, dict) else {}
+        payload: dict[str, Any] = {
+            "topic_id": self.state.topic_id,
+            "generation_mode": self.state.generation_mode,
+            "reading_level": self.state.reading_level,
+            "prompt_version": PROMPT_VERSION,
+            "manifest_hash": manifest_hash(manifest) if manifest else None,
+            "evidence_ids": [
+                str(item.get("chunk_id"))
+                for item in ((self.state.context or {}).get("evidence") or [])
+                if isinstance(item, dict) and item.get("chunk_id")
+            ][:64],
+            "section_ids": [
+                str(spec.get("id"))
+                for spec in (manifest.get("sections") or [])
+                if isinstance(spec, dict) and spec.get("id")
+            ][:64],
+            "agent": agent,
+            "action": action,
+        }
+        if input_meta:
+            payload.update(input_meta)
+        return redact_value(payload)
+
+    def run_agent(self, agent: str, action: str, rationale: str, fn: Callable[[], dict[str, Any]], tool: str | None = None, input_meta: dict[str, Any] | None = None):
+        started = now()
+        started_monotonic = time.monotonic()
+        self.event(agent, action)
+        trace_input = self._trace_input(agent, action, input_meta)
+        try:
+            output = fn()
+            status = "completed"
+        except Exception as exc:
+            output = {"error": str(exc)}
+            status = "failed"
+        finished = datetime.now(timezone.utc)
+        duration_ms = int((time.monotonic() - started_monotonic) * 1000)
+        meta = dict(getattr(self.rag, "last_meta", {}) or {})
+        attempts = meta.get("attempts") if isinstance(meta.get("attempts"), list) else []
+        record = {
+            "agent": agent,
+            "action": action,
+            "rationale": rationale,
+            "tool": tool,
+            "input": trace_input,
+            "input_hash": stable_hash(trace_input),
+            "output": _summarize_trace_value(output),
+            "output_hash": stable_hash(output),
+            "started_at": started,
+            "finished_at": finished.isoformat(),
+            "duration_ms": duration_ms,
+            "status": status,
+            "prompt_version": PROMPT_VERSION,
+            "model": meta.get("model"),
+            "provider": meta.get("provider"),
+            "finish_reason": meta.get("finish_reason"),
+            "usage": redact_value(meta.get("usage") or {}),
+            "max_tokens": meta.get("requested_max_tokens"),
+            "retries": meta.get("retries", 0),
+            "attempts": _summarize_trace_value(attempts[-8:]) if attempts else [],
+            "validation_passed": meta.get("validation_passed"),
+        }
+        self.state.trace.append(record)
+        self.state.iteration += 1
+        self.save()
+        if status == "failed":
+            raise RuntimeError(f"{agent}: {output['error']}")
         return output
+
+    # ------------------------------------------------------------------ dean --
     def dean(self):
         topic = resolve_topic(self.state.topic_id)
-        depth = self.state.depth if self.state.depth in {"eli5", "standard", "deep"} else "standard"
-        # The local companion supplies diagrams, code, recall prompts, and
-        # reference links. The model only writes the evidence-sensitive
-        # explanation, avoiding the former three-page wall of text and a
-        # second provider round-trip.
-        plans = {
-            "eli5": {"sections": 5, "word_budget": 620, "practice": (5, 4, 2), "tone": "a story-first explainer for a complete beginner; define jargon immediately in plain words, use one tiny example, short sentences, no prior knowledge assumed"},
-            "standard": {"sections": 6, "word_budget": 900, "practice": (5, 4, 3), "tone": "a patient tutor for a smart beginner: simple words and an everyday analogy first, every technical term defined on first use, then the formal rule, a worked trace, trade-offs, and the trap — rigorous but never jargon-first"},
-            "deep": {"sections": 16, "word_budget": DEEP_WORD_BUDGET, "practice": (10, 8, 5), "tone": "a patient senior mentor teaching a complete beginner at full depth: plain words and analogies first, every term defined in a simple sentence, short sentences, no step skipped — then derivations, complexity counting, edge cases, trade-offs, and interview-grade probes. Simple language, genuinely deep content: 5,000–5,550 words across exactly 16 sections"},
+        lesson = lesson_record(self.state.topic_id)
+        mode = self.state.generation_mode if self.state.generation_mode in GENERATION_MODES else LEGACY_DEPTH_TO_MODE.get(self.state.depth, "complete_chapter")
+        try:
+            manifest = normalize_manifest(
+                self.state.topic_id, topic, lesson,
+                mode=mode, reading_level=self.state.reading_level,
+                incoming=self.state.manifest or None,
+                source_edition_id=self.state.source_edition_id or None,
+            )
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+        self.state.manifest = manifest
+        self.state.generation_mode = str(manifest.get("mode") or mode)
+        self.state.reading_level = str(manifest.get("readingLevel") or manifest.get("reading_level") or self.state.reading_level)
+        self.state.depth = MODE_TO_LEGACY_DEPTH.get(self.state.generation_mode, "standard")
+        self.state.source_edition_id = str(manifest.get("sourceEditionId") or manifest.get("source_edition_id") or self.state.source_edition_id or f"authored:{self.state.topic_id}:v1")
+        sections = [section for section in manifest.get("sections") or [] if isinstance(section, dict)]
+        section_ids = [str(section.get("id")) for section in sections]
+        total_target = sum(int((section.get("targetWords") or {}).get("ideal") or 0) for section in sections)
+        floor = manifest.get("wordFloor") or manifest.get("word_floor") or 0
+        if self.state.generation_mode == "quick_revision":
+            word_budget = int(manifest.get("wordBudget") or manifest.get("word_budget") or total_target or QUICK_WORD_BUDGET)
+        else:
+            word_budget = max(int(floor or 0), int(manifest.get("sourceWordCount") or manifest.get("source_word_count") or 0), int(total_target or 0))
+        if self.state.generation_mode == "quick_revision":
+            practice_target = (5, 4, 2)
+        elif self.state.generation_mode == "deep_mastery":
+            practice_target = (10, 8, 5)
+        else:
+            practice_target = (5, 4, 3)
+        tone_by_level = {
+            "beginner": "a patient tutor for a smart complete beginner: plain words and an everyday analogy first, every technical term defined on first use, then the formal rule, a worked trace, trade-offs, and the trap — rigorous but never jargon-first; beginner language never reduces chapter coverage",
+            "intermediate": "a clear instructor for a learner who knows the prerequisites: precise terminology, concise definitions, worked derivations and explicit assumptions, still complete and beginner-readable on new ideas",
+            "advanced": "a rigorous senior mentor for an advanced learner: formal definitions, derivations, edge cases, trade-offs and research/engineering context, without omitting any required section or step",
         }
-        plan = plans[depth]
+        tone = tone_by_level.get(self.state.reading_level, tone_by_level["beginner"])
         self.state.context = {
             "topic": topic,
-            "plan": ["ground evidence", "compose compact lesson plus practice", "curate", "verify", "publish"],
-            "depth": depth,
-            "section_target": plan["sections"],
-            "word_budget": plan["word_budget"],
-            "practice_target": plan["practice"],
-            "tone": plan["tone"],
+            "plan": [
+                "map the authored chapter scope",
+                "research each section objective",
+                "draft sections in bounded batches with durable checkpoints",
+                "build claim-linked practice",
+                "run independent citation, support, accuracy, coverage and pedagogy gates",
+                "repair only failed sections within bounded rounds",
+                "publish a versioned edition",
+            ],
+            "depth": self.state.depth,
+            "generation_mode": self.state.generation_mode,
+            "generationMode": self.state.generation_mode,
+            "reading_level": self.state.reading_level,
+            "readingLevel": self.state.reading_level,
+            "section_target": len(sections),
+            "word_budget": word_budget,
+            "word_floor": int(floor or 0),
+            "practice_target": practice_target,
+            "tone": tone,
             "daily_minutes": self.state.daily_minutes,
-            "local_companion": True,
+            "local_companion": False,
+            "manifest": manifest,
+            "manifest_hash": manifest_hash(manifest),
+            "prompt_version": PROMPT_VERSION,
+            "source_edition_id": self.state.source_edition_id,
         }
-        self.run_agent("Dean", "Plan a compact lesson with a local companion", "Use the model for evidence-sensitive explanation and local material for supporting examples, diagrams, and recall.", lambda: {"depth": depth, "minutes": self.state.daily_minutes, "word_budget": plan["word_budget"], "local_companion": True})
+        self.run_agent(
+            "Dean",
+            f"Plan a {self.state.generation_mode} chapter ({len(sections)} sections, {word_budget} target words)",
+            "The authored chapter is the coverage contract; language style is chosen independently from completeness.",
+            lambda: {
+                "generation_mode": self.state.generation_mode,
+                "reading_level": self.state.reading_level,
+                "section_count": len(sections),
+                "section_ids": section_ids,
+                "word_budget": word_budget,
+                "word_floor": int(floor or 0),
+                "source_edition_id": self.state.source_edition_id,
+                "manifest_hash": manifest_hash(manifest),
+                "mode_label": manifest.get("label") or self.state.generation_mode,
+            },
+            "chapter_blueprint",
+            input_meta={"manifest_sections": section_ids, "manifest_hash": manifest_hash(manifest)},
+        )
         self.state.current_node = "research"
 
     def _query_expander(self):
-        """Best-effort LLM query expansion for FTS5, using the fast tier.
-
-        Only used when a provider key exists and the RAG client actually
-        supports chat. Any failure falls back to the learner's own words.
-        """
+        """Best-effort LLM query expansion for FTS5, using the fast tier."""
         rag = self.rag
         settings = getattr(rag, "settings", None)
         if not settings or not getattr(settings, "api_key", "") or not hasattr(rag, "chat_with_model"):
@@ -627,63 +843,276 @@ class AgentGraph:
 
         return expand
 
+    # -------------------------------------------------------------- research --
+    def _rag_retrieve(self, query: str, limit: int = 4) -> list[Any]:
+        try:
+            return list(self.rag.retrieve(query, self.state.topic_id, limit=limit))
+        except TypeError:
+            # Older BYO/test doubles keep the two-argument signature.
+            return list(self.rag.retrieve(query, self.state.topic_id))
+
+    @staticmethod
+    def _chunk_dict(chunk: Any) -> dict[str, Any] | None:
+        if isinstance(chunk, dict):
+            data = dict(chunk)
+        else:
+            data = {
+                "chunk_id": getattr(chunk, "chunk_id", ""),
+                "source_id": getattr(chunk, "source_id", ""),
+                "title": getattr(chunk, "title", ""),
+                "url": getattr(chunk, "url", ""),
+                "text": getattr(chunk, "text", ""),
+                "heading": getattr(chunk, "heading", ""),
+                "score": getattr(chunk, "score", 0.0),
+                "start_offset": getattr(chunk, "start_offset", 0),
+                "end_offset": getattr(chunk, "end_offset", 0),
+                "chunk_index": getattr(chunk, "chunk_index", 0),
+                "publisher": getattr(chunk, "publisher", ""),
+                "published_at": getattr(chunk, "published_at", ""),
+                "accessed_at": getattr(chunk, "accessed_at", ""),
+                "source_version": getattr(chunk, "source_version", ""),
+            }
+        if not data.get("chunk_id"):
+            return None
+        data.setdefault("source_id", "unknown")
+        data.setdefault("title", data.get("source_id", "source"))
+        data.setdefault("url", "")
+        data.setdefault("text", "")
+        data.setdefault("heading", "")
+        data.setdefault("source_type", "authored_curriculum" if data.get("source_id") == "authored-curriculum" else "external")
+        return data
+
     def research(self):
-        if self.rag is None: self.rag = OpenRouterRag()
-        query = f"{self.state.context['topic']['title']}: {self.state.context['topic']['description']}"
+        if self.rag is None:
+            self.rag = OpenRouterRag()
+        context = self.state.context
+        manifest = context.get("manifest") or self.state.manifest
+        if not manifest:
+            raise RuntimeError("chapter manifest is missing before research")
+        topic = context.get("topic") or resolve_topic(self.state.topic_id)
         expander = self._query_expander()
+        topic_query = f"{topic.get('title', self.state.topic_id)}: {topic.get('description', '')}"
+        specs = [spec for spec in manifest.get("sections") or [] if isinstance(spec, dict)]
 
         def retrieve() -> dict[str, Any]:
-            """Collect every evidence tier, then pick the strongest one.
+            external_errors: list[str] = []
+            external_global: list[dict[str, Any]] = []
+            external_by_section: dict[str, list[dict[str, Any]]] = {}
+            authored_global: list[dict[str, Any]] = []
+            authored_by_section: dict[str, list[dict[str, Any]]] = {}
+            seen_external: set[str] = set()
+            seen_authored: set[str] = set()
 
-            Qdrant is an optimisation, not a dependency: an unreachable or
-            empty index falls through to the authored FTS5 corpus, which is
-            always present for all 299 curriculum topics.
-            """
-            result: dict[str, Any] = {}
+            def add_unique(target: list[dict[str, Any]], seen: set[str], chunk: Any) -> dict[str, Any] | None:
+                item = self._chunk_dict(chunk)
+                if not item:
+                    return None
+                cid = str(item["chunk_id"])
+                if cid not in seen:
+                    seen.add(cid)
+                    target.append(item)
+                return item
+
             try:
-                result["external"] = [chunk.__dict__ for chunk in self.rag.retrieve(query, self.state.topic_id)[:4]]
-            except Exception as exc:
-                result["index_unavailable"] = f"{type(exc).__name__}: {exc}"[:200]
-            try:
-                result["authored"] = [
-                    EvidenceChunk(chunk.chunk_id, chunk.source_id, chunk.title, chunk.url, chunk.text).__dict__
-                    for chunk in authored_corpus().search(query, self.state.topic_id, limit=4, expander=expander)
-                ]
-            except Exception as exc:
-                result["authored_unavailable"] = f"{type(exc).__name__}: {exc}"[:200]
-            return result
+                topic_hits = list(authored_corpus().search(topic_query, self.state.topic_id, limit=12, expander=expander))
+            except Exception:
+                topic_hits = []
+            if not topic_hits:
+                try:
+                    topic_hits = list(authored_corpus().search(topic_query, None, limit=8, expander=expander))
+                except Exception:
+                    topic_hits = []
+            topic_chunks: list[dict[str, Any]] = []
+            for hit in topic_hits:
+                item = add_unique(topic_chunks, set(), hit)
+                if item:
+                    add_unique(authored_global, seen_authored, item)
 
-        retrieved = self.run_agent("Researcher", "Retrieve grounded evidence", "Retrieve a compact, diverse evidence set before generation.", retrieve, "hybrid_retrieve")
-        external = retrieved.get("external") or []
-        authored = retrieved.get("authored") or []
+            for spec in specs:
+                sid = str(spec.get("id") or spec.get("section_id") or "")
+                if not sid:
+                    continue
+                queries = [str(q) for q in (spec.get("sourceQueries") or spec.get("source_queries") or []) if str(q).strip()]
+                if not queries:
+                    queries = [f"{topic.get('title', self.state.topic_id)}: {spec.get('title') or sid}"]
+                required = [str(term) for term in (spec.get("requiredTerms") or spec.get("required_terms") or []) if str(term).strip()]
+                if required:
+                    queries.append(" ".join(required[:4]))
+                ext_section: list[dict[str, Any]] = []
+                auth_section: list[dict[str, Any]] = []
+                ext_seen: set[str] = set()
+                auth_seen: set[str] = set()
+                for query in queries[:3]:
+                    try:
+                        chunks = self._rag_retrieve(query, limit=4)
+                        for chunk in chunks:
+                            item = add_unique(ext_section, ext_seen, chunk)
+                            if item:
+                                add_unique(external_global, seen_external, item)
+                    except Exception as exc:
+                        message = f"{type(exc).__name__}: {exc}"[:200]
+                        if message not in external_errors:
+                            external_errors.append(message)
+                    try:
+                        hits = authored_corpus().search(query, self.state.topic_id, limit=5, expander=expander)
+                        if not hits:
+                            hits = authored_corpus().search(query, None, limit=4, expander=expander)
+                        for hit in hits:
+                            item = add_unique(auth_section, auth_seen, hit)
+                            if item:
+                                add_unique(authored_global, seen_authored, item)
+                    except Exception as exc:
+                        message = f"authored: {type(exc).__name__}: {exc}"[:200]
+                        if message not in external_errors:
+                            external_errors.append(message)
+                if not auth_section:
+                    auth_section = list(topic_chunks[:6])
+                external_by_section[sid] = ext_section[:8]
+                authored_by_section[sid] = auth_section[:8]
 
-        if len({item.get("source_id") for item in external}) >= 2:
-            evidence, mode = external, "indexed"
-        elif authored:
-            evidence, mode = authored, "authored-grounded"
-        elif has_kit(self.state.topic_id):
-            evidence, mode = [chunk.__dict__ for chunk in local_kit_evidence(self.state.topic_id)], "local-kit"
-        else:
-            preview = curriculum_fallback_evidence(self.state.topic_id, self.state.context["topic"])
-            evidence, mode = [chunk.__dict__ for chunk in preview], "curriculum-preview"
-        if not evidence:
-            # Never deadlock: publish an explicitly labelled synthesis instead.
-            mode = "synthesis"
+            external_sources = {str(item.get("source_id")) for item in external_global if item.get("source_id")}
+            has_authored = bool(authored_global)
+            preview_available = False
+            section_evidence: dict[str, list[dict[str, Any]]] = {}
+            all_evidence: list[dict[str, Any]] = []
+            seen_all: set[str] = set()
+
+            def add_to_section(evidence: list[dict[str, Any]], item: dict[str, Any]) -> None:
+                cid = str(item.get("chunk_id"))
+                if cid not in seen_all:
+                    seen_all.add(cid)
+                    all_evidence.append(item)
+                if all(str(existing.get("chunk_id")) != cid for existing in evidence):
+                    evidence.append(item)
+
+            if external_global and len(external_sources) >= 2:
+                mode = "indexed"
+                # Guarantee two independent sources are present in every section's map.
+                seed_external: list[dict[str, Any]] = []
+                seed_sources: set[str] = set()
+                for item in external_global:
+                    source = str(item.get("source_id"))
+                    if source not in seed_sources:
+                        seed_sources.add(source)
+                        seed_external.append(item)
+                    if len(seed_external) >= 2:
+                        break
+                for spec in specs:
+                    sid = str(spec.get("id") or spec.get("section_id") or "")
+                    evidence = list(external_by_section.get(sid) or [])
+                    # If a section has no external result, borrow the global seed so its claims can be cited.
+                    if not evidence:
+                        evidence = list(seed_external)
+                    sources_in_evidence = {str(item.get("source_id")) for item in evidence}
+                    for item in seed_external:
+                        if str(item.get("source_id")) not in sources_in_evidence:
+                            evidence.append(item)
+                            sources_in_evidence.add(str(item.get("source_id")))
+                    for item in (authored_by_section.get(sid) or [])[:3]:
+                        if all(str(existing.get("chunk_id")) != str(item.get("chunk_id")) for existing in evidence):
+                            evidence.append(item)
+                    section_evidence[sid] = evidence[:8]
+                    for item in section_evidence[sid]:
+                        add_to_section([], item)
+            elif has_authored:
+                mode = "authored-grounded"
+                for spec in specs:
+                    sid = str(spec.get("id") or spec.get("section_id") or "")
+                    evidence: list[dict[str, Any]] = []
+                    for item in (authored_by_section.get(sid) or []) + topic_chunks + authored_global:
+                        if len(evidence) >= 5:
+                            break
+                        cid = str(item.get("chunk_id"))
+                        if all(str(existing.get("chunk_id")) != cid for existing in evidence):
+                            evidence.append(item)
+                    section_evidence[sid] = evidence
+                    for item in evidence:
+                        add_to_section([], item)
+            elif has_kit(self.state.topic_id):
+                mode = "local-kit"
+                kit = [self._chunk_dict(chunk) for chunk in local_kit_evidence(self.state.topic_id)]
+                kit = [item for item in kit if item]
+                for spec in specs:
+                    sid = str(spec.get("id") or spec.get("section_id") or "")
+                    section_evidence[sid] = list(kit)
+                    for item in kit:
+                        add_to_section([], item)
+            elif specs:
+                # A curriculum preview is a pointer to study material, not
+                # source text: it may inform diagnostics but is never citable
+                # evidence, so the chapter is written in synthesis mode.
+                mode = "curriculum-preview"
+                preview = [self._chunk_dict(chunk) for chunk in curriculum_fallback_evidence(self.state.topic_id, topic)]
+                preview = [item for item in preview if item]
+                preview_available = len(preview) > 0
+                for spec in specs:
+                    sid = str(spec.get("id") or spec.get("section_id") or "")
+                    section_evidence[sid] = []
+            else:
+                mode = "synthesis"
+            if not all_evidence and mode not in {"synthesis"}:
+                mode = "synthesis"
+            return {
+                "evidence": all_evidence,
+                "section_evidence": section_evidence,
+                "mode": mode,
+                "external_sources": sorted(external_sources),
+                "external_count": len(external_global),
+                "authored_count": len(authored_global),
+                "index_unavailable": "; ".join(external_errors[:4]) if external_errors else None,
+                "qdrant_error": (getattr(self.rag, "last_retrieval_meta", {}) or {}).get("qdrant_error"),
+                "preview_available": preview_available,
+                "research_map": {sid: [str(item.get("chunk_id")) for item in items] for sid, items in section_evidence.items()},
+                "sections_researched": len(section_evidence),
+            }
+
+        retrieved = self.run_agent(
+            "Researcher",
+            "Research each section objective against authored and external evidence",
+            "Chapter-wide single-query retrieval is too shallow; build a section evidence map and rerank/deduplicate it.",
+            retrieve,
+            "hybrid_retrieve",
+            input_meta={"section_queries": len(specs) * 2},
+        )
+        evidence = [item for item in retrieved.get("evidence") or [] if isinstance(item, dict)]
+        mode = str(retrieved.get("mode") or ("synthesis" if not evidence else "authored-grounded"))
         self.state.context["evidence_mode"] = mode
-        self.state.sources = evidence
         self.state.context["evidence"] = evidence
+        self.state.context["section_evidence"] = retrieved.get("section_evidence") or {}
+        self.state.context["research_map"] = retrieved.get("research_map") or {}
+        self.state.context["retrieval_diagnostics"] = {
+            "external_sources": retrieved.get("external_sources") or [],
+            "external_count": retrieved.get("external_count") or 0,
+            "authored_count": retrieved.get("authored_count") or 0,
+            "index_unavailable": retrieved.get("index_unavailable"),
+            "qdrant_error": retrieved.get("qdrant_error"),
+            "preview_available": bool(retrieved.get("preview_available")),
+            "sections_researched": retrieved.get("sections_researched") or 0,
+        }
+        self.state.sources = evidence
         self.state.current_node = "compose"
 
-    SHAPE = '{"notes":{"sections":[{"heading":str,"body":str,"claimIds":[int]}]},"claims":[{"text":str,"evidenceIds":[str,str]}],"flashcards":[{"question":str,"answer":str,"claimIds":[int]}],"quiz":[{"question":str,"options":[str,str,str,str],"answer":int,"explanation":str,"claimIds":[int]}],"pyqs":[{"year":int,"question":str,"difficulty":"easy|medium|hard","claimIds":[int]}]}'
+    def _evidence_block_for(self, evidence: list[dict[str, Any]]) -> str:
+        def header(item: dict[str, Any]) -> str:
+            parts = [
+                f"chunk_id={item.get('chunk_id')}",
+                f"source={item.get('source_id')}",
+                f"title={item.get('title', '')}",
+                f"url={item.get('url', '')}",
+            ]
+            for key in ("publisher", "published_at", "accessed_at", "source_version"):
+                if str(item.get(key) or "").strip():
+                    parts.append(f"{key}={item.get(key)}")
+            return "[" + "; ".join(parts) + "]"
 
-    def evidence_block(self) -> str:
         return "EVIDENCE:\n" + "\n\n".join(
-            f"[chunk_id={item['chunk_id']}; source={item['title']}; url={item['url']}]\n{item['text']}"
-            for item in self.state.context["evidence"]
+            f"{header(item)}\n{item.get('text', '')}" for item in evidence
         )
 
+    def evidence_block(self) -> str:
+        return self._evidence_block_for(self.state.context.get("evidence") or [])
+
     def citation_rule(self) -> str:
-        """Mode-aware citation instruction for the author prompts."""
         mode = self.state.context.get("evidence_mode", "indexed")
         if mode == "synthesis":
             return (
@@ -691,12 +1120,9 @@ class AgentGraph:
                 "evidenceIds array on every claim. Never invent a chunk ID."
             )
         if mode == "authored-grounded":
-            return "Every claim must cite at least two distinct chunk IDs from the evidence, and use no facts outside the evidence."
-        return "Every claim must cite exactly two distinct chunk IDs from two different sources, and use no facts outside the evidence."
+            return "Every claim must cite at least two distinct chunk IDs from the section's EVIDENCE block, and use no facts outside that evidence."
+        return "Every claim must cite exactly two distinct chunk IDs from two different sources in the section's EVIDENCE block, and use no facts outside that evidence."
 
-    # Beginner-first rules shared by every authoring prompt: simple language
-    # up front, real depth underneath. Depth must never read like a textbook
-    # dropped on a novice, and simplicity must never become shallowness.
     BEGINNER_RULES = (
         "Write for a smart complete beginner. Simple words first: open each idea with a plain sentence or everyday "
         "analogy, define every technical term on first use in one short plain sentence, use short sentences, and "
@@ -705,128 +1131,342 @@ class AgentGraph:
         "Depth means thoroughness, not harder vocabulary."
     )
 
-    # Deep blueprint: 16 sections in three authoring batches (~5,250 words
-    # total). Each batch is one model call so no single response truncates.
-    DEEP_BATCHES = [
-        (
-            "Foundations — the patient on-ramp",
-            [
-                "Intuition and scope: what this is, why it exists, one everyday analogy carried through the lesson",
-                "Precise definition and the mental model: the exact statement, then a picture in words",
-                "The vocabulary, decoded: every term a beginner will meet, defined in one plain sentence each",
-                "A fully worked trace: a tiny concrete case stepped through with intermediate state shown at every step",
-                "The formal statement: symbols introduced only after the plain-words version, and what each symbol means",
-            ],
-            "~1,750 words (about 350 per section, 2-3 short paragraphs each)",
-        ),
-        (
-            "Core mechanics — derive it, don't just state it",
-            [
-                "First-principles derivation: build the result from the definition step by step, justifying each step",
-                "Complexity / cost analysis: show the counting argument, best/average/worst where they differ",
-                "Implementation decisions that matter: the naive version, its flaw, and the decision that fixes it",
-                "Reading real code: walk a short implementation line by line, saying what each line protects against",
-                "Edge cases and failure modes: empty input, tiny input, worst-case input, overflow/precondition abuse",
-                "Debugging and common errors: symptom, root cause, fix — the mistakes learners actually make",
-            ],
-            "~1,750 words (about 290 per section; traces and counting may run longer)",
-        ),
-        (
-            "Judgment — use it like a senior",
-            [
-                "Trade-offs against at least two named alternatives: what each wins, what each loses, when to choose which",
-                "How this generalises: where the same idea shows up in real systems and production work",
-                "What examiners and interviewers probe after the obvious answer — with a model answer for each probe",
-                "Common misconceptions and traps: the plausible wrong belief, and exactly why it is wrong",
-                "Self-check and first practice plan: the questions to answer unaided before moving on, and what to practise first",
-            ],
-            "~1,750 words (about 350 per section)",
-        ),
-    ]
+    # --------------------------------------------------------------- compose --
+    def _section_key(self, sid: str) -> str:
+        mh = str((self.state.context.get("manifest_hash") or manifest_hash(self.state.manifest or {})))[:16]
+        return f"{self.state.job_id}:{sid}:draft:{PROMPT_VERSION}:{mh}"
 
-    def _deep_expansion_batch(self, missing_words: int) -> tuple[list[str], int]:
-        per_section = max(220, min(400, missing_words // 4))
-        return [
-            "Talks through two harder worked examples with different shapes (different input sizes / structures), every intermediate step shown",
-            "Failure autopsy: a realistic exam or production failure caused by misunderstanding this topic, dissected decision by decision",
-            "The connective tissue: how today's idea links to the neighbouring ideas a learner meets next, and what to unlearn later",
-            "Rapid-fire consolidation: the ten facts worth memorising, each stated as a one-line rule with its reason attached",
-        ], per_section
-
-    @staticmethod
-    def _section_words(sections: list[dict[str, Any]]) -> int:
-        return sum(len(str(section.get("body", "")).split()) for section in sections if isinstance(section, dict))
-
-    def _author_notes_batch(self, prompt: str, minimum: int, long: bool, label: str) -> dict[str, Any]:
-        require_claims = self.state.context.get("evidence_mode") != "synthesis"
-        return self.run_agent(
-            "Notes Author", label,
-            "Notes get their own call sized to fit a free-tier response; sharing one response with practice truncates the JSON.",
-            lambda: self.rag.structured_generate(prompt, validator=lesson_shape_checker(minimum, require_claims=require_claims), long=long),
-            "structured_generate",
+    def _section_ready(self, sid: str) -> bool:
+        draft = self.state.section_drafts.get(sid)
+        if not isinstance(draft, dict):
+            return False
+        return (
+            draft.get("status") in {"drafted", "approved"}
+            and draft.get("idempotencyKey") == self._section_key(sid)
+            and bool(str(draft.get("body") or "").strip())
         )
 
-    @staticmethod
-    def _merge_notes_batch(merged_sections: list[dict[str, Any]], merged_claims: list[dict[str, Any]], batch: dict[str, Any]) -> None:
-        """Append one batch, remapping its local claimIds onto the global list."""
-        offset = len(merged_claims)
-        batch_claims = batch.get("claims") or []
-        for section in (batch.get("notes") or {}).get("sections") or []:
-            if not isinstance(section, dict):
+    def _section_batch_prompt(self, batch: list[dict[str, Any]], revision_notes: dict[str, list[str]] | None = None) -> str:
+        context = self.state.context
+        mode = context.get("generation_mode") or self.state.generation_mode
+        reading = context.get("reading_level") or self.state.reading_level
+        require_claims = context.get("evidence_mode") != "synthesis"
+        blocks: list[str] = []
+        evidence_items: list[dict[str, Any]] = []
+        seen_evidence: set[str] = set()
+        section_evidence = context.get("section_evidence") or {}
+        for spec in batch:
+            sid = str(spec.get("id"))
+            target = spec.get("targetWords") or spec.get("target_words") or {}
+            terms = spec.get("requiredTerms") or spec.get("required_terms") or []
+            components = spec.get("requiredComponents") or spec.get("required_components") or []
+            prerequisites = spec.get("prerequisites") or []
+            checks = spec.get("acceptanceChecks") or spec.get("acceptance_checks") or []
+            for item in section_evidence.get(sid) or []:
+                cid = str(item.get("chunk_id"))
+                if cid not in seen_evidence:
+                    seen_evidence.add(cid)
+                    evidence_items.append(item)
+            block = [
+                f"- sectionId: {sid}",
+                f"  heading: {spec.get('title') or spec.get('heading') or sid}",
+                f"  intent: {spec.get('intent') or ''}",
+                f"  target words: {target.get('min', 0)}-{target.get('max', 0)} (aim for {target.get('ideal', 0)})",
+            ]
+            if terms:
+                block.append(f"  required terms (define on first use): {', '.join(str(t) for t in terms)}")
+            if components:
+                block.append(f"  required components: {', '.join(str(c) for c in components)}")
+            if prerequisites:
+                block.append(f"  prerequisites (section ids): {', '.join(str(p) for p in prerequisites)}")
+            if checks:
+                block.append(f"  acceptance checks: {'; '.join(str(c) for c in checks)}")
+            if spec.get("sourceConceptIds") or spec.get("source_concept_ids"):
+                block.append(f"  source concept ids: {', '.join(str(c) for c in (spec.get('sourceConceptIds') or spec.get('source_concept_ids') or []))}")
+            if revision_notes and sid in revision_notes and revision_notes[sid]:
+                draft = self.state.section_drafts.get(sid) or {}
+                existing = str(draft.get("body") or "")[:5000]
+                block.append(f"  REVISION REQUIRED because: {'; '.join(revision_notes[sid][:4])}")
+                if existing:
+                    block.append(f"  EXISTING DRAFT TO REPAIR:\n{existing}")
+            blocks.append("\n".join(block))
+        excluded = context.get("manifest", {}).get("excludedScope") or context.get("manifest", {}).get("excluded_scope") or []
+        shape = '{"notes":{"sections":[{"sectionId":str,"heading":str,"body":str,"claimIds":[int]}]},"claims":[{"text":str,"evidenceIds":[str,str]}]}'
+        claim_instruction = (
+            "Write 1 to 3 atomic, checkable claims per section in this batch, each citing two valid chunk IDs from this batch's EVIDENCE block. "
+            if require_claims else
+            "Synthesis mode: set claims to [] and section claimIds to []; never invent evidence IDs. "
+        )
+        return f'''You are the EduSwarm Section Writer, {context.get('tone', self.BEGINNER_RULES)}. Return JSON only with this exact shape:
+{shape}.
+
+Topic: {context['topic']['title']}. Reading level: {reading} (teaching style only; never reduce coverage). Generation mode: {mode}. Learner level: {self.state.learner_level}.
+Write exactly {len(batch)} note sections — one for every section contract below. Preserve every sectionId and heading exactly; do not add, omit or merge sections. Each section must make the concept teachable: explain why it exists, the mechanism/assumptions, intermediate steps and derivations, worked examples with checked results, limitations/edge cases, common mistakes, and applications. Never use placeholder text or filler to hit a word count. {self.BEGINNER_RULES if reading == 'beginner' else ''}
+{claim_instruction}Each section's claimIds are 0-based indexes into THIS response's claims array. {self.citation_rule()}
+Do not cover excluded scope: {', '.join(str(x) for x in excluded[:4])}.
+
+SECTION CONTRACTS:
+{chr(10).join(blocks)}
+
+{self._evidence_block_for(evidence_items) if evidence_items else 'EVIDENCE: none (synthesis mode)'}
+'''
+
+    def _batch_validator(self, batch: list[dict[str, Any]], require_claims: bool) -> Callable[[Any], None]:
+        specs = [spec for spec in batch if isinstance(spec, dict)]
+
+        def validate(package: Any) -> None:
+            if not isinstance(package, dict):
+                raise ValueError("the reply was not a JSON object")
+            notes = package.get("notes") if isinstance(package.get("notes"), dict) else {}
+            raw_sections = notes.get("sections") if isinstance(notes.get("sections"), list) else package.get("sections")
+            if not isinstance(raw_sections, list) or not raw_sections:
+                raise ValueError("notes.sections is missing or empty")
+            usable = [dict(section) for section in raw_sections if isinstance(section, dict) and str(section.get("body") or "").strip()]
+            if not usable:
+                raise ValueError("no note section has a body")
+            by_id: dict[str, dict[str, Any]] = {}
+            by_heading: dict[str, dict[str, Any]] = {}
+            for section in usable:
+                sid = str(section.get("sectionId") or section.get("section_id") or section.get("id") or "").strip()
+                if sid:
+                    by_id[sid] = section
+                heading = str(section.get("heading") or section.get("title") or "").strip().casefold()
+                if heading:
+                    by_heading.setdefault(heading, section)
+            ordered: list[dict[str, Any]] = []
+            used: set[int] = set()
+            missing: list[str] = []
+            for index, spec in enumerate(specs):
+                sid = str(spec.get("id") or spec.get("section_id"))
+                title = str(spec.get("title") or spec.get("heading") or sid)
+                found = by_id.get(sid) or by_heading.get(title.casefold())
+                if found is None:
+                    # Permissive fallback only when the model returned exactly the
+                    # requested count without ids/headings: bind in order and record it.
+                    if len(usable) == len(specs) and index < len(usable) and id(usable[index]) not in used:
+                        found = usable[index]
+                if found is None or id(found) in used:
+                    missing.append(sid)
+                    continue
+                used.add(id(found))
+                body = str(found.get("body") or "").strip()
+                if word_count(body) < 20:
+                    raise ValueError(f"section '{sid}' body is too short ({word_count(body)} words); write full teaching prose")
+                found["sectionId"] = sid
+                found["section_id"] = sid
+                found["heading"] = str(found.get("heading") or found.get("title") or title).strip() or title
+                raw_claim_ids = found.get("claimIds") if isinstance(found.get("claimIds"), list) else []
+                normalised_ids: list[int] = []
+                for value in raw_claim_ids:
+                    try:
+                        number = int(value)
+                    except (TypeError, ValueError):
+                        continue
+                    if number >= 0 and number not in normalised_ids:
+                        normalised_ids.append(number)
+                found["claimIds"] = normalised_ids
+                ordered.append(found)
+            if missing:
+                raise ValueError(f"missing required section(s) {', '.join(missing)}; every contract section must be returned exactly once")
+            claims_raw = package.get("claims")
+            if claims_raw is None and not require_claims:
+                claims_raw = []
+            if not isinstance(claims_raw, list):
+                raise ValueError("claims must be an array")
+            claims: list[dict[str, Any]] = []
+            for claim in claims_raw:
+                if not isinstance(claim, dict) or not str(claim.get("text") or "").strip():
+                    continue
+                raw_ids = claim.get("evidenceIds")
+                if isinstance(raw_ids, (str, int)):
+                    raw_ids = [raw_ids]
+                ids = list(dict.fromkeys(str(value).strip() for value in (raw_ids or []) if str(value).strip()))
+                if require_claims and not ids:
+                    raise ValueError("every claim needs evidenceIds")
+                claims.append({"text": str(claim.get("text")).strip(), "evidenceIds": ids})
+            if require_claims and not claims:
+                raise ValueError("claims is missing or empty")
+            valid_indices = set(range(len(claims)))
+            for section in ordered:
+                if require_claims:
+                    if not section["claimIds"] or not set(section["claimIds"]) <= valid_indices:
+                        raise ValueError(f"section '{section['sectionId']}' lacks valid claimIds into this response's claims")
+                else:
+                    section["claimIds"] = []
+            package["notes"] = {"sections": ordered}
+            package["claims"] = claims if require_claims else claims
+
+        return validate
+
+    def _author_notes_batch(self, batch: list[dict[str, Any]], label: str, revision_notes: dict[str, list[str]] | None = None) -> dict[str, Any]:
+        require_claims = self.state.context.get("evidence_mode") != "synthesis"
+        prompt = self._section_batch_prompt(batch, revision_notes=revision_notes)
+        validator = self._batch_validator(batch, require_claims)
+        ideal_words = sum(int((spec.get("targetWords") or spec.get("target_words") or {}).get("ideal") or 0) for spec in batch)
+        # Complete/deep batches carry multi-section contracts; long output is
+        # needed only when the batch is genuinely large (or always for deep).
+        use_long = self.state.generation_mode == "deep_mastery" or ideal_words > 800
+        ids = [str(spec.get("id")) for spec in batch]
+        return self.run_agent(
+            "Notes Author",
+            label,
+            "Sections are written in bounded batches against explicit contracts and evidence so no single response truncates and every section can be checkpointed.",
+            lambda: self.rag.structured_generate(prompt, validator=validator, long=use_long),
+            "structured_generate",
+            input_meta={
+                "section_ids": ids,
+                "prompt_hash": stable_hash(prompt),
+                "prompt_chars": len(prompt),
+                "target_words": ideal_words,
+                "revision": bool(revision_notes),
+            },
+        )
+
+    def _merge_draft_batch(self, batch: list[dict[str, Any]], package: dict[str, Any]) -> None:
+        require_claims = self.state.context.get("evidence_mode") != "synthesis"
+        claims = [claim for claim in (package.get("claims") or []) if isinstance(claim, dict)] if require_claims else []
+        sections = list((package.get("notes") or {}).get("sections") or [])
+        by_id = {str(section.get("sectionId") or section.get("section_id")): section for section in sections if isinstance(section, dict)}
+        section_evidence = self.state.context.get("section_evidence") or {}
+        contract = {}
+        for spec in batch:
+            sid = str(spec.get("id"))
+            section = by_id.get(sid)
+            if not section:
                 continue
-            remapped: list[int] = []
-            for value in section.get("claimIds") or []:
+            previous = self.state.section_drafts.get(sid) if isinstance(self.state.section_drafts.get(sid), dict) else {}
+            local_ids = [int(v) for v in (section.get("claimIds") or []) if str(v).isdigit()]
+            body = str(section.get("body") or "").strip()
+            record = {
+                "sectionId": sid,
+                "title": str(spec.get("title") or spec.get("heading") or sid),
+                "heading": str(section.get("heading") or spec.get("title") or sid),
+                "body": body,
+                "wordCount": word_count(body),
+                "objectiveIds": list(spec.get("objectiveIds") or spec.get("objective_ids") or []),
+                "sourceConceptIds": list(spec.get("sourceConceptIds") or spec.get("source_concept_ids") or []),
+                "status": "drafted",
+                "idempotencyKey": self._section_key(sid),
+                "claims": [dict(claim) for claim in claims] if require_claims else [],
+                "claimIdsLocal": local_ids if require_claims else [],
+                "evidenceIds": [str(item.get("chunk_id")) for item in (section_evidence.get(sid) or []) if isinstance(item, dict)],
+                "attempts": int(previous.get("attempts") or 0) + 1,
+                "updatedAt": now(),
+                "model": (getattr(self.rag, "last_meta", {}) or {}).get("model"),
+                "promptVersion": PROMPT_VERSION,
+            }
+            contract[sid] = record
+        self.state.section_drafts.update(contract)
+        self._assemble_artifacts()
+        self.save()
+        total = len((self.state.manifest or {}).get("sections") or [])
+        done = len([d for d in self.state.section_drafts.values() if isinstance(d, dict) and d.get("body")])
+        self.event("Notes Author", f"Drafted {done}/{total} sections", "running")
+
+    def _assemble_artifacts(self) -> None:
+        manifest = (self.state.context.get("manifest") if isinstance(self.state.context, dict) else None) or self.state.manifest
+        if not isinstance(manifest, dict) or not manifest.get("sections") or not self.state.section_drafts:
+            return
+        global_claims: list[dict[str, Any]] = []
+        claim_index: dict[tuple[str, tuple[str, ...]], int] = {}
+        sections: list[dict[str, Any]] = []
+        for spec in manifest.get("sections") or []:
+            if not isinstance(spec, dict):
+                continue
+            sid = str(spec.get("id") or spec.get("section_id") or "")
+            draft = self.state.section_drafts.get(sid)
+            if not isinstance(draft, dict) or not str(draft.get("body") or "").strip():
+                continue
+            local_claims = [claim for claim in (draft.get("claims") or []) if isinstance(claim, dict)]
+            mapped: list[int] = []
+            for local_index in draft.get("claimIdsLocal") or []:
                 try:
-                    index = int(value)
+                    li = int(local_index)
                 except (TypeError, ValueError):
                     continue
-                if 0 <= index < len(batch_claims) and offset + index not in remapped:
-                    remapped.append(offset + index)
-            section = {**section, "claimIds": remapped}
-            merged_sections.append(section)
-        merged_claims.extend(claim for claim in batch_claims if isinstance(claim, dict))
+                if not (0 <= li < len(local_claims)):
+                    continue
+                claim = local_claims[li]
+                text = str(claim.get("text") or "").strip()
+                if not text:
+                    continue
+                evidence_ids = [str(value) for value in (claim.get("evidenceIds") or []) if str(value).strip()]
+                key = (text, tuple(evidence_ids))
+                if key not in claim_index:
+                    claim_index[key] = len(global_claims)
+                    global_claims.append({"text": text, "evidenceIds": evidence_ids})
+                gi = claim_index[key]
+                if gi not in mapped:
+                    mapped.append(gi)
+            sections.append({
+                "sectionId": sid,
+                "section_id": sid,
+                "heading": str(draft.get("heading") or spec.get("title") or sid),
+                "body": str(draft.get("body") or ""),
+                "claimIds": mapped,
+                "objectiveIds": list(spec.get("objectiveIds") or spec.get("objective_ids") or []),
+                "sourceConceptIds": list(spec.get("sourceConceptIds") or spec.get("source_concept_ids") or []),
+            })
+        self.state.artifacts["notes"] = {"sections": sections}
+        self.state.artifacts["claims"] = global_claims
+        self.state.artifacts["manifest"] = manifest
+        self.state.artifacts["generationMode"] = manifest.get("mode") or self.state.generation_mode
+        self.state.artifacts["readingLevel"] = manifest.get("readingLevel") or manifest.get("reading_level") or self.state.reading_level
 
     def compose(self):
-        """Author the lesson, then its practice — in separate model calls.
-
-        One response holding notes + claims + flashcards + quiz + prompts is
-        exactly what free-tier models truncate; the salvaged JSON then fails
-        the section floor and the whole job dies. So every depth splits:
-        notes and claims first (deep: three batches totalling 5,000–5,550
-        words), practice second against the finished claims. Practice is
-        recoverable — the local curator fills it if that call fails — so a
-        practice outage never throws away finished notes.
-        """
-        if self.state.context.get("depth") == "deep":
-            self.compose_deep()
-            return
-
         context = self.state.context
-        prompt = f'''You are the EduSwarm lesson author, {context['tone']}. Return JSON only. Build the evidence-grounded notes and claims with this exact shape:
-{{"notes":{{"sections":[{{"heading":str,"body":str,"claimIds":[int]}}]}},"claims":[{{"text":str,"evidenceIds":[str,str]}}]}}.
-
-Topic: {context['topic']['title']}. Learner level: {self.state.learner_level}. Write exactly {context['section_target']} note sections and approximately {context['word_budget']} words across the note bodies (never more than {context['word_budget'] + 150}). Use this order where applicable: intuition and scope; definitions/mental model; one worked trace; implementation or applied workflow; trade-offs and failure modes; exam/interview or production transfer. Each body is 1-2 short paragraphs; use at most one small code or table block in the whole notes. Do not repeat definitions. {self.BEGINNER_RULES} Write 8 to 10 claims in total, each atomically checkable. {self.citation_rule()} Output only the JSON object, keys in order notes, claims.
-
-''' + self.evidence_block()
-        notes = self._author_notes_batch(prompt, MIN_SECTIONS, False, "Generate the lesson notes and claims")
-        self.state.artifacts.update(notes)
+        manifest = context.get("manifest") or self.state.manifest
+        if not manifest:
+            raise RuntimeError("chapter manifest is missing before compose")
+        self.state.manifest = manifest
+        specs = [spec for spec in manifest.get("sections") or [] if isinstance(spec, dict) and spec.get("id")]
+        missing = [spec for spec in specs if not self._section_ready(str(spec.get("id")))]
+        if missing:
+            total = len(specs)
+            done_start = total - len(missing)
+            for batch in batch_sections(missing, SECTION_BATCH_SIZE):
+                ids = [str(spec.get("id")) for spec in batch]
+                label = f"Write sections {done_start + 1}-{done_start + len(batch)} of {total}: {', '.join(ids)}"
+                try:
+                    package = self._author_notes_batch(batch, label)
+                    self._merge_draft_batch(batch, package)
+                except Exception as batch_error:
+                    # A failed batch falls back to one section at a time so a
+                    # single hard section cannot block all later checkpoints.
+                    for spec in batch:
+                        sid = str(spec.get("id"))
+                        if self._section_ready(sid):
+                            continue
+                        try:
+                            package = self._author_notes_batch([spec], f"Write section {sid} individually after batch failure")
+                            self._merge_draft_batch([spec], package)
+                        except Exception as single_error:
+                            raise RuntimeError(f"Notes Author could not draft section '{sid}': {single_error}") from single_error
+                done_start += len(batch)
+                self.state.context["section_progress"] = {
+                    "drafted": len([s for s in specs if self._section_ready(str(s.get("id")))]),
+                    "total": total,
+                }
+        else:
+            self._assemble_artifacts()
+        if not self.state.artifacts.get("notes", {}).get("sections"):
+            self._assemble_artifacts()
         self._author_practice()
         self.state.current_node = "practice"
 
+    # --------------------------------------------------------------- practice --
     def _author_practice(self) -> None:
-        """Second call: practice built against the finished claims.
-
-        Recoverable by design — on failure the local curator (practice node)
-        fills every item from the claims, so notes are never lost to it.
-        """
         context = self.state.context
-        flashcards, quiz, pyqs = context["practice_target"]
+        flashcards, quiz, pyqs = context.get("practice_target") or (5, 4, 3)
         claims = self.state.artifacts.get("claims", [])
         claim_list = "\n".join(f"{index}. {claim.get('text', '')}" for index, claim in enumerate(claims))
+        mode = context.get("generation_mode") or self.state.generation_mode
         practice_prompt = f'''Return JSON only with this exact shape:
-{{"flashcards":[{{"question":str,"answer":str,"claimIds":[int]}}],"quiz":[{{"question":str,"options":[str,str,str,str],"answer":int,"explanation":str,"claimIds":[int]}}],"pyqs":[{{"year":int,"question":str,"difficulty":"easy|medium|hard","claimIds":[int]}}]}}.
+{{"flashcards":[{{"question":str,"answer":str,"claimIds":[int]}}],"quiz":[{{"question":str,"options":[str,str,str,str],"answer":int,"explanation":str,"claimIds":[int]}}],"pyqs":[{{"sourceType":"generated_practice","label":"AI-generated practice — not a verified PYQ","question":str,"difficulty":"easy|medium|hard","claimIds":[int]}}]}}.
 
-Topic: {context['topic']['title']}. Build exam-grade practice for the lesson whose verified claims are listed below. Create exactly {flashcards} active-recall flashcards, {quiz} four-option quiz questions, and {pyqs} application or exam prompts.
+Topic: {context['topic']['title']}. Generation mode: {mode}. Build exam-grade practice for the lesson whose verified claims are listed below. Create exactly {flashcards} active-recall flashcards, {quiz} four-option quiz questions, and {pyqs} application or exam prompts.
+
+Every generated practice item MUST have sourceType "generated_practice" and an explicit label; it MUST NOT include a year and MUST NOT be labelled as a verified PYQ. Only include sourceType "verified_pyq" if real, complete provenance (paper, exam, year, session, questionNumber, marks, sourceUrl, evidence) is known — otherwise use generated_practice.
 
 Make the quiz discriminating: test the reasoning, not recall of a phrase. Every explanation must give the governing rule and say why the most tempting distractor is wrong. At least two prompts must require multi-step work. Every item needs claimIds referring to the numbered claims below, and must stay within what those claims support.
 
@@ -838,91 +1478,51 @@ CLAIMS:
             if not isinstance(package, dict) or not package.get("flashcards") or not package.get("quiz"):
                 raise ValueError("the practice reply is missing flashcards or quiz items")
 
-        deep = context.get("depth") == "deep"
+        use_long = mode != "quick_revision"
         try:
-            practice = self.run_agent("Practice Author", f"Write practice ({flashcards} cards, {quiz} quiz, {pyqs} prompts)", "Practice is generated against the finished claims so it can be harder and multi-step, in a response sized to fit.", lambda: self.rag.structured_generate(practice_prompt, validator=check_practice, long=deep), "structured_generate")
+            practice = self.run_agent(
+                "Practice Author",
+                f"Write practice ({flashcards} cards, {quiz} quiz, {pyqs} prompts)",
+                "Practice is generated against the finished claims so it can be harder and multi-step, in a response sized to fit.",
+                lambda: self.rag.structured_generate(practice_prompt, validator=check_practice, long=use_long),
+                "structured_generate",
+                input_meta={"practice_target": [flashcards, quiz, pyqs], "claim_count": len(claims)},
+            )
         except Exception:
             practice = {}
         for key in ("flashcards", "quiz", "pyqs"):
             if practice.get(key):
                 self.state.artifacts[key] = practice[key]
 
-    def compose_deep(self):
-        """Three batched authoring passes: 16 sections, 5,000–5,550 words.
-
-        Batch 1 lays the beginner on-ramp, batch 2 derives the mechanics,
-        batch 3 builds senior judgment. Each claimIds set is batch-local and
-        remapped on merge. A failed later batch degrades gracefully (the
-        lesson still publishes if at least DEEP_MIN_SECTIONS sections and
-        roughly 4,500 words landed); a shortfall triggers one expansion
-        batch aimed at the missing word count.
-        """
+    def practice(self, emit_trace: bool = True):
+        """Curate/fill practice locally, with explicit provenance and no fake years."""
         context = self.state.context
-        merged_sections: list[dict[str, Any]] = []
-        merged_claims: list[dict[str, Any]] = []
-
-        def batch_prompt(part: int, title: str, blueprint: list[str], words: str, count: int) -> str:
-            numbered = "\n".join(f"{index + 1}. {item}" for index, item in enumerate(blueprint))
-            return f'''You are the EduSwarm lesson author, {context['tone']}. Return JSON only with this exact shape:
-{{"notes":{{"sections":[{{"heading":str,"body":str,"claimIds":[int]}}]}},"claims":[{{"text":str,"evidenceIds":[str,str]}}]}}.
-
-Topic: {context['topic']['title']}. Learner level: {self.state.learner_level}. This is part {part} of 3 of the DEEP treatment ({title}). Write exactly {count} note sections totalling {words}. Cover these sections in this order:
-{numbered}
-
-{self.BEGINNER_RULES} Derive results rather than asserting them, and do not repeat a definition once given. Write 5 to 6 claims in total for this part, each atomically checkable, and give every section claimIds referring to THIS part's claims only (0-based). {self.citation_rule()} Output only the JSON object, keys in order notes, claims.
-
-''' + self.evidence_block()
-
-        for part, (title, blueprint, words) in enumerate(self.DEEP_BATCHES, start=1):
-            prompt = batch_prompt(part, title, blueprint, words, len(blueprint))
-            try:
-                batch = self._author_notes_batch(prompt, 4, True, f"Write deep lesson part {part} of 3 ({len(blueprint)} sections)")
-            except Exception:
-                if part == 1:
-                    raise
-                continue
-            self._merge_notes_batch(merged_sections, merged_claims, batch)
-
-        if len(merged_sections) < DEEP_MIN_SECTIONS:
-            raise RuntimeError(f"Notes Author: only {len(merged_sections)} usable deep sections landed; at least {DEEP_MIN_SECTIONS} are required")
-
-        words_now = self._section_words(merged_sections)
-        if words_now < DEEP_WORD_FLOOR:
-            blueprint, per_section = self._deep_expansion_batch(DEEP_WORD_BUDGET - words_now)
-            prompt = f'''You are the EduSwarm lesson author, {context['tone']}. Return JSON only with this exact shape:
-{{"notes":{{"sections":[{{"heading":str,"body":str,"claimIds":[int]}}]}},"claims":[{{"text":str,"evidenceIds":[str,str]}}]}}.
-
-Topic: {context['topic']['title']}. These extra sections extend a deep lesson that came in short ({words_now} of ~{DEEP_WORD_BUDGET} words). Write exactly {len(blueprint)} note sections totalling roughly {DEEP_WORD_BUDGET - words_now} words (about {per_section} words each). Cover, in order:
-{chr(10).join(f"{index + 1}. {item}" for index, item in enumerate(blueprint))}
-
-{self.BEGINNER_RULES} Write 4 to 5 claims for this part, each atomically checkable, with claimIds referring to THIS part's claims only (0-based). {self.citation_rule()} Output only the JSON object, keys in order notes, claims.
-
-''' + self.evidence_block()
-            try:
-                batch = self._author_notes_batch(prompt, 3, True, "Expand the deep lesson to its full length")
-                self._merge_notes_batch(merged_sections, merged_claims, batch)
-            except Exception:
-                pass
-
-        self.state.artifacts["notes"] = {"sections": merged_sections[:DEEP_MAX_SECTIONS]}
-        # claimIds were remapped against the full merged claim list before
-        # any section trimming; practice() re-validates them regardless.
-        self.state.artifacts["claims"] = merged_claims
-        self._author_practice()
-        self.state.current_node = "practice"
-
-
-    def practice(self):
-        """Curate/fill practice locally instead of making a second model call."""
-        claims = self.state.artifacts.get("claims", [])
+        manifest = context.get("manifest") if isinstance(context.get("manifest"), dict) else None
+        if manifest and self.state.section_drafts:
+            self._assemble_artifacts()
+        claims = self.state.artifacts.get("claims", []) or []
         valid_ids = list(range(len(claims)))
+        targets = context.get("practice_target") or (5, 4, 3)
+        target_cards, target_quiz, target_pyqs = targets
+
+        def explicit_practice_items(raw_items: Any) -> list[dict[str, Any]]:
+            items: list[dict[str, Any]] = []
+            for item in raw_items or []:
+                if not isinstance(item, dict) or not str(item.get("question") or "").strip():
+                    continue
+                if item.get("sourceType") == "verified_pyq":
+                    items.append(dict(item))
+                else:
+                    items.append(normalize_practice_item(dict(item)))
+            return items
+
+        def compact(text: str, length: int = 180) -> str:
+            value = " ".join(str(text).split())
+            return value if len(value) <= length else value[:length - 1].rstrip() + "…"
+
         if not valid_ids:
-            # Honest synthesis mode: there is nothing to cite, so keep the
-            # model's practice and give it empty provenance rather than failing
-            # the whole lesson.
-            target_cards, target_quiz, target_pyqs = self.state.context["practice_target"]
             sections = self.state.artifacts.get("notes", {}).get("sections", []) or []
-            headings = [str(section.get("heading", "")) for section in sections if isinstance(section, dict)] or [self.state.context["topic"]["title"]]
+            headings = [str(section.get("heading", "")) for section in sections if isinstance(section, dict)] or [context["topic"]["title"]]
             cards = [item for item in self.state.artifacts.get("flashcards", []) if isinstance(item, dict) and item.get("question") and item.get("answer")]
             for item in cards:
                 item["claimIds"] = []
@@ -935,94 +1535,125 @@ Topic: {context['topic']['title']}. These extra sections extend a deep lesson th
             while len(quiz) < target_quiz:
                 heading = headings[len(quiz) % len(headings)]
                 quiz.append({"question": f"Which section of this lesson covers “{heading}”?", "options": [heading, "An unrelated topic", "A section that was not written", "None of these"], "answer": 0, "explanation": "The lesson contains that exact section heading.", "claimIds": []})
-            pyqs = [item for item in self.state.artifacts.get("pyqs", []) if isinstance(item, dict) and item.get("question")]
+            pyqs = explicit_practice_items(self.state.artifacts.get("pyqs", []))
             for item in pyqs:
-                item["claimIds"] = []
+                if item.get("sourceType") != "verified_pyq":
+                    item["claimIds"] = []
             while len(pyqs) < target_pyqs:
                 heading = headings[len(pyqs) % len(headings)]
-                pyqs.append({"year": datetime.now(timezone.utc).year, "question": f"Apply the idea from “{heading}” to a small example and justify each step.", "difficulty": ("easy", "medium", "hard")[len(pyqs) % 3], "claimIds": []})
-            for index, section in enumerate(sections):
-                if isinstance(section, dict):
+                pyqs.append({
+                    "sourceType": "generated_practice",
+                    "label": "AI-generated practice — not a verified PYQ",
+                    "question": f"Apply the idea from “{heading}” to a small example and justify each step.",
+                    "difficulty": ("easy", "medium", "hard")[len(pyqs) % 3],
+                    "claimIds": [],
+                })
+            for section in sections:
+                if isinstance(section, dict) and section.get("claimIds") is None:
+                    section["claimIds"] = []
+                elif isinstance(section, dict):
                     section["claimIds"] = []
             self.state.artifacts.update({"flashcards": cards[:target_cards], "quiz": quiz[:target_quiz], "pyqs": pyqs[:target_pyqs]})
-            self.run_agent("Practice Team", "Curate synthesis practice without citations", "No retrieved evidence exists, so provenance is empty and the lesson is labelled as synthesis.", lambda: {"flashcards": len(cards[:target_cards]), "quiz": len(quiz[:target_quiz]), "pyqs": len(pyqs[:target_pyqs]), "synthesis": True}, "local_practice_curator")
+            if emit_trace:
+                self.run_agent("Practice Team", "Curate synthesis practice without citations", "No retrieved evidence exists, so provenance is empty and the lesson is labelled as synthesis.", lambda: {"flashcards": len(cards[:target_cards]), "quiz": len(quiz[:target_quiz]), "pyqs": len(pyqs[:target_pyqs]), "synthesis": True}, "local_practice_curator")
             self.state.current_node = "verify"
             return
 
         def claim_ids(item: dict[str, Any], fallback: int) -> list[int]:
-            values = [int(value) for value in item.get("claimIds", []) if isinstance(value, int) or str(value).isdigit()]
-            values = [value for value in values if value in valid_ids]
+            values = []
+            for value in item.get("claimIds", []) or []:
+                if isinstance(value, int) or str(value).isdigit():
+                    number = int(value)
+                    if number in valid_ids and number not in values:
+                        values.append(number)
             return values or [fallback]
 
-        def compact(text: str, length: int = 180) -> str:
-            value = " ".join(str(text).split())
-            return value if len(value) <= length else value[:length - 1].rstrip() + "…"
-
-        target_cards, target_quiz, target_pyqs = self.state.context["practice_target"]
         cards = [item for item in self.state.artifacts.get("flashcards", []) if isinstance(item, dict) and item.get("question") and item.get("answer")]
-        for index, item in enumerate(cards): item["claimIds"] = claim_ids(item, index % len(valid_ids))
+        for index, item in enumerate(cards):
+            item["claimIds"] = claim_ids(item, index % len(valid_ids))
         while len(cards) < target_cards:
-            index = len(cards) % len(valid_ids); claim = claims[index]
-            cards.append({"question": f"What is the key point about {self.state.context['topic']['title']}?", "answer": compact(claim.get("text", "")), "claimIds": [index]})
+            index = len(cards) % len(valid_ids)
+            claim = claims[index]
+            cards.append({"question": f"What is the key point about {context['topic']['title']}?", "answer": compact(claim.get("text", "")), "claimIds": [index]})
 
         quiz = [item for item in self.state.artifacts.get("quiz", []) if isinstance(item, dict) and item.get("question") and isinstance(item.get("options"), list) and len(item["options"]) == 4 and isinstance(item.get("answer"), int)]
-        for index, item in enumerate(quiz): item["claimIds"] = claim_ids(item, index % len(valid_ids))
+        for index, item in enumerate(quiz):
+            item["claimIds"] = claim_ids(item, index % len(valid_ids))
         while len(quiz) < target_quiz:
-            index = len(quiz) % len(valid_ids); fact = compact(claims[index].get("text", ""))
-            quiz.append({"question": f"Which statement is supported by the lesson on {self.state.context['topic']['title']}?", "options": [fact, "A claim that ignores the stated assumptions", "A conclusion from an unrelated topic", "A rule that contradicts the evidence"], "answer": 0, "explanation": "The first option restates a verified claim. The other options either drop its conditions, introduce unrelated material, or contradict the cited lesson evidence.", "claimIds": [index]})
+            index = len(quiz) % len(valid_ids)
+            fact = compact(claims[index].get("text", ""))
+            quiz.append({"question": f"Which statement is supported by the lesson on {context['topic']['title']}?", "options": [fact, "A claim that ignores the stated assumptions", "A conclusion from an unrelated topic", "A rule that contradicts the evidence"], "answer": 0, "explanation": "The first option restates a verified claim. The other options either drop its conditions, introduce unrelated material, or contradict the cited lesson evidence.", "claimIds": [index]})
 
-        pyqs = [item for item in self.state.artifacts.get("pyqs", []) if isinstance(item, dict) and item.get("question")]
-        for index, item in enumerate(pyqs): item["claimIds"] = claim_ids(item, index % len(valid_ids))
+        pyqs = explicit_practice_items(self.state.artifacts.get("pyqs", []))
+        for index, item in enumerate(pyqs):
+            if item.get("sourceType") == "verified_pyq":
+                # Leave explicit provenance intact; the provenance gate validates it.
+                if not _verified_pyq_provenance_complete(item):
+                    replacement = normalize_practice_item({**item, "sourceType": "generated_practice"})
+                    item.clear()
+                    item.update(replacement)
+                item["claimIds"] = claim_ids(item, index % len(valid_ids))
+            else:
+                item["claimIds"] = claim_ids(item, index % len(valid_ids))
         while len(pyqs) < target_pyqs:
             index = len(pyqs) % len(valid_ids)
-            pyqs.append({"year": datetime.now(timezone.utc).year, "question": f"Apply this claim to a small case and justify each step: {compact(claims[index].get('text', ''), 220)}", "difficulty": ("easy", "medium", "hard")[len(pyqs) % 3], "claimIds": [index]})
+            pyqs.append({
+                "sourceType": "generated_practice",
+                "label": "AI-generated practice — not a verified PYQ",
+                "question": f"Apply this claim to a small case and justify each step: {compact(claims[index].get('text', ''), 220)}",
+                "difficulty": ("easy", "medium", "hard")[len(pyqs) % 3],
+                "claimIds": [index],
+            })
 
-        # Retain the strongest sections if a provider ignored the compact
-        # target, rather than publishing a slow three-page response. The floor
-        # is enforced upstream by check_lesson_shape, so this only trims.
-        deep = self.state.context.get("depth") == "deep"
-        ceiling = DEEP_MAX_SECTIONS if deep else MAX_SECTIONS
-        floor = DEEP_MIN_SECTIONS if deep else MIN_SECTIONS
-        limit = ceiling if deep else max(floor, min(ceiling, self.state.context["section_target"]))
-        sections = self.state.artifacts.get("notes", {}).get("sections", [])[:limit]
+        sections = self.state.artifacts.get("notes", {}).get("sections", []) or []
+        if manifest:
+            # Manifest sections are the chapter contract; never trim to the old 6-section cap.
+            allowed = [str(spec.get("id")) for spec in manifest.get("sections") or [] if isinstance(spec, dict)]
+            by_id = {str(section.get("sectionId") or section.get("section_id") or ""): section for section in sections if isinstance(section, dict)}
+            sections = [by_id[sid] for sid in allowed if sid in by_id]
+        else:
+            deep = context.get("depth") == "deep"
+            ceiling = DEEP_MAX_SECTIONS if deep else MAX_SECTIONS
+            floor = DEEP_MIN_SECTIONS if deep else MIN_SECTIONS
+            limit = ceiling if deep else max(floor, min(ceiling, int(context.get("section_target") or 6)))
+            sections = sections[:limit]
         for index, section in enumerate(sections):
-            section["claimIds"] = claim_ids(section, index % len(valid_ids))
-        self.state.artifacts["notes"]["sections"] = sections
+            if isinstance(section, dict):
+                section["claimIds"] = claim_ids(section, index % len(valid_ids))
+        self.state.artifacts["notes"] = {"sections": sections}
         self.state.artifacts.update({"flashcards": cards[:target_cards], "quiz": quiz[:target_quiz], "pyqs": pyqs[:target_pyqs]})
-        self.run_agent("Practice Team", "Curate claim-linked recall practice locally", "Reuse the one-call lesson output and deterministically fill any missing practice so publishing is faster and reliable.", lambda: {"flashcards": len(self.state.artifacts["flashcards"]), "quiz": len(self.state.artifacts["quiz"]), "pyqs": len(self.state.artifacts["pyqs"]), "curated_locally": True}, "local_practice_curator")
+        if emit_trace:
+            self.run_agent("Practice Team", "Curate claim-linked recall practice locally", "Reuse the lesson claims and deterministically fill any missing practice with explicit generated_practice provenance.", lambda: {"flashcards": len(self.state.artifacts["flashcards"]), "quiz": len(self.state.artifacts["quiz"]), "pyqs": len(self.state.artifacts["pyqs"]), "curated_locally": True}, "local_practice_curator")
         self.state.current_node = "verify"
 
-    def repair_citations(self) -> bool:
-        """Ask the model once to re-cite its claims against the real chunk ids.
-
-        Weaker free models routinely cite one chunk, invent an id, or use two
-        chunks from the same source. That is a fixable formatting error, not a
-        reason to throw away a good lesson — but the fix must come from the
-        model, never from us silently attaching citations to a claim. If the
-        repair also fails, verification stays failed (fail closed).
-        """
-        evidence = self.state.context["evidence"]
+    # ---------------------------------------------------------------- verify --
+    def repair_citations(self, issues: list[dict[str, Any]] | None = None) -> bool:
+        """Ask the model once to re-cite claims against the real chunk ids."""
+        evidence = self.state.context.get("evidence") or []
+        claims = self.state.artifacts.get("claims", []) or []
+        if not claims or not evidence:
+            return False
         mode = self.state.context.get("evidence_mode", "indexed")
         require_two_sources = mode in {"indexed", "local-kit", "curriculum-preview"}
-        claims = self.state.artifacts.get("claims", [])
-        if not claims or len(({item.get("source_id") for item in evidence})) < (2 if require_two_sources else 1):
+        if len({item.get("source_id") for item in evidence if isinstance(item, dict) and item.get("source_id")}) < (2 if require_two_sources else 1):
             return False
-        catalogue = "\n".join(f'- chunk_id "{item["chunk_id"]}" (source_id "{item["source_id"]}", {item["title"]})' for item in evidence)
+        catalogue = "\n".join(f'- chunk_id "{item.get("chunk_id")}" (source_id "{item.get("source_id")}", {item.get("title", "")})' for item in evidence if isinstance(item, dict))
         source_rule = (
             "Each claim must cite exactly two different chunk_ids that belong to two DIFFERENT source_ids."
             if require_two_sources else
             "Each claim must cite two different chunk_ids from the trusted authored corpus."
         )
+        issue_text = "\n".join(str(issue.get("reason") or "") for issue in (issues or [])[:8])
         prompt = (
             'Return JSON only: {"claims": [{"text": str, "evidenceIds": [str, str]}]}.\n\n'
-            "These claims were written from the evidence below but their citations are invalid. "
-            "Re-cite every claim using ONLY the chunk_ids listed here. " + source_rule + " Keep the claim text and the claim "
-            "order unchanged; if a claim genuinely cannot be supported by two chunks, rewrite its "
-            "text so that it can be, without inventing facts.\n\n"
-            f"VALID CHUNKS:\n{catalogue}\n\nCLAIMS TO RE-CITE:\n"
+            "These claims were written from the evidence below but their citations or support were invalid. "
+            "Re-cite every claim using ONLY the chunk_ids listed here; if a claim cannot be supported by the "
+            "cited chunks, rewrite the claim text so it is entailed by those chunks, without inventing facts. "
+            + source_rule + " Keep the claim order unchanged.\n\n"
+            f"VALID CHUNKS:\n{catalogue}\n\nREVIEW ISSUES:\n{issue_text}\n\nCLAIMS TO RE-CITE:\n"
             + "\n".join(f"{index}. {claim.get('text', '')}" for index, claim in enumerate(claims))
         )
-        valid_ids = {item["chunk_id"]: item.get("source_id") for item in evidence}
+        valid_ids = {item["chunk_id"]: item.get("source_id") for item in evidence if isinstance(item, dict) and item.get("chunk_id")}
 
         def validator(package: Any) -> None:
             repaired = package.get("claims") if isinstance(package, dict) else None
@@ -1034,39 +1665,437 @@ Topic: {context['topic']['title']}. These extra sections extend a deep lesson th
                     raise ValueError("every claim needs two valid chunk ids")
                 if require_two_sources and len({valid_ids[item] for item in ids}) < 2:
                     raise ValueError("every claim needs two chunk ids from two different sources")
+                if not str(claim.get("text") or "").strip():
+                    raise ValueError("every repaired claim needs text")
                 claim["evidenceIds"] = ids
 
         try:
             repaired = self.rag.structured_generate(prompt, validator=validator)
         except Exception:
             return False
+        if not isinstance(repaired, dict) or not isinstance(repaired.get("claims"), list) or len(repaired["claims"]) != len(claims):
+            return False
+        replacements: dict[str, dict[str, Any]] = {}
         for original, fixed in zip(claims, repaired["claims"]):
-            original["evidenceIds"] = fixed["evidenceIds"]
-            if str(fixed.get("text", "")).strip():
-                original["text"] = str(fixed["text"]).strip()
+            if not isinstance(fixed, dict):
+                return False
+            ids = list(dict.fromkeys(str(value) for value in (fixed.get("evidenceIds") or []) if str(value).strip()))
+            if len(ids) < 2 or not set(ids) <= set(valid_ids):
+                return False
+            if require_two_sources and len({valid_ids[item] for item in ids}) < 2:
+                return False
+            old_text = str(original.get("text") or "")
+            new_text = str(fixed.get("text", "")).strip() or old_text
+            original["evidenceIds"] = ids
+            original["text"] = new_text
+            replacements[old_text] = {"text": new_text, "evidenceIds": list(ids)}
+        # If drafts own the claim records, reflect the repaired claims in the
+        # section drafts too so a later assembly preserves the repair.
+        for draft in self.state.section_drafts.values():
+            if not isinstance(draft, dict):
+                continue
+            for local in draft.get("claims") or []:
+                if not isinstance(local, dict):
+                    continue
+                match = replacements.get(str(local.get("text") or ""))
+                if match:
+                    local["text"] = match["text"]
+                    local["evidenceIds"] = list(match["evidenceIds"])
         return True
 
+    def _normalize_practice_provenance(self) -> bool:
+        changed = False
+        artifacts = self.state.artifacts
+        for key in ("flashcards", "quiz", "pyqs"):
+            values = artifacts.get(key)
+            if not isinstance(values, list):
+                continue
+            updated: list[Any] = []
+            for item in values:
+                if not isinstance(item, dict):
+                    updated.append(item)
+                    continue
+                if key != "pyqs":
+                    updated.append(item)
+                    continue
+                source_type = item.get("sourceType")
+                if source_type == "verified_pyq":
+                    if _verified_pyq_provenance_complete(item):
+                        updated.append(item)
+                    else:
+                        replacement = normalize_practice_item({**item, "sourceType": "generated_practice"})
+                        updated.append(replacement)
+                        changed = True
+                else:
+                    replacement = normalize_practice_item(item)
+                    if replacement != item:
+                        changed = True
+                    updated.append(replacement)
+            artifacts[key] = updated
+        return changed
+
+    def _stamp_artifacts_metadata(self) -> None:
+        manifest = self.state.context.get("manifest") or self.state.manifest
+        if manifest:
+            self.state.artifacts["manifest"] = manifest
+            self.state.artifacts["blueprint"] = manifest
+        self.state.artifacts["generationMode"] = self.state.generation_mode
+        self.state.artifacts["generation_mode"] = self.state.generation_mode
+        self.state.artifacts["readingLevel"] = self.state.reading_level
+        self.state.artifacts["reading_level"] = self.state.reading_level
+        self.state.artifacts["sourceEditionId"] = self.state.source_edition_id
+        self.state.artifacts["source_edition_id"] = self.state.source_edition_id
+
+    def _rewrite_sections(self, section_ids: list[str], issues_by_section: dict[str, list[str]]) -> bool:
+        manifest = self.state.context.get("manifest") or self.state.manifest
+        specs_by_id = {str(spec.get("id")): spec for spec in (manifest or {}).get("sections") or [] if isinstance(spec, dict)}
+        targets = [specs_by_id[sid] for sid in section_ids if sid in specs_by_id]
+        if not targets:
+            return False
+        changed = False
+        for sid in section_ids:
+            draft = self.state.section_drafts.get(sid)
+            if isinstance(draft, dict):
+                draft["status"] = "revision_required"
+        self.save()
+        for batch in batch_sections(targets, SECTION_BATCH_SIZE):
+            ids = [str(spec.get("id")) for spec in batch]
+            revision_notes = {sid: issues_by_section.get(sid, ["Repair the section to satisfy its contract"]) for sid in ids}
+            label = f"Revise section(s) {', '.join(ids)} from review findings"
+            try:
+                package = self._author_notes_batch(batch, label, revision_notes=revision_notes)
+                self._merge_draft_batch(batch, package)
+                changed = True
+            except Exception:
+                for spec in batch:
+                    sid = str(spec.get("id"))
+                    try:
+                        package = self._author_notes_batch([spec], f"Revise section {sid} individually", revision_notes=revision_notes)
+                        self._merge_draft_batch([spec], package)
+                        changed = True
+                    except Exception:
+                        continue
+        if changed:
+            self._assemble_artifacts()
+            self.state.artifacts = self._ensure_practice_claims(self.state.artifacts)
+            self.save()
+        return changed
+
+    def _ensure_practice_claims(self, artifacts: dict[str, Any]) -> dict[str, Any]:
+        claims = artifacts.get("claims") or []
+        valid_ids = set(range(len(claims)))
+        if not valid_ids:
+            return artifacts
+        target_counts = self.state.context.get("practice_target") or (5, 4, 3)
+        for key, target in (("flashcards", target_counts[0]), ("quiz", target_counts[1]), ("pyqs", target_counts[2])):
+            values = [item for item in (artifacts.get(key) or []) if isinstance(item, dict)]
+            for index, item in enumerate(values):
+                ids = []
+                for value in item.get("claimIds") or []:
+                    try:
+                        number = int(value)
+                    except (TypeError, ValueError):
+                        continue
+                    if number in valid_ids and number not in ids:
+                        ids.append(number)
+                if not ids:
+                    ids = [index % len(claims)]
+                item["claimIds"] = ids
+            while len(values) < target and key == "flashcards":
+                index = len(values) % len(claims)
+                values.append({"question": f"What is the key point about {self.state.context['topic']['title']}?", "answer": str(claims[index].get("text") or "")[:180], "claimIds": [index]})
+            while len(values) < target and key == "quiz":
+                index = len(values) % len(claims)
+                fact = str(claims[index].get("text") or "")[:180]
+                values.append({"question": f"Which statement is supported by the lesson on {self.state.context['topic']['title']}?", "options": [fact or "Supported claim", "An unrelated claim", "A contradicted rule", "None of these"], "answer": 0, "explanation": "The first option restates a verified claim; the others are unsupported.", "claimIds": [index]})
+            while len(values) < target and key == "pyqs":
+                index = len(values) % len(claims)
+                values.append({
+                    "sourceType": "generated_practice",
+                    "label": "AI-generated practice — not a verified PYQ",
+                    "question": f"Apply this claim to a small case and justify each step: {str(claims[index].get('text') or '')[:220]}",
+                    "difficulty": ("easy", "medium", "hard")[len(values) % 3],
+                    "claimIds": [index],
+                })
+            artifacts[key] = values
+        return artifacts
+
+    @staticmethod
+    def _issue_is_provenance(issue: dict[str, Any]) -> bool:
+        reason = str(issue.get("reason") or "").lower()
+        return any(term in reason for term in ("practice item", "pyq", "sourcetype", "fabricated year", "verified_pyq"))
+
+    def _repair_blocking_issues(self, blocking: list[dict[str, Any]], round_no: int) -> bool:
+        changed = False
+        manifest = self.state.context.get("manifest") or self.state.manifest or {}
+        specs_by_id = {str(spec.get("id")): spec for spec in manifest.get("sections") or [] if isinstance(spec, dict)}
+        sections_by_id = {
+            str(section.get("sectionId") or section.get("section_id") or ""): section
+            for section in ((self.state.artifacts.get("notes") or {}).get("sections") or [])
+            if isinstance(section, dict)
+        }
+
+        # 1) Practice provenance issues: never fabricate PYQ provenance; relabel
+        # incomplete items as generated practice and remove invented years.
+        if any(self._issue_is_provenance(issue) for issue in blocking):
+            if self._normalize_practice_provenance():
+                changed = True
+            if any("missing" in str(issue.get("reason") or "").lower() for issue in blocking if self._issue_is_provenance(issue)):
+                # Re-run local curation without a nested trace to fill missing arrays.
+                before = stable_hash(self.state.artifacts)
+                self.practice(emit_trace=False)
+                changed = changed or stable_hash(self.state.artifacts) != before
+
+        # 2) Practice claim provenance / missing practice artifacts: deterministic curation.
+        if any(
+            str(issue.get("category")) == "evidence"
+            and any(term in str(issue.get("reason") or "").lower() for term in ("flashcards", "quiz", "pyqs", "claim provenance"))
+            and not self._issue_is_provenance(issue)
+            for issue in blocking
+        ):
+            before = stable_hash(self.state.artifacts)
+            self.practice(emit_trace=False)
+            changed = changed or stable_hash(self.state.artifacts) != before
+
+        # 3) Section-level issues: rewrite only the affected sections.
+        issues_by_section: dict[str, list[str]] = {}
+        issue_sids_order: list[str] = []
+        for issue in blocking:
+            category = str(issue.get("category") or "")
+            if category not in {"coverage", "pedagogy", "accuracy", "repetition", "format"}:
+                continue
+            reason = str(issue.get("reason") or "")
+            sid = issue.get("section_id") or issue.get("sectionId")
+            if sid and str(sid) in specs_by_id:
+                sid = str(sid)
+                if sid not in issues_by_section:
+                    issues_by_section[sid] = []
+                    issue_sids_order.append(sid)
+                issues_by_section[sid].append(reason)
+            elif "Required section missing:" in reason:
+                missing_sid = reason.split("Required section missing:", 1)[1].strip().split()[0].strip("'")
+                if missing_sid in specs_by_id:
+                    if missing_sid not in issues_by_section:
+                        issues_by_section[missing_sid] = []
+                        issue_sids_order.append(missing_sid)
+                    issues_by_section[missing_sid].append(reason)
+            elif any(term in reason.lower() for term in ("word floor", "below its declared floor", "below source-parity", "exceeds its labelled summary ceiling")):
+                # Choose sections with the largest deficit from their ideal target.
+                ranked = []
+                for sid, spec in specs_by_id.items():
+                    target = spec.get("targetWords") or spec.get("target_words") or {}
+                    ideal = int(target.get("ideal") or 0)
+                    words = word_count((sections_by_id.get(sid) or {}).get("body") or "")
+                    deficit = ideal - words
+                    if "exceeds" in reason.lower():
+                        deficit = words - ideal
+                    ranked.append((deficit, sid))
+                ranked.sort(reverse=True)
+                pick = [sid for deficit, sid in ranked[:SECTION_BATCH_SIZE] if deficit > 0 or sid not in sections_by_id]
+                if not pick:
+                    pick = list(specs_by_id)[:SECTION_BATCH_SIZE]
+                for sid in pick:
+                    if sid not in issues_by_section:
+                        issues_by_section[sid] = []
+                        issue_sids_order.append(sid)
+                    issues_by_section[sid].append(reason)
+        if issue_sids_order:
+            if self._rewrite_sections(issue_sids_order[:4], issues_by_section):
+                changed = True
+
+        # 4) Citation/claim support issues: bounded re-citation repair.
+        evidence_issues = [
+            issue for issue in blocking
+            if str(issue.get("category")) == "evidence" and not self._issue_is_provenance(issue)
+            and any(term in str(issue.get("reason") or "").lower() for term in ("claim", "citation", "source", "support"))
+        ]
+        if evidence_issues:
+            if self.repair_citations(evidence_issues):
+                self.state.artifacts = self._ensure_practice_claims(self.state.artifacts)
+                changed = True
+        if changed:
+            self._stamp_artifacts_metadata()
+            self.save()
+        return changed
+
     def verify(self):
-        mode = self.state.context.get("evidence_mode", "indexed")
-        result = self.run_agent("Fact-Checker", "Verify package", "Fail closed on incomplete evidence.", lambda: TOOLS.validate_package(self.state.artifacts, self.state.context["evidence"], mode), "validate_package")
-        if result["status"] != "approved" and mode != "synthesis" and any("citation" in error or "source" in error for error in result["errors"]):
-            # One bounded repair round: the model re-cites its own claims from
-            # the real chunk list. We never invent a citation on its behalf.
-            if self.run_agent("Fact-Checker", "Request corrected citations", "Invalid citations are a formatting failure; ask the author to re-cite before failing the topic.", lambda: {"repaired": self.repair_citations()}, "repair_citations")["repaired"]:
-                result = self.run_agent("Fact-Checker", "Re-verify repaired package", "Fail closed if the repaired citations are still invalid.", lambda: TOOLS.validate_package(self.state.artifacts, self.state.context["evidence"], mode), "validate_package")
+        if self.rag is None:
+            self.rag = OpenRouterRag()
+        context = self.state.context
+        manifest = context.get("manifest") or self.state.manifest or None
+        mode = context.get("evidence_mode", "indexed")
+        # Persisted legacy jobs may predate explicit provenance; normalise honestly.
+        self._normalize_practice_provenance()
+        self._stamp_artifacts_metadata()
+        evidence = context.get("evidence") if isinstance(context.get("evidence"), list) else self.state.sources
+        result = self.run_agent(
+            "Fact-Checker",
+            "Verify package across citation integrity, claim support, accuracy, coverage and pedagogy gates",
+            "Citation bookkeeping is not fact-checking: independent gates block publication on structured issues.",
+            lambda: TOOLS.validate_package(self.state.artifacts, evidence, mode, manifest),
+            "validate_package",
+            input_meta={
+                "evidence_mode": mode,
+                "artifact_hash": stable_hash({
+                    "notes": self.state.artifacts.get("notes"),
+                    "claims": self.state.artifacts.get("claims"),
+                    "flashcards": self.state.artifacts.get("flashcards"),
+                    "quiz": self.state.artifacts.get("quiz"),
+                    "pyqs": self.state.artifacts.get("pyqs"),
+                }),
+                "gates": ["citationIntegrity", "claimSupport", "technicalCorrectness", "coverage", "pedagogy", "practiceProvenance"],
+            },
+        )
+        repair_round = 0
+        while result.get("status") != "approved" and repair_round < MAX_REPAIR_ROUNDS:
+            blocking = list(result.get("blockingIssues") or [])
+            if not blocking:
+                break
+            try:
+                outcome = self.run_agent(
+                    "Revision Controller",
+                    f"Targeted repair round {repair_round + 1} for {len(blocking)} blocking issue(s)",
+                    "Repair only failing sections/claims within a bounded loop; preserve approved sections and never fabricate provenance.",
+                    lambda: {
+                        "changed": self._repair_blocking_issues(blocking, repair_round + 1),
+                        "issue_count": len(blocking),
+                        "categories": sorted({str(issue.get("category")) for issue in blocking}),
+                        "section_ids": sorted({str(issue.get("section_id")) for issue in blocking if issue.get("section_id")}),
+                    },
+                    "targeted_revision",
+                    input_meta={"round": repair_round + 1, "issue_categories": sorted({str(issue.get("category")) for issue in blocking})},
+                )
+            except Exception:
+                outcome = {"changed": False}
+            if not outcome.get("changed"):
+                break
+            result = self.run_agent(
+                "Fact-Checker",
+                f"Re-verify repaired package (round {repair_round + 1})",
+                "Fail closed if blocking issues remain after targeted revision.",
+                lambda: TOOLS.validate_package(self.state.artifacts, evidence, mode, manifest),
+                "validate_package",
+                input_meta={"repair_round": repair_round + 1},
+            )
+            repair_round += 1
         self.state.verification = result
-        self.state.current_node = "publish" if result["status"] == "approved" else "failed"
-        self.state.error = "; ".join(result["errors"]) if result["status"] != "approved" else None
+        if result.get("status") == "approved":
+            for draft in self.state.section_drafts.values():
+                if isinstance(draft, dict) and draft.get("body"):
+                    draft["status"] = "approved"
+            self.state.current_node = "publish"
+            self.state.error = None
+        else:
+            self.state.current_node = "failed"
+            errors = list(result.get("errors") or ["Publication gate rejected the package"])
+            self.state.error = "; ".join(errors[:8])
+        self.save()
+
     def publish(self):
-        self.state.artifacts.update({"topicId": self.state.topic_id, "title": self.state.context["topic"]["title"], "depth": self.state.context.get("depth", "standard"), "videos": [{"title": f"Trusted lecture search: {self.state.context['topic']['title']}", "url": "https://www.youtube.com/results?search_query=" + self.state.topic_id, "timestamp": "00:00"}], "verification": self.state.verification}); self.run_agent("Publisher", "Publish verified package", "Only approved packages are visible.", lambda: {"published": True}); self.state.current_node = "complete"
+        context = self.state.context
+        manifest = context.get("manifest") or self.state.manifest or {}
+        sections = (self.state.artifacts.get("notes") or {}).get("sections") or []
+        words = sum(word_count(section.get("body") if isinstance(section, dict) else "") for section in sections)
+        last_meta = getattr(self.rag, "last_meta", {}) if self.rag is not None else {}
+        verification = self.state.verification or {}
+        quality = {
+            "status": verification.get("status"),
+            "gates": {
+                name: {"ok": bool((gate or {}).get("ok"))}
+                for name, gate in (verification.get("gates") or {}).items()
+                if isinstance(gate, dict)
+            },
+            "issueCount": len(verification.get("issues") or []),
+            "blockingIssueCount": len(verification.get("blockingIssues") or []),
+            "sectionCount": len(sections),
+            "wordCount": words,
+            "coverage": 100 if verification.get("status") == "approved" else None,
+        }
+        generation = {
+            "mode": self.state.generation_mode,
+            "readingLevel": self.state.reading_level,
+            "promptVersion": PROMPT_VERSION,
+            "model": last_meta.get("model"),
+            "provider": last_meta.get("provider"),
+            "usage": last_meta.get("usage") or {},
+            "finishReason": last_meta.get("finish_reason"),
+        }
+        self.state.artifacts.update({
+            "topicId": self.state.topic_id,
+            "title": context["topic"]["title"],
+            "depth": context.get("depth", self.state.depth),
+            "generationMode": self.state.generation_mode,
+            "generation_mode": self.state.generation_mode,
+            "readingLevel": self.state.reading_level,
+            "reading_level": self.state.reading_level,
+            "manifest": manifest,
+            "blueprint": manifest,
+            "sourceEditionId": self.state.source_edition_id,
+            "source_edition_id": self.state.source_edition_id,
+            "promptVersion": PROMPT_VERSION,
+            "prompt_version": PROMPT_VERSION,
+            "generatedAt": now(),
+            "wordCount": words,
+            "word_count": words,
+            "sectionCount": len(sections),
+            "section_count": len(sections),
+            "readingMinutes": max(1, round(words / 190)),
+            "verification": verification,
+            "quality": quality,
+            "generation": generation,
+            "videos": [],
+            "search_links": [],
+            "sources": [
+                {
+                    "chunk_id": item.get("chunk_id"),
+                    "source_id": item.get("source_id"),
+                    "title": item.get("title"),
+                    "url": item.get("url"),
+                    "source_type": item.get("source_type"),
+                }
+                for item in (context.get("evidence") or [])
+                if isinstance(item, dict)
+            ][:64],
+        })
+        self.run_agent(
+            "Publisher",
+            "Publish verified versioned package",
+            "Only packages that passed every hard gate are visible; no fabricated videos or fake timestamps are attached.",
+            lambda: {
+                "published": True,
+                "sections": len(sections),
+                "words": words,
+                "generation_mode": self.state.generation_mode,
+                "reading_level": self.state.reading_level,
+                "videos": 0,
+                "search_links": 0,
+            },
+            "publish_package",
+            input_meta={"verification_status": verification.get("status"), "word_count": words, "section_count": len(sections)},
+        )
+        self.state.current_node = "complete"
+
     def snapshot(self) -> dict[str, Any]:
         return {
             "node": self.state.current_node,
             "status": self.state.status,
             "topic_id": self.state.topic_id,
             "depth": self.state.depth,
+            "generation_mode": self.state.generation_mode,
+            "reading_level": self.state.reading_level,
+            "manifest": self.state.manifest,
             "context": self.state.context,
             "artifacts": self.state.artifacts,
+            "section_drafts": {
+                sid: {
+                    "status": draft.get("status"),
+                    "wordCount": draft.get("wordCount"),
+                    "idempotencyKey": draft.get("idempotencyKey"),
+                    "attempts": draft.get("attempts"),
+                }
+                for sid, draft in self.state.section_drafts.items()
+                if isinstance(draft, dict)
+            },
             "evidence": self.state.sources,
             "verification": self.state.verification,
             "error": self.state.error,
@@ -1088,19 +2117,14 @@ Topic: {context['topic']['title']}. These extra sections extend a deep lesson th
         graph.set_entry_point(start_node if start_node in GRAPH_NODES else "dean")
         graph.add_edge("dean", "research")
         graph.add_conditional_edges("research", lambda _state: "compose" if self.state.current_node == "compose" else END, {"compose": "compose", END: END})
-        graph.add_edge("compose", "practice"); graph.add_edge("practice", "verify")
-        graph.add_conditional_edges("verify", lambda _state: "publish" if self.state.current_node == "publish" else END, {"publish": "publish", END: END}); graph.add_edge("publish", END)
+        graph.add_edge("compose", "practice")
+        graph.add_edge("practice", "verify")
+        graph.add_conditional_edges("verify", lambda _state: "publish" if self.state.current_node == "publish" else END, {"publish": "publish", END: END})
+        graph.add_edge("publish", END)
         return graph.compile(checkpointer=_CHECKPOINTER) if _CHECKPOINTER is not None else graph.compile()
 
     def execute(self, resume: bool = False):
-        """Run the lesson graph synchronously (call via asyncio.to_thread).
-
-        Fresh jobs start at the Dean. Resumed jobs re-enter at the node recorded
-        in the durable checkpoint (`current_node`) instead of paying for the
-        whole pipeline again — that is what makes /resume a resume.
-        """
         config = {"configurable": {"thread_id": self.state.job_id}}
-        # Item 10: registry + opportunistic thread prune on every execute.
         THREAD_TRACKER.register(self.state.job_id)
         THREAD_TRACKER.prune()
         try:
@@ -1119,10 +2143,16 @@ Topic: {context['topic']['title']}. These extra sections extend a deep lesson th
                     graph.invoke(self.snapshot(), config)
             else:
                 self.build_graph().invoke(self.snapshot(), config)
-            self.state.status = "completed" if self.state.current_node == "complete" else "failed"; self.state.lease_until = None; self.event("Dean", "Agent graph completed" if self.state.status == "completed" else "Agent graph blocked", self.state.status)
+            self.state.status = "completed" if self.state.current_node == "complete" else "failed"
+            self.state.lease_until = None
+            self.event("Dean", "Agent graph completed" if self.state.status == "completed" else "Agent graph blocked", self.state.status)
         except Exception as exc:
-            self.state.status = "failed"; self.state.error = str(exc); self.state.lease_until = None; self.event("Runtime", str(exc), "failed")
+            self.state.status = "failed"
+            self.state.error = str(exc)
+            self.state.lease_until = None
+            self.event("Runtime", str(exc), "failed")
         self.save()
+
 
 class AgentChatRequest(BaseModel):
     agent_id: str
@@ -1455,6 +2485,7 @@ def _cached_chain(rag: Any) -> list[str]:
 @app.get("/health")
 def health():
     rag = OpenRouterRag()
+    from app.llm_router import STRUCTURED_MAX_TOKENS, STRUCTURED_MAX_TOKENS_LONG
     return {
         "ok": True, "service": "agent-runtime", "mode": "langgraph-byo-fts5",
         "configured": _runtime_configured(),
@@ -1466,6 +2497,18 @@ def health():
         # Cached catalogue only: the health check must never wait on a live
         # provider request.
         "models": (_cached_chain(rag)[:4] if hasattr(rag, "model_chain") else []),
+        # Non-secret effective generation settings (audit P2): what this build
+        # will actually do, independent of stale dashboard variables.
+        "generation": {
+            "defaultMode": "complete_chapter",
+            "modes": sorted(GENERATION_MODES),
+            "readingLevels": sorted(READING_LEVELS),
+            "promptVersion": PROMPT_VERSION,
+            "sectionBatchSize": SECTION_BATCH_SIZE,
+            "repairRounds": MAX_REPAIR_ROUNDS,
+            "structuredMaxTokens": STRUCTURED_MAX_TOKENS,
+            "structuredMaxTokensLong": STRUCTURED_MAX_TOKENS_LONG,
+        },
     }
 
 

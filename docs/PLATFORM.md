@@ -30,43 +30,52 @@ Design principles:
 ### Lesson pipeline (LangGraph, checkpointed)
 
 ```
-Dean → Researcher → Notes Author (notes + practice) → Local Practice Curator → Fact-Checker → Publisher
+Dean → Researcher (per section/objective) → Notes Author (bounded batches) → Practice Team → Fact-Checker → Publisher
 ```
 
-- **Dean** scopes the topic to the learner's level and daily budget, then assigns
-  the local companion (worked code, diagrams, recall checks, and source links).
-- **Researcher** hybrid-retrieves Qdrant evidence (vector + keyword rerank).
-  Three evidence tiers, in order: indexed Qdrant chunks → **seeded local study
-  kits** (`app/local_kits.py`, `evidence_mode: local-kit`) → an explicitly
-  labeled curriculum preview. A kit is attributed tutorial text stored as JSON
-  outside the checkout (`EDUSWARM_LOCAL_KITS_DIR`), written by
-  `python seed_knowledge.py --local-kits`, which fetches only robots-permitted
-  pages and keeps the source URL with every extract. A kit is used only when it
-  carries two independent sources, which is the citation gate's threshold, so a
-  topic stays teachable with Qdrant empty and no network.
-- **Notes Author** writes the compact evidence-sensitive lesson **and** its
-  claim-linked practice in one structured call: 5/6/9 sections at ELI5/Standard/
-  Deep and a 620/900/1700-word target. Five sections is a hard floor enforced by
-  `check_lesson_shape`, so a model that returns two paragraphs is skipped rather
-  than published; deep also gets a larger 6000-token output budget so its extra
-  sections cannot truncate the JSON. The local kit follows the same shape. The standard lesson stays around two
-  pages rather than producing a generic three-page wall of text, and the smaller
-  budget leaves room inside `max_tokens` for the practice JSON so replies are not
-  truncated. A reply that fails the shape check costs one model attempt, not the
-  job — `structured_generate(prompt, validator=check_lesson_shape)` tells the
-  router to move on.
-- **Practice Team** is now a deterministic curator: it checks claim provenance,
-  retains good generated recall items, and fills missing ones from verified
-  claims without a second slow provider request.
-- **Fact-Checker** enforces the gate: ≥2 independent sources, every claim cited
-  with two distinct chunk ids from two different sources, every artifact carrying
-  provenance. Weaker free models routinely miscite, so a citation failure earns
-  **one** repair call that lists the valid chunk ids and their sources and asks
-  for corrected claims only — citations are never invented locally. If the repair
-  also fails validation, the job still fails closed and visibly.
-- **Publisher** assembles the concise cited lesson plus the clearly labeled local
-  companion. State checkpoints (`EDUSWARM_STATE_DIR`) plus job leases make
-  execution resumable (`/resume`).
+- **Dean** plans the product's one generation type: the exhaustive complete
+  chapter, explained beginner-first. The app always requests
+  `generationMode: complete_chapter` with `readingLevel: beginner`, so there is
+  no small/mid/high or level picker in the interface. The API still accepts the
+  legacy ELI5/Standard/Deep control and explicit mode/level values for older
+  clients (`eli5 → quick_revision`, `standard → complete_chapter`, `deep →
+  deep_mastery`); an explicit invalid value is a 400, never a silent downgrade.
+  The Dean then loads the authored chapter manifest (stable section and
+  objective ids, per-section word targets, source queries, required terms and
+  components) and derives the word budget from source parity instead of a fixed
+  six-section / 900-word contract.
+- **Researcher** researches each section objective, not just the topic title.
+  It combines heading-aware overlapping chunks from the authored FTS5 corpus
+  (all 299 chapters, prerequisite bridges included, offsets preserved) with
+  optional Qdrant hits, dedupes by chunk id, seeds source diversity, and keeps
+  a per-section evidence map. Qdrant stays an optimisation: an unreachable
+  index is reported and the authored corpus still grounds the chapter.
+- **Notes Author** writes sections in bounded batches (2-4) against explicit
+  contracts. Every section is checkpointed immediately with an idempotency key
+  in `EDUSWARM_STATE_DIR`, so a mid-job restart resumes only the missing or
+  failed sections and never rewrites approved work. Thin placeholder bodies,
+  missing contract sections, or a provider `finish_reason=length` are rejected
+  (the truncated reply is continued on the next model attempt); token ceilings
+  are 4096 normally and 9000 for long/deep batches.
+- **Practice Team** is a deterministic curator: it keeps claim-linked generated
+  recall items and fills gaps from verified claims. Practice items carry
+  explicit provenance: `generated_practice` (labelled, no year) or
+  `verified_pyq` only when paper, exam, year, session, question number, marks,
+  source URL and evidence are all present. A generated question never gets the
+  current year stamped on it.
+- **Fact-Checker** runs independent gates and reports structured issues:
+  citation integrity (evidence ids exist, enough distinct sources), claim
+  support (claim text overlaps its cited passages), technical correctness
+  (code/math shape checks), coverage (every required section id and objective),
+  pedagogy (undefined jargon, empty or repetitive sections), and practice
+  provenance. Blockers prevent publication; up to two bounded repair rounds
+  patch only the failing sections and claims, then the job fails closed with
+  the remaining issues. Citations are never invented locally.
+- **Publisher** emits a versioned package with manifest, generation mode,
+  reading level, source edition id, prompt version, word/section counts,
+  quality report, generation metadata, and explicit empty `videos` (no
+  fabricated Trusted lecture objects or `00:00` timestamps). State checkpoints
+  (`EDUSWARM_STATE_DIR`) plus job leases make execution resumable (`/resume`).
 
 ### Model routing (`app/llm_gateway.py` + `app/llm_router.py`, mirrored in `apps/api/src/llm.ts`)
 
@@ -101,10 +110,10 @@ Shared behaviour in both modes:
   `reasoning: {enabled: false}` first and one `{effort: "low"}` retry on an
   empty reply; an HTTP 200 carrying an `error` body is an error;
   a `content` that is null, a list, or drained into `message.reasoning`/`reasoning_content` is handled.
-- **Budgets are fixed constants**, not settings: `max_tokens` 4096 (6000 for a
-  deep lesson), 6 attempts,
-  150s per attempt and 480s total for a lesson (1400 / 75s / 200s for chat) —
-  comfortably inside `AGENT_RUNTIME_MAX_WAIT_MS=600000`. Nothing about model
+- **Budgets are fixed constants**, not settings: `max_tokens` 4096 (9000 for a
+  long/deep lesson batch), 6 attempts,
+  600s per attempt and 1,800s total for a lesson (1,400s / 75s / 200s for chat) —
+  comfortably inside `AGENT_RUNTIME_MAX_WAIT_MS` (one hour in production). Nothing about model
   behaviour is read from the environment, so no deployment can mistune it and a
   stale variable left over from an older deploy is inert.
 - **Tolerant parsing.** `<think>` blocks and Markdown fences are stripped, the
@@ -121,7 +130,7 @@ optional, lazily-imported acceleration tier.
 
 ### Offline lesson path: authored curriculum chapters only
 
-When every model fails, `buildLocalPack` still has to hand back a real lesson — and the only local lesson that exists is the authored one. As of the Sprint 1.5 rework: every one of the 259 curriculum topics has an individually authored chapter (`apps/api/src/lessons/<module>.ts`, curated into `TOPIC_LESSONS` in `topicLessons.ts`). `buildLocalPack` renders exactly that chapter and **throws a clear error when no authored lesson is registered** for a topic id. There is no seeded-kit tier, no curated-profile fallback, no module-level essay, and no composed offline lesson anywhere in the product.
+When every model fails, `buildLocalPack` still has to hand back a real lesson — and the only local lesson that exists is the authored one. As of the Sprint 1.5 rework: every one of the 299 curriculum topics has an individually authored chapter (`apps/api/src/lessons/<module>.ts`, curated into `TOPIC_LESSONS` in `topicLessons.ts`). `buildLocalPack` renders exactly that chapter and **throws a clear error when no authored lesson is registered** for a topic id. There is no seeded-kit tier, no curated-profile fallback, no module-level essay, and no composed offline lesson anywhere in the product.
 
 The content contract is in `docs/sprints/SPRINT-1.5-INSTRUCTIONS.md` and `docs/sprints/sprint1.5-contents-standards.md`. `npm run check:lessons` (wired into CI) verifies every curriculum topic id resolves to an authored lesson with valid structure and exits non-zero on any miss.
 
@@ -167,61 +176,90 @@ completion/review/mock/helpful-upvote bonuses across 11 levels. Streaks derive f
 union of attempts, completions, and activity dates — no separate tracking table
 to drift.
 
-## 4. Memory: SM-2 scheduling
+## 4. Memory: FSRS-5 scheduling
 
-Reviews carry `{efactor, intervalDays, repetitions, nextDueAt}`. Grades map
-Again=1, Hard=3, Good=4, Easy=5. Again resurfaces within the hour so repair
-loops stay tight; Easy compounds a 1.3× bonus. The due queue merges overdue
-reviews with fresh cards from saved kits, so new lessons automatically enter
-the rotation.
+Reviews carry FSRS state `{difficulty, stability, state, lastReviewAt,
+elapsedDays, nextDueAt}` alongside the legacy SM-2 mirrors `{efactor,
+intervalDays, repetitions}` so older rows and clients keep working. Grades map
+Again=1, Hard=3, Good=4, Easy=5 into FSRS grades 1–4; pre-FSRS rows are migrated
+on their first review by seeding stability from the old interval. The scheduler
+uses the FSRS-5 forgetting curve and weights, with a target retention of 0.90
+normally and 0.93 inside 30 days of the learner's exam date. Again resurfaces
+within the hour so repair loops stay tight. The due queue merges overdue reviews
+with fresh cards from saved kits, so new lessons automatically enter the
+rotation, and the dashboard carries a memory forecast rather than a bare count.
 
 ## 5. Assessment integrity
 
-- Question bank (78 items) is canonical; the API re-derives correctness.
+- Question bank (143 items) is canonical; the API re-derives correctness.
 - Diagnostics and mocks ship **answer-stripped** questions; grading happens
   server-side with GATE negative marking.
 - Mock wrong answers auto-create mistake-notebook entries with explanations.
 - Adaptive ranking (repeated misses → unseen → level-matched) powers
   "next best question" and weak-topic drills.
 
-## 6. Discussions (public, high-signal)
+## 6. Community: the Agora (Sprint 3)
 
-A structured community feed anchored to canonical topic ids — the replacement
-for both the retired Code Lab and the old Clubs silos:
+The Agora replaced the old Discussions and Clubs silos with practice-shaped
+community surfaces. Writes require an account and are owner-scoped:
 
-- `GET /api/discussions` is public (guests read everything); write actions
-  require an account.
-- Kinds: `doubt | thought | shared-kit`. Doubts can be marked resolved by the
-  author; upvotes store user ids server-side so toggles are idempotent.
-- **Cold-start seeding**: curated, PYQ-grade threads are inserted at boot by
-  insert-if-missing (`apps/api/src/discussionSeeds.ts`), so the feed is alive
-  on day one and redeploys never clobber user data. Seeded votes are tracked
-  separately from real upvotes and never mixed with them.
-- Basic anti-spam: max 20 posts and 60 comments per user per day, link cap of 2
-  per post, per-kind/search/topic filters server-side.
+- **Spot the flaw** (`/api/agora/flaws`): seeded and user-authored buggy
+  snippets; the answer stays hidden until an attempt; comments and mastery
+  badges follow. Seeded daily flaws insert-if-missing, so redeploys never
+  clobber user rows.
+- **Daily blitz** (`/api/agora/blitz`): one graded set per goal per day,
+  idempotent, feeding a ghost pack for replay.
+- **Code duels** (`/api/agora/duels`): self-reported test results with a
+  verified count; unverified claims earn no XP.
+- **Shared kits** (`/api/agora/kits`): forkable flashcard decks; a fork mints
+  each card into the forker's deck exactly once.
+- **Q&A posts** (`/api/agora/posts`): titled posts with comments and a
+  best-reply bounty paid exactly once.
+- **Reading annotations** (`/api/agora/annotations`): anchored to a lesson or
+  blog passage, listed publicly, deletable only by their owner.
+
+Legacy discussion rows are read only by the XP backfill and the privacy wipe;
+their write path is gone.
+
 ## 7. Data model (Mongo/Redis, memory fallback)
 
-`users · sessions · jobs · contents · progress(+attempts) · discussions ·
-mistakes · reviews · mocks · activities` — user data is owner-scoped; discussions
-are public by design (authors and topic anchors are public). Redis pub/sub
+`users · sessions · jobs · contents · editions(+edition_pointers) ·
+progress(+attempts) · agora_flaws/duels/kits/posts · annotations · mistakes ·
+reviews · mocks · activities` — user data is owner-scoped; community rows are
+public by design (authors and topic anchors are public). Redis pub/sub
 (`eduswarm:job:*`) streams job events to SSE. MemoryStore mirrors the full
 interface so tests and demos run dependency-free.
 
 ## 7b. Sessions, the Reading Room, and switching universes
 
 **Front end.** The browser app is a single-page React application described in
-`docs/design/REDESIGN-3.0.md`: landing → onboarding → the study shell (Home,
-Mission, Lesson, Practice, Reading Room, Discussions, Progress, Profile). It
+`docs/design/REDESIGN-5.0.md`: landing → onboarding → the study shell (Home,
+Practice, Ask, Reads, Profile, with Mission, Lesson, Progress, Spaces and the
+Source Library behind them). It
 owns no intelligence of its own — every number it shows comes from the
 endpoints above — and it degrades to a CSS poster when WebGL is unavailable.
 
 **Token sessions.** The web app and API are on different domains, so a session
 cookie is third-party and gets blocked by Safari/Firefox/Chrome — the cause of
 the repeated "sign in with Google" loop. `apps/api/src/auth.ts` signs a
-single-use login code at the end of OAuth; the SPA exchanges it for a 30-day
-HMAC Bearer token and sends it as an `Authorization` header. Cookies stay as a
-same-origin fallback, and the SSE job stream takes the token as `?token=`
-because `EventSource` cannot set headers.
+single-use login code at the end of OAuth; the SPA exchanges it for a
+short-lived (two-hour) HMAC Bearer access token plus a rotating refresh token
+(30-day server-side session row). The access token rides in the `Authorization`
+header; when it expires the client refreshes once and replays the request.
+Refresh tokens rotate on every use, and replaying a rotated token is treated as
+theft: the whole family is revoked by bumping the user's token version. Cookies
+stay as a same-origin fallback. The job stream is consumed with fetch-streaming
+so the token travels in the Authorization header, never in a URL.
+
+The Bearer lives in localStorage, so any same-origin script execution could read
+it. The documented threat model therefore pairs it with a short access-token
+lifetime, rotating refresh tokens with reuse detection, logout/revocation via
+`tokenVersion`, a rule that tokens never enter URLs, logs or analytics, and the
+web origin's security headers. The CSP is assembled (and deliberately not
+guessed) in `apps/web/index.html`; the host must enable it as a response header
+after verifying the policy against the deployed bundle, because inline boot
+code, the Pyodide CDN worker and per-deployment API origins each need an
+explicit allowance.
 
 **Reading Room.** The former Clubs section is now a curated library of popular,
 genuinely insightful *free* blogs and reading lists. `apps/api/src/resources.ts`
@@ -237,6 +275,16 @@ a saved kit (`hadContent`); if the runtime or LLM is unreachable, the job
 it with another placeholder. When the AI team comes back, regenerating produces
 the full evidence-backed kit. The runtime also receives `force_research: true`
 on regeneration so it re-runs research rather than replaying a cached artifact.
+
+**Editions.** The authored chapter is an immutable baseline edition
+(`authored:<topicId>:v1`). Every AI or local publication appends a new versioned
+edition (parent pointer, generation mode, reading level, model, prompt version,
+quality report) and moves an active-edition pointer instead of overwriting the
+saved chapter. The API exposes history, per-edition reads, compare and
+activate/rollback under `/api/learning/editions/...`; content reads follow the
+active pointer. The web stores the same edition metadata in IndexedDB under
+edition keys, so an offline rollback cannot mix one version's body with
+another's metadata.
 
 **Active universe.** `PATCH /api/me { activeGoal }` persists the learner's
 universe on the account (and adds the matching goal), so switching from GATE CSE

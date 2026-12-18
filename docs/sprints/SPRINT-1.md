@@ -94,7 +94,7 @@ of the 4-tab dock (desktop + 390px mobile)
   lesson renders at every topic with zero LLM calls; write actions raise a
   sign-in sheet; forged identities rejected (401/403 verified by API tests).
 - Verified live in the browser: authed app shell, Discussions tab (desktop
-  full-page screenshot in `evidence/`), Practice hub (Sprint/Mocks/Mistakes),
+  full-page screenshot (evidence images were later removed from the repository)), Practice hub (Sprint/Mocks/Mistakes),
   mobile 4-tab dock, guest mode (banner + locked mocks/mistakes + shared PYQ lab),
   curated baseline lesson, fresh job completing offline through the local fallback.
 - Notable bugs fixed en route: seeded-comment `authorStreak` type, Mongo `$push`

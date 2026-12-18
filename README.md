@@ -13,13 +13,13 @@ runtime online.
 | Pillar | What learners get |
 |---|---|
 | **Command center** | XP + levels, streaks, mastery map per module, ranked next actions, insights, weekly momentum, and a time-boxed *Today's Mission* |
-| **Evidence-gated, compact lessons** | LangGraph pipeline (Dean → Researcher → Notes + Practice → Curator → Fact-Checker → Publisher) publishes claim-cited two-page explanations in one model call; a source-linked local companion supplies code, diagrams, drills, and fallback lessons |
-| **Topic regeneration** | Any saved kit can be regenerated at ELI5 / Standard / Deep depth. If the AI team is offline, a regeneration keeps your saved kit intact instead of overwriting it with a placeholder — retry once the model is back |
-| **Spaced repetition** | SM-2 scheduler across every saved flashcard — Again/Hard/Good/Easy grades set the next review |
+| **Evidence-gated chapters** | LangGraph pipeline (Dean → per-section Researcher → batched Notes Author → Practice curator → independent gates → Publisher) follows the authored chapter manifest for the exhaustive complete chapter, always explained beginner-first. The API accepts legacy quick/deep values from older clients; the app offers no smaller option. Sections checkpoint as they are written, and coverage/claim-support/pedagogy gates block publication until repaired |
+| **Topic regeneration + editions** | One generation type: the exhaustive complete chapter, always explained beginner-first with every term defined. The API still accepts legacy ELI5/Standard/Deep values from older clients, but the app never offers a small/mid/high choice. Every version is an immutable edition with history, compare and rollback; if the AI team is offline, the active edition is kept byte-for-byte |
+| **Spaced repetition** | FSRS-5 scheduler across every saved flashcard (legacy SM-2 fields kept and migrated on first review) — Again/Hard/Good/Easy grades set the next review, and the due queue merges overdue cards with fresh ones from saved kits |
 | **Adaptive practice** | IRT-lite ranking repairs repeated misses first, tuned to the learner's level |
 | **Mock exams** | Timed papers with GATE negative marking (−⅓), question palette, flags, auto-filed mistakes, per-question review |
-| **Discussions** | A public, high-signal feed for doubts and thoughts — anchored to the exact tutorial or question, with upvotes, comments, resolution, and curated cold-start threads from day one |
-| **Guest reverse-trial** | Anyone can read the full curated curriculum, PYQ lab, and discussions — no sign-in — and convert when they're ready to save progress |
+| **Community (the Agora)** | Spot-the-flaw arena with hidden answers, server-graded daily blitz, self-reported code duels, forkable shared kits, bounty Q&A posts, and per-lesson annotations |
+| **Guest reverse-trial** | Anyone can read the full curated curriculum, PYQ lab, and community feed — no sign-in — and convert when they're ready to save progress |
 | **Study OS** | Multi-goal tracking, diagnostic calibration, global search (Ctrl+K), achievements, weekly analytics, streaks |
 | **Discover** | A finite personalized edition (For You / Following / Explore / Saved) of free reads, videos and repos matched to your goal, with account saves, follows and mutes |
 
@@ -49,7 +49,7 @@ flowchart LR
 - `apps/api`: Express API — Google OAuth + signed sessions, curriculum, **question
   bank**, jobs + SSE, content/progress, **dashboard, study plans, SRS, mocks,
   doubts (three-tier: runtime RAG → direct model → curriculum), diagnostics,
-  analytics, achievements**, goals, and a public discussions API with curated seeds.
+  analytics, achievements**, goals, and the community API (the Agora).
 - `services/agent-runtime`: FastAPI + LangGraph — checkpointed topic jobs, SQLite
   FTS5 BM25 retrieval over all 299 authored chapters (Qdrant optional), structured
   generation, evidence gating, plus doubt-solving, study-plan and Swarm Chat
@@ -91,7 +91,7 @@ diagnostic). Returning learners skip both.
 `apps/api/src/intelligence.ts` is pure and provider-independent:
 
 - **Mastery** — per-topic 0–100 from recent accuracy, completions, and recall volume.
-- **SM-2** — flashcard intervals from Again→Easy grades (Again resurfaces in minutes).
+- **FSRS-5** — flashcard stability/difficulty from Again→Easy grades, with legacy SM-2 rows migrated on first review (Again resurfaces in minutes).
 - **XP/levels/streaks** — difficulty-weighted XP, 11 levels, calendar streaks.
 - **Adaptive rank** — repeated misses → unseen → level-matched difficulty.
 - **Study plans** — review → repair → new kit → drill → mock, fit to the daily budget
@@ -119,10 +119,12 @@ Local development defaults to `AUTH_MODE=demo`. Production requires
 different domains, so the session cookie is a *third-party* cookie that Safari,
 Firefox and Chrome block — which used to bounce new phones back to Google in a
 loop. The OAuth callback now redirects to the web app with a single-use
-`loginCode`; the app exchanges it at `POST /api/auth/exchange` for a 30-day
-signed Bearer token held in localStorage and sent as an `Authorization` header.
-Cookies remain a same-origin fallback. `EventSource` cannot send headers, so the
-job stream accepts the same token as `?token=`.
+`loginCode`; the app exchanges it at `POST /api/auth/exchange` for a short-lived
+(two-hour) signed Bearer access token plus a rotating refresh token, held in
+localStorage and sent as an `Authorization` header. Expired access tokens are
+refreshed once and the request replayed; replaying an already-rotated refresh
+token revokes the family. Cookies remain a same-origin fallback; the job
+stream is consumed with fetch-streaming so tokens never ride in URLs.
 
 Optional full stack (Mongo + Redis + Qdrant + runtime):
 
@@ -174,11 +176,11 @@ cool-down ledger either way (404 → 6h, 402/403 → 1h, 429 → 2m, empty outpu
 of every job. Token budgets, timeouts and retries are code constants — there is
 nothing model-related to tune in the dashboard.
 
-A lesson walks up to six models within a 480-second budget (150s per attempt),
+A lesson walks up to six models within a 1,800-second budget (600s per attempt),
 parses replies tolerantly (`<think>` blocks, Markdown fences, surrounding prose,
 trailing commas, and truncated JSON are all recovered), and rejects a model whose
 output fails the lesson shape check so the next one is tried. The API keeps the
-learner's streamed job active for up to ten minutes before local recovery. Topic jobs use SSE (`/api/jobs/:id/events`) for live browser-facing
+learner's streamed job active for up to an hour before local recovery. Topic jobs use SSE (`/api/jobs/:id/events`) for live browser-facing
 progress and keep-alive heartbeats. Bring your own key — the repo ships none.
 
 ## API surface
@@ -188,17 +190,17 @@ progress and keep-alive heartbeats. Bring your own key — the repo ships none.
 | Session/auth | `GET /api/session`, `GET /api/me`, `PATCH /api/me`, OAuth `/auth/*` |
 | Curriculum | `GET /api/curriculum/:goal`, `GET /api/quiz/catalog` (both public), `GET /api/universes`, `GET /api/resources` |
 | Jobs | `POST /api/jobs`, `GET /api/jobs/:id`, SSE `GET /api/jobs/:id/events`, `GET /api/content/:jobId` |
-| Learning | `GET/POST /api/learning/*`, `GET/POST /api/practice/*`, `GET /api/practice/adaptive`, `GET/DELETE /api/mistakes`, `POST /api/mistakes/:id/repair` |
+| Learning | `GET/POST /api/learning/*`, `GET /api/learning/editions/:topicId` (+ `/:editionId`, `/compare`, `/:editionId/activate`), `GET/POST /api/practice/*`, `GET /api/practice/adaptive`, `GET/DELETE /api/mistakes`, `POST /api/mistakes/:id/repair` |
 | Intelligence | `GET /api/dashboard`, `GET /api/search`, `GET/POST /api/study-plan` |
 | Memory | `GET /api/flashcards/due`, `POST /api/flashcards/review` |
 | Exams | `POST/GET /api/mock-exams`, `GET /api/mock-exams/:id`, `POST /api/mock-exams/:id/submit` |
-| Discussions | `GET /api/discussions` (public), `POST /api/discussions`, `POST /api/discussions/:id/upvote`, `POST /api/discussions/:id/comments`, `POST /api/discussions/:id/resolve` |
+| Community | `GET/POST /api/agora/flaws`, `POST /api/agora/flaws/:id/attempt`, `GET/POST /api/agora/blitz`, `GET/POST /api/agora/duels`, `GET/POST /api/agora/kits`, `GET/POST /api/agora/posts`, `GET/POST/DELETE /api/agora/annotations` |
 | Growth | `POST /api/doubt`, `GET/POST /api/diagnostic`, `GET /api/analytics/weekly`, `GET /api/achievements`, goals CRUD |
 | Swarm Chat | `POST/GET /api/chat/sessions`, `GET/PATCH/DELETE /api/chat/sessions/:id`, `POST /api/chat/sessions/:id/messages` (SSE stream of the Dean: consultant → tool → widget → text deltas) |
 | Discover | `GET /api/discover/feed|saved|following|preferences`, `POST /refresh|explore|items/:id/save|hide|report|transform`, follows/mutes, privacy export/reset/delete; legacy `GET /api/resources` kept for compat |
-| Guest access | `GET /api/learning/content/:topicId` serves the curated local kit to anonymous readers (never persisted); guests also browse the PYQ catalog, diagnostic, daily challenge, and discussions |
-| Auth | `POST /api/auth/exchange` (login code → Bearer token), `GET /api/auth/status` |
-| Ops | `GET /health`, `GET /ready`, `GET /api/metrics` |
+| Guest access | `GET /api/learning/content/:topicId` serves the curated local kit to anonymous readers (never persisted); guests also browse the PYQ catalog, diagnostic, daily challenge, and community feed |
+| Auth | `POST /api/auth/exchange` (login code → access + refresh token), `POST /api/auth/refresh` (rotate), `POST /auth/logout` (revoke), `GET /api/auth/status` |
+| Ops | `GET /health`, `GET /ready`, `GET /api/metrics`, `GET /api/config/effective` (redacted) |
 
 Runtime: `POST /v1/topic-jobs`, `GET /v1/topic-jobs/:id`, `/trace`, `/resume`,
 `POST /v1/doubt-solve`, `POST /v1/study-plan`,
@@ -207,11 +209,12 @@ Runtime: `POST /v1/topic-jobs`, `GET /v1/topic-jobs/:id`, `/trace`, `/resume`,
 ## Quality gates
 
 ```bash
-npm test                                   # API test suite (jobs, regen, SRS, mocks, doubts, auth, discussions, guest reads)
+npm test                                   # API test suite (jobs, editions, SRS, mocks, doubts, auth, community, guest reads)
 npm run check:lessons                      # every curriculum topic has an authored lesson
 npm run build                              # API + web production builds
 npm run lint                               # strict TypeScript everywhere
-cd services/agent-runtime && python -m pytest test_main.py   # 14 runtime tests
+cd services/agent-runtime && ALLOW_OPEN_RUNTIME=1 python -m pytest  # runtime suite
+python tests/evaluation/eval_suite.py       # deterministic golden eval gates
 node scripts/api-smoke.mjs                 # end-to-end API smoke (uses dist/)
 docker compose -f infra/docker-compose.yml config            # topology check
 ```
@@ -220,10 +223,10 @@ CI (`.github/workflows/ci.yml`) runs all of the above on every push/PR.
 
 ## Security notes
 
-- Discussions are capped per user per day, anchored to canonical topic ids, and
-  seeded editorially (insert-if-missing) so the shared feed stays high-signal from
-  day one.
+- Community writes (the Agora: flaws, duels, kits, posts, blitz, annotations)
+  require an account, are owner-scoped, and are rate-limited. Duel results are
+  self-reported and never claim verification or XP.
 - Quiz/mock correctness is derived server-side from the bank — the browser is
   never trusted. Mock answers stay server-side until submission.
-- Rate limits guard jobs, discussions, and the API; learner data is strictly
-  owner-scoped. Never commit `.env` files or provider credentials.
+- Rate limits guard jobs, community writes, refresh, and the API; learner data
+  is strictly owner-scoped. Never commit `.env` files or provider credentials.

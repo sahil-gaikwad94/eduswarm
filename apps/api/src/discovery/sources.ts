@@ -29,23 +29,49 @@ export const RSS_SOURCES: RssSourceDef[] = [
 
 export const ARXIV_CATEGORIES = ['cs.AI', 'cs.LG'];
 
-export const GITHUB_QUERIES: Record<string, string[]> = {
+/**
+ * Recency window per goal (days). Fixed calendar cutoffs silently aged: a
+ * query pinned to `pushed:>2025-01-01` keeps returning staler repos every
+ * year. The window is relative to the clock at call time, overridable per
+ * goal with `GITHUB_LOOKBACK_DAYS_<GOAL>` (e.g. GITHUB_LOOKBACK_DAYS_WEB_DEV).
+ */
+export const GITHUB_LOOKBACK_DAYS: Record<string, number> = {
+  'gate-cs': 540,
+  'web-dev': 365,
+  'ai-ml': 365,
+};
+const GITHUB_QUERY_TEMPLATES: Record<string, string[]> = {
   'gate-cs': [
-    'algorithms stars:>1000 pushed:>2025-01-01',
-    'data structures stars:>1000 pushed:>2025-01-01',
+    'algorithms stars:>1000 pushed:>{cutoff}',
+    'data structures stars:>1000 pushed:>{cutoff}',
   ],
   'web-dev': [
-    'stars:>1000 language:typescript pushed:>2026-01-01',
-    'react stars:>1000 pushed:>2026-01-01',
+    'stars:>1000 language:typescript pushed:>{cutoff}',
+    'react stars:>1000 pushed:>{cutoff}',
   ],
   'ai-ml': [
-    'machine learning stars:>1000 language:python pushed:>2026-01-01',
-    'llm stars:>1000 pushed:>2026-01-01',
+    'machine learning stars:>1000 language:python pushed:>{cutoff}',
+    'llm stars:>1000 pushed:>{cutoff}',
   ],
 };
 
-export function githubQueriesFor(goal?: string): string[] {
-  return GITHUB_QUERIES[goal || ''] || GITHUB_QUERIES['web-dev'];
+export function githubLookbackDays(goal?: string): number {
+  const key = `GITHUB_LOOKBACK_DAYS_${String(goal || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
+  const configured = Number(process.env[key]);
+  if (Number.isFinite(configured) && configured > 0) return Math.trunc(configured);
+  return GITHUB_LOOKBACK_DAYS[goal || ''] ?? 365;
+}
+
+/** ISO date (YYYY-MM-DD) `githubLookbackDays(goal)` before `now`. */
+export function githubCutoff(goal?: string, now: Date = new Date()): string {
+  const cutoff = new Date(now.getTime() - githubLookbackDays(goal) * 86_400_000);
+  return Number.isFinite(cutoff.getTime()) ? cutoff.toISOString().slice(0, 10) : now.toISOString().slice(0, 10);
+}
+
+export function githubQueriesFor(goal?: string, now: Date = new Date()): string[] {
+  const cutoff = githubCutoff(goal, now);
+  const templates = GITHUB_QUERY_TEMPLATES[goal || ''] || GITHUB_QUERY_TEMPLATES['web-dev'];
+  return templates.map((template) => template.replace('{cutoff}', cutoff));
 }
 
 const KIND_TO_CONTENT_TYPE: Record<string, CandidateInput['contentType']> = {
@@ -104,10 +130,10 @@ export function registrySources(nowIso: string): StoredSource[] {
     categories: [...ARXIV_CATEGORIES], topics: ['machine learning', 'artificial intelligence'], modules: [],
     trustTier: 'medium', enabled: true, minIntervalSeconds: 3600, createdAt: nowIso, updatedAt: nowIso,
   });
-  for (const goal of Object.keys(GITHUB_QUERIES)) {
+  for (const goal of Object.keys(GITHUB_QUERY_TEMPLATES)) {
     sources.push({
       id: `source-github-${goal}`, provider: 'github', name: `GitHub search (${goal})`, publisher: 'GitHub',
-      query: GITHUB_QUERIES[goal][0], goal, topics: [], modules: [], trustTier: 'medium',
+      query: githubQueriesFor(goal, new Date(nowIso))[0], goal, topics: [], modules: [], trustTier: 'medium',
       enabled: true, minIntervalSeconds: 1800, createdAt: nowIso, updatedAt: nowIso,
     });
   }

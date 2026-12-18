@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "generatedFrom": "authored corpus",
+  "cases": [
+    {
+      "topicId": "ai-ml-ai-capstone-projects-capstone-1-ship-a-rag-assistant-end-to-end",
+      "sectionCount": 18,
+      "objectiveCount": 18,
+      "sourceWordCount": 5228,
+      "wordFloor": 5228,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    },
+    {
+      "topicId": "ai-ml-classical-machine-learning-trees-and-ensembles",
+      "sectionCount": 18,
+      "objectiveCount": 18,
+      "sourceWordCount": 4485,
+      "wordFloor": 4485,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    },
+    {
+      "topicId": "ai-ml-deep-learning-optimization-for-deep-learning",
+      "sectionCount": 18,
+      "objectiveCount": 18,
+      "sourceWordCount": 4287,
+      "wordFloor": 4287,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    },
+    {
+      "topicId": "ai-ml-math-and-statistics-for-ml-probability-and-statistics",
+      "sectionCount": 18,
+      "objectiveCount": 18,
+      "sourceWordCount": 4266,
+      "wordFloor": 4266,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    },
+    {
+      "topicId": "ai-ml-nlp-and-language-models-fine-tuning-llms-with-lora-and-qlora",
+      "sectionCount": 19,
+      "objectiveCount": 19,
+      "sourceWordCount": 4254,
+      "wordFloor": 4254,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    },
+    {
+      "topicId": "ai-ml-reinforcement-learning-policy-gradients",
+      "sectionCount": 18,
+      "objectiveCount": 18,
+      "sourceWordCount": 4997,
+      "wordFloor": 4997,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    },
+    {
+      "topicId": "gate-cs-databases-transactions-serializability-concurrency-control-recovery",
+      "sectionCount": 22,
+      "objectiveCount": 22,
+      "sourceWordCount": 5853,
+      "wordFloor": 5853,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    },
+    {
+      "topicId": "gate-cs-theory-of-computation-context-free-grammars-pushdown-automata-cfl-pumping",
+      "sectionCount": 18,
+      "objectiveCount": 18,
+      "sourceWordCount": 6026,
+      "wordFloor": 6026,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    },
+    {
+      "topicId": "web-dev-backend-with-node-js-node-streams-and-buffers-in-depth",
+      "sectionCount": 16,
+      "objectiveCount": 16,
+      "sourceWordCount": 3307,
+      "wordFloor": 3307,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    },
+    {
+      "topicId": "web-dev-design-for-engineers-visual-hierarchy-and-layout",
+      "sectionCount": 18,
+      "objectiveCount": 18,
+      "sourceWordCount": 4558,
+      "wordFloor": 4558,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    },
+    {
+      "topicId": "web-dev-javascript-and-typescript-testing-javascript-applications",
+      "sectionCount": 18,
+      "objectiveCount": 18,
+      "sourceWordCount": 4818,
+      "wordFloor": 4818,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    },
+    {
+      "topicId": "web-dev-system-design-caching-at-scale",
+      "sectionCount": 17,
+      "objectiveCount": 17,
+      "sourceWordCount": 3972,
+      "wordFloor": 3972,
+      "requiredSections": [
+        "intro",
+        "recap",
+        "revision-schedule"
+      ],
+      "quickSectionCount": 4,
+      "quickWordFloor": 600,
+      "quickWordCeiling": 1000
+    }
+  ]
+}

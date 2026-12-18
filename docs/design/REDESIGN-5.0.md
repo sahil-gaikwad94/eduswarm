@@ -21,12 +21,12 @@ a topic once. EduSwarm's engine is already tidal, which is why this metaphor
 is product truth rather than decoration:
 
 - **Forgetting is the ebb.** Mastery drains on a curve whether you like it or not.
-- **Spaced repetition is the returning tide.** SM-2 schedules the water's
+- **Spaced repetition is the returning tide.** FSRS-5 schedules the water's
   return; what survives each ebb, held in **rockpools**, is what you own.
 - **Prerequisites are currents.** Weak foundations pull later topics sideways;
   the next-action ranker is reading the current.
-- **The swarm is the crew + the current itself.** Six agents scout, write,
-  drill, fact-check and publish — they move material the way a current moves
+- **The swarm is the crew + the current itself.** The agent crew scouts, writes,
+  drills, fact-checks and publishes — they move material the way a current moves
   a vessel: constantly, mostly unseen, decisive over time.
 - **Reads are what the tide brings in.** A finite edition, washed up today,
   each item carrying *why the current brought it to you* (`whyHere`, verbatim

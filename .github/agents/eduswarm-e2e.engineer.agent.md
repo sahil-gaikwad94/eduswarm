@@ -31,7 +31,7 @@ npm test
 npm run build
 npm run lint
 python -m pip install -r services/agent-runtime/requirements.txt
-cd services/agent-runtime && python -m pytest test_main.py
+cd services/agent-runtime && python -m pytest
 ```
 
 Start local services on isolated ports when possible:
@@ -39,7 +39,7 @@ Start local services on isolated ports when possible:
 ```bash
 npm run dev:api
 npm run dev:web
-uvicorn services.agent-runtime.app.main:app --host 127.0.0.1 --port 8000
+cd services/agent-runtime && uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Use `docker compose -f infra/docker-compose.yml up --build` for topology checks. Confirm health endpoints before beginning the browser flow; `depends_on` alone does not prove readiness.

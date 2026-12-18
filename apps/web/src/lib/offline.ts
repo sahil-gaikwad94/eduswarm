@@ -11,7 +11,9 @@
  */
 
 const DB_NAME = 'eduswarm-offline';
-const DB_VERSION = 1;
+// v2 adds the immutable `editions` store (audit P1/P4): the latest pack key is
+// only a projection; every edition keeps its own id + metadata.
+const DB_VERSION = 2;
 
 function openDb(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
@@ -21,6 +23,7 @@ function openDb(): Promise<IDBDatabase | null> {
       const db = request.result;
       if (!db.objectStoreNames.contains('packs')) db.createObjectStore('packs', { keyPath: 'topicId' });
       if (!db.objectStoreNames.contains('snapshots')) db.createObjectStore('snapshots', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('editions')) db.createObjectStore('editions', { keyPath: 'key' });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => resolve(null);
@@ -51,8 +54,68 @@ function packKey(ownerId: string, topicId: string): string {
 export async function savePack(ownerId: string, topicId: string, pack: unknown): Promise<void> {
   if (!topicId || !pack) return;
   const key = packKey(ownerId, topicId);
+  const editionId = String((pack as any)?.editionId || (pack as any)?.edition?.editionId || (pack as any)?.edition?.edition_id || '');
   await withStore('packs', 'readwrite', (store) =>
-    store.put({ topicId: key, ownerId: ownerId || 'guest', packTopicId: topicId, pack, savedAt: Date.now() }) as IDBRequest<any>);
+    store.put({ topicId: key, ownerId: ownerId || 'guest', packTopicId: topicId, pack, editionId: editionId || null, savedAt: Date.now() }) as IDBRequest<any>);
+  if (editionId) await saveEditionPack(ownerId, topicId, pack);
+}
+
+/** One immutable offline edition row (audit P1/P4): metadata + its pack. */
+export type OfflineEdition = {
+  key: string; ownerId: string; topicId: string; editionId: string;
+  version: number; kind?: string; metadata: Record<string, unknown>;
+  pack: unknown; savedAt: number;
+};
+
+function editionKey(ownerId: string, editionId: string): string {
+  return `${ownerId || 'guest'}:${editionId}`;
+}
+
+async function loadEditionRow(ownerId: string, editionId: string): Promise<OfflineEdition | null> {
+  return await withStore<OfflineEdition>('editions', 'readonly', (store) => store.get(editionKey(ownerId, editionId)) as IDBRequest<any>);
+}
+
+/** Persist the pack's edition under its own key and point the topic at it. */
+export async function saveEditionPack(ownerId: string, topicId: string, pack: unknown): Promise<void> {
+  const edition = (pack as any)?.edition || {};
+  const editionId = String((pack as any)?.editionId || edition.editionId || edition.edition_id || '');
+  if (!topicId || !pack || !editionId) return;
+  const row: OfflineEdition = {
+    key: editionKey(ownerId, editionId),
+    ownerId: ownerId || 'guest', topicId, editionId,
+    version: Number((pack as any)?.version ?? edition.version ?? 0) || 0,
+    kind: edition.kind,
+    metadata: edition,
+    pack,
+    savedAt: Date.now(),
+  };
+  await withStore('editions', 'readwrite', (store) => store.put(row) as IDBRequest<any>);
+  await withStore('snapshots', 'readwrite', (store) =>
+    store.put({ key: snapshotKey(ownerId, `edition-active:${topicId}`), ownerId: ownerId || 'guest', payload: editionId, savedAt: Date.now() }) as IDBRequest<any>);
+}
+
+export async function listEditionPacks(ownerId: string, topicId: string): Promise<OfflineEdition[]> {
+  const rows = (await withStore<OfflineEdition[]>('editions', 'readonly', (store) => store.getAll() as IDBRequest<any>)) || [];
+  return rows
+    .filter((row) => row.ownerId === (ownerId || 'guest') && row.topicId === topicId)
+    .sort((a, b) => b.version - a.version);
+}
+
+export async function loadActiveEditionId(ownerId: string, topicId: string): Promise<string | null> {
+  const row: any = await withStore<any>('snapshots', 'readonly', (store) => store.get(snapshotKey(ownerId, `edition-active:${topicId}`)));
+  if (!row || (row.ownerId || 'guest') !== (ownerId || 'guest')) return null;
+  return typeof row.payload === 'string' ? row.payload : null;
+}
+
+/** Restore an older offline edition as the active pack (rollback). */
+export async function activateEditionPack(ownerId: string, topicId: string, editionId: string): Promise<unknown | null> {
+  const row = await loadEditionRow(ownerId, editionId);
+  if (!row || row.topicId !== topicId) return null;
+  await withStore('packs', 'readwrite', (store) =>
+    store.put({ topicId: packKey(ownerId, topicId), ownerId: ownerId || 'guest', packTopicId: topicId, pack: row.pack, editionId, savedAt: Date.now() }) as IDBRequest<any>);
+  await withStore('snapshots', 'readwrite', (store) =>
+    store.put({ key: snapshotKey(ownerId, `edition-active:${topicId}`), ownerId: ownerId || 'guest', payload: editionId, savedAt: Date.now() }) as IDBRequest<any>);
+  return row.pack;
 }
 
 export async function loadPack<T = any>(ownerId: string, topicId: string): Promise<T | null> {

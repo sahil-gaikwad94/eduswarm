@@ -4,10 +4,12 @@ Generation uses any OpenAI-compatible endpoint (see `app.llm_gateway`).
 
 Retrieval is hybrid by tier:
 
-1. SQLite FTS5 BM25 over all 259 authored chapters (`app.fts_rag`) — always
+1. SQLite FTS5 BM25 over all 299 authored chapters (`app.fts_rag`) — always
    available, ~2 MB RAM, no service to fall over.
-2. Qdrant when configured — hash embeddings (kept for collection
-   compatibility) reranked with keyword overlap.
+2. Qdrant when configured — lexical hash vectors (Blake2b word/bigram/
+   character features), NOT a learned semantic embedding. Results are
+   reranked by keyword overlap and deduplicated by chunk id, so this tier is
+   an approximate lexical index kept for collection compatibility.
 
 Either tier may be empty or unreachable; the other still answers. The lesson
 pipeline picks the strongest available evidence mode.
@@ -158,6 +160,11 @@ class OpenRouterRag:
         # Budgets are fixed constants in `llm_router` — there is nothing to
         # tune, and nothing a stale dashboard value can break.
         self.request_timeout = call_timeout_seconds()
+        # Generation observability (audit P1/P2): populated after every model
+        # attempt/chain so traces can persist model, finish_reason, token
+        # usage, retries and hashes without trusting callers to re-derive it.
+        self.last_meta: dict[str, Any] = {}
+        self._last_attempt_meta: dict[str, Any] = {}
 
     @property
     def qdrant(self):
@@ -180,11 +187,12 @@ class OpenRouterRag:
 
     @staticmethod
     def _embed(text: str) -> list[float]:
-        """Create a stable normalized feature vector without an embedding API.
+        """Lexical hashing vector (NOT a learned semantic embedding).
 
         Word and bigram hashing plus character trigrams give related
-        educational text useful overlap while keeping the vector dimension
-        compatible with the existing Qdrant collection.
+        educational text useful lexical overlap while keeping the vector
+        dimension compatible with the existing Qdrant collection. Results are
+        always reranked by keyword overlap and deduplicated by chunk id.
         """
         vector = [0.0] * EMBEDDING_SIZE
         normalized = " ".join(text.lower().split())
@@ -235,13 +243,20 @@ class OpenRouterRag:
             from app.fts_rag import corpus as authored_corpus
 
             return [
-                EvidenceChunk(chunk.chunk_id, chunk.source_id, chunk.title, chunk.url, chunk.text, score=chunk.score)
+                EvidenceChunk(
+                    chunk.chunk_id, chunk.source_id, chunk.title, chunk.url, chunk.text,
+                    heading=chunk.heading, score=chunk.score,
+                    publisher=getattr(chunk, "publisher", ""),
+                    accessed_at=getattr(chunk, "accessed_at", ""),
+                    source_version=getattr(chunk, "source_version", ""),
+                )
                 for chunk in authored_corpus().search(query, topic_id, limit=limit)
             ]
         except Exception:
             return []
 
     def _search_qdrant(self, query: str, topic_id: str | None, limit: int) -> list[EvidenceChunk]:
+        """Approximate lexical search in Qdrant, reranked by keyword overlap."""
         _client, models = _load_qdrant()
         self.ensure_collection()
         fetch = max(limit * 3, 12)
@@ -268,7 +283,12 @@ class OpenRouterRag:
                     title=str(payload.get("title", "Untitled")),
                     url=str(payload.get("url", "")),
                     text=text,
+                    heading=str(payload.get("heading", "")),
                     score=float(point.score),
+                    publisher=str(payload.get("publisher", "")),
+                    published_at=str(payload.get("published_at", "")),
+                    accessed_at=str(payload.get("accessed_at", "")),
+                    source_version=str(payload.get("source_version", "")),
                 ),
             ))
         ranked.sort(key=lambda item: item[0], reverse=True)
@@ -288,14 +308,20 @@ class OpenRouterRag:
             if chunk.chunk_id not in seen:
                 seen.add(chunk.chunk_id)
                 merged.append(chunk)
+        self.last_retrieval_meta = {"fts_count": len(merged), "qdrant_count": 0, "qdrant_error": None}
         if os.getenv("QDRANT_URL", "").strip():
             try:
-                for chunk in self._search_qdrant(query, topic_id, limit):
+                qdrant_hits = self._search_qdrant(query, topic_id, limit)
+                self.last_retrieval_meta["qdrant_count"] = len(qdrant_hits)
+                for chunk in qdrant_hits:
                     if chunk.chunk_id not in seen:
                         seen.add(chunk.chunk_id)
                         merged.append(chunk)
-            except Exception:
-                pass
+            except Exception as exc:
+                # Qdrant is optional: the FTS hits above still answer, but the
+                # outage is recorded (never silently swallowed) and surfaces in
+                # the job's retrieval diagnostics.
+                self.last_retrieval_meta["qdrant_error"] = f"{type(exc).__name__}: {exc}"[:200]
         return merged[:limit]
 
     def retrieve(self, query: str, topic_id: str, limit: int = 6) -> list[EvidenceChunk]:
@@ -402,6 +428,19 @@ class OpenRouterRag:
             status, body, detail = self._post(payload, max(1.0, remaining))
             if status == 200 and body is not None:
                 text, finish = self._message_text(body)
+                usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+                self._last_attempt_meta = {
+                    "model": model,
+                    "provider": "openrouter" if openrouter else "openai-compatible",
+                    "finish_reason": finish or "unknown",
+                    "usage": {
+                        "prompt_tokens": usage.get("prompt_tokens", usage.get("input_tokens")),
+                        "completion_tokens": usage.get("completion_tokens", usage.get("output_tokens")),
+                        "total_tokens": usage.get("total_tokens"),
+                    },
+                    "max_tokens": max_tokens,
+                    "json_mode": json_mode,
+                }
                 if text:
                     return text, finish
                 detail = f"empty content (finish_reason={finish or 'unknown'})"
@@ -449,6 +488,14 @@ class OpenRouterRag:
             raise RuntimeError("No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.")
         started = time.monotonic()
         failures: list[str] = []
+        attempts_log: list[dict[str, Any]] = []
+        input_hash = hashlib.sha256(json.dumps(messages, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+        self.last_meta = {
+            "input_hash": input_hash,
+            "requested_max_tokens": max_tokens,
+            "json_mode": json_mode,
+            "attempts": attempts_log,
+        }
         for model in models_to_try:
             attempt_messages = list(messages)
             for attempt in range(2 if corrective else 1):
@@ -457,7 +504,7 @@ class OpenRouterRag:
                     failures.append("the time budget for this step was exhausted")
                     break
                 try:
-                    text, _finish = self._attempt_model(
+                    text, finish = self._attempt_model(
                         model, attempt_messages,
                         max_tokens=max_tokens, temperature=temperature, json_mode=json_mode,
                         deadline=time.monotonic() + min(attempt_timeout, remaining),
@@ -469,8 +516,20 @@ class OpenRouterRag:
                         raise RuntimeError(f"The AI provider rejected the API key — {_clean_detail(exc.detail)}") from exc
                     ROUTER.penalise(model, exc.kind, exc.detail)
                     failures.append(f"{model} {_clean_detail(exc.detail)}")
+                    attempts_log.append({"model": model, "finish_reason": "error", "error": _clean_detail(exc.detail)})
                     break
+                attempt_meta = dict(getattr(self, "_last_attempt_meta", {}) or {})
+                attempt_meta.update({"model": model, "finish_reason": finish or "unknown", "retry": attempt})
+                attempt_meta["output_hash"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
+                attempts_log.append(attempt_meta)
                 try:
+                    if json_mode and finish == "length":
+                        # Audit P1: truncation is a failed generation, not a
+                        # salvaged chapter. Surface the exact cause so the
+                        # corrective retry continues with the full schema.
+                        raise ValueError(
+                            f"provider stopped at finish_reason=length (truncated JSON); continue the full required output"
+                        )
                     value = handle(text, model)
                 except ValueError as exc:
                     remaining = total_budget - (time.monotonic() - started)
@@ -479,19 +538,39 @@ class OpenRouterRag:
                             *messages,
                             {"role": "user", "content": (
                                 f"Your previous reply was rejected: {_clean_detail(str(exc))}. "
-                                "Return a corrected JSON object that fixes exactly that — "
+                                "Continue from the last complete item and return a corrected complete JSON object that fixes exactly that — "
                                 "same shape, complete content, no commentary, no Markdown fences."
                             )},
                         ]
                         continue
                     ROUTER.penalise(model, "unusable", str(exc))
                     failures.append(f"{model} returned unusable output: {_clean_detail(str(exc))}")
+                    attempt_meta["validation_error"] = _clean_detail(str(exc))
                     break
                 ROUTER.mark_ok(model)
+                self.last_meta.update({
+                    "model": model,
+                    "provider": attempt_meta.get("provider", "openrouter" if not byo_mode(self.settings.base_url) else "openai-compatible"),
+                    "finish_reason": finish or "unknown",
+                    "usage": attempt_meta.get("usage", {}),
+                    "retries": max(0, len(attempts_log) - 1),
+                    "validation_passed": True,
+                    "output_hash": attempt_meta.get("output_hash"),
+                    "input_hash": input_hash,
+                    "requested_max_tokens": max_tokens,
+                    "attempts": attempts_log,
+                })
                 return value, model
             if failures and failures[-1] == "the time budget for this step was exhausted":
                 break
         label = "configured" if byo_mode(self.settings.base_url) else "free"
+        self.last_meta.update({
+            "finish_reason": attempts_log[-1].get("finish_reason", "error") if attempts_log else "error",
+            "retries": max(0, len(attempts_log) - 1),
+            "validation_passed": False,
+            "attempts": attempts_log,
+            "input_hash": input_hash,
+        })
         raise RuntimeError(
             f"Every {label} AI model was busy, unavailable or returned unusable output (tried {len(models_to_try)}). "
             "Please retry in a minute. — " + " | ".join(failures[:4])

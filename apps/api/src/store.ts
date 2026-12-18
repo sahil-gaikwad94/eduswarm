@@ -21,6 +21,27 @@ export type StoredUser = {
 export type StoredJob = Record<string, any> & { id: string };
 export type StoredContent = Record<string, any> & { id: string; ownerId: string; topicId: string };
 export type StoredNote = { id: string; ownerId: string; topicId: string; text: string; updatedAt: string };
+/**
+ * One immutable version of a topic's chapter (audit P1/P4). The authored
+ * curriculum is version 1 (`authored_baseline`); every AI or local
+ * regeneration appends a new version instead of overwriting the previous
+ * one. Which version the learner reads is a separate pointer, so rollback
+ * is just re-activating an older edition.
+ */
+export type StoredEdition = {
+  id: string; ownerId: string; topicId: string; version: number;
+  kind: 'authored_baseline' | 'ai' | 'local';
+  parentEditionId?: string | null;
+  generationMode?: string; readingLevel?: string;
+  model?: string; promptVersion?: string;
+  quality?: Record<string, unknown>;
+  package: Record<string, any>;
+  createdAt: string;
+  createdBy?: string;
+};
+export type StoredEditionPointer = {
+  ownerId: string; topicId: string; editionId: string; updatedAt: string;
+};
 export type StoredProgress = Record<string, any> & { id: string; ownerId: string; topicId: string };
 export type StoredMistake = Record<string, any> & { id: string; ownerId: string; questionId: string };
 export type StoredReview = {
@@ -269,10 +290,21 @@ export interface Store {
   updateJob(id: string, patch: Partial<StoredJob>, expected?: { status?: string; dispatchAttempts?: number }): Promise<StoredJob | null>;
   createSession(session: Session): Promise<void>;
   getSession(id: string): Promise<Session | null>;
+  /** Atomically remove and return a session (refresh rotation: exactly one caller wins). */
+  consumeSession(id: string): Promise<Session | null>;
   deleteSession(id: string): Promise<void>;
   saveContent(content: StoredContent): Promise<StoredContent>;
   getContent(ownerId: string, topicId: string): Promise<StoredContent | null>;
   listContent(ownerId: string): Promise<StoredContent[]>;
+  // Versioned chapter editions (audit P1/P4): immutable history + active pointer.
+  /** Append an edition. Existing ids/versions are never overwritten: a replay returns the stored row. */
+  saveEdition(edition: StoredEdition): Promise<StoredEdition>;
+  getEdition(ownerId: string, id: string): Promise<StoredEdition | null>;
+  /** Newest version first. */
+  listEditions(ownerId: string, topicId: string): Promise<StoredEdition[]>;
+  getActiveEdition(ownerId: string, topicId: string): Promise<StoredEdition | null>;
+  /** Point the learner at an existing edition (rollback/forward); null when it is not theirs. */
+  activateEdition(ownerId: string, topicId: string, editionId: string): Promise<StoredEdition | null>;
   /** Item 9: id/topic/timestamps only — no package bodies (dashboard/XP paths). */
   listContentSummaries(ownerId: string): Promise<Array<{ id?: string; ownerId: string; topicId: string; updatedAt?: string; savedAt?: string }>>;
   saveNote(note: StoredNote): Promise<StoredNote>;
@@ -389,6 +421,8 @@ class MemoryStore implements Store {
   private jobs = new Map<string, StoredJob>();
   private sessions = new Map<string, Session>();
   private contents = new Map<string, StoredContent>();
+  private editions = new Map<string, StoredEdition>();
+  private editionPointers = new Map<string, string>(); // `${ownerId}:${topicId}` -> edition id
   private notes = new Map<string, StoredNote>();
   private progress = new Map<string, StoredProgress>();
   private discussions = new Map<string, LegacyDiscussion>(); // legacy rows only: XP fold + privacy wipe (write path deleted, item 14)
@@ -474,6 +508,11 @@ class MemoryStore implements Store {
     if (!s || s.expiresAt <= new Date()) { this.sessions.delete(id); return null; }
     return s;
   }
+  async consumeSession(id: string) {
+    const session = this.sessions.get(id) || null;
+    this.sessions.delete(id);
+    return session;
+  }
   async deleteSession(id: string) { this.sessions.delete(id); }
   async saveContent(c: StoredContent) { this.contents.set(`${c.ownerId}:${c.topicId}`, c); return c; }
   async getContent(o: string, t: string) { return this.contents.get(`${o}:${t}`) || null; }
@@ -481,6 +520,37 @@ class MemoryStore implements Store {
   async listContentSummaries(o: string) {
     return [...this.contents.values()].filter((c) => c.ownerId === o)
       .map((c) => ({ id: c.id, ownerId: c.ownerId, topicId: c.topicId, updatedAt: c.updatedAt, savedAt: c.savedAt }));
+  }
+  async saveEdition(e: StoredEdition) {
+    // Immutable append, owner-scoped (the authored baseline id is the same
+    // string for every learner, so the map key must carry the owner).
+    const key = `${e.ownerId}:${e.id}`;
+    const existing = this.editions.get(key);
+    if (existing) return cloneStamp(existing);
+    const sameVersion = [...this.editions.values()].find((row) => row.ownerId === e.ownerId && row.topicId === e.topicId && row.version === e.version);
+    if (sameVersion) return cloneStamp(sameVersion);
+    this.editions.set(key, cloneStamp(e));
+    return cloneStamp(e);
+  }
+  async getEdition(o: string, id: string) {
+    const row = this.editions.get(`${o}:${id}`);
+    return row ? cloneStamp(row) : null;
+  }
+  async listEditions(o: string, t: string) {
+    return [...this.editions.values()]
+      .filter((e) => e.ownerId === o && e.topicId === t)
+      .sort((a, b) => b.version - a.version)
+      .map((e) => cloneStamp(e));
+  }
+  async getActiveEdition(o: string, t: string) {
+    const id = this.editionPointers.get(`${o}:${t}`);
+    return id ? this.getEdition(o, id) : null;
+  }
+  async activateEdition(o: string, t: string, id: string) {
+    const target = this.editions.get(`${o}:${id}`);
+    if (!target || target.topicId !== t) return null;
+    this.editionPointers.set(`${o}:${t}`, id);
+    return cloneStamp(target);
   }
   async saveNote(n: StoredNote) { this.notes.set(`${n.ownerId}:${n.topicId}`, n); return n; }
   async getNote(o: string, t: string) { return this.notes.get(`${o}:${t}`) || null; }
@@ -902,6 +972,12 @@ class MemoryStore implements Store {
       counts[key] = removed;
     };
     sweep('contents', this.contents, (c) => c.ownerId === ownerId);
+    sweep('editions', this.editions, (e) => e.ownerId === ownerId);
+    let pointersRemoved = 0;
+    for (const key of [...this.editionPointers.keys()]) {
+      if (key.startsWith(`${ownerId}:`)) { this.editionPointers.delete(key); pointersRemoved += 1; }
+    }
+    counts.editionPointers = pointersRemoved;
     sweep('notes', this.notes, (n) => n.ownerId === ownerId);
     sweep('progress', this.progress, (p) => p.ownerId === ownerId);
     sweep('mistakes', this.mistakes, (m) => m.ownerId === ownerId);
@@ -1009,6 +1085,10 @@ class MongoRedisStore implements Store {
     await this.safeIdx('activities', { ownerId: 1, id: 1 }, { unique: true, sparse: true });
     await this.safeIdx('users', { provider: 1, providerSubject: 1 }, { unique: true, sparse: true });
     await this.safeIdx('contents', { ownerId: 1, topicId: 1 }, { unique: true });
+    // Immutable chapter editions + the active pointer (audit P1/P4).
+    await this.safeIdx('editions', { ownerId: 1, id: 1 }, { unique: true });
+    await this.safeIdx('editions', { ownerId: 1, topicId: 1, version: 1 }, { unique: true });
+    await this.safeIdx('edition_pointers', { ownerId: 1, topicId: 1 }, { unique: true });
     await this.safeIdx('notes', { ownerId: 1, topicId: 1 }, { unique: true });
     await this.safeIdx('progress', { ownerId: 1, topicId: 1 }, { unique: true });
     await this.safeIdx('mistakes', { ownerId: 1, createdAt: -1 });
@@ -1118,6 +1198,12 @@ class MongoRedisStore implements Store {
     }
     return session;
   }
+  async consumeSession(id: string) {
+    const row = await this.database.collection<Session>('sessions').findOneAndDelete({ id });
+    if (!row) return null;
+    const { _id, ...session } = row as any;
+    return session as Session;
+  }
   async deleteSession(id: string) { await this.database.collection<Session>('sessions').deleteOne({ id }); }
   async saveContent(c: StoredContent) { await this.database.collection<StoredContent>('contents').replaceOne({ ownerId: c.ownerId, topicId: c.topicId }, c, { upsert: true }); return c; }
   async getContent(o: string, t: string) { return await this.database.collection<StoredContent>('contents').findOne({ ownerId: o, topicId: t }, { projection: { _id: 0 } }); }
@@ -1125,6 +1211,45 @@ class MongoRedisStore implements Store {
   async listContentSummaries(o: string) {
     return await this.database.collection<StoredContent>('contents')
       .find({ ownerId: o }, { projection: { _id: 0, id: 1, ownerId: 1, topicId: 1, updatedAt: 1, savedAt: 1 } }).toArray();
+  }
+  async saveEdition(e: StoredEdition) {
+    try {
+      await this.database.collection<StoredEdition>('editions').insertOne(e);
+      return e;
+    } catch (error: any) {
+      // Immutable append: a duplicate id/version means a retry or a peer won
+      // the race. Return the stored row, never the attempted overwrite.
+      if (error?.code === 11000) {
+        const existing = await this.database.collection<StoredEdition>('editions')
+          .findOne({ ownerId: e.ownerId, topicId: e.topicId, version: e.version }, { projection: { _id: 0 } });
+        if (existing) return existing;
+        const byId = await this.getEdition(e.ownerId, e.id);
+        if (byId) return byId;
+      }
+      throw error;
+    }
+  }
+  async getEdition(o: string, id: string) {
+    return await this.database.collection<StoredEdition>('editions').findOne({ ownerId: o, id }, { projection: { _id: 0 } });
+  }
+  async listEditions(o: string, t: string) {
+    return await this.database.collection<StoredEdition>('editions')
+      .find({ ownerId: o, topicId: t }, { projection: { _id: 0 } }).sort({ version: -1 }).toArray();
+  }
+  async getActiveEdition(o: string, t: string) {
+    const pointer = await this.database.collection<StoredEditionPointer>('edition_pointers')
+      .findOne({ ownerId: o, topicId: t }, { projection: { _id: 0 } });
+    return pointer ? this.getEdition(o, pointer.editionId) : null;
+  }
+  async activateEdition(o: string, t: string, id: string) {
+    const target = await this.getEdition(o, id);
+    if (!target || target.topicId !== t) return null;
+    await this.database.collection<StoredEditionPointer>('edition_pointers').updateOne(
+      { ownerId: o, topicId: t },
+      { $set: { ownerId: o, topicId: t, editionId: id, updatedAt: new Date().toISOString() } },
+      { upsert: true },
+    );
+    return target;
   }
   async saveNote(n: StoredNote) { await this.database.collection<StoredNote>('notes').replaceOne({ ownerId: n.ownerId, topicId: n.topicId }, n, { upsert: true }); return n; }
   async getNote(o: string, t: string) { return await this.database.collection<StoredNote>('notes').findOne({ ownerId: o, topicId: t }, { projection: { _id: 0 } }); }
@@ -1546,6 +1671,8 @@ class MongoRedisStore implements Store {
       counts[key] = result.deletedCount;
     };
     await sweepMany('contents', 'contents', { ownerId });
+    await sweepMany('editions', 'editions', { ownerId });
+    await sweepMany('editionPointers', 'edition_pointers', { ownerId });
     await sweepMany('notes', 'notes', { ownerId });
     await sweepMany('progress', 'progress', { ownerId });
     await sweepMany('mistakes', 'mistakes', { ownerId });

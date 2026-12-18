@@ -1,5 +1,10 @@
 # EduSwarm — Redesign 3.0: "A living study world"
 
+> **Historical record.** This document describes an earlier design. It is
+> superseded by [REDESIGN-5.0.md](REDESIGN-5.0.md); counts, product names and
+> asset references below belong to that era.
+
+
 **Status:** approved direction, implementation in progress.
 **Mandate (user, 2026-12-03):** "redesign the complete eduSwarm UI/UX and whole experience… modern, layered, great art & visual direction, great animations, great motions, great components, best interface, great 3d assets (use three.js), great graphics, perfect color palette (selection/theme)… take more time to explore, research, gather data, think, brainstorm and plan the build, then implement everything end-to-end one by one."
 

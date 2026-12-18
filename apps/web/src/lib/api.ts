@@ -22,11 +22,17 @@ export type Topic = {
   prerequisites: string[]; status: string; minutes: number;
 };
 
+export type GenerationMode = 'complete_chapter' | 'quick_revision' | 'deep_mastery';
+export type ReadingLevel = 'beginner' | 'intermediate' | 'advanced';
+
 export type Pack = {
   topicId: string; title: string; verification: any; depth?: string;
   /** Guest/baseline markers returned by the public read-only kit endpoint. */
   guest?: boolean; baseline?: boolean; local?: boolean;
   readingMinutes?: number; generatedAt?: string;
+  /** Generation intent (separate from explanation style) + authored scope contract. */
+  generationMode?: GenerationMode; readingLevel?: ReadingLevel;
+  manifest?: any; edition?: any; editionId?: string; version?: number; wordCount?: number;
   notes: { sections: any[] }; videos: any[]; flashcards: any[]; quiz: any[]; pyqs: any[];
   codeExamples?: any[]; diagrams?: any[]; cheatSheet?: string[];
   localCompanion?: { title: string; summary: string; sources?: any[]; sections?: any[] };
@@ -37,6 +43,7 @@ export type Agent = {
 };
 
 const TOKEN_KEY = 'eduswarm.token';
+const REFRESH_KEY = 'eduswarm.refresh';
 
 export function getToken(): string | null {
   try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
@@ -47,6 +54,60 @@ export function setToken(token: string | null): void {
     if (token) localStorage.setItem(TOKEN_KEY, token);
     else localStorage.removeItem(TOKEN_KEY);
   } catch { /* private mode */ }
+}
+
+/** Rotating refresh token (audit P2). Kept beside the short-lived access
+ *  token; both are cleared on sign-out or a failed refresh. */
+export function getRefreshToken(): string | null {
+  try { return localStorage.getItem(REFRESH_KEY); } catch { return null; }
+}
+
+export function setRefreshToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(REFRESH_KEY, token);
+    else localStorage.removeItem(REFRESH_KEY);
+  } catch { /* private mode */ }
+}
+
+/** Clear both credentials (401 after a failed refresh, sign-out). */
+export function clearTokens(): void {
+  setToken(null);
+  setRefreshToken(null);
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * Exchange the refresh token for a new access/refresh pair exactly once,
+ * even when several requests hit 401 together. False when there is nothing
+ * to refresh or the server refused (the credentials are cleared).
+ */
+export function refreshAccessToken(): Promise<boolean> {
+  const presented = getRefreshToken();
+  if (!presented) return Promise.resolve(false);
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const response = await fetch(`${API}/api/auth/refresh`, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ refreshToken: presented }),
+        });
+        if (!response.ok) { clearTokens(); return false; }
+        const data = await response.json().catch(() => ({}));
+        const access = String(data?.accessToken || data?.token || '');
+        if (!access) { clearTokens(); return false; }
+        setToken(access);
+        if (data?.refreshToken) setRefreshToken(String(data.refreshToken));
+        return true;
+      } catch {
+        // Network failure: keep the credentials so a later retry can work.
+        return false;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
 }
 
 /** Model-calling POSTs (doubt, feynman, code-verify, explore, transforms):
@@ -64,12 +125,24 @@ async function requestOnce(path: string, init: RequestInit, timeoutMs: number, e
     const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
     const token = getToken();
     if (token && !headers.Authorization && !headers.authorization) headers.Authorization = `Bearer ${token}`;
-    const response = await fetch(`${API}${path}`, { credentials: 'include', ...init, headers, signal: controller.signal });
+    const send = () => fetch(`${API}${path}`, { credentials: 'include', ...init, headers, signal: controller.signal });
+    let response = await send();
+    // Short-lived access token (audit P2): one silent refresh + replay when
+    // it expires. Refresh/exchange calls themselves never recurse.
+    if (response.status === 401 && !/^\/api\/auth\/(exchange|refresh)$/.test(path) && getRefreshToken()) {
+      if (await refreshAccessToken()) {
+        delete headers.authorization;
+        const renewed = getToken();
+        if (renewed) headers.Authorization = `Bearer ${renewed}`;
+        response = await send();
+      }
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      // A revoked/expired bearer must not loop forever (audit follow-up):
-      // drop the stored token; the app store owns the signed-out state.
-      if (response.status === 401) setToken(null);
+      // A revoked/expired credential must not loop forever: drop both tokens
+      // (a network-failed refresh keeps them so a later retry can succeed);
+      // the app store owns the signed-out state.
+      if (response.status === 401 && !getRefreshToken()) clearTokens();
       throw new ApiError(
         String((data as any)?.error || (data as any)?.message || `Request failed (${response.status})`),
         response.status,

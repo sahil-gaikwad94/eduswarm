@@ -1,5 +1,10 @@
 # EduSwarm — Redesign 4.0: "Sticker Arcade"
 
+> **Historical record.** This document describes an earlier design. It is
+> superseded by [REDESIGN-5.0.md](REDESIGN-5.0.md); counts, product names and
+> asset references below belong to that era.
+
+
 The Playdeck skin was correct in colour but polite: soft shadows, uniform pills, one rhythm everywhere. It reads as a tidy dashboard, not as a place you want to spend an evening in. 4.0 keeps the pastel 3D props (they are the toy box) and rebuilds the *interface* around them with a harder, more physical language — and rebuilds the chapter page as an editorial object rather than a document dump.
 
 Two rules govern every decision below:
@@ -174,16 +179,19 @@ fallback. On phones the plate keeps a 460 px floor and pans inside the card rath
 shrinking the type away.
 
 ### Screens
-`docs/design/shots/arcade-home.png` (header picture), `arcade-shelf.png`, `arcade-book.png`,
-`arcade-chapter.png`, `arcade-recap.png`, `arcade-diagram.png`, `arcade-mastery.png`.
+the Arcade screenshots that illustrated this document were removed from the
+repository (product screenshots are not kept in-tree); the live app is the
+reference.
 
 ## 8. Headers are pictures; the avatar is yours
 
 Status: **built** (`components/ArtStage.tsx`, `pages/Book.tsx`, `Lesson.tsx`, `UserAvatar.tsx`).
 
-- **Every page header is an image.** Ten wide matte-clay renders (`public/art/bg-*.webp`,
-  1600 px, ~50 KB each) back the page surfaces: camp, quest, arena, boss, loot, medal,
-  journey, books, campfire, win. `ArtStage` maps the page's art key to its backdrop and lays
+- **Every page header is an image.** Ten wide matte-clay renders backed the page
+  surfaces: camp, quest, arena, boss, loot, medal, journey, books, campfire, win.
+  (Superseded by REDESIGN-5.0: headers are flat paper now and the unused
+  renders were removed from the repository; only the loader and practice art
+  remain.) `ArtStage` maps the page's art key to its backdrop and lays
   a paper scrim over it — a horizontal fade on `view="right"` headers so copy sits on paper
   while the picture stays readable on the other side, a bottom fade on `view="full"`, and a
   vertical fade on phones (`data-scrim="left|bottom|top"`; onboarding asks for `top` because

@@ -53,10 +53,11 @@ import {
   refreshLearnerProfile,
   upsertMisconception,
 } from './learnerState.js';
-import { buildLocalPack, type PackDepth } from './localPack.js';
+import { buildLocalPack, buildAuthoredManifest, baselineEditionId, AUTHORED_PROMPT_VERSION, type PackDepth } from './localPack.js';
+import { lessonFor } from './topicLessons.js';
 import { resourcesFor } from './resources.js';
 import { canonicalReaderUrl, fetchReaderImage, readArticle } from './reader.js';
-import { issueToken, verifyToken, verifyBearerToken, issueLoginCode, redeemLoginCode, bearerFromHeader } from './auth.js';
+import { issueToken, verifyToken, verifyBearerToken, issueLoginCode, redeemLoginCode, bearerFromHeader, issueRefreshToken, verifyRefreshToken, refreshExpiry, ACCESS_TOKEN_TTL_MS } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
 import { completeChat, configuredModels, isOpenRouterUrl, llmConfigured, llmProviderInfo, modelChain, summarizeFailure } from './llm.js';
 import { registerChatRoutes } from './chat.js';
@@ -259,6 +260,7 @@ const WALLET_LIMITS: Array<{ pattern: RegExp; perMinute: number; label: string; 
   { pattern: /^\/api\/chat\/sessions\/[^/]+\/messages$/, perMinute: 60, label: 'wallet:chat-message', method: 'POST' },
   // Item 10: the grade oracle reveals answer keys — dedicated bucket.
   { pattern: /^\/api\/quiz\/grade$/, perMinute: 30, label: 'wallet:quiz-grade', method: 'POST' },
+  { pattern: /^\/api\/auth\/refresh$/, perMinute: 30, label: 'wallet:auth-refresh', method: 'POST' },
 ];
 /** Consume one token from `key`'s 1-minute window; false when over budget. */
 function consumeBucket(key: string, perMinute: number, nowMs: number): boolean {
@@ -385,6 +387,57 @@ function publicWebUrl() {
 }
 function now() { return new Date().toISOString(); }
 
+// --------------------------------------------- generation intent (audit P0)
+// `generationMode` (how complete the chapter is) is deliberately separate
+// from `readingLevel` (how the material is explained). Legacy `depth` stays
+// accepted and maps once at this boundary; an explicit invalid value is a
+// 400, never a silent downgrade to a compact standard lesson.
+export const GENERATION_MODES = ['complete_chapter', 'quick_revision', 'deep_mastery'] as const;
+export type GenerationMode = (typeof GENERATION_MODES)[number];
+export const READING_LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
+export type ReadingLevel = (typeof READING_LEVELS)[number];
+export const DEFAULT_GENERATION_MODE: GenerationMode = 'complete_chapter';
+const LEGACY_DEPTH_TO_MODE: Record<PackDepth, GenerationMode> = {
+  eli5: 'quick_revision', standard: 'complete_chapter', deep: 'deep_mastery',
+};
+const MODE_TO_LEGACY_DEPTH: Record<GenerationMode, PackDepth> = {
+  quick_revision: 'eli5', complete_chapter: 'standard', deep_mastery: 'deep',
+};
+
+export function isGenerationMode(value: unknown): value is GenerationMode {
+  return typeof value === 'string' && (GENERATION_MODES as readonly string[]).includes(value);
+}
+export function isReadingLevel(value: unknown): value is ReadingLevel {
+  return typeof value === 'string' && (READING_LEVELS as readonly string[]).includes(value);
+}
+/**
+ * Resolve the requested generation intent. Returns null when the caller sent
+ * an explicit but unsupported value (the route answers 400). With neither
+ * field the default is Complete Chapter.
+ */
+export function resolveGenerationIntent(rawMode: unknown, rawDepth: unknown): { mode: GenerationMode; depth: PackDepth } | null {
+  const hasMode = rawMode !== undefined && rawMode !== null && rawMode !== '';
+  if (hasMode) {
+    if (!isGenerationMode(rawMode)) return null;
+    return { mode: rawMode, depth: MODE_TO_LEGACY_DEPTH[rawMode] };
+  }
+  const hasDepth = rawDepth !== undefined && rawDepth !== null && rawDepth !== '';
+  if (hasDepth) {
+    if (rawDepth !== 'eli5' && rawDepth !== 'standard' && rawDepth !== 'deep') return null;
+    const mode = LEGACY_DEPTH_TO_MODE[rawDepth];
+    return { mode, depth: rawDepth };
+  }
+  return { mode: DEFAULT_GENERATION_MODE, depth: MODE_TO_LEGACY_DEPTH[DEFAULT_GENERATION_MODE] };
+}
+
+/** The authored scope contract for this topic/mode, when an authored lesson exists. */
+function authoredManifestFor(topicId: string, mode: GenerationMode, level: ReadingLevel): any | undefined {
+  const topic = getTopic(topicId);
+  const lesson = topic ? lessonFor(topicId) : null;
+  if (!topic || !lesson) return undefined;
+  return buildAuthoredManifest(topicId, topic, lesson, mode, level);
+}
+
 /**
  * Single goal-resolution rule (item 3/C5): an explicit VALID query/body goal
  * wins, then the user's activeGoal, then their first goal's type, and only
@@ -434,7 +487,7 @@ async function ready() { await store.connect(); }
  * and bounce back to Google forever.
  */
 async function userFor(req: Request) {
-  const token = bearerFromHeader(req.headers.authorization) || sseToken(req);
+  const token = bearerFromHeader(req.headers.authorization);
   if (token) {
     // A presented bearer credential is decisive: typ must be 'bearer' and
     // its `tv` must match the user's stored tokenVersion (logout revokes).
@@ -457,22 +510,6 @@ async function userFor(req: Request) {
   const sessionId = cookies(req)[sessionCookie];
   const session = sessionId ? await store.getSession(sessionId) : null;
   return session ? store.getUser(session.userId) : null;
-}
-
-/**
- * EventSource cannot send an Authorization header, so the job stream accepts
- * the same signed token as a query parameter. It is scoped to GET requests on
- * the stream route only, and the token is never logged.
- */
-function sseToken(req: Request): string | null {
-  // Item 12/N8: ?token= auth is scoped to the legacy jobs SSE stream ONLY
-  // (the web EventSource consumer). Every other /events route (discovery
-  // runs, sources, spaces, missions) requires cookie/bearer header auth —
-  // those web consumers poll, they never use EventSource-with-token.
-  if (req.method !== 'GET' || !/^\/api\/jobs\/[^/]+\/events$/.test(req.path)) return null;
-  const value = req.query.token;
-  const raw = Array.isArray(value) ? value[0] : value;
-  return typeof raw === 'string' && raw.length > 8 ? raw : null;
 }
 
 async function requireUser(req: Request, res: Response) {
@@ -631,6 +668,48 @@ app.get('/api/metrics', (req: Request, res: Response) => {
   res.json({ ok: true, uptimeSec: Math.floor((Date.now() - bootAt) / 1000), ...metrics, timestamp: now() });
 });
 
+app.get('/api/config/effective', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const provider = llmProviderInfo();
+  const curriculumTopics = Object.values(catalogs).reduce((total, topics) => total + topics.length, 0);
+  res.json({
+    service: 'eduswarm-api',
+    nodeEnv: process.env.NODE_ENV || 'development',
+    authMode: currentAuthMode(),
+    store: process.env.MONGODB_URI ? 'mongo+redis' : 'memory',
+    generation: {
+      defaultMode: DEFAULT_GENERATION_MODE,
+      modes: [...GENERATION_MODES],
+      readingLevels: [...READING_LEVELS],
+      legacyDepthToMode: { ...LEGACY_DEPTH_TO_MODE },
+    },
+    timeouts: {
+      runtimeRequestMs: runtimeTimeoutMs,
+      runtimeMaxWaitMs: runtimeMaxWaitMs,
+      modelRuntimeMs: modelRuntimeTimeoutMs,
+      bestEffortRuntimeMs: bestEffortRuntimeTimeoutMs,
+      overallModelBudgetMs: overallModelBudgetMs,
+    },
+    llm: {
+      configured: llmConfigured(),
+      providerHost: provider.baseHost,
+      strongModel: provider.strongModel || null,
+      fastModel: provider.fastModel || null,
+      chainLength: modelChain().length,
+    },
+    runtime: { url: runtime, secretConfigured: Boolean((process.env.AGENT_RUNTIME_SECRET || '').trim()) },
+    curriculum: { topics: curriculumTopics, universes: Object.keys(catalogs) },
+    secrets: {
+      sessionSecret: process.env.SESSION_SECRET ? 'configured' : 'development-fallback',
+      llmApiKey: llmConfigured() ? 'configured' : 'missing',
+      googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ? 'configured' : 'missing',
+      metricsToken: process.env.METRICS_TOKEN ? 'configured' : 'disabled',
+    },
+    trustProxy: process.env.TRUST_PROXY === '1',
+  });
+});
+
 app.get('/api/session', async (req: Request, res: Response) => {
   const user = await userFor(req);
   if (!user) return res.status(401).json({ authenticated: false });
@@ -699,12 +778,24 @@ app.post('/auth/logout', async (req: Request, res: Response) => {
   // the primary credential; a cookie-only logout revokes the same way.
   const bearer = verifyBearerToken(bearerFromHeader(req.headers.authorization));
   let revokingUser: StoredUser | null = bearer ? await store.getUser(bearer.sub) : null;
+  const presentedRefresh = verifyRefreshToken(String(req.body?.refreshToken || ''));
   const id = cookies(req)[sessionCookie];
   if (!revokingUser && id) {
     const session = await store.getSession(id).catch(() => null);
     if (session) revokingUser = await store.getUser(session.userId);
   }
+  // A refresh-token-only logout (the SPA cleared its access token first)
+  // still identifies the user through the live server-side session row.
+  if (!revokingUser && presentedRefresh) {
+    const refreshSession = await store.getSession(presentedRefresh.sid).catch(() => null);
+    if (refreshSession && refreshSession.userId === presentedRefresh.sub) {
+      revokingUser = await store.getUser(presentedRefresh.sub);
+    }
+  }
   if (revokingUser) {
+    if (presentedRefresh && presentedRefresh.sub === revokingUser.id) {
+      await store.deleteSession(presentedRefresh.sid).catch(() => undefined);
+    }
     await store.upsertUser({
       ...revokingUser,
       tokenVersion: Number(revokingUser.tokenVersion || 0) + 1,
@@ -726,7 +817,55 @@ app.post('/api/auth/exchange', async (req: Request, res: Response) => {
   if (!userId) return res.status(401).json({ error: 'This sign-in link was already used or has expired — please sign in again.' });
   const user = await store.getUser(userId);
   if (!user) return res.status(401).json({ error: 'Account not found — please sign in again.' });
-  res.json({ token: issueToken(user.id, user.tokenVersion || 0), user });
+  // Refresh session (audit P2): the access token is short-lived; the
+  // refresh token rotates and is only usable while this row exists.
+  const sessionId = randomBytes(32).toString('base64url');
+  const expiresAt = refreshExpiry();
+  await store.createSession({ id: sessionId, userId: user.id, expiresAt });
+  const accessToken = issueToken(user.id, user.tokenVersion || 0);
+  const refreshToken = issueRefreshToken(user.id, sessionId, user.tokenVersion || 0);
+  res.json({
+    token: accessToken, accessToken, refreshToken,
+    expiresAt: new Date(Date.now() + ACCESS_TOKEN_TTL_MS).toISOString(),
+    refreshExpiresAt: expiresAt.toISOString(),
+    user,
+  });
+});
+
+/**
+ * Rotate a refresh token (audit P2). One rotation per token: the presented
+ * session row is deleted and a new one created. A replayed token finds no row
+ * and revokes the family by bumping tokenVersion.
+ */
+app.post('/api/auth/refresh', async (req: Request, res: Response) => {
+  const payload = verifyRefreshToken(String(req.body?.refreshToken || ''));
+  if (!payload) return res.status(401).json({ error: 'Refresh token is invalid or expired.', code: 'REFRESH_INVALID' });
+  const user = await store.getUser(payload.sub);
+  if (!user || Number(user.tokenVersion || 0) !== payload.tv) {
+    return res.status(401).json({ error: 'This session was revoked. Sign in again.', code: 'REFRESH_REVOKED' });
+  }
+  // Atomic consume: two parallel replays of one token cannot both rotate.
+  const session = await store.consumeSession(payload.sid);
+  if (!session || session.userId !== payload.sub) {
+    // Reuse of an already-rotated token: revoke every bearer and refresh
+    // token minted for this version, then fail closed.
+    await store.upsertUser({ ...user, tokenVersion: Number(user.tokenVersion || 0) + 1, updatedAt: now() });
+    return res.status(401).json({ error: 'Refresh token reuse detected. Sign in again.', code: 'REFRESH_REUSED' });
+  }
+  const sessionExpiry = new Date(session.expiresAt as unknown as string).getTime();
+  if (Number.isFinite(sessionExpiry) && sessionExpiry <= Date.now()) {
+    return res.status(401).json({ error: 'Refresh token is invalid or expired.', code: 'REFRESH_INVALID' });
+  }
+  const sessionId = randomBytes(32).toString('base64url');
+  const expiresAt = refreshExpiry();
+  await store.createSession({ id: sessionId, userId: user.id, expiresAt });
+  const accessToken = issueToken(user.id, user.tokenVersion || 0);
+  res.json({
+    token: accessToken, accessToken,
+    refreshToken: issueRefreshToken(user.id, sessionId, user.tokenVersion || 0),
+    expiresAt: new Date(Date.now() + ACCESS_TOKEN_TTL_MS).toISOString(),
+    refreshExpiresAt: expiresAt.toISOString(),
+  });
 });
 
 /** Diagnostic for the web app: which auth path is live, and is the AI brain up? */
@@ -1132,9 +1271,36 @@ app.get('/api/jobs/:id/events', async (req: Request, res: Response) => {
 app.post('/api/jobs', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
-  const topicId = req.body?.topicId || 'gate-cs-algorithms-time-and-space-complexity';
+  const topicId = req.body?.topicId || 'algo-complexity';
   if (!getTopic(topicId)) return res.status(400).json({ error: 'Unknown topic' });
-  const depth = (['eli5', 'standard', 'deep'] as const).includes(req.body?.depth) ? req.body.depth : 'standard';
+  const intent = resolveGenerationIntent(req.body?.generationMode ?? req.body?.generation_mode, req.body?.depth);
+  if (!intent) {
+    return res.status(400).json({
+      error: 'Unsupported generation mode or depth.',
+      code: 'BAD_GENERATION_MODE',
+      supported: { generationModes: [...GENERATION_MODES], legacyDepths: ['eli5', 'standard', 'deep'] },
+    });
+  }
+  const rawLevel = req.body?.readingLevel ?? req.body?.reading_level;
+  if (rawLevel !== undefined && rawLevel !== null && rawLevel !== '' && !isReadingLevel(rawLevel)) {
+    return res.status(400).json({ error: 'Unsupported reading level.', code: 'BAD_READING_LEVEL', supported: [...READING_LEVELS] });
+  }
+  // The product explains everything beginner-first; a learner's self-rated
+  // skill level never silently hardens the chapter. Explicit legacy values
+  // are still honoured for older clients.
+  const readingLevel: ReadingLevel = isReadingLevel(rawLevel) ? rawLevel : 'beginner';
+  const depth = intent.depth;
+  // The authored chapter is the coverage contract: persist the manifest with
+  // the job so dispatch, resume and the UI all see the same scope. The source
+  // edition is whatever is active now (authored baseline or a generated
+  // edition), so a regeneration is versioned as a child of what the learner read.
+  const activeEdition = await store.getActiveEdition(user.id, topicId).catch(() => null);
+  const sourceEditionId = activeEdition?.id || baselineEditionId(topicId);
+  const manifest = authoredManifestFor(topicId, intent.mode, readingLevel);
+  if (manifest) {
+    manifest.sourceEditionId = sourceEditionId;
+    manifest.source_edition_id = sourceEditionId;
+  }
   // Regeneration is first-class: the job remembers it is replacing an existing
   // kit, so a later offline failure keeps the saved kit instead of silently
   // overwriting it with another local placeholder.
@@ -1153,7 +1319,12 @@ app.post('/api/jobs', async (req: Request, res: Response) => {
   const existing = await store.getContent(user.id, topicId);
   const id = randomUUID();
   const job = {
-    id, ownerId: user.id, topicId, depth, regenerate, idempotencyKey, hadContent: Boolean(existing),
+    id, ownerId: user.id, topicId, depth,
+    generationMode: intent.mode, generation_mode: intent.mode,
+    readingLevel, reading_level: readingLevel,
+    manifest: manifest || null,
+    sourceEditionId, source_edition_id: sourceEditionId,
+    regenerate, idempotencyKey, hadContent: Boolean(existing),
     status: 'queued', stage: 'Dean',
     message: regenerate ? 'The team is re-researching this topic…' : 'Queued for the learning team',
     package: null, createdAt: now(), updatedAt: now(),
@@ -1272,13 +1443,132 @@ app.get('/api/learning/content/:topicId', async (req: Request, res: Response) =>
     const pack = buildLocalPack(topic.id, topic, 'standard');
     return res.json(stripPackQuizAnswers({ ...pack, guest: true }));
   }
-  const content = await store.getContent(user.id, param(req.params.topicId));
+  const topicId = param(req.params.topicId);
+  const activeEdition = await store.getActiveEdition(user.id, topicId).catch(() => null);
+  if (activeEdition) return res.json(stripPackQuizAnswers(activeEdition.package));
+  const content = await store.getContent(user.id, topicId);
   if (content) return res.json(stripPackQuizAnswers(content.package));
   // Local-first for signed-in learners too: the authored chapter is the
   // primary reading experience, not a failure state. AI generation is an
   // optional upgrade that replaces this pack once it is saved.
   if (topic) return res.json(stripPackQuizAnswers({ ...buildLocalPack(topic.id, topic, 'standard'), local: true }));
   return res.status(404).json({ error: 'No saved learning package' });
+});
+
+/**
+ * Planned-scope preview (audit P0/P1): the manifest the chosen mode/level
+ * would produce BEFORE spending a model call. Public: it is curriculum data.
+ */
+app.get('/api/learning/plan', (req: Request, res: Response) => {
+  const topicId = String(req.query.topicId || req.query.topic_id || '');
+  if (!getTopic(topicId)) return res.status(400).json({ error: 'Unknown topic' });
+  const rawMode = req.query.generationMode ?? req.query.generation_mode;
+  const rawLevel = req.query.readingLevel ?? req.query.reading_level;
+  if (rawMode !== undefined && rawMode !== '' && !isGenerationMode(rawMode)) {
+    return res.status(400).json({ error: 'Unsupported generation mode.', code: 'BAD_GENERATION_MODE', supported: [...GENERATION_MODES] });
+  }
+  if (rawLevel !== undefined && rawLevel !== '' && !isReadingLevel(rawLevel)) {
+    return res.status(400).json({ error: 'Unsupported reading level.', code: 'BAD_READING_LEVEL', supported: [...READING_LEVELS] });
+  }
+  const generationMode: GenerationMode = isGenerationMode(rawMode) ? rawMode : DEFAULT_GENERATION_MODE;
+  const readingLevel: ReadingLevel = isReadingLevel(rawLevel) ? rawLevel : 'beginner';
+  const manifest = authoredManifestFor(topicId, generationMode, readingLevel);
+  res.json({
+    topicId, generationMode, readingLevel,
+    available: Boolean(manifest), manifest: manifest || null,
+    label: manifest?.label || null, summary: Boolean(manifest?.summary),
+    sectionCount: manifest?.sections?.length || 0,
+    wordFloor: manifest?.wordFloor ?? null,
+    wordBudget: manifest?.wordBudget ?? null,
+  });
+});
+
+// ------------------------------------------- chapter editions (audit P1/P4)
+
+/** Light history rows: metadata only, never the full chapter bodies. */
+function editionSummary(edition: any, activeId?: string | null) {
+  const pack = edition.package || {};
+  const sections = Array.isArray(pack.notes?.sections) ? pack.notes.sections : [];
+  const countedWords = sections.reduce((sum: number, section: any) => sum + String(section?.body || '').trim().split(/\s+/).filter(Boolean).length, 0);
+  return {
+    id: edition.id, editionId: edition.id, version: edition.version, kind: edition.kind,
+    parentEditionId: edition.parentEditionId ?? null,
+    generationMode: edition.generationMode, readingLevel: edition.readingLevel,
+    model: edition.model, promptVersion: edition.promptVersion,
+    quality: edition.quality || {},
+    createdAt: edition.createdAt,
+    active: edition.id === activeId,
+    wordCount: Number(pack.wordCount ?? pack.word_count ?? 0) || countedWords || undefined,
+    sectionCount: sections.length || undefined,
+    verificationStatus: pack.verification?.status,
+  };
+}
+
+app.get('/api/learning/editions/:topicId', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const topicId = param(req.params.topicId);
+  const editions = await store.listEditions(user.id, topicId);
+  const active = await store.getActiveEdition(user.id, topicId).catch(() => null);
+  res.json({ topicId, activeEditionId: active?.id || null, editions: editions.map((edition) => editionSummary(edition, active?.id)) });
+});
+
+app.get('/api/learning/editions/:topicId/compare', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const topicId = param(req.params.topicId);
+  const [from, to] = await Promise.all([
+    store.getEdition(user.id, param(req.query.from as string | string[] | undefined)),
+    store.getEdition(user.id, param(req.query.to as string | string[] | undefined)),
+  ]);
+  if (!from || !to || from.topicId !== topicId || to.topicId !== topicId) {
+    return res.status(404).json({ error: 'Edition not found' });
+  }
+  const sectionsOf = (edition: any) => (edition.package?.notes?.sections || []).map((section: any) => ({
+    id: String(section.sectionId || section.heading || ''),
+    heading: String(section.heading || ''),
+    words: String(section.body || '').trim().split(/\s+/).filter(Boolean).length,
+  }));
+  const before = sectionsOf(from);
+  const after = sectionsOf(to);
+  const beforeById = new Map(before.map((section: any) => [section.id, section]));
+  const afterById = new Map(after.map((section: any) => [section.id, section]));
+  res.json({
+    topicId,
+    from: editionSummary(from), to: editionSummary(to),
+    sections: {
+      added: after.filter((section: any) => !beforeById.has(section.id)),
+      removed: before.filter((section: any) => !afterById.has(section.id)),
+      changed: after.filter((section: any) => beforeById.has(section.id) && (beforeById.get(section.id) as any).words !== section.words),
+      unchanged: after.filter((section: any) => beforeById.has(section.id) && (beforeById.get(section.id) as any).words === section.words).length,
+    },
+    words: {
+      from: Number(from.package?.wordCount ?? from.package?.word_count ?? 0) || before.reduce((sum: number, section: any) => sum + section.words, 0),
+      to: Number(to.package?.wordCount ?? to.package?.word_count ?? 0) || after.reduce((sum: number, section: any) => sum + section.words, 0),
+    },
+  });
+});
+
+app.get('/api/learning/editions/:topicId/:editionId', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const edition = await store.getEdition(user.id, param(req.params.editionId));
+  if (!edition || edition.topicId !== param(req.params.topicId)) return res.status(404).json({ error: 'Edition not found' });
+  res.json(stripPackQuizAnswers({ ...edition, package: edition.package }));
+});
+
+app.post('/api/learning/editions/:topicId/:editionId/activate', async (req: Request, res: Response) => {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const topicId = param(req.params.topicId);
+  const activated = await store.activateEdition(user.id, topicId, param(req.params.editionId));
+  if (!activated) return res.status(404).json({ error: 'Edition not found' });
+  // Keep the legacy active projection in step with the pointer.
+  await store.saveContent({
+    id: activated.id, ownerId: user.id, topicId,
+    editionId: activated.id, package: activated.package, savedAt: now(), updatedAt: now(),
+  });
+  res.json({ activeEditionId: activated.id, edition: editionSummary(activated, activated.id) });
 });
 
 app.post('/api/learning/progress', async (req: Request, res: Response) => {
@@ -2708,7 +2998,7 @@ function attachLocalCompanion(packageData: any, topicId: string): any {
     videos,
     localCompanion: {
       title: `Quick reference for ${topic.title}`,
-      summary: 'The concise AI lesson above is paired with local worked examples, visual maps, recall checks, and source links. Open a section only when you need that extra support.',
+      summary: 'The generated chapter above is paired with local worked examples, visual maps, recall checks, and source links. Open a section only when you need that extra support.',
       sections: local.notes.sections.slice(1, 3),
       sources: local.verification.sourceRefs || [],
     },
@@ -2801,8 +3091,27 @@ async function reclaimStaleJob(id: string, topicId: string) {
   const staleBeforeIso = new Date(Date.now() - staleJobRecoveryMs).toISOString();
   const claimed = await store.claimJob(id, staleBeforeIso).catch(() => null);
   if (!claimed) return;
+  // Prefer re-entering the runtime at its persisted checkpoint (it resumes
+  // only missing sections). No runtime state (404) falls back to the old paths.
+  if (await resumeRuntimeJob(id)) return;
   if (recoverWithLocalFallback) await runLocalFallback(id, topicId);
   else await dispatchJob(id, topicId, job.depth || 'standard');
+}
+
+/** Ask the runtime to continue a job from its durable checkpoint. */
+async function resumeRuntimeJob(id: string): Promise<boolean> {
+  try {
+    const response = await runtimeFetch(`${runtime}/v1/topic-jobs/${id}/resume`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+      signal: AbortSignal.timeout(Math.min(runtimeTimeoutMs, 15_000)),
+    });
+    if (!response.ok) return false;
+    await updateJob(id, { status: 'running', stage: 'Dean', message: 'Resuming from the last checkpoint' });
+    void syncRuntimeJob(id);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -2826,8 +3135,19 @@ export async function sweepStaleLegacyJobs(nowMs: number = Date.now(), limit = 1
 async function dispatchJob(id: string, topicId: string, depth: string = 'standard') {
   const job = await store.getJob(id);
   const learner = await store.getUser(job?.ownerId || '');
+  const generationMode = isGenerationMode(job?.generationMode)
+    ? job.generationMode
+    : (resolveGenerationIntent(undefined, job?.depth ?? depth)?.mode || DEFAULT_GENERATION_MODE);
+  const readingLevel = isReadingLevel(job?.readingLevel)
+    ? job.readingLevel
+    : (isReadingLevel(learner?.skillLevel) ? learner.skillLevel : 'beginner');
+  const manifest = job?.manifest || authoredManifestFor(topicId, generationMode, readingLevel);
   const payload = JSON.stringify({
     job_id: id, topic_id: topicId, depth,
+    generation_mode: generationMode,
+    reading_level: readingLevel,
+    manifest: manifest || undefined,
+    source_edition_id: job?.sourceEditionId || baselineEditionId(topicId),
     learner_level: learner?.skillLevel || 'beginner',
     daily_minutes: learner?.dailyMinutes || 60,
     force_research: Boolean(job?.regenerate),
@@ -2921,9 +3241,24 @@ async function syncRuntimeJob(id: string) {
         if (current?.status === 'completed') return;
         if (!remote.package?.topicId || remote.package.verification?.status !== 'approved') throw new Error('invalid verified package');
         const packageData = attachLocalCompanion(remote.package, current?.topicId || remote.package.topicId);
-        const completed = await updateJob(id, { status: 'completed', package: packageData });
+        // Preserve the authored baseline and append an immutable AI edition;
+        // a failed publication never replaces what the learner already has.
+        let published = packageData;
+        if (current) {
+          try {
+            published = await publishChapterEdition({ ownerId: current.ownerId, topicId: current.topicId || remote.package.topicId, packageData, kind: 'ai', job: current, jobId: id });
+          } catch (error) {
+            console.error({ kind: 'edition_publish_failed', jobId: id, error: String((error as Error)?.message || error).slice(0, 300) });
+            await updateJob(id, {
+              status: 'failed', stage: 'Publisher', errorCode: 'edition_publish_failed',
+              message: 'The chapter was generated but could not be saved as a new edition. Your current chapter is untouched — please retry.',
+              diagnostics: { stage: 'Publisher', reason: 'edition publish failed', retryable: true, savedKitKept: true },
+            });
+            return;
+          }
+        }
+        const completed = await updateJob(id, { status: 'completed', package: published });
         if (completed) {
-          await store.saveContent({ id: completed.id, ownerId: completed.ownerId, topicId: completed.topicId, package: packageData, savedAt: now() });
           await recordLessonCompletion({ ownerId: completed.ownerId, topicId: completed.topicId, regenerate: completed.regenerate, hadContent: completed.hadContent });
         }
         return;
@@ -2931,6 +3266,105 @@ async function syncRuntimeJob(id: string) {
     } catch { /* keep polling until the deadline */ }
   }
   await fallbackOrFail(id, (await store.getJob(id))?.topicId || 'algo-complexity', 'The agent team timed out; please retry.', { stage: 'Runtime', errorCode: 'runtime_timeout' });
+}
+
+/**
+ * Publish one chapter edition (audit P1/P4). The authored chapter is saved as
+ * an immutable baseline before the first generated version; every later
+ * version appends and moves the active pointer. `contents` stays as the
+ * active-edition projection older clients and list views already read.
+ */
+async function publishChapterEdition(args: {
+  ownerId: string; topicId: string; packageData: any;
+  kind: 'ai' | 'local'; job?: any; jobId?: string;
+}): Promise<any> {
+  const { ownerId, topicId, kind } = args;
+  const topic = getTopic(topicId);
+  let editions = await store.listEditions(ownerId, topicId).catch(() => [] as any[]);
+  if (!editions.length) {
+    // Preserve whatever the learner already has: the legacy content row if it
+    // exists, otherwise the authored chapter. A topic without an authored
+    // lesson has no baseline to preserve, but that must not discard a valid
+    // generated chapter.
+    let baseline: any = null;
+    try { baseline = (await store.getContent(ownerId, topicId))?.package || null; } catch { baseline = null; }
+    if (!baseline && topic) {
+      try { baseline = buildLocalPack(topicId, topic, 'standard'); }
+      catch (error) {
+        console.error({ kind: 'baseline_edition_unavailable', ownerId, topicId, error: String((error as Error)?.message || error).slice(0, 300) });
+      }
+    }
+    if (baseline) {
+      const authoredBaseline = Boolean(baseline?.authored || baseline?.verification?.status === 'local');
+      const saved = await store.saveEdition({
+        id: authoredBaseline ? baselineEditionId(topicId) : `legacy:${topicId}:v1`,
+        ownerId, topicId, version: 1, kind: authoredBaseline ? 'authored_baseline' : 'ai',
+        parentEditionId: null,
+        generationMode: authoredBaseline ? 'authored_baseline' : (baseline?.generationMode || 'complete_chapter'),
+        readingLevel: baseline?.readingLevel || 'beginner',
+        model: baseline?.edition?.model || (authoredBaseline ? 'EduSwarm authored curriculum' : 'agent-runtime'),
+        promptVersion: baseline?.edition?.promptVersion || baseline?.manifest?.promptVersion || AUTHORED_PROMPT_VERSION,
+        quality: baseline?.edition?.quality || baseline?.quality || {},
+        package: baseline, createdAt: now(), createdBy: 'pre-editions-content',
+      });
+      await store.activateEdition(ownerId, topicId, saved.id);
+      editions = [saved];
+    }
+  }
+  const active = await store.getActiveEdition(ownerId, topicId).catch(() => null);
+  const basePackage = { ...args.packageData };
+  const generationMode = basePackage.manifest?.mode || basePackage.generationMode || args.job?.generationMode || 'complete_chapter';
+  const readingLevel = basePackage.manifest?.readingLevel || basePackage.readingLevel || args.job?.readingLevel || 'beginner';
+  const promptVersion = basePackage.promptVersion || basePackage.manifest?.promptVersion || 'unknown';
+  const model = basePackage.generation?.model || (kind === 'local' ? 'EduSwarm authored curriculum' : 'agent-runtime');
+  const quality = basePackage.quality || basePackage.verification?.quality || {};
+  // Allocating a version is a race: a peer may append between list and save.
+  // saveEdition is append-only, so a lost race returns the peer's row; re-list
+  // and retry rather than activating someone else's edition under this package.
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const version = editions.reduce((max, edition) => Math.max(max, Number(edition.version) || 0), 0) + 1;
+    const createdAt = now();
+    const editionId = `${kind}:${topicId}:v${version}:${randomBytes(4).toString('hex')}`;
+    const metadata = {
+      editionId, edition_id: editionId,
+      version,
+      parentEditionId: active?.id ?? null, parent_edition_id: active?.id ?? null,
+      generationMode, generation_mode: generationMode,
+      readingLevel, reading_level: readingLevel,
+      createdAt, created_at: createdAt,
+      model, promptVersion, prompt_version: promptVersion,
+      kind,
+      quality,
+    };
+    const packageData = {
+      ...basePackage,
+      edition: metadata,
+      editionId, edition_id: editionId, version,
+      generationMode, generation_mode: generationMode,
+      readingLevel, reading_level: readingLevel,
+    };
+    const savedEdition = await store.saveEdition({
+      id: editionId, ownerId, topicId, version, kind,
+      parentEditionId: metadata.parentEditionId,
+      generationMode, readingLevel, model, promptVersion, quality,
+      package: packageData, createdAt, createdBy: args.job?.id || 'agent-runtime',
+    });
+    if (savedEdition.id !== editionId) {
+      editions = await store.listEditions(ownerId, topicId).catch(() => editions);
+      continue;
+    }
+    const activated = await store.activateEdition(ownerId, topicId, savedEdition.id);
+    if (!activated) {
+      editions = await store.listEditions(ownerId, topicId).catch(() => editions);
+      continue;
+    }
+    await store.saveContent({
+      id: args.jobId || activated.id, ownerId, topicId,
+      editionId: activated.id, package: packageData, savedAt: now(), updatedAt: now(),
+    });
+    return packageData;
+  }
+  throw new Error(`Could not allocate a new chapter edition for ${topicId}`);
 }
 
 /**
@@ -2971,9 +3405,11 @@ async function runLocalFallback(id: string, topicId: string) {
   try {
     await updateJob(id, { status: 'running', stage: 'Publisher', message: 'Serving the authored chapter while the AI team is offline' });
     const packageData = buildLocalPack(topicId, topic, depth);
-    const completed = await updateJob(id, { status: 'completed', package: packageData });
+    const published = job
+      ? await publishChapterEdition({ ownerId: job.ownerId, topicId, packageData, kind: 'local', job, jobId: id })
+      : packageData;
+    const completed = await updateJob(id, { status: 'completed', package: published });
     if (completed) {
-      await store.saveContent({ id: completed.id, ownerId: completed.ownerId, topicId, package: packageData, savedAt: now() });
       await recordLessonCompletion({ ownerId: completed.ownerId, topicId, regenerate: completed.regenerate, hadContent: completed.hadContent });
     }
   } catch (error: any) {

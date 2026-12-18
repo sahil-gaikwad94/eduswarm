@@ -13,10 +13,6 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource/instrument-serif": "^5.3.1",
     "@fontsource/noto-sans-math": "^5.3.0",
-    "@types/canvas-confetti": "^1.9.0",
-    "@types/react": "^19.1.0",
-    "@types/react-dom": "^19.1.0",
-    "@vitejs/plugin-react": "^4.3.4",
     "canvas-confetti": "^1.9.4",
     "framer-motion": "^14.14.0",
     "katex": "^0.19.1",
@@ -25,12 +21,16 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "shiki": "^4.6.1",
-    "three": "^0.187.0",
-    "typescript": "^5.7.2",
-    "vite": "^6.0.5"
+    "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
     "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "^5.7.2",
+    "vite": "^7.3.8",
     "vite-plugin-pwa": "^2.0.0"
   }
 }

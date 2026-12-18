@@ -12,7 +12,9 @@
 import { QUESTION_BANK, type Question } from './questionBank.js';
 import { referencesFor } from './localKnowledge.js';
 import { lessonFor } from './topicLessons.js';
-import { buildAuthoredPack } from './authoredPack.js';
+import { buildAuthoredPack, buildAuthoredManifest, baselineEditionId, AUTHORED_PROMPT_VERSION, practiceItemFromQuestion } from './authoredPack.js';
+
+export { buildAuthoredManifest, baselineEditionId, AUTHORED_PROMPT_VERSION, practiceItemFromQuestion };
 
 export type PackDepth = 'eli5' | 'standard' | 'deep';
 export type TopicRef = { title: string; description: string; module?: string };

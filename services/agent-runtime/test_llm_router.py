@@ -104,6 +104,16 @@ class FakeOpenRouter(BaseHTTPRequestHandler):
         elif mode == "fenced":
             body = json.dumps(GOOD_LESSON).replace('"quiz": []', '"quiz": [],')
             self._send(200, self._completion(f"<think>I should plan the JSON.</think>\n```json\n{body}\n```"))
+        elif mode == "length-json":
+            # A complete-looking JSON body the provider cut off: finish_reason
+            # says length, so it must never be accepted as complete.
+            self._send(200, {"choices": [{"message": {"content": json.dumps(GOOD_LESSON)}, "finish_reason": "length"}]})
+        elif mode == "length-then-good":
+            seen = sum(1 for request in type(self).requests if request.get("model") == model)
+            if seen == 1:
+                self._send(200, {"choices": [{"message": {"content": json.dumps(GOOD_LESSON)}, "finish_reason": "length"}]})
+            else:
+                self._send(200, self._completion(json.dumps(GOOD_LESSON)))
         elif mode == "truncated":
             # Cut inside the trailing practice arrays: notes and claims survive,
             # so the repaired object still passes validation.
@@ -522,3 +532,21 @@ def test_stream_chat_retries_without_reasoning_on_openrouter_400(fake_openrouter
     assert events == [("delta", "Hello from stream."), ("model", "a/no-reason-70b:free")]
     assert "reasoning" in seen[0] and "reasoning" not in seen[1]
     assert not llm_gateway.supports("a/no-reason-70b:free", "reasoning", fake_openrouter)
+
+def test_finish_reason_length_is_never_accepted_as_a_complete_lesson(fake_openrouter):
+    FakeOpenRouter.models = [catalogue_entry("a/truncating-70b:free")]
+    # The OpenRouter alias is appended as a last resort even in tests: every
+    # model must be scripted to truncate or the fallback would mask the bug.
+    FakeOpenRouter.behaviour = {"a/truncating-70b:free": "length-json", "openrouter/free": "length-json"}
+    with pytest.raises(RuntimeError, match="unusable output|finish_reason=length"):
+        build_rag(fake_openrouter).structured_generate("write a lesson", validator=check_lesson_shape)
+
+
+def test_a_truncated_reply_is_continued_and_the_complete_retry_is_accepted(fake_openrouter):
+    FakeOpenRouter.models = [catalogue_entry("a/continuing-70b:free")]
+    FakeOpenRouter.behaviour = {"a/continuing-70b:free": "length-then-good"}
+    lesson = build_rag(fake_openrouter).structured_generate("write a lesson", validator=check_lesson_shape)
+    assert lesson["notes"]["sections"] and lesson["claims"]
+    attempts = [request for request in FakeOpenRouter.requests if request.get("model") == "a/continuing-70b:free"]
+    assert len(attempts) == 2, "the truncated attempt is continued, not published"
+    assert any("finish_reason=length" in str(message.get("content")) for message in attempts[1].get("messages", [])), "the continuation prompt names the truncation"
