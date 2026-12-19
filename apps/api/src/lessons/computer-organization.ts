@@ -2414,7 +2414,13 @@ Most RISC machines use only MMIO; x86 provides both. ARM uses MMIO; x86 devices 
 
 > **Common traps.** Treating an interrupt like a subroutine call (it is asynchronous and saves/restores different state), forgetting to clear the device's request (it fires again forever), and assuming interrupts are instant (latency is the next concept).
 
-**Quick self-check.** If the ISR takes 100 cycles and the interrupt overhead is 20, a device interrupting every 1000 cycles consumes about 12% of the CPU; every 100 cycles it would saturate it.`,
+**Quick self-check.** If the ISR takes 100 cycles and the interrupt overhead is 20, a device interrupting every 1000 cycles consumes about 12% of the CPU; every 100 cycles it would saturate it.
+
+\`\`\`widget
+{"kind":"irqtimeline"}
+\`\`\`
+
+**Try it.** Raise the context-save cost and the high-priority ISR length: the nested timeline shortens the urgent latency but pushes the low-priority handler's completion later.`,
       },
       {
         title: "Interrupt latency and response time",

@@ -165,3 +165,104 @@ export function IoRaceLab({ spec }: { spec: WidgetSpec }) {
     </WidgetShell>
   );
 }
+
+/* ============================================================ interrupt timeline */
+
+type IrqSeg = { start: number; width: number; tone: string; label: string };
+
+const IRQ_LOW_REQ = 4;
+const IRQ_HIGH_REQ = 8;
+const IRQ_LOW_LEN = 6;
+const IRQ_RET = 1;
+
+function irqSchedule(nesting: boolean, save: number, highLen: number) {
+  const segs: IrqSeg[] = [];
+  const lowStart = IRQ_LOW_REQ + save;
+  const lowEnd = lowStart + IRQ_LOW_LEN;
+  let highLatency = 0;
+  let lowDone = 0;
+  segs.push({ start: 0, width: IRQ_LOW_REQ, tone: 'program', label: 'program' });
+  segs.push({ start: IRQ_LOW_REQ, width: save, tone: 'latency', label: 'low IRQ latency' });
+  if (nesting && IRQ_HIGH_REQ < lowEnd) {
+    // The low ISR runs until the high request, then is preempted.
+    segs.push({ start: lowStart, width: IRQ_HIGH_REQ - lowStart, tone: 'isrlow', label: 'low ISR' });
+    segs.push({ start: IRQ_HIGH_REQ, width: save, tone: 'latency', label: 'high IRQ latency' });
+    highLatency = save;
+    const highStart = IRQ_HIGH_REQ + save;
+    segs.push({ start: highStart, width: highLen, tone: 'isrhigh', label: 'high ISR' });
+    segs.push({ start: highStart + highLen, width: IRQ_RET, tone: 'ret', label: 'return' });
+    const resume = highStart + highLen + IRQ_RET;
+    const remaining = lowEnd - IRQ_HIGH_REQ;
+    segs.push({ start: resume, width: remaining, tone: 'isrlow', label: 'low ISR resumes' });
+    segs.push({ start: resume + remaining, width: IRQ_RET, tone: 'ret', label: 'return' });
+    lowDone = resume + remaining;
+  } else {
+    segs.push({ start: lowStart, width: IRQ_LOW_LEN, tone: 'isrlow', label: 'low ISR' });
+    segs.push({ start: lowEnd, width: IRQ_RET, tone: 'ret', label: 'return' });
+    const highLatStart = lowEnd + IRQ_RET;
+    highLatency = highLatStart - IRQ_HIGH_REQ;
+    segs.push({ start: highLatStart, width: save, tone: 'latency', label: 'high IRQ latency' });
+    const highStart = highLatStart + save;
+    segs.push({ start: highStart, width: highLen, tone: 'isrhigh', label: 'high ISR' });
+    segs.push({ start: highStart + highLen, width: IRQ_RET, tone: 'ret', label: 'return' });
+    lowDone = lowEnd;
+  }
+  const total = Math.max(...segs.map((seg) => seg.start + seg.width), IRQ_HIGH_REQ + save + highLen + IRQ_RET);
+  return { segs, total, highLatency, lowDone };
+}
+
+export function InterruptTimelineLab({ spec }: { spec: WidgetSpec }) {
+  void spec;
+  const [save, setSave] = useState(2);
+  const [highLen, setHighLen] = useState(3);
+  const plain = irqSchedule(false, save, highLen);
+  const nested = irqSchedule(true, save, highLen);
+  const total = Math.max(plain.total, nested.total);
+  const row = (title: string, data: ReturnType<typeof irqSchedule>) => (
+    <div className="lw-io-mode">
+      <div className="lw-io-mode-head">
+        <b>{title}</b>
+        <span className="lw-mono-hint">high-priority latency {data.highLatency} · low ISR finishes at {data.lowDone}</span>
+      </div>
+      <div className="lw-io-lane">
+        <span className="lw-io-lane-label">CPU</span>
+        <div className="lw-io-track">
+          {data.segs.map((seg, i) => (
+            <i key={i} className={`lw-io-seg ${seg.tone}`} style={{ left: `${(seg.start / total) * 100}%`, width: `${(seg.width / total) * 100}%` }} title={seg.label} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <WidgetShell
+      tag="interrupts"
+      title="Nest or not: who waits?"
+      subtitle="A low-priority request arrives at time 4 and a high-priority one at time 8. Compare handling them in order with letting the high-priority one preempt."
+      onReset={() => { setSave(2); setHighLen(3); }}
+    >
+      <div className="lw-io-controls">
+        <Slider label="context save + ack" value={save} min={1} max={3} onChange={setSave} />
+        <Slider label="high-priority ISR length" value={highLen} min={2} max={6} onChange={setHighLen} />
+      </div>
+      <div className="lw-io-legend">
+        <span><i className="lw-io-key program" /> program</span>
+        <span><i className="lw-io-key overhead" /> interrupt latency</span>
+        <span><i className="lw-io-key isrlow" /> low-priority ISR</span>
+        <span><i className="lw-io-key isrhigh" /> high-priority ISR</span>
+      </div>
+      <div className="lw-io-race">
+        {row('No nesting (interrupts disabled inside the ISR)', plain)}
+        {row('Nesting (higher priority preempts)', nested)}
+      </div>
+      <StatusLine tone={nested.highLatency < plain.highLatency ? 'good' : 'info'}>
+        High-priority latency: {nested.highLatency} with nesting versus {plain.highLatency} without.
+        {nested.highLatency < plain.highLatency
+          ? ' Nesting shortens the urgent response, but the low-priority handler finishes later, so priorities are a promise about the urgent one.'
+          : ' With these numbers nesting does not help; check who is preempted.'}
+      </StatusLine>
+      <p className="lw-note">Interrupt latency = detection + priority resolution + acknowledge + context save + vector fetch. Nesting trades the low-priority completion time for the high-priority response time; masking inside an ISR removes preemption and lengthens the worst-case latency for everyone else.</p>
+    </WidgetShell>
+  );
+}

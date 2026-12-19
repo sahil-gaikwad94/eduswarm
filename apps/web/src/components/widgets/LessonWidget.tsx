@@ -24,7 +24,7 @@ import { TlbLab } from './TlbWidgets';
 import { InstructionFormatLab } from './FormatWidgets';
 import { DatapathLab } from './DatapathWidgets';
 import { CacheLab } from './CacheWidgets';
-import { IoRaceLab } from './IoWidgets';
+import { InterruptTimelineLab, IoRaceLab } from './IoWidgets';
 import { PipelineDiagramLab, PredictorLab } from './PipelineWidgets';
 import { CMemoryLab } from './CWidgets';
 import { DeclaratorLab } from './DeclaratorWidgets';
@@ -92,6 +92,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'datapath': return <DatapathLab spec={spec} />;
     case 'cache': return <CacheLab spec={spec} />;
     case 'iotimeline': return <IoRaceLab spec={spec} />;
+    case 'irqtimeline': return <InterruptTimelineLab spec={spec} />;
     case 'predictor': return <PredictorLab spec={spec} />;
     case 'pipelinediagram': return <PipelineDiagramLab spec={spec} />;
     case 'cmemory': return <CMemoryLab spec={spec} />;

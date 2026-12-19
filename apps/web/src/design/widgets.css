@@ -3136,3 +3136,13 @@ button.lw-decl-tok:hover { border-color: var(--line-2); background: var(--surfac
 .lw-inf-reject { fill: color-mix(in srgb, var(--lw-bad) 12%, transparent); }
 .lw-inf-h0 { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .lw-inf-truth { fill: none; stroke: var(--lw-info); stroke-width: 1.5; stroke-dasharray: 5 3; }
+
+/* ------------------------------------------------- interrupt timeline tones */
+.lw-io-seg.program { background: var(--surface-3); }
+.lw-io-seg.latency { background: var(--lw-warm); }
+.lw-io-seg.isrlow { background: var(--lw-info); }
+.lw-io-seg.isrhigh { background: var(--lw-bad); }
+.lw-io-seg.ret { background: color-mix(in srgb, var(--lw-warm) 45%, var(--surface-3)); }
+.lw-io-key.program { background: var(--surface-3); }
+.lw-io-key.isrlow { background: var(--lw-info); }
+.lw-io-key.isrhigh { background: var(--lw-bad); }
