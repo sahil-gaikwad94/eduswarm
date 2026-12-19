@@ -770,184 +770,754 @@ M -->|PC| C[PC-relative: branches]`,
     },
   },
   "gate-cs-computer-organization-and-architecture-alu-datapath-control-unit-how-a-cpu-carries-out-an-instruction": {
-    intro: `Picture a workbench where one job card passes from hand to hand: fetch the card, read the needed pockets, choose the tool, do the work, then file the result. A load uses the same bench but pauses at the store cupboard, so what is filed is the stored item, not the cupboard number used to find it. The datapath is the hardware that stores, moves, selects and transforms values, and the control unit is the logic that decides which datapath actions happen for the current instruction. Executing ADD R3, R1, R2 requires fetching the instruction at the PC, decoding its fields, reading R1 and R2 from the register file, selecting addition in the ALU, computing the result, and writing it back to R3 at the clock edge. Executing LOAD R3, 12(R1) reuses much of the same hardware but makes different choices: the immediate generator supplies 12, the ALU adds base and offset to form an address, data memory reads that address, and the write-back path selects memory data instead of the ALU result. One shared datapath serves many instruction classes precisely because control signals, not separate hardware per instruction, make those choices.`,
-    foundations: `The teaching datapath contains a program counter, instruction memory, a register file with two read ports and one write port, an immediate generator, operand multiplexers, an ALU, data memory and a write-back multiplexer. Its notation separates values from choices. PC_next is the next fetch address, normally PC + instruction length for sequential flow and a branch or jump target when control changes. RegWrite says whether the register file writes at the active clock edge. ALUSrc selects the ALU second input from the second register read or from the sign-extended immediate. MemRead and MemWrite enable data-memory access. MemToReg selects ALU result or memory data for write-back. ALUOp and function bits select the exact ALU operation, and Branch or PCSrc selects the next-PC candidate. Reads from the register file are combinational in the synchronous model used here, while writes take effect at the clock edge. A register number is an address into the file; the read data output is the stored contents.`,
+    intro: `A processor is two cooperating halves. The **datapath** contains everything that stores or transforms data: the register file, the ALU, the memories, the adders, and the multiplexers that route values between them. The **control unit** contains no data at all; it reads the instruction's opcode and fields and asserts the signals that tell the datapath what to do this cycle: which register to write, whether to read memory, which ALU operation to perform, which MUX input to select.
+
+That split is the organising idea of this chapter. Once you can name the blocks and the control lines, any instruction becomes a trace: a path through the datapath with certain switches set. ADD, ADDI, LOAD, STORE and BEQ differ only in which path is taken and which signals are on, and the control table is just those traces written as a table. The same datapath serves them all; that is the economy of a stored-program machine.
+
+The chapter then turns to time. A single-cycle design gives every instruction one clock period, so the clock must accommodate the slowest instruction, usually a load. Multi-cycle designs reuse the same hardware across phases, shortening the clock at the cost of more cycles per instruction. Pipelining overlaps instructions across stages. The hardware/control distinction survives all three, and the exam questions (control signals for an instruction, critical path, clock period, microprogrammed versus hardwired) all reduce to it. One interactive datapath is included: pick an instruction, step through the five stages, and watch the active blocks and control signals change.`,
+    prereq: `This chapter assumes the digital-logic blocks and the ISA vocabulary from earlier chapters. Use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Gates and MUX | Read $Y = S'I_0 + SI_1$ | A MUX is an if statement in hardware |
+| Adders | Add two $n$-bit numbers | Ripple carry: full adder chain |
+| Flip-flops | Know edge-triggered storage | Registers update only on the clock edge |
+| Two's complement | Negate and detect overflow | Carry into sign XOR carry out |
+| Boolean algebra | Simplify ALU control expressions | Use K-maps for control truth tables |
+| Registers | Read two registers, write one | The register file has two read ports and one write port |
+| Memory | Distinguish address from data | MAR names the cell, MDR holds its contents |
+| Clocking | Relate period, frequency, CPI | Time = cycles × period |
+
+One warm-up in the chapter's language: an ALU with a control input is just a big MUX over several operations. Hold that picture: the datapath is mostly wires, MUXes and storage, and the control unit is the decision logic that sets their select lines.`,
+    foundations: `Throughout, an instruction is \`IR\`, the program counter \`PC\`, the register file \`RF\` (two read ports, one write port), the arithmetic/logic unit \`ALU\`, instruction memory \`IM\` and data memory \`DM\`.
+
+- **Datapath:** registers, ALU, memories, adders and MUXes that move and transform data.
+- **Control unit:** combinational logic that maps the opcode (and funct) to control signals. Main control decodes the opcode; ALU control decodes \`ALUOp\` plus the funct field.
+- **Control signals (single-cycle subset):** \`RegWrite\`, \`RegDst\` (rd vs rt), \`ALUSrc\` (register vs immediate), \`MemRead\`, \`MemWrite\`, \`MemToReg\` (ALU vs memory into the register file), \`Branch\`, \`PCSrc\`, \`ALUOp\`.
+- **Stages:** IF fetch, ID decode/read registers, EX execute (ALU/address), MEM memory access, WB write back.
+- **ALU flags:** zero ($Z$), sign/negative ($N$), carry ($C$), overflow ($V$).
+- **Instruction classes:** R-type (register–register), I-type (immediate, load/store, branch), J-type (jump).
+- **Timing:** clock period $T$; critical path is the longest register-to-register path through combinational logic. Single-cycle $T \\ge$ longest instruction path. CPI is cycles per instruction; in a single-cycle design CPI $= 1$ (every instruction takes one clock), yet the clock is slow.
+- **Performance:** time $=$ instruction count $\\times$ CPI $\\times T$. Multi-cycle reduces $T$ and raises CPI; pipelining keeps $T$ short and approaches CPI $= 1$.
+- **Notation:** \`R[d] ← value\` denotes a register write; \`M[a]\` a memory word; \`PC + 4\` the sequential next instruction for 32-bit fixed-length instructions.`,
     concepts: [
       {
-        title: "Follow one ADD like a parcel moving along a conveyor belt",
-        body: `Think of the processor as a short conveyor belt of workstations, and think of a value as a parcel that must travel from station to station. The program counter, or PC, is a bookmark showing which recipe step to fetch next. Instruction memory hands over the recipe card for that step. The register file is a wall of labelled pigeonholes: the label written on an instruction, such as R1, chooses a pigeonhole, and the parcel taken out is whatever number is sitting inside it. A multiplexer is a railway switch that sends one incoming parcel down one chosen track and does no arithmetic of its own, while the control unit is the foreman who sets every switch and stamps every enable flag for this step. Watch ADD R3, R1, R2 with R1 holding 12, R2 holding 8 and R3 still holding an old 99. The belt fetches the card, two parcels numbered 12 and 8 travel to the calculator station called the ALU, the switch before the calculator chooses the second parcel instead of a constant, the calculator station adds them to make 20, and at the tick of the clock that parcel is dropped into pigeonhole R3, replacing 99. A load rides the same belt but detours through a locker room called data memory, which is why the parcel delivered to R3 there is the stored data, not the locker number the ALU computed on the way.`,
+        title: "From gates to a processor: datapath and control",
+        body: `A processor is a datapath plus a control unit, and the cleanest way to understand any instruction is to separate the two questions: *what data moves* (datapath) and *which switches are set* (control).
+
+**The datapath** holds the state and the operators: the program counter, the instruction memory, the register file, the ALU, the data memory, the adders and the multiplexers. It can compute many things depending on how its MUXes are configured. It never decides.
+
+**The control unit** is combinational logic fed by the instruction's opcode and fields. It outputs the control signals: \`RegWrite\`, \`RegDst\`, \`ALUSrc\`, \`MemRead\`, \`MemWrite\`, \`MemToReg\`, \`Branch\`, \`PCSrc\`, \`ALUOp\`. It carries no data; it sets switches.
+
+The design flow is therefore:
+1. Design the datapath to support a class of instructions (one ALU, shared adders, shared memory ports).
+2. For each instruction, trace which path the data should take.
+3. From the traces, build the control truth table and minimise to get the control equations.
+
+**Example.** \`ADD R1,R2,R3\` needs: read R2, R3; ALU add; write R1. So \`RegWrite = 1\`, \`RegDst = 1\` (destination is rd), \`ALUSrc = 0\` (second ALU operand from the register file), \`MemRead = MemWrite = Branch = 0\`, \`MemToReg = 0\` (write the ALU result), \`ALUOp = ADD\`. Every bit of that list is a statement about the path, not about the data.
+
+> **Common trap.** Thinking the control unit computes the sum or knows the register values: it only asserts signals; the ALU does the arithmetic.
+
+**Quick self-check.** Which control signals does \`STORE\` assert? \`MemWrite = 1\`, \`ALUSrc = 1\` (address = rs + imm), \`RegWrite = 0\`, \`Branch = 0\`, \`ALUOp = ADD\`.`,
       },
       {
-        title: "Boxes a value visits on its way through the chip",
-        body: `Ask of every box what value enters, what value leaves, and which component needs it next. The PC supplies the instruction address; instruction memory returns bits equal to IMEM[PC]. Those bits name read addresses, a write address, an opcode and function or immediate fields. The register file converts read addresses into operand values. The immediate generator extracts, rearranges and sign-extends or zero-extends a constant; a 12-bit signed immediate encoding -4 must sign-extend to a negative 32-bit value, not become 4092. A multiplexer selects one candidate input and performs no arithmetic. The ALU computes Result = ALU(A, B, Function). Data memory then uses an address, optional write data and read or write enables. Example: for ADD R3, R1, R2 the values needed are instruction bits, contents of R1, contents of R2, the ADD function selection, destination R3 and a write enable. Edge case: the ALU never decides the instruction; control supplies its function code.`,
+        title: "The single-cycle datapath",
+        body: `The single-cycle datapath executes a whole instruction between two clock edges.
+
+\`\`\`widget
+{"kind":"datapath"}
+\`\`\`
+
+**Try it.** Choose LOAD and step through the stages: fetch, decode, execute (address arithmetic), memory (read), writeback. Then choose BEQ and notice the memory stage does no data-memory access at all: the branch only uses the ALU's zero flag to choose the next PC.
+
+**The five stages.**
+
+1. **Fetch (IF):** $PC \\to$ instruction memory $\\to IR$; $PC \\leftarrow PC + 4$.
+2. **Decode (ID):** read the register file at $rs$ and $rt$; sign-extend the immediate.
+3. **Execute (EX):** the ALU computes arithmetic, logic or an address; the branch adder computes the target; \`ALUSrc\` chooses between the register value and the immediate.
+4. **Memory (MEM):** data memory read (LOAD) or write (STORE); the branch decision selects the next PC.
+5. **Writeback (WB):** the register file is written, with \`MemToReg\` choosing between the ALU result and the memory value.
+
+**One clock, one instruction.** There are no registers between the stages, so the whole path must settle within one clock period. That is generous for an ADD and expensive for a LOAD, and the clock must accommodate the worst case. This is exactly why multi-cycle and pipelined designs exist.
+
+> **Common traps.** Thinking every instruction uses every block (BEQ skips data memory and writeback); forgetting that the register write happens at the edge while reads are combinational; and mixing up which MUX selects what (\`RegDst\` picks the destination register, \`MemToReg\` picks the write data).
+
+**Quick self-check.** For \`ADDI R1,R2,8\`, \`ALUSrc = 1\` and \`RegDst = 0\`; for \`ADD R1,R2,R3\`, both are 1/0 the other way (\`RegDst = 1\`, \`ALUSrc = 0\`).`,
       },
       {
-        title: "Register file: two reads, one write, and edge timing",
-        body: `A two-read, one-write register file lets one instruction obtain two source operands and update one destination in the same cycle. If R1 holds 15 and R2 holds 9, ADD R3, R1, R2 presents read addresses 1 and 2 and receives read data 15 and 9. The labels R1 and R2 do not enter the ALU; their contents do. In the common synchronous model, changing a read address changes the selected read value after a delay, while a write occurs only at the active clock edge when RegWrite is 1. If R3 initially holds 100, the ALU produces 24 and the write address is R3, then RegWrite = 1 at the edge replaces R3 with 24 and RegWrite = 0 leaves 100. A 32-register file needs 5-bit register numbers because 2 to the power 5 = 32. Edge case: in base RISC-V, x0 is hardwired to zero, so reads return zero and writes to x0 are discarded; that is an ISA rule, not a universal register-file law.`,
+        title: "Register file and timing",
+        body: `The register file is the datapath's small, fast storage: typically 32 registers, **two combinational read ports** and **one edge-triggered write port**.
+
+- Reads are asynchronous: put an address on \`RD1\`/\`RD2\` and the value appears after a propagation delay, with no clock involved.
+- Writes are synchronous: when \`RegWrite = 1\`, at the clock edge the value on \`WD\` is stored into the register named by \`WR\`.
+
+This asymmetry is what makes the single-cycle datapath work: within one cycle, the instruction reads its sources, computes, and presents the destination and result; the edge at the end commits the write. Reading and writing the same register in the same cycle is defined: the read returns the **old** value, because the write happens at the edge (this is why software must not rely on \`ADD R1,R1,R1\` seeing the new value in the same instruction).
+
+The register file is built from an array of flip-flops or latches plus two large read MUXes (one per port) and a write decoder. Its cost scales as (number of registers) × (word width) flip-flops, plus the MUX trees, which is why more registers means slower reads and wider instruction fields.
+
+\`RegWrite\` is the single write-enable; \`RegDst\` chooses whether the destination index comes from \`rt\` or \`rd\`. A write with \`RegWrite = 0\` does nothing, which is why instructions like STORE and BEQ leave the register file unchanged.
+
+> **Common traps.** Treating a read as a clocked operation; expecting a same-cycle write to be visible to that cycle's read; and forgetting that R0 is often hard-wired to zero in some ISAs (MIPS), which the datapath must enforce.
+
+**Quick self-check.** If R2 = 7 and \`ADD R2,R1,R3\` is in the execute stage, the register file still returns 7 for R2 until the next edge; only then does the write become visible.`,
       },
       {
-        title: "ALU arithmetic, logic, shifts, comparisons and flags",
-        body: `The ALU applies one selected function to operands A and B and may also produce status signals. Addition gives A + B and subtraction commonly uses two's complement as A + bitwise-not B + 1, sharing one adder. Bitwise logic acts per bit: for A = 1100 and B = 1010, AND gives 1000, OR gives 1110 and XOR gives 0110. A left shift moves bits toward significance and fills low bits with zero; 00101101 shifted left by 2 in 8 bits gives 10110100. A logical right shift fills high bits with zero, while an arithmetic right shift copies the sign bit: 11110000 arithmetic-shifted right by 2 gives 11111100. Comparisons may subtract and expose a zero flag, where A - B = 0 exactly when A = B, or may produce a 0 or 1 register result. Edge case: carry is an unsigned fact and overflow is a signed-range fact. In 8-bit signed arithmetic, 100 + 60 = 160 exceeds the maximum +127 and wraps to a pattern read as negative, so signed overflow is asserted even though carry-out alone does not prove it. For Booth multiplication and restoring or non-restoring division, see Digital Logic Chapter 1, which owns those bit-level derivations, while this lesson uses only the finished multiply and divide operations that the ALU exposes.`,
+        title: "The ALU: operations and flags",
+        body: `The ALU is the datapath's calculator: a combinational block that performs several operations and selects one under a control input.
+
+**Operations.** Typical: AND, OR, XOR, NOT/NOR, ADD, SUB, SLT (set less than), and shifts. A one-bit ALU is a MUX of gate-level results; a $w$-bit ALU chains carry between bit slices for addition and subtraction and shares the same adder for both (subtraction is $A + \\overline{B} + 1$).
+
+**SLT.** Compute $A - B$, then take the sign bit (for signed) or the borrow (for unsigned): the result is 1 when $A < B$, packed into the least significant bit with zeros elsewhere.
+
+**Flags.**
+- zero $Z$: all result bits are 0 (used by branches);
+- negative/sign $N$: the result's MSB;
+- carry $C$: carry out of the adder (unsigned overflow);
+- overflow $V$: signed overflow, carry into sign XOR carry out.
+
+**ALU control.** The main control produces a coarse \`ALUOp\` (e.g., "add for loads/stores", "subtract for branches", "look at funct for R-type"), and ALU control combines it with the funct field to pick the exact operation. For example: \`ALUOp = 00\` → ADD (address arithmetic), \`01\` → SUB (branch), \`10\` → use funct (ADD/SUB/AND/OR/SLT).
+
+**Example.** $A = 0110$ (6), $B = 0011$ (3): ADD gives 1001 (9), SUB gives 0011 (3) with $Z = 0$, AND gives 0010, SLT (signed) gives 0 because $6 > 3$; with $A = 0011, B = 0110$, SLT gives 1.
+
+> **Common traps.** Confusing carry with overflow (unsigned versus signed), and forgetting that the zero flag is the result of the ALU operation, not of the operand comparison unless the ALU is subtracting.
+
+**Quick self-check.** To implement \`BEQ R1,R2\`, the ALU must subtract and test $Z$; \`Branch = 1\`, and \`PCSrc = Branch AND Z\`.`,
       },
       {
-        title: "Railway switches and their labels: choosing a route is not carrying data",
-        body: `A datapath must serve register-register arithmetic, immediate arithmetic, loads, stores and branches with shared hardware, so multiplexers are its decision points. The ALU second-input multiplexer selects register read data 2 for ADD R3, R1, R2, or the immediate for ADDI R3, R1, 12 and for address calculation in LOAD R3, 12(R1) and STORE R2, 12(R1). In all three immediate cases the ALU adds the base or source register value to a displacement; only the destination of that sum differs. Other multiplexers select the write-back source and the next PC candidate. Control signals such as RegWrite, ALUSrc, MemRead, MemWrite, MemToReg and ALUOp are choices about routing and enables, not numeric data such as 7 or 1000. Edge case: a don't-care value in a control table means the signal cannot affect this instruction's required behaviour, for example MemToReg on a store with RegWrite = 0. It never licenses asserting a write enable that could corrupt a register or memory.`,
+        title: "ALU control: two-level decoding",
+        body: `Main control decodes the opcode into a coarse \`ALUOp\`, and ALU control turns that plus the funct field into the exact ALU operation.
+
+**Two-level scheme.** Main control cannot see enough of the instruction to choose ADD versus SUB for R-type (the opcode is the same); the funct field disambiguates. So:
+
+| ALUOp | meaning | ALU operation |
+|---|---|---|
+| 00 | address arithmetic (lw/sw) | ADD |
+| 01 | branch compare | SUB |
+| 10 | R-type: look at funct | ADD / SUB / AND / OR / SLT |
+
+For R-type, funct \`100000\` → ADD, \`100010\` → SUB, \`100100\` → AND, \`100101\` → OR, \`101010\` → SLT (the standard MIPS codes).
+
+**Implementation.** ALU control is a small combinational function, e.g. a 4-bit output \`(op2, op1, op0)\` from \`(ALUOp1, ALUOp0, funct1, funct2)\` after choosing the informative funct bits. A K-map per output bit gives the equations, exactly like any other control logic.
+
+**Why two levels?** It separates "what class of instruction" (decode once, shared) from "which variant" (only for R-type), and it keeps the main control table small.
+
+> **Common traps.** Giving \`lw\`/\`sw\` a SUB (the address needs ADD), and giving \`beq\` an ADD (the comparison needs SUB to set the zero flag). Also, SLT must be signed for \`slt\` and unsigned for \`sltu\`, using different bits of the subtraction result.
+
+**Quick self-check.** For \`BEQ\`, \`ALUOp = 01\`, so the ALU subtracts and \`Z\` reports whether the registers were equal.`,
       },
       {
-        title: "End-to-end traces: ADD, ADDI, LOAD, STORE and branch",
-        body: `Trace values, not mnemonics. ADD R3, R1, R2 with R1 = 12, R2 = 8 and R3 initially 99 reads 12 and 8, selects register input B, computes 20, selects the ALU result at write-back and sets R3 = 20 at the edge. ADDI R3, R1, 12 with R1 = 30 selects the immediate at input B, computes 30 + 12 = 42 and writes 42 to R3 with no data-memory access. LOAD R3, 8(R1) with R1 = 1000 computes EA = 1000 + 8 = 1008 in the ALU, reads M[1008] = 55 from data memory, selects memory data at write-back and sets R3 = 55; the ALU result was the address, not the loaded data. STORE R2, 12(R1) with R1 = 1000 and R2 = 99 computes EA = 1012 and writes the contents of R2, so M[1012] = 99, with no register write. A branch compares operands, often by subtraction, and its PC multiplexer selects the target only when the condition holds. Edge case: giving a load a destination write of the EA, or a store a data value equal to the ALU sum, breaks exactly these traces.`,
+        title: "Main control and the control-signal table",
+        body: `Main control is the instruction decoder's output table: one row per instruction class, one column per control signal.
+
+| instruction | RegWrite | RegDst | ALUSrc | MemRead | MemWrite | MemToReg | Branch | ALUOp |
+|---|---|---|---|---|---|---|---|---|
+| R-type (ADD, SUB, AND, OR, SLT) | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 10 |
+| LW | 1 | 0 | 1 | 1 | 0 | 1 | 0 | 00 |
+| SW | 0 | x | 1 | 0 | 1 | x | 0 | 00 |
+| BEQ | 0 | x | 0 | 0 | 0 | x | 1 | 01 |
+| ADDI | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 00 |
+
+**Reading the rows.**
+- Only instructions that write a register set \`RegWrite\` (R-type, LW, ADDI).
+- \`RegDst = 1\` only for R-type, where the destination is \`rd\`; loads and immediates write \`rt\`.
+- \`ALUSrc = 1\` whenever the second ALU operand is the immediate (LW, SW, ADDI), and 0 when it is a register (R-type, BEQ).
+- \`MemRead\`/\`MemWrite\` identify the data-memory operation.
+- \`MemToReg = 1\` only for LW (the loaded value goes to the register file).
+- \`Branch = 1\` only for BEQ.
+- \`ALUOp\` distinguishes address arithmetic (00), comparison (01) and R-type (10).
+
+**Don't-cares.** For SW, \`RegDst\` and \`MemToReg\` do not matter because \`RegWrite = 0\`. Writing x lets the minimiser choose either value, which can simplify the equations; a careless x can also create a wrong signal if another instruction shares the term.
+
+> **Common traps.** Setting \`MemRead\` and \`MemWrite\` together (a real conflict in a single-ported memory), and forgetting \`RegWrite = 0\` for STORE.
+
+**Quick self-check.** Which row has \`MemToReg = 1\`? Only LW, because only it writes memory data into a register.`,
       },
       {
-        title: "Control table, main control and ALU control",
-        body: `A control table maps each instruction class to the datapath choices it needs. Register-register ALU: RegWrite = 1, ALUSrc selects register, MemRead = 0, MemWrite = 0, MemToReg selects ALU, Branch = 0. Immediate ALU: the same except ALUSrc selects immediate. Load: RegWrite = 1, ALUSrc selects immediate offset, MemRead = 1, MemWrite = 0, MemToReg selects memory. Store: RegWrite = 0, ALUSrc selects immediate offset, MemRead = 0, MemWrite = 1, MemToReg unused. Conditional branch: RegWrite = 0, compare path selected, no memory access, Branch = 1. Derivation is two-level in many teaching datapaths: main control decodes the opcode into the broad row of the table, then ALU control combines ALUOp with function bits to choose ADD, SUB, AND, a shift or a comparison. Edge case: loads and stores both select the immediate at ALUSrc because both need base-plus-displacement address arithmetic, even though one reads memory and the other writes it. Why such a table works, and when it stops being enough: instruction classes share a small number of routes through the same stations, so summarising each class by the switch settings it needs turns a tangle of wiring into one readable row per class. The table quietly assumes the simple teaching model behind it, namely that every instruction finishes its whole route within its allotted cycles, that memory answers in time, and that no cache miss, translation miss, multi-cycle division or pipeline conflict is happening. When those assumptions break, the switch settings for the route usually stay recognisably the same, but the timing stretches: wait states and stall signals hold parcels at a station, a divider iterates over several cycles, and a branch may force the belt to restart from a different bookmark. A careful reader therefore treats a control table as a statement of routing, not as a promise about duration, and treats an entry marked as unused as safe only when every enable that could cause a side effect is firmly off for that class.`,
+        title: "Multiplexers as routing",
+        body: `Multiplexers are the datapath's switches, and the control signals are their select lines. Four matter most in the single-cycle design:
+
+- **\`RegDst\`** selects the write-register index: 0 → \`rt\` (used by LW and ADDI), 1 → \`rd\` (R-type).
+- **\`ALUSrc\`** selects the ALU's second operand: 0 → register file read data 2, 1 → sign-extended immediate (LW/SW address, ADDI).
+- **\`MemToReg\`** selects what is written back: 0 → ALU result, 1 → data-memory output (LW only).
+- **\`PCSrc\`** selects the next PC: 0 → PC + 4, 1 → branch target. Usually \`PCSrc = Branch AND Z\`, so the branch MUX only switches when a BEQ is taken.
+
+Each MUX adds a small delay to its path, and each select line is one more bit of the control word. The control word for an instruction is exactly the tuple of all select lines plus the enables (\`RegWrite\`, \`MemRead\`, \`MemWrite\`).
+
+**A routing mistake in words:** if \`RegDst\` were 0 for an R-type ADD, the sum would be written into the register named by \`rt\` instead of \`rd\`, silently corrupting a different register. The arithmetic would be right and the destination wrong: the classic datapath bug.
+
+> **Common traps.** Reversing a select convention (0 = first input, always); forgetting \`PCSrc\` is a *function* of \`Branch\` and \`Z\`, not an independent control bit; and ignoring MUX delay in the critical path.
+
+**Quick self-check.** For \`LW R1, 8(R2)\`: \`RegDst = 0\` (write R1 = rt), \`ALUSrc = 1\` (address), \`MemToReg = 1\` (write the loaded word).`,
       },
       {
-        title: "Direct wiring versus a stored list of tiny control steps",
-        body: `Hardwired control generates signals with decoders, combinational logic and possibly a finite-state machine driven directly by opcode and function bits. It is typically fast and direct, but a large instruction mix makes the equations complex and an ISA change can force hardware redesign. Microprogrammed control stores microinstructions in a control store; a microsequencer fetches each control word and asserts several datapath actions together for one micro-step. A conceptual load microprogram is fetch, decode and read base, calculate address, read memory, write register. This represents complex behaviour as regular sequences and may be modifiable in a writable control store, at the cost of control-store access, sequencing overhead and storage. Horizontal microcode uses wide words with direct control bits and more parallelism; vertical microcode encodes fields in narrower words and needs more decoding. Edge case: hardwired does not mean stateless, and microprogrammed is an implementation choice, not part of the ISA contract.`,
+        title: "Instruction traces: ADD, ADDI, LOAD, STORE, BEQ",
+        body: `The same datapath serves every instruction; only the path and the switches change. With R1 = 5, R2 = 7, R3 = 9 and M[15] = 42:
+
+| instruction | EX (ALU) | MEM | WB |
+|---|---|---|---|
+| \`ADD R1,R2,R3\` | $7 + 9 = 16$ | idle | \`R1 ← 16\` |
+| \`ADDI R1,R2,8\` | $7 + 8 = 15$ | idle | \`R1 ← 15\` |
+| \`LW R1,8(R2)\` | $7 + 8 = 15$ | read \`M[15] = 42\` | \`R1 ← 42\` |
+| \`SW R1,8(R2)\` | $7 + 8 = 15$ | write \`M[15] ← 5\` | none |
+| \`BEQ R1,R2,2\` | $5 - 7 = -2$ | $Z = 0$: not taken | none |
+
+**What changes between rows.**
+- \`ADD\` uses \`RegDst = 1\` and \`MemToReg = 0\`; \`ADDI\` and \`LW\` use \`RegDst = 0\` and \`ALUSrc = 1\`.
+- \`SW\` computes the same address as \`LW\` but writes memory and skips writeback.
+- \`BEQ\` performs no memory access at all: the "MEM" stage is only the PC decision.
+
+**What stays the same.** Fetch and decode are identical for all five: PC → instruction memory, read two registers, sign-extend. That regularity is what makes a pipeline possible later.
+
+> **Common traps.** Assuming the memory stage always accesses memory (it does not for R-type or BEQ), and assuming the writeback register is always \`rt\` (it is \`rd\` for R-type).
+
+**Quick self-check.** After \`SW R1,8(R2)\`, M[15] = 5 and no register changed. After \`LW R1,8(R2)\` on a fresh state, R1 = 42 and M is unchanged.`,
       },
       {
-        title: "Microprogrammed control in depth: word size, sequencing and the control store",
-        body: `In microprogrammed control each control-store word is one micro-step: its fields assert the datapath switches for that step, and a microsequencer chooses the next word. Horizontal microcode gives each control line its own bit, so many actions can be asserted in parallel in one microcycle with no decoding delay, at the price of a wide word and a large store. Vertical microcode encodes groups of mutually exclusive choices into fields, so the word is narrow and the store is smaller, but decoders must expand the fields and one field cannot request two exclusive choices at once, which can force extra micro-steps. The next-address logic is a multiplexer feeding the micro-program counter from options such as the next sequential word, a direct address field for a jump to a shared routine, an opcode dispatch to the entry point for the current instruction class, and a condition test on flags or a pending interrupt. Sizing follows one method: count the control bits or field widths, add next-address bits equal to the smallest k with 2 to the power k at least the number of entries, then multiply bits per word by entries. The worked sizing below applies that method to both styles.`,
+        title: "Branches and PC update",
+        body: `Control flow is the only place where the datapath writes the PC conditionally.
+
+**The machinery.** A separate adder computes the branch target as \`PC + 4 + (offset << 2)\` (the offset is in words, the PC is in bytes, hence the shift). A MUX chooses between \`PC + 4\` and the target, controlled by \`PCSrc = Branch AND Z\`.
+
+**Taken versus not taken.** For \`BEQ R1,R2,offset\`: the ALU subtracts, \`Z = 1\` iff R1 = R2. If taken, the next PC is the target; if not, \`PC + 4\`. Jumps use a separate path (concatenating PC high bits with the instruction's jump field) and set \`PCSrc\` unconditionally.
+
+**Delay.** The branch decision is on the critical path for BEQ: PC → instruction memory → register file → ALU → zero → MUX → PC. That long chain is why later designs compute the condition earlier or predict it.
+
+**Study the numbers.** PC = 100, offset = 2 words: target = $100 + 4 + 8 = 112$. With $Z = 0$ the next PC is 104; with $Z = 1$ it is 112.
+
+> **Common traps.** Forgetting the \`<< 2\` (word offset to byte address); adding the offset to PC instead of PC + 4 (the offset is relative to the next instruction); and treating \`PCSrc\` as a direct control bit when it is a function of \`Branch\` and \`Z\`.
+
+**Quick self-check.** \`BNE\` is the same datapath with \`PCSrc = Branch AND NOT Z\`; the only change is inverting the condition in the control.`,
       },
       {
-        title: "Single-cycle timing: the slowest instruction sets the clock",
-        body: `In a single-cycle model every instruction completes its architectural work in one clock period, so all combinational paths must settle within that period. A load is often critical because its path runs through instruction memory, decode, register-file read, immediate generation, ALU address calculation, data-memory read, the write-back multiplexer and register setup. Its timing bound is T_clk at least t_IMEM + t_decode + t_register + t_ALU + t_DMEM + t_MUX + t_setup. A register ADD shares the same clock even though its path is shorter and skips data memory entirely. That is why single-cycle CPI = 1 does not by itself mean a fast processor: frequency is capped by the slowest supported path, and short instructions waste the remaining time in every cycle. Multi-cycle and pipelined designs shorten the required period by spreading work over cycles or stages, trading the simple one-cycle rule for more control state. Edge case: adding a stage delay without maximum logic on the critical path does not raise the clock bound at all. Why the slowest path governs: a clock period is a deadline that every latch-to-latch journey must meet, because a value that arrives after the edge is simply too late for the register that was expecting it. A short journey such as a register ADD does not earn the machine a faster clock, since the same period must also accommodate the long load journey, and the unused remainder of the ADD cycle is simply idle time at the stations. The addition in the bound is an idealised lower limit, so real conditions push the period upward through register launch delay, skew between clocks, voltage and temperature margins, and variable memory behaviour such as cache hits giving way to slow main-memory trips. Pipelining and multi-cycle designs answer by cutting the longest journey into shorter legs separated by extra registers, which raises the attainable frequency while surrendering the simple promise that one instruction finishes in single cycle. The formula therefore prices a stated model honestly, but it predicts the best period of that model, not the running time of a real program.`,
+        title: "Single-cycle timing and the critical path",
+        body: `In a single-cycle design the clock must fit the slowest instruction.
+
+**The paths.** List each instruction's register-to-register path and sum the block delays.
+- ADD: PC → IM → RF → ALU → MUX → RF setup.
+- LW: PC → IM → RF → ALU → DM → MUX → RF setup (the longest, because it crosses data memory).
+- BEQ: PC → IM → RF → ALU → gate → MUX → PC setup.
+
+**Numbers.** Take IM = 200 ps, RF read = 100 ps, ALU = 150 ps, DM = 250 ps, MUX/adder = 30/100 ps, register setup = 20 ps, clock-to-Q = 30 ps.
+- ADD: $30 + 200 + 100 + 150 + 30 + 20 = 530$ ps.
+- LW: $30 + 200 + 100 + 150 + 250 + 30 + 20 = 780$ ps.
+- Clock period $T = 780$ ps (the worst), $f \\approx 1.28$ GHz.
+
+**The critique.** Every instruction pays for the load's memory path, even ADD (which waits 250 ps for nothing). CPI is 1, but the period is set by the worst case. This is the single-cycle trade-off: simple control, wasteful time.
+
+> **Common traps.** Using the average instruction path instead of the maximum, and forgetting the register setup and clock-to-Q overhead around the combinational path.
+
+**Quick self-check.** If the data memory were removed (a register-only machine), the period would drop to the ADD path, 530 ps, and the frequency would rise to about 1.89 GHz.`,
       },
       {
-        title: "One tool at a time: splitting an instruction into reuse phases",
-        body: `A multi-cycle datapath reuses one instruction memory, one data memory and one ALU across phases instead of giving every instruction a complete path in one cycle. A finite-state controller advances one phase per cycle, intermediate registers hold the instruction register, the computed address and memory data between phases, and each instruction class takes only the phases it needs. A register ADD can take fetch, decode, execute and write-back, skipping the memory phase, while a LOAD takes all five phases including its memory read. The clock period is now set by the longest single phase plus register overhead, not by the sum of every box on the load path, and separate instruction and data memories are no longer forced. The trade is real but double-edged: the period shortens and hardware is shared cheaply, yet cycles per instruction rise, so elapsed time can worsen even while the attainable clock frequency rises. Pricing must multiply cycles by the new period, exactly as the worked LOAD trace does. Pipelining later recovers overlap by running phases of different instructions at once, which is a different decision from merely splitting one instruction into phases.`,
+        title: "Multi-cycle: reuse and shorter clocks",
+        body: `Multi-cycle design splits one instruction across several shorter clocks.
+
+**Structure.** Add registers between the stages: \`IR\` after fetch, \`A/B\` after decode, \`ALUOut\` after execute, \`MDR\` after memory. Each cycle does one stage and the clock is the maximum *stage* delay, not the sum of all stages. One memory can be reused for fetch and data access in different cycles.
+
+**Numbers.** With the delays from the previous section the longest stage is data memory at 250 ps, so $T \\approx 250 + 20 = 270$ ps ($\\approx 3.7$ GHz) versus 780 ps single-cycle.
+
+**Cycles per instruction (CPI).**
+- ADD: fetch, decode, execute, writeback = 4.
+- LW: 5 (memory instead of/in addition to writeback).
+- SW: 4.
+- BEQ: 3 (no writeback).
+
+So CPI > 1, and the average depends on the instruction mix: e.g., 50% ADD, 25% LW, 15% SW, 10% BEQ gives $0.5\\cdot4 + 0.25\\cdot5 + 0.15\\cdot4 + 0.1\\cdot3 = 4.6$.
+
+**Is it faster?** Time per instruction $\\approx$ CPI $\\times T$. Multi-cycle: $4.6 \\times 270 \\approx 1242$ ps. Single-cycle: $1 \\times 780 = 780$ ps. **Single-cycle wins here**, because the overhead of extra cycles outweighs the shorter clock when the stages are unbalanced and the average CPI is high. Multi-cycle helps when instruction paths vary a lot and the clock is much shorter; pipelining is what actually delivers both short clock and CPI near 1.
+
+> **Common traps.** Assuming "more cycles but shorter clock" is automatically faster, and forgetting that the control unit is now a state machine that decides which stage runs next.
+
+**Quick self-check.** With $T = 270$ ps and average CPI 4.6, the multi-cycle machine executes about $1/1242\\text{ ps} \\approx 0.81$ billion instructions per second; the single-cycle machine about $1/780 \\approx 1.28$ billion.`,
+      },
+      {
+        title: "Hardwired versus microprogrammed control",
+        body: `The control unit can be built two ways.
+
+**Hardwired control.** Combinational logic (gates or a PLA) maps the opcode, funct and flag bits to control signals. It is fast (a few gate delays) and standard in RISC designs, but every change in the instruction set means redesigning the logic, and complex instruction sets produce large, irregular equations.
+
+**Microprogrammed control.** The control signals for each step are stored as *microinstructions* in a control store (ROM). A micro-PC sequences through them, with fields that set control lines, choose the next microinstruction, and test conditions. Changing the instruction set means rewriting the microcode, not the gates: flexible, regular, and the classic approach for CISC (and the exam's favourite size-counting question).
+
+**Horizontal versus vertical microcode.**
+- *Horizontal*: each control signal gets its own bit. Word width = number of signals (e.g., 8 signals), store = 8 bits × (number of microinstructions). Fast, no decoding, wide.
+- *Vertical*: signals are encoded into a smaller field (e.g., 3 bits for 8 signals). Word = 3 bits + sequencing bits, but more microinstructions are needed because only one signal group is set per word.
+
+Example: 8 signals and 5 microinstructions. Horizontal: $8 \\times 5 = 40$ bits. Vertical with a 3-bit micro-op plus a 2-bit next-state: $5 \\times 5 = 25$ bits, but if each micro-op sets only one signal you need up to 8 words per original step, so total bits depend on the encoding scheme.
+
+> **Common traps.** Counting only the control field and forgetting the sequencing/condition fields, and assuming microprogrammed always means slower (it adds a control-store access, but hardwired logic can also be deep).
+
+**Quick self-check.** With 10 signals and 6 states, a horizontal control store is 60 bits; a vertical encoding with a 4-bit micro-op field and 3-bit sequencing is $6 \\times 7 = 42$ bits.`,
+      },
+      {
+        title: "Pipelining preview and exam traps",
+        body: `The datapath can be split into stages with registers between them, so several instructions are in flight at once: **pipelining**.
+
+**Ideal speedup.** With $k$ balanced stages, one instruction finishes every cycle once the pipeline is full. For $n$ instructions the time is $(k + n - 1)T/k$ versus $nT$ single-cycle, so the speedup approaches $k$ for large $n$. The clock is set by the slowest stage ($T/k$ when balanced), not the sum.
+
+**Hazards** stop the ideal from being reached:
+- **Structural:** two stages want the same resource (e.g., one memory for fetch and data). Fix: separate instruction/data memories or stalls.
+- **Data (RAW):** an instruction reads a register before an earlier one writes it. Fix: forwarding (bypass), or stalls when forwarding is impossible (load-use).
+- **Control:** the next instruction depends on a branch. Fix: stall, flush, or predict.
+
+**CPI with hazards:** CPI $= 1 +$ average stalls per instruction. Speedup $= \\frac{k}{1 + \\text{stalls}}$ roughly.
+
+**This chapter's part.** The single-cycle datapath is the base that pipelining slices; the control signals stay the same, but they now travel with each instruction through pipeline registers.
+
+> **Common traps.** Thinking pipelining reduces instruction latency (it increases it: $k$ cycles each, though throughput improves), and thinking more stages always help (diminishing returns plus more hazard overhead).
+
+**Quick self-check.** A 5-stage pipeline with 20% branch instructions that cost 2 cycles each when mispredicted and no data stalls has CPI $= 1 + 0.2\\cdot2 = 1.4$, speedup $\\approx 5/1.4 \\approx 3.6$ over single-cycle at the same total path delay.`,
       },
     ],
     worked: [
       {
-        title: "Trace ADD R3, R1, R2 through every control choice",
-        body: `Given R1 = 12, R2 = 8 and R3 initially 99, execute ADD R3, R1, R2. Step 1, fetch: the PC supplies the instruction address and instruction memory returns the ADD bits. Step 2, decode: main control identifies a register-register ALU class, source registers R1 and R2, destination R3 and ALU function ADD. Step 3, operand selection: ALUSrc selects register read data 2 rather than the immediate field. Step 4, register read: the file outputs A = 12 and B = 8; the numbers 1 and 2 are addresses, not operands. Step 5, execute: ALU result = 12 + 8 = 20. Step 6, memory controls: MemRead = 0 and MemWrite = 1 is false, so data memory is untouched. Step 7, write-back: MemToReg selects the ALU result and RegWrite = 1, so at the clock edge R3 changes from 99 to 20. Step 8, next PC: with no branch, PC_next = PC + 4 in this fixed 4-byte model.`,
+        title: "Tracing ADD through the control choices",
+        body: `Trace \`ADD R3, R1, R2\` with R1 = 5, R2 = 7.
+
+**Fields.** rs = R1, rt = R2, rd = R3, funct = ADD.
+
+**Control choices.**
+- \`RegWrite = 1\` (a register is written).
+- \`RegDst = 1\` (destination is rd = R3, not rt).
+- \`ALUSrc = 0\` (the second ALU operand is the register value 7, not an immediate).
+- \`MemRead = MemWrite = Branch = 0\`.
+- \`MemToReg = 0\` (write the ALU result, not memory).
+- \`ALUOp = 10\`, and funct = ADD → ALU control selects ADD.
+
+**Stage trace.**
+1. Fetch: IR ← \`ADD R3,R1,R2\`; PC ← 104.
+2. Decode: read R1 = 5, R2 = 7.
+3. Execute: ALU computes $5 + 7 = 12$.
+4. Memory: idle.
+5. Writeback: R3 ← 12.
+
+**What would break it.** Setting \`RegDst = 0\` writes 12 into R2 instead of R3; setting \`MemToReg = 1\` writes memory data instead of 12. The arithmetic is right in both cases; the routing is wrong.
+
+**Lesson.** For R-type instructions the control is uniform except for the ALU operation, which comes from the funct field.`,
       },
       {
-        title: "Trace a load and a store that share address arithmetic but not data flow",
-        body: `Part A, load: LOAD R3, 8(R1) with R1 = 1000 and M[1008] = 55. Decode reads base R1 and generates offset 8. ALUSrc selects the immediate, and the ALU computes EA = 1000 + 8 = 1008. MemRead = 1 returns 55. MemToReg selects memory data, and RegWrite = 1 writes R3 = 55 at the edge. The value 1008 is never written to R3. Part B, store: STORE R2, 12(R1) with R1 = 1000 and R2 = 99. Decode reads base value 1000 and store data 99 from two register reads. The ALU computes EA = 1000 + 12 = 1012. MemWrite = 1 sends address 1012 and write data 99 to memory, so M[1012] = 99. RegWrite = 0, so no destination register changes. Comparing the parts isolates the lesson: the ALU sum is an address in both, memory data flows toward a register only on the load, and register contents flow toward memory only on the store.`,
+        title: "LOAD and STORE: shared address, different data",
+        body: `Trace \`LW R1, 8(R2)\` and \`SW R1, 8(R2)\` with R2 = 7, R1 = 5, M[15] = 42.
+
+**Shared part.** Both compute the address in the ALU: \`ALUSrc = 1\` selects the immediate 8, and \`ALUOp = ADD\` gives $7 + 8 = 15$. Both use \`RegDst = 0\` and the same address path. The execute stage is identical.
+
+**Where they diverge.**
+- \`LW\`: \`MemRead = 1\` (read M[15] = 42), \`MemToReg = 1\`, \`RegWrite = 1\` → R1 ← 42. \`MemWrite = 0\`.
+- \`SW\`: \`MemWrite = 1\`, \`MemRead = 0\`, \`RegWrite = 0\` → M[15] ← 5. The data written comes from the register file's second read port, not from the ALU.
+
+**After each.**
+- LW: R1 = 42, M[15] = 42 unchanged.
+- SW: M[15] = 5, R1 = 5 unchanged.
+
+**Lesson.** Address arithmetic is shared, but the *direction* of the data flow and the write enables differ: \`MemToReg\` chooses the writeback source for loads, while stores write the register value to memory. \`RegWrite\` is the switch that decides whether the register file is touched at all.`,
       },
       {
-        title: "Compute a single-cycle clock bound step by step",
-        body: `A simplified load path has instruction memory 2.0 ns, decode 0.5 ns, register read 1.0 ns, ALU 1.5 ns, data memory 2.5 ns, write-back multiplexer 0.3 ns and setup time 0.2 ns. Add the path in order: 2.0 + 0.5 = 2.5 ns; 2.5 + 1.0 = 3.5 ns; 3.5 + 1.5 = 5.0 ns; 5.0 + 2.5 = 7.5 ns; 7.5 + 0.3 = 7.8 ns; 7.8 + 0.2 = 8.0 ns. Therefore T_clk must be at least 8.0 ns and the maximum idealised frequency is 1 / (8.0 ns) = 125 MHz. With CPI = 1 in this model, one instruction completes per 8.0 ns at best. A second path given as 7.2 ns of combinational delay plus 0.3 ns setup gives T_clk at least 7.5 ns and frequency at most 1 / (7.5 ns) = about 133 MHz. Shortening a non-critical ADD path does not improve either bound until the load path itself is shortened or split.`,
+        title: "Bounding the single-cycle clock",
+        body: `Bound the single-cycle clock from the block delays IM = 200, RF read = 100, ALU = 150, DM = 250, MUX = 30, adder = 100, register setup = 20, clock-to-Q = 30 (all ps).
+
+**ADD:** PC → IM → RF → ALU → MUX → RF.
+$30 + 200 + 100 + 150 + 30 + 20 = 530$ ps.
+
+**LW:** PC → IM → RF → ALU → DM → MUX → RF.
+$30 + 200 + 100 + 150 + 250 + 30 + 20 = 780$ ps.
+
+**BEQ:** PC → IM → RF → ALU → zero gate → MUX → PC.
+$30 + 200 + 100 + 150 + 15 + 30 + 20 = 545$ ps.
+
+**Clock:** $T = \\max(530, 780, 545) = 780$ ps for the slowest instruction, so $f \\approx 1.28$ GHz even though ADD would run at 1.89 GHz.
+
+**Cost:** the load's data-memory path is paid by every instruction. If the memory were pipelined into its own cycle (multi-cycle), the clock could shrink, at the price of more cycles per instruction.
+
+**Lesson.** The single-cycle period is set by the worst instruction, not the average, and the memory path dominates.`,
       },
       {
-        title: "Walk a LOAD through five phases and price the shorter clock",
-        body: `Use the earlier single-cycle load path of 2.0 + 0.5 + 1.0 + 1.5 + 2.5 + 0.3 + 0.2 = 8.0 ns, and now split the same work into phases with 0.3 ns of register overhead per phase. Step 1, phase budgets: fetch uses instruction memory at 2.0 ns, decode and register read take 1.5 ns, execute address addition takes 1.5 ns, memory access takes 2.5 ns, and write-back mux and setup take 0.5 ns, so the clock bound is the largest phase plus overhead, 2.5 + 0.3 = 2.8 ns. Step 2, fetch phase: PC sends 1000 to the single unified memory, the LOAD bits land in the instruction register, and PC advances. Step 3, decode phase: fields are decoded, base register R1 returns 1000 and the offset generator returns 8. Step 4, execute phase: the shared ALU forms EA = 1000 + 8 = 1008 and stores it in an address register. Step 5, memory phase: the same unified memory now reads M[1008] = 55 into a memory-data register. Step 6, write-back phase: the mux selects memory data, so R3 becomes 55 at the closing edge, never 1008. Step 7, time for this LOAD: 5 phases x 2.8 ns = 14.0 ns, worse than the 8.0 ns single-cycle latency. Step 8, an ADD takes 4 phases, fetch decode execute write-back, at 4 x 2.8 = 11.2 ns, still slower than the 8.0 ns period every single-cycle instruction used. Step 9, a mix of 60 percent ADD and 40 percent LOAD averages 0.60 x 4 + 0.40 x 5 = 4.4 cycles per instruction, times 2.8 ns = 12.32 ns per instruction against 8.0 ns single-cycle. The multi-cycle clock is 1 / 2.8 ns = about 357 MHz against 125 MHz, yet elapsed time per instruction is worse in this mix, because frequency alone never prices a processor.`,
+        title: "A load through five cycles",
+        body: `Walk \`LW\` through five cycles and price the multi-cycle clock (same delays as before: IM 200, RF 100, ALU 150, DM 250, MUX 30, setup 20, c2q 30).
+
+**Cycles.**
+1. Fetch: IM read, PC + 4.
+2. Decode: RF read, sign-extend.
+3. Execute: ALU address.
+4. Memory: DM read.
+5. Writeback: RF write.
+
+**Multi-cycle clock:** the longest single stage is DM at 250 ps, plus register overhead 20 → $T \\approx 270$ ps. A LOAD takes 5 cycles $\\approx 1350$ ps, slower than the 780 ps single-cycle LOAD! The advantage is that a short instruction (ADD, 4 cycles = 1080 ps) also pays more than its single-cycle 530 ps.
+
+**So why multi-cycle?** It uses one memory and one ALU instead of separate ones, it handles variable-latency instructions naturally, and it is the conceptual stepping stone to pipelining. Speed is not guaranteed: with CPI > 1 and unbalanced stages, multi-cycle can lose.
+
+**Pipelining** is what recovers speed: keep the 270 ps clock but overlap instructions so the throughput approaches one instruction per cycle.
+
+**Lesson.** Shorter clock is not the same as faster program: compare CPI × T.`,
       },
       {
-        title: "Size a horizontal and a vertical control store",
-        body: `Given a control store of 256 microinstructions. Step 1, next-address width: 256 entries need 8 bits because 2 to the power 8 = 256. Step 2, horizontal word: count 32 direct control bits, one per control line and multiplexer bit, plus the 8-bit next-address field, giving 40 bits per word. Step 3, horizontal storage: 256 x 40 = 10240 bits, divided by 8 = 1280 bytes. Step 4, vertical fields: ALU function 4 bits, source select 2 bits, destination and write select 3 bits, memory operation 2 bits, PC source 2 bits and sequencing mode 3 bits sum to 4 + 2 + 3 + 2 + 2 + 3 = 16 encoded control bits. Step 5, vertical word: 16 + 8 = 24 bits per word. Step 6, vertical storage: 256 x 24 = 6144 bits, divided by 8 = 768 bytes. Step 7, comparison: vertical saves 1280 - 768 = 512 bytes, which is 40 percent of the horizontal store, at the cost of field decoding in every microcycle and the restriction that one encoded field picks one choice at a time. Step 8, growth check: doubling to 512 entries needs 9 next-address bits, so widths become 41 and 25 bits and storage becomes 512 x 41 / 8 = 2624 bytes horizontally and 512 x 25 / 8 = 1600 bytes vertically. The next-address multiplexer still chooses among increment, direct jump, opcode dispatch and condition test, now over a 9-bit address.`,
+        title: "Sizing horizontal and vertical control stores",
+        body: `Size a control store for 10 control signals and 6 states (microinstructions).
+
+**Horizontal encoding:** one bit per signal. Width = 10 bits, depth = 6 → **60 bits** total. Fast (no decoding) but wide.
+
+**Vertical encoding:** encode the signals into a 4-bit micro-op field (16 codes) plus a 3-bit next-state field. Width = 7 bits, depth = 6 → **42 bits** total. Narrower, but each word can express only one of the 16 micro-operations, so some states must be split across several microinstructions.
+
+**If each original state needs 2 vertical words on average:** depth 12 × 7 = 84 bits, now worse than horizontal. The comparison depends on how much parallelism each state needs.
+
+**Trade-offs.** Horizontal: wide store, few words, maximum parallelism per word. Vertical: narrow store, more words, needs decoding logic. Real designs use a hybrid (fields for groups of signals that are set together).
+
+> **Common traps.** Forgetting the sequencing bits, and comparing widths without comparing depths.
+
+**Quick self-check.** 8 signals, 5 states: horizontal 40 bits; vertical with 3-bit micro-op + 2-bit next-state = 25 bits, but if each state needs 3 words, 15 × 5 = 75 bits.`,
       },
       {
-        title: "Evaluate ALU logic, shift and signed-overflow cases",
-        body: `Part A, bitwise logic: A = 1100 and B = 1010. AND compares matching bits and gives 1000. OR gives 1110. XOR gives 0110. These are per-bit operations, not whole-number comparisons. Part B, subtraction by complement: A - B is computed as A + bitwise-not B + 1 by the shared adder, so one adder serves both operations. Part C, shifts: the 8-bit pattern 00101101 shifted left by 2 gives 10110100, discarding bits past the top. The pattern 10110100 logically shifted right by 2 gives 00101101. The negative pattern 11110000 arithmetic-shifted right by 2 gives 11111100 because the sign bit is copied into the new high positions. Part D, overflow: adding signed 100 and 60 needs 160, which exceeds the 8-bit signed maximum +127, so the stored pattern wraps to a negative interpretation and signed overflow is asserted. Part E, equality: 19 - 19 = 0 sets the zero flag in a subtraction-based compare, selecting a taken branch path.`,
+        title: "ALU cases: logic, shifts and overflow",
+        body: `Evaluate the ALU on three pairs at 4 bits.
+
+**A = 0110 (6), B = 0011 (3):**
+- ADD: 1001 = 9, C = 0, V = 0.
+- SUB: 0011 = 3, Z = 0.
+- AND: 0010, OR: 0111, XOR: 0101.
+- SLT signed: 0 (6 > 3); SLT unsigned: 0.
+
+**A = 1111 (−1), B = 0001 (1):**
+- ADD: 0000, Z = 1, C = 1, V = 0. The unsigned reading 15 + 1 wraps to 0; the signed reading −1 + 1 = 0 is correct.
+- SUB: 1110 = −2, V = 0.
+- SLT signed: 1 (−1 < 1); SLT unsigned: 0 (15 > 1). The same subtraction, different interpretation of the sign bit.
+
+**A = 0111 (7), B = 0001 (1):**
+- ADD: 1000 = −8 signed, V = 1 (positive + positive = negative), C = 0. The signed result is wrong; unsigned 8 is fine.
+
+**Shifts:** logical left of 1011 is 0110 (the top bit is lost); arithmetic right of 1010 gives 1101 (−6 → −3) while a logical right gives 0101 (10 → 5).
+
+**Lesson.** Every ALU operation produces one bit vector plus flags, and the *interpretation* (signed vs unsigned) decides which flags are meaningful.`,
       },
       {
-        title: "Trace a taken branch and a not-taken branch through the PC switch",
-        body: `Use a branch whose instruction sits at PC = 100, whose length is 4 bytes, whose offset base is the next instruction, and whose signed byte offset is +36, so the target computed in parallel is 104 + 36 = 140. Case A, taken: BEQ R1, R2 with R1 = 25 and R2 = 25 fetches the branch card, reads the parcel 25 from pigeonhole R1 and the parcel 25 from pigeonhole R2, and sends them to the ALU subtracting one from the other. Step by step, the subtraction gives 25 - 25 = 0, the zero flag is set, the immediate generator sign-extends +36, a separate adder forms the candidate target 140, and the PC switch is told to choose that candidate, so PC_next = 140. RegWrite is 0 and both memory enables are 0, so no register and no memory location changes; a branch steers the belt rather than delivering a parcel. Case B, not taken: with R2 = 26 instead, the same subtraction gives 25 - 26 = -1, the zero flag stays clear, the PC switch chooses the sequential candidate 104, and execution continues with the next recipe step. In this single-cycle model no wrong-path instruction has been fetched yet, because the next fetch waits for the branch decision, which is exactly the luxury a pipeline gives up.`,
+        title: "Taken and not-taken branches",
+        body: `Trace a taken and a not-taken branch with PC = 100 and a 2-word offset.
+
+**Target:** $PC + 4 + 2\\cdot4 = 100 + 4 + 8 = 112$.
+
+**Taken (R1 = R2):** the ALU subtracts, $Z = 1$, so \`PCSrc = Branch AND Z = 1\` and the next PC is the target, **112**. The instruction at 104 is skipped.
+
+**Not taken (R1 ≠ R2):** $Z = 0$, \`PCSrc = 0\`, and the next PC is **104** (the sequential instruction).
+
+**Negative offset:** offset = −3 words gives $100 + 4 - 12 = 92$, a backward branch (loops).
+
+**Note the PC arithmetic.** The offset is relative to $PC + 4$ (the next instruction), because the PC has already advanced during the fetch. This is the same convention as PC-relative addressing in the previous chapter.
+
+**Lesson.** The branch datapath is small: one adder for the target, one gate combining \`Branch\` and \`Z\`, one MUX for the PC. The expensive part is the delay of computing \`Z\` before the PC can be updated.`,
+      },
+      {
+        title: "ADDI versus LW control words",
+        body: `Compare the control words of \`ADDI R1, R2, 8\` and \`LW R1, 8(R2)\`.
+
+| signal | ADDI | LW |
+|---|---|---|
+| RegWrite | 1 | 1 |
+| RegDst | 0 | 0 |
+| ALUSrc | 1 | 1 |
+| MemRead | 0 | 1 |
+| MemWrite | 0 | 0 |
+| MemToReg | 0 | 1 |
+| Branch | 0 | 0 |
+| ALUOp | 00 | 00 |
+
+**Shared:** both write \`rt\` (\`RegDst = 0\`), both use the immediate (\`ALUSrc = 1\`), and both do address-like arithmetic (\`ALUOp = 00\`).
+
+**Different:** LW reads data memory and writes the loaded value back (\`MemRead = 1\`, \`MemToReg = 1\`), while ADDI writes the ALU result (\`MemToReg = 0\`).
+
+**Implication.** The two instructions differ in exactly two control bits; a control unit bug in either silently turns one into the other (or into a corrupt hybrid). This is why the control table deserves a careful K-map.
+
+**Quick check.** If \`MemToReg\` were stuck at 1, ADDI would write memory data at address 15 into R1 instead of 15 itself.`,
       },
     ],
     exam: [
       {
-        question: `Practice: For LOAD R3, 8(R1) with R1 = 1000 and M[1008] = 55, what does the write-back multiplexer select and what is written to R3? (A) ALU result, 1008 (B) Memory data, 55 (C) ALU result, 55 (D) Memory data, 1008`,
-        answer: `Correct answer is (B). The ALU computes the effective address 1000 + 8 = 1008, data memory reads M[1008] = 55, MemToReg selects memory data, and RegWrite writes 55 into R3. Option (A) writes the address as if the load delivered its own EA. Option (C) pairs the right value with the wrong source path, which would fail whenever M[EA] differs from EA. Option (D) names the memory path but still writes the address. A load delivers stored data; the ALU sum only tells memory where to read.`,
+        question: `GATE-style MCQ (1 mark). The control unit of a processor
+
+(A) stores the operands of instructions
+(B) asserts control signals that configure the datapath
+(C) performs the arithmetic operations
+(D) holds the program counter`,
+        answer: `The correct choice is **(B)**.
+
+Control decodes the instruction and sets enables and MUX selects (\`RegWrite\`, \`ALUSrc\`, \`MemRead\`, …). (A) is the register file/memory, (C) the ALU, (D) the PC, all datapath state. Trap: control carries no data; it only decides routes and operations.
+`,
       },
       {
-        question: `Practice: Which ALUSrc choice is correct for register-register ADD, and for ADDI with an immediate operand? (A) Immediate for both (B) Register for both (C) Register for ADD, immediate for ADDI (D) ALU result for both`,
-        answer: `Correct answer is (C). ADD R3, R1, R2 needs the second register read at ALU input B, while ADDI R3, R1, 12 needs the sign-extended immediate at input B; the multiplexer is exactly the hardware that chooses between those sources. Option (A) would feed an immediate field into a register instruction that has none. Option (B) denies ADDI its constant. Option (D) is impossible because the multiplexer feeds the ALU; it cannot select the ALU output before the operation exists. Loads and stores also select immediate, but for base-plus-displacement addressing.`,
+        question: `GATE-style MCQ (1 mark). For \`ADD R1, R2, R3\`, the value of \`RegDst\` is
+
+(A) 0
+(B) 1
+(C) don't care
+(D) undefined`,
+        answer: `The correct choice is **(B): 1**.
+
+R-type instructions write \`rd\` (R1), so \`RegDst = 1\` selects rd over rt. (A) would write rt (R3), the classic silent destination bug. Trap: \`RegDst\` matters only when \`RegWrite = 1\`; for STORE it is a don't-care.
+`,
       },
       {
-        question: `Practice: Which statement correctly separates hardwired and microprogrammed control? (A) Microprogrammed control stores microinstruction sequences in a control store sequenced by a microsequencer (B) Hardwired control always uses one clock per complex instruction (C) Microprogrammed control is part of the ISA visible to software (D) Horizontal microcode uses narrower words than vertical microcode`,
-        answer: `Correct answer is (A). Microprogramming represents one machine instruction as ordered microinstruction words in a control store, fetched and sequenced by a microsequencer. Option (B) invents a timing rule; hardwired control can still be multi-cycle through a state machine. Option (C) confuses implementation with contract; the ISA does not require either style. Option (D) reverses the formats: horizontal microcode is wider with direct bits, while vertical microcode is encoded and narrower.`,
+        question: `GATE-style MCQ (1 mark). Which instruction requires \`MemToReg = 1\`?
+
+(A) ADD
+(B) LW
+(C) SW
+(D) BEQ`,
+        answer: `The correct choice is **(B): LW**.
+
+Only a load writes memory data into the register file. ADD writes the ALU result (0), SW writes no register at all (don't care), BEQ writes nothing (don't care).
+
+Trap: \`MemToReg\` selects the writeback source; it is irrelevant when \`RegWrite = 0\`.
+`,
       },
       {
-        question: `Practice: A vertical control store has 512 entries and 16 encoded control bits per word, plus a next-address field. How wide is each word and how large is the store? (A) 24 bits and 1536 bytes (B) 25 bits and 1600 bytes (C) 16 bits and 1024 bytes (D) 25 bits and 12800 bytes`,
-        answer: `Correct answer is (B). Entries set the address width: 512 entries need 9 bits because 2 to the power 9 = 512, so each word is 16 + 9 = 25 bits. The store holds 512 x 25 = 12800 bits, and dividing by 8 gives 1600 bytes. Option (A) keeps an 8-bit address field that can name only 256 entries. Option (C) omits the next-address field from both the width and the storage. Option (D) gets the width right but reports bits as bytes, overstating the store by a factor of eight. Always add the sequencing field before multiplying by entries, then convert bits to bytes last.`,
+        question: `GATE-style MCQ (1 mark). In a single-cycle implementation the clock period is determined by
+
+(A) the average instruction path
+(B) the longest instruction path
+(C) the shortest instruction path
+(D) the register file delay alone`,
+        answer: `The correct choice is **(B)**.
+
+All instructions take one cycle, so the period must accommodate the slowest (typically LW). (A) would be optimistic and fail the load; (C) is the contamination delay, the opposite concern; (D) is one component, not the whole path.
+
+Trap: single-cycle has CPI = 1 but a large period; multi-cycle has a smaller period and CPI > 1.
+`,
       },
       {
-        question: `Practice: A load path needs 7.2 ns of combinational propagation plus 0.3 ns setup time in a single-cycle model. What are the minimum clock period and maximum frequency? (A) 7.2 ns and 139 MHz (B) 7.5 ns and about 133 MHz (C) 7.5 ns and 133 GHz (D) 6.9 ns and about 145 MHz`,
-        answer: `Correct answer is (B). The period must cover propagation plus setup: 7.2 + 0.3 = 7.5 ns. Frequency is the reciprocal, 1 / (7.5 ns) = about 133.3 MHz. Option (A) omits setup time. Option (C) gets the period but misplaces the frequency unit by a factor of one thousand. Option (D) subtracts setup rather than adding a required margin. In a single-cycle design the slowest path, often the load, sets this bound for every instruction.`,
+        question: `GATE-style MCQ (1 mark). In a single-cycle datapath the register file
+
+(A) performs clocked reads and combinational writes
+(B) performs combinational reads and a clocked write
+(C) is entirely combinational
+(D) is entirely clocked`,
+        answer: `The correct choice is **(B)**.
+
+Read ports are asynchronous (address in → data out), while the write happens at the clock edge gated by \`RegWrite\`. That is what lets one cycle read old values, compute, and commit the new value at the edge.
+
+(A) is the reverse; (C) ignores the storage; (D) would waste the whole cycle waiting for reads. Trap: a same-cycle read of a written register returns the old value.
+`,
       },
       {
-        question: `Practice: A single-cycle design has an 8.0 ns period and CPI 1. A multi-cycle version runs at a 2.8 ns period, with ADD taking 4 cycles and LOAD taking 5 cycles in an equal mix. What is the average time per instruction in each design? (A) Multi-cycle 2.8 ns, single-cycle 8.0 ns, so multi-cycle wins (B) Single-cycle 8.0 ns, multi-cycle 12.6 ns, so single-cycle wins on elapsed time (C) Both take 2.8 ns per instruction (D) Multi-cycle 4.5 ns, because cycles and nanoseconds can be averaged together`,
-        answer: `Correct answer is (B). The equal mix averages (4 + 5) / 2 = 4.5 cycles per instruction in the multi-cycle version, and 4.5 x 2.8 ns = 12.6 ns per instruction. The single-cycle version takes 1 cycle x 8.0 ns = 8.0 ns per instruction. Option (A) mistakes a shorter period for a shorter instruction time and forgets the extra cycles. Option (C) ignores cycle counts entirely. Option (D) averages a pure count with a time, which mixes units. The multi-cycle version wins on hardware reuse and attainable frequency, about 357 MHz against 125 MHz, but loses this elapsed-time comparison.`,
+        question: `GATE-style MCQ (1 mark). A multi-cycle implementation compared with a single-cycle one usually has
+
+(A) a shorter clock period and a higher CPI
+(B) a longer clock period and a lower CPI
+(C) the same clock and the same CPI
+(D) a shorter clock and a lower CPI`,
+        answer: `The correct choice is **(A)**.
+
+Splitting execution into stages makes the clock fit the longest stage (shorter) but each instruction uses several cycles (CPI > 1). Whether it is faster overall depends on CPI × T.
+
+(C) describes a re-implementation; (D) would be pipelining, where both improve through overlap (CPI near 1 with a short clock). Trap: shorter clock is not automatically faster.
+`,
       },
       {
-        question: `Practice: ADDI R3, R1, -4 executes with R1 = 30 in a machine whose arithmetic immediates are sign-extended to 32 bits. What 32-bit value reaches ALU input B, and what lands in R3? (A) 4092, giving R3 = 4122 (B) The sign-extension of -4, giving R3 = 26 (C) 4, giving R3 = 34 (D) 0, giving R3 = 30`,
-        answer: `Correct answer is (B). A signed immediate of -4 must be extended by copying its sign bit into every new high position, producing the 32-bit pattern for -4, and the ALU then computes 30 + (-4) = 26. Option (A) zero-extends the raw field instead, reading the same bits as the large positive number 4092, which is the classic error this question hunts for. Option (C) drops the sign and adds 4. Option (D) throws the immediate away and merely copies R1. Sign extension matters precisely because it preserves the numeric value of a short signed field inside a wider register, whereas zero extension preserves only the bit pattern.`,
+        question: `GATE-style MCQ (1 mark). A horizontal microprogrammed control store for 10 control signals and 6 microinstructions needs
+
+(A) 16 bits
+(B) 60 bits
+(C) 42 bits
+(D) 6 bits`,
+        answer: `The correct choice is **(B): 60 bits**.
+
+Horizontal encoding gives one bit per signal: $10 \\times 6 = 60$. (C) 42 would be a vertical encoding with a 4-bit micro-op and 3-bit sequencing. (A) and (D) ignore the dimensions. Trap: horizontal is width-heavy, vertical is depth-heavy.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Give every control signal (\`RegWrite\`, \`RegDst\`, \`ALUSrc\`, \`MemRead\`, \`MemWrite\`, \`MemToReg\`, \`Branch\`, \`ALUOp\`) for \`SW R1, 8(R2)\`, and explain each value.`,
+        answer: `\`STORE R1, 8(R2)\`:
+
+| signal | value | why |
+|---|---|---|
+| RegWrite | 0 | no register is written |
+| RegDst | x | irrelevant: RegWrite = 0 |
+| ALUSrc | 1 | address = R2 + immediate 8 |
+| MemRead | 0 | memory is written, not read |
+| MemWrite | 1 | store the register value |
+| MemToReg | x | irrelevant: no writeback |
+| Branch | 0 | not a branch |
+| ALUOp | 00 | address arithmetic: ADD |
+
+Trap: STORE computes an address with the ALU but never writes the register file, and the data written to memory is the register value, not the ALU output.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). With R1 = 5, R2 = 7 and a 32-bit datapath, trace \`ADD R3, R1, R2\`: give the read values, ALU result, write register and final register state.`,
+        answer: `Decode: rs = R1 = 5, rt = R2 = 7, rd = R3.
+- Register file reads: 5 and 7 (combinational).
+- \`ALUSrc = 0\`, so the ALU operands are 5 and 7; \`ALUOp = 10\` with funct ADD → $5 + 7 = 12$.
+- \`RegDst = 1\` selects rd = R3; \`MemToReg = 0\` selects the ALU result; \`RegWrite = 1\`.
+- At the clock edge: R3 ← 12.
+
+Final: R3 = 12 (R1, R2 unchanged). Trap: the write is edge-triggered, so within the cycle R3 still holds its old value.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Block delays: IM 200 ps, RF read 100 ps, ALU 150 ps, DM 250 ps, MUX 30 ps, register setup 20 ps, clock-to-Q 30 ps. Compute the clock bound for LW and ADD, and the resulting maximum frequency.`,
+        answer: `LW path: PC → IM → RF → ALU → DM → MUX → RF
+= 30 + 200 + 100 + 150 + 250 + 30 + 20 = 780 ps.
+
+ADD path: PC → IM → RF → ALU → MUX → RF
+= 30 + 200 + 100 + 150 + 30 + 20 = 530 ps.
+
+The clock must accommodate the worst instruction: T = 780 ps, f = 1/T ≈ 1.28 GHz.
+
+Trap: using the ADD path would give 1.89 GHz and a circuit that fails on loads. If the design must hit a higher frequency, the load path (data memory) has to be pipelined or split.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A \`BEQ R1, R2, offset\` executes with PC = 200, offset = −4 (in words), R1 = 9, R2 = 9. Compute the target, the zero flag, and the next PC. What if R2 = 10?`,
+        answer: `Target = PC + 4 + offset·4 = 200 + 4 − 16 = 188.
+The ALU subtracts: 9 − 9 = 0, so Z = 1.
+\`PCSrc = Branch AND Z = 1\`, so the next PC is the target, 188.
+
+If R2 = 10: the ALU gives −1, Z = 0, \`PCSrc = 0\`, and the next PC is 204.
+
+Trap: the offset is relative to PC + 4, and it is in words while addresses are in bytes (hence ×4). A negative offset gives a backward branch, typical of loops.
+`,
       },
     ],
     cheat: [
-      "Datapath moves and transforms values; control unit selects operations, sources and enables.",
-      "Register number is an address; read data is the stored contents; writes land at the clock edge.",
-      "ALUSrc register: ADD; ALUSrc immediate: ADDI, LOAD and STORE address arithmetic.",
-      "LOAD: ALU makes EA, memory makes data, MemToReg selects memory. STORE: ALU makes EA, register supplies data.",
-      "Control table rows: ALU reg, ALU imm, LOAD (MemRead), STORE (MemWrite), BRANCH (compare, no write).",
-      "Hardwired: direct logic, fast, inflexible. Microprogrammed: control store, flexible, sequencing overhead.",
-      "Single-cycle clock: at least the sum along the longest path; load path is often critical.",
-      "Carry is unsigned behaviour; overflow is signed range failure; do not use one as proof of the other.",
-      "Multi-cycle LOAD: fetch, decode, execute/address, memory, write-back (5 phases); ADD skips memory (4 phases).",
-      "Multi-cycle clock: period is at least the slowest single phase plus register overhead, not the sum of all phases.",
-      "Microword sizing: add control bits plus next-address bits for the entry count, multiply bits per word by entries, convert bits to bytes last.",
-      "Horizontal microcode: wide direct bits, parallel actions, large store. Vertical: encoded narrow fields, decode cost, one choice per field.",
+      `Processor = datapath (registers, ALU, memories, MUXes, adders) + control (combinational logic that asserts enables and selects). Control carries no data.`,
+      `Single-cycle stages: IF fetch and PC + 4; ID read registers and sign-extend; EX ALU/address/branch; MEM data memory or PC decision; WB register write.`,
+      `Register file: two combinational read ports, one edge-triggered write port gated by RegWrite. A same-cycle read returns the old value.`,
+      `ALU operations: AND, OR, XOR, NOR, ADD, SUB (A + ~B + 1), SLT (sign or borrow of A − B), shifts. One MUX selects the operation under ALU control.`,
+      `ALU flags: Z (all result bits 0, used by branches), N (sign bit), C (carry out, unsigned), V (signed overflow = carry into sign XOR carry out).`,
+      `ALU control: main control gives ALUOp (00 add for addresses, 01 sub for branches, 10 look at funct); ALU control combines ALUOp and funct to pick the operation.`,
+      `Main control table: RegWrite = 1 for R-type, LW, ADDI; RegDst = 1 only for R-type; ALUSrc = 1 for LW, SW, ADDI; MemRead for LW; MemWrite for SW; MemToReg for LW; Branch for BEQ.`,
+      `MUX routing: RegDst (rd vs rt), ALUSrc (register vs immediate), MemToReg (ALU vs memory), PCSrc = Branch AND Z (PC + 4 vs branch target).`,
+      `Branch target = PC + 4 + (offset × 4): relative to the next instruction, with a word-to-byte shift.`,
+      `Instruction traces differ only in path and switches: ADD writes rd from the ALU; ADDI writes rt from the ALU; LW writes rt from memory; SW writes memory; BEQ writes nothing.`,
+      `Single-cycle clock: T = longest instruction path (usually LW: PC → IM → RF → ALU → DM → MUX → RF setup). CPI = 1 but T is large.`,
+      `Multi-cycle: registers between stages (IR, A, B, ALUOut, MDR), T = longest stage, CPI > 1 (ADD 4, LW 5, BEQ 3). Compare CPI × T, not T alone.`,
+      `Pipelining: overlap stages, ideal speedup = number of stages, CPI ≈ 1 + stalls. Hazards: structural, data (RAW; forward or stall), control (branch; predict/flush).`,
+      `Hardwired control: gates or PLA, fast, RISC-friendly, rigid. Microprogrammed: control store plus micro-PC, flexible, CISC-friendly, adds a store access.`,
+      `Horizontal microcode: one bit per signal (wide, parallel). Vertical: encoded fields (narrow, more microinstructions, needs decoding). Total bits = width × depth.`,
+      `Performance: time = instruction count × CPI × T. Single-cycle: CPI 1, T large. Multi: CPI > 1, T small. Pipelined: CPI ≈ 1, T small.`,
+      `Critical path: list the blocks between two registers, sum their delays, add clock-to-Q and setup. The maximum over all instruction types is the clock bound.`,
+      `Don't-cares in the control table are legal only when the signal cannot affect the result (e.g. RegDst when RegWrite = 0); careless x's can simplify into wrong logic.`,
+      `Active-low signals and select polarities flip the meaning of 0 and 1; always read the MUX select convention before deciding which input is chosen.`,
+      `Trap list: control computes nothing; carry ≠ overflow; read old / write new; PCSrc is a function of Branch and Z; a load path fixes the clock; multi-cycle is not automatically faster.`,
+      `Exam approach: write the instruction's fields, derive each control signal from the path, trace the values stage by stage, and if timing is asked, sum the worst path.`,
     ],
-    recap: `A CPU executes an instruction by routing values through the PC, instruction memory, register file, immediate generator, multiplexers, ALU and data memory under control-unit direction. The register file supplies contents selected by register addresses and accepts one clocked write. The ALU performs arithmetic, logic, shifts and comparisons selected by control, with flags interpreted under signed or unsigned rules. ADD, ADDI, LOAD, STORE and branch traces differ mainly in multiplexer choices, memory enables and write-back source. Hardwired and microprogrammed control trade direct logic against stored microinstruction sequences, and a single-cycle clock must cover the slowest complete path, commonly the load.`,
+    recap: `A processor separates what moves data from what decides: the datapath holds the register file, ALU, memories, adders and multiplexers, and the control unit asserts the signals that configure them. Reading any instruction becomes a path question, and the control table is just all the paths written down at once. The R-type, load, store, immediate and branch rows differ in a handful of bits, which is why a single datapath serves the whole instruction set and why a wrong bit silently breaks one instruction while leaving the arithmetic correct.
+
+The register file's asymmetry (combinational reads, edge-triggered write) is what makes one-cycle operation coherent, and the ALU plus its flags turn the data path into a decision maker: zero for branches, carry and overflow for arithmetic interpretation.
+
+Time is the second half. A single-cycle design is simple but pays for the slowest instruction, usually a load, in every cycle. Multi-cycle splits the work into stages, shrinking the clock but raising CPI, and it is not automatically faster: the product CPI × T decides. Pipelining overlaps instructions to keep the short clock and push CPI toward 1, at the cost of hazards.
+
+The control unit can be hardwired (fast, rigid) or microprogrammed (flexible, stored), with horizontal and vertical encodings trading width for depth. The exam habit tying it together: name the instruction, derive the control signals from its path, trace values stage by stage, and bound the clock by the longest path rather than the average one.`,
     code: {
-      title: "Single-cycle critical path and control-row checker",
-      language: "Python",
-      code: `def min_clock_period(delays, setup):
-    total = setup
-    for name, delay in delays:
-        total = total + delay
-        print(name, delay, "cumulative", total)
-    return total
+      title: "Datapath control and timing as executable checks",
+      language: "python",
+      code: `"""Single-cycle datapath and control, run as executable checks.
 
-def frequency_mhz(period_ns):
-    return 1000.0 / period_ns
+Pure standard library: the control-signal table, ALU operations and flags,
+instruction traces (ADD, ADDI, LOAD, STORE, BEQ) and the clock-period bound.
+"""
 
-load_path = [
-    ("imem", 2.0),
-    ("decode", 0.5),
-    ("regread", 1.0),
-    ("alu", 1.5),
-    ("dmem", 2.5),
-    ("mux", 0.3),
-]
+REG = [0, 5, 7, 9]
+MEM = {15: 42, 16: 99, 100: 1}
 
-period = min_clock_period(load_path, 0.2)
-print("period_ns", period)
-print("max_mhz", frequency_mhz(period))
-
-control = {
-    "ADD": ("register", 0, 0, "ALU"),
-    "ADDI": ("immediate", 0, 0, "ALU"),
-    "LOAD": ("immediate", 1, 0, "MEMORY"),
-    "STORE": ("immediate", 0, 1, "NONE"),
+CONTROL = {
+    'ADD':  dict(RegWrite=1, RegDst=1, ALUSrc=0, MemRead=0, MemWrite=0, MemToReg=0, Branch=0, ALUOp='ADD'),
+    'ADDI': dict(RegWrite=1, RegDst=0, ALUSrc=1, MemRead=0, MemWrite=0, MemToReg=0, Branch=0, ALUOp='ADD'),
+    'LW':   dict(RegWrite=1, RegDst=0, ALUSrc=1, MemRead=1, MemWrite=0, MemToReg=1, Branch=0, ALUOp='ADD'),
+    'SW':   dict(RegWrite=0, RegDst=0, ALUSrc=1, MemRead=0, MemWrite=1, MemToReg=0, Branch=0, ALUOp='ADD'),
+    'BEQ':  dict(RegWrite=0, RegDst=0, ALUSrc=0, MemRead=0, MemWrite=0, MemToReg=0, Branch=1, ALUOp='SUB'),
 }
-for name, row in control.items():
-    print(name, row)`,
-      explanation: "The delay loop accumulates the load path in order and adds setup last, matching the timing inequality instead of averaging stage delays. The control dictionary then prints the four rows most often confused: only LOAD pairs an immediate ALU input with a memory read and memory write-back, while STORE uses the same immediate choice for addressing but writes memory and no register.",
+
+
+def execute(name, rs, rt, rd=None, imm=0):
+    """Return the cycle's effects for one instruction."""
+    c = CONTROL[name]
+    rs_v, rt_v = REG[rs], REG[rt]
+    b = imm if c['ALUSrc'] else rt_v
+    alu = rs_v - rt_v if c['ALUOp'] == 'SUB' else rs_v + b
+    zero = alu == 0
+    address = alu
+    write_reg = rd if c['RegDst'] else rt
+    mem_value = MEM.get(address, 0)
+    write_data = mem_value if c['MemToReg'] else alu
+    return {
+        'alu': alu,
+        'zero': zero,
+        'address': address,
+        'mem_read': c['MemRead'],
+        'mem_write': c['MemWrite'],
+        'reg_write': (write_reg, write_data) if c['RegWrite'] else None,
+        'next_pc': 112 if (c['Branch'] and zero) else 104,
+    }
+
+
+def path_delay(*delays):
+    return sum(delays)
+
+
+# ---------------------------------------------------------------- checks
+
+# R-type: writes rd with the ALU result.
+add = execute('ADD', 2, 3, rd=1)
+assert add['alu'] == 16 and add['reg_write'] == (1, 16) and not add['mem_read']
+
+# Immediate: same ALU source switch, destination rt.
+addi = execute('ADDI', 2, 1, imm=8)
+assert addi['alu'] == 15 and addi['reg_write'] == (1, 15)
+
+# Load: address arithmetic then memory data to the register.
+load = execute('LW', 2, 1, imm=8)
+assert load['address'] == 15 and load['mem_read'] and load['reg_write'] == (1, 42)
+
+# Store: memory write, no register write.
+store = execute('SW', 2, 1, imm=8)
+assert store['mem_write'] and store['reg_write'] is None and store['address'] == 15
+
+# Branch: subtraction sets zero; taken only when equal.
+not_taken = execute('BEQ', 1, 2)
+taken = execute('BEQ', 2, 2)
+assert not_taken['zero'] is False and not_taken['next_pc'] == 104
+assert taken['zero'] is True and taken['next_pc'] == 112
+
+# Control-table invariants.
+assert all(CONTROL[i]['RegWrite'] == 0 for i in ('SW', 'BEQ'))
+assert CONTROL['LW']['MemToReg'] == 1 and CONTROL['LW']['MemRead'] == 1
+assert CONTROL['ADD']['RegDst'] == 1 and CONTROL['ADDI']['RegDst'] == 0
+assert not (CONTROL['LW']['MemRead'] and CONTROL['LW']['MemWrite'])
+
+# Clock bound: the load path is the longest.
+lw_path = path_delay(30, 200, 100, 150, 250, 30, 20)
+add_path = path_delay(30, 200, 100, 150, 30, 20)
+beq_path = path_delay(30, 200, 100, 150, 15, 30, 20)
+assert lw_path == 780 and add_path == 530 and beq_path == 545
+assert max(lw_path, add_path, beq_path) == 780
+
+print('ADD R1,R2,R3 ->', add)
+print('LW  R1,8(R2) ->', load)
+print('SW  R1,8(R2) ->', store)
+print('BEQ R1,R2 ->', not_taken['next_pc'], '| BEQ R2,R2 ->', taken['next_pc'])
+print('clock paths: LW', lw_path, 'ADD', add_path, 'BEQ', beq_path, '-> T =', max(lw_path, add_path, beq_path), 'ps')
+print('all datapath/control checks passed')
+`,
+      explanation: `This script encodes the control table for ADD, ADDI, LW, SW and BEQ, executes each instruction against a small register/memory state, and checks the effects: which register is written with what, when memory is read or written, and when a branch is taken. It also sums the block delays for the load, add and branch paths to confirm that the load sets the clock. Every claim is an assertion, so a swapped control bit or a wrong path fails loudly.`,
     },
     diagram: {
-      title: "Single-cycle datapath choices",
-      caption: "Control signals route values: the same ALU adds register operands, adds an immediate, or calculates a load/store address.",
+      title: "How an instruction becomes control signals",
+      caption: "Decode once, route with MUXes, and let timing close the loop.",
       mermaid: `flowchart TD
-    PC[PC] --> IMEM[Instruction memory]
-    IMEM --> CTRL[Control unit opcode and function]
-    IMEM --> RF[Register file two reads, one write]
-    IMEM --> IMM[Immediate generator]
-    RF --> AMUX{ALU input A}
-    RF --> BMUX{ALU input B ALUSrc}
-    IMM --> BMUX
-    AMUX --> ALU[ALU]
-    BMUX --> ALU
-    CTRL --> ALU
-    ALU --> DMEM[Data memory MemRead or MemWrite]
-    ALU --> WMUX{Write-back MemToReg}
-    DMEM --> WMUX
-    CTRL --> RF
-    WMUX --> RF`,
+S[Instruction bits] --> O[Opcode]
+S --> F[Fields: rs, rt, rd, funct, immediate]
+O --> M[Main control]
+M --> E[RegWrite, RegDst, ALUSrc, MemRead, MemWrite, MemToReg, Branch, ALUOp]
+F --> A[ALU control]
+E --> A
+A --> ALU[ALU operation]
+E --> DP[Datapath MUXes and enables]
+F --> RF[Register file ports]
+F --> SE[Sign extend]
+F --> PC[Branch target adder]
+DP --> T[Trace the data]
+RF --> T
+SE --> T
+PC --> T
+ALU --> T
+T --> C[Clock bound: longest path]
+C --> P[If too slow: multi-cycle or pipeline]`,
     },
   },
   "gate-cs-computer-organization-and-architecture-memory-hierarchy-cache-mapping-memory-interfacing-amat": {
