@@ -20,6 +20,7 @@ import { CacheLab } from './CacheWidgets';
 import { IoRaceLab } from './IoWidgets';
 import { PipelineDiagramLab, PredictorLab } from './PipelineWidgets';
 import { CMemoryLab } from './CWidgets';
+import { DeclaratorLab } from './DeclaratorWidgets';
 import { CallStackLab } from './RecursionWidgets';
 import { OperationArena } from './StructureWidgets';
 import { AvlLab, TreeLab } from './TreeWidgets';
@@ -78,6 +79,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'predictor': return <PredictorLab spec={spec} />;
     case 'pipelinediagram': return <PipelineDiagramLab spec={spec} />;
     case 'cmemory': return <CMemoryLab spec={spec} />;
+    case 'declarator': return <DeclaratorLab spec={spec} />;
     case 'callstack': return <CallStackLab spec={spec} />;
     case 'oparena': return <OperationArena spec={spec} />;
     case 'treelab': return <TreeLab spec={spec} />;

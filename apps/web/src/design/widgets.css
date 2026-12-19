@@ -2475,3 +2475,108 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-pipe-cell.s-mem { background: var(--success-soft); }
 .lw-pipe-cell.s-wb { background: var(--surface-3); }
 .lw-pipe-cell.stall { background: var(--error-soft); color: var(--lw-bad); font-weight: 700; }
+
+/* ------------------------------------------------------- declarator lab */
+
+.lw-decl-presets .lw-chip { font-family: var(--font-mono); }
+
+.lw-decl-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.lw-decl-tok {
+  max-width: 100%;
+  padding: 1px 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+button.lw-decl-tok { cursor: pointer; }
+button.lw-decl-tok:hover { border-color: var(--line-2); background: var(--surface); }
+.lw-decl-tok.punct { color: var(--ink-3); }
+.lw-decl-tok.base { color: var(--ink-2); }
+.lw-decl-tok.name { color: var(--accent-text, var(--ink)); font-weight: 700; }
+.lw-decl-tok.active {
+  border-color: var(--accent-strong);
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--accent-strong);
+}
+
+.lw-decl-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 640px) { .lw-decl-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.lw-decl-tree { display: grid; gap: 4px; min-width: 0; align-content: start; }
+.lw-decl-level {
+  display: grid;
+  grid-template-columns: 1.7em auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.lw-decl-level:hover { border-color: var(--ink-3); }
+.lw-decl-level.active {
+  border-color: var(--accent-strong);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-strong);
+}
+.lw-decl-level.base { border-style: dashed; }
+.lw-decl-level b { font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink); }
+.lw-decl-level > span:last-child { min-width: 0; font-size: 0.8rem; line-height: 1.4; overflow-wrap: anywhere; }
+.lw-decl-ord { font-family: var(--font-mono); font-size: 0.6rem; text-align: right; color: var(--ink-3); }
+
+.lw-decl-side { display: grid; gap: 9px; min-width: 0; align-content: start; }
+.lw-decl-reading {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.lw-decl-reading b { font-size: 0.9rem; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.lw-decl-trace { font-family: var(--font-mono); font-size: 0.68rem; line-height: 1.45; color: var(--ink-3); overflow-wrap: anywhere; }
+.lw-decl-why {
+  padding: 9px 11px;
+  border-left: 3px solid var(--lw-info);
+  border-radius: 0 9px 9px 0;
+  background: color-mix(in srgb, var(--info-soft) 60%, var(--surface));
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.lw-decl-build { padding-top: 9px; border-top: 1px dashed var(--line); }
+.lw-decl-build .lw-chip { font-family: var(--font-mono); }
+.lw-decl-build .lw-chip:disabled { opacity: 0.42; cursor: not-allowed; }

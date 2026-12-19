@@ -270,6 +270,12 @@ Then \`qsort(a, n, sizeof *a, cmp)\` calls it back. \`typedef int (*Comparator)(
 - \`int (*f)(int)\`: f is a pointer to a function taking int and returning int.
 - \`int (*(*g)(int))[3]\`: g is a pointer to a function (taking int) returning a pointer to an array of 3 ints (read it step by step).
 
+**Try it.** Click any token to highlight its level in the inside-out chain; the tree reads from the identifier outward. On LP64 the \`sizeof\` card shows why \`int *a[3]\` is 24 bytes while \`int (*a)[3]\` is 8.
+
+\`\`\`widget
+{"kind":"declarator"}
+\`\`\`
+
 **Why it matters.** \`int *a[3]\` is 3 pointers (24 bytes on LP64, 12 on ILP32); \`int (*a)[3]\` is one pointer (8 bytes) that can point at a whole array of 3 ints, so \`a + 1\` skips 12 bytes. Indexing differs: \`a[i]\` in the first is an int*, in the second is an int[3].
 
 **const placement.** Read from the identifier outward: \`char * const p\` is a const pointer; \`const char *p\` is a pointer to const char.
