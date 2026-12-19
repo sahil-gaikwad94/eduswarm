@@ -3084,3 +3084,44 @@ button.lw-decl-tok:hover { border-color: var(--line-2); background: var(--surfac
 .rich .lw .lw-path { list-style: decimal; padding-left: 2.4em; }
 .rich .lw .lw-path li { padding-left: 3px; }
 .rich .lw .lw-path li::before { content: none !important; display: none !important; }
+
+/* ------------------------------------------------------------- SVD lab */
+
+.lw-svd-circle {
+  fill: none;
+  stroke: color-mix(in srgb, var(--lw-info) 60%, transparent);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 4;
+}
+.lw-svd-ellipse {
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+  stroke: var(--accent-strong);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.lw-svd-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+.lw-svd-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-top: 6px;
+  font-size: 0.7rem;
+  color: var(--ink-3);
+}
+.lw-svd-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.lw-svd-key { display: inline-block; flex: none; width: 16px; border-top: 2px solid var(--ink-3); }
+.lw-svd-key.ellipse {
+  width: 12px;
+  height: 9px;
+  border: 1.4px solid var(--accent-strong);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.lw-svd-key.circle { border-top-style: dashed; border-top-color: var(--lw-info); }
+.lw-svd-key.axis1 { border-top-color: var(--accent-strong); }
+.lw-svd-key.axis2 { border-top-color: var(--lw-warm); }
+.lw-svd-key.pre { border-top-style: dashed; }

@@ -2990,6 +2990,12 @@ where $U$ ($m \\times m$) and $V$ ($n \\times n$) are orthogonal and $\\Sigma$ i
 
 The singular values are the square roots of the eigenvalues of $A^{T}A$ (equivalently of $AA^{T}$): $\\sigma_i = \\sqrt{\\lambda_i(A^{T}A)}$. The columns of $V$ are an orthonormal eigenbasis of $A^{T}A$; the columns of $U$ are $Av_i/\\sigma_i$ for $\\sigma_i > 0$, extended to an orthonormal basis when there are fewer nonzero singular values. Geometrically, the unit circle is mapped to an ellipse whose semi-axes are $\\sigma_1, \\sigma_2$, rotated by $U$ and $V$: every linear map is "rotate, stretch, rotate".
 
+\`\`\`widget
+{"kind":"svd"}
+\`\`\`
+
+**Try it.** Start on "Symmetric": the ellipse's axes line up with the eigenvectors and the singular values are $3$ and $1$. Switch to "Singular": $\\sigma_2 = 0$, the ellipse collapses to a segment, and $\\kappa_2$ reads $\\infty$. Then toggle "U + pre-images V" and check that $v_1, v_2$ are the pre-images of the axes $\\sigma_1u_1, \\sigma_2u_2$.
+
 ### What the SVD tells you
 
 - $\\operatorname{rank} A$ = number of nonzero singular values;
