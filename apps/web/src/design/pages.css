@@ -886,6 +886,9 @@
 
   /* Reading measure: 68ch, centered by the grid column; generous leading. */
   .chapter-prose { max-width: 68ch; font-size: 1.0625rem; line-height: 1.7; color: var(--ink-2); overflow-wrap: anywhere; }
+  /* Grid items default to min-width:auto, so one long unbreakable formula
+     would widen the whole prose column past the page. Let them shrink. */
+  .chapter-prose > *, .study-blocks > * { min-width: 0; }
   .chapter-prose > .rich { display: grid; gap: 1.05em; }
   .rich-para-group { display: grid; gap: 0.9em; }
   .chapter-prose .rich p { margin: 0; }
@@ -985,6 +988,17 @@
      scroll inside .rich-table-wrap when the screen is too narrow. */
   .chapter-prose th, .chapter-prose td { overflow-wrap: normal; word-break: normal; }
   .chapter-prose th code, .chapter-prose td code { overflow-wrap: anywhere; }
+  /* Long inline formulas cannot wrap like prose: give each one its own
+     horizontal scroll instead of letting it spill past the column. */
+  .chapter-prose .math-inline {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    vertical-align: bottom;
+  }
+  .chapter-prose .math-display,
+  .chapter-prose .math-display-inline { max-width: 100%; overflow-x: auto; }
   .chapter-prose .rich tbody tr:nth-child(even) { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
 
   /* ------------------------------------------------------------ break-outs */

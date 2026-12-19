@@ -2127,3 +2127,23 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-strip-track { position: relative; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--lw-info), var(--surface-3) 50%, var(--accent-strong)); }
 .lw-strip-zero { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--ink); transform: translateX(-1px); }
 .lw-strip-marker { position: absolute; top: -5px; width: 12px; height: 18px; border-radius: 4px; background: var(--accent-strong); border: 2px solid var(--surface); transform: translateX(-6px); transition: left 0.2s ease; }
+
+/* ------------------------- layout safety: let grid/flex children shrink */
+
+.lw-body > *,
+.lw-body > * > *,
+.lw-side,
+.lw-side > *,
+.lw-group-verdict,
+.lw-group-verdict > *,
+.lw-proof-claim,
+.lw-proof-claim > *,
+.lw-group-head,
+.lw-group-head > * { min-width: 0; }
+
+.lw-matrix-wrap { overflow-x: auto; max-width: 100%; }
+
+@media (max-width: 640px) {
+  .lw-pill { max-width: 100%; white-space: normal; }
+  .lw-chip { max-width: 100%; overflow-wrap: anywhere; }
+}
