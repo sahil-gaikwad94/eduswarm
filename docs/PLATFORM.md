@@ -132,7 +132,7 @@ optional, lazily-imported acceleration tier.
 
 When every model fails, `buildLocalPack` still has to hand back a real lesson — and the only local lesson that exists is the authored one. As of the Sprint 1.5 rework: every one of the 299 curriculum topics has an individually authored chapter (`apps/api/src/lessons/<module>.ts`, curated into `TOPIC_LESSONS` in `topicLessons.ts`). `buildLocalPack` renders exactly that chapter and **throws a clear error when no authored lesson is registered** for a topic id. There is no seeded-kit tier, no curated-profile fallback, no module-level essay, and no composed offline lesson anywhere in the product.
 
-The content contract is in `docs/sprints/SPRINT-1.5-INSTRUCTIONS.md` and `docs/sprints/sprint1.5-contents-standards.md`. `npm run check:lessons` (wired into CI) verifies every curriculum topic id resolves to an authored lesson with valid structure and exits non-zero on any miss.
+`npm run check:lessons` (wired into CI) is the content contract: it verifies every curriculum topic id resolves to an authored lesson with valid structure and exits non-zero on any miss. Authored lessons live in `apps/api/src/lessons/` and are registered through `apps/api/src/topicLessons.ts`.
 
 ### Doubt solver (ambient, stateless Q&A)
 

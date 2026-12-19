@@ -7,6 +7,7 @@ import { ColoringLab, GraphLab, MatchingLab, PlanarityLab, TreePruferLab } from 
 import { GroupLab } from './GroupWidgets';
 import { ProofSortLab } from './ProofWidgets';
 import { EigenLab, LuLab, MarkovLab, MatrixMapLab, RrefLab, SystemLab } from './LinearAlgebraWidgets';
+import { SvdLab } from './SvdWidgets';
 import { LimitLab, RiemannLab, TangentLab, TaylorLab } from './CalculusWidgets';
 import { BayesLab, CltLab, DistLab } from './ProbabilityWidgets';
 import { BasesLab, IeeeLab, TwosLab } from './NumberWidgets';
@@ -64,6 +65,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'eigen': return <EigenLab spec={spec} />;
     case 'lu': return <LuLab spec={spec} />;
     case 'markov': return <MarkovLab spec={spec} />;
+    case 'svd': return <SvdLab spec={spec} />;
     case 'limit': return <LimitLab spec={spec} />;
     case 'tangent': return <TangentLab spec={spec} />;
     case 'riemann': return <RiemannLab spec={spec} />;
