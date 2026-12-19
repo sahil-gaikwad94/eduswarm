@@ -9,6 +9,7 @@ import { ProofSortLab } from './ProofWidgets';
 import { EigenLab, LuLab, MarkovLab, MatrixMapLab, RrefLab, SystemLab } from './LinearAlgebraWidgets';
 import { SvdLab } from './SvdWidgets';
 import { LimitLab, RiemannLab, TangentLab, TaylorLab } from './CalculusWidgets';
+import { MvtLab } from './MvtWidgets';
 import { BayesLab, CltLab, DistLab } from './ProbabilityWidgets';
 import { InferenceLab } from './StatsWidgets';
 import { BasesLab, IeeeLab, TwosLab } from './NumberWidgets';
@@ -71,6 +72,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'tangent': return <TangentLab spec={spec} />;
     case 'riemann': return <RiemannLab spec={spec} />;
     case 'taylor': return <TaylorLab spec={spec} />;
+    case 'mvt': return <MvtLab spec={spec} />;
     case 'dist': return <DistLab spec={spec} />;
     case 'bayes': return <BayesLab spec={spec} />;
     case 'clt': return <CltLab spec={spec} />;

@@ -4019,7 +4019,13 @@ which reduces to Lagrange when $g(x) = x$ and is the engine behind L'Hôpital's 
 
 > **Common trap.** The hypotheses matter. $f(x) = |x|$ on $[-1,1]$ is continuous but not differentiable at 0; the average rate is 0, yet $f'$ is never 0. No $c$ works, which shows differentiability cannot be dropped. The point $c$ also need not be the midpoint or unique.
 
-**Quick self-check.** $f(x) = x^2$ on $[1,3]$: average rate $\\frac{9-1}{3-1} = 4$, and $2c = 4$ gives $c = 2 \\in (1,3)$. For $f(x) = x^3$ on $[-1,1]$: average rate 0 and $3c^2 = 0$ gives $c = 0$ (the only choice).`,
+**Quick self-check.** $f(x) = x^2$ on $[1,3]$: average rate $\\frac{9-1}{3-1} = 4$, and $2c = 4$ gives $c = 2 \\in (1,3)$. For $f(x) = x^3$ on $[-1,1]$: average rate 0 and $3c^2 = 0$ gives $c = 0$ (the only choice).
+
+\`\`\`widget
+{"kind":"mvt"}
+\`\`\`
+
+**Try it.** Drag the endpoints on x² and watch the tangent point c move; then switch to |x| and put 0 inside the interval: the hypothesis fails and the guarantee disappears, even though the secant is flat.`,
       },
       {
         title: "Maxima and minima on intervals",
