@@ -1,0 +1,45 @@
+import type { WidgetSpec } from './types';
+import { LogicLab, QuantifierLab, ResolutionLab } from './LogicWidgets';
+import { FunctionLab, LatticeLab, RelationLab, VennLab } from './SetRelationWidgets';
+import { CatalanLab, CountingLab, PartitionLab, StarsBarsLab } from './CountingWidgets';
+import { GeneratingFunctionLab, RecurrenceLab } from './RecurrenceWidgets';
+import { ColoringLab, GraphLab, MatchingLab, PlanarityLab, TreePruferLab } from './GraphWidgets';
+import { GroupLab } from './GroupWidgets';
+import { ProofSortLab } from './ProofWidgets';
+
+/**
+ * Renders an authored ```widget fence. The fence carries one JSON object with
+ * a `kind` and optional variant/config; every widget validates its own spec so
+ * malformed optional fields fall back to safe defaults.
+ */
+export function LessonWidget({ spec }: { spec: WidgetSpec }) {
+  switch (spec.kind) {
+    case 'logic': return <LogicLab spec={spec} />;
+    case 'resolution': return <ResolutionLab spec={spec} />;
+    case 'quantifiers': return <QuantifierLab spec={spec} />;
+    case 'venn': return <VennLab spec={spec} />;
+    case 'relation': return <RelationLab spec={spec} />;
+    case 'function': return <FunctionLab spec={spec} />;
+    case 'lattice': return <LatticeLab spec={spec} />;
+    case 'counting': return <CountingLab spec={spec} />;
+    case 'starsbars': return <StarsBarsLab spec={spec} />;
+    case 'partition': return <PartitionLab spec={spec} />;
+    case 'catalan': return <CatalanLab spec={spec} />;
+    case 'recurrence': return <RecurrenceLab spec={spec} />;
+    case 'generating': return <GeneratingFunctionLab spec={spec} />;
+    case 'graph': return <GraphLab spec={spec} />;
+    case 'matching': return <MatchingLab spec={spec} />;
+    case 'coloring': return <ColoringLab spec={spec} />;
+    case 'planarity': return <PlanarityLab spec={spec} />;
+    case 'prufer': return <TreePruferLab spec={spec} />;
+    case 'group': return <GroupLab spec={spec} />;
+    case 'proofsort': return <ProofSortLab spec={spec} />;
+    default:
+      return (
+        <div className="lw lw-unknown" role="note">
+          <strong>Interactive unavailable</strong>
+          <span>Unknown widget kind “{String(spec.kind)}”.</span>
+        </div>
+      );
+  }
+}

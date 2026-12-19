@@ -12,6 +12,8 @@ import { cx } from '../lib/format';
 import { normalizeMermaid } from '../lib/mermaid';
 import { splitSentences } from '../lib/study';
 import { FlowDiagram, parseFlowchart } from './FlowDiagram';
+import { LessonWidget } from './widgets/LessonWidget';
+import type { WidgetSpec } from './widgets/types';
 import { splitMath } from '../lib/math';
 import { highlightCode, shikiLanguage } from '../lib/highlight';
 import 'katex/dist/katex.min.css';
@@ -162,15 +164,76 @@ export function InlineText({ text }: { text: string }) {
   return <Inline text={text} />;
 }
 
+/**
+ * Split long-form markdown into blocks while keeping fenced code/widget
+ * blocks intact even when their contents contain blank lines (JSON, code).
+ */
+function splitRichBlocks(source: string): string[] {
+  const lines = String(source || '').replace(/\r/g, '').split('\n');
+  const blocks: string[] = [];
+  let current: string[] = [];
+  let inFence = false;
+  const flush = () => {
+    const joined = current.join('\n').trim();
+    if (joined) blocks.push(joined);
+    current = [];
+  };
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (inFence) {
+      current.push(line);
+      if (/^```[ \t]*$/.test(trimmed)) {
+        inFence = false;
+        flush();
+      }
+      continue;
+    }
+    if (/^```[A-Za-z0-9_+-]*[ \t]*$/.test(trimmed)) {
+      flush();
+      inFence = true;
+      current.push(line);
+      continue;
+    }
+    if (!trimmed) {
+      flush();
+      continue;
+    }
+    current.push(line);
+  }
+  flush();
+  return blocks;
+}
+
+function parseWidgetSpec(raw: string): WidgetSpec | null {
+  try {
+    const parsed = JSON.parse(raw.trim());
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.kind === 'string' && parsed.kind.trim()) {
+      return parsed as WidgetSpec;
+    }
+  } catch { /* malformed widget JSON falls back to a readable code block */ }
+  return null;
+}
+
 export function RichText({ text, className, headingBase }: { text: string; className?: string; headingBase?: 2 | 3 }) {
-  const blocks = String(text || '').replace(/\r/g, '').split('\n\n');
+  const blocks = splitRichBlocks(text);
   return (
     <div className={cx('rich', className)}>
       {blocks.map((block, i) => {
         const trimmed = block.trim();
         if (!trimmed) return null;
         if (/^```/.test(trimmed)) {
-          const code = trimmed.replace(/^```\w*\n?/, '').replace(/```$/, '');
+          const widgetFence = trimmed.match(/^```widget[ \t]*\n([\s\S]*?)\n?```[ \t]*$/);
+          if (widgetFence) {
+            const spec = parseWidgetSpec(widgetFence[1]);
+            if (spec) return <LessonWidget key={i} spec={spec} />;
+            return (
+              <pre key={i} className="widget-fallback">
+                <code>{widgetFence[1].trim()}</code>
+              </pre>
+            );
+          }
+          const fence = trimmed.match(/^```([A-Za-z0-9_+-]*)[ \t]*\n?([\s\S]*?)\n?```[ \t]*$/);
+          const code = fence ? fence[2] : trimmed.replace(/^```\w*\n?/, '').replace(/```$/, '');
           return <pre key={i}><code>{code}</code></pre>;
         }
         if (/^(?:---|\*\*\*|___)$/.test(trimmed)) return <hr key={i} />;

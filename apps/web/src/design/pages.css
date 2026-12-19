@@ -979,6 +979,12 @@
     font-size: 0.7rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-2);
   }
   .chapter-prose .rich td { padding: 10px 14px; border-top: 1px solid var(--line); color: var(--ink-2); }
+  /* Keep words whole inside chapter tables: the prose column sets
+     overflow-wrap:anywhere, which squeezes narrow columns into mid-word
+     breaks on phones. Let the table keep its min-content width instead and
+     scroll inside .rich-table-wrap when the screen is too narrow. */
+  .chapter-prose th, .chapter-prose td { overflow-wrap: normal; word-break: normal; }
+  .chapter-prose th code, .chapter-prose td code { overflow-wrap: anywhere; }
   .chapter-prose .rich tbody tr:nth-child(even) { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
 
   /* ------------------------------------------------------------ break-outs */

@@ -12,6 +12,7 @@ import './design/chat.css';
 import './design/landing.css';
 import './design/sky.css';
 import './design/tide.css';
+import './design/widgets.css';
 
 // The two latin variable fonts that paint first are preloaded statically
 // from index.html (/fonts/preload-*.woff2, stable public copies that are

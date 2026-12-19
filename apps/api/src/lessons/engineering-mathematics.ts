@@ -1,229 +1,2502 @@
 import type { TopicLesson } from "../topicLessons.js"; /** * Engineering Mathematics — 4 authored topic lessons rewritten from the * Notion tutorials (01 Discrete Mathematics, 02 Linear Algebra, * 03 Calculus, 04 Probability & Statistics). * * One topic = one lesson. The subject starts in the first sentence. */
 export const engineeringMathematics: Record<string, TopicLesson> = {
   "gate-cs-engineering-mathematics-discrete-mathematics-logic-relations-graphs-counting": {
-    intro: `Think of a light switch that is either on or off, and a row of labelled boxes you can sort, link and count. That everyday picture — on/off choices, tidy collections and links between things — is the whole subject in miniature. Discrete mathematics studies objects that come in separate, countable pieces: truth values, sets, relations, graphs, arrangements and sequences. A proposition is a declarative sentence that is simply true or false, and logic is the truth machine that combines such sentences with NOT, AND, OR, implication and biconditional. Sets are labelled collections and relations are rules recording which pairs are connected; a function is the stricter case where every input has exactly one output. Partial orders rank items that may remain incomparable, groups are operations where every move can be undone, and graphs model networks of vertices joined by edges. Counting then asks how many arrangements, selections or structures satisfy a condition, answered by splitting outcomes into disjoint, exhaustive cases. This matters for computer science because program conditions are logic, database links are relations, networks are graphs, and algorithm analysis counts finite possibilities.`,
-    foundations: `Notation used throughout: p, q, r are propositions; ¬p is NOT p; p ∧ q is AND; p ∨ q is inclusive OR; p → q is implication, false exactly when p is true and q is false; p ↔ q is the biconditional. ∀x P(x) means every allowed x satisfies P; ∃x P(x) means at least one allowed x satisfies P; the domain of discourse must be stated. x ∈ A means x belongs to set A; A ⊆ B means every element of A is in B; A ∪ B is union, A ∩ B is intersection, and A − B is difference. R(a, b) means the pair (a, b) belongs to relation R. C(n, k) counts unordered selections of k from n. Three rules recur everywhere: negating a quantifier swaps ∀ and ∃ and negates the body; counting partitions an outcome set into disjoint cases that cover everything; and one counterexample disproves a universal claim while a proof needs a general argument.`,
+    intro: `Discrete mathematics is the mathematics of separate, countable things: a switch that is on or off, a list of names, a pair of linked web pages, a row of labelled boxes, a timetable, a network of roads. There is no calculus of smooth motion here. Instead you build precise models — truth values, sets, relations, functions, groups, graphs and sequences — and then ask exact questions: Is this argument valid? Are these two structures really the same shape? Does a perfect pairing exist? How many arrangements satisfy the rules?
+
+The subject is really four toolkits that keep borrowing from one another. **Logic** turns English claims into formulas and gives mechanical tests for validity. **Sets, relations and functions** describe collections, links, rankings and input-output rules, while **groups** capture operations that can always be undone. **Combinatorics** counts structures by splitting them into disjoint, exhaustive cases and turning those splits into formulas, recurrences and generating functions. **Graph theory** models networks and asks whether paths, trees, pairings, colourings and crossing-free drawings exist.
+
+| Toolkit | Objects you manipulate | Questions GATE CSE asks |
+|---|---|---|
+| Logic and proofs | propositions, predicates, quantifiers, proof steps | equivalence, normal forms, resolution, negation, validity, quantifier order |
+| Sets, relations, functions, groups | sets, ordered pairs, mappings, operations | closure, equivalence classes, partial orders, lattices, injective/surjective maps, group axioms |
+| Combinatorics | arrangements, selections, partitions, sequences | permutations, combinations, stars and bars, pigeonhole, inclusion-exclusion, Stirling numbers, recurrences, generating functions, Catalan numbers |
+| Graph theory | vertices, edges, paths, trees, matchings | Euler trails, trees, Cayley/Prüfer, Hall/König, chromatic number, planarity, Hamiltonian cycles |
+
+GATE CSE usually tests this chapter through short, sharp questions. A question may look like a one-line definition check, yet the marks hinge on a single distinction: converse versus contrapositive, “for every input some witness” versus “one witness for every input”, maximum versus maximal, necessary versus sufficient, a bound that proves nonplanarity versus one that merely fails to rule it out. The exam rewards precise definitions, one well-chosen tiny example, and case splits that cover every possibility exactly once.
+
+Every concept below has an interactive lab embedded inside the explanation. Before you click, write down your prediction; then test it, watch which quantity changes, and explain why the result had to happen. That predict–test–explain loop is how the definitions stop being memorised words and become tools you can use under time pressure.`,
+    prereq: `This chapter assumes only school algebra and a willingness to read notation carefully. Every specialised tool you need is either recalled below or built from scratch in the concepts. Use this bridge as a five-minute diagnostic: if any line feels unfamiliar, the exact repair is written beside it.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Statements and truth | Decide whether a declarative sentence is true or false, and negate a simple claim | “All cats are black” negates to “at least one cat is not black”, not “all cats are white” |
+| Sets | Read roster notation A = {1, 2, 3}, membership x ∈ A, subset A ⊆ B | A ⊆ B means every element of A is also in B; ∅ is a subset of every set; A is not a subset of B only if some element of A lies outside B |
+| Divisibility | Find quotients, remainders, gcd and lcm of small numbers | gcd(12, 18) = 6 and lcm(12, 18) = 36; check via prime factorisations 12 = 2²·3 and 18 = 2·3² |
+| Exponents and factorials | Expand aᵐ·aⁿ, (aᵐ)ⁿ, n! and cancellations in fractions | 2³·2⁴ = 2⁷ = 128; 5! = 120; 0! = 1 by convention so formulas stay consistent |
+| Binomial coefficients | Evaluate C(n, k) = n!/(k!(n − k)!) and spot symmetry | C(5, 2) = C(5, 3) = 10; C(n, 0) = C(n, n) = 1; C(n, k) = 0 when k < 0 or k > n |
+| Sequences and sums | Write the first few terms of a sequence, read Σ notation | a₀ = 1, aₙ = 2aₙ₋₁ + 1 gives 1, 3, 7, 15, …; Σ from i = 1 to 4 of i is 1 + 2 + 3 + 4 = 10 |
+| Basic if–then reasoning | Separate a claim from its converse and know what a counterexample does | “If it rains, the ground is wet” does not let you conclude it rained from wet ground; one dry-rain day disproves only the original claim when it rains and stays dry |
+
+**Mathematical notation is read left to right, but logic formulas need parentheses.** The symbol ¬ binds tightest, then ∧, then ∨, then →, then ↔. When in doubt, parenthesise: p → q → r is ambiguous to most readers, while (p → q) → r and p → (q → r) say different things.
+
+Two vocabulary habits prevent a large share of errors. First, separate **objects from collections**: x ∈ A talks about one element, A ⊆ B compares two sets. Second, separate **a rule from a structure**: a recurrence is an equation describing terms, while a sequence is the list of values; a relation is a set of ordered pairs, while “equivalence relation” is a property that set may or may not have.
+
+**Warm-up lab — ordering and repetition in counting.** Before any formulas, test your intuition. With four kinds available and two picks, order matters and repetition is forbidden unless you flip the switches. How many outcomes do you expect? Enter your guess, check it, then turn repetition on and off and watch both the count and the list of outcomes change.
+
+\`\`\`widget
+{"kind":"counting","n":4,"r":2,"ordered":true,"repeat":false}
+\`\`\`
+
+If you can read the table, evaluate C(8, 3), simplify 2ˣ⁺¹/2ˣ, and explain why “n is even” is the negation of “n is odd” rather than “n is prime”, you are ready. Everything else is introduced where it is first used.`,
+    foundations: `This page is the notation dictionary you can return to at any time. Definitions themselves are taught where they appear; what follows fixes the symbols and the default conventions used throughout the chapter.
+
+### Logic and quantifiers
+
+| Symbol | Read it as | Meaning in one line |
+|---|---|---|
+| ¬p | not p | flips truth value; true exactly when p is false |
+| p ∧ q | p and q | true only when both are true |
+| p ∨ q | p or q | inclusive or: true when at least one is true |
+| p ⊕ q | p xor q | exclusive or: true when exactly one is true |
+| p → q | if p then q | false only in the row p true, q false |
+| p ↔ q | p if and only if q | true when p and q have the same truth value |
+| ∀x P(x) | for every x, P(x) | P holds for each element of the stated domain |
+| ∃x P(x) | there exists x with P(x) | at least one domain element makes P true |
+| ∃!x P(x) | there exists a unique x | exactly one domain element makes P true |
+
+**Default convention:** the domain of discourse is non-empty unless a question says otherwise. That convention is what makes ∀x P(x) imply ∃x P(x) and makes negating a quantified statement swap ∀ with ∃. A formula with free variables is a predicate, not yet a proposition, until the variables are bound or assigned values.
+
+### Sets, relations and functions
+
+| Symbol | Read it as | Meaning in one line |
+|---|---|---|
+| x ∈ A | x belongs to A | x is an element of set A |
+| A ⊆ B | A is a subset of B | every element of A belongs to B; A = B allowed |
+| A ⊂ B | A is a proper subset | A ⊆ B and A ≠ B |
+| P(A) | power set of A | the set of all subsets of A; has 2^|A| elements |
+| A ∪ B, A ∩ B | union, intersection | in at least one; in both |
+| A − B, A′ | difference, complement | in A but not B; in the universal set but not A |
+| A × B | Cartesian product | all ordered pairs (a, b) with a ∈ A, b ∈ B |
+| R ⊆ A × B | binary relation | a set of ordered pairs; we write aRb for (a, b) ∈ R |
+| f : A → B | function from A to B | each a ∈ A is assigned exactly one f(a) ∈ B |
+
+For a relation R on a set A, **reflexive** means (a, a) ∈ R for every a ∈ A; **symmetric** means (a, b) ∈ R implies (b, a) ∈ R; **antisymmetric** means (a, b) and (b, a) both in R force a = b; **transitive** means (a, b), (b, c) ∈ R imply (a, c) ∈ R. Note that antisymmetric is not the negations of symmetric: a relation can be both (equality is), neither, or exactly one.
+
+### Counting and sequences
+
+| Symbol | Read it as | Meaning in one line |
+|---|---|---|
+| n! | n factorial | n(n − 1)⋯1, with 0! = 1 |
+| P(n, r) | n-permutations of r | n!/(n − r)!, ordered r-tuples without repetition |
+| C(n, r), (n choose r) | binomial coefficient | n!/(r!(n − r)!), unordered r-subsets |
+| S(n, k) | Stirling number of the second kind | partitions of n labelled elements into k unlabelled nonempty blocks |
+| Bₙ | Bell number | total partitions of n elements, Σₖ S(n, k) |
+| Dₙ | derangement number | permutations of n elements with no fixed point |
+| aₙ | nth term of a sequence | indexing usually starts at n = 0 or n = 1; check the question |
+| A(x) = Σ aₙxⁿ | ordinary generating function | formal power series whose coefficient of xⁿ is aₙ |
+| Cₙ | Catalan number | balanced structures of size n; Cₙ = C(2n, n)/(n + 1) |
+
+Conventions worth keeping straight: C(n, r) = 0 if r < 0 or r > n; a sum over an empty range is 0 and a product over an empty range is 1; when a question says “distinct”, it means no repetition, and “identical” means objects of the same type are indistinguishable. Always check whether structures are **labelled** or **unlabelled**, ordered or unordered, before choosing a formula.
+
+### Graphs and groups
+
+| Symbol | Read it as | Meaning in one line |
+|---|---|---|
+| G = (V, E) | graph | a finite vertex set V and an edge set E |
+| deg(v) | degree of v | number of edges incident with v; a loop normally counts twice |
+| Kₙ, Kₘ,ₙ | complete, complete bipartite | all C(n, 2) edges; all m·n cross edges between parts |
+| Pₙ, Cₙ | path, cycle | n vertices in a line; n vertices in a ring |
+| W₅ | wheel on a 5-cycle rim | 5 rim vertices plus 1 hub joined to all of them (6 vertices total) |
+| δ(G), Δ(G) | minimum, maximum degree | smallest and largest vertex degree in G |
+| χ(G), ω(G) | chromatic number, clique number | fewest colours for a proper colouring; size of largest complete subgraph |
+| (G, ∗) | group | a set with an associative binary operation, identity and inverses for every element |
+
+**Graph defaults:** unless stated otherwise, a graph is finite, simple (no loops or multiple edges) and undirected. A **walk** may repeat vertices and edges; a **trail** may not repeat edges; a **path** may not repeat vertices (and therefore not edges). A **cycle** is a closed path with at least three vertices in a simple graph. A **matching** is a set of edges sharing no endpoint. A **tree** is a connected acyclic graph. “Graph” in a question may deliberately say directed, weighted or multigraph — read the adjectives first.
+
+### Three habits that carry the whole chapter
+
+1. **Write the quantifiers and domains before reasoning.** “Every prime is odd” hides “for every integer p, if p is prime then p is odd”; the counterexample p = 2 immediately shows the sentence is false. The converse “every odd prime is odd” is true.
+2. **Test on the smallest nontrivial example.** A two-element set exposes quantifier order, symmetry versus antisymmetry and injectivity versus surjectivity faster than abstract algebra. For graphs, start with C₃, C₄, P₃ and K₁,₃.
+3. **A proof needs a general argument; a disproof needs one counterexample.** Failing to find a counterexample is not a proof. Conversely, finding one example that satisfies a statement does not prove a universal claim — only an example that violates it disproves one.
+
+Useful logical equivalence to keep at hand: **p → q ≡ ¬p ∨ q ≡ ¬q → ¬p**. The first form is the mechanical expansion, the second is the contrapositive. Converse q → p and inverse ¬p → ¬q are equivalent to each other, but not to p → q; they share the same truth value only on rows where p and q agree.`,
     concepts: [
       {
-        title: "True-or-false sentences, and the promise inside if...then",
-        body: `Picture a light switch that is ON or OFF, never half-on. A proposition works like that switch: it is a sentence that must land on exactly one truth value, true or false. "7 is prime" is ON (true) and "10 is odd" is OFF (false). "Close the door" and "Is the server available?" flip neither way, so they are not propositions at all. A predicate such as "x is greater than 5" is looser still: it becomes a proposition only after x is assigned a value or quantified. Implication is the connective students misread. Think of the rule "If you submit the assignment, you receive feedback": the rule is broken only when someone submits and receives no feedback, and someone who never submits tells us nothing. So p → q is false in exactly one row, p true and q false, and the equivalent form p → q ≡ ¬p ∨ q can be checked row by row. The converse q → p and the inverse ¬p → ¬q are not equivalent to p → q; only the contrapositive ¬q → ¬p is. A biconditional p ↔ q is true exactly when both sides agree. Why does the shortcut p → q ≡ ¬p ∨ q work? Only one row breaks the promise: p true and q false. Every other row keeps it. That includes p false, where no promise was triggered. Learners often call this surprising case vacuous truth, meaning true because the risky case never arose. So here "if" is a promise about one bad case. It is not a claim that p causes q.`,
+        title: "Propositions, connectives and implication",
+        body: `A **proposition** is a declarative sentence that is either true or false — not both, not neither. “7 is prime” is true, “10 is odd” is false, and both are propositions. “Close the door” is a command, “Is the server up?” is a question, and “x > 5” has no truth value until x is chosen, so none of those three is a proposition. A sentence with a variable such as “x > 5” is a **predicate** (or propositional function): it becomes a proposition once x is assigned a value or a quantifier binds it.
+
+Compound propositions are built from simpler ones with connectives. Negation ¬p flips the truth value. Conjunction p ∧ q is true only when both parts are true. Disjunction p ∨ q is **inclusive** or: true when at least one part is true, including both. Exclusive or p ⊕ q is true when exactly one is true. The biconditional p ↔ q is true exactly when p and q agree. Each connective is completely specified by a truth table, which is why logic can be mechanical.
+
+### Implication: a one-way promise
+
+The conditional **p → q** (read “if p then q”, “p implies q”, or “p only if q”) is false in exactly one row: p true and q false. In every other row it is true. That includes the row p false, q true and the row p false, q false, where the promise was never tested. This is called **vacuous truth**: “If 2 + 2 = 5, then I am the king” is true because the antecedent never happened, so the promise that a true antecedent would be accompanied by a true consequent was never broken.
+
+Read p → q as a guarantee: “whenever p happens, q happens too.” A guarantee is broken only by a case where p happens and q does not. This is why **p → q ≡ ¬p ∨ q**: every row except p true, q false satisfies at least one of ¬p and q. Useful vocabulary:
+
+- p is **sufficient** for q: knowing p is enough to conclude q.
+- q is **necessary** for p: without q, p cannot be true. Both phrases describe the same implication p → q, not its converse.
+- **Converse:** q → p. **Inverse:** ¬p → ¬q. **Contrapositive:** ¬q → ¬p.
+
+Only the contrapositive is logically equivalent to p → q. The converse and inverse are equivalent to each other, not to the original. “If it rains, the ground is wet” does not license “if the ground is wet, it rained” (sprinklers exist). Testing a single row settles non-equivalence: when p is false and q is true, p → q is true but its converse q → p is false.
+
+A **tautology** is true under every assignment (p ∨ ¬p); a **contradiction** is false under every assignment (p ∧ ¬p); a **contingency** is true on some assignments and false on others. Two formulas are **logically equivalent** when they have the same truth value in every row, written F ≡ G. The biconditional p ↔ q is itself equivalent to (p → q) ∧ (q → p), and to ¬p ↔ ¬q.
+
+### Read precedence carefully
+
+Without parentheses, ¬ binds tightest, then ∧, then ∨, then →, then ↔. So ¬p ∧ q means (¬p) ∧ q, not ¬(p ∧ q), and p ∧ q ∨ r means (p ∧ q) ∨ r. When meaning matters, add parentheses; exam statements often rely on exactly this precedence.
+
+**Try it — flip the switches and hunt for the one false row.** Set p = True and q = False to break the promise. Then set p = False and q = True: p → q is true only because the risky case never arose, while the converse q → p turns false. The columns for p → q and ¬q → ¬p always match; the columns for the converse and inverse change together but differ from the original.
+
+\`\`\`widget
+{"kind":"logic","variant":"implication"}
+\`\`\`
+
+**Quick self-check.** Without looking at the table, write the contrapositive of “If a graph is a tree, then it is bipartite.” Then explain why the converse (“if a graph is bipartite, it is a tree”) fails: an even cycle is bipartite but contains a cycle, so it is not a tree. Also count how many of the four rows of p → q evaluate to true — three, not two, because the vacuous row p = False, q = False is also true.`,
       },
       {
-        title: "Standard filing shapes for logic: CNF, DNF and resolution",
-        body: `Every propositional formula can be filed in two standard shapes. A disjunction of conjunctions is DNF (disjunctive normal form): ORs of AND-groups, such as (p ∧ q) ∨ (¬p ∧ r) ∨ q. A conjunction of disjunctions is CNF (conjunctive normal form): ANDs of OR-groups, called clauses, such as (p ∨ q) ∧ (¬p ∨ r) ∧ (¬q ∨ r). Intuition: DNF lists the ways to make the formula true, one complete recipe per term, while CNF lists the conditions that must all hold, one forbidden pattern per clause. Converting between shapes is mechanical. Push negations inward with De Morgan, remove double negations, then distribute AND over OR for CNF or OR over AND for DNF. Example: (p ∧ q) ∨ r becomes CNF by distributing ∨ over ∧, giving (p ∨ r) ∧ (q ∨ r), and it is already DNF. Resolution works only on CNF clauses, treating each clause as a set of literals. One resolution step takes complementary literals p in one clause and ¬p in another, removes both, and keeps the union of the rest. To prove premises entail a conclusion, add the negation of the conclusion as a unit clause and resolve until the empty clause appears, meaning no assignment satisfies everything. The premises (p ∨ q), (¬p ∨ r) and (¬q ∨ r) entail r: resolving the first two on p gives (q ∨ r), resolving that with the third on q gives (r), and resolving (r) with (¬r) gives the empty clause. Edge case: resolution is complete for propositional logic, so an unsatisfiable set always has a refutation, but the search can explode; a satisfiable set saturates without ever producing the empty clause, and a resolvent containing both a literal and its negation is a tautology that helps nothing.`,
+        title: "Normal forms, logical equivalence and resolution",
+        body: `Truth tables decide truth, but they grow exponentially and hide structure. Two normal shapes organise every propositional formula into a standard list of constraints, and resolution then gives a mechanical proof method.
+
+### Literals, clauses and the two normal forms
+
+A **literal** is a variable or its negation: p, ¬q. A **clause** is a disjunction of literals, such as (p ∨ ¬q ∨ r). A formula is in **conjunctive normal form (CNF)** when it is an AND of clauses — a conjunction of disjunctions, like (p ∨ q) ∧ (¬p ∨ r) ∧ (¬q ∨ r). A formula is in **disjunctive normal form (DNF)** when it is an OR of conjunctions of literals, like (p ∧ q) ∨ (¬p ∧ r). Each conjunction in a DNF is sometimes called a term or minterm when it contains every variable.
+
+Every formula has both a CNF and a DNF. The truth table gives a direct construction: for **DNF**, look at the rows where the formula is true and make one conjunction per true row, writing the variable if it is true in that row and its negation if false; OR the rows together. For **CNF**, look at the rows where the formula is false and make one clause per false row, writing the negation of the assignment on that row; AND the clauses together. Algebra gets there faster in practice: eliminate ↔ and → using p → q ≡ ¬p ∨ q and p ↔ q ≡ (p → q) ∧ (q → p), push negations inward with De Morgan (¬(p ∧ q) ≡ ¬p ∨ ¬q and ¬(p ∨ q) ≡ ¬p ∧ ¬q), remove double negation, then distribute ∧ over ∨ for CNF or ∨ over ∧ for DNF. Example:
+
+**F = (p ∧ q) ∨ r** is already DNF shape but not CNF. Distribute ∨ over ∧: **(p ∧ q) ∨ r ≡ (p ∨ r) ∧ (q ∨ r)**, which is CNF. Checking one row, p = true, q = false, r = false: F is false, and the CNF gives (true ∨ false) ∧ (false ∨ false) = false. The truth-table DNF confirms both forms list exactly the satisfying rows.
+
+### Satisfiability, entailment and resolution
+
+A formula is **satisfiable** if some assignment makes it true, **unsatisfiable** if none does, and **valid** (a tautology) if every assignment makes it true. Validity of F is equivalent to unsatisfiability of ¬F. A set of premises entails a conclusion G, written premises ⊨ G, exactly when premises ∧ ¬G is unsatisfiable.
+
+**Resolution** is a refutation rule on clauses. If two clauses contain complementary literals x and ¬x, delete both and take the OR of what remains:
+
+**(A ∨ x) and (B ∨ ¬x) resolve to (A ∨ B).**
+
+To prove premises entail G, convert every premise to CNF, add the clauses of ¬G, and repeatedly resolve until the **empty clause □** appears. The empty clause is the disjunction of zero literals and can never be satisfied, so deriving it certifies unsatisfiability. Example: premises (p ∨ q), (¬p ∨ r), (¬q ∨ r) entail r. Add ¬r, giving the clause set {(p ∨ q), (¬p ∨ r), (¬q ∨ r), (¬r)}. Resolve (p ∨ q) with (¬p ∨ r) on p to get (q ∨ r). Resolve that with (¬q ∨ r) on q to get the unit clause (r). Resolve (r) with (¬r) to derive □. Since the premises together with ¬r are unsatisfiable, the premises entail r.
+
+Resolution is **refutation-complete** for propositional logic: if a clause set is unsatisfiable, some resolution sequence derives the empty clause. It is not a direct proof of a satisfiable formula — a satisfiable set never derives the empty clause, and resolution alone does not give a satisfying assignment without extra bookkeeping. A resolvent containing both x and ¬x is a tautology and adds nothing useful; discard it. A **Horn clause** has at most one positive literal, and for Horn clause sets unit propagation decides satisfiability quickly, a fact used in logic programming and SAT solvers.
+
+**Try it — two labs in one idea.** In the first lab switch to the **CNF / DNF** tab. Toggle p, q, r and compare the F column with the CNF columns (p ∨ r) and (q ∨ r): every true row of F is a true row of both clauses, and the two CNF clauses are true together exactly when F is true.
+
+\`\`\`widget
+{"kind":"logic","variant":"normal"}
+\`\`\`
+
+In the second lab you are given the four clauses above. Click two clauses that share a variable and its negation, then resolve them. Work from the left column to the right: derive (q ∨ r), then (r), then the empty clause □.
+
+\`\`\`widget
+{"kind":"resolution","clauses":[["p","q"],["¬p","r"],["¬q","r"],["¬r"]]}
+\`\`\`
+
+**Quick self-check.** Is (p ∨ ¬p) ∧ q in CNF? Yes — it is a conjunction of two clauses, and it is equivalent to q. Is every DNF also CNF? No; (p ∧ q) ∨ r has top connective ∨, so it is not in CNF until rewritten as (p ∨ r) ∧ (q ∨ r). Try to state why adding ¬G is legitimate: premises entail G means every model of the premises makes G true, so no assignment makes all premises and ¬G true together — exactly unsatisfiability.`,
       },
       {
-        title: "For every, there exists, and why word order matters",
-        body: `The universal quantifier ∀x demands that every allowed x pass the test, while ∃x demands only that at least one x pass. Order therefore changes meaning: ∀x ∃y R(x, y) lets each x have its own witness y, as in "every student has solved a problem", whereas ∃y ∀x R(x, y) requires one shared y, as in "there is one problem every student has solved". To negate a quantified sentence, swap each quantifier and negate the innermost body: the negation of ∃x ∀y P(x, y) is ∀x ∃y ¬P(x, y), because one counterexample already destroys an "all" claim and "all fail" destroys a "someone passes" claim. Mini-example: with domain {1, 2} and R(x, y) meaning x = y, ∀x ∃y R(x, y) is true (choose y = x) but ∃y ∀x R(x, y) is false, since no single y equals both 1 and 2. Edge case: statements here assume a non-empty domain, the assumption the GATE quantifier questions state explicitly. Read quantifiers from left to right as choices in a game. ∀x means an opponent hands you any x. A following ∃y means you may then choose a witness (a suitable y) for that x. Reversing the order reverses who must commit first. That one shared y is a much stronger demand.`,
+        title: "Predicates, quantifiers and nested scope",
+        body: `Propositional logic can only inspect whole sentences. **First-order logic** looks inside them with predicates and quantifiers, which is where statements like “every student has solved some problem” become precise.
+
+### Predicates, domains and quantifiers
+
+A **predicate** P(x) is a statement with a variable, such as “x is even” or “x < y”. It is neither true nor false until x is given a value, or a quantifier binds it. The **domain of discourse** is the set of values the variable may take. Once a domain is fixed, a quantified statement has a truth value:
+
+- **Universal:** ∀x P(x) is true when P(x) holds for every x in the domain.
+- **Existential:** ∃x P(x) is true when P(x) holds for at least one x in the domain.
+- **Uniqueness:** ∃!x P(x) means exactly one x in the domain satisfies P.
+
+The domain is part of the statement, not decoration. “∀x (x² ≥ x)” is true over the integers (check 0 and 1 give equality and all other integers satisfy it) but false over the rationals or reals, where x = 1/2 gives 1/4 < 1/2. On a **finite** domain {a₁, …, aₙ}, ∀x P(x) is the finite conjunction P(a₁) ∧ ⋯ ∧ P(aₙ) and ∃x P(x) is the finite disjunction P(a₁) ∨ ⋯ ∨ P(aₙ); this is why enumerating a small domain is a valid way to test a quantified claim.
+
+### Word order changes who chooses first
+
+With more than one quantifier, the left-to-right order matters. Compare:
+
+- **∀x ∃y R(x, y):** for every x, there is a y that works with that x. The witness y may depend on x. “Every student has solved at least one problem on the list” — each student may have solved a different problem.
+- **∃y ∀x R(x, y):** there is one y that works for every x. A single witness must serve all x. “There is a problem on the list that every student has solved” — much stronger.
+
+Think of a two-player game. When you read a quantifier from left to right, ∀ means the opponent chooses any value, and ∃ means you respond with a value after seeing the opponent's choice. Thus ∀x ∃y lets you respond after x is known, while ∃y ∀x commits you first. If switching the first two quantifiers were always allowed, the two statements would be equivalent; the identity relation on a two-element domain is a one-line counterexample. On {1, 2} with R(x, y) meaning x = y, ∀x ∃y R(x, y) is true (respond y = x), but ∃y ∀x R(x, y) is false because no single y equals both 1 and 2. Switching **adjacent identical** quantifiers is harmless: ∀x∀y is the same as ∀y∀x, and ∃x∃y is the same as ∃y∃x.
+
+### Negating quantifiers
+
+Push a negation through a quantifier by swapping ∀ ↔ ∃ and negating the body:
+
+- ¬∀x P(x) ≡ ∃x ¬P(x): “not all pass” means “at least one fails”. One counterexample destroys a universal claim.
+- ¬∃x P(x) ≡ ∀x ¬P(x): “no one passes” means “everyone fails”.
+- ¬∀x ∃y R(x, y) ≡ ∃x ∀y ¬R(x, y).
+- ¬∃y ∀x R(x, y) ≡ ∀y ∃x ¬R(x, y).
+
+The rule repeats through any number of nested quantifiers. Notice that negation flips the order of dependency too: when false, ∀x∃y breaks at some special x for which every y fails. This is why a counterexample to a ∀∃ claim often has the shape “here is an x, and no y works for it.”
+
+**Try it — play the quantifier game.** The grid is a relation R(x, y) over a small domain. Start with the identity preset x = y and statement ∃y∀x (the widget's shared-witness mode) — it is false while the opposite order ∀x∃y is true. Now switch to the less-than preset x < y on domain {1, 2, 3}: does some single y satisfy x < y for every x? No, so ∃y∀x fails, yet ∀x∃y still holds because each x can pick a larger y. Flip cells to build your own relation and watch the explanation name the witness or the counterexample.
+
+\`\`\`widget
+{"kind":"quantifiers","variant":"shared"}
+\`\`\`
+
+**Quick self-check.** Translate “Not every student passed every exam” into logic. The negation applies to ∀ students, flipping it to “there exists a student” and then to “there exists an exam” inside, giving ∃s ∃e (student s did not pass exam e). A common wrong answer is ∀s ∃e (s did not pass e), which says every student failed at least one exam — similar English, different statement. Also check the negation of “Some student passed every exam”: ∃s∀e Pass(s, e) negates to ∀s∃e ¬Pass(s, e), meaning every student failed at least one exam.`,
       },
       {
-        title: "Collections, counting overlaps once, and one-output rules",
-        body: `A set is a collection; union means "in A or B", intersection means "in both", and difference means "in A but not B". Membership and subset ask different questions: x ∈ A checks an object, while A ⊆ B checks that every element of A appears in B. Each element of a 12-element set is independently in or out of a subset, so there are 2^12 = 4096 subsets. When counting a union, inclusion-exclusion corrects double-counting: |A ∪ B| = |A| + |B| − |A ∩ B|, subtracting overlaps once. A function assigns exactly one output to every input; it is injective (collision-free) when distinct inputs never share an output, surjective when every value in the codomain (the allowed output set) is attained, and bijective (both, hence reversible) when both hold, giving an inverse. A relation allows an input to point nowhere or to several outputs; a function allows neither, which is the single most tested distinction in this area. Inclusion-exclusion works for a simple reason. An element in both sets was counted twice, once in each single count. Subtract the overlap once. Now it is counted exactly once. With three sets, continue the same idea: add singles, subtract pairwise overlaps, then add the triple overlap back, because it was subtracted too many times. Edge case for functions: a constant function sends every input to one output, so with more than one input it is never injective (collision-free), however neatly it is defined.`,
+        title: "Direct proof, contrapositive, contradiction and induction",
+        body: `A **proof** is a finite chain of justified steps from definitions and assumptions to a conclusion. Discrete mathematics uses a small, reliable toolkit; most exam proof questions ask which technique applies or which step of a proposed proof breaks.
+
+### Direct proof, counterexample and existence
+
+To prove an implication **p → q directly**, assume p is true and derive q using definitions and previously proved facts. Example: if n is even, then n² is even. Assume n = 2k for an integer k; then n² = 4k² = 2(2k²), which is twice an integer, hence even.
+
+Not every statement is an implication. To prove a **universal** statement ∀x P(x), take an arbitrary x (not a special one) and prove P(x); the argument must work for every allowed value. To disprove a universal statement, exhibit one **counterexample**. To prove an **existential** statement ∃x P(x), constructing one witness x and verifying P(x) is enough. To disprove it, prove the universal negation ∀x ¬P(x).
+
+A **biconditional** p ↔ q requires both directions: assume p and derive q, then assume q and derive p. Writing “the converse is similar” is fine only when you actually have the converse argument; each direction uses different assumptions.
+
+### Contrapositive and contradiction
+
+Proving the **contrapositive** proves the original because p → q ≡ ¬q → ¬p. Example: “If n² is even, then n is even.” The direct route is awkward, but the contrapositive says “if n is odd, then n² is odd.” Assume n = 2k + 1; then n² = 4k² + 4k + 1 = 2(2k² + 2k) + 1, odd. Done.
+
+**Proof by contradiction** assumes the negation of the whole claim and derives a statement known to be false (often a contradiction of the form r ∧ ¬r or something impossible like 0 = 1). To prove p → q by contradiction, assume p ∧ ¬q and derive a contradiction. To prove √2 is irrational, suppose √2 = a/b in lowest terms; squaring gives a² = 2b², so a is even, say a = 2k; substituting gives 4k² = 2b², so b² = 2k², making b even too. Then a and b share a factor 2, contradicting “lowest terms”. Therefore no such fraction exists.
+
+Contradiction and contrapositive are close relatives. Contrapositive is usually cleaner when you can directly prove ¬q → ¬p; contradiction is natural when you need to use both p and ¬q together, or when the statement has no convenient implication shape (“there are infinitely many primes”).
+
+### Induction and strong induction
+
+**Mathematical induction** proves a statement P(n) for all integers n ≥ n₀ in two steps. The **base case** verifies P(n₀). The **inductive step** assumes P(k) for some arbitrary k ≥ n₀ (the inductive hypothesis) and proves P(k + 1). Together they cover every n ≥ n₀ like a row of falling dominoes.
+
+Example: prove 1 + 3 + 5 + ⋯ + (2n − 1) = n² for n ≥ 1. Base: n = 1 gives 1 = 1². Inductive step: assume the sum of the first k odd numbers is k². Then the sum of the first k + 1 odd numbers is k² + (2(k + 1) − 1) = k² + 2k + 1 = (k + 1)², which is the claimed formula for k + 1. The hypothesis is used inside the algebra, and the base case anchors the chain.
+
+**Strong induction** assumes P(n₀), P(n₀ + 1), …, P(k) all hold and proves P(k + 1). It is equivalent in logical power to ordinary induction, but it is more convenient when the next case depends on several earlier cases, such as factoring every integer n ≥ 2 into primes or the recurrence for matchings in a path. Common induction errors are forgetting the base case, assuming P(k + 1) instead of P(k), proving the step only for k = 1, or using the statement for a smaller case that is not covered by the hypothesis. Starting at n₀ = 5? Then induction proves nothing about n = 2 — the base case must match the claimed range.
+
+**Try it — assemble proofs like a chain.** Shuffle the steps of the contrapositive proof, then check your order. Read each step as an implication: the first line must state the assumption, every later line must depend only on earlier lines, and the last line must explicitly link the contrapositive back to the original claim.
+
+\`\`\`widget
+{"kind":"proofsort","preset":"contrapositive"}
+\`\`\`
+
+Now switch to the induction preset and place the base case first, then the hypothesis, then the step that adds the next term, and finally the conclusion. Ask yourself: which line would be invalid if the inductive hypothesis were deleted? Then try the infinite-primes contradiction and notice that the final step does not just say “impossible” — it says which earlier assumption is contradicted.
+
+**Quick self-check.** Which proof method fits “If a graph has a vertex of odd degree, it has another vertex of odd degree”? A direct proof via the handshake identity works: the sum of all degrees is twice the number of edges, an even number, so odd-degree vertices must come in pairs. Which fits “There is no largest prime”? Contradiction (suppose finitely many, multiply them and add 1). Which fits “Every n ≥ 2 can be written as a product of primes”? Strong induction. Choosing the technique is half the answer in GATE proof questions; also remember that one counterexample is a complete disproof, while checking ten examples is not a proof.`,
       },
       {
-        title: "How many infinities are there? Cardinality and countability",
-        body: `Counting stops working literally at infinity, so size becomes a pairing question: two sets have the same cardinality when a bijection (a perfect one-to-one pairing both ways) exists between them. A set is countably infinite when it pairs perfectly with the natural numbers, which means its elements can be listed one after another with none left over. The integers qualify by the listing 0, 1, −1, 2, −2, 3, −3, …. The rationals qualify too, although no single formula lists them: arrange all fractions p/q in a grid, read the grid diagonally skipping repeats (0/1 equals 0/2) and zeroes in denominators, and every rational is reached after finitely many steps. Finite strings over a finite alphabet are countable for a similar reason: list the empty string, then all strings of length 1, then length 2, and so on, with finitely many at each length. The reals do not qualify. Cantor diagonal argument: suppose every real between 0 and 1 appeared in a list, and build a new number whose first decimal digit is 1 or 2 chosen to differ from the first listed number first digit, whose second digit differs from the second listed number second digit, and so on. Using only digits 1 and 2 avoids the 0.999… ambiguity, and the built number differs from every listed number in at least one place, so the list was never complete. The same idea proves a set can never match its power set (all its subsets): for any proposed pairing, the set of elements paired with a set not containing themselves is a subset nobody is paired with. Hence the subsets of the naturals, equivalently all infinite binary strings, are uncountable. Edge case: countable does not mean finite or even small in density, and a subset of a countable set is always countable, while a subset of an uncountable set may be either.`,
+        title: "Sets, Venn regions and inclusion–exclusion",
+        body: `A **set** is a collection of distinct objects called its elements. We describe it by listing (A = {1, 2, 3}), by a defining property (B = {n ∈ ℤ : n is even}), or by a rule. The **cardinality** |A| is the number of elements; the **empty set** ∅ has 0 elements; the **universal set** U contains every object under discussion. Order and repetition in a roster do not matter: {1, 2} = {2, 1} = {1, 1, 2}.
+
+Two levels of membership are constantly confused:
+
+| Statement | Meaning | How to disprove it |
+|---|---|---|
+| x ∈ A | x itself is one of the elements of A | show x is not in the list/property |
+| A ⊆ B | every element of A is also in B | exhibit one x ∈ A with x ∉ B |
+| A ⊂ B | A ⊆ B and A ≠ B (proper subset) | show A ⊆ B and some b ∈ B is not in A |
+
+Always remember ∅ ⊆ A for every set A, and A ⊆ A for every A. Also {1} ∈ {1, 2} is false while {1} ⊆ {1, 2} is true — the left set contains the number 1, while {1} is a set, not an element of {1, 2} unless the set was written {{1}, 2}.
+
+### Building new sets
+
+The **power set** P(A) is the set of all subsets of A, including ∅ and A itself. If |A| = n, then |P(A)| = 2ⁿ because each element independently faces an in-or-out choice. For A = {1, 2, 3}, P(A) has 8 sets: ∅, three singletons, three pairs and {1, 2, 3}. The **Cartesian product** A × B is the set of ordered pairs (a, b) with a ∈ A and b ∈ B, and |A × B| = |A|·|B|. Pairs are ordered: (1, 2) ≠ (2, 1).
+
+Set operations combine sets just as connectives combine truth values:
+
+- **Union** A ∪ B: elements in A or B (or both). In logic it matches inclusive OR.
+- **Intersection** A ∩ B: elements in both A and B. It matches AND.
+- **Difference** A − B: elements in A that are not in B; A − B = A ∩ B′ where B′ = U − B is the complement.
+- **Symmetric difference** A ⊕ B = (A − B) ∪ (B − A): elements in exactly one of A, B. It matches XOR.
+
+Sets obey distributive, associative, commutative and absorption laws; the ones worth memorising cold are **De Morgan's laws**: (A ∪ B)′ = A′ ∩ B′ and (A ∩ B)′ = A′ ∪ B′, together with A ∪ (B ∩ C) = (A ∪ B) ∩ (A ∪ C) and A ∩ (B ∪ C) = (A ∩ B) ∪ (A ∩ C). A Venn diagram with three sets has 2³ = 8 elementary regions, one for each combination of “inside/outside A, B, C”. Every set expression is a truth condition on those three bits, so you can always test an identity by checking regions instead of guessing.
+
+### Counting what is in a union
+
+Adding cardinalities double-counts overlaps. For two finite sets, **inclusion–exclusion** corrects exactly:
+
+|A ∪ B| = |A| + |B| − |A ∩ B|.
+
+For three sets, add the singles, subtract the pairwise overlaps, then add back the triple overlap because elements in all three were added three times and subtracted three times:
+
+|A ∪ B ∪ C| = |A| + |B| + |C| − |A ∩ B| − |A ∩ C| − |B ∩ C| + |A ∩ B ∩ C|.
+
+Equivalently, the number of elements lying outside every set is |U| − |A ∪ B ∪ C| when all sets live in U. For example, if 25 students pass maths, 20 pass physics, 10 pass both and there are 40 students in total, then 25 + 20 − 10 = 35 pass at least one, leaving 5 who pass neither.
+
+**Try it — shade the truth set.** The diagram tracks three sets A, B, C and all eight regions, including the outside region ∅. The target is ((A ∪ B) ∩ C): predict which regions should light up before clicking, then select every region where the expression is true and press check. Afterwards switch the target to (A ∪ B ∪ C)′ and verify De Morgan's law: being outside all three is the same as being in A′, B′ and C′ at once.
+
+\`\`\`widget
+{"kind":"venn","expr":"union-cap-c"}
+\`\`\`
+
+**Quick self-check.** How many subsets of a 10-element set contain a fixed element x? Fix x inside, and each of the other 9 elements is independently in or out: 2⁹ = 512. How many contain x or do not? All 2¹⁰; no need for inclusion–exclusion on complementary conditions. For a tricky three-set count, draw the Venn regions, label the innermost overlap first, and fill outward rather than plugging into the formula blindly.`,
       },
       {
-        title: "Grouping alike things, and ranking unlike things",
-        body: `A relation is a rule connecting pairs, like rows of a two-column spreadsheet: courses linked to prerequisites, or integers linked when they share a remainder modulo 5. That modulo example groups integers into five families, and it works because the relation is reflexive (every a relates to a), symmetric (a related to b forces b related to a) and transitive (a to b and b to c force a to c): an equivalence relation. Its classes [a] = {x : x relates to a} are either identical or disjoint, so they partition the set into non-overlapping buckets. Testing symmetric against antisymmetric is a classic trap: symmetry requires the reverse pair, antisymmetry forbids both directions unless the elements are equal, so test both directions plus equality explicitly. A relation that is reflexive, antisymmetric and transitive is instead a partial order, where incomparable elements are allowed.`,
+        title: "Cardinality, countability and Cantor's diagonal",
+        body: `For finite sets, “same size” means a bijection (one-to-one pairing) exists. For infinite sets we are not allowed to count, so **bijection becomes the definition**: sets A and B have the same cardinality, written |A| = |B|, exactly when there is a bijection f : A → B. We write |A| ≤ |B| if there is an injection A → B, and |A| < |B| if an injection exists but no bijection does. If both |A| ≤ |B| and |B| ≤ |A|, the Schröder–Bernstein theorem guarantees a bijection, so the comparison behaves like ordinary numbers.
+
+### Countably infinite sets
+
+A set is **countably infinite** when it can be paired with the natural numbers ℕ = {0, 1, 2, …}; equivalently, its elements can be listed in a sequence a₀, a₁, a₂, … with every element appearing eventually. A set that is finite or countably infinite is called **countable**.
+
+- **Integers ℤ** are countable, even though they stretch in both directions: list 0, 1, −1, 2, −2, 3, −3, ….
+- **Ordered pairs ℕ × ℕ** are countable by ranging over diagonals where i + j is constant: (0,0); (1,0), (0,1); (2,0), (1,1), (0,2); and so on. Every pair has finite i + j, so it appears after finitely many diagonals.
+- **Rationals ℚ** are countable: write non-negative fractions p/q in a grid (p and q non-negative, q > 0), walk the diagonals, and skip entries that repeat a value already listed or have q = 0. Every rational appears, so the list is a surjection from ℕ; deleting duplicates gives an enumeration. Negative rationals are handled by interleaving sign as with ℤ.
+- **Finite binary strings** are countable: list the empty string, then all 2¹ strings of length 1, then all 2² of length 2, and so on. Each length contributes finitely many strings, so the concatenation of these finite blocks is a sequence covering every string.
+
+Closure facts are useful in GATE questions: every subset of a countable set is countable; the union of two countable sets is countable; more generally, a countable union of countable sets is countable (walk an infinite grid of blocks and diagonalise, or use ℕ × ℕ). This is why the set of finite strings over any finite alphabet, the set of all finite programs, and the set of all integer polynomials are countable.
+
+### Uncountable sets and diagonalisation
+
+A set that cannot be listed is **uncountable**. The open interval (0, 1) is uncountable; so is the set of real numbers. **Cantor's diagonal argument:** suppose every real in (0, 1) appeared in a list x₀, x₁, x₂, …. Write each xᵢ as a decimal 0.dᵢ₁dᵢ₂dᵢ₃…. Build a new decimal y = 0.e₁e₂e₃… by choosing eᵢ ≠ dᵢᵢ, using only the digits 1 and 2. Then y differs from every listed xᵢ in position i, so y is not in the list, contradicting completeness. Choosing digits 1 and 2 avoids the ambiguity 0.4999… = 0.5000…; every real has at least one expansion not ending in all 9s, and a 1/2-only expansion can never be the all-9s version.
+
+A second route shows the **power set** P(ℕ) is uncountable and, in fact, larger than ℕ. Elements of P(ℕ) correspond to infinite binary sequences (bit i says whether i belongs to the subset), which are infinite strings, not finite ones. Cantor's theorem says there is no surjection from any set A onto P(A): given any proposed pairing f, form the diagonal set D = {a ∈ A : a ∉ f(a)}. If D = f(d) for some d, then d ∈ D exactly when d ∉ f(d) = D, a contradiction. Therefore P(ℕ) is uncountable.
+
+Perspective: ℵ₀ is the cardinality of ℕ; the reals have the uncountable cardinality c. There are as many rationals as natural numbers despite apparent density, and there are more reals in any interval than all rationals combined. For the exam, remember the concrete classifications: ℤ, ℕ × ℕ, ℚ, finite strings, finite subsets of ℕ, and algebraic numbers are countable; ℝ, (0, 1), P(ℕ), infinite binary strings, and the set of all real-valued functions on ℕ are uncountable.
+
+**Try it — a bijection is a perfect pairing.** For equal finite sets, a bijection is nothing more than a perfect pairing: every input has a unique output and every output is used. Choose 4 inputs and 4 outputs, hit “spread”, then click an input to redirect its arrow and watch injectivity and surjectivity change. Set the codomain to 3 and see why no function from 4 inputs to 3 outputs can be both injective and surjective — the finite shadow of the pigeonhole principle, and exactly the “pairing both ways” idea that defines countability with ℕ.
+
+\`\`\`widget
+{"kind":"function","m":4,"n":4}
+\`\`\`
+
+**Quick self-check.** Is the set of all subsets of ℕ that are finite countable? Yes: each finite subset is a finite set of naturals, and those can be listed by size then lexicographically (or paired via a finite-string-like encoding, since each subset has a largest element and is a finite set of pairs). Is the set of all subsets of ℕ countable? No: that is P(ℕ), uncountable as shown above. The difference between finite subsets and all subsets is precisely finite strings (countable) versus infinite binary sequences (uncountable), a classic GATE distinction.`,
       },
       {
-        title: "Rankings with gaps, and moves that can be undone",
-        body: `Subset inclusion shows a partial order that is not a total ranking: {a} ⊆ {a, b} and {b} ⊆ {a, b}, yet {a} and {b} are incomparable. A Hasse diagram draws only immediate "who is directly below whom" links, deleting arrows already implied by transitivity. For two elements, a lower bound lies below both and an upper bound lies above both, but the words greatest and least matter: the meet is the greatest (largest) shared lower bound and the join is the least (smallest) shared upper bound. A lattice is a poset where every pair has a unique meet and join. Algebraically, integer addition illustrates a group: 0 changes nothing, addition associates, every a is undone by −a, and closure holds. A monoid keeps closure, associativity and identity but drops inverses — and inverses can genuinely fail: modulo 8, multiplying by 2 never yields remainder 1, so 2 has no multiplicative inverse even though it is non-zero. Subsets give a concrete lattice. For two sets, their meet (greatest shared lower bound) is their intersection, and their join (least shared upper bound) is their union. Intersection is the largest set inside both. Union is the smallest set containing both. A total order is the special edge case with no gaps at all: every pair is comparable, unlike subsets {a} and {b}.`,
+        title: "Relations, closures and equivalence classes",
+        body: `A **binary relation** R on a set A is a subset of A × A: a collection of ordered pairs (a, b). We write a R b for (a, b) ∈ R. Relations describe “who is connected to whom” — equality, less-than, divisibility, same-remainder modulo 5, reachability in a network. Three representations are interchangeable: a set of ordered pairs, an |A| × |A| **adjacency (Boolean) matrix** with a 1 in row a, column b when a R b, and a **directed graph** with an arrow a → b for each pair. The matrix view is especially useful for checking properties one row or column at a time.
+
+### Five properties, read from quantifiers
+
+Let R be a relation on A (assume A is non-empty when testing reflexivity):
+
+| Property | Formal condition | Intuition |
+|---|---|---|
+| Reflexive | ∀a ∈ A, (a, a) ∈ R | every element relates to itself; diagonal of matrix all 1s |
+| Irreflexive | ∀a ∈ A, (a, a) ∉ R | no element relates to itself; diagonal all 0s |
+| Symmetric | ∀a, b, (a, b) ∈ R → (b, a) ∈ R | every arrow has a return arrow; matrix is symmetric |
+| Antisymmetric | ∀a, b, (a, b) ∈ R ∧ (b, a) ∈ R → a = b | two-way arrows only between equal elements |
+| Transitive | ∀a, b, c, (a, b) ∈ R ∧ (b, c) ∈ R → (a, c) ∈ R | you can shortcut any two-step chain |
+| Asymmetric | ∀a, b, (a, b) ∈ R → (b, a) ∉ R | no pair relates in either/both direction both ways; implies irreflexive |
+
+Two common traps. First, **not symmetric** is weaker than **antisymmetric**: antisymmetry forbids a two-way pair of distinct elements, while “not symmetric” only says some arrow lacks its reverse. The relation “divides” on {1, 2, 4} is anticommutative in this sense: 1 | 2 but 2 does not divide 1; it is symmetric? No, and indeed it is antisymmetric (if a | b and b | a for positive integers then a = b). Second, the **equality relation** is reflexive, symmetric, antisymmetric and transitive all at once — symmetry and antisymmetry are not opposites. The **empty relation** on a non-empty set is symmetric, antisymmetric and transitive, but not reflexive. Reflexivity and irreflexivity are exact opposites; symmetry and asymmetry are not.
+
+### Closures
+
+A **closure** of R with respect to a property is the smallest relation containing R that has that property (intersection of all relations containing R with the property).
+
+- **Reflexive closure:** R ∪ {(a, a) : a ∈ A}. Add exactly the missing diagonal pairs.
+- **Symmetric closure:** R ∪ R⁻¹, where R⁻¹ = {(b, a) : (a, b) ∈ R}. Add the reverse of every off-diagonal pair.
+- **Transitive closure R⁺:** add (a, c) whenever there is a directed path of length ≥ 1 from a to c in R. Equivalently R ∪ R² ∪ R³ ∪ …, where R² = R ∘ R. Matrix powers with Boolean arithmetic compute it; repeated squaring or Floyd–Warshall is efficient for large sets. The **reflexive–transitive closure** R* allows paths of length 0 as well, so it adds the diagonal.
+
+Closures can force chains: if (1, 2) and (2, 3) are in R, transitivity forces (1, 3); if (2, 1) is also present, it forces (3, 1) and (2, 2), (3, 3) through combined steps. Always compute transitive closure on the whole relation, not just on the original pairs once.
+
+### Equivalence relations and partitions
+
+A relation that is **reflexive, symmetric and transitive** is an **equivalence relation**. Its **equivalence class** of a is [a] = {x ∈ A : x R a}. Classes are either identical or disjoint: if c ∈ [a] ∩ [b], then a R c and b R c, so symmetry gives c R b and transitivity gives a R b, hence [a] = [b]. Every element belongs to its own class by reflexivity. Therefore the classes form a **partition** of A — a collection of non-empty, pairwise disjoint subsets whose union is A.
+
+The converse also holds: every partition defines an equivalence relation by declaring two elements related when they lie in the same block. This one-to-one correspondence between equivalence relations and partitions is a favourite GATE idea. Examples: congruence modulo m partitions ℤ into m classes of equal remainders; “same parity” gives two classes (odd, even); “same first letter” partitions words by initial; equality gives singleton classes; the universal relation gives one class; the empty relation is not reflexive and so is not an equivalence relation on a non-empty set. **Counting** equivalence relations on an n-element set is counting partitions, the Bell number Bₙ; partitions into exactly k classes are counted by the Stirling number S(n, k), developed later.
+
+**Try it — inspect a relation as a matrix.** Load the same-parity preset: it is an equivalence relation with classes {1, 3} and {2, 4}. Click each property chip to see the witness cells highlighted; click individual cells to break symmetry or transitivity and watch the verdicts update. Then run “transitive closure” after creating a chain and see the shortcut pairs added. Switch to x ≤ y to see a reflexive, antisymmetric, transitive relation (a partial order) that is not symmetric, and to x = y to see symmetry and antisymmetry together.
+
+\`\`\`widget
+{"kind":"relation","preset":"parity"}
+\`\`\`
+
+**Quick self-check.** On A = {1, 2, 3}, how many pairs must a relation contain to be reflexive? At least 3, the diagonal pairs (1,1), (2,2), (3,3). If a relation is symmetric and contains (1, 2), what else must it contain? (2, 1) — that is one extra pair, and transitivity with itself yields nothing new unless other pairs combine. What are the equivalence classes of congruence mod 4 on {0, 1, 2, 3, 4, 5, 6}? {0, 4}, {1, 5}, {2, 6}, {3}.`,
       },
       {
-        title: "Lattices with complements: Boolean algebras you can compute in",
-        body: `A lattice is a partial order where every pair has a meet (greatest lower bound, the largest element below both) and a join (least upper bound, the smallest element above both). A Boolean algebra is a lattice with three extra gifts: a bottom element 0 below everything, a top element 1 above everything, every element a has a complement a′ with a ∧ a′ = 0 and a ∨ a′ = 1, and the distributive laws a ∧ (b ∨ c) = (a ∧ b) ∨ (a ∧ c) and its dual. Subsets give the model to memorise: under ⊆, meet is intersection, join is union, 0 is the empty set, 1 is the whole set, and complement is set difference from the whole set; the De Morgan identities (a ∪ b)′ = a′ ∩ b′ and (a ∩ b)′ = a′ ∪ b′ are then ordinary set facts. Divisors of a number under divisibility form a lattice that is usually not Boolean: meet is gcd (greatest common divisor) and join is lcm (least common multiple), so for 12 the meet of 4 and 6 is 2 and their join is 12. But in that lattice candidate complements for 2 fail: a complement x needs gcd(2, x) = 1, forcing x to be 1 or 3, yet lcm(2, x) = 12 needs x to be a multiple of 6, and no divisor is both. Facts worth keeping: complements are unique in a distributive lattice, every finite Boolean algebra has a number of elements that is a power of two (it is isomorphic to the power set of its atoms, the minimal nonzero elements), and propositional logic is a Boolean algebra with ∨ as join, ∧ as meet and ¬ as complement. Edge case: a lattice can have 0 and 1 without complements, and can have complements without distributivity; Boolean means all the gifts together, not any one of them.`,
+        title: "Partial orders, Hasse diagrams, lattices and Boolean algebra",
+        body: `A **partial order** is a relation R on A that is **reflexive, antisymmetric and transitive**. The pair (A, R) is a **partially ordered set**, or poset; we usually write a ≼ b instead of a R b. “Partial” means some pairs may be **incomparable**: neither a ≼ b nor b ≼ a. If every pair is comparable, the order is a **total order** (linear order), such as ≤ on the integers or ⊆ on the power set of a one-element set. Subset inclusion on P({1, 2, 3}) is partial, not total: {1} and {2} are incomparable.
+
+Standard examples: (ℤ, ≤); (positive integers, divisibility |), where a ≼ b iff a divides b; (P(S), ⊆); the divisor lattice of n where x ≼ y iff x divides y. Notice that divisibility is reflexive (a | a), antisymmetric for positive integers (a | b and b | a imply a = b), and transitive.
+
+### Hasse diagrams and special elements
+
+The **Hasse diagram** of a finite poset draws elements as points with larger elements above smaller ones, and joins covers only: x is covered by y (x ⋖ y) when x ≺ y and no z lies strictly between them. Reflexive loops and transitive shortcuts are omitted because they can be read off from paths upward. Example: the Hasse diagram of P({a, b, c}) is a cube's skeleton: ∅ at the bottom, three singletons in the next layer, three pairs above them, {a, b, c} at the top; the edge from ∅ to {a, b} is omitted because it is already implied by ∅ ⊆ {a} ⊆ {a, b}.
+
+Be precise about four words that look similar:
+
+- **Minimal:** no element is strictly below it. **Maximal:** no element is strictly above it. There can be several of each.
+- **Least (bottom, 0):** below or equal to every element. **Greatest (top, 1):** above or equal to every element. If they exist, they are unique and must be the only minimal/maximal element respectively.
+
+In the poset ({2, 3, 6, 12}, divisibility), 2 and 3 are both minimal and incomparable, 12 is the only maximal element and also the greatest. In a poset of two incomparable elements a, b, both are maximal, and there is no greatest element. “Maximal” is a local statement (nothing above), “greatest” is a global statement (above everything); conflating them is a classic exam trap. Analogous definitions hold for minimum/least.
+
+For a subset S of a poset, an **upper bound** of S is an element above every member of S; a **lower bound** is below every member. A **least upper bound** (lub, sup, **join**) is an upper bound that is ≤ every other upper bound. A **greatest lower bound** (glb, inf, **meet**) is a lower bound that is ≥ every other lower bound. When they exist, meet and join are unique by antisymmetry. Notation: a ∧ b = meet, a ∨ b = join — note that these symbols match set intersection/union and propositional AND/OR, which is not an accident.
+
+### Lattices, distributivity and Boolean algebras
+
+A **lattice** is a poset in which every pair of elements has a meet and a join. Every non-empty finite lattice has a bottom 0 (meet of all elements) and top 1 (join of all elements). In a lattice the operations satisfy absorption, idempotence, commutativity and associativity; a lattice is **distributive** when meet distributes over join (and equivalently join over meet):
+
+a ∧ (b ∨ c) = (a ∧ b) ∨ (a ∧ c).
+
+A **Boolean algebra** is a distributive lattice with bottom 0, top 1, and a **complement** a′ for every element satisfying a ∧ a′ = 0 and a ∨ a′ = 1. In a distributive lattice complements are unique (if a′ and a″ both worked, a′ = a′ ∨ (a ∧ a″) = (a′ ∨ a) ∧ (a′ ∨ a″) = a′ ∨ a″ and symmetrically a″ ≤ a′). A complemented lattice without distributivity can have multiple complements, so all the axioms matter.
+
+The two models to know:
+
+- **Power set lattice (P(S), ⊆):** meet is ∩, join is ∪, 0 = ∅, 1 = S, complement is S − A. It is a Boolean algebra with 2^{|S|} elements; distributive laws are exactly set distributivity. It is the canonical finite Boolean algebra.
+- **Divisor lattice Dₙ** of positive divisors of n, ordered by divisibility: meet is gcd, join is lcm, bottom 1, top n. It is distributive. It is a Boolean algebra exactly when n is **squarefree** (product of distinct primes). For n = 30 = 2·3·5, D₃₀ has 8 divisors and is isomorphic to P({2, 3, 5}): each divisor corresponds to its set of prime factors, gcd is intersection of prime sets and lcm is union. For n = 12 = 2²·3, the divisors are 1, 2, 3, 4, 6, 12; element 2 has no complement because a complement x would need gcd(2, x) = 1 (so x is odd) and lcm(2, x) = 12 (impossible since x ∈ {1, 3}). Still distributive and still has 0 and 1, but not Boolean.
+
+Two consequences worth quoting: in a distributive lattice each element has at most one complement, and every finite Boolean algebra has 2ᵏ elements for some k (it is isomorphic to the power set of its atoms — minimal non-zero elements). A finite lattice with 6 elements can look like a lattice but cannot be Boolean, since 6 is not a power of 2.
+
+**Try it — meet, join and complements live.** In D₁₂ click 4 and 6: the widget reports meet = gcd(4, 6) = 2 and join = lcm(4, 6) = 12, highlighting the cover path through the diagram. Click 2 and inspect its complement check: none exists. Now switch n to 30; every element acquires a unique complement and the badge changes to “Boolean algebra ✓” with 8 = 2³ elements. Try n = 8 to see a chain (four divisors) that is a lattice but not complemented, and n = 6 to see a 4-element Boolean algebra.
+
+\`\`\`widget
+{"kind":"lattice","n":12}
+\`\`\`
+
+**Quick self-check.** In (P({1, 2, 3, 4}), ⊆), what is the meet and join of {1, 2} and {2, 3}? Meet {2}, join {1, 2, 3}; complement of {1, 2} is {3, 4}. How many elements does a Boolean algebra with 4 atoms have? 2⁴ = 16. In D₁₈, is 6 the meet of 12 and 18? D₁₈ has divisors 1, 2, 3, 6, 9, 18 (12 is not a divisor of 18), so use elements inside D₁₈: meet(6, 9) = gcd(6, 9) = 3 and join(6, 9) = lcm(6, 9) = 18. Is D₁₈ Boolean? No — 18 = 2·3² is not squarefree, so it has 6 divisors (not a power of 2) and 3 has no complement.`,
       },
       {
-        title: "Networks, trees, two-colouring, and pairing up",
-        body: `A graph joins vertices by edges; always ask what an edge means, since undirected edges work both ways, directed edges carry direction, and weighted edges carry cost. A path is a route, a cycle returns to its start, and a connected component is one island of mutually reachable vertices. A tree is a connected graph with no cycle, and a tree on n vertices has exactly n − 1 edges because each new vertex needs exactly one edge to attach without closing a cycle; thus a 12-vertex tree has 11 edges. Summing degrees counts every edge twice, once at each endpoint. A graph is bipartite exactly when it has no odd cycle, since alternating two colours around an odd cycle forces the last edge to join equal colours. A matching is a set of edges sharing no endpoint; maximal means no edge can be added locally, while maximum means largest cardinality globally, and the two often differ.`,
+        title: "Functions, composition and counting mappings",
+        body: `A **function** f : A → B is a rule assigning to each element a ∈ A exactly one element f(a) ∈ B. The set A is the **domain**, B is the **codomain**, the **image** (or range) is f(A) = {f(a) : a ∈ A} ⊆ B, and the **preimage** of b is f⁻¹({b}) = {a ∈ A : f(a) = b}. The codomain is the allowed output set; the image is the set actually hit. Repetition of outputs is allowed and unused outputs are allowed — a function is not required to be “onto” or collision-free unless we say so. For example f : ℝ → ℝ, f(x) = x² has image [0, ∞); it never outputs −1 even though −1 is in the codomain. A constant function sends every input to one fixed value; the identity function id_A(a) = a sends each element to itself.
+
+Two views are useful to keep side by side. As a relation, f ⊆ A × B must satisfy **totality** (every a ∈ A appears in exactly one pair) and **single-valuedness** (no a appears with two different outputs). Its adjacency matrix has exactly one 1 in every row. A relation can have rows with zero or several 1s; that is the entire difference between a relation and a function.
+
+### Injective, surjective, bijective
+
+Let f : A → B. Then:
+
+- **Injective (one-to-one):** f(a₁) = f(a₂) implies a₁ = a₂. Equivalently, distinct inputs always have distinct outputs; every output in the image has exactly one preimage. Proof template: assume f(x) = f(y) and derive x = y.
+- **Surjective (onto):** for every b ∈ B there exists a ∈ A with f(a) = b. Equivalently, image f(A) = B; every codomain element has at least one preimage.
+- **Bijective:** both injective and surjective. Each element of B has exactly one preimage, so the arrows form a perfect pairing between A and B.
+
+A bijection has a two-sided **inverse** function f⁻¹ : B → A defined by f⁻¹(b) = the unique a with f(a) = b. Conversely, a function has an inverse iff it is bijective. If f : A → B and g : B → C are bijections, then g ∘ f is a bijection and (g ∘ f)⁻¹ = f⁻¹ ∘ g⁻¹ — the order reverses.
+
+For finite sets of sizes |A| = m and |B| = n, the Pigeonhole Principle gives quick obstructions: if m > n, two inputs must share an output, so f cannot be injective; if m < n, at most m outputs can be hit, so f cannot be surjective. Consequently, when m = n, the three properties collapse: **injective ⇔ surjective ⇔ bijective**. This equivalence is special to finite sets: f : ℕ → ℕ, f(n) = 2n is injective but not surjective; g(n) = ⌊n/2⌋ is surjective but not injective; yet both sets have the same cardinality. On infinite sets, “same size” is defined by existence of some bijection, not by this equivalence.
+
+### Counting functions between finite sets
+
+Let A have m elements and B have n elements. The number of functions A → B is **nᵐ**, because each of the m inputs independently chooses one of n outputs.
+
+- **Injective functions:** choose the images of the inputs one at a time without repeating: n(n − 1)⋯(n − m + 1) = n!/(n − m)! = P(n, m) when m ≤ n, and 0 when m > n.
+- **Bijections:** only when m = n, and then m! = P(m, m).
+- **Surjective functions:** counted by inclusion–exclusion (developed with Stirling numbers later): for i = 0, …, n, exclude the i missing outputs, giving Σᵢ (−1)ⁱ C(n, i)(n − i)ᵐ. Equivalently n! S(m, n), where S(m, n) partitions the m inputs into n nonempty unlabelled fibres and n! matches those blocks to the n outputs.
+- **Neither / exactly one property:** count directly or use total minus the union of cases; drawing a two-circle picture with “collisions” and “missed outputs” prevents double subtraction.
+
+### Composition
+
+For f : A → B and g : B → C, (g ∘ f)(x) = g(f(x)). Composition is associative. The basic implications run in one direction:
+
+- If g ∘ f is injective, then f is injective (if f(x) = f(y), applying g gives g(f(x)) = g(f(y)), so x = y). It does **not** force g to be injective — g may collide on outputs that f never uses.
+- If g ∘ f is surjective, then g is surjective (every c ∈ C is hit as g(f(a)); b = f(a) witnesses it). It does **not** force f to be surjective.
+- If f and g are both injective, then g ∘ f is injective; if both are surjective, then g ∘ f is surjective. The converses of the first two bullets fail: f(x) = x on {1} and g constant on {1, 2} gives a constant (therefore non-injective) composition; swapping roles with non-surjective pieces shows the other trap.
+
+**Try it — watch collisions and missed outputs.** With 4 inputs and 3 outputs, click “constant” to see a function with three missed outputs; click “collide” for extra collisions; then cycle inputs to try to remove collisions. The counters show all functions 3⁴ = 81, injections P(3, 4) = 0 (too many inputs), surjections 36, bijections 0. Switch the codomain to 4: injections become 24, surjections 24 and bijections 24 — all three coincide for equal finite sizes. Switch domain to 3 and codomain 4 to see injections 24 but surjections 0.
+
+\`\`\`widget
+{"kind":"function","m":4,"n":3}
+\`\`\`
+
+**Quick self-check.** Let f : {1, 2, 3} → {a, b} be f(1) = a, f(2) = a, f(3) = b. Is f injective? No (1 and 2 collide). Surjective? Yes (both a and b are hit). How many functions from a 5-element set to a 2-element set? 2⁵ = 32. How many are surjective? All except the two constant functions, 32 − 2 = 30; the inclusion–exclusion formula gives 2⁵ − C(2,1)·1⁵ = 32 − 2 = 30. Can a composition g ∘ f be surjective while f is not? Yes: f : {1, 2} → {1, 2, 3} with f(1) = 1, f(2) = 2, then g : {1, 2, 3} → {1, 2} with g(1) = 1, g(2) = 2, g(3) = 1; g ∘ f is surjective even though f misses 3.`,
       },
       {
-        title: "Pairing two sides without a bottleneck: Hall and König",
-        body: `Picture assigning students on the left to distinct projects on the right, with an edge whenever a student is willing and able to take a project. A matching that saturates the left side (every student assigned) is exactly what a timetable needs. Hall condition says when one exists: for every subset S of students, the projects they collectively want, written N(S), must be at least as many as the students, |N(S)| ≥ |S|. Necessity is immediate, since S students need |S| distinct projects among their wants. Sufficiency is the theorem: if the condition holds for all S, a left-saturating matching always exists. A failure is equally concrete: two students who both want only project 1 form S of size 2 with N(S) of size 1, so no assignment can satisfy both, and Hall failure is a certificate, not a suspicion. König theorem then prices bipartite matchings from the other side: in a bipartite graph, the size of a maximum matching equals the size of a minimum vertex cover, where a vertex cover touches every edge. In the two-student failure, the maximum matching has size 1 and the single project vertex {1} is a vertex cover of size 1, so equality holds. The defect form of Hall generalises the certificate: the maximum matching size is |L| minus the largest shortfall |S| − |N(S)| over all subsets S of the left side. Edge cases: maximum means largest overall, while maximal means only that no edge can be added locally, and a maximal matching can be smaller; König equality is a bipartite theorem and fails on a triangle, where the maximum matching has size 1 but every vertex cover needs 2 vertices.`,
+        title: "Groups, monoids, subgroups and Lagrange's theorem",
+        body: `A **binary operation** ∗ on a non-empty set G assigns to every ordered pair (a, b) an element a ∗ b ∈ G. Closure is part of saying ∗ is an operation. The axioms then arrive in layers:
+
+| Structure | Axioms | Missing ingredient |
+|---|---|---|
+| **Semigroup** | closure, associativity: (a ∗ b) ∗ c = a ∗ (b ∗ c) | no identity required |
+| **Monoid** | semigroup + identity e with e ∗ a = a ∗ e = a | inverses may be missing |
+| **Group** | monoid + for every a there is b with a ∗ b = b ∗ a = e | — |
+| **Abelian group** | group + commutativity a ∗ b = b ∗ a | — |
+
+A **left identity** satisfies e ∗ a = a for all a; a right identity satisfies a ∗ e = a. If an identity exists and is two-sided it is unique: if e and e′ are both identities, e = e ∗ e′ = e′. Inverses in a group are unique, and cancellation holds: a ∗ b = a ∗ c implies b = c; b ∗ a = c ∗ a implies b = c. Order matters in non-abelian groups: (a ∗ b)⁻¹ = b⁻¹ ∗ a⁻¹, not a⁻¹ ∗ b⁻¹.
+
+### Examples that separate the axioms
+
+- **(ℤ, +)** is an abelian group: identity 0, inverse −a. **(ℕ, +)** is only a monoid if 0 ∈ ℕ (identity 0, no additive inverses for positive integers); it is not a group.
+- **(ℤₙ, + mod n)** is an abelian group with identity 0; inverse of a is n − a (mod n).
+- **(ℤₚ*, × mod p)** for prime p is an abelian group with identity 1; every non-zero residue has an inverse because p is prime (found by extended Euclid / Fermat). For **composite** n, the non-zero residues mod n are not closed under inverse: in **ℤ₈ under ×**, 2 has no inverse because 2b mod 8 is always even, never 1. It is a monoid (identity 1, associative) but not a group.
+- **(S₃, ∘)**, the six permutations of {1, 2, 3} under composition, is a group of order 6 but **not abelian**: the transposition (12) followed by the cycle (123) differs from the reverse order. Any permutation group is non-abelian once n ≥ 3.
+- **V₄ = {1, 3, 5, 7} under multiplication mod 8** is an abelian group of order 4 in which every element squares to 1. It is not cyclic because no single element generates all four; it is isomorphic to ℤ₂ × ℤ₂.
+- **Sets under union** form a monoid with identity ∅ (no inverses except ∅); sets under symmetric difference form an abelian group with identity ∅ where every element is its own inverse. Same underlying set, different operations, different structures.
+- **Strings over an alphabet under concatenation** form a monoid with identity the empty string; it is not commutative (ab ≠ ba).
+
+### Order, subgroups, cyclic groups and Lagrange
+
+The **order of a group** |G| is its number of elements. The **order of an element** a ∈ G is the smallest positive integer k with aᵏ = e (if none exists the element has infinite order). In any finite group every element has finite order: the powers a, a², a³, … repeat, and cancellation yields aᵏ = e for some k ≤ |G|.
+
+A non-empty subset H ⊆ G is a **subgroup**, written H ≤ G, if H is a group under the same operation. Criterion: H is a subgroup iff H is nonempty and closed under the operation and inverses (h, k ∈ H ⇒ hk ∈ H and h⁻¹ ∈ H). Equivalently for finite G, a nonempty subset closed under the operation is already a subgroup. Every group has the trivial subgroups {e} and G itself. Examples in ℤ₆: {0, 3} and {0, 2, 4} are subgroups of sizes 2 and 3.
+
+A group is **cyclic** if some element g generates it: G = ⟨g⟩ = {gᵏ : k ∈ ℤ}. The generated subgroup ⟨g⟩ consists of powers of g; if g has order m, then |⟨g⟩| = m and ⟨g⟩ = {e, g, g², …, gᵐ⁻¹}. ℤ₆ is cyclic (1 and 5 each generate it; 2 has order 3, 3 has order 2). ℤ₅* is cyclic of order 4 generated by 2: 2, 4, 3, 1. V₄ and S₃ are not cyclic. Every cyclic group is abelian, but the converse fails (V₄ is abelian, not cyclic).
+
+**Lagrange's theorem:** if G is a finite group and H ≤ G, then |H| divides |G|. The proof partitions G into left cosets aH = {a ∗ h : h ∈ H}, one for each coset representative; distinct cosets are either equal or disjoint (if aH and bH share an element, b⁻¹a ∈ H and then aH = bH), and each coset has exactly |H| elements because left multiplication by a is a bijection. So |G| = [G : H]·|H|, where the index [G : H] is the number of cosets. Immediate corollaries: the order of every element divides |G|; a group of prime order has only {e} and G as subgroups and is cyclic; if H has order |G|/2 it is normal (two cosets). One caution: the converse of Lagrange fails in general — a group whose order is divisible by d need not have a subgroup of order d.
+
+**Homomorphisms in one paragraph.** A map φ : G → H between groups is a homomorphism if φ(a ∗ b) = φ(a) ∘ φ(b). Then φ(e_G) = e_H and φ(a⁻¹) = φ(a)⁻¹ automatically; the kernel {g : φ(g) = e_H} is a subgroup of G and the image φ(G) is a subgroup of H. A bijective homomorphism is an isomorphism. Kernels are normal subgroups, and quotient groups G/N exist when N is normal (gNg⁻¹ = N for all g).
+
+**Try it — classify an operation from its full table.** The lab starts with (ℤ₆, +). Guess its class before revealing anything, then inspect the table, element orders, inverses and subgroups. Switch to ℤ₈ under multiplication and watch the checker report “monoid” because 0, 2, 4, 6 lack inverses. Try S₃ and find non-commuting pairs. Try V₄ and verify every non-identity element has order 2 so no element generates the group, and ℤ₅* to see a cyclic multiplicative group.
+
+\`\`\`widget
+{"kind":"group","preset":"z6"}
+\`\`\`
+
+**Quick self-check.** Is ({1, 2, 3, 4}, × mod 5) a group? Yes — non-zero residues mod 5, order 4, cyclic generated by 2. Is ({0, 1, 2, 3}, × mod 4) a group? No: 2 has no inverse (2·0=0, 2·1=2, 2·2=0, 2·3=2 mod 4). Can a group of order 6 have an element of order 4? No — Lagrange says element order divides 6. Can a monoid fail commutativity but still be a group? Yes, S₃ is associative, has identity, has inverses, but is not commutative. Which axiom fails for strings under concatenation if you delete the empty string? Identity (and inverses already fail), so it becomes only a semigroup.`,
       },
       {
-        title: "Colouring with few colours: the chromatic number chi",
-        body: `A proper colouring gives adjacent vertices different colours, and the chromatic number χ(G) is the smallest number of colours that suffices for that graph. Two colours suffice exactly for bipartite graphs, which is the no-odd-cycle test already seen. Lower bounds come from cliques: a clique (a set of pairwise adjacent vertices) needs a distinct colour per vertex, so the clique number ω(G), the size of the largest clique, satisfies ω(G) ≤ χ(G). That bound is not always tight. An odd cycle has no triangle, so ω = 2, yet around the cycle colours must alternate and the odd closing edge forces a third colour, giving χ = 3. A complete graph Kₙ needs all n colours, so χ(Kₙ) = n. A wheel formed by a 5-cycle rim plus one hub joined to every rim vertex needs 4 colours: the rim needs 3, the hub is adjacent to rim vertices of all three colours, so it needs a fourth, and four clearly suffice. Upper bounds come from degree: greedy colouring one vertex at a time never needs more than Δ + 1 colours, where Δ is the maximum degree, because a vertex has at most Δ already-coloured neighbours; Brooks theorem improves this to Δ colours except for complete graphs and odd cycles. Planar graphs (drawable without crossings) need at most 4 colours by the four-colour theorem. Edge case: greedy colouring depends on order and can waste colours, so the number a greedy pass uses is an upper bound on χ, never a proof that fewer colours are impossible; proving χ ≥ k needs a structural argument such as a clique, an odd cycle for k = 3, or the wheel argument above for k = 4.`,
+        title: "Permutations and combinations",
+        body: `Before choosing any formula, answer four questions: **Are we choosing or arranging? Is order part of the outcome? Is repetition allowed? Are the objects distinct or of identical types?** Every counting mistake is usually a misread word in one of those questions, not an algebra error.
+
+### Two basic rules
+
+The **product rule** applies when a task splits into sequential stages: if stage 1 has r₁ outcomes and stage 2 has r₂ outcomes for each of those, the pair of stages has r₁r₂ outcomes. A 4-character PIN from digits has 10⁴ outcomes because each position independently contributes 10. The **sum rule** applies when the possibilities split into disjoint cases: if case 1 has r₁ outcomes and case 2 has r₂ outcomes and no outcome is in both, the total is r₁ + r₂. A word starting with A and a word starting with E are disjoint cases.
+
+**Complement counting** counts the opposite and subtracts: number of valid outcomes = total − invalid, provided “invalid” is one well-defined event. “At least one” statements are almost always faster as total − none. Be careful when combining overlapping bad events: subtracting each bad count separately double-subtracts overlaps, which is where inclusion–exclusion enters.
+
+### Permutations and arrangements
+
+An **arrangement** treats order as part of the identity: ABC and CBA are different. For n distinct objects arranged in a row, there are **n!** orders. Choosing and arranging only r of them gives the **r-permutation**
+
+**P(n, r) = n!/(n − r)! = n(n − 1)⋯(n − r + 1).**
+
+When each position may independently repeat any of n symbols, there are **nʳ** strings of length r (a function from r positions to n symbols). When some objects are identical, divide by the factorials of the identical counts: the number of distinct arrangements of a multiset with n₁ copies of type 1, …, nₖ copies of type k is **n!/(n₁!n₂!⋯nₖ!)**. Example: BALLOON has 7 letters with L repeated twice and O repeated twice, so it has 7!/(2!·2!) = 5040/4 = 1260 distinct strings.
+
+For **circular arrangements** of n distinct objects up to rotation, fix one object to kill rotational symmetry and arrange the remaining n − 1 around it: **(n − 1)!**. If reflections also count as the same (seating around an unoriented circle / bracelets of rotatable beads?), one usually divides by 2 when no arrangement is fixed by a reflection and n ≥ 3, giving (n − 1)!/2; for asymmetric decorations that is fine, but symmetric patterns require Burnside's lemma, so rely on the direct fix-one-object method unless reflections are explicitly identified.
+
+**Blocks and gaps.** When certain items must be adjacent, tie them into one block, arrange the block with the others, then multiply by the internal arrangements of the block. Six people in a circle with A and B adjacent: treat (AB) as one unit with the other four people — five units in a circle give (5 − 1)! = 24 arrangements, and A, B can swap inside the block in 2 ways, so 48. When items must not be adjacent, first arrange the others, then choose gaps for the restricted items.
+
+### Combinations and selections
+
+A **combination** ignores order: choosing an r-element subset from n distinct objects gives the binomial coefficient
+
+**C(n, r) = n!/(r!(n − r)!) = P(n, r)/r!.**
+
+Why divide by r!? Start with ordered r-tuples, P(n, r); each unordered set has r! different orderings, all counted as separate tuples, so divide by r!. Key identities: C(n, r) = C(n, n − r) (choosing r is the same as leaving out n − r); C(n, 0) = C(n, n) = 1; Pascal's rule C(n, r) = C(n − 1, r − 1) + C(n − 1, r) (the chosen subset either contains a fixed element or it does not); Vandermonde Σᵢ C(m, i)C(n, r − i) = C(m + n, r) (choose r from two groups by splitting how many come from the first). Choosing r objects from n types with repetition allowed is **C(n + r − 1, r)**, derived next with stars and bars.
+
+**Arrangements with restrictions: decide the case split first.** How many committees of 3 from 7 people? C(7, 3) = 35. With 5 women and 4 men, how many committees of 4 have at least one woman? Total C(9, 4) − all-men C(4, 4) = 126 − 1 = 125. How many 4-letter strings from the letters of BALLOON with no repeated letter? Choose 4 distinct letters from the 5 types and arrange: P(5, 4) = 120. The same phrase “4-letter strings” with repeats allowed would be 5⁴ unless the available multiplicity binds, so read carefully.
+
+**Try it — predict the count under each switch.** Start with n = 7 kinds, r = 3, selections where order is ignored and repetition is forbidden: 35 committees, matching C(7, 3). Enter your guess first. Then switch **order matters** on: every unordered set splits into 3! = 6 orderings, so the count jumps to P(7, 3) = 210. Turn **repetition allowed** on while order is ignored: combinations with repetition C(7 + 3 − 1, 3) = C(9, 3) = 84. Turn order back on: 7³ = 343. Look at the first outcomes listed before revealing — the widget is literally listing what each formula counts.
+
+\`\`\`widget
+{"kind":"counting","n":7,"r":3,"ordered":false,"repeat":false}
+\`\`\`
+
+**Quick self-check.** In a race with 8 distinct runners, how many ways can the gold, silver and bronze medals be awarded? P(8, 3) = 8·7·6 = 336 (ordered). How many ways to choose a 3-person podium committee (no order)? C(8, 3) = 56. How many distinct strings can be formed from MISSISSIPPI (11 letters: M×1, I×4, S×4, P×2)? 11!/(1!·4!·4!·2!) = 34650. How many ways to seat 5 people around a round table? (5 − 1)! = 24. How many 5-letter strings using A, B, C with exactly two As? Choose positions for A: C(5, 2) = 10; fill the remaining 3 positions with B or C: 2³ = 8; total 80.`,
       },
       {
-        title: "Drawing without crossings: planarity and Euler's formula",
-        body: `A graph is planar when it can be drawn in the plane with edges as curves that never cross except at endpoints. Crossings in one particular drawing prove nothing, because edges can often be routed around the other way; planarity is about whether some drawing avoids crossings. For a connected planar drawing, faces are the regions into which the edges divide the plane, counting the unbounded outer face, and Euler formula says V − E + F = 2 for vertices, edges and faces. Example: the tetrahedron graph K₄ has V = 4, E = 6 and F = 4 triangular faces, and 4 − 6 + 4 = 2 checks. Counting edge-face incidences gives the sharp bounds used in exams. In a simple planar graph with V ≥ 3 every face has at least 3 edges, and each edge borders at most 2 faces, so 3F ≤ 2E; substituting F from Euler formula yields E ≤ 3V − 6. The complete graph K₅ has V = 5 and E = 10, but the bound allows only 9, so K₅ is nonplanar. If the graph is bipartite (hence triangle-free), every face has at least 4 edges, giving E ≤ 2V − 4; K₃,₃ has V = 6 and E = 9 against a bound of 8, so K₃,₃ is nonplanar. Kuratowski theorem upgrades these two tests: a graph is nonplanar exactly when it contains a subdivision (edge-splitting) of K₅ or of K₃,₃. Edge case: the edge bounds are necessary, not sufficient. Subdividing one edge of K₅ gives V = 6 and E = 11, which passes E ≤ 12, yet the graph is still nonplanar because it contains a K₅ subdivision. Failing a bound proves nonplanarity; passing it proves nothing until a drawing or a Kuratowski check is produced.`,
+        title: "Stars and bars and the pigeonhole principle",
+        body: `Suppose you distribute r identical candies among n distinct children. Only the counts (x₁, …, xₙ) matter, where xᵢ ≥ 0 and x₁ + ⋯ + xₙ = r. This is the equation form of **stars and bars**: represent the candies as r stars and separate the n children with n − 1 bars. A string with r stars and n − 1 bars, such as ★★|★||★★★, encodes x₁ = 2, x₂ = 1, x₃ = 0, x₄ = 3. The number of such strings is the number of ways to choose which r of the r + n − 1 positions hold stars:
+
+**x₁ + ⋯ + xₙ = r with xᵢ ≥ 0 has C(r + n − 1, r) = C(r + n − 1, n − 1) solutions.**
+
+Three variations cover almost every exam version:
+
+- **Every box nonempty (xᵢ ≥ 1):** give each child one star first, leaving r − n stars to distribute freely; count **C(r − 1, n − 1)** if r ≥ n, else 0. Equivalently set yᵢ = xᵢ − 1 ≥ 0 and use the basic formula on r − n.
+- **Choosing r items from n types with repetition:** each selection is a count vector (x₁, …, xₙ) of how many of each type are chosen, x₁ + ⋯ + xₙ = r, so the count is **C(n + r − 1, r)**. This is why C(7 + 3 − 1, 3) = 84 appears for 3 scoops from 7 flavours when repeats are allowed and order of scoops does not matter.
+- **Upper bounds:** to impose xᵢ ≤ c for some boxes, subtract the solutions where a chosen box is at least c + 1: set xᵢ′ = xᵢ − (c + 1) and apply stars and bars to the reduced total. With several boxes exceeding bounds, use inclusion–exclusion over the boxes that violate. Example: x₁ + x₂ + x₃ = 10, xᵢ ≥ 0, x₁ ≤ 3. Total C(12, 2) = 66; bad x₁ ≥ 4 gives set y₁ = x₁ − 4, y₁ + x₂ + x₃ = 6 → C(8, 2) = 28; valid 66 − 28 = 38.
+
+Stars and bars applies when the **stars are identical** and the **boxes are distinct/labelled**. If the boxes are identical, the counts become integer partitions or set partitions (if the stars are distinct labelled objects); if the objects are distinct and boxes distinct, each object independently picks a box, giving nʳ assignments. Reading whether objects and boxes are labelled is the whole game.
+
+### The pigeonhole principle
+
+**Basic form:** if N objects are placed into k boxes and N > k, at least one box contains at least two objects. **Generalised form:** if N objects go into k boxes, some box contains at least **⌈N/k⌉** objects. Why? If every box held at most ⌈N/k⌉ − 1, the total would be at most k(⌈N/k⌉ − 1) < N, impossible. Equivalently, the largest number of objects you can place while keeping every box below t is **k(t − 1)**, so the minimum number that forces at least t objects in some box is **k(t − 1) + 1**.
+
+This tiny principle proves surprisingly strong statements:
+
+- Among 13 people, two share a birth month (13 > 12 boxes); among 367 people, two share a birthday (367 > 366 possible dates).
+- Among any n + 1 integers chosen from {1, 2, …, 2n}, two are consecutive: group the 2n numbers into n pairs {1, 2}, {3, 4}, …, {2n − 1, 2n}; choosing n + 1 numbers forces two from the same pair.
+- Among any n + 1 integers from {1, …, 2n}, one divides another: write each integer as 2ᵏ·q with q odd. There are only n possible odd parts q in {1, …, 2n}, so two chosen numbers share the same odd part q, and the one with the smaller exponent of 2 divides the other.
+- Any 5 points placed in a unit square: split the square into four quarter-squares of side 1/2; two points lie in the same quarter, so their distance is at most the diagonal (√2)/2 < 1.
+- In any sequence of n distinct? — among n + 1 distinct numbers from {1, …, 2n}, two are consecutive is the pairing proof; among n + 1 integers (repeats allowed) from {1, …, 2n}, either two are equal or two are consecutive, and either way two differ by at most 1.
+
+Pigeonhole gives existence, never the location: it says some box has t, not which one. That is fine for GATE questions asking for the minimum N forcing a collision, or for proving that an injection from a larger set to a smaller set cannot exist. For “at least two in the same category”, N = k + 1 for k categories; for “at least t in one category”, N = k(t − 1) + 1. Read “some box has at least t” carefully — it is not “every box has t”.
+
+**Try it — both faces of the principle.** In the distribute tab, 5 identical stars sit in 3 distinct boxes: move stars and watch the encoding ★★|★|★★ and the count C(7, 2) = 21. Turn on “positive” to require at least one per box and see the count drop to C(4, 2) = 6. Then switch to the Pigeonhole tab: with 4 boxes and target 3, press “jump to worst” to load 2 in every box (8 pigeons, still safe). Add one more pigeon — the 9th must complete a box of 3, matching 4(3 − 1) + 1 = 9.
+
+\`\`\`widget
+{"kind":"starsbars"}
+\`\`\`
+
+**Quick self-check.** How many non-negative integer solutions does x₁ + x₂ + x₃ + x₄ = 12 have? C(12 + 4 − 1, 3) = C(15, 3) = 455. How many positive solutions? C(12 − 1, 4 − 1) = C(11, 3) = 165. A drawer has 10 red, 10 blue and 10 green socks; how many socks must you pull (without looking) to guarantee 3 of the same colour? 3(3 − 1) + 1 = 7. To guarantee at least 4 of some colour: 3(4 − 1) + 1 = 10. How many solutions of x₁ + x₂ + x₃ = 10 with x₁ ≤ 3? 66 − 28 = 38 as computed above. Distinguish “identical candies in distinct boxes” (stars and bars) from “distinct candies in distinct boxes” (nʳ) before applying any formula.`,
       },
       {
-        title: "Visiting every vertex once and coming home: Hamiltonicity tests",
-        body: `A Hamiltonian cycle visits every vertex exactly once and returns to its start, so it uses vertex-visiting where an Euler circuit uses edge-visiting, and the resemblance ends there: Hamiltonicity has no simple degree-count characterisation and deciding it in general is NP-complete. The exam-usable results are sufficient degree conditions. Dirac theorem: a graph with n ≥ 3 vertices, where every vertex has degree at least n/2, has a Hamiltonian cycle. Ore theorem: a graph on n vertices where every pair of nonadjacent vertices has degree sum at least n also has a Hamiltonian cycle. Both are one-way guarantees. A 5-cycle has every degree equal to 2, below the Dirac threshold of 2.5, yet it is plainly Hamiltonian, so failing Dirac proves nothing. Completeness is the other confusion: Kₙ satisfies both conditions trivially and is Hamiltonian, but many sparse graphs are Hamiltonian without satisfying either test. A useful way to certify Hamiltonicity is to exhibit the cycle: in the triangular prism (two triangles 1-2-3 and 4-5-6 joined by matching edges 1-4, 2-5, 3-6), every vertex has degree 3, meeting the Dirac bound for n = 6, and the cycle 1-2-5-4-6-3-1 uses only real edges. Sufficient tests are valuable because they settle existence without exhibiting anything, and exhibiting a cycle settles it without any degree test. Edge case: degree conditions stated for cycles do not transfer word-for-word to Hamiltonian paths, which need endpoints and have their own variants, and all of these theorems assume simple graphs with the stated minimum degree, so check n and the smallest degree before quoting either name.`,
+        title: "Inclusion–exclusion, Stirling numbers, Bell numbers and derangements",
+        body: `**Inclusion–exclusion** turns “count what avoids all of these bad properties” into alternating sums of counts that are easy. For finite sets A₁, …, Aₙ inside a universe U:
+
+|A₁ ∪ ⋯ ∪ Aₙ| = Σᵢ |Aᵢ| − Σᵢ<ⱼ |Aᵢ ∩ Aⱼ| + Σᵢ<ⱼ<ₖ |Aᵢ ∩ Aⱼ ∩ Aₖ| − ⋯ + (−1)ⁿ⁺¹|A₁ ∩ ⋯ ∩ Aₙ|,
+
+and the number avoiding every Aᵢ is |U| minus that union, i.e. start with |U|, subtract singleton properties, add pairwise overlaps, subtract triples, and so on. The alternating signs correct double-counting: an element belonging to r of the sets is added C(r, 1) times, subtracted C(r, 2), added C(r, 3), …; the binomial identity Σₖ (−1)ᵏ C(r, k) is 0 for r ≥ 1 and 1 for r = 0, so surviving elements are exactly those in none of the sets.
+
+### Derangements
+
+A **derangement** is a permutation with no fixed point: n letters placed into n addressed envelopes with none in its own envelope. Let Aᵢ be the set of permutations that fix element i. Then |Aᵢ| = (n − 1)!, |Aᵢ ∩ Aⱼ| = (n − 2)!, and in general k specified elements fixed leaves (n − k)! permutations; there are C(n, k) choices of the k fixed elements. Inclusion–exclusion on the union of the Aᵢ gives
+
+**Dₙ = n! − C(n, 1)(n − 1)! + C(n, 2)(n − 2)! − ⋯ + (−1)ⁿ C(n, n)·0!**
+**Dₙ = n! · Σₖ₌₀ⁿ (−1)ᵏ / k!.**
+
+The alternation starts with + on k = 0 (the full n!), so D₀ = 1, D₁ = 0, D₂ = 1, D₃ = 2, D₄ = 9, D₅ = 44, D₆ = 265. Two recurrences are handy: **Dₙ = (n − 1)(Dₙ₋₁ + Dₙ₋₂)** for n ≥ 2, and **Dₙ = n·Dₙ₋₁ + (−1)ⁿ**. For the first, look at where element 1 goes, say 1 → j (n − 1 choices); either j → 1 and the remaining n − 2 elements derange (Dₙ₋₂ ways), or j does not map to 1, in which case merging 1 and j reduces to a derangement of n − 1 objects (Dₙ₋₁ ways). For large n, Dₙ is the nearest integer to n!/e (probability ≈ e⁻¹ that a random permutation has no fixed point).
+
+### Partitions, Stirling numbers and Bell numbers
+
+A **set partition** of an n-element labelled set is a collection of nonempty, pairwise disjoint blocks whose union is the whole set; blocks are **unlabelled**, so {{1, 2}, {3}} and {{3}, {1, 2}} are the same partition. The **Stirling number of the second kind** S(n, k) counts partitions of an n-element set into exactly k nonempty blocks. Condition on the element n:
+
+- it joins one of the k existing blocks in a partition of n − 1 elements into k blocks: k·S(n − 1, k) ways;
+- or it forms its own singleton block, leaving a partition of n − 1 elements into k − 1 blocks: S(n − 1, k − 1) ways.
+
+Therefore **S(n, k) = k·S(n − 1, k) + S(n − 1, k − 1)**, with boundaries S(0, 0) = 1, S(n, 0) = 0 for n > 0, S(n, k) = 0 for k > n, S(n, 1) = 1, S(n, n) = 1, and S(n, n − 1) = C(n, 2) (pick the pair that shares a block). Small table:
+
+| n \\ k | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| 0 | 1 | 0 | 0 | 0 | 0 | 0 |
+| 1 | 0 | 1 | 0 | 0 | 0 | 0 |
+| 2 | 0 | 1 | 1 | 0 | 0 | 0 |
+| 3 | 0 | 1 | 3 | 1 | 0 | 0 |
+| 4 | 0 | 1 | 7 | 6 | 1 | 0 |
+| 5 | 0 | 1 | 15 | 25 | 10 | 1 |
+
+The **Bell number** Bₙ counts all partitions of n labelled elements into any number of blocks: **Bₙ = Σₖ S(n, k)**. Values: B₀ = 1, B₁ = 1, B₂ = 2, B₃ = 5, B₄ = 15, B₅ = 52. Note that each set partition into k blocks can be turned into an ordered partition into k labelled blocks by assigning the k blocks to k labels in k! ways (or by mapping elements to k labels so every label is used). Therefore **number of surjections from an n-set onto a k-set = k!·S(n, k)**, matching the inclusion–exclusion formula Σᵢ (−1)ⁱ C(k, i)(k − i)ⁿ. Check n = 4, k = 3: S(4, 3) = 6, so surjections = 6·6 = 36; inclusion–exclusion gives 3⁴ − 3·2⁴ + 3·1⁴ = 81 − 48 + 3 = 36.
+
+Do not confuse **set partitions** with **integer partitions**: an integer partition writes N as an unordered sum of positive integers (4 = 3 + 1 = 2 + 2 = 2 + 1 + 1 = 1 + 1 + 1 + 1, so p(4) = 5), while an ordered sum is a **composition** and there are 2^{N−1} of those. Stirling numbers count partitions of labelled elements, not sums of integers.
+
+**Try it — build unlabelled blocks and break fixed points.** In the Stirling tab, set n = 4 and k = 2. Assign each of the four elements to a block using the buttons: because blocks are unlabelled, choosing block names in a different order does not create a new partition, and the widget banks each canonical partition once. Try to find all S(4, 2) = 7 partitions — there are 4 of shape 3 + 1 and 3 of shape 2 + 2. Switch to the Derangements tab and set n = 5: find permutations with no element in its original position, or reveal all D₅ = 44. Use the recurrence D₅ = 4(D₄ + D₃) = 4(9 + 2) = 44 to check the total without listing.
+
+\`\`\`widget
+{"kind":"partition"}
+\`\`\`
+
+**Quick self-check.** How many partitions of {1, 2, 3, 4, 5} have exactly 2 blocks? S(5, 2) = 15 (shapes 4 + 1: 5 ways; 3 + 2: C(5, 3) = 10 ways). How many surjections from a 5-element set to a 2-element set? 2!·S(5, 2) = 30; by inclusion–exclusion 2⁵ − 2 = 30. What is D₄? 4!(1 − 1 + 1/2 − 1/6 + 1/24) = 24 − 24 + 12 − 4 + 1 = 9. How many permutations of 5 elements have at least one fixed point? 5! − D₅ = 120 − 44 = 76 — the complement question is often easier than direct counting.`,
       },
       {
-        title: "Counting labelled trees and spotting bridges: Cayley",
-        body: `A bridge is an edge whose removal disconnects its graph. Equivalently, an edge is a bridge exactly when it lies on no cycle, because a cycle gives its edges an alternative route after removal. In a tree every edge is a bridge, since the unique path between its endpoints uses that edge and no other route exists; in a plain cycle no edge is a bridge. The vertex analogue is a cut vertex, whose removal disconnects the graph. Cayley formula counts trees on labelled vertices: the number of trees whose vertices are the distinct labels 1 to n is n raised to n − 2, written n^(n−2) for n ≥ 2. So labelled trees on 4 vertices number 4² = 16, and on 5 vertices number 5³ = 125. The Prüfer code proves it bijectively: repeatedly delete the smallest-labelled leaf and record its neighbour, producing a sequence of length n − 2 over the labels, and every such sequence decodes back to exactly one labelled tree, so trees and length-(n−2) sequences are in perfect pairing. For instance the code (1, 2) on labels 1 to 4 decodes to the path 3-1-2-4, while the code (2, 2) decodes to the star centred at 2. The word labelled is load-bearing: vertices must be distinguishable individuals, like named computers, not anonymous positions. Counting unlabelled tree shapes on 5 vertices gives only 3 shapes, a completely different question. Edge case: n = 1 has exactly one tree (the single vertex) even though the formula exponent n − 2 would be negative, so quote Cayley for n ≥ 2 and handle the trivial tree separately.`,
+        title: "Recurrence relations, forcing terms and resonance",
+        body: `A **recurrence relation** defines a sequence by expressing its nth term through earlier terms, together with **initial conditions** that pin down the starting values. The order is the gap between the earliest and latest term used. The two central skills are setting up the recurrence from a combinatorial story and solving it in closed form.
+
+### Setting one up: split by the last move
+
+Good recurrences come from a **disjoint, exhaustive case split** on the final step or the element with a special role. If a valid object of size n either ends in one way that removes 1 and leaves any valid object of size n − 1, or ends in another way that removes 2 and leaves any valid object of size n − 2, then aₙ = aₙ₋₁ + aₙ₋₂ once the base values are known.
+
+- **Binary strings with no adjacent 1s.** Let aₙ be the number of length-n binary strings with no “11”. A valid string ending in 0 comes from any valid length-(n − 1) string by appending 0: aₙ₋₁. A valid string ending in 1 must end in “01” (since a single 1 also works for n = 1); strip the last “01” and any valid length-(n − 2) string remains: aₙ₋₂. So aₙ = aₙ₋₁ + aₙ₋₂ with a₀ = 1 (empty string) and a₁ = 2 (“0”, “1”). Sequence: 1, 2, 3, 5, 8, 13, … = Fₙ₊₂.
+- **Tilings.** A 1 × n strip tiled by 1 × 1 monomers and 1 × 2 dominoes: look at the last tile; monomer + tiling of length n − 1, or domino + tiling of length n − 2. Same recurrence with t₀ = 1, t₁ = 1.
+- **Tower of Hanoi.** To move n disks, move n − 1 off the source (Hₙ₋₁), move the largest disk once, move n − 1 onto it (Hₙ₋₁): Hₙ = 2Hₙ₋₁ + 1 with H₀ = 0, so Hₙ = 2ⁿ − 1.
+- **Catalan numbers** (next concept) have a convolution recurrence Cₙ = Σᵢ CᵢCₙ₋₁₋ᵢ, which is not linear; different tools apply.
+
+Always compute the first few terms from the recurrence as a sanity check, and make sure the base case covers every early index before the recurrence starts.
+
+### First-order linear recurrences
+
+A recurrence of the form aₙ = r·aₙ₋₁ with a₀ given has solution **aₙ = a₀rⁿ**. If aₙ = aₙ₋₁ + d, then **aₙ = a₀ + nd**. For the general first-order affine recurrence aₙ = r·aₙ₋₁ + c with r ≠ 1, one particular constant solution is a* = c/(1 − r) (substitute a* = ra* + c and solve). Then bₙ = aₙ − a* satisfies bₙ = rbₙ₋₁, so
+
+**aₙ = rⁿ(a₀ − c/(1 − r)) + c/(1 − r).**
+
+The case r = 1 is the arithmetic progression above. This “shift to a fixed point” idea is the same homogeneous-plus-particular strategy used for higher order.
+
+### Homogeneous linear constant-coefficient recurrences
+
+A recurrence aₙ = c₁aₙ₋₁ + c₂aₙ₋₂ + ⋯ + cₖaₙ₋ₖ is homogeneous linear with constant coefficients. Try aₙ = rⁿ; substitution gives the **characteristic equation**
+
+**rᵏ − c₁rᵏ⁻¹ − c₂rᵏ⁻² − ⋯ − cₖ = 0.**
+
+- If the k roots r₁, …, rₖ are distinct, the general solution is **aₙ = A₁r₁ⁿ + A₂r₂ⁿ + ⋯ + Aₖrₖⁿ**.
+- If a root r repeats m times, that root contributes **(A₀ + A₁n + ⋯ + Aₘ₋₁nᵐ⁻¹)rⁿ**; repeated roots need polynomial factors because rⁿ alone does not supply enough independent solutions.
+- Complex roots ρe^{±iθ} contribute ρⁿ(B cos nθ + C sin nθ); real sequences are recovered by fitting constants.
+- Fit the k constants from k initial conditions.
+
+Example, Fibonacci Fₙ = Fₙ₋₁ + Fₙ₋₂, F₀ = 0, F₁ = 1: r² − r − 1 = 0 gives roots φ = (1 + √5)/2 and ψ = (1 − √5)/2. Fitting F₀ = 0 gives B = −A, and F₁ = 1 gives A(φ − ψ) = A√5 = 1, so **Fₙ = (φⁿ − ψⁿ)/√5** (Binet's formula). Even though φ and ψ are irrational, the combination is always an integer. Repeated-root example: aₙ = 4aₙ₋₁ − 4aₙ₋₂ has r² − 4r + 4 = (r − 2)², so aₙ = (A + Bn)2ⁿ.
+
+### Nonhomogeneous recurrences and resonance
+
+For aₙ = c₁aₙ₋₁ + ⋯ + cₖaₙ₋ₖ + f(n), the general solution is **aₙ = (homogeneous solution) + (one particular solution)**. The difference of any two solutions of the full recurrence solves the homogeneous equation, so finding one particular solution plus all homogeneous solutions covers everything. Guess a particular solution of the same shape as f(n):
+
+- If f(n) is a polynomial of degree d, guess a polynomial of degree d.
+- If f(n) = P(n)·bⁿ with b ≠ 0, guess Q(n)·bⁿ of the same degree.
+- **Resonance:** if b is a root of the characteristic equation with multiplicity m, multiply the guess by nᵐ. Without that factor the guess would solve the homogeneous equation and substitution would produce zero on the left, never matching f(n).
+- If f(n) is a sum of such terms (or a polynomial times bⁿ), handle each shape separately and add particular solutions.
+
+Worked forcing example: aₙ − 3aₙ₋₁ = 2ⁿ, a₀ = 1. Homogeneous: A·3ⁿ. Particular for b = 2 (not a root): try D·2ⁿ. Substitute D·2ⁿ − 3D·2ⁿ⁻¹ = D·2ⁿ⁻¹(2 − 3) = −D·2ⁿ⁻¹ = 2ⁿ = 2·2ⁿ⁻¹, so −D = 2, D = −2. Thus aₙ = A·3ⁿ − 2·2ⁿ. The condition a₀ = 1 gives A − 2 = 1, so A = 3 and **aₙ = 3ⁿ⁺¹ − 2ⁿ⁺¹**. Check n = 1: 9 − 4 = 5, and 3·1 + 2 = 5.
+
+Resonance example: aₙ − 3aₙ₋₁ = 3ⁿ, a₀ = 1. Here b = 3 equals the homogeneous root, so guess Dn·3ⁿ. Substituting: Dn3ⁿ − 3D(n − 1)3ⁿ⁻¹ = Dn3ⁿ − D(n − 1)3ⁿ = D·3ⁿ = 3ⁿ gives D = 1. Then aₙ = A·3ⁿ + n3ⁿ and a₀ = 1 gives A = 1, so **aₙ = (n + 1)3ⁿ**. Trying D·3ⁿ would fail precisely because it is homogeneous.
+
+**Try it — scrub through forcing and resonance.** The lab starts with aₙ = 3aₙ₋₁ + 2ⁿ, a₀ = 1, the forcing example solved above. Drag n and compare the step-by-step values with the closed form 3ⁿ⁺¹ − 2ⁿ⁺¹. The characteristic line explains the homogeneous root 3 and why 2ⁿ is a safe particular guess. Then switch to the **Resonant 3ⁿ** preset and watch the extra factor n appear; switch to **2aₙ₋₁ + 1** to see Tower of Hanoi (2ⁿ − 1); switch to **Catalan** to see a recurrence that is not linear, so no characteristic equation applies — it needs a generating function.
+
+\`\`\`widget
+{"kind":"recurrence","preset":"forcing"}
+\`\`\`
+
+**Quick self-check.** Solve aₙ = 2aₙ₋₁ + 1, a₀ = 0: fixed point −1 gives aₙ + 1 = 2(aₙ₋₁ + 1), so aₙ + 1 = 2ⁿ(a₀ + 1) = 2ⁿ, aₙ = 2ⁿ − 1. Solve aₙ = 3aₙ₋₁ − 2aₙ₋₂ with a₀ = 1, a₁ = 3: characteristic r² − 3r + 2 = (r − 1)(r − 2), so aₙ = A + B2ⁿ; A + B = 1, A + 2B = 3 gives B = 2, A = −1, so aₙ = 2ⁿ⁺¹ − 1. For aₙ − 5aₙ₋₁ + 6aₙ₋₂ = 2ⁿ, roots are 2 and 3, and b = 2 is already a root, so the particular guess must be Dn2ⁿ, not D2ⁿ. This single sentence is the most frequently missed mark in recurrence questions.`,
       },
       {
-        title: "Counting without double-counting, one last step at a time",
-        body: `Before choosing any formula, answer three questions: are the objects distinct, does order matter, and can an object be reused? A committee {A, B, C} is the same as {C, B, A}, so order does not matter; a password ABC differs from CBA, so it does — that, not formula familiarity, is the real difference between combinations and permutations. Hard counts become reliable when outcomes split into disjoint cases covering everything, with case counts added; recurrence relations are exactly this discipline applied recursively, defining a_n from smaller values by an endpoint decision. A generating function packages a whole sequence as a power series whose coefficient of x^n stores a_n, so algebraic operations reveal coefficient patterns. Edge case: the empty selection is often a valid outcome and must be counted unless the problem explicitly requires non-empty choices; forgetting it is a standard way to be off by one. The split must be disjoint, meaning no outcome fits two cases. If cases overlap, adding counts the overlap twice unless you correct for it. They must also be exhaustive, meaning every outcome fits somewhere. A generating function helps because multiplying two series combines choices: the coefficient that lands on x^n collects every way the sizes can add to n. It fails as a shortcut when the choices are not independent, because then the parts cannot be combined freely.`,
+        title: "Generating functions and convolution",
+        body: `A **generating function** encodes an entire infinite sequence a₀, a₁, a₂, … as the coefficients of one formal power series
+
+**A(x) = Σₙ≥₀ aₙxⁿ = a₀ + a₁x + a₂x² + ⋯.**
+
+We write [xⁿ]A(x) = aₙ for the nth coefficient. The series is formal here: we manipulate algebraically without convergence worries (in combinatorics x marks a size slot). Sequence problems become algebra on polynomials or rational functions, and a recurrence becomes an algebraic equation for the whole series at once.
+
+### The small dictionary of generating functions
+
+Every entry follows from the geometric series 1/(1 − x) = 1 + x + x² + ⋯:
+
+| Sequence aₙ (n ≥ 0) | Generating function A(x) |
+|---|---|
+| 1, 1, 1, 1, … | 1/(1 − x) |
+| cⁿ (c constant) | 1/(1 − cx) |
+| 0, 1, 1, 1, … (n ≥ 1) | x/(1 − x) |
+| n + 1 (1, 2, 3, 4, …) | 1/(1 − x)² |
+| n (0, 1, 2, 3, …) | x/(1 − x)² |
+| C(n + k − 1, k − 1) for fixed k ≥ 1 | 1/(1 − x)ᵏ |
+
+More generally the negative binomial / generalized binomial expansion gives (1 − x)⁻ᵏ = Σₙ≥₀ C(n + k − 1, k − 1)xⁿ, while (1 + x)ᵏ = Σᵢ C(k, i)xⁱ for a positive integer k. The Fibonacci generating function is F(x) = x/(1 − x − x²), with coefficients 0, 1, 1, 2, 3, 5, 8, ….
+
+### Operations, shifts and convolution
+
+- **Linearity:** αA(x) + βB(x) is coefficientwise αaₙ + βbₙ.
+- **Multiply by xᵏ (right shift):** xᵏA(x) has coefficient 0 at indices below k and aₙ₋ₖ at index n ≥ k. It inserts k zero terms at the start.
+- **Divide by x (left shift after removing a₀):** (A(x) − a₀)/x has coefficients a₁, a₂, ….
+- **Differentiate:** A′(x) = Σ n aₙ xⁿ⁻¹; so xA′(x) = Σ n aₙ xⁿ has coefficient n·aₙ, and A′(x) has coefficient (n + 1)aₙ₊₁ at xⁿ. Differentiating 1/(1 − x) gives 1/(1 − x)², which is where n + 1 comes from.
+- **Multiply series (convolution):** if C(x) = A(x)B(x), then **[xⁿ]C(x) = Σᵢ₌₀ⁿ aᵢ bₙ₋ᵢ**. This is the algebraic form of a disjoint case split: an object of size n is split into a first piece of size i and a second of size n − i. Example: 1/(1 − x)² = 1/(1 − x) · 1/(1 − x) gives coefficients 1 + 1 + ⋯ + 1 = n + 1 (split n into i and n − i in n + 1 ways).
+
+For rational generating functions, **partial fractions** then the standard table extracts coefficients. Every linear recurrence with constant coefficients produces a rational generating function whose denominator is the characteristic polynomial reversed.
+
+### Solving a recurrence with a generating function
+
+Take aₙ = 2aₙ₋₁ + 1 for n ≥ 1 with a₀ = 1 (sequence 1, 3, 7, 15, …). Let A(x) = Σₙ≥₀ aₙxⁿ. Sum the recurrence multiplied by xⁿ over n ≥ 1:
+
+- Right side: Σₙ≥₁ 2aₙ₋₁xⁿ = 2x Σₘ≥₀ aₘxᵐ = 2xA(x).
+- Forcing: Σₙ≥₁ xⁿ = x/(1 − x).
+- Left side: Σₙ≥₁ aₙxⁿ = A(x) − a₀ = A(x) − 1.
+
+So A(x) − 1 = 2xA(x) + x/(1 − x). Rearranging: A(x)(1 − 2x) = 1 + x/(1 − x) = 1/(1 − x), hence
+
+**A(x) = 1/((1 − x)(1 − 2x)) = −1/(1 − x) + 2/(1 − 2x).**
+
+The partial fractions check: −1/(1 − x) + 2/(1 − 2x) = (−(1 − 2x) + 2(1 − x))/((1 − x)(1 − 2x)) = 1/denominator. Extracting coefficients gives **aₙ = −1 + 2·2ⁿ = 2ⁿ⁺¹ − 1**, matching the recurrence. This method also handles nonhomogeneous recurrences automatically because the forcing series enters the equation.
+
+Fibonacci by generating functions: F(x) = Σ Fₙxⁿ, with Fₙ = Fₙ₋₁ + Fₙ₋₂ for n ≥ 2, F₀ = 0, F₁ = 1. Summing for n ≥ 2 gives F(x) − x = x(F(x) − F₀) + x²F(x) = xF(x) + x²F(x), so F(x) = x/(1 − x − x²). Factoring 1 − x − x² = (1 − φx)(1 − ψx) and using partial fractions recovers Binet's formula.
+
+### Generating functions that count
+
+Generating functions are also a counting device. If a single choice can have any size n ≥ 0 in exactly one way, its factor is 1/(1 − x); if an object is an ordered pair of independent choices, their generating functions multiply; if there are n types available and we pick a multiset of total size r, the generating function is (1 − x)⁻ⁿ and the coefficient of xʳ is C(n + r − 1, r) — stars and bars appears as a coefficient of a product of geometric series. The coefficient of xᵏ in (1 + x)ⁿ is C(n, k), counting subsets of size k. This dictionary between combinatorial constructions and algebraic operations is the heart of analytic combinatorics.
+
+**Try it — read coefficients and watch a convolution assemble.** In the series explorer, pick 1/(1 − x)², drag n and verify the coefficient is n + 1 (the number of pairs i + j = n). Pick 1/(1 − x − x²) and see the Fibonacci numbers, or 1/(1 − x)³ for C(n + 2, 2) stars-and-bars counts. Then switch to the Convolution tab: with 3 types and 4 stars, the coefficient of x⁴ in (1 − x)⁻³ is C(4 + 2, 2) = 15, assembled as 5 + 4 + 3 + 2 + 1 from splitting the first type's count i = 0, 1, 2, 3, 4. Open “Show factor reading” to see the product story.
+
+\`\`\`widget
+{"kind":"generating"}
+\`\`\`
+
+**Quick self-check.** What is the coefficient of x⁵ in 1/(1 − 3x)? 3⁵ = 243. In 1/(1 − x)²? 5 + 1 = 6. In x²/(1 − x)³? Shift by 2: coefficient of x³ in 1/(1 − x)³ is C(3 + 2, 2) = C(5, 2) = 10. What recurrence does 1/(1 − 3x + 2x²) encode? Denominator 1 − 3x + 2x² corresponds to aₙ = 3aₙ₋₁ − 2aₙ₋₂, with a₀ = 1 and a₁ = 3, so aₙ = 2ⁿ⁺¹ − 1. Does every generating function have a closed-form coefficient? No — 1/(1 − x − x²) gives Fibonacci, which has Binet's closed form only because its denominator factors; more complicated series may need recurrences, partial fractions over complex roots, or remain as coefficients.`,
       },
       {
-        title: "Grouping into unlabelled teams: Bell, Stirling and derangements",
-        body: `A partition of a set splits it into nonempty blocks that are pairwise disjoint and cover everything, with the blocks themselves unlabelled: the team {A, B} plus {C} is the same partition as {C} plus {A, B}. The Stirling number of the second kind S(n, k) counts partitions of an n-element set into exactly k blocks. Its recurrence comes from placing element n last: either it joins one of the k existing blocks, giving k choices and S(n − 1, k) partitions before it, or it forms a singleton block of its own, requiring an S(n − 1, k − 1) partition of the rest into k − 1 blocks. Hence S(n, k) = k·S(n − 1, k) + S(n − 1, k − 1). Small values build quickly: S(4, 1) = 1, S(4, 2) = 7, S(4, 3) = 6 and S(4, 4) = 1, where S(4, 2) = 7 splits by block sizes into 4 partitions of type 3 + 1 (choose the singleton) plus 3 of type 2 + 2 (pairings). The Bell number Bₙ totals all block counts, Bₙ = S(n, 1) + … + S(n, n), so B₄ = 1 + 7 + 6 + 1 = 15. Labelling the blocks converts partitions to surjections: k!·S(n, k) counts onto functions from n inputs to k named outputs, since each block can be assigned a distinct output in k! ways. A derangement is a permutation with no fixed point, counted by inclusion-exclusion as Dₙ = n!·(1 − 1 + 1/2! − 1/3! + … + (−1)ⁿ/n!), giving D₄ = 24 − 24 + 12 − 4 + 1 = 9. Edge cases: Stirling blocks must be nonempty and unlabelled, so multiplying by k! is exactly the step that distinguishes named teams from unlabelled ones, and the derangement sum alternates because inclusion-exclusion alternately subtracts and restores the over-excluded permutations.`,
+        title: "Catalan numbers and balanced structures",
+        body: `The **Catalan numbers** are the sequence 1, 1, 2, 5, 14, 42, 132, 429, … starting at C₀ = 1. They count balanced structures that split recursively into two independent balanced pieces. Five famous interpretations all share the same sequence:
+
+- **Dyck paths:** paths from (0, 0) to (n, n) using Right (1, 0) and Up (0, 1) steps that never rise above the diagonal y = x (at every prefix, #Up ≤ #Right).
+- **Balanced parenthesis strings** with n pairs of parentheses, where every prefix has at least as many “(” as “)”, and total opens equal closes.
+- **Full binary trees** with n internal nodes (each internal node has exactly two children, with n + 1 leaves), counted up to ordered left/right children.
+- **Triangulations** of a convex polygon with n + 2 vertices by non-crossing diagonals.
+- **Binary search trees / ordered binary tree shapes** on n nodes, and stack-sortable permutations of length n (Catalan combinatorics), though the first four are the standard exam examples.
+
+### The convolution recurrence
+
+Let Cₙ count Dyck paths of semilength n. For n ≥ 1 every such path starts with a Right step and eventually returns to the diagonal for the first time. Suppose that first return happens after 2k steps, at (k, k). The step just before that return is Up, and the piece between the initial Right and this Up lies strictly below the diagonal; after shifting it is a Dyck path of semilength k − 1, contributing C_{k−1}. The rest of the path after (k, k) is an independent Dyck path of semilength n − k, contributing C_{n−k}. Summing over k = 1, …, n gives
+
+**Cₙ = Σᵢ₌₀ⁿ⁻¹ Cᵢ Cₙ₋₁₋ᵢ, with C₀ = 1.**
+
+Check: C₁ = C₀C₀ = 1; C₂ = C₀C₁ + C₁C₀ = 2; C₃ = C₀C₂ + C₁C₁ + C₂C₀ = 2 + 1 + 2 = 5; C₄ = 5 + 2 + 2 + 5 = 14. The same first-return/root-split reasoning explains why all four interpretations have the same recurrence: pick the root, the first returning point, or the diagonal from the first vertex, and the structure becomes an ordered pair of smaller structures.
+
+### Closed form and generating function
+
+The recurrence is a convolution, which is exactly what multiplying series does. Let C(x) = Σₙ≥₀ Cₙxⁿ. The sum Σₙ≥₁ (Σᵢ CᵢCₙ₋₁₋ᵢ) xⁿ is x·C(x)², so
+
+**C(x) = 1 + x·C(x)².**
+
+Solving the quadratic xC² − C + 1 = 0 for the branch with C(0) = 1 gives
+
+**C(x) = (1 − √(1 − 4x))/(2x).**
+
+Expanding √(1 − 4x) with the binomial series and simplifying yields the closed form
+
+**Cₙ = (1/(n + 1)) · C(2n, n) = C(2n, n) − C(2n, n + 1).**
+
+A direct counting proof uses the **reflection principle**. The total number of monotone paths from (0, 0) to (n, n) is C(2n, n). Bad paths touch the line y = x + 1; reflect the prefix up to the first such touch across that line, producing a bijection with all monotone paths to a shifted endpoint, counted by C(2n, n − 1) = C(2n, n + 1). Therefore good paths = C(2n, n) − C(2n, n − 1) = C(2n, n)(1 − n/(n + 1)) = C(2n, n)/(n + 1).
+
+The numbers grow exponentially fast: Cₙ is asymptotic to 4ⁿ/(n^{3/2}√π), and the ratio Cₙ₊₁/Cₙ = 2(2n + 1)/(n + 2) is handy for quick checks. Do not confuse Cₙ with the central binomial coefficient C(2n, n): Catalan divides it by n + 1, which is why C₅ = C(10, 5)/6 = 252/6 = 42 rather than 252.
+
+### Recognising a Catalan count
+
+Ask whether the objects split at a distinguished point into **two ordered independent pieces of the same type**. A balanced parenthesis string decomposes uniquely as “(” + A + “)” + B where A and B are balanced strings (the matching close of the first parenthesis locates the split): that is Cₙ = Σ CᵢCₙ₋₁₋ᵢ. A full binary tree = root + left subtree + right subtree. A triangulation = pick the edge (1, (n+2)) and the unique triangle on it, splitting the polygon into two smaller polygons. A Dyck path = first-return decomposition above. In contrast, the number of **all** balanced strings with arbitrary bracketings, or the number of permutations, is not Catalan.
+
+**Try it — count legal paths below the diagonal.** The widget draws an n × n grid with the forbidden region above the diagonal hatched. Start at (0, 0) and press Right or Up to build a path to (n, n) while never letting Up exceed Right. For n = 4, try to find all 14 legal paths; the counter tracks how many distinct paths you have banked, and “reveal all” lists the remainder. The total unrestricted monotone paths are C(8, 4) = 70, so the forbidden ones are 56, leaving C₄ = 70/5 = 14. Switch to n = 3: the total is C(6, 3) = 20, legal C₃ = 5. Notice also the recursive split at the first return to the diagonal in the paths you find.
+
+\`\`\`widget
+{"kind":"catalan","n":4}
+\`\`\`
+
+**Quick self-check.** How many balanced parenthesis strings use 5 pairs? C₅ = 42. How many full binary trees have 4 internal nodes? C₄ = 14 (and 5 leaves). How many triangulations does a convex hexagon (n + 2 = 6, n = 4) have? C₄ = 14. Compute C₄ from the closed form: C(8, 4)/(4 + 1) = 70/5 = 14. Compute C₅ from the recurrence using C₀ = 1, C₁ = 1, C₂ = 2, C₃ = 5, C₄ = 14: C₅ = C₀C₄ + C₁C₃ + C₂C₂ + C₃C₁ + C₄C₀ = 14 + 5 + 4 + 5 + 14 = 42. If a counting problem yields 1, 1, 2, 5, 14, …, suspect Catalan; if it yields 1, 2, 3, 5, 8, …, suspect Fibonacci — check whether a single split removes one item or splits into two recursive pieces.`,
       },
       {
-        title: "Sequences packed into one series: generating functions that solve",
-        body: `A generating function packs a whole sequence a₀, a₁, a₂, … into one power series A(x) = a₀ + a₁x + a₂x² + …, so the coefficient of xⁿ is the term aₙ and algebra on the series becomes statements about the sequence. Think of x as a labelled slot counter: multiplying two series combines two independent choices, and the coefficient landing on xⁿ collects every way the sizes can split as i + (n − i), a convolution sum. Standard entries carry most exam work: 1/(1 − x) has every coefficient 1; 1/(1 − 2x) has coefficient 2ⁿ; and 1/(1 − x)² has coefficient n + 1. Shifting indices relates A(x) minus its first terms to a series in the shifted sequence, which is how a recurrence involving aₙ₋₁ and aₙ₋₂ turns into an equation for A(x) itself. For Fibonacci numbers F₀ = 0, F₁ = 1 with Fₙ = Fₙ₋₁ + Fₙ₋₂, the generating function satisfies F(x) = x + xF(x) + x²F(x), hence F(x) = x/(1 − x − x²), and partial fractions then split it into geometric pieces whose coefficients give the closed form. The method fails as a shortcut in two familiar ways. It assumes the pieces combine independently, so a constraint coupling the parts (such as no adjacent 1s across the boundary) must first be encoded in the recurrence, not wished into the product. And indexing is load-bearing: whether the series starts at n = 0 or n = 1 changes every shift formula, so state the starting term before manipulating anything. For GATE purposes the series is a formal coefficient device; convergence questions are set aside and the algebra of coefficients is what is tested.`,
+        title: "Graph basics, Euler trails and bipartite graphs",
+        body: `A **graph** G = (V, E) is a set of **vertices** (dots) and a set of **edges** (links, each joining two vertices). Streets and junctions, friendships, web pages and links, course prerequisites, and states with transitions all become graphs once you name the dots and links. Unless a question says otherwise, graphs in this chapter are finite, **simple** (no loops and at most one edge between a pair), and **undirected**. Directed graphs (digraphs) have ordered pairs with arrows; a multigraph allows parallel edges; a weighted graph attaches numbers. Read the adjectives first, because almost every theorem needs them.
+
+The **degree** deg(v) is the number of edges touching v. A loop would add 2 to degree, which is why loops matter when counting. The **handshake lemma** says the sum of all degrees is twice the number of edges:
+
+**Σᵥ deg(v) = 2|E|.**
+
+Each edge contributes 1 to each of its two endpoints, so it is counted exactly twice. A direct corollary: in every graph, the number of odd-degree vertices is **even**. Pair up odd contributions on the right side of 2|E|, which is even. A simple graph on n vertices has at most **C(n, 2)** edges, reached only by the complete graph Kₙ, where every degree is n − 1.
+
+### Walks, paths, cycles and connectivity
+
+These four words differ only by what may repeat:
+
+| Object | Repeats allowed? | Note |
+|---|---|---|
+| Walk | vertices and edges | any route following edges |
+| Trail | edges no; vertices yes | an edge-simple route |
+| Path | neither vertices nor edges | a route through distinct vertices |
+| Cycle | starts and ends at the same vertex; all other vertices distinct, length ≥ 3 in a simple graph | a closed path |
+
+A **closed walk** starts and ends at the same vertex; a **circuit** is a closed trail. A graph is **connected** when every pair of vertices has a path between them. A **connected component** is a maximal connected piece. Removing a **cut vertex** (or **cut edge**, also called a **bridge**) disconnects the graph or increases its component count. A graph's **girth** is the length of its shortest cycle.
+
+### Bipartite graphs
+
+A graph is **bipartite** if V splits into two parts X and Y so that every edge runs between X and Y; colour X blue and Y red and every edge joins unlike colours. Equivalently, the graph is **2-colourable**. A single all-important test:
+
+**A graph is bipartite if and only if it contains no odd cycle.**
+
+Why? Around any cycle colours must alternate, so a cycle can close consistently only after an even number of edges. Conversely, if no odd cycle exists, pick any vertex in a connected component, colour it blue, and colour each vertex by the parity of the length of a path from the start; if a vertex could be reached by both an even and an odd path, the two paths would combine into an odd closed walk and hence contain an odd cycle, contradiction. So every vertex has one well-defined parity colour, and adjacent vertices always differ. Kₘ,ₙ is bipartite by construction; C₄, C₆, … are bipartite; C₃, C₅, C₇, … and every odd cycle are not. A tree has no cycles at all, so every tree is bipartite.
+
+### Euler trails and circuits: use every edge exactly once
+
+An **Euler circuit** is a closed trail that uses every edge of the graph exactly once (vertices may repeat). An **Euler trail** (or path) is a trail that uses every edge exactly once and need not close. Think of a postman who must walk every street once and never walk a street twice. The complete rule for an undirected graph with at least one edge and all non-isolated vertices in one connected component is:
+
+- An **Euler circuit** exists **iff every vertex has even degree**.
+- An **Euler trail** that is not closed exists **iff exactly two vertices have odd degree**; the trail starts at one odd vertex and ends at the other.
+- If the number of odd-degree vertices is anything other than 0 or 2, or if edges lie in more than one component, **no** Euler trail exists.
+
+Why is even degree necessary? Every time the walk enters a vertex it must leave again, except at the start and end; middle visits pair up incident edges. In a closed circuit every visit pairs up, so degrees are even. For a trail, the start and end each use one unpaired edge, giving exactly two odd vertices. Sufficiency is constructive: start anywhere and keep following unused edges until you get stuck. You can only get stuck at your starting point in the even case (every other arrival still has an unused exit edge). If unused edges remain, splice in another closed trail at a vertex already on your walk; repeat. That is **Hierholzer's algorithm**. For a directed graph the matching condition is indegree = outdegree at every vertex for a circuit, or one vertex with outdegree = indegree + 1 and one with indegree = outdegree + 1 for a trail (plus connectivity of underlying nonzero-degree vertices).
+
+Euler's rule says nothing about visiting each **vertex** exactly once: that is the Hamiltonian question, which has no such simple degree test. Notice also that an Euler circuit exists **iff every edge lies on some cycle** and the nonzero-degree part is connected: if every vertex has even degree, no bridge can exist on a walk component (a bridge would force an odd count on its side).
+
+**Try it — build a graph and let the invariants respond.** Start on the C₅ preset: every degree is 2, so the panel reports an Euler circuit and a Hamiltonian cycle, and it is not bipartite because 5 is odd. Delete the edge A–B (click A then B). Now A and B have degree 1 and the other three keep degree 2, so exactly two vertices are odd and an Euler *trail* survives. Delete one more rim edge and you get four odd vertices, killing Euler entirely. Then click Empty graph, build a triangle by clicking A–B, B–C, C–A and add a pendant D–A: the panel flags an odd cycle, a cut vertex A and three odd vertices (A, C, D), so no Euler trail. Finally switch to BFS and DFS on W₅ from A and watch the layers: BFS explores the hub and rim in rings, DFS dives around in a single chain.
+
+\`\`\`widget
+{"kind":"graph","preset":"c5"}
+\`\`\`
+
+**Quick self-check.** A connected graph has degrees 4, 4, 2, 2, 2, 2: all even, so it has an Euler circuit. The sum is 16, so it has 8 edges. Can a connected graph with exactly 3 odd-degree vertices exist? No — odd-degree vertices come in even numbers. A graph has 10 vertices and 20 edges; what is the average degree? 2E/V = 40/10 = 4. Is a graph with two triangles sharing one vertex bipartite? No, each triangle is an odd cycle. Does the handshake lemma hold for directed graphs if degree means indegree + outdegree? Yes: each arc adds 1 to one outdegree and 1 to one indegree, total 2|A|.`,
       },
       {
-        title: "When a recurrence has a forcing term, and Catalan convolution",
-        body: `A nonhomogeneous recurrence equates a linear combination of earlier terms to a forcing term f(n), as in aₙ − 3aₙ₋₁ = 2ⁿ. The solution method is homogeneous plus particular: first solve the homogeneous equation aₙ − 3aₙ₋₁ = 0, giving A·3ⁿ, then guess one particular solution shaped like the forcing term. Trying D·2ⁿ and substituting gives D·2ⁿ − 3D·2ⁿ⁻¹ = −D·2ⁿ⁻¹, and matching coefficients against 2ⁿ = 2·2ⁿ⁻¹ forces D = −2, so the general solution is A·3ⁿ − 2·2ⁿ and initial conditions fix A. Resonance is the exception that matters: if the guessed shape already solves the homogeneous equation (for forcing 3ⁿ here, since 3 is the characteristic root), multiply the guess by n, giving Dn·3ⁿ instead. Catalan numbers arise from a different, nonlinear shape: C₀ = 1 and Cₙ = C₀Cₙ₋₁ + C₁Cₙ₋₂ + … + Cₙ₋₁C₀, a convolution sum over every split point. The values run 1, 1, 2, 5, 14, 42, and the closed form is Cₙ = (1/(n + 1))·C(2n, n), where the second C is a binomial coefficient. Catalan objects include balanced parenthesis strings, Dyck paths that never dip below the axis, full binary trees, and triangulations of convex polygons; each decomposes at a first-return or root split into two independent Catalan pieces, which is why the convolution appears. Edge case: convolution recurrences are nonlinear, so characteristic-equation methods do not apply, and the index bookkeeping (Cₙ splits into sizes summing to n − 1, not n) is the usual off-by-one trap.`,
+        title: "Trees, bridges, Cayley's formula and Prüfer codes",
+        body: `A **tree** is a connected graph with no cycles. A graph with no cycles is a **forest** (each component is a tree). Trees are the minimum network that still links everything: they are what you get when you want every pair of vertices connected and refuse to pay for a single redundant edge. A tree on n vertices has exactly **n − 1 edges**, and the following conditions are all equivalent for a graph G on n vertices:
+
+- G is connected and acyclic (the definition).
+- G is connected and has n − 1 edges.
+- G is acyclic and has n − 1 edges.
+- G has exactly one simple path between every pair of vertices.
+- G is connected and **every edge is a bridge**; removing any edge disconnects G.
+- Adding any new edge between two non-adjacent vertices creates exactly one cycle.
+
+Why n − 1? Start from one vertex and grow a spanning tree by repeatedly attaching a new vertex through one edge: each step adds one vertex and one edge, so after n − 1 steps you have n vertices and n − 1 edges; no smaller edge count can connect n vertices. Uniqueness of paths: if two distinct simple paths joined the same pair, their union would contain a cycle. Every edge of a tree is a bridge: delete it and the two endpoints have no remaining path, because a second path plus that edge would form a cycle. This is why a graph has a spanning tree if and only if it is connected.
+
+A **rooted tree** designates one vertex as the root, giving parent/child relations, depth and height. In a **binary tree** each node has at most two children; in a **full binary tree** each internal node has exactly two children. If a full binary tree has i internal nodes, it has **i + 1 leaves** and 2i + 1 total nodes (count edges by parents: each internal node has 2 child-edges, so 2i total child edges = total nodes − 1, giving nodes = 2i + 1 and leaves = i + 1). In a **m-ary** tree with i internal nodes of m children each, classification by division: leaves L = (m − 1)i + 1.
+
+### Spanning trees and Cayley's formula
+
+A **spanning tree** of a connected graph G is a subgraph that is a tree containing all vertices of G (so it has |V| − 1 edges). For a connected graph built from cycles, removing one edge from each cycle (and breaking ties) gives spanning trees. Counting them: for a complete graph Kₙ, **Cayley's formula** gives
+
+**τ(Kₙ) = n^(n − 2)** labelled spanning trees.
+
+For each n: n = 2 gives 1, n = 3 gives 3, n = 4 gives 16, n = 5 gives 125. The word **labelled** matters: the vertices are distinguishable, so 1–2–3 and 2–1–3 count differently. The number of **unlabelled** trees on n vertices (different shapes) is much smaller: 1, 1, 1, 2, 3, 6, 11, … for n = 1, 2, 3, 4, 5, 6, 7; this is a different question and far beyond a closed formula needed here. For a general graph, the Matrix-Tree Theorem counts spanning trees as any cofactor of the Laplacian L = D − A, but for a complete graph or complete bipartite graph Kₘ,ₙ the named formula is Kₘ,ₙ has **m^(n − 1)·n^(m − 1)** spanning trees.
+
+### Prüfer codes: a terse proof of Cayley's formula
+
+A **Prüfer sequence** of a labelled tree on vertices {1, 2, …, n} is a sequence of length n − 2 built by repeatedly deleting the smallest leaf: write down the label of its unique neighbour, remove the leaf, and repeat until two vertices remain. Because there are n^(n − 2) sequences of length n − 2 over n labels, and the encoding is reversible, there are exactly n^(n − 2) labelled trees.
+
+To **decode** a sequence s₁, s₂, …, sₙ₋₂: for i = 1, …, n − 2, let x be the smallest label not appearing in the remaining suffix sᵢ, …, sₙ₋₂; add the edge x–sᵢ and delete sᵢ from the sequence. Finally join the two labels left. Two facts make Prüfer questions quick:
+
+- **Degree formula:** deg(v) = 1 + (number of times v occurs in the Prüfer sequence).
+- **Leaves** are exactly the labels that do not appear in the sequence.
+
+So a tree's Prüfer code has length n − 2, a vertex appears (degree − 1) times, and a star has one label repeated n − 2 times while a path has an appropriate non-repeating sequence. Number of trees with a given degree sequence d₁, …, dₙ (sum = 2(n − 1)): by the multinomial count of sequences where label i occurs dᵢ − 1 times, it is **(n − 2)! / ((d₁ − 1)! (d₂ − 1)! ⋯ (dₙ − 1)!)**. Edge case: n = 2 has a code of length 0 and exactly one tree, consistent with 2⁰ = 1.
+
+**Try it — encode and decode a tree.** With n = 4, press **Path code** and then **Decode next edge** three times (n − 1 = 3 edges): the widget walks through the smallest-absent-label rule, showing the edge created at each step and the log line. Check the degree chips: each label's chip shows deg = 1 + occurrences. Then press **Star code** and decode: label 1 repeats and becomes the hub. Finally type your own code, say 2, 2 for n = 4: both 2s mean vertex 2 has degree 3, so the decoded tree must be a star centred at 2 — decode to confirm. Change n to 5 and compare the header count 5³ = 125 labelled trees.
+
+\`\`\`widget
+{"kind":"prufer","n":4}
+\`\`\`
+
+**Quick self-check.** How many edges does a tree on 15 vertices have? 14. How many labelled trees on 5 vertices? 5³ = 125. A tree on 6 vertices has Prüfer code (2, 3, 2, 3): which vertices are the leaves? The labels absent from the code: 1, 4, 5, 6. What are the degrees of 2 and 3? 1 + 2 = 3 each. Does every tree have a spanning tree? Every connected graph does, and a tree is its own unique spanning tree. How many spanning trees does a cycle Cₙ have? Deleting any one of its n edges leaves a spanning tree, so n.`,
+      },
+      {
+        title: "Matchings, Hall's theorem and König's theorem",
+        body: `A **matching** M in a graph is a set of edges with no shared endpoints: each vertex is matched at most once. Matching models pairings that cannot be reused — assigning students to projects, workers to jobs, pairs in a tournament round, compatible organ donations. A matching is **maximal** if no edge can be added to it; it is **maximum** if it has the largest possible size. Every maximum matching is maximal, but the converse fails: in the path a–b–c–d, the single middle edge {b–c} is maximal (no edge can join it without sharing b or c), yet the matching {a–b, c–d} has size 2 and is maximum. Greedy can leave you maximal but not maximum, which is why augmenting matters.
+
+A **perfect matching** matches every vertex (possible only when |V| is even). A **near-perfect matching** leaves exactly one vertex unmatched. For bipartite graphs with parts X and Y, a matching **saturates X** if every x ∈ X is matched, and saturates Y similarly; a matching saturating both is perfect. A **maximum matching** in a bipartite graph can be found by the augmenting-path algorithm (Kuhn's/Hopcroft–Karp). The key fact (**Berge's theorem**): a matching is maximum **if and only if** there is no **augmenting path**, a path whose edges alternate between unmatched (outside M) and matched (in M), beginning and ending at unmatched vertices. Flipping matched/unmatched status along an augmenting path raises |M| by 1.
+
+### Hall's marriage theorem
+
+When can every student in X be assigned a distinct project in Y? Let **N(S)** be the set of all neighbours of vertices in S (the union of all projects any student in S is willing to take). **Hall's condition** says
+
+**A matching saturating X exists ⟺ |N(S)| ≥ |S| for every subset S ⊆ X.**
+
+Necessity is instant: the |S| students must be matched to |S| distinct projects, all sitting inside N(S). Sufficiency is proved by taking a maximum matching and showing that if some x ∈ X is unmatched, the set S of left vertices reachable from x by alternating paths violates the condition: none of their neighbours can be unmatched (else an augmenting path exists), and each matched neighbour leads back to another member of S, so the matching gives an injection from N(S) into S, forcing |N(S)| ≤ |S| − 1.
+
+For a **perfect** matching in a bipartite graph with |X| = |Y|, Hall's condition for X is already enough (a matching saturating X then also uses |X| = |Y| right vertices, saturating them all). The **defect form** is useful for maximum-match size questions: the maximum matching size in a bipartite graph with parts X, Y is
+
+**|X| − max_{S ⊆ X} (|S| − |N(S)|)** when |X| ≤ |Y|,
+
+or by symmetry |Y| − max_{S ⊆ Y}(|S| − |N(S)|); a single bad set S is a **Hall violator** and gives a **certificate** that no larger matching exists. For example, three students all willing to take only project 1 have S of size 3 and N(S) of size 1, a shortfall of 2.
+
+### König's theorem and covers
+
+A **vertex cover** is a set of vertices touching every edge at least once; its size is at least the size of any matching, because the edges of a matching are disjoint and each needs a distinct cover vertex. In general graphs equality can fail (in C₅, maximum matching size 2 but minimum vertex cover 3). For **bipartite** graphs, **König's theorem** says equality always holds:
+
+**maximum matching size = minimum vertex cover size** (bipartite graphs).
+
+The construction is a by-product of the augmenting algorithm: start BFS/DFS from all unmatched left vertices using alternating paths (unmatched edges left-to-right, matched edges right-to-left). Let Z be all vertices reached. Then the minimum cover is **(X − Z) ∪ (Y ∩ Z)**: every edge has at least one endpoint in it, and its size equals |M|. Related: in a bipartite graph with no isolated vertices, minimum **edge cover** size = |V| − maximum matching size, and by König this equals |V| − minimum vertex cover; an edge cover chooses edges so every vertex is incident to one. Also, a maximum independent set in a bipartite graph has size |V| − maximum matching size (complement of a minimum vertex cover is a maximum independent set in any graph).
+
+### Counting matchings in paths and small graphs
+
+This is a common GATE NAT twist. Let M(n) be the number of matchings in the path Pₙ, **including the empty matching**. Look at an endpoint: either it is unmatched (any matching of Pₙ₋₁ on the rest), or it is matched to its only neighbour, forcing that edge and leaving Pₙ₋₂. Hence
+
+**M(n) = M(n − 1) + M(n − 2), M(1) = 1, M(2) = 2.**
+
+The sequence is 1, 2, 3, 5, 8, 13, 21, 34, … = Fₙ₊₁ with F₁ = 1, F₂ = 1. For P₈, M(8) = 34. Counting only non-empty matchings gives 33 — read whether the empty matching is included. (The perfect matching of P with an even number of vertices is unique if it exists: endpoints are forced.) For a cycle Cₙ the recurrence reads M(Cₙ) = M(Pₙ) + M(Pₙ₋₂): either a fixed edge is not used (leaving a path on all n vertices) or it is used (removing its two endpoints leaves Pₙ₋₂). This gives 4, 7, 11, 18, 29, … for n = 3, 4, 5, 6, 7 (C₄: P₄ has 5 matchings, P₂ has 2).
+
+**Try it — find the bottleneck, then watch König balance the books.** The lab shows four students A–D on the left and four projects 1–4 on the right; edges are choices. Start on **Bottleneck**: every student except D can only take project 1, so pick S = {A, B, C} with the S toggles and watch the Hall panel report shortfall 2 and the formula card give maximum matching 4 − 2 = 2. Now switch to **Tight Hall**: A, B, C only connect to projects 1 and 2, while D reaches 3 and 4. Pick S = {A, B, C}: |S| = 3, |N(S)| = 2, shortfall 1, so maximum matching is 3 and no perfect matching exists even though every individual student has at least one choice. Step the **Augmenting-path stages** with the +1 button to see matching size climb 0 → 1 → 2 → 3 and stall. Check the König cards: matching size 3 = vertex cover size 3. Switch to **Perfect** and confirm the matching reaches 4 = cover 4, and note the revealed cover from alternating reachability. Try toggling one edge off in Tight Hall or adding it in Bottleneck and predict the new shortfall before the panel updates.
+
+\`\`\`widget
+{"kind":"matching","preset":"bottleneck"}
+\`\`\`
+
+**Quick self-check.** Does the graph with edges {A–1, A–2, B–1, B–2, C–1, C–2} (3 students, 2 projects) have a matching saturating all three students? No: S = {A, B, C} has |N(S)| = 2 < 3. What is the maximum matching size and minimum vertex cover size? 2 and 2. In K₄,₄, what is the maximum matching size? 4 (perfect), and the minimum vertex cover size is 4 (all of one side). What is the maximum matching in P₆? 3 edges cover all 6 vertices, a perfect matching. How many matchings does P₅ have? M(5) = 8. Is every maximal matching maximum? No; a single middle edge of P₄ is maximal of size 1 while size 2 is achievable.`,
+      },
+      {
+        title: "Graph colouring, chromatic number and Brooks' theorem",
+        body: `A **proper vertex colouring** of a graph assigns colours to vertices so that adjacent vertices get different colours. The **chromatic number** χ(G) is the minimum number of colours needed. Think of splitting a conflict graph into independent sets: each colour class is an **independent set** (no two adjacent vertices), so χ(G) is the minimum number of independent sets that partition V. Equivalently, χ(G) is the smallest k such that G is **k-partite**; χ = 1 exactly when there are no edges; χ = 2 exactly when the graph is bipartite (and has at least one edge); an **odd cycle C₂ₖ₊₁ has χ = 3** for every k ≥ 1; an even cycle has χ = 2.
+
+### Lower bounds and upper bounds
+
+Two simple bounds sandwich χ, and exam questions often rely on the gap between them:
+
+- **Clique lower bound:** if G contains Kₜ (a set of t vertices all pairwise adjacent), those t vertices need t different colours, so **ω(G) ≤ χ(G)**, where ω is the clique number. But the inequality can be strict: for C₅, ω = 2 while χ = 3; for a wheel W₅ (odd rim of 5 plus a hub), the largest clique is a triangle (ω = 3), yet the rim C₅ needs 3 colours and uses all three, so the hub touching every rim vertex needs a fourth: **χ(W₅) = 4**. This is the standard counterexample to “χ always equals ω”.
+- **Greedy upper bound:** colour vertices in any order, each time giving the first unused colour among its already-coloured neighbours. A vertex has at most Δ neighbours, so greedily it can need at most Δ + 1 colours, giving **χ(G) ≤ Δ(G) + 1**. Greedy can overuse colours depending on order (a bad order on a bipartite path may use 3 colours when 2 suffice), so Δ + 1 is an upper bound, not the answer.
+- **Brooks' theorem:** for a connected graph that is neither complete Kₙ nor an odd cycle, **χ(G) ≤ Δ(G)** (except small trivial cases). So the only connected graphs with χ = Δ + 1 are complete graphs and odd cycles.
+
+The **Four Colour Theorem** says every **planar** graph has χ ≤ 4. It is tight: K₄ is planar and needs 4. (Any map colouring problem is a planar graph colouring problem by taking countries as vertices and shared borders as edges.) GATE uses this as a fact, usually paired with planarity or wheel examples — not for proof.
+
+### Counting colourings: a useful extra tool
+
+The number of proper k-colourings is a polynomial in k called the **chromatic polynomial** P(G, k). Two facts make small questions routine:
+
+- By **deletion–contraction**, for any edge e: P(G, k) = P(G − e, k) − P(G / e, k), where G − e deletes the edge and G / e contracts it. Intuition: colourings of G − e either give the endpoints different colours (exactly the colourings of G) or the same colour (which correspond to colouring the contracted graph G / e).
+- For a **tree** T on n vertices: **P(T, k) = k(k − 1)^(n − 1)**. Colour the root in k ways, and each of the n − 1 remaining vertices has k − 1 choices different from its parent; no other constraint exists because there are no cycles. In particular χ(T) = 2 for n ≥ 2.
+
+For a cycle Cₙ, deletion–contraction gives P(Cₙ, k) = (k − 1)ⁿ + (−1)ⁿ(k − 1), which is 0 at k = 2 when n is odd (confirming χ(Cₙ) = 3 for odd n) and positive at k = 2 for even n. A triangle K₃ has P(k) = k(k − 1)(k − 2); Kₙ has P(k) = k(k − 1)⋯(k − n + 1).
+
+### Recognising the answer quickly
+
+- A graph with an edge and a triangle has χ ≥ 3; one with an odd cycle has χ ≥ 3.
+- Bipartite (no odd cycle) with at least one edge → χ = 2.
+- Trees and even cycles: χ = 2.
+- Odd cycle: χ = 3.
+- Odd wheel: χ = 4; even wheel (rim even cycle has a 2-colouring, hub gets a third) → χ = 3.
+- A graph with K₄ → χ ≥ 4; planar graphs never need more than 4.
+- If a graph contains an odd cycle, any 3-colouring of it is forced to use all 3 colours, so a vertex adjacent to every vertex of the odd cycle forces a fourth (this is exactly the odd wheel argument).
+
+**Try it — break an odd ring with two colours, then repair it.** Start on C₅. Select colour 1 and paint A, then alternate colours 1, 2 around the rim (B = 2, C = 1, D = 2). When you reach E, its neighbours D and A have colours 2 and 1, so E cannot take either colour and the incident edges glow red until you give E colour 3. The sandwich card shows ω = 2 ≤ χ = 3 ≤ Δ + 1 = 3. Now switch to **Wheel W₅**: paint the rim with 3 colours, then try the hub F — it is adjacent to all five rim vertices, so it sees all three colours and needs colour 4; notice ω = 3 but χ = 4. Compare the **prism** (two triangles joined by a matching): paint each triangle with colours 1, 2, 3 and repeat the same pattern on the opposite triangle, getting χ = 3 even though there are many triangles. Finally switch to **C₆** and find a 2-colouring, then press **Run greedy** on each preset to see how greedy in alphabetical order sometimes uses more colours than optimal.
+
+\`\`\`widget
+{"kind":"coloring","preset":"c5"}
+\`\`\`
+
+**Quick self-check.** What is χ(K₅)? 5 (not planar anyway; clique = all 5). χ(K₃,₃)? 2 — it is bipartite. χ(C₇)? 3. χ of a tree on 100 vertices? 2. A graph has Δ = 4 and is neither K₅ nor an odd cycle; what is the best general upper bound? χ ≤ 4 by Brooks. How many proper 3-colourings does a path on 4 vertices have? 3·2³ = 24. Is a graph with χ = 3 necessarily containing a triangle? No — C₅ has χ = 3 and no triangle.`,
+      },
+      {
+        title: "Planarity, Euler bounds and Kuratowski's theorem",
+        body: `A graph is **planar** if it can be drawn in the plane without edge crossings. The drawing itself is a **plane graph** (a planar embedding): edges meet only at shared endpoints. Curved edges are allowed, and you may redraw freely; planarity is about whether **some** crossing-free drawing exists, not whether your first picture has a crossing. K₄ is planar (a triangle with a vertex in the middle), even though the usual four-dots-in-a-square drawing has crossings. Planar graphs model circuit boards and maps; nonplanarity forces expensive layer-crossings or vias.
+
+### Euler's formula and the face-counting bound
+
+A crossing-free connected graph divides the plane into regions called **faces**, counting the unbounded outer face too. For a connected plane graph with V ≥ 1 vertices, E edges and F faces:
+
+**V − E + F = 2.** (Equivalently F = E − V + 2.)
+
+For a **disconnected** plane graph with c components the formula becomes **V − E + F = 1 + c**. For a forest, F = 1 (only the outer face), and indeed V − (V − 1) + 1 = 2 for a connected tree.
+
+Each edge has two sides and therefore borders two faces (possibly the same face on both sides for a bridge), so the sum of the lengths of all face boundaries is **2E**. In a simple graph with V ≥ 3 every face boundary has length at least 3 (no loops or parallel edges to make a 2-sided face), hence **3F ≤ 2E**. Substituting F = E − V + 2:
+
+3(E − V + 2) ≤ 2E ⟹ **E ≤ 3V − 6** (simple planar, V ≥ 3).
+
+If the graph is also **triangle-free** (in particular bipartite), every face has length at least 4, so 4F ≤ 2E and
+
+**E ≤ 2V − 4** (simple planar triangle-free / bipartite, V ≥ 3).
+
+Consequences to memorise together:
+
+- **K₅ is nonplanar:** V = 5, E = 10 > 3·5 − 6 = 9.
+- **K₃,₃ is nonplanar:** it is bipartite (triangle-free) with V = 6, E = 9 > 2·6 − 4 = 8. (The general bound 3V − 6 = 12 would not catch it, which is why the triangle-free refinement matters.)
+- **K₄ is planar and extremal:** E = 6 = 3·4 − 6. In general, a planar graph with 3V − 6 edges is a **triangulation**: every face, including the outer one, is a triangle. Such maximal planar graphs exist for every V ≥ 3.
+- Every planar simple graph has at least one vertex of degree **≤ 5** (average degree < 6). In a simple planar bipartite graph some vertex has degree **≤ 3** (average degree < 4). This is the starting point for five-colour and four-colour proofs.
+
+**Critical warning.** The inequalities are **necessary, not sufficient**. Passing E ≤ 3V − 6 does not make a graph planar. Subdivide one edge of K₅: V = 6, E = 11 ≤ 12 passes the count, yet the graph is still nonplanar because subdivision does not cure planarity — the K₅ structure is still hidden inside. So in a proof: violating E ≤ 3V − 6 (or E ≤ 2V − 4 when triangle-free) **certifies nonplanarity**, but satisfying it proves nothing until you either draw the graph without crossings or check the forbidden-minor criterion.
+
+### Kuratowski's theorem and Wagner's theorem
+
+A **subdivision** of a graph is obtained by inserting degree-2 vertices along edges. **Kuratowski's theorem:** a graph is planar **if and only if** it contains no subgraph that is a subdivision of K₅ or K₃,₃. Equivalently, the minimal nonplanar graphs are exactly the subdivisions of K₅ and K₃,₃: every nonplanar graph contains one on a subset of its edges (as a **topological minor**). **Wagner's theorem** gives the same obstruction with **minors**: a graph is planar iff it has no K₅ minor and no K₃,₃ minor. (A minor allows deleting edges/vertices and **contracting** edges; the two statements are equivalent for planarity though the edge-contraction closure makes Wagner useful in algorithm talks.) Both graphs are the two **forbidden Kuratowski graphs**; adding edges, subdividing edges or contracting edges inside a piece of them never restores planarity, and deleting edges/vertices can. Planarity is also closed under taking subgraphs and subdivisions (subdividing an edge preserves planarity).
+
+### Useful consequences and edge cases
+
+- **Every tree and forest is planar**; **every outerplanar graph** (drawable with all vertices on the outer face) satisfies E ≤ 2V − 3 for V ≥ 2, but that is a separate, stronger bound, not the 3V − 6 planar bound.
+- Every planar graph is 4-colourable (Four Colour Theorem); every planar triangle-free graph is 3-colourable by Grötzsch's theorem — nice facts, not a replacement for face-counting arguments.
+- Removing one edge from a planarity bound: a simple planar graph always has a vertex of degree at most 5 and is 5-degenerate; for the triangle-free case degree at most 3 (bipartite planar, 3-degenerate).
+- A plane graph is **self-dual** if its faces/vertices graph is isomorphic to itself; the tetrahedron K₄ is the classic example. Duals convert face colouring into vertex colouring, which is why the Four Colour Theorem is about planar graphs.
+- With multiple components, add each component's Euler contribution; with multiple edges or loops the face-length lower bounds fail (parallel edges bound a 2-sided face, loops a 1-sided face).
+
+**Try it — from bound to witness.** Start on the **K₅** preset: V = 5, E = 10, the non-triangle-free bound is 3·5 − 6 = 9 and the bar shows 10 over by 1, so the verdict forces nonplanarity. Switch to **K₃,₃** and flip the triangle-free switch on: the bound drops from 12 to 2·6 − 4 = 8, and 9 now violates it (with the switch off it would have passed — that is why the refinement is essential). Try **Wheel W₅**: V = 6, E = 10 ≤ 12 and F = 6 faces; it is planar. Now choose **Subdivided K₅**: V = 6, E = 11 ≤ 12, the edge count passes, yet the verdict still says nonplanar — a Kuratowski witness. Change V to 7 while leaving E around 11–12 and see the bound rise to 15; passing a bound never proves planarity. Finally take **Cube Q₃**: triangle-free, V = 8, E = 12 = 2·8 − 4 exactly, F = 6 squares, 8 − 12 + 6 = 2.
+
+\`\`\`widget
+{"kind":"planarity","preset":"k33"}
+\`\`\`
+
+**Quick self-check.** Can a simple planar graph on 7 vertices have 16 edges? No: 3·7 − 6 = 15 is the maximum. Can a bipartite planar simple graph on 7 vertices have 11 edges? No: 2·7 − 4 = 10. Is a graph with 6 vertices and 11 edges necessarily planar? No: subdivided K₅ has 6 vertices and 11 edges and is nonplanar. Does a planar graph with 6 vertices and 12 edges exist? Yes, an octahedron: 3·6 − 6 = 12 and all 8 faces are triangles (check 6 − 12 + 8 = 2). Is K₃,₃ a subdivision of K₅? No — Kuratowski has two separate obstructions: K₃,₃ is itself the second type.`,
+      },
+      {
+        title: "Hamiltonian cycles, Dirac and Ore",
+        body: `A **Hamiltonian cycle** is a simple cycle that visits **every vertex** exactly once and returns to its start. A **Hamiltonian path** visits every vertex exactly once but need not return; a graph containing a Hamiltonian cycle is called **Hamiltonian**. The contrast with Euler is the classic exam distinction: an **Euler** circuit uses every **edge** exactly once and has a simple degree test; a **Hamiltonian** cycle uses every **vertex** exactly once and deciding whether one exists is NP-complete in general. The same graph can pass one test and fail the other: the triangular prism has a Hamiltonian cycle but every degree is 3, so it has no Euler trail; along a path Pₙ there is an Euler trail using every edge once, yet no cycle at all. Wheel graphs with a hub and a rim cycle are Hamiltonian: walk around the rim, and splice the hub into any rim edge u–v by replacing u–v with u–hub–v. A tree on n ≥ 3 is never Hamiltonian, and a tree has a Hamiltonian path **iff** it is itself a path Pₙ (a vertex of degree ≥ 3 cannot be entered and left twice by one simple path).
+
+### Necessary conditions: quick ways to prove non-Hamiltonian
+
+- **Minimum degree ≥ 2** is necessary for a Hamiltonian cycle; a degree-1 vertex kills every cycle idea immediately. For a Hamiltonian path, at most two vertices may have degree 1, and no tree with a branching vertex can work.
+- **No cut vertex** (2-connectedness) for n ≥ 3. If removing one vertex leaves two or more components, the cycle minus that vertex must still connect everything as one path, impossible. More generally, a Hamiltonian graph is **1-tough**: deleting any nonempty set S of vertices leaves at most **|S| components**, because the cycle minus |S| vertices breaks into at most |S| path pieces. More than |S| components in G − S is a certificate of non-Hamiltonicity.
+- **Independence bound:** in a Hamiltonian graph, an independent set cannot have more than ⌊n/2⌋ vertices, since independent vertices must be separated by non-independent vertices around the cycle. Equivalently **α(G) ≤ n/2**.
+- **Bipartite balance:** in a bipartite graph with parts X and Y, a Hamiltonian cycle must alternate between parts, so **|X| = |Y|** is necessary; a Hamiltonian path needs **| |X| − |Y| | ≤ 1**. This explains why K₃,₃ (3 and 3) is Hamiltonian while K₂,₃ has no Hamiltonian cycle.
+
+### Sufficient conditions: guaranteed Hamiltonian
+
+These are theorems giving existence from degree information alone; they are sufficient, never necessary.
+
+- **Dirac's theorem:** if G is a simple graph with n ≥ 3 and every vertex has degree at least n/2, then G is Hamiltonian.
+- **Ore's theorem:** if G is a simple graph with n ≥ 3 and **deg(u) + deg(v) ≥ n for every pair of non-adjacent vertices u, v**, then G is Hamiltonian. Dirac follows immediately because if δ ≥ n/2, every pair of non-adjacent vertices has degree sum ≥ n.
+- **Bondy–Chvátal closure (optional refinement):** repeatedly add an edge uv between non-adjacent u and v whenever deg(u) + deg(v) ≥ n. The graph is Hamiltonian iff the resulting closure is; Ore is the special case where the original graph already equals its closure.
+
+Dirac's bound cannot be lowered: take two copies of K_{m+1} sharing a single vertex. The graph has n = 2m + 1 vertices, min degree m = (n − 1)/2 < n/2, and the shared vertex is a cut vertex, so it is non-Hamiltonian. High degree helps, but the conditions are not necessary: every cycle Cₙ (n ≥ 5) is Hamiltonian while δ = 2 < n/2. The **Petersen graph** (10 vertices, 3-regular, 3-connected) is the famous non-Hamiltonian graph showing that degree and connectivity alone never force a Hamiltonian cycle (it does have a Hamiltonian path — it is hypohamiltonian: deleting any vertex makes it Hamiltonian).
+
+### Counting Hamiltonian cycles
+
+- In **Kₙ** (n ≥ 3), fix a starting vertex, arrange the remaining n − 1 vertices in order: (n − 1)! directed cycles; each undirected cycle was counted twice (two directions), so the number is **(n − 1)!/2**. Check n = 4: 3!/2 = 3 cycles.
+- In **K_{n,n}**, a cycle alternates sides. Starting at a fixed X-vertex, arrange the other X-vertices in (n − 1)! ways and the Y-vertices in n! ways, then divide by 2 for direction: **n!(n − 1)!/2** undirected Hamiltonian cycles. Check n = 2: 2!·1!/2 = 1 (the single C₄).
+- A Hamiltonian cycle of minimum total weight in a weighted complete graph is the **Travelling Salesman Problem**, whose combinatorial core is Hamiltonian cycles; the decision version being NP-complete is why no simple Euler-style degree test exists.
+
+**Try it — find the hidden cycle, then break it.** Open the lab on the **Triangular prism**: the live panel reports Hamiltonian cycle = Yes but no Euler trail (all six degrees are 3). Try to trace a Hamiltonian cycle yourself before looking: A–B–E–D–F–C–A uses six vertices and closes. Now toggle off the spoke A–D (click A then D): degrees drop to 2 at A and D, and a Hamiltonian cycle still exists: A–B–E–D–F–C–A. Toggle off a second matching spoke B–E as well: the only remaining spoke between the two triangles is C–F, which becomes a bridge, and the Hamiltonian verdict flips to No — removing vertices C or F disconnects the graph, matching the toughness obstruction. Switch to **W₅**: note the Hamiltonian verdict stays Yes even though the panel still reports no Euler trail (all degrees odd). Switch to **K₃,₃**: bipartite with equal parts 3 and 3, so Hamiltonian = Yes; then switch to **Path P₆** to see Euler trail = Yes while Hamiltonian cycle = No. Finally press Empty graph and build K₄ by adding all six edges: watch Hamiltonian turn Yes and bipartite stay No.
+
+\`\`\`widget
+{"kind":"graph","preset":"prism"}
+\`\`\`
+
+**Quick self-check.** Is the complete bipartite graph K₂,₄ Hamiltonian? No — bipartition sizes 2 and 4 differ by more than 1, so not even a Hamiltonian path exists. Is K₅,₅ Hamiltonian? Yes, equal parts and all edges across, so alternating works. A graph has n = 6 and every vertex degree at least 3; does Dirac guarantee a Hamiltonian cycle? Yes, 3 = 6/2, so Dirac applies. Does a non-Hamiltonian graph on 8 vertices with degree sum of every non-adjacent pair ≥ 8 exist? No — Ore's theorem would force it to be Hamiltonian. How many undirected Hamiltonian cycles does K₅ have? 4!/2 = 12. Does a graph with a Hamiltonian path necessarily have a Hamiltonian cycle? No: P₄ has a Hamiltonian path but no cycle. Does every Hamiltonian graph have an even number of vertices? No: C₃ and K₃ are Hamiltonian.`,
       },
     ],
     worked: [
       {
-        title: "Prove a quantified statement, then negate it",
-        body: `Statement: for every integer x there exists an integer y with x + y = 0. Proof: take an arbitrary integer x and choose the witness y = −x; the integers are closed under negation, and x + (−x) = 0 holds, so the statement is true. Negation: swap quantifiers and negate the body to get "there exists an integer x such that for every integer y, x + y ≠ 0". This negation is false: whatever x is proposed, the choice y = −x gives x + y = 0. The lesson is mechanical and safe: existence claims are proved by producing a witness, universal claims by an arbitrary-instance argument, and negation never leaves a quantifier unswapped.`,
+        title: "Reading a policy promise as an implication",
+        body: `A policy says: **“If a pull request passes all CI checks, it can be merged.”** Four situations are possible for one pull request:
+
+| CI passes? p | Merge allowed? q | Does p → q hold? |
+|---|---|---|
+| True | True | True — the promise was kept |
+| True | False | **False** — the only violation |
+| False | True | True — the antecedent never happened, so the rule is not broken |
+| False | False | True — again, the rule was never triggered |
+
+Step 1: identify the hypothesis and conclusion to write the implication p → q. Step 2: translate the promise into the equivalent OR form: **p → q ≡ ¬p ∨ q**. Row by row, “not p or q” is false only when p is true and q is false, exactly matching the table.
+
+Step 3: write its relatives precisely:
+
+- **Converse:** q → p: “If a pull request can be merged, it passed all CI checks.” This is **not** equivalent to the policy. A manager could merge with CI failing in the row p = False, q = True: the original p → q is true (never triggered) while the converse is false.
+- **Inverse:** ¬p → ¬q: “If it does not pass CI, it cannot be merged.” Also not equivalent: same row p = False, q = True makes the inverse false while p → q stays true.
+- **Contrapositive:** ¬q → ¬p: “If it cannot be merged, it did not pass CI.” This **is** equivalent to p → q. If the merge is forbidden, the CI exception (the only way the policy is broken) cannot be a pass, so CI must have failed.
+
+Step 4: use this to answer equivalence questions cleanly. A formula equivalent to p → q must agree on all four rows. Equivalent forms include **¬q → ¬p** (contrapositive), **¬p ∨ q** (expansion), and **¬(p ∧ ¬q)** (negation of the unique bad case). The converse q → p and inverse ¬p → ¬q are equivalent to each other but not to p → q. Many exam distractors are just the inverse written in a different order — check by rewriting each option into ¬p ∨ q shape or by testing the single row p = False, q = True (for converse/inverse traps) or p = True, q = False (for the original).
+
+Step 5: watch the word “unless”. “It can be merged unless CI fails” means ¬(CI fails) → merged, i.e. p → q if p means CI passes. “p only if q” also means p → q: q is necessary for p. “p if q” means q → p. One necessary row test or the contrapositive catches all three.`,
       },
       {
-        title: "Test a relation for equivalence",
-        body: `Let A = {1, 2, 3} and R = {(1,1), (2,2), (3,3), (1,2), (2,1)}. Reflexive: (1,1), (2,2) and (3,3) are all present, so every element relates to itself. Symmetric: the only off-diagonal pairs are (1,2) and (2,1), and both appear, so reversal never leaves R. Transitive: the only nontrivial compositions are (1,2) followed by (2,1), giving (1,1), and (2,1) followed by (1,2), giving (2,2); both results are already in R, and all other compositions use diagonal pairs and stay inside R. Hence R is reflexive, symmetric and transitive: an equivalence relation. Its classes are [1] = [2] = {1, 2} and [3] = {3}, a partition of A into two buckets.`,
+        title: "Rewriting a formula into CNF and refuting by resolution",
+        body: `**Part (a): rewrite F = (p → q) → r into CNF.** Work algebraically, remembering that the outer arrow has the whole implication as its antecedent.
+
+1. Eliminate the two implications: p → q ≡ ¬p ∨ q, so F ≡ ¬(¬p ∨ q) ∨ r.
+2. Push the negation inward with De Morgan: ¬(¬p ∨ q) ≡ p ∧ ¬q. Hence F ≡ (p ∧ ¬q) ∨ r.
+3. Distribute OR over AND to reach a conjunction of clauses: (p ∧ ¬q) ∨ r ≡ **(p ∨ r) ∧ (¬q ∨ r)**. That is CNF, and in fact there are two clauses. It is also easy to read: F is true unless r is false and simultaneously p is false or q is true.
+
+**Part (b): use resolution to prove the conclusion.** Rules given:
+
+- R1: If the server is up, the database is reachable: U → D.
+- R2: If the database is reachable, backups finish: D → B.
+- R3: Backups do not finish: ¬B.
+- Claim: therefore the server is not up, ¬U.
+
+Convert to clauses: R1 gives {¬U, D}; R2 gives {¬D, B}; R3 is the unit clause {¬B}. To prove ¬U, add the negation of the conclusion as a clause: ¬(¬U) is U, so add {U}.
+
+Resolve in order:
+
+1. {U} and {¬U, D} on U give {D}.
+2. {D} and {¬D, B} on D give {B}.
+3. {B} and {¬B} on B give the empty clause □.
+
+The empty clause means no truth assignment satisfies all premises together with ¬(¬U) = U. Therefore every assignment making the premises true has ¬U true, so the premises entail the server is not up.
+
+**Why this is airtight.** Resolution only produces logical consequences of the clauses it uses: (A ∨ x) ∧ (B ∨ ¬x) entails A ∨ B because x is either false (then A must be true) or true (then B must be true). The empty clause is unsatisfiable, so deriving it from premises plus the negated goal is a proof by contradiction in CNF form. Soundness: any model of the premises extending to a model with the derived clause would satisfy the empty clause, impossible. Completeness: for propositional logic, if the clause set is unsatisfiable, some resolution sequence exists (though not every blind strategy finds it quickly). Notice the third premise is needed: without ¬B, the clauses {¬U, D}, {¬D, B}, {U} are satisfied by U = D = B = True, consistent with the server being up.`,
       },
       {
-        title: "Derive a recurrence: binary strings with no adjacent 1s",
-        body: `Let a_n be the number of length-n binary strings with no two adjacent 1s. Split by the last symbol. If the last symbol is 0, the first n − 1 symbols form any valid string, giving a_{n−1} possibilities. If the last symbol is 1, the symbol before it must be 0 (for n ≥ 2), and the first n − 2 symbols form any valid string, giving a_{n−2} possibilities. The cases are disjoint and exhaustive, so a_n = a_{n−1} + a_{n−2}. Base cases: a_0 = 1 (the empty string) and a_1 = 2 (0 and 1). The table runs 1, 2, 3, 5, 8, 13, so length 5 gives 13 strings. The method — define the count, split on a disjoint endpoint decision, fix base cases — is the reliable recurrence pattern.`,
+        title: "Translating university statements into nested quantifiers",
+        body: `Let the domain be all students and all exams at a university, with **Pass(s, e)** meaning student s passed exam e.
+
+**Example 1: “Every student passed some exam.”** The word order is ∀ student followed by ∃ exam: **∀s ∃e Pass(s, e)**. The witness exam may depend on the student — one student might pass only Algorithms while another passes only Databases. If the domain is nonempty, this implies that at least one pass happened: pick any s, get an e with Pass(s, e), so ∃s∃e Pass(s, e). It does **not** imply “some student passed every exam”.
+
+**Example 2: “Some student passed every exam.”** This is **∃s ∀e Pass(s, e)**: one fixed student works for all exams. This is strictly stronger than Example 1 when there is more than one student. To refute Example 1, you would need a student who failed every exam; to refute Example 2, for each student you only need to name one exam they failed.
+
+**Negations — swap ∀ and ∃ and negate the body.**
+
+- ¬(∀s∃e Pass(s, e)) ≡ **∃s∀e ¬Pass(s, e)**: “some student failed every exam.” A single repeated failure certificate.
+- ¬(∃s∀e Pass(s, e)) ≡ **∀s∃e ¬Pass(s, e)**: “every student failed at least one exam.” These two negations differ; do not collapse them.
+
+**Trap: “Not every student passed every exam.”** The sentence is ¬(∀s ∀e Pass(s, e)). Pushing the negation through both universal quantifiers gives **∃s ∃e ¬Pass(s, e)**: “some student failed some exam.” It is **not** ∀s ∃e ¬Pass(s, e) (“every student failed at least one exam”), which is much stronger and would be false if one student aced everything.
+
+**What is implied by ∀s ∃e Pass(s, e)?** Consider the four candidate statements in a typical GATE pattern.
+
+1. ∃e ∀s Pass(s, e): a single exam everyone passed. **Not implied.** Domain {s₁, s₂}, exams {e₁, e₂}, only s₁–e₁ and s₂–e₂ passed. The premise holds, the candidate fails.
+2. ∃e ∃s Pass(s, e): some exam was passed by someone. **Implied** for a nonempty domain: take any student and their witness.
+3. ∀e ∃s Pass(s, e): every exam was passed by someone. **Not implied** (add an exam nobody took in the same model).
+4. ¬∃s ∀e ¬Pass(s, e): nobody failed every exam. Rewrite ∃s∀e¬Pass ≡ “some student failed all exams”; its negation is exactly ∀s∃e Pass(s, e) after swapping quantifiers. **Implied** — it is literally the premise up to notation.
+
+The recurring error is treating “for every x there exists y” as “there exists one y for every x”. A two-element model with the equality relation is the standard counterexample: ∀x∃y (x = y) is true (pick y = x), but ∃y∀x (x = y) is false, because no single element equals both.`,
       },
       {
-        title: "Generating function of the constant sequence",
-        body: `For a_n = 1 for every n ≥ 0, define A(x) = a_0 + a_1 x + a_2 x² + … = 1 + x + x² + x³ + … . Multiply by (1 − x): (1 − x)A(x) = A(x) − xA(x). In the difference, every power x^n with n ≥ 1 appears once positively and once negatively, so all intermediate terms cancel and only the constant term 1 survives. Hence (1 − x)A(x) = 1 and A(x) = 1 / (1 − x). The coefficient of x^n in this series is 1 for every n, recovering the sequence. Two warnings travel with the method: check the indexing (does the series start at n = 0?) and verify base cases before trusting the algebra.`,
+        title: "Contrapositive, contradiction and induction in action",
+        body: `**Problem 1: If n² is even, then n is even.** Direct proof is possible by factoring n = 2k or 2k + 1 after splitting on parity, but the **contrapositive** is cleaner: prove “if n is odd, then n² is odd.” Write n = 2k + 1 for an integer k. Then
+
+n² = (2k + 1)² = 4k² + 4k + 1 = 2(2k² + 2k) + 1,
+
+which is twice an integer plus 1, hence odd. Since p → q is logically equivalent to ¬q → ¬p, the original statement follows. Notice we never assumed n² was even here — we used the negation of the conclusion only.
+
+**Problem 2: For every integer n ≥ 5, 2ⁿ > n².** Use **mathematical induction** with base case n₀ = 5.
+
+- Base: 2⁵ = 32 > 25 = 5². True.
+- Inductive step: assume for some k ≥ 5 that 2ᵏ > k² (the inductive hypothesis). Then 2ᵏ⁺¹ = 2·2ᵏ > 2k². To reach (k + 1)², compare:
+
+2k² − (k + 1)² = k² − 2k − 1 = (k − 1)² − 2.
+
+For k ≥ 5, (k − 1)² − 2 ≥ 16 − 2 = 14 > 0, so 2k² > (k + 1)². Chaining the inequalities gives 2ᵏ⁺¹ > 2k² > (k + 1)², completing the step.
+
+By induction, the inequality holds for all n ≥ 5. Why start at 5? At n = 4, 2⁴ = 16 equals 4², so strict inequality fails, and at n = 3, 8 < 9. The inductive step inequality 2k² > (k + 1)² holds for k ≥ 4, so the base case is exactly what forces the starting point n₀ = 5. Starting the induction at a valid base is mandatory; a base case that does not satisfy the claim breaks the whole chain.
+
+**Problem 3: Disprove “every prime is odd.”** A single counterexample is a complete disproof of a universal statement: 2 is prime and even. No number of failed searches for a counterexample is a proof; a proof must cover an arbitrary element.
+
+**Problem 4: There are infinitely many primes.** Proceed by **contradiction**. Suppose only finitely many primes exist, list them as p₁, p₂, …, pₖ, and form N = p₁p₂⋯pₖ + 1. N > 1 has a prime divisor q by the fundamental theorem of arithmetic. Since the list contains all primes, q = pⱼ for some j. But pⱼ divides p₁⋯pₖ, so pⱼ divides N − p₁⋯pₖ = 1, impossible for a prime pⱼ ≥ 2. This contradicts the assumption that the list was complete, so no finite list exists. Note that we do not claim N is prime (it need not be); we only use that N has some prime factor not on the list. The contradiction is with the assumption “the list contains all primes”, not with arithmetic itself.
+
+**Problem 5: “If a graph has a vertex of odd degree, it has at least two odd-degree vertices.”** A direct proof uses the handshake lemma: Σ deg(v) = 2|E| is even. If exactly one vertex had odd degree, the sum would be odd plus even values, an odd number, contradicting that the sum is even. Hence odd-degree vertices come in pairs. This is also a neat example of why proving a universal fact can be quicker from an invariant than from case analysis.
+
+**Choosing the method.** Use direct proof when the conclusion follows naturally from unpacking the definitions; use contrapositive when assuming ¬q gives cleaner algebra; use contradiction when the statement is naturally negative or global (“no largest prime”, “√2 is irrational”) or when you need both the hypothesis and the negated conclusion together; use induction for statements indexed by n where the truth at k feeds the truth at k + 1.`,
       },
       {
-        title: "Variant with forced ends: no adjacent 1s, starts with 1 and ends with 0",
-        body: `Use a_n from the recurrence worked example, where a_n counts length-n binary strings with no adjacent 1s and starts a_0 = 1, a_1 = 2, a_2 = 3, a_3 = 5, a_4 = 8. Now count length-6 strings with no adjacent 1s that must start with 1 and end with 0. Step 1: write the forced symbols as 1 _ _ _ _ 0. Why this step first? The two ends are the twist. Fixing them removes choices instead of restarting the whole count. Step 2: because position 2 follows a leading 1, position 2 must be 0. Step 3: the four middle positions do not form a free length-4 block, because position 2 is already forced to 0. So do not count them as a_4. Only positions 3, 4 and 5 remain genuinely free, subject to the no-adjacent-1s rule among themselves. The forced 0 at position 2 acts as a wall, and the forced 0 at position 6 lets position 5 be 1. So the free block has length 3 and contributes a_3 = 5 possibilities. Step 4: list the five endings for positions 3 to 5: 000, 001, 010, 100 and 101. Each gives one full string, so the answer is 5. Small-case check: for length 2 the only such string is 10, matching a_0 = 1 for the empty free block. The slip this guards against is treating the forced ends as just another recurrence level and overcounting strings that begin 11 or forget the final 0.`,
+        title: "Three-exam inclusion–exclusion with a Venn check",
+        body: `In a batch of **100 students**, 60 passed C, 50 passed M, 40 passed P. Also 25 passed C and M, 20 passed C and P, 15 passed M and P, and 10 passed all three. Find how many passed at least one, exactly one, exactly two, and none.
+
+**Step 1: draw the three sets and name every region.** Let c = |C|, m = |M|, p = |P|. Put the innermost overlap (all three) in first: **10**. Then peel outward:
+
+- C and M only = 25 − 10 = 15; C and P only = 20 − 10 = 10; M and P only = 15 − 10 = 5. So **exactly two = 15 + 10 + 5 = 30**.
+- C only = 60 − 15 − 10 − 10 = 25; M only = 50 − 15 − 5 − 10 = 20; P only = 40 − 10 − 5 − 10 = 15. So **exactly one = 25 + 20 + 15 = 60**.
+
+**Step 2: union by inclusion–exclusion and cross-check.** |C ∪ M ∪ P| = 60 + 50 + 40 − 25 − 20 − 15 + 10 = 150 − 60 + 10 = **100**. Check from regions: 60 + 30 + 10 = 100. Since the union already contains all 100 students, **none = 100 − 100 = 0**.
+
+**Step 3: why the signs alternate.** An element lying in exactly r of the sets appears in C(r, 1) single sets, C(r, 2) pairwise intersections, C(r, 3) triple intersections, and so on. Its net contribution to the alternating formula is
+
+C(r, 1) − C(r, 2) + C(r, 3) − ⋯ + (−1)ʳ⁺¹ C(r, r).
+
+For r = 1 this is 1; for r = 2 it is 2 − 1 = 1; for r = 3 it is 3 − 3 + 1 = 1; for r = 0 it is 0. Every element in the union therefore survives with weight exactly 1, and every element outside all sets survives with weight 0 — the formula counts |C ∪ M ∪ P| with no over- or under-count.
+
+**Step 4: complement question.** “How many passed none?” is |U| − |C ∪ M ∪ P| = 0 here. “How many passed exactly one?” is **not** obtained by inclusion–exclusion on the union alone; it needs the region-by-region subtraction above. A handy check from the raw data: sum of singles − 2·(exactly two) − 3·(all three) = 150 − 2·30 − 3·10 = 60, because a student in exactly one set was counted once, one in exactly two was counted twice and must be removed twice, and one in all three was counted three times. That reproduces exactly one without listing regions.
+
+**Try it on the Venn lab.** Set the target expression to **A ∩ B ∩ C** and shade only the central region, then check; switch to **(A ∪ B ∪ C)′** and verify that only the outside region qualifies, matching the complement step.
+
+\`\`\`widget
+{"kind":"venn","expr":"triple"}
+\`\`\`
+
+**Trap to avoid.** A frequent error is subtracting pairwise overlaps twice, as if each overlap were independent. Inclusion–exclusion pairs each r-set with the full alternating sum: triple membership contributes 3 − 3 + 1 = 1, not 3 − 3 = 0. Region-first bookkeeping makes the formula impossible to misremember.`,
       },
       {
-        title: "CNF conversion and a resolution refutation to the empty clause",
-        body: `Step 1: convert F = (p ∧ q) ∨ r to CNF. Distribute ∨ over ∧: (p ∧ q) ∨ r becomes (p ∨ r) ∧ (q ∨ r). Check it by a truth-table row: p true, q false, r false makes F false, and the CNF gives (true ∨ false) ∧ (false ∨ false) = true ∧ false = false, agreeing. The DNF of the same formula is (p ∧ q) ∨ r itself, already a disjunction of conjunctions. Step 2: refute by resolution. Clauses as sets are {p, q}, {p, r} is not present here, so use the standard entailment clauses from the concept: {p, q}, {¬p, r}, {¬q, r}, plus the negated conclusion {¬r}. Step 3: resolve {p, q} with {¬p, r} on p to get {q, r}. Step 4: resolve {q, r} with {¬q, r} on q to get {r}. Step 5: resolve {r} with {¬r} to get the empty clause. The empty clause is unsatisfiable, so the premises together with ¬r cannot all hold, which means the premises entail r. The slip this guards against is resolving on a literal whose complement is absent, or forgetting to add the negated conclusion, without which deriving (r) alone proves nothing about entailment.`,
+        title: "Closures, parity classes and congruence",
+        body: `**Part (a): verify an equivalence relation from its pairs.** On A = {1, 2, 3, 4}, define a R b when a and b have the same parity (both odd or both even). List the ordered pairs:
+
+R = {(1,1), (1,3), (3,1), (3,3), (2,2), (2,4), (4,2), (4,4)}.
+
+- **Reflexive:** every a relates to itself: (1,1), (2,2), (3,3), (4,4) are all present.
+- **Symmetric:** each off-diagonal pair comes with its reverse: (1,3) and (3,1); (2,4) and (4,2).
+- **Transitive:** if a and b have equal parity and b and c have equal parity, then a and c have equal parity. In pairs: (1,3) and (3,1) give (1,1), already present; the relation is a union of two complete 2×2 blocks so every chain stays inside its block.
+
+So R is an equivalence relation. Its equivalence classes are [1] = [3] = {1, 3} and [2] = [4] = {2, 4}. They are disjoint, nonempty, and cover A: the partition is **{1, 3} | {2, 4}**. The number of ordered pairs is 8 = 2² + 2², the sum of squared class sizes. (The matrix is block diagonal with two 2×2 all-1 blocks.)
+
+**Part (b): compute closures of a directed relation.** On {1, 2, 3, 4}, let S = {(1,2), (2,3), (3,1), (3,4)}. Think of the pairs as arrows.
+
+- **Reflexive closure** S ∪ {(a,a)}: add (1,1), (2,2), (3,3), (4,4) — 4 new pairs (8 total).
+- **Symmetric closure** S ∪ S⁻¹: add (2,1), (3,2), (1,3), (4,3) — 4 new pairs (8 total).
+- **Transitive closure** S⁺: add (a, c) whenever a reaches c by a nonempty directed path. The cycle 1 → 2 → 3 → 1 makes every ordered pair among {1, 2, 3} reachable: (1,2), (2,3), (3,1) are given; (1,3) via 1→2→3, (2,1) via 2→3→1, (3,2) via 3→1→2; and the three loops (1,1), (2,2), (3,3) via going around the cycle. From any of 1, 2, 3 we can continue through 3 → 4, giving (1,4), (2,4), (3,4). Vertex 4 has no outgoing arrow, so nothing starting at 4 is added. **Total 12 pairs:** all 9 pairs on {1,2,3} plus (1,4), (2,4), (3,4).
+- **Reflexive–transitive closure** S*: also allows length-0 paths, i.e. all (a,a). Three of (1,1), (2,2), (3,3) are already in S⁺, so only (4,4) is added, giving **13 pairs**.
+
+**Part (c): boundary cases.** On a non-empty set, the empty relation ∅ is irreflexive, symmetric, antisymmetric and transitive, so it is **not** an equivalence relation (reflexivity fails). The universal relation A × A is an equivalence relation with one class; equality is an equivalence relation with singleton classes. An antisymmetric relation can also be symmetric only if it is a subset of equality.
+
+**Part (d): count equivalence relations on a 3-element set.** By the equivalence–partition correspondence, count partitions of {1, 2, 3}: one block {123}; two blocks of sizes {12}|{3}, {13}|{2}, {23}|{1} (3 of these); three singleton blocks {1}|{2}|{3}. Total 1 + 3 + 1 = **5** = B₃. Each partition yields exactly one equivalence relation (put (a,b) in R when a and b lie in the same block), so there are 5 equivalence relations.`,
       },
       {
-        title: "Finite strings are countable, infinite strings are not",
-        body: `Step 1: list all finite binary strings by length. Length 0: the empty string (1 string). Length 1: 0, 1 (2 strings). Length 2: 00, 01, 10, 11 (4 strings). Each length contributes finitely many strings, so concatenating these finite blocks gives a single list containing every finite binary string exactly once, a bijection with the naturals up to position counting. Step 2: now suppose, for contradiction, that all infinite binary sequences appeared in a list s₁, s₂, s₃, …. Step 3: build the diagonal sequence t whose i-th bit is the opposite of the i-th bit of sᵢ. Step 4: t differs from s₁ in bit 1, from s₂ in bit 2, and in general from sᵢ in bit i, so t is in no position of the list. Step 5: conclude no list exhausts the infinite sequences, so they are uncountable, and the same argument with subset indicator sequences shows the power set of the naturals is uncountable. The contrast is the lesson: finite length is what made Step 1 work, because only finitely many strings share each length. Removing the length bound destroys the listing, and diagonalisation is the certificate.`,
+        title: "Meet, join and the divisor lattice of 18",
+        body: `Consider the positive divisors of **18** ordered by divisibility: D₁₈ = {1, 2, 3, 6, 9, 18}. Write a ≼ b when a divides b.
+
+**Step 1: verify it is a partial order.** a | a (reflexive). If a | b and b | a for positive integers then a = b (antisymmetric). If a | b and b | c then a | c (transitive). So (D₁₈, |) is a poset. It is **not** a total order: 2 and 9 are incomparable (neither divides the other), and so are 3 and 2.
+
+**Step 2: draw the Hasse diagram with covers only.** x ⋖ y means x | y and no divisor z of y lies strictly between. Covers here:
+
+- 1 covers nothing below; 2 and 3 cover 1 (both prime).
+- 6 is divisible by 2 and 3 with no intermediate divisor, so 2 ⋖ 6 and 3 ⋖ 6.
+- 9 has the chain 1 < 3 < 9, so 3 ⋖ 9; 1 is not connected directly to 9 in the diagram because the path through 3 already encodes it.
+- 18 has divisors 1, 2, 3, 6, 9, 18; the maximal proper divisors are 6 and 9, so 6 ⋖ 18 and 9 ⋖ 18.
+
+Levels: 1 at bottom; 2 and 3 above 1; 6 above both 2 and 3; 9 above 3; and 18 above 6 and 9. The unique minimal element and least element is **1** (divides everything); the unique maximal and greatest element is **18** (divisible by everything). **Atoms** (elements covering 1) are 2 and 3.
+
+**Step 3: meet and join.** For divisors of 18, the **greatest lower bound** of a and b is gcd(a, b) (it divides both and every common divisor divides it); the **least upper bound** is lcm(a, b) (which is a divisor of 18 because both divide 18). Every pair has both, so D₁₈ is a **lattice**. Examples:
+
+- meet(6, 9) = gcd(6, 9) = 3; join(6, 9) = lcm(6, 9) = 18.
+- meet(2, 3) = 1; join(2, 3) = 6.
+- meet(9, 2) = 1; join(9, 2) = 18.
+
+**Step 4: is it Boolean?** A finite lattice is a **Boolean algebra** exactly when it is distributive, has 0 (bottom, here 1) and 1 (top, here 18), and every element a has a complement a′ with meet(a, a′) = 0 and join(a, a′) = 1. In D₁₈ meet = gcd, join = lcm, so a complement of 3 would need gcd(3, x) = 1 (so x is not divisible by 3: x ∈ {1, 2}) and lcm(3, x) = 18. But lcm(3, 1) = 3 and lcm(3, 2) = 6, never 18. **3 has no complement**, so D₁₈ is not Boolean. (Its size 6 is also not a power of 2, whereas every finite Boolean algebra has 2ᵏ elements.)
+
+**Step 5: contrast D₃₀ and D₂₄.** D₃₀ has divisors {1, 2, 3, 5, 6, 10, 15, 30}: 30 = 2·3·5 is squarefree, and mapping each divisor to its set of prime factors turns gcd into intersection and lcm into union. Thus D₃₀ ≅ (P({2, 3, 5}), ⊆), a Boolean algebra with 8 = 2³ elements. **D₂₄** = {1, 2, 3, 4, 6, 8, 12, 24} also has 8 = 2³ elements, which tempts students to call it Boolean, but 24 = 2³·3 is not squarefree: the chain 1 < 2 < 4 < 8 has length 4 and 2 has no complement (gcd(2, x) = 1 forces x odd in {1, 3}, whose lcms with 2 are at most 6). D₂₄ is a distributive lattice but not Boolean. In general **the divisor lattice Dₙ is a Boolean algebra iff n is squarefree**; its size is 2^(number of distinct primes) exactly then.
+
+**Try it — click 6 and 9 in the lattice lab.** With n = 18, click 6 and 9: the widget highlights meet 3 and join 18 along the diagram. Now inspect the complement of 3 and the Boolean badge. Switch n to 30: every element gets a unique complement (for instance 6′ = 5 because gcd(6,5) = 1 and lcm(6,5) = 30) and the lattice becomes Boolean. Switch n to 12 and click 2: no complement again, because 12 is not squarefree.
+
+\`\`\`widget
+{"kind":"lattice","n":18}
+\`\`\`
+
+**Quick check.** In D₁₈, what are meet(2, 9) and join(2, 9)? gcd = 1 and lcm = 18 — both lie in D₁₈, as a lattice requires. Does the Hasse diagram draw an edge straight from 1 to 6? No: 1 < 2 < 6, so 1 ⋖ 6 is false and the transitive edge is omitted; the path 1 → 2 → 6 encodes the relation.`,
       },
       {
-        title: "Divisor lattice of 12: joins, meets, and why it is not Boolean",
-        body: `Step 1: list the positive divisors of 12: 1, 2, 3, 4, 6, 12, ordered by divisibility, with 1 as bottom and 12 as top. Step 2: joins are least common multiples and meets are greatest common divisors. Meet of 4 and 6 is gcd(4, 6) = 2, the largest divisor dividing both; join of 4 and 6 is lcm(4, 6) = 12, the smallest divisor divisible by both. Meet of 2 and 3 is gcd(2, 3) = 1; join of 2 and 3 is lcm(2, 3) = 6. Every pair lands back in the divisor list, so this is a lattice drawn by the Hasse diagram with cover edges 1-2, 1-3, 2-4, 2-6, 3-6, 4-12 and 6-12. Step 3: test whether 2 has a complement. A complement x would need meet(2, x) = 1 and join(2, x) = 12. The meet condition forces gcd(2, x) = 1, so x is odd, leaving only x = 1 or x = 3 among divisors. But lcm(2, 1) = 2 and lcm(2, 3) = 6, neither equals 12. Step 4: conclude 2 has no complement, so the divisor lattice of 12 is a lattice with bounds but not a Boolean algebra. The tempting shortcut, calling every bounded lattice Boolean, fails exactly here.`,
+        title: "Counting functions between small finite sets",
+        body: `Let A = {1, 2, 3, 4} (|A| = 4) and B = {x, y, z} (|B| = 3). A function f : A → B chooses one of 3 outputs for each of 4 inputs, so there are **3⁴ = 81** functions in total.
+
+**Step 1: injective functions.** An injection would need four distinct outputs in a set of size 3. Impossible by the pigeonhole principle: m > n forces two inputs to share an output. Count: **0**. Formula P(3, 4) = 3·2·1·0 = 0, consistent.
+
+**Step 2: surjective functions by inclusion–exclusion.** Let B = {x, y, z}, and let Eₓ be the set of functions missing x, E_y miss y, E_z miss z. A function is surjective iff it lies in none of these sets. Each |E_c| = 2⁴ = 16 (only two outputs available). Each pairwise intersection, like Eₓ ∩ E_y, forces all four inputs to z: 1⁴ = 1 function; there are C(3, 2) = 3 such pairs. The triple intersection is empty (no outputs allowed). Inclusion–exclusion on the union of misses:
+
+|Eₓ ∪ E_y ∪ E_z| = 3·16 − 3·1 + 0 = 48 − 3 = 45.
+
+So surjective functions = 81 − 45 = **36**. Equivalently direct inclusion–exclusion from all functions: 3⁴ − C(3,1)·2⁴ + C(3,2)·1⁴ = 81 − 48 + 3 = **36**. Check by Stirling numbers: surjections = 3!·S(4, 3). S(4, 3) = 3·S(3, 3) + S(3, 2) = 3·1 + 3 = 6 (shapes 2 + 1 + 1: pick the pair, C(4, 2) = 6). So 6·6 = 36. ✓
+
+**Step 3: bijections and “neither”.** Since |A| ≠ |B|, bijections = **0** (bijection needs m = n). The set of injective-or-surjective functions is just the surjective set (injective is empty), size 36. Hence “neither injective nor surjective” = 81 − 36 = **45**. If the question instead asks “exactly one of injective, surjective”, that is 36 − 0 = 36.
+
+**Step 4: what changes when m = n = 4?** Total functions = 4⁴ = 256. Injective = P(4, 4) = 4! = 24; surjective = 4⁴ − C(4,1)3⁴ + C(4,2)2⁴ − C(4,3)1⁴ = 256 − 324 + 96 − 4 = 24; bijective = 24. All three counts coincide because for finite equal-size sets injective ⇔ surjective ⇔ bijective. This equivalence fails for infinite sets: f(n) = 2n on ℕ is injective but not surjective; g(n) = ⌊n/2⌋ is surjective but not injective.
+
+**Step 5: composition logic.** Let f : A → B and g : B → C. If g ∘ f is injective, then f must be injective: f(a₁) = f(a₂) ⟹ g(f(a₁)) = g(f(a₂)) ⟹ a₁ = a₂ by injectivity of g ∘ f. But g need not be injective: let A = {1}, B = {1, 2}, C = {7}; f(1) = 1, and g(1) = g(2) = 7. Then g ∘ f is a map from a singleton, hence injective, while g is constant and not injective. Dually, if g ∘ f is surjective, then g must be surjective (every c = g(f(a)) is hit by g), but f need not be surjective.
+
+**Step 6: counting surjections on a small check.** From a 3-element set to a 2-element set: 2³ − C(2,1)·1³ = 8 − 2 = 6 surjections (all functions except the two constant ones), which equals 2!·S(3, 2) = 2·3 = 6. From a 5-element set to a 2-element set: 2⁵ − 2 = 30 = 2!·S(5, 2) = 2·15.`,
       },
       {
-        title: "Hall failure, maximum matching, and a König cover",
-        body: `Left side students A, B, C; right side projects 1, 2. Edges: A wants only 1, B wants only 1, C wants 1 or 2. Step 1: test Hall on S = {A, B}. Their collective wants are N(S) = {1}, of size 1, but |S| = 2, so |N(S)| ≥ |S| fails and no matching can saturate the left side. Step 2: find a maximum matching by hand: match A to 1 and C to 2, giving size 2, and no matching of size 3 exists because only 2 projects exist, so 2 is maximum. Step 3: apply the defect check: the worst shortfall is |S| − |N(S)| = 2 − 1 = 1 for S = {A, B}, and |L| − 1 = 3 − 1 = 2, agreeing with Step 2. Step 4: exhibit a minimum vertex cover of the same size, as König promises: {1, C} covers every edge (project 1 touches A-1, B-1 and C-1; student C touches C-2), and no single vertex covers all edges, since project 1 misses C-2 and every student vertex misses some edge. Step 5: conclude maximum matching size = minimum vertex cover size = 2. The standard slip is reporting the maximal matching {A-1} as maximum; maximal only means nothing can be added without moving existing matches.`,
+        title: "A failure of inverses and three small groups",
+        body: `**Part (a): is (ℤ₈, × mod 8) a group?** Elements are 0, 1, 2, …, 7 with operation multiplication reduced mod 8. Multiplication is closed and associative, and 1 is a two-sided identity. Check inverses:
+
+- 0 · x = 0 ≠ 1 for every x; 0 has no inverse.
+- 2 · 0 = 0, 2 · 1 = 2, 2 · 2 = 4, 2 · 3 = 6, 2 · 4 = 0, 2 · 5 = 2, 2 · 6 = 4, 2 · 7 = 6 — all even, never 1. So 2 has no inverse; similarly 4 and 6 fail.
+- The units are {1, 3, 5, 7}: 1⁻¹ = 1, 3⁻¹ = 3 (3·3 = 9 ≡ 1), 5⁻¹ = 5, 7⁻¹ = 7.
+
+So (ℤ₈, ×) is a commutative **monoid** but not a group. Compare (ℤ₈, + mod 8), which is a cyclic group of order 8 generated by 1.
+
+**Part (b): (ℤ₇*, × mod 7).** Nonzero residues are {1, 2, 3, 4, 5, 6}. Since 7 is prime, every nonzero residue is invertible (by extended Euclid or Fermat: a⁶ ≡ 1 mod 7), so this is an abelian group of order 6. Is it cyclic? Powers of 3:
+
+3¹ ≡ 3, 3² ≡ 2, 3³ ≡ 6, 3⁴ ≡ 4, 3⁵ ≡ 5, 3⁶ ≡ 1.
+
+All six residues appear before returning to 1, so **3 has order 6** and generates ℤ₇*. Thus ℤ₇* ≅ ℤ₆, cyclic. Element orders: 1 has order 1; 6 has order 2 (6² ≡ 1); 2 has order 3 (2³ = 8 ≡ 1); 3 and 5 have order 6; 4 has order 3 (4² = 2, 4³ ≡ 1). By Lagrange, every element order must divide 6 — check: 1, 2, 3, 6 only. Subgroups of ℤ₇*: {1} (order 1), {1, 6} (order 2), {1, 2, 4} (order 3), and all six (order 6). One subgroup of each divisor of 6, as expected for a cyclic group.
+
+**Part (c): S₃.** The six permutations of {1, 2, 3} form a group under composition, order 6. It is **not abelian**: take transpositions a = (12) and b = (23) (cycle notation: map 1→2, 2→1, 3→3; and 1→1, 2→3, 3→2). Composing right-to-left:
+
+- a ∘ b sends 1 → b(1)=1 → a(1)=2; 2 → b(2)=3 → a(3)=3; 3 → b(3)=2 → a(2)=1, so a ∘ b = (1 2 3).
+- b ∘ a sends 1 → 2 → 3; 2 → 1 → 1; 3 → 3 → 2, so b ∘ a = (1 3 2) = (1 2 3)⁻¹.
+
+Different, so S₃ is non-abelian of order 6 (the smallest non-abelian group). Its element orders are 1 (identity), 2 (three transpositions: (12), (13), (23)), 3 (two 3-cycles: (123), (132)). Lagrange allows subgroup orders dividing 6, i.e. 1, 2, 3, 6, and all four occur: {e}, ⟨(12)⟩, A₃ = ⟨(123)⟩, and S₃ itself. Note S₃ cannot be generated by one element (no element has order 6), so it is not cyclic.
+
+**Part (d): V₄ = {1, 3, 5, 7} under × mod 8.** Products: 3² ≡ 1, 5² ≡ 1, 7² ≡ 1, 3·5 = 15 ≡ 7, 3·7 = 21 ≡ 5, 5·7 = 35 ≡ 3. Closed, associative, identity 1, every element is its own inverse, so V₄ is an abelian group of order 4. Every non-identity element has order 2, so no element generates all four elements: **V₄ is not cyclic**, though it is abelian; it is isomorphic to ℤ₂ × ℤ₂. This is also the standard counterexample to “union of two subgroups is a subgroup”: {1, 3} and {1, 5} are subgroups, but their union misses 7, which is 3·5, so it is not closed.
+
+**Part (e): Lagrange converse warning.** Lagrange says |H| divides |G| for every subgroup H, so in a group of order 12 subgroup sizes can only be 1, 2, 3, 4, 6, 12. But divisibility is necessary, not sufficient: the alternating group A₄ has order 12 and **no subgroup of order 6**. Never conclude a subgroup of every divisor exists unless the group is cyclic (where it does).
+
+**Try it — interrogate the operation tables.** Open the lab on **ℤ₈ under ×**. Click element 2 in the table headers: the element inspector shows no inverse — the checker says monoid, not group. Now switch to **V₄**: every element is self-inverse, the group is abelian, but no element generates the whole group (not cyclic). Switch to **S₃** and compare the (12)(23) entry with the (23)(12) entry in the table to see non-commutativity directly. Finally check **ℤ₅***: element 2 generates all four elements.
+
+\`\`\`widget
+{"kind":"group","preset":"z8mul"}
+\`\`\`
+
+**Quick self-check.** Can a group of order 10 have an element of order 4? No: 4 ∤ 10 by Lagrange. Is every abelian group cyclic? No: V₄ is abelian, order 4, not cyclic. Is every group of prime order cyclic? Yes: its only subgroup orders are 1 and p, and any non-identity element generates a subgroup of order p.`,
       },
       {
-        title: "Odd wheel needs four colours; Euler bounds exclude K5 and K3,3",
-        body: `Step 1: colour the odd wheel. Rim vertices v₁ to v₅ form a 5-cycle and hub h joins every rim vertex. Colour the rim v₁ = A, v₂ = B, v₃ = A, v₄ = B, v₅ = C; check the closing edge v₅-v₁ joins C to A, fine. Step 2: prove 3 colours do not suffice. The odd rim needs 3 distinct colours somewhere on it, and h is adjacent to vertices of all 3 rim colours, so h can reuse none of them and needs a fourth colour D. Four colours suffice by the construction, so χ = 4 even though the largest clique (a triangle hub plus two adjacent rim vertices) has size only 3. Step 3: test K₅ for planarity. Euler bound for simple planar graphs: E ≤ 3V − 6 = 3·5 − 6 = 9, but K₅ has E = 10, so K₅ is nonplanar. Step 4: test K₃,₃. It is bipartite, so every face has at least 4 edges and E ≤ 2V − 4 = 2·6 − 4 = 8, but K₃,₃ has E = 9, so it is nonplanar. Passing either bound would not have proved planarity; failing them settles it.`,
+        title: "Words, committees, gaps and circular seating",
+        body: `**Part (a): a word with repeated letters.** Count the distinct arrangements of **COMMITTEE** (9 letters: C×1, O×1, M×2, I×1, T×2, E×2). Start with 9! orderings of 9 labelled tiles. Swapping the two identical M tiles produces the same visible word, so divide by 2!; similarly divide by 2! for the T tiles and 2! for the E tiles:
+
+9!/(2!·2!·2!) = 362880/8 = **45,360**.
+
+The single letters contribute 1! = 1 and change nothing. Each visible word is counted exactly 2·2·2 = 8 times among the 9! labellings, so the division is exact.
+
+**Part (b): non-adjacent women in a row.** Five men and four women sit in a row, no two women adjacent. Rather than subtracting bad cases, build good ones by ordering the constrained free items and using gaps.
+
+1. Arrange the 5 men: 5! = 120 ways. This creates 6 gaps: before the first man, four gaps between men, after the last man: _ M _ M _ M _ M _ M _ .
+2. Choose 4 of the 6 gaps for the 4 women: C(6, 4) = 15 ways (at most one woman per gap guarantees separation).
+3. Arrange the 4 women in those chosen gaps: 4! = 24 ways.
+
+Total: 120 × 15 × 24 = **43,200**. Why gaps instead of subtraction? Subtracting “two women adjacent” is a messy inclusion–exclusion over overlapping adjacency; the gap method splits into disjoint, exhaustive cases directly.
+
+**Part (c): circular seating with a forced adjacency.** Six people A, B, C, D, E, F sit around a round table (rotations are the same, reflections are different). Total circular orders: fix A to kill rotation, arrange the other five around: (6 − 1)! = 5! = **120**.
+
+How many have A and B adjacent? Glue A and B into one block: there are now 5 units in a circle, which have (5 − 1)! = 24 circular arrangements; inside the block A, B can appear in 2 orders: 2 × 24 = **48**. Hence those with A and B **not** adjacent: 120 − 48 = **72**. The complement here is clean because the “bad” event is one forced adjacency.
+
+**Part (d): alternating men and women around a circle.** Three men and three women around a circular table, genders alternating. First seat the three women around the circle: fix one woman, arrange the other two: (3 − 1)! = 2. The women create 3 distinct gaps, and the three men must occupy all 3 gaps in some order: 3! = 6. Total = 2 × 6 = **12** circular arrangements. If instead we had counted all orders first and divided by 2? Doing it linearly would overcount; fixing a woman first is safer. Notice the alternating condition is exactly a proper 2-colouring of the cycle of seats, possible because the 6-seat cycle is even.
+
+**Part (e): arrangement from a letter pool with a positional restriction.** How many 4-letter strings can be made from the letters of **EXAMINE** (E×2, X, A, M, I, N; 7 letters) using each letter as many times as available? Split by whether E is repeated:
+
+- 4 distinct letters: choose and arrange 4 of the 6 distinct types: P(6, 4) = 6·5·4·3 = **360**.
+- Exactly two E's and two distinct non-E letters: choose the 2 positions for E: C(4, 2) = 6; fill the remaining two ordered slots from the 5 non-E types without repetition: P(5, 2) = 20; total 6 × 20 = **120**.
+
+Grand total **480**. Cases are disjoint and cover every valid string: either E appears zero or one time (already inside the first case) or exactly twice (second case); E cannot appear three times. Splitting by the multiplicity of the repeated letter prevents both overcounting and omission.
+
+**Quick sanity check.** A common wrong answer for part (a) is 9! = 362880 (ignoring repeats) or 9!/(2!+2!+2!) (dividing by the sum rather than by the product). Part (b)'s pattern is “arrange the unconstrained objects, then place the constrained ones into gaps”; part (c)'s pattern is “glue forced-adjacent objects into a block, then account for the block's internal order”. Both are controlled case splits, one for separation and one for adjacency.`,
       },
       {
-        title: "Dirac guarantees a Hamiltonian cycle; Cayley counts; tree edges are bridges",
-        body: `Step 1: take the triangular prism on 6 vertices: triangles 1-2-3 and 4-5-6 plus matching edges 1-4, 2-5, 3-6. Every vertex has degree 3, and 3 ≥ 6/2, so Dirac theorem guarantees a Hamiltonian cycle. Step 2: exhibit it anyway as a check: 1-2-5-4-6-3-1 uses triangle edges 1-2, 4-5, 4-6, 3-1 and matching edges 2-5, 3-6, visiting all six vertices once. Step 3: count labelled trees. Cayley gives 6⁴ = 1296 labelled trees on vertices 1 to 6 (here n^(n−2) with n = 6, so 6⁴), each edge of any such tree being a bridge because a tree has a unique path between its endpoints. Step 4: spot bridges in the prism: none. Removing matching edge 1-4 still leaves the route 1-2-5-4 through other edges, and every triangle edge lies on its triangle, so no single deletion disconnects the prism. The contrast to memorise: failing Dirac (as a 5-cycle does) never disproves Hamiltonicity, while containing a cycle through an edge always clears that edge of being a bridge. Note the Cayley arithmetic: 6^(6−2) = 6⁴ = 1296.`,
+        title: "Bounded stars and bars and forced pigeons",
+        body: `**Part (a): count bounded solutions.** Find the number of integer solutions to
+
+x₁ + x₂ + x₃ + x₄ = 15, 0 ≤ xᵢ ≤ 5 for each i.
+
+Unrestricted non-negative solutions: stars and bars with 15 stars and 3 bars gives C(15 + 3, 3) = C(18, 3) = 816. Subtract solutions where some variable is at least 6.
+
+- Single violation, say x₁ ≥ 6: put x₁′ = x₁ − 6 ≥ 0, giving x₁′ + x₂ + x₃ + x₄ = 9, which has C(9 + 3, 3) = C(12, 3) = 220 solutions. There are 4 choices of the violating variable, so subtract 4 × 220 = 880.
+- Overlap of two violations, say x₁ ≥ 6 and x₂ ≥ 6: subtract 12, giving sum 3 among 4 variables, C(3 + 3, 3) = C(6, 3) = 20 solutions. Choose the two variables in C(4, 2) = 6 ways, so add back 6 × 20 = 120.
+- Three variables at least 6 would require sum ≥ 18 > 15: zero solutions.
+
+By inclusion–exclusion the answer is **816 − 880 + 120 = 56**.
+
+**Shortcut via symmetry (and why it works).** Each xᵢ ∈ {0, …, 5}; set yᵢ = 5 − xᵢ. Then each yᵢ ≥ 0 and automatically yᵢ ≤ 5, and
+
+y₁ + y₂ + y₃ + y₄ = 20 − 15 = 5.
+
+Every non-negative solution of this sum automatically satisfies yᵢ ≤ 5 (a single yᵢ cannot exceed the total 5), so there are C(5 + 3, 3) = **C(8, 3) = 56** solutions. The two methods agree. Use inclusion–exclusion when the target is near the middle of the range or bounds differ; use complement symmetry when the upper bound is uniform and the total is close to the maximum possible.
+
+**Part (b): pigeonhole with colours.** A drawer contains socks of 4 colours. How many socks must you pull out without looking to guarantee **5 socks of one colour**? The worst luck is to pull 4 of each colour and avoid any box reaching 5: 4 × (5 − 1) = 16 socks still can fail. The next sock, the 17th, must enter a colour already holding 4, making 5. Answer: **17**. The formula is k(t − 1) + 1 for k boxes and target t. Note this is the worst-case guarantee; you might get 5 much sooner, and the principle never says which colour.
+
+**Part (c): sum-to-11 pairs.** Show that among any 6 distinct integers chosen from {1, 2, …, 10}, two sum to 11. Partition the 10 numbers into the 5 pairs {1, 10}, {2, 9}, {3, 8}, {4, 7}, {5, 6}. Each pair sums to 11. By the pigeonhole principle, 6 chosen numbers among 5 boxes force two to lie in the same pair, and any two distinct members of one pair sum to 11. The same pairing argument proves that among n + 1 integers from {1, …, 2n}, two are consecutive (use pairs {1, 2}, {3, 4}, …, {2n − 1, 2n}, whose members differ by 1).
+
+**Try it — see both forms of the principle.** In the **Stars & bars** tab set boxes b = 4, identical stars k = 6 with “empty ok”: the encoding shows e.g. ★★ | ★ | | ★★★ for (2, 1, 0, 3), and the count is C(6 + 3, 3) = C(9, 3) = 84. Turn on “Each box ≥ 1”: now C(6 − 1, 4 − 1) = C(5, 3) = 10. Switch to the **Pigeonhole** tab, set holes to 4 and target to 5, press **jump to worst** to load 4 in each box (16 pigeons safely), then add one more: the 17th forces a box to reach 5.
+
+\`\`\`widget
+{"kind":"starsbars"}
+\`\`\`
+
+**Quick check.** How many solutions to x₁ + x₂ + x₃ = 12 with xᵢ ≥ 0? C(14, 2) = 91. Positive? C(11, 2) = 55. How many 3-scoop bowls from 5 flavours with repetition allowed, order ignored? C(5 + 3 − 1, 3) = C(7, 3) = 35. “Distinct scoops in a bowl” would be C(5, 3) = 10; “three scoops in a cone (order matters) with repeats” would be 5³ = 125. Always read whether stars are identical and whether boxes are labelled.`,
       },
       {
-        title: "Stirling split for 4 students, and deranged hats",
-        body: `Step 1: count partitions of 4 students into exactly 2 unlabelled nonempty teams by block sizes. Type 3 + 1: choose the singleton student, 4 choices. Type 2 + 2: choose the partner of student A among the other 3, giving the 3 pairings AB|CD, AC|BD and AD|BC, with no double-count because A is in exactly one block. Total S(4, 2) = 4 + 3 = 7. Step 2: total all block counts for the Bell number: S(4, 1) = 1 (all together), S(4, 2) = 7, S(4, 3) = 6 (choose the pair: 6 choices), S(4, 4) = 1 (all singletons), so B₄ = 1 + 7 + 6 + 1 = 15. Step 3: derange 4 hats returned to 4 owners with nobody getting their own hat, by inclusion-exclusion over fixed points: total permutations 24, subtract those fixing at least one named hat: choose the fixed hat in 4 ways and permute the rest in 3! = 6 ways, giving 24; add back choose 2 fixed hats C(4, 2) = 6 times 2! = 2, giving 12; subtract choose 3 fixed hats 4 times 1! = 1, giving 4; add back all 4 fixed 1 way. Result D₄ = 24 − 24 + 12 − 4 + 1 = 9. Step 4: naming the 2 teams in Step 1 would multiply 7 by 2! = 14, the surjection count; teams here are unlabelled, so no multiplication.`,
+        title: "Derangements, partitions and Bell numbers",
+        body: `**Part (a): derangements of 5 elements.** A derangement is a permutation with no fixed point. Let Aᵢ be the set of permutations fixing element i. For any k specified elements to be fixed, the remaining 5 − k elements can be permuted arbitrarily: (5 − k)! permutations, and there are C(5, k) choices of the k fixed positions. Inclusion–exclusion on the union of the Aᵢ:
+
+| k | C(5,k) | (5−k)! | term |
+|---|---|---|---|
+| 0 | 1 | 120 | +120 |
+| 1 | 5 | 24 | −120 |
+| 2 | 10 | 6 | +60 |
+| 3 | 10 | 2 | −20 |
+| 4 | 5 | 1 | +5 |
+| 5 | 1 | 1 | −1 |
+
+Sum: 120 − 120 + 60 − 20 + 5 − 1 = **44**. So D₅ = 44. Check with the recurrence Dₙ = (n − 1)(Dₙ₋₁ + Dₙ₋₂): D₂ = 1, D₃ = 2, D₄ = 3(2 + 1) = 9, D₅ = 4(9 + 2) = 44. ✓
+
+Useful derived counts for 5 elements: permutations with **at least one** fixed point = 5! − D₅ = 120 − 44 = **76**. Exactly r fixed points = C(5, r)·D_{5−r}. So exactly one fixed point: 5·D₄ = 5·9 = 45; exactly two: 10·D₃ = 20; exactly three: 10·D₂ = 10; exactly four: 5·D₁ = 0 (fixing four forces the fifth); all five: 1. Total 45 + 20 + 10 + 0 + 1 = 76. ✓ The “exactly four is zero” sanity check catches many wrong answers.
+
+**Part (b): partitions of a 5-element set into 3 blocks.** Count S(5, 3) by block shapes. The integer shapes of 5 into 3 positive parts are 3 + 1 + 1 and 2 + 2 + 1.
+
+- **Shape 3 + 1 + 1:** choose the 3 elements of the triple: C(5, 3) = 10; the two leftover singletons are forced. 10 partitions.
+- **Shape 2 + 2 + 1:** choose the singleton: 5 ways; partition the remaining 4 elements into two unordered pairs: 3 ways ({ab|cd}, {ac|bd}, {ad|bc}); total 5 × 3 = 15 partitions.
+
+Total **S(5, 3) = 25**. Recurrence check: S(5, 3) = 3·S(4, 3) + S(4, 2) = 3·6 + 7 = 25. ✓ Blocks are unlabelled, so {1,2,3}|{4}|{5} and {4}|{1,2,3}|{5} are the same partition and counted once.
+
+**Part (c): Bell number B₅.** Sum Stirling numbers over the number of blocks: S(5, 1) = 1, S(5, 2) = 15, S(5, 3) = 25, S(5, 4) = 10, S(5, 5) = 1. Hence **B₅ = 1 + 15 + 25 + 10 + 1 = 52**. B₀ = 1 by convention so the empty partition counts; B₄ = 1 + 7 + 6 + 1 = 15, B₃ = 5.
+
+**Part (d): surjections from a 5-set onto a 3-set.** A surjection groups the 5 domain elements by which of the 3 codomain elements they map to: a partition into 3 nonempty **labelled** blocks. Take a partition into 3 unlabelled blocks (S(5, 3) = 25) and assign the 3 labels to the blocks in 3! = 6 ways: **150 surjections**. Check by inclusion–exclusion: 3⁵ − C(3,1)·2⁵ + C(3,2)·1⁵ = 243 − 96 + 3 = **150**. ✓ The factor k! between unlabelled partitions and onto maps is the single most important distinction in this section.
+
+**Part (e): a constrained partition.** How many partitions of {1, 2, 3, 4, 5} into exactly 2 blocks have 1 and 2 in the same block? Treat {1, 2} as one super-element; then partition the 4 objects {12}, 3, 4, 5 into 2 blocks: S(4, 2) = 7. Direct check: either the block containing {1,2} is exactly {1,2} (giving {1,2}|{3,4,5}, 1 way), or it adds a nonempty proper subset of {3,4,5} (2³ − 2 = 6 ways); total 7. ✓
+
+**Try it — bank partitions and break fixed points.** Open the **Stirling & Bell** tab, set n = 5 and k = 3, and assign elements 1–5 to blocks. Notice that assigning 1,2,3 to block 1 and 4,5 to blocks 2 and 3, then relabelling blocks, does not create a new partition — the widget canonicalises and only banks genuinely new ones. Keep going to collect all 25. Then switch to **Derangements**, set n = 5, and swap slots until you find derangements; try to bank at least five before revealing the count 44. Use the recurrence D₅ = 4(D₄ + D₃) to predict the total before revealing.
+
+\`\`\`widget
+{"kind":"partition"}
+\`\`\`
+
+**Quick self-check.** S(4, 2) = 7; S(6, 2) = 2⁵ − 1 = 31; D₆ = 6!·Σₖ₌₀⁶ (−1)ᵏ/k! = 265. How many partitions of 4 elements into 3 blocks? S(4, 3) = C(4, 2) = 6. How many onto functions from a 4-set to a 3-set? 3!·S(4, 3) = 36. How many permutations of 4 elements are derangements? 9.`,
       },
       {
-        title: "Generating function solves a_n = 2a_(n−1) + 1",
-        body: `Let a₀ = 1 and aₙ = 2aₙ₋₁ + 1 for n ≥ 1, so the sequence begins 1, 3, 7, 15. Step 1: write A(x) = a₀ + a₁x + a₂x² + … and sum the recurrence over n ≥ 1. The left side gives A(x) − a₀ = A(x) − 1. Step 2: the right side gives 2x·A(x) plus the sum of xⁿ over n ≥ 1, which is x/(1 − x). Step 3: equate and collect A(x): A(x) − 1 − x/(1 − x) = 2xA(x), so A(x)(1 − 2x) = 1 + x/(1 − x) = 1/(1 − x). Step 4: hence A(x) = 1/((1 − x)(1 − 2x)). Step 5: partial fractions: 1/((1 − x)(1 − 2x)) = 2/(1 − 2x) − 1/(1 − x), which checks because 2(1 − x) − (1 − 2x) = 1. Step 6: read coefficients: the coefficient of xⁿ is 2·2ⁿ − 1 = 2ⁿ⁺¹ − 1. Verification: n = 0 gives 2 − 1 = 1, n = 1 gives 4 − 1 = 3, n = 2 gives 8 − 1 = 7, matching the recurrence values. The slip this guards against is changing the index start mid-derivation; every shift above kept the n ≥ 1 range explicit.`,
+        title: "Forcing terms and repeated roots",
+        body: `**Part (a): a resonant forcing term with a repeated root.** Solve
+
+aₙ − 4aₙ₋₁ + 4aₙ₋₂ = 2ⁿ, with a₀ = 0, a₁ = 1.
+
+**Step 1: solve the homogeneous equation.** Try aₙ = rⁿ: r² − 4r + 4 = (r − 2)² = 0, a **double root** r = 2. A double root contributes two independent solutions 2ⁿ and n·2ⁿ, so the homogeneous solution is (A + Bn)2ⁿ. (Using only A·2ⁿ would miss half the solutions and could never fit two initial conditions.)
+
+**Step 2: particular solution and resonance.** The forcing term is 2ⁿ, whose base 2 equals the homogeneous root with multiplicity 2. Guessing D·2ⁿ or even Dn·2ⁿ fails: the recurrence operator (E − 2)² annihilates both 2ⁿ and n2ⁿ, giving 0 on the left, never 2ⁿ. The correct guess is **C n² 2ⁿ**. Substitute:
+
+LHS = C n²2ⁿ − 4C(n − 1)²2ⁿ⁻¹ + 4C(n − 2)²2ⁿ⁻²
+= C2ⁿ [n² − 2(n − 1)² + (n − 2)²]
+= C2ⁿ [n² − 2(n² − 2n + 1) + (n² − 4n + 4)]
+= C2ⁿ · 2.
+
+Setting this equal to 2ⁿ gives 2C = 1, so **C = 1/2**. The general solution is
+
+aₙ = (A + Bn)2ⁿ + (1/2)n²2ⁿ = (A + Bn + n²/2)2ⁿ.
+
+**Step 3: fit the initial conditions.** a₀ = 0 gives A = 0. a₁ = 1 gives (B + 1/2)·2 = 1, so 2B + 1 = 1 and B = 0. Therefore
+
+**aₙ = (n²/2)·2ⁿ = n²·2ⁿ⁻¹.**
+
+Check n = 2: formula 4·2 = 8; recurrence gives 4a₁ − 4a₀ + 2² = 4 − 0 + 4 = 8. ✓ Check n = 3: formula 9·4 = 36; recurrence 4·8 − 4·1 + 2³ = 32 − 4 + 8 = 36. ✓
+
+**Part (b): distinct roots.** Solve aₙ = 5aₙ₋₁ − 6aₙ₋₂ with a₀ = 1, a₁ = 4. Characteristic: r² − 5r + 6 = (r − 2)(r − 3), distinct roots 2 and 3. General solution aₙ = A·2ⁿ + B·3ⁿ. Conditions:
+
+- n = 0: A + B = 1.
+- n = 1: 2A + 3B = 4.
+
+Subtract twice the first from the second: B = 2, then A = −1. So **aₙ = 2·3ⁿ − 2ⁿ**. Check a₂ = 2·9 − 4 = 14; recurrence 5·4 − 6·1 = 14. ✓
+
+**Part (c): first-order affine recurrence.** Solve hₙ = 2hₙ₋₁ + 1, h₀ = 0. Particular constant c satisfies c = 2c + 1, so c = −1. Thus hₙ − (−1) = 2(hₙ₋₁ + 1), i.e. bₙ = hₙ + 1 is geometric with b₀ = 1: bₙ = 2ⁿ, so **hₙ = 2ⁿ − 1**. This is the Tower of Hanoi move count (and number of nodes in a perfect binary tree of height n). Check h₂ = 3 moves: move disk 1 to spare, disk 2 to target, disk 1 onto disk 2. ✓
+
+**Pitfalls to remember.** (1) When f(n) = P(n)bⁿ and b is a root of multiplicity m, multiply the particular guess by nᵐ. (2) Fit constants only after writing the general solution with the correct repeated-root form. (3) Recurrences with convolution terms such as Cₙ = Σ CᵢCₙ₋₁₋ᵢ are not constant-coefficient linear, so characteristic roots do not apply; use generating functions.
+
+**Try it — watch resonance appear.** The recurrence lab’s **Resonant 3ⁿ** preset solves aₙ = 3aₙ₋₁ + 3ⁿ with a₀ = 1: here the forcing base equals the single homogeneous root 3, so the particular guess is Dn·3ⁿ (not D·3ⁿ), and aₙ = (n + 1)3ⁿ. Predict a₃, a₄ before moving the slider. Compare with **Forced 2ⁿ** (base 2 ≠ root 3, so D·2ⁿ works) and **Fibonacci** (two distinct roots φ, ψ). Notice why our repeated-root example in Part (a) needed n² rather than n: multiplicity 2 means two collisions with the homogeneous solution.
+
+\`\`\`widget
+{"kind":"recurrence","preset":"resonance"}
+\`\`\`
+
+**Quick self-check.** For aₙ = 6aₙ₋₁ − 9aₙ₋₂, the characteristic polynomial is (r − 3)², so the general solution is (A + Bn)3ⁿ. If forcing 3ⁿ were added, the particular guess would be C n² 3ⁿ — two factors of n, not one.`,
       },
       {
-        title: "Nonhomogeneous recurrence solved, then a Catalan count",
-        body: `Step 1: solve aₙ − 3aₙ₋₁ = 2ⁿ for n ≥ 1 with a₀ = 1. The homogeneous part A·3ⁿ solves aₙ − 3aₙ₋₁ = 0. Try particular D·2ⁿ: substituting gives D·2ⁿ − 3D·2ⁿ⁻¹ = −D·2ⁿ⁻¹, and matching 2ⁿ = 2·2ⁿ⁻¹ gives −D = 2, so D = −2. General solution: aₙ = A·3ⁿ − 2ⁿ⁺¹. Step 2: impose a₀ = 1: A − 2 = 1, so A = 3 and aₙ = 3ⁿ⁺¹ − 2ⁿ⁺¹. Check n = 1: 9 − 4 = 5, and 5 − 3·1 = 2 = 2¹, correct. Step 3: count balanced parenthesis strings with 4 pairs, the Catalan number C₄, by the convolution first: C₄ = C₀C₃ + C₁C₂ + C₂C₁ + C₃C₀ = 5 + 2 + 2 + 5 = 14, using C₀ = 1, C₁ = 1, C₂ = 2, C₃ = 5. Step 4: check by the closed form: C₄ = (1/5)·C(8, 4) = 70/5 = 14, where C(8, 4) is the binomial coefficient 70. The two routes agree because the convolution split at the first return to the axis is exactly what the closed form encodes. The resonance warning still applies: had the forcing term been 3ⁿ instead of 2ⁿ, the guess D·3ⁿ would have failed and Dn·3ⁿ would be needed.`,
+        title: "Extracting coefficients and counting with Catalan generating functions",
+        body: `**Part (a): extract a coefficient.** Find [x⁵] of A(x) = (1 + x²)/((1 − x)(1 − 2x)).
+
+*Route 1: partial fractions.* Write (1 + x²)/((1 − x)(1 − 2x)) = P/(1 − x) + Q/(1 − 2x). Clearing denominators:
+
+1 + x² = P(1 − 2x) + Q(1 − x).
+
+At x = 1: 1 + 1 = P(1 − 2) = −P, so P = −2. At x = 1/2: 1 + 1/4 = Q(1 − 1/2) = Q/2, so Q = 5/2. Hence the coefficient of xⁿ is P·1ⁿ + Q·2ⁿ = **5·2ⁿ⁻¹ − 2** for n ≥ 0. At n = 5: 5·16 − 2 = **78**.
+
+*Route 2: convolution with a shift.* First simplify the denominator: 1/((1 − x)(1 − 2x)) = −1/(1 − x) + 2/(1 − 2x), whose coefficients are cₙ = 2^{n+1} − 1. Multiplying by (1 + x²) shifts coefficients by 0 and 2:
+
+[x⁵] (1 + x²)·Σ cₙxⁿ = c₅ + c₃ = (2⁶ − 1) + (2⁴ − 1) = 63 + 15 = **78**. ✓
+
+The shift rule [x^n](x²A(x)) = a_{n−2} is why numerator terms are so easy to handle: they do not create new denominators, they just read off earlier coefficients.
+
+**Part (b): solve a nonhomogeneous recurrence with generating functions.** Solve
+
+aₙ = 2aₙ₋₁ + n for n ≥ 1, with a₀ = 0.
+
+Let A(x) = Σ_{n≥0} aₙxⁿ. Multiply the recurrence by xⁿ and sum over n ≥ 1:
+
+Σ_{n≥1} aₙxⁿ = 2x Σ_{n≥1} aₙ₋₁x^{n−1} + Σ_{n≥1} n xⁿ.
+
+The left side is A(x) − a₀ = A(x); the first right sum is 2x A(x); the forcing sum is x/(1 − x)² (differentiate 1/(1 − x) = Σ xⁿ to get 1/(1 − x)² = Σ (n + 1)xⁿ, then subtract Σ xⁿ and adjust). So
+
+A(x)(1 − 2x) = x/(1 − x)², hence A(x) = x / ((1 − x)²(1 − 2x)).
+
+Decompose: x/((1 − x)²(1 − 2x)) = P/(1 − x) + Q/(1 − x)² + R/(1 − 2x). Clearing denominators gives
+
+x = P(1 − x)(1 − 2x) + Q(1 − 2x) + R(1 − x)².
+
+- x = 1: 1 = Q(−1) ⟹ Q = −1.
+- x = 1/2: 1/2 = R(1/2)² = R/4 ⟹ R = 2.
+- coefficient of x²: 0 = 2P + R ⟹ P = −1.
+
+Thus A(x) = −1/(1 − x) − 1/(1 − x)² + 2/(1 − 2x). Extract coefficients using 1/(1−x) → 1, 1/(1−x)² → n + 1, 1/(1−2x) → 2ⁿ:
+
+**aₙ = −1 − (n + 1) + 2·2ⁿ = 2ⁿ⁺¹ − n − 2.**
+
+Check: a₀ = 2 − 0 − 2 = 0 ✓; a₁ = 4 − 1 − 2 = 1 ✓; a₂ = 8 − 2 − 2 = 4, and recurrence gives 2·1 + 2 = 4 ✓; a₃ = 16 − 3 − 2 = 11, recurrence 2·4 + 3 = 11 ✓.
+
+**Part (c): Catalan structures.** The Catalan recurrence Cₙ = Σᵢ₌₀ⁿ⁻¹ CᵢCₙ₋₁₋ᵢ with C₀ = 1 has generating function C(x) = Σ Cₙxⁿ satisfying **C(x) = 1 + x C(x)²** — the OR of the empty structure and the root split into two independent smaller structures. Solving the quadratic (taking the branch finite at 0) gives C(x) = (1 − √(1 − 4x))/(2x). The closed form is
+
+**Cₙ = C(2n, n)/(n + 1).**
+
+For n = 5: C(10, 5)/6 = 252/6 = **42**. For n = 4: C(8, 4)/5 = 70/5 = **14**. Derivation via Dyck paths and the reflection principle: all monotone paths from (0, 0) to (n, n) number C(2n, n); bad paths that ever touch y = x + 1 reflect to paths ending at (n − 1, n + 1), counted by C(2n, n + 1) = C(2n, n − 1). Therefore good paths = C(2n, n) − C(2n, n − 1) = C(2n, n)/(n + 1). For n = 3: 20 − 15 = 5 ✓.
+
+**Meaning of the counts.** With 5 pairs of parentheses, balanced strings number C₅ = **42**. Triangulations of a convex 7-gon: n + 2 = 7, so n = 5, again **42**. Full binary trees with 5 internal nodes: C₅ = **42**. Dyck paths of semilength 4: C₄ = **14**.
+
+**Try it — build Dyck paths and see the reflection gap.** In the Catalan lab with n = 4, drag Right and Up to trace paths from (0, 0) to (4, 4) that never rise above y = x. The total monotone paths are C(8, 4) = 70; reflected bad paths are C(8, 3) = 56; legal paths are 70 − 56 = 14 = C₄. Try to bank all 14 or reveal them, and switch to n = 3 to see 20 − 15 = 5.
+
+\`\`\`widget
+{"kind":"catalan","n":4}
+\`\`\`
+
+**Quick self-check.** [x⁶] of 1/(1 − 3x) is 3⁶ = 729. [x⁴] of 1/(1 − x)³ is C(4 + 2, 2) = 15. Is the generating function for aₙ = 2aₙ₋₁ + 1 with a₀ = 0 rational? Yes: summing aₙ = 2aₙ₋₁ + 1 over n ≥ 1 gives A − 2xA = x/(1 − x), so A(x) = x/((1 − x)(1 − 2x)) = −1/(1 − x) + 1/(1 − 2x), whose coefficient is 2ⁿ − 1, matching Part (c) of the previous example.`,
+      },
+      {
+        title: "Six questions about a graph with a bridge",
+        body: `Let G have vertices {A, B, C, D, E, F} and edges **AB, BC, CA, DE, EF, FD, and CD**: two triangles ABC and DEF joined by the single edge CD. Answer six standard questions about G.
+
+**1. Degrees and handshake check.** deg(A) = 2, deg(B) = 2, deg(C) = 3 (A, B, D), deg(D) = 3 (C, E, F), deg(E) = 2, deg(F) = 2. Sum = 2 + 2 + 3 + 3 + 2 + 2 = 14 = 2·7, so there are 7 edges ✓. The odd-degree vertices are C and D, exactly two of them.
+
+**2. Euler trail.** G is connected, and exactly two vertices (C and D) have odd degree, so an **Euler trail exists** and must start at one of C, D and end at the other. One explicit trail: **C → A → B → C → D → F → E → D**. Check it uses CA, AB, BC, CD, DF, FE, ED — all 7 edges exactly once. An Euler *circuit* does not exist because C and D are odd. Notice how the trail traverses the first triangle, crosses the bridge CD once, then traverses the second triangle, ending at D.
+
+**3. Bipartite?** No: ABC is a triangle (C₃, an odd cycle), and a bipartite graph has no odd cycle. We do not need to fail at 2-colouring by trial; exhibiting C₃ settles it. (It follows χ(G) ≥ 3, and 3 colours suffice since each triangle uses 3 and the bridge adds no conflict: colour C and D different or same as long as their neighbours differ — e.g. A = 1, B = 2, C = 3, D = 1? Check D adjacent C=3, E,F; set D = 1, E = 2, F = 3; edge C–D is 3–1 fine. So χ = 3.)
+
+**4. Spanning trees.** A spanning tree must connect the two triangles, and CD is the only edge between them, so CD is **forced**. Inside triangle ABC we need exactly 2 of its 3 edges to span A, B, C without a cycle: C(3, 2) = 3 choices. Independently, triangle DEF needs 2 of its 3 edges: 3 choices. Total spanning trees = 3 × 3 = **9**. Equivalently, every spanning tree has 6 − 1 = 5 edges: the forced bridge plus 2 + 2.
+
+**5. Hamiltonian cycle or path?** No **Hamiltonian cycle** exists. Edge CD is a **bridge**: every cycle stays inside one block of a graph separated by a bridge, so no cycle can contain vertices from both triangles. If a Hamiltonian cycle existed, it would have to visit vertices on both sides and cross CD twice, impossible since a cycle uses each edge at most once and CD is the only crossing. However, a **Hamiltonian path exists**: A → B → C → D → E → F visits every vertex once (edges AB, BC, CD, DE, EF). So the graph is traceable but not Hamiltonian. This is a clean reminder that Hamiltonian path and Hamiltonian cycle are different questions, and that a bridge is an immediate certificate against a Hamiltonian cycle.
+
+**6. Perfect matching.** The only edge between the two 3-vertex sets is CD. If a perfect matching did not use CD, each triangle's 3 vertices would have to be matched internally, impossible for an odd number of vertices. So CD is forced; then A must pair with B and E with F. Thus there is exactly **one perfect matching: {AB, CD, EF}**, of size 3 = |V|/2. A bridge does not prevent a perfect matching the way it prevents a Hamiltonian cycle.
+
+**Try it — build G and inspect the live checks.** Open the lab on the **Triangular prism** preset, press **Empty graph** (six isolated vertices remain), then click pairs to add AB, BC, CA, DE, EF, FD, and CD. Read the panel: Euler trail? “Trail · 2 odd” (C and D); Bipartite? No (odd cycle); Tree? No (has cycles); Hamiltonian cycle? “None found” — while you can verify the Hamiltonian path A–B–C–D–E–F by hand. Now delete CD: the graph splits into two components, Euler trail becomes No (disconnected), and Hamiltonian path disappears too. Add back CD and toggle AD as well: the odd-degree pair switches from C and D to A and C; the panel updates, and you can confirm by hand that the Hamiltonian cycle is still absent even though the bridge is gone.
+
+\`\`\`widget
+{"kind":"graph","preset":"prism"}
+\`\`\`
+
+**Quick self-check.** Add one extra edge AD to G. The degrees become deg(A) = 3, deg(B) = 2, deg(C) = 3, deg(D) = 4, deg(E) = 2, deg(F) = 2, so the odd vertices are still just A and C (two of them) and an Euler trail exists from A to C. Is there now a Hamiltonian cycle? No: B has degree 2 and must use both AB and BC; A cannot also use AC (that would close triangle ABC early), so A must use AD; similarly C must use CD; then D already has its two cycle edges AD and CD and cannot connect to E or F, leaving E and F stranded. So removing the bridge was necessary but not sufficient — always re-check the whole structure. Perfect matchings, however, increase: {AB, CD, EF} and {AD, BC, EF}, so there are now 2. For the original G, every answer follows from the two triangles plus one bridge.`,
+      },
+      {
+        title: "Prüfer decoding, degree sequences and Cayley's formula",
+        body: `**Part (a): count trees with a prescribed degree sequence.** Let n = 6 vertices be labelled 1, …, 6, and ask for trees with degrees (d₁, …, d₆) = (3, 2, 2, 1, 1, 1).
+
+- Sanity check: Σdᵢ = 3 + 2 + 2 + 1 + 1 + 1 = 10 = 2(n − 1) = 2·5, necessary for any tree.
+- A Prüfer code of length n − 2 = 4 has label i appearing dᵢ − 1 times: label 1 appears 3 − 1 = 2 times, labels 2 and 3 appear once each, and labels 4, 5, 6 never appear.
+- The number of sequences of length 4 with these multiplicities is the multinomial
+
+(6 − 2)! / ((3 − 1)! (2 − 1)! (2 − 1)! 0! 0! 0!) = 4! / 2! = 24/2 = **12**.
+
+Since Prüfer codes are a bijection with labelled trees, exactly 12 labelled trees on 6 vertices have this degree sequence. (Note: the labels with degree 1 are the leaves — here 4, 5, 6.)
+
+**Part (b): decode the Prüfer code (2, 4, 2, 4) with n = 6.** Recall the degree of a label = 1 + its count in the code. Counts: 2 appears twice → deg 3; 4 appears twice → deg 3; labels 1, 3, 5, 6 → deg 1 each.
+
+| Step | Remaining code | Smallest label of degree 1 | Edge added | Decrements |
+|---|---|---|---|---|
+| 1 | (2, 4, 2, 4) | 1 (not in code) | 1–2 | deg 2: 3 → 2 |
+| 2 | (4, 2, 4) | 3 | 3–4 | deg 4: 3 → 2 |
+| 3 | (2, 4) | 5 | 5–2 | deg 2: 2 → 1 |
+| 4 | (4) | 2 | 2–4 | deg 4: 2 → 1 |
+| End | empty | two degree-1 labels remain: 4 and 6 | 4–6 | done |
+
+Edges: **1–2, 3–4, 5–2, 2–4, 4–6**. Check degrees: vertex 2 touches 1, 5, 4 (degree 3 ✓); vertex 4 touches 3, 2, 6 (degree 3 ✓); leaves 1, 3, 5, 6 ✓. The graph is connected with 5 edges on 6 vertices and acyclic, so it is a tree. ✓ Note the edge 2–4 is actually added in Step 4? Row 4 adds 2–4, and the final row adds 4–6. Good.
+
+**Part (c): Cayley's formula and structured counting.** Total labelled trees on 6 vertices: 6⁶⁻² = 6⁴ = **1296**. On 5 vertices: 5³ = **125**. How many of the 1296 trees on 6 vertices are **paths** (i.e. have exactly 2 leaves)? A tree has exactly 2 leaves iff it is a path. Two ways to count:
+
+- Direct: arrange the 6 labels along a line, then identify a sequence with its reverse: 6!/2 = 720/2 = **360**.
+- Via Prüfer: a tree has exactly 2 leaves iff exactly 4 labels appear in its length-4 code, i.e. every entry is distinct. Choose the 4 labels: C(6, 4) = 15; arrange them in 4! = 24 orders; total 15·24 = **360**. ✓
+
+**Part (d): spanning trees of a complete bipartite graph.** K_{2,3} has spanning-tree count m^{n−1} n^{m−1} for K_{m,n}: here 2^{3−1} · 3^{2−1} = 4 · 3 = **12**. (For K₄, Cayley gives 4² = 16; for a 5-cycle C₅, deleting any one edge gives a spanning tree, so 5.)
+
+**Part (e): recognition cautions.** A tree on n vertices always has n − 1 edges, but “6 vertices and 5 edges” is not by itself a tree. Counterexample: a triangle on 3 vertices plus a path on the other 3 vertices (2 edges) has 6 vertices, 5 edges, a cycle and two components. Neither condition can be dropped: connected + n − 1 edges forces acyclic, and acyclic + n − 1 edges forces connected. Recall from the previous worked example that the two-triangles-plus-bridge graph had 9 spanning trees because each triangle independently offered 3 spanning trees of its 3 vertices while the bridge was forced.
+
+**Try it — decode (2, 4, 2, 4) yourself.** In the Prüfer lab set n = 6 vertices, click 2, 4, 2, 4 to fill the code slots, then press **Decode next edge** five times: the decoder should reproduce the table above (smallest absent label first). Check the degree chips: they show occurrence counts and deg = 1 + count. Then press **Star code** (all 1s for n = 6: five? n − 2 = 4 ones) to build the star centred at 1 and verify label 1 has degree 5. Press **Path code** to see 1, 2, 3, 4 produce a path. Finally switch n to 5 and compare the header count 5³ = 125.
+
+\`\`\`widget
+{"kind":"prufer","n":6}
+\`\`\`
+
+**Quick self-check.** A Prüfer code on 7 labels contains 3 three times and 5 once. Which labels are leaves, and what are deg(3) and deg(5)? Leaves are the absent labels {1, 2, 4, 6, 7}; deg(3) = 1 + 3 = 4; deg(5) = 1 + 1 = 2. How many labelled spanning trees does K_{3,3} have? m = n = 3: 3^{2}·3^{2} = 81 (formula m^{n−1}n^{m−1} = 3²·3² = 81). How many edges does a spanning tree of a connected 10-vertex graph have? 9.`,
+      },
+      {
+        title: "Applicants, projects, Hall witnesses and König covers",
+        body: `Five applicants A, B, C, D, E apply to projects 1, 2, 3, 4, 5 with these acceptable sets:
+
+- A: {1, 2}
+- B: {1, 2}
+- C: {2, 3}
+- D: {3, 4, 5}
+- E: {1, 2}
+
+**Step 1: test Hall's condition.** For a matching saturating all five applicants, every subset S of applicants must satisfy |N(S)| ≥ |S|. Try S = {A, B, E}: their combined acceptable projects are N(S) = {1, 2}, of size 2, while |S| = 3. **Hall fails**; no injection from applicants to projects exists, so no perfect matching exists and at most 4 applicants can be matched. Check a larger tight set: S = {A, B, C, E} has N(S) = {1, 2, 3}, size 3 < 4, also short by 1. The worst shortfall max_S(|S| − |N(S)|) is 1 (S of all five applicants has N = all five projects, shortfall 0; D alone has |N| = 3 ≥ 1). Hence the **maximum matching size = |X| − max shortfall = 5 − 1 = 4**.
+
+**Step 2: exhibit a matching of size 4.** A → 1, B → 2, C → 3, D → 4 leaves E unmatched. That matches four applicants, agreeing with the defect bound. Could D instead take 5? Then C still needs 2 or 3; plenty of choices, but always one of A, B, E is left out because they only compete for 1 and 2. The obstruction is not that any single applicant lacks a project — every applicant has at least one choice — but that the group {A, B, E} collectively has only two projects.
+
+**Step 3: König's theorem gives the minimum vertex cover.** The maximum matching has size 4, so every vertex cover has size at least 4 (matching edges are disjoint so each needs its own cover vertex), and by König's theorem in a bipartite graph the minimum cover has size exactly 4. Find one explicitly: **{C, D, 1, 2}**. Check every edge has an endpoint in this set:
+
+- A's edges A–1 and A–2 are covered by projects 1, 2.
+- B and E likewise only touch 1, 2.
+- C–2 is covered by 2, and C–3 is covered by C.
+- D–3, D–4, D–5 are all covered by D.
+
+Size 4 = maximum matching size. ✓ This equality is special to bipartite graphs; in C₅ the maximum matching has size 2 but the minimum vertex cover has size 3.
+
+**Step 4: augmenting paths and the reachability certificate.** Starting from matching {A–1, B–2, C–3, D–4}, run alternating reachability from the unmatched left vertex E: from E follow unmatched edges to projects 1 and 2 (reached); from project 1 the matched edge goes to A; from project 2 the matched edge goes to B; from A and B every edge returns to 1 or 2. No unmatched project is reachable, so no augmenting path exists — Berge's theorem confirms the matching is maximum. The reached left set is {E, A, B} and reached right set {1, 2}; the König cover (L minus reached left) ∪ (reached right) = {C, D} ∪ {1, 2} = {C, D, 1, 2}, exactly the cover found above.
+
+**Step 5: counting matchings in paths.** For Pₙ let M(n) include the empty matching. Either the last vertex is unmatched, leaving Pₙ₋₁ (M(n − 1) ways), or it is matched to its only neighbour, forcing that edge and leaving Pₙ₋₂ (M(n − 2) ways). With M(1) = 1, M(2) = 2: M(3) = 3, M(4) = 5, M(5) = 8, M(6) = **13**, M(7) = 21, M(8) = **34**. For P₆ the perfect matching is unique (endpoints force their incident edges), though there are 13 matchings in total.
+
+**Try it — isolate the Hall violator.** In the matching lab start on the **Bottleneck** preset: A, B, C connect only to project 1, so S = {A, B, C} (toggle S choices A, B, C and remove D) shows |S| = 3, |N(S)| = 1, shortfall 2, maximum matching 2. Switch to **Tight Hall**: A, B, C see only {1, 2}; pick S = {A, B, C} to see |N(S)| = 2, shortfall 1, and the formula card says 4 − 1 = 3. Press **Show maximum** and step augmenting-path stages; note the matching can reach size 3 (D takes 3 or 4) but never 4. Toggle one project-3 edge to A and watch the shortfall change.
+
+\`\`\`widget
+{"kind":"matching","preset":"tight"}
+\`\`\`
+
+**Quick self-check.** A bipartite graph with |L| = 6, |R| = 6 has a subset S with |N(S)| = 4 and |S| = 5; what is the max matching size at most? At most 6 − 1 = 5; if no worse set exists, exactly 5. If four students all accept only one common project and there are no other students, what is max matching and min vertex cover? 1 and 1. Does a graph with equal bipartition sizes and Hall's condition for one side have a perfect matching? Yes: a matching saturating that side also saturates the other because the sizes are equal.`,
+      },
+      {
+        title: "Countable versus uncountable infinities",
+        body: `**Part (a): a proper subset with the same cardinality.** Let E = {0, 2, 4, 6, …} be the even natural numbers and ℕ = {0, 1, 2, …}. The map f(n) = 2n is a bijection ℕ → E: different inputs give different doubles, and every even number 2n is hit by its half n. Hence |E| = |ℕ| even though E is a proper subset of ℕ. This is the characteristic feature of infinite sets — no finite set is in bijection with a proper subset of itself — and it is why "same cardinality" must be defined by bijection rather than by counting.
+
+Similarly, ℤ is countable even though it runs in both directions. The explicit bijection f : ℕ → ℤ is
+
+- f(0) = 0,
+- f(2k − 1) = k for k ≥ 1 (the positive integers),
+- f(2k) = −k for k ≥ 1 (the negative integers),
+
+which lists 0, 1, −1, 2, −2, 3, −3, … and reaches every integer in finitely many steps. So |ℤ| = |ℕ| = ℵ₀.
+
+**Part (b): ℚ is countable even though it is dense.** Every nonnegative rational has at least one representation p/q with p ∈ ℕ and q ≥ 1. The pairs (p, q) form a grid; shift q down by 1 to see ℕ × ℕ. Enumerate ℕ × ℕ by increasing sum i + j: diagonal 0 is (0, 0); diagonal 1 is (1, 0), (0, 1); diagonal 2 is (2, 0), (1, 1), (0, 2); and so on. Every pair lies on a finite diagonal, so this lists every pair. Map each pair (i, j) to the rational i/(j + 1). This map is onto ℚ≥0 (some rationals appear more than once, which is harmless), so deleting repeated values and listing each rational at its first appearance enumerates ℚ≥0. Negative rationals are enumerated by negating the same list; interleaving the two lists enumerates all of ℚ. Therefore ℚ is countably infinite.
+
+Density is simply not the right measure of size. Between any two rationals there is another rational, and between any two reals there is another real, yet there are only countably many rationals and uncountably many reals.
+
+**Part (c): finite subsets versus power set — the decisive split.**
+
+- **Finite subsets of ℕ are countable.** For a finite S ⊆ ℕ, encode S by a finite binary string that records membership in positions 0, 1, …, max(S) (send ∅ to the empty string). This encoding is injective. Finite binary strings are countable: list the empty string, then the 2 strings of length 1, then the 4 strings of length 2, and so on; each length block is finite and the concatenation of blocks is one listing. Thus the collection of finite subsets of ℕ is countable.
+- **All subsets of ℕ are uncountable.** A subset A ⊆ ℕ corresponds to the infinite binary sequence whose n-th bit is 1 exactly when n ∈ A. Suppose all subsets could be listed as A₀, A₁, A₂, …. Build the diagonal subset D = {n ∈ ℕ : n ∉ Aₙ}. For every n, D and Aₙ disagree about n, so D ≠ Aₙ for every n. The list missed D — contradiction. Hence P(ℕ) is uncountable, and so is the set of all infinite binary sequences.
+
+That finite-versus-infinite string boundary is the single most testable distinction in this section: finite binary strings are countable, infinite binary strings are not. More generally, **Cantor's theorem** says |P(X)| > |X| for every set X: if f : X → P(X) were onto, the diagonal set D = {x ∈ X : x ∉ f(x)} would equal f(d) for some d, and then d ∈ D iff d ∉ f(d) = D, impossible. For infinite ℕ, |P(ℕ)| = 2^{ℵ₀} = |ℝ| = c.
+
+**Part (d): finite programs and algebraic numbers are countable.** A program is a finite string over a finite alphabet (the ASCII characters, say). Finite strings over a finite alphabet are countable by the length-by-length listing used above, so the set of all Python or Java programs is countable. In particular there are only countably many computable functions ℕ → ℕ. The set of **all** functions ℕ → ℕ is uncountable, because it contains an injection from P(ℕ): send a subset A to its characteristic function (returning 1 on A and 0 outside A). A countable set cannot contain an uncountable subset, so the function set is uncountable.
+
+An **algebraic number** is a real root of a nonzero polynomial with integer coefficients. To count them, group polynomials by (degree d, coefficient size B): for each d and B there are only finitely many polynomials a_d x^d + ⋯ + a_0 with a_d ≠ 0 and |a_i| ≤ B, and each polynomial has at most d real roots. Listing all (d, B) pairs gives a countable union of finite sets, which is countable. So algebraic numbers are countable. Every rational is algebraic (q x − p = 0), and √2 is algebraic (x² − 2 = 0), while e and π are not. Since the algebraic reals are countable and ℝ is uncountable, transcendental numbers form an uncountable set.
+
+**Part (e): closed facts and quick classification.**
+
+- **Countable union of countable sets is countable.** Arrange each list as a row Aᵢ = aᵢ₀, aᵢ₁, aᵢ₂, …; the pairs (i, j) form a grid enumerated by diagonals, so the union appears in one list (delete duplicates). Similarly a finite or countable Cartesian product of countable sets is countable; ℕ × ℕ is the model.
+- **Subsets and injections.** Every subset of a countable set is countable. A set is countable exactly when it is finite or in bijection with ℕ. The Cantor–Schröder–Bernstein theorem says mutual injections A → B and B → A imply a bijection, so either direction suffices to compare infinite sizes. For example (0, 1) injects into ℝ by inclusion and ℝ injects into (0, 1) via x ↦ 1/(1 + eˣ) (or via an arctangent scaling), so |(0, 1)| = |ℝ| = c.
+- **Countable:** ℕ, ℤ, ℚ, ℕ × ℕ, finite binary strings, finite subsets of ℕ, algebraic numbers, rational intervals, all finite programs.
+- **Uncountable:** ℝ, every non-degenerate interval, the irrationals, the transcendental numbers, P(ℕ), infinite binary sequences, the set of all functions ℕ → ℕ.
+- **Trap check.** "Uncountable" does not mean "contains an interval" and not all uncountable sets have the same cardinality: P(ℝ) is strictly larger than ℝ. "Countable" includes finite sets; "countably infinite" specifically means bijection with ℕ. A surjection ℕ → X is enough to show X is at most countable, because choosing each element's first occurrence in the list gives a bijection from a subset of ℕ.
+
+**Quick self-check.** Is the set of all finite subsets of ℚ countable? Yes: ℚ is countable, and finite subsets of any countable set are countable (encode a finite subset as a finite string over an infinite countable alphabet, or use an injection into ℚ^k for suitable k). Is the set of all subsets of ℚ countable? No: an uncountable set (ℚ is countably infinite, so P(ℚ) is uncountable) has uncountable power set. Are the rational numbers in (0, 1) countable? Yes — subset of ℚ. Are the real numbers in (0, 1) countable? No — same cardinality as ℝ.`,
+      },
+      {
+        title: "Colouring odd cycles, wheels and a triangular prism",
+        body: `**Part (a): the 7-cycle C₇.** Label the rim A–B–C–D–E–F–G–A. A two-colouring would have to alternate 1, 2, 1, 2, … around the ring; after seven steps the closing edge G–A joins two vertices that received the same colour. So C₇ is not bipartite and **χ(C₇) ≥ 3**. Three colours suffice: A = 1, B = 2, C = 1, D = 2, E = 1, F = 2, and G = 3 (its neighbours F = 2 and A = 1 already use the first two colours). Hence **χ(C₇) = 3**.
+
+The largest clique is only an edge: C₇ has no triangle, so **ω(C₇) = 2**. This is the cleanest case of ω < χ — the clique bound is real but not tight, and the odd cycle is the extra obstruction.
+
+**Part (b): the odd wheel W₅ — rim C₅ plus a hub.** Let the rim be A–B–C–D–E–A and the hub F joined to every rim vertex. The 5-cycle rim cannot be coloured with two colours, so it uses at least three; in any 3-colouring of the rim, all three colours appear. Since F is adjacent to every rim vertex, F sees all three colours and needs a fourth. Thus **χ(W₅) ≥ 4**, and four colours suffice (rim 1, 2, 1, 2, 3; hub 4), so **χ(W₅) = 4**.
+
+What is the largest clique? Every hub-plus-edge triangle F–A–B, F–B–C, … is present, so **ω(W₅) ≥ 3**. There is no K₄: among three rim vertices, two non-adjacent vertices must appear because the rim C₅ has no triangle, so a clique can contain at most two rim vertices plus the hub. Therefore **ω(W₅) = 3 < 4 = χ(W₅)**. The naive "largest clique = colours" rule fails again. Since Δ(W₅) = 5, Brooks gives only χ ≤ 5 and greedy gives χ ≤ 6; the structural hub argument is what proves the exact value.
+
+**Part (c): four standard families.**
+
+- **Complete graph K₄:** every two vertices are adjacent, so all four need different colours: **ω = χ = 4**. Three colours cannot work, and four clearly do.
+- **Complete bipartite K₃,₄:** assign colour 1 to all three vertices on one side and colour 2 to all four on the other. Every edge crosses sides, so this is proper and, because the graph has an edge, one colour is impossible: **χ = 2**. There are no triangles, so **ω = 2**.
+- **Any tree with n ≥ 2 vertices:** root it anywhere, colour all even levels 1 and odd levels 2 (or greedily alternate). It is bipartite with at least one edge, so **χ = ω = 2**.
+- **Even cycle C₆:** alternate 1, 2 around the ring; the closing edge joins 2 to 1, so **χ = 2**, and **ω = 2**.
+- **Edgeless graph on at least one vertex:** no edge constrains anything, so **χ = 1** (and ω = 1). Note the edge case: saying "bipartite means χ = 2" is wrong for an edgeless graph; bipartite with at least one edge means χ = 2, while an edgeless nonempty graph is 1-colourable.
+
+**Part (d): greedy order can overshoot.** Let P₄ be the path A–B–C–D. Its maximum degree is Δ = 2, so any greedy colouring uses at most Δ + 1 = 3 colours. Colour in the order A, B, D, C:
+
+- A has no coloured neighbour → colour 1.
+- B is adjacent to A = 1 → colour 2.
+- D is adjacent only to C, which is still uncoloured → colour 1.
+- C is adjacent to B = 2 and D = 1 → it sees both colours and must take colour 3.
+
+Greedy used 3 colours, yet **χ(P₄) = 2**: colour A = 1, B = 2, C = 1, D = 2. So a greedy run does not prove a lower bound, and changing the order can cut the count. Brooks' theorem explains the optimal bound here: a connected path is neither complete nor an odd cycle and has Δ = 2, so **χ ≤ Δ = 2**.
+
+**Part (e): counting proper colourings with a chromatic polynomial.** Let P(G, k) be the number of proper colourings using a palette of k named colours (colours are labelled; permutations of the palette count separately).
+
+- For a **tree T on n vertices**, colour a root in k ways; each of the remaining n − 1 vertices has a parent and can take any of the k − 1 colours different from the parent. There are no other edges, so every choice is independent:
+  **P(T, k) = k(k − 1)ⁿ⁻¹.**
+  For P₄ (n = 4): P(P₄, k) = k(k − 1)³. At k = 2 this is 2·1³ = 2, the two alternating colourings; at k = 3 it is 3·2³ = **24**.
+- For a **cycle Cₙ**, deletion–contraction gives **P(Cₙ, k) = (k − 1)ⁿ + (−1)ⁿ(k − 1)**. Check K₃ = C₃: (k − 1)³ − (k − 1) = k(k − 1)(k − 2), which vanishes at k = 2 and gives 6 at k = 3. At k = 2, every odd cycle gives (1) + (−1) = 0 (confirming χ = 3) and every even cycle gives 1 + 1 = 2 (the two alternating colourings).
+- **Direct check for C₄ with k = 3.** Label A–B–C–D–A. Choose A in 3 ways. If C = A (1 choice for C), then B and D each choose among the 2 colours other than A independently: 3 · 1 · 2 · 2 = 12. If C ≠ A (2 choices for C), then B must avoid both A and C (1 choice), and D must also avoid both A and C (1 choice): 3 · 2 · 1 · 1 = 6. Total **18**, matching the formula (3 − 1)⁴ + (3 − 1) = 16 + 2 = 18.
+- **Minimal k.** By definition, χ(G) is the smallest integer k with P(G, k) > 0. Treating k as a variable and solving P(G, k) = 0 is a check, but computing the polynomial for a general graph is harder than the structural tests.
+
+**Part (f): recognition checks and traps.**
+
+- **Petersen graph:** connected, 3-regular (Δ = 3), not complete and not an odd cycle, so Brooks gives χ ≤ 3. It contains a 5-cycle, so it is not bipartite and χ ≥ 3; hence **χ = 3**. High degree and high connectivity do not force high chromatic number.
+- **Planar bound:** every planar graph has **χ ≤ 4** by the Four Colour Theorem, and K₄ is a planar graph needing 4, so the bound is tight. W₅ is planar too and also needs 4 colours.
+- **Triangle-free does not mean 2-colourable:** C₅ and C₇ are triangle-free with χ = 3. "Triangle-free planar" graphs have χ ≤ 3 (Grötzsch), but that theorem is extra knowledge, not a consequence of the clique bound.
+- **Common false rules:** "χ = ω always" (false: C₅, W₅); "χ = Δ + 1 always" (false: P₄ has Δ = 2, χ = 2; Brooks gives χ ≤ Δ except Kₙ and odd cycles); "greedy order is optimal" (false: the P₄ order above used 3); "bipartite means χ = 2" (false only for edgeless graphs, where χ = 1); "χ ≤ 4 for every graph" (false: K₅ has χ = 5; the bound is for planar graphs).
+
+**Try it — prove the 4-colour wheel on the canvas.** Open the colouring studio on **Wheel W₅**. Pick colour 1 and paint A, colour 2 paint B, colour 1 paint C, colour 2 paint D, colour 3 paint E. The rim is conflict-free; now try painting hub F with colours 1, 2 or 3 — each attempt creates red conflict edges because F is adjacent to all five rim vertices. Give F colour 4 and check the status says optimal with χ = 4, while the sandwich card displays ω = 3 ≤ χ = 4 ≤ Δ + 1 = 6. Press **Show optimal χ colouring** to compare, then switch to **C₅**: 2-colour attempt and optimal view show ω = 2 < χ = 3. Finally switch to **Triangular prism**, press **Run greedy**, and note that optimal χ = 3; rerun your own 3-colouring by permuting the second triangle's colours so matching spoke endpoints differ.
+
+\`\`\`widget
+{"kind":"coloring","preset":"wheel"}
+\`\`\`
+
+**Quick self-check.** What is χ(K₅)? 5 (all pairs adjacent). χ(K₃,₃)? 2 (bipartite with edges). χ(W₄) for an even 4-rim plus hub? 3 — alternate the rim with 2 colours, the hub needs the third, and triangles force at least 3. Which graph has ω = 2 but χ = 3? Any odd cycle (C₅, C₇, …). How many proper 2-colourings does a tree on 5 vertices have? 2 (choose the root colour, everything else forced). How many proper 3-colourings does a path P₃ have? 3·2·2 = 12.`,
+      },
+      {
+        title: "Faces, edge bounds and subdivided K₅",
+        body: `**Part (a): K₄ is planar and hits the edge bound.** Draw triangle ABC and place D in its interior, joining D to A, B and C. No edges cross: the three inner regions ABD, BCD, CAD and the outer region ABC are the four faces. Here V = 4, E = 6, F = 4, and
+
+V − E + F = 4 − 6 + 4 = 2. ✓
+
+The general bound gives 3V − 6 = 3·4 − 6 = 6 = E, so K₄ is a small triangulation and shows the bound can be attained. A complete graph on 5 vertices would demand 10 edges against a limit of 9, which is the next part.
+
+**Part (b): the cube Q₃ is planar and tight for triangle-free graphs.** Draw a square A–B–C–D–A outside and a smaller square E–F–G–H–E inside, with four spokes A–E, B–F, C–G, D–H. The faces are the inner square, four side quadrilaterals, and the unbounded outer region: six faces in total. Thus V = 8, E = 12, F = 6, and
+
+8 − 12 + 6 = 2. ✓
+
+The cube has no triangle (it is bipartite), so every face has at least 4 edges. The refined bound gives 2V − 4 = 2·8 − 4 = 12 = E, tight. Notice the general bound 3·8 − 6 = 18 would have been far weaker.
+
+**Part (c): K₅ and K₃,₃ fail the Euler bounds.**
+
+- **K₅:** V = 5, E = 10. Every simple planar graph with V ≥ 3 satisfies E ≤ 3V − 6 = 9, but 10 > 9. Therefore **K₅ is nonplanar**.
+- **K₃,₃:** V = 6, E = 9. It is bipartite, hence triangle-free; every face in a planar drawing would have at least 4 edges, giving E ≤ 2V − 4 = 8. Since 9 > 8, **K₃,₃ is nonplanar**. The unrefined bound 3V − 6 = 12 would not have caught it at all — the triangle-free refinement is essential.
+
+These are the two forbidden Kuratowski graphs: every nonplanar graph hides a subdivision of one of them.
+
+**Part (d): passing the bound does not prove planarity — subdivided K₅.** Subdivide one edge uv of K₅ by inserting a new degree-2 vertex w on it, replacing uv with u–w–v. Now V = 6 and E = 11. The general bound allows 3·6 − 6 = 12, so 11 ≤ 12 passes; the graph still contains triangles, so the triangle-free bound does not apply. Is it planar? **No.** If a crossing-free drawing existed, replace the two-edge path u–w–v by the single edge uv (since w has degree 2, the path is an arc from u to v) to obtain a crossing-free drawing of K₅, impossible. Equivalently, it contains a subdivision of K₅, so Kuratowski's theorem certifies nonplanarity. This is the standard counterexample against "E ≤ 3V − 6 therefore planar": the inequality is necessary, not sufficient.
+
+**Part (e): the wheel W₅ and faces.** Draw a 5-cycle rim and place the hub F in its interior, joining F to all five rim vertices. The drawing is crossing-free with V = 6, E = 10 and five triangular inner faces plus the outer pentagonal face: F = 6. Check:
+
+6 − 10 + 6 = 2. ✓
+
+The bound 3·6 − 6 = 12 passes with room to spare. Also note each rim edge borders one inner triangle and the outer face, while each spoke borders two inner triangles; double-counting face sides gives 2E = 2·10 = 20 = 3·5 (triangles) + 5 (outer pentagon). ✓
+
+**Part (f): disconnected drawings and forests.** For a plane graph with c connected components, Euler's formula becomes
+
+**V − E + F = 1 + c.**
+
+Take two disjoint triangles drawn apart: V = 6, E = 6, c = 2. There are three faces — the interior of each triangle and the single shared outer face — so
+
+6 − 6 + 3 = 3 = 1 + 2. ✓
+
+Applying the connected formula would wrongly predict F = 2. For a forest with c components on V vertices, E = V − c and only the outer face exists (F = 1), so V − (V − c) + 1 = 1 + c again.
+
+**Part (g): face-length counting and the general inequalities.** In any connected plane graph, walk around every face boundary and sum the lengths: each edge contributes 2 (one side to each incident face; a bridge has the same face on both sides and is counted twice). Hence Σ face lengths = 2E.
+
+- A **simple** graph with V ≥ 3 has no loops or parallel edges, so each face has boundary length at least 3: 3F ≤ 2E. Substituting F = 2 − V + E from Euler gives 3(2 − V + E) ≤ 2E, i.e. **E ≤ 3V − 6**.
+- If additionally the graph is **triangle-free** (in particular bipartite), no face length can be 3, so every face has length at least 4: 4F ≤ 2E, giving **E ≤ 2V − 4**.
+- A simple planar graph on V ≥ 3 has average degree 2E/V ≤ (6V − 12)/V < 6, so some vertex has degree at most 5. If it is triangle-free, average degree < 4, so some vertex has degree at most 3.
+- Edge counts at small V: V = 5 → at most 9 edges (K₅ minus one edge is planar and attains 9); V = 6 → at most 12 (the octahedron attains 12); if V = 6 and triangle-free → at most 8 (K₂,₄ attains 8; K₃,₃ is excluded because 9 > 8).
+- **Edge cases to state:** the bounds need simplicity and V ≥ 3. A graph with two vertices joined by three parallel edges is planar but violates E ≤ 3V − 6; loops make face length 1; and outerplanar graphs obey the stronger E ≤ 2V − 3, which is not the same as the bipartite planar bound 2V − 4.
+
+**Part (h): Kuratowski and Wagner.** A **subdivision** of a graph inserts degree-2 vertices along edges. **Kuratowski's theorem:** a graph is planar iff it contains no subgraph that is a subdivision of K₅ or K₃,₃. **Wagner's theorem:** a graph is planar iff neither K₅ nor K₃,₃ is a **minor** (obtained by deleting vertices or edges and contracting edges). Consequences:
+
+- Every subgraph of a planar graph is planar; deleting edges or vertices cannot destroy planarity.
+- Subdividing an edge preserves planarity (smooth a degree-2 vertex back), and contracting an edge of a planar graph preserves planarity. So every minor of a planar graph is planar.
+- Adding edges can destroy planarity but never create it; K₅ and K₃,₃ are minimal obstructions of the two types, and they are genuinely different: K₃,₃ is not a subdivision of K₅.
+- A nonplanar graph stays nonplanar after subdividing edges or adding edges; deleting enough edges or vertices can make it planar.
+
+**Part (i): exam checklist for planarity.**
+
+1. If V ≤ 4 every simple graph is planar (K₄ is the largest at 6 edges).
+2. Count V, E and check the hypotheses. If V ≥ 3, simple and E > 3V − 6 → nonplanar.
+3. If triangle-free (or bipartite) and E > 2V − 4 → nonplanar. Forgetting this refinement misses K₃,₃.
+4. If a bound is satisfied, do not conclude planar. Try to draw it, or find a K₅/K₃,₃ subdivision or minor. Subdivided K₅ has V = 6, E = 11 and is still nonplanar.
+5. To count faces after planarity is established, use F = 2 − V + E for connected graphs (or V − E + F = 1 + c in general). For trees F = 1; for a cycle Cₙ, F = 2 (inside and outside).
+
+**Try it — let the lab show "passes yet nonplanar".** Open the planarity lab on **Subdivided K₅**: V = 6, E = 11 sits under the bound 12, yet the verdict says nonplanar because of the Kuratowski witness. Press **Hide Kuratowski witness**: the verdict changes to "Bound passes — inconclusive", showing that arithmetic alone cannot settle it. Now click **K₃,₃** and watch the triangle-free bound switch on: 4F ≤ 2E gives 2·6 − 4 = 8, and E = 9 violates it. Try **K₅ — 10 > 9**; **Wheel W₅** — V = 6, E = 10, F = 6, 6 − 10 + 6 = 2; **Cube Q₃** — V = 8, E = 12, triangle-free bound 12 is tight. Then use the V and E steppers with triangle-free off and on to see when the bound becomes a verdict and when it stays "inconclusive".
+
+\`\`\`widget
+{"kind":"planarity","preset":"subdiv"}
+\`\`\`
+
+**Quick self-check.** Can a simple planar graph on 12 vertices have 31 edges? 3·12 − 6 = 30, so 31 > 30: nonplanar. Can a simple bipartite planar graph on 9 vertices have 15 edges? 2·9 − 4 = 14, so 15 > 14: nonplanar. A simple planar graph has 7 vertices and is triangle-free; what is the maximum number of edges? 2·7 − 4 = 10. Does a graph with V = 8 and E = 17 have to be nonplanar? 3·8 − 6 = 18, so it could be planar (bound passes); the edge count alone is inconclusive. How many faces does a connected planar graph with V = 10, E = 15 have? F = 2 − 10 + 15 = 7.`,
+      },
+      {
+        title: "Hamiltonian cycles, Ore's theorem and counting Kₙ cycles",
+        body: `**Part (a): deciding existence on small families.**
+
+- **Cycle Cₙ (n ≥ 3):** the cycle itself visits every vertex once and returns, so Cₙ is Hamiltonian. Indeed every vertex has degree 2, so Cₙ also has an Euler circuit — both notions hold here.
+- **Path Pₙ (n ≥ 2):** the path visits every vertex once, so it has a Hamiltonian path, but it has no cycle at all, so no Hamiltonian cycle. It also has an Euler trail (the two endpoints have odd degree). This is the simplest graph separating Hamiltonian path from Hamiltonian cycle.
+- **Complete graph Kₙ (n ≥ 3):** Hamiltonian; in fact it has many cycles (counted in Part (d)).
+- **Complete bipartite K_{m,n}:** every cycle in a bipartite graph alternates between the two parts, so a Hamiltonian cycle requires **m = n ≥ 2**. For m = n, alternate sides to build one: K₃,₃ has the cycle A–D–B–E–C–F–A. A Hamiltonian path alternates sides as well, so it requires **|m − n| ≤ 1**; hence K₂,₃ has a Hamiltonian path but no Hamiltonian cycle, and K₂,₄ (difference 2) has neither. Notice K₃,₃: all six vertices have degree 3 (all odd), so it has **no Euler trail**, yet it is Hamiltonian — Euler and Hamiltonian are independent tests.
+- **Separated graphs:** a graph with two or more components containing vertices has no Hamiltonian path or cycle, because any single path/cycle stays inside one component.
+
+**Part (b): necessary conditions as non-Hamiltonian certificates.** A Hamiltonian cycle is 2-regular on the vertices (each vertex has two cycle-neighbours) and is 2-connected. Therefore:
+
+1. **Minimum degree at least 2.** A vertex of degree 0 or 1 cannot have two distinct neighbours on a cycle. (For a Hamiltonian path, at most two vertices can have degree 1, and those would be the endpoints; a degree-0 vertex kills even a path.)
+2. **No cut vertex.** If removing a vertex v separates G into two or more components, a Hamiltonian cycle minus v would be a single path through all remaining vertices, which cannot cross between the disconnected components. More generally a Hamiltonian graph is **1-tough**: for every nonempty S, the number of components of G − S is at most |S| (a cycle minus |S| vertices breaks into at most |S| path pieces). The bowtie — two triangles sharing the single vertex A — has G − A equal to two disjoint edges, so 2 components > |A| = 1: it is not Hamiltonian. Yet every bowtie degree is even (A has degree 4, the others degree 2), so it **does** have an Euler circuit. Nice reversal: Eulerian does not imply Hamiltonian.
+3. **Independence bound.** If α(G) is the largest number of pairwise non-adjacent vertices, then in a Hamiltonian graph α(G) ≤ ⌊n/2⌋, because independent vertices cannot sit consecutively around the cycle, so at most every other vertex can belong to one independent set. A star K₁,₅ (n = 6) has α = 5 > 3, so it is not Hamiltonian.
+4. **Bipartite balance.** In a bipartite graph with parts X and Y, a Hamiltonian cycle alternates sides, so |X| = |Y| is necessary; a Hamiltonian path needs ||X| − |Y|| ≤ 1. K₂,₄ fails both; K₂,₃ fails the cycle test but passes the path test.
+
+Every condition above is **necessary only**. Passing all of them does not guarantee a Hamiltonian cycle (the Petersen graph is 3-regular, 3-connected, has α = 4 = n/2 for n = 10, and is famously non-Hamiltonian).
+
+**Part (c): sufficient conditions guarantee a cycle — but are not necessary.**
+
+- **Dirac's theorem:** if G is simple, n ≥ 3, and every vertex has degree at least n/2, then G is Hamiltonian. (For odd n, the integer degree condition is δ ≥ ⌈n/2⌉.)
+- **Ore's theorem:** if G is simple, n ≥ 3, and **every pair of non-adjacent vertices u, v satisfies deg(u) + deg(v) ≥ n**, then G is Hamiltonian. Dirac implies Ore: if both degrees are at least n/2, their sum is at least n.
+- **Ore is strictly stronger than Dirac.** Let G be K₅ on vertices {b, c, d, e, f}, and add a sixth vertex v adjacent only to b and c. Then n = 6, deg(v) = 2 < 3 = n/2, so Dirac does **not** apply. The non-neighbours of v are d, e, f, each of degree 4 in K₅, so deg(v) + deg(d) = 2 + 4 = 6 ≥ n; all other non-adjacent pairs involve v, and pairs inside K₅ are adjacent. Ore's condition holds, so G is Hamiltonian; explicitly v–b–d–e–f–c–v visits all six vertices. Thus Ore settles graphs Dirac cannot.
+- **The conditions are not necessary.** The 5-cycle C₅ is Hamiltonian, yet δ = 2 < 2.5 and every non-adjacent pair has degree sum 2 + 2 = 4 < 5, so neither Dirac nor Ore applies. Failing Dirac or Ore proves nothing.
+- **Dirac's threshold cannot simply be lowered.** Take two copies of K₃ sharing one vertex (a bowtie). It has n = 5, minimum degree 2 = (n − 1)/2 < n/2, and the shared vertex is a cut vertex, so no Hamiltonian cycle. Likewise the Petersen graph shows that 3-regularity and 3-connectivity alone never force Hamiltonicity.
+- **Certifying positively without theorems:** exhibit a cycle. For the triangular prism with triangles A–B–C and D–E–F and spokes A–D, B–E, C–F, the cycle A–B–C–F–E–D–A uses real edges and visits all six vertices; every degree is 3 so no Euler trail exists. This is the opposite contrast to the bowtie.
+
+**Part (d): counting Hamiltonian cycles.**
+
+- **In Kₙ (n ≥ 3):** fix a starting vertex to remove rotational duplication. Arrange the remaining n − 1 vertices in the n − 1 slots after it: (n − 1)! directed cycles. Each undirected cycle is produced twice, once in each direction, so the number is **(n − 1)! / 2**. Check n = 3: 2!/2 = 1 (K₃ itself); n = 4: 3!/2 = 3; n = 5: 4!/2 = 12; n = 6: 5!/2 = 60. Here a "cycle" means an undirected edge set up to rotation and reversal, matching the usual GATE convention unless directed cycles are requested.
+- **In K_{n,n} (n ≥ 2):** fix one vertex x₁ on the X side as the start. A Hamiltonian cycle alternates X, Y, X, Y, …; arrange the remaining n − 1 X-side vertices in the n − 1 X slots in (n − 1)! ways and the n Y-side vertices in the n Y slots in n! ways. Divide by 2 for the two directions: **n! (n − 1)! / 2**. Check K₂,₂ = C₄: 2!·1!/2 = 1; K₃,₃: 3!·2!/2 = 6; K₄,₄: 4!·3!/2 = 72.
+- **Do not confuse with spanning trees or Euler tours.** Kₙ has nⁿ⁻² spanning trees and (n − 1)!/2 Hamiltonian cycles; the formulas look different because the objects differ.
+
+**Part (e): exam checklist and contrast table.**
+
+1. Read whether the question asks for a **cycle** or a **path**. A Hamiltonian cycle needs n ≥ 3 and all degrees ≥ 2; a path can exist in trees (only when the tree is itself a path).
+2. First try quick obstructions: disconnected, degree 0/1, cut vertex or bridge, Hall-type alternating-side imbalance, bipartite unequal parts, independent set larger than ⌊n/2⌋.
+3. To prove existence for general n, try a construction or quote Dirac/Ore after checking every hypothesis; to show non-Hamiltonian, a single structural certificate (cut vertex, unequal bipartition, etc.) suffices. Failing a sufficient condition is never a disproof.
+4. Count cycles only in structured graphs: Kₙ gives (n − 1)!/2, K_{n,n} gives n!(n − 1)!/2. Check small cases (K₄ → 3, K₃,₃ → 6) to catch factorial or division slips.
+5. Keep Euler separate: Euler is about **edges** (connected non-isolated part with 0 or 2 odd-degree vertices); Hamiltonian is about **vertices** and has no simple degree-count test.
+
+| Graph | Euler trail/circuit? | Hamiltonian cycle? |
+|---|---|---|
+| C₅ | Circuit (all degree 2) | Yes |
+| Triangular prism | No (six odd degrees) | Yes |
+| K₃,₃ | No (six odd degrees) | Yes |
+| P₆ | Trail (two odd endpoints) | No cycle, yes path |
+| Bowtie (two triangles sharing a vertex) | Circuit (all even) | No (cut vertex) |
+| Wheel W₅ (5-rim + hub) | No (all degrees odd) | Yes |
+| Star K₁,₅ | No (six odd? center 5, leaves 1 all odd) | No (α = 5 > 3) |
+
+**Try it — turn a 5-cycle into a bowtie and watch Euler survive while Hamiltonicity dies.** Open the graph lab on **C₅** (vertices A–B–C–D–E–A). In Edit mode click C then D to remove edge C–D, then click A then C to add A–C, and A then D to add A–D. The graph is now two triangles ABC and ADE sharing A. Check the live panel: connected Yes; bipartite No · odd cycle; Euler trail reads "Circuit · 0 odd"; Hamiltonian cycle reads "None found". Remove the cut vertex A mentally: the graph falls into edges B–C and D–E, two components, confirming the toughness obstruction. Now switch presets: **Path P₆** shows Euler trail Yes but Hamiltonian cycle None found; **K₃,₃** shows Euler trail No · 6 odd but Hamiltonian cycle Yes; **Triangular prism** shows the same Euler No / Hamiltonian Yes split. Finally switch to **Wheel W₅** and confirm both Euler trail No and Hamiltonian cycle Yes.
+
+\`\`\`widget
+{"kind":"graph","preset":"c5"}
+\`\`\`
+
+**Quick self-check.** Is K₂,₃ Hamiltonian? No cycle (parts 2 and 3 unequal), but yes Hamiltonian path (difference 1). Does Dirac apply to a 6-vertex graph where every degree is at least 3? Yes (3 = 6/2), so it is Hamiltonian. If a graph on 8 vertices has every non-adjacent pair with degree sum at least 8, what follows? Ore guarantees a Hamiltonian cycle. How many undirected Hamiltonian cycles does K₅ have? 4!/2 = 12. Does a graph with a Hamiltonian path have to contain a Hamiltonian cycle? No: P₄ is the counterexample. Can a graph with an Euler circuit fail to be Hamiltonian? Yes: the bowtie and the star K₁,₂? Star K_{1,2} is path P3: degrees 1,2,1 not all even so no circuit; use bowtie, whose degrees are all even and has no Hamiltonian cycle. Can a graph be Hamiltonian without an Euler trail? Yes: the triangular prism and K₃,₃ have all degrees odd.`,
       },
     ],
     exam: [
       {
-        question: `PYQ — GATE CSE 2017, Session 1, Q11, 1-mark MCQ. Which statements are equivalent to (¬p) → (¬q)? I. p → q. II. q → p. III. p ∨ ¬q. IV. (¬p) ∨ q. Official answer: Option D, II and III only.`,
-        answer: `Rewrite with implication expansion: (¬p) → (¬q) ≡ ¬(¬p) ∨ ¬q ≡ p ∨ ¬q, which is statement III (OR is commutative, so the order is irrelevant). Take the contrapositive: the contrapositive of (¬p) → (¬q) is ¬(¬q) → ¬(¬p), i.e. q → p, which is statement II. Statements I and IV both equal ¬p ∨ q, which differs from p ∨ ¬q: take p false and q true — the given form becomes (true) → (false), false, while p → q becomes false → true, true. So I fails because it is (up to rewriting) the inverse-shaped form, IV fails for the same truth values, and only the contrapositive and the expansion survive. Fast rewriting beats a four-row table here provided the contrapositive equivalence is known cold.`,
+        question: `PYQ — GATE CSE 2017, Session 1, Q11 (1-mark MCQ). Which of the following statements are equivalent to (¬p) → (¬q)?
+
+I. p → q
+II. q → p
+III. p ∨ ¬q
+IV. (¬p) ∨ q
+
+(A) I and IV only
+(B) I and II only
+(C) II and IV only
+(D) II and III only`,
+        answer: `The correct choice is **(D): II and III only**.
+
+Expand the given implication: (¬p) → (¬q) ≡ ¬(¬p) ∨ (¬q) ≡ p ∨ ¬q. That is statement **III** exactly (OR is commutative). Now take the contrapositive: the contrapositive of A → B is ¬B → ¬A, so the contrapositive of (¬p) → (¬q) is ¬(¬q) → ¬(¬p), i.e. q → p. That is statement **II**. Equivalence to the contrapositive is a theorem, so II is also equivalent.
+
+Why I and IV fail: p → q ≡ ¬p ∨ q, which is statement **IV**. Both p → q (I) and (¬p) ∨ q (IV) are equivalent to each other; they form the converse/inverse shape of the original rather than the original itself. Plug in p = False, q = True: the original becomes True → False, which is **False**, while p → q becomes False → True and (¬p) ∨ q becomes True ∨ True, both **True**. So I and IV disagree with the given formula on that row.
+
+Trap summary: the two statements equivalent to (¬p) → (¬q) are its expansion p ∨ ¬q (III) and its contrapositive q → p (II). The converse ¬q → ¬p and the inverse p → q both simplify to p → q, not to p ∨ ¬q. Do not confuse the contrapositive with the converse. In a 1-mark MCQ, substituting the single row p = False, q = True separates the choices immediately.`,
       },
       {
-        question: `PYQ — GATE CSE 2017, Session 1, Q12, 1-mark MCQ. Let F = ∀x ∃y R(x, y) over a non-empty domain. Which statements are implied by F? I. ∃y ∃x R(x, y). II. ∃y ∀x R(x, y). III. ∀y ∃x R(x, y). IV. ¬∃x ∀y ¬R(x, y). Official answer: Option B, I and IV only.`,
-        answer: `F says every x has at least one working y, possibly different for different x. Statement I follows: pick any x (the domain is non-empty) and F supplies a y, so at least one pair exists. Statement IV is F itself after negation: ¬∃x ∀y ¬R(x, y) ≡ ∀x ∃y R(x, y) by swapping quantifiers and negating the body. Statement II fails: on domain {1, 2} with R(x, y) meaning x = y, F is true but no single y works for all x. Statement III fails: with R(x, y) meaning y = 1, F is true, yet for y = 2 no x works. So II is wrong because it promotes a per-x witness into one shared witness, and III is wrong because it hands the universal quantifier to the wrong variable; a two-element domain counterexample settles both.`,
+        question: `PYQ — GATE CSE 2017, Session 1, Q12 (1-mark MCQ). Let F = ∀x ∃y R(x, y) over a non-empty domain. Which of the following statements are implied by F?
+
+I. ∃y ∃x R(x, y)
+II. ∃y ∀x R(x, y)
+III. ∀y ∃x R(x, y)
+IV. ¬∃x ∀y ¬R(x, y)
+
+(A) I and II only
+(B) I and IV only
+(C) II and III only
+(D) III and IV only`,
+        answer: `The correct choice is **(B): I and IV only**.
+
+F says: for each x, there is at least one y (possibly depending on x) with R(x, y).
+
+- **I is implied.** Pick any x in the non-empty domain; F supplies a y with R(x, y). Existential quantifiers commute, so ∃x ∃y R(x, y), equivalently ∃y ∃x R(x, y), holds.
+- **IV is implied** because IV is literally F rewritten. Push the negation inward: ¬∃x ∀y ¬R(x, y) ≡ ∀x ¬∀y ¬R(x, y) ≡ ∀x ∃y ¬¬R(x, y) ≡ ∀x ∃y R(x, y) = F.
+- **II is not implied.** On domain {1, 2}, let R(x, y) mean x = y. Then F is true (take y = x), but II asks for one y that satisfies R(x, y) for every x: y = 1 fails for x = 2, and y = 2 fails for x = 1. So II promotes a per-x witness into a single shared witness.
+- **III is not implied.** On the same domain {1, 2}, let R(x, y) mean y = 1. For each x, y = 1 works, so F is true. For III, take y = 2: there is no x with R(x, 2), so III is false.
+
+Thus only I and IV are implied. Trap: option D includes III, which swaps the roles of x and y; option C keeps the false II. Whenever order of quantifiers is tested, a two-element domain with equality or a constant predicate refutes the wrong direction.`,
       },
       {
-        question: `PYQ — GATE CSE 2026, Session 1 (CS1), Q57, 2-mark NAT. Find the number of matchings in an undirected path with eight vertices (empty matching included). Official answer: 34.`,
-        answer: `Let M(n) be the number of matchings in path P_n, including the empty matching, and inspect the last vertex. Case 1, it is unmatched: any matching of the remaining P_{n−1} works, giving M(n−1). Case 2, it is matched: it has one neighbour, that edge is forced, both endpoints become unavailable, and the rest is P_{n−2}, giving M(n−2). The cases are disjoint and exhaustive, so M(n) = M(n−1) + M(n−2), with M(1) = 1 (only the empty matching) and M(2) = 2 (empty or the single edge). The table is 1, 2, 3, 5, 8, 13, 21, 34, hence M(8) = 34. Counting only non-empty matchings gives 33 and is the standard off-by-one failure: the empty matching is a genuine matching unless the question excludes it.`,
+        question: `PYQ — GATE CSE 2026, Session 1 (CS1), Q57 (2-mark NAT). An undirected path graph has eight vertices in a line. How many matchings does it have? Count the empty matching as a matching.`,
+        answer: `The answer is **34**.
+
+Let M(n) be the number of matchings in the path P_n on n vertices, including the empty matching. Look at the last vertex v_n:
+
+1. **v_n is unmatched.** Any matching of the remaining path P_{n−1} on vertices v_1, …, v_{n−1} is allowed: M(n−1) possibilities.
+2. **v_n is matched.** Its only neighbour is v_{n−1}, so edge v_{n−1}v_n is forced. Neither endpoint can be used again; delete both vertices and choose any matching on v_1, …, v_{n−2}: M(n−2) possibilities.
+
+The two cases are disjoint and exhaustive, so M(n) = M(n−1) + M(n−2). Base cases: M(0) = 1 (empty graph has just the empty matching) and M(1) = 1 (empty matching only). Compute:
+M(2) = 2, M(3) = 3, M(4) = 5, M(5) = 8, M(6) = 13, M(7) = 21, M(8) = 34.
+
+So P₈ has **34** matchings. Check the small values by hand: P₂ has ∅ and the single edge (2); P₃ has ∅, edge 1–2, edge 2–3 (3). A common off-by-one is counting only non-empty matchings, which gives 33; the question explicitly includes the empty matching. Another mistake is treating the path as P₇ due to an edge count of 7, giving 21.`,
       },
       {
-        question: `Practice: (a) How many edges are in a tree with 12 vertices? (b) Can a graph containing an odd cycle be bipartite?`,
-        answer: `(a) A tree on n vertices has n − 1 edges: start from one vertex and attach each further vertex with exactly one edge, which keeps the graph connected and cycle-free, and no further edge can be added without either creating a cycle or leaving the tree class. For n = 12 the answer is 11. (b) No. A bipartite graph admits a proper 2-colouring, and colouring around any cycle must alternate colours; after an odd number of steps the alternation returns to the start vertex with the same colour the path began with, so the closing edge would join two vertices of one colour — impossible. That is why "bipartite if and only if no odd cycle" is the practical test, and why merely failing to 2-colour one drawing proves nothing until an odd cycle is exhibited.`,
+        question: `Practice — GATE-style MCQ (1 mark). Let p, q, r be propositions and consider
+F = [(p → q) ∧ (q → r)] → (p → r).
+Which option is correct?
+
+(A) F is a tautology, and its converse [(p → r) → ((p → q) ∧ (q → r))] is also a tautology.
+(B) F is a tautology, but its converse is not: taking p = True, q = False, r = True makes the converse false.
+(C) F is a contradiction, because p → q and q → r can both be true while p → r is false.
+(D) F is contingent: it is false when p = q = r = True.`,
+        answer: `The correct choice is **(B)**.
+
+F expresses transitivity of implication (hypothetical syllogism): if p → q and q → r, then p → r. To see why F cannot be false, suppose its conclusion p → r were false. Then p = True and r = False. Now examine q: if q = True, then p → q is True but q → r is False; if q = False, then p → q is False while q → r is True. In either case (p → q) ∧ (q → r) is false, so the implication F is true. Hence F is a tautology.
+
+The converse is [(p → r) → ((p → q) ∧ (q → r))]. At p = True, q = False, r = True: p → r is True → True = True, but p → q is True → False = False and q → r is False → True = True, so the conjunction is False. Thus the converse evaluates True → False = False and is not a tautology. That makes B true and A false.
+
+C is false because whenever the premise (p → q) ∧ (q → r) is true, the conclusion p → r is forced to be true, as proved above; no assignment can make F false. D is false because when p = q = r = True, both inner implications are True and p → r is True, so F is True.
+
+Trap: the converse of the whole formula is not the same as reversing each inner implication. Implication is transitive from left to right, but not reversible; find an explicit row to refute a converse claim.`,
       },
       {
-        question: `Practice: In a class of 40 students, 25 like tea, 20 like coffee, and 10 like both. How many like at least one drink, and how many like neither?`,
-        answer: `Step 1: add the two single counts. 25 + 20 = 45. Step 2: why subtract? The 10 students who like both were counted twice, once as tea drinkers and once as coffee drinkers. Subtract that overlap once: 45 − 10 = 35. So 35 students like at least one drink. Step 3: use the whole class for the rest. 40 − 35 = 5 students like neither. The tempting answer 45 is wrong because it double-counts the both-drink students. The answer 25, from subtracting 10 twice, is also wrong: the overlap needs one removal, not two. Short check: 35 at least one plus 5 neither rebuilds the class, 35 + 5 = 40.`,
+        question: `Practice — GATE-style MCQ (1 mark). Over the domain D = {0, 1, 2, 3}, let R(x, y) mean "x + y is even". Consider:
+(i) ∀x ∃y R(x, y)
+(ii) ∃y ∀x R(x, y)
+(iii) ∀y ∃x R(x, y)
+(iv) ¬∃x ∀y ¬R(x, y)
+Which option lists exactly the true statements?
+
+(A) (i) and (ii) only
+(B) (i), (iii) and (iv) only
+(C) (ii) only
+(D) All four`,
+        answer: `The correct choice is **(B)**.
+
+Notice that R(x, y) holds exactly when x and y have the same parity, so each x has two partners of its own parity.
+
+- **(i) true.** Given x, choose y = x (or any number of the same parity). Then x + y = 2x is even.
+- **(ii) false.** A single y would have to make x + y even for every x. If y is even, x = 1 gives an odd sum; if y is odd, x = 0 gives an odd sum. There is no shared witness for all four x.
+- **(iii) true.** For each y, choose x = y; then x + y = 2y is even, so R(y, y) holds. (The general statements ∀x∃y R(x, y) and ∀y∃x R(x, y) are not logically equivalent for an arbitrary relation; symmetry of this R makes both directions true here.)
+- **(iv) true.** Push the negation: ¬∃x ∀y ¬R(x, y) ≡ ∀x ¬∀y ¬R(x, y) ≡ ∀x ∃y ¬¬R(x, y) ≡ ∀x ∃y R(x, y), which is exactly (i).
+
+Therefore (i), (iii), and (iv) are true, matching (B). Trap: (ii) looks similar to (i) but reverses the quantifier order; it claims one fixed y works for every x. Also note that (iii) is not the same as (ii): (iii) says every y has some x, while (ii) puts the universal quantifier inside the existential.`,
       },
       {
-        question: `Practice: (a) Write (p ∧ q) ∨ r in CNF. (b) Clauses {p, q}, {¬p, r}, {¬q, r} are given with conclusion r. Complete the resolution refutation.`,
-        answer: `(a) Distribute ∨ over ∧: (p ∧ q) ∨ r ≡ (p ∨ r) ∧ (q ∨ r), a conjunction of two clauses, hence CNF. Writing (p ∧ q) ∨ r itself as CNF is wrong because its top connective is ∨, making it DNF shape instead. (b) Add the negated conclusion {¬r}. Resolve {p, q} with {¬p, r} on p to get {q, r}; resolve {q, r} with {¬q, r} on q to get {r}; resolve {r} with {¬r} to get the empty clause. The empty clause certifies unsatisfiability of premises plus ¬r, so the premises entail r. Stopping at {r} without the final step proves nothing, since {r} is satisfiable.`,
+        question: `Practice — GATE-style 2-mark written question.
+(a) Prove or disprove: for every integer n, if n² is even then n is even.
+(b) Prove by induction that 1 + 3 + 5 + ⋯ + (2n − 1) = n² for every positive integer n.
+(c) A student argues: "If x² = 4 then x = 2. Proof: assume x = 2; then x² = 4." Is the argument valid? Justify.`,
+        answer: `**(a) The statement is true; use the contrapositive.** The contrapositive of "n² even ⇒ n even" is "n odd ⇒ n² odd". Assume n is odd, so n = 2k + 1 for some integer k. Then
+n² = (2k + 1)² = 4k² + 4k + 1 = 2(2k² + 2k) + 1,
+which is odd. Since the contrapositive is proved, the original implication holds. A direct proof can also split into n even or odd cases and eliminate the odd case, but the contrapositive is cleaner. Do not assume the conclusion n = 2k to prove it — that is circular.
+
+**(b) Induction.** Base case n = 1: the left side is 1 and the right side is 1² = 1, true. Inductive hypothesis: assume for some n ≥ 1 that 1 + 3 + ⋯ + (2n − 1) = n². For n + 1, the sum adds the next odd number 2(n + 1) − 1 = 2n + 1:
+1 + 3 + ⋯ + (2n − 1) + (2n + 1) = n² + 2n + 1 = (n + 1)².
+The base case holds and the induction step preserves truth, so the identity holds for every positive integer n by mathematical induction.
+
+**(c) The argument is invalid.** Assuming x = 2 and deriving x² = 4 proves the implication x = 2 ⇒ x² = 4, which is the converse of what was claimed. It affirms the consequent; proving the converse (or a special case) never proves the original implication. The claim itself is false: x = −2 gives x² = 4 but x ≠ 2. The correct statement is x² = 4 ⇒ x = 2 or x = −2, for example by factoring x² − 4 = (x − 2)(x + 2) = 0.`,
       },
       {
-        question: `Practice: Which set is uncountable? (A) Integers (B) Rationals (C) Finite binary strings (D) Subsets of the naturals`,
-        answer: `The correct answer is D. The integers list as 0, 1, −1, 2, −2, …, the rationals list by diagonalising a fraction grid, and finite binary strings list length by length with finitely many per length, so A, B and C are each wrong as answers because each is countably infinite. Subsets of the naturals correspond to infinite binary strings (bit i records whether i is in the subset), and Cantor diagonalisation shows no list exhausts them: any proposed list misses the sequence built to differ from the i-th listed sequence at position i. Option D is therefore the sole uncountable set.`,
+        question: `Practice — GATE-style 2-mark written question. Let A = {1, 2, 3, 4} and R = {(1,2), (2,1), (2,3), (3,4)}.
+(a) Find the reflexive closure, the symmetric closure, and the transitive closure of R.
+(b) Let ρ be the relation on ℤ defined by a ρ b iff a ≡ b (mod 5). How many equivalence classes are there, and what are they?
+(c) True or false with justification: every symmetric and transitive relation is reflexive.`,
+        answer: `**(a) Closures.**
+- **Reflexive closure:** add all diagonal pairs (1,1), (2,2), (3,3), (4,4):
+  R_r = {(1,1), (2,2), (3,3), (4,4), (1,2), (2,1), (2,3), (3,4)}.
+- **Symmetric closure:** add the reverse of every pair; (2,1) is already present, so add (3,2) and (4,3) (and (1,2) is already paired with (2,1)):
+  R_s = {(1,2), (2,1), (2,3), (3,2), (3,4), (4,3)}.
+- **Transitive closure:** include (a, b) whenever there is a directed path of length at least 1 from a to b, not merely a direct edge. The paths give: 1 reaches 2, then 1, 3, and 4 (1→2→1, 1→2→3, 1→2→3→4); 2 reaches 1, 2, 3, and 4 (2→1, 2→1→2, 2→3→4); 3 reaches only 4; 4 reaches nothing. Hence
+  R^+ = {(1,1), (1,2), (1,3), (1,4), (2,1), (2,2), (2,3), (2,4), (3,4)},
+  a set of 9 pairs. Note that (3,3) and (4,4) are absent because no non-empty path leads from 3 to 3 or from 4 to 4; reflexivity is not automatic. If a reflexive-transitive closure R* is wanted, add the diagonal.
+
+**(b) Congruence modulo 5.** Two integers are related exactly when their difference is divisible by 5, so the classes are the residue classes
+[0] = {…, −10, −5, 0, 5, 10, …}, [1] = {…, −9, −4, 1, 6, 11, …}, [2], [3], [4].
+There are **5** equivalence classes. They partition ℤ (every integer has exactly one remainder 0–4 when divided by 5).
+
+**(c) False.** Take A = {1, 2} and R = {(1,1)}. It is symmetric (the only pair is its own reverse) and transitive (there is nothing new to chain beyond (1,1)), but not reflexive on A because (2,2) is missing. Reflexivity is an independent axiom; symmetry and transitivity alone do not produce the diagonal. An equivalence relation needs all three: reflexive, symmetric, and transitive.`,
       },
       {
-        question: `Practice: In the divisor lattice of 12, what are meet(4, 6) and join(4, 6), and can this lattice be Boolean?`,
-        answer: `Meet is gcd(4, 6) = 2 and join is lcm(4, 6) = 12. Swapping them (meet 12, join 2) reverses the order: a meet must divide both numbers and a join must be divisible by both, and 12 does not divide 4 while 2 is not divisible by 4. The lattice is not Boolean: element 2 would need a complement x with gcd(2, x) = 1 and lcm(2, x) = 12, but gcd forcing x odd leaves x = 1 or 3, whose lcms with 2 are 2 and 6, never 12. Having a top and bottom does not make a lattice Boolean; complements for every element are additionally required.`,
+        question: `Practice — GATE-style MCQ (1 mark). Let D₃₀ = {d ∈ ℤ⁺ : d divides 30}, ordered by divisibility, with meet = gcd and join = lcm. Which statement is true?
+
+(A) D₃₀ has 8 elements and is a Boolean algebra whose join operation is gcd.
+(B) D₃₀ has 8 elements and is a Boolean algebra; the complement of 30 is 1.
+(C) D₃₀ is a total order because every two divisors are comparable by divisibility.
+(D) D₃₀ is not a lattice because 6 and 10 have no least upper bound.`,
+        answer: `The correct choice is **(B)**.
+
+Since 30 = 2 · 3 · 5 is squarefree with three distinct prime factors, each divisor is determined by choosing whether each of 2, 3, 5 appears, so |D₃₀| = 2³ = 8. Sending a divisor to the subset of {2, 3, 5} of primes dividing it is an isomorphism from (D₃₀, gcd, lcm) to the power set Boolean algebra (P({2, 3, 5}), ∩, ∪). Hence D₃₀ is a Boolean algebra with meet gcd and **join lcm** (so A is wrong about join = gcd). The complement of d is 30/d, because gcd(d, 30/d) = 1 and lcm(d, 30/d) = 30; in particular the complement of 30 is 30/30 = **1**. So B is true.
+
+C is false: 2 and 3 are both divisors of 30, but neither divides the other, so they are incomparable. Divisibility is not a total order on D₃₀.
+
+D is false: every pair of positive divisors has a gcd and an lcm that are also divisors of 30 (lattice of divisors). For 6 and 10, lcm(6, 10) = 30 is the least upper bound and gcd(6, 10) = 2 is the greatest lower bound.
+
+Extra check and trap: D_n is a Boolean algebra exactly when n is squarefree. For example, D₁₂ has 6 elements (not 2^k) and 2 has no complement; having 0/1 or being a lattice is not enough. A Boolean algebra needs distributivity and a complement for every element.`,
       },
       {
-        question: `Practice: Students A and B want only project 1; student C wants project 1 or 2. What is the maximum matching size, and what does König give for the minimum vertex cover? (A) 1 and 1 (B) 2 and 2 (C) 3 and 2 (D) 2 and 3`,
-        answer: `The correct answer is B. Hall fails on S = {A, B} with N(S) = {1}, so no matching saturates the left side, ruling out 3 in options C and D size pairings. A matching of size 2 exists (A-1, C-2), and 2 is clearly maximum with only 2 projects, so option A undersells it. By König theorem the minimum vertex cover has the same size 2, witnessed by {project 1, student C}. Option D fails because a minimum cover cannot exceed the maximum matching in a bipartite graph; equality is the theorem.`,
+        question: `Practice — GATE-style 2-mark written question. Let A = {1, 2, 3, 4, 5} and B = {a, b, c}.
+(a) How many functions f : A → B are there?
+(b) How many of them are onto?
+(c) How many are one-to-one?
+(d) Let g : B → C with |C| = 2. Can the composition g ∘ f : A → C be injective? Can it be surjective? Justify.`,
+        answer: `**(a)** A function chooses one of |B| = 3 outputs for each of |A| = 5 inputs independently, so there are
+3⁵ = **243** functions.
+
+**(b) Onto functions.** Count surjections by inclusion–exclusion on the codomain: total 3⁵, subtract functions missing a fixed codomain element (2⁵ each, 3 choices of missing element), add back functions missing two codomain elements (1⁵ each, C(3,2) = 3 choices):
+3⁵ − 3 · 2⁵ + 3 · 1⁵ = 243 − 96 + 3 = **150**.
+Equivalently, onto functions correspond to an unlabelled partition of A into 3 nonempty blocks (S(5,3) = 25) followed by assigning the 3 blocks to the 3 labelled elements of B (3! ways): 3! · 25 = 150.
+
+**(c) One-to-one functions.** An injection requires distinct outputs for the 5 distinct inputs, but B has only 3 elements. By the pigeonhole principle, at least two inputs share an output, so there are **0** one-to-one functions.
+
+**(d) Composition.** Write h = g ∘ f : A → C with |A| = 5 and |C| = 2.
+- **Injective? No.** An injection from a 5-element set into a 2-element set is impossible by pigeonhole. (Also any injection g ∘ f would force f to be injective, and f cannot be injective since 5 > 3.)
+- **Surjective? Yes, possible.** Let C = {0, 1}; define f(1) = a, f(2) = a, f(3) = b, f(4) = b, f(5) = a, and g(a) = 0, g(b) = 1, g(c) = 0. Then (g ∘ f)(A) contains both 0 (from 1) and 1 (from 3), so h is onto C, even though f is not onto B (it misses c). Surjectivity of h forces g to be onto C (range(g ∘ f) ⊆ range(g)), but does not force f to be onto B or injective.
+
+Trap: |B|^{|A|} counts all functions; injections use falling factorial P(|B|, |A|) if |A| ≤ |B|; surjections use k! S(n, k) when |A| ≥ |B|.`,
       },
       {
-        question: `Practice: (a) What is χ(C₇), the chromatic number of a 7-cycle? (b) A simple planar graph has V = 8. What is the largest possible number of edges?`,
-        answer: `(a) χ(C₇) = 3. The largest clique is just an edge, so ω = 2, but alternating two colours around an odd cycle returns to the start with a clash on the closing edge, forcing a third colour; 3 colours clearly suffice. Answering 2 ignores the oddness, and answering 7 confuses vertices with colours. (b) The planar bound E ≤ 3V − 6 gives 3·8 − 6 = 18, so 18 is the largest possible edge count for a simple planar graph on 8 vertices. Answering 28 (the complete graph K₈ edge count) ignores planarity, and 19 or more would violate the bound outright.`,
+        question: `Practice — GATE-style MCQ (1 mark). Let G = {1, 2, 3, 4, 5, 6} with the operation x ∗ y = (x · y) mod 7, where the result is taken in {1, …, 6}. Which statement is true?
+
+(A) (G, ∗) is not a group because multiplication modulo 7 is not associative.
+(B) (G, ∗) is a cyclic group of order 6 generated by 3, and every element satisfies a⁶ = 1.
+(C) (G, ∗) is a group of order 6 in which every non-identity element has order 2.
+(D) (G, ∗) is a monoid but not a group because 0 is missing.`,
+        answer: `The correct choice is **(B)**.
+
+- **Associativity** holds because (xy)z mod 7 = x(yz) mod 7; A is false.
+- **Identity** is 1: 1 · x ≡ x (mod 7).
+- **Inverses** exist because 7 is prime and no element 1–6 is divisible by 7. Explicitly: 1⁻¹ = 1, 2⁻¹ = 4 (2·4 = 8 ≡ 1), 3⁻¹ = 5 (15 ≡ 1), 4⁻¹ = 2, 5⁻¹ = 3, 6⁻¹ = 6 (36 ≡ 1). Thus G is a group of order 6. D is false: omitting 0 does not stop the nonzero residues from forming a group; indeed the nonzero residues modulo a prime form a cyclic group under multiplication.
+- **Cyclic generator:** powers of 3 modulo 7 are 3¹ = 3, 3² = 2, 3³ = 6, 3⁴ = 4, 3⁵ = 5, 3⁶ = 1, which list all six elements. So 3 generates G and G is cyclic of order 6. (In fact G ≅ ℤ₆ under multiplication, while under addition the six elements would be a different group; do not confuse operations.)
+- **Element orders:** by Lagrange's theorem, the order of every element divides 6. Since the group is abelian, a⁶ = 1 for every a (also Fermat's little theorem). Element orders are 1 (for 1), 2 (for 6), 3 (for 2 and 4), and 6 (for 3 and 5). In particular not every non-identity element has order 2, so C is false; the Klein four-group V₄ has that property, not this cyclic group of order 6.
+
+Trap: A group does not need an element called 0; it needs a closed associative operation, an identity element, and inverses for every element. Also remember ℤ_n under addition has order n, while the multiplicative units mod n have order φ(n): here n = 7 prime gives φ(7) = 6.`,
       },
       {
-        question: `Practice: (a) A graph on 6 vertices has minimum degree 3. What does Dirac theorem guarantee? (b) How many labelled trees are on 5 vertices? (c) Is every edge of a tree a bridge?`,
-        answer: `(a) Dirac guarantees a Hamiltonian cycle, because every degree is at least n/2 = 3. It guarantees existence only; it does not exhibit the cycle, and failing the degree bound in another graph would prove nothing either way. (b) Cayley: 5^(5−2) = 5³ = 125 labelled trees. Answering 3 confuses labelled trees with the 3 unlabelled shapes on 5 vertices. (c) Yes. Removing any tree edge destroys the unique path between its endpoints, disconnecting the tree, so every tree edge is a bridge; equivalently no tree edge lies on a cycle.`,
+        question: `Practice — GATE-style 2-mark written question.
+(a) How many distinct arrangements are there of the letters of BALLOON?
+(b) How many of those arrangements have the two L's adjacent?
+(c) In how many ways can 4 students be chosen from a group of 6 and seated in a row?
+(d) In how many ways can 5 distinct people sit around a circular table if two particular people must sit adjacent to each other? (Arrangements that differ only by rotation are the same; reflections are distinct.)`,
+        answer: `**(a) BALLOON has 7 letters:** B, A, L, L, O, O, N. The multiplicities are L×2 and O×2, so start with 7! permutations of the labelled positions and divide by 2! for the two indistinguishable L's and by 2! for the two indistinguishable O's:
+7! / (2! · 2!) = 5040 / 4 = **1260**.
+Dividing by 2! twice is essential; forgetting one gives 2520.
+
+**(b) Two L's adjacent.** Glue the two L's into one block [LL]. Now there are 6 objects: B, A, N, O, O, [LL]. The two O's are still identical, so the number of arrangements is
+6! / 2! = 720 / 2 = **360**.
+Do not divide by 2! for the L's again — the block is treated as one object, and its internal order LL is fixed. (If the L's were distinguishable there would be 2 ways inside the block; they are identical here.)
+
+**(c) Choose 4 from 6 and seat them in a row.** Choose the 4 students first, then order them: C(6, 4) · 4! = 15 · 24 = **360**. Equivalently P(6, 4) = 6! / 2! = 360. Choosing and arranging are different operations; C(6,4) alone would leave the 4 chosen students unordered.
+
+**(d) Circular seating with A and B adjacent.** Fix one person, say A, at the top seat to remove rotational duplicates; reflections are not identified, so clockwise and counter-clockwise orders count separately. For A and B to be adjacent, B can sit immediately to A's left or immediately to A's right: 2 choices. The remaining 3 distinct people fill the remaining 3 seats in 3! = 6 ways. Total:
+2 · 3! = **12**.
+Equivalent block method: treat [AB] as one super-person (2 internal orders, AB or BA); arrange 4 distinct units around a circle in (4 − 1)! = 6 ways, giving 2 · 6 = 12. Trap: for a circle of n distinct people up to rotation, the count is (n − 1)!, not n!; if reflections were also considered the same, you would need Burnside's lemma rather than simply dividing by 2 in every case.`,
       },
       {
-        question: `Practice: (a) Find S(5, 2). (b) Find the derangement number D₅. (c) Find Bell number B₄.`,
-        answer: `(a) Partitions of 5 elements into 2 unlabelled nonempty blocks count S(5, 2) = 2⁴ − 1 = 15: either sizes 4 + 1 (5 choices) or 3 + 2 (C(5, 3) = 10 choices), and 5 + 10 = 15. Multiplying by 2! gives 30 surjections, which is a different question because the blocks are then labelled. (b) Inclusion-exclusion: D₅ = 120 − 120 + 60 − 20 + 5 − 1 = 44. (c) B₄ = S(4, 1) + S(4, 2) + S(4, 3) + S(4, 4) = 1 + 7 + 6 + 1 = 15. Note (a) and (c) both give 15 by coincidence of small numbers; they count different things, and conflating S(5, 2) with B₄ in general would be wrong.`,
+        question: `Practice — GATE-style 2-mark written question.
+(a) How many non-negative integer solutions are there to x₁ + x₂ + x₃ + x₄ + x₅ = 12?
+(b) How many positive integer solutions are there to the same equation?
+(c) How many solutions in (a) satisfy x_i ≤ 4 for every i = 1, …, 5?
+(d) What is the minimum number of people needed to guarantee that at least 3 people share the same birth month? (Assume 12 equally likely months and worst-case distribution.)`,
+        answer: `**(a) Non-negative solutions.** Stars-and-bars: write 12 ones (stars) and separate 5 variables with 4 bars; each arrangement of 12 stars and 4 bars corresponds to one solution. There are
+C(12 + 5 − 1, 5 − 1) = C(16, 4) = **1820**
+solutions.
+
+**(b) Positive solutions.** Set y_i = x_i − 1 ≥ 0; then y₁ + ⋯ + y₅ = 12 − 5 = 7. Stars-and-bars gives
+C(7 + 5 − 1, 5 − 1) = C(11, 4) = **330**
+solutions. Equivalently C(12 − 1, 5 − 1) = C(11, 4).
+
+**(c) Upper bounds x_i ≤ 4.** Use inclusion–exclusion on the bad events A_i : x_i ≥ 5. Start with all 1820 solutions.
+- For a fixed i, set y_i = x_i − 5 ≥ 0; then y_i plus the other four variables sums to 12 − 5 = 7, giving C(7 + 5 − 1, 4) = C(11, 4) = 330 solutions. Across 5 variables: 5 · 330 = 1650.
+- For two distinct variables, subtract 5 from each: remaining total 12 − 10 = 2 over 5 non-negative variables, C(2 + 4, 4) = C(6, 4) = 15 per pair. There are C(5, 2) = 10 pairs: 10 · 15 = 150.
+- Three variables each at least 5 would need sum ≥ 15 > 12, so triple intersections are empty.
+By inclusion–exclusion:
+1820 − 1650 + 150 = **320** solutions.
+(A quick generating-function check: coefficient of x¹² in (1 + x + x² + x³ + x⁴)⁵ is 320.)
+
+**(d) Pigeonhole principle.** In the worst case, each of the 12 months gets at most 2 people: that accounts for 12 · 2 = 24 people without forcing 3 in one month. The 25th person must land in some month that already has 2, giving 3 in that month. So the minimum is **25** people. Formula: to force at least m in one of k boxes, need N > k(m − 1), i.e. N ≥ k(m − 1) + 1; here 12 · 2 + 1 = 25.
+
+Trap: “at least 3 share a month” is not 12 · 3 = 36; that would be the threshold for exceeding 3 or for two distinct things. Also remember to add 1 after the worst-case capacity k(m − 1).`,
       },
       {
-        question: `Practice: (a) Coefficient of x³ in 1/(1 − 2x)². (b) Solve aₙ − 2aₙ₋₁ = 3ⁿ with a₀ = 0. (c) Find Catalan number C₅.`,
-        answer: `(a) Since 1/(1 − 2x)² has coefficient (n + 1)·2ⁿ at xⁿ, at n = 3 the coefficient is 4·8 = 32. Answering 8 forgets the (n + 1) factor from the squared denominator. (b) Homogeneous part A·2ⁿ; try D·3ⁿ, substitution gives D·3ⁿ⁻¹(3 − 2) = D·3ⁿ⁻¹, matching 3ⁿ = 3·3ⁿ⁻¹ gives D = 3, so aₙ = A·2ⁿ + 3ⁿ⁺¹. The condition a₀ = 0 gives A + 3 = 0, so aₙ = 3ⁿ⁺¹ − 3·2ⁿ; check n = 1: 9 − 6 = 3, correct. (c) C₅ = (1/6)·C(10, 5) = 252/6 = 42. Answering 252 forgets the division by n + 1 = 6 that defines the Catalan correction to the binomial count.`,
+        question: `Practice — GATE-style 2-mark written question.
+(a) Find the Stirling number S(5, 3).
+(b) How many surjections are there from a 5-element set onto a 3-element set?
+(c) Find the derangement number D₄.
+(d) Find the Bell number B₄.`,
+        answer: `**(a) S(5, 3).** S(n, k) counts partitions of an n-element labelled set into k nonempty unlabelled blocks. Focus on element 5: either it forms a singleton block, leaving a partition of {1,2,3,4} into 2 blocks (S(4,2) = 7 ways), or it joins one of the 3 blocks of a partition of {1,2,3,4} into 3 blocks (3 · S(4,3) = 3 · 6 = 18 ways). Thus
+S(5, 3) = S(4, 2) + 3 · S(4, 3) = 7 + 18 = **25**.
+Check by block-size types: 3 + 1 + 1 gives C(5,3) = 10, and 2 + 2 + 1 gives C(5,2) C(3,2) / 2! = 15; total 25.
+
+**(b) Surjections onto a labelled 3-element set.** An onto function partitions the 5 inputs into 3 nonempty fibres (S(5,3) = 25 unlabelled partitions), and then assigns the 3 fibres bijectively to the 3 labelled outputs in 3! = 6 ways. So the number is
+3! · S(5, 3) = 6 · 25 = **150**.
+Inclusion–exclusion agrees: 3⁵ − C(3,1)2⁵ + C(3,2)1⁵ = 243 − 96 + 3 = 150. Trap: 25 counts unlabelled blocks; 150 counts functions to a specific labelled codomain. Multiplying by 3! is required for onto functions, not for set partitions.
+
+**(c) Derangements of 4.** Use inclusion–exclusion over the four events A_i that permutation i is fixed:
+D₄ = 4! − C(4,1)·3! + C(4,2)·2! − C(4,3)·1! + C(4,4)·0!
+= 24 − 4·6 + 6·2 − 4·1 + 1
+= 24 − 24 + 12 − 4 + 1 = **9**.
+Equivalently D_n = n! Σ_{k=0}^n (−1)^k / k!, or the recurrence D_n = (n − 1)(D_{n−1} + D_{n−2}) with D₁ = 0, D₂ = 1.
+
+**(d) Bell number B₄.** B_n is the total number of partitions of an n-element set, summing Stirling numbers over all block counts:
+B₄ = S(4,1) + S(4,2) + S(4,3) + S(4,4) = 1 + 7 + 6 + 1 = **15**.
+Check block types: one block (1), 3 + 1 (4), 2 + 2 (3), 2 + 1 + 1 (6), 1 + 1 + 1 + 1 (1): total 15.
+
+Trap: B₄ and S(5,3) both happen to be 25? No, S(5,3) = 25 while B₄ = 15; do not conflate Bell numbers with individual Stirling numbers. S(n,k) is for a fixed block count k; Bell sums over k.`,
+      },
+      {
+        question: `Practice — GATE-style 2-mark written question.
+(a) Solve the recurrence a_n = 5a_{n−1} − 6a_{n−2} for n ≥ 2, with a₀ = 2 and a₁ = 5.
+(b) For the non-homogeneous recurrence a_n − 4a_{n−1} + 4a_{n−2} = 3 · 2ⁿ, write the form of a particular solution and find its coefficient.`,
+        answer: `**(a)** The recurrence is linear and homogeneous. Try a_n = rⁿ: r² = 5r − 6, so
+r² − 5r + 6 = (r − 2)(r − 3) = 0,
+giving distinct roots r = 2 and r = 3. The general solution is
+a_n = A · 2ⁿ + B · 3ⁿ.
+Use the initial values:
+a₀ = A + B = 2,
+a₁ = 2A + 3B = 5.
+Subtracting 2 times the first equation from the second gives B = 1, hence A = 1. Therefore
+a_n = 2ⁿ + 3ⁿ.
+Check: a₂ = 4 + 9 = 13, and 5a₁ − 6a₀ = 25 − 12 = 13. ✓
+
+**(b)** The homogeneous part is
+a_n − 4a_{n−1} + 4a_{n−2} = 0,
+with characteristic equation r² − 4r + 4 = (r − 2)² = 0. There is a repeated root r = 2, so the homogeneous solution is (A + Bn)2ⁿ. The forcing term 3 · 2ⁿ has base 2, which is already a root of multiplicity 2. The usual non-resonant guess C · 2ⁿ and even the one-resonance guess Cn2ⁿ fail; resonance requires multiplying by n²:
+a_n^(p) = C n² 2ⁿ.
+Substitute:
+a_n^(p) − 4a_{n−1}^(p) + 4a_{n−2}^(p)
+= C n² 2ⁿ − 4C(n−1)² 2^{n−1} + 4C(n−2)² 2^{n−2}
+= C 2ⁿ [n² − 2(n−1)² + (n−2)²].
+The bracket expands to n² − 2(n² − 2n + 1) + (n² − 4n + 4) = 2. Hence the left side is 2C · 2ⁿ. Setting it equal to 3 · 2ⁿ gives 2C = 3, so C = 3/2. A particular solution is
+a_n^(p) = (3/2) n² 2ⁿ = 3n² 2^{n−1}.
+The general solution of the non-homogeneous recurrence is therefore
+a_n = (A + Bn)2ⁿ + (3/2)n²2ⁿ.
+
+Trap: Forcing term 2ⁿ when 2 is a simple root needs n·C2ⁿ; when 2 is a double root it needs n²·C2ⁿ. Also check the particular solution in the original recurrence — resonance changes the constant from C to 2C in this problem.`,
+      },
+      {
+        question: `Practice — GATE-style 2-mark written question.
+(a) Find [x⁴] of (1 + x)/(1 − 3x).
+(b) Find [x⁵] of 1/(1 − x − x²).
+(c) Let C(x) = (1 − √(1 − 4x))/(2x) be the Catalan generating function. Find [x⁶] C(x) and state the functional equation C(x) satisfies.`,
+        answer: `**(a)** Use 1/(1 − 3x) = Σ_{n≥0} 3ⁿ xⁿ. Then
+(1 + x)/(1 − 3x) = 1/(1 − 3x) + x/(1 − 3x).
+The coefficient of x⁴ is 3⁴ + 3³ = 81 + 27 = **108**.
+(Trap: multiplying by (1 + x) shifts a copy, so add 3³; forgetting the x-term gives only 81.)
+
+**(b)** Let c_n = [xⁿ] 1/(1 − x − x²). Since (1 − x − x²) Σ c_n xⁿ = 1, comparing coefficients gives c₀ = 1 and for n ≥ 2, c_n = c_{n−1} + c_{n−2}, and c₁ = c₀ = 1. The series begins
+1 + x + 2x² + 3x³ + 5x⁴ + 8x⁵ + ⋯,
+so [x⁵] = **8**. These are Fibonacci numbers shifted: c_n = F_{n+1}, with F₀ = 0, F₁ = 1. A direct check multiplies (1 − x − x²) by the series and confirms all intermediate coefficients cancel.
+
+**(c)** The coefficients of C(x) are the Catalan numbers C_n = (1/(n+1)) C(2n, n). Thus
+[x⁶] C(x) = C₆ = (1/7) C(12, 6) = 924 / 7 = **132**.
+The functional equation is
+C(x) = 1 + x C(x)²,
+which follows from the quadratic formula (or by splitting a balanced structure at its first return into an outer pair and two independent Catalan structures). Its coefficients begin 1, 1, 2, 5, 14, 42, 132, …. Trap: the binomial C(2n,n) alone counts all sequences of n steps and n steps; dividing by n + 1 enforces the ballot/never-going-negative condition. For n = 6, C(12,6) = 924, not 132.`,
+      },
+      {
+        question: `Practice — GATE-style 2-mark written question. Let G be the graph on 6 vertices {A, B, C, D, E, F} with edges AB, BC, CD, DE, EA, and AF (a 5-cycle A–B–C–D–E–A with a pendant edge AF attached at A).
+(a) Find the degree of every vertex and the number of edges.
+(b) Does G have an Euler trail? An Euler circuit?
+(c) Is G bipartite?
+(d) What is the minimum number of edges to add (keeping the graph simple) so that the resulting graph has an Euler circuit?`,
+        answer: `**(a)** The five edges AB, BC, CD, DE, EA form a 5-cycle, and AF is a sixth edge. Degrees: deg(A) = 3 (neighbours B, E, F); deg(F) = 1 (neighbour A); deg(B) = deg(C) = deg(D) = deg(E) = 2. There are **6** edges. Check the handshake lemma: sum of degrees = 3 + 1 + 2 + 2 + 2 + 2 = 12 = 2 · 6. ✓
+
+**(b) Euler trail/circuit.** G is connected (the cycle links A–E, and F is attached to A). The odd-degree vertices are exactly A (degree 3) and F (degree 1): there are exactly **two** odd-degree vertices. Therefore G has an **Euler trail** starting at one of A, F and ending at the other, but **no Euler circuit**, because an Euler circuit requires every vertex to have even degree. (For example, F–A–B–C–D–E–A uses all six edges exactly once, starting at F and ending at A.)
+
+**(c) Bipartite?** No. G contains the 5-cycle A–B–C–D–E–A of odd length. A bipartite graph has no odd cycles: alternating between the two parts around an odd cycle would return to the start part and force the closing edge to join two vertices in the same part. So G is not bipartite. (Equivalently, a proper 2-colouring of the 5-cycle is impossible.)
+
+**(d) Minimum edges to add for an Euler circuit.** An Euler circuit requires connected + all degrees even. Initially only A and F are odd. Adding one new edge toggles the parity of its two endpoints. To fix exactly A and F with one edge, we would have to add the edge AF — but AF is already present, and the graph must stay simple (no parallel edges). So one edge is not enough. Two edges suffice: add A–C and F–C (both are currently missing). Then deg(A) = 4, deg(F) = 2, deg(C) = 4, and B, D, E remain degree 2; all degrees are even and the graph stays connected, so an Euler circuit exists. Minimum = **2** edges.
+
+Trap: A graph with exactly two odd vertices has an Euler trail but not an Euler circuit. If parallel edges were allowed, a single extra edge between A and F would control the parity and give an Euler circuit; the word simple rules that out. Also adding edges never disconnects but adding an edge between the wrong pair can leave odd vertices unresolved.`,
+      },
+      {
+        question: `Practice — GATE-style 2-mark written question.
+(a) How many labelled trees are there on 6 vertices?
+(b) How many labelled trees on vertices {1, 2, 3, 4, 5, 6} have deg(1) = 2 and deg(2) = 3?
+(c) Decode the Prüfer sequence (2, 1, 2) for a tree on {1, 2, 3, 4, 5}. List its edges and degrees.`,
+        answer: `**(a) Cayley's formula.** The number of labelled trees on n vertices is n^{n−2}, so for n = 6:
+6^{6−2} = 6⁴ = **1296**.
+
+**(b) Degree-constrained trees.** A labelled tree on n vertices corresponds bijectively to a Prüfer sequence of length n − 2 = 4 over {1, …, 6}, and the degree of a vertex equals 1 + the number of times it appears in the sequence. Conditions deg(1) = 2 and deg(2) = 3 mean vertex 1 appears exactly once and vertex 2 appears exactly twice. The fourth (remaining) entry must be one of 3, 4, 5, 6 (it cannot be 1 or 2, or their counts change): 4 choices. For each choice, the multiset of four entries has multiplicities 1 once, 2 twice, and that other label once, so it has
+4! / (1! · 2! · 1!) = 24 / 2 = 12
+orderings. Total = 4 · 12 = **48** trees.
+Trap: 4 alone counts the choice of the extra label but forgets that Prüfer sequences are ordered; 12 alone forgets the 4 choices.
+
+**(c) Prüfer decoding.** The sequence has length 3, so n = 5. Initial degrees = 1 + occurrence counts: deg(1) = 2, deg(2) = 3, deg(3) = deg(4) = deg(5) = 1. Read the sequence from left to right; at each step take the smallest label with current degree 1, join it to the next sequence entry, and decrement both degrees.
+
+1. First entry 2; leaves are 3, 4, 5, so smallest leaf is 3: add edge 3–2. Degrees become deg(2) = 2, deg(3) = 0.
+2. Next entry 1; current leaves are 4 and 5, so smallest leaf is 4: add edge 4–1. Degrees become deg(1) = 1, deg(4) = 0.
+3. Next entry 2; current leaves are 1 and 5, so smallest leaf is 1: add edge 1–2. Degrees become deg(2) = 1, deg(1) = 0.
+4. Sequence exhausted; join the two remaining degree-1 vertices 2 and 5: add edge 2–5.
+
+Edges: **{3–2, 4–1, 1–2, 2–5}**. Degrees: deg(1) = 2, deg(2) = 3, deg(3) = 1, deg(4) = 1, deg(5) = 1. Check: occurrences in (2,1,2) are 1 once and 2 twice, matching deg(1) − 1 = 1 and deg(2) − 1 = 2. The tree is connected with 4 edges on 5 vertices and no cycle, as required.`,
+      },
+      {
+        question: `Practice — GATE-style MCQ (1 mark). Four tasks t₁, t₂, t₃, t₄ must be assigned to distinct workers chosen from {w₁, w₂, w₃, w₄}. Each of t₁, t₂, t₃ can be done by w₁ or w₂, while t₄ can be done by w₃ or w₄. Which statement is correct?
+
+(A) The maximum matching has size 2, because t₄ has only two possible workers.
+(B) The maximum matching has size 3; Hall's condition fails on {t₁, t₂, t₃} whose neighbourhood is {w₁, w₂}, and König's theorem gives a minimum vertex cover of size 3.
+(C) A perfect matching of size 4 exists because every worker can do at least one task.
+(D) The maximum matching has size 3, and every minimum vertex cover must contain all four tasks.`,
+        answer: `The correct choice is **(B)**.
+
+Model the situation as a bipartite graph with left side tasks T = {t₁, t₂, t₃, t₄} and right side workers W = {w₁, w₂, w₃, w₄}. Edges: t₁, t₂, t₃ are each joined to w₁ and w₂; t₄ is joined to w₃ and w₄.
+
+**Hall obstruction:** For S = {t₁, t₂, t₃}, the neighbourhood N(S) = {w₁, w₂} has size 2 < |S| = 3. Hall's marriage theorem says a matching that saturates T (here a perfect matching of size 4) exists iff |N(S)| ≥ |S| for every S ⊆ T. So no perfect matching exists, ruling out C.
+
+**Maximum matching size 3:** At most two of {t₁, t₂, t₃} can be matched because they only connect to the two workers w₁, w₂, and t₄ adds at most one more edge. Hence maximum ≤ 2 + 1 = 3. A matching of size 3 is easy to exhibit: t₁–w₁, t₂–w₂, t₄–w₃. So the maximum matching size is exactly 3, ruling out A.
+
+**König's theorem:** In a bipartite graph, the size of a maximum matching equals the size of a minimum vertex cover. Therefore the minimum vertex cover has size 3. An explicit cover is {w₁, w₂, t₄}: w₁ and w₂ cover all edges incident to t₁, t₂, t₃, and t₄ covers the edges from t₄ to w₃, w₄. So D is false (a cover of size 3 does not need all four tasks).
+
+(On the worker side there is a corresponding Hall violation: {w₃, w₄} has neighbourhood {t₄}, of size 1 < 2; Hall can fail on either side.)
+
+Trap: König's equality max matching = min vertex cover holds for bipartite graphs; do not apply it to non-bipartite graphs. Also, maximum matching size 3 does not mean workers w₁, w₂ can cover tasks t₁, t₂, t₃; at most two of those three tasks can be matched.`,
+      },
+      {
+        question: `Practice — GATE-style MCQ (1 mark). Let W₅ be the wheel graph formed by a 5-cycle rim A–B–C–D–E–A plus a hub F adjacent to every rim vertex. Which statement is TRUE?
+
+(A) ω(W₅) = 3 = χ(W₅), so the clique number always determines the chromatic number.
+(B) χ(W₅) = 4 and ω(W₅) = 3; Brooks' theorem gives the upper bound χ(W₅) ≤ Δ(W₅) = 5, while the hub forces a fourth colour beyond the rim's three.
+(C) χ(W₅) = 3 because the rim uses three colours and the hub can reuse one of them.
+(D) χ(W₅) = 5 because the hub has degree 5.`,
+        answer: `The correct choice is **(B)**.
+
+**Chromatic number:** The rim is C₅, an odd cycle, so χ(C₅) = 3 (alternating two colours fails when the cycle closes; three suffice). Thus every proper colouring of the rim uses all three colours at least once. The hub F is adjacent to every rim vertex, so F sees all three colours used on the rim and cannot reuse any of them. Therefore χ(W₅) ≥ 3 + 1 = 4. Four colours suffice: rim A, B, C, D, E = 1, 2, 1, 2, 3 and hub F = 4. Hence χ(W₅) = **4**.
+
+**Clique number:** W₅ contains triangles (hub plus each rim edge), so ω ≥ 3. It has no K₄: any 4-clique containing F would need 3 pairwise adjacent rim vertices, but a 5-cycle has no triangle (among any 3 rim vertices some two are non-adjacent); and without F the rim itself has clique size 2. Thus ω(W₅) = **3** < χ(W₅) = 4. This disproves A, and also disproves the general claim χ = ω.
+
+**Why C and D fail:** C ignores that the hub is adjacent to every rim vertex, so it cannot reuse any rim colour. D confuses maximum degree with chromatic number; a high-degree vertex does not automatically need that many colours, and the four-colouring above shows 4 suffice.
+
+**Brooks' theorem:** W₅ is connected, is neither a complete graph nor an odd cycle, and has Δ = 5 (the hub). Brooks says χ ≤ Δ = 5, which is valid but not tight; the structural hub argument is what pins χ down to 4. Also, W₅ is planar and the Four Colour Theorem guarantees χ ≤ 4, so χ = 4 is the worst case for planar graphs.
+
+Trap: ω ≤ χ always, but equality can fail (odd cycles, wheels with odd rims). Greedy colouring uses at most Δ + 1 = 6 here, which is even looser. Do not confuse χ ≤ Δ + 1, Brooks χ ≤ Δ for non-complete non-odd-cycle connected graphs, and the planar bound χ ≤ 4.`,
+      },
+      {
+        question: `Practice — GATE-style 2-mark written question.
+(a) A simple planar graph has V = 9 vertices and E = 21 edges. Is this possible? Justify.
+(b) A simple triangle-free planar graph has V = 9 vertices. What is the maximum possible number of edges?
+(c) A simple graph has V = 7 vertices and E = 16 edges. Is it planar? Justify.
+(d) True or false: every simple graph satisfying E ≤ 3V − 6 is planar. Justify.`,
+        answer: `**(a) Possible.** For a simple planar graph with V ≥ 3, Euler's formula gives the bound E ≤ 3V − 6. Here 3 · 9 − 6 = 21, so E = 21 exactly meets the bound and does not violate it. The bound is attainable: start with K₄ (4 vertices, 6 edges, all faces triangles) and repeatedly insert a new vertex inside a triangular face, joining it to the three corners of that face. Each step adds 1 vertex and 3 edges while preserving simplicity and planarity. After 5 insertions, V = 4 + 5 = 9 and E = 6 + 3 · 5 = 21. So such a planar graph exists (a triangulation on 9 vertices).
+
+**(b) Maximum edges for triangle-free planar V = 9.** In a triangle-free plane graph every face has boundary length at least 4, so 4F ≤ 2E. With Euler V − E + F = 2, substitute F = 2 − V + E:
+4(2 − V + E) ≤ 2E ⇒ 8 − 4V + 4E ≤ 2E ⇒ 2E ≤ 4V − 8 ⇒ E ≤ 2V − 4.
+For V = 9, E ≤ 2 · 9 − 4 = **14**. This is attainable by K_{2,7}, which is bipartite, planar, triangle-free, and has 2 · 7 = 14 edges. (The unrefined bound 3V − 6 = 21 would be far too weak; failing to use triangle-freeness is the standard trap.)
+
+**(c) V = 7, E = 16.** The simple planar bound is E ≤ 3V − 6 = 3 · 7 − 6 = 15. Since 16 > 15, the graph **cannot be planar** (contrapositive of the necessary bound). This uses only V and E; no drawing is needed.
+
+**(d) False.** The inequality E ≤ 3V − 6 is necessary for a simple planar graph with V ≥ 3, but not sufficient. Counterexample: subdivide one edge of K₅ by inserting a new degree-2 vertex. It has V = 6, E = 11, and 3V − 6 = 12, so 11 ≤ 12 passes the bound; nevertheless it is nonplanar (it contains a subdivision of K₅, or smoothing the degree-2 vertex would produce a planar drawing of K₅). Another classic passing example is K₃,₃: V = 6, E = 9 ≤ 12, yet it violates the triangle-free bound 2V − 4 = 8 and is nonplanar by Kuratowski's theorem.
+
+Trap: failing a bound proves nonplanarity; passing a bound proves nothing. Check simplicity and V ≥ 3 before using 3V − 6, and use 2V − 4 when the graph is triangle-free (in particular bipartite). Kuratowski's theorem certifies the exact obstruction: a subdivision of K₅ or K₃,₃.`,
+      },
+      {
+        question: `Practice — GATE-style 2-mark written question.
+(a) How many undirected Hamiltonian cycles does K₆ have?
+(b) How many undirected Hamiltonian cycles does K₃,₃ have?
+(c) The Petersen graph is 3-regular, 3-connected, has 10 vertices and independence number α = 4. Does Dirac's theorem guarantee a Hamiltonian cycle in it? Is the Petersen graph Hamiltonian?
+(d) A simple graph G on 8 vertices satisfies deg(u) + deg(v) ≥ 8 for every pair of non-adjacent vertices u, v. What does Ore's theorem imply, and is its condition necessary for having a Hamiltonian cycle?`,
+        answer: `**(a) Hamiltonian cycles in K₆.** A Hamiltonian cycle is an undirected cycle through all 6 vertices. Fix vertex 1 as the start to remove rotational duplication. The remaining 5 vertices can be ordered in 5! ways, but each undirected cycle is produced twice, once in each direction (clockwise and counter-clockwise). Hence the number is
+(6 − 1)! / 2 = 5! / 2 = 120 / 2 = **60**.
+
+**(b) Hamiltonian cycles in K₃,₃.** Every cycle in a bipartite graph alternates between the two parts. Label parts X = {x₁, x₂, x₃} and Y = {y₁, y₂, y₃}. Fix x₁ as the start; a Hamiltonian cycle has the form x₁, y_{σ(1)}, x_{τ(2)}, y_{σ(2)}, x_{τ(3)}, y_{σ(3)}, x₁, where the remaining two X vertices and three Y vertices are permuted. There are 2! ways to order the remaining X side and 3! ways to order the Y side, and divide by 2 for direction:
+(2! · 3!) / 2 = 12 / 2 = **6**.
+General formula: K_{n,n} has n!(n − 1)! / 2 undirected Hamiltonian cycles. Trap: do not use the K_n formula for bipartite graphs, and do not forget the division by 2 for orientation.
+
+**(c) Petersen graph.** Here n = 10. Dirac's theorem requires every vertex to have degree at least n/2 = 5. The Petersen graph is 3-regular, so δ = 3 < 5; the hypothesis of Dirac's theorem fails, so Dirac does **not** guarantee a Hamiltonian cycle (and its failure proves nothing either way). In fact the **Petersen graph is not Hamiltonian**. It is the standard counterexample showing that being 3-regular, 3-connected, and satisfying the independence bound α ≤ ⌊n/2⌋ (here 4 ≤ 5) is still not enough. The obstruction requires a separate argument (case analysis on how many of the five "spokes" a putative 10-cycle would use). So the answer is: no guarantee from Dirac, and no Hamiltonian cycle exists.
+
+**(d) Ore's theorem.** G is simple, n = 8 ≥ 3, and for every pair of non-adjacent vertices u, v, deg(u) + deg(v) ≥ 8 = n. These are exactly the hypotheses of Ore's theorem (which also implies Dirac's theorem when both degrees are at least n/2). Therefore G **is Hamiltonian**: it contains a Hamiltonian cycle.
+
+The condition is **not necessary**. Example: the cycle C₈ itself is Hamiltonian, but two non-adjacent vertices at distance 2 (for instance vertices 1 and 3) each have degree 2, so their degree sum is 4 < 8; Ore's condition fails even though C₈ is Hamiltonian. Similarly C₅ fails Dirac and Ore but is Hamiltonian.
+
+Trap: sufficient conditions give existence when they apply; failing them never proves non-Hamiltonicity. To show a graph is non-Hamiltonian, use a structural obstruction (degree 0 or 1, cut vertex, bipartite imbalance, toughness violation, or an explicit argument like Petersen).`,
       },
     ],
     cheat: [
-      "p → q ≡ ¬p ∨ q ≡ ¬q → ¬p. Converse and inverse are NOT equivalent.",
-      "Quantifier negation swaps ∀ and ∃ and negates the body: ¬∀x P ≡ ∃x ¬P.",
-      "∀x ∃y lets the witness depend on x; ∃y ∀x demands one shared witness.",
-      "Equivalence = reflexive + symmetric + transitive; partial order = reflexive + antisymmetric + transitive.",
-      "Equivalence classes partition the set; maximal element is local, maximum dominates everything.",
-      "Monoid = associative + identity; group adds inverses (mod 8: 2 has no inverse).",
-      "Tree on n vertices has n − 1 edges; degree sum = 2|E|; bipartite iff no odd cycle.",
-      "Counting: decide order, distinctness, repetition first; recurrence = disjoint exhaustive split + base cases.",
-      "Generating functions: coefficient of xⁿ is aₙ; 1/(1−x) → 1, 1/(1−2x) → 2ⁿ, 1/(1−x)² → n+1. State the starting index first.",
-      "Lattice: every pair has a unique meet and join. Boolean adds 0, 1, complements and distributivity; for subsets meet is intersection, join is union.",
-      "Hall: a left-saturating matching exists iff |N(S)| ≥ |S| for every subset S. König (bipartite only): max matching = min vertex cover.",
-      "Colouring: χ ≥ ω, but an odd cycle has ω = 2, χ = 3. Planar simple graph: E ≤ 3V−6 (bipartite: E ≤ 2V−4); failing proves nonplanar, passing proves nothing.",
-      "Stirling S(n, k) = k·S(n−1, k) + S(n−1, k−1) counts unlabelled blocks; ×k! labels them (surjections). Bell sums S(n, k); derangements have no fixed point.",
+      `Implication: p → q ≡ ¬p ∨ q ≡ ¬q → ¬p; the contrapositive is equivalent, but the converse q → p and the inverse ¬p → ¬q are not. Biconditional p ↔ q ≡ (p → q) ∧ (q → p). Precedence: ¬, then ∧, then ∨, then →, then ↔.`,
+      `Implication is false only on True → False; a biconditional is true exactly when both sides have the same truth value. A tautology is true on every row, a contradiction false on every row, and a contingency has both true and false rows.`,
+      `CNF is an AND of OR-clauses; DNF is an OR of AND-terms. Read DNF from the true rows (negate false variables) and CNF from the false rows (negate true variables). Resolution resolves a variable and its negation; refutation succeeds when the empty clause □ is derived, and a satisfiable clause set can never derive □.`,
+      `Quantifiers: ¬∀x P ≡ ∃x ¬P and ¬∃x P ≡ ∀x ¬P; moving ¬ inward swaps ∀ and ∃. ∀x∃y lets the witness y depend on x; ∃y∀x demands one shared witness. Counterexamples on a two-element domain quickly separate the two orders.`,
+      `Proof toolkit: direct (assume P, derive Q), contrapositive (assume ¬Q, derive ¬P), contradiction (assume P and ¬Q, derive a contradiction), induction (base case plus step from n to n + 1), strong induction (use all smaller cases), and counterexample (disprove a universal claim). Proving the converse proves the wrong direction.`,
+      `Sets: A ⊆ B iff A ∩ B = A iff A ∪ B = B; complement reverses inclusions; De Morgan (A ∪ B)^c = A^c ∩ B^c and (A ∩ B)^c = A^c ∪ B^c; |A ∪ B| = |A| + |B| − |A ∩ B|; |P(A)| = 2^|A|; |A × B| = |A| · |B|.`,
+      `Cardinality: |A| = |B| iff a bijection exists. A set is countable if finite or in bijection with ℕ; ℕ, ℤ, ℚ, finite binary strings, finite subsets of ℕ, algebraic numbers, and finite programs are countable. ℝ, non-degenerate intervals, irrationals, P(ℕ), infinite binary sequences, and all functions ℕ → ℕ are uncountable (Cantor diagonalisation).`,
+      `Relations: reflexive (aRa for all a), symmetric (aRb ⇒ bRa), antisymmetric (aRb and bRa ⇒ a = b), transitive (aRb and bRc ⇒ aRc). Equivalence = reflexive + symmetric + transitive, and its equivalence classes partition the set. Partial order = reflexive + antisymmetric + transitive; a total order also makes every pair comparable.`,
+      `Closures: reflexive closure adds (a, a); symmetric closure adds every reverse pair; transitive closure adds (a, c) whenever a directed path from a to c exists. A relation on an n-element set is one of 2^{n²} subsets of A × A. Maximal means no larger element above it; maximum means greater than or equal to every element — a maximum is unique, maximal elements need not be.`,
+      `Lattices: every pair has a unique meet (greatest lower bound) and join (least upper bound). Boolean algebra = complemented distributive lattice with 0 and 1. For divisibility on D_n, meet = gcd, join = lcm, and D_n is Boolean iff n is squarefree; complements are d ↦ n/d. For subsets, meet = ∩, join = ∪, complement = A^c.`,
+      `Functions: f : A → B assigns exactly one output to every input. Injective = distinct inputs have distinct outputs; surjective = every codomain element is hit; bijective = both (invertible). Counts: |B|^{|A|} total functions, P(|B|, |A|) injections, |B|! · S(|A|, |B|) surjections. Composition is associative; g ∘ f injective ⇒ f injective; g ∘ f surjective ⇒ g surjective; (g ∘ f)⁻¹ = f⁻¹ ∘ g⁻¹ for bijections.`,
+      `Groups: a monoid is closed and associative with an identity; a group also has inverses. In a group (ab)⁻¹ = b⁻¹a⁻¹, cancellation holds, and Lagrange's theorem makes the order of every element and every subgroup divide |G|. Cyclic means generated by one element, whose order equals |G|. The nonzero residues modulo a prime p form a cyclic group of order p − 1; ℤ₈ under multiplication is only a monoid since 2 has no inverse; V₄ has all non-identity elements of order 2.`,
+      `Counting: n! permutations of n distinct objects; C(n, r) = n! / (r!(n − r)!) unordered choices; P(n, r) = n! / (n − r)! ordered choices of r distinct objects; n^r ordered r-tuples with repetition; C(n + r − 1, r) unordered selections with repetition. Circular arrangements of n distinct people up to rotation: (n − 1)!. Repeated symbols: divide n! by the factorial of each multiplicity.`,
+      `Stars and bars: x₁ + ⋯ + x_n = r with x_i ≥ 0 has C(r + n − 1, n − 1) solutions; with x_i ≥ 1 it has C(r − 1, n − 1) solutions; upper bounds are handled by inclusion–exclusion on variables exceeding the bound. Pigeonhole: N objects in k boxes force some box to contain at least ⌈N/k⌉; to force m in one box the minimum is k(m − 1) + 1. If N > k(m − 1), some box has at least m.`,
+      `Inclusion–exclusion: |A₁ ∪ ⋯ ∪ A_n| = Σ|A_i| − Σ|A_i ∩ A_j| + Σ|A_i ∩ A_j ∩ A_k| − ⋯. Derangements: D_n = n! Σ_{k=0}^n (−1)^k / k!, giving D₀ = 1, D₁ = 0, D₂ = 1, D₃ = 2, D₄ = 9, D₅ = 44. Stirling numbers of the second kind: S(n, k) = k·S(n − 1, k) + S(n − 1, k − 1), S(0, 0) = 1; Bell numbers B_n = Σ_k S(n, k) (1, 1, 2, 5, 15, 52, …); surjections onto a k-element set = k! · S(n, k).`,
+      `Linear homogeneous recurrences: write a_n = c₁a_{n−1} + ⋯ + c_k a_{n−k} and form the characteristic polynomial r^k − c₁r^{k−1} − ⋯ − c_k = 0. Distinct roots r_i give Σ A_i r_i^n; a root r of multiplicity m contributes (A₀ + A₁n + ⋯ + A_{m−1}n^{m−1})r^n. For a forcing term, use the usual trial form unless its base is already a root; then multiply by n^s, where s is the root multiplicity. Initial conditions determine the constants.`,
+      `Generating functions: A(x) = Σ a_n x^n encodes the whole sequence; [xⁿ] 1/(1 − x) = 1, [xⁿ] 1/(1 − x)² = n + 1, [xⁿ] 1/(1 − ax) = aⁿ, [xⁿ] 1/(1 − x − x²) = F_{n+1}, and [xⁿ] 1/(1 − cx)^m = C(n + m − 1, m − 1) cⁿ. Products give convolution: [xⁿ] A(x)B(x) = Σ a_k b_{n−k}. Catalan numbers satisfy C(x) = 1 + x C(x)² and C_n = C(2n, n)/(n + 1) = 1, 1, 2, 5, 14, 42, 132, …`,
+      `Graphs: handshake lemma Σ deg(v) = 2|E|, so the number of odd-degree vertices is even; a simple graph on V vertices has at most C(V, 2) edges. A tree on n vertices is connected and acyclic, has n − 1 edges, a unique path between any two vertices, and every edge is a bridge; a forest with c components on n vertices has n − c edges. Cayley: n^{n−2} labelled trees on n vertices. Prüfer sequences have length n − 2, deg(v) = 1 + occurrences of v, and decode by repeatedly joining the smallest current leaf to the next entry.`,
+      `Euler and bipartite: an Euler circuit exists iff every vertex with nonzero degree lies in one connected component and all degrees are even; an Euler trail iff connected on edges and exactly 0 or 2 vertices have odd degree. A graph is bipartite iff it has no odd cycle iff it is 2-colourable; bipartite with at least one edge has χ = 2, while an edgeless nonempty graph has χ = 1.`,
+      `Matching, Hall, König: a matching is a set of edges with no shared endpoints; a maximum matching has largest size. In a bipartite graph with sides L and R, a matching saturating L exists iff Hall's condition holds: |N(S)| ≥ |S| for every S ⊆ L; a perfect matching requires both sides equal and Hall for one side (then both). König (bipartite only): size of maximum matching = size of minimum vertex cover. Number of matchings in path P_n: M(n) = M(n − 1) + M(n − 2) with M(0) = M(1) = 1, so P₈ has 34.`,
+      `Colouring: a proper colouring gives adjacent vertices different colours; χ(G) is the minimum number of colours, ω(G) the largest clique. Always ω ≤ χ; greedy uses at most Δ + 1 colours. Brooks: a connected graph that is neither complete nor an odd cycle has χ ≤ Δ. χ(C_n) = 2 for even n and 3 for odd n; planar graphs need at most 4 colours (tight at K₄ and W₅). Chromatic polynomial: a tree with n vertices has P(T, k) = k(k − 1)^{n−1}; a cycle has P(C_n, k) = (k − 1)ⁿ + (−1)ⁿ(k − 1).`,
+      `Planarity: for a connected plane graph V − E + F = 2; in general V − E + F = 1 + c. A simple planar graph with V ≥ 3 has E ≤ 3V − 6; if also triangle-free (in particular bipartite), E ≤ 2V − 4. Hence every simple planar graph has a vertex of degree at most 5 (at most 3 if triangle-free). Both bounds are necessary, not sufficient: passing them does not prove planarity (subdivided K₅ has V = 6, E = 11 ≤ 12 yet is nonplanar). Kuratowski: planar iff no subgraph is a subdivision of K₅ or K₃,₃; Wagner: planar iff K₅ or K₃,₃ is not a minor. The sum of all face boundary lengths is 2E.`,
+      `Hamiltonian: a Hamiltonian cycle visits every vertex exactly once and returns; a Hamiltonian path visits every vertex once. Necessary conditions: connected, every vertex degree ≥ 2, no cut vertex, α(G) ≤ ⌊n/2⌋, and bipartite parts equal for a cycle (difference ≤ 1 for a path). Sufficient but not necessary: Dirac (δ ≥ n/2) and Ore (deg(u) + deg(v) ≥ n for every non-adjacent pair u, v). Counting: K_n has (n − 1)! / 2 undirected Hamiltonian cycles; K_{n,n} has n!(n − 1)! / 2. Euler and Hamiltonian are independent: K₃,₃ and the triangular prism are Hamiltonian but have no Euler trail (all degrees odd); the bowtie has an Euler circuit but no Hamiltonian cycle (cut vertex).`,
     ],
-    recap: `Discrete mathematics is the discipline of turning informal statements into precise models — truth values for logic, sets and relations for collections and connections, functions for input-output rules, graphs for networks, and case splits for counts. The recurring moves are: write the definition down, test a tiny example or two-element domain, split into disjoint exhaustive cases, and never confuse a local property (maximal, witness-for-each) with its global strengthening (maximum, one-witness-for-all).`,
+    recap: `Discrete mathematics gives you a compact set of languages for reasoning about separate objects, and the deepest lesson is how often the same idea returns in a new costume. Logic turns sentences into truth values and rules of inference; its two great simplifications are normal forms, which turn any formula into structured clauses, and the implication-contrapositive bridge, which lets you choose the easier direction of a proof. Quantifiers add the crucial distinction between a witness that may depend on the input and one witness shared by all inputs. Sets, relations, functions, and cardinality then supply the vocabulary for structure: equivalence relations partition, partial orders rank, lattices combine, and bijections measure size even when counting is impossible.
+
+Counting is where structure pays off. Before computing anything, fix whether order matters and whether repetition is allowed; then choose among permutations, combinations, stars and bars, inclusion–exclusion, or a recurrence. Partitions and derangements are inclusion–exclusion with a story, Stirling and Bell numbers count unlabelled blocks, and generating functions compress an entire sequence into one polynomial whose products perform convolutions. Linear recurrences are solved by characteristic roots, with resonance explaining why a forcing term matching a root needs an extra power of n; Catalan numbers recur as the grammar of balanced objects.
+
+Graphs tie these ideas together. Degree counting and parity give Euler trails; trees minimise connectivity; Prüfer sequences turn labelled trees into plain words; Hall's condition and König's theorem convert matching problems into neighbourhood inequalities; colouring connects clique number, greedy order, and Brooks' theorem; Euler's formula and Kuratowski's theorem decide planarity; and Hamiltonian cycles show that local degree conditions can be sufficient (Dirac, Ore) without being necessary. Across every topic the same discipline works: write the definition precisely, test a tiny example or a two-element counterexample, split into disjoint exhaustive cases, and keep necessary, sufficient, and equivalent conditions clearly separated.`,
     code: {
-      title: "Verify implication equivalences by enumeration",
+      title: "Enumeration checks for logic, counting, recurrences and graphs",
       language: "python",
-      code: `def implies(p, q):
+      code: `from fractions import Fraction
+from itertools import product
+from math import comb, factorial
+
+# 1. Implication: expansion and contrapositive agree, converse does not.
+def implies(p, q):
     return (not p) or q
 
-for p in (False, True):
-    for q in (False, True):
-        given = implies(not p, not q)
-        expansion = p or (not q)
-        contrapositive = implies(q, p)
-        inverse_form = implies(p, q)
-        print(p, q, given, expansion, contrapositive, inverse_form)`,
-      explanation: "Enumeration checks the invariant that (¬p) → (¬q), its expansion p ∨ ¬q and its contrapositive q → p agree on all four rows, while p → q disagrees on the row p false, q true. Formulas scale; brute force on two variables is a reliable sanity check before trusting memory.",
+rows = [(p, q) for p in (False, True) for q in (False, True)]
+assert all(implies(not p, not q) == (p or not q) == implies(q, p) for p, q in rows)
+assert any(implies(not p, not q) != implies(p, q) for p, q in rows)
+print("1 implication: (not p)->(not q) == p or not q == q->p; converse differs")
+
+# 2. Quantifiers over a finite domain: order changes the meaning.
+D = range(4)
+R = lambda x, y: (x + y) % 2 == 0
+forall_exists = all(any(R(x, y) for y in D) for x in D)
+exists_forall = any(all(R(x, y) for x in D) for y in D)
+assert forall_exists and not exists_forall
+print("2 quantifiers: forall x exists y is True; exists y forall x is False")
+
+# 3. Transitive closure of a small relation, and mod-3 equivalence classes.
+A = [1, 2, 3, 4]
+reach = {(1, 2), (2, 1), (2, 3), (3, 4)}
+while True:
+    extra = {(a, d) for (a, b) in reach for (c, d) in reach if b == c}
+    if extra <= reach:
+        break
+    reach |= extra
+assert len(reach) == 9 and (1, 4) in reach and (3, 1) not in reach and (4, 4) not in reach
+classes = {}
+for x in range(9):
+    classes.setdefault(x % 3, []).append(x)
+assert len(classes) == 3 and classes[1] == [1, 4, 7]
+print(f"3 relations: transitive closure has {len(reach)} pairs; mod 3 gives {len(classes)} classes")
+
+# 4. Functions counted by brute force and inclusion-exclusion.
+total = sum(1 for f in product(range(3), repeat=5))
+onto = sum(1 for f in product(range(3), repeat=5) if len(set(f)) == 3)
+assert total == 3**5 == 243
+assert onto == 3**5 - 3 * 2**5 + 3 == 150
+assert onto == factorial(3) * 25  # 3! * S(5, 3)
+assert sum(1 for f in product(range(4), repeat=4) if len(set(f)) == 4) == 24
+print(f"4 functions: 5->3 total={total}, onto={onto}; bijections 4->4={factorial(4)}")
+
+# 5. Stirling numbers, Bell numbers, and derangements by dynamic programming.
+def stirling(nmax):
+    S = [[0] * (nmax + 1) for _ in range(nmax + 1)]
+    S[0][0] = 1
+    for n in range(1, nmax + 1):
+        for k in range(1, n + 1):
+            S[n][k] = k * S[n - 1][k] + S[n - 1][k - 1]
+    return S
+
+S = stirling(6)
+bell4 = sum(S[4][k] for k in range(1, 5))
+D = [1, 0]
+for n in range(2, 7):
+    D.append((n - 1) * (D[-1] + D[-2]))
+assert S[5][3] == 25 and bell4 == 15 and sum(S[6][k] for k in range(1, 7)) == 203
+assert D[4] == 9 and D[5] == 44
+print(f"5 partitions: S(5,3)={S[5][3]}, Bell(4)={bell4}, derangements D4={D[4]}, D5={D[5]}")
+
+# 6. Recurrences: homogeneous solution and a resonant particular solution.
+a = [2, 5]
+for n in range(2, 9):
+    a.append(5 * a[n - 1] - 6 * a[n - 2])
+assert all(a[n] == 2**n + 3**n for n in range(9))
+for n in range(2, 9):
+    part = Fraction(3, 2) * n * n * 2**n
+    prev1 = Fraction(3, 2) * (n - 1) * (n - 1) * 2 ** (n - 1)
+    prev2 = Fraction(3, 2) * (n - 2) * (n - 2) * 2 ** (n - 2)
+    assert part - 4 * prev1 + 4 * prev2 == 3 * 2**n
+print("6 recurrences: a_n = 2^n + 3^n; particular (3/2)n^2 2^n solves the resonant case")
+
+# 7. Generating functions: power series coefficients and Catalan numbers.
+def mul_series(p, q, nmax):
+    out = [0] * (nmax + 1)
+    for i, x in enumerate(p):
+        for j, y in enumerate(q):
+            if i + j <= nmax:
+                out[i + j] += x * y
+    return out
+
+# (1 + x) / (1 - 3x) has coefficients 3^n + 3^(n-1)
+geom = [3**n for n in range(6)]
+assert mul_series([1, 1], geom, 5)[4] == 108
+# 1 / (1 - x - x^2) = 1, 1, 2, 3, 5, 8, ... (F_{n+1})
+fibgf = [1, 1, 2, 3, 5, 8, 13]
+prodcheck = mul_series([1, -1, -1], fibgf, 5)
+assert prodcheck[:6] == [1, 0, 0, 0, 0, 0]
+catalan = [comb(2 * n, n) // (n + 1) for n in range(7)]
+assert catalan == [1, 1, 2, 5, 14, 42, 132]
+c2 = mul_series(catalan[:6], catalan[:6], 4)
+assert [1] + c2[:4] == catalan[:5]
+print(f"7 generating functions: [x^4](1+x)/(1-3x)=108; [x^5]FibGF={fibgf[5]}; C6={catalan[6]}")
+
+# 8. Graph invariants: handshake, matchings of P8, coloring, Prüfer, Hall.
+prism_edges = [(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (0, 3), (1, 4), (2, 5)]
+deg = [0] * 6
+for u, v in prism_edges:
+    deg[u] += 1
+    deg[v] += 1
+assert deg == [3] * 6 and sum(deg) == 2 * len(prism_edges)
+
+matching_counts = [1, 1]  # M(0), M(1) for paths
+for n in range(2, 9):
+    matching_counts.append(matching_counts[-1] + matching_counts[-2])
+assert matching_counts[8] == 34 and matching_counts[3] == 3
+
+def chromatic(n, edges):
+    adj = [set() for _ in range(n)]
+    for u, v in edges:
+        adj[u].add(v)
+        adj[v].add(u)
+    def colorable(k):
+        colors = [-1] * n
+        def go(v):
+            if v == n:
+                return True
+            for c in range(k):
+                if all(colors[u] != c for u in adj[v]):
+                    colors[v] = c
+                    if go(v + 1):
+                        return True
+                    colors[v] = -1
+            return False
+        return go(0)
+    return next(k for k in range(1, n + 1) if colorable(k))
+
+c5 = [(i, (i + 1) % 5) for i in range(5)]
+assert chromatic(5, c5) == 3 and chromatic(6, prism_edges) == 3
+
+def prufer_decode(seq, n):
+    deg = [1] * (n + 1)
+    for x in seq:
+        deg[x] += 1
+    edges = set()
+    for x in seq:
+        leaf = min(v for v in range(1, n + 1) if deg[v] == 1)
+        edges.add(tuple(sorted((leaf, x))))
+        deg[leaf] -= 1
+        deg[x] -= 1
+    left = [v for v in range(1, n + 1) if deg[v] == 1]
+    edges.add(tuple(sorted(left)))
+    return edges
+
+assert prufer_decode([2, 1, 2], 5) == {(1, 2), (1, 4), (2, 3), (2, 5)}
+trees_deg = sum(
+    1
+    for seq in product(range(1, 7), repeat=4)
+    if seq.count(1) == 1 and seq.count(2) == 2
+)
+assert trees_deg == 48 and 6 ** 4 == 1296
+print(f"8 graphs: P8 matchings={matching_counts[8]}; chi(C5)={chromatic(5, c5)}; "
+      f"chi(prism)={chromatic(6, prism_edges)}; constrained trees={trees_deg}")
+
+# 9. Bipartite maximum matching by augmenting paths, then Hall witness.
+def max_matching(left_size, right_size, edges):
+    adj = [[] for _ in range(left_size)]
+    for u, v in edges:
+        adj[u].append(v)
+    match_r = [-1] * right_size
+    def augment(u, seen):
+        for v in adj[u]:
+            if v in seen:
+                continue
+            seen.add(v)
+            if match_r[v] == -1 or augment(match_r[v], seen):
+                match_r[v] = u
+                return True
+        return False
+    size = 0
+    for u in range(left_size):
+        if augment(u, set()):
+            size += 1
+    return size
+
+tasks = range(4)
+edges = [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1), (3, 2), (3, 3)]
+assert max_matching(4, 4, edges) == 3
+assert len({v for u, v in edges if u in {0, 1, 2}}) == 2 < 3
+print("9 matching: maximum matching = 3, and tasks {t1,t2,t3} have only two neighbors")
+print("All assertions passed.")
+`,
+      explanation: `This script turns the chapter's formulas into executable checks. It enumerates truth tables to confirm implication equivalences, tests quantifier order on a tiny domain, computes a transitive closure and congruence classes, brute-forces function counts, builds Stirling, Bell and derangement numbers, verifies a recurrence and its resonant particular solution, checks generating-function coefficients and Catalan numbers, counts matchings of P₈ by dynamic programming, computes chromatic numbers of C₅ and the triangular prism, decodes a Prüfer sequence, and finds a Hall obstruction with an augmenting-path matching. Run it after reading the chapter: a failed assertion usually points to the exact off-by-one, quantifier swap, or root-multiplicity mistake you want to catch before the exam.`,
     },
     diagram: {
       title: "Choosing a discrete model",
-      caption: "Translate first, then let the structure dictate the method.",
-      mermaid: `flowchart TD S[Statement or finite structure] --> Q{What is being asked?} Q --> L[Logic: truth table] Q --> R[Set, relation or function] Q --> G[Graph model] Q --> C[Count outcomes] R --> E[Equivalence or partial order] G --> T[Trees and bipartiteness] C --> REC[Disjoint cases and recurrence]`,
+      caption: "Read what the question asks for first; then follow the branch to the right tool.",
+      mermaid: `flowchart TD
+S[Read the statement or structure] --> Q{What is being asked?}
+Q --> L[Logic and proofs]
+Q --> C[Counting]
+Q --> A[Algebraic structures]
+Q --> G[Graphs and networks]
+L --> L1[Translate connectives and quantifiers]
+L1 --> L2[Truth table, resolution or counterexample]
+C --> C1{Order and repetition matter?}
+C1 --> C2[Permutations and combinations]
+C1 --> C3[Stars and bars and pigeonhole]
+C1 --> C4[Inclusion-exclusion, Stirling and Catalan]
+C4 --> C5[Recurrence and generating function]
+A --> A1[Relations, closures and equivalence classes]
+A1 --> A2[Posets, lattices and Boolean algebras]
+A --> A3[Functions, cardinality and groups]
+G --> G1[Euler and bipartite tests]
+G1 --> G2[Trees, matching and Hall]
+G --> G3[Colouring and planarity]
+G3 --> G4[Hamiltonian cycles and Ore]`,
     },
   },
   "gate-cs-engineering-mathematics-linear-algebra-matrices-systems-rank-eigenvalues-lu": {
