@@ -3023,3 +3023,57 @@ button.lw-decl-tok:hover { border-color: var(--line-2); background: var(--surfac
   .lw-if-ctls { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
   .lw-if-hex { font-size: 0.92rem; }
 }
+
+/* ------------------------------------------------------- TLB address path */
+
+.lw-addr-diagram { display: grid; gap: 6px; }
+.lw-addr-strip { display: flex; flex-wrap: wrap; align-items: stretch; gap: 3px; }
+.lw-addr-title { align-self: center; min-width: 8.5em; font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700; color: var(--ink); }
+.lw-addr-field { display: grid; justify-items: center; min-width: 52px; padding: 4px 6px; border-radius: 6px; font-family: var(--font-mono); }
+.lw-addr-field small { font-size: 0.52rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.85; }
+.lw-addr-field b { font-size: 0.72rem; letter-spacing: 0.04em; }
+.lw-addr-field.vpn { background: color-mix(in srgb, var(--lw-warm) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--lw-warm) 40%, var(--line)); }
+.lw-addr-field.off { background: color-mix(in srgb, var(--lw-info) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--lw-info) 40%, var(--line)); }
+.lw-addr-field.tag { background: color-mix(in srgb, var(--lw-bad) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--lw-bad) 40%, var(--line)); }
+.lw-addr-field.index { background: color-mix(in srgb, var(--lw-good) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--lw-good) 40%, var(--line)); }
+.lw-pte { padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-2); }
+.lw-path { display: grid; gap: 4px; margin: 0; padding-left: 2.1em; font-size: 0.76rem; color: var(--ink-2); }
+.lw-path li { padding: 2px 0; }
+.lw-path li b { font-family: var(--font-mono); font-size: 0.68rem; margin-right: 5px; color: var(--ink); }
+.lw-path li.done::marker { color: var(--lw-good); }
+.lw-path li.fail { color: var(--lw-bad); }
+.lw-path li.fail::marker { color: var(--lw-bad); }
+
+/* --------------------------------------------------- flip-flop timing lab */
+
+.lw-fft-plot {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.lw-fft-plot svg { display: block; width: 100%; height: auto; }
+
+.lw-fft-grid { stroke: var(--line); stroke-width: 1; }
+.lw-fft-tick { fill: var(--ink-3); font-family: var(--font-mono); font-size: 7px; }
+.lw-fft-label { fill: var(--ink-2); font-family: var(--font-mono); font-size: 9px; font-weight: 700; }
+.lw-fft-annot { fill: var(--ink-3); font-family: var(--font-mono); font-size: 7px; }
+.lw-fft-clk { fill: none; stroke: var(--ink-2); stroke-width: 1.6; stroke-linejoin: round; }
+.lw-fft-d { fill: none; stroke: var(--info); stroke-width: 1.8; stroke-linejoin: round; }
+.lw-fft-q { fill: none; stroke: var(--accent-strong); stroke-width: 1.8; stroke-linejoin: round; }
+.lw-fft-band { stroke: none; }
+.lw-fft-band-su { fill: color-mix(in srgb, var(--info) 13%, transparent); }
+.lw-fft-band-h { fill: color-mix(in srgb, var(--warning) 16%, transparent); }
+.lw-fft-band.bad { fill: color-mix(in srgb, var(--error) 20%, transparent); }
+.lw-fft-edge { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 2; }
+.lw-fft-change { stroke: var(--error); stroke-width: 1; stroke-dasharray: 2 2; }
+.lw-fft-hatch-bg { fill: color-mix(in srgb, var(--error) 14%, var(--surface)); }
+.lw-fft-hatch-line { stroke: var(--error); stroke-width: 1.3; }
+.lw-fft-question { fill: var(--error); font-family: var(--font-mono); font-size: 9px; font-weight: 700; }
+.lw-fft-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; }
+.lw-stat.lw-fft-bad {
+  border-color: color-mix(in srgb, var(--error) 40%, var(--line));
+  background: color-mix(in srgb, var(--error-soft) 45%, var(--surface));
+}
+.lw-stat.lw-fft-bad b { color: var(--error); }

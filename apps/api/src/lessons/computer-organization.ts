@@ -1764,7 +1764,13 @@ $EAT \\approx 1 + 0.02\\cdot20 + 0.02\\cdot100$? Careful: TLB miss and cache mis
 
 > **Common traps.** Equating a TLB miss with a page fault (a TLB miss is usually just a walk), and forgetting that the page offset is not translated.
 
-**Quick self-check.** 4 KiB pages and 32-bit virtual addresses give 20 VPN bits and 12 offset bits; a 4-byte PTE page table has $2^{20}$ entries.`,
+**Quick self-check.** 4 KiB pages and 32-bit virtual addresses give 20 VPN bits and 12 offset bits; a 4-byte PTE page table has $2^{20}$ entries.
+
+\`\`\`widget
+{"kind":"tlb"}
+\`\`\`
+
+**Try it.** Load the TLB hit, then the miss and the page fault: the VA strip splits into VPN and offset, the TLB either answers or sends you to the page table, and only a valid PTE produces a physical address for the cache.`,
       },
       {
         title: "Cache coherence preview: MESI",
