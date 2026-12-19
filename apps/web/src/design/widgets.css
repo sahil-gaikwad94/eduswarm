@@ -2349,3 +2349,29 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-io-compare-row { display: grid; grid-template-columns: 5.6em minmax(0, 1fr) 3em; gap: 8px; align-items: center; font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-3); }
 .lw-io-compare-row b { text-align: right; color: var(--ink); }
 .lw-bar-good { background: var(--lw-good); }
+
+/* ------------------------------------------------- branch predictor lab */
+
+.lw-outcome-strip { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 24px; }
+.lw-outcome { display: grid; place-items: center; min-width: 22px; height: 22px; border-radius: 5px; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; }
+.lw-outcome.taken { border: 1px solid color-mix(in srgb, var(--lw-good) 40%, transparent); background: var(--success-soft); color: var(--lw-good); }
+.lw-outcome.nottaken { border: 1px solid color-mix(in srgb, var(--lw-bad) 40%, transparent); background: var(--error-soft); color: var(--lw-bad); }
+.lw-pred-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.lw-pred-card { display: grid; gap: 6px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.lw-pred-card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.lw-pred-card header b { font-size: 0.82rem; color: var(--ink); }
+.lw-pred-card header span { font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-3); }
+.lw-pred-table { display: grid; gap: 2px; font-family: var(--font-mono); font-size: 0.68rem; }
+.lw-pred-head, .lw-pred-row { display: grid; grid-template-columns: 1.4em 3.6em 4.4em minmax(0, 1fr); gap: 5px; align-items: center; }
+.lw-pred-head { color: var(--ink-3); font-size: 0.58rem; letter-spacing: 0.05em; text-transform: uppercase; }
+.lw-pred-row { padding: 2px 4px; border-radius: 4px; background: var(--surface); }
+.lw-pred-row.ok { border-left: 2px solid var(--lw-good); }
+.lw-pred-row.bad { border-left: 2px solid var(--lw-bad); background: var(--error-soft); }
+.lw-pred-out.taken { color: var(--lw-good); font-weight: 700; }
+.lw-pred-out.nottaken { color: var(--lw-bad); font-weight: 700; }
+.lw-ladder { display: grid; gap: 4px; }
+.lw-ladder-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); }
+.lw-ladder-state { padding: 2px 7px; border-radius: var(--r-pill); font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; }
+.lw-ladder-state.taken { background: var(--success-soft); color: var(--lw-good); }
+.lw-ladder-state.nottaken { background: var(--error-soft); color: var(--lw-bad); }
+.lw-ladder-row small { font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-3); }

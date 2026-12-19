@@ -2862,210 +2862,674 @@ C -->|Port mapped| T[IN and OUT instructions]`,
     },
   },
   "gate-cs-computer-organization-and-architecture-instruction-pipelining-performance-hazards": {
-    intro: `Picture a car wash with rinse, soap, scrub, dry and polish bays in a row. One car takes all five bays in turn, yet once the line is moving a finished car can emerge at every step because different cars occupy different bays. Instruction pipelining overlaps the work of different instructions by dividing execution into stages, classically fetch, decode and register read, execute, memory access and write back, so several instructions are in flight at once. A non-pipelined instruction that needs five 1 ns stage delays takes 5 ns and four instructions take 20 ns, because each stage idles while another works. Pipelined, the first instruction still needs all five stages, but after fill one instruction can complete per cycle, giving ideally 1 instruction per ns at a 1 ns period. The gain is throughput, not a fivefold shorter latency for one instruction, and overlap creates hazards where a resource, a needed value or the next instruction address is unavailable in time. Real performance is therefore ideal pipeline timing plus measured stalls, priced through CPI and execution time.`,
-    foundations: `Use k for the number of pipeline stages and n for the dynamic instruction count, with clock period T. The five classic stages are IF instruction fetch, ID decode and register read, EX execute and address calculation, MEM memory access, and WB write back. Pipeline registers IF/ID, ID/EX, EX/MEM and MEM/WB store intermediate values, register identifiers and control bits between stages; they are internal implementation state, not architectural registers such as R1. With no hazards and equal stage times, cycles = n + k - 1 and ideal speedup over doing the same k stages sequentially per instruction is n x k / (n + k - 1), approaching k for large n. With unequal stage delays, the clock period must cover the slowest stage plus launch, setup and skew overhead. CPU time = InstructionCount x CPI x ClockPeriod. Ideal scalar CPI is about 1 after fill, and actual CPI = 1 + total stall cycles / instruction count when stall sources do not overlap. A bubble is an empty pipeline slot carrying no architectural effect; forwarding delivers an available value early, whereas stalling holds an instruction until its value or resource exists.`,
+    intro: `Pipelining is the single most important idea in processor performance: instead of making one instruction finish faster, overlap many instructions so that one finishes every cycle. A five-stage pipeline can approach a fivefold speedup in throughput without making any individual stage faster, because the work of different instructions is happening simultaneously in different stages.
+
+The catch is that overlap only works when instructions are independent. Registers create dependencies (a later instruction needs an earlier result), branches make the next instruction uncertain, and resources can be wanted by two stages at once. These are hazards, and the engineering of a pipeline is largely the engineering of handling them: forwarding values around the register file, inserting bubbles when forwarding is too late, predicting branches and flushing when the prediction is wrong. Every fix trades hardware or cycles for speed.
+
+For GATE CSE this is a formula-heavy, reasoning-heavy topic: ideal cycles, speedup, CPI decomposition, stall cycles, branch penalty, and the difference between latency and throughput all appear. The chapter develops the five-stage model, structural/data/control hazards with their stalls, forwarding and load-use, branch prediction (with an interactive predictor you can drive), CPI and execution time, Amdahl's law, benchmarking, and power. The formulas are simple; the skill is counting cycles correctly and knowing which effect applies.`,
+    prereq: `This chapter assumes the datapath and timing vocabulary from earlier chapters. Use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Stages | Know fetch, decode, execute, memory, write back | Each stage does one part of one instruction |
+| Clock period | Convert cycles to time | time = cycles × period |
+| Registers | Know reads are combinational and writes are edge-triggered | A pipeline register holds a stage's output for one cycle |
+| Dependencies | Spot that I2 uses I1's result | Write the register names and compare |
+| CPI | Average cycles per instruction | cycles / instructions |
+| Amdahl | Compute a speedup on a fraction | $1/((1-f) + f/s)$ |
+| Probability | Average a predictor's accuracy | Weight each outcome pattern by its frequency |
+| Powers of two | Read 2-bit states as four values | 00, 01, 10, 11 |
+
+One warm-up in the chapter's language: if one instruction takes 5 cycles alone and 3 instructions take 7 cycles in a pipeline, the ideal speedup is $15/7 \\approx 2.14$, not 5, because fill and drain are not overlapped.`,
+    foundations: `Throughout, a pipeline has $k$ stages (usually 5: IF, ID, EX, MEM, WB), $n$ instructions, and a clock period $T$. Registers are $R_d$ (destination), $R_s, R_t$ (sources).
+
+- **Pipeline register:** hardware between stages holding the stage's result, e.g., IF/ID holds the fetched instruction and PC.
+- **Ideal cycles:** $k + (n - 1)$ for $n$ instructions in a full pipeline; ideal CPI $= 1$ once full.
+- **Speedup:** $\\frac{\\text{non-pipelined time}}{\\text{pipelined time}}$. For $k$ stages and large $n$, ideal speedup approaches $k$; the stage-limited clock (slowest stage) is the reason it is not exactly $k$.
+- **Hazard:** a situation preventing the next instruction from executing in its intended cycle.
+  - **Structural:** hardware resource conflict.
+  - **Data:** a dependency (RAW, WAR, WAW); only RAW causes a real stall in a simple in-order 5-stage pipeline.
+  - **Control:** branch/jump decision not yet known.
+- **Forwarding (bypassing):** sending a result from a pipeline register directly to the unit needed, avoiding the register-file round trip. Load-use still needs one stall.
+- **Stall (bubble):** a cycle with no useful work, implemented by freezing earlier stages and injecting a NOP.
+- **CPI:** $1 +$ average stall cycles per instruction (data + control).
+- **Execution time:** instruction count × CPI × clock period.
+- **Amdahl's law:** speedup $\\le 1/((1-f) + f/s)$ where $f$ is the improved fraction and $s$ its speedup.
+- **Latency versus throughput:** pipelining improves throughput (instructions per time), not the latency of one instruction (which may even grow with pipeline registers).
+- **Branch penalty:** cycles lost when a branch is mispredicted (the wrongly fetched instructions are flushed).`,
     concepts: [
       {
-        title: "Laundry stations: overlap the baskets, do not shorten one basket",
-        body: `Picture a laundry with five stations in a row, where each basket of washing must be fetched, sorted, washed, dried and put away, and picture each machine instruction as one basket making the same five-stop journey. A single basket still needs all five stations in turn, so its latency, the time from start to finish for that one basket, is the sum of the five station times no matter how clever the queue is. The gain from pipelining is throughput, the number of finished baskets per hour once every station has work. With five stations taking one unit each, one basket alone finishes at time 5. Five baskets processed one at a time finish at time 25, because only one station works while the other four idle. Arranged as a pipeline, the baskets finish at times 5, 6, 7, 8 and 9, so the same five baskets are done at time 9 and a steady stream completes one basket per unit time. The early moments, when the first stations are busy and the later ones still wait for the first basket to arrive, are called fill, and the emptying tail at the end is drain. Now add a wrinkle: if a basket needs the sorted result of the basket directly ahead of it before it can be washed, the folding station must finish before the wash can start, and the line may have to leave a gap. That gap, and its cousins, are called hazards, and pricing them honestly is the rest of this lesson.`,
+        title: "The pipeline idea and speedup",
+        body: `Pipelining overlaps the execution of several instructions instead of making any one faster.
+
+**Without a pipeline:** each instruction occupies the whole datapath for $k$ stages, so $n$ instructions take $n \\cdot k$ cycles and throughput is one instruction per $k$ cycles.
+
+**With a pipeline:** stage 1 works on instruction 1 while stage 2 works on instruction 2, and so on. After the pipeline fills, every stage is busy and one instruction completes per cycle. Latency per instruction is unchanged (or slightly worse), but throughput improves by roughly $k$.
+
+**Numbers.** With $k = 5$ stages and $n = 100$ instructions:
+- non-pipelined: $500$ cycles;
+- pipelined: $5 + (100 - 1) = 104$ cycles;
+- speedup: $500/104 \\approx 4.81$, close to but below 5.
+
+The gap has three causes: the fill and drain (overhead $\\propto k$ relative to $n$), the fact that the clock is set by the slowest stage plus register overhead, and stalls from hazards.
+
+> **Common traps.** Confusing latency with throughput (a pipelined instruction is not faster, many are), and claiming a speedup of exactly $k$ for finite $n$.
+
+**Quick self-check.** $k = 4$, $n = 12$: ideal cycles $4 + 11 = 15$, speedup $48/15 = 3.2$.`,
       },
       {
-        title: "Five stations every instruction passes through, from fetch to write-back",
-        body: `IF uses the PC to fetch instruction bits and prepares the sequential next PC. ID decodes opcode and function fields, extracts immediates, prepares control and reads source registers. EX runs the ALU for arithmetic, comparison or base-plus-displacement address calculation. MEM reads or writes data memory for loads and stores and simply carries results for ALU-only instructions. WB writes the ALU result, loaded data or link value to the register file; stores and ordinary conditional branches normally write no general-purpose register. Pipeline registers stand between stages, holding instruction bits, PC information, decoded control, register values, immediates, ALU results, store data, destination identifiers and write controls so different instructions occupy different stages in the same cycle. Latency is start-to-finish time for one instruction; throughput is completions per unit time. In a five-stage pipeline with 0.8 ns stages, ideal latency is 5 x 0.8 = 4 ns while steady-state throughput is 1 / 0.8 ns = 1.25 billion instructions per second. Edge case: pipeline registers are not architectural registers a program can name.`,
+        title: "The five stages and pipeline registers",
+        body: `A classic RISC pipeline has five stages, each doing one part of one instruction.
+
+1. **IF (instruction fetch):** read the instruction at PC; $PC \\leftarrow PC + 4$.
+2. **ID (decode/read):** decode the opcode; read registers $rs$ and $rt$; sign-extend the immediate.
+3. **EX (execute):** ALU operation or address computation; the branch condition is resolved here.
+4. **MEM (memory):** data memory read/write for loads and stores.
+5. **WB (write back):** write the result into the register file.
+
+Pipeline registers between stages carry both data and control information: IF/ID holds the instruction and the incremented PC; ID/EX holds the read values and the control signals for EX; EX/MEM holds the ALU result and the destination register; MEM/WB holds the memory output and the destination.
+
+**The clock period** is set by the slowest stage plus register overhead: $T = \\max(\\text{stage delays}) + t_{setup} + t_{cq}$. Splitting into more stages shortens each stage and raises the clock, but adds register overhead and more hazards.
+
+> **Common traps.** Forgetting that even an idle stage consumes a cycle, and ignoring the pipeline-register overhead when comparing a 5-stage with a 10-stage design.
+
+**Quick self-check.** In a store instruction, MEM writes memory and WB does nothing; the instruction still occupies all five slots (the idle WB is a wasted opportunity that a superscalar machine might fill).`,
       },
       {
-        title: "Ideal cycles, fill and drain, speedup and the stage-limited clock",
-        body: `Derive ideal timing from the first instruction: it needs k cycles to traverse all stages, and each later instruction in a hazard-free stream completes one cycle after its predecessor, giving cycles = k + (n - 1) = n + k - 1. For k = 5 and n = 20, cycles = 20 + 5 - 1 = 24; at 2 ns per cycle elapsed time is 48 ns, against a non-pipelined 20 x 5 x 2 = 200 ns, for speedup 200 / 48 = about 4.17. The formula speedup = n x k / (n + k - 1) shows the limit k approached only as n grows, because fill and drain overhead dominates short streams. Unequal stages change the clock, not the stage count idea: delays IF 1.2 ns, ID 0.8 ns, EX 1.7 ns, MEM 2.3 ns and WB 0.7 ns force T_clk at least max = 2.3 ns before register overhead, because MEM must finish before the next edge. Register overhead adds clock-to-Q, combinational delay, setup and skew. Edge case: a deeper pipeline with long register overhead, unbalanced stages or bigger branch penalties can lose to a shallower balanced design. Why the speedup approaches the stage count and never reaches it: the fill cost of the first journey and the drain of the last are fixed costs set by the number of stages, so doubling the stream length halves their weight per instruction, which is exactly what the denominator spread over n expresses. The derivation also quietly assumes that every stage takes the same time, that pipeline registers cost nothing, and that no instruction ever waits for another. Each assumption has a visible failure mode. Unequal stages force the clock to the slowest station, leaving faster stations idle for part of every cycle, register launch and setup delays add a tax to every cycle, and a short loop or frequent branch repeatedly pays fill and drain before the stream amortises them. Hazards convert some cycles into empty slots, so the ideal cycle count becomes a lower bound rather than a schedule. The practical reading is to compute ideal cycles from the stage count, compute the real clock period from the slowest stage plus overhead, and multiply the two separate quantities without confusing either one for the other.`,
+        title: "Structural hazards",
+        body: `A structural hazard occurs when two stages need the same hardware in the same cycle.
+
+**Classic example: one memory.** In a von Neumann machine, IF reads an instruction while MEM reads/writes data. Two instructions in different stages both want the memory in the same cycle, so one must wait. Fixes: separate instruction and data caches (Harvard architecture), or stall the pipeline (insert a bubble), or use a multi-ported memory.
+
+**Other examples.** One ALU shared between EX and the branch target adder; one register-file write port if two instructions would write in the same cycle (rare in a simple pipeline, common in superscalar designs).
+
+**Cost.** A stall wastes a cycle; if the structure is contended frequently (a load/store-heavy mix with one memory), the pipeline degrades toward the non-pipelined rate. Duplicating the resource costs area but removes the conflict.
+
+> **Common traps.** Forgetting that instruction fetch also uses memory (only data accesses are usually considered), and assuming the pipeline is hazard-free because the datapath is "fully pipelined" when a resource is not.
+
+**Quick self-check.** A program with 30% load/store instructions in a single-memory 5-stage machine can collide on roughly 30% of cycles without separate caches; with I-cache and D-cache, zero structural stalls.`,
       },
       {
-        title: "Two instructions reach for the same single tool at once",
-        body: `A structural hazard is a simultaneous demand for the same hardware that exists in insufficient copies or ports, independent of any data value. The classic case is one single-ported unified memory: in cycle 3 a five-stage pipeline may fetch instruction I3 in IF while earlier load I1 needs data memory in MEM, and one port cannot serve both accesses. Solutions are separate instruction and data memories or caches, a multi-ported memory with enough bandwidth, or stalling one operation. Other examples are one ALU shared for PC increment and execution, register-file ports too few for simultaneous reads and writes, and a single multi-cycle divider needed by two divide instructions. A long-latency memory alone is not automatically a structural hazard; it becomes one only when its occupancy denies the resource to another simultaneous operation, otherwise it is a latency stall. Edge case: stalls resolve correctness but surrender the throughput the duplicate resource would have preserved.`,
+        title: "Data hazards: RAW, WAR and WAW",
+        body: `A data hazard exists when an instruction depends on the result of another.
+
+**Three dependency types.**
+- **RAW (read after write):** the consumer needs the producer's new value. This is a *true* dependency and cannot be eliminated, only hidden (forwarding, stalling, scheduling).
+- **WAR (write after read):** the producer overwrites a register the consumer still needs. It is a *false* dependency: renaming or in-order stage ordering removes it.
+- **WAW (write after write):** two writes to the same register must happen in order. Also false, removed by renaming.
+
+In a simple in-order 5-stage pipeline, instructions pass stages in order, so WAR and WAW are naturally respected; only RAW can stall. Out-of-order machines need register renaming precisely to avoid false stalls.
+
+**RAW example.** \`I1: ADD R1, R2, R3\` then \`I2: SUB R4, R1, R5\`. I1 writes R1 in WB (cycle 5), I2 reads R1 in ID (cycle 3), so without help I2 would read the old value. The fix is either a stall until the write is visible or forwarding the value from the EX/MEM register.
+
+> **Common traps.** Calling every dependency a hazard (only dependencies that would actually cause a wrong result in the given schedule are hazards), and mislabeling WAR/WAW as needing stalls in an in-order pipeline.
+
+**Quick self-check.** \`I1: LW R1, 0(R2); I2: ADD R3, R1, R4\` is RAW; \`I1: ADD R1, ...; I2: ...; I3: ADD R1, ...\` contains a WAW between I1 and I3.`,
       },
       {
-        title: "Dependencies RAW, WAR and WAW versus hazards that actually stall",
-        body: `A dependency is an ordering relationship in the instruction stream; a hazard is the timing failure that results under a particular pipeline schedule. RAW, read after write, is a true dependency: I1 ADD R1, R2, R3 followed by I2 SUB R4, R1, R5 needs I2 to read the new R1 from I1. WAR, write after read, is I1 reading R1 before younger I2 overwrites it. WAW, write after write, is two instructions writing one destination, where the younger architectural write must end last. In a classic in-order five-stage pipeline with reads in ID, writes in WB and fixed stage order, WAR normally cannot occur because the older instruction reads before the younger reaches WB, and WAW normally cannot occur because WB order follows program order; RAW can occur because a younger instruction reaches ID while the older producer has not yet written back. Edge case: register renaming removes WAR and WAW name dependencies in out-of-order designs, but true RAW value needs remain. Stating the stage and ordering assumptions is part of classifying any dependency.`,
+        title: "Forwarding and load-use stalls",
+        body: `Forwarding (bypassing) supplies a result directly from a pipeline register to the unit that needs it, instead of waiting for the register-file write.
+
+**Paths.** The ALU result in EX/MEM can go to the EX stage of the next instruction; the memory output in MEM/WB can too. Priority matters: if two producers are in flight for the same register, the **newer** one (EX/MEM) wins over the older (MEM/WB).
+
+**Load-use.** A load's data is available only at the end of MEM, one stage later than an ALU result. So \`LW R1, ...\` followed immediately by a consumer of R1 needs **one stall** even with forwarding: the consumer's EX would need data the load has not produced yet. Scheduling an independent instruction into that slot removes the bubble.
+
+**Numbers.** With forwarding, an ALU-dependent pair costs 0 extra cycles; a load-use pair costs 1. Without forwarding, an ALU-dependent pair costs 2 (ID waits for WB) and a load-use pair 3.
+
+> **Common traps.** Forwarding into the wrong MUX input, forget newest-producer priority, and assuming forwarding removes load-use stalls.
+
+**Quick self-check.** \`LW R1, 0(R2); ADD R3, R1, R4; OR R5, R3, R6\`: the load-use pair costs 1 bubble; the ADD→OR pair costs 0 with forwarding. Total 1 stall.`,
       },
       {
-        title: "Ready-list scheduling: rename the names, issue what is ready",
-        body: `A superscalar out-of-order core separates three orders that an in-order pipeline fuses. Dispatch reads the architectural register names through a rename map and gives each destination a fresh physical register from a free list, while the reorder buffer remembers program order. Renaming versions destinations, so a younger writer no longer overwrites the physical register an older reader is using, which removes WAR name dependencies, and two writers to one architectural register receive different physical registers, which removes WAW name dependencies. Sources are then tracked in reservation stations or issue queues, each with ready bits per physical source. An instruction issues out of program order as soon as its physical sources are ready, meaning every RAW producer has finished, and a functional unit of the right kind is free, provided the issue width per cycle allows it. Completion may happen in any order, but commit to architectural state and exceptions still follow program order through the reorder buffer. Structural limits remain: a full reorder buffer, an empty free list, too few ports or a busy few functional units stall dispatch or issue even when names are distinct. Renaming removes false name dependence, never the true data dependence of a consumer on its producer value.`,
+        title: "Control hazards and branch penalty",
+        body: `A control hazard arises because the pipeline must fetch the next instruction before it knows which one that is.
+
+**Branches.** In a 5-stage pipeline with the branch resolved in EX, two instructions (IF, ID) have been fetched by the time the outcome is known. If the branch is taken and the prediction was not, both are flushed: a penalty of 2 cycles. Resolving earlier (in ID, with extra hardware) reduces the penalty to 1; resolving later increases it.
+
+**Jumps and returns** have the same problem, often worse (a return address may depend on the stack).
+
+**The penalty formula.** Cycles lost = misprediction rate × penalty per misprediction. With 20% branches, half predicted wrong (10%), 2-cycle penalty: $0.1 \\times 2 = 0.2$ extra CPI.
+
+**Fixes.**
+- **Predict not taken:** simple; the penalty is paid on taken branches.
+- **Predict taken:** penalty on not-taken branches.
+- **Delayed branch:** execute one or more instructions after the branch regardless (the delay slots), filling them with useful work where possible.
+- **Dynamic prediction:** use history (the next concept).
+- **Early resolution:** compute the target and condition in ID.
+
+> **Common traps.** Forgetting that flushed instructions still occupy cycles, and counting the penalty once per branch instead of once per misprediction.
+
+**Quick self-check.** 1000 instructions, 15% branches, 40% of branches taken, predict-not-taken, penalty 2: misses = 60 branches, extra cycles 120, CPI = $(1000 + 120)/1000 = 1.12$.`,
       },
       {
-        title: "Forwarding ALU results and newest-producer priority",
-        body: `Forwarding, or bypassing, sends a result from a later pipeline register directly to a consumer ALU input before WB updates the register file. An ALU result computed in EX during cycle 3 rests in EX/MEM at the cycle end; a dependent consumer reaching EX in cycle 4 selects that EX/MEM value instead of the stale register-file read, using the path EX/MEM to EX. A producer farther ahead supplies its write-back value through MEM/WB to EX. The forwarding unit matches consumer source identifiers against ahead destination identifiers, checks that the producer actually writes a register, and gives priority to the newest producer. Example: ADDI R1, R0, 3, then ADDI R1, R0, 4, then ADD R2, R1, R1 must use 4 from the younger producer in EX/MEM, not 3 from the older producer in MEM/WB. Without forwarding, the consumer reading R1 in ID during cycle 3 would read the old value because the producer writes in WB during cycle 5, requiring stalls under the stated register timing. Edge case: forwarding delivers only values already produced; it cannot accelerate data that does not yet exist.`,
+        title: "Branch prediction",
+        body: `Branch prediction guesses the outcome before it is known, so fetch can continue without waiting.
+
+**Static prediction.** Always not-taken (simple), always taken, or back-taken/forward-not-taken (BTFN: loops repeat, so backward branches are usually taken). No state, modest accuracy.
+
+**Dynamic prediction.** Keep state per branch:
+- **1-bit:** predict the last outcome. Fast to adapt, but two mispredicts per pattern change and it thrashes on alternating patterns.
+- **2-bit saturating counter:** four states (strong/weak taken, weak/strong not taken), increment on taken and decrement on not taken. One unusual outcome does not flip the prediction, which helps loops and steady patterns.
+- **Correlating / gshare:** use the history of recent branches (global or local) as extra index bits, capturing correlations like "if the loop condition is true then the inner branch is also true".
+- **BTB (branch target buffer):** caches the target address, so fetch can redirect without waiting for decode.
+- **RAS (return address stack):** predicts procedure returns.
+
+\`\`\`widget
+{"kind":"predictor"}
+\`\`\`
+
+**Try it.** Start with TTTTN: both predictors miss on the first and last branch. Switch to the alternating pattern: the 1-bit predictor misses every time (it always predicts the opposite), while the 2-bit one misses on every flip too until it settles. The "mostly taken" preset is where the 2-bit inertia wins.
+
+**Cost model.** Extra CPI = misprediction rate × penalty. A predictor with 90% accuracy and a 2-cycle penalty adds 0.2 to CPI.
+
+> **Common traps.** Judging predictors by one pattern (each wins on some), and forgetting that a misprediction flushes *all* instructions fetched after the branch.
+
+**Quick self-check.** For T N T N repeated, the 1-bit predictor misses every branch after the first, giving near-zero accuracy; the 2-bit predictor is no better on that pattern.`,
       },
       {
-        title: "The load result arrives one station too late for its consumer",
-        body: `A load differs from an ALU instruction because its value appears only after MEM, while an immediately dependent consumer needs the value at the start of its EX stage. In LOAD R1, 0(R2) followed by ADD R3, R1, R4, the load reaches MEM in cycle 4 and produces data at the cycle end, exactly when the following ADD would need it in EX, so forwarding that cycle is too late. Under the classic five-stage assumptions with forwarding to EX and write-first register timing, one bubble is inserted: the ADD is held in ID during cycle 4, a bubble occupies EX, PC and IF/ID freeze so the ADD is not fetched twice, and in cycle 5 MEM/WB forwards the loaded value into the ADD EX stage. A hazard-detection unit stalls when the ID/EX stage is a load with destination rd nonzero and the IF/ID instruction truly reads rd as a source, while control flows a bubble into ID/EX and lets the load continue. Moving an independent OR R5, R6, R7 between load and ADD fills the gap without changing semantics when no hidden dependency forbids the reorder. Edge case: the one-bubble count belongs to this five-stage timing model, not to every pipeline.`,
+        title: "CPI and execution time",
+        body: `CPI turns pipeline effects into one number.
+
+$\\text{CPI} = 1 + \\text{stall cycles per instruction}$,
+
+with the stall term split into data (load-use, non-forwardable), control (branch mispredictions) and structural components.
+
+$\\text{Execution time} = \\text{instruction count} \\times \\text{CPI} \\times \\text{clock period} = \\frac{IC \\times CPI}{f}$.
+
+**Worked numbers.** Base CPI 1, 25% loads with a load-use stall on half of them (0.125 cycles), branches at 20% with 50% mispredicted and a 2-cycle penalty (0.2 cycles), structural stalls 0.05: CPI $= 1 + 0.125 + 0.2 + 0.05 = 1.375$.
+
+**Speedup versus the unpipelined machine** is not simply $1/CPI$: the unpipelined machine has a different clock. Compare execution times with each machine's own clock period.
+
+**Where the losses are.** Fill/drain, stalls, and the stage-limited clock. Improving forwarding, scheduling, prediction or stage balance each attacks one of them.
+
+> **Common traps.** Using the ideal CPI of 1 in an execution-time problem with hazards, and adding stall *rates* to *cycles* without multiplying by the right base.
+
+**Quick self-check.** 10⁹ instructions, CPI 1.375, 2 GHz: time $= 1.375 \\times 10^{9} / 2\\times10^{9} = 0.6875$ s.`,
       },
       {
-        title: "Control hazards, branch resolution, prediction and flush cost",
-        body: `A control hazard exists when the next fetch address depends on a branch decision not yet known. If a branch resolves in EX and fetch optimistically continues sequentially, younger instructions may already occupy IF and ID when the branch proves taken. In the stated five-stage predict-not-taken model, those two wrong-path instructions are flushed to bubbles, no register or memory side effect from them may commit, the PC redirects to the target, and the penalty is two lost slots. Resolving in ID leaves fewer younger instructions to discard, resolving later leaves more, and a branch target buffer can supply the target earlier, so penalty must be derived from the resolution stage and policy rather than memorised. Static prediction uses a fixed rule such as not taken, taken or backward-taken forward-not-taken. A one-bit dynamic predictor repeats the last outcome and can mispredict twice around a loop exit and re-entry. A two-bit saturating counter has strongly and weakly taken and not-taken states and needs two contrary outcomes to reverse a strong prediction, adding hysteresis. BTB caches targets and a return-address stack predicts returns. Edge case: a misprediction can be wrong in direction, target, or both for an indirect branch.`,
+        title: "Amdahl, benchmarks, latency and power",
+        body: `Pipelining is one lever among several, and each has its own accounting.
+
+**Amdahl's law.** If a fraction $f$ of the time is improved by a factor $s$, the overall speedup is at most
+$\\frac{1}{(1-f) + f/s}$,
+and as $s \\to \\infty$ it saturates at $1/(1-f)$. Example: $f = 0.2$, $s = 5$: $\\frac{1}{0.8 + 0.04} = 1.19$, with a ceiling of $1/0.8 = 1.25$.
+
+**Latency versus throughput.** Pipelining raises throughput (instructions per second) while per-instruction latency may stay the same or grow (more stages, more registers). Parallelism raises throughput differently (more cores).
+
+**Benchmark averages.** For ratios of times, use the geometric mean: averaging speedups $2\\times$ and $8\\times$ arithmetically gives 5, geometrically $\\sqrt{16} = 4$: the geometric mean is the consistent one. Arithmetic means are fine for raw times.
+
+**Power and energy.** Dynamic power $P \\approx \\alpha C V^{2} f$ (activity × capacitance × voltage² × frequency), plus leakage. Energy $= P \\times t$. Raising frequency requires voltage, so the power grows faster than linearly: doubling $f$ with $V$ up by 20% multiplies dynamic power by $1.2^{2} \\times 2 = 2.88$. This is why clock scaling hit a wall and architects went wide and parallel.
+
+> **Common traps.** Adding speedups, applying Amdahl with the fraction of *instructions* instead of time, and forgetting that energy per task can improve while power worsens.
+
+**Quick self-check.** If 40% of the time is improved 3×, the speedup is $1/(0.6 + 0.133) = 1.36$ and the ceiling is 1.67.`,
       },
       {
-        title: "Hysteresis in action: tracing 1-bit and 2-bit predictors on TTTTN",
-        body: `Read this trace with its starting state stated, because the count depends on it. Outcomes are T, T, T, T, N for taken, taken, taken, taken, not taken, a loop taken four times then exiting once. A 1-bit predictor simply predicts the last outcome and flips its state to whatever just happened, so it earns one misprediction when the loop first turns taken and another when it exits. A 2-bit saturating counter instead holds four states, strongly not taken, weakly not taken, weakly taken and strongly taken, predicts taken only in the two taken states, steps one state toward the outcome on every branch, and saturates at the ends. That hysteresis means one contrary outcome cannot reverse a strong prediction, so a loop that is usually taken survives its single exit with one weak-taken state left over. The worked trace counts both predictors step by step and converts misses per branch into a CPI contribution using branch frequency times penalty. A predictor also does not finish the control problem, since a taken branch still needs a target from a target buffer or a recomputation, and indirect branches can mispredict target apart from direction.`,
-      },
-      {
-        title: "P2 coda: delayed branches and gshare predictors",
-        body: `A delayed branch lets the instruction in the slot after a branch execute before control transfers, which can hide the branch latency in a simple in-order pipeline when that slot holds useful independent work, otherwise it holds a NOP, and the arrangement complicates exceptions and later out-of-order designs that rarely use it. A gshare predictor instead correlates branches: a global history register records recent taken and not-taken outcomes across all branches, that history is hashed with the current branch address, and the hash selects a 2-bit counter in a pattern history table, so the same branch can be predicted differently depending on the recent path that reached it. Neither idea removes misprediction when a pattern is new or changes, and gshare still needs a target mechanism for taken branches.`,
-      },
-      {
-        title: "Turning stalls into CPI and then into execution time",
-        body: `Ideal scalar CPI near 1 describes a filled hazard-free pipeline, not a promise. Use CPI_actual = 1 + total stall cycles / instruction count when stalls do not overlap, or add frequency-weighted contributions: load-use stalls from 20 percent loads of which 25 percent are immediately dependent at one cycle give 0.20 x 0.25 x 1 = 0.05, and branch stalls from 15 percent branches of which 40 percent mispredict at two cycles give 0.15 x 0.40 x 2 = 0.12, for CPI = 1 + 0.05 + 0.12 = 1.17 if the simplified events are counted independently. Execution time then follows CPUTime = IC x CPI x T_clk: 2 million instructions at CPI 1.17 and 2 GHz, period 0.5 ns, give 2,000,000 x 1.17 x 0.5 ns = 1.17 ms. Processor comparison must use CPI x T_clk for equal instruction count: A at 0.5 ns and CPI 1.4 costs 0.70 ns per instruction, beating B at 0.7 ns and CPI 1.05 costing 0.735 ns. Beyond the teaching model, renaming removes false WAR and WAW dependencies, out-of-order execution runs ready instructions while committing in program order, and precise exceptions require older work committed, the faulting instruction uncommitted and younger work squashed. Edge case: deeper pipelines shorten nominal stages but can enlarge branch penalties, register overhead and hazard complexity. Why stall contributions may be added, and when addition misleads: average CPI is total cycles divided by total instructions, and each stall source contributes its frequency per instruction multiplied by its penalty in slots, so independent, non-overlapping stalls add exactly as expectations do. The addition fails when two stall reasons claim the same slot, as when one empty cycle is simultaneously a load-use bubble and part of a branch flush, because the real schedule loses that slot once while the sum charges it twice. It also fails in the optimistic direction on modern designs, where out-of-order execution runs ready independent instructions during another instruction's wait and hides part of the nominal penalty, and a cache or memory queue under contention can make a penalty grow beyond its textbook value. Finally, CPI belongs to a program and a compiler schedule as much as to a pipeline, since moving one independent instruction between a load and its consumer can erase a bubble the raw frequency model counted as inevitable. Treat the additive formula as a transparent model whose terms can be audited, not as a constant stamped on the machine.`,
-      },
-      {
-        title: "Amdahl ceiling: a fast slice cannot shrink the rest",
-        body: `Amdahl law prices an optimisation by the fraction of the original execution time it touches, not by its local speedup alone. If fraction f of the original time is sped up by factor s, and the remaining fraction 1 - f is untouched, the new time is the old time multiplied by (1 - f) plus f divided by s, so overall speedup is 1 divided by that sum. Two limits discipline intuition. As s grows without bound the sped slice vanishes but the untouched rest remains, giving the ceiling speedup 1 divided by (1 - f), which a barely-scoped optimisation can never cross however heroic the local design. And f must be a time fraction of the original run: a hot loop holding 20 percent of instructions may hold a quite different percent of cycles once stalls and memory waits are priced, and using the wrong f silently inflates every conclusion. The worked example with f = 0.20 and s = 5 turns an impressive local fivefold gain into a modest whole-program gain and then reads off its ceiling.`,
-      },
-      {
-        title: "Throughput, response time, utilisation, and an honest benchmark average",
-        body: `Three words price three different things and must not be swapped. Throughput is completions per unit time for a whole system or stream, the jobs or instructions finished per second once running. Response time, also called turnaround or latency at system scale, is the time one chosen job spends from submission to completion, queue waiting included. Utilisation is the fraction of time one resource is busy, a pure ratio with no time unit. A resource can sit at 90 percent utilisation while individual jobs still wait a long time in queues, and a pipeline can finish one instruction per cycle in throughput while that instruction still spends five cycles in flight as latency. Little law ties the first two together in steady state: the average number of jobs in the system equals throughput multiplied by average response time, with matching units. For benchmark summaries across separate programs, speedups are ratios and multiply, so their fair centre is the geometric mean, the nth root of the product of the ratios, which also survives inverting the baseline to its reciprocal. The arithmetic mean of speedups overweights the largest ratio and breaks that reciprocal symmetry. Equal weighting per benchmark is still an assumption, and merging phases of one workload into one total time is a separate calculation from averaging ratios.`,
-      },
-      {
-        title: "Power follows voltage squared and frequency, energy follows voltage squared",
-        body: `Dynamic power for switching capacitance is P = alpha x C x V squared x f, where C is the capacitance being switched, V is supply voltage, f is clock frequency and alpha is the activity factor, the fraction of that capacitance actually toggling per cycle. Read the formula as two statements. Power rises linearly with frequency at fixed voltage, and quadratically with voltage, and energy per cycle is power divided by frequency, so the frequency cancels and energy per cycle follows alpha x C x V squared alone. Slowing the clock at fixed voltage therefore lowers power and stretches elapsed time in the same proportion, leaving dynamic energy for a fixed cycle count unchanged. Raising frequency usually forces a voltage lift to keep the longer logic paths inside the shorter period, and then power climbs faster than frequency while energy per cycle climbs with the voltage square. Leakage power, memory, interconnect and I/O sit outside this dynamic term, and leakage energy even grows when a job is slowed down, because the leak runs for longer. Performance claims that ignore the voltage needed for a new frequency are pricing only half of the trade.`,
+        title: "Exam traps and a pipeline checklist",
+        body: `A checklist for pipeline questions.
+
+1. **Draw the space-time diagram.** Rows are instructions, columns cycles, entries IF/ID/EX/MEM/WB. Count before computing.
+2. **Mark hazards on the diagram.** RAW when a consumer's ID/EX meets an unready producer; load-use needs one bubble even with forwarding.
+3. **Count stalls.** With forwarding: ALU→consumer 0, load→consumer 1. Without: 2 and 3. Branch penalty = number of flushed instructions.
+4. **CPI.** $1 +$ stalls/instructions. Do not multiply percentages by the wrong base.
+5. **Speedup.** Compare the same clock for the ideal case ($k$ stages); for real cases use execution times.
+6. **Amdahl.** $1/((1-f)+f/s)$; check the ceiling $1/(1-f)$.
+7. **Averages.** Geometric mean for speedup ratios.
+8. **Power.** $V^{2}f$ scaling, then energy = power × time.
+9. **Definitions.** Latency per instruction versus throughput; structural versus data versus control hazard; true (RAW) versus false (WAR/WAW) dependencies; stall versus flush.
+10. **Sanity checks.** CPI ≥ 1; speedup ≤ number of stages (ideal); pipelined cycles for $n$ instructions $\\ge k + n - 1$.
+
+**Trap list.**
+- Claiming speedup equals the number of stages for finite $n$.
+- Forgetting fill and drain.
+- Confusing latency with throughput.
+- Counting a branch penalty once per branch rather than per misprediction.
+- Using arithmetic means for speedups.
+- Forgetting that forwarding does not fix load-use.
+- Assuming WAR/WAW stall an in-order pipeline.
+
+**Quick self-check.** $k = 5$, $n = 20$, one load-use stall and one 2-cycle branch flush: cycles $= 5 + 19 + 1 + 2 = 27$, CPI $= 27/20 = 1.35$.`,
       },
     ],
     worked: [
       {
-        title: "Compute ideal cycles and speedup for 50 instructions on five stages",
-        body: `Given k = 5 stages, n = 50 independent instructions, equal stage times and no hazards. Step 1, ideal pipeline cycles: cycles = n + k - 1 = 50 + 5 - 1 = 54 cycles. Step 2, non-pipelined cycles for the same stage work: each instruction takes k = 5 sequential stage-times, so cycles = n x k = 50 x 5 = 250 stage-times. Step 3, ideal speedup: 250 / 54 = about 4.63. Step 4, interpret the gap from 5: the first instruction completes at cycle 5 rather than cycle 1, and the last stages drain after the final fetch, so 54 rather than 50 cycles are required. Step 5, limit check: as n grows, n x k / (n + k - 1) approaches k = 5 from below. A companion count with k = 6 and n = 15 gives cycles = 15 + 6 - 1 = 20. If a single stall cycle is added to the 50-instruction case, total cycles become 55 and realised speedup falls to 250 / 55 = about 4.55 under the same equal-time comparison.`,
+        title: "Ideal cycles and speedup for 50 instructions",
+        body: `Compute ideal cycles and speedup for 50 instructions in a 5-stage pipeline.
+
+**Pipelined cycles:** $k + (n-1) = 5 + 49 = 54$.
+
+**Non-pipelined cycles:** each instruction occupies all five stages: $50 \\times 5 = 250$.
+
+**Speedup:** $250/54 \\approx 4.63$, below the ideal 5 because the fill/drain overhead ($k-1 = 4$ cycles) is 7% of the total for $n = 50$ and shrinks as $n$ grows ($n = 500$: $500/504 \\approx 4.96$).
+
+**Lesson.** The ideal speedup is asymptotic. For finite programs, count $k + n - 1$ and compare with $kn$.
+
+**Quick check.** For $n = 1$ the pipeline gives 5 cycles, identical to non-pipelined: no overlap with a single instruction.`,
       },
       {
-        title: "Schedule a load-use pair with one bubble and remove it by scheduling",
-        body: `Use IF, ID, EX, MEM, WB with load data ready at the end of MEM and forwarding into EX. Sequence: I1 LOAD R1, 0(R2); I2 ADD R3, R1, R4; I3 OR R5, R6, R7. Without a stall, I1 occupies IF cycle 1, ID 2, EX 3, MEM 4, WB 5, while I2 would occupy IF 2, ID 3, EX 4, MEM 5, WB 6. In cycle 4 the load is in MEM producing R1 at the end of the cycle, but the ADD needs R1 at the start of EX in that same cycle, so the value is too late. Insert one bubble: hold I2 in ID during cycle 4 with a bubble in EX and freeze PC and IF/ID; in cycle 5 I2 enters EX and forwards the load value from MEM/WB; I2 then takes MEM in cycle 6 and WB in cycle 7, so the pair costs exactly one added slot. Reordering independent I3 between load and ADD gives LOAD, OR, ADD with no bubble, provided memory, exception and control semantics are preserved, because OR does useful work while the load reaches MEM.`,
+        title: "Scheduling a load-use pair",
+        body: `Schedule \`LW R1,0(R2); ADD R3,R1,R4\` and remove the stall by reordering.
+
+**With forwarding, no reorder:**
+LW: IF1 ID2 EX3 MEM4 WB5.
+ADD: IF2 ID3 stall(4) EX5 MEM6 WB7.
+One bubble: 7 cycles for 2 instructions, CPI 3.5 in this tiny window.
+
+**Why the bubble:** the load's data appears at the end of MEM (cycle 4), but ADD needs it at the start of EX, which would be cycle 4 without the stall. One cycle of separation is required.
+
+**Reordered:** \`LW; OR R5,R6,R7; ADD R3,R1,R4\` (the OR is independent):
+LW: 1-5; OR: IF2 ID3 EX4 MEM5 WB6; ADD: IF3 ID4 EX5 MEM6 WB7.
+No stall: 7 cycles for 3 instructions, CPI 2.33, and the same 7 cycles now complete three instructions instead of two.
+
+**Lesson.** Compiler scheduling can fill load-use bubbles with independent work. If no independent instruction exists, the bubble is unavoidable.`,
       },
       {
-        title: "Apply forwarding and newest-producer priority to a register chain",
-        body: `Sequence: I1 ADDI R1, R0, 3; I2 ADDI R1, R0, 4; I3 ADD R2, R1, R1, in a five-stage pipeline with forwarding to EX inputs. Step 1, I1 computes 3 in EX and carries it in EX/MEM, then MEM/WB, then writes R1 in WB. Step 2, I2 computes 4 one cycle later and overwrites the architectural intention for R1. Step 3, when I3 reaches EX, two ahead instructions have destination R1: I2 is the newest producer in EX/MEM holding 4, and I1 is older in MEM/WB holding 3. Step 4, priority rule: the forwarding unit selects the EX/MEM path because the most recent producer in program order must supply the value I3 reads. Step 5, result: I3 computes R2 = 4 + 4 = 8, not 6. Step 6, architectural completion: I1 writes 3, I2 later writes 4, and I3 writes 8, preserving sequential semantics. A simpler ALU pair, ADD R1, R2, R3 then SUB R4, R1, R5, also needs no stall because the SUB EX stage follows the ADD EX stage and receives the result through EX/MEM forwarding.`,
+        title: "Forwarding with newest-producer priority",
+        body: `Apply forwarding with newest-producer priority to this chain:
+
+I1: \`ADD R1, R2, R3\`
+I2: \`ADD R4, R1, R5\`
+I3: \`ADD R1, R6, R7\`
+I4: \`ADD R8, R1, R9\`
+
+**Dependencies.** I2 reads R1 (from I1). I3 writes R1 (WAW with I1, but in-order stages preserve it). I4 reads R1 and must get I3's value, not I1's.
+
+**Timeline.** I1 EX3, I2 EX4, I3 EX5, I4 EX6. When I4 is in EX (cycle 6), I1's result sits in MEM/WB and I3's in EX/MEM. Both match R1, so the priority logic must choose EX/MEM (I3, newer).
+
+**Stalls.** None with forwarding: each consumer is one instruction after its producer, and ALU results are available at the end of EX.
+
+**If priority were reversed,** I4 would compute with I1's stale R1, a wrong answer that no stall would fix: the value would be old but "ready".
+
+**Lesson.** Forwarding needs both the correct source matching and the newest producer among matches. WAW does not stall an in-order pipeline but is exactly why priority matters.`,
       },
       {
-        title: "Schedule six instructions on a two-wide ready, renaming issue list",
-        body: `Assume issue width 2 per cycle, an ALU instruction issued in one cycle supplies its result to a dependent issued in the next cycle, a LOAD issued in cycle 1 supplies its data to a dependent issued in cycle 5, and commit will follow program order through the reorder buffer. Program: I1 LOAD R1, 0(R2); I2 ADD R3, R1, R4; I3 ADD R5, R6, R7; I4 ADD R6, R8, R9; I5 ADD R10, R6, R11; I6 ADD R6, R12, R13. Step 1, renaming at dispatch: I3 reads the old physical register currently mapped for R6, I4 writes R6 into a fresh physical register, I5 is mapped to read I4's fresh register, and I6 writes R6 into yet another fresh register. Step 2, cycle 1: issue I1 on the memory unit and I3 on an ALU, even though I2 sits between them in program order, because I2 waits on RAW data from I1 while I3 is independent. Step 3, cycle 2: issue I4, whose operands R8 and R9 are ready; its WAR relation to I3 reading old R6 is gone by renaming, since I3 already captured the old physical source and I4 writes a different one. Step 4, cycle 3: issue I5, now supplied by I4's completed result, and issue I6 in the second slot; I6 has a WAW relation to I4 on architectural R6, removed because it owns a different physical destination. Step 5, cycle 4: I2 still cannot issue, its LOAD data arrives only at the end of this cycle, so ready slots idle on a true RAW dependence. Step 6, cycle 5: issue I2. Step 7, completion order is I3, I4, then I5 and I6, then I1, then I2, but commit order stays I1 through I6, so the final architectural R6 is I6's value, while I5 correctly consumed I4's value through the physical mapping fixed at its dispatch. Finite physical registers, reorder-buffer entries and ports would stall dispatch earlier if exhausted.`,
+        title: "CPI from stall frequencies",
+        body: `Build CPI from stall frequencies and convert to execution time.
+
+Given: base CPI 1; 25% loads, half followed immediately by a consumer (one load-use bubble); 20% branches, 50% mispredicted, 2-cycle penalty; a structural stall every 20 instructions.
+
+**Per instruction:**
+- load-use: $0.25 \\times 0.5 \\times 1 = 0.125$;
+- branch: $0.20 \\times 0.50 \\times 2 = 0.200$;
+- structural: $1/20 = 0.05$.
+
+**CPI** $= 1 + 0.125 + 0.2 + 0.05 = 1.375$.
+
+**Execution time** for $10^{9}$ instructions at 2 GHz: $1.375 \\times 10^{9} / 2\\times10^{9} = 0.6875$ s, versus 0.5 s for an ideal CPI of 1: the hazards cost 37.5%.
+
+**Lesson.** CPI decomposes into independent contributions; each fix (better scheduling, prediction, more resources) attacks one term.`,
       },
       {
-        title: "Build CPI from stall frequencies and convert to execution time",
-        body: `Given base CPI 1, 20 percent loads, 25 percent of loads immediately followed by a dependent use costing one bubble, 15 percent branches, 40 percent of branches mispredicted at two cycles each, 2 million instructions and a 2 GHz clock, with stall events counted independently in this simplified average. Step 1, load-use contribution: 0.20 x 0.25 x 1 = 0.05 cycles per instruction. Step 2, branch contribution: 0.15 x 0.40 x 2 = 0.12 cycles per instruction. Step 3, actual CPI: 1 + 0.05 + 0.12 = 1.17. Step 4, total cycles: 2,000,000 x 1.17 = 2,340,000 cycles. Step 5, clock period: 1 / (2 x 10 to the power 9) = 0.5 ns. Step 6, execution time: 2,340,000 x 0.5 ns = 1,170,000 ns = 1.17 ms. Step 7, cross-check by stalls per instruction: in 1000 instructions the model predicts 50 load-use bubbles and 120 branch-penalty cycles, totalling 170 extra cycles on 1000 ideal cycles. A separate count of 2000 instructions with 300 extra stall cycles gives CPI = (2000 + 300) / 2000 = 1.15.`,
+        title: "Counting a load-use bubble plus a branch flush",
+        body: `Count lost slots for a 5-instruction program with one load-use bubble and one taken branch resolved in EX.
+
+**Base:** $k + (n-1) = 5 + 4 = 9$ cycles.
+
+**Load-use:** +1 cycle (the consumer's EX is delayed one cycle).
+
+**Taken branch, resolved in EX:** the two instructions fetched after the branch (in IF and ID) are wrong and must be flushed, then re-fetched: +2 cycles.
+
+**Total:** $9 + 1 + 2 = 12$ cycles, CPI $= 12/5 = 2.4$.
+
+**If the branch were predicted correctly:** the 2 flush cycles disappear, CPI falls to $10/5 = 2.0$. If it were resolved in ID, only one instruction would be flushed (penalty 1).
+
+**Lesson.** Every hazard adds a specific number of cycles; list them and add, do not guess.`,
       },
       {
-        title: "Combine a load-use bubble with a taken-branch flush and count every lost slot",
-        body: `Use the classic five stages IF, ID, EX, MEM and WB, with full forwarding into EX, load data ready at the end of MEM, branches resolved in EX, and a predict-not-taken policy. The dynamic sequence is I1 LOAD R1, 0(R2), then I2 ADD R3, R1, R4, then I3 BEQ R3, R0, target, where the branch is taken, followed in sequential fetch by wrong-path instructions I4 and I5, with the target instruction fetched from the target address afterwards. Step 1, place the first three without hazards: I1 would run IF1 ID2 EX3 MEM4 WB5, I2 would run IF2 ID3 EX4 MEM5 WB6, and I3 would run IF3 ID4 EX5 MEM6 WB7. Step 2, apply the load-use rule: I1 produces R1 only at the end of cycle 4 in MEM, but I2 needs R1 at the start of EX in cycle 4, so I2 is held in ID during cycle 4, a bubble occupies EX, and PC and IF/ID freeze so I3 also waits in IF. I2 then runs EX5 MEM6 WB7, receiving R1 forwarded from MEM/WB to EX in cycle 5, exactly one slot later than the ideal. Step 3, follow the branch: I3 runs ID5 and EX6, and in EX6 it needs R3, which I2 produced in EX5 and now forwards from EX/MEM, so the ALU-to-branch dependency costs no extra bubble since the load bubble already shifted the pair apart. Step 4, count the flush: at cycle 6, I4 occupies ID and I5 occupies IF, both fetched along the predicted sequential path, and when the branch resolves taken at the end of EX6 they are flushed, losing two slots with no architectural effect allowed from either. Step 5, fetch the target instruction in IF7, then ID8 EX9 MEM10 WB11, so it completes in cycle 11. Step 6, total the damage: the four useful instructions I1, I2, I3 and the target would ideally take 4 + 5 - 1 = 8 cycles, the actual completion is cycle 11, and the difference is exactly 3 lost slots, namely 1 load-use bubble plus 2 flushed wrong-path slots. Resolving the branch one stage earlier would leave only the instruction then in IF to flush, which shows why the penalty belongs to the resolution stage and policy, not to the branch opcode alone.`,
+        title: "Tracing TTTTN on both predictors",
+        body: `Trace the pattern T T T T N through the two predictors and price the misses.
+
+**1-bit predictor, starting N (not taken):**
+
+| # | outcome | predict | correct? | state after |
+|---|---|---|---|---|
+| 1 | T | N | ✗ | T |
+| 2 | T | T | ✓ | T |
+| 3 | T | T | ✓ | T |
+| 4 | T | T | ✓ | T |
+| 5 | N | T | ✗ | N |
+
+2 misses.
+
+**2-bit predictor, starting WN (1):**
+
+| # | outcome | predict | correct? | state after |
+|---|---|---|---|---|
+| 1 | T | N | ✗ | WT (2) |
+| 2 | T | T | ✓ | ST (3) |
+| 3 | T | T | ✓ | ST |
+| 4 | T | T | ✓ | ST |
+| 5 | N | T | ✗ | WT (2) |
+
+2 misses: a tie on this pattern.
+
+**On T T T N T T T T:** 1-bit misses 3 (first T, the N, and the following T); 2-bit misses 2 (first T and the N), because it stays weakly taken after one N and predicts the next T correctly. That is the inertia argument for more bits.
+
+**Lesson.** No predictor dominates every pattern; compare on realistic mixes, and convert accuracy to CPI with the penalty.`,
       },
       {
-        title: "Trace TTTTN on 1-bit and 2-bit predictors and convert misses to CPI",
-        body: `Outcomes are T, T, T, T, N, repeated each loop execution. Assume the 1-bit predictor starts having last seen N, the 2-bit counter starts weakly not taken, the penalty is 2 cycles per misprediction, branches are 20 percent of instructions, and other stalls are ignored for this isolated branch price. Step 1, 1-bit trace: predict N for outcome T, miss, state becomes T; predict T for T, hit; predict T for T, hit; predict T for T, hit; predict T for outcome N, miss, state becomes N. That is 2 misses per 5 branches. Step 2, 1-bit repeat: the state ends at N, exactly the start state, so every repeated group also misses 2 per 5, a rate of 2 / 5 = 0.40 misses per branch. Step 3, 2-bit trace from weakly not taken: outcome T is predicted N, miss, counter moves to weakly taken; outcome T is predicted T, hit, counter moves to strongly taken; the next two T outcomes are predicted T, hits, counter stays strongly taken; outcome N is predicted T, miss, counter drops only to weakly taken. That is 1 miss per 5 branches. Step 4, 2-bit repeat: starting weakly taken, the four T outcomes hit and restore strongly taken, then the N misses once and returns to weakly taken, so the steady rate is 1 / 5 = 0.20 misses per branch. Step 5, CPI price: contribution = branch fraction x misses per branch x penalty, giving 0.20 x 0.40 x 2 = 0.16 for 1-bit and 0.20 x 0.20 x 2 = 0.08 for 2-bit. Step 6, isolated CPI totals are 1 + 0.16 = 1.16 and 1 + 0.08 = 1.08, or per 1000 instructions, 200 branches with 80 misses costing 160 cycles against 40 misses costing 80 cycles. Step 7, starting-state warning: a 2-bit counter reset to strongly not taken misses the first two T outcomes as well, 3 misses in the first group, before settling to the same steady behaviour, so an exam that hides the initial state has hidden part of the answer.`,
+        title: "Amdahl on a 20% slice",
+        body: `Speed a 20% slice up 5× and find the ceiling.
+
+**Amdahl:** $f = 0.2$, $s = 5$:
+$\\text{speedup} = \\frac{1}{(1-0.2) + 0.2/5} = \\frac{1}{0.8 + 0.04} = 1.19$.
+
+**Ceiling:** as $s \\to \\infty$, $\\frac{1}{0.8} = 1.25$. Even an infinitely fast slice leaves the other 80% unchanged.
+
+**Contrast:** speeding the same slice by 2 gives $1/(0.8+0.1) = 1.11$; the first improvements matter much more than later ones.
+
+**Lesson.** Amdahl bounds any local optimisation by the untouched fraction. Pipelining the whole datapath is powerful precisely because it attacks almost everything, while optimising one instruction class has a ceiling.`,
       },
       {
-        title: "Speed a 20 percent slice by five and find the ceiling",
-        body: `Given fraction f = 0.20 of the original execution time sped up by s = 5, with the remaining 0.80 untouched. Step 1, split a 100-unit original run: the hot slice is 20 units and the rest is 80 units. Step 2, new time for the slice: 20 / 5 = 4 units. Step 3, new total time: 80 + 4 = 84 units. Step 4, overall speedup: 100 / 84 = 1.1905, reported as about 1.19. Step 5, formula check: speedup = 1 / ((1 - f) + f / s) = 1 / (0.80 + 0.20 / 5) = 1 / (0.80 + 0.04) = 1 / 0.84 = about 1.19, matching. Step 6, ceiling: even an infinitely fast slice leaves the 80 untouched units, so the maximum possible speedup is 100 / 80 = 1.25, also given by 1 / (1 - f) = 1 / 0.80. Step 7, percent reading: elapsed time fell by 16 units, a 16 percent time reduction, while speedup as a ratio rose by about 19 percent, and neither number is the local fivefold figure. Step 8, sensitivity: reaching an overall speedup of 1.20 at s = 5 would need (1 - f) + f / 5 = 1 / 1.20 = 0.8333, so 1 - 0.8f = 0.8333 and f = 0.1667 / 0.8 = about 0.2083, just over 20 percent of original time. The untouched remainder, not the brilliance of the accelerator, sets the ceiling.`,
-      },
-      {
-        title: "Separate throughput, response time and utilisation in one snapshot",
-        body: `Given a 600-second measurement window in which 3600 jobs complete, the average number of jobs present in the system is 48, and the CPU is busy for 540 of the 600 seconds. Step 1, throughput: 3600 completions / 600 seconds = 6 jobs per second. Step 2, response time by Little law: average number in system = throughput x average response, so 48 = 6 x R and R = 48 / 6 = 8 seconds per job on average, queue waiting included. Step 3, utilisation: 540 / 600 = 0.90, so the CPU is busy 90 percent of the window. Step 4, reading the three together: a 90 percent busy CPU coexists with an 8-second average response, because utilisation says nothing about how long a job waits behind others or in I/O, and response time says nothing about how many jobs finish per second. Step 5, levers kept separate: adding capacity or removing the bottleneck resource raises throughput, shortening a job queue or prioritising short jobs can cut response for chosen jobs while possibly lowering total throughput, and driving utilisation to 100 percent by admitting more work usually lengthens queues and response. Step 6, pipeline scale check with the same words: five stages at 1 ns give one instruction completion per nanosecond in steady throughput, while one instruction still spends 5 ns as latency, so even inside one core throughput and response time diverge as soon as fill and queueing enter.`,
-      },
-      {
-        title: "Average four benchmark speedups geometrically, not arithmetically",
-        body: `Given speedups over a baseline of 2, 4, 8 and 16 on four separate benchmarks, each a ratio of baseline time to new time. Step 1, product: 2 x 4 x 8 x 16 = 1024. Step 2, geometric mean: the fourth root of 1024, taken as square root of square root, sqrt(1024) = 32 and sqrt(32) = about 5.657, so the geometric mean speedup is about 5.66. Step 3, arithmetic mean for contrast: (2 + 4 + 8 + 16) / 4 = 30 / 4 = 7.5, which overstates the centre because the largest ratio dominates a sum. Step 4, reciprocal check: the normalised new times are 1/2, 1/4, 1/8 and 1/16, namely 0.5, 0.25, 0.125 and 0.0625, whose product is 1 / 1024 and whose geometric mean is about 0.1768, exactly 1 / 5.657. Reversing the baseline therefore reciprocates the geometric mean correctly. Step 5, the arithmetic mean fails that symmetry, since reversing gives (0.5 + 0.25 + 0.125 + 0.0625) / 4 = 0.234375, whose reciprocal is about 4.27, not 7.5. Step 6, scope warning: this mean weights each benchmark ratio equally and suits separate benchmark suites; if the four were phases of one job, the honest total speedup would come from summing the actual old and new times, not from averaging ratios. State what is being averaged before averaging it.`,
-      },
-      {
-        title: "Double the frequency with a voltage lift and price power and energy",
-        body: `Given effective switched capacitance alpha x C = 20 nF, baseline voltage 1.0 V and baseline frequency 2 GHz, with dynamic power only in this model. Step 1, baseline power: P = 20 x 10 to the power -9 x 1.0 squared x 2 x 10 to the power 9 = 40 watts. Step 2, target: frequency doubles to 4 GHz and the stated voltage needed to sustain it is 1.2 V. Step 3, new power: P = 20 x 10 to the power -9 x 1.44 x 4 x 10 to the power 9 = 115.2 watts. Step 4, factor check: power scales by voltage squared times frequency ratio, 1.44 x 2 = 2.88, and 40 x 2.88 = 115.2 watts. Step 5, energy per cycle: baseline alpha x C x V squared = 20 nJ per cycle, and the target gives 20 x 1.44 = 28.8 nJ per cycle, a factor of 1.44. Step 6, energy for a fixed job: the cycle count is unchanged, so dynamic energy rises by 1.44 even though elapsed time halves, which also follows from power factor 2.88 multiplied by time factor 0.5. Step 7, contrast at fixed voltage: halving frequency halves dynamic power and doubles time, leaving dynamic energy per fixed cycle count unchanged, while leakage, excluded here, would add energy over the longer run. A frequency claim without its voltage is only half a power claim.`,
+        title: "Power and energy when frequency doubles",
+        body: `Double the frequency with a voltage lift and price power and energy.
+
+Dynamic power $P \\approx \\alpha C V^{2} f$. With $f \\to 2f$ and $V \\to 1.2V$:
+$P' / P = (1.2)^{2} \\times 2 = 2.88$.
+
+**Energy per task:** time halves, so $E' / E = 2.88/2 = 1.44$: 44% more energy for the same work, even though it finishes sooner. With unchanged voltage, $P$ doubles and energy per task is unchanged.
+
+**If power is the constraint,** doubling frequency is impossible without major cooling; architectures instead go wide, add cores, or improve instructions per cycle, which raise throughput at lower voltage.
+
+**Lesson.** Frequency scaling costs superlinearly in power because voltage must rise. That is the physical reason the era of easy clock scaling ended.`,
       },
     ],
     exam: [
       {
-        question: `Practice: A 6-stage pipeline executes 15 independent instructions with no hazards. How many cycles are required? (A) 15 (B) 20 (C) 21 (D) 90`,
-        answer: `Correct answer is (B) 20. The first instruction needs k = 6 cycles to traverse the pipeline, and each of the remaining 14 instructions completes one cycle later, so cycles = n + k - 1 = 15 + 6 - 1 = 20. Option (A) omits fill time. Option (C) is n + k, the common off-by-one error from forgetting that the first completion already counts the first instruction in a filled stream. Option (D) multiplies stages by instructions, which is the non-pipelined count, not the overlapped count.`,
+        question: `GATE-style MCQ (1 mark). 100 instructions run in a 5-stage pipeline with no hazards. The number of cycles is
+
+(A) 100
+(B) 104
+(C) 105
+(D) 500`,
+        answer: `The correct choice is **(B): 104**.
+
+Ideal cycles $= k + n - 1 = 5 + 99 = 104$: the first instruction needs the 5 fill cycles, then one finishes per cycle. (A) is the full-pipeline steady state only, (C) adds an extra drain cycle, (D) is non-pipelined.
+
+Trap: fill and drain are $k-1$ cycles of overhead, not $k$.
+`,
       },
       {
-        question: `Practice: In the classic five-stage model with full forwarding, a LOAD is immediately followed by an ADD using the loaded register. How many bubbles are required? (A) Zero, because forwarding solves all hazards (B) One (C) Two (D) Five`,
-        answer: `Correct answer is (B) one. ALU results are ready at the end of EX and can be forwarded to the next EX, but load data is ready only at the end of MEM. The immediately following ADD would need the value at the start of its EX in the same cycle the load is in MEM, which is too late, so the consumer is held one cycle in ID with a bubble in EX and then forwarded from MEM/WB. Option (A) overgeneralises forwarding to data not yet produced. Option (C) would fit a different timing model, not the stated classic one. Option (D) confuses stage count with stall count.`,
+        question: `GATE-style MCQ (1 mark). With forwarding, the number of stall cycles for a load immediately followed by an instruction that uses the loaded value is
+
+(A) 0
+(B) 1
+(C) 2
+(D) 3`,
+        answer: `The correct choice is **(B): 1**.
+
+The load's data is ready at the end of MEM, one stage after an ALU result, so the consumer's EX must wait one cycle. (A) is the case for ALU-produced operands with forwarding; (C) and (D) are the no-forwarding counts (2 for ALU, 3 for load).
+
+Trap: forwarding removes most stalls, not the load-use one.
+`,
       },
       {
-        question: `Practice: In a renamed out-of-order core, I1 ADD R5, R6, R7 is followed by I2 ADD R6, R8, R9 and then I3 ADD R10, R6, R11, all operands ready except through these registers. Which dependence still forces waiting? (A) I2 must wait for I1 because of WAR on R6 (B) I2 can dispatch with a fresh physical destination, but I3 must wait for I2 result on R6 because of RAW (C) I3 reads the old R6 because renaming delays every read by one instruction (D) No instruction ever waits, because renaming removes all dependences`,
-        answer: `Correct answer is (B). I2 writes R6 while I1 reads the old R6, a WAR name relation, and renaming gives I2 a fresh physical destination, so I2 need not wait for I1 result, only for its own ready operands and issue slot. I3 reads R6 after I2 in program order, so rename maps its source to I2 physical register, a true RAW dependence on I2 computed value, which no renaming can remove. Option (A) keeps the WAR stall that renaming exists to delete. Option (C) misreads the map update: reads after a renamed writer see the new physical register. Option (D) overclaims: renaming removes false name dependences, never true data need. Commit still follows program order even though issue did not.`,
+        question: `GATE-style MCQ (1 mark). WAR and WAW hazards are called false dependencies because
+
+(A) they never occur
+(B) they come from register-name reuse, not data flow, and renaming removes them
+(C) they always require stalls in order
+(D) they only occur in out-of-order machines`,
+        answer: `The correct choice is **(B)**.
+
+WAR (write after read) and WAW (write after write) arise because instructions reuse register names; the data itself does not flow that way. Register renaming (or in-order stage passing) eliminates them. (A) is false (they exist), (C) is false for in-order pipelines, and (D) is backwards: out-of-order machines are exactly where renaming is needed.
+
+Trap: only RAW is a true dependency that cannot be removed.
+`,
       },
       {
-        question: `Practice: A program executes 2000 instructions, ideal CPI is 1, and 300 extra stall cycles occur. What is average CPI? (A) 1.00 (B) 1.15 (C) 1.30 (D) 0.15`,
-        answer: `Correct answer is (B) 1.15. Ideal execution takes 2000 cycles at CPI 1, stalls add 300, so total cycles = 2300 and CPI = 2300 / 2000 = 1.15. Option (A) ignores the stalls. Option (C) adds 300 stalls per 1000 instructions rather than per 2000. Option (D) reports only the stall contribution 300 / 2000 = 0.15 and forgets the base cycle every instruction still needs. The decomposition is CPI = 1 + stalls / instructions = 1 + 0.15.`,
+        question: `GATE-style MCQ (1 mark). A branch resolves in the EX stage of a 5-stage pipeline. The penalty for a misprediction is
+
+(A) 0 cycles
+(B) 1 cycle
+(C) 2 cycles
+(D) 4 cycles`,
+        answer: `The correct choice is **(C): 2 cycles**.
+
+When the branch is in EX, the two instructions fetched after it (in IF and ID) are wrong and must be flushed. Resolving in ID would give 1; resolving in MEM would give 3.
+
+Trap: the penalty is the number of wrongly fetched instructions, not the branch instruction's own latency.
+`,
       },
       {
-        question: `Practice: A fraction 0.20 of a program execution time is sped up by a factor of 5, and the rest is unchanged. What is the overall speedup, and what is the ceiling as the local speedup grows without bound? (A) About 1.19 overall, with a 1.25 ceiling (B) 1.25 overall, with no ceiling below 5 (C) About 2.00 overall, the average of 1 and 5 weighted by nothing in particular (D) 5 overall, because the hot slice dominates by definition`,
-        answer: `Correct answer is (A). New time fraction is (1 - 0.20) + 0.20 / 5 = 0.80 + 0.04 = 0.84, so speedup is 1 / 0.84 = about 1.19. The ceiling sets the slice time to zero, leaving 0.80, for 1 / 0.80 = 1.25. Option (B) reports the ceiling as the achieved value at s = 5. Option (C) averages speedups arithmetically, but times add and speedup is a reciprocal of total time, so ratios do not average that way. Option (D) confuses the local speedup of the slice with the whole-program speedup, ignoring that 80 percent of the original time was never touched. The untouched fraction is the ceiling.`,
+        question: `GATE-style MCQ (1 mark). On the alternating pattern T N T N, which predictor performs better?
+
+(A) the 1-bit predictor
+(B) the 2-bit predictor
+(C) both are equally poor
+(D) neither can predict anything`,
+        answer: `The correct choice is **(C): both are equally poor**.
+
+Both adapt only after a miss, and every outcome flips, so each prediction is always the opposite of the actual outcome after the first: both miss essentially every branch. (A) and (B) each win on other patterns (the 2-bit on mostly-taken loops, the 1-bit on some fast-changing ones).
+
+Trap: judging a predictor on one pattern; compare on realistic mixes.
+`,
       },
       {
-        question: `Practice: Machine A advertises 600 MIPS and 200 MFLOPS peak, machine B advertises 300 MIPS and 100 MFLOPS peak, yet the same job takes 12 seconds on A and 6 seconds on B. Which conclusion is sound? (A) A is exactly twice as fast because its ratings are double (B) A sustains double the floating-point rate on this job because its peak is double (C) The ratings alone cannot rank job times, and the measured job time says B was faster on this job (D) MIPS and MFLOPS are measured times, so the 12 and 6 second clocks must be faulty`,
-        answer: `Correct answer is (C). MIPS counts instructions per second, which depends on how many instructions the ISA and compiler use for the same work and on CPI, so more MIPS can even mean more, smaller instructions doing the same job slower. MFLOPS counts floating operations per second under a counting rule that must be stated: what counts as one operation, whether a fused multiply-add or a vector lane counts once or many times, at what precision, and peak against sustained are different claims, and a memory-bound job sustains far below any peak. Option (A) treats a rating ratio as a job-time ratio with no same-job evidence. Option (B) assumes the job is floating-point-rate bound at peak, contradicted by the measured times. Option (D) reverses evidence and advertisement: execution time on the same job is the ground truth both ratings must be judged against. Rank machines for a job by time on that job, with counts read only as explanations.`,
+        question: `GATE-style MCQ (1 mark). If 20% of the time is improved by a factor of 5, Amdahl's law gives a speedup of about
+
+(A) 1.19
+(B) 1.25
+(C) 1.67
+(D) 5`,
+        answer: `The correct choice is **(A): 1.19**.
+
+$1/(0.8 + 0.2/5) = 1/0.84 = 1.19$. (B) is the ceiling $1/0.8$ for infinite improvement, (C) would be for 50%, (D) ignores the untouched 80%.
+
+Trap: multiplying the local speedup by the fraction.
+`,
       },
       {
-        question: `Practice: Stage delays are IF = 1 ns, ID = 1.5 ns, EX = 2.2 ns, MEM = 3 ns and WB = 0.8 ns, ignoring register overhead. What is the minimum pipeline clock period? (A) 1.5 ns (B) 2.2 ns (C) 3 ns (D) 8.5 ns`,
-        answer: `Correct answer is (C) 3 ns. Every stage must complete within one period, so the period is at least the maximum stage delay: max(1, 1.5, 2.2, 3, 0.8) = 3 ns, set by MEM. Option (A) chooses a middle stage that would let MEM overrun the edge. Option (B) chooses EX for the same error. Option (D) sums all stages, which prices a non-pipelined instruction rather than a pipeline clock. Register overhead would raise the 3 ns bound further.`,
+        question: `GATE-style MCQ (1 mark). The correct average of speedup ratios 2× and 8× is
+
+(A) arithmetic: 5
+(B) geometric: 4
+(C) harmonic: 3.2
+(D) the maximum: 8`,
+        answer: `The correct choice is **(B): the geometric mean 4**.
+
+For ratios, $\\sqrt{2 \\cdot 8} = 4$ is the consistent mean (it treats 2× faster and 2× slower symmetrically). (A) overstates, (C) applies to rates, (D) is not an average.
+
+Trap: averaging speedups arithmetically flatters the result.
+`,
       },
       {
-        question: `Practice: I1 ADDI R1, R0, 3 and I2 ADDI R1, R0, 4 both write R1, and I3 ADD R2, R1, R1 follows in a fully forwarding five-stage pipeline. What operands does I3 actually receive for R1? (A) 3 and 3, read from the register file during decode (B) 4 and 4, forwarded from the newest producer I2 (C) 3 and 4, one from each producer (D) 0 and 0, because forwarding cannot help here`,
-        answer: `Correct answer is (B). When I3 reaches EX, I2 is the newest preceding writer of R1 and its result 4 is held in EX/MEM ready to forward, while I1 is the older writer holding 3 in MEM/WB. Program order demands that I3 read the value 4, and the forwarding unit gives the newest producer priority, so I3 computes R2 = 4 + 4 = 8. Option (A) uses the old register-file contents seen at decode time, before either producer had written back. Option (C) mixes two generations of the same register inside one instruction, which would correspond to no sequential execution at all. Option (D) denies a working path: an ALU result in EX/MEM is exactly the value forwarding exists to deliver, unlike load data that does not yet exist.`,
+        question: `GATE-style written question (2 marks). Base CPI 1; 30% loads, 20% of loads cause a load-use stall; 25% branches, 40% mispredicted with a 2-cycle penalty. Compute CPI and execution time for 2×10⁹ instructions at 3 GHz.`,
+        answer: `Stalls per instruction: loads $0.30 \\times 0.20 \\times 1 = 0.06$; branches $0.25 \\times 0.40 \\times 2 = 0.20$. CPI $= 1 + 0.06 + 0.20 = 1.26$.
+
+Time $= IC \\times CPI / f = 2\\times10^{9} \\times 1.26 / 3\\times10^{9} = 0.84$ s.
+
+Trap: multiplying the branch percentage by the penalty without the misprediction rate (that would give 0.5 instead of 0.2).
+`,
       },
       {
-        question: `Practice: Branches are 20 percent of instructions and a misprediction costs 2 cycles. In steady repetition a 1-bit predictor misses 2 per 5 branches and a 2-bit predictor misses 1 per 5. What CPI contribution does each add? (A) 1-bit 0.16 and 2-bit 0.08 (B) 1-bit 0.08 and 2-bit 0.16 (C) 0.40 and 0.20, because penalty is already inside the miss rate (D) 2.00 and 1.00, because every miss costs the penalty per instruction`,
-        answer: `Correct answer is (A). Misses per branch are 2 / 5 = 0.40 for the 1-bit predictor and 1 / 5 = 0.20 for the 2-bit predictor. Contribution per instruction is branch frequency times misses per branch times penalty: 0.20 x 0.40 x 2 = 0.16, and 0.20 x 0.20 x 2 = 0.08. Option (B) swaps the predictors, although the 2-bit hysteresis is the one that spends the loop exit in a weak state. Option (C) reports the miss rates and forgets both the 20 percent branch frequency and the 2-cycle penalty. Option (D) charges every instruction a penalty, as if branches were the whole program. A predictor count becomes a CPI term only after frequency and penalty are multiplied in.`,
+        question: `GATE-style written question (2 marks). Draw the pipeline schedule for \`LW R1,0(R2); ADD R3,R1,R4; OR R5,R6,R7\` with forwarding, count the cycles, and show the reordered schedule with no stall.`,
+        answer: `With forwarding, no reorder:
+LW: IF1 ID2 EX3 MEM4 WB5.
+ADD: IF2 ID3 stall4 EX5 MEM6 WB7.
+OR: IF3 stall4 stall5 ID6? Once ADD leaves ID at 5, OR can be in ID5 and EX6, MEM7, WB8.
+Total 8 cycles (one bubble).
+
+Reordered LW; OR; ADD:
+LW 1–5; OR IF2 ID3 EX4 MEM5 WB6; ADD IF3 ID4 EX5 MEM6 WB7.
+Total 7 cycles for 3 instructions, no bubble.
+
+Trap: the bubble occupies EX, and the instruction behind it is held in ID, so both rows shift by the same cycle.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Trace T T N N T through the 1-bit and 2-bit predictors (start not-taken / weak not-taken) and count the misses.`,
+        answer: `1-bit, start N:
+T: predict N, miss → T
+T: predict T, hit
+N: predict T, miss → N
+N: predict N, hit
+T: predict N, miss → T
+3 misses.
+
+2-bit, start WN(1):
+T: predict N, miss → WT(2)
+T: predict T, hit → ST(3)
+N: predict T, miss → WT(2)
+N: predict T, miss → WN(1)
+T: predict N, miss → WT(2)
+4 misses.
+
+Here the 1-bit predictor wins: the pattern changes often enough that the 2-bit inertia hurts. On long runs of taken branches the 2-bit wins instead.
+
+Trap: the state updates even on a correct prediction (a hit still moves the counter).
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A core runs at 2 GHz with dynamic power 10 W. The frequency is raised to 3 GHz, requiring a voltage increase from 1.0 V to 1.1 V. Find the new dynamic power and the energy per task.`,
+        answer: `Power scales as $V^{2} f$: $10 \\times (1.1/1.0)^{2} \\times (3/2) = 10 \\times 1.21 \\times 1.5 = 18.15$ W.
+
+Energy per task: time scales as $1/f$, so energy ratio $= 1.815/1.5 = 1.21$ per task: 21% more energy for the same work, though it finishes sooner.
+
+Trap: scaling power only with frequency (would give 15 W) and forgetting that voltage must rise to support the higher frequency.
+`,
       },
     ],
     cheat: [
-      "Ideal cycles = n + k - 1; ideal speedup = n x k / (n + k - 1), approaching k only for large n.",
-      "Latency = time for one instruction through all stages; throughput = completions per unit time after fill.",
-      "Clock period is at least the slowest stage plus register launch, setup and skew overhead.",
-      "Structural hazard: same resource demanded twice in one cycle; duplicate the resource or stall.",
-      "RAW needs the producer value; WAR and WAW are name dependencies normally safe in-order, removed by renaming.",
-      "Forwarding EX/MEM to EX and MEM/WB to EX delivers ready values; newest producer wins priority.",
-      "Classic load-use costs one bubble: load data arrives after MEM, consumer EX would need it too early.",
-      "CPU time = IC x CPI x ClockPeriod; CPI_actual = 1 + total stall cycles / instruction count if non-overlapping.",
-      "2-bit predictor: strongly/weakly taken/not-taken saturating states; one contrary outcome cannot flip a strong prediction (hysteresis).",
-      "Amdahl: speedup = 1 / ((1-f) + f/s); infinite local speedup still caps at 1/(1-f), with f as original time fraction.",
-      "Dynamic power = alpha x C x V squared x f; energy per cycle follows V squared, so a frequency lift needing higher V costs quadratically.",
-      "Renaming removes WAR/WAW name stalls only; true RAW waits remain, and ROB/free-list/port limits can stall dispatch or issue while commit stays in order.",
+      `Pipelining overlaps instructions; it improves throughput, not the latency of one instruction. Ideal cycles = k + (n − 1), ideal CPI = 1.`,
+      `Ideal speedup = nk/(k + n − 1) → k as n → ∞. Fill and drain cost k − 1; the stage-limited clock and hazards eat the rest.`,
+      `Five stages: IF fetch and PC+4; ID decode, read registers, sign-extend; EX ALU and branch resolve; MEM data memory; WB register write. Pipeline registers carry data and control.`,
+      `Clock period = slowest stage + register setup + clock-to-Q. More stages raise the clock but add overhead and hazards.`,
+      `Structural hazard: two stages need one resource (single memory for IF and MEM). Fix: separate memories, duplicate, or stall.`,
+      `Dependencies: RAW (true, cannot be removed), WAR and WAW (false, removed by renaming or in-order passing). Only RAW stalls a simple in-order pipeline.`,
+      `Forwarding: bypass EX/MEM or MEM/WB to EX. Newest producer wins when two match. Removes ALU-use stalls.`,
+      `Load-use: data ready at the end of MEM, so the consumer still needs one bubble even with forwarding. Reschedule independent work into the slot.`,
+      `Control hazard: branch outcome unknown while fetching. Penalty = number of wrongly fetched instructions flushed (2 in a 5-stage pipeline if resolved in EX).`,
+      `Branch prediction: static (not taken, taken, BTFN) or dynamic (1-bit, 2-bit saturating, correlating/gshare) plus BTB for targets and RAS for returns.`,
+      `1-bit predictor repeats the last outcome; 2-bit needs two mistakes to flip (hysteresis). 2-bit helps steady patterns, 1-bit adapts faster on flips. No predictor wins every pattern.`,
+      `Extra CPI = misprediction rate × penalty. CPI = 1 + data stalls + control stalls + structural stalls.`,
+      `Execution time = IC × CPI × T = IC × CPI / f. Hazards raise CPI; pipeline registers raise T.`,
+      `Amdahl: speedup ≤ 1/((1 − f) + f/s), ceiling 1/(1 − f). Local improvements are bounded by the untouched fraction.`,
+      `Benchmarks: geometric mean for speedup ratios, arithmetic mean for raw times.`,
+      `Power: P ≈ αCV²f + leakage; energy = P × t. Raising f forces V up, so power grows faster than linearly.`,
+      `Shifts: logical vs arithmetic; the pipeline uses arithmetic shifts for signed values.`,
+      `Scheduling: move independent instructions into load-use bubbles; compiler and hardware both do it.`,
+      `Superscalar issues several per cycle; out-of-order adds renaming and scoreboarding; both need the same hazard reasoning plus more bookkeeping.`,
+      `Trap list: speedup = k for finite n; forgetting fill/drain; latency vs throughput; penalty per branch instead of per misprediction; forwarding does not fix load-use; WAR/WAW do not stall in order.`,
+      `Exam strategy: draw the space-time diagram, count cycles, decompose CPI, and only then substitute into time = IC × CPI × T.`,
     ],
-    recap: `Pipelining divides fetch, decode, execute, memory and write-back work across pipeline registers so many instructions progress at once, improving throughput while one instruction still traverses every stage. Ideal timing n + k - 1 cycles and speedup n x k / (n + k - 1) assume equal stages and no hazards; the slowest stage and register overhead set the real clock. Structural hazards are resource conflicts, RAW dependencies may be forwarded with newest-producer priority, load-use remains a classic one-bubble case, and control hazards are resolved by prediction, earlier resolution or flushing wrong-path work without committing it. Actual CPI adds stall contributions to the ideal, and execution time prices instruction count, CPI and clock period together.`,
+    recap: `Pipelining turns one expensive instruction path into a throughput machine by overlapping stages. The ideal arithmetic is simple: k stages and n instructions take k + n - 1 cycles, so the speedup approaches k for large n. The real machine falls short for three reasons: fill and drain, a clock set by the slowest stage plus register overhead, and hazards.
+
+Hazards are the heart of the chapter. Structural conflicts are solved with more hardware or stalls. Data hazards split into true RAW dependencies, which cannot be removed but can be forwarded or scheduled around, and false WAR/WAW dependencies, which renaming or in-order passing removes. Forwarding handles ALU results; the load-use case still needs one bubble because memory data arrives a stage later. Control hazards come from branches, and their cost is the number of flushed instructions times the misprediction rate; prediction (static, 1-bit, 2-bit, correlating) and early resolution are the remedies, each with its own accuracy profile.
+
+CPI collects all of it: one plus the stall contributions. Execution time multiplies by instruction count and clock period, so a fix is only worth it if it improves the product. Amdahl's law bounds local optimisations, benchmark averaging needs geometric means for ratios, and power scaling explains why frequency alone stopped being the answer. The exam skill is counting cycles on a diagram and keeping each effect in its own term.`,
     code: {
-      title: "Pipeline cycles, speedup, CPI and execution-time calculator",
-      language: "Python",
-      code: `def ideal_cycles(instructions, stages):
-    return instructions + stages - 1
+      title: "Pipelining and prediction as executable checks",
+      language: "python",
+      code: `"""Pipelining, CPI and branch prediction, run as executable checks.
 
-def ideal_speedup(instructions, stages):
-    return instructions * stages / (instructions + stages - 1)
+Pure standard library: ideal cycles and speedup, CPI from stall rates,
+Amdahl's law, 1-bit and 2-bit predictor simulations, and power scaling.
+"""
 
-def cpi_with_stalls(instructions, stall_cycles):
-    return 1.0 + stall_cycles / instructions
 
-def execution_ms(instructions, cpi, freq_hz):
-    period_s = 1.0 / freq_hz
-    return instructions * cpi * period_s * 1000.0
+def pipeline_cycles(n, k):
+    return k + n - 1
 
-def time_per_instruction_ns(cpi, period_ns):
-    return cpi * period_ns
 
-print(ideal_cycles(50, 5))
-print(round(ideal_speedup(50, 5), 2))
-print(cpi_with_stalls(2000, 300))
-print(execution_ms(2000000, 1.17, 2000000000))
-print(time_per_instruction_ns(1.4, 0.5))
-print(time_per_instruction_ns(1.05, 0.7))`,
-      explanation: "Each function mirrors one derivation in the lesson: cycles add stages minus one instead of multiplying, speedup divides sequential stage-times by overlapped cycles, CPI adds stall cycles per instruction to the ideal base, and execution time converts the full product to milliseconds. The final comparisons price CPI together with clock period, which is the only fair same-instruction-count comparison between processors.",
+def speedup(n, k):
+    return (n * k) / pipeline_cycles(n, k)
+
+
+def cpi(base, *stalls):
+    return base + sum(stalls)
+
+
+def amdahl(fraction, factor):
+    return 1 / ((1 - fraction) + fraction / factor)
+
+
+def one_bit(outcomes, start=0):
+    """Predict the last outcome; return (misses, predictions)."""
+    last, misses, predictions = start, 0, []
+    for taken in outcomes:
+        prediction = last
+        predictions.append(prediction)
+        if prediction != taken:
+            misses += 1
+        last = taken
+    return misses, predictions
+
+
+def two_bit(outcomes, start=1):
+    """Saturating 2-bit counter in states 0..3 (0 = strong not taken)."""
+    state, misses, states = start, 0, []
+    for taken in outcomes:
+        prediction = 1 if state >= 2 else 0
+        if prediction != taken:
+            misses += 1
+        state = min(3, state + 1) if taken else max(0, state - 1)
+        states.append(state)
+    return misses, states
+
+
+def dynamic_power(voltage_ratio, frequency_ratio, base_power=1.0):
+    return base_power * voltage_ratio ** 2 * frequency_ratio
+
+
+# ---------------------------------------------------------------- checks
+
+# Ideal cycles and speedup.
+assert pipeline_cycles(100, 5) == 104
+assert pipeline_cycles(50, 5) == 54
+assert abs(speedup(50, 5) - 250 / 54) < 1e-12
+assert speedup(10 ** 6, 5) < 5
+
+# CPI from the worked mix.
+assert abs(cpi(1, 0.125, 0.2, 0.05) - 1.375) < 1e-12
+
+# Amdahl.
+assert abs(amdahl(0.2, 5) - 1.190476) < 1e-5
+assert abs(amdahl(0.2, 1e9) - 1.25) < 1e-6
+
+# Predictor traces.
+assert one_bit([1, 1, 1, 1, 0])[0] == 2
+assert two_bit([1, 1, 1, 1, 0])[0] == 2
+assert one_bit([1, 1, 1, 0, 1, 1, 1, 1])[0] == 3
+assert two_bit([1, 1, 1, 0, 1, 1, 1, 1])[0] == 2
+assert two_bit([1, 0, 1, 0])[0] == 4
+assert one_bit([1, 0, 1, 0])[0] == 4
+
+# Power: f x1.5 with V x1.1.
+assert abs(dynamic_power(1.1, 1.5) - 1.815) < 1e-12
+assert abs(dynamic_power(1.2, 2) - 2.88) < 1e-12
+
+print('50 instructions, 5 stages: cycles', pipeline_cycles(50, 5), 'speedup', round(speedup(50, 5), 3))
+print('CPI from the worked mix:', cpi(1, 0.125, 0.2, 0.05))
+print('Amdahl f=0.2 s=5:', round(amdahl(0.2, 5), 3), '| ceiling:', amdahl(0.2, 1e9))
+print('TTTTN misses: 1-bit', one_bit([1, 1, 1, 1, 0])[0], '| 2-bit', two_bit([1, 1, 1, 1, 0])[0])
+print('TTTNTTTT misses: 1-bit', one_bit([1, 1, 1, 0, 1, 1, 1, 1])[0], '| 2-bit', two_bit([1, 1, 1, 0, 1, 1, 1, 1])[0])
+print('power V x1.2, f x2:', dynamic_power(1.2, 2))
+print('all pipelining checks passed')
+`,
+      explanation: `This script checks the chapter's arithmetic: ideal cycles and speedup for finite n, CPI from stall rates, Amdahl with its ceiling, 1-bit and 2-bit predictor simulations on patterns where each wins, and the V²f power scaling. Each block asserts a worked value, so a wrong fill/drain count or a predictor state update that should be a miss fails loudly.`,
     },
     diagram: {
-      title: "Five-stage pipeline with registers between stages",
-      caption: "Instructions advance one stage per cycle; pipeline registers carry values and control so stages can work on different instructions simultaneously.",
-      mermaid: `flowchart LR
-    IF[IF Fetch] --> R1[IF/ID register]
-    R1 --> ID[ID Decode and read]
-    ID --> R2[ID/EX register]
-    R2 --> EX[EX Execute and address]
-    EX --> R3[EX/MEM register]
-    R3 --> MEM[MEM Memory access]
-    MEM --> R4[MEM/WB register]
-    R4 --> WB[WB Write back]
-    EX -.->|Forwarding| EX
-    MEM -.->|Forwarding| EX`,
+      title: "Hazard, then fix",
+      caption: "Identify what can go wrong in the overlap, then choose the cheapest repair.",
+      mermaid: `flowchart TD
+S[Instruction in the pipeline] --> H{What can go wrong?}
+H -->|Resource conflict| A[Structural hazard]
+H -->|Needs an earlier result| B[Data hazard]
+H -->|Branch uncertainty| C[Control hazard]
+A --> A1[Duplicate the resource or stall]
+B --> B1[Forward from EX/MEM or MEM/WB]
+B1 --> B2{Still too late?}
+B2 -->|Load-use| B3[One bubble or reschedule]
+C --> C1[Predict: static or dynamic]
+C1 --> C2{Mispredicted?}
+C2 -->|Yes| C3[Flush and pay the penalty]
+C2 -->|No| C4[Continue, no penalty]
+A1 --> Z[CPI = 1 + stalls]
+B3 --> Z
+C3 --> Z
+C4 --> Z
+Z --> T[Time = IC × CPI × period]`,
     },
   },
 };
