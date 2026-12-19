@@ -2233,3 +2233,34 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-fsm-state.current { fill: var(--accent-soft); stroke: var(--accent-strong); stroke-width: 2.5; }
 .lw-fsm-name { fill: var(--ink); font-family: var(--font-mono); font-size: 10px; font-weight: 700; }
 .lw-row-current td { background: var(--accent-soft); color: var(--ink); font-weight: 700; }
+
+/* ------------------------------------------------------ ISA / addressing */
+
+.lw-isa-instruction {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface-2); font-family: var(--font-mono);
+}
+.lw-isa-instruction b { font-size: 0.95rem; color: var(--ink); }
+.lw-isa-arrow { color: var(--ink-3); }
+.lw-isa-operand { color: var(--accent-text, var(--ink)); }
+.lw-isa-formula {
+  padding: 8px 10px; border-left: 3px solid var(--accent-strong); border-radius: 0 8px 8px 0;
+  background: var(--surface-2); color: var(--ink-2);
+  font-family: var(--font-mono); font-size: 0.8rem; overflow-wrap: anywhere;
+}
+.lw-memory-tape { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
+.lw-mem-cell {
+  position: relative; display: grid; justify-items: center; gap: 1px;
+  padding: 5px 2px 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface);
+}
+.lw-mem-cell small { font-family: var(--font-mono); font-size: 0.55rem; color: var(--ink-3); }
+.lw-mem-cell b { font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink); }
+.lw-mem-cell.ea { border-color: var(--accent-strong); background: var(--accent-soft); }
+.lw-mem-cell.ptr { border-style: dashed; border-color: var(--lw-warm); }
+.lw-mem-tag {
+  position: absolute; top: -6px; right: -3px; padding: 0 3px; border-radius: 3px;
+  background: var(--accent-strong); color: var(--chalk);
+  font-family: var(--font-mono); font-size: 0.5rem; font-weight: 700;
+}
+.lw-mem-cell.ptr .lw-mem-tag { background: var(--lw-warm); }

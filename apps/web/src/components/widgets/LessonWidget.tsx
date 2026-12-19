@@ -14,6 +14,7 @@ import { KMapLab } from './KMapWidgets';
 import { GatesLab } from './GateWidgets';
 import { HazardLab } from './HazardWidgets';
 import { FsmLab } from './FsmWidgets';
+import { AddressingLab } from './IsaWidgets';
 
 /**
  * Renders an authored ```widget fence. The fence carries one JSON object with
@@ -62,6 +63,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'gates': return <GatesLab spec={spec} />;
     case 'hazard': return <HazardLab spec={spec} />;
     case 'fsm': return <FsmLab spec={spec} />;
+    case 'addressing': return <AddressingLab spec={spec} />;
     default:
       return (
         <div className="lw lw-unknown" role="note">

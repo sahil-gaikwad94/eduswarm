@@ -10,165 +10,763 @@ import type { TopicLesson } from "../topicLessons.js";
  */
 export const computerOrganization: Record<string, TopicLesson> = {
   "gate-cs-computer-organization-and-architecture-instruction-set-architecture-instruction-formats-addressing-modes": {
-    intro: `Think of an ISA as a shared rulebook between software and hardware, where each instruction is a short card naming an action and where its ingredients live. A tiny walkthrough finds the pocket or locker named on the card, does the operation, and moves to the next card, so changing the rulebook changes what every card means. An instruction set architecture (ISA) is the software-visible contract that defines which operations a processor can perform, which registers it can use, how instructions are encoded, how operands are located in memory, and how control moves from one instruction to the next. A high-level statement such as total = price x quantity is not executable by hardware directly. A compiler turns it into load, arithmetic and store instructions that obey that contract. The same calculation can be written in a three-address style that preserves both inputs, a two-address style that overwrites one input, an accumulator style that uses one implicit register, or a stack style that uses implicit stack operands. All four express the same arithmetic, but they differ in instruction count, encoding width and register pressure. Programs compiled for one ISA do not run on a different ISA merely because the processors share a clock speed, because instruction meaning, field layout and addressing rules are part of the contract itself.`,
-    foundations: `Machine state is the collection of values that determine what the next instruction will do: architectural register contents, the program counter (PC), memory contents, and any architecturally visible status. A register number selects a storage location; it is not the value stored there. If R1 is register 1 and it contains 500, the field says 1 while the operand is 500. Three quantities must never be merged. The address field or address expression is the information encoded in the instruction and registers. The effective address (EA) is the memory address calculated from that information. The operand value is the data found at that address, written M[EA] in this lesson. A load usually copies M[EA] into a destination register, so it copies the data, not the address. The PC identifies the instruction being fetched or executed under the stated convention. For fixed 4-byte instructions with no control change, PC_next = PC + 4; for a 2-byte compressed instruction the step is 2, and a taken branch replaces the sequential value with its target. A byte-addressed memory gives each byte its own address, so an n-bit address space holds 2 to the power n byte locations. Register-field width is a separate quantity: identifying one of N registers needs the smallest k with 2 to the power k at least N.`,
+    intro: `An instruction set architecture (ISA) is the contract between software and hardware: the instructions, registers, data types, addressing modes, memory model, and the way exceptions and I/O are exposed. It says *what* a machine computes, not *how* the chip implements it. Two very different microarchitectures can implement the same ISA, and one processor family can span years of implementations, which is why the ISA is the stable interface that compilers target.
+
+For GATE CSE this chapter is the vocabulary for everything that follows in computer organisation. Instruction formats decide how many bits go to opcodes, registers and immediates; addressing modes decide where an operand comes from and how many memory accesses an instruction costs; byte addressing, word size, endianness and alignment decide how data is laid out and how fast it can be fetched. These are also the details that make real programs non-portable at the binary level: the same integer can appear reversed on a different-endian machine.
+
+The chapter is organised as: the ISA contract and the RISC/CISC trade-off, machine state (registers, PC, stack pointer, flags), instruction formats from zero- to three-address, operand sources and the effective address, the full menu of addressing modes (with an interactive memory-path lab), instruction encoding and bit budgets, byte addressing and endianness, stack machines, the instruction cycle, and the exam patterns that combine them.`,
+    prereq: `This chapter assumes binary arithmetic, basic digital logic and a first look at computer organisation. Use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Binary and hex | Convert between 0x2A, 42 and 101010₂ | Hex groups 4 bits: 0x2A = 0010 1010 |
+| Two's complement | Interpret an 8-bit pattern as signed | 0xDB = −37 at 8 bits |
+| Memory as an array | Read M[address] as a byte | Addresses are indexes; values are contents |
+| Registers | Treat them as named, fast storage | R0, R1, …, PC, SP |
+| Stack | Push and pop with last-in first-out | Postfix: 3 4 + means 3 + 4 |
+| Basic arithmetic | Evaluate simple expressions | Keep operand order for − and ÷ |
+| Units | Convert between bits, bytes, KB, MB | 1 byte = 8 bits; 2¹⁰ bytes = 1 KiB |
+| Frequency and time | Relate clock rate and cycle time | 2 GHz means 0.5 ns per cycle |
+
+One warm-up in the chapter's own language: a single instruction has an opcode, some operand fields, and a meaning that depends on the addressing mode. Read everything else as an extension of that sentence.`,
+    foundations: `Throughout, a machine has registers $R_0, \\dots, R_{n-1}$, a program counter $PC$, an instruction register $IR$, a stack pointer $SP$ and a memory $M$ indexed by byte address.
+
+- **ISA:** the architectural contract (instructions, registers, data types, addressing modes, memory model, exceptions). The **microarchitecture** is one implementation of it.
+- **Instruction:** an opcode plus operand fields, written \`OP dst, src\` (or in other orders depending on the ISA). Example: \`LOAD R1, 100(R2)\`.
+- **Operand sources:** immediate (in the instruction), register, or memory. The **effective address** $EA$ is the memory address an instruction actually uses, computed from the mode.
+- **Mode syntax used here:** \`#25\` immediate, \`100\` direct, \`@100\` indirect, \`R2\` register, \`(R2)\` register indirect, \`100(R2)\` indexed/base-displacement, \`20(PC)\` PC-relative, \`(R2)+\` autoincrement.
+- **Instruction formats:** $k$-address styles: 3-address \`ADD R1,R2,R3\`, 2-address \`ADD R1,R2\`, 1-address \`ADD 100\`, 0-address (stack) \`ADD\`.
+- **Byte addressing:** $M$ is byte-indexed; a word of $w$ bytes at address $a$ occupies $a, \\dots, a+w-1$, and word-aligned means $a \\bmod w = 0$.
+- **Endianness:** big-endian stores the most significant byte at the lowest address; little-endian stores the least significant byte there.
+- **Load–store ISA:** only LOAD/STORE access memory; other instructions use registers. A register–memory ISA allows operands in memory directly.
+- **Clock and CPI:** instructions per program $= \\sum$ dynamic counts; cycles $= \\sum (\\text{CPI}_i \\cdot \\text{count}_i)$; time $=$ cycles $\\times$ cycle time. The ISA affects instruction count and encoding size, the microarchitecture affects CPI and clock.`,
     concepts: [
       {
-        title: "Start with one instruction, like a one-line recipe card",
-        body: `Picture a recipe card for a tiny machine that must compute (a + b) x c, where a is 14, b is 6 and c is 3. An instruction is one step written on such a card. Its opcode is the verb at the front, such as ADD or MUL, and its operands are the values or named pockets that verb acts on. A register is a named pocket inside the processor, so R1, R2 and R3 are pocket labels, not the numbers 14, 6 and 3 themselves. Step one, ADD R4, R1, R2, opens pockets R1 and R2, adds 14 + 6, and puts 20 into pocket R4. Step two, MUL R5, R4, R3, opens the pocket just filled and pocket R3, multiplies 20 x 3, and puts 60 into R5. Now picture memory as a wall of numbered lockers. An address is a locker number you work out, called the effective address, and the operand is the item inside that locker. A load copies the item into a pocket; it does not move the locker or copy its number except as a means of finding it. Keep that recipe-card picture in mind, because every addressing mode below is only a different way of writing down where the next value is to be found, and every format is only a way of fitting the verb and pocket labels onto one card.`,
+        title: "The ISA contract",
+        body: `An ISA is the interface a compiler targets and a processor implements. The layers: high-level program → compiler → assembly/ISA → microarchitecture (pipeline, caches, execution units) → gates. The ISA is the stable middle layer: x86, ARM, RISC-V and MIPS are ISAs, while "5-stage RISC pipeline with an L1 cache" is an implementation.
+
+An ISA specifies:
+- the instruction set (operations, formats, encodings);
+- the programmer-visible registers and their widths;
+- data types and their representation (integers, floats, widths);
+- addressing modes and the memory model (byte vs word addressable, endianness);
+- exception/interrupt behaviour and the privileged/interface model;
+- I/O conventions.
+
+The **programmer's model** is what code can see; branch predictors, caches, pipeline registers and reorder buffers are microarchitectural and invisible (except through performance). This separation is why the same binary runs on processors of different generations and speeds.
+
+> **Common trap.** Confusing ISA with implementation. Clock frequency, number of pipeline stages and cache size are not part of the ISA.
+
+**Quick self-check.** Two processors at 1 GHz and 3 GHz can implement the same ISA; the faster one is a better microarchitecture, not a different architecture.`,
       },
       {
-        title: "The contract software sees versus how the chip builds it",
-        body: `The ISA answers what an instruction means to software. The microarchitecture answers how one processor implements that meaning internally. An ISA may define ADD R3, R1, R2 as R3 gets R1 + R2 while preserving R1 and R2. One implementation may use a simple ALU in one stage; another may pipeline, rename registers or decode the instruction into internal micro-operations. The architectural outcome must still match the contract. RISC designs tend toward regular formats, load-store arithmetic and many general-purpose registers. CISC designs historically offered richer operations, more addressing forms and variable-length encodings. Those are tendencies, not cycle guarantees. Edge case: a modern CISC processor can decode a complex instruction into several simpler internal operations, and a RISC processor can still take many cycles for a cache-missing load. In a problem, use the stated ISA model before using a RISC or CISC label as evidence.`,
+        title: "RISC versus CISC",
+        body: `RISC and CISC are design philosophies, not a binary classification.
+
+**RISC (reduced instruction set).** Fixed-length instructions, load–store memory model (only LOAD/STORE access memory), many general registers, simple addressing modes, few instruction formats. The goal is a fast, regular pipeline: decode once, one instruction per cycle. Examples: MIPS, ARM, RISC-V, SPARC.
+
+**CISC (complex instruction set).** Variable-length instructions, memory operands allowed in arithmetic, rich addressing modes, many specialised instructions. The goal is fewer, denser instructions and less code. Examples: x86, VAX.
+
+**The trade-off.** A CISC program usually executes fewer instructions, but each may take more cycles and be harder to pipeline; a RISC program uses more instructions, each simpler. Performance is cycles per program, and it factors as
+time = instruction count × CPI × cycle time.
+No side wins in principle. Modern x86 decodes complex instructions into RISC-like micro-ops, and ARM has added complex instructions, so the labels describe history more than hardware.
+
+**Code size matters** for embedded caches and memory bandwidth (CISC's variable length wins), while decode complexity and scheduling favour fixed length (RISC).
+
+> **Common traps.** "RISC always executes faster" is false without the full product; and "RISC has fewer instructions" confuses the *size of the instruction set* with the *number executed by a program*.
+
+**Quick self-check.** If a CISC program has 100 instructions at CPI 3 and a RISC program 160 instructions at CPI 1.2, the cycle counts are 300 versus 192: here RISC wins, but different CPI values could reverse it.`,
       },
       {
-        title: "Pricing a design, not counting instructions: the CISC-RISC trade",
-        body: `A design is priced by elapsed time, and the pricing equation is CPU time = dynamic instruction count x CPI x clock period. A CISC-leaning design tries to shrink the dynamic instruction count with richer operations and addressing forms, but those operations may need several cycles, longer decode and more varied lengths. A RISC-leaning design may need more dynamic instructions for the same job, yet each one is regular, can often retire near CPI 1 after stalls are priced in, and permits a shorter clock period with easier pipelining. Neither tendency is a result by itself. Halving the instruction count while tripling CPI loses time, and adding cheap instructions while cutting CPI by a larger factor wins time. The counts must be dynamic counts for the loop that actually runs, not lines of static code. Modern parts blur the labels, since a CISC front end may decode into RISC-like internal operations and a RISC core may still stall for many cycles on a missing load. In a problem, demand the three priced quantities, instruction count, average CPI and clock period, before accepting either label as evidence of speed.`,
+        title: "Machine state: registers, PC, stack and flags",
+        body: `The machine state is the set of values a program can observe and change.
+
+**Registers.** General-purpose registers hold operands and addresses; special ones include:
+- **PC (program counter):** the address of the next instruction to fetch. During execution of an instruction it already points ahead.
+- **IR (instruction register):** the current instruction, latched after fetch.
+- **MAR/MDR:** memory address and data registers inside the interface to memory.
+- **SP (stack pointer):** the top of the runtime stack.
+- **Status/flags register:** condition codes from the ALU, typically Z (zero), N (negative), C (carry), V (signed overflow).
+- Floating-point/vector registers and control registers (mode bits, interrupt masks).
+
+**The stack.** Stacks grow downward on most machines: to push a 4-byte word, \`SP ← SP − 4; M[SP] ← value\`; to pop, \`value ← M[SP]; SP ← SP + 4\`. The order matters: address decrement precedes the store on push and follows the load on pop.
+
+**Flags are set by the ALU.** A comparison is often just a subtraction whose result is discarded while the flags are kept (e.g., \`CMP A, B\` sets Z when A = B).
+
+**Visible versus internal.** Registers and memory are part of the programmer's model; pipeline latches and TLB entries are not.
+
+> **Common traps.** Thinking the PC points at the executing instruction (it usually points at the next one by the time operands are fetched), and reversing the SP update order for push.
+
+**Quick self-check.** With SP = 1000 and 4-byte words, after pushing 7 the value is at M[996] and SP = 996; popping returns 7 and SP = 1000.`,
       },
       {
-        title: "Registers, PC, stack pointer and machine state",
-        body: `General-purpose registers hold integers, addresses, pointers and temporary results. Special-purpose registers have architectural roles: the PC points to the next instruction to fetch under the ISA convention, the stack pointer SP tracks the current stack position, a frame or base pointer can anchor a procedure frame, a link register can hold a return address, and a status register may expose flags where the ISA defines them. Not every ISA exposes all of these separately. A downward-growing stack push commonly decrements SP and then stores at M[SP]; a pop loads from M[SP] and then increments SP, but the growth direction and update order are conventions to read from the problem. Example: a fixed 4-byte call at address 800 saves return address 804 when the stated convention saves the sequential next address. Edge case: PC_next = PC + 4 fails for compressed 2-byte instructions, branches, jumps, calls and exceptions, so instruction length and control flow always come first.`,
+        title: "Instruction formats and k-address styles",
+        body: `An instruction format is the layout of fields in the instruction word: an opcode plus the operands. The number of explicitly named operands gives the "address count".
+
+**k-address styles** for computing \`X = A*B + C*D\`:
+
+- **3-address** (\`MUL R1,A,B\`; \`MUL R2,C,D\`; \`ADD X,R1,R2\`): 3 instructions. Each result goes to a new register, no operand is destroyed.
+- **2-address** (\`MOV R1,A\`; \`MUL R1,B\`; \`MOV R2,C\`; \`MUL R2,D\`; \`ADD R1,R2\`; \`MOV X,R1\`): 6 instructions. \`R1 = R1 op src\` overwrites one source, so MOVs are needed.
+- **1-address** (accumulator, \`LOAD A\`; \`MUL B\`; \`STORE T\`; \`LOAD C\`; \`MUL D\`; \`ADD T\`; \`STORE X\`): 7 instructions. One operand is implicit (the accumulator).
+- **0-address** (stack, postfix \`A B * C D * +\`): \`PUSH A\`; \`PUSH B\`; \`MUL\`; \`PUSH C\`; \`PUSH D\`; \`MUL\`; \`ADD\`; \`POP X\`: 8 instructions.
+
+So fewer addresses per instruction means more instructions per program, but each instruction is shorter and simpler. This is the RISC/CISC trade again at the level of operand fields.
+
+**Encoding.** A fixed-length format wastes bits on small opcodes and immediates; a variable-length format saves space but makes decoding harder (you may not know the length until the opcode is decoded). Fields must be wide enough for the registers and immediates they name: a machine with 32 registers needs 5-bit register fields, and an opcode for $2^{6}$ operations needs 6 bits.
+
+> **Common traps.** Counting MOVs as free (they are instructions), and forgetting that 2-address form destroys a source.
+
+**Quick self-check.** For \`X = A + B + C\`, 3-address needs 2 ADDs; 2-address needs \`MOV R1,A; ADD R1,B; ADD R1,C; MOV X,R1\` (4, or 3 if the result may stay in R1); 1-address needs \`LOAD A; ADD B; ADD C; STORE X\` (4); and a stack needs \`PUSH A; PUSH B; ADD; PUSH C; ADD; POP X\` (6).`,
       },
       {
-        title: "Instruction formats and zero- to three-address styles",
-        body: `A machine instruction is a bit pattern whose fields may include an opcode, source-register fields, a destination field, a function sub-opcode and an immediate. The number of explicit operand fields describes the style. In three-address style, ADD R3, R1, R2 means R3 gets R1 + R2 and both sources survive. In two-address style, ADD R1, R2 means R1 gets R1 + R2, so the old R1 value is consumed. In accumulator style, ADD X means AC gets AC + M[X], with AC implicit. In stack style, a bare ADD pops two stack values, adds them and pushes the result, with no register fields at all. Trace z = (a + b) x c in three-address style with ADD R3, R1, R2 then MUL R4, R3, R5. In stack style the sequence is PUSH a, PUSH b, ADD, PUSH c, MUL. Edge case: the style name counts explicit fields, not internal work; a zero-address ADD still reads two operands, they are just implicit.`,
+        title: "Operands, effective addresses and the instruction cycle",
+        body: `An operand can live in three places, and the instruction must say which.
+
+- **In the instruction (immediate):** the value is a field, \`#25\`. No address, no memory access, but the value is fixed at assembly time.
+- **In a register:** the field names a register, \`R2\`. Fast, no memory access.
+- **In memory:** the field is (part of) an address, or a pointer to one.
+
+The **effective address** $EA$ is the memory address the instruction actually uses. It is computed from the mode and any fields:
+
+| mode | EA formula | operand |
+|---|---|---|
+| direct | $EA = A$ | $M[A]$ |
+| indirect | $EA = M[A]$ | $M[M[A]]$ |
+| register indirect | $EA = R$ | $M[R]$ |
+| indexed | $EA = A + R$ | $M[A+R]$ |
+| base + displacement | $EA = R + A$ | $M[R+A]$ |
+| PC-relative | $EA = PC + A$ | $M[PC+A]$ |
+
+The distinction EA versus operand is the most-tested idea: $EA$ is an address, the operand is the data found there. Indirect addressing has an address that is itself read from memory, which is why it costs two memory accesses.
+
+In a load–store machine the operand fetch stage may access memory only for LOAD/STORE; in a register–memory machine any instruction might. Either way, the instruction cycle is fetch → decode → EA computation → operand fetch → execute → write back.
+
+> **Common traps.** Saying "the operand is 100" when 100 is the EA; treating PC-relative as absolute (the PC has already advanced); and counting memory accesses for the instruction fetch itself when the question asks about operand accesses (read the wording).
+
+**Quick self-check.** \`LOAD R1, 100(R2)\` with R2 = 40: EA = 140, operand = M[140], one operand memory access.`,
       },
       {
-        title: "Where the operand hides: in the instruction, a register, or memory",
-        body: `Immediate addressing puts the operand value itself in the instruction, so ADDI R1, R2, 12 with R2 = 8 gives R1 = 20 with no data-memory read for that operand. Register addressing names the storage directly: ADD R3, R1, R2 with R1 = 7 and R2 = 9 gives 16, and there is no memory EA for those operands. Direct addressing encodes the address: LOAD R1, [500] gives EA = 500 and R1 = M[500]. Register-indirect addressing puts the address in a register: if R2 = 500 and M[500] = 37, then EA = R2 = 500 and the loaded value is 37. Memory-indirect addressing dereferences twice: if the instruction refers to address 100, M[100] = 800 and M[800] = 42, then EA = 800 and the operand is 42. Edge case: stopping after the first dereference in memory-indirect mode loads the pointer 800 instead of the operand 42.`,
+        title: "Addressing modes",
+        body: `The addressing mode is the menu of ways an instruction names its operand.
+
+\`\`\`widget
+{"kind":"addressing"}
+\`\`\`
+
+**Try it.** Start on Indexed and move R2: the effective address slides with the register. Switch to Indirect and watch the extra hop (A holds a pointer, not the operand). Then try PC-relative and change nothing: the address depends on where the instruction sits, which is exactly why it makes code position-independent.
+
+**The standard modes and their uses.**
+
+| mode | syntax | memory accesses | typical use |
+|---|---|---|---|
+| immediate | \`#25\` | 0 | constants |
+| register | \`R2\` | 0 | local variables, fastest |
+| direct | \`100\` | 1 | globals, fixed addresses |
+| indirect | \`@100\` | 2 | pointers, dynamic addresses |
+| register indirect | \`(R2)\` | 1 | pointer in a register |
+| indexed | \`100(R2)\` | 1 | array element: base + index |
+| base + displacement | \`100(R3)\` | 1 | struct field, stack frame |
+| PC-relative | \`20(PC)\` | 1 | branches, position independence |
+| autoincrement | \`(R2)+\` | 1 | stack, string copy, list traversal |
+
+**Why so many?** Each balances instruction bits, memory traffic and flexibility. Immediate and register are cheapest; direct needs a full address field; indirect adds a second memory read but allows a pointer to change without rewriting the instruction; indexed and base-displacement let one instruction serve a whole array or record by varying a register.
+
+> **Common traps.** Indexed and base+displacement are the same arithmetic with different intent (index is scaled element number, base is a frame pointer). PC-relative is relative to the *updated* PC, not to the branch's own address. Autoincrement changes the register as a side effect.
+
+**Quick self-check.** \`LOAD R1, (R2)+\` with R2 = 100 loads M[100] and leaves R2 = 101 (for byte addressing with a 1-byte element).`,
       },
       {
-        title: "Base, displacement, indexed, PC-relative and auto-update modes",
-        body: `Base-plus-displacement addressing computes EA = Base + Displacement. With R4 = 1000 and displacement 24, EA = 1024; with displacement -12, EA = 988. Indexed addressing adds an element index, often scaled: EA = Base + Index x ElementSize + Displacement when a displacement is also present. An array at byte address 4000 with 4-byte elements and index 3 gives EA = 4000 + 3 x 4 = 4012, because the index counts elements while byte addresses count bytes. PC-relative addressing computes Target = PC_base + Offset for branches and some data references. If the branch is at address 1000 with a 4-byte length and the base is the next instruction, PC_base = 1004, so an offset of +20 gives target 1024; if the base is the current instruction, the same offset gives 1020. Auto-increment and auto-decrement modes update the register before or after the access depending on the stated convention. Edge case: never insert a scale factor, PC increment or sign extension that the problem statement has not specified. Why this addition works: effective-address arithmetic is location arithmetic performed before any memory trip. A base register carries a large, changing pointer such as the start of an array or a structure, while a short displacement picks a nearby field inside it, so one opcode and one encoding style can serve countless objects without spending bits on a full address every time. An index counts elements rather than bytes, and the scale converts that element count into the byte distance the memory actually uses. PC-relative addressing works because nearby branches and nearby data are common, so a small signed offset reaches them from an anchor the machine already knows. The formula also has sharp limits. A short signed displacement cannot reach a far object, an index beyond the allocated array still produces an address because the adder knows arithmetic, not bounds, fixed-width address addition wraps around its modulus, and a misaligned result may be slowed or may fault depending on the machine. Most importantly, the formula yields only a location; it never guarantees that the location is valid, permitted or suitably aligned.`,
+        title: "Comparing modes: cost and use cases",
+        body: `Choosing a mode is a cost decision, and GATE loves the counting.
+
+**Memory accesses per operand.**
+
+| group | modes | accesses |
+|---|---|---|
+| no memory | immediate, register | 0 |
+| one memory | direct, register indirect, indexed, base+disp, PC-relative, autoincrement | 1 |
+| two memory | indirect (memory indirect) | 2 |
+
+For an instruction like \`ADD R1, <operand>\`, add one access for the operand fetch plus (usually) one for the instruction fetch, which is why exam questions say "excluding instruction fetch" or not. Read the wording.
+
+**Instruction length.** Immediate operands cost bits in the instruction (a 16-bit immediate is 16 bits every time it appears); register operands cost $\\lceil\\log_2(\\#\\text{registers})\\rceil$ bits; memory operands cost as many address bits as the ISA uses (unless base-relative with a smaller displacement). There is a three-way trade between instruction size, number of instructions and memory accesses.
+
+**Matching mode to job.**
+- constant → immediate;
+- loop counter → register;
+- global variable → direct;
+- array element → indexed;
+- record field → base + displacement;
+- pointer variable → indirect or register indirect;
+- linked-list node → register indirect with autoincrement;
+- branch target → PC-relative;
+- local variable → SP-relative.
+
+> **Common traps.** Double indirection counted as one access, forgetting the register update of autoincrement, and treating a displacement as a full address.
+
+**Quick self-check.** \`ADD R1, @100\` costs 2 operand memory accesses (read M[100] to get the EA, then read the operand). \`ADD R1, 100(R2)\` costs 1.`,
       },
       {
-        title: "Counting bits to fit an instruction into a fixed width",
-        body: `Instruction formats are exercises in a finite bit budget. A k-bit opcode or field encodes at most 2 to the power k patterns. Identifying one of 48 registers needs 6 bits because 2 to the power 5 = 32 is too small and 2 to the power 6 = 64 is enough. Consider a fixed 32-bit instruction with a 6-bit opcode, three 5-bit register fields and a 3-bit function field. The used width is 6 + 5 + 5 + 5 + 3 = 24 bits, leaving 32 - 24 = 8 bits for an immediate or other fields. A claimed 12-bit immediate after those fields would need 36 bits and cannot fit in this format. Real ISAs use several formats, such as register-register, immediate, store and branch layouts, keep register fields in consistent positions where possible, and split immediate bits when a format needs alignment or a wide offset. Edge case: register identifier width is not register width; a 5-bit field can select one of 32 registers that each hold 32 or 64 bits. Why powers of two appear here: each extra identifier bit can be 0 or 1 independently of the others, so the number of distinguishable patterns doubles with every added bit. Some patterns may be left unused, and that waste is the price of a fixed-width field that can name the largest register file in the family. The counting assumptions break when the machine is not one fixed format at all. A variable-length instruction set uses different layouts for different instruction classes, escape patterns can repurpose an opcode space that first looked exhausted, and compressed forms may pack fields in positions that a single wide format never uses. The safe method is therefore to count the fields of the actual format named in the problem, check whether its immediate is signed or unsigned, and only then subtract from the total width. A signed field of width w covers a range centred on zero, while an unsigned field of the same width covers twice as many positive steps from zero, so the sign rule changes what values fit even when it does not change how many patterns exist.`,
+        title: "Instruction encoding and bit budgets",
+        body: `Instruction encoding is a bit-budget problem: every field competes for the same word.
+
+**A 32-bit RISC-style layout.**
+- R-type: opcode 6 | rs 5 | rt 5 | rd 5 | shamt 5 | funct 6 = 32.
+- I-type: opcode 6 | rs 5 | rt 5 | immediate 16 = 32.
+- J-type: opcode 6 | address 26 = 32.
+
+The register fields are 5 bits because the ISA has 32 registers; the immediate is 16 bits, interpreted as signed (range $-2^{15}$ to $2^{15}-1$) or unsigned ($0$ to $65535$) depending on the opcode, and sign-extended when used in a 32-bit adder.
+
+**Opcode expansion.** Suppose a 12-bit instruction has a 4-bit opcode and two 3-bit register fields. If 8 opcodes are used for two-register instructions, the other 8 remain. For one-register instructions, the unused register field can extend the opcode: $8 \\times 2^{3} = 64$ additional one-register opcodes. This layered (escape) encoding is how variable-length opcode spaces work.
+
+**Immediate range.** A $k$-bit signed immediate spans $[-2^{k-1}, 2^{k-1}-1]$; unsigned spans $[0, 2^{k}-1]$. The same bits mean different numbers depending on signedness, exactly as in the earlier chapter.
+
+**Size trade-offs.** Fixed-length instructions simplify fetch and decode (the PC advances by a constant); variable-length instructions save code size but need more decode logic and can straddle word boundaries.
+
+> **Common traps.** Fields that overlap beyond the word size, forgetting padding/alignment bits, and assuming an immediate is unsigned when the instruction sign-extends it.
+
+**Quick self-check.** 32 registers need 5-bit fields; 6-bit opcode plus two 5-bit registers plus a 16-bit immediate is $6+10+16 = 32$ bits exactly.`,
       },
       {
-        title: "Byte addressing, word size, endianness, alignment and load-store form",
-        body: `Byte-addressed memory assigns one address per byte, so a 32-bit word at address 100 occupies bytes 100, 101, 102 and 103. Word size, address size, instruction length and memory-transfer size are four different parameters. A 30-bit byte address space holds 2 to the power 30 bytes = 1 GiB even if general-purpose registers are 64 bits wide. Endianness fixes byte order inside a multi-byte value: storing 0x12345678 at address 100 big-endian places 12, 34, 56, 78 at 100 to 103, while little-endian places 78, 56, 34, 12 there. Alignment adds a divisibility rule: a naturally aligned 4-byte word has an address divisible by 4, so address 1008 is aligned and 1002 is not. In a load-store ISA, ordinary arithmetic works on registers and explicit loads and stores move data between registers and memory. Edge case: whether an unaligned access is allowed, split, slowed or trapped is ISA-specific, and a signed byte load sign-extends while an unsigned byte load zero-extends the same stored byte.`,
+        title: "Byte addressing, endianness and alignment",
+        body: `Memory is a byte-indexed array in most machines, and how multi-byte values sit in it matters.
+
+**Byte addressing.** Address $a$ names one byte. A $w$-byte word occupies $a, a+1, \\dots, a+w-1$. With 32-bit addresses there are $2^{32}$ bytes $= 4$ GiB addressable. A machine whose addresses name words instead has $2^{32}$ words, four times the bytes for 4-byte words.
+
+**Endianness.** The 32-bit value \`0x12345678\` at address 100:
+
+| byte | big-endian | little-endian |
+|---|---|---|
+| 100 | 12 | 78 |
+| 101 | 34 | 56 |
+| 102 | 56 | 34 |
+| 103 | 78 | 12 |
+
+Big-endian puts the most significant byte first (network order, many embedded CPUs); little-endian puts the least significant byte first (x86, ARM in its usual mode). The integer value is unchanged; only the byte order differs. It matters when code reads bytes individually, casts pointers between types, or exchanges data over a network.
+
+**Alignment.** A $w$-byte access is aligned when the address is a multiple of $w$. Unaligned access may take two memory cycles, be handled by the OS, or be illegal. Compilers insert padding in structs to keep fields aligned, which is why \`sizeof\` can exceed the sum of the field sizes.
+
+**Arrays.** Element $i$ of an array of 4-byte integers starting at $B$ lives at $B + 4i$: this is exactly the indexed addressing mode with a scale factor.
+
+> **Common traps.** Assuming endianness changes numeric arithmetic (it does not, only the byte layout), and forgetting struct padding when computing offsets.
+
+**Quick self-check.** On a little-endian machine, the low byte of \`0x12345678\`, \`0x78\`, is at the lowest address 100.`,
+      },
+      {
+        title: "Stack machines and postfix evaluation",
+        body: `A stack machine has no named operands: instructions take their inputs from the top of the stack and push the result back. That makes them 0-address machines, and the natural language is postfix (reverse Polish) notation.
+
+**Evaluation.** Infix \`(3 + 4) * 5\` becomes postfix \`3 4 + 5 *\`. Execute: push 3, push 4, \`+\` pops 4 and 3 and pushes 7, push 5, \`*\` pops 5 and 7 and pushes 35.
+
+**Infix to postfix** (shunting-yard rules): output operands as they come; for an operator, pop and output while the stack top has higher or equal precedence; push. Swap to prefix by reading right to left.
+
+**Trees.** A binary expression tree gives postfix = post-order, prefix = pre-order, infix = in-order (with parentheses needed to restore the shape). Stack evaluation is a post-order traversal.
+
+**Pros and cons.** Stack code is compact and the machine simple (no register allocation), which is why the JVM and Forth use it. The cost is stack traffic: every operation pushes and pops memory, and the stack is a sequential bottleneck.
+
+**Useful stack operations.** \`DUP\` (duplicate top), \`SWAP\`, \`OVER\`, \`ROT\`, and \`PUSH/POP\` for transferring to registers.
+
+> **Common traps.** Operand order for non-commutative operations: postfix \`a b −\` means $a - b$, because $b$ was pushed last and is popped first. And \`a b c + *\` is $a \\cdot (b + c)$, not $(a+b)\\cdot c$, so evaluate step by step.
+
+**Quick self-check.** \`5 2 3 * −\` = $5 - (2\\cdot3) = -1$; \`2 3 * 5 −\` = $6 - 5 = 1$.`,
+      },
+      {
+        title: "Instruction counts, CPI and timing",
+        body: `Every instruction goes through the same cycle, and the cycle is where the memory-access counts come from.
+
+**The cycle.**
+1. **Fetch:** $MAR \\leftarrow PC$; read memory; $IR \\leftarrow M[MAR]$; $PC \\leftarrow PC + \\text{instruction size}$.
+2. **Decode:** identify opcode and operand fields.
+3. **Effective address:** compute $EA$ if any operand is in memory.
+4. **Operand fetch:** read the operand(s) from registers or memory.
+5. **Execute:** ALU operation.
+6. **Write back:** store the result in a register or memory.
+
+An instruction that touches memory for its operand therefore costs at least 2 memory accesses including the fetch, and indirect addressing costs 3. A register-only instruction costs 1 (the fetch). This is why "how many memory accesses" questions always ask you to state whether the instruction fetch is included.
+
+**Counting and timing.** For a program with instruction mix $\\{(op_i, count_i, CPI_i)\\}$:
+cycles $= \\sum count_i \\cdot CPI_i$,
+time $= cycles \\times$ cycle time $= \\frac{cycles}{f}$.
+Example: $10^{6}$ instructions, average CPI $1.5$, clock $2$ GHz ⇒ $1.5\\times10^{6}$ cycles ⇒ $0.75$ ms.
+
+**ISA versus microarchitecture in the formula.** The ISA fixes the instruction count for a given compiler (roughly), the microarchitecture fixes CPI and frequency. RISC/CISC arguments are really about which product is smaller.
+
+> **Common traps.** Forgetting that variable-length instructions advance the PC by their size, not by 1; counting memory accesses without the fetch when the question asks with it; and mixing nanoseconds with gigahertz (1 GHz = 1 ns per cycle).
+
+**Quick self-check.** A \`LOAD\` with an indirect operand has 3 memory accesses total (fetch, pointer, data), while \`ADD R1, R2\` has 1.`,
+      },
+      {
+        title: "An ISA exam checklist",
+        body: `Pull the chapter together and list the traps that exam questions exploit.
+
+**One question, six readings.** For any instruction, identify: (1) the ISA (what it means), (2) the format (where the fields are), (3) the mode (how EA is computed), (4) the memory accesses, (5) the register/memory changes, and (6) the timing. Most ISA questions are one of these six.
+
+**The trap list.**
+- EA is not the operand: \`100\` names an address, \`M[100]\` is the data.
+- Indirect addressing costs two operand accesses, not one.
+- PC-relative uses the updated PC, and it is what makes code position-independent.
+- Indexed and base-displacement are the same arithmetic with different intent.
+- Autoincrement changes the register as a side effect.
+- Endianness changes byte order, not the integer.
+- Unaligned accesses may cost extra cycles or fault.
+- A byte-addressable machine with 32-bit addresses has $2^{32}$ bytes, not words.
+- Opcode expansion uses the unused register field as an extended opcode.
+- Immediate fields are signed or unsigned by opcode, and sign-extended.
+- 2-address instructions destroy a source; MOVs count as instructions.
+- Stack postfix order matters for subtraction and division.
+- Carry out is not signed overflow (from the earlier chapter).
+- The instruction fetch is a memory access; whether it counts depends on the wording.
+
+**Exam strategy.** Write the fields, compute the EA, count the accesses, then evaluate the operand. For encoding questions, add the field widths and compare to the word size. For endianness, write the bytes in address order. For stack questions, evaluate step by step on paper.
+
+**Quick self-check.** \`LOAD R1, @100\` with M[100] = 120 and M[120] = 7: EA = 120, operand = 7, 2 operand accesses.`,
       },
     ],
     worked: [
       {
-        title: "Trace an indexed load, immediate add and store with full machine state",
-        body: `Given R1 = 1000, R2 = 3, R3 = 0, word size 4 bytes and M[1012] = 30, execute LOAD R3, [R1 + R2 x 4], then ADDI R3, R3, 5, then STORE [R1 + 4], R3. Step 1, indexed load: EA = 1000 + 3 x 4 = 1000 + 12 = 1012. Step 2, read memory: R3 gets M[1012] = 30, not the address 1012. Step 3, immediate addition: R3 = 30 + 5 = 35, with no data-memory read for the immediate 5. Step 4, store address: EA = 1000 + 4 = 1004. Step 5, store data: M[1004] gets the contents of R3, namely 35. Final state is R3 = 35 and M[1004] = 35. The index 3 selected the fourth 4-byte element because the base counts bytes and each step is 4 bytes.`,
+        title: "Tracing a short program",
+        body: `Trace a short program. Initial state: R1 = 0, R2 = 40, R3 = 60; memory M[40] = 12, M[100] = 206, M[140] = 89, M[206] = 17.
+
+1. \`LOAD R1, 100(R2)\`: indexed. EA $= 100 + 40 = 140$, so R1 ← M[140] = **89**. (1 operand access)
+2. \`ADD R1, #25\`: immediate. R1 ← 89 + 25 = **114**. (0 accesses)
+3. \`STORE R1, @100\`: indirect. EA $= M[100] = 206$, so M[206] ← **114**. (2 accesses: read the pointer, then write the data)
+4. \`LOAD R3, (R2)+\`: register indirect with autoincrement. EA $= 40$, R3 ← M[40] = **12**, then R2 ← **41**. (1 access)
+5. \`ADD R1, R3\`: register. R1 ← 114 + 12 = **126**. (0 accesses)
+
+Final: R1 = 126, R2 = 41, R3 = 12, M[206] = 114.
+
+Total operand memory accesses: $1 + 0 + 2 + 1 + 0 = 4$ (add 5 instruction fetches if the question includes them).
+
+**Lesson.** Each mode contributes its own access count, and autoincrement changes a register even though the instruction is a LOAD. Always track both memory and registers.`,
       },
       {
-        title: "Compute base, indexed and PC-relative addresses and keep EA separate from data",
-        body: `Part A, negative displacement: R4 = 1200 and displacement = -16, so EA = 1200 - 16 = 1184. Part B, scaled index: base = 3000, index = 6, element size = 4 bytes, so EA = 3000 + 6 x 4 = 3000 + 24 = 3024. Part C, current-PC branch: branch address = 1000 and signed offset = -24 with base defined as the current instruction, so Target = 1000 - 24 = 976. Part D, next-PC branch: instruction address = 200, length = 4 bytes, so PC_next = 200 + 4 = 204, and offset +12 gives Target = 204 + 12 = 216. Part E, EA versus operand: R2 = 500 and M[500] = 75, so LOAD R1, [R2] has EA = 500 and operand M[500] = 75; R1 becomes 75. Each part first states the addressing rule, then substitutes contents rather than register numbers, then reads memory only where the mode requires it.`,
+        title: "Effective addresses for every mode",
+        body: `Compute the effective address for each mode with R2 = 40, R3 = 60, PC = 150 (the address of the next instruction), M[100] = 206.
+
+| operand | mode | EA computation | EA |
+|---|---|---|---|
+| \`#25\` | immediate | none | – |
+| \`R2\` | register | none | – |
+| \`100\` | direct | $A$ | 100 |
+| \`@100\` | indirect | $M[100]$ | 206 |
+| \`(R2)\` | register indirect | $R2$ | 40 |
+| \`100(R2)\` | indexed | $100 + R2$ | 140 |
+| \`100(R3)\` | base + displacement | $100 + R3$ | 160 |
+| \`20(PC)\` | PC-relative | $PC + 20$ | 170 |
+| \`(R2)+\` | autoincrement | $R2$ (then $R2{+}{+}$) | 40 |
+
+**Key distinctions.** The EA is the same arithmetic for indexed and base+displacement; only the intent differs. Indirect is the only mode whose EA requires reading memory, so it is the only one with two operand accesses. Immediate and register modes have no EA at all. PC-relative uses the updated PC, which is why the same instruction relocated to another address still reaches the same target.
+
+**Quick check.** \`100(R2)\` with R2 = 40 gives 140, and if M[140] = 89 then the operand is 89, not 140.`,
       },
       {
-        title: "Check a bit budget and a register-field width",
-        body: `Part A, register field: an ISA has 48 general-purpose registers. Test powers of two: 2 to the power 5 = 32, which is less than 48, and 2 to the power 6 = 64, which is at least 48. The smallest sufficient field is therefore 6 bits. Part B, instruction budget: a 32-bit instruction uses a 7-bit opcode, three 5-bit register fields and a 3-bit function field. Used bits = 7 + 3 x 5 + 3 = 7 + 15 + 3 = 25. Remaining bits = 32 - 25 = 7. Part C, opcode capacity: a 6-bit opcode field has 2 to the power 6 = 64 patterns, some of which may be reserved. The check that catches most errors is to add every field width first and only then subtract from the total instruction width; a format that overruns 32 bits is impossible regardless of how reasonable each field looks alone.`,
+        title: "Fitting fields into 16 bits",
+        body: `Fit fields into a 16-bit instruction.
+
+**Design 1: 4-bit opcode and three registers.** Remaining bits: $16 - 4 = 12$, split into three fields: $12/3 = 4$ bits each. So 16 registers and 16 opcodes. If one opcode value is reserved as an escape for a longer opcode, 15 ordinary operations remain.
+
+**Design 2: 6-bit opcode and two registers.** Remaining: $16 - 6 = 10$, so 5 bits each: 32 registers and 64 opcodes.
+
+**Design 3: 4-bit opcode, two 3-bit registers, and an immediate.** Remaining for the immediate: $16 - 4 - 3 - 3 = 6$ bits, so an immediate in $[-32, 31]$ (signed) or $[0, 63]$ (unsigned), with 8 registers.
+
+**Observations.** Every extra register bit doubles the register file and takes one bit from somewhere else. The opcode width sets the base instruction count, the register width sets the machine's state, and the immediate width sets the constant range. There is no free bit: the total must equal the instruction length exactly.
+
+**Quick check.** Design 2: $6 + 5 + 5 = 16$ ✓, with $2^5 = 32$ registers and $2^6 = 64$ opcodes.`,
       },
       {
-        title: "Count instructions through an opcode escape chain",
-        body: `Given a fixed format whose first opcode field is 4 bits, then a second 4-bit sub-opcode field, then a third 4-bit sub-opcode field, with operands shifted right as fields are added. Step 1, direct level: primary values 0000 through 1011 are 12 distinct one-field opcodes, numbered 0 through 11. Step 2, first escape: primary value 1100 does not name an operation by itself; it says read the second field. Under this escape, second-field values 0000 through 1110 are 15 distinct two-field opcodes. Step 3, second escape: second-field value 1111 under the first escape says read the third field. All 16 third-field values, 0000 through 1111, name distinct three-field opcodes. Step 4, total: 12 + 15 + 16 = 43 distinct instructions. Step 5, reserved space: primary values 1101, 1110 and 1111 are unused in this stated design, so they add patterns without adding instructions. Step 6, length check: one-field opcodes spend 4 bits and leave 28 bits for operands in a 32-bit instruction, two-field opcodes spend 8 bits and leave 24, and three-field opcodes spend 12 bits and leave 20. Counting all 12-bit patterns, 4096, would be wrong because only the stated prefix paths are legal opcodes and the remaining bits in each case are operand fields, not opcode choices.`,
+        title: "Counting instructions through opcode escapes",
+        body: `Count instructions in an opcode-escape chain.
+
+Setup: a 12-bit instruction, a 4-bit primary opcode, and two 3-bit register fields (so $4 + 3 + 3 = 10$ bits used, 2 spare? Let us fix the total: $4 + 3 + 3 = 10$, so the instruction has 2 more bits used as a sub-opcode, or simplify to 10-bit instructions). Use the standard layered question:
+
+- 8 primary opcodes are assigned to two-register instructions.
+- The remaining $16 - 8 = 8$ opcode values are escapes for one-register instructions, each using the freed 3-bit register field as an extension: $8 \\times 2^{3} = 64$ one-register instructions.
+- If one of those 64 is again an escape, using the other 3-bit field as a further extension: $64 \\times 2^{3} = 512$ zero-register instructions.
+
+So the instruction space is layered: fewer operands, more possible operations. This is exactly how real variable-length opcode spaces work (x86 is the extreme example).
+
+**Check.** Total distinct instructions if all layers are used: $8 + 63 + 511$ (keeping one escape at each level) or $8 + 64 + 512$ if the escape layers are counted fully. The exam convention matters: usually "how many can be added" means keeping one escape.
+
+**Lesson.** An opcode field is not a fixed-size resource once escapes are allowed; the encoding tree trades operand fields for opcode depth.`,
       },
       {
-        title: "Place bytes by endianness, test alignment and size an address space",
-        body: `Part A, little-endian layout: store 0xA1B2C3D4 starting at address 100. The least significant byte goes first, so address 100 holds D4, 101 holds C3, 102 holds B2 and 103 holds A1. The register value is still 0xA1B2C3D4 when read back with the matching convention. Part B, alignment: a 4-byte word at address 1008 is naturally aligned because 1008 / 4 = 252 with no remainder. Part C, address space: a byte-addressed machine with 30-bit addresses has 2 to the power 30 distinct byte addresses = 1 GiB. The 64-bit register width in the same problem does not change the address-space size, because address width determines how many locations can be named. Part D, extension check: the byte pattern 11110000 read as a signed 8-bit value is -16, so a signed load sign-extends it, while an unsigned load zero-extends the same pattern to 240.`,
+        title: "Bytes, alignment and address-space size",
+        body: `Place the 32-bit value \`0x12345678\` at byte address 100 and read it back.
+
+**Byte layout.**
+
+| address | big-endian | little-endian |
+|---|---|---|
+| 100 | 12 | 78 |
+| 101 | 34 | 56 |
+| 102 | 56 | 34 |
+| 103 | 78 | 12 |
+
+**Halfword at 100.** Big-endian reads bytes 100–101 as \`0x1234\`; little-endian treats the pair as least-significant-byte-first, so \`0x5678\`.
+
+**Alignment.** The 4-byte word at 100 is aligned (100 mod 4 = 0); at 102 it is unaligned and may cost two bus cycles or trap.
+
+**Address space.** With a 24-bit address bus and byte addressing: $2^{24}$ bytes = 16 MiB. If the machine were word-addressable with 4-byte words: $2^{24}$ words = 64 MiB.
+
+**Array arithmetic.** An \`int\` array at 100 (4 bytes each): element 3 is at $100 + 4\\cdot3 = 112$, which is the indexed addressing mode with a scale of 4.
+
+**Lesson.** Endianness is a byte-order convention, not a different integer; alignment and addressability decide the size of the space and the cost of access.`,
       },
       {
-        title: "Do the same arithmetic in two-address and stack styles and see what changes",
-        body: `Given R1 = 14 for a, R2 = 6 for b and R3 = 3 for c, compute (a + b) x c = 60 in three styles and watch the surviving state, not only the final number. Step 1, three-address reference: ADD R4, R1, R2 makes R4 = 14 + 6 = 20 while R1, R2 and R3 survive, then MUL R5, R4, R3 makes R5 = 20 x 3 = 60. Step 2, two-address style: ADD R1, R2 overwrites R1, so R1 becomes 14 + 6 = 20 and the original value of a is lost; then MUL R1, R3 overwrites R1 again, giving R1 = 20 x 3 = 60. Step 3, stack style: PUSH a places 14 on the stack, PUSH b places 6 on top of it, a bare ADD pops both and pushes 20, PUSH c places 3 on top, and a bare MUL pops 20 and 3 and pushes 60, leaving 60 on top of the stack. Step 4, compare the leftovers: the three-address version preserves every input, the two-address version destroys R1 on the way, and the stack version needs five instructions to do the work of two while using no register fields at all. The arithmetic answer is 60 in every style, so an exam question that asks for final machine state, not just the result, is really asking which values each style preserved or destroyed.`,
-      },
-      {
-        title: "Price the same job on a CISC version and a RISC version",
-        body: `The same job runs a stated number of times, so compare dynamic counts, not static code size. Given the CISC version executes 1000 dynamic instructions at average CPI 5 with a 4 ns clock period, and the RISC version executes 3000 dynamic instructions at average CPI 1.25 with a 2 ns clock period. Step 1, CISC cycles: 1000 x 5 = 5000 cycles. Step 2, CISC time: 5000 x 4 ns = 20000 ns, which is 20 microseconds. Step 3, RISC cycles: 3000 x 1.25 = 3750 cycles, an average over many instructions so a fractional CPI is meaningful even though one instruction cannot take a quarter cycle. Step 4, RISC time: 3750 x 2 ns = 7500 ns, which is 7.5 microseconds. Step 5, verdict: the RISC version is faster by 20000 / 7500 = about 2.67, despite executing three times as many instructions, because its CPI is four times smaller and its period is half as long. Step 6, sensitivity check: at the CISC instruction count and period, break-even against 7500 ns needs CPI = 7500 / (1000 x 4) = 1.875, so a CISC CPI below 1.875 would have won under these counts. Fewer instructions helped only until their price per instruction was included.`,
+        title: "One expression in four instruction styles",
+        body: `Compute $X = (A + B) \\cdot (C - D)$ in four instruction styles.
+
+**3-address:** \`ADD R1,A,B\`; \`SUB R2,C,D\`; \`MUL X,R1,R2\` → 3 instructions.
+
+**2-address:** \`MOV R1,A\`; \`ADD R1,B\`; \`MOV R2,C\`; \`SUB R2,D\`; \`MUL R1,R2\`; \`MOV X,R1\` → 6.
+
+**1-address (accumulator):** \`LOAD A\`; \`ADD B\`; \`STORE T\`; \`LOAD C\`; \`SUB D\`; \`MUL T\`; \`STORE X\` → 7.
+
+**0-address (stack):** \`PUSH A\`; \`PUSH B\`; \`ADD\`; \`PUSH C\`; \`PUSH D\`; \`SUB\`; \`MUL\`; \`POP X\` → 8.
+
+**Checks.** The stack version is the postfix form \`A B + C D − *\`: evaluate left to right: (A+B), then (C−D), then multiply. The 2-address MUL overwrites R1, which is why the final MOV is needed. The 1-address accumulator needs a temporary T because the second subexpression overwrites the accumulator.
+
+**Lesson.** More operands per instruction means fewer instructions, but also wider instructions and more register fields. The stack is the extreme: shortest instructions, most of them, and the simplest hardware.`,
       },
     ],
     exam: [
       {
-        question: `Practice: R2 = 500 and M[500] = 75. For LOAD R1, [R2] in register-indirect addressing, what are EA and the value placed in R1? (A) EA = 75, R1 = 500 (B) EA = 500, R1 = 75 (C) EA = 500, R1 = 500 (D) EA = 75, R1 = 75`,
-        answer: `Correct answer is (B). Register-indirect addressing uses the register contents as the address, so EA = R2 = 500. The load then reads M[500] = 75 and copies 75 into R1. Option (A) swaps address and data. Option (C) loads the address instead of the stored value, which would be correct only for a load-address instruction. Option (D) treats the stored data as the address, confusing the second step with the first. The two-step order is always: compute EA first, then access M[EA].`,
+        question: `GATE-style MCQ (1 mark). Which addressing mode requires two operand memory accesses?
+
+(A) Direct
+(B) Register indirect
+(C) Indirect
+(D) Indexed`,
+        answer: `The correct choice is **(C): indirect**.
+
+Indirect reads the pointer from memory to get the effective address, then reads the operand at that address: 2 accesses. Direct, register indirect and indexed each compute the EA without a memory read (from the instruction field, a register, or a sum), so they need 1.
+
+Trap: register indirect looks like indirect but the pointer lives in a register, so it costs one access.
+`,
       },
       {
-        question: `Practice: An instruction refers to address 100 in memory-indirect mode. M[100] = 900 and M[900] = 42. What value does the load place in its destination register? (A) 100 (B) 900 (C) 42 (D) No value until a second instruction executes`,
-        answer: `Correct answer is (C) 42. Memory-indirect addressing performs two lookups inside one instruction: the first read obtains the pointer M[100] = 900, which becomes EA, and the second read obtains the operand M[900] = 42. Option (B) stops after one dereference and loads the pointer. Option (A) is the encoded address field, not the operand. Option (D) wrongly splits one instruction into two; the double dereference is the defining cost and meaning of this mode.`,
+        question: `GATE-style MCQ (1 mark). An instruction \`LOAD R1, 100(R2)\` executes with R2 = 40 and M[140] = 89. The value loaded into R1 is
+
+(A) 100
+(B) 40
+(C) 140
+(D) 89`,
+        answer: `The correct choice is **(D): 89**.
+
+EA = 100 + 40 = 140, and the operand is M[140] = 89.
+
+(A) is the displacement, (B) the register value, (C) the effective address itself. Trap: EA and operand are different objects; the instruction loads the content at the EA.
+`,
       },
       {
-        question: `Practice: A branch instruction is at address 200, is 4 bytes long, and the problem defines its offset from the next instruction. The signed offset is +12 bytes. What is the branch target if taken? (A) 212 (B) 216 (C) 204 (D) 200`,
-        answer: `Correct answer is (B) 216. With a next-instruction PC base, PC_base = 200 + 4 = 204, and Target = 204 + 12 = 216. Option (A) 212 uses the current instruction as the base, which contradicts the stated convention even though the arithmetic 200 + 12 is easy. Option (C) is only the sequential next PC before adding the offset. Option (D) is the branch address itself. PC-relative questions are decided by the base rule stated in the problem, not by a memorised PC + 4 habit.`,
+        question: `GATE-style MCQ (1 mark). In a machine where instructions may reference memory directly, how many instructions does X = A + B take in 3-address form versus 1-address (accumulator) form?
+
+(A) 1 versus 3
+(B) 2 versus 4
+(C) 2 versus 2
+(D) 3 versus 2`,
+        answer: `The correct choice is **(A): 1 versus 3**.
+
+3-address: \`ADD X, A, B\` names both sources and the destination in one instruction.
+1-address: \`LOAD A\`; \`ADD B\`; \`STORE X\` (the accumulator is implicit), so three.
+
+(B) would be true if the 3-address result had to be moved and the accumulator needed a temporary, but for this simple expression it does not. (C) and (D) reverse the relationship.
+
+Trap: count the LOAD/STORE that the accumulator form forces, and remember that a register-only 3-address form would also need loads.
+`,
       },
       {
-        question: `Practice: An ISA has 48 general-purpose registers. How many bits are needed in a register-specifier field, and why? (A) 5 bits, because 2 x 5 = 10 is enough for 48 (B) 6 bits, because 2 to the power 5 = 32 is too small and 2 to the power 6 = 64 suffices (C) 48 bits, one per register (D) 5 bits, because register width is 32 bits`,
-        answer: `Correct answer is (B). A k-bit field distinguishes 2 to the power k registers. Since 32 is less than 48 and 64 is at least 48, the minimum is 6 bits, leaving some patterns unused. Option (A) multiplies instead of exponentiating. Option (C) confuses the count of registers with the code width. Option (D) confuses register contents width with identifier width; a 32-bit register still needs only a short field to name it among 48 registers.`,
+        question: `GATE-style MCQ (1 mark). A byte-addressable machine has 32-bit addresses. Its address space is
+
+(A) 4 GiB
+(B) 4 MiB
+(C) 32 GiB
+(D) 4 G words of 32 bits`,
+        answer: `The correct choice is **(A): 4 GiB**.
+
+$2^{32}$ byte addresses = 4 GiB = 4 × 2³⁰ bytes. (D) confuses bytes with words: as 4-byte words it would be $2^{30}$ words = 1 G words. (B) is $2^{32}$ bits. Trap: address width counts addresses, and byte addressing makes each address one byte.
+`,
       },
       {
-        question: `Practice: ADDI R1, R2, 12 executes with R2 = 8. What value lands in R1, and how many data-memory reads does the immediate operand 12 itself require? (A) R1 = 12, one data-memory read (B) R1 = 20, no data-memory read for the immediate (C) R1 = 20, one read of the memory location numbered 12 (D) R1 = 8, no data-memory read`,
-        answer: `Correct answer is (B). In immediate addressing the constant 12 is the operand itself, carried inside the instruction, so the ALU adds the register contents 8 + 12 = 20 and no data-memory read is needed to obtain 12. Fetching the instruction is a separate step from reading a data operand. Option (A) mistakes the constant for the sum and treats it as if it were fetched from storage. Option (C) gets the sum right but treats 12 as an address, which is direct addressing, a different mode in which 12 would be a locker number rather than a value. Option (D) copies the source register and ignores the addition entirely. The one-line test is always to ask whether the number in the instruction is the value to use or the place to look.`,
+        question: `GATE-style MCQ (1 mark). On a little-endian machine, the 32-bit value 0x12345678 stored at address 100 puts
+
+(A) 0x12 at address 100
+(B) 0x78 at address 100
+(C) 0x34 at address 100
+(D) 0x78 at address 103`,
+        answer: `The correct choice is **(B): 0x78 at address 100**.
+
+Little-endian stores the least significant byte first: 100:78, 101:56, 102:34, 103:12. (A) is big-endian, (C) is the second byte, (D) is the big-endian placement of the low byte.
+
+Trap: endianness changes byte order only; the numeric value is the same when loaded as a 32-bit word.
+`,
       },
       {
-        question: `Practice: A 4-bit primary opcode field has 11 direct values. The value 1111 escapes to a 4-bit secondary field with 14 direct values and its own 1111 escape to a 4-bit tertiary field using all 16 values. How many distinct instructions exist? (A) 41 (B) 64 (C) 4096 (D) 25`,
-        answer: `Correct answer is (A) 41. Count leaf instructions by level: 11 direct primary opcodes, plus 14 direct secondary opcodes reached only under the primary escape, plus 16 tertiary opcodes reached only under both escapes, giving 11 + 14 + 16 = 41. Option (B) 64 invents a 6-bit field that is not in the design. Option (C) 4096 counts every bit pattern in 12 bits, including operand bits and illegal prefix paths, which are not distinct instructions. Option (D) 25 stops after the secondary level and forgets the 16 tertiary instructions. Escape counting always means counting legal leaves of the stated prefix tree.`,
+        question: `GATE-style MCQ (1 mark). The main advantage of PC-relative addressing for branch instructions is
+
+(A) it needs no address field
+(B) the target is computed relative to the instruction, so code is position-independent
+(C) it is the fastest mode
+(D) it allows two memory accesses`,
+        answer: `The correct choice is **(B)**.
+
+A relative displacement reaches the target from wherever the code is loaded, so a program works at any address without relocation (and the displacement field can be small). (A) is false: it still stores a displacement. (C) is false: it costs the same access as direct. (D) is false and undesirable.
+
+Trap: the PC value used is the updated one (next instruction), not the branch's own address.
+`,
       },
       {
-        question: `Practice: Two implementations run the same job with the same 2 ns clock period. X executes 2000 dynamic instructions at CPI 2, and Y executes 5000 at CPI 1. Which finishes first? (A) Y, because CPI 1 always wins (B) X, taking 8 microseconds against Y at 10 microseconds (C) Y, taking 8 microseconds against X at 10 microseconds (D) Neither can be priced without a clock frequency`,
-        answer: `Correct answer is (B). Price cycles first: X takes 2000 x 2 = 4000 cycles, and Y takes 5000 x 1 = 5000 cycles. At 2 ns per cycle X takes 8000 ns = 8 microseconds and Y takes 10000 ns = 10 microseconds, so X is faster here by a factor of 10 / 8 = 1.25. Option (A) prices CPI alone and ignores the different instruction counts. Option (C) swaps the two times. Option (D) is wrong because the period is given directly, and time is cycles multiplied by period. A lower CPI per instruction does not compensate for executing enough extra instructions.`,
+        question: `GATE-style MCQ (1 mark). An instruction format has 6-bit opcode, 5-bit Rd, 5-bit Rs and a 16-bit immediate. Its length is
+
+(A) 16 bits
+(B) 26 bits
+(C) 32 bits
+(D) 30 bits`,
+        answer: `The correct choice is **(C): 32 bits**.
+
+$6 + 5 + 5 + 16 = 32$. Field widths add; there is no overlap. (B) forgets one register field, (D) forgets the opcode. Trap: in a real format some fields are shared or absent per instruction type, but the maximum length must hold all of them.
+`,
+      },
+      {
+        question: `GATE-style MCQ (1 mark). A load–store ISA means
+
+(A) every instruction can read memory operands
+(B) only LOAD and STORE access memory; arithmetic uses registers
+(C) memory is loaded into the cache only by stores
+(D) the stack is the only memory`,
+        answer: `The correct choice is **(B)**.
+
+Load–store (register–register) ISAs keep memory access confined to explicit LOAD/STORE instructions, which makes instruction lengths regular and pipelines simpler. (A) describes a register–memory ISA (like x86's memory operands). (C) and (D) are nonsense.
+
+Trap: an instruction that mentions memory in its addressing mode is not necessarily allowed in every ISA.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Trace: R1 = 0, R2 = 40, R3 = 60; M[40] = 12, M[100] = 206, M[140] = 89, M[206] = 17.
+\`LOAD R1, 100(R2)\`; \`ADD R1, #25\`; \`STORE R1, @100\`.
+Give the final registers and memory, and the total operand memory accesses.`,
+        answer: `1. \`LOAD R1, 100(R2)\`: EA = 140, R1 = M[140] = 89. (1 access)
+
+2. \`ADD R1, #25\`: R1 = 114. (0 accesses)
+
+3. \`STORE R1, @100\`: pointer M[100] = 206, so EA = 206 and M[206] ← 114. (2 accesses: read pointer, write data)
+
+Final: R1 = 114, R2 = 40, R3 = 60, M[206] = 114, M[140] = 89, M[40] = 12.
+
+Total operand accesses: 1 + 0 + 2 = 3 (plus 3 instruction fetches if counted).
+
+Trap: indirect STORE still needs the pointer read; do not count it as one access.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A 12-bit instruction has a 4-bit primary opcode and two 3-bit register fields.
+(a) How many two-register operations can be encoded if every opcode is used directly?
+(b) If 8 opcodes are reserved for two-register operations, how many one-register operations can be encoded by reusing the freed register field as an extension?
+(c) If one of those is again an escape, how many zero-register operations?`,
+        answer: `(a) 16 opcodes (one register field is unused? Actually with two register fields and a 4-bit opcode, $2^4 = 16$ distinct opcodes, each with $2^3 \\times 2^3$ operand combinations: 16 operation codes.)
+
+(b) Remaining opcode values: $16 - 8 = 8$. Each frees one 3-bit register field, so $8 \\times 2^3 = 64$ one-register operations.
+
+(c) Reserve one of the 64 as an escape: $63 \\times 2^3 = 504$ zero-register operations (or $64 \\times 8 = 512$ if the escape itself is counted at the next level).
+
+Trap: bits freed at one level become opcode bits at the next; the total instruction length stays 12.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). (a) Store 0x12345678 at address 100 on big- and little-endian machines. (b) Is a 4-byte access at 102 aligned? (c) A byte-addressable machine has a 20-bit address bus: how large is its address space, in bytes and in 4-byte words?`,
+        answer: `(a) Big-endian: 100:12, 101:34, 102:56, 103:78. Little-endian: 100:78, 101:56, 102:34, 103:12.
+
+(b) No: 102 mod 4 = 2, so it straddles two aligned words (it crosses the boundary at 104).
+
+(c) $2^{20}$ bytes = 1 MiB; in 4-byte words, $2^{20}/4 = 2^{18} = 262144$ words.
+
+Trap: alignment is about the address modulo the access size, and the address space size depends on addressability (bytes vs words).
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Evaluate the postfix expression \`6 2 3 * − 4 +\` and convert \`(A − B) * (C + D)\` to postfix.`,
+        answer: `**Evaluation:** push 6, 2, 3; \`*\` pops 3 and 2 → 6; push 6; \`−\` pops 6 and 2? The stack is [6, 6]; \`−\` pops top 6 and next 6 → 6 − 6 = 0; push 4; \`+\` → 0 + 4 = 4.
+Careful with order: \`6 2 3 * −\` = 6 − (2·3) = 0. Then \`4 +\` = 4.
+
+**Infix to postfix:** \`(A − B) * (C + D)\` → \`A B − C D + *\`.
+
+Trap: for \`−\` the second pushed operand is the subtrahend: \`a b −\` is a − b. Evaluate on paper with a stack column.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A CISC machine averages 2.0 bytes per instruction and runs a program in 100 instructions with CPI 3 at 1 GHz. A RISC machine averages 4.0 bytes and needs 160 instructions at CPI 1.25 at 1.2 GHz. Compare code size and execution time.`,
+        answer: `**Code size:** CISC $100 \\times 2 = 200$ bytes; RISC $160 \\times 4 = 640$ bytes. CISC is 3.2× smaller.
+
+**Cycles:** CISC $100 \\times 3 = 300$; RISC $160 \\times 1.25 = 200$.
+
+**Time:** CISC $300/10^{9}$ = 300 ns; RISC $200/1.2\\times10^{9}$ ≈ 166.7 ns. RISC is about 1.8× faster despite 1.6× more instructions, because its CPI and frequency are better.
+
+Trap: comparing instruction counts alone (CISC has fewer) or bytes alone (CISC is smaller). Performance is cycles × cycle time, and the ISA affects both instructions and CPI.
+`,
       },
     ],
     cheat: [
-      "EA is the calculated address; operand is M[EA]; a load copies the operand, not the EA.",
-      "Register number selects storage; register contents supply operands and addresses.",
-      "EA forms: Base + Displacement; Base + Index x Scale + Displacement; PC_base + Offset.",
-      "PC-relative target depends on the stated base: current PC or next PC; never assume PC + 4.",
-      "Register field bits = smallest k with 2 to the power k at least the register count.",
-      "Bit budget: add all field widths, then subtract from total instruction width.",
-      "Byte addressing: n address bits name 2 to the power n bytes; word size and instruction length are separate.",
-      "Little-endian: least significant byte at the lowest address; alignment for size s needs address divisible by s.",
-      "Immediate operand travels inside the instruction; direct and register-indirect operands need M[EA] after EA is formed.",
-      "Memory-indirect loads twice: first read gives the pointer EA, second read M[EA] gives the operand.",
-      "Opcode escape count: add legal leaves at each level (direct + escaped + doubly escaped), never all bit patterns.",
-      "CPU time = dynamic instructions x CPI x clock period; fewer instructions can still lose if CPI or period rises.",
+      `ISA = the contract: instructions, registers, data types, addressing modes, memory model, exceptions. The microarchitecture implements it; clock speed and cache size are not part of the ISA.`,
+      `RISC: fixed length, load-store, many registers, simple modes. CISC: variable length, memory operands, rich modes. Neither wins by definition: time = IC × CPI × cycle time.`,
+      `Machine state: GPRs, PC (next instruction), IR, MAR/MDR, SP, flags Z N C V. Push: SP ← SP − w, then M[SP] ← v. Pop: v ← M[SP], then SP ← SP + w.`,
+      `Instruction = opcode + operand fields. 3-address OP d,s1,s2; 2-address OP d,s destroys d; 1-address uses the accumulator; 0-address uses the stack.`,
+      `EA = the address the instruction actually uses; the operand is M[EA]. Immediate and register have no EA.`,
+      `Direct EA = A. Indirect EA = M[A] (2 accesses). Register indirect EA = R. Indexed or base+disp EA = A + R. PC-relative EA = PC(next) + disp. Autoincrement EA = R, then R ← R + 1.`,
+      `Operand access counts: immediate and register 0; direct, register indirect, indexed, base+disp, PC-relative, autoincrement 1; indirect 2. Add the instruction fetch if the question asks for total accesses.`,
+      `Mode by job: constant → immediate; loop counter → register; global → direct; array element → indexed; struct field or stack frame → base + displacement; pointer → indirect or register indirect; list traversal → register indirect with autoincrement; branch → PC-relative; local → SP-relative.`,
+      `Encoding: register field width = ⌈log₂(#registers)⌉; k-bit opcode → 2ᵏ operations; all field widths must sum to the instruction length.`,
+      `Opcode expansion: reserve one opcode value as an escape and use freed register-field bits to extend the opcode; the space is layered (fewer operands, more operations).`,
+      `Immediates: k bits means signed [−2ᵏ⁻¹, 2ᵏ⁻¹ − 1] or unsigned [0, 2ᵏ − 1]; sign-extend when mixed with a wider value.`,
+      `Byte addressing: a w-byte word at a occupies a…a+w−1; aligned iff a mod w = 0; n address bits → 2ⁿ bytes. 2³² bytes = 4 GiB; as 4-byte words, 2³⁰ words.`,
+      `Endianness: big = most significant byte at the lowest address; little = least significant first. The integer is unchanged; only byte order matters for casts, I/O and network data.`,
+      `Array element i of a w-byte type at base B lives at B + i·w: indexed addressing with scale w. Struct fields add padding to preserve alignment.`,
+      `Stack machine: postfix, 0-address. a b − means a − b (b is popped first). Expression tree: postfix = postorder, prefix = preorder, infix = inorder.`,
+      `Instruction cycle: fetch (MAR ← PC, IR ← M[MAR], PC += size), decode, EA, operand fetch, execute, write back.`,
+      `Memory accesses per instruction = instruction fetch + operand reads/writes; indirect adds one read.`,
+      `Cycles = Σ CPIᵢ × countᵢ; time = cycles / clock. The ISA shapes instruction count and encoding size; the microarchitecture shapes CPI and clock rate.`,
+      `Load-store ISA: only LOAD/STORE touch memory. Register-memory ISA: arithmetic can name memory operands.`,
+      `Trap list: EA ≠ operand; indirect costs two accesses; PC-relative uses the updated PC; endianness does not change the value; unaligned accesses may fault; 2-address destroys a source; MOV/LOAD/STORE are real instructions.`,
+      `Exam strategy: write the fields, compute the EA, count the accesses, evaluate the operand; for encoding add the widths; for endianness write bytes in address order; for stacks evaluate step by step.`,
     ],
-    recap: `An ISA defines operations, registers, encodings, addressing rules and control flow as one software-visible contract, while a microarchitecture implements that contract internally. Instruction styles from stack to three-address differ in explicit fields and implicit registers. Addressing modes calculate an effective address first; only then does a load read M[EA] or a store write M[EA]. Base, scaled index and PC-relative forms require the stated base, scale and sign rules. Bit budgets tie opcode, register-field and immediate widths to a fixed instruction length, and byte addressing, endianness and alignment determine how multi-byte values lie in memory.`,
+    recap: `An ISA is the stable contract between software and hardware, and this chapter is its vocabulary. The machine state (registers, PC, stack pointer, flags) plus memory is what a program can see and change; everything else is implementation. Instruction formats decide how many operands are named explicitly: three-address is compact in instructions but wide in bits, while stack machines are the other extreme, with short instructions and a lot of them.
+
+The effective address is the central idea. An operand may live in the instruction, a register, or memory, and the mode determines how the address is formed: direct, indirect, register indirect, indexed, base-displacement, PC-relative or autoincrement. Each mode trades instruction bits, memory accesses and flexibility, and each has a natural use, from array indexing to stack frames to branch targets. Keeping the EA distinct from the operand, and counting indirection correctly, prevents most mistakes.
+
+Encoding ties the ISA to bits: opcode width, register field width and immediate range must sum to the instruction length, and escape opcodes let the space grow in layers. Byte addressing, endianness and alignment explain how data sits in memory and why the same integer looks different on different machines. Finally, the instruction cycle turns all of it into memory-access counts and timing, and the RISC/CISC comparison reminds us that performance is the product of instruction count, CPI and cycle time, not any one of them.`,
     code: {
-      title: "Effective-address and bit-budget calculator",
-      language: "Python",
-      code: `def effective_addresses(base, displacement, index, scale):
-    ea_base = base + displacement
-    ea_indexed = base + index * scale + displacement
-    return ea_base, ea_indexed
+      title: "Addressing, encoding and stack code as executable checks",
+      language: "python",
+      code: `"""ISA, instruction formats and addressing, run as executable checks.
 
-def branch_target(pc, length, offset, base_is_next):
-    pc_base = pc + length if base_is_next else pc
-    return pc_base + offset
+Pure standard library: effective-address computation, bit-field budgets,
+endianness via struct, a stack-machine evaluator, and instruction counting.
+"""
+import struct
 
-def field_bits(registers):
-    k = 0
-    while True:
-        if 2 ** k >= registers:
-            break
-        k += 1
-    return k
 
-def bits_remaining(total, opcode, reg_fields, funct):
-    used = opcode + reg_fields * 5 + funct
-    return total - used
+def effective_address(mode, *, a=100, r2=40, r3=60, pc=150, disp=20, mem=None):
+    """EA for the modes of the chapter (None when there is no memory address)."""
+    mem = mem or {}
+    if mode in ('immediate', 'register'):
+        return None
+    if mode == 'direct':
+        return a
+    if mode == 'indirect':
+        return mem[a]
+    if mode == 'regindirect' or mode == 'autoincrement':
+        return r2
+    if mode == 'indexed':
+        return a + r2
+    if mode == 'pcrelative':
+        return pc + disp
+    if mode == 'base':
+        return r3 + a
+    raise ValueError(mode)
 
-print(effective_addresses(1000, 24, 3, 4))
-print(branch_target(200, 4, 12, True))
-print(field_bits(48))
-print(bits_remaining(32, 7, 3, 3))`,
-      explanation: "The calculator separates the three jobs that cause most addressing errors: adding a displacement, scaling an index in element units, and choosing the PC base from the stated convention. The field-width loop tests powers of two instead of dividing the register count, and the budget function adds every field before subtracting from the instruction width.",
+
+def operand_accesses(mode):
+    if mode in ('immediate', 'register'):
+        return 0
+    if mode == 'indirect':
+        return 2
+    return 1
+
+
+def field_total(*widths):
+    return sum(widths)
+
+
+def stack_eval(expr):
+    """Evaluate a postfix expression of integers."""
+    stack = []
+    for token in expr.split():
+        if token.lstrip('-').isdigit():
+            stack.append(int(token))
+        else:
+            b = stack.pop()
+            a = stack.pop()
+            if token == '+': stack.append(a + b)
+            elif token == '-': stack.append(a - b)
+            elif token == '*': stack.append(a * b)
+            elif token == '/': stack.append(int(a / b))
+            else: raise ValueError(token)
+    assert len(stack) == 1, 'malformed expression'
+    return stack[0]
+
+
+def count_address_styles():
+    """Instructions to compute X = A + B (memory operands allowed)."""
+    return {'3-address': 1, '1-address': 3, '0-address': 4}
+
+
+def endian(value, order):
+    return struct.pack('>I' if order == 'big' else '<I', value)
+
+
+def hex_bytes(raw):
+    return ' '.join(f'{b:02X}' for b in raw)
+
+
+# ---------------------------------------------------------------- checks
+
+MEM = {100: 206, 206: 17, 40: 12, 140: 89}
+
+# Effective addresses.
+assert effective_address('direct', a=100) == 100
+assert effective_address('indirect', a=100, mem=MEM) == 206
+assert effective_address('regindirect', r2=40) == 40
+assert effective_address('indexed', a=100, r2=40) == 140
+assert effective_address('pcrelative', pc=150, disp=20) == 170
+assert effective_address('base', a=100, r3=60) == 160
+assert effective_address('immediate') is None and effective_address('register') is None
+
+# Access counts.
+assert [operand_accesses(m) for m in ('immediate', 'register', 'direct', 'indirect', 'indexed')] == [0, 0, 1, 2, 1]
+
+# Field budget: a 32-bit R-format adds up exactly.
+assert field_total(6, 5, 5, 5, 5, 6) == 32
+assert field_total(6, 5, 5, 16) == 32
+
+# Endianness.
+assert hex_bytes(endian(0x12345678, 'big')) == '12 34 56 78'
+assert hex_bytes(endian(0x12345678, 'little')) == '78 56 34 12'
+
+# Stack evaluation.
+assert stack_eval('3 4 + 5 *') == 35
+assert stack_eval('6 2 3 * - 4 +') == 4
+assert stack_eval('5 2 3 * -') == -1
+
+# Instruction counts.
+counts = count_address_styles()
+assert counts['3-address'] < counts['1-address'] < counts['0-address']
+
+print('EA table: indexed', effective_address('indexed', a=100, r2=40), '| indirect', effective_address('indirect', a=100, mem=MEM), '| PC-relative', effective_address('pcrelative', pc=150, disp=20))
+print('accesses:', {m: operand_accesses(m) for m in ('immediate', 'direct', 'indirect', 'indexed')})
+print('0x12345678 big-endian  :', hex_bytes(endian(0x12345678, 'big')))
+print('0x12345678 little-endian:', hex_bytes(endian(0x12345678, 'little')))
+print('postfix 6 2 3 * - 4 + =', stack_eval('6 2 3 * - 4 +'))
+print('instructions for X = A + B:', counts)
+print('all ISA checks passed')
+`,
+      explanation: `This script computes the chapter's effective addresses, counts operand accesses per mode, checks a 32-bit field budget, writes 0x12345678 in both byte orders with struct, evaluates postfix expressions, and counts instructions for X = A + B in the three address styles. Each block asserts its identity, so a mixed-up EA, an endianness slip or a wrong postfix order fails immediately.`,
     },
     diagram: {
-      title: "From address expression to operand",
-      caption: "Every memory addressing mode ends at an effective address; only then does memory supply or receive the operand value.",
+      title: "Choosing an addressing mode",
+      caption: "Ask what the operand names, then where its address comes from.",
       mermaid: `flowchart TD
-    A[Instruction fields and register contents] --> B{Addressing mode}
-    B --> C[Immediate value in instruction]
-    B --> D[EA = Base + Displacement or Base + Index x Scale]
-    B --> E[EA = PC base + Offset]
-    D --> F[Effective address EA]
-    E --> F
-    F --> G{Load or store}
-    G -->|Load| H[Rd gets M at EA]
-    G -->|Store| I[M at EA gets Rs]
-    C --> J[ALU operand no data-memory read]`,
+S[What does the operand name?] --> V{Value fixed at assembly time?}
+V -->|Yes| I[Immediate]
+V -->|No| R{Already in a register?}
+R -->|Yes| G[Register]
+R -->|No| M{Where does the address come from?}
+M -->|Instruction field| D[Direct]
+M -->|Pointer in memory| N[Indirect: two accesses]
+M -->|Register| P{What is the register for?}
+P -->|Array index| X[Indexed]
+P -->|Frame or struct base| B[Base plus displacement]
+P -->|Pointer variable| Q[Register indirect]
+P -->|Stack or list cursor| U[Autoincrement]
+M -->|PC| C[PC-relative: branches]`,
     },
   },
   "gate-cs-computer-organization-and-architecture-alu-datapath-control-unit-how-a-cpu-carries-out-an-instruction": {
