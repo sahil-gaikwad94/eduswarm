@@ -13,6 +13,7 @@ import { BasesLab, IeeeLab, TwosLab } from './NumberWidgets';
 import { KMapLab } from './KMapWidgets';
 import { GatesLab } from './GateWidgets';
 import { HazardLab } from './HazardWidgets';
+import { FunctionGeneratorLab } from './FunctionGenWidgets';
 import { FsmLab } from './FsmWidgets';
 import { AddressingLab } from './IsaWidgets';
 import { DatapathLab } from './DatapathWidgets';
@@ -73,6 +74,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'kmaps': return <KMapLab spec={spec} />;
     case 'gates': return <GatesLab spec={spec} />;
     case 'hazard': return <HazardLab spec={spec} />;
+    case 'functiongen': return <FunctionGeneratorLab spec={spec} />;
     case 'fsm': return <FsmLab spec={spec} />;
     case 'addressing': return <AddressingLab spec={spec} />;
     case 'datapath': return <DatapathLab spec={spec} />;

@@ -1950,7 +1950,7 @@ X --> Z`,
 
 The practical subject, though, is larger than the algebra. Real combinational systems are assembled from medium-scale blocks, adders, multiplexers, decoders, encoders, comparators, ROMs and arrays, and the exam tests how those blocks compose as much as how gates combine. It also tests timing: gates have delays, the longest path sets the clock speed, and unequal path delays can produce momentary wrong outputs (hazards) even when the steady-state function is correct.
 
-This chapter follows that structure. It starts with the no-memory contract and the adder family, from half adder to ripple-carry to carry-lookahead, then covers subtraction, comparison and overflow. Next come multiplexers (and Shannon expansion), decoders and encoders, and the programmable arrays ROM, PLA and PAL. The final third is about time: propagation and contamination delay, critical paths, static and dynamic hazards, and the consensus repair. One interactive lab is included, a timing diagram where you can change gate delays and watch a glitch appear and disappear; the rest of the chapter is carried by traces, tables and proofs.`,
+This chapter follows that structure. It starts with the no-memory contract and the adder family, from half adder to ripple-carry to carry-lookahead, then covers subtraction, comparison and overflow. Next come multiplexers (and Shannon expansion), decoders and encoders, and the programmable arrays ROM, PLA and PAL. The final third is about time: propagation and contamination delay, critical paths, static and dynamic hazards, and the consensus repair. Two interactive labs are included: a timing diagram where you can change gate delays and watch a glitch appear and disappear, and a function generator where you wire a 4:1 MUX or a 3:8 decoder to implement a target Boolean function; the rest of the chapter is carried by traces, tables and proofs.`,
     prereq: `This chapter assumes Boolean algebra and binary arithmetic from earlier in the book. Use the table as a five-minute diagnostic; each row includes the repair.
 
 | Assumed idea | What you must be able to do | Quick repair if it feels shaky |
@@ -2101,6 +2101,12 @@ $AB = 01$: $m_2 = 1, m_3 = 0 \\Rightarrow I_1 = C'$;
 $AB = 10$: $m_4 = m_5 = 0 \\Rightarrow I_2 = 0$;
 $AB = 11$: $m_6 = m_7 = 1 \\Rightarrow I_3 = 1$.
 So the MUX is wired $I = (C, C', 0, 1)$. One MUX plus one inverter implements a 3-variable function.
+
+\`\`\`widget
+{"kind":"functiongen"}
+\`\`\`
+
+**Try it.** Keep $\\sum m(1,2,6,7)$: in MUX mode wire $I = (C, C', 0, 1)$ and all eight rows match; switch to decoder mode and OR $m_1, m_2, m_6, m_7$ for the same function. Then load Majority or $A \\oplus B \\oplus C$ and watch how the cofactor pattern on each $I_k$ changes.
 
 **Demultiplexer.** The inverse device routes one input to one of $2^{k}$ outputs chosen by the select lines; a decoder with an enable is a demultiplexer.
 
