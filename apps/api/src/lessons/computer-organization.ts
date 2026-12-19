@@ -1521,186 +1521,777 @@ C --> P[If too slow: multi-cycle or pipeline]`,
     },
   },
   "gate-cs-computer-organization-and-architecture-memory-hierarchy-cache-mapping-memory-interfacing-amat": {
-    intro: `Think of memory like a small bookcase next to a big library: keep the pages you will use again within arm reach, and fetch whole neighbouring sections when you go. A tiny walkthrough is looking for one line, finding its section already on the shelf, and copying that line without the trip to the library. A memory hierarchy places small, fast storage near the CPU and larger, slower storage farther away, with caches holding copies of memory blocks likely to be needed soon. Registers are fastest and smallest, followed by L1, L2 and last-level caches in SRAM, then DRAM main memory, then SSD or other persistent storage. The hierarchy exists because no single technology is best at capacity, speed and cost at once: SRAM is fast but expensive per bit, while DRAM is dense and economical but needs refresh and has a more involved access process. Caches work when programs show locality, reusing recent data and touching nearby data soon. The price of every miss is paid in extra latency, so cache design is a quantitative subject: address fields, placement, replacement, write policy and average memory access time (AMAT) together decide whether a hierarchy feels fast.`,
-    foundations: `Capacity is how much a memory holds, latency is how long until requested data is available, and bandwidth is how much data transfers per unit time once a transfer is underway; the three are not interchangeable. A cache stores a memory block of B bytes in a line, which also carries a tag, a valid bit and, for write-back designs, a dirty bit and replacement state. With capacity C bytes, associativity A ways and total lines L, the relations are L = C / B and sets S = L / A = C / (B x A). For power-of-two sizes, offset bits = log base 2 of B, index bits = log base 2 of S, and tag bits = address bits - index bits - offset bits. Equivalently, block number = floor(address / B), offset = address mod B, set index = block number mod S and tag = floor(block number / S). AMAT in the one-level model is HitTime + MissRate x MissPenalty, because every access pays the hit time and only misses pay the penalty. A local miss rate is conditional on reaching that level; a global miss rate is a fraction of all CPU accesses.`,
+    intro: `No single memory technology is both fast and large: registers are fastest but number in the dozens, DRAM is gigabytes but hundreds of times slower than the ALU, and disks are terabytes but thousands of times slower again. The memory hierarchy resolves the conflict by stacking technologies and exploiting locality: small, fast levels close to the processor hold what is being used now, and larger, slower levels hold everything else. The hardware moves data between levels automatically, in blocks, and the program usually never notices.
+
+That illusion is the subject of this chapter. Locality (temporal and spatial) is why it works; address decomposition into tag, index and offset is how a cache decides where to look; associativity and replacement policies decide what to keep; write policies decide when data travels downward; and AMAT turns hit rates into an average access time you can compare across designs. The same machinery extends to virtual memory and TLBs, where the address itself is translated, and to multi-core coherence, where caches must agree.
+
+For GATE CSE this is one of the most numerical topics in computer organisation: bit-slicing an address, counting misses, converting local to global miss rates, and sizing memory from chips. The chapter develops each idea with explicit formulas and traces, and includes an interactive cache simulator where you can change the geometry and watch the sets fill, conflict misses appear, and AMAT respond.`,
+    prereq: `This chapter assumes binary arithmetic, basic statistics (averages) and the pipeline vocabulary from earlier. Use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Powers of 2 | Compute $\\log_2 1024 = 10$, $\\log_2 4096 = 12$ | Every bit doubles: 2¹⁰ = 1024, 2¹² = 4096 |
+| Binary and hex | Convert an address like 0x12C between bases | 0x12C = 0001 0010 1100 |
+| Bit slicing | Take the low $k$ bits: \`x & (2^k − 1)\` | The low bits are the offset |
+| Deterministic formulas | Convert hit rates to AMAT | AMAT = hit + miss rate × penalty |
+| Ratios | Convert 0.05 to 5% and back | Miss rate = 1 − hit rate |
+| Chip geometry | Multiply rows × columns of chips | 4 × 4 chips of 4K×8 gives 16K×32 |
+| Units | Know KiB vs KB, ns vs cycles | 1 KiB = 1024 B; time = cycles × clock period |
+| Paging basics | Split an address into page number and offset | The offset is the same idea as a cache offset |
+
+One warm-up in the chapter's language: every cache question starts by cutting an address into fields, so make sure you can count bits before you count misses.`,
+    foundations: `Throughout, a cache has capacity $C$ bytes, block (line) size $B$ bytes, associativity $E$ (ways), and $S = C/(B \\cdot E)$ sets.
+
+- **Address fields:** offset $= \\log_2 B$ bits, index $= \\log_2 S$ bits, tag $=$ address width $-$ index $-$ offset.
+- **Block address:** $A \\gg \\log_2 B$; set index: block address $\\bmod S$; tag: block address $\\gg \\log_2 S$.
+- **Hit/miss:** a hit if the tag is present in the indexed set; otherwise a miss, then fill an empty way or evict (LRU/FIFO/random).
+- **Miss types (3C):** compulsory (first access to a block), conflict (would hit in a fully associative cache of the same size), capacity (would miss even there).
+- **AMAT:** hit time + miss rate × miss penalty. Multi-level: $AMAT = t_1 + m_1(t_2 + m_2(t_3 + \\dots))$.
+- **Local miss rate:** misses in a level divided by accesses to that level. **Global miss rate:** misses in a level divided by all processor accesses (the product of the local rates of all levels above).
+- **Write policies:** write-through (always to the next level) or write-back (only on eviction); write-allocate or no-write-allocate on a miss.
+- **Memory interfacing:** chips arranged as rows (capacity) × columns (word width); $n$ address bits select $2^{n}$ locations; interleaving spreads consecutive addresses across banks.
+- **Virtual memory:** virtual address = VPN | page offset; the TLB caches VPN → PPN; the page table holds valid bits and permissions.
+- **Coherence:** all cores see a consistent view of each address (MESI states Modified, Exclusive, Shared, Invalid).`,
     concepts: [
       {
-        title: "A desk, a nearby shelf and a warehouse for data",
-        body: `Picture the processor as a worker sitting at a desk, with memory as storage arranged at increasing distances from that desk. Registers are sticky notes held in the worker hand, L1 cache is a shallow desk drawer with a few folders, L2 cache is a shelf beside the desk, main memory is a warehouse across the hall, and disk storage is a warehouse in another building. Each folder in the drawer holds a whole tray of neighbouring papers, and that tray is a block: when the worker needs one sheet, bringing the tray copies its neighbours along for free. Every folder carries a label saying which warehouse tray it came from, and that label system is the tag, while the drawer position is the index and the position of the sheet within the tray is the offset. Now follow one request. The worker looks at the drawer label for the needed tray. On a hit, the label matches, the sheet is copied out at once and the warehouse is never visited. On a miss, the worker sends for the whole tray, installs it in the drawer, perhaps throwing an older tray out to make room, and only then copies out the sheet. Programs run fast on this arrangement because workers constantly reuse the folder on top of the pile and soon turn to the next sheet in the same tray, which are the two habits called temporal and spatial locality.`,
+        title: "The hierarchy and the memory wall",
+        body: `A memory hierarchy stacks technologies so that the average access is fast and the total capacity is large.
+
+| level | typical size | typical latency | technology |
+|---|---|---|---|
+| registers | hundreds of bytes | sub-ns | flip-flops |
+| L1 cache | 32–64 KiB | 1–4 cycles | SRAM |
+| L2 cache | 256 KiB–2 MiB | ~10–14 cycles | SRAM |
+| L3 cache | 8–32 MiB | ~30–50 cycles | SRAM |
+| main memory | GiBs | ~100 ns (200–400 cycles) | DRAM |
+| SSD | hundreds of GiB | ~100 µs | flash |
+| disk | TiB | ~10 ms | magnetic |
+
+**SRAM versus DRAM.** SRAM stores a bit in a 6-transistor cell that holds its value as long as power is on: fast, expensive, no refresh. DRAM uses one transistor and a capacitor, must be refreshed, and is much denser and cheaper but slower. That is why caches are SRAM and main memory is DRAM.
+
+**The memory wall.** Processor speed grew faster than DRAM latency, so a main-memory access costs hundreds of cycles. Every level of the hierarchy exists to hide that gap.
+
+**How data moves.** Transfers happen in blocks (a cache line, a page), not words, and the hardware manages the movement transparently. A hit is served by the level; a miss fetches from the next level and may evict something.
+
+> **Common traps.** Treating registers as part of "main memory"; forgetting that a miss fetches the whole block (spatial locality is the payoff); and assuming a lower level is always slower *for every access* (banking and interleaving can overlap).
+
+**Quick self-check.** If L1 takes 1 ns and DRAM 100 ns and 95% of accesses hit L1, the average is $0.95\\cdot1 + 0.05\\cdot100 = 5.95$ ns, dominated by the 5% misses.`,
       },
       {
-        title: "Why a hierarchy: capacity, latency, bandwidth and SRAM versus DRAM",
-        body: `A program may touch millions of array elements, large structures and instruction streams far bigger than the register file, so the fastest storage cannot hold everything. SRAM stores each bit in a bistable transistor circuit that holds state while powered, needs no periodic refresh, and is fast, large per bit and costly per bit, which suits CPU caches. DRAM stores each bit as charge on a capacitor with an access transistor; charge leaks, so refresh is required, but density is high and cost per bit is low, which suits main memory. A DRAM access involves activating a row, sensing charge, selecting a column and preparing the bank again. Both technologies are volatile and both lose contents without power. A high-bandwidth memory can still have high latency: once flow starts it may move data quickly, but a pointer-chasing program waits for the first dependent load. Edge case: adding capacity never by itself reduces latency, and a sequential stream benefits from bandwidth in a way a dependent pointer chain cannot.`,
+        title: "Locality and the working set",
+        body: `A hierarchy helps only because programs are predictable in two ways.
+
+**Temporal locality.** Recently used data is likely to be used again soon. Loops reuse the same instruction and often the same variables; a counter stays hot in a register or L1 for millions of iterations.
+
+**Spatial locality.** Nearby addresses are likely to be used soon. Arrays are traversed in order, instructions are fetched sequentially, and a cache line of 64 bytes brings in neighbours "for free". This is why block size matters: a bigger block exploits more spatial locality but brings in more useless data and increases the miss penalty.
+
+**Working set.** The set of blocks a program touches in a window of time. If the working set fits in a level, the miss rate is low; if it thrashes (the working set exceeds capacity), misses explode.
+
+**Consequences in code.** Summing a row-major array row by row is fast; summing it column by column reuses each cache line many times less and can be an order of magnitude slower. Linked lists and pointer chasing have poor spatial locality, whereas contiguous vectors have excellent. Iterating a large array twice in one pass is better than two separate passes if the second pass would re-fetch everything.
+
+**Measuring.** Hit rate, miss rate and average memory access time quantify locality for a given trace and a given cache geometry.
+
+> **Common traps.** Assuming locality is a property of the language (it is a property of the access pattern), and forgetting that the block fetch rewards spatial locality only when the neighbours are actually used.
+
+**Quick self-check.** A 4 KiB working set in a 32 KiB L1 stays resident; the same loop over a 1 GiB array will miss on almost every new line no matter how often it loops.`,
       },
       {
-        title: "Locality: temporal reuse, spatial neighbours and the working set",
-        body: `Temporal locality means a location accessed now is likely to be accessed again soon, as when a loop variable total is read and updated on every iteration. Spatial locality means nearby locations are likely to be used soon, as when a loop scans contiguous array elements in order. Caches exploit both at once by transferring a whole block of neighbouring bytes on a miss, so values[0] can bring values[1] through values[15] into the line with it when the block is 16 bytes. Sequential instruction fetch has spatial locality too. The working set is the blocks actively used in a period; if it fits comfortably in cache, hits dominate, and if it greatly exceeds cache capacity, needed blocks are evicted before reuse. Edge case: identical addresses in a long-lag pattern, such as a large array swept repeatedly, can lose temporal benefit through capacity evictions even though the pattern is regular. Locality describes probability, not a guarantee for any single access.`,
+        title: "Address decomposition: tag, index, offset",
+        body: `Every cache question starts by slicing the address.
+
+For a cache with capacity $C$, block size $B$ and associativity $E$:
+- number of blocks $= C/B$;
+- number of sets $S = C/(B\\cdot E)$;
+- offset bits $= \\log_2 B$;
+- index bits $= \\log_2 S$;
+- tag bits $= W - \\text{index} - \\text{offset}$, for a $W$-bit address.
+
+The address is then \`tag | index | offset\`. The offset chooses a byte inside the block, the index chooses the set, and the tag identifies which block currently occupies the way.
+
+**Example.** 32-bit addresses, 32 KiB cache, 64 B blocks, 4-way: blocks $= 512$, sets $= 128$, so offset 6 bits, index 7 bits, tag 19 bits.
+For address 0x2F4C: offset $= 0x2F4C \\bmod 64 = 12$; block address $= 0x2F4C \\gg 6 = 0xBD = 189$; index $= 189 \\bmod 128 = 61$; tag $= \\lfloor 189/128 \\rfloor = 1$.
+
+\`\`\`widget
+{"kind":"cache"}
+\`\`\`
+
+**Try it.** Load "Conflict demo" with the 64 B cache, 16 B block, direct-mapped: 0x00 and 0x40 share a set and evict each other. Switch to 2-way: both tags now fit and the misses become hits. Then shrink the cache or lengthen the trace to create capacity misses.
+
+> **Common traps.** Computing the index from the raw address's low bits instead of from the block address; forgetting that the tag is everything above index + offset; and mixing bytes with blocks.
+
+**Quick self-check.** With 8 sets and 32 B blocks, the index is 3 bits and the offset 5; address 0x1234 has offset 0x14 and index $(0x1234 \\gg 5) \\bmod 8 = 0x91 \\bmod 8 = 1$.`,
       },
       {
-        title: "Slicing one address into tag, set and offset",
-        body: `Main memory is divided into aligned B-byte blocks; a cache line is the slot holding one copied block plus metadata. The offset field selects the byte inside the block, the index selects the set, and the tag distinguishes which memory block occupies a line in that set. Derive the fields before using them: take C = 32 KiB = 32768 bytes, B = 64 bytes and A = 4 ways. Lines L = 32768 / 64 = 512. Sets S = 512 / 4 = 128. Offset bits = log base 2 of 64 = 6. Index bits = log base 2 of 128 = 7. Tag bits for a 32-bit address = 32 - 7 - 6 = 19. The check 19 + 7 + 6 = 32 closes the account. The same mapping by arithmetic: address 0x1234 with B = 16 and S = 8 has block number floor(0x1234 / 0x10) = 0x123, offset 0x4, set 0x123 mod 8 = 3, and tag floor(0x123 / 8) = 0x24. Edge case: a valid bit of 0 means the line is empty, so its tag bits must never be counted as a match.`,
+        title: "Direct-mapped caches",
+        body: `A direct-mapped cache has one way per set ($E = 1$), so every block has exactly one possible home: set $=$ block address $\\bmod S$.
+
+**Lookup.** Index selects the single candidate; compare its tag (and valid bit); hit if equal, miss otherwise; on a miss, overwrite that entry. No replacement policy is needed: the victim is forced.
+
+**Pros.** One comparator, the fastest possible hit path, minimal hardware.
+
+**Cons.** Alternating accesses to two blocks that share a set thrash even when the rest of the cache is empty. For example, with 4 sets and 16 B blocks, addresses 0x00 and 0x40 both map to set 0 (block addresses 0 and 4): the sequence 0x00, 0x40, 0x00, 0x40 misses every time. This is the classic conflict miss, and the interactive cache lab shows it disappearing when the associativity rises to 2.
+
+**Set index arithmetic.** With 8 sets, blocks 0 and 8 collide (8 mod 8 = 0), as do 0 and 16, etc. The tag distinguishes them, but only one can be resident.
+
+> **Common traps.** Thinking a bigger cache removes conflicts (it only spreads them; two addresses can still collide), and reading the set number from the byte offset bits instead of the block address.
+
+**Quick self-check.** In a 1 KiB direct-mapped cache with 32 B blocks (32 sets), address 0x000 and 0x400 both map to set 0, since their block addresses 0 and 32 differ by 32.`,
       },
       {
-        title: "How much freedom a block has to choose a resting place",
-        body: `Placement limits where a block may go. Direct mapping gives exactly one line per block: index selects the line, one tag comparison decides hit or miss, and the block replaces whatever was there. It is simple and cheap but suffers conflict misses when two hot blocks share an index. Fully associative placement has one set, S = 1, so any block may occupy any line and placement conflicts vanish, but every tag must be compared and replacement becomes a whole-cache choice. N-way set-associative placement sends a block to one set and permits any of its N ways, comparing N tags in parallel. Edge example: in a 4-line direct-mapped cache with 1-word blocks, accesses 0, 4, 0, 4 all map to line 0 and all miss, even though the working set is only two blocks and lines 1 to 3 sit empty. In a 2-way cache of the same total lines those two blocks can coexist in one set. Associativity changes placement freedom and hit-miss behaviour, not total capacity when C is held fixed.`,
+        title: "Set-associative and fully associative caches",
+        body: `Set-associative caches generalise: $E$ ways per set, index selects the set, and all $E$ tags in that set are compared in parallel (a MUX selects the hit).
+
+- $E = 1$: direct-mapped (fastest, most conflicts).
+- $E =$ number of blocks: fully associative (one set, no index; most flexible, most comparators, slowest hit).
+- In between: $E$-way, the usual compromise (4–16 ways in real L1/L2 caches).
+
+**Same capacity, different geometry.** A 32 KiB cache with 64 B blocks has 512 blocks. As associativity rises: 1-way → 512 sets, 2-way → 256 sets, 4-way → 128 sets, 8-way → 64 sets, fully associative → 1 set of 512 ways. The tag grows as the index shrinks.
+
+**Why associativity helps.** A block can occupy any way in its set, so two conflicting blocks can coexist. The cost is $E$ comparators plus a MUX on the hit path, and possibly longer eviction logic. Empirically the miss rate improves sharply from 1 to 2–4 ways and flattens after 8.
+
+**Fully associative** is reserved for small structures (TLBs, victim caches, small L1s) because comparing every tag costs area and energy.
+
+> **Common traps.** Recomputing the index bits with the wrong associativity (the same capacity has fewer sets when $E$ is larger), and assuming more associativity is always faster (hit time rises even as misses fall).
+
+**Quick self-check.** A 16 KiB cache with 32 B blocks and 8 ways has $512/8 = 64$ sets: 6 index bits, 5 offset bits.`,
       },
       {
-        title: "Tracing accesses, replacement policies and the 3C miss types",
-        body: `A correct trace updates valid bits, tags, dirty bits and replacement state after every access; an address seen before is not automatically a hit because its block may have been evicted. Consider a 4-line, 2-way cache with 2 sets and 1-word blocks, set = block mod 2, LRU replacement, stream 0, 2, 4, 0. All blocks map to set 0: 0 misses into an empty way, 2 misses into the second way, 4 misses and evicts 0 as least recently used, then 0 misses again and evicts 2. LRU evicts the block unused longest; FIFO evicts the block that entered earliest regardless of later hits; random replacement chooses a way without recency; pseudo-LRU approximates LRU with fewer bits. Direct-mapped caches have no replacement choice. Misses classify as compulsory on first access, capacity when the working set exceeds storage, or conflict when mapping forces competition. Edge case: calling the first-ever access a conflict miss, or a thrashing large sweep purely a conflict miss, misdiagnoses which design change would help.`,
+        title: "Replacement policies and the 3C miss types",
+        body: `On a miss with no empty way, the cache must evict something.
+
+**Policies.**
+- **LRU (least recently used):** evict the block unused for the longest time. It approximates the future by the past and has the *stack property*: the contents of an $n$-way cache are always contained in those of an $(n+1)$-way cache, so more associativity never increases misses under LRU.
+- **FIFO:** evict the oldest inserted. It can suffer **Belady's anomaly** (a larger cache with more misses), because it ignores reuse.
+- **Random:** cheap, no bookkeeping, surprisingly competitive.
+- **Optimal (Belady):** evict the block needed farthest in the future. It is unimplementable online but is the bound used to grade the others.
+
+**The 3Cs.** Classify each miss:
+- **Compulsory:** the first ever access to that block (cold miss).
+- **Capacity:** it would also miss in a fully associative cache of the same capacity.
+- **Conflict:** it would hit in that fully associative cache but misses here because of limited associativity.
+
+Algorithm: mark compulsory by unique block; for the others, simulate a fully associative cache of the same size; if the block is present there, call it conflict, else capacity.
+
+**Example trace** 0x00, 0x40, 0x00, 0x40 with 4 sets, 16 B blocks, direct-mapped: first 0x00 compulsory, 0x40 compulsory, then both alternate misses of the same blocks. In the fully associative version both blocks fit, so the later misses are conflict. Raising the associativity removes them; if the working set exceeded the capacity, they would be capacity misses instead.
+
+> **Common traps.** Counting distinct blocks versus distinct block *addresses* for compulsory misses, and calling a miss conflict merely because it is not compulsory (capacity must be ruled out).
+
+**Quick self-check.** A loop over 8 blocks in a 4-block cache misses on every block every iteration after the first pass: capacity, not conflict.`,
       },
       {
-        title: "Put numbers on the 3Cs: compulsory, capacity and conflict",
-        body: `Qualitative labels become quantitative with two simulation counts on the same stream, capacity and block size. Compulsory misses are the first-touch misses for each distinct block, so their count is simply the number of distinct blocks accessed, and no demand-fetch cache of any size or associativity can avoid that first trip for a block. Next, run a fully associative reference cache with the same capacity and block size under a stated replacement policy: it has no conflict misses by construction, so its extra misses beyond the compulsory count are capacity misses, caused by eviction because the live working set exceeds the storage. Finally, extra misses in the design under study beyond the fully associative reference are conflict misses, caused by mapping restrictions that force blocks to fight over a set while other ways sit idle. The diagnosis follows the count: capacity misses argue for more capacity or a smaller footprint, conflict misses argue for more associativity or a better mapping, and compulsory misses argue only for prefetching or larger blocks. The boundary between capacity and conflict depends on the reference policy a problem states, so the reference must be named before the buckets are trusted.`,
+        title: "Write policies and write traffic",
+        body: `A write must eventually reach the next level, and the policy decides when.
+
+**Write-through.** Every write goes to the cache *and* the next level (often with a write buffer to hide the latency). Simple, and every level always holds fresh data, but it consumes bandwidth on every store.
+
+**Write-back.** The write updates only the cache and sets a **dirty** bit; the block is written to the next level only when evicted. Much less traffic when the same block is written repeatedly, at the cost of a dirty bit and more complex control.
+
+**Write misses.** *Write-allocate* fetches the block into the cache before writing (good with write-back, since the block will likely be reused); *no-write-allocate* writes straight to memory (common with write-through for streaming stores).
+
+**Counting traffic.** For $W$ stores of one word to a set of blocks:
+- write-through: $W \\times$ word size bytes sent down (plus any block fetches on write misses with allocate);
+- write-back: (number of dirty evictions) × block size.
+
+Example: 10 stores to the same block, then one eviction, 4-byte words and 16-byte blocks: write-through sends 40 bytes; write-back sends 16 (one dirty block). If each store were to a different block with no reuse, write-back could be worse because each eviction writes a whole block.
+
+> **Common traps.** Forgetting that write-allocate also performs a read on a write miss, and assuming write-back is always better (it is better with reuse, worse for streaming one-shot writes).
+
+**Quick self-check.** With write-through, no-write-allocate, 8 stores of 4 bytes: 32 bytes written to memory and no block fetched. With write-back + write-allocate, the first store misses and fetches 16 bytes, then all 8 stores are in-cache and one eviction later writes 16.`,
       },
       {
-        title: "Write policies: write-through, write-back and allocation on write miss",
-        body: `Two independent choices govern stores. The first is when lower memory is updated. Write-through updates the cache line and also propagates the write to the next level on every store hit, so eviction carries no newer dirty data but every write creates lower-level traffic, sometimes through a write buffer. Write-back updates only the cache line, sets its dirty bit, and writes the final block to the lower level only when the dirty line is evicted or flushed, combining repeated stores to one block into one write-back. The second choice is allocate behaviour on a write miss: write-allocate fetches the block into cache and then writes there, commonly paired with write-back; no-write-allocate sends the write to lower memory without fetching, commonly paired with write-through. Edge example: a cached block holding 10, written twice to 15 in a write-back cache, still shows 10 in lower memory until eviction, when one write-back installs 15. Treating write-back as immediate update describes write-through, and a dirty bit meaning modified must not be confused with a valid bit meaning present. Why write-back so often wins, and where it hurts: a block that is stored to many times before eviction needs only one final write-back, so repeated updates coalesce into a single trip to the lower level instead of a trip per store. That saving is largest for blocks rewritten in place and smallest, or even negative, when a whole block is overwritten once and never read from cache, where fetching it first under write-allocate only adds traffic. The costs are the dirty tracking itself, a burst of write work concentrated at eviction time, stale data in the lower level that a device or a crash may observe, and extra care before another master reads the block. Write-through pays its traffic early and continuously, which keeps lower levels current but can saturate the path to memory on write-heavy work. Neither policy changes what a correct program sees through the CPU; they change when lower levels learn the truth, how much bandwidth that truth costs, and how much machinery must be trusted to deliver it eventually.`,
+        title: "AMAT and multi-level hierarchies",
+        body: `Average memory access time (AMAT) converts hit rates into the number that matters:
+
+$AMAT = \\text{hit time} + \\text{miss rate} \\times \\text{miss penalty}$.
+
+For one level: if hit time is 1 cycle, miss rate 5% and the miss costs 100 cycles, then $AMAT = 1 + 0.05\\cdot100 = 6$ cycles. The 5% of misses dominate.
+
+**Multi-level.** The miss penalty of L1 is the AMAT of L2, and so on:
+$AMAT = t_1 + m_1\\left(t_2 + m_2\\left(t_3 + \\dots\\right)\\right)$,
+where $t_i$ is the hit time at level $i$ and $m_i$ its local miss rate.
+
+Example: L1 1 cycle, $m_1 = 5\\%$; L2 10 cycles, $m_2 = 20\\%$; DRAM 100 cycles:
+$AMAT = 1 + 0.05(10 + 0.2\\cdot100) = 1 + 0.05\\cdot30 = 2.5$ cycles.
+
+**Local versus global miss rate.** The *local* rate at L2 is misses/accesses to L2 (20% above); the *global* rate is misses at L2 divided by all processor accesses, $m_1 \\cdot m_2 = 0.05 \\cdot 0.2 = 1\\%$. Questions mix these deliberately: "the L2 miss rate" usually means local unless stated.
+
+**Improving AMAT.** Lower hit time (smaller/faster cache), lower miss rate (more capacity/associativity, prefetching), or lower miss penalty (multilevel, critical-word-first, wider buses).
+
+> **Common traps.** Multiplying the global instead of the local rate in the formula, and adding penalties instead of nesting them.
+
+**Quick self-check.** If $m_1$ halves to 2.5%, AMAT becomes $1 + 0.025\\cdot30 = 1.75$ cycles: a 30% improvement from halving the L1 miss rate.`,
       },
       {
-        title: "Counting trips downstairs: write-through versus write-back traffic",
-        body: `Write policy decides how much traffic travels from the cache toward lower levels, and traffic must be counted in the granularity the problem states, per word or per block. Under write-through, every store hit propagates promptly to the next level, so repeated stores to one cached block create one downward trip per store in the stated granularity, using a write buffer if the core must not stall. Under write-back, stores update only the cache line and set its dirty bit, repeated stores to the same block coalesce in place, and one whole block travels down only when the dirty line is evicted or flushed. Fill traffic moves the other way and is counted separately: a read miss or a write-allocate miss fetches a block upward under either policy. So a fair comparison holds the access stream and allocation choice fixed, counts downward bytes for each policy, and reports upward fetch bytes apart from them. The CPU-visible values are identical under both policies; only the timing and volume of downward trips differ, which is what bandwidth and energy prices feel.`,
+        title: "Memory interfacing: chip expansion and interleaving",
+        body: `Memory chips come in limited shapes, so systems are built by expanding in two directions.
+
+**Chip expansion.** A chip of $R$ words × $W$ bits can be combined:
+- **rows** for capacity: $k$ chips in parallel-address but separate chip selects give $kR$ words;
+- **columns** for word width: $w$ chips sharing the address and chip select, each driving its own data bits, give $Ww$ bits per word.
+
+To build 16K × 32 from 4K × 8: rows $= 16K/4K = 4$, columns $= 32/8 = 4$, so **16 chips**. Address lines: 14 bits total (16K), of which 12 go to every chip and the top 2 select the row via a 2-to-4 decoder. Data lines: 32, with each group of 8 from one column chip.
+
+**Interleaving.** Memory is often split into banks that can serve requests in parallel:
+- **Low-order interleaving:** consecutive words go to different banks, so a sequential stream overlaps accesses and the effective bandwidth multiplies. With 4 banks of access time $t$, 4 consecutive words take about $t + 3\\cdot t/4$ instead of $4t$.
+- **High-order interleaving:** consecutive blocks live in the same bank; it behaves like more capacity, not more bandwidth.
+
+**Address decoding** is the chip-select logic: which chip (or bank) responds to this address. Getting it wrong means aliasing: two addresses hitting the same cell.
+
+> **Common traps.** Counting only chips for the width (or only for capacity), mixing address-line counts with data widths, and assuming interleaving always helps (it does for sequential streams; random accesses may not benefit).
+
+**Quick self-check.** 32K × 16 from 8K × 8 chips: rows $32/8 = 4$, columns $16/8 = 2$: 8 chips and 15 address lines (32K).`,
       },
       {
-        title: "Pricing a miss: why the average access time formula adds up",
-        body: `Hit time is paid by every access, hit rate plus miss rate equals 1, and the miss penalty is the extra time a miss spends below. Hence AMAT = HitTime + MissRate x MissPenalty. With hit time 1 ns, miss rate 5 percent and penalty 40 ns, AMAT = 1 + 0.05 x 40 = 1 + 2 = 3 ns. A slower-hit cache can still win: hit time 1 ns with 10 percent misses at 50 ns penalty gives 6 ns, while hit time 2 ns with 2 percent misses gives 2 + 0.02 x 50 = 3 ns. For two levels with local L2 miss rate, AMAT = T_L1 + MR_L1 x (T_L2 + MR_L2 x T_Memory). With T_L1 = 1 ns, MR_L1 = 0.05, T_L2 = 5 ns, MR_L2 = 0.20 and memory penalty 80 ns, an L1 miss costs 5 + 0.20 x 80 = 21 ns and AMAT = 1 + 0.05 x 21 = 2.05 ns. Edge case: the L2 global miss rate is 0.05 x 0.20 = 0.01, only 1 percent of all CPU accesses; if a problem already gives a global rate, multiplying by the L1 rate again double-counts the trip to L2. Why the formula adds up, and when the simple addition stops describing elapsed time: the hit time is a screening cost paid by every single access, whether the access hits or misses, while the miss penalty is paid only by the missing fraction, so the average is the certain cost plus the conditional cost weighted by its probability. That is an expectation, and expectations add cleanly only when the events are experienced one after another. Real processors break the one-at-a-time assumption in both directions. Several misses can be outstanding at once and overlap in flight, a prefetcher can fetch a block before it is demanded, and independent work can proceed while a miss is pending, all of which make elapsed time less than the naive sum. In the other direction, evicting a dirty block, queueing behind other transfers or contending for bandwidth can make a miss cost more than its nominal penalty. The formula is therefore best read as the exact price of the stated sequential model, and as a first estimate elsewhere, with the overlap or contention terms added by the problem whenever the machine description supplies them.`,
+        title: "Virtual memory, the TLB and the paged path",
+        body: `Virtual memory gives each program its own address space and makes physical memory paging invisible.
+
+**Address translation.** A virtual address is \`VPN | offset\`. The page table maps VPN → PPN (physical page number) with valid, protection and dirty bits. The physical address is \`PPN | offset\` (the offset is unchanged). If the PTE is not valid, a **page fault** traps to the OS, which loads the page and retries.
+
+**TLB.** The translation lookaside buffer is a small, fully associative (or high-associativity) cache of PTEs. Translation: look up VPN in the TLB; on a hit, get the PPN immediately; on a miss, walk the page table (one or more memory accesses) and refill the TLB.
+
+**Effective access time.** With TLB hit rate $p$, TLB miss cost $c_{walk}$, cache hit time $1$, cache miss penalty $P$ (and miss rate $m$):
+$EAT = p(1 + \\text{cache terms}) + (1-p)(c_{walk} + 1 + \\text{cache terms})$.
+Numbers: $p = 0.98$, walk $= 20$ cycles, cache hit $= 1$, miss $= 100$, miss rate $m = 0.02$:
+$EAT \\approx 1 + 0.02\\cdot20 + 0.02\\cdot100$? Careful: TLB miss and cache miss are separate events, so add their expected costs: $1 + (1-p)c_{walk} + mP = 1 + 0.02\\cdot20 + 0.02\\cdot100 = 1 + 0.4 + 2 = 3.4$ cycles.
+
+**Virtually indexed, physically tagged** caches can start the index before translation finishes, since the offset (and low index bits) are unchanged by translation; the tag comparison waits for the TLB.
+
+> **Common traps.** Equating a TLB miss with a page fault (a TLB miss is usually just a walk), and forgetting that the page offset is not translated.
+
+**Quick self-check.** 4 KiB pages and 32-bit virtual addresses give 20 VPN bits and 12 offset bits; a 4-byte PTE page table has $2^{20}$ entries.`,
       },
       {
-        title: "Memory interfacing, chip expansion, interleaving and TLB context",
-        body: `A chip written as depth x width holds that many words of that many bits: a 4K x 8 chip has 4096 words, needs 12 address lines because 4096 = 2 to the power 12, returns 8 bits per word, and stores 32768 bits = 4 KiB in total. To build deeper memory use banks selected by high address bits; to build wider memory place chips in parallel on the same low address bits and combine their data outputs. Building 16K x 32 from 4K x 8 chips needs depth factor 16K / 4K = 4 banks, width factor 32 / 8 = 4 chips per bank, and 4 x 4 = 16 chips, with A0 to A11 inside a chip and A12 to A13 selecting the bank. Only the selected bank may drive the data bus. Low-order interleaving uses low address bits to spread consecutive addresses across banks for overlapping service; high-order interleaving uses high bits. The TLB is separate context: it caches virtual-to-physical translations, a 4 KiB page needs 12 offset bits, and a TLB miss, a cache miss and a page fault are three different events. Edge case: a 4K x 8 chip does not hold 4K bits.`,
+        title: "Cache coherence preview: MESI",
+        body: `Private caches create a consistency problem: two cores may hold different copies of the same address.
+
+**Coherence** is the per-address contract: a read returns the latest write to that address, and all writes to one address are seen in the same order by every core. It does *not* promise ordering across different addresses (that is memory consistency, a separate issue).
+
+**Invalidation protocol with MESI.**
+- **M** (modified): this copy is dirty and unique; no other cache has it.
+- **E** (exclusive): clean and unique.
+- **S** (shared): clean, possibly in several caches.
+- **I** (invalid): not present.
+
+Two cores read X: both go S. Core 1 writes: it gets M and sends invalidations, leaving core 2 at I. Core 2 reads again: a cache-to-cache transfer (or write-back then read) brings X back, and both go S.
+
+**False sharing.** Two independent variables in the same cache line ping-pong between cores even though the program never shares them. Padding or per-thread data alignment fixes it.
+
+**Why it is hard.** Coherence needs snooping or a directory, network messages, and careful ordering; the exam usually asks for the state transitions or the number of invalidations, not the protocol's wire details.
+
+> **Common traps.** Thinking coherence makes a read-modify-write atomic across addresses (it does not; locks are needed), and confusing coherence with consistency.
+
+**Quick self-check.** Two cores both have X in S, then core 1 writes X: core 1 becomes M, core 2 becomes I, and the next read by core 2 must fetch the modified value.`,
       },
       {
-        title: "Bridge across chapters: virtual address, TLB lookup, then cache",
-        body: `This bridge only hands off between chapters, because Operating Systems Chapter 5 owns the full paging treatment, page walks and replacement. Step 1: the CPU emits a virtual address, split by the 4 KiB page size into a virtual page number in the high bits and a 12-bit page offset in the low bits. Step 2: the TLB, indexed by that page number, either returns a physical page number or misses. Step 3: on a TLB hit the physical address is the returned page number followed by the unchanged offset, because bytes at the same offset inside a page stay at the same offset in its frame. Step 4: the cache is then accessed with physical-address fields in the model used here, tag, index and offset derived from that physical address, and a tag match decides hit or miss. Step 5: the three miss events stay distinct, since a TLB miss on a resident page leads to a page-table walk that refills the TLB, a cache miss leads to a block fetch from the level below, and only a non-resident page causes a page fault handled by the operating system before any physical address exists. Confusing these events makes every latency sum wrong, so name which structure missed before adding any penalty.`,
-      },
-      {
-        title: "P2 coda: MESI coherence in two cores, as a concept trace",
-        body: `MESI names one cache line state per core: Modified means this core holds the only copy and it is dirty against lower levels, Exclusive means the only copy and it is still clean, Shared means several cores hold clean copies, and Invalid means any copy here is stale and must not be used. Trace line L in two cores step by step. First, core 0 reads L and installs it Exclusive. Next, core 1 reads L, so core 0 downgrades to Shared and both may read the same clean value. Next, core 0 writes L, which requires ownership, so core 1 is invalidated and core 0 becomes Modified. Next, core 1 reads L, so core 0 supplies or writes back its dirty data and downgrades to Shared, and core 1 installs a Shared copy. Finally, core 1 writes L, core 0 is invalidated, and core 1 becomes Modified. The invariant throughout is that at most one core is Modified or Exclusive, writers invalidate every other copy, and readers never trust an Invalid line. Coherence here orders writes to one line; the separate question of ordering across different addresses belongs to memory consistency, not to this state trace.`,
+        title: "Exam traps and a checklist",
+        body: `A final checklist for cache and memory questions.
+
+1. **Slice the address.** Sets $= C/(B\\cdot E)$; offset $= \\log_2 B$; index $= \\log_2 S$; tag $=$ the rest. Use the block address, not the raw address, for index and tag.
+2. **Count accesses, not bytes.** A block fetch on a miss is one memory transaction of $B$ bytes; a write-back is another.
+3. **AMAT is nested.** $t_1 + m_1(t_2 + m_2 t_3)$. Local miss rate at a level uses accesses to that level; global uses all processor accesses.
+4. **3C attribution.** Compulsory = first touch. For the rest, compare with a fully associative cache of the same capacity: hit there ⇒ conflict, miss there ⇒ capacity.
+5. **Write policies.** Write-through sends every store; write-back sends dirty evictions; write-allocate adds a read on a write miss.
+6. **Interleaving.** Rows = capacity, columns = width; low-order interleaving overlaps consecutive addresses, high-order does not.
+7. **TLB ≠ page fault.** A TLB miss walks the page table; a page fault means the PTE is invalid.
+8. **Coherence is per address.** It does not make compound operations atomic.
+
+**Common numbers to sanity-check:** hit rate + miss rate = 1; capacity $\\ge$ block size; sets $\\times$ ways $\\times$ block $= C$; AMAT lies between hit time and hit time + miss penalty.
+
+**Exam strategy.** Write tag/index/offset with bit counts, simulate the trace on paper (or in the interactive lab), and derive formulas before plugging in numbers.
+
+**Quick self-check.** 64 KiB, 4-way, 32 B blocks: blocks $= 2048$, sets $= 512$, offset 5, index 9, tag $= 32 - 14 = 18$.`,
       },
     ],
     worked: [
       {
-        title: "Derive tag, index and offset for a 4-way 32 KiB cache",
-        body: `Given a 32-bit byte address, C = 32 KiB, B = 64 bytes and associativity A = 4. Step 1, capacity in bytes: 32 x 1024 = 32768 bytes. Step 2, lines: L = 32768 / 64 = 512 lines. Step 3, sets: S = 512 / 4 = 128 sets. Step 4, offset bits: log base 2 of 64 = 6 bits, selecting one of 64 bytes in a block. Step 5, index bits: log base 2 of 128 = 7 bits, selecting one of 128 sets. Step 6, tag bits: 32 - 7 - 6 = 19 bits. Step 7, verification by addition: 19 + 7 + 6 = 32 address bits, and verification by capacity: 128 sets x 4 ways x 64 bytes = 32768 bytes. Any proposed split failing either check is wrong before hit or miss behaviour is even considered. Direct mapping is the A = 1 special case: a 4 KiB cache with 16-byte blocks has 4096 / 16 = 256 lines, offset log base 2 of 16 = 4 bits, index 8 bits, and tag 32 - 8 - 4 = 20 bits.`,
+        title: "Tag, index and offset for a 4-way cache",
+        body: `Find the address fields for a 32 KiB, 4-way cache with 64 B blocks and 32-bit addresses.
+
+**Counts.** Blocks $= 32768/64 = 512$; sets $= 512/4 = 128$.
+**Bits.** Offset $= \\log_2 64 = 6$; index $= \\log_2 128 = 7$; tag $= 32 - 7 - 6 = 19$.
+
+So the address is \`tag(19) | index(7) | offset(6)\`, and the cache holds $128 \\times 4 \\times 64 = 32768$ bytes ✓.
+
+**One address.** 0x2F4C = 0010 1111 0100 1100:
+- offset = low 6 bits = 001100 = 12;
+- index = next 7 bits = 0100 110? Extract numerically: $0x2F4C \\gg 6 = 0xBD = 189$, $189 \\bmod 128 = 61$;
+- tag = $189 \\gg 7 = 1$.
+
+**Sanity check.** The tag is everything above bit 13, so tag = $0x2F4C \\gg 13 = 1$, index = $(0x2F4C \\gg 6) \\& 127 = 61$, offset = $0x2F4C \\& 63 = 12$ ✓.
+
+**Lesson.** The bit counts follow from the three parameters, and the fields are just successive slices of the address: offset first, then index, then tag.`,
       },
       {
-        title: "Trace a direct-mapped stream and explain every miss",
-        body: `A cache has 4 lines, 1-word blocks and line = block number mod 4, starting empty. Stream: 0, 1, 4, 0, 5, 1. Access 0 selects line 0, finds it invalid, misses and installs block 0; line 0 holds 0 and line 1 is empty. Access 1 selects line 1, misses and installs block 1; lines hold 0 and 1. Access 4 selects line 0 because 4 mod 4 = 0, misses against tag for block 0 and replaces it; line 0 now holds 4. Access 0 selects line 0 again, misses against block 4 and replaces it; line 0 holds 0. Access 5 selects line 1 because 5 mod 4 = 1, misses against block 1 and replaces it; line 1 holds 5. Access 1 selects line 1, misses against block 5 and replaces it. Result: 0 hits and 6 misses. Lines 2 and 3 were never usable by these blocks, so the loss is conflict, not insufficient total lines for a two-block working set per line pair.`,
+        title: "Tracing a direct-mapped stream",
+        body: `Trace 0x00, 0x10, 0x20, 0x30, 0x00, 0x40, 0x00 through a 64 B direct-mapped cache with 16 B blocks (4 sets, offset 4 bits, index 2 bits).
+
+| access | block | set | tag | result |
+|---|---|---|---|---|
+| 0x00 | 0 | 0 | 0 | miss (compulsory), set 0 ← tag 0 |
+| 0x10 | 1 | 1 | 0 | miss (compulsory), set 1 ← tag 0 |
+| 0x20 | 2 | 2 | 0 | miss (compulsory), set 2 ← tag 0 |
+| 0x30 | 3 | 3 | 0 | miss (compulsory), set 3 ← tag 0 |
+| 0x00 | 0 | 0 | 0 | hit (set 0 holds tag 0) |
+| 0x40 | 4 | 0 | 1 | miss (conflict), set 0 ← tag 1 |
+| 0x00 | 0 | 0 | 0 | miss (conflict: evicted by 0x40) |
+
+Hits: 1 of 7. The first four misses are compulsory (new blocks), the last is a conflict: 0x40 and 0x00 share set 0.
+
+If the cache were 2-way, 0x00 and 0x40 could coexist in set 0 and both later accesses would hit. If the cache were 64 B but fully associative with the same trace, all four distinct blocks fit (4 blocks) and only the compulsory misses remain.
+
+**Lesson.** A miss after the first touch is either conflict (fixable by associativity) or capacity (fixable only by more space).`,
       },
       {
-        title: "Attribute direct-mapped misses into compulsory, capacity and conflict counts",
-        body: `Given one-word blocks 0, 4, 0, 1, 5, 1, 2, 3, 0, 4, 0, 2, 3, 6, 6, and 4-line caches of the same capacity. Step 1, compulsory: the distinct blocks are 0, 1, 2, 3, 4, 5 and 6, so 7 first-touch misses are unavoidable for any demand cache. Step 2, fully associative 4-line LRU reference: hits occur at accesses 3, 6, 11, 12, 13 and 15, giving 6 hits and 9 misses, at accesses 1, 2, 4, 5, 7, 8, 9, 10 and 14. Step 3, capacity: 9 reference misses minus 7 compulsory leaves 2 capacity misses, namely access 9 for block 0, evicted when block 3 arrived at access 8 into a full cache, and access 10 for block 4, evicted when block 2 arrived at access 7. Step 4, direct-mapped design with line = block mod 4: blocks 0 and 4 share line 0 and blocks 1 and 5 share line 1, hits occur only at accesses 9, 12, 13 and 15, giving 4 hits and 11 misses. Step 5, conflict: 11 direct misses minus the 9 fully associative reference misses leaves 2 conflict misses under this stated reference comparison. Step 6, accounting check: 7 compulsory + 2 capacity + 2 conflict = 11, matching the direct-mapped total. Step 7, remedy reading: more associativity attacks only the 2 conflict misses, more capacity attacks the 2 capacity misses, and neither removes the 7 compulsory first-touch misses.`,
+        title: "Attributing misses to the 3Cs",
+        body: `Attribute the misses of the trace 0x00, 0x40, 0x00, 0x40 to the 3Cs in a 64 B direct-mapped cache with 16 B blocks.
+
+**Direct-mapped run:** 4 accesses, 4 misses (0x00 and 0x40 alternate in set 0).
+
+**Classification:**
+- 0x00 first: no earlier block 0 → compulsory.
+- 0x40 first: no earlier block 4 → compulsory.
+- 0x00 again: not compulsory. Would it hit in a fully associative cache of the same capacity (4 blocks)? Both blocks 0 and 4 fit there, so yes → conflict.
+- 0x40 again: same → conflict.
+
+Counts: 2 compulsory, 2 conflict, 0 capacity.
+
+**Contrast a smaller cache** (2 blocks, direct-mapped): the two blocks still fit in a fully associative 2-block cache, so the later accesses remain conflict misses. To get capacity misses the working set must exceed the capacity: with the trace 0x00, 0x40, 0x80, 0x00 and a 2-block cache, the final 0x00 misses even fully associative (three distinct blocks compete for two slots), so it is a capacity miss.
+
+**Contrast more associativity:** with 2-way (2 sets) the later accesses hit, so the conflict misses vanish.
+
+**Lesson.** The classification depends on the capacity, not only on the trace: the same access pattern has conflict misses in one geometry and capacity misses in another.`,
       },
       {
-        title: "Compute two-level AMAT and convert local to global miss rate",
-        body: `Given L1 hit time 1 ns, L1 miss rate 0.10, L2 hit time 6 ns, L2 local miss rate 0.25 and main-memory penalty after an L2 miss of 60 ns. Step 1, cost of one L1 miss: an L1 miss always pays the L2 hit time, and pays the memory penalty only on the local-miss fraction, so cost = 6 + 0.25 x 60 = 6 + 15 = 21 ns. Step 2, whole-system AMAT: AMAT = 1 + 0.10 x 21 = 1 + 2.1 = 3.1 ns. Step 3, global L2 miss rate: 0.10 x 0.25 = 0.025, meaning 2.5 percent of all CPU accesses miss both levels and reach memory. Step 4, sanity check: AMAT exceeds the L1 hit time of 1 ns, most accesses at 90 percent hit L1, and the memory penalty is weighted by the small 2.5 percent global rate rather than by the full miss population. A second check with L1 miss rate 0.08 and L2 local rate 0.25 gives global rate 0.08 x 0.25 = 0.02.`,
+        title: "Two-level AMAT and local vs global miss rates",
+        body: `Compute AMAT for L1 1 cycle (miss rate 5%), L2 10 cycles (local miss rate 20%), DRAM 100 cycles, and convert local to global.
+
+**Nested formula.** The L1 miss costs the L2 AMAT:
+$AMAT_{L2} = 10 + 0.2 \\cdot 100 = 30$ cycles.
+$AMAT = 1 + 0.05 \\cdot 30 = 2.5$ cycles.
+
+**Local versus global.**
+- L2 local miss rate = 20% (misses / L2 accesses).
+- L2 global miss rate = $0.05 \\times 0.2 = 1\\%$ (L2 misses / all processor accesses).
+- DRAM traffic per processor access = 1%.
+
+**A common wrong computation.** Using the global rate as the L2 local rate: $1 + 0.05(10 + 0.01\\cdot100) = 1.55$ cycles, which underestimates the penalty. Or forgetting the L1 term entirely.
+
+**Improvement check.** If the L1 miss rate halved to 2.5%: $AMAT = 1 + 0.025 \\cdot 30 = 1.75$. If instead the L2 hit time halved to 5 cycles: $1 + 0.05(5 + 20) = 2.25$. The first change helps more here, because L1 misses dominate the product.
+
+**Lesson.** Nest the levels, always multiply the miss rates downward, and report whether a rate is local or global.`,
       },
       {
-        title: "Count lower-level write traffic for ten stores and one eviction",
-        body: `Given a 4-line cache with 16-byte blocks. Block A starts valid and clean in cache, then receives 10 store hits to its words, then blocks B, C, D and E are read once each, filling the other lines and finally evicting A as least recently used. Step 1, write-through model at word granularity: each of the 10 stores propagates a 4-byte word downward at once, so downward write traffic is 10 x 4 = 40 bytes, and at eviction A is already clean below, so no write-back follows. Step 2, write-back model: the 10 stores update only the cached block and keep its dirty bit set, so downward traffic stays 0 bytes until eviction. Step 3, write-back at eviction: the dirty 16-byte block A travels down once, so downward write traffic is 16 bytes. Step 4, difference: write-back sends 40 - 16 = 24 fewer bytes downward on this stream, because nine repeated stores coalesced into the single block trip. Step 5, fill traffic counted apart: B, C, D and E are read misses fetching 4 blocks upward, 4 x 16 = 64 bytes, identical under the stated read-fill assumption for both policies. Step 6, granularity warning: if an exam defines write-through at block granularity, each store sends 16 bytes and the write-through count becomes 10 x 16 = 160 bytes instead, so the stated granularity must be read before any traffic number is produced. The CPU finally reads the same block A values under both policies.`,
+        title: "Write traffic under two policies",
+        body: `Count the memory traffic for ten 4-byte stores under two policies (16 B blocks).
+
+**Case A: all ten stores to the same block.**
+- Write-through: every store goes down: $10 \\times 4 = 40$ bytes.
+- Write-back + write-allocate: the first store misses and fetches 16 B, the other nine hit in the cache, and the dirty block is written once on eviction: $16$ B down (plus the 16 B fetch).
+
+**Case B: ten stores to ten different blocks.**
+- Write-through, no-write-allocate: $10 \\times 4 = 40$ B.
+- Write-back + write-allocate: ten misses fetch ten blocks ($160$ B) and evict ten dirty blocks ($160$ B), a total of $320$ B: far worse.
+
+**Conclusion.** Write-back wins with reuse (Case A) and loses for streaming one-shot writes (Case B). That is why compilers and ISAs provide non-temporal/streaming stores for the latter.
+
+> **Common trap.** Counting only the data written and forgetting the block fetch that write-allocate performs.
+
+**Quick self-check.** Case A write-back sends 16 B, Case B sends 320 B; write-through is 40 B in both.`,
       },
       {
-        title: "Build 16K x 32 memory from 4K x 8 chips",
-        body: `Given one chip type, 4K x 8, and a target of 16K x 32. Step 1, depth factor: target words / chip words = 16K / 4K = 4, so four banks are needed. Step 2, width factor: target bits per word / chip bits per word = 32 / 8 = 4, so four chips operate in parallel inside each bank. Step 3, total chips: 4 banks x 4 chips per bank = 16 chips. Step 4, total address lines: log base 2 of 16K = log base 2 of 16384 = 14 lines. Step 5, address split: each 4K chip needs 12 lines, so A0 to A11 go to every chip for the within-bank word, and A12 to A13 decode to one chip-select among four banks. Step 6, data path: the selected bank's four chips each drive 8 disjoint data bits, combining to one 32-bit word; unselected banks must not drive the bus. Capacity check: 16 chips x 4K words x 8 bits divided by 8 = 65536 bytes = 64 KiB, matching 16K x 32 bits.`,
+        title: "Building memory from chips",
+        body: `Build a 16K × 32 memory from 4K × 8 chips.
+
+**Rows (capacity):** $16K/4K = 4$.
+**Columns (width):** $32/8 = 4$.
+**Chips:** $4 \\times 4 = 16$.
+
+**Addressing.** The 16K words need 14 address bits. Each chip has 12 address bits (4K), so every chip receives the low 12 bits, and the high 2 bits drive a 2-to-4 decoder producing the chip-select for the four rows.
+
+**Data.** 32 data lines: within a row, the four column chips each drive 8 bits (one byte lane), all sharing the same address and chip select.
+
+**Word size check.** Each row stores 4K × 32 bits = 4K words of 32 bits; four rows give 16K × 32 ✓.
+
+**Interleaving contrast.** If the four rows are banks with low-order interleaving, consecutive words land in different banks and accesses overlap; with high-order interleaving, consecutive words stay in one bank, which acts like plain capacity expansion.
+
+> **Common traps.** Swapping rows and columns (4 chips would give 16K×8, not 16K×32), and forgetting the decoder that turns the top address bits into chip selects.
+
+**Quick self-check.** 32K × 16 from 8K × 8: rows 4, columns 2, 8 chips, 15 address bits.`,
       },
       {
-        title: "Change only the associativity, from 4-way to direct-mapped, at the same capacity",
-        body: `Given a 32-bit byte address, capacity C = 8 KiB = 8192 bytes and block size B = 16 bytes, first build the cache as 4-way set-associative and then rebuild the same capacity as direct-mapped. Step 1, shared line count: Lines = 8192 / 16 = 512 lines in both designs, so capacity and block size alone do not decide the layout. Step 2, 4-way layout: Sets = 512 / 4 = 128, offset bits = log base 2 of 16 = 4, index bits = log base 2 of 128 = 7, and tag bits = 32 - 7 - 4 = 21. Step 3, direct-mapped layout: Sets = 512 / 1 = 512, offset bits stay 4, index bits become log base 2 of 512 = 9, and tag bits become 32 - 9 - 4 = 19. Step 4, place address 8192: block number = floor(8192 / 16) = 512 and offset = 0. In the 4-way cache its set is 512 mod 128 = 0 with tag floor(512 / 128) = 4, while in the direct-mapped cache its set is 512 mod 512 = 0 with tag floor(512 / 512) = 1. Step 5, place address 0 beside it: block 0 also lands in set 0 in both designs, so the direct-mapped cache must evict address 0 to admit address 8192, whereas the 4-way cache keeps both blocks side by side in two different ways of set 0. Step 6, add address 16384, whose block number is 1024 and whose set is again 0: it becomes a third competitor for that set, still harmless to the first two in the 4-way cache. Same 8 KiB, same blocks, one changed choice of where a block may sit, and a stream that thrashes in one design runs comfortably in the other.`,
+        title: "Changing only the associativity",
+        body: `Change only the associativity of a 32 KiB cache with 64 B blocks and compare two colliding addresses.
+
+**Direct-mapped:** 512 sets, index 9 bits, tag 17.
+**4-way:** 128 sets, index 7 bits, tag 19.
+
+**Addresses 0x0000 (block 0) and 0x8000 (block 512).**
+- Direct: $0 \\bmod 512 = 0$ and $512 \\bmod 512 = 0$: the same set, one way, so alternating accesses evict each other.
+- 4-way: $0 \\bmod 128 = 0$ and $512 \\bmod 128 = 0$: still the same set, but two of the four ways hold both blocks, so both stay resident.
+
+**Add a third address 0x10000 (block 1024).**
+- Direct: set 0 again (1024 mod 512 = 0), still thrashing.
+- 4-way: $1024 \\bmod 128 = 0$, set 0 with three blocks in four ways: still fine. A fifth colliding block would finally evict.
+
+**Observations.** The index bits changed with associativity, so even the set number of a given address differs between the two designs. Associativity absorbs collisions up to E blocks; beyond that, conflict misses return.
+
+> **Common trap.** Assuming the set of an address is a property of the address alone. It depends on the cache geometry.
+
+**Quick self-check.** With 8-way (64 sets), blocks 0, 128, 256, …, 896 all share set 0: eight blocks fit; a ninth collides.`,
       },
       {
-        title: "Translate one address through the TLB into a cache set",
-        body: `Given 4 KiB pages, virtual address 0x04F2A, a TLB entry mapping virtual page 4 to physical page 0x1A3, and a 16 KiB direct-mapped cache with 64-byte blocks. Step 1, split the virtual address: the page offset is the low 12 bits, 0x04F2A mod 4096 = 0xF2A = 3882, and the virtual page number is 0x04F2A div 4096 = 4. Step 2, TLB lookup: virtual page 4 hits, returning physical page 0x1A3. Step 3, build the physical address by keeping the offset: physical address = 0x1A3 x 4096 + 3882 = 0x1A3F2A, decimal 1720106. Step 4, cache geometry: lines = 16384 / 64 = 256, offset bits = log base 2 of 64 = 6, index bits = log base 2 of 256 = 8, and tag bits in a 32-bit address = 32 - 8 - 6 = 18. Step 5, cache fields from the physical address: byte offset inside the block = 1720106 mod 64 = 42, block number = 1720106 div 64 = 26876, set index = 26876 mod 256 = 252, and tag = 26876 div 256 = 104. Step 6, outcome: the cache compares tag 104 in set 252, so a match returns the byte with no lower-level fetch and a mismatch fetches that physical block. Step 7, boundary case: had the TLB missed on a resident page, a walk would refill the TLB and produce this same physical address, while a non-resident page would fault to the operating system with no physical address yet, which is Operating Systems Chapter 5 territory rather than a cache miss.`,
+        title: "From virtual address to cache set",
+        body: `Translate a virtual address through the TLB into a cache set.
+
+**Given:** 32-bit virtual address 0x00003450, 4 KiB pages, TLB maps VPN 0x3 → PPN 0x5. Cache: 256 B direct-mapped, 64 B blocks (4 sets).
+
+**Split the virtual address.** Page offset = 12 bits = 0x450; VPN = 0x3.
+
+**TLB.** VPN 0x3 hits, PPN = 0x5, so the physical address is 0x00005450 (the offset is copied unchanged).
+
+**Cache fields.** Offset = 6 bits: $0x5450 \\& 0x3F = 0x10 = 16$. Index = 2 bits: $(0x5450 \\gg 6) \\& 3 = 0x151 \\& 3 = 1$. Tag = $0x5450 \\gg 8 = 0x54$.
+
+**Result.** Set 1, byte 16 within the block, tag 0x54. Compare the tag stored in set 1; hit or miss follows.
+
+**Notes.** The offset bits are shared between the page offset and the cache offset (both derive from the address's low bits), which is why virtually indexed caches can begin indexing before the TLB answers. A TLB miss would instead trigger a page-table walk, not necessarily a page fault.
+
+> **Common trap.** Using the virtual address for the tag: with physical tagging the tag comes from the physical address.
+
+**Quick self-check.** If the page offset were 0x850 instead, the cache offset would be $0x850 \\& 0x3F = 0x10$ again (same low 6 bits), while the index would change with the physical page number.`,
       },
     ],
     exam: [
       {
-        question: `Practice: Hit time = 2 ns, miss rate = 4 percent and miss penalty = 50 ns. What is AMAT? (A) 2 ns (B) 4 ns (C) 4.08 ns (D) 50 ns`,
-        answer: `Correct answer is (B) 4 ns. Every access pays the hit time, and 4 percent of accesses additionally pay the penalty: AMAT = 2 + 0.04 x 50 = 2 + 2 = 4 ns. Option (A) reports only the hit time and ignores misses. Option (C) multiplies hit time by miss rate, but the hit time is not conditional on missing; the cache is checked on every access. Option (D) is the penalty alone, paid only by the missing fraction. The formula is HitTime + MissRate x MissPenalty, with rates as fractions.`,
+        question: `GATE-style MCQ (1 mark). A 32 KiB cache is 4-way set associative with 64 B blocks. The number of sets is
+
+(A) 512
+(B) 128
+(C) 64
+(D) 32`,
+        answer: `The correct choice is **(B): 128**.
+
+Blocks = 32768/64 = 512; sets = blocks/ways = 512/4 = 128. (A) forgets the associativity; (C) would be 8-way; (D) 16-way. Trap: sets, blocks and ways are three different counts: sets × ways = blocks.
+`,
       },
       {
-        question: `Practice: A 32-bit address uses a direct-mapped 4 KiB cache with 16-byte blocks. What are tag, index and offset bits? (A) 20, 8, 4 (B) 8, 20, 4 (C) 20, 4, 8 (D) 4, 8, 20`,
-        answer: `Correct answer is (A) 20, 8, 4. Lines = 4096 / 16 = 256, so index bits = log base 2 of 256 = 8. Offset bits = log base 2 of 16 = 4. Tag bits = 32 - 8 - 4 = 20. Option (B) swaps tag and index widths. Option (C) swaps index and offset. Option (D) reverses the field order entirely. The layout is tag on the high bits, then index, then offset on the low bits, because offset selects inside a block and index selects among sets.`,
+        question: `GATE-style MCQ (1 mark). Increasing the associativity of a cache of fixed capacity primarily reduces
+
+(A) compulsory misses
+(B) conflict misses
+(C) capacity misses
+(D) the hit time`,
+        answer: `The correct choice is **(B)**: conflict misses, the ones caused by two blocks fighting for one set.
+
+(A) compulsory misses are the first touch and cannot be reduced by any cache change. (C) capacity misses would occur even fully associative, so associativity cannot remove them. (D) is wrong: associativity usually *increases* hit time (more comparators and a MUX). Trap: more ways helps only until the set is effectively fully associative.
+`,
       },
       {
-        question: `Practice: A 2-way set receives accesses A, B, A, C under LRU. Which block is evicted when C arrives? (A) A, because it entered first (B) B, because A was accessed more recently (C) C, because it is new (D) Neither, because the set has two ways`,
-        answer: `Correct answer is (B). After A then B the set holds both. The repeat access to A makes A the most recently used, so B is least recently used and is the LRU victim when C needs a way; the set then holds A and C. Option (A) describes FIFO insertion order, not LRU recency. Option (C) refuses the incoming block, which is not the stated policy. Option (D) ignores that a full 2-way set must evict to accept a third block mapping to it.`,
+        question: `GATE-style MCQ (1 mark). Average memory access time is
+
+(A) hit time + miss rate × miss penalty
+(B) hit time × miss rate + miss penalty
+(C) hit time + miss penalty
+(D) miss rate × miss penalty`,
+        answer: `The correct choice is **(A)**.
+
+AMAT weights the two outcomes: hit time on a hit, hit time plus miss penalty on a miss, giving hit time + miss rate × miss penalty.
+
+(B) multiplies instead of weighting, (C) ignores the hit fraction, (D) omits the hit time. Trap: in a multi-level hierarchy the miss penalty is itself an AMAT, so the formula nests.
+`,
       },
       {
-        question: `Practice: On one stream a 4-line fully associative LRU reference cache misses 9 times, the direct-mapped cache of the same capacity misses 13 times, and the stream touches 6 distinct blocks. Attribute the 13 direct misses. (A) Compulsory 6, capacity 3, conflict 4 (B) Compulsory 6, capacity 4, conflict 3 (C) Compulsory 9, capacity 4, conflict 0 (D) Compulsory 6, capacity 13, conflict 0`,
-        answer: `Correct answer is (A). Compulsory misses equal the distinct blocks touched, 6. The fully associative reference has no conflict misses, so its misses beyond compulsory are capacity misses: 9 - 6 = 3. The direct-mapped excess over that reference is conflict: 13 - 9 = 4. The accounting check is 6 + 3 + 4 = 13, the direct total. Option (B) swaps the capacity and conflict counts. Option (C) labels every reference miss compulsory, which would claim a larger fully associative cache could never help. Option (D) calls all 13 misses capacity misses and denies the mapping effect that the reference comparison just measured. The reference policy and capacity must stay fixed for this subtraction to mean anything.`,
+        question: `GATE-style MCQ (1 mark). In a write-back cache, a block is written to the next level
+
+(A) on every store
+(B) when it is evicted and dirty
+(C) only on a read
+(D) never`,
+        answer: `The correct choice is **(B)**.
+
+Write-back marks the block dirty and defers the memory write until eviction. (A) describes write-through; (C) is irrelevant; (D) is false.
+
+Trap: a dirty block must also be written back when the cache is flushed, and write allocation may fetch the block on a write miss first.
+`,
       },
       {
-        question: `Practice: L1 miss rate is 8 percent and the L2 local miss rate is 25 percent. What fraction of all CPU accesses miss both L1 and L2? (A) 33 percent (B) 2 percent (C) 25 percent (D) 17 percent`,
-        answer: `Correct answer is (B) 2 percent. Reaching L2 requires an L1 miss, probability 0.08, and then missing there has local probability 0.25, so the global rate is 0.08 x 0.25 = 0.02. Option (A) adds rates that belong to different conditioning events. Option (C) reports the local rate as if it were global, overstating memory traffic by more than ten times. Option (D) subtracts the rates for no valid probabilistic reason. Local rates multiply along a path; global rates are already the product.`,
+        question: `GATE-style MCQ (1 mark). A TLB miss means
+
+(A) the page is not in memory
+(B) the translation is not in the TLB and a page-table walk is needed
+(C) the program has an illegal address
+(D) the cache missed`,
+        answer: `The correct choice is **(B)**.
+
+The TLB caches PTEs; a miss only says the PTE is not cached, so the hardware (or OS) walks the page table. (A) and (C) describe a page fault, which happens only if the PTE is invalid or protected. (D) is a different structure entirely.
+
+Trap: TLB miss ≠ page fault, though a TLB miss may end in one.
+`,
       },
       {
-        question: `Practice: Pages are 4 KiB. A TLB hit maps virtual page 2 to physical page 0x05, and the virtual address is 0x02A3F. What physical address results? (A) 0x05A3F (B) 0x02A3F (C) 0x00A3F (D) A page fault, always, on a TLB hit`,
-        answer: `Correct answer is (A). The low 12 bits are the page offset, 0xA3F, and they pass through unchanged. The TLB replaces only the page-number part, virtual page 2 becoming physical page 0x05, so the physical address is 0x05 followed by offset 0xA3F, namely 0x05A3F. Option (B) keeps the virtual page number as if translation changed nothing. Option (C) keeps only the offset and drops the physical page. Option (D) reverses the event meanings: a TLB hit means translation succeeded, while a fault needs a non-resident page and operating-system handling. The unchanged offset is the whole reason the split is drawn at the page-size boundary.`,
+        question: `GATE-style MCQ (1 mark). Two cores both read address X, then core 1 writes X. Under MESI, the states of X in core 1 and core 2 become
+
+(A) S and S
+(B) M and I
+(C) E and S
+(D) I and M`,
+        answer: `The correct choice is **(B): M in core 1, I in core 2**.
+
+Two reads give S in both. A write must guarantee no other copy: core 1 obtains ownership (M) and invalidates core 2 (I).
+
+(A) is the state before the write; (C) would be one reader only; (D) swaps the cores. Trap: the invalidation is what makes the next read by core 2 fetch the new value.
+`,
       },
       {
-        question: `Practice: A write-back cache holds a block whose lower-level copy is 10. Two store hits change the cached value to 15, and no eviction or flush has happened yet. What are the cache contents, the lower-level contents and the dirty-bit state? (A) Cache 15, lower level 15, dirty bit 0 (B) Cache 15, lower level 10, dirty bit 1 until a write-back (C) Cache 10, lower level 15, dirty bit 1 (D) Cache 15, lower level 10, dirty bit 0 because the line is invalid`,
-        answer: `Correct answer is (B). A store hit updates the cache line immediately and sets its dirty bit to record that the line has diverged from the lower level, and under write-back nothing travels downward until the line is evicted or flushed, so the lower level still shows the old value 10. Option (A) describes write-through, where every store is propagated at once. Option (C) reverses the direction of travel, as if the store had updated lower memory and left the cache stale. Option (D) confuses the dirty bit with the valid bit: the line is present and valid, merely modified, which is exactly what dirty means.`,
+        question: `GATE-style MCQ (1 mark). To build a 16K × 32 memory from 4K × 8 chips you need
+
+(A) 4 chips
+(B) 8 chips
+(C) 16 chips
+(D) 32 chips`,
+        answer: `The correct choice is **(C): 16 chips**.
+
+Rows for capacity: 16K/4K = 4; columns for width: 32/8 = 4; total 16.
+
+(A) would give 16K × 8, (B) 8K × 32 or 16K × 16 depending on the layout. Trap: both directions of expansion must be counted.
+`,
       },
       {
-        question: `Practice: A cached 16-byte block receives 8 store hits at word granularity and is then evicted dirty. How many bytes travel downward under write-through at word granularity, and under write-back? (A) 32 bytes, then 16 bytes (B) 16 bytes, then 32 bytes (C) 32 bytes, then 32 bytes (D) 128 bytes, then 16 bytes`,
-        answer: `Correct answer is (A). Write-through propagates each store as it happens, so 8 stores x 4 bytes per word = 32 bytes downward, and the later eviction adds nothing because lower levels are already current. Write-back defers everything, so the 8 stores add 0 bytes downward and the single dirty eviction writes the whole 16-byte block once. Option (B) reverses the two policies. Option (C) charges write-back once per store, which is the write-through behaviour. Option (D) prices write-through at block granularity, 8 x 16 = 128 bytes, contradicting the word granularity stated in the question. Name the granularity first, then count trips.`,
+        question: `GATE-style MCQ (1 mark). Low-order address interleaving across memory banks mainly improves
+
+(A) capacity
+(B) bandwidth for sequential accesses
+(C) cache hit rate
+(D) the page-table size`,
+        answer: `The correct choice is **(B)**.
+
+Consecutive words land in different banks, so their accesses overlap and the effective bandwidth rises. (A) is unchanged (same total memory); (C) is a cache property; (D) is unrelated. Trap: high-order interleaving behaves like plain capacity, not bandwidth.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). For a 32-bit address, a 16 KiB 2-way cache with 32 B blocks: give the number of sets and the tag/index/offset widths. Then slice address 0x1234.`,
+        answer: `Blocks = 16384/32 = 512; sets = 512/2 = 256. Offset = log₂32 = 5; index = log₂256 = 8; tag = 32 − 8 − 5 = 19.
+
+0x1234 = 0001 0010 0011 0100: offset = low 5 bits = 1 0100 = 0x14 = 20; index = next 8 bits: (0x1234 >> 5) & 0xFF = 0x91 & 0xFF = 0x91 = 145; tag = 0x1234 >> 13 = 0.
+
+Check: 0x1234 = 4660; 4660 >> 5 = 145 (index) ✓; 145 >> 8 = 0 (tag) ✓; 4660 & 31 = 20 ✓.
+
+Trap: the index comes from the block address (after the offset), and the widths must add to 32.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Trace 0x00, 0x20, 0x00, 0x40 on a 64 B direct-mapped cache with 16 B blocks. Classify each miss as compulsory, conflict or capacity, and say what changes at 2-way.`,
+        answer: `Geometry: 4 sets, offset 4 bits, index 2 bits.
+
+| access | block | set | tag | result |
+|---|---|---|---|---|
+| 0x00 | 0 | 0 | 0 | compulsory miss |
+| 0x20 | 2 | 2 | 0 | compulsory miss |
+| 0x00 | 0 | 0 | 0 | hit |
+| 0x40 | 4 | 0 | 1 | conflict miss (0x00 was evicted) |
+
+Classification: two compulsory, one hit, one conflict (a fully associative 4-block cache holds both 0x00 and 0x40, so capacity is ruled out).
+
+At 2-way (2 sets): 0x00 → set 0, 0x40 → set 0 but a second way, so the 0x40 access misses only the first time (compulsory) and the cache holds both. The conflict disappears; the count becomes two compulsory misses.
+
+Trap: the last access is not capacity because the working set (two blocks) is smaller than the cache (four blocks).
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). L1: 2 cycles, 8% miss. L2: 12 cycles, 25% local miss. DRAM: 120 cycles. Compute AMAT and the global L2 miss rate. What if the L1 miss rate were halved?`,
+        answer: `Nest: AMAT = 2 + 0.08 × (12 + 0.25 × 120) = 2 + 0.08 × 42 = 2 + 3.36 = 5.36 cycles.
+
+Global L2 miss rate = 0.08 × 0.25 = 2% of all accesses reach DRAM.
+
+Halving L1 miss to 4%: AMAT = 2 + 0.04 × 42 = 3.68 cycles (a 31% improvement).
+
+Trap: do not use the global rate as the L2 local rate, and do not add the levels linearly (the DRAM penalty is multiplied by both miss rates).
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Build 64K × 16 from 16K × 4 chips. Give rows, columns, total chips, the number of address lines and how they are distributed.`,
+        answer: `Rows = 64K/16K = 4; columns = 16/4 = 4; chips = 16.
+
+Address lines: 64K words need 16 bits. Each chip has 14 bits (16K), so the low 14 go to every chip and the top 2 select the row through a 2-to-4 decoder.
+
+Data lines: 16, four per row (one chip per 4-bit lane).
+
+Trap: using 4 chips only would give 64K × 4; the decoder for the top address bits is as necessary as the chips themselves.
+`,
       },
     ],
     cheat: [
-      "Lines = Capacity / BlockSize; Sets = Lines / Associativity = Capacity / (BlockSize x Associativity).",
-      "Offset bits = log2(BlockSize); Index bits = log2(Sets); Tag bits = AddressBits - Index - Offset.",
-      "Direct: one line per block. Set-associative: one set, any way. Fully associative: one set of all lines.",
-      "Compulsory = first access. Capacity = working set too large. Conflict = mapping forces competition.",
-      "LRU evicts least recently used; FIFO evicts earliest inserted; pseudo-LRU approximates LRU.",
-      "Write-through updates lower level every write; write-back defers to eviction via the dirty bit.",
-      "AMAT = HitTime + MissRate x MissPenalty; multilevel: nest local miss costs, convert global by multiplying.",
-      "Chip depth x width: depth factor makes banks, width factor makes parallel chips; address lines = log2(words).",
-      "Write-through traffic: count bytes at the stated granularity per store; write-back sends one dirty block at eviction or flush, repeated stores coalesce.",
-      "VA to PA: split VPN and offset, TLB hit gives PPN, PA keeps the offset unchanged; TLB miss, cache miss and page fault are distinct events.",
-      "3C accounting with a fully-associative same-capacity reference: compulsory = distinct blocks, capacity = reference minus compulsory, conflict = design minus reference.",
-      "MESI: at most one Modified or Exclusive copy; a write needs ownership and invalidates other copies; Shared copies are clean.",
+      `Hierarchy: registers → L1 → L2 → L3 → DRAM → SSD → disk. SRAM is fast, dense, no refresh; DRAM is cheaper, denser, slower, needs refresh. Data moves in blocks, transparently.`,
+      `Locality: temporal (reuse soon) and spatial (neighbours). The working set is what a program touches in a window; if it fits, misses drop.`,
+      `Address slicing: offset = log₂(block size); index = log₂(sets); tag = width − index − offset. Sets = capacity / (block × ways). Use the block address for index and tag.`,
+      `Direct-mapped: one way, index picks the only candidate, victim forced. Fast but conflict-prone: two hot blocks with the same index thrash.`,
+      `Set-associative: E ways per set, E parallel tag compares, victim chosen within the set. Fully associative = one set, no index. More associativity reduces conflicts but raises hit time.`,
+      `3C misses: compulsory (first touch), conflict (would hit in a fully associative cache of the same size), capacity (misses even there). Attribute after marking compulsory.`,
+      `Replacement: LRU (stack property, no Belady anomaly), FIFO (can suffer Belady's anomaly), random, optimal (Belady, offline bound).`,
+      `Write-through: every store goes down (use a write buffer). Write-back: dirty bit, write only on eviction. Write-allocate fetches on a write miss; no-write-allocate does not.`,
+      `Write traffic: write-through = stores × word size; write-back = dirty evictions × block size. Write-back wins with reuse, loses for streaming stores.`,
+      `AMAT = hit time + miss rate × miss penalty. Multi-level: AMAT = t₁ + m₁(t₂ + m₂(t₃ + …)).`,
+      `Local miss rate = misses at a level / accesses to that level. Global = misses at a level / all processor accesses = product of the local rates above it. Read which one is asked.`,
+      `Memory expansion: rows = capacity ratio, columns = width ratio; chips = rows × columns. Address bits = log₂(total words); low bits go to every chip, high bits select the row via a decoder.`,
+      `Interleaving: low-order spreads consecutive addresses across banks (bandwidth); high-order keeps consecutive addresses together (capacity-like).`,
+      `Virtual memory: VA = VPN | page offset; PTE maps VPN → PPN with valid/protection/dirty bits; PA = PPN | offset. Page faults occur only when the PTE is invalid.`,
+      `TLB: small associative cache of PTEs. A TLB miss triggers a page-table walk, not necessarily a fault. Virtually indexed, physically tagged caches start early because the offset is untranslated.`,
+      `Effective access time: add the expected translation cost to the cache cost: hit time + (1 − p)·walk + m·penalty (keep TLB and cache miss terms separate).`,
+      `Coherence is per address: a read sees the latest write, and all writes to one address are seen in the same order. MESI states M, E, S, I; a write invalidates other copies.`,
+      `False sharing: independent variables in one cache line ping-pong between cores. Coherence does not make multi-address operations atomic; locks do.`,
+      `Sanity checks: hits + misses = accesses; sets × ways × block = capacity; AMAT between hit time and hit time + penalty.`,
+      `Trap list: index from the raw address low bits instead of the block address; local vs global miss rate; forget the write-allocate fetch; count chips in one direction only; TLB miss ≠ page fault; coherence ≠ consistency.`,
+      `Exam strategy: write tag/index/offset with bit counts, simulate the trace, derive the formula symbolically, then substitute numbers.`,
     ],
-    recap: `A memory hierarchy layers registers, SRAM caches, DRAM and persistent storage so frequently used blocks sit near the CPU. Temporal and spatial locality make block transfer profitable, while capacity, latency and bandwidth remain distinct measures. Cache address fields split into tag, index and offset from capacity, block size and associativity, and placement from direct-mapped to fully associative trades conflict misses against comparison hardware. Replacement policies choose victims by recency or insertion order, write policies decide when lower memory changes, and AMAT with careful local-versus-global miss rates prices every design. Chip expansion by depth and width, interleaving and the separate TLB complete the memory system picture.`,
+    recap: `The memory hierarchy exists because no technology is both fast and large, and it works because programs are local. Temporal and spatial locality let a small, fast level serve most accesses, and the working set decides whether a level is effective. Every cache question starts from the same arithmetic: capacity, block size and associativity determine the number of sets, and the address splits into tag, index and offset.
+
+Mapping is the core mechanism. Direct-mapped caches are fast and rigid; set-associative caches add ways and comparators to absorb conflicts; fully associative caches give maximum freedom at maximum cost. Replacement policies decide which block leaves, and the 3C classification (compulsory, conflict, capacity) diagnoses why a miss happened and what could fix it. Write policies decide when data travels downward, with write-back saving traffic when there is reuse and write-through simplifying coherence.
+
+AMAT converts all of this into a single number, and its multi-level nesting shows why a tiny L1 miss rate still dominates the total. Memory interfacing turns chips into a system with rows for capacity and columns for width, and interleaving buys bandwidth. Virtual memory adds translation on top of the cache, with the TLB as its cache, and multiprocessors add coherence on top of that.
+
+The exam habit that ties it together: slice the address, simulate the trace, classify the misses, then compute the time. Each step is small, and most errors come from skipping one of them.`,
     code: {
-      title: "Cache fields, AMAT and chip-count calculator",
-      language: "Python",
-      code: `def cache_fields(address_bits, capacity_bytes, block_bytes, ways):
-    lines = capacity_bytes // block_bytes
-    sets = lines // ways
-    offset_bits = block_bytes.bit_length() - 1
-    index_bits = sets.bit_length() - 1
-    tag_bits = address_bits - offset_bits - index_bits
-    return lines, sets, tag_bits, index_bits, offset_bits
+      title: "Caches and AMAT as executable checks",
+      language: "python",
+      code: `"""Memory hierarchy, cache mapping and AMAT, run as executable checks.
 
-def amat(hit_ns, miss_rate, penalty_ns):
-    return hit_ns + miss_rate * penalty_ns
+Pure standard library: address slicing, a small set-associative cache
+simulator with LRU, 3C miss attribution against a fully associative cache,
+AMAT nesting and chip-expansion counts.
+"""
+import math
 
-def two_level_amat(t_l1, mr_l1, t_l2, mr_l2, mem_ns):
-    l1_miss_cost = t_l2 + mr_l2 * mem_ns
-    return t_l1 + mr_l1 * l1_miss_cost
 
-def chip_count(chip_words, chip_bits, target_words, target_bits):
-    banks = target_words // chip_words
-    parallel = target_bits // chip_bits
-    return banks * parallel
+def log2_exact(value):
+    assert value > 0 and value & (value - 1) == 0, 'power of two expected'
+    return value.bit_length() - 1
 
-print(cache_fields(32, 32768, 64, 4))
-print(amat(2.0, 0.04, 50.0))
-print(two_level_amat(1.0, 0.10, 6.0, 0.25, 60.0))
-print(chip_count(4096, 8, 16384, 32))`,
-      explanation: "The field function derives lines and sets before taking logarithms, so tag bits are a remainder that must make the three fields sum to the address width. The two-level AMAT function first prices one L1 miss, including the conditional L2 miss inside it, and only then weights that cost by the L1 miss rate, which is the local-rate discipline that prevents double counting.",
+
+def slices(address, block_size, sets):
+    """(tag, index, offset) for a byte address."""
+    offset_bits = log2_exact(block_size)
+    index_bits = log2_exact(sets)
+    offset = address & (block_size - 1)
+    index = (address >> offset_bits) & (sets - 1)
+    tag = address >> (offset_bits + index_bits)
+    return tag, index, offset
+
+
+def simulate(trace, sets, assoc, block_size):
+    """Return per-access (hit, sets snapshot) with LRU replacement."""
+    slots = [[None] * assoc for _ in range(sets)]
+    clock = 0
+    out = []
+    for address in trace:
+        clock += 1
+        _, index, _ = slices(address, block_size, sets)
+        tag = slices(address, block_size, sets)[0]
+        way = next((i for i, block in enumerate(slots[index]) if block and block[0] == tag), -1)
+        hit = way >= 0
+        if hit:
+            slots[index][way][1] = clock
+        else:
+            empty = next((i for i, block in enumerate(slots[index]) if block is None), -1)
+            if empty >= 0:
+                slots[index][empty] = [tag, clock]
+            else:
+                victim = min(range(assoc), key=lambda i: slots[index][i][1])
+                slots[index][victim] = [tag, clock]
+        out.append(hit)
+    return out
+
+
+def three_c(trace, sets, assoc, block_size):
+    hits = simulate(trace, sets, assoc, block_size)
+    fully = simulate(trace, 1, sets * assoc, block_size)
+    seen = set()
+    counts = {'compulsory': 0, 'conflict': 0, 'capacity': 0, 'hit': 0}
+    for i, address in enumerate(trace):
+        block_address = address // block_size
+        if hits[i]:
+            counts['hit'] += 1
+        elif block_address not in seen:
+            counts['compulsory'] += 1
+        elif fully[i]:
+            counts['conflict'] += 1
+        else:
+            counts['capacity'] += 1
+        seen.add(block_address)
+    return counts
+
+
+def amat(hit_time, miss_rate, penalty):
+    return hit_time + miss_rate * penalty
+
+
+def amat_two_level(t1, m1, t2, m2, penalty):
+    return t1 + m1 * (t2 + m2 * penalty)
+
+
+def chip_count(total_words, word_bits, chip_words, chip_bits):
+    rows = total_words // chip_words
+    cols = word_bits // chip_bits
+    return rows, cols, rows * cols
+
+
+# ---------------------------------------------------------------- checks
+
+# Address slicing: 32 KiB 4-way, 64 B blocks -> 128 sets; 0x2F4C.
+tag, index, offset = slices(0x2F4C, 64, 128)
+assert (tag, index, offset) == (1, 61, 12), (tag, index, offset)
+assert 128 * 4 * 64 == 32768
+
+# Direct-mapped conflict: 0x00 and 0x40 share set 0 with 4 sets.
+trace = [0x00, 0x40, 0x00, 0x40]
+assert simulate(trace, 4, 1, 16) == [False, False, False, False]
+assert simulate(trace, 2, 2, 16) == [False, False, True, True]
+assert simulate(trace, 1, 4, 16) == [False, False, True, True]
+
+# 3C attribution: 2 compulsory and 2 conflict in the direct-mapped geometry.
+counts = three_c(trace, 4, 1, 16)
+assert counts == {'compulsory': 2, 'conflict': 2, 'capacity': 0, 'hit': 0}, counts
+# With a working set larger than the cache, repeats become capacity misses.
+counts_small = three_c([0x00, 0x40, 0x80, 0x00], 2, 1, 16)
+assert counts_small['capacity'] == 1, counts_small
+
+# AMAT: one level and two levels.
+assert amat(1, 0.05, 100) == 6
+assert amat_two_level(1, 0.05, 10, 0.2, 100) == 2.5
+
+# Chip expansion: 16K x 32 from 4K x 8.
+assert chip_count(16 * 1024, 32, 4 * 1024, 8) == (4, 4, 16)
+
+print('address 0x2F4C in 128 sets of 64 B blocks: tag/index/offset =', slices(0x2F4C, 64, 128))
+print('conflict trace direct-mapped hits:', simulate(trace, 4, 1, 16), '| 2-way hits:', simulate(trace, 2, 2, 16))
+print('3C counts (4 sets, 1 way):', counts, '| (2 sets, 1 way):', counts_small)
+print('AMAT one level:', amat(1, 0.05, 100), '| two levels:', amat_two_level(1, 0.05, 10, 0.2, 100))
+print('16K x 32 from 4K x 8: rows, cols, chips =', chip_count(16 * 1024, 32, 4 * 1024, 8))
+print('all memory-hierarchy checks passed')
+`,
+      explanation: `This script slices an address into tag/index/offset, simulates a set-associative cache with LRU, attributes misses to the 3Cs by comparing against a fully associative run, nests AMAT over two levels, and counts chips for a memory expansion. Each block asserts a known value from the chapter, so a missing index bit or a mis-nested AMAT fails immediately.`,
     },
     diagram: {
-      title: "Hierarchy and the miss path",
-      caption: "Each level is checked in order; a miss at one level becomes an access to the next, which is why local miss rates multiply along the path.",
+      title: "Where an address goes",
+      caption: "From virtual address to TLB, cache set, and the miss path.",
       mermaid: `flowchart TD
-    CPU[CPU registers] --> L1[L1 cache SRAM]
-    L1 -->|Miss| L2[L2 cache SRAM]
-    L2 -->|Miss| LLC[Last-level cache]
-    LLC -->|Miss| DRAM[Main memory DRAM]
-    DRAM -->|Miss| SSD[SSD persistent storage]
-    L1 -.->|Hit done| DONE[Data returned]
-    L2 -.->|Hit done| DONE
-    DRAM -.->|Block fetched up| L1`,
+S[Address from the CPU] --> V{Virtual memory on?}
+V -->|Yes| T[TLB lookup for the VPN]
+T --> T1{TLB hit?}
+T1 -->|Yes| P[Physical address]
+T1 -->|No| T2[Page-table walk]
+T2 --> T3{PTE valid?}
+T3 -->|No| T4[Page fault: OS loads the page]
+T3 -->|Yes| P
+V -->|No| P
+P --> C[Split into tag, index, offset]
+C --> C1{Tag in the set?}
+C1 -->|Yes| C2[Hit: return the word]
+C1 -->|No| C3[Miss: fetch the block]
+C3 --> C4{Empty way?}
+C4 -->|Yes| C5[Fill it]
+C4 -->|No| C6[Evict LRU or FIFO, maybe write back]
+C5 --> C7[Update AMAT and 3C counters]
+C6 --> C7
+C2 --> C7`,
     },
   },
   "gate-cs-computer-organization-and-architecture-i-o-organisation-interrupts-dma-memory-mapped-i-o": {

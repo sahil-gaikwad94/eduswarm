@@ -16,6 +16,7 @@ import { HazardLab } from './HazardWidgets';
 import { FsmLab } from './FsmWidgets';
 import { AddressingLab } from './IsaWidgets';
 import { DatapathLab } from './DatapathWidgets';
+import { CacheLab } from './CacheWidgets';
 
 /**
  * Renders an authored ```widget fence. The fence carries one JSON object with
@@ -66,6 +67,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'fsm': return <FsmLab spec={spec} />;
     case 'addressing': return <AddressingLab spec={spec} />;
     case 'datapath': return <DatapathLab spec={spec} />;
+    case 'cache': return <CacheLab spec={spec} />;
     default:
       return (
         <div className="lw lw-unknown" role="note">
