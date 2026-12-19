@@ -3037,8 +3037,8 @@ button.lw-decl-tok:hover { border-color: var(--line-2); background: var(--surfac
 .lw-addr-field.tag { background: color-mix(in srgb, var(--lw-bad) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--lw-bad) 40%, var(--line)); }
 .lw-addr-field.index { background: color-mix(in srgb, var(--lw-good) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--lw-good) 40%, var(--line)); }
 .lw-pte { padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-2); }
-.lw-path { display: grid; gap: 4px; margin: 0; padding-left: 2.1em; font-size: 0.76rem; color: var(--ink-2); }
-.lw-path li { padding: 2px 0; }
+.lw-path { display: block; margin: 0; padding-left: 2.7em; font-size: 0.76rem; color: var(--ink-2); }
+.lw-path li { margin-bottom: 4px; padding: 2px 0 2px 3px; }
 .lw-path li b { font-family: var(--font-mono); font-size: 0.68rem; margin-right: 5px; color: var(--ink); }
 .lw-path li.done::marker { color: var(--lw-good); }
 .lw-path li.fail { color: var(--lw-bad); }
@@ -3067,7 +3067,8 @@ button.lw-decl-tok:hover { border-color: var(--line-2); background: var(--surfac
 .lw-fft-band-h { fill: color-mix(in srgb, var(--warning) 16%, transparent); }
 .lw-fft-band.bad { fill: color-mix(in srgb, var(--error) 20%, transparent); }
 .lw-fft-edge { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 2; }
-.lw-fft-change { stroke: var(--error); stroke-width: 1; stroke-dasharray: 2 2; }
+.lw-fft-change { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 2; }
+.lw-fft-change.bad { stroke: var(--error); }
 .lw-fft-hatch-bg { fill: color-mix(in srgb, var(--error) 14%, var(--surface)); }
 .lw-fft-hatch-line { stroke: var(--error); stroke-width: 1.3; }
 .lw-fft-question { fill: var(--error); font-family: var(--font-mono); font-size: 9px; font-weight: 700; }
@@ -3077,3 +3078,9 @@ button.lw-decl-tok:hover { border-color: var(--line-2); background: var(--surfac
   background: color-mix(in srgb, var(--error-soft) 45%, var(--surface));
 }
 .lw-stat.lw-fft-bad b { color: var(--error); }
+
+/* The chapter prose draws circular counter badges on every ol li; a widget's
+   own step list should use plain decimal markers instead. */
+.rich .lw .lw-path { list-style: decimal; padding-left: 2.4em; }
+.rich .lw .lw-path li { padding-left: 3px; }
+.rich .lw .lw-path li::before { content: none !important; display: none !important; }

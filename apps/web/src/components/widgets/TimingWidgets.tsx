@@ -162,12 +162,14 @@ export function FlipFlopTimingLab({ spec }: { spec: WidgetSpec }) {
   const edgeTime = nearestEdge(edges, change);
 
   const setupMargin = edgeTime - change;
-  const holdMargin = change - edgeTime;
+  // Hold is about the first D change AFTER the edge; a change before it is a setup question.
+  const holdMargin = change > edgeTime ? change - edgeTime : Number.POSITIVE_INFINITY;
+  const atEdge = Math.abs(change - edgeTime) < 1e-9;
   const inWindow =
     (change > edgeTime - tSetup && change < edgeTime + tHold) ||
-    (Math.abs(change - edgeTime) < 1e-9 && (tSetup > 0 || tHold > 0));
-  const setupBad = inWindow && change <= edgeTime;
-  const holdBad = inWindow && change >= edgeTime;
+    (atEdge && (tSetup > 0 || tHold > 0));
+  const setupBad = inWindow && (change < edgeTime || (atEdge && tSetup > 0));
+  const holdBad = inWindow && (change > edgeTime || (atEdge && tHold > 0));
   const violated = setupBad || holdBad;
   const capture = change < edgeTime ? 1 : 0;
 
@@ -191,7 +193,6 @@ export function FlipFlopTimingLab({ spec }: { spec: WidgetSpec }) {
   const ticks = Array.from({ length: Math.floor(T / tickStep) + 1 }, (_, i) => i * tickStep);
 
   const device = mode === 'ff' ? (edge === 'rise' ? 'CLK↑' : 'CLK↓') : 'CLK↓';
-  const atEdge = Math.abs(change - edgeTime) < 1e-9;
   const position = atEdge
     ? `exactly at ${device}`
     : change < edgeTime
@@ -300,7 +301,7 @@ export function FlipFlopTimingLab({ spec }: { spec: WidgetSpec }) {
 
           <line x1={xAt(edgeTime, T)} y1={bandTop} x2={xAt(edgeTime, T)} y2={axisY} className="lw-fft-edge" />
           {change > 0 && change < T && (
-            <line x1={xAt(change, T)} y1={bandTop} x2={xAt(change, T)} y2={axisY} className="lw-fft-change" />
+            <line x1={xAt(change, T)} y1={bandTop} x2={xAt(change, T)} y2={axisY} className={cx('lw-fft-change', violated && 'bad')} />
           )}
 
           {rows.map((row, index) => (
@@ -369,7 +370,7 @@ export function FlipFlopTimingLab({ spec }: { spec: WidgetSpec }) {
         <div className="lw-stat"><span>{mode === 'ff' ? `${device} edge` : 'aperture · CLK↓'}</span><b>t = {num(edgeTime)}</b></div>
         <div className="lw-stat"><span>D changes</span><b>t = {num(change)}</b></div>
         <div className={cx('lw-stat', setupBad && 'lw-fft-bad')}><span>setup margin</span><b>{signed(setupMargin)}</b><small>need ≥ {num(tSetup)}</small></div>
-        <div className={cx('lw-stat', holdBad && 'lw-fft-bad')}><span>hold margin</span><b>{signed(holdMargin)}</b><small>need ≥ {num(tHold)} after edge</small></div>
+        <div className={cx('lw-stat', holdBad && 'lw-fft-bad')}><span>hold margin</span><b>{Number.isFinite(holdMargin) ? signed(holdMargin) : 'no change'}</b><small>{Number.isFinite(holdMargin) ? `need ≥ ${num(tHold)} after edge` : `no D change after edge · need ≥ ${num(tHold)}`}</small></div>
       </div>
 
       <StatusLine tone={violated ? 'bad' : 'good'}>{status}</StatusLine>

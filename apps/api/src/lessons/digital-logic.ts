@@ -2894,6 +2894,12 @@ so $f_{max} = 1/T_{min}$.
 $t_{cq} + t_{cd} \\ge t_h + t_{skew}$.
 Notice: the hold check does not contain $T$. Making the clock slower never fixes a hold violation.
 
+\`\`\`widget
+{"kind":"fftiming"}
+\`\`\`
+
+**Try it.** Drag D's transition into the shaded window: Q turns uncertain as soon as the change lands within $t_{su}$ before or $t_h$ after the edge. Stretch the clock period and watch the window stay put while the next edge moves away, which is why a slower clock can fix a setup violation but never a hold violation.
+
 **Example.** $t_{cq} = 2$, $t_{pd} = 6$, $t_{su} = 1$, skew $= 0$: $T \\ge 9$ ns, so $f_{max} \\approx 111$ MHz. If the logic is pipelined into two halves of 3 ns, $T \\ge 6$ ns and $f_{max} \\approx 167$ MHz. If $t_h = 2$ and $t_{cq} + t_{cd} = 3$, the hold check passes (3 ≥ 2); a fast path ($t_{cd} = 0.5$) would need attention.
 
 **Metastability.** If setup or hold is violated, the flip-flop output may hover between 0 and 1 for an unpredictable time. Synchronisers (two chained flip-flops) reduce the risk; they do not eliminate it in theory.
