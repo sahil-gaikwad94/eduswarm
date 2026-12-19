@@ -2206,3 +2206,17 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-switch-text { fill: var(--ink); font-family: var(--font-mono); font-size: 9px; font-weight: 700; }
 .lw-switch-hit { fill: transparent; cursor: pointer; }
 .lw-switch-hit:focus-visible { stroke: var(--ink); stroke-width: 1; }
+
+/* ------------------------------------------------------ hazard timing */
+
+.lw-wave-label { fill: var(--ink-2); font-family: var(--font-mono); font-size: 9px; font-weight: 700; }
+.lw-wave-base { stroke: var(--line-2); stroke-width: 1; }
+.lw-wave-high { fill: var(--accent-strong); }
+.lw-wave-high.ink { fill: var(--ink); }
+.lw-wave-high.info { fill: var(--lw-info); }
+.lw-wave-high.warm { fill: var(--lw-warm); }
+.lw-wave-high.good { fill: var(--lw-good); }
+.lw-wave-high.accent { fill: var(--accent-strong); }
+.lw-wave-low { stroke: var(--line-2); stroke-width: 1; }
+.lw-wave-tick { fill: var(--ink-3); font-family: var(--font-mono); font-size: 7px; }
+.lw-glitch-mark { fill: color-mix(in srgb, var(--lw-bad) 14%, transparent); }

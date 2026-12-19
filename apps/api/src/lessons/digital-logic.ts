@@ -1946,151 +1946,834 @@ X --> Z`,
     },
   },
   "gate-cs-digital-logic-combinational-circuits-adders-mux-decoders-hazards": {
-    intro: `Turn the dials of a combination lock and the bolt answers only for where the dials stand now, however you got there. A combinational circuit is that lock built from gates: present inputs in, a settled answer out after a short delay, with nowhere to remember earlier settings. A combinational circuit produces outputs that depend only on the current inputs, with no stored state and no feedback, so holding the inputs fixed guarantees the same output once propagation delay has elapsed. This lesson derives half and full adders, ripple-carry and carry-lookahead addition, subtraction and comparators built from an adder, multiplexers and demultiplexers as function implementers, decoders, encoders, priority encoders and parity, and finally physical delay, critical paths and hazards. The design discipline is uniform: specify the truth table, derive the canonical expression, simplify, choose a structured implementation such as a MUX or decoder, and verify against all input combinations before considering timing. A combinational block is then a reusable contract: valid input levels in, settled correct levels out, composable without hidden memory.`,
-    foundations: `A full adder stage is written A, B, carry-in producing sum and carry-out; stages chain from least to most significant with initial carry-in usually 0 for addition. Select-line order is stated before any MUX or decoder table, conventionally S1 as the more significant select bit, because reversing it wires data inputs to the wrong cases. Outputs are active-high unless the problem states otherwise, and decoder and encoder polarity must be read from the statement. The static discipline assumed throughout is that inputs present valid logic levels, outputs are sampled or used only after the relevant propagation delay, and exactly one input is allowed to change for the single-transition hazard analysis. Propagation delay is the guaranteed settling bound, while contamination delay is the earliest a change may begin; confusing the two, or adding delays of parallel paths as if they were serial, is the main timing error. Prerequisites are binary addition and Boolean simplification.`,
+    intro: `A combinational circuit is a pure function in hardware: its outputs depend only on the inputs present right now, with no memory of the past. That purity is what makes the design methods of the previous chapters apply directly. You specify a Boolean function, minimise it, and implement it with gates or standard building blocks. The same contract also makes the analysis tractable: no state, no clocks, just inputs flowing through gates.
+
+The practical subject, though, is larger than the algebra. Real combinational systems are assembled from medium-scale blocks, adders, multiplexers, decoders, encoders, comparators, ROMs and arrays, and the exam tests how those blocks compose as much as how gates combine. It also tests timing: gates have delays, the longest path sets the clock speed, and unequal path delays can produce momentary wrong outputs (hazards) even when the steady-state function is correct.
+
+This chapter follows that structure. It starts with the no-memory contract and the adder family, from half adder to ripple-carry to carry-lookahead, then covers subtraction, comparison and overflow. Next come multiplexers (and Shannon expansion), decoders and encoders, and the programmable arrays ROM, PLA and PAL. The final third is about time: propagation and contamination delay, critical paths, static and dynamic hazards, and the consensus repair. One interactive lab is included, a timing diagram where you can change gate delays and watch a glitch appear and disappear; the rest of the chapter is carried by traces, tables and proofs.`,
+    prereq: `This chapter assumes Boolean algebra and binary arithmetic from earlier in the book. Use the table as a five-minute diagnostic; each row includes the repair.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Boolean laws | Simplify $AC + A'B$ and apply De Morgan | $AC + A'B + BC = AC + A'B$ (consensus) |
+| Canonical forms | Convert a truth table to $\\sum m$ and $\\prod M$ | Minterms for 1-rows, maxterms for 0-rows |
+| K-maps | Group 1s, including wrap-around and don't-cares | A group of $2^k$ drops $k$ variables |
+| Binary addition | Add 4-bit numbers and interpret the carry | $1011 + 0110 = 10001_2$ |
+| Two's complement | Negate and detect signed overflow | Overflow iff same-sign addends give the opposite sign |
+| MUX basics | Read $Y = S'I_0 + SI_1$ | Selector 0 chooses $I_0$, 1 chooses $I_1$ |
+| Decoder basics | A 2-to-4 decoder generates $m_0, \\dots, m_3$ | Output $i$ is active exactly on input pattern $i$ |
+| Timing | Delay is a propagation time, not a logic value | A gate's output settles after its delay |
+
+One warm-up that is already the subject in miniature: the full adder's sum is parity and its carry is majority, so a 4-bit adder is really a carry chain with XORs hanging off it. Keep that picture in mind for the ripple versus lookahead comparison.`,
+    foundations: `Throughout, $n$-bit vectors are written $A = A_{n-1}\\dots A_0$ (MSB first), $A_i$ is bit $i$, and $\\oplus$ is XOR.
+
+- **Combinational:** outputs depend only on current inputs. **Sequential:** outputs may depend on past inputs (state, flip-flops), treated in the next chapter.
+- **Adder:** $S = A \\oplus B \\oplus C_{in}$ (sum bit), $C_{out} = AB + AC_{in} + BC_{in}$ (carry). A **half adder** adds two bits; a **full adder** adds two bits plus a carry-in.
+- **Ripple-carry adder:** chain $n$ full adders, carry out of stage $i$ into stage $i+1$. Delay grows linearly with $n$.
+- **Carry-lookahead:** define **generate** $G_i = A_iB_i$ and **propagate** $P_i = A_i \\oplus B_i$; then carries are computed in a few levels instead of a chain.
+- **Subtractor:** $A - B = A + \\overline{B} + 1$ in two's complement; the same adder with inverted $B$ and $C_{in} = 1$. **Overflow** for signed numbers iff the carries around the sign bit differ.
+- **Comparator:** equality by XNOR of each bit pair ANDed; greater/less from the most significant differing bit.
+- **MUX (multiplexer):** $2^{k}$ data inputs, $k$ select lines, one output. A $2:1$ MUX is $Y = S'I_0 + SI_1$; a $4:1$ MUX is $Y = S_1'S_0'I_0 + S_1'S_0I_1 + S_1S_0'I_2 + S_1S_0I_3$.
+- **Decoder:** $n$ inputs, $2^{n}$ outputs, exactly one active. **Encoder:** the inverse; a **priority encoder** outputs the index of the highest-priority active input.
+- **ROM:** fixed AND plane, programmable OR plane. **PLA:** both planes programmable. **PAL:** programmable AND, fixed OR.
+- **Timing:** **propagation delay** $t_{pd}$ is the longest time until the output is stable; **contamination delay** $t_{cd}$ is the shortest time before an output may start changing. The **critical path** is the longest input-to-output path.
+- **Hazard:** a transient wrong output during a transition. Static-1: output should stay 1 but dips to 0. Static-0: dual. Dynamic: multiple transitions. A **function hazard** cannot be fixed by adding gates (multiple inputs change); a **logic hazard** can (consensus).
+- **Active-high/active-low:** a signal that is 1/0 when asserted; bubbles on a gate symbol mean inversion of that terminal.`,
     concepts: [
       {
-        title: "Start here: a lock that remembers nothing",
-        body: `Think of a combination lock with no memory at all. Turn the dials to a setting, and the bolt answer depends only on where the dials stand right now. Spin the dials through a hundred other settings on the way there, and the lock does not care. A combinational circuit is that lock made of gates. Show it the present inputs, wait a short settling moment while signals ripple through the gates, and the output is settled. Change the inputs, and a new settled output follows. The past is forgotten the instant it stops being present. One tiny example carries the idea. Two switches feed an AND gate. With both switches up the lamp is on. Hold both up for an hour or a minute, the lamp answer is identical, because there is nowhere for the history to be stored. Three plain words matter. Settled means enough time has passed for every gate delay to finish. A select line is a chooser switch that picks which waiting input reaches the output. Feedback would mean an output wired back to an input so the past could be stored, and combinational circuits forbid exactly that loop. Everything here, adders, multiplexers and decoders, is a memoryless lock of some shape: dials in, settled answer out.`,
+        title: "Combinational logic: the no-memory contract",
+        body: `A combinational circuit is a network of gates with no memory: given the input vector, the output vector is determined. The formal statement is that each output is a Boolean function of the inputs, $Y_j = f_j(X_0, \\dots, X_{n-1})$, and the network merely computes all functions simultaneously.
+
+Two activities dominate practice.
+
+**Analysis (given circuit → function).** Label every gate output with a fresh variable, write its expression from its inputs, and substitute forward until each primary output is expressed in the primary inputs. Then simplify or tabulate. For example, with $t = (A \\cdot B)'$ and $Y = (t \\cdot C)' = (AB)'' + C' = AB + C'$: the circuit implements $Y = AB + C'$. A truth table confirms it.
+
+**Design (given function → circuit).** Specify (truth table or expression), minimise (algebra, K-map or Quine–McCluskey), choose an implementation (discrete gates, NAND-only, MUX, decoder, ROM/PLA), then verify both function and timing.
+
+The no-memory contract is what separates this chapter from the next. Feedback is the usual violation: if an output is wired back into the input network, the circuit may hold a state (a latch) or oscillate (a ring of an odd number of inverters), and a truth table no longer describes it. Even without a clock, such asynchronous circuits are sequential.
+
+> **Common trap.** A circuit with no flip-flop can still be sequential. Look for feedback, not just for clock symbols.
+
+**Quick self-check.** Is $Y = (A \\oplus B) \\cdot (A + B)$ combinational? Yes: it is a pure expression, no feedback; simplify to $A \\oplus B$ (the product is redundant, since $A \\oplus B$ already implies exactly one input is 1, so $A + B = 1$ there).`,
       },
       {
-        title: "Adding one column: sum is odd-count, carry is majority",
-        body: `A half adder adds two bits with no carry-in: S = A ⊕ B and C = AB, so A = B = 1 gives S = 0, C = 1, the binary result 10. A full adder adds carry-in as a third bit: S = A ⊕ B ⊕ Cin is 1 exactly when an odd number of inputs are 1, and Cout = AB + ACin + BCin is 1 exactly when at least two inputs are 1, which is why carry is called the majority function, the three terms being the three possible pairs. With all inputs 1 the total is 3, giving S = 1 and Cout = 1, binary 11. A full adder is two half adders plus an OR gate: the first half adder forms A ⊕ B and AB, the second XORs that sum with Cin and ANDs it with AB to contribute the remaining carry terms, and the OR merges carries. Building upward, n such stages in a column chain form an n-bit adder.`,
+        title: "Adders: half, full and ripple-carry",
+        body: `Adding is the model problem for combinational design.
+
+**Half adder.** Inputs $A, B$, outputs sum $S$ and carry $C$:
+
+| A B | S | C |
+|---|---|---|
+| 00 | 0 | 0 |
+| 01 | 1 | 0 |
+| 10 | 1 | 0 |
+| 11 | 0 | 1 |
+
+$S = A \\oplus B$, $C = AB$.
+
+**Full adder.** Adds a carry-in too:
+
+| A B Cin | S | Cout |
+|---|---|---|
+| 000 | 0 | 0 |
+| 001 | 1 | 0 |
+| 010 | 1 | 0 |
+| 011 | 0 | 1 |
+| 100 | 1 | 0 |
+| 101 | 0 | 1 |
+| 110 | 0 | 1 |
+| 111 | 1 | 1 |
+
+$S = A \\oplus B \\oplus C_{in}$ (parity: 1 for an odd number of ones) and $C_{out} = AB + AC_{in} + BC_{in}$ (majority: 1 when at least two inputs are 1). From a K-map, the carry is three pairs, so it costs three ANDs and one OR, or two half adders and one OR.
+
+**Ripple-carry adder.** Chain $n$ full adders, feeding each carry into the next. Trace $0101 + 0011$ at 4 bits:
+
+| stage | A | B | Cin | Sum | Cout |
+|---|---|---|---|---|---|
+| bit 0 | 1 | 1 | 0 | 0 | 1 |
+| bit 1 | 0 | 1 | 1 | 0 | 1 |
+| bit 2 | 1 | 0 | 1 | 0 | 1 |
+| bit 3 | 0 | 0 | 1 | 1 | 0 |
+
+Result $1000_2 = 8 = 5 + 3$. ✓
+
+The delay is the problem: bit 3 cannot finish until the carry has crossed all earlier stages, so the worst-case delay grows linearly with $n$ (roughly $2n$ gate delays).
+
+> **Common traps.** Confusing the carry-out with signed overflow (they differ, as the next sections show), and forgetting that the final carry is an extra output bit for unsigned addition.
+
+**Quick self-check.** $A = B = C_{in} = 1$: sum 1 (three ones, odd) and carry out 1 (majority). $A = 1, B = 0, C_{in} = 1$: sum 0 (two ones, even) and carry out 1.`,
       },
       {
-        title: "Why the carry has to wait, and how lookahead jumps ahead",
-        body: `Chaining full adders makes the carry ripple: bit 0 computes immediately, but bit 1 may wait for bit 0's carry-out, bit 2 for bit 1's, and the most significant stage can wait through almost every earlier stage, so worst-case carry delay grows roughly linearly with width, near n times a per-stage carry delay. Carry lookahead instead precomputes, for each bit, generate G = AB, meaning a carry is produced regardless of carry-in, and propagate P = A ⊕ B, meaning exactly one input is 1 so an incoming carry passes through. The recurrence Ci+1 = Gi + PiCi expands by substitution: C1 = G0 + P0C0, then C2 = G1 + P1G0 + P1P0C0, and C3 = G2 + P2G1 + P2P1G0 + P2P1P0C0, all computable by parallel gates instead of waiting for a serial ripple. Some texts define propagate with OR instead of XOR; the recurrence still closes, but XOR propagate here means exactly one bit, also the pre-carry sum bit. Carry-select computes both carry assumptions and selects, carry-skip lets a block pass a carry through, and prefix trees combine generate-propagate pairs in logarithmic depth, all trading area, power and fan-out for speed.`,
+        title: "Carry-lookahead and delay",
+        body: `The ripple adder is correct but slow: the carry must cross every stage. Carry-lookahead computes the carries in parallel from two per-bit signals.
+
+**Generate and propagate.** For bit $i$:
+$G_i = A_iB_i$ (this bit creates a carry regardless of the input carry),
+$P_i = A_i \\oplus B_i$ (this bit passes an incoming carry along).
+Then the carry recurrence is
+$C_{i+1} = G_i + P_iC_i$,
+which unrolls into a two-level expression:
+$C_1 = G_0 + P_0C_0$,
+$C_2 = G_1 + P_1G_0 + P_1P_0C_0$,
+$C_3 = G_2 + P_2G_1 + P_2P_1G_0 + P_2P_1P_0C_0$.
+
+Every carry is now an AND–OR of the inputs, so all of them settle after about three gate delays instead of $2n$. The sum bits are $S_i = P_i \\oplus C_i$, one more XOR.
+
+**Example.** $A = 1011$, $B = 0110$, $C_0 = 0$. Per bit from the LSB: $(G_0,P_0) = (0,1)$, $(G_1,P_1) = (1,0)$, $(G_2,P_2) = (0,1)$, $(G_3,P_3) = (0,1)$.
+$C_1 = 0$, $C_2 = 1 + 0 = 1$, $C_3 = 0 + 1\\cdot1 + 0 = 1$, $C_4 = 0 + 0 + 1\\cdot1\\cdot1 + 0 = 1$.
+Sums: $S_0 = 1$, $S_1 = 0$, $S_2 = 0$, $S_3 = 0$, so the result is $10001_2 = 17 = 11 + 6$. ✓
+
+**Beyond four bits.** Define a block's group generate $G^{*}$ and group propagate $P^{*}$ so that a block behaves like one big bit: $G^{*}$ is 1 if the block generates a carry, $P^{*}$ if it passes one. Blocks compose hierarchically, giving $O(\\log n)$ depth (prefix adders such as Kogge–Stone) at the cost of $O(n\\log n)$ gates; a hybrid with 4-bit lookahead groups and ripple between them is the usual compromise.
+
+> **Common traps.** Using $P_i = A_i + B_i$ in place of $A_i \\oplus B_i$ (both work in the carry recurrence because $G_i$ covers the $A_i = B_i = 1$ case, but mixing conventions between carry and sum is an error), and forgetting that the sum still needs an XOR per bit after the carry is known.
+
+**Quick self-check.** For $A = 1111$, $B = 1111$: every $G_i = 1$, so every carry is 1 and the result is $11110_2 = 30$. ✓`,
       },
       {
-        title: "Subtraction with an adder, overflow rules, and comparators",
-        body: `Two's complement subtraction reuses the adder: A − B = A + B′ + 1, implemented in an ALU by a SUB control that XORs each B bit, Bi′ = Bi ⊕ SUB, and presets the initial carry C0 = SUB, so one adder both adds when SUB = 0 and subtracts when SUB = 1, discarding the final carry in fixed width. Signed overflow for addition is same-sign operands yielding an opposite-sign result; for subtraction it is opposite-sign operands yielding a result whose sign differs from A, namely V = (AMSb ⊕ BMSb)(AMSb ⊕ SMSb) for subtraction versus the complemented first factor for addition, the sign-bit form of the carry rule. An equality comparator ANDs per-bit XNORs, EQ as the product over all positions of Ai ⊙ Bi, so one differing bit clears the output. Magnitude comparison scans from the most significant bit: the first differing bit decides, with GT built from terms like the top-bit A2B2′ plus equality-gated lower terms E2A1B1′ and E2E1A0B0′, exactly one of GT, LT, EQ being 1. Thus A = 1001₂ = 9 exceeds B = 0111₂ = 7 at the top bit alone, lower bits irrelevant. A dedicated subtractor stage states the same operation with borrow instead of carry. A half subtractor takes A and B with no borrow in: difference D equals A XOR B, and borrow out equals A′B, because borrow is produced exactly when A is 0 and B is 1. A full subtractor adds borrow in, Bin: D equals A XOR B XOR Bin, and Bout equals A′B plus A′Bin plus BBin, the three cases where the bits being subtracted exceed A, namely B alone, Bin alone with B zero, and both together. The borrow out simplifies to A′(B plus Bin) plus BBin. Subtraction by adder and subtraction by borrow chain give the same difference bits, with borrow out equal to the complement of carry out in the adder form at each matching column, but the borrow equations are what a subtractor-structured question asks for.`,
+        title: "Subtraction, comparators and overflow",
+        body: `The adder does subtraction, comparison and overflow detection with small additions.
+
+**Subtraction.** In two's complement, $A - B = A + \\overline{B} + 1$. Feed $\\overline{B}$ and set $C_{in} = 1$ on the same adder. The final carry means $A \\ge B$ (no borrow); a 0 carry means $A < B$ (borrow), and the result bits are the two's complement difference. For 4 bits: $5 - 3 = 0101 + 1100 + 1 = 10010$: carry 1, result $0010 = 2$. And $3 - 5 = 0011 + 1010 + 1 = 1110$: carry 0, result $-2$. ✓
+
+**Full subtractor** (for its own sake): difference $D = A \\oplus B \\oplus B_{in}$ and borrow-out $B_{out} = A'B + A'B_{in} + BB_{in}$, i.e. borrow when $A$ is less than $B + B_{in}$.
+
+**Comparators.** Equality of $n$-bit words: AND over all bits of $A_i \\text{ XNOR } B_i$. Magnitude: scan from the MSB down; the first differing bit decides, or equivalently compute $A - B$ and read the sign/borrow and zero flags. A 1-bit comparator has $A > B = AB'$ and $A = B = A \\odot B$.
+
+**Signed overflow.** For addition of two's complement numbers, overflow iff both operands have the same sign and the result has the opposite sign; in hardware, iff the carry into the sign bit differs from the carry out. For subtraction $A - B$, the rule flips: overflow iff $A$ and $B$ have different signs and the result's sign differs from $A$'s.
+
+> **Common traps.** The final carry of a subtraction means *no borrow*, the opposite of the borrow flag. And the carry-out for unsigned addition says nothing about signed overflow: $200 + 100$ carries but is fine as signed, while $90 + 70$ overflows signed with no carry.
+
+**Quick self-check.** $7 - (-3)$ at 4 bits: $0111 + 0011 = 1010$ with carry 0. Signed values: $7 - (-3) = 10$, outside $[-8,7]$, so overflow (both signs differ? $7$ positive, $-3$ negative, result $1010$ negative: differs from $A$'s sign → overflow ✓).`,
       },
       {
-        title: "Multiplexers, demultiplexers, and Shannon expansion",
-        body: `A 2:1 MUX routes D0 when S = 0 and D1 when S = 1, giving Y = S′D0 + SD1 directly from the two select cases. A 4:1 MUX uses two select bits S1S0 to choose among D0 to D3 in binary order, and in general k select bits choose among 2ᵏ data inputs, so 8:1 needs 3 selects and 16:1 needs 4. The reason a MUX implements any function is Shannon expansion: F = S′F restricted to S = 0 plus S F restricted to S = 1, where the data inputs are the two cofactors of F with respect to the select variable. Implementing with select A, B and remaining variable C, each data input is whatever F becomes for that AB pair: C, C′, 0 or 1 combinations. A demultiplexer inverts the direction, routing one data input D to the selected output only, with Yi = D times the minterm of the select bits, so for a 1:4 DEMUX Y3 = D·S1·S0 and D = 0 forces every output to 0. Select order written above the table prevents the reversed-wiring error. The MUX shortcut works because fixing the select lines freezes the question being asked. With selects held at one combination, every remaining variable still varies freely, so the output must be some function of those remaining variables alone, and that function is exactly the cofactor wired to that data input. The shortcut fails only when the select order in the wiring differs from the select order in the table, swapping two cofactors. That single swap is the most common MUX error, which is why the order is written before any wire is drawn.`,
+        title: "Multiplexers and Shannon expansion",
+        body: `A multiplexer selects one of several inputs. A 2:1 MUX has $Y = S'I_0 + SI_1$; a 4:1 MUX with selects $S_1S_0$ has
+$Y = S_1'S_0'I_0 + S_1'S_0I_1 + S_1S_0'I_2 + S_1S_0I_3$,
+i.e. the selector's minterms times the data inputs. Data routing (bus multiplexing) is the obvious use, but the MUX is also a universal function generator.
+
+**Shannon expansion.** Any Boolean function splits on one variable:
+$F(A, X) = A'F(0, X) + AF(1, X)$.
+That is exactly a 2:1 MUX with select $A$ and data inputs the two cofactors $F(0,X)$ and $F(1,X)$. Recurse, and any $n$-variable function is implemented by a $2^{n-1}$:1 MUX with the remaining variable (or 0/1) on the data lines.
+
+**Example.** $F(A,B,C) = \\sum m(1,2,6,7)$ with select bits $A,B$ on a 4:1 MUX. For each $AB$, list the $C$ values:
+$AB = 00$: $m_0 = 0, m_1 = 1 \\Rightarrow I_0 = C$;
+$AB = 01$: $m_2 = 1, m_3 = 0 \\Rightarrow I_1 = C'$;
+$AB = 10$: $m_4 = m_5 = 0 \\Rightarrow I_2 = 0$;
+$AB = 11$: $m_6 = m_7 = 1 \\Rightarrow I_3 = 1$.
+So the MUX is wired $I = (C, C', 0, 1)$. One MUX plus one inverter implements a 3-variable function.
+
+**Demultiplexer.** The inverse device routes one input to one of $2^{k}$ outputs chosen by the select lines; a decoder with an enable is a demultiplexer.
+
+> **Common traps.** Mixing the select order ($S_1S_0$ vs $S_0S_1$), and assuming the data inputs must be constants: they may be the remaining variable or its complement, which is what makes the scheme compact.
+
+**Quick self-check.** Implement $F = A \\oplus B$ with a 2:1 MUX: select $A$, $I_0 = B$, $I_1 = B'$.`,
       },
       {
-        title: "Decoders, encoders, priority encoders, and parity",
-        body: `An n-to-2ⁿ decoder asserts exactly one output per input code, and its outputs are the minterms of the inputs: a 2-to-4 decoder gives Y0 = A1′A0′, Y1 = A1′A0, Y2 = A1A0′ and Y3 = A1A0, each optionally ANDed with an enable E so that E = 0 silences all outputs. ORing decoder outputs for the 1-rows implements any SOP function, sharing one decoder among several outputs that share minterms. An encoder reverses the mapping only for one-hot inputs: a 4-to-2 encoder gives Y1 = D2 + D3 and Y0 = D1 + D3, valid only when exactly one Di is active. With D1 and D3 both active those equations produce a code naming neither input uniquely, so simultaneous requests need a priority encoder, which outputs the highest-priority active index plus a valid flag, with D3 highest in the usual ordering; the valid flag distinguishes code 00 meaning D0 selected from code 00 meaning no request. Parity is XOR of the data bits, 1 exactly for an odd number of ones: data 1110010 has four ones, so its even-parity bit is 0. One parity bit detects any odd number of flips and no even number, and it locates nothing. The valid flag on a priority encoder deserves the same care as the code bits. Code 00 is ambiguous by itself, since it can mean that input zero won or that nobody asked. The flag removes the ambiguity at the cost of one extra wire. Omitting it is the encoder version of reading bits without a label: the pattern is present but its meaning is not.`,
+        title: "Decoders, encoders and priority encoders",
+        body: `A decoder turns $n$ input bits into $2^{n}$ output lines, activating exactly one: output $i$ is active exactly when the input word is $i$. It is therefore a minterm generator: a 2-to-4 decoder produces $m_0, m_1, m_2, m_3$ (often active-low, with all outputs 1 except the selected one).
+
+**Function generation.** OR the decoder outputs that correspond to the 1-rows:
+$F(A,B,C) = \\sum m(1,2,6,7)$ is the OR of decoder outputs 1, 2, 6 and 7 from a 3-to-8 decoder. Any function with up to a few outputs is one decoder plus a few OR gates, and a decoder with enable doubles as a demultiplexer.
+
+**Encoders.** The inverse: $2^{n}$ inputs to $n$ outputs. A plain encoder is ambiguous when two inputs are active at once, so real devices use a **priority encoder**, which outputs the index of the highest-priority active input (plus a valid flag). Priority encoders are the standard way to handle interrupts: many devices can request service, one is chosen.
+
+**Parity.** XOR of all bits: even parity is 0 when the number of 1s is even. A chain of XOR gates computes it in $n-1$ XORs, and it is the cheapest error-detecting bit. With a parity bit you detect any odd number of errors; two errors slip through.
+
+**Example, 4-to-2 encoder with priority to the higher index:**
+input 1000 → 11, 0100 → 10, 0010 → 01, 0001 → 00, 1010 → 11 (input 3 wins).
+
+> **Common traps.** Forgetting that a decoder's outputs are minterms *in order* (watch the active level), and using a plain encoder where multiple inputs can be simultaneous.
+
+**Quick self-check.** A 4-to-16 decoder needs 4 inputs and 16 outputs; a 3-to-8 decoder plus an OR of outputs 0, 3, 5 implements $m_0 + m_3 + m_5$.`,
       },
       {
-        title: "ROM, PLA and PAL: which array is programmable decides sharing",
-        body: `Programmable logic implements sums of products by choosing what each array computes. A ROM has a fixed AND array that generates every minterm of the inputs and a programmable OR array, so each output ORs whichever minterm lines are programmed. Nothing is shared or saved in the AND array, because all minterms exist whether an output uses them or not, and the cost grows as 2 to the n minterm lines for n inputs. A PLA makes both arrays programmable: the AND array generates only the product terms the design needs, and those product terms may be shared by several outputs through the programmable OR array, so a product used by two functions is generated once. A PAL has a programmable AND array but a fixed OR array, with a fixed number of AND outputs wired to each function output. The fixed OR grouping is cheaper and faster to manufacture but inflexible: a function needing more product terms than its fixed OR inputs cannot be implemented directly, and a product needed by two outputs must be generated twice, once in each output group, because the fixed wiring cannot share it. The counting discipline is therefore to list the product terms per output, mark which are identical across outputs, and then charge shared terms once for a PLA, twice for a PAL, and not at all in the ROM AND array, which instead charges for every minterm.`,
+        title: "ROM, PLA and PAL",
+        body: `Programmable logic arrays implement Boolean functions with two levels of AND/OR planes, and the difference between ROM, PLA and PAL is which plane is programmable.
+
+| Device | AND plane | OR plane | What it implements |
+|---|---|---|---|
+| ROM | fixed (all minterms) | programmable | any $m$ functions of $n$ inputs, one word per input pattern |
+| PLA | programmable | programmable | any SOP, with product terms shared between outputs |
+| PAL | programmable | fixed per output | SOP with a fixed number of terms per output |
+
+**ROM.** An $n$-input, $m$-output ROM stores $2^{n}$ words of $m$ bits: a lookup table for every function of $n$ variables, at the cost of $2^{n}$ rows. Its AND plane is a full decoder (all minterms); the OR plane chooses which minterms feed each output.
+
+**PLA.** Both planes are programmable, so it realises exactly the product terms you choose, not every minterm, and those terms can be shared across outputs. For
+$F_1 = AB + AC$ and $F_2 = AB + BC$,
+the three product terms are $AB$, $AC$, $BC$; $AB$ is shared, so the PLA needs 3 product lines instead of 4 minterms per output.
+
+**PAL.** Only the AND plane is programmable; each output ORs a fixed number of product terms. It is cheaper and faster but cannot share terms between outputs.
+
+**Choosing.** ROM: any function, no minimisation of the product terms needed, but exponential size. PLA: best when functions share implicants. PAL: simple and cheap for small functions. In an FPGA-like setting the same idea scales into lookup tables and programmable interconnect.
+
+> **Common traps.** Saying a ROM "cannot implement arbitrary functions" (it can: it stores every minterm); and assuming a PLA's size equals the sum of the terms of each function separately (sharing reduces it).
+
+**Quick self-check.** For $F_1 = AB + AC$ and $F_2 = AB + BC$, a PLA needs 3 product rows, while a ROM with 2 inputs needs 4 words (one per minterm) for each output.`,
       },
       {
-        title: "Delay, critical path, and hazards with their assumptions",
-        body: `Real gates settle in time: propagation delay bounds when the output is guaranteed correct, contamination delay bounds how soon it may start changing, and fan-out loading slows both, none of which Boolean algebra models. Delays add along a serial path, for example inverter, AND and OR delays of 1, 2 and 1.5 ns give a 4.5 ns path, but reconverging parallel paths settle at the maximum path delay plus the final gate, never the sum of both paths; the critical path is simply the longest input-to-output path under the stated model. A hazard is a transient wrong output from unequal path delays. In F = AC′ + BC with A = B = 1, the steady output is C′ + C = 1 before and after any C change, yet the first product can turn off before the second turns on, glitching low: a static-1 hazard. Adding the logically redundant consensus term AB bridges that interval, giving F = AC′ + BC + AB with an unchanged truth table. The dual static-0 hazard in POS form needs a redundant sum term, a dynamic hazard changes multiple times for one intended change, and a function hazard arises when several inputs change together; every hazard claim must state SOP or POS form and the single-input-change assumption. The consensus cure works because the added term is the bridge between two neighbouring groups. On the K-map the two original groups sit side by side, and the consensus product covers the shared border cells that the hand-off between groups traverses. While the changing signal is in transit, at least one of the three terms is therefore 1 at every instant. The cure fails, or becomes pointless, when the inputs change together rather than one at a time, because then the output may legitimately pass through intermediate values belonging to neither starting nor ending row. A hazard fix is thus always a statement about a stated transition, never a blanket promise for all switching. The three hazard families must be told apart by the settled values and the number of inputs that change. A static-0 hazard is the dual of static-1: the output should stay 0 during a single input change but glitches to 1. It arises in POS form when two sum terms hand off through different delays, and the cure is the dual redundant sum term bridging the zero groups. A dynamic hazard occurs when the output should change once, say 0 to 1, but changes several times, 0 to 1 to 0 to 1, because in a multilevel circuit the changing input reaches the output through paths of different delays and an intermediate product pulses on and off before the longest path settles. No single consensus term cures a multilevel dynamic hazard in general; synchronous sampling after the maximum path delay, or redesign, is the answer. A function hazard is different in kind: several inputs change at once, so the circuit legitimately passes through intermediate input rows that belong to neither the starting nor the ending row, and the output may pulse even with zero gate-delay mismatch. If any intermediate row has a different output, a pulse is possible for some change ordering, and no redundant term can remove it, because the intermediate row genuinely requires that output. Function hazards are managed by controlling input skew or by sampling after settling, never by consensus terms.`,
+        title: "Static hazards and the consensus repair",
+        body: `A **hazard** is a transient wrong output while inputs change, even though the steady-state function is correct. It happens when a signal fans out, travels along two paths with different delays, and reconverges at a gate that needs both copies.
+
+**Static-1 hazard.** The output should stay 1 but momentarily dips to 0. In SOP form it occurs when two adjacent 1-cells in the K-map are covered by different product terms with no common group. Example: $F = AC + A'B$ with $B = C = 1$ and $A$ changing. Before the change $AC = 1$; after, $A'B = 1$; during, if the inverter delay makes $A'$ arrive late, both terms are 0 and $F$ glitches.
+
+**Repair: the consensus term.** Add $BC$. It is algebraically redundant ($AC + A'B + BC = AC + A'B$) but electrically it stays 1 throughout the transition, so the OR never dips. On the K-map it is the group bridging the two adjacent 1s.
+
+\`\`\`widget
+{"kind":"hazard"}
+\`\`\`
+
+**Try it.** Start with A: 1 → 0 and the default delays: F dips. Drag the inverter delay to 0 and the glitch vanishes (both terms switch together). Restore a delay and press "Add consensus BC": F stays 1.
+
+**Static-0 hazard.** The POS dual: output should stay 0 but spikes to 1, detected by adjacent 0-cells in different sum groups; the fix is a redundant sum factor.
+
+**Function hazards.** If two or more inputs change simultaneously, the output may pass through values that no single-variable change could produce; no added gate can fix that. Fix by ordering the changes or by synchronising with a clock. **Dynamic hazards** (multiple toggles) appear in multi-level circuits when different paths have different numbers of inversions.
+
+> **Common traps.** Assuming a minimal expression is hazard-free (minimality often creates hazards); assuming any extra term helps (only the consensus does); and confusing a hazard with a race (a state-dependent problem in sequential circuits).
+
+**Quick self-check.** $F = AB + A'C$ has a hazard for $A$ changing with $B = C = 1$; add $BC$ to repair it.`,
+      },
+      {
+        title: "Dynamic and function hazards",
+        body: `Not every glitch can be fixed by adding gates. The taxonomy matters.
+
+**Logic hazard.** One input changes, and the hazard comes from unequal delays in the different paths of the same signal. It is detectable on the K-map (adjacent cells in different groups) and fixable with a consensus term or by restructuring.
+
+**Function hazard.** Two or more inputs change simultaneously, and the function itself is 0 on some intermediate combination, no matter how the circuit is built. Example: $F = A'B' + AB$ (XNOR). From $(A,B) = (0,0)$ to $(1,1)$, $F$ is 1 at both ends, but if both inputs change together the circuit may pass through $(1,0)$ or $(0,1)$, where $F = 0$. No gate can prevent it: the specification genuinely demands 0 there. Fix by changing one input at a time or by making the transition synchronous.
+
+**Dynamic hazard.** The output changes several times (say $1 \\to 0 \\to 1 \\to 0$) when it should change once. It appears in multi-level circuits where different paths have different numbers of inverters along them. In two-level SOP there are only static hazards; dynamic ones need depth.
+
+Detection: for a single input change, mark the transition edge on the K-map; a static hazard shows as an adjacent pair with no shared group. For multiple input changes, check every intermediate vertex of the cube (all combinations between the start and end) and see whether the function is 0 on any of them; if yes, it is a function hazard.
+
+> **Common traps.** Applying a consensus term to a function hazard (it cannot help: the problem is the specification, not the implementation), and assuming a multi-level circuit is hazard-free because each level's static analysis passed.
+
+**Quick self-check.** $F = AB + A'C$ with only $A$ changing is a logic hazard (fixed by $BC$). $F = A'B' + AB$ with both $A$ and $B$ changing is a function hazard (fixed only by sequencing).`,
+      },
+      {
+        title: "Propagation delay and critical paths",
+        body: `Logic settles after a delay, and the delay decides how fast the design can run.
+
+**Two numbers per gate or path.**
+- **Propagation delay $t_{pd}$:** the longest time before the output is guaranteed stable at its final value.
+- **Contamination delay $t_{cd}$:** the shortest time before the output may start changing.
+
+**Critical path.** The longest input-to-output path by summed $t_{pd}$ sets the worst-case settling time. For an $n$-bit ripple-carry adder, the carry path crosses $n$ full adders at roughly 2 gates each, so the worst delay is $O(n)$; lookahead trades area for $O(\\log n)$.
+
+Example: a 4-bit ripple adder with each full adder's carry taking 2 units has $\\approx 8$ units of carry delay, plus one XOR for the final sum bit.
+
+**Short paths matter too.** The fastest path ($t_{cd}$) is the danger for hold-time violations in the next chapter: data must not arrive at a register too early. Two paths with very different delays are both a glitch source and a timing risk.
+
+**Reading a path list.** For $F = (A + B)C$ realised as OR then AND, the path from $A$ to $F$ has $t_{pd}(OR) + t_{pd}(AND)$. If $C$ arrives late, the path from $C$ has only the AND delay: the critical path starts at whichever input has the longest route, not necessarily the one with the most gates after it.
+
+> **Common traps.** Counting gate *levels* instead of delays (a slow gate at a shallow level can dominate); forgetting the clock period includes register setup and clock-to-output in a sequential design; and ignoring the shortest path when reasoning about hold time.
+
+**Quick self-check.** If AND has delay 2 and OR has delay 3, then $F = (A + B)C$ has $A\\to F$ delay 5 and $C\\to F$ delay 2; the critical path starts at $A$ or $B$.`,
+      },
+      {
+        title: "Multi-output sharing and cost",
+        body: `Most real circuits compute several outputs at once, and sharing subexpressions changes the cost dramatically.
+
+**Example.** $F_1 = AB + AC$ and $F_2 = AB + BC$. Implemented separately: 6 AND terms (2 per function, 2 functions) plus 2 ORs = 8 gates. Shared: the products $AB$, $AC$, $BC$ are 3 AND gates, then two ORs = 5 gates, with $AB$ driving both outputs (fan-out 2).
+
+**Cost measures.** Literal count (sum of literal appearances), gate count, number of levels (delay), and maximum fan-out. Sharing usually reduces gates and literals but increases fan-out and can add delay.
+
+**Multi-level sharing.** Factoring across outputs can help more: $F_1 = A(B + C)$ and $F_2 = B(A + C)$ each need an inner OR plus an AND (4 gates total), versus 5 for the shared two-level version, but with more levels (2 vs 2? the factored version is also 2 levels after inputs). Count both and compare honestly.
+
+**Regular structures.** A decoder plus OR gates implements many outputs with a shared decoder: for three functions of the same four variables, one 4-to-16 decoder and one OR per output. More regular and often faster than ad-hoc sharing, at the cost of a large decoder.
+
+**Hazards from sharing.** Two outputs that share a gate can glitch together, and a shared term that is redundant for one function may be essential for another. Timing analysis must consider the shared fan-out.
+
+> **Common traps.** Forgetting fan-out when counting gates (a shared gate still counts once), and assuming the factored version is always faster: it has more levels.
+
+**Quick self-check.** $F_1 = AB + AC + AD$ and $F_2 = AB + AE$: share $AB$ and factor $A$ on the first: $A(B + C + D)$ plus $AB$ reused. Count literals before and after.`,
+      },
+      {
+        title: "A design and exam checklist",
+        body: `Before declaring a combinational design finished, check it in this order.
+
+1. **Function.** Does the circuit match the specification on every row, including don't-cares? Write the truth table of the implemented expression and diff it against the intended one.
+2. **Canonical sanity.** Convert both to $\\sum m$; the index sets must agree.
+3. **Active levels.** Decoders, MUX enables and ROM outputs may be active-low; a missing bubble inverts an entire function.
+4. **Minimality.** Compare literals and gates for SOP, POS and a factored form; check whether a standard block (MUX, decoder, ROM, PLA) is cheaper.
+5. **Implementation limits.** Fan-in of each gate, number of levels, and whether the chosen gate family (NAND, NOR, AND–OR) is available.
+6. **Timing.** Longest path from each input to each output; compare with the required settling time. Shortest path if there is a following register.
+7. **Hazards.** For each single input change, check adjacent cells in different groups; add consensus terms if a glitch-free output is required.
+
+**A compact trap list.**
+- Carry ≠ overflow; borrow = NOT carry.
+- Minterm and maxterm conventions are opposite.
+- K-map Gray order and wrap-around.
+- NAND is $(AB)'$, not $A'B'$.
+- MUX select order and decoder output order.
+- A minimal cover may be hazardous; a hazard-free cover may be non-minimal.
+- Function hazards are not fixable by gates.
+- Ripple delay is linear, lookahead logarithmic (in depth, not area).
+
+> **Exam habit.** In a multiple-choice question, identify which of the six checks the option is testing; most distractors are a different check's true statement.
+
+**Quick self-check.** A circuit is minimal, correct in steady state, and glitches on one input change: which check failed? Hazards (step 6), not function or minimality.`,
       },
     ],
     worked: [
       {
-        title: "Derive the full adder and trace A = B = Cin = 1 and A = 1, B = 0, Cin = 1",
-        body: `The sum bit must be 1 for odd counts of ones, so S = A ⊕ B ⊕ Cin. The carry must be 1 for counts of two or three, so Cout = AB + ACin + BCin, the OR of the three possible pairs, which is the majority function. Trace all ones: S = 1 ⊕ 1 ⊕ 1 = 1, each pair term is 1 so Cout = 1, and the outputs read as binary 11 = 3, matching 1 + 1 + 1. Trace A = 1, B = 0, Cin = 1: S = 1 ⊕ 0 ⊕ 1 = 0, and Cout = 0 + 1 + 0 = 1, giving binary 10 = 2, matching the arithmetic total. Structurally, a first half adder forms A ⊕ B and AB; a second half adder XORs A ⊕ B with Cin for S and ANDs A ⊕ B with Cin; an OR of AB and that result is Cout. Checking the two traces against the integer totals 3 and 2 verifies both the parity sum and majority carry equations.`,
+        title: "Deriving the full adder",
+        body: `Derive the full adder and trace two rows.
+
+From the table, $S = 1$ exactly on rows 1, 2, 4, 7 (odd number of ones) and $C_{out} = 1$ on rows 3, 5, 6, 7 (at least two ones).
+
+$S = A \\oplus B \\oplus C_{in}$: XOR is associative, so chain two XORs.
+$C_{out} = AB + AC_{in} + BC_{in}$: on the K-map the three pairs are $\\{3,7\\}$ ($AB$), $\\{5,7\\}$ ($AC_{in}$) and $\\{6,7\\}$ ($BC_{in}$).
+
+**Trace A = B = Cin = 1:** $S = 1 \\oplus 1 \\oplus 1 = (0) \\oplus 1 = 1$; $C_{out} = 1\\cdot1 + 1\\cdot1 + 1\\cdot1 = 1$. Total value $1 + 1 + 1 = 3 = 11_2$: sum bit 1, carry 1. ✓
+
+**Trace A = 1, B = 0, Cin = 1:** $S = 1 \\oplus 0 \\oplus 1 = 0$; $C_{out} = 0 + 1 + 0 = 1$. Total $2 = 10_2$: sum 0, carry 1. ✓
+
+**Half-adders inside:** $S_1 = A \\oplus B$, $C_1 = AB$; $S = S_1 \\oplus C_{in}$, $C_2 = S_1C_{in}$; $C_{out} = C_1 + C_2$. The same function, five gates if XOR counts as one.
+
+**Lesson.** Parity for the sum, majority for the carry: two different Boolean functions from one table, each minimised separately.`,
       },
       {
-        title: "Trace the 4-bit ripple addition 0101 + 0011 column by column",
-        body: `Add A = 0101₂ = 5 and B = 0011₂ = 3 with initial carry C0 = 0, stages counted from the least significant bit. Bit 0: A0 = 1, B0 = 1, Cin = 0, so S0 = 0 and Cout = 1. Bit 1: A1 = 0, B1 = 1, Cin = 1, so S1 = 0 because three-input XOR totals two ones, and Cout = 1 from the A1Cin and B1Cin pairs. Bit 2: A2 = 1, B2 = 0, Cin = 1, so S2 = 0 and Cout = 1. Bit 3: A3 = 0, B3 = 0, Cin = 1, so S3 = 1 and Cout = 0. Reading sum bits from most significant to least gives 1000₂ = 8, matching 5 + 3. The trace also shows the ripple explicitly: the carry born at bit 0 is a live input to bits 1, 2 and 3 in turn, which is why the most significant result cannot settle until that chain completes.`,
+        title: "A 4-bit ripple addition, traced",
+        body: `Add $0101 + 0011$ with a 4-bit ripple-carry adder.
+
+$A = 0101$ (5), $B = 0011$ (3), $C_0 = 0$.
+
+| stage | $A_i$ | $B_i$ | $C_i$ | $S_i$ | $C_{i+1}$ |
+|---|---|---|---|---|---|
+| 0 | 1 | 1 | 0 | 0 | 1 |
+| 1 | 0 | 1 | 1 | 0 | 1 |
+| 2 | 1 | 0 | 1 | 0 | 1 |
+| 3 | 0 | 0 | 1 | 1 | 0 |
+
+Result: $S = 1000$ with final carry $C_4 = 0$: $8 = 5 + 3$ ✓.
+
+**Delay.** The carry is produced at stage $i$ only after the carry from stage $i-1$ arrives, so the worst case is a carry rippling through all four stages. If each full adder takes 2 gate delays for its carry, $C_4$ settles after about 8, and the final sum bit needs one more XOR. That is the motivation for lookahead.
+
+**Interpretations.** Unsigned: the result is 8, no overflow (carry out 0). Signed (4-bit): $5 + 3 = 8$ is outside $[-8, 7]$, so signed overflow occurred: both operands are positive but the result $1000$ is $-8$. The carry out is 0 and overflow is 1, again showing they differ.
+
+**Lesson.** One bit-slice repeated, with the carry as the only connection between stages.`,
       },
       {
-        title: "Implement F(A, B, C) = Σm(1, 2, 6, 7) with a 4:1 MUX",
-        body: `Use A and B as select lines S1S0, in that order, leaving C to form the data inputs. For AB = 00 the function rows are m0 = 0 at C = 0 and m1 = 1 at C = 1, so F = C and D0 = C. For AB = 01 the rows are m2 = 1 and m3 = 0, so F falls as C rises and D1 = C′. For AB = 10 the rows are m4 = 0 and m5 = 0, so D2 = 0. For AB = 11 the rows are m6 = 1 and m7 = 1, so D3 = 1. Wire D0 = C, D1 = C′, D2 = 0, D3 = 1, with selects A, B. This is Shannon expansion twice over: each data input is the cofactor of F for one select combination. Reversing the select order would exchange the AB = 01 and AB = 10 cases and wire C′ and 0 into the wrong inputs, which is why the select order is written above the table before connecting anything.`,
+        title: "Carries by lookahead",
+        body: `Compute carries by lookahead for $A = 1011$, $B = 0110$, $C_0 = 0$.
+
+Per bit from the LSB: $G_i = A_iB_i$, $P_i = A_i \\oplus B_i$.
+
+| i | A_i | B_i | G_i | P_i |
+|---|---|---|---|---|
+| 0 | 1 | 0 | 0 | 1 |
+| 1 | 1 | 1 | 1 | 0 |
+| 2 | 0 | 1 | 0 | 1 |
+| 3 | 1 | 0 | 0 | 1 |
+
+Carries:
+$C_1 = G_0 + P_0C_0 = 0$;
+$C_2 = G_1 + P_1G_0 + P_1P_0C_0 = 1$;
+$C_3 = G_2 + P_2G_1 + P_2P_1G_0 + P_2P_1P_0C_0 = 0 + 1\\cdot1 = 1$;
+$C_4 = G_3 + P_3G_2 + P_3P_2G_1 + P_3P_2P_1G_0 = 0 + 0 + 1\\cdot1\\cdot1 + 0 = 1$.
+
+Sums $S_i = P_i \\oplus C_i$: $S_0 = 1$, $S_1 = 0 \\oplus 0 = 0$, $S_2 = 1 \\oplus 1 = 0$, $S_3 = 1 \\oplus 1 = 0$. So $S = 0001$ with $C_4 = 1$, i.e. $10001_2 = 17 = 11 + 6$ ✓.
+
+**Delay comparison.** In ripple form, $C_2$ waits for $C_1$ waits for $C_0$: four stages deep. In lookahead every carry is a two-level AND–OR of the $G$'s and $P$'s, so all four settle in constant depth (about 3 gate delays), at the cost of wider gates.
+
+**Lesson.** Generate and propagate turn a chain into a parallel computation.`,
       },
       {
-        title: "Remove the static-1 hazard in F = AC′ + BC and compute a critical path",
-        body: `Set A = B = 1 in F = AC′ + BC. Before a C transition either C = 0 makes the first term 1, or C = 1 makes the second term 1, so the steady output is 1 on both sides. During the change, however, the inverted C path and the direct C path have different delays; the term AC′ can fall before BC rises, leaving both products 0 and F glitching to 0. This is a static-1 hazard under the single-input-change assumption for C. The consensus theorem, XY + X′Z + YZ = XY + X′Z, identifies AB as the redundant term here. The safe form F = AC′ + BC + AB keeps AB = 1 throughout the transition when A = B = 1, while the steady-state table is unchanged because AB is logically redundant. For timing, suppose two parallel paths of 2.5 ns and 4.0 ns reconverge at a final OR gate of 1.0 ns: settling takes max(2.5, 4.0) + 1.0 = 5.0 ns, the slower path plus the final gate, not the sum of all three delays.`,
+        title: "Subtraction and overflow in one adder",
+        body: `Subtract with the adder $A + \\overline{B} + 1$.
+
+**$5 - 3$:** $A = 0101$, $B = 0011$, $\\overline B = 1100$, $C_0 = 1$.
+$0101 + 1100 + 1 = 10010$: result $0010$, carry out 1.
+Carry 1 means $A \\ge B$ (no borrow), and the result is $2$. ✓
+
+**$3 - 5$:** $0011 + 1010 + 1 = 1110$: result $1110$, carry out 0.
+Carry 0 means a borrow occurred ($A < B$), and $1110$ is $-2$ in two's complement. ✓
+
+**Overflow.** For subtraction, overflow iff the operands have different signs and the result's sign differs from $A$'s:
+- $5 - 3$: same sign, no overflow.
+- $3 - 5$: different signs, result negative like $A$ (3 is positive) → no overflow, the true answer $-2$ is representable.
+- $7 - (-3)$: different signs, result $1010 = -6$ has the opposite sign to $A = 7$ → overflow (true answer 10).
+
+**Full subtractor** for comparison: $D = A \\oplus B \\oplus B_{in}$, $B_{out} = A'B + A'B_{in} + BB_{in}$.
+
+**Lesson.** One adder plus XOR-controlled inversion does both operations; the carry out is the *absence* of borrow, and signed overflow has its own rule.`,
       },
       {
-        title: "Variant: subtract 0101 − 0011 with the same adder hardware",
-        body: `Step 1, state the rule. Subtraction is addition of the complement: A − B = A + B′ + 1 in fixed width, where the final carry is discarded. Set SUB = 1, which XORs every B bit and presets the initial carry C0 = 1. Step 2, form the transformed subtrahend. B = 0011 becomes B′ = 1100, and A stays 0101. Step 3, add bit 0. A0 = 1, transformed B0 = 0, C0 = 1. Two ones give sum bit 0 and carry-out 1. Step 4, add bit 1. A1 = 0, transformed B1 = 0, carry-in 1. One one gives sum bit 1 and carry-out 0. Step 5, add bit 2. A2 = 1, transformed B2 = 1, carry-in 0. Two ones give sum bit 0 and carry-out 1. Step 6, add bit 3. A3 = 0, transformed B3 = 1, carry-in 1. Two ones give sum bit 0 and carry-out 1. Step 7, read the result. Sum bits from most to least significant are 0010, which is 2, matching 5 − 3. The final carry-out here is 1 and is discarded in 4-bit width. Step 8, interpret that carry correctly. In subtraction a discarded final carry of 1 signals that no unsigned borrow was needed, since 5 was at least 3, while a final carry of 0 would signal an unsigned underflow wrapped modulo 16. Signed overflow is judged separately, by the sign rule for subtraction, and must never be read off the discarded carry. One adder, one control bit, two operations: that reuse is why the SUB XOR network and the preset carry exist.`,
+        title: "A function on a 4:1 MUX",
+        body: `Implement $F(A,B,C) = \\sum m(1,2,6,7)$ with a 4:1 MUX whose selects are $A,B$ (in that order, $S_1 = A$, $S_0 = B$).
+
+For each select value, read the two $C$-rows:
+
+| AB | rows | $C=0$ | $C=1$ | data input |
+|---|---|---|---|---|
+| 00 | 0, 1 | 0 | 1 | $I_0 = C$ |
+| 01 | 2, 3 | 1 | 0 | $I_1 = C'$ |
+| 10 | 4, 5 | 0 | 0 | $I_2 = 0$ |
+| 11 | 6, 7 | 1 | 1 | $I_3 = 1$ |
+
+So wire $I_0 = C$, $I_1 = C'$, $I_2 = 0$, $I_3 = 1$: one MUX and one inverter for a 3-variable function.
+
+Check a row: $A=1,B=1,C=0$ is $m_6$, which should be 1; select $AB = 11$ picks $I_3 = 1$ ✓. And $A=0,B=1,C=0$ is $m_2 = 1$, select $01$ picks $I_1 = C' = 1$ ✓.
+
+**Alternative with an 8:1 MUX:** feed each data input with the constant $F$ value for that minterm (0 or 1). More MUX, no inverter.
+
+**Lesson.** Shannon expansion on the select variables turns any function into a MUX wiring: the data inputs are the cofactors, constant or variable.`,
       },
       {
-        title: "Subtract 5 minus 3 with full subtractor borrow equations, bit by bit",
-        body: `Use A equal 0101 and B equal 0011, processing bit 0 first with borrow in 0, and evaluate D equals A XOR B XOR Bin and Bout equals A′B plus A′Bin plus BBin at every column. Step 1, bit 0: A0 is 1, B0 is 1, Bin is 0. Difference D0 is 1 XOR 1 XOR 0, which is 0. Borrow out is A′B which is 0, plus A′Bin which is 0, plus BBin which is 0, so Bout is 0. Step 2, bit 1: A1 is 0, B1 is 1, Bin is 0. D1 is 0 XOR 1 XOR 0, which is 1. Bout is A′B, which is 1 times 1, namely 1, so Bout is 1. This is the half subtractor borrow case, A equal 0 and B equal 1. Step 3, bit 2: A2 is 1, B2 is 0, Bin is 1. D2 is 1 XOR 0 XOR 1, which is 0. Bout terms are A′B equal 0, A′Bin equal 0 because A is 1, and BBin equal 0, so Bout is 0. The incoming borrow is absorbed exactly here. Step 4, bit 3: A3 is 0, B3 is 0, Bin is 0. D3 is 0 and Bout is 0. Step 5, read the result. Difference bits from most to least significant are 0010, value 2, matching 5 minus 3, and the final borrow out is 0, confirming no unsigned underflow. The half subtractor is the same equations with Bin forced to 0, which is why bit 1, with Bin 0, produced the pure A′B borrow.`,
+        title: "A function from a decoder",
+        body: `Implement $F(A,B,C) = \\sum m(0,2,5)$ with a 3-to-8 decoder plus an OR gate.
+
+A 3-to-8 decoder with inputs $A,B,C$ (MSB first) produces outputs $Y_i = m_i$, one active for each input pattern. Since $F$ is the OR of the minterms where it is 1:
+
+$F = Y_0 + Y_2 + Y_5$.
+
+The decoder is shared: if a second function $G = \\sum m(1,5,7)$ is needed, add another OR gate on $Y_1 + Y_5 + Y_7$ with no extra decoder.
+
+**Active-low variant.** If the decoder outputs are active-low ($\\overline{Y_i} = m_i'$), then $F = (m_0 + m_2 + m_5)$ becomes $F = \\overline{\\overline{m_0}\\cdot\\overline{m_2}\\cdot\\overline{m_5}}$: a NAND of the corresponding active-low outputs instead of an OR.
+
+**Cost.** One decoder ($3$ inputs, $8$ outputs, $8$ AND gates plus inverters) plus one OR. For a few functions of the same variables this is often cheaper and more regular than separate gate networks, and it is exactly a ROM without the storage framing.
+
+**Lesson.** A decoder materialises every minterm once; any number of functions then costs only their OR gates.`,
       },
       {
-        title: "Implement F equal sum of minterms 0, 2 and 5 with a decoder as function generator",
-        body: `Use a 3-to-8 active-high decoder with inputs A, B, C and all outputs Y0 through Y7, where Yk is 1 exactly when ABC equals the binary form of k, and one OR gate. Step 1, list the required rows. F is 1 at 000, 010 and 101, and 0 at 001, 011, 100, 110 and 111. Step 2, connect the decoder outputs for the 1 rows to the OR gate, namely Y0, Y2 and Y5. Leave Y1, Y3, Y4, Y6 and Y7 unconnected. Step 3, verify row by row. At ABC equal 000 only Y0 is 1, so the OR output is 1. At 001 only Y1 is 1, it is not connected, so the OR output is 0. At 010 only Y2 is 1, so the output is 1. At 011 only Y3 is active and unconnected, so the output is 0. At 100 only Y4 is active, output 0. At 101 only Y5 is active, output 1. At 110 only Y6 is active, output 0. At 111 only Y7 is active, output 0. The OR column is therefore 1 exactly at minterms 0, 2 and 5, which is F. Step 4, note the active-low variant. With an active-low decoder the selected output is 0 and the others are 1, so a NAND gate combining the same three outputs gives 1 exactly when one of them is the selected 0, reproducing F, while an OR gate would give the complement pattern. The decoder is doing the AND array of a canonical SOP for free, which is why ORing its outputs needs no minimisation to be correct, only to be cheap.`,
+        title: "Detecting and repairing a static-1 hazard",
+        body: `Detect and remove the static-1 hazard in $F = AC' + BC$.
+
+**K-map.** The term $AC'$ covers cells 4, 6 (for three variables, $A=1, C=0$); $BC$ covers cells 3, 7 ($B=1, C=1$). For $A = B = 1$ and $C$ changing, cells 6 ($110$) and 7 ($111$) are adjacent but lie in different groups with no shared group: a hazard.
+
+**Timing argument.** With $A = B = 1$: before $C$ changes ($C=0$) $AC' = 1$; after ($C=1$) $BC = 1$. The two terms switch over, and if the inverter that produces $C'$ is slow, both can be 0 in between.
+
+**Repair.** The consensus of $AC'$ and $BC$ is $AB$ (take $X = C$: $X'Y = C'A$, $XZ = CB$). Add it:
+$F = AC' + BC + AB$.
+The extra term equals $AC' + BC$ algebraically (consensus theorem), and during the transition $AB = 1$ holds the output high. On the map it is the group bridging cells 6 and 7.
+
+**Cost.** One extra AND gate. The minimal cover was cheaper but hazardous; the hazard-free cover is redundant by design.
+
+**Critical path.** With the repair, the worst path is an input through one AND (1 delay) and the final OR (1 delay): 2 gate delays, versus 3 if the inverter feeds an AND first.
+
+**Lesson.** Hazards are found by adjacency, repaired by consensus, and paid for with redundant logic.`,
       },
       {
-        title: "Share product AB in ROM, PLA and PAL for F1 equal AB plus AC and F2 equal AB plus BC",
-        body: `Work with inputs A, B, C. Step 1, expand both functions to minterms. F1 equals AB plus AC is 1 at 101, 110 and 111, minterms 5, 6 and 7. F2 equals AB plus BC is 1 at 011, 110 and 111, minterms 3, 6 and 7. The product AB appears in both functions, and minterms 6 and 7 appear in both expansions. Step 2, ROM realisation. A 3-input ROM generates all eight minterms m0 through m7 in its fixed AND array whether they are used or not. Program the OR array so F1 ORs lines m5, m6 and m7, and F2 ORs lines m3, m6 and m7. The shared lines m6 and m7 exist once, but the AND array still paid for all eight minterms including the unused m0, m1, m2 and m4 lines. Step 3, PLA realisation. Generate only the needed products AB, AC and BC in the programmable AND array, three product terms in total, with AB generated once. Program F1 as the OR of AB and AC, and F2 as the OR of AB and BC, sharing the single AB product between both outputs. Step 4, PAL realisation. Assume each output has a fixed OR of two product inputs, matching the two products per function. The fixed wiring cannot share a product between output groups, so the programmable AND array must generate AB twice, once feeding F1 and once feeding F2, plus AC and BC, for four product generations in total. Step 5, compare the charges. ROM pays eight fixed minterms, PLA pays three shared products, and PAL pays four duplicated products under the stated two-input fixed OR, which is exactly the flexibility ordering the three device names promise.`,
-      },
-      {
-        title: "Static-0 hazard in POS form: timing glitch and the redundant sum factor",
-        body: `Let F equal the product A plus C times A′ plus B, with B equal C equal 0 held fixed, and let A change from 0 to 1. Step 1, check the settled values. Before the change A equal 0 gives the first factor 0 and the second factor A′ plus B equal 1, so F is 0. After the change A equal 1 gives the first factor 1 and the second factor 0 plus B, which is 0, so F is still 0. The output should stay 0 throughout this single-input change. Step 2, assign the stated path delays to the output. The direct A path through the first OR and the final AND takes 2 ns in total, while the A path through the inverter and the second OR takes 4 ns in total. Step 3, trace the glitch. At time 0, F is 0. At 2 ns the direct path has raised the first factor to 1, but the inverted path has not yet lowered the second factor from 1, so both factors are 1 and F glitches to 1. At 4 ns the second factor falls to 0 and F returns to 0. A momentary 1 where 0 was required is a static-0 hazard, the POS dual of the static-1 case. Step 4, add the redundant sum factor B plus C, giving F equal A plus C times A′ plus B times B plus C. With B equal C equal 0 that factor is 0 for the whole transition, holding F at 0 while the other two factors hand off. Step 5, verify redundancy. If the first two factors are both 1, then either A equal 1 forces B equal 1 through the second factor, or A equal 0 forces C equal 1 through the first factor, and in both cases B plus C is 1, so the added factor never changes the settled truth table.`,
-      },
-      {
-        title: "Function hazard from simultaneous inputs, and dynamic hazard from unequal multilevel paths",
-        body: `Case one, function hazard. Let F equal A XOR B and let both inputs change together from 00 to 11. The settled output is 0 at both ends, since equal inputs give XOR 0. Suppose A arrives 2 ns before B because of input skew. For those 2 ns the circuit genuinely sees input 10, and XOR of 1 and 0 is 1, so the output pulses to 1 for 2 ns before B arrives and the output settles back to 0. If B arrives first the intermediate row is 01, which also gives 1, so either ordering pulses. No consensus term can cure this, because the intermediate rows 10 and 01 require output 1 in F itself. The cure is to control skew or sample only after all inputs have settled, which is a system discipline, not a gate fix. Case two, dynamic hazard. In a multilevel circuit let one input change so that the settled output must go from 0 to 1 exactly once, with other inputs fixed, and let the three paths from the changing input to the output have total delays 2 ns, 5 ns and 8 ns, the middle path passing through an inverter into a series gate. Before 2 ns the output is 0. At 2 ns the shortest path turns its product on and the output rises to 1. At 5 ns the inverter path cancels that product at the series gate before the longest path has arrived, and the output falls to 0. At 8 ns the longest path turns the final product on and the output rises to 1 and stays there. One intended transition became 0 to 1 to 0 to 1, three transitions in all. Sampling after 8 ns plus the final gate delay, or redesigning the multilevel paths, is the remedy, since the hazard lives in the path delays rather than in one adjacent pair of K-map groups.`,
+        title: "ROM versus PLA versus PAL for two functions",
+        body: `Compare ROM, PLA and PAL for $F_1 = AB + AC$ and $F_2 = AB + BC$.
+
+**ROM (3 inputs, 2 outputs).** The AND plane contains all 8 minterms. Each output ORs the minterms where it is 1:
+$F_1 = \\sum m(5,6,7)$ ($AB$ covers 6,7; $AC$ covers 5,7$), $F_2 = \\sum m(3,6,7)$.
+The ROM stores 8 words of 2 bits; no minimisation of the OR plane is needed, but every minterm row exists whether used or not.
+
+**PLA.** The product terms needed are $AB$, $AC$, $BC$: 3 rows, shared:
+$F_1 = AB + AC$, $F_2 = AB + BC$.
+The AND plane is programmable, so $AB$ is generated once and fanned out to both OR terms. Smaller than the ROM's 8 rows.
+
+**PAL.** The AND plane is programmable but each output's OR is fixed. If each output has an OR of 2 terms, both functions fit exactly ($F_1 = AB + AC$, $F_2 = AB + BC$), but $AB$ is generated twice, once per output, since PAL cannot share product terms across outputs. Same function, more AND rows than the PLA.
+
+**Summary.** ROM: full generality, exponential row count. PLA: most compact when terms are shared. PAL: simple, fast, no sharing.
+
+**Lesson.** The device choice is a trade-off between flexibility, sharing and cost, not a difference in what can be computed.`,
       },
     ],
     exam: [
       {
-        question: `Practice: A full adder has A = 1, B = 0, Cin = 1. Its outputs are: A) S = 1, Cout = 0 B) S = 0, Cout = 1 C) S = 1, Cout = 1 D) S = 0, Cout = 0`,
-        answer: `Correct: B. The sum is parity: 1 ⊕ 0 ⊕ 1 = 0, since exactly two inputs are 1. The carry is majority: the pair A·Cin is 1, so Cout = AB + ACin + BCin = 1. The outputs read as binary 10, the value 2 of the arithmetic total. A keeps an odd-parity intuition from a two-input half adder and forgets Cin. C assumes the carry must accompany a 1 sum or that three ones are present. D computes the sum correctly but misses the one input pair, A and Cin, that already forces a carry. Both equations must be evaluated, not just one of them.`,
+        question: `GATE-style MCQ (1 mark). A full adder receives A = 1, B = 1, Cin = 0. Its outputs are
+
+(A) Sum = 0, Cout = 1
+(B) Sum = 1, Cout = 1
+(C) Sum = 0, Cout = 0
+(D) Sum = 1, Cout = 0`,
+        answer: `The correct choice is **(A): Sum = 0, Cout = 1**.
+
+Sum is parity of the inputs: $1 \\oplus 1 \\oplus 0 = 0$ (two ones, even). Cout is majority: $1\\cdot1 + 1\\cdot0 + 1\\cdot0 = 1$ (at least two ones). Total $1+1+0 = 2 = 10_2$: sum bit 0, carry 1.
+
+(B) confuses parity with majority; (C) and (D) ignore one of the inputs. Trap: sum is XOR (odd count), carry is majority (at least two).
+`,
       },
       {
-        question: `Practice: With C1 = G0 + P0C0 and C2 = G1 + P1C1, the expanded carry C2 is: A) G1 + P1C0 B) G0 + P0C0 C) G1 + P1G0 + P1P0C0 D) P1P0C0`,
-        answer: `Correct: C. Substitute the expression for C1 into C2: C2 = G1 + P1(G0 + P0C0), then distribute P1 to get G1 + P1G0 + P1P0C0. The three terms read physically as generate at bit 1, propagate a bit-0 generate through bit 1, or propagate the initial carry through both bits. A uses C0 where C1 belongs, skipping the expansion of the first stage. B is simply C1 relabelled, one stage short. D keeps only the initial-carry path and drops both generate terms, so it asserts no carry when bit 1 itself generates one. Expansion by repeated substitution is the whole carry-lookahead construction.`,
+        question: `GATE-style MCQ (1 mark). The main reason carry-lookahead adders are faster than ripple-carry adders is that
+
+(A) they use fewer gates
+(B) the carry into each stage is computed from generate and propagate signals instead of waiting for the previous stage
+(C) they avoid XOR gates
+(D) they only work for 4 bits`,
+        answer: `The correct choice is **(B)**.
+
+In ripple-carry, $C_{i+1}$ waits for $C_i$: delay grows linearly. Lookahead expresses carries directly as $C_{i+1} = G_i + P_iC_i$ unrolled into a two-level AND–OR form, so all carries settle in constant depth (logarithmic with hierarchical prefix networks).
+
+(A) is false: lookahead usually uses *more* gates. (C) is false: sums still use XOR. (D) is false: the technique scales, with area trade-offs. Trap: speed comes from parallelising the carry dependency, not from fewer components.
+`,
       },
       {
-        question: `Practice: A 3-to-8 active-high decoder receives ABC = 110. Which output is active? A) Y3 only B) Y5 only C) Y6 only D) All outputs at 1`,
-        answer: `Correct: C. Binary 110 is decimal 6, and an active-high decoder asserts exactly the output whose index equals the input code, here Y6, with all others 0. A reads the bits in reverse order, taking 011 = 3, which contradicts the stated order with A as most significant bit. B is an off-by-one index, one below the code value. D describes no decoder behaviour; one-hot means exactly one active line in this mode. The decoder outputs are minterms, and Yk is 1 exactly on row k, so the input code itself is the active output number.`,
+        question: `GATE-style MCQ (1 mark). In an n-bit adder used to compute A − B as A + ~B + 1, the final carry out is 1. This means
+
+(A) A < B, so a borrow occurred
+(B) A ≥ B, so no borrow occurred
+(C) the signed result overflowed
+(D) B is negative`,
+        answer: `The correct choice is **(B): A ≥ B**.
+
+The adder computes $A + (2^{n} - B) = 2^{n} + (A - B)$. When $A \\ge B$ the result is at least $2^{n}$, producing carry 1 (and the low bits are $A - B$). When $A < B$ the sum is below $2^{n}$, the carry is 0, and the low bits are $2^{n} + (A - B)$, the two's complement negative value.
+
+So borrow = NOT carry. (C) is unrelated: overflow is a signed-range question decided by the sign bits. Trap: the carry of subtraction is inverted relative to a borrow flag.
+`,
       },
       {
-        question: `Practice: What is the even-parity bit for data 1110010? A) 1, because parity bits are always set B) 0, because the data already has an even number of ones C) It cannot be determined without the data length D) 1, because there are four ones`,
-        answer: `Correct: B. The data 1110010 contains four ones, already even, so the even-parity bit is 0 and the total stays even. A states a rule that does not exist; the parity bit is computed from the count. C is wrong because the convention, even parity, is given in the question, making the bit fully determined. D reaches 1 by treating any nonzero count as requiring a set bit, which is exactly the odd-parity reflex the question tests against. Parity then detects any odd number of later flips and misses every even number, including this zero-flip case being correctly even.`,
+        question: `GATE-style MCQ (1 mark). A 4:1 multiplexer has select lines S1 S0, data I0–I3 and output Y. With S1 = 1, S0 = 0, Y equals
+
+(A) I0
+(B) I1
+(C) I2
+(D) I3`,
+        answer: `The correct choice is **(C): I2**.
+
+$Y = S_1'S_0'I_0 + S_1'S_0I_1 + S_1S_0'I_2 + S_1S_0I_3$; the select word $10$ (value 2) activates the third term, $I_2$.
+
+(A) is select 00, (B) is 01, (D) is 11. Trap: the select bits are read $S_1S_0$ (MSB first); reversing them swaps I1 and I2.
+`,
       },
       {
-        question: `Practice: For F = AC′ + BC with A = B = 1 and C changing, which redundant term bridges the transition and removes the static-1 hazard? A) AB B) AC C) A′C D) ABC′`,
-        answer: `Correct: A. During the C change, AB = 1 throughout when A = B = 1, holding F at 1 while the AC′ term falls and the BC term rises at different delays; AB is the consensus term of the two existing products. B, AC, is 0 during the first half of the transition when C = 0, so it cannot bridge. C is 0 whenever A = 1, giving no cover at all in this case. D also vanishes again when C = 1, failing to cover the boundary where the other two terms hand off. The redundant term must be 1 for the whole single-input transition, which is checkable on the K-map as the group covering the boundary cells.`,
+        question: `GATE-style MCQ (1 mark). A 3-to-8 decoder with active-high outputs and inputs A (MSB), B, C has exactly
+
+(A) 1 output high at a time, corresponding to one minterm of A, B, C
+(B) 3 outputs high at a time
+(C) 8 outputs high at a time
+(D) 3 outputs, one per input`,
+        answer: `The correct choice is **(A)**.
+
+A decoder activates exactly the output indexed by the input word: for input $ABC = 101$, output $Y_5 = 1$ and all others 0. It is a minterm generator, which is why it implements functions by ORing the desired outputs.
+
+(B) and (C) would be encoders or a different device; (D) confuses the input and output counts. Trap: the output count is $2^{n}$, and the active level (high/low) must be checked.
+`,
       },
       {
-        question: `Practice: How many select lines does an 8:1 multiplexer need? A) 2 B) 3 C) 8 D) 16`,
-        answer: `Correct: B. Each select line doubles the number of selectable inputs, so k select lines choose among 2 raised to k inputs. Solving 2 raised to k = 8 gives k = 3, since 2 cubed is 8. Option A gives only 4 inputs, one bit short. Option C confuses the number of data inputs with the number of chooser switches, spending a switch per input. Option D overshoots in the other direction, since 16 inputs would need 4 select lines. Counting doublings, 1 to 2 to 4 to 8, lands on three select lines directly.`,
+        question: `GATE-style MCQ (1 mark). A plain 4-to-2 encoder is ambiguous when two inputs are simultaneously high. The standard fix is
+
+(A) add a clock
+(B) use a priority encoder
+(C) use a decoder
+(D) invert the outputs`,
+        answer: `The correct choice is **(B)**: a priority encoder assigns a fixed precedence and outputs the index of the highest-priority active input, plus a valid flag.
+
+(A) does not resolve simultaneous inputs in a combinational circuit. (C) is the inverse device. (D) does not create a decision rule. Trap: the ambiguity is in the specification, not the wiring; a priority order is the missing information.
+`,
       },
       {
-        question: `Practice: A full subtractor has A equal 0, B equal 1 and borrow in equal 1. Its difference and borrow out are: A) D 0, Bout 0 B) D 0, Bout 1 C) D 1, Bout 1 D) D 1, Bout 0`,
-        answer: `Correct: B. Difference is A XOR B XOR Bin, which is 0 XOR 1 XOR 1, equal 0. Borrow out is A′B plus A′Bin plus BBin. With A equal 0 the first two terms are both 1 through A′, so Bout is 1 regardless of the third term. In words, subtracting B plus Bin, which is 2, from A equal 0 must borrow. A gets the difference right by parity but misses that A equal 0 with any positive subtrahend forces a borrow. C adds the two subtrahend bits as if difference were their sum. D misses the borrow that the A′B and A′Bin terms both assert.`,
+        question: `GATE-style MCQ (1 mark). Which statement about ROM, PLA and PAL is TRUE?
+
+(A) A ROM cannot implement arbitrary Boolean functions.
+(B) A PLA can share product terms between outputs while a PAL cannot.
+(C) A PAL has a programmable OR plane.
+(D) A ROM has a programmable AND plane.`,
+        answer: `The correct choice is **(B)**.
+
+PLA has both planes programmable, so a product term can feed several OR terms. PAL has a programmable AND plane but a fixed OR plane (one fixed-width OR per output), so it cannot share terms across outputs.
+
+(A) is false: a ROM stores every minterm, so it implements any function. (C) is false: PAL's OR is fixed. (D) is false: ROM's AND plane is a fixed full decoder. Trap: the three devices differ in which plane is programmable, not in what functions they can express.
+`,
       },
       {
-        question: `Practice: Two outputs are F1 equal AB plus AC and F2 equal AB plus BC. How many product terms must a PLA generate, counting the shared AB once, and how many must a PAL with fixed OR groups generate? A) PLA 4, PAL 3 B) PLA 3, PAL 4 C) PLA 3, PAL 3 D) PLA 4, PAL 4`,
-        answer: `Correct: B. The distinct products are AB, AC and BC. A PLA generates each programmable product once and shares AB between both OR arrays, for three product generations. A PAL has fixed OR wiring per output, so the shared AB must be generated twice, once inside each output group, giving four generations: AB twice, plus AC, plus BC. A duplicates nothing and shares everything, which no fixed-OR device can do. C charges the PAL the PLA sharing it cannot perform. D charges the PLA for generating AB twice, which is precisely the sharing a PLA exists to provide.`,
+        question: `GATE-style MCQ (1 mark). $F = AC + A'B$ is implemented as-is and A changes while B = C = 1. The K-map explanation of the resulting static-1 hazard is
+
+(A) the function has a 0 between two 1s
+(B) two adjacent 1-cells are covered by different groups with no shared group
+(C) the expression is not minimal
+(D) the inputs change simultaneously`,
+        answer: `The correct choice is **(B)**.
+
+The transition with $B = C = 1$ moves between cells 7 ($111$) and 3 ($011$), both 1s, covered by $AC$ and $A'B$ respectively. No group contains both, so during the transition both terms can be 0. The consensus term $BC$ covers the pair and repairs it.
+
+(A) describes a function hazard (both inputs changing), not this single-variable logic hazard. (C) is irrelevant: minimal expressions are the usual hazard source. (D) is false: only A changes. Trap: adjacency in different groups is the K-map signature.
+`,
       },
       {
-        question: `Practice: A POS circuit should stay at output 0 while A changes, with the other factor held at 0, but glitches to 1. This is a static-0 hazard, and the bridging factor type is: A) A redundant product AB added in SOP form B) A redundant sum factor that is 0 throughout the transition C) A tied output to 0 D) No fix exists for static-0 hazards`,
-        answer: `Correct: B. In POS form the dual cure is a redundant sum factor that equals 0 for the whole single-input transition, holding the AND of factors at 0 while the two real factors hand off at different delays. The factor is logically implied by the other factors, so the truth table is unchanged. A adds a product term, which belongs to the SOP static-1 cure and would not hold a POS output at 0. C hard-wires the output and destroys the function on every other row. D is false by duality with the static-1 consensus cure.`,
+        question: `GATE-style written question (2 marks). Add 0110 + 1101 in a 4-bit ripple-carry adder. Give the sum bits, the final carry, and state whether signed overflow occurs.`,
+        answer: `Column by column with $C_0 = 0$:
+
+| i | A | B | Cin | Sum | Cout |
+|---|---|---|---|---|---|
+| 0 | 0 | 1 | 0 | 1 | 0 |
+| 1 | 1 | 0 | 0 | 1 | 0 |
+| 2 | 1 | 1 | 0 | 0 | 1 |
+| 3 | 0 | 1 | 1 | 0 | 1 |
+
+Sum bits $0011$, final carry $C_4 = 1$, so the unsigned result is $10011_2 = 19 = 6 + 13$ ✓.
+
+Signed (4-bit): $6 + (-3) = 3$, which fits. The operands have opposite signs, so no overflow; the sum bits $0011 = 3$ ✓. Note the carry out is 1 while there is no signed overflow: another instance of the carry/overflow distinction. Overflow would require both operands the same sign and the result opposite.
+`,
       },
       {
-        question: `Practice: F equals A XOR B, and A and B both change from 0 to 1 at slightly different times. A pulse appears at the output. The hazard type and correct remedy are: A) Static-1 hazard, add the consensus term AB B) Function hazard, since intermediate rows 10 and 01 genuinely output 1, so control skew or sample after settling C) Dynamic hazard, shorten the longest path D) No hazard, because settled outputs agree`,
-        answer: `Correct: B. Several inputs changed together, so the circuit passed through an intermediate row, 10 or 01 depending on arrival order, and both rows require XOR output 1 while both settled rows require 0. That is a function hazard, arising from the change itself rather than from gate delay mismatch on one input. A consensus term cannot help because the intermediate row legitimately outputs 1 in the specified function. C names the multilevel multiple-transition family, which needs a single intended transition. D ignores the transient row, which is the whole phenomenon.`,
+        question: `GATE-style written question (2 marks). For A = 1100 and B = 0101 with C0 = 0, compute G_i and P_i, then all carries by lookahead. What is the result?`,
+        answer: `From the LSB: $(A_0,B_0) = (0,1) \\Rightarrow G_0 = 0, P_0 = 1$; $(A_1,B_1) = (0,0) \\Rightarrow G_1 = 0, P_1 = 0$; $(A_2,B_2) = (1,1) \\Rightarrow G_2 = 1, P_2 = 0$; $(A_3,B_3) = (1,0) \\Rightarrow G_3 = 0, P_3 = 1$.
+
+Carries: $C_1 = G_0 + P_0C_0 = 0$; $C_2 = G_1 + P_1G_0 + P_1P_0C_0 = 0$; $C_3 = G_2 + P_2G_1 + P_2P_1G_0 + P_2P_1P_0C_0 = 1$; $C_4 = G_3 + P_3C_3 = 0 + 1 = 1$.
+
+Sums $S_i = P_i \\oplus C_i$: $S_0 = 1$, $S_1 = 0$, $S_2 = 0 \\oplus 0 = 0$, $S_3 = 1 \\oplus 1 = 0$. Result $0001$ with $C_4 = 1$: $10001_2 = 17 = 12 + 5$ ✓.
+
+Trap: the carry into bit 2 can be 0 while the carry into bit 3 is 1 (a generate at bit 2); always evaluate the full unrolled formula rather than assuming monotonic carries.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Implement F(A,B,C) = Σm(1,2,6,7) with a 4:1 MUX selecting on A,B. Give each data input and justify one row.`,
+        answer: `Group by $AB$:
+
+| AB | rows | C=0 | C=1 | input |
+|---|---|---|---|---|
+| 00 | 0,1 | 0 | 1 | $I_0 = C$ |
+| 01 | 2,3 | 1 | 0 | $I_1 = C'$ |
+| 10 | 4,5 | 0 | 0 | $I_2 = 0$ |
+| 11 | 6,7 | 1 | 1 | $I_3 = 1$ |
+
+Justification for $AB = 01$: the two rows are $m_2 = 1$ and $m_3 = 0$, so the data input must be 1 when $C = 0$ and 0 when $C = 1$: $C'$.
+
+Implementation: one 4:1 MUX plus one inverter (for $C'$); constants 0 and 1 are tied.
+
+Trap: computing the cofactor for the wrong pair of rows (e.g. ordering $C$ as MSB in the table). The rule is: fix the select bits, then list the remaining variable's values in order.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A 3-to-8 decoder with active-high outputs drives two functions: F = Σm(1,3,6) and G = Σm(0,3,6,7). Describe the implementation and count the OR gates needed.`,
+        answer: `The decoder generates $Y_i = m_i$ for $i = 0, \\dots, 7$. Then
+$F = Y_1 + Y_3 + Y_6$ and $G = Y_0 + Y_3 + Y_6 + Y_7$.
+
+Two OR gates are needed (one per function), with 3 and 4 inputs respectively, plus the shared 3-to-8 decoder. If only 2-input gates are available, the ORs themselves cost 2 and 3 gates.
+
+Sharing check: $Y_3$ and $Y_6$ feed both OR gates, which is exactly the payoff of the shared decoder.
+
+Trap: with active-low decoder outputs you would NAND instead of OR, and the gate count changes.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). $F = AC' + BC$. (a) Show a static-1 hazard exists for C changing with A = B = 1. (b) Give the repair term. (c) Prove the repair does not change the function.`,
+        answer: `(a) With $A = B = 1$: for $C = 0$, $F = AC' = 1$; for $C = 1$, $F = BC = 1$. During the change, $AC'$ falls (after the C signal changes, plus the AND delay) and $BC$ rises (after the same C, plus the same AND delay), but the inverter that produces $C'$ adds delay to the falling path, so both terms can be 0 at once. On the K-map, adjacent 1-cells 6 and 7 are in different groups with no shared group.
+
+(b) Consensus of $AC'$ and $BC$: $AB$. Add it: $F = AC' + BC + AB$.
+
+(c) $AC' + BC + AB = AC' + BC$ by the consensus theorem, so the extra term is 1 only where the first two already give 1. It is redundant as a function but not as a timing bridge: during the transition $AB = 1$ holds the output high.
+
+Trap: any other extra term (say $A'C$) would change the function, not just the timing.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Distinguish a static-1 hazard, a static-0 hazard and a dynamic hazard, and explain why a function hazard cannot be fixed by adding gates.`,
+        answer: `- **Static-1:** the output should stay 1 but dips to 0 during a transition. In SOP, adjacent 1s in different groups.
+- **Static-0:** the output should stay 0 but spikes to 1. Dual condition in POS: adjacent 0s in different sum groups.
+- **Dynamic:** the output changes several times when it should change once. Appears in multi-level circuits with paths of different inversion parity.
+
+**Function hazard.** With several inputs changing at once, the function may be 0 on some intermediate combination between the start and end vectors, even though it is 1 at both ends. Example: $F = A'B' + AB$ from $(0,0)$ to $(1,1)$ passes through $(1,0)$ or $(0,1)$, where $F = 0$. Since the value at the intermediate input is fixed by the specification, no implementation can avoid producing it: adding gates cannot change the function. The fix must be sequencing (change one input at a time) or clocking (sample only after settling).
+
+Trap: consensus terms repair logic hazards, not function hazards.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A circuit computes $F = (A + B)C$ with gate delays: OR = 3, AND = 2. (a) Give the critical path. (b) Which input arrives last and how long does the output take to settle? (c) If $A$ and $B$ arrive at time 0 and $C$ at time 4, when is $F$ valid?`,
+        answer: `(a) Paths: $A \\to$ OR $\\to$ AND (or $B \\to$ OR $\\to$ AND) has delay $3 + 2 = 5$; $C \\to$ AND has delay 2. The critical path is $A$ or $B$ through the OR and the AND.
+
+(b) The worst-case settling time is 5 time units, driven by $A$ or $B$.
+
+(c) With $C$ arriving at 4, the AND can only finish 2 units after its latest input: OR output is ready at 3 (from 0), $C$ at 4, so $F$ is valid by $4 + 2 = 6$. The critical path from time 0 is then 6, because the late input $C$ starts after the early ones.
+
+Trap: the critical path depends on arrival times, not only on path lengths; a short path from a late input can still decide the settling time.
+`,
       },
     ],
     cheat: [
-      "Half adder: S = A ⊕ B, C = AB. Full adder: S = A ⊕ B ⊕ Cin, Cout = AB + ACin + BCin, the majority function.",
-      "Ripple carry delay grows about linearly with bits; lookahead uses G = AB, P = A ⊕ B, Ci+1 = Gi + PiCi expanded in parallel.",
-      "Subtract with the adder: A − B = A + B′ + 1; SUB control XORs B bits and presets C0 = SUB.",
-      "k select bits choose among 2ᵏ inputs. 2:1 MUX: Y = S′D0 + SD1; data inputs are the cofactors of F.",
-      "Decoder outputs are minterms with enable E; OR the 1-row outputs for SOP. Encoder assumes one-hot; priority encoder adds valid flag.",
-      "Parity bit is XOR of data: detects odd numbers of flips, never even numbers, and locates no error.",
-      "Serial delays add along one path; parallel reconverging paths settle at max path plus final gate: the critical path.",
-      "Static-1 hazard in SOP: add the consensus product bridging adjacent groups; dual redundant sum for static-0 in POS.",
-      "Full subtractor: D = A ⊕ B ⊕ Bin and Bout = A′B + A′Bin + BBin; half subtractor forces Bin = 0, leaving Bout = A′B exactly when A = 0 and B = 1.",
-      "ROM, PLA, PAL sharing: ROM generates every minterm in a fixed AND array; PLA generates only needed products and shares each once; PAL has fixed OR groups, so a shared product must be generated again per output.",
-      "Hazard families: static means settled output is unchanged yet glitches back and forth; dynamic means one intended change glitches through several transitions; function means several inputs change, so intermediate rows may genuinely require the pulsed value.",
-      "Bridge test: the SOP consensus product must stay 1, or the POS redundant sum stay 0, for the whole single-input transition and cover the border between adjacent groups; a function hazard has no such cure — control skew or sample only after settling.",
+      `Combinational = no memory, no feedback; outputs are pure functions of the inputs. Feedback makes a circuit sequential even without a clock (latches, oscillators).`,
+      `Design flow: specification → truth table → minimise → implement → verify function and timing. Analysis: label each gate output, substitute forward, simplify.`,
+      `Half adder: S = A ⊕ B, C = AB. Full adder: S = A ⊕ B ⊕ Cin (parity), Cout = AB + ACin + BCin (majority).`,
+      `Ripple-carry: chain n full adders; delay Θ(n), small area. Carry-lookahead: G = AB, P = A ⊕ B, C(i+1) = G(i) + P(i)C(i); depth O(log n) with prefix networks, larger area.`,
+      `Subtraction: A − B = A + ~B + 1 on the same adder. Carry out 1 means A ≥ B; borrow = NOT carry. Full subtractor: D = A ⊕ B ⊕ Bin, Bout = A′B + A′Bin + BBin.`,
+      `Signed overflow: addition overflows iff operands have equal signs and the result has the opposite sign (carry into sign XOR carry out). Subtraction flips the operand-sign rule.`,
+      `Comparator: equality = AND of all XNOR bit pairs; magnitude from the most significant differing bit, or from the sign/borrow/zero flags of A − B.`,
+      `MUX: 2ᵏ data inputs, k selects, one output. 2:1 is Y = S′I0 + SI1; 4:1 is Y = Σ over selector minterms times the data. A demultiplexer is the inverse.`,
+      `Shannon expansion: F(A, X) = A′F(0, X) + AF(1, X), a 2:1 MUX per variable. Any n-variable function fits a 2ⁿ⁻¹:1 MUX with data inputs 0, 1, x or x′.`,
+      `Decoder n → 2ⁿ: exactly one output active per input word; outputs are the minterms. OR the 1-rows for SOP. Encoder is the inverse; a priority encoder resolves simultaneous inputs.`,
+      `Parity = XOR chain, n − 1 XOR gates; detects any odd number of bit errors but corrects none.`,
+      `ROM = fixed AND plane (all minterms) + programmable OR. PLA = both planes programmable, product terms shared across outputs. PAL = programmable AND + fixed OR.`,
+      `Timing: propagation delay t_pd is the longest time to a stable output; contamination delay t_cd is the shortest time to any change. Critical path = maximum summed t_pd.`,
+      `Static-1 hazard: two adjacent 1s in different K-map groups with no shared group. Repair with the consensus term (algebraically redundant, electrically necessary).`,
+      `Static-0 hazard: the POS dual, adjacent 0s in different sum groups; repair by adding the redundant sum factor.`,
+      `Dynamic hazard: the output toggles several times when it should change once; appears in multi-level circuits with unequal inversion paths.`,
+      `Function hazard: several inputs change and the function itself is 0 on an intermediate combination. No gate can fix it; sequence the inputs or clock the result.`,
+      `Multi-output sharing (e.g. a common product term) cuts gates and literals but raises fan-out and can create cross-output hazards.`,
+      `Delay arithmetic: sum t_pd along each path; levels alone do not determine the critical path, and arrival times can reorder it.`,
+      `Trap list: carry ≠ overflow; borrow = NOT carry; MUX select order; decoder active level; minimal ≠ hazard-free; consensus does not fix function hazards; encoder needs priority.`,
+      `Exam approach: identify the block (adder, subtractor, MUX, decoder, PLA, hazard), write its defining equations, trace one row, then check timing or hazard only if asked.`,
     ],
-    recap: `Combinational circuits are Boolean functions with a timing contract instead of memory: settled inputs give settled, specified outputs. Like a lock with no memory, the circuit answers only the present dial setting, which is why the same adder can add and subtract, why a MUX freezes selects and wires cofactors, and why a hazard bridge must cover one stated hand-off. Adders expose the structure most clearly, with parity for sum, majority for carry, a serial ripple in the simple chain and generate-propagate expansion in lookahead. The same adder subtracts under a control bit, MUXes implement functions through Shannon cofactors, decoders generate minterms for ORing, encoders compress one-hot codes, and parity checks odd error counts only. Real gates add propagation and contamination delay, and hazards are disciplined away with redundant consensus terms under stated single-change assumptions.`,
+    recap: `Combinational circuits are Boolean functions made physical, and the chapter's skill is moving fluently between the three descriptions: expression, truth table and hardware block. The full adder is the atom of arithmetic (parity for the sum, majority for the carry), and chaining it gives ripple-carry addition whose only weakness is the serial carry. Carry-lookahead replaces that chain with generate and propagate signals computed in parallel, trading area for depth, a theme repeated by prefix adders and hybrid designs.
+
+The same adder does subtraction through two's complement, with the carry out meaning no borrow, and it feeds comparators and overflow detection. The sign rules for overflow are worth memorising separately from carries because the two flags answer different questions.
+
+Multiplexers and decoders are the universal glue. Shannon expansion turns any function into MUX wiring, and a decoder materialises all minterms once so that many functions cost only their OR gates. ROM, PLA and PAL are the same idea at industrial scale, distinguished by which plane is programmable and whether product terms can be shared.
+
+Finally, timing: gates have propagation and contamination delays, the critical path sets the settling time, and reconvergent paths with unequal delays create hazards. The K-map detects static hazards by adjacency across groups, consensus terms repair the logic ones, and function hazards remain beyond any gate-level fix. The exam habit that ties it together: name the block, write its equations, trace a row, and only then worry about timing.`,
     code: {
-      title: "Verify full adder, ripple addition, and the 4:1 MUX function exhaustively",
+      title: "Combinational blocks and hazards as executable checks",
       language: "python",
-      code: `def full_adder(a, b, cin):\n    s = a ^ b ^ cin\n    cout = (a and b) or (a and cin) or (b and cin)\n    return int(s), int(cout)\n\nfor a in (0, 1):\n    for b in (0, 1):\n        for cin in (0, 1):\n            s, cout = full_adder(a, b, cin)\n            assert cout * 2 + s == a + b + cin\n\ndef ripple4(a, b):\n    carry = 0\n    out = 0\n    for i in range(4):\n        s, carry = full_adder((a >> i) & 1, (b >> i) & 1, carry)\n        out |= s << i\n    return out, carry\n\nprint(ripple4(0b0101, 0b0011))\n\ndef mux_function(a, b, c):\n    data = [c, 1 - c, 0, 1]\n    return data[(a << 1) | b]\n\nones = [m for m in range(8) if mux_function((m >> 2) & 1, (m >> 1) & 1, m & 1)]\nprint(ones)`,
-      explanation: "The full-adder loop asserts the defining invariant Cout·2 + S = A + B + Cin on all eight input triples, covering the parity sum and majority carry at once. The ripple function chains four stages with carry passed upward, reproducing 0101 + 0011 = 1000 with no final carry. The MUX function encodes the worked wiring D0 = C, D1 = C′, D2 = 0, D3 = 1 and lists its 1-rows as 1, 2, 6, 7, exactly Σm(1, 2, 6, 7).",
+      code: `"""Combinational circuits, run as executable checks.
+
+Pure standard library: full adders and ripple addition, a 4:1 MUX realising a
+function, a decoder, and a discrete-time simulation of a static-1 hazard with
+and without the consensus repair.
+"""
+from itertools import product
+
+
+def full_adder(a, b, cin):
+    """(sum, carry) -- parity and majority."""
+    return a ^ b ^ cin, int(a + b + cin >= 2)
+
+
+def ripple_add(a, b, n, cin=0):
+    """Add two n-bit numbers; returns (value, carry out, bits)."""
+    bits, carry = [], cin
+    for i in range(n):
+        s, carry = full_adder((a >> i) & 1, (b >> i) & 1, carry)
+        bits.append(s)
+    value = sum(bit << i for i, bit in enumerate(bits))
+    return value, carry, bits
+
+
+def ripple_sub(a, b, n):
+    """A - B as A + ~B + 1: returns (bits value, carry out)."""
+    value, carry, bits = ripple_add(a, (~b) & ((1 << n) - 1), n, 1)
+    return value, carry, bits
+
+
+def mux4(s1, s0, i0, i1, i2, i3):
+    return [i0, i1, i2, i3][(s1 << 1) | s0]
+
+
+def decoder3(value):
+    """3-to-8 active-high decoder outputs."""
+    return [1 if i == value else 0 for i in range(8)]
+
+
+def simulate(inv_delay, and_delay, bridge, steps=16):
+    """F = AC + A'B with A falling at t=2, B = C = 1.
+
+    Returns the F waveform. Path delays: inverter then AND for A'C, AND for AC,
+    one OR delay at the end.
+    """
+    A = [1 if t < 2 else 0 for t in range(steps)]
+
+    def delayed(values, delay, pre=0):
+        return [values[t - delay] if t - delay >= 0 else pre for t in range(steps)]
+
+    Ainv = [1 - v for v in delayed(A, inv_delay, 1)]
+    path1 = delayed([a & 1 for a in A], and_delay, 1)
+    path2 = delayed([a & 1 for a in Ainv], and_delay, 0)
+    bridge_path = [1] * steps if bridge else [0] * steps
+    raw = [int(path1[t] or path2[t] or bridge_path[t]) for t in range(steps)]
+    return delayed(raw, 1, 1)
+
+
+# ---------------------------------------------------------------- checks
+
+# Full adder against the definition on all rows.
+for a, b, cin in product([0, 1], repeat=3):
+    s, c = full_adder(a, b, cin)
+    assert s == (a ^ b ^ cin)
+    assert c == int(a + b + cin >= 2)
+
+# Ripple addition.
+value, carry, _ = ripple_add(5, 3, 4)
+assert (value, carry) == (8, 0)
+value, carry, _ = ripple_add(6, 13, 4)
+assert (value, carry) == (3, 1)  # 19 mod 16 = 3, carry 1
+assert ripple_add(15, 1, 4)[:2] == (0, 1)
+
+# Subtraction: carry out 1 means A >= B.
+assert ripple_sub(5, 3, 4)[:2] == (2, 1)
+assert ripple_sub(3, 5, 4)[:2] == (14, 0)  # -2 in two's complement, borrow
+
+# MUX realises F = sum(1,2,6,7) with selects A,B and data (C, C', 0, 1).
+def target(a, b, c):
+    return int((not a and not b and c) or (not a and b and not c) or (a and b))
+
+for a, b, c in product([0, 1], repeat=3):
+    assert mux4(a, b, c, 1 - c, 0, 1) == target(a, b, c)
+
+# Decoder is a minterm generator.
+for v in range(8):
+    out = decoder3(v)
+    assert sum(out) == 1 and out[v] == 1
+
+# Hazard: a dip exists with inverter delay and no bridge; gone with bridge.
+def dips(wave):
+    return [t for t in range(len(wave)) if t >= 2 and wave[t] != wave[-1]]
+
+assert dips(simulate(2, 1, False)), 'expected a glitch'
+assert not dips(simulate(2, 1, True)), 'the consensus term should remove it'
+assert not dips(simulate(0, 1, False)), 'no skew means no glitch'
+
+print('full adder: verified on all 8 rows')
+print('ripple 5 + 3 =', ripple_add(5, 3, 4)[:2], '| 6 + 13 =', ripple_add(6, 13, 4)[:2])
+print('subtract: 5 - 3 =', ripple_sub(5, 3, 4)[:2], '| 3 - 5 =', ripple_sub(3, 5, 4)[:2])
+print('4:1 MUX implements F with I = (C, C\\', 0, 1) on all rows')
+print('3-to-8 decoder: one-hot minterm outputs verified')
+print('hazard waveform (no bridge):', simulate(2, 1, False))
+print('hazard waveform (consensus):', simulate(2, 1, True))
+print('all combinational-circuit checks passed')
+`,
+      explanation: `This script verifies the chapter's blocks exhaustively: the full adder against parity/majority, ripple addition and subtraction (including the carry-means-no-borrow convention), a 4:1 MUX realising a chosen function on every row, a one-hot decoder, and a discrete-time hazard simulation where the same circuit dips to 0 without the consensus term and stays 1 with it. Each block asserts its claim, so a wrong select order or a forgotten borrow convention fails immediately.`,
     },
     diagram: {
-      title: "Full adder from two half adders",
-      caption: "Sum is the XOR of all three bits; carry is the OR of the pairwise majority terms.",
-      mermaid: `flowchart LR\n    A[A] --> H1[Half adder 1]\n    B[B] --> H1\n    H1 --> X[XOR with Cin]\n    Cin[Cin] --> X\n    X --> S[Sum]\n    H1 --> O[OR]\n    X --> A2[AND carry path]\n    Cin --> A2\n    A2 --> O\n    O --> Cout[Cout]`,
+      title: "Choosing a combinational building block",
+      caption: "Start from the job, not from the gates; timing is the final check.",
+      mermaid: `flowchart TD
+S[What is the job?] --> A[Add or subtract]
+S --> M[Select or route data]
+S --> D[Decode or encode]
+S --> F[Realise an arbitrary function]
+S --> H[Verify timing]
+A --> A1{Ripple or fast?}
+A1 -->|Small n| A2[Ripple-carry adder]
+A1 -->|Large n| A3[Carry-lookahead or prefix]
+M --> M1[MUX or demultiplexer]
+D --> D1[Decoder, encoder, priority encoder]
+F --> F2{Many outputs?}
+F2 -->|Yes| F3[Shared decoder or PLA]
+F2 -->|No| F4[Gates, K-map or MUX]
+H --> H1{Single input changes?}
+H1 -->|Yes| H2[Static hazard: add consensus]
+H1 -->|No| H3[Function hazard: sequence or clock]`,
     },
   },
   "gate-cs-digital-logic-sequential-circuits-flip-flops-registers-counters-fsms": {
