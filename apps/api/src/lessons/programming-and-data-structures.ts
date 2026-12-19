@@ -1405,152 +1405,688 @@ Z --> Q[Also state calls and stack depth separately]`,
     },
   },
   "gate-cs-programming-and-data-structures-arrays-linked-lists-stacks-queues": {
-    intro: `Think of a shelf where some items can be grabbed by position, others only by following labels from the first item onward. A pile gives you the top item, a line gives you the front item, and choosing the arrangement is choosing which of those moves stays cheap. Arrays, linked lists, stacks and queues are the four linear organisations whose invariants decide nearly every operation cost in the syllabus: an array holds elements contiguously so position is arithmetic, a linked list threads nodes by pointer so position is reached by walking, a stack exposes only its newest end, and a queue exposes only its oldest end. Everyday picture: an array is a row of numbered lockers where the locker number gives the box at once, a linked list is a treasure hunt where each clue slip points to the next box, a stack is plates in a spring dispenser, and a queue is a ticket line where the front person leaves first. Tiny trace: in a five-slot circular buffer holding 30, 40, 50, 60, 70 after wraparound, front sits at index 2, yet reading forward modulo 5 returns that order, not raw storage order. This chapter states each structure as an abstract data type with an invariant, implements it on arrays and on links, traces circular-buffer wraparound and list reversal pointer by pointer, and separates worst-case from amortised cost — the four ideas from which parenthesis checking, postfix evaluation, BFS layers and call stacks are all built.`,
-    foundations: `An abstract data type fixes operations and their contracts while hiding representation: for a stack, push, pop and top with the guarantee that the most recently pushed item comes out first. An invariant is the sentence that must be true before and after every operation — for an array implementation of a stack, elements a[0..top] are the stack from bottom to top and top = -1 exactly when empty; for a singly linked list, following next from head reaches null exactly once and visits every element in order. Size means elements stored; capacity means slots available, and in a dynamic array size <= capacity always. Empty and one-element structures are first-class cases, not afterthoughts: every operation must be checked against head = null, size = 0, and front == rear. Costs below assume unit-cost arithmetic, comparisons and pointer reads, and distinguish worst-case per operation from amortised cost over a sequence, which is where dynamic-array growth and its geometric copy total live. Plain gloss: size is how many real elements are present now, capacity is how many slots exist, an invariant is the promise every operation must restore before returning, and a dangling reference is a saved pointer such as head or tail still aimed at a node after that node was freed. Most list bugs below are a broken invariant or a dangling saved pointer, not a wrong arithmetic formula.`,
+    intro: `Arrays, linked lists, stacks and queues are the first real data structures: containers with different cost profiles. An array is contiguous memory with O(1) indexing but O(n) insertion; a linked list is the opposite, slow to reach an element but constant-time to splice once there. A stack restricts operations to one end (LIFO), a queue to two ends (FIFO), and those restrictions are exactly what makes them fast and useful: a circular buffer gives O(1) enqueue and dequeue, a stack turns recursion, parsing and bracket matching into simple algorithms.
+
+For GATE CSE these structures appear both directly (operation counts, pointer traces, queue indices) and as ingredients (stacks in expression evaluation and DFS, queues in BFS and scheduling, linked lists in hash chaining and OS structures). The exam cares about exact costs, edge cases (empty, full, one element) and implementation invariants such as whether a circular queue uses a count or sacrifices one slot.
+
+This chapter covers the representations and their cost models, dynamic arrays and amortised growth, singly/doubly/circular lists with sentinels, Floyd's cycle detection, stacks with bracket matching, infix/postfix/prefix conversion and evaluation, circular queues, deques and priority queues, and a side-by-side operation arena for choosing between arrays and lists.`,
+    prereq: `This chapter assumes basic programming and the C memory model from earlier in the book. Use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Arrays | Index from 0, read a[i] | Address = base + i × size |
+| Pointers | Follow a next pointer | p = p->next walks the list |
+| Stack (LIFO) | Push and pop | The last in is the first out |
+| Queue (FIFO) | Enqueue at the rear, dequeue at the front | First in, first out |
+| Modulo | Wrap an index: (rear + 1) % size | 5 % 4 = 1 |
+| Postfix | Evaluate 3 4 + as 7 | Operator applies to the two previous operands |
+| Big-O | Compare O(1), O(n), O(log n) | Ignore constants |
+| Amortised cost | Average over a sequence of operations | One expensive resize paid by many cheap appends |
+
+One warm-up in the chapter's language: an array supports O(1) access because of arithmetic on a base address; a linked list does not, because the next element's address is only known after reading the current node's pointer.`,
+    foundations: `Throughout, a container holds $n$ elements, $i$ is an index, and costs are asymptotic unless constants are being compared.
+
+- **Array:** contiguous block of $n$ elements; access $a[i]$ is $O(1)$ (address arithmetic), search $O(n)$, insert/delete $O(n)$ (shifting), append amortised $O(1)$ in a dynamic array.
+- **Dynamic array:** capacity $\\ge$ size; when full, allocate a larger block (typically double), copy, free. Total work for $n$ appends is $O(n)$, so amortised $O(1)$ per append.
+- **Linked list:** nodes with a value and pointer(s). Singly linked: \`next\` only; doubly linked: \`next\` and \`prev\`; circular: tail points back to head. Access $O(n)$, insert/delete at a known node $O(1)$, search $O(n)$.
+- **Sentinel (dummy head):** a node that always exists, removing the empty-list special cases.
+- **Floyd's cycle detection:** slow advances 1 step, fast 2; if they meet there is a cycle; reset one to head and advance both by 1 to find the entrance.
+- **Stack:** LIFO, push/pop/peek at the top, $O(1)$; depth $O(n)$.
+- **Queue:** FIFO, enqueue at the rear, dequeue at the front; a circular buffer keeps both $O(1)$ with \`front\`, \`rear\` and either a \`count\` or one sacrificed slot.
+- **Circular queue conditions:** with a count, full iff count == capacity; without it, full iff (rear + 1) % capacity == front and the usable capacity is capacity − 1.
+- **Deque:** double-ended queue; **priority queue:** remove-max/min by key, implemented by a heap, not by FIFO.
+- **Expression notation:** infix $a + b$, postfix (reverse Polish) $a\\,b\\,+$, prefix $+\\,a\\,b$. An expression tree's post-order is postfix and its pre-order is prefix.
+- **Amortised cost:** total cost over a worst-case sequence divided by the number of operations.`,
     concepts: [
       {
-        title: "Arrays: contiguous storage, shifting inserts, amortised growth.",
-        body: `Because elements occupy consecutive addresses, a[i] is base + i*S and random access is O(1), but inserting at index i must shift the n-i later elements one slot right, copying from right to left so no value is overwritten before it moves: inserting 25 into [10, 20, 30, 40, _] at index 2 moves 40 (index 3 to 4), then 30 (2 to 3), then places 25 — four elements, result [10, 20, 25, 30, 40]; deletion at i shifts left and costs the same n-i-1 moves. The shifting direction is part of the invariant, not a style choice. Inserting by copying left to right overwrites the next element before it has been copied, duplicating values and losing the last one; copying right to left keeps the not-yet-moved suffix intact. Deletion reverses the safe direction for the same reason, starting just after the gap and moving elements into it. Appending at the end is O(1) while capacity lasts; when a dynamic array doubles capacity C to 2C it copies C elements, but this happens only once per C appends, so over n appends total copying is the geometric sum 1 + 2 + 4 + ... < 2n and amortised append is O(1). Edge case: that one growth append itself is Theta(n) — amortised O(1) is a statement about sequences, never about the unlucky operation.`,
+        title: "Arrays and their cost model",
+        body: `An array is a contiguous block of elements of one type, and that single fact explains all its costs.
+
+**Access is O(1).** The address of $a[i]$ is $base + i \\times \\text{sizeof(element)}$: one multiplication and one addition, no traversal. The same formula gives the address of any element in constant time.
+
+**Search is O(n)** for an unsorted array (you may have to look at every element), or O(log n) on a sorted one by binary search.
+
+**Insert and delete are O(n)** in the middle: every later element must shift one position to keep the array contiguous. Appending at the end is O(1) if there is spare capacity.
+
+**Memory.** No per-element overhead (no pointers), and the layout is cache-friendly: neighbouring elements share cache lines, so scanning an array is much faster in practice than chasing pointers.
+
+**Multi-dimensional arrays.** \`int m[R][C]\` is one contiguous block in row-major order; $m[i][j]$ is at $base + (iC + j)\\times\\text{sizeof(int)}$. Contiguous traversal (row by row) is faster than column by column, which is the same array with worse locality.
+
+> **Common traps.** Out-of-bounds indexing is undefined behaviour (C does not check), and an array parameter decays to a pointer, losing its length.
+
+**Quick self-check.** For \`int a[100]\` with \`a\` at 0x1000 and 4-byte ints, a[7] is at 0x101C ($0x1000 + 28$).`,
       },
       {
-        title: "Clue-slip lists: fast at the head, walked to the middle, careful when freeing.",
-        body: `A node pairs a value with a next pointer; the list is the chain from head to null. Insertion at the head is always two assignments (new->next = head; head = new) and works unchanged on an empty list, deletion at the head is three steps (save the old head, advance head, free the saved node), and insertion after a known node rewires one link — all O(1) once the position is known. Reaching the tail or any index is a walk, so append without a tail pointer is O(n); keeping a tail pointer makes append O(1) but adds a second invariant, tail = null exactly when head = null and tail->next = null otherwise. The safety rule that decides most exam traces: save next before freeing, because after free(cur) the field cur->next is itself indeterminate to read. Edge case: deleting the only node must reset both head (and tail, if kept) to null in the same operation, or the structure points at freed memory. Two saved pointers can also alias one node, which turns a correct-looking deletion into a trap. If head, tail and a caller variable all point at the only node, deleting it must reset every saved pointer that is meant to become null in the same operation. Resetting head but forgetting tail leaves tail aimed at freed storage, and the next append then writes through a dangling pointer instead of recognising an empty list. free through one alias cannot clear the other aliases, because free receives a copy of the address value.`,
+        title: "Dynamic arrays and amortised growth",
+        body: `A dynamic array (vector, ArrayList) wraps the fixed array with a size and a capacity, and grows on demand.
+
+**The mechanism.** Keep \`size\` elements in a block of \`capacity\` slots. On append when \`size == capacity\`: allocate a larger block (typically double), copy the elements, free the old block, then store the new element.
+
+**Why amortised O(1).** Starting from capacity 1 and doubling, $n$ appends perform at most $1 + 2 + 4 + \\dots + n < 2n$ copies total. The total cost is $O(n)$, so the average per append is $O(1)$ even though a single append can be $O(n)$.
+
+**Why not grow by 1?** Appending $n$ items would copy $0+1+2+\\dots+n = O(n^{2})$ total: quadratic.
+
+**Amortised is not worst-case.** One particular append can be expensive; if the question asks for the worst-case time of a single push, it is $O(n)$, while a sequence of $n$ pushes is $O(n)$.
+
+**Shrinking.** Halving when the size falls below a quarter of the capacity (not a half) avoids thrashing from alternating grow/shrink around a boundary.
+
+> **Common traps.** Confusing amortised with average-case over random inputs (no randomness is involved), and forgetting that the copy step is what costs, not the allocation.
+
+**Quick self-check.** Starting at capacity 1, after 9 appends the capacity is 16 and the total copies are $1+2+4+8 = 15 < 2\\cdot9$.`,
       },
       {
-        title: "Floyd slow/fast pointers: find a cycle, then find its entrance.",
-        body: `A linked list has no visited marks to spare and no random access, so cycle detection uses speed instead of memory. The tortoise advances one next per step, the hare two; if the list is acyclic the hare reaches null and the answer is no cycle, in O(n) time and O(1) space. If a cycle exists, once both pointers are inside it the hare gains exactly one node per step on the tortoise, so it cannot jump over the tortoise forever — it must land on the tortoise within one lap, and the meeting proves a cycle. Finding the entrance reuses the meeting point: reset one pointer to the head, advance both one step at a time, and the first node where they coincide is the cycle entrance. The arithmetic reason is that the distance from head to entrance equals the distance from the meeting point forward to the entrance (modulo the cycle length), so simultaneous unit-speed walks from head and from the meeting point arrive at the entrance together. Edge cases: an empty list and a self-loop are the boundary tests — null ends the acyclic case, and a self-loop meets at once with the head itself as entrance when the cycle starts at the head.`,
+        title: "Linked lists and pointer operations",
+        body: `A linked list stores each element in its own node with a pointer to the next (and optionally the previous), so elements need not be contiguous.
+
+**Singly linked.** Node = value + \`next\`; list = head pointer (optionally tail). Traversal: \`p = p->next\`. Costs: insert at head O(1), delete at head O(1), access/search O(n), insert after a known node O(1).
+
+**Deletion needs the predecessor.** In a singly linked list, \`delete(p)\` cannot be done in O(1) from \`p\` alone: you must find the node before it (O(n)) to fix its \`next\`. A doubly linked list makes it O(1) with \`prev\`. (There is a trick for the non-tail case: copy the next node's value then delete the next node, but it fails when p is the tail.)
+
+**Reversal.** Three pointers (\`prev\`, \`cur\`, \`next\`): save next, point cur at prev, advance. O(n) time, O(1) space, and it is the classic exam trace.
+
+**Memory overhead.** Each node carries at least one pointer (8 bytes on LP64) plus allocator overhead, versus zero in an array: linked lists trade space and locality for cheap splicing.
+
+> **Common traps.** Losing the rest of the list by overwriting \`next\` before saving it, dangling pointers after free, and assuming singly linked delete is O(1).
+
+**Quick self-check.** Reverse 1→2→3→NULL: after the walk, head is 3→2→1→NULL and no node was copied.`,
       },
       {
-        title: "Doubly and circular lists, sentinels.",
-        body: `A doubly linked list adds a prev pointer, so deleting a node you already hold is O(1): node->prev->next = node->next and node->next->prev = node->prev, with head and tail special cases when the node is an end. In a singly linked list the same deletion is O(n) because the predecessor must be found by walking from head — this single contrast is why LRU caches and editors use doubly linked lists. A circular list joins tail->next back to head, removing the null-termination cases but demanding a stop condition other than null (stop back at head, or count nodes). A sentinel is a permanent dummy node at the head (or both ends) that is never removed, so insertion and deletion code has no empty-list special cases: every real node always has a predecessor. Edge case: in a circular doubly linked list with only a sentinel, the sentinel's next and prev both point at itself, and code that assumes null ends breaks.`,
+        title: "Doubly linked, circular lists and sentinels",
+        body: `The basic list stores only \`next\`; variants add convenience at a cost.
+
+**Doubly linked.** Each node has \`prev\` and \`next\`. Insert before/after a given node is O(1), delete a given node is O(1) (you have its predecessor), and traversal works both ways. Cost: one extra pointer per node (more memory, more pointer updates to keep consistent). The classic invariant is \`p->next->prev == p == p->prev->next\`.
+
+**Circular.** The last node points back to the first (or a sentinel) instead of NULL. Useful for round-robin scheduling, buffers and the Josephus problem. Traversal must stop by count or by returning to the start, never by waiting for NULL, which never comes.
+
+**Sentinels (dummy nodes).** A sentinel node always exists and sits between the last and the first element in a circular doubly linked list. Then the list is never empty in the pointer sense, and insertion/deletion code loses all "is it the head?" special cases. This is the structure behind many real implementations (e.g., the Linux kernel's list_head).
+
+**Costs.** Doubly linked delete at a known node O(1); search still O(n); memory overhead 2 pointers per node.
+
+> **Common traps.** Broken \`prev\` links after deletion (the classic bug in a doubly linked list), infinite traversal of a circular list, and using a sentinel without initialising both its pointers to itself.
+
+**Quick self-check.** Delete the only node in a circular doubly linked list with a sentinel: the sentinel's \`next\` and \`prev\` both return to the sentinel, and the list is empty without any special case.`,
       },
       {
-        title: "Stacks: one open end, nesting, and evaluation.",
-        body: `A stack admits push and pop at the top only — last in, first out — which matches nested structure exactly: parenthesis checking pushes opening brackets and pops-and-matches on closers, failing on a type mismatch, a pop from empty, or a nonempty stack at end of input. Array form keeps top = -1 when empty, push is a[++top] = x after an overflow check, pop is a[top--] after an underflow check; the linked form pushes at the head and pops the head. Postfix evaluation is the same discipline on values: push operands, and on an operator pop right operand b, pop left operand a (order matters for subtraction and division), push a op b. Example: 3 4 + 5 * pushes 3, 4, combines to 7, pushes 5, combines to 35. A monotonic (decreasing) stack generalises this: popping every smaller element as a larger one arrives answers next-greater-element queries in O(n) total. Edge case: overflow and underflow are contract violations detected before the operation, not behaviours to observe after it.`,
+        title: "Cycle detection with Floyd's algorithm",
+        body: `Floyd's tortoise and hare detects a cycle in a linked list with O(1) extra space.
+
+**Detection.** \`slow = slow->next\`, \`fast = fast->next->next\`. If \`fast\` or \`fast->next\` becomes NULL, there is no cycle. If slow and fast meet, there is a cycle. (Guard both checks: \`while (fast && fast->next)\`.)
+
+**Why they must meet.** Inside a cycle the fast pointer gains one position per step on the slow one, so eventually it laps it.
+
+**Finding the entrance.** After the meeting, reset \`slow\` to head and advance both pointers one step at a time; they meet again exactly at the cycle's entrance.
+
+**Proof sketch.** Let a = distance from head to the entrance, b = distance from the entrance to the meeting point, L = the cycle length. Slow travelled a + b; fast travelled a + b + kL for some k ≥ 1, and 2(a + b) = a + b + kL, so a + b = kL, i.e. a = (k − 1)L + (L − b). Walking (L − b) steps from the meeting point reaches the entrance; walking a steps from the head also reaches it, and the two distances are congruent mod L.
+
+**Other slow/fast uses.** The middle node (fast twice as fast), palindrome checking (middle + reverse), and the n-th node from the end (two pointers n apart).
+
+> **Common traps.** Dereferencing \`fast->next\` when \`fast\` is NULL, and reporting the meeting point as the entrance.
+
+**Quick self-check.** For 1→2→3→4→5→3 (entrance 3, L = 3): the meeting happens inside the cycle, and resetting one pointer to head finds 3.`,
       },
       {
-        title: "Bracket matching by type: the stack remembers which opener is owed.",
-        body: `Counting depth is not matching brackets, because types must pair in the right order. Push every opener (, [, { onto the stack; on a closer, the stack must be nonempty and its top must be the matching opener for that closer — pop it and continue. A closer whose matching opener is not on top fails immediately, even if depths would balance: in ([a + b)] the ')' meets top '[' and fails, although total opens equal total closes. An empty-stack closer fails at once, and a nonempty stack at end of input means an opener was never closed. Example: ([a + b] * {c - d}) pushes (, then [, pops [ at ']', pushes {, pops it at '}', and pops ( at the final ')', ending empty — correctly matched. Edge case: identical bracket counts in the wrong nesting order, like ([)] , fail on type at the first closer, which is exactly the question depth-counters get wrong.`,
+        title: "Stacks and their applications",
+        body: `A stack is a container with one open end: push adds on top, pop removes from the top, peek reads it. All are O(1), and the discipline is LIFO (last in, first out).
+
+**Implementations.** An array with a \`top\` index (fast, fixed unless dynamic) or a linked list with insertion at the head (unbounded, pointer overhead). Overflow (push on a full array) and underflow (pop on empty) are the edge cases.
+
+**Why LIFO is exactly right for nesting.** Anything that opens and closes in a nested order (brackets, function calls, HTML tags, blocks in a parser) can be checked with a stack: push on open, pop on close and check the match.
+
+**Applications.**
+- The call stack of recursion (frames pushed and popped).
+- Expression evaluation and conversion (next concept).
+- Depth-first search and backtracking (the frontier is a stack).
+- Undo/redo, browser history.
+- Monotonic stack: nearest greater/smaller element in O(n) total.
+
+**Monotonic stack example.** Next greater element for [2, 1, 4, 3, 5]: keep indices with decreasing values; when a new value is greater than the top, pop and record. Each element is pushed and popped at most once ⇒ O(n).
+
+> **Common traps.** Popping without checking emptiness, and confusing the stack's top with the bottom when implementing a queue by two stacks (the transfer reverses order).
+
+**Quick self-check.** For \`[ { ( ) } ]\` the stack goes \`[\`, \`{\`, \`(\` then matches \`)\`, \`}\`, \`]\` and ends empty: valid. For \`[ ) ]\` the first close mismatches: invalid.`,
       },
       {
-        title: "Infix to postfix, and evaluating prefix from the right.",
-        body: `Postfix evaluation (Chapter concept above) consumes operators after their operands; converting infix to postfix makes grouping explicit so no precedence judgement remains during evaluation. The shunting rule: output operands immediately; on '(' push it; on ')' pop operators to output until the '(' is discarded; on an operator, pop every stacked operator of higher precedence, or equal precedence when the incoming operator is left-associative, then push it; at end, pop all remaining operators. Example: 3 + 4 * (5 - 2) converts to 3 4 5 2 - * +, because * waits above + inside the parentheses. Prefix form is the mirror image: evaluating it scans tokens right to left, pushing operands, and on an operator pops the left operand first and the right operand second — the reverse pop order of postfix, because the scan direction reversed. Example: prefix - * 3 4 + 5 6 scans from the right, builds 11 from + 5 6, builds 12 from * 3 4, and finishes 12 - 11 = 1. Edge case: swapping the pop order in either direction is invisible for + and * and silently wrong for - and /, which is why exam items choose non-commutative operators.`,
+        title: "Expression conversion and evaluation",
+        body: `Expressions come in three notations, all describing the same tree.
+
+- **Infix** \`3 + 4 * (5 - 2)\`: operators between operands, needs precedence and parentheses.
+- **Postfix** (reverse Polish) \`3 4 5 2 - * +\`: operator after its operands, no parentheses.
+- **Prefix** \`+ 3 * 4 - 5 2\`: operator before its operands.
+
+**Infix to postfix (shunting-yard).** Scan left to right: output operands; push operators, but before pushing an operator pop and output while the top has higher precedence (or equal, for left-associative operators); \`(\` pushes, \`)\` pops until \`(\`. At the end pop everything.
+
+For \`3 + 4 * (5 - 2)\`: output \`3\`, push \`+\`, output \`4\`, \`*\` has higher precedence than \`+\` so push \`*\`, \`(\` push, \`5\`, \`-\` push, \`2\`, \`)\` pops \`-\`, then \`*\` and \`+\` at the end: \`3 4 5 2 - * +\`.
+
+**Postfix evaluation.** Push operands; for an operator, pop two, apply, push the result. \`3 4 +\` is 7. Careful: for \`-\` and \`/\` the second popped is the right operand: \`5 3 -\` is 5 − 3 = 2.
+
+Evaluate: \`3 4 5 2 - * +\` → 5 2 − = 3, 4 3 × = 12, 3 + 12 = 15. Check infix: 3 + 4·(5−2) = 15. ✓
+
+**Prefix evaluation.** Same stack but scan right to left (or recursively from the left).
+
+> **Common traps.** Swapping operands for subtraction/division, ignoring associativity (e.g. \`8/4/2\` is \`8 4 / 2 /\`), and mishandling unary minus.
+
+**Quick self-check.** \`8 4 / 2 /\` evaluates to (8/4)/2 = 1, not 8/(4/2) = 4.`,
       },
       {
-        title: "Queues and circular buffers: keeping FIFO across wraparound.",
-        body: `A queue serves the oldest arrival first — enqueue at the rear, dequeue at the front — and a naive array queue wastes every slot before front as 'false overflow', which the circular buffer repairs by advancing indices modulo capacity. Fix the convention explicitly (this chapter: front is the next removal index, rear is the next insertion index, and a separate size count is maintained): enqueue writes at rear then rear = (rear+1) % N and size++; dequeue reads at front then front = (front+1) % N and size--. The size count resolves the ambiguity that front == rear means both empty (size 0) and full (size N); the alternative convention sacrifices one slot so full is (rear+1) % N == front. A linked queue with head and tail pointers achieves O(1) at both ends with no wasted capacity at the cost of per-node allocation. Edge case: after wraparound the logical order is read from front forward modulo N, never as raw array order.`,
+        title: "Queues and circular buffers",
+        body: `A queue is FIFO: enqueue at the rear, dequeue at the front, peek at both ends. All O(1) with the right representation.
+
+**The linear array problem.** With \`front\` and \`rear\` indices that only increase, half the array is unusable after many dequeues even when the queue is nearly empty: the elements "walk off the end".
+
+**The circular buffer.** Use \`(index + 1) % capacity\` so indices wrap. Keep \`front\`, \`rear\` and either:
+- a \`count\` (or \`size\`): full iff \`count == capacity\`, empty iff \`count == 0\`; all \`capacity\` slots usable; or
+- no count: empty iff \`front == rear\`, full iff \`(rear + 1) % capacity == front\`; then one slot is sacrificed and the usable capacity is \`capacity − 1\`.
+
+**Trace**, capacity 4, no count, front = rear = 0:
+enqueue 10 (rear 1), 20 (2), 30 (3): now \`(3+1)%4 == 0 == front\`, so full with 3 elements; dequeue (front 1) frees a slot; enqueue 40 (rear 0).
+
+> **Common traps.** Confusing full and empty when \`front == rear\` (hence the count or the sacrificed slot), and forgetting to wrap *both* indices.
+
+**Applications.** BFS frontier, CPU ready queues, printer and packet buffers, producer-consumer pipelines.
+
+**Quick self-check.** Capacity 4 with a count: after enqueue ×4, count = 4 = full; one dequeue makes count 3 and room for one more.`,
       },
       {
-        title: "Deques and priority queues are different contracts.",
-        body: `A deque (double-ended queue) allows insertion and removal at both ends in O(1) with a circular buffer, serving sliding-window problems where a front element expires while new elements arrive at the back; input-restricted and output-restricted variants allow one end for insertions only or removals only. A priority queue is not a faster queue but a different contract: removal returns the highest- or lowest-priority element regardless of arrival order, so FIFO reasoning never applies — enqueueing 5, 1, 9 into a min priority queue and dequeueing returns 1, not 5. Binary heaps implement it in O(log n) per operation (next chapter); a sorted array implements it with O(1) removal but O(n) insertion, which is the trade-off to state rather than a slogan. Edge case: equal priorities need a stated tie-break (usually arrival order), and an exam that omits it is testing whether you notice the operation is underdetermined.`,
+        title: "Deques and priority queues",
+        body: `Restricting a list's operations defines a new structure, and the contract matters more than the name.
+
+**Deque (double-ended queue).** Push and pop at both ends, all O(1). Implementations: a circular dynamic array (best locality) or a doubly linked list. Uses: sliding-window maximum (a monotonic deque keeps candidates in O(n) total), undo history with both ends, work-stealing schedulers.
+
+Example, sliding window max over [1, 3, −1, −3, 5, 3, 6, 7] with window 3: keep indices with decreasing values, drop from the front when out of the window.
+
+**Priority queue.** The contract is "extract the minimum (or maximum) efficiently", not FIFO. The standard implementation is a binary heap: insert O(log n), extract-min O(log n), peek O(1), build-heap O(n). A sorted array gives O(1) extract but O(n) insert; an unsorted array the reverse. Uses: Dijkstra, Huffman, event simulation, schedulers with priorities.
+
+**They are not the same.** A queue removes the oldest; a priority queue removes the highest-priority, regardless of age. A deque removes either end. Exams love asking which structure fits a scenario (BFS → queue, DFS → stack, Dijkstra → priority queue, sliding window → deque).
+
+> **Common traps.** Using a heap when stability (FIFO among equal priorities) is required, and forgetting that a heap does not support fast arbitrary search.
+
+**Quick self-check.** Sliding window max of [2, 1, 4] with window 2 is [2, 4]: the monotonic deque drops 1 when 4 arrives.`,
       },
       {
-        title: "Choosing a representation by operation costs.",
-        body: `The selection rule is arithmetic on the workload: arrays give O(1) indexing and excellent locality but O(n) middle insertion and deletion; linked lists reverse that, O(n) indexing but O(1) insertion and deletion at a known position; stacks and queues restrict access so hard that both ends become O(1) and the representation can be chosen purely for allocation convenience. Example: a workload of 10^6 indexed reads and 10 insertions favours the array overwhelmingly, while 10^6 splices at a moving cursor with two reads between them favours the list. Memory overhead enters the same calculation: a linked node costs a pointer per element (plus a second in doubly linked form), which for tiny payloads can exceed the data itself. Edge case: dynamic-array append is only amortised O(1) — a workload with strict per-operation latency bounds (real-time systems) cannot accept the occasional Theta(n) copy, and that qualification is part of the correct answer, not a footnote.`,
+        title: "Choosing a representation",
+        body: `Choose the representation from the operations, not from the name.
+
+\`\`\`widget
+{"kind":"oparena"}
+\`\`\`
+
+**Try it.** Set insert at i = 3 with n = 6: the array shifts 3 elements while the list walks 3 nodes. Now switch to insert at front: the array shifts all 6, the list is O(1). Then try access a[i]: the array is one step, the list walks i nodes.
+
+**Cost summary.**
+
+| operation | array | linked list |
+|---|---|---|
+| access by index | O(1) | O(n) |
+| search (unsorted) | O(n) | O(n) |
+| insert/delete at front | O(n) | O(1) |
+| insert/delete at known node | O(n) | O(1) |
+| insert/delete at end | O(1) amortised | O(1) with tail |
+| memory overhead | none | pointer(s) per node |
+| cache locality | excellent | poor |
+
+**Choosing.**
+- Random access and iteration: array.
+- Frequent front/middle insertions with a known position: linked list (or a balanced tree for both).
+- One open end: stack (array or list).
+- Two open ends, FIFO: circular buffer.
+- Both ends: deque.
+- Highest priority: heap.
+
+**Final checklist.**
+- Index arithmetic: base + i·size, and row-major for 2-D.
+- Shifts: insert at i shifts n − i; delete shifts n − i − 1.
+- Circular queue: count-based capacity n, or sacrificed slot n − 1.
+- Postfix operand order for − and /.
+- Singly linked delete needs the predecessor; doubly linked does not.
+- Amortised O(1) is not worst-case O(1).
+- Floyd: guard \`fast && fast->next\`.`,
       },
     ],
     worked: [
       {
-        title: "Array insert then delete, counting every shift.",
-        body: `Start [10, 20, 30, 40, _], size 4, capacity at least 5. Insert 25 at index 2, shifting right-to-left: move 40 from index 3 to 4 (1 move); move 30 from index 2 to 3 (1 move); write 25 at index 2. Result [10, 20, 25, 30, 40], size 5, total shifts = size_before - index = 4 - 2 = 2. Now delete the element at index 1 (value 20), shifting left-to-right starting after the gap: move 25 from index 2 to 1; move 30 from 3 to 2; move 40 from 4 to 3. Result [10, 25, 30, 40], size 4, with 3 moves — one per element after the deleted index (25, 30, 40), which is size_before - index - 1. Confirm the pattern: insertion at the beginning shifts all n elements (Theta(n)), insertion at the end shifts none.`,
+        title: "Insert then delete: counting shifts",
+        body: `Count shifts for an array of 6 elements: insert 35 at index 3, then delete index 1.
+
+**Insert at 3:** elements at indices 3, 4, 5 (40, 50, 60) each move one slot right: **3 shifts**, n − i = 6 − 3. Result [10, 20, 30, 35, 40, 50, 60].
+
+**Delete index 1 (value 20):** elements at indices 2–6 (30, 35, 40, 50, 60) each move one slot left: **5 shifts**, n − i − 1 = 7 − 1 − 1 = 5. Result [10, 30, 35, 40, 50, 60].
+
+**Total: 8 element moves** for two operations, versus O(1) pointer updates for the same operations in a linked list once the nodes are found.
+
+**Lesson.** The worst insert is at the front (n shifts) and the worst delete is at the front (n − 1). Appending and removing at the end are O(1) if capacity allows, which is why dynamic arrays excel as stacks.`,
       },
       {
-        title: "Reverse a four-node singly linked list.",
-        body: `List 1 -> 2 -> 3 -> 4 -> null; keep prev = null, cur pointing at node 1. Iteration 1: save nxt = 2; swing node1->next to prev (null); prev = 1; cur = 2. State: head chain so far 1 -> null, pending 2 -> 3 -> 4. Iteration 2: save nxt = 3; node2->next = prev = 1; prev = 2; cur = 3. State: 2 -> 1 -> null, pending 3 -> 4. Iteration 3: save nxt = 4; node3->next = 2; prev = 3; cur = 4. State: 3 -> 2 -> 1 -> null, pending 4. Iteration 4: save nxt = null; node4->next = 3; prev = 4; cur = null, loop ends. Assign head = prev. Final list: 4 -> 3 -> 2 -> 1 -> null. Each iteration performs exactly three pointer effects (save, swing, advance both cursors), and saving nxt first is what keeps the pending chain reachable — swinging cur->next before saving would orphan nodes 3 and 4 permanently.`,
+        title: "Reversing a four-node list",
+        body: `Reverse the singly linked list 1 → 2 → 3 → 4 → NULL in place.
+
+Three pointers: \`prev = NULL\`, \`cur = head\`, \`next\`.
+
+| step | next | cur->next | prev | cur |
+|---|---|---|---|---|
+| start | 2 | → | NULL | 1 |
+| 1 | 2 | 1 → NULL | 1 | 2 |
+| 2 | 3 | 2 → 1 | 2 | 3 |
+| 3 | 4 | 3 → 2 | 3 | 4 |
+| 4 | NULL | 4 → 3 | 4 | NULL |
+
+At the end \`head = prev = 4\`, giving 4 → 3 → 2 → 1 → NULL.
+
+**Order of the three assignments is everything:**
+\`next = cur->next; cur->next = prev; prev = cur; cur = next;\`
+Doing \`cur->next = prev\` first would lose the rest of the list.
+
+**Cost.** O(n) time, O(1) extra space. Recursively it is also O(n) time but O(n) stack space, which is a fine exam contrast.
+
+**Lesson.** Pointer surgery is a sequence of small state updates; keep an invariant (everything before \`prev\` is reversed) and save before overwriting.`,
       },
       {
-        title: "Circular queue wraparound, step by step.",
-        body: `Capacity 5, front = 0 (next removal), rear = 0 (next insertion), size = 0. Enqueue 10, 20, 30: writes at indices 0, 1, 2; rear = 3, size = 3. Dequeue twice: removes index 0 (value 10), front = 1, size = 2; removes index 1 (value 20), front = 2, size = 1; queue logically holds [30] at index 2. Enqueue 40 at index 3 (rear = 4, size = 2); 50 at index 4 (rear wraps to 0, size = 3); 60 at index 0 (rear = 1, size = 4); 70 at index 1 (rear = 2, size = 5). Now front == rear == 2, and size = 5 declares the buffer full — without size this state is indistinguishable from empty. Logical order from front modulo 5 is indices 2, 3, 4, 0, 1 = 30, 40, 50, 60, 70, exactly FIFO despite the wrapped storage. A further enqueue must be refused (full), and the next dequeue returns 30 at index 2 with front advancing to 3.`,
+        title: "Circular queue wraparound",
+        body: `Trace a circular queue of capacity 4 with no count (one slot sacrificed, so at most 3 elements). front = rear = 0.
+
+| operation | slots (0,1,2,3) | front | rear | note |
+|---|---|---|---|---|
+| enqueue A | A,–,–,– | 0 | 1 | |
+| enqueue B | A,B,–,– | 0 | 2 | |
+| enqueue C | A,B,C,– | 0 | 3 | (3+1)%4 = 0 = front: full |
+| enqueue D | A,B,C,– | 0 | 3 | rejected |
+| dequeue | –,B,C,– | 1 | 3 | returns A |
+| enqueue D | –,B,C,D | 1 | 0 | wraps to slot 3 |
+| enqueue E | –,B,C,D | 1 | 0 | rejected: (0+1)%4 = 1 = front |
+| dequeue | –,–,C,D | 2 | 0 | returns B |
+| enqueue E | E,–,C,D | 2 | 1 | wraps to slot 0 |
+
+After the last step the queue holds C, D, E in slots 2, 3, 0: front 2, rear 1.
+
+**The ambiguity.** Without a count, \`front == rear\` means both empty (fresh queue) and full (the row after enqueuing C had rear 3, front 0, not equal; but if we carelessly enqueued into the last slot, front would equal rear and the queue would look empty). The two fixes: keep a count (all 4 slots usable, full iff count == 4) or sacrifice one slot (usable capacity 3).
+
+**Lesson.** In a circular buffer, check the full condition *before* writing, and wrap both indices with \`% capacity\`.`,
       },
       {
-        title: "Monotonic stack: next greater element for [2, 1, 4, 3, 5].",
-        body: `Maintain a decreasing stack of indices whose next-greater answer is still unknown; scan left to right, and while the current value exceeds the stack top, pop and answer that top. Push 2 (stack: 2). Push 1 — 1 is not greater than 2, stack stays [2, 1] (bottom to top). Value 4 arrives: 4 > 1, pop 1 and record its next greater as 4; 4 > 2, pop 2, record 4; stack empty, push 4. Value 3 arrives: 3 < 4, push, stack [4, 3]. Value 5 arrives: 5 > 3, pop 3, record 5; 5 > 4, pop 4, record 5; push 5. End of input: the remaining element 5 has no greater successor, record -1. Answers in original order: for 2 is 4, for 1 is 4, for 4 is 5, for 3 is 5, for 5 is -1, giving [4, 4, 5, 5, -1]. Every element is pushed once and popped once, so the total is O(n) — the pops are the answers, and the decreasing stack is the invariant that makes each pop a settled query.`,
+        title: "Next greater element with a monotonic stack",
+        body: `Next greater element for [2, 1, 4, 3, 5] with a monotonic decreasing stack of indices.
+
+| i | value | action | stack (indices) | NGE recorded |
+|---|---|---|---|---|
+| 0 | 2 | push | [0] | |
+| 1 | 1 | push (1 < 2) | [0,1] | |
+| 2 | 4 | pop 1 (1 < 4), pop 0 (2 < 4), push 2 | [2] | NGE[1]=4, NGE[0]=4 |
+| 3 | 3 | push | [2,3] | |
+| 4 | 5 | pop 3, pop 2, push 4 | [4] | NGE[3]=5, NGE[2]=5 |
+
+Remaining index 4 has no greater element: −1.
+Result: [4, 4, 5, 5, −1].
+
+**Cost.** Each index is pushed once and popped at most once, so the loop is O(n) total, not O(n²) as the nested-loop version would be. The stack keeps indices whose next greater element is still unknown, in decreasing value order.
+
+**Lesson.** A monotonic stack turns "for each element, find the next larger" from quadratic into linear by discarding candidates that can never be the answer again.`,
       },
       {
-        title: "Worked variant: delete the only node, then append again.",
-        body: `Start with one node holding 42, with head pointing at it, tail pointing at the same node as an alias, and its next field null. Step 1: saving the deletion target matters because the old head value is needed for freeing, while the new head is read from that node before the free as head = old->next, giving head = null. Step 2: free the saved node; the numeric value still sitting in tail and in any caller alias now points at freed storage and must not be followed. Step 3: because the list is empty, the invariant tail = null exactly when head = null forces tail = null in the same operation. Step 4: append 7 by creating a fresh node, seeing tail is null, and therefore setting both head and tail to the new node rather than writing tail->next. Step 5: the list now holds one node, head and tail alias it, and reading through head prints 7, which matches the verified C trace. Step 6: the contrast is the lesson, since omitting step 3 would make step 4 write through the dangling tail pointer, turning a routine empty-list case into undefined behaviour.`,
+        title: "Evaluating a postfix expression",
+        body: `Evaluate the postfix expression \`6 2 3 * - 4 +\` with a stack.
+
+| token | stack after |
+|---|---|
+| 6 | [6] |
+| 2 | [6, 2] |
+| 3 | [6, 2, 3] |
+| * | pop 3, pop 2, push 6 → [6, 6] |
+| - | pop 6 (right), pop 6 (left), push 0 → [0] |
+| 4 | [0, 4] |
+| + | pop 4 (right), pop 0 (left), push 4 → [4] |
+
+Result: **4**.
+
+**Operand order.** For \`-\` the second popped is the right operand: the entry \`6 6 -\` is 0 either way, but \`5 2 -\` is 5 − 2 = 3, not −3. Write the stack vertically and always label which is left.
+
+**Equivalent infix:** $6 - 2\\cdot3 + 4 = 4$.
+
+**Lesson.** Postfix needs no precedence rules at evaluation time: the order is already encoded in the token sequence.`,
       },
       {
-        title: "Worked: bracket-type trace — valid nesting, type mismatch, leftover opener.",
-        body: `Trace ([a + b] * {c - d}) with a stack shown bottom to top. Step 1: '(' pushes, stack [. Step 2: '[' pushes, stack ([. Step 3: ']' arrives, top is '[' which matches ']', so pop, stack (. Step 4: '{' pushes, stack ({. Step 5: '}' arrives, top '{' matches, pop, stack (. Step 6: the letters and operators change nothing, and the final ')' matches the remaining '(', pop to empty — end of input with an empty stack certifies a match. Contrast 1: ([a + b)] reaches ')' with top '[', a type mismatch, so it fails there even though the counts of open and close brackets are equal — depth counting would wrongly accept it. Contrast 2: ((a + b) ends with stack ( nonempty, an unclosed opener, and fails at end of input. These three outcomes — match, wrong type on top, nonempty at end — are the complete failure taxonomy the stack checks.`,
-      },
-      {
-        title: "Worked: prefix evaluation scanning from the right, every stack state.",
-        body: `Evaluate prefix - * 3 4 + 5 6, which reads as (3 * 4) - (5 + 6). Scan tokens right to left, stack bottom to top. Step 1: read 6, push — stack [6]. Step 2: read 5, push — stack [6, 5]. Step 3: read '+', pop the left operand first (5), pop the right operand second (6), push 5 + 6 = 11 — stack [11]. Step 4: read 4, push — [11, 4]. Step 5: read 3, push — [11, 4, 3]. Step 6: read '*', pop left 3, pop right 4, push 12 — stack [11, 12]. Step 7: read '-', pop left 12, pop right 11, push 12 - 11 = 1 — stack [1]. Exactly one value remains, confirming a well-formed prefix expression, and the answer is 1, matching the executed evaluator. The pop order is the whole lesson: scanning from the right reverses which pop is the left operand, and getting it backwards computes 11 - 12 = -1 instead.`,
-      },
-      {
-        title: "Worked: infix to postfix for 3 + 4 * (5 - 2), operator stack shown.",
-        body: `Precedence: * and / bind tighter than + and -; equal precedence associates left. Scan with an output list and an operator stack (bottom to top). Step 1: read 3 — output 3. Step 2: read +, stack empty so push — stack +. Step 3: read 4 — output 3 4. Step 4: read *, its precedence beats the stacked +, so push without popping — stack + *. Step 5: read '(' — push it as a fence, stack + *. Step 6: read 5 — output 3 4 5. Step 7: read -, push above the fence — stack + * ( -. Step 8: read 2 — output 3 4 5 2. Step 9: read ')', pop operators to output until '(' — output 3 4 5 2 -, discard the fence, stack + *. Step 10: end of input, pop all remaining operators higher precedence first — output 3 4 5 2 - * +. The postfix 3452-*+ evaluates to (5 - 2) = 3, times 4 is 12, plus 3 is 15, the grouping of the original infix, now without any parentheses.`,
-      },
-      {
-        title: "Worked: Floyd slow/fast meeting, then entrance, on 1-2-3-4-5 looping to 3.",
-        body: `List nodes hold 1, 2, 3, 4, 5 in order, and node 5's next points back to node 3, so the cycle entrance is the node holding 3. Phase 1, speed 1 versus 2, both starting at 1. Step 1: slow moves to 2, fast moves twice to 3 — slow 2, fast 3. Step 2: slow to 3, fast twice to 5 — slow 3, fast 5. Step 3: slow to 4, fast twice (5, then around to 3, then to 4) lands on 4 — slow 4, fast 4, the meeting that proves a cycle exists. Phase 2, entrance: reset slow to the head (1) and keep fast at the meeting node (4), now both advancing one step at a time. Step 4: slow 2, fast 5. Step 5: slow 3, fast 3 (5 wraps to 3) — the first coincidence, so the entrance is the node holding 3. Every position above is the executed simulation's trace. Note what Phase 1 alone does not give: the meeting node 4 is inside the cycle but is not its entrance, which is why the reset walk is a separate phase, and on an acyclic list Phase 1 ends when fast reaches null instead.`,
+        title: "Infix to postfix, step by step",
+        body: `Convert \`3 + 4 * (5 - 2)\` to postfix with the shunting-yard algorithm.
+
+| token | action | output | operator stack |
+|---|---|---|---|
+| 3 | operand | 3 | |
+| + | push | 3 | + |
+| 4 | operand | 3 4 | + |
+| * | higher precedence than +, push | 3 4 | + * |
+| ( | push | 3 4 | + * ( |
+| 5 | operand | 3 4 5 | + * ( |
+| - | top is (, push | 3 4 5 | + * ( - |
+| 2 | operand | 3 4 5 2 | + * ( - |
+| ) | pop to ( | 3 4 5 2 - | + * |
+| end | pop all | 3 4 5 2 - * + | |
+
+Postfix: \`3 4 5 2 - * +\`.
+
+**Evaluate:** 5 − 2 = 3; 4 × 3 = 12; 3 + 12 = 15. Infix check: 3 + 4·3 = 15. ✓
+
+**Rule summary.** Operands go straight out; an operator pops while the stack top is not \`(\` and has greater precedence, or equal precedence for a left-associative operator; \`(\` always pushes; \`)\` pops to \`(\`.
+
+**Lesson.** Postfix is the expression tree's post-order, so conversion is just a traversal decision.`,
       },
     ],
     exam: [
       {
-        question: "Practice: A singly linked list supports only a pointer to an arbitrary node x (no predecessor). Deleting x by pointer surgery costs: (A) O(1), one link change (B) O(n) worst case, because the predecessor must be found from head (C) O(log n), by halving the search (D) Impossible without the head pointer at all",
-        answer: "Correct: (B). Singly linked nodes store no route backward, so the only way to reach x's predecessor is to walk next pointers from head — Theta(n) pointer steps in the worst case — after which the deletion itself is O(1). (A) describes a doubly linked list, where prev is stored in x and both neighbour links are rewired immediately; the question deliberately withholds that pointer. (C) imagines a balanced-tree search discipline that a list does not have — there is no midpoint access to halve. (D) overstates: given head you can always find the predecessor by walking, which is exactly option (B); what you cannot do is reach it in O(1) in the singly linked design.",
+        question: `GATE-style MCQ (1 mark). Array access a[i] is O(1) because
+
+(A) the array is sorted
+(B) the address is computed arithmetically from the base and i
+(C) the CPU caches it
+(D) arrays are linked`,
+        answer: `The correct choice is **(B)**.
+
+$a[i]$ is at $base + i \\times \\text{sizeof(element)}$: one arithmetic step. (A) is irrelevant (sorted helps search, not access), (C) helps constants but not the asymptotic model, (D) is the opposite structure.
+
+Trap: linked lists need traversal precisely because their nodes are not at a computable address.
+`,
       },
       {
-        question: "Practice: A circular queue holds N = 5 slots with front == rear. Which additional state distinguishes empty from full, and what is the full condition under the rear-is-next-insertion convention? (A) Nothing; front == rear always means empty (B) A size count; full iff size == 5 (C) A flag set only at creation (D) Sacrifice one slot instead; full iff (rear + 1) mod N == front under the rear-points-at-last-inserted convention",
-        answer: "Correct: (B) for the convention stated in this chapter, with (D) describing the rival sacrifice-one-slot convention correctly applied to its own indexing (where rear points at the last inserted element). Maintaining size makes both states readable: size 0 means empty and size 5 means full, at the price of one counter and one wasted-slot decision avoided. (A) is the bug the question targets — after filling all five slots above, front and rear both return to 2, and treating that as empty loses five live elements. (C) a creation-time flag never changes, so it carries no per-operation information. (D) is a coherent scheme only under the other convention; mixing conventions — size counting with sacrifice-slot conditions — double-counts and rejects insertions early. State your convention, then your full test must match it.",
+        question: `GATE-style MCQ (1 mark). Appending $n$ elements to a dynamic array that doubles its capacity has total cost
+
+(A) $O(n^{2})$
+(B) $O(n\\log n)$
+(C) $O(n)$
+(D) $O(1)$`,
+        answer: `The correct choice is **(C): $O(n)$** total, i.e. amortised $O(1)$ per append.
+
+Copies total $1+2+4+\\dots+n < 2n$. (A) is growth by one slot; (B) would be a sort; (D) is the amortised per-operation cost, not the total.
+
+Trap: amortised is not worst case: one append can still cost $O(n)$.
+`,
       },
       {
-        question: "Practice: Evaluate the postfix expression 3 4 + 5 * (operators pop b then a, computing a op b). Result: (A) 12 (B) 19 (C) 35 (D) 23",
-        answer: "Correct: (C) 35. Trace: push 3, push 4; '+' pops b = 4 then a = 3, pushes 3 + 4 = 7; push 5; '*' pops b = 5 then a = 7, pushes 35; one value remains, the answer. (A) 12 and (B) 19 come from applying '*' before '+' (infix precedence habits) or from adding all numbers together — postfix notation has already encoded the grouping, and the stack restores it mechanically. (D) 23 results from popping in the wrong order on a non-commutative variant of this pattern; for '*' the order is invisible, which is why the operand order rule must be learned on '-' and '/' where swapping changes the value. The stack, emptied to exactly one element at the end, certifies the expression was well formed.",
+        question: `GATE-style MCQ (1 mark). Deleting a node p from a singly linked list without a tail pointer is worst-case
+
+(A) O(1)
+(B) O(log n)
+(C) O(n)
+(D) impossible in any case`,
+        answer: `The correct choice is **(C): O(n)**.
+
+You must find p's predecessor to update its next pointer, and without a prev pointer that is a traversal. Doubly linked (or a sentinel) makes it O(1). The value-copy trick (copy next's value, delete next) is O(1) but fails for the tail.
+
+Trap: "delete a node" is O(1) only when the predecessor is available.
+`,
       },
       {
-        question: "Practice: A dynamic array starts at capacity 1 and doubles when full. After 1000 appends (no deletions), total element-copying work over all growths is: (A) Theta(n^2) (B) Theta(n log n) (C) Theta(n) (D) Theta(log n)",
-        answer: "Correct: (C) Theta(n). Growths occur at capacities 1, 2, 4, ..., 512 within 1000 appends, copying 1 + 2 + 4 + ... + 512 = 1023 elements in total — the geometric sum is bounded by twice the final term, hence O(n), plus the n direct writes of the appends themselves. (A) Theta(n^2) describes re-copying the whole array on every append (growth by a constant increment), which doubling specifically avoids. (B) Theta(n log n) describes paying a logarithmic factor per append, as repeated sift-up insertion into a heap does; here most appends copy nothing. (D) Theta(log n) counts the number of growth events (about 10), but each event copies many elements — events are not work. Amortised append is therefore Theta(1) per operation over the sequence, with individual growth appends costing Theta(n).",
+        question: `GATE-style MCQ (1 mark). In Floyd's cycle detection, after slow and fast meet, the entrance of the cycle is found by
+
+(A) restarting fast at head and moving both by 2
+(B) resetting one pointer to head and moving both by 1 until they meet
+(C) sorting the nodes
+(D) counting the nodes in the cycle`,
+        answer: `The correct choice is **(B)**.
+
+With a = head-to-entrance, b = entrance-to-meeting, L = cycle length, the meeting satisfies a ≡ L − b (mod L). Moving one pointer from head and one from the meeting at the same speed makes them coincide exactly at the entrance. (D) is useful but does not locate the entrance.
+
+Trap: both pointers must move one step at a time in this phase.
+`,
       },
       {
-        question: "Practice: A linked queue keeps head and tail. Dequeueing removes the last node, sets head to NULL, but leaves tail pointing at the freed node. The next enqueue executes tail->next = newNode. What is true? (A) It works, because tail is reset automatically by free (B) It writes through a dangling pointer, which is undefined; dequeueing the last node must also set tail to NULL (C) It fails only with a clean empty-queue error (D) It costs O(n), because enqueue must walk to a valid tail",
-        answer: "Correct: (B). tail still holds the address of the freed node, so tail->next writes into storage whose lifetime has ended; no automatic reset happens, because free receives only a copied address value and cannot rewrite the tail variable. (A) assumes free cleans up every alias, which is exactly the aliasing misconception this case exposes. (C) invents a runtime check that the code does not contain; the empty test was on head, while the write goes through tail. (D) describes a walk that a tail pointer exists to avoid, and walking would not cure the dangling write. The invariant head is null if and only if tail is null must be restored by dequeue itself.",
+        question: `GATE-style MCQ (1 mark). Evaluating \`5 3 -\` as postfix gives
+
+(A) 2
+(B) -2
+(C) 8
+(D) 15`,
+        answer: `The correct choice is **(A): 2**.
+
+Postfix \`5 3 -\` is $5 - 3$: the second popped operand is the right operand. (B) reverses the order. (C) is + and (D) is *.
+
+Trap: for non-commutative operators, the pop order matters; label left/right every time.
+`,
       },
       {
-        question: "Practice: A bracket checker that only counts opens minus closes accepts which string, and what does the type-checking stack say? (A) ([a + b)] — accepted by both; (B) ([a + b)] — accepted by counting, rejected by the stack at ')' with '[' on top; (C) ((a + b) — rejected by counting, accepted by the stack; (D) ([a + b] * {c - d}) — rejected by the stack for mixing types",
-        answer: "Correct: (B). In ([a + b)] opens and closes balance numerically, but when ')' arrives the stack top is '[', which owed a ']' — matching is by type and nesting order, not totals. (A) is the counting checker's blind spot exactly. (C) reverses both verdicts: counting sees one unclosed '(' and the stack ends nonempty, so both reject it, for once in agreement. (D) wrongly rejects a correctly nested mixture, where each closer pops its own opener and the stack empties cleanly.",
+        question: `GATE-style written question (2 marks). An array holds 8 elements. Delete index 2, then insert at index 5. Count the element shifts.`,
+        answer: `Delete index 2: elements at indices 3..7 (5 elements) shift left: $n - i - 1 = 8 - 2 - 1 = 5$.
+
+After deletion there are 7 elements. Insert at index 5: elements at 5, 6 (2 elements) shift right: $n - i = 7 - 5 = 2$.
+
+Total: 7 shifts. The worst case is at the front: delete shifts $n - 1$, insert shifts $n$.
+
+Trap: recount $n$ after the deletion and remember the formula differs by 1 between insert and delete.
+`,
       },
       {
-        question: "Practice: Evaluate the prefix expression - * 3 4 + 5 6 (scan right to left, pop left operand first). (A) -1 (B) 1 (C) 23 (D) 35",
-        answer: "Correct: (B) 1. Scanning from the right: '+' combines 5 and 6 into 11; '*' combines 3 and 4 into 12; '-' then pops left operand 12 and right operand 11, giving 12 - 11 = 1. (A) -1 is the reversed-pop error, computing 11 - 12, which is what popping in postfix order during a right-to-left scan produces. (C) 23 adds the two sub-results, ignoring the operators' grouping. (D) 35 multiplies 7 by 5 as if the expression were postfix 3 4 + 5 *, a different expression entirely; prefix groupings are recovered only by the scan direction.",
+        question: `GATE-style written question (2 marks). Reverse 7 → 4 → 2 → NULL by three pointers. Show the state after each iteration.`,
+        answer: `Start prev = NULL, cur = 7.
+1. next = 4; 7→NULL; prev = 7; cur = 4.
+2. next = 2; 4→7; prev = 4; cur = 2.
+3. next = NULL; 2→4; prev = 2; cur = NULL.
+
+Head = prev = 2, list 2 → 4 → 7 → NULL.
+
+Trap: assign next before overwriting cur->next, else the rest of the list is lost. Cost O(n) time, O(1) space.
+`,
       },
       {
-        question: "Practice: The infix expression a + b * c - d / e converts to which postfix form? (A) abc*de/-+ (B) abc*+de/- (C) ab+c*de/- (D) abcde*+-/",
-        answer: "Correct: (B) abc*+de/-. The '*' binds tighter than '+', emitting b c * before the '+' is output; then '-' pops the waiting '+' (equal-or-lower precedence, left-associative) so the first sum is emitted before d/e, and '/' binds tighter than '-', emitting d e / last. (A) leaves '-' waiting past '/', reading the expression as (a + b*c) + (d/e) with the wrong top-level operator. (C) emits a + b before seeing '*', ignoring precedence. (D) outputs every operand first, which assumes all operators have equal precedence and right-associative grouping.",
+        question: `GATE-style written question (2 marks). Convert \`(A + B) * C - D / E\` to postfix and evaluate with A=1, B=2, C=3, D=8, E=4.`,
+        answer: `Infix: $(A + B) * C - D / E$.
+Postfix: \`A B + C * D E / -\`.
+
+Evaluate: A+B = 3; 3*C = 9; D/E = 2; 9 − 2 = 7.
+
+Trap: the parentheses force + before *, and / before − because * and / bind tighter than −.
+`,
       },
       {
-        question: "Practice: On the list 1-2-3-4-5 with node 5 pointing back to node 3, slow/fast pointers meet at the node holding 4. The cycle entrance is: (A) 4, the meeting node; (B) 3, found by resetting one pointer to the head and advancing both at speed 1; (C) 5, the node whose next closes the cycle; (D) Undetectable without visited marks or extra memory",
-        answer: "Correct: (B). Meeting inside the cycle proves a cycle exists but the meeting node need not be its entrance — here fast laps the cycle and lands on 4, one step past the entrance 3. Resetting one pointer to the head and advancing both at speed 1 makes them coincide first at 3, because head-to-entrance distance equals meeting-to-entrance distance around the cycle. (A) confuses the Phase 1 meeting point with the entrance. (C) names the node that closes the loop, not the first cycle node reached from the head. (D) dismisses the O(1)-space method that speed difference replaces marks with; on an acyclic list the same phase 1 instead ends at null.",
+        question: `GATE-style written question (2 marks). Next greater elements of [3, 5, 2, 8] via a monotonic stack: show the stack and results.`,
+        answer: `Stack of indices, decreasing values:
+
+i0 (3): push [0].
+i1 (5): 5 > 3, pop 0, NGE[0] = 5; push [1].
+i2 (2): push [1,2].
+i3 (8): 8 > 2 pop 2, NGE[2] = 8; 8 > 5 pop 1, NGE[1] = 8; push [3].
+
+Remaining index 3: no greater: −1.
+Result: [5, 8, 8, −1]. Each index pushed and popped once: O(n).
+
+Trap: pop until the stack top's value is greater, not just once.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A circular queue of capacity 6 uses a count. front = 5, count = 6. Where is rear, and what does enqueue/dequeue do? What changes with no count?`,
+        answer: `With a count, rear is the next write position: rear = (front + count) % capacity = (5 + 6) % 6 = 5. The queue is full (count = capacity), so enqueue is rejected. Dequeue returns slots[5], sets front = 0 and count = 5; rear stays 5, and the next enqueue writes slot 5 and moves rear to 0.
+
+Without a count, one slot must stay free to distinguish full from empty: full iff (rear + 1) % 6 == front, and only 5 elements fit.
+
+Trap: mixing the count convention with the sacrificed-slot one changes the usable capacity by one.
+`,
       },
     ],
     cheat: [
-      "Array: a[i] = base + i*S in O(1); insert/delete at i shifts n-i elements, copying right-to-left to insert.",
-      "Dynamic array: doubling copies 1+2+4+... < 2n total — amortised O(1) append, worst-case growth Theta(n).",
-      "Singly linked: head insert/delete O(1); save next before free; find-the-predecessor deletion is O(n).",
-      "Doubly linked: delete-given-node O(1) via prev; sentinel nodes remove empty-case branching.",
-      "Stack invariant top=-1 iff empty; pop b then a for evaluation; monotonic stack pops settle queries in O(n).",
-      "Circular queue: keep size, or sacrifice a slot — front==rear alone cannot tell empty from full.",
-      "Priority queue is not FIFO: it extracts by priority (heap), never by arrival order.",
-      "Stacks decide expressions: brackets match by type (top must pair, empty at end); infix to postfix by precedence stack; prefix eval scans right-to-left popping left operand first. Floyd: hare laps tortoise to prove a cycle, reset-to-head unit walk finds the entrance.",
-      "Choose by workload arithmetic: indexing favours arrays, splicing at a cursor favours lists, restricted ends favour stacks/queues.",
-      "Array delete at i shifts left starting just after the gap, n-i-1 moves; insert shifts that suffix right-to-left so nothing is overwritten before it moves.",
-      "Deleting the only node resets head and tail to null together (tail null exactly when head null); forgetting tail leaves a dangling pointer for the next append to write through.",
-      "Floyd phase 2: reset one pointer to head, advance both at speed 1, first coincidence is the entrance; the meeting node inside the cycle is not the entrance, since head-to-entrance distance matches meeting-to-entrance around the cycle.",
-      "Circular queue logical order runs from front forward modulo capacity after wraparound, never as raw storage order; state whether front and rear point at next removal and next insertion.",
+      `Array: contiguous, a[i] at base + i·size, so access O(1). Search O(n) unsorted (O(log n) sorted), insert/delete O(n) by shifting.`,
+      `Insert at i shifts n − i elements; delete at i shifts n − i − 1. Appending is O(1) with spare capacity.`,
+      `Dynamic array: capacity ≥ size; on overflow allocate (usually 2×), copy, free. n appends cost < 2n copies total: amortised O(1), but a single append can be O(n).`,
+      `Growth by 1 instead of doubling gives O(n²) total copies; shrink at a quarter (not a half) to avoid thrashing.`,
+      `Linked list: nodes of value + next (and prev). Access/search O(n); insert/delete at a known node O(1); head operations O(1).`,
+      `Singly linked delete needs the predecessor (O(n)); doubly linked does not. Sentinel nodes remove empty-list special cases.`,
+      `Circular lists have no NULL: traverse by count or until returning to the start. Doubly circular with a sentinel is the standard industrial list.`,
+      `Reverse a list with three pointers: save next, point cur to prev, advance. O(n) time, O(1) space.`,
+      `Floyd: slow 1 step, fast 2; meeting means a cycle. Reset one to head and advance both by 1 to find the entrance (a ≡ L − b mod L).`,
+      `Stack: LIFO, push/pop/peek O(1), array or linked implementation, overflow/underflow are the edge cases.`,
+      `Stack uses: call frames, bracket matching, expression evaluation/conversion, DFS, undo, monotonic stack.`,
+      `Queue: FIFO, enqueue at rear, dequeue at front, O(1) with a circular buffer or linked list with tail.`,
+      `Circular queue: indices (i+1) % capacity. With a count: full iff count == capacity, all slots usable. Without: full iff (rear+1)%capacity == front, one slot sacrificed.`,
+      `Deque: O(1) at both ends. Priority queue: extract-max/min by key, usually a heap (O(log n) insert/extract, O(1) peek); it is not FIFO.`,
+      `Choose by operation: random access → array; frequent splice at a known place → list; one end → stack; FIFO → queue; both ends → deque; priority → heap.`,
+      `Cache reality: contiguous arrays have far better locality; linked lists suffer pointer-chasing misses. Asymptotics tie, constants do not.`,
+      `Expression forms: infix (precedence, parentheses), postfix (RPN), prefix. Expression tree: post-order = postfix, pre-order = prefix, in-order = infix.`,
+      `Postfix eval: push operands, on an operator pop right then left, apply, push. Operand order matters for − and /.`,
+      `Infix to postfix: operands out; operators pop while the top has higher precedence (or equal for left-associative); ( pushes; ) pops to (.`,
+      `Amortised ≠ average-case ≠ worst-case: amortised is a worst-case bound over a sequence, with no randomness.`,
+      `Trap list: array parameter decays; OOB is UB; singly delete needs prev; guard fast && fast->next; queue full/empty ambiguity; postfix operand order; priority queue ≠ queue.`,
     ],
-    recap: `Every linear structure is an invariant plus its cheapest operations: contiguous arrays trade shifting for O(1) access and amortise growth by doubling, linked lists trade walking for O(1) splicing at known positions with the save-next-before-free discipline, stacks expose one end for nesting and evaluation, and queues expose the oldest end with circular buffering that needs a size count (or a sacrificed slot) to tell full from empty. Deques open both ends, priority queues change the removal contract entirely, and the correct representation is always the one whose operation costs match the workload's counts.`,
+    recap: `Containers are defined by their operations, and their costs follow from representation. Arrays are contiguous, so indexing is arithmetic and O(1), searching is linear (or logarithmic when sorted), and inserting or deleting costs a shift. Dynamic arrays add capacity management on top, and the doubling argument is the canonical amortised analysis: an occasional O(n) copy paid for by many O(1) appends, for O(1) amortised and never O(1) worst case.
+
+Linked lists invert the profile: reaching a node is a walk, but splicing is constant once there, provided you have the predecessor (or a doubly linked node). Sentinels remove edge cases, circular links remove NULL, and Floyd's two-speed walk detects cycles and locates their entrance with constant space.
+
+Stacks and queues are restrictions that buy speed and clarity: LIFO for nesting, recursion, expression evaluation and DFS; FIFO for scheduling, buffers and BFS. Their array implementations need care only at the boundaries: stack underflow/overflow and the circular queue's full-versus-empty ambiguity, resolved by a count or a sacrificed slot.
+
+The engineering habit: write the cost table for the operations your application performs, then choose the structure, remembering that cache locality and pointer overhead often decide ties that asymptotics leave open.`,
     code: {
-      title: "Circular queue with an explicit size count",
+      title: "Containers and their costs as executable checks",
       language: "python",
-      code: `class CircularQueue:\n    def __init__(self, capacity):\n        self.data = [None] * capacity\n        self.capacity = capacity\n        self.front = 0\n        self.rear = 0\n        self.size = 0\n\n    def enqueue(self, x):\n        if self.size == self.capacity:\n            raise ValueError('queue full')\n        self.data[self.rear] = x\n        self.rear = (self.rear + 1) % self.capacity\n        self.size += 1\n\n    def dequeue(self):\n        if self.size == 0:\n            raise ValueError('queue empty')\n        x = self.data[self.front]\n        self.front = (self.front + 1) % self.capacity\n        self.size -= 1\n        return x\n\nq = CircularQueue(5)\nfor v in (10, 20, 30):\n    q.enqueue(v)\nq.dequeue()\nq.dequeue()\nfor v in (40, 50, 60, 70):\n    q.enqueue(v)\nprint(q.size, q.front, q.rear)\nprint([q.dequeue() for _ in range(5)])`,
-      explanation: "Prints 5 2 2 then [30, 40, 50, 60, 70] — the wraparound trace from the worked example. The invariant is size crossing the wrap: front equals rear while size equals capacity declares full, which is exactly the ambiguity the explicit count exists to resolve, and FIFO order survives because indices advance modulo capacity.",
+      code: `"""Arrays, linked lists, stacks and queues, run as executable checks.
+
+Pure standard library: array shift costs, dynamic-array amortised copies, a
+circular queue with a count, postfix evaluation, in-place list reversal,
+monotonic-stack next greater elements and Floyd's cycle detection.
+"""
+
+
+def shifts_insert(n, i):
+    return n - i
+
+
+def shifts_delete(n, i):
+    return n - i - 1
+
+
+def append_copies(appends):
+    """Total element copies when a dynamic array doubles from capacity 1."""
+    capacity, copies = 1, 0
+    for size in range(1, appends):
+        if size == capacity:
+            copies += capacity
+            capacity *= 2
+    return copies
+
+
+class CircularQueue:
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.slots = [None] * capacity
+        self.front = 0
+        self.rear = 0
+        self.count = 0
+
+    def enqueue(self, value):
+        if self.count == self.capacity:
+            return False
+        self.slots[self.rear] = value
+        self.rear = (self.rear + 1) % self.capacity
+        self.count += 1
+        return True
+
+    def dequeue(self):
+        if self.count == 0:
+            return None
+        value = self.slots[self.front]
+        self.front = (self.front + 1) % self.capacity
+        self.count -= 1
+        return value
+
+
+def eval_postfix(tokens):
+    stack = []
+    for token in tokens:
+        if token.lstrip('-').isdigit():
+            stack.append(int(token))
+        else:
+            right = stack.pop()
+            left = stack.pop()
+            stack.append({'+': left + right, '-': left - right, '*': left * right, '/': left // right}[token])
+    assert len(stack) == 1
+    return stack[0]
+
+
+def reverse_list(values):
+    """Pointer surgery on a dict-of-nodes model; returns (order, steps)."""
+    nodes = {i: {'value': values[i], 'next': i + 1 if i + 1 < len(values) else None} for i in range(len(values))}
+    prev, cur, steps = None, 0, 0
+    while cur is not None:
+        nxt = nodes[cur]['next']
+        nodes[cur]['next'] = prev
+        prev, cur = cur, nxt
+        steps += 1
+    order, p = [], prev
+    while p is not None:
+        order.append(nodes[p]['value'])
+        p = nodes[p]['next']
+    return order, steps
+
+
+def next_greater(values):
+    result = [-1] * len(values)
+    stack = []
+    for i, value in enumerate(values):
+        while stack and values[stack[-1]] < value:
+            result[stack.pop()] = value
+        stack.append(i)
+    return result
+
+
+def floyd_entrance(nexts, start):
+    slow = fast = start
+    while True:
+        slow = nexts[slow]
+        fast = nexts[nexts[fast]]
+        if slow == fast:
+            break
+    slow = start
+    while slow != fast:
+        slow = nexts[slow]
+        fast = nexts[fast]
+    return slow
+
+
+# ---------------------------------------------------------------- checks
+
+assert shifts_insert(6, 3) == 3 and shifts_delete(7, 1) == 5
+assert append_copies(9) == 15  # 1 + 2 + 4 + 8
+assert append_copies(100) < 2 * 100  # amortised O(1)
+
+queue = CircularQueue(4)
+assert [queue.enqueue(v) for v in 'ABCD'] == [True] * 4
+assert queue.enqueue('E') is False  # full with count == capacity
+assert queue.dequeue() == 'A'
+assert queue.enqueue('E') is True
+assert [queue.dequeue() for _ in range(4)] == list('BCDE')
+
+assert eval_postfix('6 2 3 * - 4 +'.split()) == 4
+assert eval_postfix('5 3 -'.split()) == 2
+assert eval_postfix('8 4 / 2 /'.split()) == 1
+
+assert reverse_list([7, 4, 2]) == ([2, 4, 7], 3)
+assert next_greater([2, 1, 4, 3, 5]) == [4, 4, 5, 5, -1]
+assert next_greater([3, 5, 2, 8]) == [5, 8, 8, -1]
+assert floyd_entrance({1: 2, 2: 3, 3: 4, 4: 5, 5: 3}, 1) == 3
+
+print('array shifts: insert 3 at i=3 of 6 ->', shifts_insert(6, 3), '| delete at 1 of 7 ->', shifts_delete(7, 1))
+print('dynamic array: copies for 9 appends =', append_copies(9), '| for 100 =', append_copies(100))
+print('circular queue with count: capacity fully usable, wrap verified')
+print('postfix: 6 2 3 * - 4 + =', eval_postfix('6 2 3 * - 4 +'.split()), '| 8 4 / 2 / =', eval_postfix('8 4 / 2 /'.split()))
+print('reverse [7,4,2] ->', reverse_list([7, 4, 2]))
+print('next greater [2,1,4,3,5] ->', next_greater([2, 1, 4, 3, 5]))
+print('Floyd entrance for 1-2-3-4-5-3:', floyd_entrance({1: 2, 2: 3, 3: 4, 4: 5, 5: 3}, 1))
+print('all data-structure checks passed')
+`,
+      explanation: `This script verifies the chapter's arithmetic and invariants: array shift counts, the doubling cash total (15 copies for 9 appends), a circular queue with a count that uses every slot, postfix operand order, in-place list reversal as pointer surgery, the monotonic-stack next-greater result and Floyd's entrance finder. Each block asserts a traced value, so an off-by-one in the queue or a wrong pop order fails immediately.`,
     },
     diagram: {
-      title: "Circular queue indices across wraparound",
-      caption: "Storage wraps at the array end; logical order runs from front modulo capacity.",
-      mermaid: `flowchart LR\n  F[front] --> Slot[slots read forward mod N] --> R[rear]\n  R --> W[wraps to index 0 while front is mid-array]`,
+      title: "Choosing a container",
+      caption: "Start from the dominant operations, then check the boundary cases.",
+      mermaid: `flowchart TD
+S[Which operations dominate?] --> A{Indexed random access?}
+A -->|Yes| AR[Array or dynamic array]
+A -->|No| B{Insert or delete at known positions?}
+B -->|Yes| LL[Linked list]
+B -->|No| C{Restricted ends?}
+C -->|One end| ST[Stack]
+C -->|Two ends FIFO| QU[Circular queue]
+C -->|Both ends| DQ[Deque]
+C -->|Highest priority| PQ[Heap]
+AR --> X{Need stack behaviour?}
+X -->|Yes| ST
+LL --> Z[Check cache locality and pointer overhead]
+ST --> Z
+QU --> Z
+DQ --> Z
+PQ --> Z`,
     },
   },
   "gate-cs-programming-and-data-structures-trees-binary-search-trees-heaps-priority-queues": {

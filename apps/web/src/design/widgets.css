@@ -2414,3 +2414,27 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-cs-badge.call { background: var(--info-soft); color: var(--lw-info); }
 .lw-cs-badge.return { background: var(--success-soft); color: var(--lw-good); }
 .lw-cs-return { padding: 6px 9px; border-left: 3px solid var(--lw-good); border-radius: 0 8px 8px 0; background: var(--success-soft); font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink); }
+
+/* ------------------------------------------------------- operation arena */
+
+.lw-arena { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+.lw-arena-panel { display: grid; gap: 8px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.lw-arena-panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lw-arena-panel header b { font-size: 0.84rem; color: var(--ink); }
+.lw-array-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.lw-array-cell { display: grid; justify-items: center; min-width: 40px; padding: 4px 5px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); font-family: var(--font-mono); }
+.lw-array-cell small { font-size: 0.5rem; color: var(--ink-3); }
+.lw-array-cell b { font-size: 0.78rem; color: var(--ink); }
+.lw-array-cell.affected { border-color: var(--lw-warm); background: var(--warning-soft); }
+.lw-array-cell.new { border-style: dashed; border-color: var(--accent-strong); background: var(--accent-soft); }
+.lw-array-cell.removed { opacity: 0.55; border-style: dashed; text-decoration: line-through; }
+.lw-list-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.lw-list-head { margin-right: 2px; font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-3); }
+.lw-node { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink); }
+.lw-node small { font-size: 0.5rem; color: var(--ink-3); }
+.lw-node i { font-style: normal; color: var(--ink-3); }
+.lw-node.traversed { border-color: var(--lw-warm); background: var(--warning-soft); }
+.lw-node-null { border-style: dashed; color: var(--ink-3); }
+.lw-count { font-size: 0.76rem; color: var(--ink-2); }
+.lw-count b { font-family: var(--font-mono); font-size: 0.9rem; color: var(--ink); }
+.lw-range-inline { width: 120px; }
