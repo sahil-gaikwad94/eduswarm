@@ -2090,180 +2090,880 @@ PQ --> Z`,
     },
   },
   "gate-cs-programming-and-data-structures-trees-binary-search-trees-heaps-priority-queues": {
-    intro: `Start with a sorted telephone book and a finger that jumps to the middle entry, then keeps choosing the left or right half. Each jump throws away a whole half, so the height of the guessing ladder — not the total number of names — sets how many guesses a search needs. Trees organise keys hierarchically so that each comparison discards a fraction of the remaining candidates: in a binary search tree the left subtree holds smaller keys and the right subtree larger ones, in a heap a complete binary tree holds the extreme key at the root, and in both cases the height of the tree is the price of every operation. Everyday picture: a binary search tree is a guessing game over sorted names, where each guess sends you left to smaller names or right to larger ones, while a heap is a tournament bracket where only the winner at the top matters and the order of runners-up below need not be sorted. Tiny trace: searching for 25 in a tree rooted at 20 with right child 30 walks 20, then 30 as a dead end, so 25 is absent after two comparisons and a whole left subtree was never inspected. This chapter fixes precise terminology (depth and height conventions stated once and used throughout), distinguishes full, complete, perfect and balanced shapes that the exam treats as different words with different counts, traces all four traversals, executes BST search, insertion and three-case deletion with the successor argument, applies AVL rotations, and builds heaps bottom-up in linear time.`,
-    foundations: `A tree is a rooted hierarchy: each node has one parent (except the root) and zero or more children, leaves have no children, and following parent links upward is the unique path to the root. Convention for this chapter: depth counts edges from the root (root depth 0), height counts edges on the longest downward path (a single node has height 0, an empty tree height -1 where needed). A binary tree allows at most two children, distinguished as left and right even when one is absent. Full (strict) means every internal node has exactly two children; complete means every level except possibly the last is full and the last is filled left to right; perfect means every level is completely full; balanced is a height condition (subtree heights differ boundedly), not a shape-completeness condition. The BST invariant is quantified over whole subtrees: every key in the left subtree is smaller than the node, every key in the right subtree is larger — checking only immediate children is the classic false validation. Plain gloss: an ancestor is every node on the path from the root down to a node, not only its parent; height here counts edges, so a lone root has height 0; and the heap property is only a parent-to-child promise repeated at every node, which is weaker than saying the whole array is sorted. Those three readings decide most validation and search questions. Standard counts used below: level d holds at most 2^d nodes, and a perfect tree of height h holds 2^(h+1) - 1 nodes.`,
+    intro: `Trees generalise lists into hierarchies: a root, children, leaves, and a unique path between any two nodes. That structure is what makes search, parsing, expression evaluation and priority handling efficient. Binary trees restrict to two children, binary search trees add the ordering invariant, balanced trees (AVL, red-black) keep the height logarithmic, and heaps trade full ordering for a complete shape plus a parent-child rule that makes the maximum (or minimum) available in O(1).
+
+For GATE CSE this is one of the densest topics: definitions and counting formulas, traversal orders and reconstruction from pairs of traversals, BST operations and their worst-case height, deletion cases, expression trees, AVL rotations and balance factors, heap sift operations and linear build-heap, heapsort and priority-queue applications. Most questions are short and exact: count the leaves, find the post-order, identify the rotation, trace the heap array.
+
+This chapter covers all of them with worked traces, plus two interactive labs: a BST-and-heap playground where inserting the same values shows how differently the two structures grow, and an AVL visualiser where each insertion rebalances and the four rotation cases are labelled.`,
+    prereq: `This chapter assumes basic programming and the arrays from earlier in the book. Use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Recursion | Read a recursive traversal | Visit left, visit node, visit right |
+| Arrays | Index and append | A complete tree fits in an array |
+| Logarithms | Estimate $\\lfloor\\log_2 n\\rfloor$ | $2^{10} \\approx 1000$ |
+| Binary representation | Read heap parent/child indices | Parent of $i$ is $\\lfloor(i-1)/2\\rfloor$ |
+| Stirling-like counting | Count shapes | A full binary tree with $n$ leaves has $n-1$ internal nodes |
+| Big-O | Compare $O(\\log n)$ and $O(n)$ | Ignore constants |
+| Pointers | Follow left/right links | A node holds two child references |
+
+One warm-up in the chapter's language: a complete binary tree with $n$ nodes has height $\\lfloor\\log_2 n\\rfloor$ and can be stored in an array with no gaps, which is exactly why heaps use arrays.`,
+    foundations: `Throughout, a tree has $n$ nodes, $e$ edges, height $h$ (edges on the longest root-to-leaf path; some books count levels instead), and binary trees have at most two children per node.
+
+- **Vocabulary:** root, parent, child, sibling, leaf (degree 0), internal node, subtree, depth of a node (edges from the root), height of a tree.
+- **Basic counts:** a tree with $n$ nodes has $n-1$ edges; in a binary tree with $n_0$ leaves, $n_1$ one-child nodes and $n_2$ two-child nodes, $n_0 = n_2 + 1$.
+- **Shapes:** full/proper (every node has 0 or 2 children), complete (all levels full except possibly the last, filled left to right), perfect (all levels full), balanced (height $O(\\log n)$).
+- **Array representation of a complete tree:** node $i$ has parent $\\lfloor(i-1)/2\\rfloor$, children $2i+1$ and $2i+2$.
+- **Traversals:** pre-order (node, left, right), in-order (left, node, right), post-order (left, right, node), level-order (BFS).
+- **BST invariant:** every key in the left subtree < the node < every key in the right subtree. In-order traversal is sorted. Search/insert/delete cost $O(h)$, with $h$ ranging from $\\lceil\\log_2(n+1)\\rceil-1$ to $n-1$.
+- **AVL:** height-balanced BST with balance factor $bf = h(\\text{left}) - h(\\text{right}) \\in \\{-1,0,1\\}$; rotations LL/RR/LR/RL.
+- **Heap:** complete binary tree with the order property (max-heap: parent ≥ children). Insert = append + sift up, $O(\\log n)$; extract-max = swap with the last, shrink, sift down, $O(\\log n)$; peek $O(1)$; build-heap bottom-up $O(n)$.
+- **Heapsort:** build heap $O(n)$, then $n$ extractions of $O(\\log n)$: $O(n\\log n)$ total, in place, not stable.
+- **Expression tree:** internal nodes are operators, leaves are operands; post-order gives postfix, pre-order prefix, in-order infix.`,
     concepts: [
       {
-        title: "Shapes and counting: full, complete, perfect, balanced.",
-        body: `Four different adjectives, four different counts. A perfect tree of height 3 (root level 0 to leaves at level 3) holds 1 + 2 + 4 + 8 = 2^4 - 1 = 15 nodes, because level d contributes at most 2^d positions. A full binary tree with i internal nodes has i + 1 leaves, since each internal node adds one net leaf when it gains its two children. A complete tree of height h holds between 2^h and 2^(h+1) - 1 nodes: the last level may be partially filled, left to right. Balanced says nothing about completeness; a degenerate chain of single-child nodes is full nowhere, complete nowhere, and has height n - 1 for n nodes. Edge case that traps candidates: a 'complete tree of height 3' can have as few as 8 nodes (last level holding only the leftmost leaf), so any question giving both completeness and an exact node count must be checked for consistency before computing.`,
+        title: "Tree vocabulary and counting",
+        body: `Tree formulas are exam staples because they follow from two facts: connectivity and the binary branching bound.
+
+**Edges.** A tree on $n$ nodes is connected and acyclic, so it has exactly $n - 1$ edges (each node except the root has exactly one parent edge).
+
+**Binary trees.** With $n_0$ leaves, $n_1$ nodes of one child and $n_2$ nodes of two children:
+$n = n_0 + n_1 + n_2$ and $n - 1 = n_1 + 2n_2$ (edges counted by children).
+Subtracting gives $n_0 = n_2 + 1$: in any binary tree, leaves exceed two-child nodes by exactly 1.
+
+**Full (proper) binary tree.** Every node has 0 or 2 children, so $n_1 = 0$ and $n = 2n_2 + 1$: with $i$ internal nodes there are $2i + 1$ total nodes and $i + 1$ leaves.
+
+**Perfect tree** of height $h$ (levels $0..h$): $2^{h+1} - 1$ nodes, $2^{h}$ leaves at the bottom.
+
+**Height bounds** for $n$ nodes:
+- minimum height $\\lceil\\log_2(n+1)\\rceil - 1$ (complete/balanced),
+- maximum height $n - 1$ (a path).
+
+These two extremes are exactly the best and worst cases for BST operations, which is why balancing matters.
+
+> **Common traps.** Mixing height conventions (edges versus levels: a single node has height 0 by edges, 1 by levels), and applying $n_0 = n_2 + 1$ to non-binary trees.
+
+**Quick self-check.** A full binary tree with 5 internal nodes has $2\\cdot5+1 = 11$ nodes and 6 leaves.`,
       },
       {
-        title: "Representations: pointers for sparse trees, arrays for complete ones.",
-        body: `Pointer representation stores left and right child pointers per node, costing Theta(n) space for any shape and supporting O(1) navigation to a child once at the parent, at the price of pointer-chasing and per-node allocation. Array representation (0-based) places the children of index i at 2i+1 and 2i+2 and the parent of i at floor((i-1)/2), giving O(1) parent-child index arithmetic with no pointers — but only compactly when the tree is (nearly) complete. A sparse tree of height 20 in array form needs over a million slots (its deepest leftmost index is about 2^20) for just 21 nodes, which is why array representation is reserved for heaps and complete trees. Edge case: 1-based array indexing (children at 2i, 2i+1, parent at i/2) is the other common convention; mixing a 0-based parent formula with 1-based data is a frequent silent error, so the base must be stated before any index question is answered.`,
+        title: "Representations: pointers and arrays",
+        body: `The same tree can be stored several ways, and the shape decides which is best.
+
+**Pointer representation.** Each node holds a value and references to its children:
+\`struct Node { int value; Node *left, *right; };\`
+Flexible for any shape, O(1) insert/delete once the position is known, but every node pays pointer overhead and allocations are scattered (poor cache locality).
+
+**Array representation.** For a complete binary tree, store level by level in an array with no gaps:
+- children of index $i$: $2i+1$ and $2i+2$;
+- parent of $i$: $\\lfloor (i-1)/2 \\rfloor$;
+- height: $\\lfloor \\log_2 n \\rfloor$;
+- no pointers at all, excellent locality.
+
+That is exactly why heaps use arrays: a heap is complete by definition. For a sparse or skewed tree, though, the array wastes up to $2^{h}$ slots for $n$ nodes (a path of $n$ nodes needs about $2^{n}$ indices), so pointers win there.
+
+**General trees.** Use first-child/next-sibling pointers (any tree becomes binary), or a node holding an array/list of children.
+
+**Choosing.** Heap or segment tree: array. BST/AVL/general tree: pointers. Expression tree: pointers (or an array with a free list).
+
+> **Common traps.** Using an array for a nearly empty but deep binary tree, and forgetting that the array formulas assume the tree is *complete*.
+
+**Quick self-check.** A heap with 10 elements lives in indices 0–9; node 4 has children 9 and 10, and 10 does not exist. Parent of 4 is index 1.`,
       },
       {
-        title: "Four ways to walk the same tree, and what each walk proves.",
-        body: `Preorder (node, left, right) visits a parent before its descendants — copying and serialising. Inorder (left, node, right) on a BST emits keys in ascending order, the defining test of BST correctness. Postorder (left, right, node) visits descendants before parents — freeing memory and evaluating expressions bottom-up. Level order processes breadth-first by depth, using a queue. Concrete tree — root 5, left child 3 with children 1 and 4, right child 7 with children 6 and 8: preorder reads 5 3 1 4 7 6 8; inorder reads 1 3 4 5 6 7 8; postorder reads 1 4 3 6 8 7 5; level order reads 5 3 7 1 4 6 8. Edge cases: one traversal alone (except level) does not determine the tree — inorder plus preorder does, uniquely, by taking the preorder head as root and splitting inorder there. Iterative traversals replace the recursion stack with an explicit stack (preorder and inorder) or a queue (level order); recursive calls on an n-node tree number 2n+1 including null-child calls.`,
+        title: "The four traversals",
+        body: `A traversal is a systematic visit of every node, and the four standard orders differ only in when the node itself is visited relative to its subtrees.
+
+- **Pre-order:** node, left, right. Useful for copying a tree or serialising it (the root comes first).
+- **In-order:** left, node, right. On a BST it produces the keys in sorted order.
+- **Post-order:** left, right, node. Useful for evaluation (children before parent) and for freeing a tree (children before parent).
+- **Level-order:** breadth-first by queue, level by level. Useful for printing and for completeness checks.
+
+**Example** with A at the root, children B (D, E) and C (F):
+
+| order | sequence |
+|---|---|
+| pre | A B D E C F |
+| in | D B E A F C |
+| post | D E B F C A |
+| level | A B C D E F |
+
+\`\`\`widget
+{"kind":"treelab"}
+\`\`\`
+
+**Try it.** The BST panel prints all four traversals for the current tree; insert a few values and watch in-order stay sorted while the others change. The heap panel is the same tree shape idea under a different invariant.
+
+**Iterative versions** use a stack (pre/in/post) or a queue (level), which connects trees to the earlier stack/queue chapter. Morris traversal reaches in-order with O(1) extra space by temporarily threading the tree.
+
+> **Common traps.** Applying "in-order is sorted" to a heap or to a non-BST; confusing pre-order with level-order (both start at the root).
+
+**Quick self-check.** For a single node A: every order gives A. For A with left B: pre A B, in B A, post B A.`,
       },
       {
-        title: "Reconstructing a tree from two traversals: root first, split, recurse.",
-        body: `One traversal alone (preorder, postorder or level order) usually cannot determine a binary tree, but preorder plus inorder determines it uniquely when keys are distinct. Preorder starts with the root, so the first preorder element names the root; that same key in the inorder sequence splits every other key into the left subtree (all inorder keys before the root) and the right subtree (all after it), and the sizes of those two inorder slices tell exactly how many of the following preorder elements belong to the left subtree. Recurse on each pair of slices: each subproblem's first preorder element is that subtree's root. Postorder plus inorder works symmetrically, taking the root from the end of postorder. The classic ambiguity is preorder plus postorder without inorder: for a root with a single child, that child could be left or right, so the shape is not unique unless the tree is known full (every internal node has two children). Edge case: duplicate keys break the split-inorder step because the root key then matches several inorder positions, which is why every reconstruction question states distinct keys or an equivalent tie-break.`,
+        title: "Reconstructing a tree from traversals",
+        body: `Given two traversals, can you reconstruct the tree? It depends which two.
+
+**Pre + in-order: unique.** The first element of pre-order is the root. Find it in in-order; everything left of it belongs to the left subtree, everything right to the right subtree. Recursively take the corresponding slices of pre-order.
+**Post + in-order: unique** by the same argument with the root last.
+**Pre + post: NOT unique in general.** When a node has one child, pre and post cannot tell whether that child is left or right. For example, pre \`A B\`, post \`B A\` fits both A with left B and A with right B.
+**Level + in-order** also works; level order alone does not.
+
+**Worked reconstruction.** pre \`A B D E C F\`, in \`D B E A F C\`.
+- Root A; left in-order \`D B E\`, right \`F C\`.
+- Left pre-order \`B D E\`: root B; its left \`D\`, right \`E\`.
+- Right pre-order \`C F\`: root C; its left \`F\` (since in-order is \`F C\`).
+Tree: A(B(D, E), C(F)).
+Post-order check: D E B F C A.
+
+**Why in-order is special.** It separates the left subtree from the right around the root; pre/post only give the root position.
+
+> **Common traps.** Duplicate keys (the split is ambiguous), and using pre+post as if it were unique.
+
+**Quick self-check.** pre \`1 2 3\`, post \`3 2 1\`: could be 1 with left 2 (left 3) or 1 with right 2 (right 3): two different trees.`,
       },
       {
-        title: "Guessing smaller or larger: walking one path down a search tree.",
-        body: `Search compares the target with the current node: smaller goes left, larger goes right, equal stops, null means absent — at most height+1 comparisons, Theta(log n) on a balanced tree and Theta(n) on a degenerate one. Insertion walks the same path to the unique null where the key belongs and attaches a leaf there, preserving the invariant with no restructuring. Example: inserting 20, 10, 30, 5, 15 into an empty tree builds root 20 with left subtree (10 with children 5 and 15) and right child 30; searching for 25 then walks 20 to 30 to null — absent, 2 comparisons. Shape is entirely insertion-order dependent: inserting sorted keys 10, 20, 30 builds a right chain of height 2, and n sorted insertions give height n - 1, turning every operation linear. Edge case: duplicate keys have no BST-default rule — the design must state 'go left', 'go right' or 'reject'; exams use distinct keys unless the policy is given. A shortcut that checks only parents and children can pass a false tree: root 20 with right child 30, and 30 has left child 15, passes every local comparison, yet 15 lies in the right subtree of 20 while being smaller than 20. Searching for 15 goes left at the root and misses it, because search relies on the whole-subtree invariant, equivalently on a low and high bound carried down from every ancestor. That stronger assumption, not the local checks, is what makes discarding a subtree sound.`,
+        title: "Binary search trees",
+        body: `A binary search tree keeps one invariant: for every node, all keys in its left subtree are smaller and all keys in its right subtree are larger.
+
+**Operations, all O(height):**
+- **Search:** compare at the root, go left if smaller, right if larger. The path is unique.
+- **Insert:** search until a null child, attach a new leaf. Duplicates are usually rejected or sent to a convention side.
+- **Min/max:** follow left/right pointers to the end.
+- **Successor of x:** the minimum of x's right subtree if it exists; otherwise the lowest ancestor for which x lies in its left subtree. Predecessor is symmetric.
+
+**Height is everything.** With n nodes the height is between ⌈log₂(n+1)⌉ − 1 (balanced) and n − 1 (a path). Inserting sorted data into a plain BST creates the path, making search O(n), the classic worst case.
+
+**Example.** Insert 50, 30, 70, 20, 40: search 40 visits 50 → 30 → 40; in-order is 20 30 40 50 70.
+
+> **Common traps.** Believing a BST is automatically balanced (it is not; AVL/red-black add balance), and forgetting the invariant is recursive over whole subtrees, not just direct children.
+
+**Quick self-check.** In a BST, the maximum is the rightmost node and the minimum the leftmost.`,
       },
       {
-        title: "Deletion: three cases and why the successor has at most one child.",
-        body: `Deleting a leaf unlinks it. Deleting a node with one child splices that child into its place. Deleting a node with two children copies the inorder successor's key into the node — the successor being the minimum of the right subtree, found by walking left from the right child — then deletes the successor node itself. The successor has no left child by minimality (a left child would be smaller still), so its deletion falls into the one-child case, splicing its possible right child. Example: in the tree above (root 20; left 10 with children 5, 15; right 30), deleting 10 finds successor 15, copies 15 into the node, then removes the old leaf 15; the inorder sequence loses exactly the key 10 and nothing else moves in sorted order. Edge case: copying the predecessor (maximum of the left subtree) is an equally valid algorithm producing a different shape; either preserves inorder-minus-key, and a correct trace must pick one and follow it through.`,
+        title: "BST deletion",
+        body: `BST deletion has three cases, and the third reduces to the first two.
+
+1. **Leaf:** remove it (set the parent's pointer to null).
+2. **One child:** splice it out (the parent points to the child).
+3. **Two children:** replace the node's value with its in-order successor (the minimum of the right subtree), then delete that successor from the right subtree.
+
+Why the successor has at most one child: it is the leftmost node in the right subtree, so it has no left child. Deleting it is therefore case 1 or 2.
+
+**Example:** delete 30 from
+\`50(30(20, 40), 70)\`: 30 has two children. Successor = min(40-subtree) = 40. Replace 30 with 40 and delete the old 40 (a leaf): \`50(40(20), 70)\`. In-order stays sorted: 20 40 50 70.
+
+**Alternative:** use the predecessor (maximum of the left subtree); either keeps the BST property.
+
+**Cost:** O(height) to find, O(height) to delete, no rebalancing in a plain BST (an AVL/red-black tree would rebalance afterwards).
+
+> **Common traps.** Forgetting to handle the successor's right child when splicing, and freeing the node before copying its value.
+
+**Quick self-check.** Deleting the root with two children replaces it with the minimum of the right subtree, keeping the tree valid.`,
       },
       {
-        title: "Expression trees: operators inside, operands at leaves, traversals read the notation back.",
-        body: `An expression tree stores grouping structurally instead of with parentheses: leaves hold operands, internal nodes hold operators, and a binary operator node has exactly its left and right operand subtrees as children. Building from postfix is a stack of trees: push a leaf for each operand; on an operator, pop the right subtree first and the left subtree second, create the operator node with those two children, and push it back — one tree remains at the end. Building from infix first converts to postfix (previous chapter) or inserts parentheses by precedence, then the same stack sweep applies. Reading the tree back is traversal: preorder lists operators before operands (prefix form), inorder lists operands and operators in infix order but needs parentheses restored by precedence and associativity, and postorder reproduces the original postfix exactly. Evaluation is postorder: evaluate children before their operator, so (3 + 4) * 5 computes the + node first, then the * node. Edge case: inorder alone is ambiguous — the tree for (3 + 4) * 5 and the tree for 3 + 4 * 5 share the inorder tokens 3 + 4 * 5 in different groupings, and only the tree shape (or restored parentheses) separates value 35 from value 23.`,
+        title: "Expression trees",
+        body: `An expression tree makes an arithmetic expression into a tree: internal nodes are operators, leaves are operands.
+
+**Building from postfix** (a stack of trees): scan tokens; an operand becomes a one-node tree and is pushed; an operator pops two trees (right first, then left), makes them the children of a new operator node and pushes it. Example \`3 4 + 5 *\`:
+- push 3, push 4;
+- \`+\`: pop 4 (right), 3 (left) ⇒ (+ 3 4);
+- push 5;
+- \`*\`: pop 5 (right), (+ 3 4) (left) ⇒ (* (+ 3 4) 5).
+
+**Reading it back:**
+- post-order gives postfix: \`3 4 + 5 *\`;
+- pre-order gives prefix: \`* + 3 4 5\`;
+- in-order gives infix: \`3 + 4 * 5\`, which needs parentheses \`(3 + 4) * 5\` to preserve the tree.
+
+**Evaluating:** recurse bottom-up, evaluate children, apply the operator: $(3+4)\\cdot5 = 35$.
+
+**Compiler uses:** abstract syntax trees for parsing, symbolic differentiation, and optimisation (constant folding is just evaluation of a subtree).
+
+> **Common traps.** Swapping the left/right children when popping (matters for − and /), and printing in-order without restoring parentheses.
+
+**Quick self-check.** For \`8 3 - 2 /\` the root is /, left is (− 8 3), right is 2: value $(8-3)/2 = 2.5$.`,
       },
       {
-        title: "AVL balance factors and the four rotation cases.",
-        body: `An AVL tree keeps every balance factor bf(node) = height(left) - height(right) inside {-1, 0, 1}; a node reaching bf = +/-2 after insertion or deletion is rebalanced by rotation, bottom-up. The four cases name the tall side twice: LL and RR are single rotations, LR and RL are double (rotate the child opposite, then the node). Example (LL): inserting 30, 20, 10 creates a left chain, bf(30) = 2, so a right rotation at 30 lifts 20 to root with children 10 and 30 — height 1, bf restored, inorder still 10 20 30. Rotations preserve the inorder sequence exactly while reducing height; their cost is O(1) pointer rewiring. The resulting height bound h <= 1.44 log2(n+2) guarantees Theta(log n) search worst-case, purchased with more rotation work on writes than red-black trees, which allow bf up to about 2 log n height but rotate less. Edge case: deletion can unbalance ancestors far above the removed leaf, so rebalancing checks every node on the search path upward, not just the parent.`,
+        title: "AVL trees and rotations",
+        body: `An AVL tree is a BST that keeps its height logarithmic by enforcing a balance condition at every node: $bf = h(\\text{left}) - h(\\text{right}) \\in \\{-1, 0, 1\\}$.
+
+**Rotations** are local pointer rearrangements that preserve the in-order sequence while changing the shape:
+- **LL** (left-heavy, inserted into the left-left): one right rotation.
+- **RR**: one left rotation.
+- **LR** (left-heavy, inserted into the left-right): left rotation on the child, then right on the node.
+- **RL**: right on the child, then left on the node.
+
+\`\`\`widget
+{"kind":"avl"}
+\`\`\`
+
+**Try it.** Load "LR case" (insert 30, 10, 20): after 20 arrives, node 30 is left-heavy but the insertion went right of 10, so a single rotation would not fix it; a double rotation does. Compare "RR case" (10, 20, 30), which needs one left rotation.
+
+**How tall can an AVL tree be?** With $N(h)$ the minimum number of nodes at height $h$: $N(h) = N(h-1) + N(h-2) + 1$ (root plus two minimal subtrees), $N(0) = 1$, $N(1) = 2$: 1, 2, 4, 7, 12, 20, … (Fibonacci-like). Hence $h = O(\\log n)$ and all operations are $O(\\log n)$.
+
+**Insert vs delete.** An insertion needs at most one rebalancing (single or double rotation); a deletion can cascade, because fixing one node can unbalance an ancestor.
+
+> **Common traps.** Mixing up the case names (they describe the imbalance, not the rotation actually applied), and forgetting to update heights after each rotation.
+
+**Quick self-check.** Insert 10, 30, 20: at 10 the right child 30 has a left child 20, the RL case, needing right rotation on 30 then left on 10.`,
       },
       {
-        title: "AVL deletion cascade: fixing one node can unbalance its parent.",
-        body: `Insertion stops rebalancing at the first rotation, because a rotation after insertion restores the subtree's original height; deletion breaks that shortcut. Deleting a node can shrink a subtree's height, and the parent that was balanced against the old taller height can then reach bf = +/-2 even though nothing near the parent changed. The repair therefore walks the whole search path upward from the deletion point to the root: at each ancestor whose balance factor leaves {-1, 0, 1}, rotate by the same four cases (with one deletion-only subtlety — when the tall child has bf = 0, a single rotation is used and counts as the LR or RL tall side being neutral). After a deletion rotation, if the rotated subtree's height is smaller than it was before the deletion, the walk must continue upward, because the grandparent now sees a shorter subtree; if the height is unchanged, the ancestors above are unaffected and the walk may stop. A single deletion can therefore trigger O(log n) rotations in the worst case, one per level on the path, unlike insertion's single fix. Edge case: assuming the first rotation finishes deletion work is the designed wrong answer — the exam's cascade items place the imbalance at two or more ancestors and stop-condition reasoning, not rotation mechanics, decides correctness.`,
+        title: "Heaps and sift operations",
+        body: `A heap is a complete binary tree with an order property: in a max-heap every parent is at least as large as its children (min-heap: at most).
+
+**Shape plus order.** Completeness means an array representation with no gaps: parent $\\lfloor(i-1)/2\\rfloor$, children $2i+1, 2i+2$, height $\\lfloor\\log_2 n\\rfloor$. The order property means the root is the maximum (or minimum), but it does *not* mean the heap is sorted: siblings have no order, and the second largest can be at either child of the root.
+
+\`\`\`widget
+{"kind":"treelab"}
+\`\`\`
+
+**Try it.** Pick "Heap build" and insert values one at a time: each insert appends at the end of the array and sifts up. The highlighted cells are the sift path. Notice the BST beside it has a different shape from the same data.
+
+**Operations.**
+- **Insert:** append, then sift up while the parent is smaller: O(log n).
+- **Extract-max:** take the root, move the last element there, shrink, sift down: O(log n).
+- **Peek:** O(1).
+- **Build-heap:** sift down from the last internal node to the root: O(n), not O(n log n), because most nodes are near the leaves (the sum of heights is linear).
+
+> **Common traps.** Assuming level order or in-order is sorted (neither is), and sifting down from the wrong end when building.
+
+**Quick self-check.** Insert 1 into the min-heap [1? ] … In max-heap [9, 4, 7, 1, 3, 6, 2], insert 8: append at index 7, 8 > 4? parent of 7 is 3 (value 1): 8 > 1 swap → index 3, parent 1 (value 4): 8 > 4 swap → index 1, parent 0 (9): stop. Result [9, 8, 7, 4, 3, 6, 2, 1].`,
       },
       {
-        title: "Heaps: complete shape plus order property, sift operations, linear build.",
-        body: `A binary heap is a complete binary tree (filled level by level, left to right) carrying an order property: in a min-heap every parent is <= its children, so the minimum sits at the root — and nowhere else is global order claimed. Stored 0-based in an array, children of i are 2i+1, 2i+2 and parent is floor((i-1)/2); leaves occupy the second half starting at floor(n/2), and the last internal node is floor((n-2)/2). Insertion appends at the end and sifts up (swap with a smaller parent, repeat); extract-min saves the root, moves the last element to the root, shrinks n, and sifts down (swap with the smaller child, repeat); each is O(log n). Building by repeated insertion costs Theta(n log n), but bottom-up heapify — sifting down from the last internal node to the root — costs Theta(n), because most nodes sit near the leaves with tiny sift heights and the level-work sum n/2 + n/4 + ... telescopes. Edge case: a heap is not a BST — searching for an arbitrary key is Theta(n), and the inorder reading of a heap array is not sorted. The root guarantee follows one ancestor chain at a time: the root is no larger than its child, that child no larger than its grandchild, so following parents upward from any element ends at the root and the root is an extreme. Nothing compares cousins, and nothing compares the left subtree against the right subtree, so extracting that extreme by sifting is logarithmic while finding an arbitrary named key may inspect every node in Theta(n). The array also need not be sorted beyond those parent-child pairs, which is why inorder reading a heap proves nothing about sortedness.`,
+        title: "Heapsort",
+        body: `Heapsort uses the heap as a sorting engine: build once, then repeatedly park the maximum at the shrinking end.
+
+**Algorithm (max-heap, ascending output):**
+1. Build a max-heap from the array: O(n).
+2. For k from n−1 down to 1: swap the root (max) with a[k]; shrink the heap to k; sift down the new root: O(log n) each.
+
+After step 2 the array is sorted ascending: the largest elements were parked from the right.
+
+**Example** [4, 10, 3, 5]: build → [10, 5, 3, 4]; swap 10 with 4, sift → [5, 4, 3 | 10]; swap 5 with 3, sift → [4, 3 | 5, 10]; swap 4 with 3 → [3, 4, 5, 10].
+
+**Complexity:** O(n) + n·O(log n) = O(n log n), in place (O(1) extra), not stable. Compare: quicksort O(n log n) average but O(n²) worst; merge sort O(n log n) guaranteed but O(n) extra; heapsort is the only one that is both guaranteed O(n log n) and in place (though with worse constant factors and cache behaviour).
+
+**Heap as a priority queue:** if you only need the top k, don't sort: build a heap of size k and scan, O(n log k).
+
+> **Common traps.** Forgetting to shrink the heap after each swap, and using a max-heap to produce ascending output without reversing the parked order.
+
+**Quick self-check.** After the first extract in [10, 5, 3, 4] the parked 10 is at the end and the heap is [5, 4, 3].`,
       },
       {
-        title: "Heapsort: build a max-heap once, then park each maximum at the shrinking end.",
-        body: `Heapsort turns the heap's one guarantee — the maximum sits at the root of a max-heap — into a full sort. Build a max-heap over the whole array bottom-up in Theta(n). Then repeat: swap the root (current maximum) with the last element of the still-unsorted prefix, shrink the heap size by one so the parked maximum stays out, and sift the new root down within the shrunken prefix to restore the max-heap property. The array's suffix fills right to left with maxima in descending order of extraction, which is ascending order in place, so the finished array reads sorted ascending. Each pass costs one swap plus an O(log n) sift-down, and there are n passes, giving Theta(n log n) total with O(1) extra space beyond the array. A min-heap variant extracts minima to the front by the mirror procedure, but the standard form is max-heap with maxima parked at the end. Edge case: heapsort is not stable — equal keys can swap relative order during sift-downs — and its build phase is the only linear part; the n extractions are what make the total n log n rather than n.`,
+        title: "Priority queues and heap applications",
+        body: `A priority queue is an ADT: insert an item with a key, extract the minimum (or maximum), peek, optionally decrease-key. A heap is the standard implementation, but the contract is what matters.
+
+**Implementations.**
+
+| structure | insert | extract-max | peek |
+|---|---|---|---|
+| unsorted array | O(1) | O(n) | O(n) |
+| sorted array | O(n) | O(1) | O(1) |
+| binary heap | O(log n) | O(log n) | O(1) |
+| balanced BST | O(log n) | O(log n) | O(log n) |
+
+**Applications.**
+- **Top-k**: keep a min-heap of size k while scanning n items: O(n log k), far better than sorting when k ≪ n.
+- **K-way merge**: put the head of each of k sorted lists in a heap: O(N log k) for N total items.
+- **Running median**: keep the lower half in a max-heap and the upper half in a min-heap, rebalancing so their sizes differ by at most 1. The median is one of the two roots: O(log n) per element.
+- **Dijkstra**: extract the minimum tentative distance: O((V + E) log V).
+- **Huffman coding**: repeatedly merge the two smallest weights: O(n log n).
+- **Event simulation**: the next event is the minimum timestamp.
+
+**Heap versus sorting.** A priority queue answers "what is the max now" repeatedly, without paying for a full sort; a heap is a partial order, which is all those applications need.
+
+> **Common traps.** Using a heap when you need the elements in sorted order (you must extract them all), and needing stable ordering among equal keys (heaps are not stable; add a sequence number to the key).
+
+**Quick self-check.** For the top-3 of 1000 items, a heap of size 3 costs about 1000·log₂3 operations instead of 1000·log₂1000 for a full sort.`,
       },
       {
-        title: "Heap applications: keep only k, merge k streams, and hold a running median.",
-        body: `Three standard patterns reuse the same sift operations with a size invariant replacing the whole-array sort. Top-k largest: maintain a min-heap holding only the k best candidates seen so far; its root is the weakest retained value, so a new stream value replaces the root only when larger, guaranteeing the heap always holds exactly the k largest values seen — O(n log k) time and O(k) space instead of sorting all n. Merge k sorted lists: seed a min-heap with the current head of each list tagged by its list index, repeatedly pop the smallest head to the output and push that list's next element; the heap size stays at most k, giving O(total elements log k). Streaming median: split seen values into a max-heap low half and a min-heap high half whose sizes differ by at most one and where every low value is at most every high value; the median is always at a root — the low root for odd counts, the average of both roots for even counts — updated in O(log n) per arriving value. Edge case for top-k: when k equals n the pattern degenerates to sorting, and for streaming median the invariant, not any single root read, is what must be restored after every insertion.`,
+        title: "Choosing a structure and a trap checklist",
+        body: `Match the structure to the operations, then re-check the edge cases.
+
+**Decision guide.**
+- Need sorted traversal or range queries? Balanced BST (AVL/red-black) or segment tree.
+- Need only the max/min repeatedly? Heap.
+- Need membership or lookup by key? Hash table (average O(1)).
+- Need FIFO/LIFO order? Queue/stack from the previous chapter.
+- Need prefix queries? Trie.
+- Need disk-based ordered access? B-tree.
+
+**Complexities to have at hand.**
+- BST search/insert/delete: O(h), h from O(log n) to O(n−1).
+- AVL/red-black: O(log n) guarantee.
+- Heap insert/extract: O(log n); build-heap O(n); heapsort O(n log n).
+- Traversal of a tree: O(n) always.
+
+**Trap checklist.**
+- Height convention: edges versus levels (state it).
+- Leaves: n₀ = n₂ + 1 for binary trees.
+- Complete tree array: parent ⌊(i−1)/2⌋, children 2i+1, 2i+2.
+- In-order sorted applies only to BSTs.
+- pre+post is not enough to reconstruct; in-order is required (and distinct keys).
+- A heap is not sorted; second largest is one of the root's children.
+- AVL rotation names refer to the imbalance, not the rotation applied.
+- Deleting from a BST with two children uses the successor (or predecessor).
+- Heapsort is in place and O(n log n) but not stable.
+- Build-heap is O(n), not O(n log n).
+
+**Exam strategy.** Draw the tree, label the invariants (BST order, heap order, AVL balance), and for any "minimum height" question compare with the balanced bound ⌈log₂(n+1)⌉ − 1.
+
+**Quick self-check.** For 1000 nodes, a balanced BST has height about 9–10, a heap height exactly 9 (⌊log₂1000⌋), and a skewed BST up to 999.`,
       },
     ],
     worked: [
       {
-        title: "All four traversals of one tree, recursively.",
-        body: `Tree: root 5; 5's left child 3 with children 1 (left) and 4 (right); 5's right child 7 with children 6 (left) and 8 (right). Preorder (node, left, right): emit 5; descend left — emit 3, then 1, then 4; descend right — emit 7, then 6, then 8. Sequence: 5 3 1 4 7 6 8. Inorder (left, node, right): subtree 3 emits 1 3 4 (left leaf 1, node 3, right leaf 4); then root 5; subtree 7 emits 6 7 8. Sequence: 1 3 4 5 6 7 8 — ascending, certifying the BST invariant on this tree. Postorder (left, right, node): subtree 3 emits 1 4 3; subtree 7 emits 6 8 7; root last. Sequence: 1 4 3 6 8 7 5. Level order (queue): dequeue 5 enqueuing 3, 7; dequeue 3 enqueuing 1, 4; dequeue 7 enqueuing 6, 8; then 1, 4, 6, 8 emit with no children. Sequence: 5 3 7 1 4 6 8. Only the placement of the 'emit node' line among the two recursive calls (and the queue for breadth) changes between these four traces.`,
+        title: "Four traversals of one tree",
+        body: `Take the tree with root 5, left child 3 (children 1 and 4), right child 8 (children 7 and 9), and write all four traversals.
+
+| order | rule | sequence |
+|---|---|---|
+| pre | node, left, right | 5 3 1 4 8 7 9 |
+| in | left, node, right | 1 3 4 5 7 8 9 |
+| post | left, right, node | 1 4 3 7 9 8 5 |
+| level | BFS by queue | 5 3 8 1 4 7 9 |
+
+**Checks.** In-order is sorted because it is a BST: 1 3 4 5 7 8 9 ✓. Pre-order starts with the root 5 and post-order ends with it. Level-order groups by depth: one node at depth 0, two at depth 1, four at depth 2.
+
+**Why the orders matter.** In-order extracts sorted data from a BST; post-order evaluates expression trees (children before parent); pre-order copies or serialises (root first); level-order checks completeness and prints by depth.
+
+**Lesson.** The four orders are the same DFS/BFS code with the visit placed before, between, after, or queued.`,
       },
       {
-        title: "BST insert, search, then two-child deletion.",
-        body: `Insert 20, 10, 30, 5, 15, 25. Placements: 20 root; 10 left of 20; 30 right of 20; 5 left of 10; 15 right of 10; 25 left of 30. Shape: 20 with left (10: left 5, right 15) and right (30: left 25). Search for 15: at 20, 15 < 20 go left; at 10, 15 > 10 go right; at 15, equal — found in 3 comparisons. Search for 25: 20 to 30 (right) to 25 (left) — found in 3. Now delete 20 (two children, the root): successor is the minimum of the right subtree — from 30 walk left to 25, which has no left child. Copy 25 into the root (root key becomes 25, structure unchanged), then delete the old 25 leaf under 30. Resulting tree: root 25, left subtree 10 (5, 15) untouched, right child 30 with no left child. Inorder before deletion: 5 10 15 20 25 30; after: 5 10 15 25 30 — exactly the deleted key removed, the certification every deletion trace must pass.`,
+        title: "BST insert, search and a two-child delete",
+        body: `Insert 50, 30, 70, 20, 40, 60, 80 into a BST, search 40, then delete 30.
+
+**After inserts:**
+\`\`\`
+        50
+       /  \\
+      30   70
+     / \\   / \\
+    20 40 60 80
+\`\`\`
+In-order: 20 30 40 50 60 70 80.
+
+**Search 40:** 40 vs 50 → left; 40 vs 30 → right; 40 = 40: found. Three comparisons, path 50 → 30 → 40.
+
+**Delete 30** (two children): the in-order successor is the minimum of the right subtree = 40. Copy 40 into the node, then delete the old 40 (a leaf):
+\`\`\`
+        50
+       /  \\
+      40   70
+     /    / \\
+    20   60 80
+\`\`\`
+In-order: 20 40 50 60 70 80: still sorted ✓.
+
+**Costs.** Each operation is O(height) = O(log n) here, since the tree is balanced. Inserting sorted data would have made it a path and each operation O(n).
+
+**Lesson.** BST operations are proportional to the height, and deletion with two children reduces to deleting the successor, which has at most one child.`,
       },
       {
-        title: "AVL LR case: insert 30, 10, 20.",
-        body: `Insert 30: root alone, height 0. Insert 10: left child of 30; heights: bf(10) = 0, bf(30) = height(left subtree 1) - height(right 0) = +1 — legal, no rotation. Insert 20: at root 30, 20 < 30 go left; at 10, 20 > 10 attach as right child. Shape is a zigzag: 30 left child 10, 10 right child 20. Heights (null = -1, leaf = 0, node = 1 + taller child): bf(20) = 0 and bf(10) = height(null) - height(20 subtree) = -1 - 0 = -1, both legal. At the root, bf(30) = height(10 subtree) - height(null) = 1 - (-1) = +2 — a violation, at the highest unbalanced node on the path. The tall side of 30 is its left, and the tall side of left child 10 is its right: this is the LR case, needing a double rotation — first a left rotation at 10 (20 rises above 10, taking 10 as its left child), then a right rotation at 30 (20 becomes root). Final tree: root 20, left child 10, right child 30, height 1 (edges), all balance factors 0. Inorder before rotation 10 20 30, after rotation 10 20 30 — rotations rewired structure without touching sorted order, which is the invariant that certifies correctness.`,
+        title: "The AVL LR case",
+        body: `Insert 30, 10, 20 into an AVL tree: the LR case.
+
+- Insert 30: root.
+- Insert 10: left of 30.
+- Insert 20: right of 10.
+
+At node 30, the left subtree has height 2 and the right height 0: $bf = +2$. The insertion went into the *right* subtree of the left child (10 → 20), so a single right rotation at 30 would leave 20 as 10's right child and still unbalanced. Sequence:
+1. Rotate left at 10: 20 becomes the left child of 30, with 10 as 20's left.
+2. Rotate right at 30: 20 becomes the root, 10 its left, 30 its right.
+
+Final tree:
+\`\`\`
+    20
+   /  \\
+  10   30
+\`\`\`
+Balance factors all 0, height 1.
+
+**Contrast.** Inserting 10, 20, 30 (RR case) needs one left rotation only; inserting 10, 30, 20 (RL) needs a right then a left.
+
+**Lesson.** The case is named by where the insertion lies relative to the unbalanced node (left-left, left-right, …), and the double cases need the child rotated first.`,
       },
       {
-        title: "Bottom-up min-heap build, then extract-min.",
-        body: `Array [4, 1, 3, 2, 16, 9, 10], n = 7 (0-based). Last internal node is floor((7-2)/2) = 2. Sift down at index 2 (value 3): children indices 5 (9) and 6 (10) are both larger, no swap. Sift down at index 1 (value 1): children 3 (2) and 4 (16); 1 is smallest, no swap. Sift down at index 0 (value 4): children 1 (1) and 2 (3); smallest child is index 1 with value 1, swap: array becomes [1, 4, 3, 2, 16, 9, 10]. Continue sifting at index 1 (value 4): children 3 (2) and 4 (16); swap with index 3: [1, 2, 3, 4, 16, 9, 10]. Index 3 has no children within n = 7, stop. Heap built: [1, 2, 3, 4, 16, 9, 10]. Extract-min: return 1; move last element 10 to the root, n = 6, array [10, 2, 3, 4, 16, 9]. Sift down root: children 2 (index 1) and 3 (index 2); swap with 2: [2, 10, 3, 4, 16, 9]. Sift at index 1 (value 10): children 4 (index 3) and 16 (index 4); swap with 4: [2, 4, 3, 10, 16, 9]. Index 3's children (7, 8) are beyond n = 6, stop. Extracted minimum 1, final heap [2, 4, 3, 10, 16, 9] with 2 at the root.`,
+        title: "Bottom-up heap build and extract-min",
+        body: `Build a min-heap bottom-up from [9, 4, 7, 1, 3, 6, 2], then extract the minimum.
+
+**Build.** Start sifting down from the last internal node, index ⌊7/2⌋ − 1 = 2.
+
+- i = 2 (value 7, children 6 at 5 and 2 at 6): smallest child 2 → swap: [9, 4, 2, 1, 3, 6, 7].
+- i = 1 (4, children 1 and 3): smallest 1 → swap: [9, 1, 2, 4, 3, 6, 7]; 4 at index 3 has no children → stop.
+- i = 0 (9, children 1 and 2): smallest 1 → swap: [1, 9, 2, 4, 3, 6, 7]; now 9 at index 1 has children 4 and 3: smallest 3 → swap: [1, 3, 2, 4, 9, 6, 7]; index 4 has no children.
+
+Final heap array: [1, 3, 2, 4, 9, 6, 7]. Every parent ≤ its children ✓.
+
+**Extract-min.** Save 1; move the last element 7 to the root; shrink to 6: [7, 3, 2, 4, 9, 6]. Sift down: children 3 and 2 → 2 smallest → swap [2, 3, 7, 4, 9, 6]; at index 2, child 6 → 7 > 6 → swap [2, 3, 6, 4, 9, 7]. Return 1; the heap is valid again.
+
+**Cost.** Build is O(n) (most nodes are near the bottom); each extraction is O(log n).`,
       },
       {
-        title: "Worked variant: insert 1 into a min-heap by sifting up.",
-        body: `Start from the valid min-heap [2, 4, 3, 10, 16, 9] with n = 6, indices 0 to 5, and insert key 1. Step 1: append at index 6, giving [2, 4, 3, 10, 16, 9, 1], because a heap stays complete by filling the next level-order slot. Step 2: the parent of index 6 is floor((6 - 1) / 2) = 2, holding 3; since 1 is smaller, swap them, giving [2, 4, 1, 10, 16, 9, 3]. Step 3: the parent of index 2 is floor((2 - 1) / 2) = 0, holding 2; since 1 is smaller, swap again, giving [1, 4, 2, 10, 16, 9, 3], which matches the verified Python sift-up trace. Step 4: index 0 has no parent, so sifting stops with 1 at the root. Step 5, verify every parent-child pair: 1 is at most 4 and 2, 4 is at most 10 and 16, and 2 is at most 9 and 3, so the heap property holds everywhere even though the array as a whole is not sorted. Step 6: contrast the cost driver with bottom-up building; this insertion sifted two levels because the new key was tiny, while inserting a huge key into a min-heap would swap zero times, and neither case settles sortedness of the remaining elements.`,
+        title: "Reconstruction from pre-order and in-order",
+        body: `Reconstruct the tree from pre-order 5 3 1 4 8 7 9 and in-order 1 3 4 5 7 8 9.
+
+**Step 1.** The first pre-order element is the root: 5. In-order splits it: left [1, 3, 4] (3 nodes), right [7, 8, 9].
+
+**Step 2, left.** The next 3 pre-order elements are [3, 1, 4]: root 3. In-order of this part is [1, 3, 4]: left [1], right [4].
+- 1 is a leaf (single element).
+- 4 is a leaf.
+
+**Step 3, right.** Pre-order [8, 7, 9]: root 8. In-order [7, 8, 9]: left [7], right [9].
+
+Tree:
+\`\`\`
+        5
+       / \\
+      3   8
+     / \\  / \\
+    1  4 7   9
+\`\`\`
+
+**Check with post-order** (left, right, node): 1 4 3 7 9 8 5.
+
+**Why it works.** In-order gives the size of each subtree around the root; pre-order gives the root first (post-order would give it last). The recursion consumes exactly those sizes.
+
+**Lesson.** Two traversals are enough only when one of them is in-order (the only one that separates left from right).`,
       },
       {
-        title: "Worked: AVL RR case — insert 10, 20, 30, one left rotation.",
-        body: `Insert 10: root alone. Insert 20: right child of 10, bf(10) = -1, legal. Insert 30: right child of 20, building a right chain 10-20-30. Heights now give bf(20) = 0 - 0 = 0 for its children null and 30, but at the root bf(10) = height(null = -1) - height(20 subtree = 1) = -2, a violation. The tall side of 10 is its right, and the tall side of its right child 20 is also its right: the RR case, repaired by one left rotation at 10. The rotation lifts 20 to the root, 10 becomes 20's left child, and 30 stays 20's right child. Final tree: root 20 with children 10 and 30, height 1, all balance factors 0. Inorder reads 10 20 30 both before and after the rotation — the rotation rewired shape only. Naming check: the case is named by the two tall sides (right then right), and a single rotation toward the tall side is the whole repair, unlike the double rotations the zigzag cases need.`,
-      },
-      {
-        title: "Worked: AVL RL case — insert 10, 30, 20, a double rotation.",
-        body: `Insert 10: root alone. Insert 30: right child of 10, bf(10) = -1, legal. Insert 20: at root 10 go right, at 30 go left, attaching as 30's left child — a zigzag 10-30-20. Balances: bf(20) = 0; bf(30) = height(20 subtree = 0) - height(null = -1) = +1, legal; at the root bf(10) = height(null = -1) - height(30 subtree = 1) = -2, the violation. The tall side of 10 is its right, but the tall side of its right child 30 is its left: the RL case, needing a double rotation. First a right rotation at 30 lifts 20 above 30 (20 takes 30 as right child, 10 keeps 20 as right child); then a left rotation at 10 lifts 20 to the root. Final tree: root 20, left child 10, right child 30, height 1, all balance factors 0, inorder still 10 20 30. A single left rotation at 10 alone would leave 30 unbalanced on top, which is exactly why the zigzag must rotate the child first — the middle key 20 has to become the root of the three.`,
-      },
-      {
-        title: "Worked: AVL deletion cascade — deleting leaf 84 rotates at 75, then again at 51.",
-        body: `Start from the AVL tree built by inserting 20, 51, 84, 7, 10, 69, 13, 47, 75, 8, 65, 28, 5, 12 (shape verified by simulation): root 51; left subtree rooted 10 with 7 (children 5, 8) and 20 (children 13 with left 12, and 47 with left 28); right subtree rooted 75 with 69 (left 65) and right leaf 84. Delete leaf 84. Step 1: node 75 now has left subtree height 1 (through 69 to 65) and right height -1, so bf(75) = +2; its left child 69 has bf = +1, the LL case, so one right rotation at 75 lifts 69 to head that subtree with children 65 and 75. Step 2: that subtree's height dropped from 2 to 1, so root 51 now compares left height 3 (10-20-13-12) against right height 1, giving bf(51) = +2 — the deletion's second, higher imbalance. Step 3: 51's left child 10 has bf = -1 (its right subtree 20 is taller), so this is the LR case: left-rotate at 10, then right-rotate at 51, lifting 20 to the root. Final tree: root 20; left 10 with 7 (5, 8) and 13 (left 12); right 51 with 47 (left 28) and 69 (65, 75). Inorder after: 5 7 8 10 12 13 20 28 47 51 65 69 75 — exactly the original keys minus 84. The lesson is the walk: one leaf deletion restructured at 75 and again at 51, because the first rotation shrank a height the root depended on.`,
-      },
-      {
-        title: "Worked: reconstruct from preorder and inorder, then check with postorder.",
-        body: `Given preorder 5 3 1 4 7 6 8 and inorder 1 3 4 5 6 7 8 with distinct keys. Step 1: the first preorder key 5 is the root; in inorder, 5 splits keys into left [1, 3, 4] and right [6, 7, 8], each of size 3. Step 2: the next 3 preorder keys, 3 1 4, form the left subtree; its root is 3, and within inorder [1, 3, 4] its left slice is [1] and right slice is [4], so 3 has children 1 and 4. Step 3: the remaining preorder keys 7 6 8 form the right subtree; root 7 splits inorder [6, 7, 8] into left child 6 and right child 8. Step 4: reassemble — root 5, left child 3 with children 1 and 4, right child 7 with children 6 and 8. Step 5, the mandatory check: read this tree's postorder (left, right, node) to get 1 4 3 6 8 7 5, matching the independent traversal of the same shape from the traversal concepts. If a reconstructed postorder disagreed, a slice boundary was mis-sized — here it agrees, certifying the reconstruction.`,
-      },
-      {
-        title: "Worked: build an expression tree from postfix 3 4 + 5 *, evaluate and read back.",
-        body: `Scan the postfix tokens with a stack of trees. Step 1: push leaf 3, push leaf 4 — stack [3, 4]. Step 2: token '+', pop right leaf 4 then left leaf 3, create node + with those children, push it — stack [+]. Step 3: push leaf 5 — stack [+, 5]. Step 4: token '*', pop right leaf 5 then left subtree +, create root * — one tree remains: root *, left child + with leaves 3 and 4, right leaf 5. Evaluation is postorder: the + node computes 3 + 4 = 7 first, then the root computes 7 * 5 = 35. Read-back by traversal: preorder gives * + 3 4 5, the prefix form; postorder gives 3 4 + 5 *, the original postfix; inorder gives the flat tokens 3 + 4 * 5, which needs parentheses restored by precedence to read as (3 + 4) * 5 — without them it would misread as 3 + (4 * 5) = 23. The tree shape, not the token order, is what fixes the value at 35, and every position above matches the executed builder.`,
-      },
-      {
-        title: "Worked: one heapsort pass — max-heap build, then park the maximum.",
-        body: `Start from [4, 1, 3, 2, 16, 9, 10], n = 7. Step 1, build a max-heap bottom-up (sift down from index 2, then 1, then 0): the verified result is [16, 4, 10, 2, 1, 9, 3], with 16 at the root and every parent at least its children (4 over 2, 1; 10 over 9, 3). Step 2, extract-max pass: swap the root 16 with the last element 3, giving [3, 4, 10, 2, 1, 9, 16], and shrink the heap to the first 6 elements — 16 is parked in its final sorted position. Step 3, sift the displaced 3 down from the root: children 4 (index 1) and 10 (index 2), swap with the larger child 10, giving [10, 4, 3, 2, 1, 9, 16]; at index 2 the children within size 6 are 9 (index 5) and none at index 6, so swap 3 with 9, giving [10, 4, 9, 2, 1, 3, 16]. Step 4: the prefix [10, 4, 9, 2, 1, 3] is again a max-heap with 10 at the root, ready for the next pass. Repeated passes park 10, then 9, then 4, 3, 2, 1, leaving the whole array ascending.`,
-      },
-      {
-        title: "Worked: heap applications — top-3, merge 3 lists, streaming median.",
-        body: `Part 1, top-3 largest of stream 5, 1, 9, 3, 7, 2, 8 using a min-heap of size at most 3 (root = weakest retained). Fill to {5}, {1, 5}, {1, 5, 9}; then 3 replaces root 1 giving {3, 5, 9}; 7 replaces root 3 giving {5, 7, 9}; 2 is rejected because it does not beat root 5; 8 replaces root 5 giving {7, 8, 9}. Final top-3: 7, 8, 9, each step verified. Part 2, merge [1, 4, 7], [2, 3, 8], [5, 6]: seed a min-heap with heads (1, 2, 5); repeatedly pop the smallest head and push that list's successor — pops run 1 (push 4), 2 (push 3), 3, 4 (push 7), 5 (push 6), 6, 7, 8, the merged order 1 through 8. Part 3, streaming median of 5, 2, 8, 1, 9: keep a max-heap low half and a min-heap high half, sizes differing by at most one, every low value at most every high value. After 5: low {5}, median 5. After 2: low {2}, high {5}, median (2 + 5) / 2 = 3.5. After 8: low {5, 2}, high {8}, median 5. After 1: low {2, 1}, high {5, 8}, median (2 + 5) / 2 = 3.5. After 9: low {5, 2, 1}, high {8, 9}, median 5. The median sequence 5, 3.5, 5, 3.5, 5 is the executed trace, and no array was ever re-sorted.`,
+        title: "An expression tree from postfix",
+        body: `Build an expression tree from the postfix string \`3 4 + 5 *\`, then read it three ways.
+
+**Stack of trees.**
+- 3: push [3]
+- 4: push [3, 4]
+- +: pop 4 (right), pop 3 (left) ⇒ (+ 3 4), push
+- 5: push [(+ 3 4), 5]
+- *: pop 5 (right), pop (+ 3 4) (left) ⇒ (* (+ 3 4) 5)
+
+Tree:
+\`\`\`
+      *
+     / \\
+    +   5
+   / \\
+  3   4
+\`\`\`
+
+**Traversals.**
+- post-order: 3 4 + 5 * (the original postfix)
+- pre-order: * + 3 4 5 (prefix)
+- in-order: 3 + 4 * 5, which must be parenthesised as (3 + 4) * 5 to represent the tree.
+
+**Evaluation** (bottom-up): 3 + 4 = 7; 7 * 5 = 35.
+
+**Lesson.** Postfix is a linear encoding of the tree, and a stack rebuilds it in O(n). The same tree gives all three notations.`,
       },
     ],
     exam: [
       {
-        question: "Practice: Which procedure correctly validates that a binary tree is a BST (all keys distinct)? (A) Check every node against its two immediate children only (B) Carry (low, high) bounds down from the root, requiring low < key < high at each node (C) Check that level-order output is sorted ascending (D) Check that the root is the median of all keys",
-        answer: "Correct: (B). Bounds propagate the whole-subtree invariant: the root accepts (-inf, +inf); a left child inherits (low, key) and a right child inherits (key, high), so every descendant is checked against every ancestor, exactly as the BST definition requires. (A) fails on a grandchild violation: root 20 with right child 30, and 30's left child 15 — every parent-child comparison passes (20 < 30 and 15 < 30), yet 15 sits in the right subtree of 20 while being smaller than 20, violating the ancestor bound that only (B) carries down. (C) checks the wrong order: level order is by depth, so a perfectly valid BST emits 20 10 30 5 15... in level order, which is not sorted even though the tree is a BST — the test would reject valid trees. (D) describes a balanced-tree construction from sorted data, not a property of an arbitrary BST, whose root need not be the global median.",
+        question: `GATE-style MCQ (1 mark). In a binary tree with 10 nodes of degree 2, the number of leaves is
+
+(A) 9
+(B) 10
+(C) 11
+(D) 20`,
+        answer: `The correct choice is **(C): 11**.
+
+In any binary tree $n_0 = n_2 + 1$: leaves exceed two-child nodes by exactly one. (A) is $n_2 - 1$, (B) forgets the +1, (D) doubles. Trap: the formula holds for any binary tree, not just full ones.
+`,
       },
       {
-        question: "Practice: Keys 1, 2, ..., n are inserted in ascending order into an initially empty plain BST (no rebalancing). Height (edges, n nodes) and search cost for the largest key are: (A) Theta(log n) and Theta(log n) (B) n - 1 and Theta(n) (C) ceil(log2(n+1)) - 1 and Theta(log n) (D) 1.44 log2(n+2) and Theta(log n)",
-        answer: "Correct: (B). Every new key is larger than all existing ones, so each insertion walks the single right spine to its end and extends a chain: after n insertions the tree is a vertical line of height n - 1 edges, and finding the largest key traverses all n nodes. (A) describes random-order insertion in expectation (about 2.99 ln n height), not adversarial sorted order — the question specifies the order precisely to exclude it. (C) is the minimum possible height over all binary trees with n nodes (a perfect tree), unattainable under this insertion rule. (D) is the AVL guarantee, which requires rebalancing rotations this plain BST does not perform. The trio — worst n-1, best ceil(log2(n+1))-1, AVL-capped 1.44 log2(n+2) — is the standard answer set; picking by which mechanism the question names is the whole skill.",
+        question: `GATE-style MCQ (1 mark). A complete binary tree has 20 nodes. Its height (edges on the longest path) is
+
+(A) 3
+(B) 4
+(C) 5
+(D) 19`,
+        answer: `The correct choice is **(B): 4**.
+
+A complete tree with $n$ nodes has height $\\lfloor\\log_2 n\\rfloor = \\lfloor 4.32\\rfloor = 4$. (A) is $\\lceil\\log_2 20\\rceil - 1$? no, it is too small: $2^{4}-1 = 15 < 20 \\le 31 = 2^{5}-1$, so height 4. (D) is a path. Trap: height conventions; here edges, so a 20-node complete tree fills levels 0–3 (15 nodes) and part of level 4.
+`,
       },
       {
-        question: "Practice: Time to build a binary heap from an unsorted array of n elements: (A) Theta(n log n) bottom-up, Theta(n) by repeated insertion (B) Theta(n^2) either way (C) Theta(n) bottom-up heapify, Theta(n log n) by repeated insertion (D) Theta(n log n) either way, because each element must rise log n levels",
-        answer: "Correct: (C). Bottom-up heapify sifts down starting at the last internal node: nodes near the leaves sift only a level or two, and the level costs — about n/2 nodes doing 1 step, n/4 doing 2, and so on — sum to a geometric series bounded by a constant times n, hence Theta(n). Repeated insertion pays up to log n sift-ups for each of n elements in the worst case, Theta(n log n). (A) swaps the two methods' costs — the exact reversal the question is designed around. (B) Theta(n^2) would require linear sift heights, but heap height is logarithmic in n. (D) asserts every element rises log n levels; in bottom-up build most elements are already near their final depth, and in insertion the average rise is far below the worst case for random orders — worst-case bounds come from the level-sum argument, not from multiplying n by log n uniformly.",
+        question: `GATE-style MCQ (1 mark). The in-order traversal of a binary search tree always yields
+
+(A) the level order
+(B) the keys in sorted order
+(C) the insertion order
+(D) a heap`,
+        answer: `The correct choice is **(B)**.
+
+In-order visits left subtree, node, right subtree; the BST invariant puts all smaller keys left and larger right, so the sequence is ascending. (A) is breadth-first, (C) depends on insertions, (D) is a shape property. Trap: this holds only for BSTs, not for arbitrary binary trees or heaps.
+`,
       },
       {
-        question: "Practice: A 0-based array holds a complete binary tree of n = 7 nodes. The children of index 2, its parent, and the last internal (non-leaf) index are: (A) Children 5, 6; parent 0; last internal 2 (B) Children 4, 5; parent 1; last internal 3 (C) Children 5, 6; parent 1; last internal 3 (D) Children 6, 7; parent 0; last internal 3",
-        answer: "Correct: (A). 0-based formulas: left child 2i+1 = 5, right child 2i+2 = 6; parent floor((i-1)/2) = floor(1/2) = 0; leaves begin at floor(n/2) = 3, so the last internal node is index 2, which correctly has both children present. (B) uses 1-based formulas (children 2i, 2i+1 give 4, 5; parent i/2 = 1) on 0-based data — the convention-mixing error this question targets. (C) keeps 0-based children but miscomputes the parent as the 1-based result 1 and places the last internal node inside the leaf range, contradicting its own child indices (index 3's children 7, 8 would not exist for n = 7). (D) shifts every formula by one, as if the array were 1-based with a dummy at index 0 holding a real node. State the base first; the formulas follow mechanically.",
+        question: `GATE-style MCQ (1 mark). Which pair of traversals always determines a binary tree uniquely (distinct keys)?
+
+(A) pre-order and post-order
+(B) pre-order and in-order
+(C) level-order and post-order
+(D) pre-order alone`,
+        answer: `The correct choice is **(B)**.
+
+In-order separates the left and right subtrees around the root; pre-order identifies the root first (post-order identifies it last). (A) is ambiguous for single-child nodes, (C) is missing the split information in general, (D) cannot distinguish shapes. Trap: two traversals suffice only with in-order.
+`,
       },
       {
-        question: "Practice: A valid min-heap array begins [2, 4, 3, 10, 16, 9, ...]. Which statement must hold? (A) The array is in ascending order (B) 2 is the minimum, but finding a named key such as 9 can require inspecting every element (C) Its inorder reading is ascending (D) Every element is smaller than its parent",
-        answer: "Correct: (B). Following parent links upward from any element ends at the root, and each step is no larger than the child below it in a min-heap, so the root value 2 is the minimum; but the heap property never compares cousins or left and right subtrees, so there is no search path that must contain 9, and locating it can take Theta(n) inspection. (A) is refuted already by 4 followed by 3, and heap validity never promised global order. (C) confuses heaps with binary search trees: inorder ascending is the BST guarantee, while this heap reads positionally, for example 10, 4, 16, 2, 9, 3 across its levels. (D) reverses the min-heap direction, since parents are at most their children, not greater than them.",
+        question: `GATE-style MCQ (1 mark). In a max-heap, the second largest element is always
+
+(A) the left child of the root
+(B) the right child of the root
+(C) one of the root's children
+(D) at the last array position`,
+        answer: `The correct choice is **(C)**.
+
+The only element guaranteed larger than both children is the root. Every other node is at least as deep as level 1 and has the root as an ancestor, so the second largest must be a child of the root (left or right, depending on which is larger). (A) and (B) are each only sometimes true; (D) is the last leaf, usually the smallest. Trap: a heap does not sort siblings, so you cannot know which child it is without comparing.
+`,
       },
       {
-        question: "Practice: In an AVL tree, inserting 10, 20, 30 needs which repair, and inserting 10, 30, 20 needs which? (A) Both single left rotations at the root; (B) RR single left rotation for the first, RL double (right at 30, then left at 10) for the second; (C) Both double rotations; (D) LR double for the first, RL double for the second",
-        answer: "Correct: (B). The first builds a right chain 10-20-30: tall side right at the root and tall side right at its child, the RR case, fixed by one left rotation lifting 20. The second builds the zigzag 10-30-20: tall side right at the root but left at its child 30, the RL case, fixed by a right rotation at 30 first and then a left rotation at 10, again lifting 20. (A) fails the zigzag because one left rotation at 10 leaves 30 holding 20 on its left above a now-taller left — still unbalanced. (C) wastes a rotation on the straight chain and misnames it. (D) mirrors the first case to the wrong side; no left-heavy node exists in either sequence.",
+        question: `GATE-style MCQ (1 mark). Insert 10, 30, 20 into an AVL tree. The required rotation is
+
+(A) LL: right rotation
+(B) RR: left rotation
+(C) LR: left on the child then right on the node
+(D) no rotation`,
+        answer: `The correct choice is **(C)**.
+
+After the three inserts, node 10 is right-heavy with its right child 30 left-heavy: the insertion is in the right subtree of the left child, the LR case. A single right rotation would keep the imbalance, so the child rotates left first, then the node rotates right. The result is 20 with children 10 and 30.
+
+(A) is for left-left insertion, (B) for a right-right chain (10, 20, 30). Trap: the case name comes from the path of the imbalance, not from the final rotation.
+`,
       },
       {
-        question: "Practice: After an AVL deletion rotation, when must rebalancing continue above the rotated node? (A) Always, to the root; (B) Never — the first rotation always finishes; (C) Only when the rotated subtree's height decreased, because ancestors were balanced against the taller height; if height is unchanged, ancestors are unaffected; (D) Only for insertions, never deletions",
-        answer: "Correct: (C). Deletion can shrink a subtree, and a parent balanced against the old height can violate at bf = +/-2 after the shrink — the cascade in the worked trace rotated at 75 and then at 51 precisely because the first fix shortened the subtree root 51 measured. If a rotation leaves the subtree height unchanged, every ancestor sees the same height as before and the walk may stop. (A) over-works: continuing past an unchanged height wastes rotations and can disturb nothing-to-fix ancestors. (B) is the insertion rule misapplied to deletion; insertion rotations restore the original height, which is why stopping is correct there. (D) states the contrast backwards.",
+        question: `GATE-style MCQ (1 mark). Building a heap from n arbitrary values by bottom-up sifting takes
+
+(A) O(1)
+(B) O(log n)
+(C) O(n)
+(D) O(n log n)`,
+        answer: `The correct choice is **(C): O(n)**.
+
+Sift-down from the last internal node to the root: the sum of subtree heights over all nodes is linear (most nodes are near the leaves), so the tight bound is O(n), even though n inserts would be O(n log n). (D) is the loose bound you get by charging O(log n) to every node. Trap: build-heap is linear; individual operations afterwards are logarithmic.
+`,
       },
       {
-        question: "Practice: Preorder is 5 3 1 4 7 6 8 and inorder is 1 3 4 5 6 7 8 (distinct keys). The tree's postorder is: (A) 5 3 1 4 7 6 8 (B) 1 3 4 5 6 7 8 (C) 1 4 3 6 8 7 5 (D) Not uniquely determined",
-        answer: "Correct: (C) 1 4 3 6 8 7 5. Root 5 splits inorder into left [1, 3, 4] and right [6, 7, 8]; the next preorder key 3 roots the left subtree with children 1 and 4, and 7 roots the right with children 6 and 8. Postorder reads each subtree left, right, then node: 1 4 3 for the left, 6 8 7 for the right, then 5. (A) copies the preorder and (B) copies the inorder — neither is a postorder reading of this shape. (D) is the answer for preorder-plus-postorder without inorder on a non-full tree; preorder plus inorder with distinct keys always determines the tree uniquely by the root-split recursion.",
+        question: `GATE-style written question (2 marks). For the tree with root 8, left 3 (children 1 and 6), right 10 (right child 14), give pre-order, in-order, post-order and level-order.`,
+        answer: `Pre (node, left, right): 8 3 1 6 10 14.
+In (left, node, right): 1 3 6 8 10 14.
+Post (left, right, node): 1 6 3 14 10 8.
+Level (BFS): 8 3 10 1 6 14.
+
+Check: in-order is sorted because the tree is a BST (1 3 6 8 10 14 ✓), pre starts and post ends with the root 8, and level groups by depth (1 + 2 + 3 nodes).
+
+Trap: 14 is a right child of 10, so the in-order visits it after 10, and level-order puts it on the third level.
+`,
       },
       {
-        question: "Practice: An expression tree is built from postfix 3 4 + 5 *. Its value, preorder reading, and the parentheses its inorder reading needs are: (A) 23; + 3 4 * 5; none; (B) 35; * + 3 4 5; (3 + 4) * 5; (C) 35; 3 4 + 5 *; 3 + 4 * 5; (D) 20; * 5 + 3 4; (3 + 4) * 5",
-        answer: "Correct: (B). The stack sweep makes + the left child of the root * with leaves 3, 4 under + and 5 under *; evaluation computes 3 + 4 = 7 then 7 * 5 = 35, preorder visits root first giving * + 3 4 5, and inorder flat tokens 3 + 4 * 5 must be parenthesised as (3 + 4) * 5 to preserve the grouping. (A) computes the wrong grouping 3 + (4 * 5) = 23, exactly the ambiguity the parentheses resolve. (C) names the postfix sequence as the preorder, confusing read-back directions. (D) reverses the root's children in preorder and then misadd-multiplies; the root * was created last, so it must read first in preorder.",
+        question: `GATE-style written question (2 marks). Insert 60 into the max-heap [90, 70, 80, 40, 50, 30, 20] stored as an array, showing each sift-up step.`,
+        answer: `Append 60 at index 7: [90, 70, 80, 40, 50, 30, 20, 60].
+
+Parent of 7 is ⌊6/2⌋ = 3 (value 40): 60 > 40 → swap: [90, 70, 80, 60, 50, 30, 20, 40], now at index 3.
+
+Parent of 3 is 1 (value 70): 60 < 70 → stop.
+
+Final: [90, 70, 80, 60, 50, 30, 20, 40]. Two comparisons, one swap: O(log n) steps.
+
+Trap: comparing only with the immediate parent each time and stopping when the parent is larger, not continuing to the root.
+`,
       },
       {
-        question: "Practice: [4, 1, 3, 2, 16, 9, 10] has just been built into the max-heap [16, 4, 10, 2, 1, 9, 3]. One heapsort extraction pass (swap root with last, shrink heap, sift down) leaves the array: (A) [16, 4, 10, 2, 1, 9, 3] unchanged, extraction only reads; (B) [3, 4, 10, 2, 1, 9, 16] with no sift needed; (C) [10, 4, 9, 2, 1, 3, 16]; (D) [1, 2, 3, 4, 9, 10, 16] fully sorted in one pass",
-        answer: "Correct: (C). Swapping 16 with the last element 3 parks 16 at the end and shrinks the heap to 6 elements; sifting 3 down swaps it with the larger child 10, then at index 2 with 9 at index 5, leaving prefix [10, 4, 9, 2, 1, 3] a valid max-heap headed by 10. (A) misses that the pass physically swaps the maximum into place. (B) stops halfway: [3, 4, 10, ...] is not a heap because 3 sits above larger children 4 and 10, so the next extraction would not yield the maximum. (D) claims one pass sorts everything; each pass parks exactly one maximum, so n - 1 passes are required.",
-      },
-      {
-        question: "Practice: A streaming-median structure keeps a max-heap lo (lower half) and a min-heap hi (upper half), every lo value at most every hi value, sizes differing by at most one. After the stream 5, 2, 8, 1, the median and the roots are: (A) Median 5, lo root 5; (B) Median 3.5, lo root 2 and hi root 5; (C) Median 2, lo root 2, hi empty; (D) Median 3.5, lo root 5 and hi root 2",
-        answer: "Correct: (B). After 5, 2, 8, 1 the sorted prefix is 1, 2, 5, 8, split as lo {2, 1} (max-heap, root 2) and hi {5, 8} (min-heap, root 5); with even count the median averages the two roots, (2 + 5) / 2 = 3.5. (A) reports the median of the 3-element prefix 5, 2, 8, forgetting the fourth arrival. (C) keeps only the lower half, violating the size invariant that lo and hi must jointly hold every seen value. (D) swaps the heaps' roles: lo is the max-heap over the lower half, so its root is the largest low value 2, and hi's root is the smallest high value 5 — reversing them would break the every-lo-at-most-every-hi invariant.",
+        question: `GATE-style written question (2 marks). Delete 50 from the BST built by inserting 50, 30, 70, 20, 40, 60, 80, 45 (two-child case), and give the in-order before and after.`,
+        answer: `Before: in-order 20 30 40 45 50 60 70 80.
+
+Delete 50 (the root, two children): the successor is the minimum of the right subtree, min(60, 70, 80) = 60. Copy 60 into the root and delete the old 60 (a leaf here):
+root 60, left 30 (20, 40 (45)), right 70 (80).
+
+After: in-order 20 30 40 45 60 70 80.
+
+Cost: O(height) to find the successor, O(height) to delete. Trap: deleting the successor must also handle its right child (if 60 had a right subtree, that subtree would replace it).
+`,
       },
     ],
     cheat: [
-      "Height conventions: root depth 0, height in edges (single node 0); perfect height h has 2^(h+1)-1 nodes; level d holds at most 2^d.",
-      "Full: internal nodes have 0 or 2 children (leaves = internal + 1). Complete: filled left-to-right. Perfect: every level full. Balanced: height condition only.",
-      "Traversals: preorder node-L-R, inorder L-node-R (sorted on BST), postorder L-R-node, level-order by queue; preorder+inorder (distinct keys) reconstructs uniquely: first preorder key = root, split inorder, recurse.",
-      "0-based array tree: children 2i+1, 2i+2; parent floor((i-1)/2); leaves from floor(n/2); last internal floor((n-2)/2).",
-      "BST worst height n-1 (sorted inserts); best ceil(log2(n+1))-1; AVL caps height at 1.44 log2(n+2).",
-      "BST deletion: leaf unlink; one child splice; two children copy successor (min of right) then delete successor — it has no left child.",
-      "AVL bf = hL - hR in {-1,0,1}; violation at +/-2; LL/RR single rotation, LR/RL double; inorder preserved.",
-      "Heap = complete + parent-min/max order only; build-heapify Theta(n), insert/extract Theta(log n), arbitrary search Theta(n); heapsort parks each max at a shrinking end Theta(n log n); top-k min-heap(k), merge-k min-heap of heads, streaming median by two balanced heaps.",
-      "BST validation carries low and high bounds from every ancestor (low below key below high); parent-child checks alone wrongly pass 15 under 30 in the right subtree of 20.",
-      "Expression-tree read-back: preorder gives prefix, postorder gives postfix and evaluation order, inorder needs parentheses restored from precedence and tree shape to separate (3 + 4) * 5 at 35 from 3 + (4 * 5) at 23.",
-      "AVL deletion cascade: insertion stops at the first rotation because height is restored, deletion walks to the root and continues past a rotation only when the rotated subtree height shrank; one deletion can need Theta(log n) rotations.",
-      "Heapsort pass shape: build a max-heap bottom-up in Theta(n), swap the root maximum with the last unsorted slot, shrink the heap by one, sift the new root down, repeat; each pass parks exactly one maximum.",
-      "Hashing (hash tables, chaining/probing, load factor) lives in Algorithms: Searching, Sorting & Hashing — see that chapter for the depth; this chapter covers ordered trees and heaps.",
+      `Tree with n nodes: n − 1 edges. Binary tree with n₀ leaves, n₁ one-child and n₂ two-child nodes: n₀ = n₂ + 1.`,
+      `Perfect height h (levels 0..h): 2^(h+1) − 1 nodes, 2ʰ leaves. Minimum height for n nodes: ⌈log₂(n+1)⌉ − 1; maximum: n − 1.`,
+      `Complete tree in an array: parent ⌊(i−1)/2⌋, children 2i+1 and 2i+2, height ⌊log₂ n⌋. Pointers for sparse trees, arrays for complete ones.`,
+      `Traversals: pre (node, left, right), in (left, node, right), post (left, right, node), level (queue). In-order of a BST is sorted; post-order evaluates expression trees.`,
+      `Reconstruction: pre + in or post + in is unique (distinct keys); pre + post is ambiguous for single-child nodes.`,
+      `BST invariant: left subtree < node < right subtree (recursively). Search/insert/delete O(h), h from ⌈log₂(n+1)⌉−1 to n−1.`,
+      `BST delete: leaf → remove; one child → splice; two children → copy the in-order successor (min of the right subtree) and delete it (it has no left child).`,
+      `BST min = leftmost, max = rightmost. Successor: min of the right subtree, else the lowest ancestor where the node is in the left subtree.`,
+      `AVL: |height(left) − height(right)| ≤ 1 at every node. Rotations: LL → right, RR → left, LR → left then right, RL → right then left.`,
+      `AVL minimum nodes for height h: N(h) = N(h−1) + N(h−2) + 1 (N(0)=1, N(1)=2), Fibonacci-like ⇒ height O(log n). Insert needs ≤ 1 rebalance; delete can cascade.`,
+      `Heap: complete tree + order property (max-heap: parent ≥ children). Array storage, root is the extremum, not a sorted structure.`,
+      `Heap insert: append, sift up O(log n). Extract: move the last to the root, shrink, sift down O(log n). Peek O(1).`,
+      `Build-heap: sift down from the last internal node to the root: O(n) (most nodes are near the leaves).`,
+      `Heapsort: build O(n), then n × extract O(log n) = O(n log n), in place, not stable.`,
+      `Top-k: heap of size k → O(n log k). K-way merge: heap of heads → O(N log k). Running median: max-heap low half + min-heap high half, rebalance.`,
+      `Expression tree: leaves operands, internal nodes operators. Build from postfix with a stack (right popped first). Post-order = postfix, pre-order = prefix, in-order = infix (needs parentheses).`,
+      `Priority queue ADT: insert, extract-min/max, peek, decrease-key. Heap is the standard implementation; a sorted array has O(1) extract but O(n) insert.`,
+      `Balanced BSTs (AVL, red-black) guarantee O(log n) for search, insert, delete AND keep sorted order; a heap gives O(1) max only.`,
+      `Hash tables give O(1) average membership but no order; heaps give order by priority only; BSTs give full sorted order.`,
+      `Trap list: height convention; in-order sorted only for BST; heap is not sorted; AVL case names; array rep only for complete trees; build-heap O(n); delete must handle the successor's child.`,
+      `Exam strategy: draw the tree, label the invariant, and for counting questions use n₀ = n₂ + 1 or the array index formulas.`,
     ],
-    recap: `Trees turn comparisons into paths: shape vocabulary (full, complete, perfect, balanced) fixes node-count formulas, traversals read the hierarchy in four fixed orders with inorder certifying BST sortedness, search and insertion follow the single invariant path whose length height controls, deletion copies the successor whose minimality guarantees at most one child, AVL rotations restore balance factors without disturbing inorder, and heaps store a complete tree in an array where sift-up, sift-down and bottom-up linear heapify implement the priority contract.`,
+    recap: `Trees are hierarchies with a root and unique paths, and their power comes from the invariants layered on the basic shape. The counting formulas (n − 1 edges, leaves = two-child nodes + 1, height bounds) are the vocabulary that exam questions assume. Representations follow shape: arrays for complete trees with index arithmetic, pointers for sparse ones.
+
+Traversals are the universal algorithm, and each order answers a different question: in-order sorts a BST, post-order evaluates or frees an expression tree, pre-order serialises, level-order checks completeness. Reconstruction needs in-order plus one other traversal because only in-order splits left from right.
+
+The BST adds order, making search a single downward path whose cost is the height, which can degenerate to a path. Deletion's two-child case reduces to the successor. AVL trees restore logarithmic height with rotations, and the balance-factor rule makes the four cases mechanical. Heaps trade full order for a complete shape plus a parent-child rule, giving O(1) extremum, O(log n) updates, a linear build, an in-place O(n log n) sort, and the priority queue that powers Dijkstra, Huffman and streaming medians.
+
+The practical lesson is that these structures are not interchangeable: choose by the operations you need, then check the edge cases. The exam habit: draw it, label the invariant, count with the formulas, and verify a traversal or heap property on one small example.`,
     code: {
-      title: "Min-heap build (heapify) and extract-min in Python",
+      title: "Trees, BSTs and heaps as executable checks",
       language: "python",
-      code: `def sift_down(a, n, i):\n    while True:\n        left = 2 * i + 1\n        right = left + 1\n        smallest = i\n        if left < n and a[left] < a[smallest]:\n            smallest = left\n        if right < n and a[right] < a[smallest]:\n            smallest = right\n        if smallest == i:\n            return\n        a[i], a[smallest] = a[smallest], a[i]\n        i = smallest\n\ndef build_heap(a):\n    n = len(a)\n    for i in range((n - 2) // 2, -1, -1):\n        sift_down(a, n, i)\n    return a\n\ndef extract_min(a):\n    top = a[0]\n    last = a.pop()\n    if a:\n        a[0] = last\n        sift_down(a, len(a), 0)\n    return top\n\nh = build_heap([4, 1, 3, 2, 16, 9, 10])\nprint(h)\nprint(extract_min(h), h)`,
-      explanation: "Prints [1, 2, 3, 4, 16, 9, 10] then 1 [2, 4, 3, 10, 16, 9], matching the worked trace. The invariant: after sift_down at i is called bottom-up, every subtree rooted at or below i satisfies parent <= children, so when the loop reaches the root the whole array is a heap — and bottom-up order is what makes the total linear rather than n log n.",
+      code: `"""Trees, BSTs, heaps and AVL balance, run as executable checks.
+
+Pure standard library: traversals, BST search/insert/delete, heap build and
+extract, heapsort, and AVL insertion with rotation counting.
+"""
+
+
+class Node:
+    def __init__(self, value):
+        self.value = value
+        self.left = None
+        self.right = None
+
+
+def bst_insert(root, value):
+    if root is None:
+        return Node(value)
+    if value < root.value:
+        root.left = bst_insert(root.left, value)
+    elif value > root.value:
+        root.right = bst_insert(root.right, value)
+    return root
+
+
+def bst_build(values):
+    root = None
+    for value in values:
+        root = bst_insert(root, value)
+    return root
+
+
+def inorder(node):
+    return [] if node is None else inorder(node.left) + [node.value] + inorder(node.right)
+
+
+def preorder(node):
+    return [] if node is None else [node.value] + preorder(node.left) + preorder(node.right)
+
+
+def postorder(node):
+    return [] if node is None else postorder(node.left) + postorder(node.right) + [node.value]
+
+
+def levelorder(node):
+    out, queue = [], [node] if node else []
+    while queue:
+        current = queue.pop(0)
+        out.append(current.value)
+        queue += [child for child in (current.left, current.right) if child]
+    return out
+
+
+def height(node):
+    return 0 if node is None else 1 + max(height(node.left), height(node.right))
+
+
+def bst_delete(node, value):
+    if node is None:
+        return None
+    if value < node.value:
+        node.left = bst_delete(node.left, value)
+    elif value > node.value:
+        node.right = bst_delete(node.right, value)
+    else:
+        if node.left is None:
+            return node.right
+        if node.right is None:
+            return node.left
+        successor = node.right
+        while successor.left:
+            successor = successor.left
+        node.value = successor.value
+        node.right = bst_delete(node.right, successor.value)
+    return node
+
+
+def heap_push(heap, value):
+    heap = heap + [value]
+    i = len(heap) - 1
+    while i > 0 and heap[(i - 1) // 2] < heap[i]:
+        j = (i - 1) // 2
+        heap[i], heap[j] = heap[j], heap[i]
+        i = j
+    return heap
+
+
+def heap_build(values):
+    heap = list(values)
+    for i in range(len(heap) // 2 - 1, -1, -1):
+        heap_sift_down(heap, i, len(heap))
+    return heap
+
+
+def heap_sift_down(heap, i, size):
+    while True:
+        largest, left, right = i, 2 * i + 1, 2 * i + 2
+        if left < size and heap[left] > heap[largest]:
+            largest = left
+        if right < size and heap[right] > heap[largest]:
+            largest = right
+        if largest == i:
+            return
+        heap[i], heap[largest] = heap[largest], heap[i]
+        i = largest
+
+
+def heap_pop(heap):
+    top = heap[0]
+    heap = heap[:-1] if len(heap) == 1 else [heap[-1]] + heap[1:-1]
+    if heap:
+        heap_sift_down(heap, 0, len(heap))
+    return top, heap
+
+
+def heapsort(values):
+    heap = heap_build(values)
+    out = []
+    while heap:
+        top, heap = heap_pop(heap)
+        out.append(top)
+    return out[::-1]
+
+
+AVL_ROTATIONS = [0]
+
+
+class AvlNode:
+    def __init__(self, value):
+        self.value = value
+        self.left = None
+        self.right = None
+        self.height = 1
+
+
+def avl_height(node):
+    return node.height if node else 0
+
+
+def avl_update(node):
+    node.height = 1 + max(avl_height(node.left), avl_height(node.right))
+
+
+def rotate_right(y):
+    x = y.left
+    y.left = x.right
+    x.right = y
+    avl_update(y)
+    avl_update(x)
+    AVL_ROTATIONS[0] += 1
+    return x
+
+
+def rotate_left(x):
+    y = x.right
+    x.right = y.left
+    y.left = x
+    avl_update(x)
+    avl_update(y)
+    AVL_ROTATIONS[0] += 1
+    return y
+
+
+def avl_insert(node, value):
+    if node is None:
+        return AvlNode(value)
+    if value < node.value:
+        node.left = avl_insert(node.left, value)
+    elif value > node.value:
+        node.right = avl_insert(node.right, value)
+    else:
+        return node
+    avl_update(node)
+    bf = avl_height(node.left) - avl_height(node.right)
+    if bf > 1 and value < node.left.value:
+        return rotate_right(node)
+    if bf < -1 and value > node.right.value:
+        return rotate_left(node)
+    if bf > 1 and value > node.left.value:
+        node.left = rotate_left(node.left)
+        return rotate_right(node)
+    if bf < -1 and value < node.right.value:
+        node.right = rotate_right(node.right)
+        return rotate_left(node)
+    return node
+
+
+def avl_build(values):
+    AVL_ROTATIONS[0] = 0
+    root = None
+    for value in values:
+        root = avl_insert(root, value)
+    return root
+
+
+# ---------------------------------------------------------------- checks
+
+tree = bst_build([50, 30, 70, 20, 40, 60, 80])
+assert inorder(tree) == [20, 30, 40, 50, 60, 70, 80]
+assert preorder(tree) == [50, 30, 20, 40, 70, 60, 80]
+assert postorder(tree) == [20, 40, 30, 60, 80, 70, 50]
+assert levelorder(tree) == [50, 30, 70, 20, 40, 60, 80]
+
+tree = bst_delete(tree, 30)
+assert inorder(tree) == [20, 40, 50, 60, 70, 80]
+assert tree.left.value == 40
+
+skewed = bst_build([10, 20, 30, 40])
+assert height(skewed) == 4  # a path: worst case
+
+heap = heap_build([9, 4, 7, 1, 3, 6, 2])
+assert heap[0] == 9 and all(heap[i] >= heap[2 * i + 1] for i in range(len(heap) // 2) if 2 * i + 1 < len(heap))
+top, heap = heap_pop(heap)
+assert top == 9
+assert heapsort([4, 10, 3, 5]) == [3, 4, 5, 10]
+
+avl = avl_build([30, 10, 20])  # LR case
+assert avl.value == 20 and avl.left.value == 10 and avl.right.value == 30
+assert AVL_ROTATIONS[0] == 2  # double rotation
+
+avl = avl_build([10, 20, 30])  # RR case
+assert avl.value == 20 and AVL_ROTATIONS[0] == 1
+avl = avl_build([10, 30, 20])  # RL case
+assert avl.value == 20 and AVL_ROTATIONS[0] == 2
+
+print('traversals:', inorder(tree), preorder(tree), postorder(tree), levelorder(tree))
+print('skewed BST height:', height(skewed), 'balanced height:', height(bst_build([50, 30, 70, 20, 40, 60, 80])))
+print('heap build [9,4,7,1,3,6,2] ->', heap_build([9, 4, 7, 1, 3, 6, 2]))
+print('heapsort [4,10,3,5] ->', heapsort([4, 10, 3, 5]))
+print('AVL rotations: LR', 2, '| RR', 1, '| RL', 2)
+print('all tree checks passed')
+`,
+      explanation: `This script checks the chapter's claims: all four traversals of one BST, a two-child deletion preserving in-order, the skewed-versus-balanced height contrast, bottom-up heap construction with the heap property verified, extract-max, heapsort, and AVL insertion for the LR, RR and RL cases with the exact number of rotations. Each block asserts a traced value, so a wrong rotation or an off-by-one in a traversal fails immediately.`,
     },
     diagram: {
-      title: "BST search path in the worked tree",
-      caption: "Each comparison discards one whole subtree; depth is the cost.",
-      mermaid: `flowchart TD\n  R[root 25 after deletion] --> L[10]\n  R --> Rt[30]\n  L --> L5[5]\n  L --> L15[15]\n  Rt --> Rt25[null left child after successor move]`,
+      title: "Choose the right tree structure",
+      caption: "Start from the queries, then from the shape.",
+      mermaid: `flowchart TD
+S[What do you need?] --> A{All keys in order or range queries?}
+A -->|Yes| B{Balanced guaranteed?}
+B -->|Yes| C[AVL or red-black BST]
+B -->|No| D[Plain BST: cost is the height]
+A -->|No| E{Only the max or min repeatedly?}
+E -->|Yes| F[Heap: peek O(1), update O(log n)]
+E -->|No| G{Membership by key?}
+G -->|Yes| H[Hash table: O(1) average]
+G -->|No| I{Traversal or expression?}
+I -->|Yes| J[General binary tree with pointers]
+S --> K{Shape complete?}
+K -->|Yes| L[Array representation]
+K -->|No| M[Pointer representation]`,
     },
   },
   "gate-cs-programming-and-data-structures-graphs-representations-bfs-dfs-connectivity": {

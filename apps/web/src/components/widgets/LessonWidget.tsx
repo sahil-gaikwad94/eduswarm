@@ -22,6 +22,7 @@ import { PredictorLab } from './PipelineWidgets';
 import { CMemoryLab } from './CWidgets';
 import { CallStackLab } from './RecursionWidgets';
 import { OperationArena } from './StructureWidgets';
+import { AvlLab, TreeLab } from './TreeWidgets';
 
 /**
  * Renders an authored ```widget fence. The fence carries one JSON object with
@@ -78,6 +79,8 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'cmemory': return <CMemoryLab spec={spec} />;
     case 'callstack': return <CallStackLab spec={spec} />;
     case 'oparena': return <OperationArena spec={spec} />;
+    case 'treelab': return <TreeLab spec={spec} />;
+    case 'avl': return <AvlLab spec={spec} />;
     default:
       return (
         <div className="lw lw-unknown" role="note">

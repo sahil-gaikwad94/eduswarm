@@ -2438,3 +2438,27 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-count { font-size: 0.76rem; color: var(--ink-2); }
 .lw-count b { font-family: var(--font-mono); font-size: 0.9rem; color: var(--ink); }
 .lw-range-inline { width: 120px; }
+
+/* --------------------------------------------------------------- trees */
+
+.lw-tree-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+.lw-tree-card { display: grid; gap: 8px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.lw-tree-card header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; align-items: baseline; }
+.lw-tree-card header b { font-size: 0.84rem; color: var(--ink); }
+.lw-tree-card header span { font-family: var(--font-mono); font-size: 0.66rem; color: var(--ink-3); }
+.lw-tree-figure { min-width: 0; overflow-x: auto; }
+.lw-tree-figure svg { display: block; width: 100%; height: auto; min-width: 200px; }
+.lw-tree-edge { stroke: var(--line-2); stroke-width: 1.4; }
+.lw-tree-node { fill: var(--surface); stroke: var(--ink-2); stroke-width: 1.5; }
+.lw-tree-node.heap { stroke: var(--lw-info); }
+.lw-tree-node.avl { stroke: var(--lw-good); }
+.lw-tree-node.hit { fill: var(--accent-soft); stroke: var(--accent-strong); stroke-width: 2.5; }
+.lw-tree-value { fill: var(--ink); font-family: var(--font-mono); font-size: 9px; font-weight: 700; }
+.lw-tree-badge { fill: var(--ink-3); font-family: var(--font-mono); font-size: 7px; font-weight: 700; }
+.lw-traversals { display: grid; gap: 2px; font-family: var(--font-mono); font-size: 0.66rem; color: var(--ink-3); }
+.lw-traversals span { overflow-wrap: anywhere; }
+.lw-heap-array { display: flex; flex-wrap: wrap; gap: 3px; }
+.lw-heap-cell { display: grid; justify-items: center; min-width: 30px; padding: 2px 4px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--surface); font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink); }
+.lw-heap-cell small { font-size: 0.5rem; color: var(--ink-3); }
+.lw-heap-cell.hit { border-color: var(--lw-info); background: var(--info-soft); }
+.lw-chip-ghost { border-style: dashed; color: var(--ink-3); }
