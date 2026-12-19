@@ -2220,3 +2220,16 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-wave-low { stroke: var(--line-2); stroke-width: 1; }
 .lw-wave-tick { fill: var(--ink-3); font-family: var(--font-mono); font-size: 7px; }
 .lw-glitch-mark { fill: color-mix(in srgb, var(--lw-bad) 14%, transparent); }
+
+/* -------------------------------------------------------------- FSM lab */
+
+.lw-fsm-edge { fill: none; stroke: var(--line-2); stroke-width: 1.4; }
+.lw-fsm-edge.active { stroke: var(--accent-strong); stroke-width: 2.2; }
+.lw-fsm-arrowhead { fill: var(--line-2); }
+.lw-fsm-label { fill: var(--ink-3); font-family: var(--font-mono); font-size: 9px; }
+.lw-fsm-label.active { fill: var(--accent-strong); font-weight: 700; }
+.lw-fsm-state { fill: var(--surface); stroke: var(--ink-2); stroke-width: 1.5; }
+.lw-fsm-state.accept { stroke-width: 2.5; stroke: var(--ink); }
+.lw-fsm-state.current { fill: var(--accent-soft); stroke: var(--accent-strong); stroke-width: 2.5; }
+.lw-fsm-name { fill: var(--ink); font-family: var(--font-mono); font-size: 10px; font-weight: 700; }
+.lw-row-current td { background: var(--accent-soft); color: var(--ink); font-weight: 700; }

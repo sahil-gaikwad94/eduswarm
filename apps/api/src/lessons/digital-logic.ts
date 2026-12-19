@@ -2777,175 +2777,838 @@ H1 -->|No| H3[Function hazard: sequence or clock]`,
     },
   },
   "gate-cs-digital-logic-sequential-circuits-flip-flops-registers-counters-fsms": {
-    intro: `Keep a notebook beside a question sheet: the sheet, called D, may change freely, but the notebook, called Q, copies it only when a bell rings at one chosen clock edge. Between rings the notebook holds its old entry, and that enforced delay between seeing a value and storing it is the whole idea of memory here. A sequential circuit's output depends on its current inputs and on a stored state summarising the relevant past, because feedback lets a storage element hold a value after the commanding input is removed. This lesson builds that memory from SR and D latches, edge-triggered flip-flops with their characteristic and excitation tables, setup and hold timing with metastability and synchronisers, registers and shift registers, ripple and synchronous binary counters including MOD-N, ring and Johnson counters, and Moore and Mealy finite-state machines with encoding, minimisation, overlapping sequence detection and reset discipline. The invariant method throughout is present state plus inputs, evaluated through combinational logic, becomes next state only at the active clock event; a combinational truth table alone never describes this behaviour.`,
-    foundations: `Q denotes the present stored state and Q⁺ the next state scheduled for the active clock event; the active edge, rising or falling, must be stated for every flip-flop, and inputs here are active-high. A state captures exactly the past information that can affect future behaviour, nothing more. Setup time is the stability interval required before the active edge, hold time the stability interval required after it, and clock-to-Q delay runs from the edge to the output change, with maximum values used for setup checks and minimum values for hold checks. Synchronous reset takes effect only at an active edge, while asynchronous reset acts immediately and its release has its own recovery and removal timing. The initial or reset state is part of the specification, and behaviour in unused states is part of it too. Prerequisites are Boolean logic, combinational circuits and binary adders, since every sequential stage is storage wrapped around combinational next-state logic.`,
+    intro: `Up to now every circuit has been a pure function: the output depended only on the inputs in front of it. A sequential circuit breaks that rule on purpose. Its output depends on the inputs *and on the past*, because it contains memory. That single change is what makes computers possible: a register holds a value across time, a counter tracks how many events have happened, and a finite state machine remembers which part of a protocol it is in.
+
+The memory element is the flip-flop. A latch is transparent while its control is high; a flip-flop samples only at a clock edge. From those primitives come registers, shift registers, counters and state machines. The design method is also new: you start from a state diagram, build a state table, choose an encoding and a flip-flop type, derive next-state logic with the same combinational tools as before, and finally check timing.
+
+Timing is where sequential design gets serious. Setup and hold times impose conditions on the combinational logic between registers, and they determine the maximum clock frequency and whether a design can fail even at low speed. This chapter develops all of it: latches and flip-flops, timing analysis, registers and counters, Moore and Mealy machines, the FSM design procedure, state reduction and encoding, sequence detectors (with an interactive machine you can feed), and the standard exam traps.`,
+    prereq: `This chapter assumes the digital-logic basics from earlier: gates, Boolean algebra, K-maps and combinational blocks. Use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Boolean algebra | Simplify a next-state expression | Use $X + X'Y = X + Y$ and consensus |
+| K-maps | Read a next-state function from a table | Group 1s, including don't-cares for unused states |
+| MUX/decoder | Recall that a MUX is a function generator | $Y = S'I_0 + SI_1$ |
+| Binary counting | Increment and wrap a bit vector | $011 + 1 = 100$ |
+| Two's complement | Interpret a signed state value | 4-bit $1010 = -6$ |
+| Timing units | Convert ns, MHz | $f = 1/T$; $T = 10$ ns means 100 MHz |
+| Tables | Read a state table row by row | Current state plus input gives next state and output |
+| Graphs | Follow a directed state diagram | A doubled circle is an accepting state |
+
+One warm-up in the chapter's own language: the next state is a Boolean function of the current state and the input, so every FSM is a combinational circuit with a feedback register. Keep that picture: everything you learned about hazards and delays now applies inside the loop.`,
+    foundations: `Throughout, $Q$ is the present state of a memory element, $Q^{+}$ (or $Q_{next}$) the next state after the active clock edge, and $X$ the external input.
+
+- **Sequential circuit:** outputs depend on inputs and stored state. It consists of a state register (flip-flops) plus combinational next-state and output logic.
+- **Latch:** level-sensitive memory (transparent while enabled). **Flip-flop:** edge-triggered memory (samples on the rising or falling edge).
+- **SR latch:** set/reset, with an invalid (both asserted) input. **D latch:** $Q^{+} = D$ while enabled.
+- **Flip-flop characteristic equations:** D: $Q^{+} = D$; JK: $Q^{+} = JQ' + K'Q$; T: $Q^{+} = T \\oplus Q$; SR: $Q^{+} = S + R'Q$ (with $SR = 0$).
+- **Excitation table:** the inverse, the input values needed to reach a desired next state (e.g. for JK, $0\\to1$ needs $J=1$).
+- **Timing parameters:** $t_{su}$ setup, $t_h$ hold, $t_{cq}$ clock-to-Q, $t_{pd}$ combinational propagation, $t_{cd}$ contamination.
+- **Setup constraint:** $T \\ge t_{cq} + t_{pd} + t_{su}$ (plus clock skew). **Hold constraint:** $t_{cq} + t_{cd} \\ge t_h$ (plus skew).
+- **FSM:** a state diagram or state table. **Moore** output depends on the state only; **Mealy** output depends on state and input.
+- **State encoding:** binary uses $\\lceil\\log_2 S\\rceil$ flip-flops; one-hot uses one per state; Gray and Johnson are between.
+- **Counters:** ripple (asynchronous) chains flip-flops; synchronous updates all together. Mod-N counts N states; ring and Johnson counters shift a pattern.
+- **Registers:** parallel load, shift left/right, serial in/out.
+- **Clock edge conventions:** a bubble on the clock input means falling-edge (or active-low); a triangle means edge-triggered.`,
     concepts: [
       {
-        title: "Start here: a notebook that writes only when the bell rings",
-        body: `Imagine a student with a notebook and a question sheet. The sheet, called D, can be changed at any moment. The notebook entry, called Q, cannot. The notebook is copied from the sheet only at the instant a bell rings, at one chosen clock edge, and between rings the notebook keeps whatever it already holds however frantically the sheet changes. Run the tiny trace. Before the first ring the sheet says D = 1, so at the ring the notebook becomes Q = 1. Midway to the next ring someone changes the sheet to D = 0. The notebook still reads 1, because no bell has rung. At the next ring it finally copies the 0. Memory is precisely this delay between seeing a value and being allowed to store it. Three plain words follow. The state is what the notebook currently holds. The next state is what it will hold if the bell rings now with the present sheet and notebook. The clock edge is the bell instant, rising from low to high in this lesson, and only that instant matters. Contrast the notebook with an open doorway. A level-sensitive latch is the doorway: while the enable is held open, Q transparently follows any D change. A flip-flop is the notebook: one snapshot per bell, then stillness. Almost every timing idea in this chapter is a variation on when the snapshot is safe to take.`,
+        title: "Memory from feedback: latches",
+        body: `Memory needs no special component: two NOR gates cross-coupled hold a value.
+
+**NOR SR latch.** $Q = (R + Q')'$ and $Q' = (S + Q)'$.
+
+| S | R | result |
+|---|---|---|
+| 0 | 0 | hold (remember) |
+| 1 | 0 | set: Q = 1 |
+| 0 | 1 | reset: Q = 0 |
+| 1 | 1 | forbidden: both outputs 0; the next state is unpredictable when released |
+
+The forbidden input is not a value you can store; it is the one case where $Q$ and $Q'$ are not complements. The NAND version reverses the active level (inputs active-low).
+
+**Gated D latch.** Add a control $E$: when $E = 1$, $Q$ follows $D$ (transparent); when $E = 0$, it holds. This is level-sensitive: while enabled, every change of $D$ passes through. That transparency is why a latch is not a flip-flop: cascaded latches on the same level can leak data through several stages at once.
+
+**Why edge-triggering matters.** A flip-flop samples only at a clock edge, so its output changes once per cycle and the next-state logic has a full period to settle. Master–slave construction (two latches with opposite enables) is one classic way to get edge behaviour.
+
+**State equations.** For the SR latch: $Q^{+} = S + R'Q$, with the constraint $SR = 0$. For the D latch: $Q^{+} = D$ while enabled, $Q^{+} = Q$ otherwise.
+
+> **Common traps.** Mixing active-high and active-low inputs, and treating a latch as if it were edge-triggered (timing analysis differs).
+
+**Quick self-check.** Starting from $Q = 0$ with $(S,R) = (1,0)$: $Q = 1$. Then $(0,0)$ holds $Q = 1$. Then $(0,1)$ resets it to 0.`,
       },
       {
-        title: "Feedback loop: two gates holding each other's hand",
-        body: `Two cross-coupled NOR gates form an SR latch in which each output feeds the other gate, so the pair reinforces its own stable configuration after the inputs are removed; that feedback is the memory. With S = 1, R = 0 the latch sets Q = 1, with S = 0, R = 1 it resets Q = 0, and with S = R = 0 each gate reproduces the other's output inverted, holding the state. The combination S = R = 1 forces both NOR outputs to 0, destroying the complementary Q and Q′ relationship the latch depends on. When both inputs are then released to 0 together, each gate tries to drive its output to 1 and the final state is decided by which gate is faster, an unpredictable race, so S = R = 1 is forbidden rather than a third stored value. Gating the latch with enable E blocks input changes while E = 0 and allows them while E = 1, but the forbidden combination still exists whenever the gate is enabled. The race on release is unknowable for a concrete reason. When S and R fall together, each gate starts driving its output toward 1, and the first output to rise begins forcing the other back down. Which gate wins depends on microscopic transistor differences, temperature and supply noise on that particular chip at that particular instant. No logic equation can predict the winner, so a well-formed design never asks the question. Forbidden here means the specification refuses to promise an answer, not that the circuit explodes.`,
+        title: "Flip-flops and characteristic equations",
+        body: `A flip-flop is an edge-triggered memory element. Four types cover the syllabus.
+
+**D flip-flop.** $Q^{+} = D$ at the active edge. The simplest to use: whatever is on $D$ is captured.
+
+**JK flip-flop.** $Q^{+} = JQ' + K'Q$.
+
+| J | K | next |
+|---|---|---|
+| 0 | 0 | hold Q |
+| 0 | 1 | reset 0 |
+| 1 | 0 | set 1 |
+| 1 | 1 | toggle Q′ |
+
+The JK is an SR latch with the forbidden state resolved into a toggle, which is exactly what makes it useful for counters.
+
+**T flip-flop.** $Q^{+} = T \\oplus Q$: toggle when $T = 1$, hold otherwise.
+
+**SR flip-flop.** $Q^{+} = S + R'Q$ with $SR = 0$.
+
+**Excitation tables** (the inverse direction, needed for design):
+- D: to go to 1 set $D = 1$; to 0 set $D = 0$.
+- JK: $0\\to0$: $J=0$; $0\\to1$: $J=1, K=x$; $1\\to0$: $K=1$; $1\\to1$: $J=0, K=x$ (or $J=x, K=0$).
+- T: toggle if next differs from current, so $T = Q \\oplus Q^{+}$.
+
+**Master–slave and race-around.** A level-triggered JK with the clock high can toggle repeatedly while the clock is high (race-around). Edge-triggered or master–slave devices avoid it. The exam may ask why the JK has a toggle mode but the gated latch misbehaves: the answer is edge versus level.
+
+> **Common traps.** Confusing the characteristic table (given inputs → next state) with the excitation table (given transition → inputs), and forgetting that a JK with both inputs 1 inverts the stored bit.
+
+**Quick self-check.** A JK with $J = K = 1$ alternates 0, 1, 0, 1 each edge; with $J = 1, K = 0$ it stays at 1 after one edge regardless of its start.`,
       },
       {
-        title: "D latch transparency versus the edge-triggered D flip-flop",
-        body: `The D latch removes the forbidden state by deriving complementary requests from one data input, S = E·D and R = E·D′, so S and R can never both be 1. While E = 1 the latch is transparent: Q follows D through as many changes as occur during the active level, and while E = 0 it holds the last followed value. That level sensitivity lets a value race through transparent stages during one long enable pulse, which synchronous designs must avoid. The edge-triggered D flip-flop instead samples D only at the active clock edge, Q⁺ = D, and holds Q between edges however D moves; in the standard trace D rising mid-cycle changes nothing, and only the next active edge captures it. A master–slave pair explains the behaviour with two latches enabled on opposite clock phases: the master captures the input while the slave holds the output, then the master closes and the slave transfers, so the input cannot flow continuously through during one level.`,
+        title: "Timing: setup, hold and clock frequency",
+        body: `Flip-flops have timing requirements, and they decide the maximum clock speed.
+
+**Parameters.**
+- $t_{su}$ (setup): data must be stable this long *before* the edge.
+- $t_h$ (hold): data must stay stable this long *after* the edge.
+- $t_{cq}$ (clock-to-Q): delay from the edge to the output changing.
+- $t_{pd}$: worst-case delay through the combinational logic between registers.
+- $t_{cd}$: shortest (contamination) delay of that logic.
+- $t_{skew}$: difference in clock arrival times.
+
+**Setup constraint (limits frequency).** The data launched at one edge must arrive and settle before the next edge:
+$T \\ge t_{cq} + t_{pd} + t_{su} + t_{skew}$,
+so $f_{max} = 1/T_{min}$.
+
+**Hold constraint (limits correctness at any speed).** The next data must not arrive too early, before the same edge's hold window closes:
+$t_{cq} + t_{cd} \\ge t_h + t_{skew}$.
+Notice: the hold check does not contain $T$. Making the clock slower never fixes a hold violation.
+
+**Example.** $t_{cq} = 2$, $t_{pd} = 6$, $t_{su} = 1$, skew $= 0$: $T \\ge 9$ ns, so $f_{max} \\approx 111$ MHz. If the logic is pipelined into two halves of 3 ns, $T \\ge 6$ ns and $f_{max} \\approx 167$ MHz. If $t_h = 2$ and $t_{cq} + t_{cd} = 3$, the hold check passes (3 ≥ 2); a fast path ($t_{cd} = 0.5$) would need attention.
+
+**Metastability.** If setup or hold is violated, the flip-flop output may hover between 0 and 1 for an unpredictable time. Synchronisers (two chained flip-flops) reduce the risk; they do not eliminate it in theory.
+
+> **Common traps.** Forgetting skew, thinking a slower clock helps with hold violations, and mixing up $t_{pd}$ with the clock period.
+
+**Quick self-check.** If $t_{cq} = 1$, $t_{pd} = 4$, $t_{su} = 0.5$, skew $= 0.5$, then $T \\ge 6$ ns and $f_{max} = 166.7$ MHz.`,
       },
       {
-        title: "SR, T and JK flip-flops: characteristic equations and race-around",
-        body: `At the active edge each flip-flop type defines Q⁺ from present Q and inputs. The SR flip-flop holds for S = R = 0, resets for 01, sets for 10 and forbids 11, summarised for the legal cases by Q⁺ = S + R′Q. The T flip-flop holds for T = 0 and toggles for T = 1, Q⁺ = T ⊕ Q, since XOR with 0 preserves Q and XOR with 1 complements it. The JK flip-flop keeps the SR set, reset and hold cases but defines J = K = 1 as toggle, Q⁺ = JQ′ + K′Q, removing the forbidden input by giving it defined behaviour. In a level-triggered JK circuit with J = K = 1, the changing Q feeds back while the clock is still active and the output can toggle repeatedly within one clock level, the race-around condition, cured by master–slave or edge-triggered construction. Race-around is a feedback-during-the-level defect and is distinct from metastability, which is an analogue sampling-boundary effect. Its timing form is precise: in a level-triggered JK with J equal K equal 1, each clock-to-Q delay during one long active clock level allows one more unwanted toggle, so a clock high time longer than the flip-flop delay produces multiple toggles and a final state that depends on pulse width. The SR latch release race is the analogue cousin, where S equal R equal 1 forces both NOR outputs to 0 and the winner on simultaneous release is decided by unmatched gate delays. Both races are cured by construction, master-slave or edge triggering for JK and complementary steering for D, not by hoping the delays match.`,
+        title: "Registers and shift registers",
+        body: `Registers group flip-flops under a common control; shift registers add movement.
+
+**Parallel register.** An $n$-bit register of D flip-flops with an enable:
+$Q_i^{+} = \\text{En} \\cdot D_i + \\text{En}' \\cdot Q_i$.
+One clock edge loads or holds the whole word.
+
+**Shift register.** Chain the flip-flops ($Q_i^{+} = Q_{i-1}$ for a right shift), optionally with mode control:
+- **SISO** (serial in, serial out): a delay line.
+- **SIPO** (serial in, parallel out): deserialiser, the receiver of a serial link.
+- **PISO** (parallel in, serial out): serialiser.
+- **Universal**: a 2-bit mode selects hold, shift left, shift right or parallel load:
+  $Q_i^{+} = M_1M_0\\,D_i + M_1M_0'\\,Q_{i+1} + M_1'M_0\\,Q_{i-1} + M_1'M_0'\\,Q_i$.
+
+**Counters from shift registers.**
+- **Ring counter:** circulate a single 1. A 4-bit ring has 4 states ($1000 \\to 0100 \\to 0010 \\to 0001 \\to 1000$). It needs a valid initial state; all zeros is a lock-up state.
+- **Johnson (twisted-ring) counter:** feed the complement back. A 4-bit Johnson has $2n = 8$ states ($0000 \\to 1000 \\to 1100 \\to 1110 \\to 1111 \\to 0111 \\to 0011 \\to 0001 \\to 0000$), which gives a cheap mod-8 counter with one inverter.
+
+**Applications.** Serial communication, CRC generation (a linear feedback shift register), pseudo-random pattern generation (LFSR), and one-hot FSM state registers.
+
+> **Common traps.** Bit order and shift direction (MSB-first versus LSB-first changes the transmitted string), ring counters locking at zero, and forgetting that a universal register's mode inputs are synchronous too.
+
+**Quick self-check.** A 4-bit SIPO fed $1,0,1,1$ LSB-first ends with $Q = 1011$ after four edges, regardless of the initial content.`,
       },
       {
-        title: "Excitation tables: solving backwards from desired transitions",
-        body: `A characteristic table runs forwards, inputs and present Q to next Q, while an excitation table runs backwards, present Q and desired Q⁺ to the required inputs, which is what design from a state table needs. For D the solution is immediate: D = Q⁺ for all four transitions. For T, solving Q⁺ = T ⊕ Q gives T = Q ⊕ Q⁺, so T = 1 exactly when the bit must change; the transition 1 to 0 therefore needs T = 1. For JK the table contains don't-cares: 0 to 0 needs J = 0, K = X; 0 to 1 needs J = 1, K = X; 1 to 0 needs J = X, K = 1; 1 to 1 needs J = X, K = 0, with X free because set and reset actions are not both active in those rows. The don't-cares are design freedom to be spent simplifying the input equations, not missing data. The conversion method is then mechanical: write the desired state table, substitute excitation values per flip-flop, and minimise each input with a K-map before assigning unused-state behaviour. The JK don't-cares are genuine freedom, and spending them well is where the gate saving hides. On a 0-to-1 transition only J matters, because K is never asked to act while the output is rising, so K may be chosen purely to make the K-map group larger. The same logic frees J on falling transitions. Treating an X as an unknown to be feared wastes that freedom. Treating it as a free choice to be optimized is the point of the excitation table. The shortcut fails only if a don't-care is spent in a way that also distorts an unused-state row the designer intended to control, so unused rows must be fixed before the final simplification, not discovered after it. The same excitation idea runs circuit analysis in reverse. Given a wired circuit, read each flip-flop input equation, substitute into the characteristic equation to get next state as a function of present state and inputs, and tabulate every present-state and input row. For a D flip-flop wired with D equal Q XOR X, the next state is Q XOR X, so X equal 0 holds and X equal 1 toggles, revealing a T flip-flop with T equal X wearing a D package. Conversion is the deliberate version of that reading: to make a D flip-flop behave as a JK, set the D equation equal to the JK characteristic right side, D equal JQ′ plus K′Q, and build that combinational logic in front of D. In general, equate the available device characteristic equation to the desired next-state function and solve for its inputs, spending don't-cares only after unused rows are fixed.`,
+        title: "Counters: ripple, synchronous and mod-N",
+        body: `Counters are the most common sequential circuit after registers.
+
+**Asynchronous (ripple) counter.** Chain T flip-flops with $T = 1$, clocking each stage from the previous stage's $Q$. Each stage divides its input frequency by 2, so a 4-bit ripple counter divides by 16. It is cheap but the outputs do not change simultaneously: each stage waits for the previous one, and intermediate states like $1111 \\to 0000$ can be decoded incorrectly during the ripples. As a divider it is fine; as a source of parallel state it is risky.
+
+**Synchronous counter.** All flip-flops share the clock; next-state logic computes when each bit toggles. For a binary up-counter with bits $Q_2Q_1Q_0$, the toggle conditions are $T_0 = 1$, $T_1 = Q_0$, $T_2 = Q_1Q_0$: bit $i$ flips when all lower bits are 1. It costs more gates but every output changes on the same edge.
+
+**Mod-N counters.** A $k$-bit counter naturally has $2^{k}$ states; for mod $N < 2^{k}$ you detect state $N$ (or $N-1$) and reset or parallel-load. Unused states must be given transitions (or a reset) so the counter cannot lock up: a self-starting design. Example: mod-6 with 3 bits counts 000 to 101, then resets; states 110 and 111 should return to 000.
+
+**Johnson and ring counters** use shift registers for cheap non-binary sequences (see the previous section).
+
+> **Common traps.** Decoding a ripple counter mid-transition (glitches), forgetting unused-state lock-up, and mixing up "mod-N counts N states 0 to N−1" with "divides frequency by N" (they coincide for a simple counter but not for arbitrary sequences).
+
+**Quick self-check.** A 4-bit ripple counter driven at 1 MHz has LSB output at 500 kHz and MSB at 62.5 kHz; it cycles through all 16 states once every 16 clock periods.`,
       },
       {
-        title: "Being ready at the bell: setup, hold, and the danger zone",
-        body: `Reliable sampling needs D stable before the edge for the setup time and still stable after it for the hold time, with the new Q appearing after the clock-to-Q delay. For a register-to-register path the period must satisfy Tclk ≥ tcq,max + tcomb,max + tsetup, using maximum delays, because the launched value must traverse the logic and arrive early enough for the next capture edge. Hold uses the opposite corner, tcq,min + tcont,min ≥ thold, because a value arriving too early corrupts the capture at the current edge; fast logic can therefore violate hold while easily meeting setup. If D changes inside the setup-hold window the storage element can go metastable, hovering at an unstable analogue level before resolving unpredictably, which no logic equation describes. A two-flip-flop synchroniser lets the first stage absorb that resolution for one extra cycle before synchronous logic consumes the signal, reducing propagation probability without abolishing it, and it does not rescue narrow pulses or mutually consistent multi-bit buses, which need handshakes or an asynchronous FIFO. Mechanical bounce is a separate problem solved by debouncing after synchronisation. Waiting helps in a specific way. A metastable flip-flop is balanced like a pencil on its tip, and even a tiny average tilt resolves it quickly, so the probability of still being unresolved falls sharply with the extra resolution time a synchroniser stage provides. That is why one stage is useful and two stages are far better, and also why the synchroniser can promise a lower failure rate but never an exact arrival cycle. The snapshot may be taken from a still-wobbling notebook for one cycle. The discipline is to keep that wobbly value away from any logic that branches on it until it has settled.`,
+        title: "Finite state machines: Moore and Mealy",
+        body: `A finite state machine (FSM) is the abstract model of a sequential circuit: a finite set of states $S$, a start state, an input alphabet, a transition function $\\delta(s, x)$, and an output function.
+
+**Moore machine.** Output depends only on the state: $\\lambda(s)$. It is safe to decode because the output changes with the state, after the edge (one clock of latency).
+
+**Mealy machine.** Output depends on state and input: $\\lambda(s, x)$. It reacts within the same cycle (no latency) but can produce glitches when the input is noisy, and generally needs fewer states.
+
+\`\`\`widget
+{"kind":"fsm","machine":"mod3"}
+\`\`\`
+
+**Try it.** Tick the mod-3 counter and watch the state cycle 0 → 1 → 2 → 0, then switch to the even-parity checker and feed 1, 0, 1: the state records the parity of the number of 1s seen, not their order. A machine with no inputs at all is just a counter driven by the clock.
+
+**Representations.** State diagram (circles and labelled arrows), state table (rows states, columns inputs), and state-assigned table (binary codes). They are three views of $\\delta$ and $\\lambda$, and the exam may give any one and ask for another.
+
+**Design questions.** How many states are needed (a sequence detector for a pattern of length $k$ can use $k$ or fewer with overlaps)? Moore or Mealy? Which encoding (binary, one-hot, Gray)? All three affect the flip-flop count and the next-state logic.
+
+> **Common traps.** Drawing a Moore output on a transition (or a Mealy output on a state); forgetting the overlap transition in a detector; and treating "unused states" as don't-cares in a way that leaves the machine unable to recover.`,
       },
       {
-        title: "Rows of notebooks: registers, counters, and state machines",
-        body: `A register is n D flip-flops on a shared clock, loadable in parallel, and an enable MUX per bit gives DFF = E·D + E′·Q so the word holds when E = 0 and loads when E = 1 at the edge. Shift registers move bits one position per edge in SISO, SIPO, PISO or PIPO arrangements, with direction read from the wires, and a universal shift register adds hold, left, right and parallel-load modes under a control field. A counter is a register following a prescribed state cycle: ripple counters clock later stages from earlier outputs and accumulate delay and transient states, while synchronous counters share the clock and use next-state logic, for a 3-bit up-counter T0 = 1, T1 = Q0, T2 = Q1Q0, and for a down-counter T1 = Q0′, T2 = Q1′Q0′. A MOD-N counter needs k = ceil(log2 N) flip-flops, a ring counter circulates one 1 through n states with 000…0 as lockout, and a Johnson counter feeds back the inverted last bit for 2n states. An FSM wraps registers in a state table; Moore output depends on state alone, Mealy on state and input, so a 101 detector reaches its output on a transition and must fall back to the suffix-1 state after a match to catch overlaps, with binary, one-hot or Gray encoding chosen by flip-flop count against logic complexity, equivalent states merged by partition refinement, unused states given recovery, and asynchronous reset released synchronously. Unused states need an explicit exit because flip-flops do not power up politely. At switch-on, or after a voltage dip or a radiation upset, the registers can hold any encoding, including one the state diagram never drew. If the next-state logic from that encoding wanders among unused encodings forever, the machine is locked up even though every drawn transition is correct. The fix is cheap insurance: give every unused encoding a next state inside the legal cycle, or add a watchdog that forces a known state. The same reasoning applies to counters. A MOD-6 counter drawn only for six states but built from three flip-flops physically owns eight states, and the two undrawn ones will be visited by real hardware unless the specification sends them home. Drawing the full table, unused rows included, is what turns a diagram into a complete specification.`,
+        title: "The FSM design procedure",
+        body: `The design procedure is a fixed pipeline; the hard parts are the specification and the encoding.
+
+1. **Specify** the behaviour (a detector, a controller, a counter).
+2. **Draw the state diagram** with outputs correctly placed (on states for Moore, edges for Mealy).
+3. **Build the state table**: rows current states, columns inputs, entries next state (and output).
+4. **Reduce** equivalent states if desired.
+5. **Assign codes** (binary, one-hot, Gray).
+6. **Choose flip-flops** and write the excitation table for each transition.
+7. **Derive next-state and output logic** (K-map per flip-flop).
+8. **Implement and verify**, including unused states.
+
+**Example: overlapping Moore detector for "10".**
+States: S0 (nothing useful), S1 (last bit was 1), S2 (saw 10, output 1).
+Transitions: S0: 0→S0, 1→S1. S1: 0→S2, 1→S1. S2: 0→S0, 1→S1.
+Encode S0=00, S1=01, S2=10 and use D flip-flops with state variables $Q_1Q_0$:
+
+| $Q_1Q_0$ | X | $Q_1^{+}Q_0^{+}$ | Z |
+|---|---|---|---|
+| 00 | 0 | 00 | 0 |
+| 00 | 1 | 01 | 0 |
+| 01 | 0 | 10 | 0 |
+| 01 | 1 | 01 | 0 |
+| 10 | 0 | 00 | 1 |
+| 10 | 1 | 01 | 1 |
+| 11 (unused) | 0/1 | 00 | 0 |
+
+K-maps give $D_1 = Q_1'Q_0X'$ and $D_0 = X(Q_1' + Q_0')$, and $Z = Q_1$. The unused state 11 is mapped to 00, so the machine recovers.
+
+Trace $X = 101$: 00 → (1) 01 → (0) 10 with output 1 → (1) 01. ✓
+
+> **Common traps.** Output taken combinationally from the input (that is Mealy, not Moore), unused states left as don't-cares in a way that locks the machine, and forgetting the overlap transition (after 10, a 1 returns to S1, not S0).
+
+**Quick self-check.** With the equations above, the input 0 from state 10 returns to 00 and the output returns to 0 one edge later.`,
       },
       {
-        title: "State reduction by partition refinement: merge only proven equivalents",
-        body: `Two Moore states are equivalent when they have the same output and, for every input, move to equivalent next states. Partition refinement finds the coarsest such grouping without guessing. Start with one initial partition grouped by output alone, since states with different outputs can never merge. Then repeatedly refine: inside each block, split states whose next-state blocks differ for some input, using the current partition to name the block each next state belongs to. States that land in different destination blocks for the same input cannot be equivalent, because one input step exposes the difference. Repeat until a full pass splits nothing. The remaining blocks are the minimal states, and merging each block into one state gives the reduced machine with identical input-output behaviour from the corresponding start state. The iteration count matters: a difference two steps ahead in the future is invisible in the first pass and appears only after the block it passes through has itself split, so stopping after one pass can merge states that a longer input sequence distinguishes. Equivalence is a statement about all future input sequences, which is why the refinement must run to a fixed point and why the worked trace checks the pass where a late split occurs.`,
+        title: "State reduction and equivalence",
+        body: `Two states are **equivalent** if, for every input sequence, they produce the same output sequence. Equivalent states can be merged without changing the machine's behaviour, reducing flip-flop count.
+
+**Partition refinement** decides equivalence mechanically:
+1. Start with a partition by output (Moore) or by output row (Mealy).
+2. Split each block: two states stay together only if, for every input, their next states are in the same block.
+3. Repeat until no block splits. The final blocks are the equivalence classes.
+
+**Example.** States A, B, C, D with $X = 0, 1$:
+
+| state | X=0 | X=1 | Z |
+|---|---|---|---|
+| A | B | C | 0 |
+| B | D | A | 0 |
+| C | B | C | 1 |
+| D | D | A | 0 |
+
+$P_0$ by output: $\\{A, B, D\\}, \\{C\\}$.
+$P_1$: A goes to $(B, C)$ (blocks 1, 2), B goes to $(D, A)$ (block 1, 1), D goes to $(D, A)$ (1, 1). So A splits off: $\\{A\\}, \\{B, D\\}, \\{C\\}$.
+$P_2$: B and D both go to $(B, A)$ now, and A goes to $(B, C)$: no further split. Result: $\\{A\\}, \\{B, D\\}, \\{C\\}$: merge B and D, giving a 3-state machine.
+
+**Implication tables** do the same by hand: mark pairs with different outputs, then propagate "if (A,B) were equivalent then (nextA, nextB) must be". Equivalent states are useful for minimal hardware, but one-hot encodings sometimes deliberately keep unreduced states for speed.
+
+> **Common traps.** Same output now but different futures (not equivalent), and in Mealy machines the output lives on transitions, so compare (state, input) pairs, not just states.
+
+**Quick self-check.** In the table above, B and D are equivalent because both outputs are 0 and both go to D on 0 and A on 1.`,
       },
       {
-        title: "Ripple counters settle late, and the Johnson derivation from twisted feedback",
-        body: `A ripple counter clocks each stage from the output of the previous stage, so a count change ripples down the chain one clock-to-Q delay at a time. While the ripple is in flight the register holds transient codes that are neither the old count nor the new count, yet any downstream decoder sampling in that window sees them as real. The most significant bit is valid only after all stages have rippled, roughly n times the per-stage delay for n bits, and that settling bound, not the input clock alone, limits usable frequency when the decoded count is consumed every cycle. A synchronous counter avoids the transient codes by updating all bits from one shared edge with precomputed next-state logic. The Johnson, or twisted-ring, counter is a shift register whose inverted last output feeds the first input. Starting from all zeroes, ones fill the register on successive shifts and then zeroes fill it as the feedback turns to 0, giving exactly 2n states for n flip-flops, each successive pair differing in one bit. The other encodings are not harmless leftovers: for a 4-bit Johnson counter they form a separate cycle, so the counter must be reset or loaded to a cycle state such as 0000 before use. Ring counters contrast by circulating a single 1 through only n states and locking up on the all-zeroes pattern unless preset.`,
+        title: "Sequence detectors",
+        body: `A sequence detector is the canonical FSM exercise: output 1 whenever the last $k$ inputs spell a target pattern.
+
+**The state is the matched prefix length.** For pattern 1011, states $S_0 \\dots S_4$ mean "the longest suffix that is a prefix of the pattern has length 0 … 4". On each input, extend the match and fall back to the longest suffix that is still a prefix. That fallback is what makes the detector *overlapping*: after 1011, a 0 goes to $S_2$ (suffix "10"), not $S_0$.
+
+\`\`\`widget
+{"kind":"fsm"}
+\`\`\`
+
+**Try it.** Feed 1, 0, 1, 1 in the 1011 detector: the output asserts in $S_4$. Then feed 0 and watch the state go to $S_2$ instead of $S_0$, and feed 1 to land back in $S_4$ after two more bits. Compare with the even-parity machine, where every 1 flips the state.
+
+**Moore versus Mealy.** The Moore detector outputs from the state (latency one clock, glitch-free decoding). A Mealy detector puts the output on the transition that completes the pattern, needing only $k$ states (the final state can be merged with a prefix state) but producing the output combinationally with the input. GATE questions often ask for the minimum number of states: Moore needs $k+1$ for a $k$-bit pattern in the worst case (with overlaps it can be fewer after reduction), Mealy needs at most $k$.
+
+**Non-overlapping variant.** On a match, reset to $S_0$ instead of keeping the suffix: the same machine with different fallback edges.
+
+> **Common traps.** Forgetting overlap transitions, drawing the output on the wrong edge (Moore output on a transition), and assuming the minimum state count is always $k+1$: it is an upper bound, and reduction can do better.
+
+**Quick self-check.** For the pattern 11 with overlap, two states suffice: $S_0$ (no trailing 1) and $S_1$ (trailing 1); 1 from $S_1$ outputs and stays $S_1$.`,
+      },
+      {
+        title: "State encodings",
+        body: `The state encoding changes the hardware even when the abstract machine is fixed.
+
+**Binary:** $\\lceil \\log_2 S \\rceil$ flip-flops for $S$ states. Fewest bits, but the next-state logic is a dense function of several variables.
+
+**One-hot:** $S$ flip-flops, exactly one set at a time. More bits, but each next-state equation is often just a sum of incoming transitions, and the output is a single state bit. Popular in FPGAs, where flip-flops are abundant and wide logic is expensive.
+
+**Gray:** adjacent states differ in one bit, which matters for asynchronous inputs and low-power designs (fewer transitions).
+
+**Johnson:** $n$ flip-flops produce $2n$ states by shifting a pattern with the complement fed back; cheap for small moduli.
+
+**Comparison for mod-6.** Binary: 3 flip-flops. One-hot: 6. Johnson with 3 flip-flops gives exactly 6 states. Gray is not usable here without a custom sequence. So the "best" count is 3 for binary/Johnson and 6 for one-hot, but one-hot often has the simplest next-state equations and the fastest critical path.
+
+**Counting rules.** Number of flip-flops: binary $\\lceil\\log_2 S\\rceil$, one-hot $S$, Johnson $n$ with $S = 2n$, ring $n$ with $S = n$. Unused binary codes ($2^{\\lceil\\log_2 S\\rceil} - S$ of them) must be handled.
+
+> **Common traps.** Assuming one-hot always uses more hardware (it uses more flip-flops but often fewer gates), and forgetting that unused binary states need transitions.
+
+**Quick self-check.** For 10 states: binary needs 4 flip-flops, one-hot 10, and a Johnson counter 5 flip-flops (2n = 10).`,
+      },
+      {
+        title: "Metastability and clock-domain crossings",
+        body: `A flip-flop sampled exactly at its clock edge can enter **metastability**: its output hovers between 0 and 1 for an unpredictable time before resolving. This happens when setup or hold time is violated, typically because the data comes from an unrelated clock domain or an asynchronous input.
+
+**Why it cannot be removed, only made unlikely.** The resolving time is governed by the energy difference between the two stable states; with a random arrival time there is always a nonzero probability of a long resolve. Mean time between failures grows exponentially with the settling time available.
+
+**The two-flop synchroniser.** Pass the asynchronous signal through two flip-flops on the destination clock before using it. The first may go metastable; the second samples after a full clock period, by which time the probability of remaining metastable is tiny. The MTBF formula is roughly
+$\\text{MTBF} = \\frac{e^{t_r/\\tau}}{T_0 f_{clk} f_{data}}$,
+so the reliability improves exponentially with the extra settling time $t_r$.
+
+**Multi-bit signals are the trap.** Putting a synchroniser on each bit of a bus is unsafe: bits may resolve in different cycles, producing a value that never existed. Use Gray coding for counters (one bit changes at a time), a handshake (data stable, request toggled, acknowledged), or an asynchronous FIFO with Gray pointers.
+
+**Clock-domain crossings** appear whenever two parts of a design use different clocks. The exam may ask for the minimum number of synchroniser stages (usually 2), or why a single flop is insufficient, or which crossing technique fits a bus.
+
+> **Common traps.** Believing a synchroniser makes metastability impossible, and synchronising a multi-bit bus bit by bit.
+
+**Quick self-check.** A button input (asynchronous) needs at least a two-flop synchroniser before it enters FSM logic; a 16-bit counter crossing domains should use Gray code or a FIFO, not 16 separate synchronisers.`,
+      },
+      {
+        title: "A sequential design checklist",
+        body: `Before an exam answer or a design review, run through this list.
+
+**Model and states.**
+- Moore or Mealy? Output on the state or on the transition?
+- Is the start state drawn, and does every state have an outgoing transition for every input?
+- Overlapping or non-overlapping matching?
+- Are unused states recovered (self-starting) or left as don't-cares?
+
+**Encoding and flip-flops.**
+- Binary ($\\lceil\\log_2 S\\rceil$), one-hot ($S$), Gray, Johnson ($2n$)?
+- D, JK, T or SR, and the correct excitation table for each?
+- Is the state register the only memory, or are there latches hiding in the combinational logic?
+
+**Timing.**
+- Setup: $T \\ge t_{cq} + t_{pd} + t_{su} + t_{skew}$?
+- Hold: $t_{cq} + t_{cd} \\ge t_h + t_{skew}$ (independent of $T$)?
+- Clock edges and active levels consistent across all devices?
+- Asynchronous inputs synchronised with two flops? Multi-bit crossings handled by Gray/handshake/FIFO?
+
+**Counters and registers.**
+- Modulus and unused-state handling?
+- Ripple versus synchronous, and whether the outputs are decoded during transitions?
+- Shift direction and bit order?
+
+**Exam habits.**
+- Count the flip-flops first: it usually eliminates two options.
+- For a state-diagram question, trace one input string through each option.
+- For a timing question, draw the waveform edge by edge rather than trusting a formula.
+- For an FSM design question, write the state table before the equations.
+
+> **Common trap.** Answering the question you expected instead of the one asked: "minimum number of states" and "minimum number of flip-flops" are different questions with different answers (state reduction helps the first; encoding helps the second).
+
+**Quick self-check.** A mod-5 counter needs 3 flip-flops in binary, 5 in one-hot; the binary version has 3 unused states that must be handled.`,
       },
     ],
     worked: [
       {
-        title: "Derive the 3-bit synchronous up-counter with T flip-flops and verify it",
-        body: `Require the cycle 000, 001, 010, 011, 100, 101, 110, 111, then 000, with bits Q2Q1Q0 and a shared clock. Bit 0 changes on every count, so T0 = 1. Bit 1 changes exactly when bit 0 is currently 1, because the carry into bit 1 occurs on those transitions, so T1 = Q0. Bit 2 changes exactly when bit 1 is about to change while bit 0 is 1, that is Q1Q0 = 1, so T2 = Q1Q0. Verify 011: T0 = 1 toggles Q0 to 0, T1 = 1 toggles Q1 to 0, T2 = 1 toggles Q2 to 1, giving 100. Verify 101: T0 = 1 gives Q0 = 0, T1 = Q0_old = 1 gives Q1 = 1, T2 = Q1_old·Q0_old = 0 holds Q2 = 1, giving 110. From 111 all three T inputs are 1, all bits toggle, and the counter wraps to 000. Every present state was evaluated before its edge, and the update applies only at the active edge plus clock-to-Q delay.`,
+        title: "Analysing the NOR SR latch",
+        body: `Analyse the cross-coupled NOR latch.
+
+Gates: $Q = (R + Q')'$, $Q' = (S + Q)'$. Characteristic equation: $Q^{+} = S + R'Q$.
+
+| S | R | $Q$ (before) | $Q^{+}$ |
+|---|---|---|---|
+| 0 | 0 | 0 | 0 (hold) |
+| 0 | 0 | 1 | 1 (hold) |
+| 1 | 0 | 0/1 | 1 (set) |
+| 0 | 1 | 0/1 | 0 (reset) |
+| 1 | 1 | 0/1 | 0 (invalid) |
+
+**Why 11 is invalid.** With $S=R=1$, both outputs are forced to 0, violating $Q' = \\overline{Q}$. When the inputs return to 00 simultaneously, the feedback loop resolves to whichever gate is faster: the next state is unpredictable, and in real hardware it may even oscillate. Design rules forbid $SR = 1$ (the gated version uses $S \\cdot R = 0$ as a constraint).
+
+**Hold state is genuine memory.** With $S=R=0$, each output feeds the other: the pair is bistable and keeps its value indefinitely as long as power is on. This is the whole idea of a latch.
+
+**Active-low variant.** The NAND latch has the opposite convention: 00 is the forbidden input and 11 holds.
+
+**Lesson.** Memory = feedback + a stable pair of states; the forbidden input is where the feedback has no consistent solution.`,
       },
       {
-        title: "Design a synchronous MOD-6 up-counter including unused-state recovery",
-        body: `A MOD-6 counter needs k flip-flops with 2ᵏ ≥ 6, so k = 3, since two flip-flops give only four states. Choose the cycle 000 to 001 to 010 to 011 to 100 to 101 and back to 000, which is simply binary counting with the terminal count 101 redirecting to 000 instead of 110. The complete present-state table must also define the unused encodings 110 and 111, because physical flip-flops can power up or be disturbed there. Assign both unused states a synchronous next state of 000, so every illegal present state rejoins the legal cycle within one clock using the same edge discipline as normal counting. The behaviour is then defined for all eight present states: six follow the count, two recover to 000, and no state can lock up. Designing only the six-state cycle and checking 110 to see what the raw equations happen to do is incomplete; the naive binary equations would continue 110 to 111 to 000 and waste a cycle in an illegal state, which this specification expressly avoids.`,
+        title: "Maximum clock frequency",
+        body: `Compute the maximum clock frequency for a register-to-register path with
+$t_{cq} = 2$ ns, $t_{pd} = 5$ ns, $t_{su} = 1$ ns, $t_h = 1.5$ ns, $t_{cd} = 0.8$ ns, skew $= 0.3$ ns.
+
+**Setup (frequency):**
+$T \\ge t_{cq} + t_{pd} + t_{su} + t_{skew} = 2 + 5 + 1 + 0.3 = 8.3$ ns,
+so $f_{max} = 1/8.3\\text{ ns} \\approx 120.5$ MHz.
+
+**Hold (correctness at any speed):**
+$t_{cq} + t_{cd} = 2.8 \\ge t_h + t_{skew} = 1.8$. ✓ No hold violation.
+
+**What if the skew were 1.2 ns (clock arriving late at the second register)?**
+Setup: $T \\ge 2+5+1+1.2 = 9.2$ ns (slower). Hold: $2.8 \\ge 1.5+1.2 = 2.7$: barely passes. Negative skew would do the reverse: faster clock but risk of a hold failure.
+
+**What if the hold check failed?**
+Adding delay to the data path (buffers) or reducing skew fixes it. Slowing the clock does nothing: the hold equation has no $T$.
+
+**Lesson.** Setup sets the maximum frequency; hold sets a minimum path delay. Both are checked separately, and skew enters both with different signs.`,
       },
       {
-        title: "Check a setup path and a hold path, finding one pass and one violation",
-        body: `Setup check, ignoring skew and uncertainty: the launch flip-flop has clock-to-Q maximum 0.8 ns, the combinational logic maximum 3.2 ns, and the capture flip-flop setup time 0.5 ns. The minimum period is Tclk ≥ 0.8 + 3.2 + 0.5 = 4.5 ns, with the launched value required to be stable at the capture input at least 0.5 ns before its edge. Hold check on a short path: minimum clock-to-Q is 0.15 ns and minimum contamination delay through the logic is 0.10 ns, so new data can arrive 0.25 ns after the capture edge. The capture hold time is 0.30 ns, and 0.25 is less than 0.30, so hold is violated by 0.05 ns even though this path is fast. The fix is to add delay to the short path, for example a buffer, until minimum arrival reaches at least 0.30 ns. The two checks use opposite delay corners and are independent: shortening logic helps setup and hurts hold.`,
+        title: "The JK flip-flop: toggle mode and race-around",
+        body: `Explain the JK flip-flop's toggle mode and the race-around problem.
+
+**Characteristic equation:** $Q^{+} = JQ' + K'Q$.
+
+- $J = K = 0$: $Q^{+} = Q$ (hold).
+- $J = 1, K = 0$: $Q^{+} = Q' + Q = 1$ (set).
+- $J = 0, K = 1$: $Q^{+} = 0$ (reset).
+- $J = K = 1$: $Q^{+} = Q'$ (toggle).
+
+Starting from $Q = 0$ with $J = K = 1$, successive edges give $0, 1, 0, 1$: a T flip-flop is exactly a JK with $J = K = T$.
+
+**Race-around.** A level-triggered JK built from a gated latch can, while the clock is high, toggle more than once: the output feeds back and the enable is still active, so the final value depends on the gate delays – the output "races around" the loop. The fix is edge-triggering (master–slave or edge-detection), not a wider clock.
+
+**Excitation table** (for design): to force $0 \\to 0$ use $J = 0$; $0 \\to 1$ use $J = 1$; $1 \\to 0$ use $K = 1$; $1 \\to 1$ use $J = K = 0$ (don't-cares allowed).
+
+**Lesson.** Level sensitivity plus feedback means the number of toggles per clock depends on delay; edge-triggering makes it exactly one.`,
       },
       {
-        title: "Design the overlapping Mealy detector for 101 and trace 10101",
-        body: `Read one bit per clock and output 1 when the last three bits are 101. Let S0 mean no useful prefix, S1 mean suffix 1 matched, and S2 mean suffix 10 matched, each the longest suffix of the stream so far that is also a prefix of 101. Transitions: from S0, input 0 stays S0 and input 1 goes S1; from S1, input 0 goes S2 and input 1 stays S1 because the suffix still ends in 1; from S2, input 0 goes S0 since suffix 100 has no nonempty prefix of 101, and input 1 detects the pattern with output 1 while moving to S1 because that final 1 starts a possible new match. The table is Mealy because output 1 lives on the S2-to-S1 transition with input 1. Trace 1, 0, 1, 0, 1 from S0: states pass through S1, S2, S1, S2, S1 with outputs 0, 0, 1, 0, 1, detecting matches ending at bits 3 and 5. Returning to S0 after a match would miss the second detection in 10101. Three states need two flip-flops in binary encoding, and the unused encoding 11 still needs a specified recovery behaviour.`,
+        title: "Ripple versus synchronous counters",
+        body: `Compare a 4-bit ripple-counter and a synchronous one, both clocked at 8 MHz.
+
+**Ripple (asynchronous).** Each T flip-flop is clocked by the previous stage's $Q$, so it divides by 2:
+
+| output | frequency |
+|---|---|
+| Q0 | 4 MHz |
+| Q1 | 2 MHz |
+| Q2 | 1 MHz |
+| Q3 | 0.5 MHz |
+
+The state cycles through all 16 values once per 16 clock periods. If each flip-flop has a 5 ns delay, the last output settles 20 ns after the edge, so the counter supports at most about $1/(4\\cdot5\\text{ ns}) = 50$ MHz, and its parallel outputs are not valid simultaneously during the ripple.
+
+**Glitch on decoding.** On the transition $0111 \\to 1000$, the stages fall in order: $0110$, then $0100$, then $0000$, then $1000$. A decoder for the state 0100 (the count 4) pulses mid-transition, even though the counter never "was" 4. A synchronous counter updates all bits from the same edge and does not show these intermediate states; a registered decoder removes the remaining hazards.
+
+**Synchronous.** Common clock, next-state logic: bit $i$ toggles when all lower bits are 1. It needs more gates but has one clock period of delay total, not $n$ cumulative delays.
+
+> **Common traps.** Treating the ripple counter's outputs as a stable state word, and assuming a synchronous counter is automatically glitch-free (skew plus decoding can still glitch unless the output is registered).
+
+**Quick self-check.** At 8 MHz, Q3 completes one period every 2 µs? $1/0.5\\text{ MHz} = 2\\,\\mu s$: yes.`,
       },
       {
-        title: "Variant: build the 2-bit up-counter from D flip-flops by excitation",
-        body: `Step 1, require the count cycle 00, 01, 10, 11, then 00, with bits Q1Q0 and a shared rising edge. Step 2, remember the D rule Q plus equals D, so each flip-flop input must simply be the desired next value of its own bit. Step 3, write the low bit. Q0 alternates every count, staying in place for zero counts and flipping each edge, so its next value is the complement of its present value. Therefore D0 = Q0′. Step 4, write the high bit. Q1 holds across 00 to 01, flips on 01 to 10, holds across 10 to 11, and flips on 11 to 00. It flips exactly when the present low bit Q0 is 1 and the transition is about to carry, so its next value is Q1 XOR Q0, which simplifies by rows to D1 = Q1′Q0 + Q1Q0′. Step 5, verify from 00. D1 = 0 and D0 = 1, so the edge gives 01, the first count. Step 6, verify from 01. D1 = 1 because Q0 is 1 while Q1 is 0, and D0 = 0, so the edge gives 10. Step 7, verify from 10. D1 stays 1 because Q1 is 1 and Q0 is 0, and D0 = 1, so the edge gives 11. Step 8, verify the wrap from 11. D1 = 0 and D0 = 0, so the edge gives 00 and the cycle closes. Every input was evaluated from the present state before the edge, and both notebooks copied their sheets simultaneously at the bell. Using present Q0 rather than any already-updated low bit is the whole derivation, and confusing those two Q0 values is the standard error this variant is built to expose.`,
+        title: "A self-starting mod-6 counter",
+        body: `Design a mod-6 counter (states 0 to 5) from a 3-bit binary counter.
+
+**Plain 3-bit counter sequence:** 000, 001, 010, 011, 100, 101, 110, 111, then 000.
+
+**To keep only 0–5:** detect the terminal count 101 (5) and force the next state to 000. Then the register sequence is exactly 000 → 001 → … → 101 → 000, and the unused states 110 and 111 must also be steered to 000. All unused states recover, so the counter is self-starting.
+
+(If instead you decode 110 and reset on it, the register spends one clock in state 110 before returning to 000: the *visible* count is still 0–5, but the state graph has a seventh vertex. Decoding the terminal count avoids that extra state.)
+
+**Alternative:** parallel-load 000 when the count reaches 110, which avoids relying on the carry path.
+
+**Why not simply use the don't-cares 110, 111 in the next-state K-map?** If you map them as don't-cares, the minimiser may choose transitions like 110 → 101 or 111 → 110, which still eventually reach the valid loop, but it may also choose a closed loop among unused states (for example 110 ↔ 111), which would lock forever. Explicit recovery transitions prevent that.
+
+**Outputs:** the count itself, or a terminal-count pulse when the state is 101. The pulse lasts one clock; if the state 110 exists for one clock before the reset, decoding 6 would also produce a pulse, so decode 5 or register the output.
+
+**Flip-flop count:** 3 (binary), though only 6 of the 8 states are used. One-hot would need 6 flip-flops.
+
+> **Common traps.** Lock-up through unused states, and a reset that creates an extra transient state in the output.
+
+**Quick self-check.** After reset, the counter takes 6 clock periods to return to 000, so it divides the clock by 6.`,
       },
       {
-        title: "Reduce a five-state Moore machine by partition refinement, showing the late split",
-        body: `Specify a Moore machine with states A, B, C outputting 0 and D, E outputting 1, and transitions written as input 0 then input 1: A goes to B then C, B goes to B then D, C goes to C then C, D goes to E then D, and E goes to E then D. Step 1, initial partition P0 by output: block one is A, B, C and block two is D, E. Step 2, refine using P0 block names. For input 0 every zero-output state moves inside block one, and for input 1, A and C move to C in block one while B moves to D in block two. So B splits away on the input-1 destination, giving P1 with blocks A and C together, B alone, and D and E together. Step 3, refine again using P1 names. A on input 0 moves to B, which is now alone in its block, while C on input 0 moves to C, which is in the A and C block. Their input-0 destination blocks now differ, so A and C split at this second refinement, giving P2 with A alone, B alone, C alone, and D and E together. Step 4, refine once more. D on inputs 0 and 1 moves to E and D, both in the D and E block, and E moves to E and D in the same block, so D and E never split, and the singleton blocks cannot split. P2 is stable and minimal. Step 5, write the reduced machine with four states A, B, C and F for the merged D and E block. Outputs stay 0, 0, 0 and 1. Transitions are A to B on 0 and C on 1, B to B on 0 and F on 1, C to C on both inputs, and F to F on both inputs. The late A and C split at step 3 is the point of the trace: their outputs agree and their one-step destinations agreed under P0, yet the input sequence 0 distinguishes them because A goes to B while C stays at C.`,
-      },
-      {
-        title: "Ripple counter transient counts and the frequency limit from accumulated delay",
-        body: `Use a 4-bit ripple up counter whose stages are negative-edge T flip-flops with T tied to 1, each stage clocked by the Q output of the previous stage, starting from count 0111, value 7. Step 1, apply the input clock edge. Stage 0 toggles its Q0 from 1 to 0 first, and the register momentarily reads 0110, value 6. Step 2, the falling Q0 clocks stage 1, whose Q1 toggles from 1 to 0, and the register momentarily reads 0100, value 4. Step 3, the falling Q1 clocks stage 2, whose Q2 toggles from 1 to 0, giving the transient 0000, value 0. Step 4, the falling Q2 clocks stage 3, whose Q3 toggles from 0 to 1, giving the settled count 1000, value 8. The true count went 7 to 8, but the register displayed 6, then 4, then 0 on the way, so any decoder watching during the ripple sees false counts. Step 5, add the delays. With maximum clock-to-Q delay 1.5 ns per stage, Q0 is valid at 1.5 ns, Q1 at 3.0 ns, Q2 at 4.5 ns and the most significant bit Q3 at 6.0 ns after the input edge. Step 6, compute the usable frequency. If the decoded count is captured at the next edge with 0.5 ns setup time, the period must be at least 6.0 plus 0.5, which is 6.5 ns, so the maximum frequency is 1 divided by 6.5 ns, about 153.8 MHz. A synchronous counter with the same flip-flops would settle all bits one clock-to-Q delay after the shared edge instead of four delays after it.`,
-      },
-      {
-        title: "Derive the 4-bit Johnson counter sequence and its separate unused cycle",
-        body: `Use four D flip-flops as a right-shifting register with bits ordered Q3 Q2 Q1 Q0, clocked together, where the next Q3 is the complement of the present Q0 and each other bit takes the value of the more significant neighbour. Step 1, start reset at 0000. The feedback is the complement of Q0, which is 1, so the first shift gives 1000. Step 2, the feedback stays 1 while Q0 is still 0, so shifts give 1100, then 1110, then 1111, as ones fill the register from the left. Step 3, once Q0 becomes 1 at 1111 the feedback becomes 0, and shifts give 0111, then 0011, then 0001, as zeroes fill from the left while the ones leave at the right. Step 4, from 0001 the feedback is 0 because Q0 is 1, and shifting right with feedback 0 gives 0000, closing the cycle. The full cycle is 0000, 1000, 1100, 1110, 1111, 0111, 0011, 0001, back to 0000: eight states, twice the four flip-flops, because n shifts fill ones and n shifts fill zeroes. Consecutive states differ in exactly one bit. Step 5, check an unused encoding. Starting at 0010 gives 1001, then 0100, then 1010, then 1101, then 0110, then 1011, then 0101, then back to 0010, a separate eight-state cycle that never reaches the counting cycle. The counter therefore needs a reset or parallel load to 0000 at power-up, and claiming it is automatically self-starting from any encoding is false for this machine.`,
-      },
-      {
-        title: "Design the overlapping Mealy detector for 1011 and trace 1011011",
-        body: `Read one bit per clock and output 1 exactly on the transition that completes 1011, allowing overlaps. Name each state by the longest suffix of the stream so far that is a prefix of 1011: S0 for the empty suffix, S1 for suffix 1, S2 for suffix 10, and S3 for suffix 101. Step 1, build the transitions on input 0. From S0 input 0 stays S0. From S1, appending 0 gives suffix 10, so the next state is S2. From S2, appending 0 gives 100, whose longest prefix suffix is empty, so back to S0. From S3, appending 0 gives 1010, whose longest prefix suffix is 10, so S2. Step 2, build the transitions on input 1, all with output 0 except the last. From S0 input 1 goes to S1. From S1 input 1 keeps suffix 1, staying at S1. From S2 input 1 completes suffix 101, going to S3. From S3 input 1 completes the pattern 1011, so output 1, and the next state is S1 because that final 1 is itself the prefix 1 of a possible overlapping match. Output on a transition makes the machine Mealy. Step 3, trace the stream 1, 0, 1, 1, 0, 1, 1 from S0. States visited are S1, S2, S3, S1, S2, S3, S1, and outputs on the seven clocks are 0, 0, 0, 1, 0, 0, 1. Step 4, locate the matches. The first output at clock 4 ends the match in stream bits 1 to 4. The second output at clock 7 ends the match in bits 4 to 7, which are 1, 0, 1, 1 and share bit 4 with the first match. Falling back to S1 after the first detection, instead of resetting to S0, is what preserves that overlap.`,
-      },
-      {
-        title: "Analyse a D flip-flop circuit with D equal Q XOR X and name the machine",
-        body: `Given one D flip-flop whose input is wired as D equal Q XOR X, with present state Q, input X and output taken as Q itself, derive the behaviour instead of guessing it. Step 1, write the next-state equation. For a D flip-flop the next state Q plus equals D, and substituting the wiring gives Q plus equals Q XOR X. Step 2, tabulate all four present-state and input rows. Row Q 0, X 0 gives next state 0 XOR 0, which is 0, a hold. Row Q 0, X 1 gives next state 1, a set on this clock. Row Q 1, X 0 gives next state 1, a hold at 1. Row Q 1, X 1 gives next state 0, a toggle. Step 3, name the behaviour. X equal 0 always holds Q, and X equal 1 always complements Q. That is exactly the T flip-flop characteristic Q plus equals Q XOR T with T equal X, so the circuit is a T flip-flop implemented with a D device and one XOR gate. Step 4, trace X equal 1, 1, 0, 1 starting from Q equal 0. Clock 1 toggles to 1. Clock 2 toggles to 0. Clock 3 with X equal 0 holds at 0. Clock 4 toggles to 1. The state sequence after the clocks is 1, 0, 0, 1, matching the table row by row. There are two states and no unused encodings, so no recovery question arises.`,
-      },
-      {
-        title: "Convert a D flip-flop to JK behaviour through the excitation equation",
-        body: `We need combinational logic in front of a D flip-flop so the pair behaves as a JK flip-flop with inputs J and K. Step 1, equate the equations. The D device gives Q plus equals D. JK behaviour requires Q plus equals JQ′ plus K′Q, the set term when J is active and Q is 0 plus the hold term when K is inactive and Q is 1. Therefore wire D equal JQ′ plus K′Q. Step 2, verify by the JK rows. Hold, J 0 K 0: from Q 0 the formula gives 0, and from Q 1 it gives Q, which is 1, so Q holds in both cases. Reset, J 0 K 1: from Q 0 it gives 0, and from Q 1 it gives 0 plus 0, so Q becomes 0. Set, J 1 K 0: from Q 0 it gives 1, and from Q 1 it gives 1 both ways, so Q becomes or stays 1. Toggle, J 1 K 1: from Q 0 it gives JQ′ equal 1, so Q becomes 1, and from Q 1 it gives 0, so Q becomes 0. All four JK rows match. Step 3, realise the logic. One inverter makes Q′ from Q, one inverter makes K′ from K, two AND gates form JQ′ and K′Q, and one OR gate sums them into D. In two-input gates that is two inverters, two ANDs and one OR in front of the D input, with J and K as the external controls. The general conversion rule used here is the same for any target device: set the available next-state equation equal to the desired one and solve for the available input.`,
-      },
-      {
-        title: "Compute maximum clock frequency with skew, and check the hold corner separately",
-        body: `Consider a synchronous register-to-register path with maximum clock-to-Q delay 2 ns, maximum combinational delay 5 ns, capture setup time 1 ns, and worst-case clock skew allowance 0.5 ns added to the budget. Step 1, form the minimum period. The launched value must traverse clock-to-Q, then the logic, then be stable for the setup time before the capture edge, with skew consuming margin, so T minimum equals 2 plus 5 plus 1 plus 0.5, which is 8.5 ns. Step 2, invert for frequency. One divided by 8.5 ns is about 0.1176 per ns, which is 117.6 MHz, since one per nanosecond is one gigahertz in these units. Any clock faster than about 117.6 MHz violates setup on this path, no matter how comfortably the hold corner passes. Step 3, check hold separately with minimum delays. Suppose minimum clock-to-Q is 0.4 ns and minimum contamination through the logic is 0.3 ns, giving earliest new-data arrival 0.7 ns after the capture edge, against a hold time of 0.5 ns. Since 0.7 is at least 0.5, hold passes. Step 4, state the independence. Setup uses maximum delays and sets the maximum frequency, hold uses minimum delays and is not improved by slowing the clock, because both launch and capture edges move together. Improving the frequency therefore means shortening the maximum-delay path or reducing setup and skew, while a hold failure would mean padding the short path.`,
-      },
-      {
-        title: "SR latch release race and JK race-around as timing failures",
-        body: `Case one, the SR latch race. Start a NOR-based SR latch in the held state Q equal 0 with its complement output 1, then apply S equal R equal 1. Each NOR gate has one input 1, so both outputs are forced to 0 and the complementary pair is destroyed. Now release both inputs to 0 at the same instant. Each gate sees one 0 input and tries to drive its output to 1 for the other gate, which should then drive its output back to 0. Step 1, assign example delays: suppose the NOR gate driving Q has delay 1.0 ns and the gate driving the complement output has delay 1.4 ns. The Q side rises first at 1.0 ns and forces the complement output to stay 0, so the latch settles at Q equal 1. Step 2, swap the two delays, 1.4 ns on the Q side and 1.0 ns on the complement side, and the latch settles at Q equal 0 instead. Same inputs, same release, opposite result, decided only by unmatched delays and noise, which is why S equal R equal 1 is forbidden rather than defined. Case two, JK race-around timing. In a level-triggered JK latch structure with J equal K equal 1 and a clock-to-Q delay of 2 ns, the output toggles once per delay interval for as long as the clock level stays active. With a 12 ns active clock pulse, toggles occur near 2, 4, 6, 8, 10 and 12 ns, and the final state depends on the exact pulse width, so a small width change flips the result. Edge-triggered or master-slave construction breaks the feedback during the level and allows exactly one toggle per active edge.`,
+        title: "Reducing a five-state machine",
+        body: `Reduce this state table:
+
+| state | X=0 | X=1 | Z |
+|---|---|---|---|
+| A | B | C | 0 |
+| B | D | A | 0 |
+| C | E | B | 1 |
+| D | D | A | 0 |
+| E | E | B | 1 |
+
+**Step 1, split by output:** $P_0 = \\{A, B, D\\}, \\{C, E\\}$.
+
+**Step 2, refine by next-state blocks:**
+- $A \\to (B, C) = (\\text{block 1}, \\text{block 2})$: straddles both, so A must leave the first block.
+- $B \\to (D, A) = (1, 1)$, $D \\to (D, A) = (1, 1)$: B and D stay together.
+- $C \\to (E, B) = (2, 1)$, $E \\to (E, B) = (2, 1)$: C and E stay together.
+So $P_1 = \\{A\\}, \\{B, D\\}, \\{C, E\\}$.
+
+**Step 3, refine again:** A goes to $(\\{B,D\\}, \\{C,E\\})$; B and D both go to $(\\{B,D\\}, \\{A\\})$; C and E both go to $(\\{C,E\\}, \\{B,D\\})$. No block splits: stable.
+
+**Merged machine (3 states):** $\\{A\\}$, $\\{B,D\\}$, $\\{C,E\\}$ with the same transitions inside each class and outputs 0, 0, 1.
+
+**Benefit:** 3 states need 2 flip-flops instead of $\\lceil\\log_2 5\\rceil = 3$. The cost is the reduction work; one-hot encoding might deliberately skip it.
+
+**Lesson.** Partition refinement is just "same output now, and same block next, for every input", repeated to a fixed point.`,
       },
     ],
     exam: [
       {
-        question: `Practice: A positive-edge D flip-flop sees D = 0 just before a rising edge, then D becomes 1 midway through the high phase and stays 1. What is stored? A) 1, immediately when D changed B) 0 at that rising edge, then 1 sampled at the next rising edge C) 1 at the falling edge D) An unknowable value because D changed after the edge`,
-        answer: `Correct: B. Sampling happens only at the rising edge, where D = 0, so Q becomes 0 after the clock-to-Q delay; the later change to 1 is held off until the next rising edge, where it is sampled. A describes a level-sensitive D latch while enable is active, not this edge-triggered device. C invokes the wrong edge: a positive-edge flip-flop ignores the falling transition entirely. D overstates metastability, which threatens only changes inside the setup-hold window around an edge; a mid-phase change that is stable well before the next edge is a normal input. Present state, edge, then next state: that order prevents the error.`,
+        question: `GATE-style MCQ (1 mark). Which device is edge-triggered rather than level-sensitive?
+
+(A) D latch
+(B) JK flip-flop
+(C) Gated SR latch
+(D) Transparent latch`,
+        answer: `The correct choice is **(B)**.
+
+A flip-flop samples only at a clock edge; a latch is transparent while its enable is high. (A), (C) and (D) are all latches (the transparent latch is the D latch). Trap: "flip-flop" and "latch" are often used loosely in prose, but in timing questions the distinction decides whether data can leak through in the same cycle.
+`,
       },
       {
-        question: `Practice: A JK flip-flop has J = K = 1 and present Q = 1. Its next state Q⁺ is: A) 1, hold behaviour B) 0, toggle behaviour C) Invalid, as with S = R = 1 in an SR latch D) X, metastable`,
-        answer: `Correct: B. The JK table defines J = K = 1 as toggle, Q⁺ = JQ′ + K′Q, so with Q = 1 the output becomes 0. A is the J = K = 0 hold row, not this input combination. C imports the SR latch's forbidden case, which is precisely what the JK definition removes by assigning toggle to that combination. D confuses a defined logic transition with metastability, an analogue timing failure that occurs only when inputs violate the setup-hold window around the edge, not from a stable J = K = 1. The four JK rows hold, reset, set, toggle are complete, with no invalid or unknown row.`,
+        question: `GATE-style MCQ (1 mark). A JK flip-flop has J = K = 1 and currently Q = 0. After the next clock edge, Q is
+
+(A) 0
+(B) 1
+(C) undefined
+(D) toggles twice`,
+        answer: `The correct choice is **(B): 1**.
+
+With J = K = 1 the JK toggles: $Q^{+} = JQ' + K'Q = Q'$, so 0 becomes 1 (and 1 would become 0). (A) would be the hold mode (J = K = 0). (C) is the SR latch's forbidden 11 case, which the JK resolves into a toggle. (D) is the race-around bug of a level-triggered construction, not of an edge-triggered flip-flop.
+`,
       },
       {
-        question: `Practice: What is the minimum number of flip-flops in a MOD-13 counter, and why? A) 3, because 13 needs about three decimal digits B) 4, because 2³ = 8 is below 13 and 2⁴ = 16 reaches it C) 13, one flip-flop per state D) 2, because 13 in binary is 1101`,
-        answer: `Correct: B. A MOD-N counter needs the smallest k with 2ᵏ ≥ N. Here 2³ = 8 < 13 ≤ 16 = 2⁴, so k = 4 flip-flops give sixteen encodings of which thirteen are used. A guesses from decimal digits, which have no bearing on binary state capacity. C confuses binary encoding with one-hot encoding, which would indeed spend thirteen flip-flops but is not the minimum. D mistakes the number of bits in one numeral for the number of states representable. The unused three encodings still require a defined recovery policy in a complete design.`,
+        question: `GATE-style MCQ (1 mark). For a register-to-register path, the setup constraint on the clock period is
+
+(A) $T \\ge t_{cq} + t_{pd} + t_{su} + t_{skew}$
+(B) $T \\ge t_{cq} + t_{cd} + t_h$
+(C) $T \\ge t_{su} + t_h$
+(D) $T \\le t_{cq} + t_{pd}$`,
+        answer: `The correct choice is **(A)**.
+
+The launch edge takes $t_{cq}$ to change Q, the logic takes up to $t_{pd}$, and the capture register needs the data stable $t_{su}$ before the next edge; skew eats margin. (B) is the hold check (and contains the wrong parameters). (C) ignores the logic and clock-to-Q. (D) is backwards and would make faster logic require a slower clock.
+
+Trap: keep the setup and hold inequalities separate; only setup contains $T$.
+`,
       },
       {
-        question: `Practice: How many states has the standard sequence of a 4-bit Johnson counter? A) 4 B) 8 C) 16 D) 5`,
-        answer: `Correct: B. A Johnson counter shifts with the inverted last output fed back to the first input, so ones fill the register and then zeroes fill it, producing 2n states for n flip-flops: 2·4 = 8. A counts the one-hot ring counter, which circulates a single 1 and has only n states. C counts every binary encoding 2⁴ = 16, but most encodings never occur in the twisted-ring cycle. D would fit a MOD-5 counter, a different specification altogether. The 3-bit instance runs 000, 001, 011, 111, 110, 100, six states, confirming the 2n pattern.`,
+        question: `GATE-style MCQ (1 mark). A hold-time violation is best fixed by
+
+(A) decreasing the clock frequency
+(B) adding delay to the data path or reducing clock skew
+(C) increasing the clock frequency
+(D) removing the capture flip-flop`,
+        answer: `The correct choice is **(B)**.
+
+The hold check is $t_{cq} + t_{cd} \\ge t_h + t_{skew}$: it contains no clock period, so slowing the clock (A) does nothing. Too-fast data or too much skew must be countered with extra path delay (buffers) or less skew. (C) makes setup worse, and (D) changes the architecture. Trap: hold violations are the ones that do not go away when you slow down.
+`,
       },
       {
-        question: `Practice: An output is 1 only when the machine is in state S2 and the current input is 1, and the machine remains in S2. This output is: A) Moore, because S2 is a fixed state B) Mealy, because it depends on state and input C) Combinational, because it uses the input D) Registered, because S2 is stored`,
-        answer: `Correct: B. A Mealy output is a function of present state and current input, Y = G(Q, X); here the same state S2 gives different outputs for input 0 and 1, which a Moore output Y = G(Q) cannot do. A misreads the fixed state as the whole condition and ignores the input dependence. C names the absence of memory, but this circuit has stored state S2 and uses it. D is true of the state storage yet irrelevant to output classification, and Moore outputs are not defined by being registered either. The test is always whether changing the input, state fixed, can change the output.`,
+        question: `GATE-style MCQ (1 mark). A 4-bit ripple counter is clocked at 1 MHz. The frequency at its MSB output is
+
+(A) 500 kHz
+(B) 125 kHz
+(C) 62.5 kHz
+(D) 1 MHz`,
+        answer: `The correct choice is **(C): 62.5 kHz**.
+
+Each of the 4 stages divides by 2, so the MSB is $10^6/2^4 = 62500$ Hz. (A) is after one stage, (B) after three, (D) the clock itself. Trap: the division factor is $2^{n}$, and the ripple delay (not the frequency division) limits how fast the clock may run.
+`,
       },
       {
-        question: `Practice: A T flip-flop has present Q = 0 and must go to Q⁺ = 1 at the next edge. What T input is required? A) T = 0 B) T = 1 C) T is a don't-care D) No T value can make this change`,
-        answer: `Correct: B. Solve the characteristic equation backwards. The T rule is Q⁺ = T XOR Q, so the required input is T = Q XOR Q⁺. With Q = 0 and Q⁺ = 1, that gives T = 0 XOR 1 = 1, meaning toggle. Option A, T = 0, is the hold row, which would keep Q at 0 and miss the required change. Option C mistakes this designer-solved row for a free don't-care, but here the desired transition fixes T uniquely because it must differ from Q. Option D is wrong because toggling is exactly the operation that performs a 0-to-1 change. In words, T = 1 whenever the bit must change, and T = 0 whenever it must hold.`,
+        question: `GATE-style MCQ (1 mark). In a Moore machine the output depends on
+
+(A) the input only
+(B) the state only
+(C) state and input
+(D) the clock only`,
+        answer: `The correct choice is **(B)**.
+
+Moore outputs are attached to states, so they change only at clock edges and are glitch-free to decode. (C) is a Mealy machine. (A) is a combinational circuit. (D) confuses the state update with the output function.
+
+Trap: in a state diagram, a Moore output is written inside the circle, a Mealy output on the arrow.
+`,
       },
       {
-        question: `Practice: In partition refinement for a Moore machine, states A and C share an output and their one-step destinations share a block in the first refinement, but in the second refinement A moves to a singleton block while C moves inside their shared block. What follows? A) A and C are equivalent, stop refining B) A and C split in the second refinement and are not equivalent C) Only the output partition matters D) A and C merge with the singleton state`,
-        answer: `Correct: B. Refinement uses current blocks to name destinations. Once the destination of A sits alone in its block while the destination of C remains in the shared A and C block, an input taking A to its destination block and C to a different block distinguishes the two states, so they split and cannot be equivalent. A stops one pass too early, merging states that a one-step input after the first refinement already distinguishes. C ignores transitions entirely, which would merge states with identical outputs but different futures. D merges in the wrong direction, since refinement only splits blocks, never merges blocks that an earlier pass separated.`,
+        question: `GATE-style MCQ (1 mark). A Moore machine detects the pattern 101 with overlap. The minimum number of states is
+
+(A) 2
+(B) 3
+(C) 4
+(D) 5`,
+        answer: `The correct choice is **(C): 4**.
+
+States track the matched prefix: S0 (nothing), S1 ("1"), S2 ("10"), S3 ("101", output 1). S3 cannot be merged with a prefix state because its output differs. (B) 3 is what a Mealy version needs (the output can live on the completing transition). Trap: Moore generally needs one more state than Mealy for the same pattern, and overlap can reduce the count but here does not below 4.
+`,
       },
       {
-        question: `Practice: A 4-bit ripple counter counts 7 to 8. During the ripple the register transiently shows: A) Only 8, all bits change together B) 6, then 4, then 0, then 8 C) 7, then 9 D) 15, then 8`,
-        answer: `Correct: B. Stage 0 toggles first, turning 0111 into 0110, value 6. Its falling output clocks stage 1, giving 0100, value 4. That clocks stage 2, giving 0000, value 0. Finally stage 3 toggles to the settled 1000, value 8. A describes a synchronous counter with a shared clock, not this ripple chain. C invents an overshoot count that no toggle stage produces on this transition. D would require the unused high bits to be set transiently, but each stage here toggles exactly once from 1 to 0 except the last from 0 to 1.`,
+        question: `GATE-style MCQ (1 mark). An 8-state FSM is implemented with one-hot encoding. How many flip-flops are used?
+
+(A) 3
+(B) 4
+(C) 8
+(D) 16`,
+        answer: `The correct choice is **(C): 8**.
+
+One-hot uses one flip-flop per state. (A) is the binary minimum $\\lceil\\log_2 8\\rceil = 3$. One-hot spends more flip-flops but usually has simpler next-state equations and faster paths. Trap: "minimum flip-flops" is binary encoding, not one-hot.
+`,
       },
       {
-        question: `Practice: A 4-bit Johnson counter powers up in encoding 0010 with no reset. What is true? A) It is in the main 8-state cycle B) It is on a separate cycle and never reaches the main cycle without reset or load C) It locks at 0010 forever D) It has only 4 states available`,
-        answer: `Correct: B. From 0010 the twisted feedback generates 1001, 0100, 1010, 1101, 0110, 1011 and 0101, then returns to 0010. That is a self-contained eight-state cycle disjoint from the counting cycle that starts at 0000, so the machine runs forever in the wrong cycle until a reset or load moves it. A assumes self-starting behaviour that this encoding does not have. C is wrong because the state keeps changing each clock, it is the cycle that is wrong, not a lockup at one encoding. D confuses the four flip-flops with the state count, which is eight even on the wrong cycle.`,
+        question: `GATE-style written question (2 marks). Explain why a D latch is not a substitute for a D flip-flop in a shift register. Illustrate with a two-stage example.`,
+        answer: `A D latch is transparent while its enable is high: any change on D passes straight to Q. A D flip-flop samples only at the edge, so Q changes once per clock.
+
+Two latches in series with the same enable would both be transparent at once, so a new bit could propagate through both stages in the same clock phase instead of advancing one stage. A shift register needs each stage to capture the previous stage's old value exactly once, which edge-triggering guarantees.
+
+The classic fix is the master–slave pair: two latches with opposite enables (one transparent while the clock is high, the other while low), which together behave like an edge-triggered device.
+
+Trap: cascading latches with a common enable is a common "works in simulation, fails in timing" bug.
+`,
       },
       {
-        question: `Practice: In the overlapping Mealy detector for 1011, the machine is in state S3, meaning suffix 101 seen, and input 1 arrives. The output and next state are: A) Output 0, next S0 B) Output 1, next S1 C) Output 1, next S0 D) Output 0, next S3`,
-        answer: `Correct: B. Input 1 at S3 completes the pattern 1011, so the Mealy output on this transition is 1. The next state is S1, not S0, because the just-received final 1 is the longest suffix of the completed stream that is also a prefix of 1011, preserving any overlapping match that starts with that bit. A misses the detection and throws away the overlapping prefix. C detects correctly but resets, so a stream such as 1011011 would lose the second overlapping match ending at the last bit. D holds the old suffix on a completing input, contradicting the longest-suffix rule.`,
+        question: `GATE-style written question (2 marks). A register path has $t_{cq} = 1.5$ ns, $t_{pd} = 4$ ns, $t_{su} = 0.8$ ns, $t_h = 0.6$ ns, $t_{cd} = 0.4$ ns and skew $= 0.2$ ns.
+(a) Find the minimum clock period and maximum frequency.
+(b) Check hold.
+(c) If the logic is pipelined into two equal halves, find the new maximum frequency.`,
+        answer: `(a) $T \\ge 1.5 + 4 + 0.8 + 0.2 = 6.5$ ns, so $f_{max} = 1/6.5\\text{ ns} \\approx 153.8$ MHz.
+
+(b) $t_{cq} + t_{cd} = 1.9 \\ge t_h + t_{skew} = 0.8$. ✓ No hold violation.
+
+(c) Each half has $t_{pd} = 2$ ns: $T \\ge 1.5 + 2 + 0.8 + 0.2 = 4.5$ ns, so $f_{max} \\approx 222.2$ MHz. Pipelining trades latency (one extra cycle) and area (one more register) for frequency.
+
+Trap: skew appears in both inequalities with different signs depending on its direction, and the hold check never uses $T$.
+`,
       },
       {
-        question: `Practice: To convert a D flip-flop into JK behaviour, the required D input is: A) D equal J plus K B) D equal JQ′ plus K′Q C) D equal J XOR K D) D equal JQ plus KQ′`,
-        answer: `Correct: B. JK behaviour requires the next state JQ′ plus K′Q: set when J is active and Q is 0, hold when K is inactive and Q is 1, with toggle falling out of the sum. Since a D flip-flop takes Q plus equals D, wiring D to that expression reproduces every JK row. A is the SR-style sum and cannot toggle. C gives 1 for J not equal K, which is set-or-reset behaviour rather than JK. D swaps the complemented variable in each term, giving the complement behaviour, reset where set is required and vice versa.`,
+        question: `GATE-style written question (2 marks). Design a Moore detector for 10 with overlap: state diagram, state table with binary codes, and next-state equations with D flip-flops.`,
+        answer: `States: S0 (no useful suffix), S1 (last bit 1), S2 (saw 10, output 1).
+Transitions: S0: 0→S0, 1→S1; S1: 0→S2, 1→S1; S2: 0→S0, 1→S1.
+
+Encode S0 = 00, S1 = 01, S2 = 10 (Q1Q0). Table ($Q_1Q_0$, X → next):
+
+| state | X=0 | X=1 |
+|---|---|---|
+| 00 | 00 | 01 |
+| 01 | 10 | 01 |
+| 10 | 00 | 01 |
+| 11 | 00 | 00 (recovery) |
+
+K-map results: $D_1 = Q_1'Q_0X'$ and $D_0 = X(Q_1' + Q_0')$, output $Z = Q_1$.
+Trace 101: 00 → 01 → 10 (Z=1) → 01. ✓
+
+Trap: after 10, a 1 must return to S1 (overlap), not S0; and unused state 11 is given a recovery transition.
+`,
       },
       {
-        question: `Practice: A path has clock-to-Q maximum 2 ns, logic maximum 5 ns, setup 1 ns and skew allowance 0.5 ns. The maximum clock frequency is about: A) 200 MHz B) 117.6 MHz C) 125 MHz D) 1 GHz`,
-        answer: `Correct: B. The minimum period is the sum 2 plus 5 plus 1 plus 0.5, which is 8.5 ns, and one divided by 8.5 ns is about 117.6 MHz. A ignores setup and skew and inverts only part of the budget. C inverts 8 ns, dropping the skew allowance from the sum. D treats nanoseconds as if the period were 1 ns, ignoring every stated delay. Setup is governed by maximum delays, which is why all four terms enter the period before inverting.`,
+        question: `GATE-style written question (2 marks). Reduce the state table and give the merged machine.
+
+| state | X=0 | X=1 | Z |
+|---|---|---|---|
+| A | B | C | 0 |
+| B | B | D | 1 |
+| C | A | C | 0 |
+| D | B | D | 1 |`,
+        answer: `Partition by output: $P_0 = \\{A, C\\}, \\{B, D\\}$.
+
+Refine: A → (B, C) = (block 2, block 1); C → (A, C) = (block 1, block 1) ⇒ A and C split. B → (B, D) = (2, 2); D → (B, D) = (2, 2) ⇒ B and D stay together.
+
+$P_1 = \\{A\\}, \\{C\\}, \\{B, D\\}$; refining again gives the same blocks (B, D both go to block {B,D} on either input). Merge B and D into one state (call it BD), yielding 3 states:
+
+A: 0→BD, 1→C, Z=0; C: 0→A, 1→C, Z=0; BD: 0→BD, 1→BD, Z=1.
+
+Trap: comparing only current outputs is not enough; equivalence needs equal next-state blocks for every input too.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A 4-bit ring counter starts at 1000, and a 4-bit Johnson counter starts at 0000.
+(a) List the ring states and its period.
+(b) List the Johnson states and its period.
+(c) Why does the ring counter need a valid initial state?`,
+        answer: `(a) Ring (circulate one 1): 1000 → 0100 → 0010 → 0001 → 1000. Period 4.
+
+(b) Johnson (shift with the complement of the last bit fed back): 0000 → 1000 → 1100 → 1110 → 1111 → 0111 → 0011 → 0001 → 0000. Period 8.
+
+(c) Because 0000 is a fixed point of the ring shift: once all flip-flops are zero, the counter never leaves. It must be initialised, or the logic must force a 1 on startup (self-starting variant). The Johnson counter has no such bad state here: all 16 codes split into two 8-cycles, and 0000 is on one of them.
+
+Trap: a ring counter of n bits has n valid states out of $2^{n}$; the rest are invalid and need recovery.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A button signal from the outside world enters a chip running at 100 MHz.
+(a) Why is a single flip-flop not enough?
+(b) What does a two-flop synchroniser do, and what does it not guarantee?
+(c) How should a 16-bit counter cross into this clock domain?`,
+        answer: `(a) The button is asynchronous: it can change within the setup/hold window, leaving the flop metastable for an unpredictable time; a single flop propagates that uncertainty into the logic.
+
+(b) The first flop may go metastable; the second samples after one full period, giving the first time to resolve. It reduces the probability of failure exponentially (MTBF grows with the settling time), so it does not guarantee zero metastability, and it adds one or two cycles of latency.
+
+(c) Not with 16 independent synchronisers: bits can resolve in different cycles and produce a value that never existed. Use a Gray-coded counter (one bit changes at a time), a handshake (request/acknowledge), or an asynchronous FIFO with Gray pointers.
+
+Trap: a synchroniser is safe for a single bit; buses need a coherent crossing scheme.
+`,
       },
     ],
     cheat: [
-      "SR latch: 10 set, 01 reset, 00 hold, 11 forbidden with both outputs 0 and an unpredictable release race.",
-      "D latch follows D while EN = 1 and holds at EN = 0; D flip-flop samples Q⁺ = D only at the active edge.",
-      "Characteristic: JK Q⁺ = JQ′ + K′Q with 11 toggle; T Q⁺ = T ⊕ Q; SR legal-case Q⁺ = S + R′Q.",
-      "Excitation: D = Q⁺; T = Q ⊕ Q⁺; JK 0→0 J0KX, 0→1 J1KX, 1→0 JXK1, 1→1 JXK0.",
-      "Setup: Tclk ≥ tcq,max + tcomb,max + tsetup. Hold: tcq,min + tcont,min ≥ thold; opposite corners, faster can fail hold.",
-      "Metastability is an analogue sampling-window failure; a 2-flip-flop synchroniser adds resolution time but guarantees no exact arrival cycle.",
-      "Up-counter T: T0 = 1, T1 = Q0, T2 = Q1Q0; down-counter uses complemented lower bits. Ring n states, Johnson 2n states.",
-      "Moore Y = G(Q); Mealy Y = G(Q, X). Overlapping detector falls back to the longest suffix that is a prefix, never blindly to reset.",
-      "Partition refinement: start grouped by output alone, then split any block whose states move to different blocks for some input, and repeat to a fixed point before merging; stopping after one pass can merge states a longer input sequence distinguishes.",
-      "Ripple settle time: the most significant bit is valid after about n per-stage clock-to-Q delays, with transient false counts meanwhile; capture needs period at least that settle time plus setup, while a synchronous counter settles in one clock-to-Q delay.",
-      "Race-around: a level-triggered JK with J = K = 1 toggles once per clock-to-Q delay for as long as the clock level stays active, so the final state depends on pulse width; master-slave or edge triggering allows exactly one toggle per active edge.",
-      "Unused states need a defined exit back to the legal cycle within one clock, or a watchdog reset; a Johnson counter powered up off its main cycle stays on a separate cycle until reset or load to 0000.",
+      `Sequential = memory: outputs depend on inputs and state. Structure: state register plus next-state logic plus output logic.`,
+      `Latch = level-sensitive (transparent while enabled); flip-flop = edge-triggered (samples at the edge). Cascading latches on one enable leaks through several stages.`,
+      `SR latch (NOR): Q⁺ = S + R′Q, with SR = 0 forbidden (both outputs 0, unpredictable on release). The NAND version is active-low (00 forbidden).`,
+      `D latch: Q⁺ = D while enabled, holds otherwise. D flip-flop: Q⁺ = D at the edge.`,
+      `Characteristic equations: D: Q⁺ = D. JK: Q⁺ = JQ′ + K′Q (00 hold, 01 reset, 10 set, 11 toggle). T: Q⁺ = T ⊕ Q. SR: Q⁺ = S + R′Q.`,
+      `Excitation tables (design direction): D = Q⁺; T = Q ⊕ Q⁺; JK: 0→1 needs J = 1, 1→0 needs K = 1, 1→1 uses J = 0, 0→0 uses K = 0 (the other input is a don't-care).`,
+      `Setup: T ≥ t_cq + t_pd + t_su + t_skew. Hold: t_cq + t_cd ≥ t_h + t_skew. Only setup contains T; slowing the clock never fixes a hold violation.`,
+      `Maximum frequency f_max = 1/T_min. Pipelining inserts registers to shorten the longest path, trading latency and area for speed.`,
+      `Metastability follows a setup/hold violation. A two-flop synchroniser reduces the failure probability exponentially (MTBF grows with settling time); it never guarantees zero.`,
+      `Clock-domain crossing: synchronise single bits; for buses use Gray code (one bit changes), a handshake, or an asynchronous FIFO. Never one synchroniser per bit.`,
+      `Registers: parallel load Qᵢ⁺ = En·Dᵢ + En′·Qᵢ. Shift register: Qᵢ⁺ = Qᵢ₋₁ (direction and bit order matter).`,
+      `Ring counter: n states circulating one 1; all-zero is a lock-up, so it needs a valid initialisation. Johnson: 2n states with the complement fed back (one inverter).`,
+      `Counters: ripple divides by 2 per stage but the parallel outputs are skewed and can glitch when decoded. Synchronous counters update together with next-state logic.`,
+      `Mod-N: force the next state at the terminal count, and give every unused state a recovery transition so the counter is self-starting.`,
+      `FSM = state register plus combinational next-state and output logic. Moore output depends on the state; Mealy on state and input (faster, fewer states, glitch-prone).`,
+      `FSM design: specification → state diagram → state table → reduce → encode → choose flip-flops → excitation table → K-maps for next state and output → circuit → check unused states.`,
+      `State reduction by partition refinement: equivalent means same output and equivalent next-state blocks for every input, repeated to a fixed point.`,
+      `Encodings: binary ⌈log₂S⌉ flip-flops; one-hot S; Johnson n for 2n states; ring n for n states; Gray when adjacent states should differ in one bit.`,
+      `Sequence detectors: state = length of the matched prefix; overlap transitions use the longest suffix that is still a prefix. Moore usually needs one more state than Mealy.`,
+      `Unused states: never treat them as don't-cares without checking that the machine cannot lock into a closed loop outside the valid states.`,
+      `Trap list: latch ≠ flip-flop; setup ≠ hold; Moore adds a cycle of latency; one-hot is not minimum flip-flops; a synchroniser is not a bus solution; ripple outputs are not simultaneous.`,
+      `Exam approach: count flip-flops first, trace one input string through the options, draw the edge-by-edge waveform for timing, and always test the unused states.`,
     ],
-    recap: `Sequential behaviour is present state plus inputs becoming next state at the active edge and nowhere else. The notebook-and-bell picture carries the whole chapter: the sheet may change freely, the notebook copies only at the ring, the copy is safe only outside the danger window around the ring, and every undrawn notebook page still needs a rule for getting back to a drawn one. Feedback in the SR latch creates storage with one forbidden input, the D latch removes it by complementary steering while staying level-transparent, and edge-triggered flip-flops sample once per cycle through master–slave action. Characteristic tables describe devices, excitation tables invert them for design, and setup, hold and clock-to-Q corners decide whether the sampled value is trustworthy, with metastability managed rather than abolished. Registers, shift registers and counters are disciplined state cycles, and FSM design adds Moore-Mealy output timing, encoding choice, minimisation, overlapping-match transitions, unused-state recovery and careful reset release.`,
+    recap: `Sequential circuits add memory, and with it the notion of state. The primitive is the latch, built from cross-coupled gates: feedback plus a stable pair of outputs. Level-sensitive latches are simple but transparent, so practical designs use edge-triggered flip-flops, whose characteristic equations (D, JK, T, SR) and excitation tables convert a desired transition into the required inputs.
+
+From flip-flops come registers, shift registers and counters. Counters show the recurring theme of this chapter: the cheap version (ripple) is slow and glitch-prone, the fast version (synchronous) costs logic. Mod-N designs must handle unused states or they can lock up, and ring/Johnson counters show how shift registers generate sequences with almost no logic.
+
+Finite state machines are the general model: a state register plus next-state and output logic. Moore outputs depend on the state, Mealy on state and input. The design procedure is a pipeline from specification to state diagram, table, reduction, encoding, excitation, K-maps and circuit, and it reuses all the combinational skills of the previous chapter. Sequence detectors make the overlap logic concrete: the state tracks the longest matched prefix, and the fallback transitions are where most errors happen.
+
+Timing closes the loop. Setup constraints set the maximum clock frequency, hold constraints are independent of it, and metastability makes asynchronous inputs a probabilistic problem that synchronisers only mitigate. The exam habits that matter: count flip-flops, trace one input string, draw the waveform edge by edge, and check what happens in the unused states.`,
     code: {
-      title: "Simulate the 101 Mealy detector and the 3-bit up-counter",
+      title: "Sequential circuits as executable checks",
       language: "python",
-      code: `def detect_101(bits):\n    state = 0\n    outputs = []\n    for x in bits:\n        if state == 0:\n            state = 1 if x else 0\n            outputs.append(0)\n        elif state == 1:\n            state = 2 if x == 0 else 1\n            outputs.append(0)\n        else:\n            if x:\n                state = 1\n                outputs.append(1)\n            else:\n                state = 0\n                outputs.append(0)\n    return outputs\n\nprint(detect_101([1, 0, 1, 0, 1]))\n\ndef up_counter(steps):\n    q2, q1, q0 = 0, 0, 0\n    seq = [(q2, q1, q0)]\n    for _ in range(steps):\n        t0, t1, t2 = 1, q0, q1 and q0\n        q0 = q0 ^ t0\n        q1 = q1 ^ t1\n        q2 = q2 ^ t2\n        seq.append((q2, q1, q0))\n    return seq\n\nprint(up_counter(8))`,
-      explanation: "The detector implements the Mealy table exactly: state 2 with input 1 is the only row outputting 1, and it falls back to state 1 so the overlapping match in 10101 is caught, giving outputs 0, 0, 1, 0, 1. The counter evaluates all toggle inputs from the present state before applying the edge update, with T0 = 1, T1 = Q0 and T2 = Q1Q0, and produces the full cycle 000 through 111 back to 000 in eight steps.",
+      code: `"""Sequential circuits, run as executable checks.
+
+Pure standard library: latch and flip-flop next-state functions, a self-starting
+mod-6 counter, a 1011 sequence detector, and a clock-period calculation.
+"""
+
+
+def sr_next(s, r, q):
+    """NOR SR latch: Q+ = S + R'Q, with SR = 0 forbidden (returns None)."""
+    if s and r:
+        return None
+    return int(bool(s) or (not r and bool(q)))
+
+
+def jk_next(j, k, q):
+    """JK characteristic equation Q+ = JQ' + K'Q."""
+    return int((bool(j) and not q) or (not k and q))
+
+
+def t_next(t, q):
+    """T flip-flop toggles when T = 1."""
+    return int(bool(t) != bool(q))
+
+
+def d_next(d, q):
+    """D flip-flop simply captures D (q is unused but kept for symmetry)."""
+    return int(bool(d))
+
+
+def mod6_next(q):
+    """3-bit counter kept in 0..5: after 5 comes 0, and 6, 7 recover to 0."""
+    return 0 if q >= 5 else q + 1
+
+
+def mod6_cycle(start):
+    """Transient states, then the repeating loop."""
+    q, seen = start, []
+    while q not in seen:
+        seen.append(q)
+        q = mod6_next(q)
+    return seen
+
+
+def mod6_loop(start):
+    path = mod6_cycle(start)
+    return path[path.index(mod6_next(path[-1])):]
+
+
+# 1011 Moore detector: state = longest matched prefix.
+TRANSITIONS = {
+    'S0': {'0': 'S0', '1': 'S1'},
+    'S1': {'0': 'S2', '1': 'S1'},
+    'S2': {'0': 'S0', '1': 'S3'},
+    'S3': {'0': 'S2', '1': 'S4'},
+    'S4': {'0': 'S2', '1': 'S1'},
+}
+
+
+def detect(bits):
+    state, out = 'S0', []
+    for bit in bits:
+        state = TRANSITIONS[state][bit]
+        out.append(1 if state == 'S4' else 0)
+    return out
+
+
+def max_frequency(t_cq, t_pd, t_su, skew):
+    period = t_cq + t_pd + t_su + skew
+    return period, 1e3 / period  # ns -> MHz
+
+
+# ---------------------------------------------------------------- checks
+
+# SR latch: hold, set, reset, forbidden.
+assert sr_next(0, 0, 1) == 1 and sr_next(0, 0, 0) == 0
+assert sr_next(1, 0, 0) == 1 and sr_next(0, 1, 1) == 0
+assert sr_next(1, 1, 0) is None
+
+# JK: hold, set, reset, toggle.
+assert [jk_next(j, k, 0) for j, k in [(0, 0), (1, 0), (0, 1), (1, 1)]] == [0, 1, 0, 1]
+assert [jk_next(j, k, 1) for j, k in [(0, 0), (1, 0), (0, 1), (1, 1)]] == [1, 1, 0, 0]
+assert t_next(1, 0) == 1 and t_next(1, 1) == 0 and d_next(1, 0) == 1
+
+# Mod-6 counter: a 6-cycle from every state (self-starting).
+for start in range(8):
+    loop = mod6_loop(start)
+    assert len(loop) == 6 and set(loop) == set(range(6)), (start, loop)
+
+# 1011 detector: overlapping matches.
+assert detect('1011') == [0, 0, 0, 1]
+assert detect('10110') == [0, 0, 0, 1, 0]
+assert detect('1011011') == [0, 0, 0, 1, 0, 0, 1]
+assert detect('111') == [0, 0, 0]
+
+# Timing: the worked example.
+period, freq = max_frequency(1.5, 4, 0.8, 0.2)
+assert abs(period - 6.5) < 1e-12
+assert abs(freq - 153.846) < 0.01
+
+print('SR latch: hold/set/reset verified, 11 forbidden')
+print('JK: hold, set, reset, toggle =', [jk_next(j, k, 0) for j, k in [(0, 0), (1, 0), (0, 1), (1, 1)]])
+print('mod-6 counter path from 6:', mod6_cycle(6), '| loop:', mod6_loop(6))
+print('1011 detector on 1011011:', detect('1011011'))
+print('clock period', period, 'ns ->', round(freq, 2), 'MHz')
+print('all sequential-circuit checks passed')
+`,
+      explanation: `This script verifies the chapter's state machines: SR-latch hold/set/reset and its forbidden input, the JK characteristic table in both states, a self-starting mod-6 counter, the overlapping 1011 detector on several strings, and the worked clock-period example. Every block asserts its claim, so a wrong next-state equation or a forgotten forbidden input fails immediately.`,
     },
     diagram: {
-      title: "Mealy detector for 101 with overlap fallback",
-      caption: "Detection is on the S2 transition with input 1, falling back to S1 to preserve the overlapping suffix.",
-      mermaid: `stateDiagram-v2\n    [*] --> S0\n    S0 --> S0: 0/0\n    S0 --> S1: 1/0\n    S1 --> S2: 0/0\n    S1 --> S1: 1/0\n    S2 --> S0: 0/0\n    S2 --> S1: 1/1`,
+      title: "From state diagram to working hardware",
+      caption: "The design pipeline, plus the two checks that are most often forgotten: unused states and timing.",
+      mermaid: `flowchart TD
+S[Specification] --> D[State diagram]
+D --> T[State table]
+T --> R{Equivalent states?}
+R -->|Yes| R1[Merge by partition refinement]
+R -->|No| E[Choose encoding]
+R1 --> E
+E --> F[Pick flip-flop type]
+F --> X[Excitation table]
+X --> K[K-maps for next state and output]
+K --> C[Circuit: register plus logic]
+C --> U{Unused states recover?}
+U -->|No| U1[Add recovery transitions]
+U -->|Yes| V[Verify function]
+U1 --> V
+V --> W[Check setup and hold]
+W --> Z[Done: simulate and test]`,
     },
   },
 };
