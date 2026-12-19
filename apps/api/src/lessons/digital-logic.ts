@@ -1088,7 +1088,7 @@ The two most useful non-obvious laws are $A + A'B = A + B$ and consensus. Both a
 
 **A simplification strategy.** Remove complements with De Morgan, factor common literals, apply absorption ($A + AB = A$) and the $A + A'B$ rule, and stop when no group of terms can absorb another. Verify with a truth table when unsure: two expressions are equal iff they agree on every row.
 
-> **Common traps.** $A + BC = (A + B)(A + C)$ is valid, but $A + BC = (A + B)C$ is not. Also $A'B + AB' = A + B$? No: that is XOR-like; check the row $A=B=1$: left 0, right 1. And $(A + B)' = A' + B'$ is wrong; De Morgan flips the operator.
+> **Common traps.** $A + BC = (A + B)(A + C)$ is valid, but $A + BC = (A + B)C$ is not. Also $A'B + AB' \\neq A + B$ (it is XOR): on the row $A=B=1$ the left side is 0 and the right side is 1. And $(A + B)' = A' + B'$ is wrong; De Morgan flips the operator.
 
 **Quick self-check.** Simplify $A + AB + A'B$: absorption gives $A + A'B$, then $A + B$. Check the row $A=0,B=1$: original $0+0+1=1$, result 1. ✓`,
       },

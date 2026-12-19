@@ -437,7 +437,7 @@ function DailyChallenge({ goal }: { goal: string }) {
     }
   };
 
-  if (!daily) {
+  if (!daily?.question) {
     return (
       <Card className="daily-card" aria-busy="true" aria-label="Loading the daily challenge">
         <Skeleton kind="pill" />

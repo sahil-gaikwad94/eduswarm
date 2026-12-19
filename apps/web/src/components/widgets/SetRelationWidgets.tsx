@@ -531,7 +531,8 @@ const FUNC_DOMAIN = ['A', 'B', 'C', 'D'];
 function surjectionCount(m: number, n: number): number {
   let total = 0;
   for (let i = 0; i <= n && i <= m; i += 1) {
-    const term = comb(m, i) * Math.pow(n - i, m);
+    // Inclusion-exclusion over the n codomain elements, not the m domain ones.
+    const term = comb(n, i) * Math.pow(n - i, m);
     total += i % 2 ? -term : term;
   }
   return total;

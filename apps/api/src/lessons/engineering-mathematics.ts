@@ -356,7 +356,7 @@ Let R be a relation on A (assume A is non-empty when testing reflexivity):
 | Transitive | ∀a, b, c, (a, b) ∈ R ∧ (b, c) ∈ R → (a, c) ∈ R | you can shortcut any two-step chain |
 | Asymmetric | ∀a, b, (a, b) ∈ R → (b, a) ∉ R | no pair relates in either/both direction both ways; implies irreflexive |
 
-Two common traps. First, **not symmetric** is weaker than **antisymmetric**: antisymmetry forbids a two-way pair of distinct elements, while “not symmetric” only says some arrow lacks its reverse. The relation “divides” on {1, 2, 4} is anticommutative in this sense: 1 | 2 but 2 does not divide 1; it is symmetric? No, and indeed it is antisymmetric (if a | b and b | a for positive integers then a = b). Second, the **equality relation** is reflexive, symmetric, antisymmetric and transitive all at once — symmetry and antisymmetry are not opposites. The **empty relation** on a non-empty set is symmetric, antisymmetric and transitive, but not reflexive. Reflexivity and irreflexivity are exact opposites; symmetry and asymmetry are not.
+Two common traps. First, **not symmetric** is weaker than **antisymmetric**: antisymmetry forbids a two-way pair of distinct elements, while “not symmetric” only says some arrow lacks its reverse. The relation “divides” on {1, 2, 4} is anticommutative in this sense: 1 | 2 but 2 does not divide 1; it is not symmetric, and indeed it is antisymmetric (if a | b and b | a for positive integers then a = b). Second, the **equality relation** is reflexive, symmetric, antisymmetric and transitive all at once — symmetry and antisymmetry are not opposites. The **empty relation** on a non-empty set is symmetric, antisymmetric and transitive, but not reflexive. Reflexivity and irreflexivity are exact opposites; symmetry and asymmetry are not.
 
 ### Closures
 
@@ -2084,7 +2084,7 @@ Equivalently D_n = n! Σ_{k=0}^n (−1)^k / k!, or the recurrence D_n = (n − 1
 B₄ = S(4,1) + S(4,2) + S(4,3) + S(4,4) = 1 + 7 + 6 + 1 = **15**.
 Check block types: one block (1), 3 + 1 (4), 2 + 2 (3), 2 + 1 + 1 (6), 1 + 1 + 1 + 1 (1): total 15.
 
-Trap: B₄ and S(5,3) both happen to be 25? No, S(5,3) = 25 while B₄ = 15; do not conflate Bell numbers with individual Stirling numbers. S(n,k) is for a fixed block count k; Bell sums over k.`,
+Trap: S(5,3) = 25 while B₄ = 15; do not conflate Bell numbers with individual Stirling numbers. S(n,k) is for a fixed block count k; Bell sums over k.`,
       },
       {
         question: `Practice — GATE-style 2-mark written question.
@@ -4225,7 +4225,7 @@ Logarithm base does not matter for $\\Theta$ (a change of base is a constant), a
 
 The same function can look different at different scales: insertion sort is $\\Theta(n^2)$ worst case but $\\Theta(n)$ on nearly sorted input; mergesort is always $\\Theta(n\\log n)$ but uses more memory. Sums of the hierarchy are dominated by their largest term: $n^2 + n\\log n + 5 = \\Theta(n^2)$.
 
-> **Common traps.** $O$ is an upper bound, not equality ($n = O(n^2)$ is true); writing $f = O(g)$ is abuse of notation (formally $f \\in O(g)$); $\\log(n!)$ is $\\Theta(n\\log n)$, not $O(\\log n)$; and exponentials with different bases are all the same order: $2^n = \\Theta(3^n)$? No: $(2/3)^n \\to 0$, so $2^n = o(3^n)$. Different bases give different exponential classes.
+> **Common traps.** $O$ is an upper bound, not equality ($n = O(n^2)$ is true); writing $f = O(g)$ is abuse of notation (formally $f \\in O(g)$); $\\log(n!)$ is $\\Theta(n\\log n)$, not $O(\\log n)$; and exponentials with different bases are not the same order: $(2/3)^n \\to 0$, so $2^n = o(3^n)$, and different bases give different exponential classes.
 
 **Quick self-check.** Sort $\\sqrt n$, $n$, $\\log n$, $n\\log n$, $2^n$: $\\log n \\prec \\sqrt n \\prec n \\prec n\\log n \\prec 2^n$.`,
       },
@@ -5646,7 +5646,7 @@ Trap: mean and variance coincide only for the Poisson, not for the binomial.
 
 20 minutes is one third of an hour, so the rate for that interval is λ = 3 · 1/3 = 1. Then P(X = 2) = e^{-1}·1^2/2! = e^{-1}/2.
 
-(A) forgets to rescale the rate to the interval; (C) is not a probability formula; (D) is P(X = 1)? No: e^{-1} is P(X = 0) plus... e^{-1} ≈ 0.368 is P(X = 0) for λ = 1. Trap: always convert the rate to the interval asked about.
+(A) forgets to rescale the rate to the interval; (C) is not a probability formula; (D) is P(X = 0) for λ = 1, not P(X = 2). Trap: always convert the rate to the interval asked about.
 `,
       },
       {
