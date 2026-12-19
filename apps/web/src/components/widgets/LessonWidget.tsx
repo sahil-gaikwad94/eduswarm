@@ -18,7 +18,7 @@ import { AddressingLab } from './IsaWidgets';
 import { DatapathLab } from './DatapathWidgets';
 import { CacheLab } from './CacheWidgets';
 import { IoRaceLab } from './IoWidgets';
-import { PredictorLab } from './PipelineWidgets';
+import { PipelineDiagramLab, PredictorLab } from './PipelineWidgets';
 import { CMemoryLab } from './CWidgets';
 import { CallStackLab } from './RecursionWidgets';
 import { OperationArena } from './StructureWidgets';
@@ -76,6 +76,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'cache': return <CacheLab spec={spec} />;
     case 'iotimeline': return <IoRaceLab spec={spec} />;
     case 'predictor': return <PredictorLab spec={spec} />;
+    case 'pipelinediagram': return <PipelineDiagramLab spec={spec} />;
     case 'cmemory': return <CMemoryLab spec={spec} />;
     case 'callstack': return <CallStackLab spec={spec} />;
     case 'oparena': return <OperationArena spec={spec} />;

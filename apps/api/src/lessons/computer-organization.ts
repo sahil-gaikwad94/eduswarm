@@ -2978,7 +2978,13 @@ In a simple in-order 5-stage pipeline, instructions pass stages in order, so WAR
 
 > **Common traps.** Forwarding into the wrong MUX input, forget newest-producer priority, and assuming forwarding removes load-use stalls.
 
-**Quick self-check.** \`LW R1, 0(R2); ADD R3, R1, R4; OR R5, R3, R6\`: the load-use pair costs 1 bubble; the ADD→OR pair costs 0 with forwarding. Total 1 stall.`,
+**Quick self-check.** \`LW R1, 0(R2); ADD R3, R1, R4; OR R5, R3, R6\`: the load-use pair costs 1 bubble; the ADD→OR pair costs 0 with forwarding. Total 1 stall.
+
+\`\`\`widget
+{"kind":"pipelinediagram"}
+\`\`\`
+
+**Try it.** Load "ALU chain" with forwarding on (no stalls), switch it off (ID repeats for the two dependent instructions), then load "Load-use" and notice the single bubble even with forwarding on. Finish with "Taken branch" to see the two flushed slots.`,
       },
       {
         title: "Control hazards and branch penalty",

@@ -133,3 +133,152 @@ export function PredictorLab({ spec }: { spec: WidgetSpec }) {
     </WidgetShell>
   );
 }
+
+
+/* ============================================================== scheduling */
+
+type Instr = { label: string; rd?: string; sources?: string[]; load?: boolean; branch?: boolean; taken?: boolean };
+
+const STAGE_NAMES = ['IF', 'ID', 'EX', 'MEM', 'WB'] as const;
+
+const SEQUENCES: Array<{ label: string; instrs: Instr[] }> = [
+  {
+    label: 'ALU chain',
+    instrs: [
+      { label: 'ADD R1, R2, R3', rd: 'R1' },
+      { label: 'SUB R4, R1, R5', sources: ['R1'] },
+      { label: 'AND R6, R1, R7', sources: ['R1'] },
+    ],
+  },
+  {
+    label: 'Load-use',
+    instrs: [
+      { label: 'LW R1, 0(R2)', rd: 'R1', load: true },
+      { label: 'ADD R3, R1, R4', sources: ['R1'] },
+      { label: 'OR R5, R3, R6', sources: ['R3'] },
+    ],
+  },
+  {
+    label: 'Taken branch',
+    instrs: [
+      { label: 'BEQ R1, R2, L', branch: true, taken: true },
+      { label: 'ADD R3, R4, R5' },
+      { label: 'OR R6, R7, R8' },
+      { label: 'AND R9, R10, R11' },
+    ],
+  },
+];
+
+type Cell = { stage: string; stall?: boolean };
+
+function simulate(instrs: Instr[], forwarding: boolean): { rows: Cell[][]; flushes: number } {
+  const n = instrs.length;
+  const stage = new Array<number>(n).fill(-1); // -1 not started, 0..4 stage, 5 done
+  const rows: Cell[][] = instrs.map(() => []);
+  let cycle = 0;
+  let flushes = 0;
+  while (stage.some((s) => s !== 5) && cycle < 120) {
+    cycle += 1;
+    const stalls = new Set<number>();
+    // Advance from the latest stage backwards so one instruction cannot skip a stage.
+    for (let i = n - 1; i >= 0; i -= 1) if (stage[i] === 4) stage[i] = 5;
+    for (let i = n - 1; i >= 0; i -= 1) if (stage[i] === 3) stage[i] = 4;
+    for (let i = n - 1; i >= 0; i -= 1) if (stage[i] === 2) stage[i] = 3;
+    for (let i = n - 1; i >= 0; i -= 1) {
+      if (stage[i] !== 1) continue;
+      const sources = instrs[i].sources ?? [];
+      const blocked = instrs.some((producer, j) => {
+        if (j >= i || !producer.rd || !sources.includes(producer.rd)) return false;
+        const s = stage[j];
+        if (forwarding) return s === 2 && Boolean(producer.load);
+        return s === 2 || s === 3 || s === 4;
+      });
+      if (blocked) stalls.add(i);
+      else stage[i] = 2;
+    }
+    for (let i = n - 1; i >= 0; i -= 1) {
+      if (stage[i] === 0 && !stage.includes(1)) { stage[i] = 1; break; }
+    }
+    const next = stage.indexOf(-1);
+    if (next >= 0 && !stage.includes(0)) stage[next] = 0;
+    // A taken branch resolved in EX flushes the younger instructions in IF/ID.
+    for (let i = 0; i < n; i += 1) {
+      if (stage[i] === 2 && instrs[i].branch && instrs[i].taken) {
+        for (let j = i + 1; j < n; j += 1) {
+          if (stage[j] === 0 || stage[j] === 1) { stage[j] = -1; flushes += 1; }
+        }
+      }
+    }
+    for (let i = 0; i < n; i += 1) {
+      const s = stage[i];
+      if (s === -1 || s === 5) rows[i].push({ stage: '' });
+      else if (stalls.has(i) && s === 1) rows[i].push({ stage: 'ID', stall: true });
+      else rows[i].push({ stage: STAGE_NAMES[s] });
+    }
+  }
+  // Drop the trailing cycle where every instruction has already completed.
+  const trimmed = rows.map((row) => {
+    let end = row.length;
+    while (end > 0 && !row[end - 1].stage) end -= 1;
+    return row.slice(0, end);
+  });
+  return { rows: trimmed, flushes };
+}
+
+export function PipelineDiagramLab({ spec }: { spec: WidgetSpec }) {
+  const initial = SEQUENCES.find((seq) => seq.label.toLowerCase().startsWith(String(spec.sequence || '').toLowerCase())) ?? SEQUENCES[0];
+  const [id, setId] = useState(initial.label);
+  const [forwarding, setForwarding] = useState(spec.forwarding !== false);
+  const sequence = SEQUENCES.find((seq) => seq.label === id) ?? SEQUENCES[0];
+  const { rows, flushes } = simulate(sequence.instrs, forwarding);
+  const cycles = Math.max(...rows.map((row) => row.length));
+  const stalls = rows.reduce((sum, row) => sum + row.filter((cell) => cell.stall).length, 0);
+
+  return (
+    <WidgetShell
+      tag="pipeline diagram"
+      title="Every instruction, every cycle"
+      subtitle="The space-time diagram: rows are instructions, columns are cycles. Enable or disable forwarding and watch the ID cells repeat as stalls."
+      onReset={() => { setId(initial.label); setForwarding(true); }}
+    >
+      <div className="lw-chip-row">
+        {SEQUENCES.map((seq) => (
+          <button key={seq.label} type="button" className={cx('lw-chip', seq.label === id && 'active')} onClick={() => setId(seq.label)}>{seq.label}</button>
+        ))}
+        <button type="button" className={cx('lw-chip', forwarding && 'active')} aria-pressed={forwarding} onClick={() => setForwarding((value) => !value)}>forwarding {forwarding ? 'on' : 'off'}</button>
+      </div>
+      <div className="lw-scroll">
+        <table className="lw-table lw-pipe-table">
+          <thead>
+            <tr><th>instruction</th>{Array.from({ length: cycles }, (_, i) => <th key={i}>{i + 1}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => (
+              <tr key={i}>
+                <td className="lw-pipe-name">{sequence.instrs[i].label}</td>
+                {Array.from({ length: cycles }, (_, c) => {
+                  const cell = row[c];
+                  return <td key={c} className={cx('lw-pipe-cell', cell?.stage && `s-${cell.stage.toLowerCase()}`, cell?.stall && 'stall')}>{cell?.stall ? '·' : cell?.stage ?? ''}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="lw-stat-grid">
+        <div className="lw-stat"><span>cycles</span><b>{cycles}</b></div>
+        <div className="lw-stat"><span>instructions</span><b>{sequence.instrs.length}</b></div>
+        <div className="lw-stat"><span>CPI</span><b>{(cycles / sequence.instrs.length).toFixed(2)}</b></div>
+        <div className="lw-stat"><span>stall cells</span><b>{stalls}</b></div>
+        <div className="lw-stat"><span>flushed instructions</span><b>{flushes}</b></div>
+        <div className="lw-stat"><span>ideal cycles</span><b>{sequence.instrs.length + 4}</b></div>
+      </div>
+      <StatusLine tone={stalls || flushes ? 'warm' : 'good'}>
+        {stalls || flushes
+          ? `${stalls} stall cycle(s) and ${flushes} flushed instruction(s): CPI ${(cycles / sequence.instrs.length).toFixed(2)} for this short sequence versus the ideal 1 once the pipeline is full.`
+          : 'No stalls or flushes: after the fill every cycle retires one instruction, so CPI approaches 1 as the sequence grows.'}
+      </StatusLine>
+      <p className="lw-note">Convention: a consumer reads a register in ID only after the producer's WB unless forwarding is on; with forwarding, ALU results are available at the end of EX but a loaded value only at the end of MEM (one load-use bubble). A taken branch resolved in EX flushes the two younger instructions.</p>
+    </WidgetShell>
+  );
+}

@@ -2462,3 +2462,16 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-heap-cell small { font-size: 0.5rem; color: var(--ink-3); }
 .lw-heap-cell.hit { border-color: var(--lw-info); background: var(--info-soft); }
 .lw-chip-ghost { border-style: dashed; color: var(--ink-3); }
+
+/* ------------------------------------------------------ pipeline diagram */
+
+.lw-pipe-table { font-family: var(--font-mono); font-size: 0.68rem; }
+.lw-pipe-table th { padding: 2px 4px; text-align: center; font-size: 0.6rem; }
+.lw-pipe-name { text-align: left; white-space: nowrap; font-size: 0.66rem; color: var(--ink-2); }
+.lw-pipe-cell { min-width: 26px; padding: 2px 0; border: 1px solid var(--line); text-align: center; color: var(--ink); }
+.lw-pipe-cell.s-if { background: var(--info-soft); }
+.lw-pipe-cell.s-id { background: var(--warning-soft); }
+.lw-pipe-cell.s-ex { background: var(--accent-soft); }
+.lw-pipe-cell.s-mem { background: var(--success-soft); }
+.lw-pipe-cell.s-wb { background: var(--surface-3); }
+.lw-pipe-cell.stall { background: var(--error-soft); color: var(--lw-bad); font-weight: 700; }
