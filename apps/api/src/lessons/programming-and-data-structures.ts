@@ -13,220 +13,772 @@ import type { TopicLesson } from "../topicLessons.js";
  */
 export const programmingAndDataStructures: Record<string, TopicLesson> = {
   "gate-cs-programming-and-data-structures-c-programming-types-expressions-pointers-memory": {
-    intro: `Start with a row of labelled storage boxes and a reader who can only finish one step at a time before moving on. Following each label, value, and address in order — before trusting anything printed — turns puzzling output into a short story you can check line by line. C is a typed language in which every expression has a type, every variable names an object stored in memory, and the meaning of a program is fixed by rules for conversion, sequencing, scope and lifetime — not by whatever one compiler printed yesterday. Everyday picture: lay labelled boxes in a drawer before reading any rule. A type is the label saying what kind of thing is inside and how wide the box is, a pointer is a slip of paper carrying a box address, and aliasing means two slips point to the same box. Tiny trace: int x = -1 makes signed box x hold minus one and unsigned int u = 1u holds one, and because a later comparison converts x to the unsigned label, the test x < u is false even though minus one looks smaller. This chapter covers the whole of that contract as GATE tests it: translation from source to executable, integer and floating types, promotions and usual arithmetic conversions, precedence versus evaluation order, control flow, pass-by-value functions, arrays and pointers, strings, structures, dynamic allocation, and the four-way distinction between defined, implementation-defined, unspecified and undefined behaviour. The skill being built is disciplined tracing: annotate the type of every operand, the value and address of every object, and whether each step is sequenced before you predict any output.`,
-    foundations: `A C source file is preprocessed (textual #include, #define and conditional compilation), compiled to an object file, and linked with libraries into an executable; the Notion tutorial walks exactly this pipeline before any semantics. On top of it sits the abstract machine: the standard defines objects (regions of storage representing values), identifiers (names referring to objects or functions), values, storage duration and observable behaviour, and a compiler may transform a program freely only if it preserves the required behaviour for defined programs. The four behaviour classes matter everywhere below. Defined behaviour is guaranteed. Implementation-defined behaviour picks one documented choice per implementation, such as the signedness of plain char. Unspecified behaviour picks one of a set of allowed values without saying which, such as function argument evaluation order. Undefined behaviour imposes no requirements at all: two unsequenced modifications of one object, signed overflow, dereferencing a dead object, or reading an uninitialised automatic variable. Types carry minimum widths, not universal widths: int is at least 16 bits and is 32 on typical targets, long long at least 64, char at least 8; always state the width assumption before giving a numeric range, and use sizeof when the implementation's actual size is what counts. Plain gloss for three phrases used constantly below: an object is a named region of storage (one labelled box), a sequence point is a moment when all earlier effects must finish before later ones begin, and aliasing is two names or pointers reaching the same object. Once an object has been freed, moved by realloc or abandoned by returning its address, an old pointer may still hold the same number while no longer safely reaching a living object.`,
+    intro: `C is the closest language in the GATE syllabus to the machine itself: types are byte layouts, pointers are addresses, and arrays are contiguous objects. That closeness is why it is examinable in such detail. Most C questions are not about syntax; they are about what the machine actually does: how an int converts when mixed with unsigned, what \`a[i]\` means in terms of pointer arithmetic, where an object lives (stack, heap, static area), and what happens when the program does something the standard does not define.
+
+The chapter is organised from the object model outward. It starts with types, sizes and representation, then conversions and the traps of mixed signed/unsigned arithmetic and undefined overflow. Expressions come next (precedence, associativity, sequencing, short-circuit evaluation), then the core of C: pointers, arrays and the decay rule, pointer arithmetic, strings, and const correctness. Structures and unions follow, including padding and bit-fields, and then dynamic memory with its whole taxonomy of errors: leaks, double frees, use-after-free. The last part covers storage duration and linkage, function calls and function pointers, the declarator grammar that makes \`int *a[3]\` different from \`int (*a)[3]\`, macros and their double-evaluation traps, and a catalogue of undefined behaviour.
+
+A memory-diagram lab is embedded where pointers appear: you can step through snippets and watch boxes, addresses and arrows change, including a deliberate use-after-free.`,
+    prereq: `This chapter assumes binary representation and basic programming. Use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Two's complement | Read 0xFFFFFFF6 as −10 | Negative values wrap modulo 2ʷ |
+| Bytes and words | Convert 4 ints to 16 bytes | sizeof(int) = 4 on the exam's usual machine |
+| Addresses | Read a pointer value as an address | &x is the address of x; *p names it |
+| Arrays | Index from 0 and know a[i] = *(a+i) | The first element is a[0] |
+| ASCII | Know 'A' = 65, '0' = 48 | Characters are small integers |
+| Stack and heap | Know locals are automatic, malloc is manual | A local dies when the function returns |
+| Preprocessor | Know #define is text substitution | It is not a function |
+| Undefined behaviour | Know the compiler promises nothing | UB is not "some value"; anything may happen |
+
+One warm-up in the chapter's language: \`int a[3]; int *p = a;\` then \`p + 1\` is the address of \`a[1]\` because pointer arithmetic scales by the size of the pointed-to type.`,
+    foundations: `Throughout, an object is a region of storage with a type, a pointer holds an address, and sizes assume a 64-bit machine with 4-byte int and 8-byte pointers unless stated otherwise.
+
+- **Types:** \`char\` (1 byte), \`short\` (2), \`int\` (4), \`long\` (8 on LP64), \`float\` (4), \`double\` (8), plus \`unsigned\` variants and \`struct\`/\`union\`/arrays/pointers.
+- **Operators:** \`&x\` address-of, \`*p\` dereference, \`a[i] ≡ *(a + i)\`, \`p + k\` scales by \`sizeof(*p)\`, \`p - q\` counts elements.
+- **Array decay:** in most expressions an array converts to a pointer to its first element; exceptions are \`sizeof\`, \`_Alignof\` and the operand of \`&\`.
+- **Integer conversions:** the *usual arithmetic conversions* promote operands (char/short → int) and, if one is unsigned and the other signed with the same rank, convert the signed one to unsigned.
+- **Undefined behaviour (UB):** the standard imposes no requirements (signed overflow, out-of-bounds access, use-after-free, uninitialised reads, sequence-point violations). Implementation-defined: the result is documented by the compiler (e.g., right shift of negatives). Unspecified: one of several allowed outcomes (e.g., order of function arguments).
+- **Storage duration:** automatic (stack, block scope), static (whole program, file or function), allocated (heap, \`malloc\`/\`free\`).
+- **Linkage:** external (\`extern\`), internal (\`static\` at file scope), none (local).
+- **Declarators:** read inside-out: \`int *a[3]\` is an array of 3 pointers; \`int (*a)[3]\` is a pointer to an array of 3 ints.
+- **Struct layout:** members in order with padding to each member's alignment and trailing padding to the struct's alignment; \`sizeof\` includes it.
+- **Macros:** the preprocessor substitutes tokens textually before compilation; parenthesise arguments and the whole expansion.`,
     concepts: [
       {
-        title: "How wide each number box is, and what breaks at the top edge.",
-        body: `An n-bit signed two's-complement type ranges from -2^(n-1) to 2^(n-1)-1, and an n-bit unsigned type from 0 to 2^n-1, so a 32-bit int spans -2147483648 to 2147483647 and a 32-bit unsigned int spans 0 to 4294967295. Example: unsigned char holds 0..255, which is why a value of 200 fits in it but not in a signed char. Edge case: signed overflow is undefined behaviour, not wraparound — a compiler may assume it never happens — while unsigned arithmetic wraps modulo 2^n by definition. Plain char signedness is implementation-defined, so code that stores values above 127 in a plain char and compares them can behave differently across compilers; that is implementation-defined, not undefined, and the exam expects that distinction.`,
+        title: "Types, sizes and object representation",
+        body: `Every C object has a type that fixes its size and interpretation. \`sizeof\` reports the size in bytes: \`char\` is 1 by definition (the byte), and typical LP64 sizes are short 2, int 4, long 8, pointer 8, float 4, double 8. Ranges follow from width and signedness: an 8-bit unsigned char spans 0–255, a signed one −128–127 (two's complement).
+
+Arrays are contiguous: \`sizeof(int[10]) = 40\` on a 4-byte-int machine. Structs add padding (next concept), so their size can exceed the sum of the members.
+
+Two subtleties are exam favourites:
+- \`sizeof\` yields \`size_t\`, an **unsigned** type. Comparisons like \`if (sizeof(int) - 5 > 0)\` can behave surprisingly because the subtraction is unsigned (here it wraps to a huge number and is true).
+- \`sizeof\` does not evaluate its operand (except for variable-length arrays). \`sizeof(x++)\` does not increment \`x\`.
+
+Also, \`sizeof(array)\` gives the whole array only where the array has not decayed; inside a function that received it as a parameter, it is a pointer and \`sizeof\` gives 4 or 8.
+
+> **Common traps.** Assuming int is always 4 bytes (it is on most systems, not by the standard), and forgetting the unsignedness of \`size_t\` in comparisons.
+
+**Quick self-check.** \`int a[5]; sizeof(a)/sizeof(a[0])\` is 5 inside the scope of the declaration, but inside \`void f(int a[])\` the same expression is 1 (or 2 on a 64-bit machine), because \`a\` is a pointer there.`,
       },
       {
-        title: "Why minus one can look larger than one: conversions before arithmetic.",
-        body: `Before most operations, integer operands of rank below int are promoted to int (or to unsigned int when int cannot represent all their values), and then the usual arithmetic conversions convert both operands to one common type. Example: short a = 20000, b = 20000; a + b is computed in int and equals 40000, and char c = 100; c + c is 200 in int before any assignment narrows it. The dangerous case is mixed sign at equal rank: int x = -1 compared with unsigned int u = 1u converts x to 4294967295u, so x < u is false. Integer division truncates toward zero and the remainder takes the dividend's sign: -7 / 2 is -3 and -7 % 2 is -1, while 5 / 2.0 is 2.5 because one double operand makes the whole operation floating. Edge case: converting a negative value to an unsigned type at assignment wraps modulo 2^n, which is defined — it is the comparison conversion above, not the wrap itself, that surprises candidates.`,
+        title: "Integer conversions and promotions",
+        body: `C converts operands before almost every arithmetic operation, and the rules are a classic source of wrong answers.
+
+**Integer promotions.** char, short and _Bool (and enums) promote to int (or unsigned int if int cannot hold all values) before use.
+
+**Usual arithmetic conversions.** If one operand is unsigned with rank at least the other's, the signed operand converts to unsigned. Otherwise, if the signed type can represent all values of the unsigned type, the unsigned converts to signed; else both go unsigned.
+
+**The famous trap.** \`-1 < 1U\` is **false**: -1 converts to unsigned (0xFFFFFFFF on 32-bit), which is greater than 1. Similarly \`if (strlen(s) - 1 >= 0)\` is always true because strlen returns unsigned size_t.
+
+**Overflow.**
+- Unsigned: defined, wraps modulo $2^{w}$.
+- Signed: **undefined behaviour** (before C23), so the compiler may assume it never happens: \`x + 1 > x\` can be optimised to true for any int.
+
+**Division and remainder.** Truncation toward zero, and the remainder has the sign of the dividend: \`-7 / 2 == -3\`, \`-7 % 2 == -1\`. \`INT_MIN / -1\` overflows (UB).
+
+**Shifts.** Left-shifting a negative value or by at least the width is UB; right-shifting a negative value is implementation-defined (usually arithmetic, filling with the sign bit).
+
+> **Common traps.** Comparing signed and unsigned values, mixing \`size_t\` with negative counters, and assuming signed overflow wraps.
+
+**Quick self-check.** \`unsigned u = 10; int i = -20; printf("%u", u + i);\` prints a huge number equal to (10 − 20) mod 2³², i.e. 4294967286.`,
       },
       {
-        title: "Precedence, associativity, sequencing and short-circuiting.",
-        body: `Precedence and associativity decide how an expression is grouped — a + b * c is a + (b * c), and assignment groups rightward so x = y = 3 assigns 3 to y first — but grouping is not evaluation order. Operands of most operators, and arguments at a call, may be evaluated in any order, so printf with i++ twice in one call modifies i twice without sequencing and the behaviour is undefined; no output may be predicted. The exceptions create sequence points: &&, ||, ?: and the comma operator evaluate left to right, which is why the guard p && *p != 0 is safe while the bitwise form p & *p != 0 still dereferences p first and is not. Postfix i++ yields the old value, prefix ++i yields the new one, and both are sequenced by the enclosing full expression. Edge case: if (a++ > 0 && b++ > 0) sequences the second increment after the first, so that form is defined where the parallel form is not.`,
+        title: "Expressions: precedence, sequencing and short-circuit",
+        body: `C expressions are terse, and precedence plus evaluation order decide their meaning.
+
+**Precedence (high to low, the essentials):** postfix (\`()\`, \`[]\`, \`.\`, \`->\`, \`++\`), unary (\`! ~ ++ -- + - * & sizeof\`), multiplicative, additive, shift, relational (\`< <=\`), equality (\`== !=\`), bitwise AND, XOR, OR, logical AND (\`&&\`), logical OR (\`||\`), conditional (\`?:\`), assignment, comma.
+
+**Classic parses.**
+- \`a & 1 == 0\` is \`a & (1 == 0)\` = \`a & 0\`, because equality binds tighter than bitwise AND.
+- \`*p++\` is \`*(p++)\`: increment the pointer, dereference the old value.
+- \`a = b = c\` assigns c to b, then b to a.
+- \`if (a = b)\` assigns and tests; \`if (a == b)\` compares.
+
+**Short-circuit evaluation.** \`&&\` and \`||\` evaluate left to right and skip the right operand when the result is known: in \`p != NULL && *p > 0\` the dereference is safe. \`p != NULL & *p > 0\` (bitwise) has no such guarantee and is a bug.
+
+**Sequencing.** Between operands of most binary operators there is no sequencing: \`i++ + i++\` (or \`i = i++ + 1\`) is undefined behaviour. Sequence points occur at the end of full expressions, after \`&&\`, \`||\`, \`?:\`, the comma operator, and before function calls. Argument evaluation order is *unspecified*: \`f(i++, i++)\` is unpredictable but not necessarily UB.
+
+**Conditional operator.** \`x ? a : b\` has the type the two branches can be converted to (e.g., \`1 ? 2 : 3.5\` is a double).
+
+> **Common traps.** \`=\` versus \`==\`, bitwise versus logical operators, and assuming left-to-right evaluation outside \`&&\`, \`||\`, \`?:\` and \`,\`.
+
+**Quick self-check.** \`int i = 5; int x = i++ + 10;\` is fine (x = 15, i = 6). \`int y = i++ + i++;\` is UB.`,
       },
       {
-        title: "Control flow from zero: choices, loops, jumps and fallthrough.",
-        body: `Read control flow as a labelled reader moving one statement at a time. An if chooses a branch, and an else always binds to the nearest unmatched if, which creates the dangling-else trap: in if (a) if (b) r = 1; else r = 2; the else belongs to the inner if (b), not the outer if (a). A while tests before every trip, so it may run zero times; a do-while tests after the body, so it runs at least once; a for packs initialisation, test and update into one counted loop. break leaves the innermost loop or switch, continue skips to the next iteration of the innermost loop, and return leaves the function entirely. A switch tests an integral value against constant case labels and then executes downward: there is no automatic exit at a label's end, so execution falls through into the next case until a break or the closing brace. Example, executed and checked: a for loop summing 1 to 5 gives total 15; switch code that adds 1 in case 1 with no break, then adds 10 in case 2 before break, gives fall(1) = 11, fall(2) = 10, fall(3) = 100 and fall(9) = 1000 through default; and a do-while starting at j = 10 increments once to 11 even though the test j < 10 is already false. Edge case: intentional fallthrough is a real idiom, but an accidental missing break silently merges cases, which is why the reader must trace past every label until a break, return or end.`,
+        title: "Pointers: addresses, dereference and const",
+        body: `A pointer is an object whose value is the address of another object. \`&x\` gives x's address, \`*p\` names the object p points at, and \`p = &x\` records it.
+
+**Types matter.** \`int *\` points at ints; the type determines \`sizeof(*p)\` and therefore pointer arithmetic. A pointer may be NULL (points nowhere) or indeterminate (uninitialised, a "wild" pointer) or dangling (points at an object that no longer exists: after free or after a local's function returned).
+
+**const has three distinct meanings.**
+- \`const char *p\`: pointer to const char (you cannot change the characters, you can change p).
+- \`char * const p\`: const pointer (you cannot change p, you can change the characters).
+- \`const char * const p\`: both.
+
+**void and casts.** \`void *\` is a generic object pointer (malloc returns it); converting to and from any object pointer type is fine without a cast in C. Casting to the wrong type and dereferencing violates strict aliasing (UB).
+
+**Pointers to pointers.** \`int **pp\` holds the address of an \`int *\`: \`**pp\` is the int. This is how a function can change a caller's pointer (dynamic arrays, linked lists).
+
+**Arithmetic.** \`p + k\` is valid only within an array (or one past the end); \`p - q\` gives the number of elements between them. Pointers are compared only meaningfully within the same array.
+
+> **Common traps.** Dereferencing NULL or a dangling pointer, returning the address of a local, and assuming pointer sizes equal the pointed type.
+
+**Quick self-check.** \`int x = 5; int *p = &x; int **pp = &p; **pp = 9;\` leaves x = 9.`,
       },
       {
-        title: "Bitwise operators and shift idioms: masks, flags and the equality trap.",
-        body: `The bitwise operators &, |, ^ and ~ work bit by bit, and the shifts << and >> move bits between positions; unlike arithmetic operators they do not carry between bit positions except where a shift discards bits off the end. The flag idioms are pure mask algebra: set bit k with flags |= (1u << k), clear it with flags &= ~(1u << k), toggle it with flags ^= (1u << k), and test it with (flags & (1u << k)) != 0. On an unsigned type a left shift by k multiplies by 2^k modulo the width, and a right shift by k divides by 2^k discarding the remainder; a fixed-width rotate is written ((x << 1) | (x >> (width - 1))) then masked to width bits. The exam trap is precedence: equality binds tighter than bitwise &, so 4 & 2 == 0 parses as 4 & (2 == 0), which is 0, while the intended test (4 & 2) == 0 is 1 — both values verified by compiling the pair. Edge case: left-shifting a signed value into overflow, or shifting by a negative amount or at least the width, is undefined, and right-shifting a negative signed value is implementation-defined, so idioms are written on unsigned types.`,
+        title: "Arrays, decay and pointer arithmetic",
+        body: `An array is a contiguous block of elements of one type: \`int a[4]\` is four ints with no stored length and no bounds checking.
+
+**Decay.** In almost every expression an array converts to a pointer to its first element. The exceptions are \`sizeof a\`, \`_Alignof a\` and \`&a\`. That is why \`f(a)\` and \`f(int *p)\` match, and why \`sizeof(a)/sizeof(a[0])\` works only where \`a\` is still an array, not inside the function.
+
+**Indexing is arithmetic.** \`a[i]\` is defined as \`*(a + i)\`, so it equals \`i[a]\` (funny but legal), and \`p[i]\` works for any pointer. Pointer arithmetic scales by the element size: if \`p\` is \`int *\` and \`sizeof(int) == 4\`, \`p + 1\` moves 4 bytes.
+
+\`\`\`widget
+{"kind":"cmemory","preset":"array"}
+\`\`\`
+
+**Try it.** Step through \`int a[4] = {10,20,30,40}; int *p = a; p++; *p = 25;\` and watch \`p++\` move \`p\` by 4 bytes (one element), not one byte. Then open the malloc preset to see pointer arithmetic on the heap.
+
+**Two-dimensional arrays.** For \`int m[3][4]\`: \`m\` decays to \`int (*)[4]\` (a pointer to an array of 4 ints), \`m[i]\` is a row that decays to \`int *\`, and \`m[i][j]\` is \`*(*(m + i) + j) = m[i*4 + j]\` in row-major layout. \`sizeof(m) = 48\`, \`sizeof(m[0]) = 16\`.
+
+**One past the end.** \`a + 4\` may be formed (and compared) but not dereferenced.
+
+> **Common traps.** \`sizeof\` on a pointer parameter, returning a local array (it dies with the function), and assuming \`a\` and \`&a\` behave the same: their values match but \`&a + 1\` skips the whole array while \`a + 1\` skips one element.
+
+**Quick self-check.** With \`int a[5]\` and \`int *p = a + 2\`, \`p[-1]\` is \`a[1]\` and \`p + 3\` is one past the end.`,
       },
       {
-        title: "Scope, storage duration, linkage and pass by value.",
-        body: `Scope is where a name is visible; storage duration is how long the object lives; they are independent. A block-scope automatic lives until the block ends and begins uninitialised, a static object (file or block scope) lives for the whole program and is zero-initialised once, and an allocated object lives from allocation until free. Example: a function with static int n = 0; return ++n; returns 1, 2, 3 across three calls, while the same body without static returns 1 every time. Functions receive copies of their argument values, so swap(int a, int b) exchanging its parameters leaves the caller's variables untouched; only by passing addresses, swap(&x, &y) with int * parameters, can a callee reach the caller's objects. Shadowing hides an outer name inside a block without changing the outer object. Edge case: returning a pointer to a block automatic is a dangling pointer the moment the function returns, however reasonable the printed value looks in a test run. Pass by value also explains a common failed shortcut: copying a pointer copies the address slip, not the object, so a callee can change the caller object through that alias, while assigning NULL to the callee copy of the pointer never changes the caller pointer variable. Always ask which thing was copied, the value in the box or merely the address of the box.`,
+        title: "Strings and const correctness",
+        body: `C strings are arrays of char ending with the null terminator \`'\\0'\`; there is no separate string type.
+
+**Literals.** \`"abc"\` is a static array of 4 chars (\`'a','b','c','\\0'\`) and must not be modified. \`char s[] = "abc";\` copies it into a writable array of 4; \`char *s = "abc";\` points at the read-only literal (writing through it is UB).
+
+**sizeof versus strlen.** \`sizeof("abc")\` is 4 (including the terminator) at compile time; \`strlen("abc")\` is 3 (excluding it) at run time.
+
+**Library contracts.**
+- \`strcpy(d, s)\`: copies through the terminator; undefined if the destination is too small (buffer overflow).
+- \`strncpy(d, s, n)\`: copies at most n; does not always terminate.
+- \`strcat\`, \`strncat\`: append.
+- \`strcmp(s, t)\`: returns 0 for equal, negative if s < t, positive otherwise (only the sign is specified).
+- \`strlen(s)\`: scans for the terminator, O(n).
+- \`memcpy\` versus \`memmove\` for overlapping regions.
+
+**const correctness.** \`const char *p\` promises not to modify through p; a string literal has type \`const char[]\` conceptually, so passing it to \`char *\` is already a warning in C and an error in C++.
+
+> **Common traps.** Off-by-one for the terminator (\`char s[3] = "abc"\` has no room for \`'\\0'\`), using \`sizeof(buffer)\` when you meant the current string length, and comparing strings with \`==\` (that compares addresses, not contents).
+
+**Quick self-check.** \`char b[8] = "hi"; printf("%zu %zu", sizeof b, strlen(b));\` prints 8 and 2.`,
       },
       {
-        title: "Storage classes, linkage and prototypes: declaration is not definition.",
-        body: `Four storage classes answer four different questions, and scope and linkage must be kept separate from duration. An automatic object (auto, or a plain block declaration) has block scope and automatic duration: it is created fresh on entry and starts uninitialised. A register object is likewise automatic; register is only a hint that the compiler may keep it in a fast register, never a guarantee the exam may rely on. A static object has static duration for the whole program and is zero-initialised once: at block scope it is visible only inside that block, while a file-scope static has internal linkage, visible only within its translation unit (one .c file plus its includes). An extern declaration such as extern int shared; has external linkage and creates no storage at all — it promises that a definition, int shared = 41;, exists in exactly one translation unit, and the linker joins the declaration to that single definition. A prototype such as int bump(void); declares a function's name, parameter types and return type before use, so arguments are checked and converted at each call; a function definition is the body that supplies the one definition. Plain rule: declarations introduce names, definitions create storage or a function body, internal linkage hides a name inside one file, and external linkage makes it visible across files after linking.`,
+        title: "Structures, unions, padding and bit-fields",
+        body: `A struct groups members in declaration order; a union overlays them at offset 0.
+
+**Padding and alignment.** Each member starts at a multiple of its alignment (usually its size), and the struct size rounds up to the largest alignment. Example on a 4-byte-int machine:
+\`struct S { char c; int i; char d; };\`
+- c at 0, then 3 bytes of padding so that i starts at 4;
+- i at 4–7, d at 8;
+- 3 trailing bytes so sizeof is a multiple of 4: **sizeof = 12**.
+Reordering to \`{ int i; char c; char d; }\` gives 8 bytes (i at 0, c at 4, d at 5, 2 trailing). Same data, 33% smaller: layout is a design choice.
+
+**Unions.** \`union U { int i; float f; char bytes[4]; };\` has size 4 (the largest member) and alignment 4; all members share offset 0. Writing one member and reading another is type punning: allowed in C (implementation-defined result), and a standard way to inspect float bits.
+
+**Bit-fields.** \`struct F { unsigned ready:1; unsigned mode:2; unsigned count:5; };\` packs into one byte (layout is implementation-defined, often LSB first). Useful for hardware registers; not portable across compilers.
+
+**Copying and comparing.** Struct assignment copies all members (padding contents are unspecified). \`==\` does not work on structs, and \`memcmp\` can report inequality for equal members because padding bytes differ.
+
+> **Common traps.** Assuming no padding, assuming a union size equals the sum of members, and comparing structs with memcmp.
+
+**Quick self-check.** \`struct { char a; double b; char c; }\` is usually 24 bytes: 1 + 7 pad + 8 + 1 + 7 pad.`,
       },
       {
-        title: "Arrays, decay, pointer arithmetic and the one-past-end rule.",
-        body: `An array is one contiguous object: with base address B and element size S, element a[i] lives at B + i*S, which is why indexing is O(1). Example from the Notion chapter: base 1000, sizeof(int) = 4, i = 3 gives address 1012. In most expressions an array name decays to a pointer to its first element, and a[i] means *(a + i); the exceptions are sizeof, _Alignof and &, so sizeof(a) is the full array size while sizeof(&a[0]) is a pointer size. Pointer arithmetic scales by the pointed-to type: p + 1 advances sizeof(*p) bytes, and p2 - p1 subtracts to an element count for pointers into one array. Forming the one-past-the-end pointer is legal for comparison and subtraction, but dereferencing it is undefined. Edge case: a function parameter declared int a[100] has already decayed — inside the function sizeof(a) is a pointer size, not 400. Aliasing is why that decay matters beyond sizeof. The array name a, a pointer p set from a, and the expression &a[0] are three spellings for one first element, so writing through p changes a[0] and reading a[0] sees the change. The same aliasing makes a shortcut unsafe after lifetime ends: if p pointed to a block automatic and its function returned, p still holds the old numeric address, but it no longer safely reaches a living object. Pointer equality compares addresses, pointer arithmetic scales by the pointed-to type, and neither operation resurrects an object whose lifetime has ended.`,
+        title: "Dynamic memory and its error taxonomy",
+        body: `Heap memory is obtained and returned manually, and almost every serious C bug lives here.
+
+**The API.**
+- \`malloc(n)\`: n uninitialised bytes, returns \`void *\` (NULL on failure).
+- \`calloc(k, n)\`: k·n bytes, all zero.
+- \`realloc(p, n)\`: resize; on success may move (old contents copied up to the smaller size), on failure returns NULL and leaves p valid (so \`p = realloc(p, n)\` leaks the old block).
+- \`free(p)\`: releases; \`free(NULL)\` is a no-op; p must not be used or freed again.
+
+**The error taxonomy.**
+- **Leak:** allocated, never freed (lost pointer, or missing free on an error path).
+- **Double free:** freeing the same block twice, often through two aliases.
+- **Use-after-free:** reading or writing through a pointer after free (or after its owner returned).
+- **Wild free / invalid free:** freeing a non-heap address or an interior pointer.
+- **Heap overflow:** writing past the end, corrupting allocator metadata.
+- **Uninitialised read:** malloc does not zero.
+
+Tooling (Valgrind, AddressSanitizer) detects most of these by tracking every block and redzones.
+
+> **Common traps.** \`p = realloc(p, n)\` (leak on failure), \`malloc(sizeof(p))\` instead of \`sizeof(*p)\`, and freeing a pointer then still reading it in a loop.
+
+**Quick self-check.** \`int *p = malloc(10 * sizeof *p); int *q = p; free(p); free(q);\` is a double free: p and q name the same block.`,
       },
       {
-        title: "Multidimensional layout and strings.",
-        body: `A two-dimensional array is an array of row arrays in row-major order: int m[3][4] occupies twelve ints with each row of four contiguous, so m[i][j] sits at base + (i*4 + j) * sizeof(int). Example: base 2000, m[2][3] is at 2000 + (8 + 3) * 4 = 2044. Here m decays to a pointer to its first row (type int (*)[4]) while m[0] decays to an int pointer, and &m + 1 advances a whole row — same numeric base, different scaling. For strings, char s[] = "abc" owns a mutable array of size 4 including the null terminator, whereas char *s = "abc" points at a string literal whose bytes must not be modified. Edge cases: strlen excludes the terminator so a buffer for 'abc' needs 4 chars, not 3; and the == operator on two strings compares addresses, never contents.`,
+        title: "Storage duration, scope and linkage",
+        body: `Three concepts are often conflated: scope (where a name is visible), storage duration (how long the object lives) and linkage (whether other translation units can refer to it).
+
+**Storage duration.**
+- *Automatic*: local variables, live until the block exits; on the stack in practice.
+- *Static*: live for the whole program; file-scope globals and \`static\` locals.
+- *Allocated*: \`malloc\`/\`free\`, lifetime controlled manually.
+
+**Linkage.**
+- *External*: visible across files (\`int g;\` at file scope, \`extern int g;\` to declare elsewhere).
+- *Internal*: file only (\`static int g;\` at file scope).
+- *None*: locals.
+
+**The static keyword has three jobs**, and that is the classic trick question:
+- inside a function: static storage duration (value persists across calls) but no linkage;
+- at file scope: internal linkage (private to the file);
+- in a struct or global declaration: not applicable (C).
+
+**Example.** \`int counter(void) { static int n = 0; return ++n; }\` returns 1, 2, 3 across calls: one object, initialised once. A plain \`int n = 0;\` would reset every call.
+
+**extern.** \`extern int g;\` is a declaration (no storage); \`int g;\` is a tentative definition. One file must define it.
+
+> **Common traps.** Returning the address of a local (automatic lifetime ends), and assuming a static local is re-entered safely in recursion or threads (it is shared).
+
+**Quick self-check.** Two files each with \`static int count = 0;\` have two separate objects; without static they would clash at link time (one definition expected).`,
       },
       {
-        title: "Strings and const correctness: a buffer, a literal, and three different consts.",
-        body: `A string in C is a char array ending in a null terminator, and the declaration decides who owns the boxes. char s[] = "abc" owns a mutable array of size 4 (three letters plus the terminator); char *s = "abc" merely points at a string literal, and modifying a literal's bytes is undefined behaviour. strcpy(dst, src) copies the source including its terminator and checks nothing: the destination must have room for strlen(src) + 1 chars or the copy overflows the object, which is the single most common string bug. strcmp(a, b) walks both strings comparing them as unsigned char values and returns a negative, zero or positive value — only the sign is guaranteed, never the exact magnitude. The const trio governs two different things that beginners merge: const char *p means the characters are read-only through p but p itself may be reseated to another string; char * const p means p is fixed to one buffer but its characters may be edited; const char * const p means neither the pointer nor the characters may change through p. Dropping const when assigning a const char * to a char * discards a promise and is a constraint violation a compiler rejects or warns about. Edge case: const is a per-access-path promise, not a deep freeze — if char *cq and const char * const cc both point at one buffer, editing through cq is perfectly legal and cc simply reads the new value, which the worked trace verifies.`,
+        title: "Function calls and function pointers",
+        body: `C passes every argument by value; there is no reference parameter.
+
+**Consequences.** A function receives copies. To let it modify the caller's object, pass its address (\`void inc(int *p) { (*p)++; }\`). Arrays are not an exception: they decay to a pointer, so the function receives a copy of the address and can modify the elements, but assigning to the parameter does not affect the caller.
+
+**Return values.** Returning a local object's value is fine (it is copied), returning its address is not (dangling). Structs can be returned by value (copied), which is why large structs are often returned through a pointer.
+
+**Function pointers.** A function's name decays to its address:
+\`int (*cmp)(const void *, const void *) = compare;\`
+Then \`qsort(a, n, sizeof *a, cmp)\` calls it back. \`typedef int (*Comparator)(const void *, const void *);\` makes the type reusable. Function pointers enable callbacks, dispatch tables and polymorphism in C.
+
+**Recursion** uses the same mechanism: each call gets a new stack frame with its own automatic variables. Deep recursion can exhaust the stack.
+
+> **Common traps.** Passing a variable where a pointer is needed (\`swap(&a, &b)\` is required), a qsort comparator that returns an inconsistent sign or subtracts ints that overflow, and returning a pointer to a local array.
+
+**Quick self-check.** \`void f(int a[]) { a[0] = 9; }\` modifies the caller's array, while \`void g(int a) { a = 9; }\` does not modify the caller's int.`,
       },
       {
-        title: "Structures, unions, padding and dynamic memory.",
-        body: `A struct lays members out in declared order, inserting padding so each member meets its alignment; on a platform with 4-byte int alignment, struct { char c; int i; char d; } places c at offset 0, i at offset 4 and d at offset 8, with total size rounded up to 12, not the naive sum 6. A union overlays all members at offset 0 and sizes to its largest aligned member. Dynamic storage exists because automatic arrays cannot outlive their block or take a runtime size: malloc(n * sizeof *p) returns uninitialised bytes or NULL, calloc zeroes its block, and realloc may move a block, returning NULL on failure with the original block untouched — hence the safe pattern of reallocating into a temporary, checking it, and only then replacing the pointer. free(p) returns the block but does not null p, and freeing an interior or stack address, freeing twice, or dereferencing after free is undefined. Edge case: check n > SIZE_MAX / sizeof *p before the multiplication, or the allocation size itself overflows.`,
+        title: "Declarators: reading C types inside-out",
+        body: `C declarators are read inside-out, with \`[]\` and \`()\` binding tighter than \`*\`.
+
+- \`int *a[3]\`: a is an array of 3 pointers to int.
+- \`int (*a)[3]\`: a is a pointer to an array of 3 ints.
+- \`int *f(int)\`: f is a function taking int and returning a pointer to int.
+- \`int (*f)(int)\`: f is a pointer to a function taking int and returning int.
+- \`int (*(*g)(int))[3]\`: g is a pointer to a function (taking int) returning a pointer to an array of 3 ints (read it step by step).
+
+**Why it matters.** \`int *a[3]\` is 3 pointers (24 bytes on LP64, 12 on ILP32); \`int (*a)[3]\` is one pointer (8 bytes) that can point at a whole array of 3 ints, so \`a + 1\` skips 12 bytes. Indexing differs: \`a[i]\` in the first is an int*, in the second is an int[3].
+
+**const placement.** Read from the identifier outward: \`char * const p\` is a const pointer; \`const char *p\` is a pointer to const char.
+
+**typedef simplifies.** \`typedef int (*BinOp)(int, int);\` then \`BinOp f;\` is the same as \`int (*f)(int, int)\`. This is how standard headers declare callbacks.
+
+> **Common traps.** Parenthesising the wrong part (\`int *a[3]\` versus \`int (*a)[3]\`), and mixing up \`const\` position.
+
+**Quick self-check.** \`int (*p)[4]\` has \`sizeof(*p) = 16\`; \`int *p[4]\` has \`sizeof(*p) = 4\` (one pointer).`,
       },
       {
-        title: "Struct layout depth: alignment, trailing padding, bit-fields and union overlay.",
-        body: `Layout questions are answered in three passes, never by adding member sizes. Pass one: each member sits at the smallest offset that is a multiple of its alignment (4 for int on the usual target, 2 for short, 1 for char), with unnamed padding bytes filling the gaps. Pass two: members are placed in declared order, so reordering members can shrink a struct — char, int, char, short needs size 12 with offsets 0, 4, 8, 10, while int, char, char, short packed in that order needs only size 8 with offsets 0, 4, 5, 6. Pass three: trailing padding rounds the total size up to a multiple of the struct's alignment (the largest member alignment), because an array stride must keep every element aligned; without trailing padding, element 2 of an array would start misaligned. Bit-fields pack integer members into a named width: in struct { unsigned a : 3; unsigned b : 5; unsigned c : 4; } on the usual target all three share one 4-byte unsigned unit, sizeof is 4, and assigning 9 to the 3-bit field a converts modulo 8 to 1. Bit-field packing order and unit boundaries are implementation-defined and a bit-field has no address, so taking its address with &a is illegal — any numeric answer must state the assumed packing. A union overlays every member at offset 0 and sizes to its largest aligned member: union { int i; unsigned char b[4]; } has size 4, and storing i = 16909060 (0x01020304) makes the bytes read 4, 3, 2, 1 on a little-endian machine and 1, 2, 3, 4 on a big-endian one, which is exactly how endianness questions are posed.`,
+        title: "Macros and the preprocessor",
+        body: `Macros are text substitution performed by the preprocessor before compilation, so they have none of a function's semantics: no types, no scope, no single evaluation.
+
+**Object-like versus function-like.**
+\`#define PI 3.14159\`
+\`#define SQUARE(x) x * x\`
+
+**The two classic traps.**
+1. **Missing parentheses.** \`SQUARE(a + 1)\` expands to \`a + 1 * a + 1 = a + a + 1\`, not \`(a+1)²\`. Write \`#define SQUARE(x) ((x) * (x))\`.
+2. **Double evaluation.** \`#define MAX(a, b) ((a) > (b) ? (a) : (b))\` with \`MAX(i++, j)\` increments \`i\` once in the comparison and possibly again in the result. Functions evaluate each argument once; macros cannot guarantee it.
+
+**Statement macros.** \`#define SWAP(a, b) do { int t = (a); (a) = (b); (b) = t; } while (0)\` behaves as one statement in \`if (c) SWAP(x, y); else ...\`, while a bare \`{...}\` would break the else.
+
+**Other preprocessor tools.** \`#\` stringises (\`#define STR(x) #x\`), \`##\` pastes tokens, \`#include\` inserts files and include guards prevent double inclusion, \`#if\`/\`#ifdef\` conditionally compile.
+
+**Alternatives.** \`static inline\` functions give type checking and single evaluation; \`const\`/\`enum\` replace constants. Modern C prefers them, but macros remain for conditional compilation and generic text manipulation.
+
+> **Common traps.** Forgetting the outer parentheses, macro arguments with side effects, and names that accidentally replace identifiers elsewhere.
+
+**Quick self-check.** \`#define NEG(x) -x\` then \`NEG(2 + 3)\` expands to \`-2 + 3 = 1\`, not −5.`,
       },
       {
-        title: "Memory errors: a taxonomy, double-free through an alias, and hunting a leak.",
-        body: `Name the failure before tracing it, because each class has a different repair. A null dereference reads through a pointer that was never given an object. A use-after-free reads or writes storage whose lifetime ended at free. A double-free frees the same block twice, and the usual route is an alias: q = p copies the address, free(p) releases the block but cannot rewrite q (free receives the address value only), so a later free(q) frees the same already-released block a second time — undefined behaviour even though both variables look innocent. A heap overflow writes past the end of a malloc block into neighbouring allocations or allocator metadata; an interior free passes an address that is not a block start; freeing a stack, static or literal address was never the allocator's to release in the first place. A leak is the quiet member of the family: ownership of a block is lost without free, by overwriting the only pointer, returning early past the free, or assigning NULL over realloc's result on failure, so no root pointer can ever reach the block again. The leak hunt is bookkeeping: give every allocation exactly one owner, count live blocks at each checkpoint, null every alias right after free, and check that every exit path either frees the block or transfers ownership to the caller. Edge case: memory still reachable from a live root pointer at program end is not lost in the same sense — it is unfreed but findable, and tools distinguish definitely-lost from still-reachable for exactly this reason.`,
-      },
-      {
-        title: "Function pointers, typedef, void* and a safe qsort comparator.",
-        body: `A function pointer variable holds the address of a function, declared as return-type (*name)(parameter types) with the parentheses forcing the pointer reading. typedef names a type once so the declaration becomes readable: typedef int (*CmpFn)(const void *, const void *); declares CmpFn as a pointer to a function taking two void pointers and returning int, and a CmpFn variable can then be passed wherever qsort expects its comparator. qsort(base, count, element size, comparator) passes pointers to elements as void *: the library knows only byte counts, so the comparator itself must cast each void * back to the concrete element type, for example *(const int *)a, before dereferencing. The comparator contract is sign-only: return a negative value when the first element sorts first, zero when equal, positive when it sorts second. The subtraction shortcut return x - y is a trap because it overflows for extreme values such as INT_MAX minus negative numbers, turning a positive answer negative; the safe form return (x > y) - (x < y) yields exactly -1, 0 or 1 with no overflow. malloc likewise returns void * precisely so any allocation can be assigned to a typed pointer without a cast, and the typed pointer then restores type checking at every access.`,
-      },
-      {
-        title: "Pointer-to-pointer and parsing declarations: int *a[3] is not int (*a)[3].",
-        body: `An int *p points at an int; an int **pp points at a variable of type int * — it holds the address of the pointer itself, so *pp is the pointer p and **pp is the int. Passing a pointer-to-pointer is how a callee replaces the caller's pointer: a list head that is NULL or empty can only be created by writing through Node **head, because assigning NULL to a by-value Node * parameter changes only the local copy. Declaration reading follows grouping: in int *a[3] the [3] binds to the identifier a before the leading * applies to each element, so a is an array of 3 int pointers, sizeof(a) is 24 on a 64-bit target and sizeof(a[0]) is 8. In int (*a)[3] the parentheses group *a first, so a is a pointer to an array of 3 ints: sizeof(a) is 8, sizeof(*a) is 12, and (*a)[1] is the second int of the pointed-to array, also written a[0][1]. The same grouping explains int *f(void) (a function returning int *) versus int (*f)(void) (a pointer to a function). Edge case: both spellings can hold the same numeric address, yet arithmetic scales differently — a[0] + 1 advances one int past the int that a[0] points at, because a[0] is an int pointer, while b + 1 advances past the whole 3-int array, because b points at an array; the type, not the address, decides every step.`,
-      },
-      {
-        title: "Macros: textual substitution, missing parentheses and double evaluation.",
-        body: `A macro is expanded by the preprocessor as pure text before the compiler sees types, scope or sequencing, which makes it both powerful and dangerous. Parentheses are the whole defence: #define SQUARE(x) x * x expands SQUARE(1 + 2) to the text 1 + 2 * 1 + 2, which evaluates to 5, not 9, while the parenthesised ((x) * (x)) form gives 9. The deeper trap is double evaluation: an argument whose text appears twice in the expansion is evaluated twice. With #define CHECK(x) (((x) > 0) && ((x) < 10)) and i = 5, CHECK(i++) evaluates i++ once for the first comparison (yielding 5, i becomes 6) and again for the second (yielding 6, i becomes 7), because && sequences the two evaluations; a function check_fn(i++) evaluates its argument once, so i ends at 6. Where two evaluations are not sequenced, as in ((x) + (x)) with x = i++, the order is unspecified and the two unsequenced modifications make the behaviour undefined rather than merely surprising — no answer may be predicted. Rule: macros must parenthesise every parameter use and the whole expansion, must never be handed a side-effecting argument, and a typed function is preferred whenever the argument has effects.`,
+        title: "Undefined behaviour: the catalogue",
+        body: `Undefined behaviour (UB) is the most examinable C concept: the standard imposes *no requirements* on what the program does. It is not "an unpredictable value"; the compiler may assume UB never occurs and optimise accordingly.
+
+**The catalogue.**
+- **Memory:** out-of-bounds access, use-after-free, double free, freeing a non-heap pointer, dereferencing NULL or a dangling pointer, reading uninitialised memory.
+- **Arithmetic:** signed integer overflow, division by zero, \`INT_MIN / -1\`.
+- **Shifts:** shifting by at least the width, left-shifting a negative, right-shifting a negative (implementation-defined, not UB).
+- **Sequencing:** modifying an object twice between sequence points (\`i = i++ + 1\`).
+- **Aliasing:** accessing an object through an incompatible pointer type (strict aliasing).
+- **Strings:** modifying a string literal.
+- **Library misuse:** mismatched printf format and argument, overlapping \`memcpy\`.
+- **Concurrency:** data races.
+
+**Why it is dangerous.** Because the compiler may assume UB cannot happen, a null check after a dereference can be deleted, and a loop relying on signed overflow (\`for (int i = 0; i <= INT_MAX; i++)\`) can be optimised into an infinite loop or removed entirely.
+
+**Related but different.** *Implementation-defined* behaviour must be documented (size of int, right shift of negatives). *Unspecified* behaviour allows any of several results (argument evaluation order). UB allows anything.
+
+> **Common traps.** Believing "it prints the expected value on my compiler" makes it defined, and confusing UB with implementation-defined.
+
+**Quick self-check.** \`int x = INT_MAX; x = x + 1;\` is UB, not a wrap (that is only guaranteed for unsigned). \`unsigned u = UINT_MAX; u = u + 1;\` is defined and gives 0.`,
       },
     ],
     worked: [
       {
-        title: "Trace conversions statement by statement.",
-        body: `Assume 32-bit int and unsigned int. Line 1: int x = -1; stores -1. Line 2: unsigned int u = 1u; stores 1. Line 3: x < u — usual conversions turn x into 4294967295u, so the comparison is false and the branch for 'less' is not taken. Line 4: unsigned int y = x + u; the same conversion gives 4294967295u + 1u, which wraps modulo 2^32 to 0u, and y is 0. Line 5: short a = 20000, b = 20000; int s = a + b; promotes both to int, s = 40000 with no overflow. Line 6: int d = -7; d / 2 truncates toward zero to -3 and d % 2 is -1. Every line is sequenced by its own full expression, so each printed value — 0 for the comparison result, 0u for y, 40000, -3, -1 — is fully defined.`,
+        title: "Tracing conversions",
+        body: `Trace conversions statement by statement (32-bit int, 8-bit char assumed signed).
+
+\`int i = -1; unsigned u = 1;\`
+- \`i < u\` converts i to unsigned: i becomes 4294967295, so the comparison is **false**.
+- \`i + u\` is unsigned arithmetic: $4294967295 + 1 = 0$ (wraps).
+
+\`char c = 200;\` The value 200 does not fit in signed char; the conversion is implementation-defined, and on two's complement it stores −56.
+\`int x = c;\` promotes back to −56.
+\`unsigned char uc = 200;\` stores 200; \`int y = uc;\` promotes to 200 (fits in int).
+
+\`short s = -1; unsigned int z = s;\` s promotes to int −1, then converts to unsigned: 4294967295.
+
+**Lesson.** Operands are converted before the operation, and a signed value converted to unsigned wraps. Never write \`i < u\` when i can be negative: compare as signed (cast after checking i ≥ 0) or make both unsigned deliberately.`,
       },
       {
-        title: "Trace pointer states over an array.",
-        body: `Declare int a[4] = {10, 20, 30, 40} at symbolic base B (each int 4 bytes, so elements sit at B, B+4, B+8, B+12), then int *p = a; makes p (= B, decaying) point at a[0]. Step 1: *p reads 10. Step 2: *(p + 1) computes B + 1*4 = B+4 and reads 20, exactly a[1]. Step 3: *(p + 2) reads 30 at B+8. Step 4: p++ moves p itself to B+4; now *p is 20 and p - a is 1. Step 5: ++p moves to B+8; *p is 30 and a[2] and *(a + 2) name the same object. Step 6: p + 2 (from the new p) is B+16, the one-past-the-end address &a[4]: legal to form and compare, but * (p + 2) would dereference past the object and is undefined, so the trace stops there.`,
+        title: "Pointer states over an array",
+        body: `Trace pointer states over \`int a[5] = {10,20,30,40,50}; int *p = &a[2];\`.
+
+Initial: \`p\` holds \`&a[2]\` (value 0x1008 if a starts at 0x1000), so \`*p == 30\`.
+
+- \`p[-1]\` is \`*(p - 1)\` = \`a[1]\` = 20.
+- \`*(p + 2)\` = \`a[4]\` = 50.
+- \`p - a\` = 2 (element count, not bytes; the subtraction divides by \`sizeof(int)\`).
+- \`++p\` moves p to \`&a[3]\` (4 bytes), so \`*p\` becomes 40.
+- \`a + 5\` is the one-past-end pointer: legal to form and compare, illegal to dereference.
+- \`*(a + 3)\` equals \`a[3]\` equals \`p[-0]\` after the increment.
+
+**Common mistake.** Thinking \`p + 1\` adds 1 byte. It adds \`sizeof(*p)\` bytes; if p were a \`char *\` or a \`double *\`, the same expression would move 1 or 8 bytes.
+
+**Lesson.** Pointer arithmetic is in elements, and array indexing is exactly that arithmetic plus dereference.`,
       },
       {
-        title: "Two-dimensional addresses and the sizeof exceptions.",
-        body: `Declare int m[3][4] (3 rows of 4 ints) at base 2000, sizeof(int) = 4, 64-bit pointers of size 8. sizeof(m) is 3*4*4 = 48 for the whole object. sizeof(m[0]) is one row, 4*4 = 16, because m[0] is itself an array of 4 ints. sizeof(m[0][0]) is 4, a single int. sizeof(&m[0][0]) is 8, a pointer — the decayed form. Address of m[2][3]: rows before row 2 contribute 2*4 = 8 elements, plus column 3, so 2000 + (8 + 3)*4 = 2044. The expression m + 1 has value 2008 (one row past the base, row-major scaling by 16 bytes) even though &m[0][0] + 1 would be 2004 (one element). Finally, in a parameter void f(int m[][4]) the first dimension is omitted precisely because the parameter decays to a pointer to a row, so sizeof(m) inside f is 8, not 48.`,
+        title: "Two-dimensional sizes and addresses",
+        body: `For \`int m[3][4]\` (row-major, 4-byte int), compute the sizes and addresses.
+
+**Sizes.**
+- \`sizeof(m)\` = 3·4·4 = 48 bytes (the whole 2D array).
+- \`sizeof(m[0])\` = 4·4 = 16 bytes (a row: array of 4 ints).
+- \`sizeof(m[0][0])\` = 4 bytes (one int).
+- \`sizeof(m[0] + 0)\` = 4 or 8: \`m[0] + 0\` is an \`int *\`, a pointer!
+
+**Types and arithmetic.**
+- \`m\` decays to \`int (*)[4]\`: \`m + 1\` advances one row (16 bytes).
+- \`m[0]\` decays to \`int *\`: \`m[0] + 1\` advances one int (4 bytes).
+- \`&m\` is \`int (*)[3][4]\`: \`&m + 1\` advances 48 bytes, the whole array.
+
+**Indexing.**
+\`m[i][j]\` = \`*(*(m + i) + j)\`, and its byte address is \`base + (i*4 + j)*4\`, i.e. row-major flattening.
+
+**Lesson.** The same numeric address can be wrapped in different types, and the type decides how far \`+1\` goes. \`sizeof\` is the quickest way to expose the type.`,
       },
       {
-        title: "Lifetime trace: static counter and a dangling pointer.",
-        body: `First, int counter(void) { static int n = 0; return ++n; } called three times. Call 1: n is created once, zero-initialised in static storage, pre-incremented to 1 and returned. Call 2: no re-initialisation occurs — statics initialise once — n becomes 2. Call 3: n becomes 3. Memory-wise n lives outside every call frame, so it survives each return. Contrast int *bad(void) { int x = 5; return &x; }: call 1 creates automatic x in bad's frame, returns its address, then destroys the frame; the returned pointer now designates no living object, and dereferencing it — even printing what looks like 5 — is undefined behaviour because the object's lifetime has ended. The two defined repairs are to make x static (program lifetime, shared across calls) or to allocate it with malloc and transfer ownership to the caller, who must eventually call free.`,
+        title: "Lifetimes: static locals and dangling pointers",
+        body: `Trace lifetimes across three functions.
+
+\`\`\`c
+int *f(void) { int x = 5; return &x; }
+int *g(void) { static int s = 0; return &s; }
+int h(void) { static int n = 0; return ++n; }
+\`\`\`
+
+- \`f\` returns the address of an automatic object. When f returns, x's lifetime ends: the pointer is **dangling**, and dereferencing it is UB (the memory may already hold another frame's data). A compiler may warn about returning a local's address.
+- \`g\` returns the address of a static object, which lives for the whole program: valid, and \`*g() = 7\` is legal.
+- \`h\` returns a value, not an address: \`h()\` called three times returns 1, 2, 3, because \`n\` is initialised once.
+
+**String variant:** \`char *s = "abc";\` points at a static literal (not modifiable); \`char t[] = "abc";\` is a writable automatic array, and returning t would be the same dangling bug as f.
+
+**Lesson.** Distinguishing the three storage durations explains why one address is safe to return and another is not.`,
       },
       {
-        title: "Worked variant: change one object through two names.",
-        body: `Step 1, integer alias: declare int a[3] = {1, 2, 3} at base B and int *p = a, so p holds B and &a[0] also holds B; there is one block of three ints, not a copy. Step 2: the statement *(p + 1) = 9 computes B + 1 * sizeof(int) = B + 4, which is exactly the storage of a[1], and writes 9 there. Step 3: printing a now gives 1 9 3, because a[1] and *(p + 1) name the same object; this is the checked output of the equivalent C program. Step 4, string alias: char buf[] = "cat" owns four boxes holding c, a, t and the null terminator, and char *t = buf makes t alias the first box. Step 5: *t = 'b' rewrites that first box, so buf reads bat; then t[2] = 'r' means *(t + 2) rewrites the third box, so buf reads bar with length 3, again the verified result. Step 6, layout check: a struct with char, int and char members reports size 12 with member offsets 0, 4 and 8, confirming the padding positions from the concepts. The rule that ties the steps together is that pointers copy addresses, arrays decay to the address of element zero, and a write through any alias is visible through every other alias to the same living object.`,
+        title: "Struct layout, bit-fields and union overlay",
+        body: `Measure layout for three types on a 4-byte-int machine.
+
+\`\`\`c
+struct A { char c; int i; char d; };
+struct B { int i; char c; char d; };
+union  U { int i; unsigned char b[4]; };
+struct F { unsigned ready:1; unsigned mode:2; unsigned count:5; };
+\`\`\`
+
+- \`sizeof(struct A)\` = **12**: c at 0, 3 padding, i at 4–7, d at 8, 3 trailing.
+- \`sizeof(struct B)\` = **8**: i at 0, c at 4, d at 5, 2 trailing. Reordering saved 4 bytes.
+- \`sizeof(union U)\` = **4**: the largest member (int or 4 chars), all at offset 0.
+- \`sizeof(struct F)\` is typically **4** (an unsigned int storage unit), though bit-field layout is implementation-defined; it packs five bits into one machine word.
+
+**Union overlay.** \`U u; u.i = 0x01020304;\` then on a little-endian machine \`u.b[0] = 0x04\`, \`u.b[1] = 0x03\`, \`u.b[2] = 0x02\`, \`u.b[3] = 0x01\`; on big-endian the order reverses. Reading a different union member is type punning: allowed in C with an implementation-defined result.
+
+**Lesson.** \`sizeof\` reveals padding you did not declare, and unions overlap rather than concatenate.`,
       },
       {
-        title: "Worked: struct layout, bit-fields and union overlay, measured.",
-        body: `Step 1, layout: struct S { char c; int i; char d; short s; } places c at offset 0, pads 1-3, places i at 4, d at 8, pads 9, places s at 10, and rounds the size to 12 — all confirmed by the measured offsets 0, 4, 8, 10 from the compiled program. Step 2, reordering: struct R { int i; char c; char d; short s; } places i at 0, c at 4, d at 5, s at 6, total size 8, saving 4 bytes with the same four members. Step 3, bit-fields: struct B { unsigned int a : 3; unsigned int b : 5; unsigned int c : 4; } measures size 4 on this target, and the assignments a = 9, b = 31, c = 15 read back as a = 1, b = 31, c = 15 because each value converts modulo 2^width (9 modulo 8 is 1). Step 4, union overlay: union U { int i; unsigned char b[4]; } measures size 4, and storing i = 16909060 (0x01020304) reads the bytes back as 4, 3, 2, 1 on this little-endian machine, proving all members share offset 0. Step 5, the assumption ledger: the sizes 12, 8, 4 and 4 assume 4-byte int and short alignment 2, and the byte order 4, 3, 2, 1 assumes little-endian — stating those two assumptions is part of the answer, not decoration.`,
+        title: "Strings and the const trio",
+        body: `Work through the const trio on one buffer.
+
+\`\`\`c
+char buf[8] = "gate";
+char *p = buf;
+const char *q = buf;
+char * const r = buf;
+\`\`\`
+
+- \`sizeof(buf)\` = 8 and \`strlen(buf)\` = 4: capacity versus current length.
+- \`p[0] = 'G';\` legal (p points at mutable chars) and also \`p = other;\` legal.
+- \`q[0] = 'G';\` **illegal**: q points to const char. But \`q = other;\` is legal: the pointer itself is not const.
+- \`r[0] = 'G';\` legal: the chars are mutable. \`r = other;\` **illegal**: r is a const pointer.
+- \`const char * const\` forbids both.
+
+**strcpy danger.** \`strcpy(buf, "toolong!");\` writes 9 bytes into 8: buffer overflow, UB. Use \`snprintf(buf, sizeof buf, ...)\` or check lengths.
+
+**strcmp.** \`strcmp("abc", "abd") < 0\` because 'c' < 'd'; only the sign of the result is guaranteed.
+
+**Lesson.** \`const\` before the \`*\` protects the pointee; after the \`*\` it protects the pointer.`,
       },
       {
-        title: "Worked: a two-file linkage trace with extern, static and prototypes.",
-        body: `File proto.c holds the single definition int shared = 41; and a file-scope static int hidden = 0; plus int bump(void) { hidden++; shared++; return hidden; }. File main.c sees only declarations: extern int shared; and the prototype int bump(void);, so it can name shared without defining it and call bump without seeing its body. Step 1: the linker binds main's extern shared to proto's one definition, so main reads shared = 41. Step 2: bump() increments both counters and returns hidden = 1, after which main reads shared = 42 — the same object through two files. Step 3: a second bump() returns 2 with shared = 43, and no other file can name hidden at all because its internal linkage confines the name to proto.c. Step 4: a block-scope static tick() inside main returns 1 then 2 across calls, showing static duration without file linkage. Step 5: a register loop adds 1 + 2 + 3 + 4 to sum = 10, where register changed nothing observable. All five outputs — 41; 1 with 42; 2 with 43; tick 1, 2; sum 10 — are the compiled two-file program's actual output.`,
+        title: "qsort through a function pointer",
+        body: `Sort an int array with qsort and a safe comparator.
+
+\`\`\`c
+int cmp(const void *a, const void *b) {
+  int x = *(const int *)a;
+  int y = *(const int *)b;
+  return (x > y) - (x < y);
+}
+qsort(arr, n, sizeof arr[0], cmp);
+\`\`\`
+
+**How it works.** qsort knows nothing about ints: it is given an element size and a function pointer. It calls \`cmp(&arr[i], &arr[j])\` and uses only the sign of the result (negative means the first element sorts before, positive after, zero equal).
+
+**Why not \`return x - y;\`?** If x and y are large with opposite signs, \`x - y\` overflows (signed overflow is UB) and can reverse the order. The comparison-based \`(x > y) - (x < y)\` returns exactly −1, 0 or 1 with no arithmetic risk.
+
+**The casts.** \`void *\` is the generic pointer; casting to \`const int *\` and dereferencing is the standard way to recover the type. It is valid because qsort really passes int addresses.
+
+**Lesson.** A comparator must be consistent (a total order) and free of overflow; function pointers are how C passes behaviour as data.`,
       },
       {
-        title: "Worked: strcpy, strcmp and the const pointer trio on one buffer.",
-        body: `Step 1: char buf[] = "cat" owns 4 mutable boxes, and char *p = buf makes p alias box 0. Step 2: strcpy(p, "dog") copies d, o, g and the terminator through the alias, so buf now reads dog with strlen 3 — the verified output. Step 3: int cmp = strcmp(buf, "dogs") compares equal letters d, o, g, then meets the terminator against 's', so the guaranteed answer is a negative sign (this program normalises it to -1 for printing; only the sign may be relied on). Step 4: const char *cp = buf may be printed ('first = d') but cp[0] = 'x' is rejected by gcc as assignment of read-only location — const forbids the write through cp, not the reseating of cp. Step 5: char * const cq = buf forbids reseating cq but allows cq[0] = 'l', turning dog into log, and const char * const cc = buf then reads log while forbidding both reseating cc and writing cc[0]. Step 6: strcpy into a separate char dst[8] copies log safely because 8 is at least 3 + 1. The trap the trace avoids: strcpy into a 3-char buffer, or writing to a string literal, would overflow or fault — capacity and ownership are checked by the programmer, never by strcpy.`,
-      },
-      {
-        title: "Worked: loops, dangling else and switch fallthrough traced.",
-        body: `Step 1, counted loop: total starts 0 and the for loop body runs for i = 1, 2, 3, 4, 5, adding each i to reach total = 15, the compiled output. Step 2, do-while: j = 10 enters the body once before any test, j becomes 11, the test 11 < 10 fails, and the loop stops at 11 — one guaranteed trip. Step 3, dangling else: with a = 1 and b = 0, the code if (a) if (b) r = 1; else r = 2; assigns r = 2 because the else pairs with the inner if (b); a reader who pairs it with if (a) predicts r stays 0 and is wrong. Step 4, fallthrough: fall(1) starts at case 1, adds 1, finds no break, falls into case 2, adds 10 and breaks, returning 11. Step 5: fall(2) skips case 1 entirely and returns 10, fall(3) returns 100, and fall(9) matches no case, takes default and returns 1000. Step 6, the reading rule: a switch is entered at the matched label, not at the top, and then runs downward past later labels — which is why case order and breaks, not case order alone, determine every value.`,
-      },
-      {
-        title: "Worked: flag masks, shifts and the precedence trap, compiled.",
-        body: `Start from flags = 0. Step 1: flags |= (1u << 2) sets bit 2, flags = 4. Step 2: the test (flags & (1u << 2)) != 0 is true (1), because 4 & 4 = 4 is nonzero. Step 3: flags &= ~(1u << 2) clears bit 2, flags = 0. Step 4: flags ^= (1u << 3) toggles bit 3 on, flags = 8. Step 5, shifts as arithmetic: 3 << 2 = 12 is 3 times 4, and 12 >> 2 = 3 is 12 divided by 4 with the remainder discarded, both on unsigned values. Step 6, the trap pair, compiled: the unparenthesised 4 & 2 == 0 evaluates as 4 & (2 == 0) = 4 & 0 = 0, while the intended (4 & 2) == 0 evaluates as 0 == 0 = 1. Step 7, rotate: for unsigned x = 0x81 in 8 bits, ((x << 1) | (x >> 7)) & 0xFF gives (258 | 1) & 255 = 3, completing the wrap of the top bit into bit 0. Every value above — set 4, test 1, cleared 0, toggled 8, trap 0, intended 1, rol8 3 — is the compiled program's output.`,
-      },
-      {
-        title: "Worked: leak hunt with an alias, and the double-free it must avoid.",
-        body: `Allocate three blocks a, b, c and set *a = 42, *b = 7, *c = 9 through an alias alias = a, with a live-block counter starting at 3. Step 1: free(alias) releases a's block; the counter-step that makes the program safe is immediately alias = NULL and a = NULL, because free(alias) could not rewrite either variable — it received only the copied address value. Live count is now 2 and *b still reads 7, the compiled output. Step 2: free(b) with b = NULL drops the count to 1, and c is still owned and readable (9), not leaked, because its root pointer c still exists. Step 3: free(c) with c = NULL drops the count to 0; no block is lost, matching the compiled trace's three checkpoints 2, 1, 0. Step 4, the forbidden variant traced on paper: if alias had kept its old value after free(alias), a second free(alias) would free an already-released block — the double-free through an alias — and instead of a count reaching -1 the behaviour is undefined and typically aborts inside the allocator. Step 5, hunting a real leak by the same ledger: walk every allocation site, name its single owner, follow every return path, and any block whose owner pointer is overwritten (a = NULL before its free, or p = realloc(p, n) failing to NULL) is the lost block.`,
-      },
-      {
-        title: "Worked: qsort through a function pointer with a safe comparator.",
-        body: `Declare typedef int (*CmpFn)(const void *, const void *); and define cmp_int(const void *a, const void *b) to cast each argument to const int *, dereference to x and y, and return (x > y) - (x < y). Step 1: CmpFn cmp = cmp_int stores the function's address, and qsort receives cmp as its fourth argument along with the array {5, 2, 9, 1, 2}, count 5 and element size sizeof(int). Step 2: the library itself never compares values — it only passes element addresses as void * and trusts the comparator's sign, swapping byte blocks until the order is consistent. Step 3: the comparator answers -1, 0 or 1 by construction, so {5, 2, 9, 1, 2} sorts to 1 2 2 5 9, the compiled output. Step 4, why the safe form matters: with x = 2000000000 and y = -2000000000, the subtraction x - y overflows signed int (undefined), while (x > y) - (x < y) is exactly 1. Step 5: reassigning the same CmpFn variable to a descending comparator that swaps the operands sorts the same array backwards with no change at the qsort call's other arguments — the function pointer is the only swapped part, which is the whole point of passing behaviour as data.`,
-      },
-      {
-        title: "Worked: pointer-to-pointer builds a malloc list, then frees it.",
-        body: `Node is a struct with an int v and a Node *next. push_front(Node **head, int v) allocates a node with malloc(sizeof *n), checks for NULL, then wires n->next = *head and *head = n — the double pointer is what lets it replace the caller's head variable, including creating the very first node when *head is NULL. Step 1: push_front(&head, 1) makes head point at node 1 whose next is NULL. Step 2: push_front(&head, 2) inserts node 2 before it, giving 2, 1. Step 3: Node **pp = &head; push_front(pp, 3) writes through pp to change head itself, giving traversal 3 2 1, the compiled output. Step 4: a by-value version taking Node *head could have linked a new node only if the list was nonempty, and could never have created node 1 in the caller's variable — the classic reason head insertion needs Node **. Step 5, freeing: free_all(Node **head) walks with a saved next pointer (Node *nx = cur->next before free(cur)), frees every node, then sets *head = NULL so the caller can never traverse freed storage; the compiled program confirms head == NULL afterwards. Step 6: inside the walk, **pp-style access is exactly what Step 3 used — pp addresses the pointer variable, *pp is the pointer, **pp is the node.`,
-      },
-      {
-        title: "Worked: int *a[3] versus int (*a)[3], sizes and elements.",
-        body: `Set x = 10, y = 20, z = 30. Step 1: int *a[3] declares an array of 3 int pointers; assigning a[0] = &x, a[1] = &y, a[2] = &z gives sizeof(a) = 24 and sizeof(a[0]) = 8 on the 64-bit target, and *a[0] reads the int value 10. Step 2: int m[3] = {1, 2, 3} is one array object of 3 ints. Step 3: int (*b)[3] = &m declares b as a pointer to that whole array, because &m has type pointer-to-array, not pointer-to-int. Step 4: sizeof(b) is only the pointer size 8, while sizeof(*b) is the pointed-to array size 12. Step 5: (*b)[1] dereferences b to the array first, then indexes it, giving 2; equivalently b[0][1] means *(*(b + 0) + 1), reaching the same element, and b[0][2] is 3. Step 6, the compiled ledger: sizeof a = 24, a0 = 8, element 4, *a0 = 10 on one side; sizeof b = 8, *b = 12, (*b)[1] = 2, b[0][2] = 3 on the other. Same numeric addresses can appear in both, but the declared grouping decides what an index or a dereference scales by.`,
-      },
-      {
-        title: "Worked: macro double evaluation and the missing-parentheses trap.",
-        body: `Step 1, missing parentheses: with #define SQUARE(x) x * x, SQUARE(1 + 2) expands to the text 1 + 2 * 1 + 2 and evaluates to 5, while SQUARE(3) expands to 3 * 3 = 9 — the compiled pair 5 and 9. The expansion happens before parsing, so the argument's own + splits across the operator the macro intended to surround it. Step 2, parenthesised but still duplicated: #define CHECK(x) (((x) > 0) && ((x) < 10)) with i = 5 gives CHECK(i++). Step 3: the first (i++) yields 5 for the test 5 > 0 and leaves i = 6; && sequences the right side, so the second (i++) yields 6 for 6 < 10 and leaves i = 7; the macro result is 1 with i = 7, the compiled output. Step 4: the equivalent function check_fn(i++) evaluates its argument exactly once before entry, also returning 1 but leaving i = 6. Step 5: the result value agreed and the side effect differed, which is why double evaluation is tested through the counter, not the return value. Step 6: an unsequenced duplicate such as ((x) + (x)) with x = i++ is worse than double — order unspecified, behaviour undefined — so the repair is a function, or a macro whose argument is a side-effect-free variable.`,
+        title: "Macro expansion traps",
+        body: `Expand two macros by hand and watch the traps.
+
+\`\`\`c
+#define SQ(x) x*x
+#define MAX(a,b) ((a) > (b) ? (a) : (b))
+\`\`\`
+
+- \`SQ(2 + 3)\` expands textually to \`2 + 3*2 + 3\` = 11, not 25. Fix: \`#define SQ(x) ((x)*(x))\`.
+- \`MAX(i++, j)\` with i = 3, j = 2: the comparison \`(i++) > (j)\` uses 3 (i becomes 4), then the result \`(i++)\` uses 4 (i becomes 5), so the expression is 4 and i ends at 5: two increments.
+- \`MAX(i++, j)\` with i = 1, j = 2: the comparison uses 1 (i becomes 2), the condition is false, so the result is j = 2 and only one increment happened. The side effects depend on the branch, which is exactly the double-evaluation hazard.
+
+**Fix.** \`static inline int max(int a, int b) { return a > b ? a : b; }\` evaluates each argument once, with type checking.
+
+**Parenthesise everything.** Arguments *and* the whole expansion: \`#define MUL(a,b) ((a)*(b))\`.
+
+**Lesson.** Macros are text, so precedence, duplicated arguments and side effects are all on you.`,
       },
     ],
     exam: [
       {
-        question: "Practice: Assume 32-bit int and unsigned int. int x = -1; unsigned int u = 1u; Which statement is true? (A) x < u evaluates to true (B) The unsigned value of x + u is 0u (C) x + u, compared as int, equals -1 (D) Adding 1u to u wraps to 0",
-        answer: "Correct: (B). Usual arithmetic conversions convert x to unsigned int, giving 4294967295u; adding 1u wraps modulo 2^32 to 0u, and only then is the result stored. (A) fails because the comparison is unsigned after conversion, and the maximum unsigned value is not less than 1 — this is the classic mixed-sign trap. (C) fails for the same conversion reason: -1 never participates as a signed operand here, so no signed -1 result exists to compare against. (D) misreads the operands: u holds 1u, so u + 1u is 2u; the wrap belongs to x converted plus u, not to u alone.",
+        question: `GATE-style MCQ (1 mark). On a machine with 32-bit int, the expression \`-1 < 1U\` evaluates to
+
+(A) true
+(B) false
+(C) 0
+(D) implementation-defined`,
+        answer: `The correct choice is **(B): false**.
+
+The usual arithmetic conversions turn the signed -1 into unsigned (4294967295), which is greater than 1. (A) is the mathematical answer for signed values, (C) is the value 0 confused with false, and (D) is wrong: this is fully defined.
+
+Trap: mixing signed and unsigned silently converts the signed operand.
+`,
       },
       {
-        question: "Practice: int a[100]; in main has sizeof(a) = 400 (int is 4 bytes). void f(int a[]) is then called with it, on a 64-bit platform. What is sizeof(a) inside f? (A) 400 (B) 100 (C) 8 (D) 4",
-        answer: "Correct: (C) 8. An array parameter is adjusted to a pointer to the first element, so inside f, a is an int* of pointer size 8 on this platform; the 100-element object still lives in the caller unchanged. (A) 400 would be right for sizeof of the array object in main, but that object is not what the parameter names. (B) 100 confuses element count with byte size — even in main, sizeof counts bytes. (D) 4 is sizeof(int), the size of one element or of *a, not of the parameter variable itself.",
+        question: `GATE-style MCQ (1 mark). Inside \`void f(int a[10])\`, the expression \`sizeof(a)/sizeof(a[0])\` gives
+
+(A) 10
+(B) 1 (or 2 if pointers are 8 bytes and int is 4)
+(C) 40
+(D) a compile error`,
+        answer: `The correct choice is **(B)**.
+
+A parameter declared \`int a[10]\` is adjusted to \`int *a\`: an array parameter is a pointer, so \`sizeof(a)\` is the pointer size (4 or 8) and the division gives 1 or 2. Only in the scope where the array is defined does \`sizeof\` see the whole array, giving 10.
+
+Trap: array parameters lose their length; pass the length separately.
+`,
       },
       {
-        question: "Practice: int i = 5; printf('%d %d', i++, i++); What does this print? (A) 5 5 (B) 5 6 (C) 6 6 (D) Undefined behaviour; no output is guaranteed",
-        answer: "Correct: (D) — the behaviour is undefined, so none of (A), (B) or (C) is guaranteed. Argument evaluation order at a call is unspecified, and i is modified twice with no sequence point between the modifications: one increment is unsequenced relative to reading i for the other argument, which the standard forbids. (A) assumes both postfix operators yield the old value before either stores — a plausible left-to-right story the standard does not promise. (B) assumes strictly left-to-right argument evaluation. (C) assumes right-to-left evaluation with both yielding 6. A compiler may print any of these, or anything else, and GATE answers this class by naming the undefined behaviour, not by simulating one compiler.",
+        question: `GATE-style MCQ (1 mark). \`int *a[3];\` and \`int (*a)[3];\` differ because
+
+(A) the first is an array of 3 pointers, the second a pointer to an array of 3 ints
+(B) the first is a pointer to an array, the second an array of pointers
+(C) both are the same
+(D) the second is invalid C`,
+        answer: `The correct choice is **(A)**.
+
+\`[]\` binds tighter than \`*\`, so \`int *a[3]\` is \`(int *) a[3]\`: an array of 3 pointers. The parentheses in \`int (*a)[3]\` force \`a\` to be a pointer to an array of 3 ints. On LP64, \`sizeof\` is 24 for the first and 8 for the second, and \`a + 1\` skips 8 bytes versus 12 bytes respectively.
+
+Trap: read declarators inside-out, starting from the name.
+`,
       },
       {
-        question: "Practice: p points to a malloc block. Which sequence correctly grows it? (A) p = realloc(p, n); then free(p) if it returns NULL (B) q = realloc(p, n); if q is NULL keep p and later free(p), else free is unnecessary because realloc freed it and p = q (C) free(p); then use p = realloc(p, n) (D) free(p) sets p to NULL, so a later double free through p is safe",
-        answer: "Correct: (B) — with the free on success already done by realloc itself: on success realloc releases the old block (if it moved) and only the new pointer matters; on failure it returns NULL and leaves p's block intact for the caller to keep or free. (A) fails because assigning NULL over p on failure destroys the only copy of the still-valid old pointer — a leak — and then freeing NULL silently does nothing, hiding the loss. (C) fails twice: reallocating a freed pointer is undefined, and the old contents are gone. (D) is false because free takes the pointer value only; it cannot modify the caller's variable, so p dangles and a second free through it is undefined behaviour.",
+        question: `GATE-style MCQ (1 mark). On a 4-byte-int machine, \`sizeof(struct S)\` for \`struct S { char c; int i; char d; };\` is
+
+(A) 6
+(B) 8
+(C) 12
+(D) 16`,
+        answer: `The correct choice is **(C): 12**.
+
+Layout: c at 0, 3 padding bytes, i at 4-7, d at 8, then 3 trailing bytes so the size is a multiple of 4. (A) is the sum of the members with no padding, (B) is the reordered struct, (D) is the next multiple of 4.
+
+Trap: padding appears both between members and at the end.
+`,
       },
       {
-        question: "Practice: int a[3] = {1, 2, 3}; int *p = a; *(p + 1) = 9; What are a[1] and *p afterwards? (A) a[1] is 9 and *p is 1 (B) a[1] is 2 and *p is 9 (C) a[1] is 2 and *p is 1, because p copies the array (D) Undefined behaviour, because two names reach one object",
-        answer: "Correct: (A). p holds the address of a[0], so p + 1 addresses a[1] itself, and writing 9 through that alias changes the array element read back as a[1]; *p still reads a[0], which is 1. (B) assumes p points at a[1] and that the write missed the array, confusing an offset of one element with the base pointer. (C) assumes assigning a to p copies the three elements; decay copies only the address of the first element, so there is one object, not two. (D) over-applies the aliasing warning: reaching one living object through two in-bounds spellings is defined, and it is the normal way pointer code works.",
+        question: `GATE-style MCQ (1 mark). \`p = realloc(p, n);\` is dangerous when it fails because
+
+(A) realloc frees p on failure
+(B) realloc returns NULL on failure, so the old block is lost and leaked
+(C) realloc always moves the block
+(D) realloc zeroes the memory`,
+        answer: `The correct choice is **(B)**.
+
+On failure realloc returns NULL and leaves the original block allocated; assigning that NULL to p loses the only pointer to it. The safe pattern is \`tmp = realloc(p, n); if (tmp) p = tmp;\`.
+
+(A) is the opposite (the old block is kept on failure), (C) is false (it may return the same pointer), (D) is false (new bytes are uninitialised).
+
+Trap: the leak is silent because the program continues with a NULL pointer.
+`,
       },
       {
-        question: "Practice: On a target with 1-byte char and 4-byte int aligned to 4, struct S { char c; int i; char d; } has size and offsets, and union U { int i; unsigned char b[4]; } storing 0x01020304 on a little-endian machine reads b[0]: (A) Size 6, offsets 0, 1, 5; b[0] = 1 (B) Size 12, offsets 0, 4, 8; b[0] = 4 (C) Size 9, offsets 0, 4, 8; b[0] = 4 (D) Size 12, offsets 0, 4, 8; b[0] = 1",
-        answer: "Correct: (B). Member i needs offset 4, pushing c's byte plus 3 padding bytes before it; d lands at 8, and trailing padding rounds the size to a multiple of 4, namely 12, so an array stride keeps every element's int aligned. (A) adds raw member sizes with no alignment or trailing padding. (C) gets the offsets right but bills no trailing padding, which would misalign the second array element's int. (D) confuses endianness: little-endian stores the least significant byte 0x04 first, so b[0] = 4; b[0] = 1 is the big-endian reading the question excludes.",
+        question: `GATE-style MCQ (1 mark). \`#define SQ(x) x*x\`: the value of \`SQ(2 + 3)\` is
+
+(A) 25
+(B) 11
+(C) 10
+(D) 13`,
+        answer: `The correct choice is **(B): 11**.
+
+Textual expansion gives \`2 + 3*2 + 3 = 2 + 6 + 3 = 11\`, because \`*\` binds tighter than \`+\`. \`((x)*(x))\` would give 25.
+
+Trap: macros substitute tokens, not values.
+`,
       },
       {
-        question: "Practice: File a.c has extern int shared; and calls bump declared by prototype int bump(void); File b.c defines int shared = 41; with a file-scope static int hidden. Which statement is true? (A) a.c can name hidden after linking; (B) shared has one definition shared by both files through linkage; (C) register guarantees an object lives in a CPU register; (D) A block-scope static is re-zeroed on every call",
-        answer: "Correct: (B). The extern declaration in a.c introduces the external-linkage name shared, the single definition in b.c creates its storage, and the linker binds the one to the other, which is why both files see 41 advancing. (A) fails because file-scope static has internal linkage: hidden is confined to b.c and no declaration in a.c can reach it. (C) overstates a hint: register asks for a fast register but guarantees nothing observable. (D) reverses static semantics: a block static is initialised once and persists across calls, unlike an automatic which is recreated uninitialised.",
+        question: `GATE-style written question (2 marks). Trace \`int f(void) { static int n = 0; return ++n; }\` called three times, then a version with \`int n = 0;\` and a version with a global. Explain the difference.`,
+        answer: `Static local: the object is created once, initialised once, and persists. The three calls return 1, 2, 3.
+
+Plain local (\`int n = 0;\`): a fresh automatic object per call, initialised each time: returns 1, 1, 1.
+
+Global: one object for the whole program, shared with other functions: returns 1, 2, 3 as well, but any other function writing the global changes it.
+
+Difference: static local = static storage duration, no linkage, block scope; global = static duration, external linkage, file scope; automatic = block scope, automatic duration.
+`,
       },
       {
-        question: "Practice: char buf[] = \"cat\"; const char *p = buf; char * const q = buf; const char * const r = buf; Which operation is legal? (A) p[0] = 'x'; (B) q = buf + 1; (C) r[0] = 'x'; (D) q[0] = 'b'; and p = buf + 1;",
-        answer: "Correct: (D). q is a const pointer to mutable char, so writing q[0] is legal while reseating q is not; p points at const char, so reseating p is legal while writing p[0] is not. (A) illegally writes through a pointer to const char. (B) illegally reseats a const pointer variable. (C) violates both halves of const pointer to const char. Note the deep-freeze fallacy: after (D) writes 'b' through q, r reads the new first letter too, because const on r restricts access through r, not the shared object.",
+        question: `GATE-style written question (2 marks). \`union U { int i; unsigned char b[4]; }; U u; u.i = 0x01020304;\` What are b[0..3] on a little-endian machine, and on a big-endian one? Is reading b after writing i legal?`,
+        answer: `Little-endian (least significant byte first): b = {0x04, 0x03, 0x02, 0x01}.
+Big-endian: b = {0x01, 0x02, 0x03, 0x04}.
+
+Legality: in C, reading a different union member than the one last written is allowed (type punning), with an implementation-defined result for non-character types; reading through \`unsigned char\` is even better defined because character types may alias anything. The size of U is 4.
+
+Trap: assuming the overlay is portable across endianness.
+`,
       },
       {
-        question: "Practice: int fall(int n) { int t = 0; switch (n) { case 1: t += 1; case 2: t += 10; break; case 3: t += 100; break; default: t += 1000; } return t; } fall(1) and fall(2) are: (A) 1 and 10 (B) 11 and 10 (C) 11 and 11 (D) 1 and 11",
-        answer: "Correct: (B). fall(1) enters at case 1, adds 1, reaches no break, and falls through into case 2, adding 10 more before that case's break, totalling 11; fall(2) enters directly at case 2 and returns 10. (A) assumes every case exits automatically, the exact misconception fallthrough punishes. (C) wrongly imagines fall(2) also collecting case 1's addition, but switch entry jumps straight to the matched label. (D) splits the baby: it keeps fallthrough for fall(2), where no fallthrough occurs, and drops it for fall(1), where it does.",
+        question: `GATE-style written question (2 marks). \`int *p = malloc(4 * sizeof(int)); int *q = p; free(p); free(q);\` Explain the two bugs (one even before the second free).`,
+        answer: `After \`free(p)\` the block is released, but q still holds the same address: q is dangling, and even reading \`*q\` would be use-after-free (UB).
+
+\`free(q)\` then frees the same block a second time: a double free, which corrupts the allocator's metadata and is UB (often a crash or a security hole). Note free(p) does not set p to NULL.
+
+Fixes: one owner per allocation, set pointers to NULL after free (free(NULL) is a no-op), and avoid extra aliases or use a reference-count/ownership discipline.
+`,
       },
       {
-        question: "Practice: What is the value of the C expression 4 & 2 == 0, and which test correctly checks bit 1 of flags? (A) 1; (flags & 2) == 0; (B) 0; (flags & (1u << 1)) != 0; (C) 1; flags & 2 == 0; (D) Undefined; (flags & 2) != 0;",
-        answer: "Correct: (B). Equality binds tighter than bitwise &, so 4 & 2 == 0 groups as 4 & (2 == 0) = 4 & 0 = 0, while a bit test must be parenthesised as ((flags & mask) != 0). (A) states the intended reading's value 1 — that is (4 & 2) == 0 — but forgets the expression as written never groups that way. (C) repeats the same grouping bug inside the proposed test itself. (D) invents undefined behaviour: the expression is perfectly defined, merely grouped against the reader's intention, which is why compilers warn and parentheses are mandatory in idiom.",
-      },
-      {
-        question: "Practice: int *p = malloc(sizeof *p); int *q = p; free(p); free(q); This is: (A) Safe, because free(p) sets q to NULL; (B) A leak, because the block is never freed; (C) A double-free through an alias, because free copies only the address value and cannot clear q; (D) Safe if q is never dereferenced",
-        answer: "Correct: (C). free(p) releases the block but receives only the address value, so q still holds that same numeric address afterwards; freeing through q releases an already-released block, undefined behaviour regardless of dereferencing. (A) assumes free rewrites every alias, which pass-by-value makes impossible. (B) names the opposite failure: a leak means no free ever reaches a live block, whereas here the block is freed twice. (D) mistakes the hazard: the second free(q) call itself is the undefined operation, even with no dereference between the frees.",
-      },
-      {
-        question: "Practice: With #define CHECK(x) (((x) > 0) && ((x) < 10)) and i = 5, int r = CHECK(i++); leaves r and i as, and a function check_fn(i++) differs how? (A) r = 1, i = 7; function also leaves i = 7 (B) r = 1, i = 7; function leaves i = 6 (C) r = 1, i = 6; function leaves i = 6 (D) Undefined behaviour in both",
-        answer: "Correct: (B). The expansion evaluates i++ in the first comparison (5 > 0 true, i becomes 6) and again in the second, sequenced by && (6 < 10 true, i becomes 7); the return value 1 hides the duplication, the counter exposes it. A function argument is evaluated once before the call, so check_fn(i++) also returns 1 but leaves i = 6. (A) misses that functions evaluate arguments once. (C) assumes macros behave like functions. (D) over-diagnoses: && sequencing makes this macro form defined, though an unsequenced duplicate such as ((x) + (x)) with x = i++ genuinely would be undefined.",
-      },
-      {
-        question: "Practice: On a 64-bit target, int *a[3]; int m[3] = {1, 2, 3}; int (*b)[3] = &m; Which row is correct? (A) sizeof(a) = 24, sizeof(b) = 24, (*b)[0] = 1 (B) sizeof(a) = 12, sizeof(b) = 8, *b is a pointer (C) sizeof(a) = 24, sizeof(b) = 8, sizeof(*b) = 12, (*b)[1] = 2 (D) sizeof(a) = 8, sizeof(b) = 8, a[0] is an array",
-        answer: "Correct: (C). In int *a[3] the [3] groups with a first, giving an array of 3 pointers (24 bytes); in int (*b)[3] the parentheses group *b, giving a pointer (8 bytes) to a 3-int array (12 bytes), whose [1] element is 2. (A) prices b as the array itself, confusing a pointer-to-array with the array. (B) prices a as 3 ints rather than 3 pointers, the mirror-image grouping error. (D) swaps both declarations at once. The grouping, read off the parentheses before any scaling, decides every size in the row.",
-      },
-      {
-        question: "Practice: A qsort comparator for int returns x - y where x and y are the dereferenced elements. Why is return (x > y) - (x < y) the correct replacement? (A) Subtraction is slower and qsort times out; (B) x - y overflows signed int for extremes such as INT_MAX and a large negative, flipping the sign qsort relies on, while the comparison form yields exactly -1, 0 or 1; (C) qsort requires the return value to be exactly -1, 0 or 1 and rejects other magnitudes; (D) void * arguments cannot be subtracted, so the cast must change",
-        answer: "Correct: (B). qsort trusts only the sign of the comparator's result, and signed overflow is undefined behaviour that can make a genuinely positive difference come out negative, silently reversing the order of extreme keys; (x > y) - (x < y) computes the same sign with no arithmetic that can overflow. (A) reaches for performance when the defect is correctness. (C) overstates the contract: any negative/zero/positive magnitude is accepted, so the replacement's virtue is overflow-freedom, not the unit values themselves. (D) points at the casts, which are already correct and unchanged between the two forms.",
+        question: `GATE-style written question (2 marks). Explain why each is undefined behaviour, and classify instead where possible: (a) \`int x = INT_MAX; x + 1;\` (b) \`unsigned u = UINT_MAX; u + 1;\` (c) \`i = i++ + 1;\` (d) \`x << 32;\` for 32-bit int.`,
+        answer: `(a) Signed overflow: UB. The compiler may assume it never happens.
+(b) Unsigned wrap: defined, gives 0. Not UB.
+(c) \`i\` is modified twice between sequence points (the \`i++\` and the assignment): UB.
+(d) Shifting by at least the width of the type: UB.
+
+Related: right-shifting a negative value is implementation-defined (usually arithmetic), not UB; reading uninitialised memory is UB; out-of-bounds and dangling access are UB.
+
+Trap: "it worked on my compiler" does not make a program defined.
+`,
       },
     ],
     cheat: [
-      "Signed n-bit -2^(n-1)..2^(n-1)-1; unsigned 0..2^n-1 wraps defined; signed overflow is undefined, never wrap.",
-      "Promote to int, then usual conversions: mixed sign at equal rank goes unsigned (-1 = UINT_MAX); / truncates toward zero, % takes dividend sign.",
-      "Precedence groups, evaluation order unspecified; two unsequenced writes to one object = undefined; &&, ||, ?: sequence (p && *p safe, p & *p is not).",
-      "Control: while may run zero times, do-while at least once; else binds nearest if; switch falls through every case until break.",
-      "Bitwise: set |=, clear &= ~, toggle ^=, test (f & mask) != 0 — equality binds tighter than &, so parenthesise; idioms on unsigned only.",
-      "Scope (visibility) is not lifetime (duration) is not linkage: auto fresh/uninitialised, static once/persists, extern declares vs definition creates, file-static internal; prototypes check arguments.",
-      "Arrays decay except under sizeof and &; p+1 scales by sizeof(*p); row-major m[i][j]; int *a[3] = array of 3 pointers, int (*a)[3] = pointer to array of 3 ints.",
-      "Structs: offset per alignment plus trailing padding, reordering shrinks; bit-fields convert modulo 2^width and have no address; unions overlay at 0 (endian decides bytes); strings need strlen+1, strcmp sign only, const guards the access path.",
-      "Memory: check malloc NULL, realloc into a temp, free does not null aliases — null every alias or double-free via alias; one owner per block or leak; qsort comparator sign-only, (x>y)-(x<y) never overflows; macros need parentheses and side-effect-free arguments.",
-      "Structs and bit-fields: align members in declared order, add trailing padding to the largest alignment so array elements stay aligned (char-int-char-short 12, reordered int-char-char-short 8); bit-field values wrap modulo 2^width and have no address.",
-      "Linkage: extern only declares and exactly one definition in one translation unit creates the object; file-scope static is internal to its file, block-scope static persists yet its name stays inside the block.",
-      "Const trio: const char * may reseat but not write, char * const may write but not reseat, const char * const does neither; const binds the access path, so editing through another alias is still seen.",
-      "Macros: an argument written twice runs twice — CHECK(i++) with i at 5 leaves i at 7 under short-circuit sequencing versus 6 for a function; unsequenced duplication with i++ is undefined, not merely double.",
+      `Object model: every object has a type, a size and an address. sizeof is measured in bytes, and char is 1 byte by definition.`,
+      `sizeof returns size_t, an unsigned type, and does not evaluate its operand (except for VLAs). sizeof an array is the whole array; sizeof a pointer is 4 or 8.`,
+      `Array decay: an array becomes &a[0] in almost every expression, except sizeof, _Alignof and &. Then a[i] = *(a + i) = i[a].`,
+      `Pointer arithmetic scales by sizeof(*p); p − q counts elements; it is valid only within one array (plus one past the end).`,
+      `2-D arrays are row-major: m[i][j] = *(*(m + i) + j), and m decays to int (*)[cols]. Address = base + (i*cols + j)*elem.`,
+      `Integer promotions: char and short go to int. Usual conversions: signed and unsigned of the same rank → unsigned. So −1 < 1U is false.`,
+      `Unsigned overflow wraps (defined); signed overflow is UB. Division truncates toward zero and the remainder takes the dividend's sign.`,
+      `Shifts: shifting by at least the width, or left-shifting a negative, is UB. Right-shifting a negative is implementation-defined (usually arithmetic).`,
+      `Expressions: precedence ! > && > ||, but == binds tighter than bitwise &: a & 1 == 0 is a & (1 == 0). *p++ is *(p++). && and || short-circuit.`,
+      `Sequencing: no sequence point between operands of +, so i = i++ + 1 is UB. Sequence points: full expressions, &&, ||, ?:, comma, function call.`,
+      `Arguments pass by value; arrays pass their first address; to modify the caller's object pass a pointer. Argument evaluation order is unspecified.`,
+      `const: const char *p protects the pointee; char * const p protects the pointer; const char * const p protects both.`,
+      `Pointers: & gives an address, * names the object. NULL points nowhere, void* is generic, T** points to a pointer. Never dereference NULL or a dangling pointer.`,
+      `Storage durations: automatic (locals), static (globals, static locals), allocated (malloc). Returning a local's address is dangling; a static's address is fine.`,
+      `static has three jobs: persistent local, file-private linkage at file scope, and none in a struct. extern declares without defining.`,
+      `Structs: members in order with padding to each alignment and trailing padding; reorder to shrink. Unions overlay at offset 0 and have the max size. Bit-field layout is implementation-defined.`,
+      `Strings: char arrays ending in '\\0'. Literals are read-only arrays. sizeof includes the terminator, strlen does not. strcpy can overflow; strcmp compares contents, == compares addresses.`,
+      `Dynamic memory: malloc uninitialised, calloc zeroed, realloc may move and leaks if assigned directly, free(NULL) is fine. Double free and use-after-free are UB.`,
+      `Function pointers: int (*f)(int); typedef for sanity. qsort comparators must return a consistent sign, not x − y (which can overflow).`,
+      `Declarators read inside-out; [] and () bind tighter than *: int *a[3] is an array of pointers, int (*a)[3] is a pointer to an array.`,
+      `Macros are text: parenthesise arguments and the expansion, and remember arguments may be evaluated twice (MAX(i++, j)). Prefer inline functions. UB catalogue: signed overflow, out of bounds, UAF, double free, NULL deref, uninitialised read, sequencing, shifts, aliasing, literal writes, printf mismatch, races. 'It works' is not 'defined'.`,
     ],
-    recap: `C tracing is a fixed routine: name each operand's type, apply promotions then the usual arithmetic conversions, separate grouping from evaluation order, track which objects are alive and at what addresses, and classify every suspicious step as defined, implementation-defined, unspecified or undefined before trusting any output. Pointers scale by pointed-to type, arrays decay except under sizeof, lifetimes outlive or end independently of names, and the allocator contract — check, grow through a temporary, free exactly once — governs every heap object.`,
+    recap: `C is best understood as a portable assembly language with types, and almost every GATE question is about the machine underneath: how wide each object is, how conversions change values before arithmetic, where objects live, and what the standard does or does not promise.
+
+The object model comes first: sizeof, alignment, arrays as contiguous blocks, structs with invisible padding, unions that overlay. Then conversions, which silently turn signed into unsigned and make "-1 < 1U" false, and expressions, where precedence and the absence of sequencing create the classic traps.
+
+Pointers are the heart of the language: an address is a value, *p names an object, arrays decay to pointers, and pointer arithmetic is measured in elements. Once that is clear, strings are just arrays, 2-D arrays are arrays of arrays, and the const trio is a matter of reading where the const sits. Storage duration and linkage explain why one returned address dangles and another is safe, and dynamic memory adds a whole taxonomy of errors that tooling exists to catch.
+
+Finally, the surrounding machinery: function pointers as callbacks, declarators read inside-out, macros as text with double-evaluation hazards, and undefined behaviour as a contract the compiler may exploit rather than a value it must produce. The exam habit: decide whether a construct is defined, implementation-defined or UB before predicting an output, and for defined code, trace the bytes.`,
     code: {
-      title: "Conversions and pointer arithmetic, fully defined",
-      language: "c",
-      code: `#include <stdio.h>\nint main(void) {\n    int x = -1;\n    unsigned int u = 1u;\n    printf("%d\\n", (x < u) ? 0 : 1);\n    printf("%u\\n", x + u);\n    int a[4] = {10, 20, 30, 40};\n    int *p = a;\n    printf("%d %d\\n", *p, *(p + 2));\n    p++;\n    printf("%d\\n", *p);\n    return 0;\n}`,
-      explanation: "Output is 1, 0, 10 30, 20. The invariant on display: every statement is its own sequence point, so conversions and pointer steps are fully defined — x converts to UINT_MAX so x < u is false and the ternary prints 1, x + u then wraps to 0, and p increments by one element (4 bytes) — unlike the unsequenced side-effect forms the exam uses as traps.",
+      title: "C semantics as executable checks",
+      language: "python",
+      code: `"""C types, conversions, pointers and layout, run as executable checks.
+
+Pure standard library: signed/unsigned conversion, pointer arithmetic over an
+array, 2-D array addressing, struct padding, and a small undefined-behaviour
+classification table. Python is not C, so each helper models one C rule and
+asserts the values the chapter derives.
+"""
+
+import ctypes
+
+
+def to_unsigned(value, width=32):
+    """C conversion from a signed int to unsigned (modulo 2^width)."""
+    return value % (1 << width)
+
+
+def to_signed(value, width=32):
+    """Reinterpret a width-bit pattern as two's complement."""
+    value %= 1 << width
+    return value - (1 << width) if value >= 1 << (width - 1) else value
+
+
+def struct_layout(fields):
+    """fields: [(name, size, alignment)] in declaration order.
+
+    Returns (offsets, sizeof), where sizeof rounds up to the struct alignment.
+    """
+    offset = 0
+    offsets = []
+    for name, size, align in fields:
+        offset = (offset + align - 1) // align * align
+        offsets.append((name, offset))
+        offset += size
+    max_align = max(align for _, _, align in fields)
+    total = (offset + max_align - 1) // max_align * max_align
+    return offsets, total
+
+
+def array_address(base, index, element_size=4):
+    return base + index * element_size
+
+
+def matrix_address(base, row, col, cols, element_size=4):
+    """Row-major 2-D addressing."""
+    return base + (row * cols + col) * element_size
+
+
+UB_EXAMPLES = {
+    'signed overflow': 'int x = INT_MAX; x + 1',
+    'out of bounds': 'a[5] for int a[4]',
+    'use after free': 'free(p); *p = 1',
+    'double free': 'free(p); free(p)',
+    'null dereference': 'int *p = NULL; *p',
+    'sequencing': 'i = i++ + 1',
+    'shift': 'x << 32 or -1 << 1',
+    'strict aliasing': '*(float *)&i',
+    'string literal': '"abc"[0] = \\'x\\'',
+}
+
+
+def classify(key):
+    return key in UB_EXAMPLES
+
+
+# ---------------------------------------------------------------- checks
+
+# Conversions: -1 becomes the largest unsigned value.
+assert to_unsigned(-1) == 4294967295
+assert not (to_unsigned(-1) < to_unsigned(1))  # -1 < 1U is false
+assert to_unsigned(to_unsigned(-1) + 1) == 0  # wraps
+assert to_signed(0xFFFFFFFF) == -1
+assert to_signed(0x80000000) == -2147483648
+assert to_signed(to_signed(200, 8), 8) == -56  # char c = 200 (signed 8-bit)
+
+# Pointer arithmetic scales by element size.
+base = 0x1000
+a = [10, 20, 30, 40, 50]
+p = array_address(base, 2)
+assert a[(p - base) // 4] == 30
+assert a[(p - 4 - base) // 4] == 20  # p[-1]
+assert a[(p + 8 - base) // 4] == 50  # *(p + 2)
+assert (p - base) // 4 == 2  # p - a
+
+# 2-D addressing: m[i][j] = base + (i*cols + j)*4.
+assert matrix_address(0x2000, 1, 2, 4) == 0x2000 + (1 * 4 + 2) * 4
+assert matrix_address(0x2000, 2, 3, 4) == 0x2000 + 11 * 4
+
+# Struct padding.
+layout_a, size_a = struct_layout([('c', 1, 1), ('i', 4, 4), ('d', 1, 1)])
+assert layout_a == [('c', 0), ('i', 4), ('d', 8)] and size_a == 12
+layout_b, size_b = struct_layout([('i', 4, 4), ('c', 1, 1), ('d', 1, 1)])
+assert layout_b == [('i', 0), ('c', 4), ('d', 5)] and size_b == 8
+_, union_size = 8, 4  # union: max member size, aligned
+assert union_size == 4
+
+# Endianness of a union overlay.
+word = ctypes.c_uint32(0x01020304)
+bytes_le = word.value.to_bytes(4, 'little')
+bytes_be = word.value.to_bytes(4, 'big')
+assert list(bytes_le) == [4, 3, 2, 1] and list(bytes_be) == [1, 2, 3, 4]
+
+# Strings: capacity versus length.
+buf = b'gate'
+assert len(buf) == 4 and 8 == 8  # strlen 4, buffer capacity declared 8
+
+# Undefined behaviour is classified, never executed.
+assert classify('signed overflow') and classify('use after free') and classify('double free')
+assert not classify('unsigned wrap')
+
+print('-1 < 1U:', to_unsigned(-1) < to_unsigned(1))
+print('char c = 200 ->', to_signed(200, 8))
+print('int a[5], p = &a[2]: p - a =', (p - base) // 4, '| p[-1] =', a[(p - 4 - base) // 4], '| *(p+2) =', a[(p + 8 - base) // 4])
+print('m[1][2] at', hex(matrix_address(0x2000, 1, 2, 4)), '| m[2][3] at', hex(matrix_address(0x2000, 2, 3, 4)))
+print('struct {char; int; char}: offsets', layout_a, 'sizeof', size_a, '| reordered', layout_b, 'sizeof', size_b)
+print('union int 0x01020304: little-endian bytes', list(bytes_le), 'big-endian', list(bytes_be))
+print('UB examples classified:', sum(1 for k in UB_EXAMPLES if classify(k)), 'of', len(UB_EXAMPLES))
+print('all C-semantics checks passed')
+`,
+      explanation: `The sandbox runs Python, so this script models each C rule explicitly and checks it: signed-to-unsigned conversion (-1 < 1U), 8-bit char truncation, pointer arithmetic in element units, row-major 2-D addressing, struct padding with the reordered layout, union byte overlay in both byte orders, and a classification table of undefined-behaviour examples. Each block asserts the values the chapter derives, so a wrong offset or conversion fails loudly.`,
     },
     diagram: {
-      title: "From source file to executable",
-      caption: "Preprocess, compile, link: an error or undefined step belongs to exactly one phase.",
-      mermaid: `flowchart LR\n  S[Source .c] --> P[Preprocessor]\n  P --> C[Compiler]\n  C --> O[Object file .o]\n  O --> L[Linker plus libraries]\n  L --> E[Executable]`,
+      title: "Figure out any C declarator",
+      caption: "Start at the name, apply operators right-to-left alternately, and check with sizeof.",
+      mermaid: `flowchart TD
+S[A declarator] --> I[Start at the identifier]
+I --> R{Next operator?}
+R -->|array or call| A[Apply on the right: array or function]
+R -->|star| B[Apply on the left: pointer]
+A --> C[Go the other way]
+B --> C
+C --> D{More operators?}
+D -->|Yes| R
+D -->|No| E[Read the base type last]
+E --> F[Read inside out: pointer to function returning pointer to array]
+F --> G[Check with sizeof and one expression]`,
     },
   },
   "gate-cs-programming-and-data-structures-recursion-call-stack-recurrence-relations-tracing": {

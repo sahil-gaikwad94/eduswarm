@@ -2375,3 +2375,25 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-ladder-state.taken { background: var(--success-soft); color: var(--lw-good); }
 .lw-ladder-state.nottaken { background: var(--error-soft); color: var(--lw-bad); }
 .lw-ladder-row small { font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-3); }
+
+/* --------------------------------------------------------- C memory lab */
+
+.lw-c-code { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); font-family: var(--font-mono); font-size: 0.78rem; }
+.lw-c-line { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); gap: 8px; padding: 2px 4px; border-radius: 4px; color: var(--ink-2); }
+.lw-c-line.active { background: var(--accent-soft); color: var(--ink); }
+.lw-c-num { color: var(--ink-3); text-align: right; }
+.lw-c-line code { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.lw-c-memory { display: grid; gap: 6px; }
+.lw-c-box { display: grid; gap: 4px; min-width: 0; padding: 7px 9px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--surface); }
+.lw-c-box header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; }
+.lw-c-box header b { font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink); }
+.lw-c-box header small { font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-3); }
+.lw-c-box.heap { background: color-mix(in srgb, var(--lw-info) 8%, var(--surface)); }
+.lw-c-box.targeted { border-color: var(--accent-strong); box-shadow: inset 0 0 0 1px var(--accent-strong); }
+.lw-c-box.freed { border-style: dashed; opacity: 0.72; }
+.lw-c-value { font-family: var(--font-mono); font-size: 0.82rem; color: var(--ink); }
+.lw-c-ptr { color: var(--ink); }
+.lw-c-cells { display: flex; flex-wrap: wrap; gap: 4px; }
+.lw-c-cell { display: grid; justify-items: center; min-width: 38px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; font-family: var(--font-mono); font-size: 0.74rem; color: var(--ink); }
+.lw-c-cell small { font-size: 0.52rem; color: var(--ink-3); }
+.lw-c-cell.targeted { border-color: var(--accent-strong); background: var(--accent-soft); }

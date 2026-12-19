@@ -19,6 +19,7 @@ import { DatapathLab } from './DatapathWidgets';
 import { CacheLab } from './CacheWidgets';
 import { IoRaceLab } from './IoWidgets';
 import { PredictorLab } from './PipelineWidgets';
+import { CMemoryLab } from './CWidgets';
 
 /**
  * Renders an authored ```widget fence. The fence carries one JSON object with
@@ -72,6 +73,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'cache': return <CacheLab spec={spec} />;
     case 'iotimeline': return <IoRaceLab spec={spec} />;
     case 'predictor': return <PredictorLab spec={spec} />;
+    case 'cmemory': return <CMemoryLab spec={spec} />;
     default:
       return (
         <div className="lw lw-unknown" role="note">
