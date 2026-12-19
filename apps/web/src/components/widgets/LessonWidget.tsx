@@ -16,6 +16,7 @@ import { HazardLab } from './HazardWidgets';
 import { FunctionGeneratorLab } from './FunctionGenWidgets';
 import { FsmLab } from './FsmWidgets';
 import { AddressingLab } from './IsaWidgets';
+import { InstructionFormatLab } from './FormatWidgets';
 import { DatapathLab } from './DatapathWidgets';
 import { CacheLab } from './CacheWidgets';
 import { IoRaceLab } from './IoWidgets';
@@ -77,6 +78,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'functiongen': return <FunctionGeneratorLab spec={spec} />;
     case 'fsm': return <FsmLab spec={spec} />;
     case 'addressing': return <AddressingLab spec={spec} />;
+    case 'iformat': return <InstructionFormatLab spec={spec} />;
     case 'datapath': return <DatapathLab spec={spec} />;
     case 'cache': return <CacheLab spec={spec} />;
     case 'iotimeline': return <IoRaceLab spec={spec} />;

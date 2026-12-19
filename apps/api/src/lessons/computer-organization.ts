@@ -215,6 +215,12 @@ For an instruction like \`ADD R1, <operand>\`, add one access for the operand fe
 - I-type: opcode 6 | rs 5 | rt 5 | immediate 16 = 32.
 - J-type: opcode 6 | address 26 = 32.
 
+\`\`\`widget
+{"kind":"iformat"}
+\`\`\`
+
+**Try it.** Build \`ADDI R3, R2, -5\`: set the I-type opcode to 8, rs to 2, rt to 3, and the immediate to 0xFFFB. Watch bit 15 turn on: the signed reading becomes -5 while the sign-extended 32-bit value fills its top half with 1s. Then switch to R-type and see the same 32 cells split into six fields instead of four.
+
 The register fields are 5 bits because the ISA has 32 registers; the immediate is 16 bits, interpreted as signed (range $-2^{15}$ to $2^{15}-1$) or unsigned ($0$ to $65535$) depending on the opcode, and sign-extended when used in a 32-bit adder.
 
 **Opcode expansion.** Suppose a 12-bit instruction has a 4-bit opcode and two 3-bit register fields. If 8 opcodes are used for two-register instructions, the other 8 remain. For one-register instructions, the unused register field can extend the opcode: $8 \\times 2^{3} = 64$ additional one-register opcodes. This layered (escape) encoding is how variable-length opcode spaces work.

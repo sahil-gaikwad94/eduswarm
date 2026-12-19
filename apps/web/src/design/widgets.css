@@ -2868,3 +2868,158 @@ button.lw-decl-tok:hover { border-color: var(--line-2); background: var(--surfac
   white-space: nowrap;
   border: 0;
 }
+
+/* ---------------------------------------------- instruction format lab */
+
+.lw-if-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.lw-if-examples { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.lw-if-example { font-family: var(--font-mono); font-size: 0.68rem; }
+
+.lw-if-strip { display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; overflow-x: auto; }
+.lw-if-field {
+  display: grid; gap: 5px; min-width: 0; max-width: 100%;
+  padding: 7px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.lw-if-field:hover { border-color: var(--ink-3); }
+.lw-if-field.active { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.lw-if-field.f0 { background: color-mix(in srgb, var(--pop-sun) 17%, var(--surface)); }
+.lw-if-field.f1 { background: color-mix(in srgb, var(--pop-mint) 17%, var(--surface)); }
+.lw-if-field.f2 { background: color-mix(in srgb, var(--pop-blue) 17%, var(--surface)); }
+.lw-if-field.f3 { background: color-mix(in srgb, var(--pop-coral) 17%, var(--surface)); }
+.lw-if-field.f4 { background: color-mix(in srgb, var(--pop-violet) 17%, var(--surface)); }
+.lw-if-field.f5 { background: color-mix(in srgb, var(--pop-lime) 17%, var(--surface)); }
+
+.lw-if-field-head { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-family: var(--font-mono); }
+.lw-if-field-head b { font-size: 0.68rem; letter-spacing: 0.02em; white-space: nowrap; }
+.lw-if-field-head small { margin-left: auto; font-size: 0.56rem; color: var(--ink-3); white-space: nowrap; }
+
+.lw-if-dot {
+  flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+  background: var(--ink-3);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.lw-if-dot.f0 { background: var(--pop-sun); }
+.lw-if-dot.f1 { background: var(--pop-mint); }
+.lw-if-dot.f2 { background: var(--pop-blue); }
+.lw-if-dot.f3 { background: var(--pop-coral); }
+.lw-if-dot.f4 { background: var(--pop-violet); }
+.lw-if-dot.f5 { background: var(--pop-lime); }
+
+.lw-if-bits { display: flex; gap: 1px; }
+.lw-if-bit {
+  display: grid; place-items: center;
+  min-width: 13px; height: 20px; padding: 0 1px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink-3);
+  font-family: var(--font-mono); font-size: 0.6rem; font-style: normal; line-height: 1;
+}
+.lw-if-bit.one { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: 700; }
+
+.lw-if-detail {
+  display: grid; gap: 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent-strong);
+  border-radius: 0 9px 9px 0;
+  background: var(--surface-2);
+}
+.lw-if-detail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.lw-if-detail-head b { font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink); }
+.lw-if-detail p { font-size: 0.78rem; line-height: 1.45; color: var(--ink-2); }
+
+.lw-if-ctls { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 7px; }
+.lw-if-ctl {
+  display: grid; gap: 5px; min-width: 0;
+  padding: 7px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.lw-if-ctl.active { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.lw-if-ctl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 6px; }
+.lw-if-ctl-head small { font-family: var(--font-mono); font-size: 0.58rem; color: var(--ink-3); }
+.lw-if-ctl .lw-stepper {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 3px 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.lw-if-ctl .lw-stepper b { flex: 1; min-width: 2.2em; text-align: center; font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink); }
+.lw-if-ctl-hex { margin-left: auto; font-family: var(--font-mono); font-size: 0.64rem; font-weight: 700; color: var(--ink-3); overflow-wrap: anywhere; }
+
+.lw-if-readout {
+  display: grid; gap: 6px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.lw-if-word { display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px; min-width: 0; }
+.lw-if-hex { font-family: var(--font-mono); font-size: 1.02rem; letter-spacing: 0.04em; color: var(--ink); }
+.lw-if-bin { font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.02em; color: var(--ink-3); overflow-wrap: anywhere; }
+.lw-if-asm { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding-top: 5px; border-top: 1px dashed var(--line-2); }
+.lw-if-asm b { font-family: var(--font-mono); font-size: 0.95rem; color: var(--ink); overflow-wrap: anywhere; }
+.lw-if-badge {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-family: var(--font-mono); font-size: 0.56rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--ink-3);
+}
+.lw-if-badge.ok { border-color: color-mix(in srgb, var(--lw-good) 38%, transparent); background: var(--success-soft); color: var(--lw-good); }
+.lw-if-badge.warn { border-color: color-mix(in srgb, var(--lw-warm) 38%, transparent); background: var(--warning-soft); color: var(--lw-warm); }
+.lw-if-decode-note { font-size: 0.75rem; line-height: 1.45; color: var(--ink-3); }
+
+.lw-if-sign {
+  display: grid; gap: 6px;
+  padding: 9px 10px;
+  border: 1px dashed var(--line-2);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--warning-soft) 26%, var(--surface));
+}
+.lw-if-sign-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
+.lw-if-sign-cell {
+  display: grid; gap: 1px; min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.lw-if-sign-cell span { font-family: var(--font-mono); font-size: 0.56rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3); }
+.lw-if-sign-cell b { font-family: var(--font-mono); font-size: 0.82rem; color: var(--ink); overflow-wrap: anywhere; }
+.lw-if-sign-cell small { font-family: var(--font-mono); font-size: 0.58rem; color: var(--ink-3); }
+.lw-if-sign-cell.wide { border-color: color-mix(in srgb, var(--accent-strong) 40%, var(--line)); background: var(--accent-soft); }
+.lw-if-sign-cell.wide b { color: var(--accent-text); }
+
+.lw-if-budget { display: grid; gap: 5px; }
+.lw-if-budget-bar { display: flex; height: 10px; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--surface-2); }
+.lw-if-budget-bar i { display: block; min-width: 4px; }
+.lw-if-budget-bar i.f0 { background: color-mix(in srgb, var(--pop-sun) 78%, var(--ink-3)); }
+.lw-if-budget-bar i.f1 { background: color-mix(in srgb, var(--pop-mint) 78%, var(--ink-3)); }
+.lw-if-budget-bar i.f2 { background: color-mix(in srgb, var(--pop-blue) 78%, var(--ink-3)); }
+.lw-if-budget-bar i.f3 { background: color-mix(in srgb, var(--pop-coral) 78%, var(--ink-3)); }
+.lw-if-budget-bar i.f4 { background: color-mix(in srgb, var(--pop-violet) 78%, var(--ink-3)); }
+.lw-if-budget-bar i.f5 { background: color-mix(in srgb, var(--pop-lime) 78%, var(--ink-3)); }
+.lw-if-budget-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; font-family: var(--font-mono); font-size: 0.64rem; color: var(--ink-2); }
+.lw-if-budget-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-2); }
+.lw-if-budget-chip b { color: var(--ink); }
+.lw-if-budget-plus { color: var(--ink-3); }
+.lw-if-budget-total { font-weight: 700; color: var(--ink); }
+
+@media (max-width: 480px) {
+  .lw-if-field { padding: 6px 6px 7px; }
+  .lw-if-field-head b { font-size: 0.62rem; }
+  .lw-if-field-head small { font-size: 0.52rem; }
+  .lw-if-bit { min-width: 10px; height: 17px; font-size: 0.52rem; }
+  .lw-if-ctls { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .lw-if-hex { font-size: 0.92rem; }
+}
