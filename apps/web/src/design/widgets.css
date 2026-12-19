@@ -2086,3 +2086,44 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-bayes-row span { font-size: 0.7rem; color: var(--ink-3); }
 .lw-bayes-row b { font-family: var(--font-mono); font-size: 0.76rem; text-align: right; }
 .lw-bar-c { background: var(--lw-bad); }
+
+/* -------------------------------------------------- number-system labs */
+
+.lw-bit-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+.lw-bit {
+  display: grid; gap: 2px; justify-items: center; padding: 7px 2px 6px;
+  border: 1px solid var(--line-2); border-radius: 9px; background: var(--surface-2);
+  color: var(--ink-3); cursor: pointer; transition: background 0.15s ease, color 0.15s ease;
+}
+.lw-bit small { font-size: 0.6rem; font-family: var(--font-mono); opacity: 0.8; }
+.lw-bit b { font-family: var(--font-mono); font-size: 1rem; line-height: 1; }
+.lw-bit.on { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--chalk); }
+.lw-base-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; }
+.lw-base-cell {
+  display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2);
+}
+.lw-base-cell span { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); }
+.lw-base-cell b { font-family: var(--font-mono); font-size: 0.86rem; color: var(--ink); overflow-wrap: anywhere; }
+.lw-mono-cell { font-family: var(--font-mono); font-size: 0.76rem; white-space: nowrap; }
+.lw-add-table td:first-child { color: var(--ink-3); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.lw-ieee-bits { display: flex; flex-wrap: wrap; gap: 3px; }
+.lw-ieee-bit {
+  display: grid; justify-items: center; min-width: 1.45rem; padding: 3px 2px;
+  border: 1px solid var(--line-2); border-radius: 5px; background: var(--surface-2);
+  font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink-2); cursor: pointer;
+}
+.lw-ieee-bit small { font-size: 0.5rem; color: var(--ink-3); line-height: 1; }
+.lw-ieee-bit.on { color: var(--chalk); }
+.lw-ieee-bit.s.on { background: var(--lw-bad); border-color: var(--lw-bad); }
+.lw-ieee-bit.e.on { background: var(--lw-warm); border-color: var(--lw-warm); }
+.lw-ieee-bit.f.on { background: var(--lw-info); border-color: var(--lw-info); }
+.lw-ieee-bit:hover { border-color: var(--ink-3); }
+.lw-ieee-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.72rem; color: var(--ink-3); }
+.lw-ieee-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.lw-swatch-sign { background: var(--lw-bad); }
+.lw-swatch-exp { background: var(--lw-warm); }
+.lw-swatch-frac { background: var(--lw-info); }
+.lw-signed-strip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-3); }
+.lw-strip-track { position: relative; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--lw-info), var(--surface-3) 50%, var(--accent-strong)); }
+.lw-strip-zero { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--ink); transform: translateX(-1px); }
+.lw-strip-marker { position: absolute; top: -5px; width: 12px; height: 18px; border-radius: 4px; background: var(--accent-strong); border: 2px solid var(--surface); transform: translateX(-6px); transition: left 0.2s ease; }

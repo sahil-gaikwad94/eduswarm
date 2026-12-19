@@ -1,187 +1,1001 @@
 import type { TopicLesson } from "../topicLessons.js"; /** * Digital Logic — 4 authored topic lessons. * * Each entry is a standalone chapter for one topic. No shared module essay, * no runtime composition, no study-coach preamble. The subject begins in the * first sentence and the revision schedule is the only meta material, kept at * the very end. */
 export const digitalLogic: Record<string, TopicLesson> = {
   "gate-cs-digital-logic-number-systems-signed-representation-computer-arithmetic": {
-    intro: `Picture four lamps lit as 1011. Unsigned they count 11, but relabel the leftmost lamp as a sign and the same lights mean minus 5, because only the reading rule changed. A stored bit pattern has no numeric value until its representation and width are fixed: the 8-bit pattern 11111111 is 255 unsigned, −1 in 8-bit two's complement, a character code, or part of a floating-point field under different formats. This lesson covers positional bases 2, 8, 10 and 16, unsigned and signed fixed-width integers, sign extension and truncation, fixed-point scaling, fixed-width addition and subtraction with carry and signed overflow kept distinct, and IEEE 754 binary32 encoding, decoding, special values and rounding. GATE questions here are rarely only conversions: they test whether the stated width and interpretation make a value representable, whether an operation overflowed, and whether a fraction can terminate in binary at all. The arithmetic developed here is exact integer and fixed-point addition and subtraction, signed multiplication by shift-add, array and Booth methods with restoring and non-restoring division worked register by register, and the floating-point addition steps that follow from exponent alignment.`,
-    foundations: `Notation is fixed before any calculation: a subscript gives the base, an n-bit word has exactly 2ⁿ patterns because each bit has two choices, and the variable order and bit weights must be written down. In base b the value is the sum of digit times positional weight, with negative powers after the binary point. An unsigned n-bit integer ranges from 0 to 2ⁿ − 1. An n-bit two's complement integer ranges from −2ⁿ⁻¹ to 2ⁿ⁻¹ − 1, with one sign bit and one zero. A fixed-point format additionally states how many of the low bits are fractional, and the stored integer is divided by 2 raised to that count; because Q-format naming varies between books, the fractional-bit count is always stated explicitly here. Binary32 uses a 1-bit sign, an 8-bit exponent stored with bias 127, and a 23-bit fraction with an implicit leading 1 for normal values. Prerequisites are decimal place value and ordinary addition and subtraction. The governing edge assumptions are that width and interpretation are never inferred from the pattern alone, leading zeroes do not change an unsigned or positive value but are not sign extension for a negative value, and a rational fraction terminates in binary exactly when its reduced denominator is a power of two.`,
+    intro: `A computer stores every number as a finite string of bits, and every operation on those bits is ordinary arithmetic modulo a power of two. Number systems study that translation: how a pattern like \`1011\` is read in base 2, 8, 10 or 16; how negative numbers are encoded (sign-magnitude, one's complement, two's complement); how addition, multiplication and division are carried out in hardware; and how fractions are represented, both in fixed point and in the IEEE 754 floating-point standard.
+
+The material is foundational for GATE CSE because every other hardware topic depends on it. Digital logic minimisation assumes you can read binary and hexadecimal fluently; computer organisation builds adders, multipliers and floating-point units from the algorithms here; and almost every exam that mentions overflow, ranges, sign extension or "what does this bit pattern represent" is testing this chapter. The same ideas reappear in C's undefined signed overflow, in hashing (modular arithmetic), and in the floating-point surprises every programmer eventually meets.
+
+The chapter is organised from representation to arithmetic to the two fraction formats. First bases and conversion, then unsigned and signed encodings with their ranges, then the four arithmetic operations at fixed width (with carry and overflow carefully separated), then fixed point, then IEEE 754 with its subnormals, special values and rounding, and finally decimal codes and width-changing rules. Along the way you can flip bits, add signed numbers until they wrap, and break a floating-point value one bit at a time.`,
+    prereq: `This chapter assumes school arithmetic and a working knowledge of powers of two. Every specialised idea is recalled below; use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Powers of 2 | Know 2⁰ … 2¹⁰ by heart | 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024 |
+| Exponents | Use $2^{a}2^{b} = 2^{a+b}$, $2^{-k} = 1/2^{k}$ | $2^{-3} = 1/8 = 0.125$ |
+| Modulo | Compute $17 \\bmod 5$, and $−3 \\bmod 8$ | $−3 = −1\\cdot8 + 5$, so $−3 \\bmod 8 = 5$ |
+| Fractions | Convert $3/8$, $5/16$ to decimals | Divide: $3/8 = 0.375$ |
+| Binary digits | Read a bit string as a sum of powers | $1011_2 = 8 + 0 + 2 + 1 = 11$ |
+| Logarithms | Estimate $\\log_2 1000$ | $2^{10} = 1024$, so it is just under 10 |
+| Summation | Expand $\\sum_i d_i b^{i}$ | $d_0b^0 + d_1b^1 + d_2b^2$ |
+| Complement | Negate a bit string by flipping 0↔1 | $\\overline{1011} = 0100$ |
+
+One warm-up that exercises the whole chapter: eight switches, four names, one byte.
+
+\`\`\`widget
+{"kind":"bases","value":42}
+\`\`\`
+
+**Try it.** Toggle the bit worth 64 on top of 42 and notice that every base updates together: the same eight lights are just labelled differently.`,
+    foundations: `Throughout, a bit string is written most-significant bit first, indices run from the right ($d_0$ is the least significant digit), and all arithmetic is at a fixed **width** $w$ unless stated otherwise.
+
+- **Positional value.** $(d_k \\dots d_1 d_0)_b = \\sum_{i=0}^{k} d_i b^{i}$ with digits $0 \\le d_i < b$. Base 2 is binary, 8 octal, 10 decimal, 16 hexadecimal (digits 0–9 and A–F).
+- **Ranges at width $w$.** Unsigned: $0$ to $2^{w} - 1$. Two's complement: $-2^{w-1}$ to $2^{w-1} - 1$. Sign-magnitude and one's complement: $-(2^{w-1} - 1)$ to $2^{w-1} - 1$.
+- **Encodings of a signed integer $x$.** Sign-magnitude: sign bit plus $|x|$. One's complement: bitwise NOT of the magnitude for negatives. Two's complement: $\\overline{\\text{magnitude}} + 1$, or equivalently $x \\bmod 2^{w}$ written in binary.
+- **Negation.** In two's complement, $-x = \\overline{x} + 1$; in one's complement, $-x = \\overline{x}$.
+- **Addition.** Carry into position $i+1$ is the floor of the sum at position $i$ divided by 2. The final carry out is the $(w+1)$-st bit. **Signed overflow** occurs exactly when the carry into the sign position differs from the carry out of it, equivalently when two operands of the same sign give a result of the opposite sign.
+- **Fixed point.** $Q_{m.n}$ stores $m$ integer and $n$ fractional bits, so the represented value is (integer bits) $\\times 2^{-n}$ with resolution $2^{-n}$.
+- **IEEE 754 binary32.** 1 sign bit $s$, 8 exponent bits $E$ (bias 127), 23 fraction bits $F$. Normal value $(-1)^{s}(1.F)2^{E-127}$; subnormal $(-1)^{s}(0.F)2^{-126}$; $E = 255$ is infinity ($F = 0$) or NaN.
+- **Codes.** BCD encodes each decimal digit in 4 bits; excess-3 is BCD + 3; Gray code changes exactly one bit between consecutive numbers and equals $n \\oplus (n \\gg 1)$.
+- **Notation.** $\\overline{x}$ is bitwise complement, $\\gg$ and $\\ll$ are shifts, and $A \\oplus B$ is exclusive OR.`,
     concepts: [
       {
-        title: "Start here: the same lights, a different label, a different number",
-        body: `Imagine eight small switches or lamps in a row. The lights themselves say nothing until someone tells you the rule for reading them. Look at the tiny pattern 1011 with four lamps. Read as an ordinary unsigned count, the lamps from the left are worth 8, 0, 2 and 1, giving 11. Now keep exactly the same lamps lit, but change the label to 4-bit two's complement. The leftmost lamp no longer means plus 8; it means minus 8, because it is the sign lamp. The value is now minus 8 plus 0 plus 2 plus 1, which is minus 5. Nothing physical changed. Only the reading rule changed. Three plain words carry the whole lesson. A bit is one lamp that is off or on, written 0 or 1. The width is how many lamps are in the row. The representation, or format, is the label saying what each lamp is worth and whether the leftmost lamp is a sign. Whenever a question gives you bits, ask for the label and the width before doing any arithmetic. Most later errors in this chapter are not addition errors at all. They are reading the same lamps with the wrong label.`,
+        title: "Positional notation and place value",
+        body: `In a positional system the value of a digit depends on where it stands: $(d_k \\dots d_1 d_0)_b = \\sum_i d_i b^{i}$. The base $b$ is the number of available digits ($0$ to $b-1$), and each move left multiplies the digit's worth by $b$.
+
+\`\`\`widget
+{"kind":"bases"}
+\`\`\`
+
+**Try it.** Flip the leftmost bit (worth 128) and then the rightmost (worth 1): the same "1" changes the total by wildly different amounts. Then type 255 and note that every bit is on, i.e. $2^8 - 1$.
+
+Binary is the hardware language, hexadecimal the compact notation humans read: four binary digits make exactly one hex digit, because $16 = 2^4$. Octal groups three bits, since $8 = 2^3$. This is why memory dumps and colours are written in hex: \`1010 1010\` is \`AA\` is 170.
+
+Fractions extend the same rule to negative exponents: $1101.101_2 = 8 + 4 + 1 + \\frac12 + \\frac18 = 13.625$.
+
+> **Common traps.** A digit must be smaller than the base (\`129\` is not valid octal). Leading zeros do not change the value, but they matter when a fixed width is specified. And the rightmost digit has weight $b^0 = 1$, not $b$.
+
+**Quick self-check.** $2A_{16} = 2\\cdot16 + 10 = 42$, and $42 = 32 + 8 + 2 = 101010_2$.`,
       },
       {
-        title: "Place value: why the same 1 is worth more on the left",
-        body: `Decimal 347 means 3·10² + 4·10¹ + 7·10⁰, and binary uses the same positional idea with base 2, so 101101₂ contributes 32 + 8 + 4 + 1 = 45. The reverse conversion divides repeatedly by 2: for 45 the remainders are 1, 0, 1, 1, 0, 1 from first to last, and reading them bottom to top gives 101101₂, because the first remainder is the least significant bit. Fractions run the other way by repeated multiplication, detailed in the next concept. Binary converts to octal and hexadecimal by grouping alone, since 8 = 2³ and 16 = 2⁴: 110110100111₂ groups as 1101 1010 0111, which is DA7₁₆, and 101110011₂ groups in threes as 563₈. Pad the integer part on the left and the fraction part on the right when grouping, never through the binary point. The boundary case is ambiguity: the bare string 1011 means nothing until its base and width are stated. Grouping works because one hexadecimal digit stands for exactly four binary places, worth 8, 4, 2 and 1, so the digit is a compressed spelling of those four lamps rather than a new calculation. Padding through the point would silently move a lamp across the place where the weights change from whole numbers to halves and quarters, which changes the value. That is why the point is a wall that grouping may approach from either side but never cross.`,
+        title: "Base conversion and grouping",
+        body: `Conversion is mechanical if you know which direction you are going.
+
+**Any base → decimal.** Expand place values: $1101_2 = 8 + 4 + 1 = 13$; $2A_{16} = 2\\cdot16 + 10 = 42$.
+
+**Decimal integer → any base.** Repeatedly divide by the target base and read the remainders bottom-up:
+$13 \\div 2 = 6$ rem 1, $6 \\div 2 = 3$ rem 0, $3 \\div 2 = 1$ rem 1, $1 \\div 2 = 0$ rem 1 ⇒ $1101_2$.
+For hex: $42 \\div 16 = 2$ rem 10 (A), $2 \\div 16 = 0$ rem 2 ⇒ $2A$.
+
+**Decimal fraction → any base.** Repeatedly multiply by the base and read the integer parts top-down:
+$0.375 \\times 2 = 0.75$ (0), $0.75 \\times 2 = 1.5$ (1), $0.5 \\times 2 = 1.0$ (1) ⇒ $0.011_2$. It stops when the fraction hits 0, which happens only when the denominator divides a power of the base.
+
+**Binary ↔ octal/hex.** Group bits from the binary point outward: triples for octal, quadruples for hex, padding with zeros. $101101_2 = 101\\,101 = 55_8$ and $0010\\,1101 = 2D_{16}$.
+
+> **Common traps.** $0.1$ in decimal never terminates in binary ($0.0001100110011\\ldots$), which is the root of floating-point surprises like $0.1 + 0.2 \\neq 0.3$. For fractions that repeat, a fixed-width representation must round. And do not reverse the remainder order when converting integers.
+
+**Quick self-check.** $100_{10} = 1100100_2 = 64_{16}$, and $0.6875 = 0.1011_2$ (multiply: 0.6875→1.375, 0.375→0.75, 0.75→1.5, 0.5→1.0).`,
       },
       {
-        title: "Bits after the point: when a decimal fraction ends exactly",
-        body: `Bits after the binary point carry negative powers of two: 0.101₂ = 1/2 + 0/4 + 1/8 = 0.625, and 101.101₂ = 5.625 because the integer part 101₂ is 5. To convert 0.625 the other way, multiply by 2 repeatedly: 0.625·2 = 1.25 gives bit 1, then 0.25·2 = 0.5 gives bit 0, then 0.5·2 = 1.0 gives bit 1 and stops, so 0.625₁₀ = 0.101₂. The process stops exactly when the remaining fraction becomes zero. A reduced rational terminates in binary only when its denominator is a power of two, because a terminating binary fraction with k fractional bits is an integer over 2ᵏ. Thus 3/8 terminates as 0.011₂, while 1/10 repeats because the reduced denominator 10 keeps a factor 5, and 3/40 repeats because 40 = 2³·5. A finite binary fraction must therefore round 0.1, which is the root of many floating-point surprises. Think of repeated doubling as asking, at each step, whether at least one whole unit has been earned into the next binary place. If the reduced denominator keeps an odd factor other than 1, that factor can never be doubled away, so the leftover fraction cycles and repeats forever. The shortcut therefore fails exactly when the denominator, after cancelling common factors, still contains a 3, a 5, a 6 reduced away, or any odd part larger than 1. Checking the reduced denominator first saves attempting an endless conversion.`,
+        title: "Unsigned binary arithmetic and ranges",
+        body: `At width $w$, an unsigned number uses all $2^{w}$ patterns for the values $0$ to $2^{w} - 1$. Addition is ordinary addition modulo $2^{w}$: the result keeps the low $w$ bits and the extra bit is the **carry out**.
+
+Example, 8 bits: $200 + 100 = 300$. Since $300 - 256 = 44$, the stored result is 44 with carry out 1. The carry out is the unsigned overflow flag: it says the true sum needed 9 bits.
+
+Unsigned subtraction $a - b$ borrows when $a < b$; the stored result is $(a - b) \\bmod 2^w$ and the **borrow** flag records the wrap. Equivalently, add the two's complement of $b$ and discard the final carry.
+
+Multiplication of two $w$-bit numbers needs up to $2w$ bits for the exact product (e.g. $255 \\times 255 = 65025$ needs 16 bits), even though the hardware may keep only the low $w$. Division gives quotient and remainder with $a = qb + r$, $0 \\le r < b$.
+
+> **Common trap.** Carry out is *unsigned* overflow, not signed overflow. In 8 bits, $90 + 70 = 160$ has carry out 0 (160 < 256) but overflows the signed range; $200 + 100 = 300$ has carry out 1, yet read as signed ($-56 + 100 = 44$) it is perfectly fine. The two flags answer different questions, and the next sections keep them separate.
+
+**Quick self-check.** In 4 bits, $15 + 1 = 0$ with carry 1 (unsigned wrap), and $7 \\times 7 = 49$ needs 6 bits ($110001_2$), not 4.`,
       },
       {
-        title: "Decimal codes and Gray code: BCD, excess-3, and one-bit change",
-        body: `Decimal digits can be coded one digit at a time instead of converting the whole number to binary. In BCD each decimal digit uses four bits for its value 0 to 9, so 47 is 0100 0111, the nibbles 0100 and 0111 standing alone rather than as a binary 8-bit number. Six patterns in each nibble, 1010 through 1111, are invalid and must never appear. BCD addition therefore needs correction: add the nibbles as ordinary binary, and whenever a nibble sum is at least 10 in decimal, equivalently its binary value is at least 1010 or it produced a carry at 16, add 0110. Adding 6 skips the six invalid patterns and generates the decimal carry. Excess-3 adds 3 to each digit before BCD encoding, so 47 becomes 0111 1010, because 4 plus 3 is 7 and 7 plus 3 is 10. Its special property is self-complementation: the code for digit d and the code for digit 9 minus d are bitwise complements, since the two digit values sum to 9 and the added biases sum to 6, giving 1111 in each nibble. That property makes decimal subtraction by complement addition easy. Gray code answers a different need. Consecutive Gray values differ in exactly one bit. Binary to Gray is prefix XOR: keep the most significant bit, then each Gray bit is the XOR of the current binary bit and the binary bit before it. Gray to binary is cumulative XOR from the left. The one-bit change avoids transient wrong intermediate codes when a mechanical position encoder moves between neighbouring positions, which is also why K-map labels use Gray order.`,
+        title: "Sign-magnitude and one's complement",
+        body: `The most literal way to store a sign is to steal the top bit.
+
+**Sign-magnitude.** The MSB is the sign ($0$ = +, $1$ = −) and the rest is the magnitude: at 4 bits, $-3$ is $1011$ ($1$ followed by $011$). Range: $-(2^{w-1}-1)$ to $2^{w-1}-1$. Negation flips just the sign bit, which is cheap, but addition needs a comparison of magnitudes and a separate sign logic, and zero has two forms: $0000$ and $1000$.
+
+**One's complement.** For negatives, invert every bit of the magnitude: at 4 bits, $-3$ is $\\overline{0011} = 1100$. Range is the same as sign-magnitude, and zero is still double ($0000$ and $1111$). Negation is a single NOT. Addition is plain binary addition with an **end-around carry**: if the final carry is 1, add it back into the least significant bit.
+
+Example (4 bits), $5 - 3 = 5 + (-3)$: $0101 + 1100 = 1\\,0001$, carry 1, so $0001 + 1 = 0010 = 2$. ✓
+And $3 - 5 = 0011 + 1010 = 1101$ (no carry), which is one's complement for $-2$. ✓
+
+> **Common traps.** Two zeros break comparisons and waste a pattern; the extreme negative value $-(2^{w-1})$ is not representable; and the end-around carry is easy to forget, shifting every negative result by one.
+
+**Quick self-check.** At 6 bits, $-9$ in sign-magnitude is $101001$, in one's complement $110110$. Invert all bits of $110110$ to recover $001001 = 9$.`,
       },
       {
-        title: "Hamming(7,4): parity positions, syndrome, and single-bit correction",
-        body: `A Hamming(7,4) codeword carries 4 data bits and 3 parity bits in positions numbered 1 through 7 from the left. Parity bits occupy positions 1, 2 and 4, the positions whose index is a power of two; data bits occupy positions 3, 5, 6 and 7. Each parity bit gives even parity over the positions whose index contains its binary place: position 1 parity covers 1, 3, 5 and 7; position 2 covers 2, 3, 6 and 7; position 4 covers 4, 5, 6 and 7. To encode, set each parity bit so its group has even parity, which means the parity bit equals the XOR of the data bits it covers. To decode, recompute the three group parities on the received word. A satisfied group contributes syndrome bit 0 and a failed group contributes 1. Reading the three syndrome bits as a binary number, with the position-4 check as the 4s place, the position-2 check as the 2s place and the position-1 check as the 1s place, gives the index of the single flipped bit, or zero when no check fails. Position 5 is binary 101, so its error fails exactly the position-4 and position-1 checks and passes the position-2 check, giving syndrome 101. Inverting that bit corrects the word. The scheme corrects exactly one flipped bit; two flips can alias to a wrong position, so it detects-and-corrects only under the stated single-error assumption.`,
+        title: "Two's complement",
+        body: `Two's complement removes both problems of the earlier encodings: one zero and ordinary addition.
+
+**Definition.** The $w$-bit pattern of a signed integer $x$ is $x \\bmod 2^{w}$ written in binary. Equivalently, the MSB has weight $-2^{w-1}$ and every other bit its usual positive weight. At 4 bits: $-3 = 16 - 3 = 13 = 1101$.
+
+\`\`\`widget
+{"kind":"twos"}
+\`\`\`
+
+**Try it.** Set the width to 8 and step to the extremes: the range is asymmetric ($-128$ to $127$) because zero occupies one of the $2^{w}$ patterns and there is no "negative zero".
+
+**Negation.** $-x = \\overline{x} + 1$ (flip all bits, add 1). Check: $0011 \\to 1100 + 1 = 1101$. The exception is the minimum value: $-(-128)$ overflows back to $-128$ at 8 bits.
+
+**Sign extension.** To widen a two's complement number, copy the sign bit into the new positions: $1011$ (4 bits, $-5$) becomes $11111011$ (8 bits, still $-5$). Zero extension would change it to 11. This is why C's signed casts are subtle.
+
+**Hex.** Each 4 bits is one hex digit, so $11011011 = \\text{0xDB}$ and $-37$ at 8 bits is \`0xDB\`. To read a two's complement hex value, if the top hex digit is 8–F it is negative: subtract $2^{w}$.
+
+> **Common traps.** Minimum value has no positive counterpart; right-shifting a negative number is not the same as dividing by a power of two in many languages (arithmetic shift rounds toward $-\\infty$); and widening by zero extension silently changes the value.
+
+**Quick self-check.** $-1$ at 8 bits is \`11111111\` (\`0xFF\`), and $127 + 1$ wraps to $10000000 = -128$ (overflow).`,
       },
       {
-        title: "Unsigned range, sign-magnitude, and one's complement",
-        body: `Width alone fixes the pattern count: 4 bits give 16 patterns, 8 bits give 256, and 12 bits give 4096, so an unsigned n-bit word spans 0 to 2ⁿ − 1, with maximum 4095 at 12 bits and 255 at 8 bits. Sign-magnitude instead spends the most significant bit as a sign and the remaining n − 1 bits as magnitude, so +13 is 00001101 and −13 is 10001101 in 8 bits, the range is symmetric from −127 to 127, and zero has two patterns, 00000000 and 10000000. One's complement negates by inverting every bit, so −13 becomes 11110010, keeps the same symmetric range and duplicate zero, and addition uses end-around carry, returning a carry out of the sign bit to the least significant bit. Both older schemes are useful mainly as contrasts: duplicate zero wastes a pattern and complicates equality and adder design. The edge case to remember is that the most significant bit means negative only under a signed convention, never for an unsigned word. One's complement subtraction uses the same addition, with the subtrahend inverted, and then applies the end-around carry rule. Work in 4 bits for 5 minus 3. The subtrahend 3 is 0011, its one's complement is 1100, and 0101 plus 1100 is 10001, a carry out of the sign bit plus the low result 0001. End-around carry returns that carry to the least significant bit, giving 0001 plus 1 which is 0010, the correct 2. Without the end-around step the answer would read as 1, one too small. For a negative result, 3 minus 5, invert 0101 to 1010 and add 0011 to get 1101 with no carry out. Read as one's complement, 1101 is negative 0010 inverted from 1101, namely minus 2, with no adjustment. The rule is therefore conditional: carry out is fed back by adding 1, no carry out means read the sign-magnitude form directly. Duplicate zero is the boundary case, 1111 also represents zero in this scheme.`,
+        title: "Fixed-width addition, subtraction, carry and overflow",
+        body: `Fixed-width addition produces a result plus four flags: the bits themselves, carry ($C$), zero ($Z$), sign ($S$, the top bit) and overflow ($V$). The hardware is a chain of full adders, and each position passes a carry to the next.
+
+**Carry versus overflow.** Carry out of the top bit measures whether the *unsigned* sum exceeded $2^{w} - 1$. Overflow measures whether the *signed* sum left $[-2^{w-1}, 2^{w-1}-1]$. The clean rule:
+
+$V = C_{\\text{into sign}} \\oplus C_{\\text{out of sign}}$,
+
+equivalently: overflow iff both operands have the same sign and the result has the opposite sign.
+
+**Examples at 8 bits:**
+- $90 + 70 = 160$: bits $01011010 + 01000110 = 10100000 = -96$ signed, carry out 0, overflow 1. Both addends positive, result negative.
+- $200 + 100 = 300$: bits $11001000 + 01100100 = 00101100 = 44$, carry out 1, overflow 0 (signed $-56 + 100 = 44$ is correct).
+- $-90 - 70 = -160$: overflow 1 (both negative, result positive).
+
+**Subtraction** is $a - b = a + \\overline{b} + 1$: invert $b$, set the initial carry to 1. The carry out is now inverted to give the borrow. Overflow for subtraction: iff $a$ and $b$ have different signs and the result's sign differs from $a$'s.
+
+> **Common traps.** Setting the carry-in of the adder to 0 for subtraction (it must be 1 when using the complement); reading the carry flag as overflow; and assuming intermediate results cannot overflow when the final answer fits ($a + b - c$ may overflow in $(a+b)$ even when the mathematical answer is in range).
+
+**Quick self-check.** At 4 bits, $7 + 1 = 1000$: $0111 + 0001$, carry out 0, overflow 1 (result $-8$). And $7 + (-1) = 0110 = 6$ with carry out 1, no overflow.`,
       },
       {
-        title: "Two's complement: modular negation, range, and width change",
-        body: `Two's complement negates by inverting all bits and adding 1, because the complement of x in n bits is (2ⁿ − 1 − x) and adding 1 gives 2ⁿ − x, exactly the n-bit modular representation of −x. For −13: start from 00001101, invert to 11110010, add 1 to get 11110011. The range is asymmetric, −2ⁿ⁻¹ to 2ⁿ⁻¹ − 1, so 8 bits span −128 to 127 with a single zero and one extra negative value. Decoding 11101010 two ways agrees: invert and add 1 gives magnitude 00010110 = 22, hence −22, and the signed-weight formula −128 + 64 + 32 + 8 + 2 also gives −22. Widening preserves value by sign extension, copying the sign bit into every new high bit, so 8-bit −5, 11111011, becomes 1111111111111011 in 16 bits. Truncation is not the inverse operation: truncating +100, 01100100, to 4 bits leaves 0100 = +4, a different value. A clock-face picture explains why invert-and-add-one is the right negation. In 4 bits the patterns sit on a circle of 16 positions. Moving forward from zero reaches the positive values, and continuing past the largest positive wraps to the negative half of the circle. The pattern exactly opposite zero on that circle is the representation of the negative number, and invert-and-add-one computes that opposite point. Sign extension works on the same picture: adding lamps on the left copies the sign lamp so the wider row still points to the same place on a larger circle, while truncation cuts lamps away and can land on a different point.`,
+        title: "Multiplication: shift-add and Booth's algorithm",
+        body: `Multiplication is repeated shift and add, and Booth's algorithm makes the signed version just as simple.
+
+**Unsigned shift-add.** For each bit of the multiplier from LSB to MSB: if it is 1, add the multiplicand shifted by that position; then shift. Equivalently, sum the shifted partial products. Example $11 \\times 13$: $1011 \\times 1101$ gives partial products $1011$, $10110$, $1011000$ (bits 0, 2, 3) whose sum is $10001111_2 = 143$. The exact product of two $w$-bit numbers needs $2w$ bits, so a $32$-bit multiply produces a 64-bit result.
+
+**Booth's algorithm** recodes the multiplier in overlapping pairs $(b_i, b_{i-1})$:
+
+| pair | action |
+|---|---|
+| 00 or 11 | do nothing |
+| 01 | add the multiplicand |
+| 10 | subtract the multiplicand |
+
+After each decision, shift the accumulator-and-multiplier register right (arithmetic for signed). A run of 1s in the multiplier becomes one addition at its start and one subtraction at its end, so Booth handles negative numbers uniformly and can be faster when the multiplier has long runs.
+
+Example $-3 \\times -5$ at 4 bits: multiplicand $M = -3 = 1101$, multiplier $Q = -5 = 1011$, with an implicit $b_{-1} = 0$ below the LSB. Reading pairs from the bottom: $(b_0,b_{-1}) = (1,0) \\to -1$ (subtract $M$), $(b_1,b_0) = (1,1) \\to 0$, $(b_2,b_1) = (0,1) \\to +1$ (add $M$), $(b_3,b_2) = (1,0) \\to -1$. The 8-bit accumulator ends at $00001111_2 = 15$. ✓
+
+> **Common traps.** Keeping only $w$ bits of the product (silently wrong whenever the product exceeds $w$ bits); logical versus arithmetic shifts in Booth; and forgetting that the pair recoding looks at the bit below the current one.
+
+**Quick self-check.** $6 \\times 7 = 42$: $110 \\times 111$ gives partial products $110$, $1100$, $11000$, summing to $101010_2 = 42$.`,
       },
       {
-        title: "Fixed-width add and subtract: carry is not signed overflow",
-        body: `The same binary adder adds signed and unsigned patterns identically; interpretation decides what the flags mean, and subtraction is addition of the negated subtrahend, A − B = A + (−B). In 8 bits, 9 − 6 adds 00001001 and 11111010 to give a discarded carry plus 00000011 = 3. Carry-out reports that the unsigned result left the 0 to 255 range, while signed overflow reports that the mathematical signed result left −128 to 127; for addition overflow occurs exactly when same-sign operands produce an opposite-sign result, equivalently when carry into the sign bit differs from carry out of it. Hence 200 + 100 unsigned sets carry-out and stores 44, but the same patterns signed are −56 + 100 = 44 with no signed overflow, whereas 100 + 60 signed stores 10100000 with no unsigned carry yet overflows. Fixed-point adds only a scale: an 8-bit pattern with 4 fractional bits holding integer 44 represents 44/16 = 2.75, and a signed two's complement integer −24 with 4 fractional bits represents −24/16 = −1.5, with smallest step 2⁻⁴.`,
+        title: "Division: restoring and non-restoring",
+        body: `Division is harder than multiplication because it needs a comparison, which is where the two classic algorithms differ.
+
+**Restoring division.** For each bit of the dividend (MSB first): shift the remainder left and bring the next bit down; trial $R - D$; if the trial is $\\ge 0$, keep it and set the quotient bit to 1; otherwise restore the old $R$ and set the bit to 0. It always leaves a nonnegative remainder.
+
+Example $7 \\div 3$ at 4 bits ($0111 \\div 0011$):
+- $R = 0000$ after the first bring-down; trial $0 - 3 < 0$ ⇒ $q_3 = 0$, restore $R = 0$.
+- Bring down 1: $R = 0001$; trial $1 - 3 < 0$ ⇒ $q_2 = 0$, restore $R = 1$.
+- Bring down 1: $R = 0011$; trial $3 - 3 = 0 \\ge 0$ ⇒ $q_1 = 1$, $R = 0$.
+- Bring down 1: $R = 0001$; trial $1 - 3 < 0$ ⇒ $q_0 = 0$, restore $R = 1$.
+Quotient $0010 = 2$, remainder $0001 = 1$, and $7 = 2\\cdot3 + 1$. ✓
+
+**Non-restoring division.** Instead of restoring, keep the (possibly negative) remainder and alternate: if $R \\ge 0$ subtract $D$, else add $D$; the quotient bit is 1 when the operation was a subtraction and 0 otherwise. At the end, if the remainder is negative, correct it by adding $D$ back (and adjust the quotient). It saves the restore step, which is why hardware often uses it.
+
+> **Common traps.** The quotient needs at most as many bits as the dividend, but the remainder needs the divisor's width; dividing by zero is undefined and must be signalled; and non-restoring needs the final correction.
+
+**Quick self-check.** $13 \\div 4$: quotient 3, remainder 1, since $13 = 3\\cdot4 + 1$; at 4 bits with signed values, $-7 \\div 2$ truncates to $-3$ with remainder $-1$ (or floors to $-4$ with remainder $+1$), a convention worth checking in code.`,
       },
       {
-        title: "Multiplication: shift-add, array, and Booth signed multiplication",
-        body: `Unsigned multiplication is repeated shift-and-add. For each multiplier bit, from least significant upward, add the multiplicand shifted left by that bit position if the bit is 1, and add nothing if it is 0. The product of two n-bit numbers needs 2n bits, here 11 times 13 gives partial rows 001011 shifted by 0, 2 and 3 positions, namely 11, 44 and 88, summing to 143. An array multiplier lays those partial-product rows out in parallel instead of accumulating them one at a time. Each row is the multiplicand ANDed with one multiplier bit, so a 4 by 4 array needs 16 AND gates for the rows, and a tree of carry-save adders reduces the rows without propagating carries between every row, with one final carry-propagate adder at the end. Signed multiplication cannot just reuse the unsigned rows on the patterns. Booth's algorithm handles signed operands uniformly by scanning the multiplier together with the bit below it, called Q minus 1 and initially 0. For each step examine the pair Q0 and Q minus 1. Pair 01 means add the multiplicand M to accumulator A, pair 10 means subtract M, and pairs 00 and 11 mean no operation. Subtracting M is adding its two's complement. After the operation, or the no-operation, arithmetic-shift the combined A and Q register right by one, bringing the sign bit into A and the old Q0 into Q minus 1, then repeat for as many steps as there are multiplier bits. A run of identical multiplier bits needs at most one add and one subtract at its ends, which is where Booth saves operations, while an alternating multiplier such as 0101 saves none. This chapter is the pack's only complete Booth and division treatment, so the worked traces that follow are the reference traces.`,
+        title: "Binary fractions and fixed-point notation",
+        body: `Fixed point keeps the binary point in one agreed place, so hardware can reuse integer adders.
+
+**Format $Q_{m.n}$.** $m$ integer bits and $n$ fractional bits, total $m + n$ bits, representing $V = \\text{integer} \\times 2^{-n}$. Resolution is $2^{-n}$; for a signed $Q_{m.n}$ stored in two's complement, the range is $[-2^{m-1}, 2^{m-1} - 2^{-n}]$.
+
+Example $Q_{4.4}$ at 8 bits signed: resolution $2^{-4} = 0.0625$, range $[-8, 7.9375]$. To represent $3.3125$: compute $3.3125 \\times 16 = 53$, so the stored bits are $00110101_2$ and the value is $53/16$. Negative values use ordinary two's complement of the scaled integer: $-1.5 \\times 16 = -24$, bits $11101000$.
+
+**Operations.**
+- Addition/subtraction: only valid when both operands share the same $Q$ format. Overflow is checked as for integers.
+- Multiplication: $Q_{m_1.n_1} \\times Q_{m_2.n_2}$ has $n_1 + n_2$ fractional bits, so the product must be shifted right by $n_2$ (or $n_1$) to return to the original format, with rounding.
+- Division behaves the other way and needs a left shift.
+
+**Choosing $n$:** more fractional bits means finer resolution but less range and more overflow risk; more integer bits means more range but coarser steps. This trade-off is exactly the one floating point automates.
+
+> **Common traps.** Adding values with different $Q$ formats; forgetting the shift after multiplication; truncating instead of rounding (a bias); and assuming an unsigned format when the value is signed.
+
+**Quick self-check.** In $Q_{1.7}$ (8-bit signed), resolution $1/128 \\approx 0.0078$, range $[-1, 1 - 1/128]$. The value $0.75$ is stored as $0.75 \\times 128 = 96 = 01100000_2$.`,
       },
       {
-        title: "Division: restoring and non-restoring algorithms",
-        body: `Binary division produces a quotient bit per dividend bit, from most significant to least significant, while a remainder register accumulates the shifted partial remainder. Restoring division shifts the remainder left and brings down the next dividend bit, subtracts the divisor, and tests the sign. If the trial remainder is nonnegative the quotient bit is 1 and the trial remainder is kept. If it is negative the quotient bit is 0 and the previous remainder is restored by adding the divisor back, undoing that subtraction. Restoring is easy to verify but pays for the add-back on every negative trial. Non-restoring division keeps a signed partial remainder and never restores. Shift left and bring down the next dividend bit, then if the previous partial remainder was nonnegative subtract the divisor, and if it was negative add the divisor instead. The quotient bit for that step is 1 when the new partial remainder is nonnegative and 0 when it is negative. At the very end, if the final partial remainder is negative, add the divisor once to obtain the true nonnegative remainder. The quotient bits formed this way are already correct and are not recomputed. Both algorithms need the same number of steps, one per dividend bit, and both must detect a zero divisor before starting, since no quotient exists. The choice is hardware cost: non-restoring saves the conditional restore adder cycle but needs a signed remainder register and the final correction.`,
+        title: "IEEE 754 binary32 layout",
+        body: `IEEE 754 binary32 packs a real number into 32 bits: 1 sign, 8 exponent, 23 fraction. The stored value is
+
+- normal: $(-1)^{s} \\times 1.F \\times 2^{E-127}$,
+- subnormal ($E = 0$): $(-1)^{s} \\times 0.F \\times 2^{-126}$,
+- $E = 255$: $\\pm\\infty$ when $F = 0$, NaN otherwise.
+
+\`\`\`widget
+{"kind":"ieee"}
+\`\`\`
+
+**Try it.** Start at $13.25$, flip only the sign bit (value negates), then only the last fraction bit (value changes by one ULP), then a high exponent bit (the value explodes). The fields tell you why.
+
+### Encoding by hand
+
+For $13.25$: sign 0; $13.25 = 1101.01_2$; normalise $1.10101_2 \\times 2^{3}$; exponent field $3 + 127 = 130 = 10000010_2$; fraction $10101$ followed by 18 zeros. Bits: \`0 10000010 10101000000000000000000\` $= \\text{0x41540000}$.
+
+### Decoding
+
+Group into hex, split the fields, then evaluate: exponent field minus 127 is the power, and the fraction is a sum of halves, quarters, eighths, …
+
+### Why the bias
+
+Storing $E = e + 127$ makes the exponent field unsigned, so hardware can compare floats by comparing their bit patterns as integers. It also frees $E = 0$ for subnormals and zero and $E = 255$ for the specials.
+
+> **Common traps.** The fraction is base-2 after the point (not decimal); the hidden leading 1 is present only for normal numbers; and $1.0 \\times 2^{0}$ is not stored with exponent field 0, but with field 127.
+
+**Quick self-check.** $\\text{0x3F800000}$ is $1.0$: sign 0, exponent $01111111 = 127$, fraction 0. And $\\text{0x40400000}$ is $3.0$ (exponent 128, fraction 0.5).`,
       },
       {
-        title: "IEEE 754 binary32: bias, specials, alignment, and rounding",
-        body: `Floating point stores a value as (−1)ˢ · 1.f · 2^(E−127) for normal numbers, separating sign, biased scale and significand so range and precision are not tied to one fixed binary point. The stored exponent E is unsigned; actual exponent 3 is stored as 130, and the leading 1 is implicit, giving 24 significant bits from 23 stored fraction bits. Decoding sign 1, exponent field 10000001₂ = 129 and fraction 010… gives −1.25·2² = −5. The exponent field alone selects specials: all zeroes with zero fraction is signed zero, all zeroes with nonzero fraction is subnormal with significand 0.f and exponent −126, all ones with zero fraction is infinity, and all ones with nonzero fraction is NaN, whose comparisons are all false including NaN = NaN. The smallest normal is 2⁻¹²⁶, the smallest positive subnormal is 2⁻¹⁴⁹, and the spacing near 1 is 2⁻²³; these measure different things. Addition aligns exponents by shifting the smaller significand right, which can discard low bits and force rounding, normally round-to-nearest-even, so floating-point addition is not associative. The bias and the hidden leading 1 are economy shortcuts, and seeing what they save explains when they fail. Every normal significand lies between 1 and 2, so its leading 1 is predictable and storing it would waste a bit on known information. Bias lets the exponent be compared as an ordinary unsigned field, so larger stored fields mean larger scales without a separate sign comparison. The cost is that a number needing more than 24 significant bits, or a scale outside the biased range, cannot be stored exactly and must be rounded or handled as a special value. Floating-point addition makes those costs visible in four steps. First align: shift the significand of the smaller-exponent operand right until both share one exponent, keeping bits that fall off in guard, round and sticky positions. The guard bit is the first discarded bit, the round bit is the next, and sticky is the OR of all discarded bits after round. Second add or subtract the aligned significands in a wider accumulator that still holds guard, round and sticky. Third renormalise: if the sum is at least 2 shift it right one place and increase the exponent by 1, which pushes one more bit into guard, or if the sum is below 1 shift it left and decrease the exponent. Fourth round to nearest even using guard, round and sticky together: above a tie rounds up in magnitude, below a tie truncates, and an exact tie rounds to the candidate whose last retained bit is 0. Sticky matters because an exact tie can become above a tie when any sticky bit is 1. Subnormal numbers are the boundary where renormalisation runs out of exponent range. When the exponent field is zero the significand is 0.f with effective exponent minus 126 and no implicit leading 1, so precision is lost bit by bit as the value shrinks below the smallest normal 2 to the minus 126. Encoding a subnormal therefore stores the significand bits directly under exponent field zero, with leading zeroes in the fraction marking the lost precision.`,
+        title: "Subnormals, special values and rounding",
+        body: `The reserved exponent values and the finite mantissa make floating point a piecewise system.
+
+**Subnormals** ($E = 0$, $F \\neq 0$) drop the hidden leading bit: value $0.F \\times 2^{-126}$. They fill the gap between zero and the smallest normal $2^{-126}$ with evenly spaced values of size $2^{-149}$. The smallest positive binary32 is $2^{-149} \\approx 1.4 \\times 10^{-45}$; the largest subnormal is $(1 - 2^{-23})2^{-126}$. Precision degrades as you approach zero: the number of significant bits equals the position of the leading 1 in $F$.
+
+**Specials.** $+0$ and $-0$ (both compare equal, but $1/(+0) = +\\infty$ and $1/(-0) = -\\infty$); $\\pm\\infty$ from overflow or division by zero; NaN from $0/0$, $\\infty - \\infty$, $\\sqrt{-1}$, with the property NaN $\\neq$ NaN.
+
+**Rounding.** The default is round to nearest, ties to even. The gap between neighbouring floats is the ULP: at exponent $e$ it is $2^{e-23}$ for binary32. Machine epsilon $2^{-23} \\approx 1.19 \\times 10^{-7}$ is the relative spacing near 1; the unit roundoff is half that, $2^{-24}$.
+
+**Consequences.**
+- $0.1 + 0.2 \\neq 0.3$ because 0.1, 0.2 and 0.3 are each rounded to nearby binary values.
+- Addition is not associative: $(a + b) + c$ can differ from $a + (b + c)$ when rounding discards different bits.
+- Catastrophic cancellation: subtracting nearly equal numbers destroys relative precision. $1.0000001 - 1$ keeps only the few correct digits of the difference.
+- Integers above $2^{24}$ are not all representable in binary32: $2^{24} + 1 = 2^{24}$ after rounding (tie to even).
+
+**binary64** (double) uses 1/11/52 with bias 1023, epsilon $2^{-52} \\approx 2.2 \\times 10^{-16}$.
+
+> **Common traps.** Comparing floats with \`==\`; assuming $(a+b)+c = a+(b+c)$; assuming $x + 1 > x$ always; and treating subnormal results as exact.
+
+**Quick self-check.** In binary32, $2^{24} + 1$ rounds to $16777216$, while $2^{24} + 2$ is exactly $16777218$.`,
+      },
+      {
+        title: "Decimal codes, Gray code and error checking",
+        body: `Not every bit pattern is a number in the usual sense; some encode decimal digits, reflected sequences or error checks.
+
+**BCD (8421).** Each decimal digit becomes its own 4-bit binary group: $47 = 0100\\,0111$. Only 10 of the 16 patterns are valid. To add BCD, add nibble-wise and correct: if a nibble exceeds 9 (or produced a carry), add 6 to skip the six invalid patterns. Example $27 + 15$: $0010\\,0111 + 0001\\,0101 = 0011\\,1100$; the low nibble $1100 = 12 > 9$, so add $0110$: $0011\\,1100 + 0110 = 0100\\,0010 = 42$. ✓
+
+**Excess-3.** BCD + 3, which makes the code self-complementing (the 9's complement is the bitwise complement) and gives $0000$ no valid digit: $47 = 0111\\,1010$.
+
+**Gray code.** Consecutive values differ in exactly one bit: $G(n) = n \\oplus (n \\gg 1)$. For 0, 1, 2, 3: 000, 001, 011, 010. Used in Karnaugh maps, rotary encoders and asynchronous interfaces where a one-bit change avoids transient invalid patterns. It is *not* a weighted code.
+
+**Parity and Hamming distance.** Append one bit to make the number of 1s even (or odd). This detects any odd number of flipped bits and corrects nothing. The Hamming distance between two codewords is the number of differing bits; a code with minimum distance $d$ detects $d - 1$ errors and corrects $\\lfloor (d-1)/2 \\rfloor$. A single parity bit gives $d = 2$: detect one error, correct none. Hamming(7,4) places parity bits at positions 1, 2, 4 and reaches $d = 3$, enough to correct one error; CRC codes generalise the idea with polynomials.
+
+> **Common traps.** BCD is not binary: $0100\\,0111$ is 47, not the binary value 71. Gray code is not weighted, so it must be decoded by $n = G \\oplus (G \\gg 1) \\oplus \\dots$ (repeated XOR with shifts). Parity fails on two simultaneous errors.
+
+**Quick self-check.** $\\text{Gray}(6)$: $6 = 110$, $6 \\gg 1 = 011$, XOR gives $101 = 5$. And $47$ in BCD is $0100\\,0111$, in excess-3 $0111\\,1010$.`,
+      },
+      {
+        title: "Widths, sign extension and the range summary",
+        body: `The same $w$ bits carry different ranges depending on the interpretation. With $w = 8$:
+
+| encoding | range |
+|---|---|
+| unsigned | $0$ to $255$ |
+| sign-magnitude | $-127$ to $127$ |
+| one's complement | $-127$ to $127$ |
+| two's complement | $-128$ to $127$ |
+
+Each doubling of width doubles the unsigned range and roughly doubles the signed range: $w = 16$ gives $0$ to $65535$ unsigned and $-32768$ to $32767$ signed; $w = 32$ gives $-2^{31}$ to $2^{31}-1$; $w = 64$ gives about $\\pm 9.22 \\times 10^{18}$.
+
+**Changing width.**
+- *Widening* a two's complement number: sign-extend (copy the MSB). A $16$-bit register holding \`11111011\` is still $-5$ if you sign-extend the 8-bit \`11111011\`.
+- *Widening* an unsigned number: zero-extend.
+- *Narrowing*: keep the low $w$ bits. The value is then the old value modulo $2^{w}$, which may be a different number (or even a different sign).
+
+**Why it matters in code.** In C, \`int\` arithmetic is signed and overflow is undefined behaviour (the compiler may assume it never happens); unsigned overflow is defined as modulo $2^{w}$ and wraps. Mixing signed and unsigned in one expression converts to unsigned, which is a classic source of bugs (\`if (i < vec.size())\` with signed \`i\`). Java defines signed overflow as wrapping, and Python has arbitrary precision, so widths appear only when you explicitly mask.
+
+> **Common traps.** Zero-extending a negative value; reading a hex constant like \`0xFFFFFFFF\` as signed without deciding the width; and assuming a language detects overflow (most do not by default).
+
+**Quick self-check.** \`0xFF\` is 255 unsigned and $-1$ signed at 8 bits; widening the signed $-1$ to 16 bits gives \`0xFFFF\` (still $-1$), while zero-extending gives \`0x00FF\` (255).`,
       },
     ],
     worked: [
       {
-        title: "Group to hexadecimal and expand a binary fraction",
-        body: `Convert 110110100111₂ to hexadecimal by grouping four bits from the binary point: 1101 = 13 = D, 1010 = 10 = A, and 0111 = 7, so the value is DA7₁₆. Convert 101.101₂ to decimal in two parts. The integer part 101₂ contributes 4 + 1 = 5. The fractional part .101₂ contributes 1·2⁻¹ + 0·2⁻² + 1·2⁻³ = 1/2 + 1/8 = 0.625. Adding the parts gives 5.625₁₀. Check the hexadecimal result by expansion: D·16² + A·16 + 7 = 3328 + 160 + 7 = 3495, and the binary place values 2048+1024+256+128+32+4+2+1 also sum to 3495. No padding was needed here because 12 bits already form three nibbles; with an odd bit count the integer part would be padded on the left only.`,
+        title: "Binary to decimal, octal and hexadecimal",
+        body: `Convert $101101.101_2$ to decimal, octal and hexadecimal.
+
+**Decimal.** $101101_2 = 32 + 8 + 4 + 1 = 45$; $0.101_2 = \\frac12 + \\frac18 = 0.625$. Total $45.625$.
+
+**Octal.** Group by threes from the binary point: $101\\,101.101 = 55.5_8 = 5\\cdot8 + 5 + \\frac58 = 45.625$.
+
+**Hexadecimal.** Group by fours, padding the fraction: $0010\\,1101.1010 = 2D.A_{16} = 2\\cdot16 + 13 + \\frac{10}{16} = 45.625$.
+
+All three agree, as they must: the grouping is just a relabelling of the same bits (3 bits per octal digit, 4 per hex digit).
+
+**Reverse direction.** $45.625$ in binary: $45 = 101101$; $0.625 \\times 2 = 1.25$ (1), $0.25 \\times 2 = 0.5$ (0), $0.5 \\times 2 = 1.0$ (1) ⇒ $0.101$. Back to $101101.101_2$.
+
+**Lesson.** Hex and octal are shorthand for binary, not separate number systems; decimal conversion is the only one that needs the repeated division/multiplication algorithm.`,
       },
       {
-        title: "Encode −37 in 8-bit two's complement and verify by decoding",
-        body: `Write +37 in 8 bits first: 32 + 4 + 1 gives 00100101₂. Invert every bit to get 11011010. Add 1 to the least significant bit: 11011010 + 1 = 11011011. That pattern is the 8-bit two's complement encoding of −37. Verify by reversing the procedure: invert 11011011 to 00100100, add 1 to get 00100101 = 37, and attach the negative sign indicated by the leading 1. The signed-weight check agrees: −128 + 64 + 32 + 8 + 2 + 1 = −37 for bits 11011011 read as −128 plus lower weights 64, 32, 0, 8, 0, 2, 1. The pattern also lies inside the 8-bit range −128 to 127, and the same bits read unsigned would be 219, which underlines that the encoding convention, once stated, is part of the answer.`,
+        title: "Encoding −37 three ways and decoding it",
+        body: `Encode $-37$ at 8 bits three ways and decode.
+
+**Magnitude:** $37 = 32 + 4 + 1 = 0010\\,0101_2$.
+
+- **Sign-magnitude:** sign bit 1, magnitude $010\\,0101$ ⇒ $1010\\,0101$ (\`0xA5\`).
+- **One's complement:** invert the 8-bit magnitude $0010\\,0101$ ⇒ $1101\\,1010$ (\`0xDA\`).
+- **Two's complement:** add 1 to the one's complement ⇒ $1101\\,1011$ (\`0xDB\`).
+
+**Decode $1101\\,1011$ as two's complement:** the sign bit is 1, so the value is $-128 + 64 + 16 + 8 + 2 + 1 = -37$. Alternatively flip and add 1: $\\overline{1101\\,1011} = 0010\\,0100$, plus 1 is $0010\\,0101 = 37$, negated.
+
+**Range check.** At 8 bits two's complement covers $-128 \\dots 127$, so $-37$ fits comfortably. Sign-magnitude and one's complement cover only $-127 \\dots 127$: $-128$ has no representation in those, while two's complement stores it as $1000\\,0000$ (and its negation overflows).
+
+**Lesson.** The three encodings share the positive numbers and the magnitude bits; they differ only in how negatives are formed, which is exactly what makes two's complement arithmetic work without special cases.`,
       },
       {
-        title: "Decide overflow in 90 + 70, and contrast carry without signed overflow",
-        body: `In 8-bit signed arithmetic 90 = 01011010 and 70 = 01000110. Adding column by column gives 10100000. Both operands are positive, yet the stored sign bit is 1, and the mathematical result 160 exceeds the maximum 127, so signed overflow occurred; interpreted signed, 10100000 is −96. There is no carry out of the most significant bit, proving carry-out alone cannot detect signed overflow. Contrast unsigned 200 + 100 = 300: the exact sum exceeds 255, so carry-out is 1 and the low 8 bits are 44. Those same patterns signed are 11001000 = −56 and 01100100 = +100, operands of opposite sign, and −56 + 100 = 44 is representable with no signed overflow. The decision rule used in both cases is exact result range first, same-sign test second, carry-out never used as the signed criterion.`,
+        title: "Carry versus overflow on the same adder",
+        body: `Add $90 + 70$ and $200 + 100$ at 8 bits and compare the flags.
+
+**$90 + 70$ (signed overflow, no carry).**
+$90 = 0101\\,1010$, $70 = 0100\\,0110$. Sum bits: $1010\\,0000$.
+Unsigned: $160$. Signed: $1010\\,0000 = -128 + 32 = -96$.
+Carry out: 0 (since $160 < 256$). Overflow: 1, because both operands are positive but the result's sign bit is 1. The true sum $160$ is outside $[-128, 127]$.
+
+**$200 + 100$ (carry, no signed overflow).**
+$200 = 1100\\,1000$, $100 = 0110\\,0100$. Sum bits: $0010\\,1100$ with carry out 1.
+Unsigned: $300 \\bmod 256 = 44$. Signed: $200$ reads as $-56$, and $-56 + 100 = 44$; the result is correct and in range. The carry out only says the *unsigned* sum exceeded 255.
+
+**Rule.** Overflow $= C_{\\text{into sign}} \\oplus C_{\\text{out of sign}}$. For $90+70$: at the sign bit, $0 + 0 + 1 = 1$ with no carry out, so $1 \\oplus 0 = 1$. For $200+100$: the sign bits are 1 and 0, so the result can never overflow regardless of carries.
+
+**Lesson.** Carry and overflow answer different questions. A carry out can occur with a perfectly valid signed sum, and a signed overflow can occur with no carry at all.`,
       },
       {
-        title: "Encode 13.25 in IEEE 754 binary32, step by step",
-        body: `Convert the parts: 13₁₀ = 1101₂ and 0.25₁₀ = 0.01₂, so 13.25 = 1101.01₂. Normalise by moving the binary point three places left: 1101.01₂ = 1.10101₂ · 2³. The sign is 0 because the number is positive. The actual exponent is 3, so the stored exponent is E = 3 + 127 = 130, which in 8 bits is 10000010. Remove the implicit leading 1 and pad the fraction to 23 bits: 10101 followed by eighteen zeroes gives 10101000000000000000000. Assemble sign, exponent and fraction as 0, 10000010, 10101000000000000000000. Grouping the resulting 32 bits into nibbles, 0100 0001 0101 0100 0000 0000 0000 0000, gives hexadecimal 41540000. The value is exact because 13.25 has a terminating binary expansion and needs only six significant bits.`,
+        title: "Encoding 13.25 and decoding 0xC0D00000",
+        body: `Encode $13.25$ in IEEE 754 binary32 and decode \`0xC0D00000\`.
+
+**Encoding $13.25$.**
+1. Sign: positive, $s = 0$.
+2. Binary: $13.25 = 1101.01_2$.
+3. Normalise: $1.10101_2 \\times 2^{3}$, so the unbiased exponent is 3.
+4. Exponent field: $3 + 127 = 130 = 1000\\,0010_2$.
+5. Fraction: $10101$ then zeros to 23 bits.
+
+Bits: \`0 10000010 10101000000000000000000\`, grouped as \`0100 0001 0101 0100 0000 0000 0000 0000\` = \`0x41540000\`.
+
+**Decoding \`0xC0D00000\`.**
+Hex to fields: \`1100 0000 1101 0000 ...\`, so sign $= 1$, exponent field $= 1000\\,0001 = 129$, fraction $= 1010\\,0000\\ldots$.
+Unbiased exponent $129 - 127 = 2$; significand $1 + \\frac12 + \\frac18 = 1.625$.
+Value: $-(1.625) \\times 2^{2} = -6.5$.
+
+**Check.** $-6.5 = -110.1_2 = -1.101_2 \\times 2^{2}$: exponent field $129$, fraction $1010\\ldots$ ✓.
+
+**Lesson.** Encoding and decoding are the same three-field split; the hidden leading 1 appears only in decoding (and only for normal numbers).`,
       },
       {
-        title: "Variant: read 1011 signed, then widen it without changing its value",
-        body: `Start from the opening pattern and do every reading step in order. Step 1, state the formats. The word has width 4. Unsigned, the weights are 8, 4, 2 and 1. Two's complement keeps weights 4, 2 and 1 for the low lamps but gives the leftmost lamp weight minus 8. Step 2, read unsigned. The pattern 1011 contributes 8 + 0 + 2 + 1 = 11. Step 3, read signed. The same lamps contribute minus 8 + 0 + 2 + 1 = minus 5, so 1011 is the 4-bit encoding of minus 5. Step 4, verify by negation. Inverting 1011 gives 0100, and adding 1 gives 0101, which is 5, so the original pattern is indeed its negative. Step 5, widen to 8 bits by sign extension. Copy the leftmost 1 into the four new high positions, giving 11111011. Step 6, verify the widened value. The 8-bit signed weights give minus 128 + 64 + 32 + 16 + 8 + 0 + 2 + 1 = minus 5, unchanged. Step 7, note the trap avoided. Padding on the left with zeroes would give 00001011, which reads as plus 11 in 8 bits, because zero padding is correct only when the original sign lamp was 0. The width changed, the encoding row grew, and the value survived only because the sign lamp was copied rather than replaced.`,
+        title: "Four readings of 1011, and widening",
+        body: `The bit string $1011$ means four different numbers depending on how it is read.
+
+- **Unsigned:** $8 + 2 + 1 = 11$.
+- **Sign-magnitude** (4 bits): sign 1, magnitude $011 = 3$ ⇒ $-3$.
+- **One's complement:** invert $0100$ ⇒ magnitude 4 ⇒ $-4$.
+- **Two's complement:** $-8 + 2 + 1 = -5$; check $\\overline{1011} + 1 = 0100 + 1 = 0101 = 5$, negated.
+
+Same bits, four interpretations: this is why the width and the encoding must always be stated.
+
+**Widening.** To store $1011$ in 8 bits:
+- as unsigned 11: zero-extend ⇒ $0000\\,1011$;
+- as two's complement $-5$: sign-extend ⇒ $1111\\,1011$, which is still $-5$ ($-128 + 64 + 32 + 16 + 8 + 2 + 1$).
+
+Zero-extending the signed value would give 11, a silent bug.
+
+**Narrowing.** Keep the low bits: $1111\\,1011$ truncated to 4 bits is $1011 = -5$ (value preserved here because it fits), but $0001\\,0100 = 20$ truncated to 4 bits is $0100 = 4$, a different value ($20 \\bmod 16$).
+
+**Lesson.** A bit pattern is not a number until you specify width and encoding; extension preserves the value only when it matches the signedness.`,
       },
       {
-        title: "Multiply 11 by 13 by shift-add and read the array rows",
-        body: `Step 1, write the operands in binary. The multiplicand is 11, which is 1011 in 4 bits. The multiplier is 13, which is 1101, with 1 bits in positions 3, 2 and 0 counting from the least significant bit as position 0. Step 2, form one partial row per multiplier 1 bit. Position 0 contributes the multiplicand shifted by 0, namely 1011, value 11. Position 1 is a 0 bit, so it contributes no row. Position 2 contributes 1011 shifted left by 2, aligned as 101100, value 44. Position 3 contributes 1011 shifted left by 3, aligned as 1011000, value 88. Step 3, add the rows. First 11 plus 44 is 55. Then 55 plus 88 is 143. Step 4, verify in binary. The sum 10001111 has weights 128, 8, 4, 2 and 1, which total 143, and the decimal check 11 times 13 also gives 143. Step 5, read it as an array multiplier. Those three nonzero rows are exactly the rows an array multiplier forms in parallel with AND gates, one row per multiplier bit including the zero row for position 1, and a carry-save tree adds the rows before a final carry-propagate addition. Truncating the 8-bit product 10001111 to 4 bits would leave 1111, value 15, which shows why an n by n product is kept in 2n bits.`,
+        title: "Shift-add multiplication",
+        body: `Compute $11 \\times 13 = 143$ by shift-add.
+
+$11 = 1011_2$ (multiplicand), $13 = 1101_2$ (multiplier). For each 1 bit of the multiplier at position $i$, add the multiplicand shifted left by $i$:
+
+| multiplier bit | position | partial product |
+|---|---|---|
+| 1 | 0 | $00001011$ (11) |
+| 0 | 1 | $0$ |
+| 1 | 2 | $00101100$ (44) |
+| 1 | 3 | $01011000$ (88) |
+
+Sum: $11 + 44 + 88 = 143 = 10001111_2$. Check with the weights: $128 + 8 + 4 + 2 + 1 = 143$ ✓.
+
+**Hardware view.** A $2w$-bit accumulator, the multiplicand in the upper half of a $2w$-bit register, and the multiplier in the lower half. Each step tests the multiplier's LSB, conditionally adds, then shifts right. After $w$ steps the product occupies the full $2w$ bits. The exact product of two 8-bit numbers needs 16 bits, so truncating to 8 keeps only $143 \\bmod 256$ (here 143 still fits).
+
+**Lesson.** Multiplication is a loop of test-add-shift; the width of the accumulator is the price of exactness.`,
       },
       {
-        title: "Booth signed multiplication: minus 3 times minus 5, every shift",
-        body: `Use 4-bit registers for the accumulator A and multiplier Q, with the product in the combined 8-bit AQ. Step 1, load the operands. The multiplicand M is minus 3, which is 1101. The multiplier Q starts as minus 5, which is 1011. A starts as 0000 and the extra bit Q minus 1 starts as 0. Step 2, step 1 examines Q0 and Q minus 1, which are 1 and 0, pair 10, so subtract M. A minus M is 0000 minus 1101, computed as 0000 plus the complement of 1101 which is 0011, giving A equal 0011, value 3. Arithmetic-shift the combined AQ right by one: A becomes 0001, Q becomes 1101, and the old Q0, which is 1, becomes the new Q minus 1. Step 3, step 2 examines pair 11, so no operation. Shifting right gives A equal 0000, Q equal 1110, and Q minus 1 stays 1. Step 4, step 3 examines pair 01, the bit falling edge pattern, so add M. A plus M is 0000 plus 1101, which is 1101, value minus 3. Shifting right gives A equal 1110, Q equal 1111, and Q minus 1 becomes 0. Step 5, step 4 examines pair 10, so subtract M. A is 1110, value minus 2, and subtracting M means 1110 minus 1101, giving A equal 0001, value 1. Shifting right gives A equal 0000, Q equal 1111, and Q minus 1 becomes 1. Step 6, read the product. AQ is 00001111, value 15, matching minus 3 times minus 5. The pair 11 in step 2 is the saved operation: the run of two 1 bits in the multiplier needed no add or subtract in the middle.`,
+        title: "Booth's algorithm on −3 × −5",
+        body: `Multiply $-3 \\times -5 = 15$ with Booth's algorithm at 4 bits.
+
+Registers: $M = 1101$ ($-3$), $A = 0000$, $Q = 1011$ ($-5$), $q_{-1} = 0$. Each step inspects $(Q_0, q_{-1})$, acts on $A$, then arithmetic-shifts the triple $(A, Q, q_{-1})$ right.
+
+| step | $(Q_0, q_{-1})$ | action on A | A | Q | q₋₁ |
+|---|---|---|---|---|---|
+| 0 | — | initial | 0000 | 1011 | 0 |
+| 1 | (1, 0) | $A = A - M = 0011$ | 0011 | 1011 | 0 |
+| 1′ | | shift | 0001 | 1101 | 1 |
+| 2 | (1, 1) | none | 0001 | 1101 | 1 |
+| 2′ | | shift | 0000 | 1110 | 1 |
+| 3 | (0, 1) | $A = A + M = 1101$ | 1101 | 1110 | 1 |
+| 3′ | | shift | 1110 | 0111 | 0 |
+| 4 | (1, 0) | $A = A - M = 0001$ | 0001 | 0111 | 0 |
+| 4′ | | shift | 0000 | 1111 | 0 |
+
+Final $AQ = 0000\\,1111_2 = 15$. ✓
+
+**Check the signs.** Both operands are negative, so the product is positive: Booth handles this with no special case because the arithmetic shift preserves the sign and the recoding already encodes it.
+
+**Lesson.** Booth recodes runs of 1s into one add and one subtract; the multiplier's bits drive the decisions while the accumulator holds the running product.`,
       },
       {
-        title: "Divide 7 by 3 by restoring division, showing every restore",
-        body: `Use unsigned registers with dividend 0111, divisor 0011, and remainder A starting at 0000, taking one dividend bit per step from most significant to least. Step 1, bring down 0. A becomes 0000, trial subtraction 0000 minus 0011 is negative, so the quotient bit is 0 and restoring adds the divisor back, leaving A equal 0000. Step 2, shift A left and bring down the next bit 1, giving A equal 0001. Subtracting 0011 gives a negative trial, so the quotient bit is 0 and restoring returns A to 0001. Step 3, shift and bring down 1, giving A equal 0011. Subtracting 0011 gives 0000, nonnegative, so the quotient bit is 1 and A stays 0000 with no restore. Step 4, shift and bring down 1, giving A equal 0001. Subtracting 0011 is negative, so the quotient bit is 0 and restoring returns A to 0001. Step 5, read the result. Quotient bits in order are 0010, value 2, and the final remainder A is 0001, value 1. Check by reconstruction: quotient times divisor plus remainder is 2 times 3 plus 1, which is 7, the dividend. Two of the four steps needed a restore, which is the extra add-back work that non-restoring division avoids.`,
+        title: "Restoring division of 7 by 3",
+        body: `Divide $7$ by $3$ at 4 bits by restoring division.
+
+$D = 0011$, dividend $Q = 0111$, remainder $R = 0000$. Each step shifts $R$ left with the next dividend bit and trials $R - D$:
+
+| step | R after bring-down | R − D | quotient bit | R kept |
+|---|---|---|---|---|
+| 1 | 0000 | −3 | 0 | 0000 |
+| 2 | 0001 | −2 | 0 | 0001 |
+| 3 | 0011 | 0 | 1 | 0000 |
+| 4 | 0001 | −2 | 0 | 0001 |
+
+Quotient $0010 = 2$, remainder $0001 = 1$, and $7 = 2\\cdot3 + 1$ ✓.
+
+**Why restore?** After a negative trial the algorithm throws the subtraction away, returning $R$ to its pre-trial value; that is one extra addition per zero quotient bit.
+
+**Non-restoring** avoids it by leaving the negative remainder and compensating on the next step (add instead of subtract when $R < 0$). The quotient bits are then interpreted as 1 for a subtraction and 0 for an addition, with a final correction if the remainder ends negative. The saving is one operation per step, at the cost of a more intricate control.
+
+**Lesson.** Division = repeated compare/subtract/shift; the two algorithms differ only in how they handle a failed trial.`,
       },
       {
-        title: "Divide 7 by 3 by non-restoring division on the same steps",
-        body: `Keep a signed partial remainder A starting at 0, divisor 3, and dividend bits 0, 1, 1, 1 from most significant to least. The rule each step is shift and bring down, then subtract the divisor if the previous A was nonnegative and add it if A was negative. Step 1, bring down 0, A is 0 before the operation, so subtract: A becomes 0 minus 3, which is minus 3. A negative result gives quotient bit 0. Step 2, shift minus 3 left and bring down 1: as a signed shift this behaves as doubling minus 3 to minus 6 and setting the low bit from the dividend to give minus 5 in the combined register, then because A was negative add the divisor: minus 5 plus 3 is minus 2. Quotient bit 0. Step 3, shift minus 2 left and bring down 1 to give minus 3 in the combined step value, then add the divisor because A was negative: minus 3 plus 3 is 0. Nonnegative, so quotient bit 1. Step 4, shift 0 and bring down 1 to give 1, then subtract because A was nonnegative: 1 minus 3 is minus 2. Quotient bit 0. Step 5, correct the remainder. The final A is minus 2, negative, so add the divisor once: minus 2 plus 3 is 1. Quotient bits are 0010, value 2, remainder 1, and 2 times 3 plus 1 reconstructs 7. No step restored a trial remainder, and the single end correction replaced the two restores of the restoring trace.`,
+        title: "The subnormal 2⁻¹³⁰ and lost precision",
+        body: `Encode $2^{-130}$ in binary32 and measure the precision lost.
+
+$2^{-130} = 2^{-126} \\times 2^{-4}$ lies below the smallest normal $2^{-126}$, so it is subnormal: exponent field 0, hidden bit 0, value $0.F \\times 2^{-126}$. We need $\\frac{F}{2^{23}} = 2^{-4}$, so $F = 2^{19} = 524288 = \\text{0x80000}$.
+
+Bits: sign 0, exponent \`00000000\`, fraction \`0000 1000 0000 0000 0000 000\`, i.e. \`0x00080000\`.
+
+**Precision.** The ULP down here is fixed at $2^{-149}$ (the spacing of subnormals), so at value $2^{-130}$ the relative spacing is $2^{-149}/2^{-130} = 2^{-19}$: only about 19 bits of relative precision, versus 24 for a normal number. As values approach $2^{-149} \\approx 1.4 \\times 10^{-45}$, precision degenerates to almost nothing.
+
+**Why subnormals exist.** Without them there would be a gap between zero and $2^{-126}$; gradual underflow lets the exponent run out while the value fades smoothly, at the cost of precision.
+
+**Check.** Decode \`0x00080000\`: fraction $2^{19}/2^{23} = 2^{-4}$, times $2^{-126}$ gives $2^{-130}$ ✓.
+
+**Lesson.** The exponent field being zero changes the formula: no hidden 1, exponent fixed at $-126$, and fewer significant bits the smaller the value.`,
       },
       {
-        title: "Add two binary32 numbers end to end: align, renormalise, and sticky rounding",
-        body: `Add A equal 1.75 and B equal 0.25 plus 2 to the minus 23 plus 2 to the minus 25, both exactly representable in binary32. Step 1, decode. A is positive with exponent field 01111111, actual exponent 0, and significand 1.11 followed by zeroes, giving 1.11 in binary times 2 to the power 0. B is positive with exponent field 01111101, actual exponent minus 2, and significand 1.00000000000000000000101, where the last three fraction bits are 101. Step 2, align B to exponent 0 by shifting its significand right by 2 places. Relative to exponent 0, B contributes 2 to the minus 2, plus 2 to the minus 23, plus 2 to the minus 25, and the last two terms fall below the 23 fraction bits of A. Keep a wider accumulator holding guard, round and sticky bits for those falling bits. Step 3, add. A plus aligned B is 2 plus 2 to the minus 23 plus 2 to the minus 25, written at exponent 0 as 10 followed by a binary point, twenty-two zero fraction bits, then 101, so the set fraction bits are at 2 to the minus 23 and 2 to the minus 25. Step 4, renormalise. The sum is at least 2, so shift right by one place and increase the exponent from 0 to 1. The retained significand becomes 1.00000000000000000000000, and the dropped bits are guard 1 from 2 to the minus 24, round 0, and sticky 1 from 2 to the minus 26. Step 5, round to nearest even. Guard 1 with round and sticky not both zero means the exact sum is above the tie point between the retained value and the next representable value, so round up in magnitude. The last retained fraction bit changes from 0 to 1. Step 6, encode the result. Sign 0, exponent field 10000000, fraction with only its last bit set, gives the 32-bit pattern 0100 0000 0000 0000 0000 0001, hexadecimal 40000001, value 2 plus 2 to the minus 22. Without the sticky bit the same guard pattern would have been an exact tie and round-to-even would have kept the retained zero, so sticky changed the answer.`,
+        title: "BCD, excess-3, Gray code and a BCD addition",
+        body: `Encode 47 in three codes and add two BCD numbers.
+
+**BCD.** Each decimal digit in 4 bits: $47 = 0100\\,0111$ (4 then 7).
+
+**Excess-3.** Add 3 to each digit: $4+3 = 7 = 0111$, $7+3 = 10 = 1010$ ⇒ $0111\\,1010$.
+
+**Gray code.** $47 \\oplus (47 \\gg 1)$: $47 = 101111$, $47 \\gg 1 = 010111$, XOR $= 111000 = 56$. Consecutive values differ in exactly one bit (46 would be $111001$).
+
+**BCD addition $27 + 15$.**
+$0010\\,0111 + 0001\\,0101 = 0011\\,1100$.
+The low nibble is $1100 = 12 > 9$, so add $0110$: $1100 + 0110 = 1\\,0010$: low nibble 2 with a carry, high nibble $0011 + 1 = 0100$.
+Result: $0100\\,0010 = 42$ ✓.
+
+**Why the six correction.** A nibble holds 16 patterns but a decimal digit uses only 10, so the six patterns 1010–1111 must be skipped by adding 6 whenever the sum exceeds 9.
+
+**Lesson.** BCD is decimal in binary clothing; it is not the binary value of the digits, and its arithmetic needs a correction that plain binary does not.`,
       },
       {
-        title: "Encode 2 to the minus 130 as a subnormal, and read back its precision loss",
-        body: `Step 1, check the range. The smallest normal binary32 value is 2 to the minus 126, and 2 to the minus 130 is smaller by a factor 16, so it cannot be encoded as a normal number. Step 2, use the subnormal form. A subnormal has exponent field 00000000, sign 0 for this positive value, and value equal to 0.f times 2 to the minus 126, where f is the 23-bit fraction read as a binary fraction. Step 3, solve for f. Dividing 2 to the minus 130 by 2 to the minus 126 gives 2 to the minus 4, which is 0.0001 in binary. So f must be 0.0001 with three leading zeroes after the binary point. Step 4, write the fraction field. The bits are 0001 followed by nineteen zeroes, making 23 bits in total: 00010000000000000000000. Step 5, assemble. Sign 0, exponent 00000000, and that fraction give 0000 0000 0000 1000 0000 0000 0000 0000 grouped in nibbles, hexadecimal 00080000. Step 6, verify by reading back. The fraction 0.0001 times 2 to the minus 126 is 2 to the minus 4 times 2 to the minus 126, which is 2 to the minus 130, as required. The cost is visible in the three leading fraction zeroes: only 20 of the 23 fraction bits carry significance here, and values still smaller lose one more bit of precision per factor of two.`,
+        title: "One's complement subtraction with end-around carry",
+        body: `Subtract with one's complement at 4 bits.
+
+**$5 - 3$.** $5 = 0101$, $3 = 0011$, so $-3 = 1100$.
+$0101 + 1100 = 1\\,0001$: carry out 1, so add it back (end-around): $0001 + 1 = 0010 = 2$ ✓.
+
+**$3 - 5$.** $3 = 0011$, $-5 = 1010$.
+$0011 + 1010 = 1101$: no carry, so no end-around. The result is negative: invert to get the magnitude, $\\overline{1101} = 0010 = 2$, so the value is $-2$ ✓.
+
+**$3 - 3$.** $0011 + 1100 = 1111 = -0$, the negative zero. Mathematically 0, but a second pattern for it: one reason one's complement is awkward for comparisons.
+
+**Rule.** Add the complement. If the carry out is 1, add it back and the result is positive. If the carry out is 0, the result is negative and its true magnitude is the complement of the stored bits.
+
+**Lesson.** The end-around carry is the modular arithmetic of $2^w - 1$ in disguise; two's complement instead works modulo $2^w$ and needs no correction or double zero.`,
       },
       {
-        title: "One's complement subtraction with end-around carry: 5 minus 3 and 3 minus 5",
-        body: `Work in 4 bits throughout, and state the format before adding. Step 1, encode for 5 minus 3. Five is 0101. Three is 0011, so its one's complement, obtained by inverting every bit, is 1100. Step 2, add 0101 plus 1100. The raw sum is 10001, which is a carry out of 1 plus low bits 0001. Step 3, apply end-around carry. Return the carry out to the least significant bit: 0001 plus 1 is 0010, value 2 in one's complement, matching 5 minus 3. Skipping this step would leave 0001, which is the classic one-too-small error. Step 4, encode for 3 minus 5. Three is 0011. Five is 0101, its one's complement is 1010, and 0011 plus 1010 is 1101 with no carry out. Step 5, read the result. No carry means no adjustment, and 1101 read as a one's complement negative is the inverse of 1101, namely 0010, value 2, so the result is minus 2, matching 3 minus 5. Step 6, state the decision rule used in both traces. Add the inverted subtrahend, feed back a carry out by adding 1 if one occurred, and if no carry occurred read a leading 1 as a negative one's complement pattern.`,
-      },
-      {
-        title: "Convert 47 to BCD, excess-3 and Gray-checked form, and add 27 plus 15 in BCD",
-        body: `Step 1, BCD by digit. The tens digit 4 is 0100 and the ones digit 7 is 0111, so 47 in BCD is 0100 0111. Step 2, excess-3 by digit. Add 3 to each digit before encoding: 4 plus 3 is 7, coded 0111, and 7 plus 3 is 10, coded 1010. So 47 in excess-3 is 0111 1010. Check self-complementation on the tens digit: digit 4 has excess-3 code 0111, and its complement digit 5 has code 1000, and 0111 plus 1000 is 1111 bitwise complement, as required. Step 3, Gray conversion on the binary pattern 1011 as a bit string check. Keep the first bit 1. Each next Gray bit is the XOR of adjacent binary bits: 1 XOR 0 is 1, then 0 XOR 1 is 1, then 1 XOR 1 is 0, giving Gray 1110. Reading Gray 1110 back by cumulative XOR from the left gives 1, then 1 XOR 1 is 0, then 0 XOR 1 is 1, then 1 XOR 0 is 1, recovering 1011. Step 4, BCD addition 27 plus 15. Encode as 0010 0111 plus 0001 0101. Low nibbles: 0111 plus 0101 is 1100, which is 12 in binary and therefore at least 10 in decimal terms, so add the correction 0110, giving 1 0010: low digit 0010 with decimal carry 1. High nibbles: 0010 plus 0001 plus carry 1 is 0100. The result is 0100 0010, digit by digit 42, matching 27 plus 15.`,
-      },
-      {
-        title: "Encode 1011 in Hamming(7,4), then correct a flipped bit 5 by syndrome",
-        body: `Step 1, place the data. The data bits in order are 1, 0, 1, 1. They go to positions 3, 5, 6 and 7, so position 3 is 1, position 5 is 0, position 6 is 1 and position 7 is 1, with parities at positions 1, 2 and 4 still to fill. Step 2, compute parity at position 1, which covers positions 1, 3, 5 and 7. Even parity needs the XOR of the covered data bits 1, 0 and 1 to be copied into position 1, and 1 XOR 0 XOR 1 is 0, so position 1 is 0. Step 3, parity at position 2 covers 2, 3, 6 and 7. The covered data bits are 1, 1 and 1, whose XOR is 1, so position 2 is 1. Step 4, parity at position 4 covers 4, 5, 6 and 7. The covered data bits are 0, 1 and 1, whose XOR is 0, so position 4 is 0. The codeword at positions 1 through 7 is 0 1 1 0 0 1 1, and every check group has even parity. Step 5, flip position 5 to simulate an error. The received word is 0 1 1 0 1 1 1. Step 6, compute the syndrome. The position-1 group 1, 3, 5, 7 now contains three 1s, odd, so syndrome bit 1 is 1. The position-2 group 2, 3, 6, 7 contains four 1s, even, so syndrome bit 2 is 0. The position-4 group 4, 5, 6, 7 contains three 1s, odd, so syndrome bit 4 is 1. Reading syndrome bits as 4s, 2s and 1s places gives 101 in binary, value 5, naming position 5. Step 7, invert position 5 back to 0, recovering the transmitted codeword and the data 1011.`,
+        title: "Signed Q4.4 fixed point, end to end",
+        body: `Work in signed $Q_{4.4}$ at 8 bits: 4 integer bits and 4 fractional bits, two's complement.
+
+**Range and resolution.** Resolution $2^{-4} = 0.0625$; the signed range is $[-8, 8 - 0.0625] = [-8, 7.9375]$.
+
+**Encode $3.3125$.** Scale: $3.3125 \\times 16 = 53$, and $53 = 0011\\,0101_2$. Decode: $53/16 = 3.3125$ ✓.
+
+**Encode $-1.5$.** $-1.5 \\times 16 = -24$; at 8 bits, $-24 = 1110\\,1000_2$. Decode: $1110\\,1000 = -128 + 64 + 32 + 8 = -24$, divided by 16 gives $-1.5$ ✓.
+
+**Multiply $1.5 \\times 2.0$.** Stored as $24$ and $32$; the raw integer product is $768$. The product of $Q_{4.4}$ by $Q_{4.4}$ is $Q_{8.8}$, so $768/256 = 3.0$ ✓. To return to $Q_{4.4}$, shift right by 4: $768 \\gg 4 = 48 = 3.0 \\times 16$.
+
+**Rounding.** $0.1 \\times 16 = 1.6$ rounds to 2, storing $0.125$ with an error $0.025$, at most half a resolution $0.03125$.
+
+**Lesson.** Fixed point is integer arithmetic plus a bookkeeping convention: the same adder works, but you must track the scale through every operation.`,
       },
     ],
     exam: [
       {
-        question: `Practice: What is the range of a 10-bit two's complement integer? A) 0 to 1023 B) −512 to 511 C) −511 to 512 D) −1024 to 1023`,
-        answer: `Correct: B. For n = 10 the range is −2⁹ to 2⁹ − 1, which is −512 to 511, with pattern 1000000000 as −512 and a single zero. A is the unsigned 10-bit range, correct numbers under the wrong interpretation. C reverses the asymmetry, putting the extra value on the positive side, which no standard two's complement range does. D uses 2¹⁰ instead of 2⁹, as if all ten bits carried magnitude plus a separate sign. The asymmetry exists because zero uses one pattern and the leading 1 pattern is assigned to −512.`,
+        question: `GATE-style MCQ (1 mark). The hexadecimal number 0x2A equals
+
+(A) 32
+(B) 42
+(C) 44
+(D) 52`,
+        answer: `The correct choice is **(B): 42**.
+
+0x2A = 2·16 + 10 = 32 + 10 = 42.
+
+(A) treats A as 0; (C) treats A as 12? 2·16+12 = 44; (D) confuses the digits. Trap: hex digits A-F are 10-15.
+`,
       },
       {
-        question: `Practice: Interpreting 11100110 as an 8-bit two's complement integer gives which value? A) +26 B) −25 C) −26 D) 230`,
-        answer: `Correct: C. Invert 11100110 to 00011001, add 1 to get 00011010 = 26, and attach the negative sign from the leading 1, giving −26. A has the right magnitude but drops the sign operation. B is the magnitude before adding 1, the result of inverting only, which is the one's complement reading rather than two's complement. D is the unsigned value of the same pattern, 128 + 64 + 32 + 4 + 2 = 230, a correct expansion under the wrong format. Decoding must therefore state format before applying weights.`,
+        question: `GATE-style MCQ (1 mark). The range of values representable in 8-bit two's complement is
+
+(A) −127 to 127
+(B) −128 to 127
+(C) 0 to 255
+(D) −128 to 128`,
+        answer: `The correct choice is **(B): −128 to 127**.
+
+The $2^8 = 256$ patterns split as 128 negative values (10000000 to 11111111, i.e. −128 to −1), one zero, and 127 positive values.
+
+(A) is the sign-magnitude/one's-complement range, (C) is unsigned, (D) would need 257 values. Trap: the range is asymmetric because there is no negative zero.
+`,
       },
       {
-        question: `Practice: An 8-bit signed fixed-point value with 3 fractional bits stores pattern 11110100. What value does it represent? A) −12 B) 30.5 C) −1.5 D) −0.75`,
-        answer: `Correct: C. Decode the stored integer first: inverting 11110100 gives 00001011, adding 1 gives 00001100 = 12, so the stored integer is −12. Three fractional bits scale by 2³ = 8, and −12/8 = −1.5. A stops after decoding and forgets the fixed-point scaling. B reads the pattern unsigned as 244 and scales, giving 30.5, the wrong interpretation. D divides by 16 as though there were 4 fractional bits, misreading the stated format. The order matters: signed integer first, then one division by the stated power of two.`,
+        question: `GATE-style MCQ (1 mark). Read the 8-bit pattern 0xFF as a signed two's complement integer.
+
+(A) 255
+(B) −1
+(C) −0
+(D) −127`,
+        answer: `The correct choice is **(B): −1**.
+
+0xFF = 1111 1111. Sign bit 1, so decode: −128 + 64 + 32 + 16 + 8 + 4 + 2 + 1 = −1. Or negate: NOT gives 00000000, plus 1 is 00000001, negated is −1.
+
+(A) is the unsigned reading; (C) is the one's-complement reading; (D) is sign-magnitude (1 1111111). Trap: the same bits, four interpretations.
+`,
       },
       {
-        question: `Practice: In binary32 the exponent field is all ones and the fraction field is all zeroes. What is represented? A) NaN B) A subnormal number C) Positive or negative infinity, by the sign bit D) Zero`,
-        answer: `Correct: C. An all-ones exponent with zero fraction is the infinity encoding, with the sign bit choosing +∞ or −∞. A, NaN, also uses an all-ones exponent but requires a nonzero fraction, so the zero fraction rules it out. B, subnormal, is the all-zero exponent with nonzero fraction case, the opposite exponent extreme. D, zero, uses all-zero exponent and all-zero fraction. Special values are decoded from the exponent field first and the fraction second, and confusing the two all-same field patterns is the standard trap.`,
+        question: `GATE-style MCQ (1 mark). Which 8-bit signed two's complement addition overflows?
+
+(A) 90 + 70
+(B) −56 + 100
+(C) 50 + 30
+(D) −40 − 3`,
+        answer: `The correct choice is **(A): 90 + 70**.
+
+90 + 70 = 160 > 127, and both operands are positive while the bit result is negative: overflow. Bits: 01011010 + 01000110 = 10100000 = −96 signed.
+
+(B) −56 + 100 = 44 (no overflow; mixed signs), (C) 80 (fits), (D) −43 (fits). Trap: (B) has a carry out? 11001000 + 01100100 = 100101100: carry out 1, yet no signed overflow. Carry and overflow differ.
+`,
       },
       {
-        question: `Practice: Which decimal fraction has an exact finite binary representation? A) 1/3 B) 1/5 C) 3/8 D) 1/10`,
-        answer: `Correct: C. Reduce each fraction first. The fraction 3/8 is already reduced and its denominator is 8, a power of two, so it terminates: doubling gives binary 0.011, because one eighth is the third binary place. Option A has reduced denominator 3, an odd factor larger than 1, so its binary expansion repeats and can only be rounded. Option B has denominator 5, the same repeating problem. Option D has denominator 10, which reduces no further and keeps a factor 5 after the factor 2 is removed, so it also repeats. The test is never whether the decimal looks simple. It is whether the reduced denominator is a power of two.`,
+        question: `GATE-style MCQ (1 mark). The binary32 pattern 0x3F800000 represents
+
+(A) 0.0
+(B) 1.0
+(C) 2.0
+(D) 255.0`,
+        answer: `The correct choice is **(B): 1.0**.
+
+0x3F800000 = 0 01111111 000…0: sign 0, exponent field 127 → 2^0, fraction 0 → significand 1.0. Value 1.0.
+
+(A) is 0x00000000; (C) is 0x40000000; (D) confuses the exponent field with a value. Trap: exponent field 127, not 0, is the exponent zero.
+`,
       },
       {
-        question: `Practice: In Booth's algorithm the examined pair Q0 and Q minus 1 is 10. What operation is performed before the arithmetic shift? A) Add M B) No operation C) Subtract M D) Shift left`,
-        answer: `Correct: C. Pair 10 is a falling edge in the multiplier scan, a run of 1s starting, so the algorithm subtracts the multiplicand M from accumulator A, then arithmetic-shifts right. A is pair 01, the rising edge where a run of 1s ends. B is pairs 00 and 11, inside or between runs where no add or subtract is needed. D reverses the shift direction and would move the product the wrong way, corrupting every later pair. The pair table in order is 00 and 11 no operation, 01 add, 10 subtract.`,
+        question: `GATE-style MCQ (1 mark). In IEEE 754 binary32, a value with exponent field 0 and nonzero fraction is
+
+(A) zero
+(B) a normal number with exponent −127
+(C) a subnormal number with value 0.F × 2^−126
+(D) infinity`,
+        answer: `The correct choice is **(C)**.
+
+Exponent field 0 is reserved: fraction 0 is zero, and fraction nonzero is subnormal, with no hidden leading 1 and fixed exponent −126.
+
+(A) needs fraction 0; (B) is the naive bias arithmetic that the standard deliberately overrides; (D) is exponent field 255 with fraction 0. Trap: the formula changes at the reserved exponents.
+`,
       },
       {
-        question: `Practice: In restoring division a trial remainder comes out negative. What happens to that quotient bit and remainder? A) Quotient bit 1, keep the negative remainder B) Quotient bit 0, restore by adding the divisor back C) Quotient bit 0, keep the negative remainder for the next step D) Restart the division`,
-        answer: `Correct: B. A negative trial means the divisor did not fit at this bit position, so the quotient bit is 0 and restoring adds the divisor back to recover the previous partial remainder before shifting on. A keeps a negative remainder, which the nonnegative remainder invariant forbids in restoring division. C describes non-restoring division, which keeps the signed remainder and corrects only at the end, a different algorithm from the one named. D is never needed, because restoring is defined for every negative trial.`,
+        question: `GATE-style MCQ (1 mark). At 4 bits, add 5 + (−3) in one's complement, including the end-around carry.
+
+(A) 0010, i.e. 2
+(B) 0011, i.e. 3
+(C) 0001, i.e. 1
+(D) 1111, i.e. −0`,
+        answer: `The correct choice is **(A): 0010 (2)**.
+
+5 = 0101 and −3 = 1100 (invert 0011). Sum: 0101 + 1100 = 1 0001. Carry out 1, so add it back: 0001 + 1 = 0010 = 2. ✓
+
+(D) is what you get from 3 + (−3) = 1111 with no carry: the negative zero, numerically 0 but a second pattern. (B) forgets the end-around carry; (C) forgets it and misreads. Trap: in one's complement a carry out must be folded back into the LSB.
+`,
       },
       {
-        question: `Practice: A binary32 addition renormalises to guard 1, round 0 and sticky 1, with retained last bit 0. Round-to-nearest-even gives: A) Truncate, because round is 0 B) Round up, because guard plus sticky is above a tie C) Round down to even, exact tie D) Overflow to infinity`,
-        answer: `Correct: B. Guard 1 alone would be an exact tie, and ties go to the even candidate, here truncation. Sticky 1 means discarded bits beyond round are nonzero, so the exact result is strictly above the tie point and must round up in magnitude, setting the retained last bit to 1. A looks only at the round bit and ignores both guard and sticky, the exact information the three extra bits exist to keep. C is the tie rule misapplied to a non-tie. D would require the exponent to overflow its field, which rounding the significand does not do here.`,
+        question: `GATE-style MCQ (1 mark). Consecutive Gray-code words differ in exactly one bit. Which property follows?
+
+(A) Gray code is a weighted binary code.
+(B) A single-bit error in a Gray-coded position sensor cannot produce a wildly wrong reading on a transition.
+(C) Gray code halves the number of bits needed.
+(D) Gray code is another name for BCD.`,
+        answer: `The correct choice is **(B)**.
+
+Because only one bit changes between adjacent values, a sensor reading at the boundary can be off by at most one position (or ambiguous in that single bit), not by a large jump as with plain binary (where 0111 → 1000 flips four bits).
+
+(A) is false: Gray is not weighted; decoding requires XOR-shift. (C) is false: same number of bits. (D) is false: BCD is per-digit. Trap: Gray code is about adjacency, not magnitude.
+`,
       },
       {
-        question: `Practice: Which binary32 pattern encodes 2 to the minus 130? A) Sign 0, exponent 01111101, fraction with leading 1 B) Sign 0, exponent 00000000, fraction 00010000000000000000000 C) Sign 0, exponent 00000000, fraction 10000000000000000000000 D) Sign 0, exponent 01111110, fraction 00010000000000000000000`,
-        answer: `Correct: B. The value is below the smallest normal 2 to the minus 126, so the exponent field must be zero and the significand is 0.f times 2 to the minus 126. The required f is 2 to the minus 4, giving fraction bits 0001 followed by zeroes. A encodes a normal number at exponent minus 2 with implicit leading 1, far larger. C is the subnormal 2 to the minus 127, one factor of two too large. D uses a normal exponent field with a fraction redundant form, which is a different and larger value.`,
+        question: `GATE-style written question (2 marks).
+(a) Convert 1101.011₂ to decimal and hexadecimal.
+(b) Convert 0xB6 to binary and decimal.`,
+        answer: `**(a)** Integer part 1101 = 13; fraction .011 = 1/4 + 1/8 = 0.375. So 13.375.
+Hex: 1101 . 0110 (pad the fraction to 4 bits) = D.6 = 13 + 6/16 = 13.375 ✓.
+
+**(b)** 0xB6 = 1011 0110. Decimal: 128 + 32 + 16 + 4 + 2 = 182 (or 11·16 + 6 = 182).
+
+Trap: padding the fraction with zeros on the right (not the left) before grouping for hex.
+`,
       },
       {
-        question: `Practice: In 4-bit one's complement, 5 minus 3 is computed by adding 0101 and 1100. The raw sum and final result are: A) 0001, no adjustment B) 10001 raw, end-around carry gives 0010 C) 0001 after discarding carry, value 1 D) 1101, value minus 2`,
-        answer: `Correct: B. The raw addition 0101 plus 1100 is 10001. The carry out of the sign bit is returned to the least significant bit by end-around carry, so 0001 plus 1 gives 0010, value 2. A is the result of ignoring the carry, the standard one's complement error. C discards the carry as two's complement addition would, which is the wrong arithmetic for this format. D is the unadjusted result of 3 minus 5 in this format, the subtraction with the operands reversed.`,
+        question: `GATE-style written question (2 marks). Represent −25 at 8 bits in sign-magnitude, one's complement and two's complement. Give the range of each encoding and the hex of the two's complement form.`,
+        answer: `25 = 0001 1001.
+Sign-magnitude: 1001 1001 (0x99).
+One's complement: 1110 0110 (0xE6).
+Two's complement: 1110 0111 (0xE7).
+
+Ranges at 8 bits: SM and 1s are −127..127; 2s is −128..127.
+
+Decode check for 2s: 1110 0111 = −128 + 64 + 32 + 4 + 2 + 1 = −25 ✓.
+
+Trap: only the two's complement form is the bit pattern of the integer mod 256 (231 = 0xE7); the others are separate encodings.
+`,
       },
       {
-        question: `Practice: Adding BCD digits 7 plus 5 in one nibble gives binary 1100. What correction and digit result follow? A) No correction, digit is invalid pattern 1100 B) Add 0110, digit 0010 with decimal carry 1 C) Add 0110, digit 1100 with carry 1 D) Subtract 0110, digit 0110`,
-        answer: `Correct: B. Seven plus five is twelve in decimal, which exceeds the largest BCD digit 9, so the nibble sum 1100 needs the plus 6 correction. Adding 0110 gives 1 0010 in binary: the low nibble 0010 is the correct ones digit 2, and the fifth bit is the decimal carry to the next digit. A leaves an invalid BCD pattern, since 1100 is outside 0000 to 1001. C adds the correction but then keeps the uncorrected nibble, contradicting its own addition. D subtracts, which would move the digit away from the correct 2.`,
+        question: `GATE-style written question (2 marks). At 4 bits, compute (−5) + (−4) and 5 − 7 using two's complement. For each, give the bit result, the signed value, and the overflow flag.`,
+        answer: `**(−5) + (−4).** −5 = 1011, −4 = 1100. Sum: 1011 + 1100 = 1 0111: result bits 0111 = 7, carry out 1. Signed expected −9, outside [−8, 7] → overflow 1 (both operands negative, result positive). The carried bit 1 in the fifth position is the correct sign of −9 = 1 0111 in 5 bits.
+
+**5 − 7.** 5 = 0101, 7 = 0111, so −7 = 1001. 0101 + 1001 = 1110 = −2 ✓, carry out 0, no overflow (the expected −2 is in range). Note the "borrow" sense: since the final carry is 0, a borrow occurred in the unsigned reading.
+
+Trap: in the first sum a carry out appears and the signed result is still wrong; in the second no carry appears and the result is right.
+`,
       },
       {
-        question: `Practice: A Hamming(7,4) word fails the position-4 and position-1 checks but passes position-2. Which bit is flipped? A) Position 1 B) Position 2 C) Position 5 D) Position 7`,
-        answer: `Correct: C. The failed checks are syndrome bits 4 and 1, reading as binary 101, value 5, which names position 5 exactly. A names only the check that failed in the 1s place and ignores that the 4s check also failed, which a position-1 error cannot cause. B would fail only the position-2 check, the one that passed here. D, position 7, is in all three check groups and would fail all three checks, giving syndrome 111. The syndrome is the error address, not a count of failed checks.`,
+        question: `GATE-style written question (2 marks). Multiply 6 × 7 using shift-add at 4 bits: list the partial products and the final product, and state how many bits the exact product needs.`,
+        answer: `6 = 0110, 7 = 0111. Multiplier bits 0,1,2 are all 1, so the partial products are 0110 (6), 01100 (12), 011000 (24). Sum: 6 + 12 + 24 = 42 = 101010₂.
+
+The exact product of two 4-bit numbers can need up to 8 bits (max 15·15 = 225), though 42 fits in 6. Keeping only the low 4 bits would give 1010 = 10, the wrong answer.
+
+Trap: partial products are shifted, not just repeated; and the accumulator must be wide enough.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Use Booth's algorithm at 4 bits to compute 3 × (−4). Show the decisions and the final register contents.`,
+        answer: `M = 0011 (3), Q = 1100 (−4), A = 0000, q₋₁ = 0. Pairs from the LSB:
+
+| step | (Q₀, q₋₁) | action | A | Q | q₋₁ |
+|---|---|---|---|---|---|
+| 1 | (0,0) | none | 0000 | 1100 | 0 |
+| 1′ | | shift | 0000 | 0110 | 0 |
+| 2 | (0,0) | none | 0000 | 0110 | 0 |
+| 2′ | | shift | 0000 | 0011 | 0 |
+| 3 | (1,0) | A − M | 1101 | 0011 | 0 |
+| 3′ | | shift | 1110 | 1001 | 1 |
+| 4 | (1,1) | none | 1110 | 1001 | 1 |
+| 4′ | | shift | 1111 | 0100 | 1 |
+
+AQ = 1111 0100 = −12 ✓ (11110100₂ as 8-bit two's complement: −128+64+32+16+4 = −12).
+
+Trap: the shift must be arithmetic (sign-filled), and q₋₁ remembers the bit shifted out of Q.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Divide 11 by 3 at 4 bits with restoring division: show the remainder after each step, the quotient bits, and verify the result.`,
+        answer: `D = 0011, dividend 1011, R = 0000.
+
+| step | bit | R after bring-down | R − D | q bit | R kept |
+|---|---|---|---|---|---|
+| 1 | 1 | 0001 | −2 | 0 | 0001 |
+| 2 | 0 | 0010 | −1 | 0 | 0010 |
+| 3 | 1 | 0101 | 2 | 1 | 0010 |
+| 4 | 1 | 0101 | 2 | 1 | 0010 |
+
+Quotient 0011 = 3, remainder 0010 = 2. Verify 11 = 3·3 + 2 ✓.
+
+Trap: each step shifts the remainder left and brings down one dividend bit before the trial subtraction; after a failed trial the remainder must be restored, not kept.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Work in signed Q3.5 at 8 bits.
+(a) Give the resolution and range.
+(b) Encode 2.75 and −1.25.
+(c) Encode 0.1 as closely as possible and state the rounding error.`,
+        answer: `(a) Resolution 2⁻⁵ = 0.03125; range [−4, 4 − 0.03125] = [−4, 3.96875].
+
+(b) 2.75·32 = 88 = 0101 1000. −1.25·32 = −40 = 1101 1000 (check: −128 + 64 + 16 + 8 = −40).
+
+(c) 0.1·32 = 3.2, rounds to 3 → 0.09375. Error 0.1 − 0.09375 = 0.00625, below half a resolution 0.015625. The stored value is 0000 0011.
+
+Trap: forgetting the scale in (b) (storing the decimal 2.75 directly is impossible in an integer register) and mixing up the number of fractional bits.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). (a) Encode 0.15625 in binary32.
+(b) Decode 0xC2C80000, giving sign, exponent, significand and value.`,
+        answer: `(a) 0.15625 = 5/32 = 0.00101₂ = 1.01₂ × 2^−3. Sign 0; exponent field −3 + 127 = 124 = 01111100; fraction 0100…0. Bits: 0011 1110 0010 0000 … = 0x3E200000.
+
+(b) 0xC2C80000 = 1100 0010 1100 1000 …: sign 1; exponent field 10000101 = 133 → 133 − 127 = 6; fraction 1001000… = 1/2 + 1/16 = 0.5625, significand 1.5625. Value −1.5625 × 64 = −100.
+
+Trap: the fraction is a sum of negative powers of 2, and the second parameter in N(μ, σ²) has nothing to do here; exponent field 133 means 2⁶, not 2¹³³.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). (a) Encode 2^−140 in binary32 and give the relative precision (ULP divided by value).
+(b) In binary32, compute 2²⁴ + 1 and 2²⁴ + 3 exactly by hand, stating the rounding rule.`,
+        answer: `(a) 2^−140 = F·2^−149 with F = 2⁹ = 512 = 0x200, so exponent field 0, fraction 0000 0000 0010 0000 … and bits 0x00000200. ULP/value = 2^−149/2^−140 = 2^−9, i.e. only 9 bits of relative precision.
+
+(b) Just above 2²⁴ the ULP is 2. 2²⁴ + 1 is exactly halfway between 2²⁴ and 2²⁴ + 2; ties round to even, and 2²⁴ has an even last significand bit, so it rounds to 2²⁴. 2²⁴ + 3 is halfway between 2²⁴ + 2 (last bit 1, odd) and 2²⁴ + 4 (last bit 0, even), so it rounds to 2²⁴ + 4. Hence 2²⁴ + 1 == 2²⁴ in binary32 arithmetic.
+
+Trap: "adding a positive number always increases it" fails in floating point, and the result depends on the tie rule.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks).
+(a) Why is 0.1 + 0.2 different from 0.3 in binary64?
+(b) Give binary32 values a, b, c with (a + b) + c ≠ a + (b + c).`,
+        answer: `(a) A binary fraction represents exactly the numbers whose denominator is a power of 2. 0.1 = 1/10 has a denominator with a factor 5, so its binary expansion 0.000110011… repeats forever and must be rounded to the nearest binary64 value. 0.2 and 0.3 are rounded too, and the rounded sum of the first two differs from the rounded value of 0.3: in practice 0.1 + 0.2 = 0.30000000000000004. The discrepancy is a rounding artifact, not a bug in addition.
+
+(b) Take a = 2²⁴, b = 1, c = −2²⁴ in binary32 (ULP is 2 just above 2²⁴). Then (a + b) + c: a + b rounds to 2²⁴ (tie to even), and adding c gives 0. But a + (b + c) = 2²⁴ + (1 − 2²⁴) = 2²⁴ + (−16777215) = 1 exactly. So 0 ≠ 1: floating-point addition is not associative.
+
+Trap: "equal by algebra" does not survive rounding; reorder sums (e.g., sort small terms together) when precision matters.
+`,
       },
     ],
     cheat: [
-      "Base b value: sum of digit · b^position; fractions use negative powers; state the base subscript.",
-      "Decimal to binary: integer by repeated division, read remainders upward; fraction by repeated multiplication, read integer parts downward.",
-      "Group 3 bits per octal digit and 4 bits per hexadecimal digit, padding away from the binary point.",
-      "A reduced fraction terminates in binary only when its denominator is a power of two; 1/10 repeats.",
-      "Unsigned n-bit: 0 to 2ⁿ − 1. Two's complement n-bit: −2ⁿ⁻¹ to 2ⁿ⁻¹ − 1, one zero only.",
-      "Negate in two's complement: invert all bits, add 1, keep n bits. Decode by the same steps plus sign.",
-      "Sign-extend by copying the sign bit upward; truncation can change value. Signed overflow: same-sign operands, opposite-sign result.",
-      "Binary32: 1 sign, 8 exponent bias 127, 23 fraction, implicit leading 1. All-ones exponent: infinity if fraction 0, NaN otherwise; all-zero exponent nonzero fraction: subnormal.",
-      "Booth recoding: examine pair Q0 and Q minus 1 each step — 01 add M, 10 subtract M, 00 and 11 no operation — then arithmetic-shift right; a run of 1 bits saves operations in its middle.",
-      "Restoring division restores only on a negative trial: quotient bit 0 and add the divisor back. Non-restoring never restores mid-division; it adds or subtracts by the previous remainder sign and adds the divisor once at the end only if the final remainder is negative.",
-      "GRS bits after alignment: guard is the first discarded bit, round is the next, sticky is the OR of all further discarded bits; guard 1 with sticky 1 is above a tie and rounds up, while guard alone is the exact tie for round-to-nearest-even.",
-      "Hamming(7,4) syndrome: failed checks read in the 4s, 2s and 1s places name the flipped position, so failures at 4 and 1 give syndrome 101 and position 5; syndrome 000 means no single-bit error under the single-error assumption.",
+      `Positional value: (dₖ…d₀)ᵦ = Σdᵢbⁱ, digits 0 ≤ dᵢ < b. Hex groups 4 bits, octal 3, because 16 = 2⁴ and 8 = 2³.`,
+      `Conversion: expand place values to go to decimal; repeated division (remainders bottom-up) for integer parts; repeated multiplication (integer parts top-down) for fractions. 0.1 decimal repeats forever in binary.`,
+      `Unsigned w bits: 0 to 2ʷ − 1. Addition is mod 2ʷ; the carry out is the unsigned overflow flag.`,
+      `Sign-magnitude: MSB is sign, rest is magnitude; range ±(2ʷ⁻¹ − 1); two zeros; negation flips only the sign bit.`,
+      `One's complement: negatives are the bitwise NOT of the magnitude; range ±(2ʷ⁻¹ − 1); two zeros; add with end-around carry.`,
+      `Two's complement: pattern = x mod 2ʷ; MSB weight −2ʷ⁻¹; range −2ʷ⁻¹ to 2ʷ⁻¹ − 1; negation = NOT + 1; unique zero; sign-extend to widen; negating the minimum overflows.`,
+      `Same bits, different numbers: 1011 is 11 unsigned, −3 in sign-magnitude, −4 in one's complement, −5 in two's complement. Always state width and encoding.`,
+      `Addition flags: C = carry out (unsigned). V = carry into sign XOR carry out of sign = same-sign operands with opposite-sign result. Subtraction a − b = a + ~b + 1, borrow = NOT carry.`,
+      `Shifts: logical shifts fill with 0, arithmetic right shifts fill with the sign bit. Left shift is ×2 mod 2ʷ; arithmetic right shift is floor(x/2), which is not truncation toward 0 for negatives.`,
+      `Multiplication: shift-add for unsigned (partial products, 2w-bit exact product). Booth recodes overlapping pairs: 01 → +M, 10 → −M, 00 and 11 → 0, then an arithmetic shift.`,
+      `Division: restoring subtracts when possible and restores otherwise; non-restoring keeps the negative remainder and corrects at the end. Always a = qb + r with 0 ≤ r < b; division by zero is undefined.`,
+      `Fixed point Qm.n: value = stored integer × 2⁻ⁿ; resolution 2⁻ⁿ; signed range [−2ᵐ⁻¹, 2ᵐ⁻¹ − 2⁻ⁿ]. Add only the same format; after multiplying, shift right by n; rounding error ≤ half a resolution.`,
+      `IEEE 754 binary32: 1 sign, 8 exponent (bias 127), 23 fraction. Normal (−1)ˢ(1.F)2^{E−127}; subnormal E = 0 → (−1)ˢ(0.F)2⁻¹²⁶; E = 255 → ±∞ when F = 0, else NaN.`,
+      `binary64: 1 sign, 11 exponent (bias 1023), 52 fraction. Machine epsilon is 2⁻²³ for binary32 and 2⁻⁵² for binary64; the ULP at exponent e is 2^{e−23}.`,
+      `Subnormals: spacing is fixed at 2⁻¹⁴⁹; the smallest positive binary32 is 2⁻¹⁴⁹ ≈ 1.4 × 10⁻⁴⁵; the largest subnormal is (1 − 2⁻²³)2⁻¹²⁶. Precision shrinks as the value approaches zero.`,
+      `Rounding: nearest, ties to even by default. 0.1, 0.2 and 0.3 are not exact, so 0.1 + 0.2 ≠ 0.3; addition is not associative; subtracting near-equal numbers loses precision (catastrophic cancellation); never compare floats with ==.`,
+      `BCD: 4 bits per decimal digit; patterns 1010–1111 are invalid; add with a +6 correction whenever a nibble exceeds 9. Excess-3 is BCD + 3, which is self-complementing.`,
+      `Gray code: consecutive words differ in exactly one bit; g = n XOR (n >> 1); decode by repeatedly XORing shifted copies; it is not a weighted code.`,
+      `Error detection: parity catches an odd number of bit errors; a code with Hamming distance d detects d − 1 errors and corrects floor((d − 1)/2).`,
+      `Ranges: 8-bit unsigned 0…255, SM/1s −127…127, 2s −128…127; 16-bit 2s −32768…32767; 32-bit unsigned 0…4294967295, 2s −2147483648…2147483647.`,
+      `Trap list: carry ≠ overflow; zero-extension ≠ sign-extension; truncation changes the value; BCD ≠ binary; the subnormal exponent is −126, not −127; negating the minimum overflows; signed overflow is undefined behaviour in C but wraps in Java.`,
     ],
-    recap: `Bits acquire meaning from a stated representation and width, and every range follows from counting patterns. The pattern 1011 holding 11 unsigned and minus 5 signed is the emblem: state the label first, widen by copying the sign, and never let padding cross the binary point. Positional expansion and grouping convert between bases, while the reduced-denominator rule decides whether a binary fraction terminates. Two's complement is modular negation, invert-and-add-one, which unifies signed addition and subtraction and makes carry-out and signed overflow independent events. Fixed point is a scaled integer, and IEEE 754 binary32 is sign, biased exponent and implicit-leading-one significand, with finite precision forcing alignment and rounding.`,
+    recap: `Number representation is a contract: a fixed number of bits plus an agreed encoding. Positional notation is the universal rule (sum of digit times a power of the base), and binary, octal and hexadecimal are the same rule at different bases, with hex and octal existing purely as compact groupings of bits.
+
+Signed encodings trade convenience for quirks. Sign-magnitude is intuitive but needs separate sign logic and has two zeros; one's complement fixes negation at a NOT but keeps the double zero and needs an end-around carry; two's complement wins because it is plain modular arithmetic: one zero, ordinary addition, negation as NOT + 1, and a range that is asymmetric by exactly one value. The most examined consequence is the separation of carry (unsigned) from overflow (signed), decided by the carries around the sign bit or by the same-sign/opposite-sign rule.
+
+Arithmetic at fixed width is a set of shift-and-add or compare-and-subtract algorithms: shift-add and Booth for multiplication, restoring and non-restoring for division, each with its own width and correction bookkeeping. Fixed point keeps a binary point by convention, so scales must match before adding and must be shifted after multiplying.
+
+Floating point automates the scale with three fields: sign, biased exponent and fraction. The bias allows integer comparison, the hidden leading bit buys precision, and the reserved exponents create subnormals (gradual underflow with shrinking precision), zeros, infinities and NaN. Rounding to nearest-even makes arithmetic non-associative and explains why 0.1 + 0.2 is not 0.3. Finally, decimal codes and Gray code show that bits often encode something other than a number, and the width-change rules (sign versus zero extension, truncation) decide whether a value survives a cast. The reliable exam habit: name the width and encoding, convert to two's complement, compute, then check the flags against the mathematical answer.`,
     code: {
-      title: "Verify two's complement, fixed point, and binary32 encoding",
+      title: "Number systems and arithmetic as executable checks",
       language: "python",
-      code: `import struct\nfrom fractions import Fraction\n\ndef to_twos(value, bits=8):\n    return value & ((1 << bits) - 1)\n\ndef from_twos(pattern, bits=8):\n    return pattern - (1 << bits) if pattern >> (bits - 1) else pattern\n\ndef sign_extend(pattern, old_bits, new_bits):\n    value = from_twos(pattern, old_bits)\n    return to_twos(value, new_bits), value\n\ndef terminates_binary(fr):\n    den = fr.denominator\n    while den % 2 == 0:\n        den //= 2\n    return den == 1\n\nprint(format(to_twos(-37), "08b"))\nprint(from_twos(0b11101010), from_twos(0b11111111))\nprint(sign_extend(0b11111011, 8, 16))\nprint(from_twos(0b11110100) / 8)\nprint(terminates_binary(Fraction(3, 8)), terminates_binary(Fraction(1, 10)))\nbits = struct.unpack(">I", struct.pack(">f", 13.25))[0]\nprint(hex(bits))`,
-      explanation: "Masking to n bits is the modular arithmetic that defines two's complement, so encoding −37 and decoding 11101010 back to −22 check each other. The fixed-point line divides the decoded signed integer by 2³, the termination test strips factors of two from the reduced denominator, and the struct call exposes the actual binary32 bits for 13.25, matching the hand-assembled 41540000 pattern.",
+      code: `"""Number systems and computer arithmetic, run as executable checks.
+
+Pure standard library: base conversion, two's complement with overflow flags,
+IEEE 754 binary32 via struct, BCD and Gray codes, Booth multiplication,
+restoring division and fixed point.
+"""
+import struct
+from fractions import Fraction
+
+
+def to_base(n, base):
+    digits = '0123456789ABCDEF'
+    if n == 0:
+        return '0'
+    out = ''
+    while n:
+        out = digits[n % base] + out
+        n //= base
+    return out
+
+
+def from_base(text, base):
+    return int(text, base)
+
+
+def twos(value, width):
+    """Bit pattern of value at the given width."""
+    return value & ((1 << width) - 1)
+
+
+def from_twos(bits, width):
+    return bits - (1 << width) if bits >= 1 << (width - 1) else bits
+
+
+def add_signed(a, b, width):
+    """Return (signed result, overflow)."""
+    total = a + b
+    lo, hi = -(1 << (width - 1)), (1 << (width - 1)) - 1
+    return from_twos(twos(total, width), width), not (lo <= total <= hi)
+
+
+def float32_bits(x):
+    return struct.unpack('>I', struct.pack('>f', x))[0]
+
+
+def bits_float32(bits):
+    return struct.unpack('>f', struct.pack('>I', bits))[0]
+
+
+def bcd(n):
+    return ' '.join(format(int(d), '04b') for d in str(n))
+
+
+def bcd_add(x, y):
+    """Add two nonnegative integers in packed BCD, correcting each nibble."""
+    total = 0
+    shift = 0
+    carry = 0
+    while x or y or carry:
+        digit = x % 10 + y % 10 + carry
+        carry = 1 if digit > 9 else 0
+        if carry:
+            digit -= 10
+        total += digit * (10 ** shift)
+        x //= 10
+        y //= 10
+        shift += 1
+    return total
+
+
+def gray(n):
+    return n ^ (n >> 1)
+
+
+def gray_decode(g):
+    n = g
+    shift = 1
+    while g >> shift:
+        n ^= g >> shift
+        shift += 1
+    return n
+
+
+def booth(m, q, width):
+    """Booth multiplication of two signed width-bit integers."""
+    mask = (1 << width) - 1
+    a, qb, qm1, mb = 0, q & mask, 0, m & mask
+    for _ in range(width):
+        pair = (qb & 1, qm1)
+        if pair == (1, 0):
+            a = (a - mb) & mask
+        elif pair == (0, 1):
+            a = (a + mb) & mask
+        qm1 = qb & 1
+        qb = ((qb >> 1) | ((a & 1) << (width - 1))) & mask
+        a = (from_twos(a, width) >> 1) & mask
+    return from_twos((a << width) | qb, 2 * width)
+
+
+def restoring_divide(dividend, divisor, width):
+    """Unsigned division with the restoring algorithm; returns (quotient, remainder)."""
+    r, q = 0, 0
+    for i in range(width - 1, -1, -1):
+        r = (r << 1) | ((dividend >> i) & 1)
+        q <<= 1
+        if r >= divisor:
+            r -= divisor
+            q |= 1
+    return q, r
+
+
+def q_encode(value, frac_bits):
+    """Signed fixed point: scale and round to the nearest integer."""
+    return round(Fraction(value) * (1 << frac_bits))
+
+
+def q_decode(raw, frac_bits):
+    return Fraction(raw, 1 << frac_bits)
+
+
+# ---------------------------------------------------------------- checks
+
+# Bases round-trip.
+assert to_base(42, 2) == '101010' and to_base(42, 16) == '2A' and to_base(0, 8) == '0'
+assert from_base('101101', 2) == 45 and from_base('2D', 16) == 45
+assert from_base('55', 8) == 45
+
+# Two's complement: encode, decode, negation.
+assert twos(-37, 8) == 0xDB and from_twos(0xDB, 8) == -37
+assert from_twos(twos(-1, 8), 8) == -1
+assert (twos(-37, 8) ^ 0xFF) + 1 == twos(37, 8)
+
+# Overflow: same-sign operands leaving the range.
+assert add_signed(90, 70, 8) == (-96, True)
+assert add_signed(-90, -70, 8) == (96, True)
+assert add_signed(100, 20, 8) == (120, False)
+assert add_signed(-56, 100, 8) == (44, False)
+
+# IEEE 754 binary32.
+assert float32_bits(13.25) == 0x41540000
+assert bits_float32(0xC0D00000) == -6.5
+assert float32_bits(1.0) == 0x3F800000
+assert float32_bits(2.0 ** -130) == 0x00080000
+
+# Rounding: 2^24 + 1 is a tie, rounded to even (2^24).
+assert float(bits_float32(float32_bits(2.0 ** 24 + 1))) == 2.0 ** 24
+assert float(bits_float32(float32_bits(2.0 ** 24 + 2))) == 2.0 ** 24 + 2
+assert 0.1 + 0.2 != 0.3
+
+# Codes.
+assert bcd(47) == '0100 0111'
+assert gray(47) == 56 and gray_decode(56) == 47
+assert bcd_add(27, 15) == 42
+
+# Arithmetic algorithms.
+assert booth(-3, -5, 4) == 15
+assert booth(3, -4, 4) == -12
+assert booth(6, 7, 4) == 42
+assert restoring_divide(11, 3, 4) == (3, 2)
+assert restoring_divide(7, 3, 4) == (2, 1)
+
+# Fixed point Q4.4.
+assert q_encode(3.3125, 4) == 53 and q_decode(53, 4) == Fraction(53, 16)
+assert q_decode(q_encode(-1.5, 4), 4) == Fraction(-3, 2)
+
+print('bases: 42 =', to_base(42, 2), '=', to_base(42, 8), '=', to_base(42, 16), '=', to_base(42, 10))
+print('-37 at 8 bits: 0x%02X, decoded' % twos(-37, 8), from_twos(twos(-37, 8), 8))
+print('90 + 70 at 8 bits:', add_signed(90, 70, 8), '| -56 + 100:', add_signed(-56, 100, 8))
+print('13.25 as binary32: 0x%08X | 0xC0D00000 =' % float32_bits(13.25), bits_float32(0xC0D00000))
+print('2^-130 as binary32: 0x%08X' % float32_bits(2.0 ** -130))
+print('BCD 47 =', bcd(47), '| Gray 47 =', gray(47), '| BCD 27 + 15 =', bcd_add(27, 15))
+print('Booth -3 x -5 =', booth(-3, -5, 4), '| 3 x -4 =', booth(3, -4, 4))
+print('restoring 11 / 3 =', restoring_divide(11, 3, 4))
+print('Q4.4: 3.3125 ->', q_encode(3.3125, 4), '->', q_decode(53, 4))
+print('all number-system checks passed')
+`,
+      explanation: `This script implements the chapter's conversions and algorithms from scratch and checks them against each other: base round-trips, two's complement with overflow flags, IEEE-754 encoding and decoding through struct (including a subnormal and a tie-to-even rounding), BCD, Gray code, Booth multiplication, restoring division and Q4.4 fixed point. Each block asserts its identities, so running it is a quick way to catch a wrong width, bias or correction before the exam.`,
     },
     diagram: {
-      title: "One pattern, several interpretations",
-      caption: "Width and format, stated before calculation, determine the value and the range.",
-      mermaid: `flowchart TD\n    P[Bit pattern] --> U[Unsigned] \n    P --> T[Two complement]\n    P --> F[Fixed point: stored integer divided by 2^f]\n    P --> E[IEEE 754 fields]\n    U --> R1[0 to 2^n - 1]\n    T --> R2[-2^(n-1) to 2^(n-1) - 1]\n    E --> S[Exponent all zero / all one specials]`,
+      title: "What does this bit pattern mean?",
+      caption: "Fix the width and the encoding before computing; then pick the operation and check its flags or fields.",
+      mermaid: `flowchart TD
+S[You have a bit pattern] --> Q{Width and encoding stated?}
+Q -->|No| Q1[Fix the width first, then the encoding]
+Q -->|Yes| R{What is it for?}
+R -->|Arithmetic| A[Two's complement]
+R -->|Compare magnitudes| B[Sign-magnitude]
+R -->|Legacy complement maths| C[One's complement]
+R -->|Decimal display| D[BCD or excess-3]
+R -->|Real number| E[IEEE 754]
+A --> A1{Operation}
+A1 -->|Add or subtract| A2[Check V and C separately]
+A1 -->|Multiply| A3[Shift-add or Booth, keep 2w bits]
+A1 -->|Divide| A4[Restoring or non-restoring]
+E --> E1{Exponent field}
+E1 -->|0| E2[Zero or subnormal: leading 0]
+E1 -->|1 to 254| E3[Normal: hidden leading 1]
+E1 -->|255| E4[Infinity or NaN]
+D --> D1[Correct by 6 after each nibble]`,
     },
   },
   "gate-cs-digital-logic-boolean-algebra-logic-gates-minimisation": {

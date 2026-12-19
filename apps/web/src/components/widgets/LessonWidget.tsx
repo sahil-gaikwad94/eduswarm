@@ -9,6 +9,7 @@ import { ProofSortLab } from './ProofWidgets';
 import { EigenLab, LuLab, MarkovLab, MatrixMapLab, RrefLab, SystemLab } from './LinearAlgebraWidgets';
 import { LimitLab, RiemannLab, TangentLab, TaylorLab } from './CalculusWidgets';
 import { BayesLab, CltLab, DistLab } from './ProbabilityWidgets';
+import { BasesLab, IeeeLab, TwosLab } from './NumberWidgets';
 
 /**
  * Renders an authored ```widget fence. The fence carries one JSON object with
@@ -50,6 +51,9 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'dist': return <DistLab spec={spec} />;
     case 'bayes': return <BayesLab spec={spec} />;
     case 'clt': return <CltLab spec={spec} />;
+    case 'bases': return <BasesLab spec={spec} />;
+    case 'twos': return <TwosLab spec={spec} />;
+    case 'ieee': return <IeeeLab spec={spec} />;
     default:
       return (
         <div className="lw lw-unknown" role="note">
