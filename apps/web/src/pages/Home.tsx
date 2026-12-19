@@ -20,7 +20,7 @@ import { SubjectShelf, buildSubjects } from '../components/SubjectShelf';
 import { BookPage } from './Book';
 
 export function Home() {
-  const { user, goal, topics, completed, mastery, dashboard, progress, switching, switchUniverse, choose, navigate, spaces, activeSpaceId, guest, openPalette } = useApp();
+  const { user, goal, topics, completed, mastery, dashboard, progress, switching, switchUniverse, choose, navigate, guest, openPalette } = useApp();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState('');
   const [openBook, setOpenBook] = useState<string | null>(null);
@@ -222,7 +222,6 @@ export function Home() {
         </Card>
       )}
 
-      {!guest && <SpacesShortcut activeSpaceTitle={spaces.find((s) => s.id === activeSpaceId)?.title || null} />}
 
       <section className="home-universes animate-rise" aria-label="Seas" style={{ marginTop: 26 }}>
         <div className="section-head">
@@ -312,44 +311,3 @@ export function Home() {
   );
 }
 
-/** Active Space plus next mission step, when cheaply known. */
-function SpacesShortcut({ activeSpaceTitle }: { activeSpaceTitle: string | null }) {
-  const { navigate } = useApp();
-  const [next, setNext] = useState<{ id: string; outcome: string; stepTitle: string; kind: string } | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    apiGet('/api/missions?summary=next&limit=20')
-      .then((data) => {
-        if (!alive) return;
-        const items = Array.isArray(data?.items) ? data.items : [];
-        const found = items.find((item: { nextStep?: unknown }) => Boolean(item?.nextStep)) || null;
-        if (found) setNext({ id: found.id, outcome: found.outcome, stepTitle: found.nextStep.title, kind: found.nextStep.kind });
-        setLoaded(true);
-      })
-      .catch(() => { if (alive) setLoaded(true); });
-    return () => { alive = false; };
-  }, []);
-  if (!loaded) return null;
-  const continueMission = () => {
-    if (!next) return;
-    try { sessionStorage.setItem('eduswarm.pendingMissionId', next.id); } catch { /* private mode */ }
-    navigate('missions');
-  };
-  return (
-    <Card className="continue-card animate-rise" style={{ marginTop: 18 }}>
-      <span className="continue-icon"><BookOpen size={22} /></span>
-      <div className="grow">
-        <p className="eyebrow">Spaces</p>
-        <h2>{activeSpaceTitle || 'No Space yet'}</h2>
-        <p className="muted">
-          {next ? `Next: ${next.stepTitle} · ${next.kind} — ${next.outcome}` : 'Organize goals, missions and linked sources in one Space.'}
-        </p>
-      </div>
-      <div className="continue-actions">
-        <Button variant="secondary" onClick={() => navigate('spaces')}>Spaces</Button>
-        {next && <Button iconRight={<ArrowRight size={17} />} onClick={continueMission}>Continue mission</Button>}
-      </div>
-    </Card>
-  );
-}

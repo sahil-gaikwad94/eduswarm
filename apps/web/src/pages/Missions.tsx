@@ -265,7 +265,6 @@ function MissionList({ onOpen }: { onOpen: (id: string) => void }) {
         <div className="sm-actions">
           {dashboard?.streak?.current ? <span className="h6-streak"><Flame size={13} aria-hidden /> {dashboard.streak.current}-day streak</span> : null}
           <Button icon={<Plus size={16} aria-hidden />} aria-expanded={showCreate} onClick={() => setShowCreate((v) => !v)}>New Mission</Button>
-          <Button variant="secondary" onClick={() => navigate('spaces')}>Spaces</Button>
         </div>
       </div>
 
@@ -293,11 +292,14 @@ function MissionList({ onOpen }: { onOpen: (id: string) => void }) {
         <Card className="sm-stack" aria-label="Create a mission">
           <h2>Plan a mission</h2>
           {spaces.length === 0 ? (
-            <p className="sm-muted-note">Create a Space first — every mission lives in one. <Button variant="ghost" size="sm" onClick={() => navigate('spaces')}>Go to Spaces</Button></p>
+            <p className="sm-muted-note">
+              Missions need a workspace. Create one to get started.
+              <Button variant="ghost" size="sm" onClick={async () => { await apiPost('/api/spaces', { templateId: 'tpl-gate-cs' }).catch(() => null); await refreshSpaces(); }}>Create workspace</Button>
+            </p>
           ) : (
             <>
               <div className="sm-form-grid">
-                <Select label="Space" value={spaceId} onChange={(e) => setSpaceId(e.target.value)}>
+                <Select label="Workspace" value={spaceId} onChange={(e) => setSpaceId(e.target.value)}>
                   {spaces.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
                 </Select>
                 <Input label="Weekly minutes (optional)" type="number" min={30} max={10000} value={weekly} onChange={(e) => setWeekly(e.target.value)} placeholder="Uses the Space rhythm" />
@@ -798,10 +800,6 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
     try { sessionStorage.setItem('eduswarm.pendingSourceId', sourceId); } catch { /* private */ }
     navigate('sources');
   };
-  const goSpace = () => {
-    try { sessionStorage.setItem('eduswarm.pendingSpaceId', mission.spaceId); } catch { /* private */ }
-    navigate('spaces');
-  };
 
   const renderConcepts = (step: PublicStep) => (
     <div className="sm-chips" aria-label="Concepts">
@@ -1009,7 +1007,7 @@ function MissionDetail({ missionId, onBack, onOpenMission }: { missionId: string
     <div className="sm-stack">
       <div className="sm-actions">
         <Button variant="ghost" size="sm" icon={<ArrowLeft size={15} aria-hidden />} onClick={onBack}>All missions</Button>
-        <Button variant="ghost" size="sm" onClick={goSpace}>Space: {spaceName}</Button>
+        <span className="sm-muted-note">Workspace: {spaceName}</span>
       </div>
 
       <Card className="sm-stack sky-mission-dossier" data-status={mission.status}>

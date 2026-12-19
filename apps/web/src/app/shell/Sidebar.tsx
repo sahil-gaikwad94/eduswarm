@@ -118,7 +118,6 @@ export function Sidebar() {
         <p className="nav-group-label">Collections</p>
         <NavItem page="progress" icon={<Trophy />} label="Progress" active={(c) => c === 'progress'} />
         <NavItem page="sources" icon={<Library />} label="Source Library" active={(c) => c === 'sources'} />
-        <NavItem page="spaces" icon={<FolderOpen />} label="Spaces" active={(c) => c === 'spaces'} />
         <NavItem page="missions" icon={<Target />} label="Missions" active={(c) => c === 'missions'} />
         <NavItem page="plan" icon={<BookMarked />} label="Today's plan" active={(c) => c === 'plan'} />
       </nav>

@@ -11,7 +11,7 @@ export const API = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? '' : '
 export type Page =
   | 'dashboard' | 'plan' | 'lesson' | 'practice' | 'kit-practice'
   | 'discover' | 'library' | 'sources' | 'progress' | 'mistakes' | 'profile' | 'chat'
-  | 'spaces' | 'missions';
+  | 'missions';
 /** 'practice' is the ONE practice destination (Quests/Drills/Challenges/Community).
  *  'kit-practice' remains in the union only as a legacy alias: navigate() in
  *  store.tsx normalizes it to 'practice' + Quests tab + quiz runner preselect.

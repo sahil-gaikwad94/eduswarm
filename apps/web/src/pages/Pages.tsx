@@ -20,7 +20,6 @@ const Progress = lazy(() => import('./Progress').then((m) => ({ default: m.Progr
 const Discover = lazy(() => import('./Discover').then((m) => ({ default: m.Discover })));
 const Sources = lazy(() => import('./Sources').then((m) => ({ default: m.Sources })));
 const Agora = lazy(() => import('./Agora').then((m) => ({ default: m.Agora })));
-const Spaces = lazy(() => import('./Spaces').then((m) => ({ default: m.Spaces })));
 const MissionsPage = lazy(() => import('./Missions').then((m) => ({ default: m.MissionsPage })));
 
 function PageSkeleton() {
@@ -92,7 +91,6 @@ function RoutedPage({ page }: { page: ReturnType<typeof useApp>['page'] }) {
     case 'progress': return <Progress />;
     case 'profile': return <Profile />;
     case 'practice': return <Agora />;
-    case 'spaces': return <Spaces />;
     case 'missions': return <MissionsPage />;
     // A stale stored page from an older build lands on Home, never a blank screen.
     default: return <Home />;

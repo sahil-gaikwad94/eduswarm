@@ -375,11 +375,6 @@ export function Profile() {
           <span className="prof-nav-copy"><b>Missions</b><small>Quests planned from your goals</small></span>
           <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
         </button>
-        <button type="button" className="prof-nav-row" onClick={() => navigate('spaces')}>
-          <span className="prof-nav-icon" aria-hidden><FolderOpen size={17} /></span>
-          <span className="prof-nav-copy"><b>Spaces</b><small>Study rooms, goals and sources</small></span>
-          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
-        </button>
       </nav>
 
       <Card className="profile-week animate-rise" style={{ marginTop: 16 }}>
