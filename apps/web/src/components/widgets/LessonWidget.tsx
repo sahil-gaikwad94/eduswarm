@@ -24,6 +24,7 @@ import { DeclaratorLab } from './DeclaratorWidgets';
 import { CallStackLab } from './RecursionWidgets';
 import { RecursionTreeLab } from './RecursionTreeWidgets';
 import { OperationArena } from './StructureWidgets';
+import { CircularQueueLab } from './QueueWidgets';
 import { AvlLab, TreeLab } from './TreeWidgets';
 
 /**
@@ -84,6 +85,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'callstack': return <CallStackLab spec={spec} />;
     case 'rectree': return <RecursionTreeLab spec={spec} />;
     case 'oparena': return <OperationArena spec={spec} />;
+    case 'circular': return <CircularQueueLab spec={spec} />;
     case 'treelab': return <TreeLab spec={spec} />;
     case 'avl': return <AvlLab spec={spec} />;
     default:

@@ -1592,6 +1592,12 @@ Evaluate: \`3 4 5 2 - * +\` → 5 2 − = 3, 4 3 × = 12, 3 + 12 = 15. Check inf
 **Trace**, capacity 4, no count, front = rear = 0:
 enqueue 10 (rear 1), 20 (2), 30 (3): now \`(3+1)%4 == 0 == front\`, so full with 3 elements; dequeue (front 1) frees a slot; enqueue 40 (rear 0).
 
+\`\`\`widget
+{"kind":"circular"}
+\`\`\`
+
+**Try it.** Start at capacity 4 in count mode and enqueue four values: rear wraps onto front while count still says full, so the two pointers alone now read as empty. Switch to sacrificed slot and the same state contradicts the scheme's invariant (the log records the switch); one dequeue restores it. Then enqueue until full and press enqueue once more: the reserved slot is why the operation is rejected instead of making rear equal front.
+
 > **Common traps.** Confusing full and empty when \`front == rear\` (hence the count or the sacrificed slot), and forgetting to wrap *both* indices.
 
 **Applications.** BFS frontier, CPU ready queues, printer and packet buffers, producer-consumer pipelines.
