@@ -2295,165 +2295,570 @@ C2 --> C7`,
     },
   },
   "gate-cs-computer-organization-and-architecture-i-o-organisation-interrupts-dma-memory-mapped-i-o": {
-    intro: `Think of a busy workshop waiting for parts from a side entrance. Checking the entrance every minute wastes the workday, a bell summons help only when a part arrives, and a trolley booked once can carry a whole batch without tying up the worker. I/O organisation is how a CPU communicates with devices that operate at their own speeds and times through controllers exposing registers such as DATA, STATUS and CONTROL. A keyboard, disk, network interface and sensor differ in transfer size, timing, format and error behaviour, so the CPU does not touch raw device signals directly. Three classic transfer methods divide the work differently. In programmed I/O the CPU polls status and moves every word itself. In interrupt-driven I/O the device signals when service is needed, the CPU runs a handler, and the CPU still moves the data. In Direct Memory Access (DMA) the CPU configures the transfer and a DMA controller moves a whole block between device and memory, usually interrupting only at completion. Who waits, who moves each byte and how much CPU time is consumed are the questions that separate the three methods.`,
-    foundations: `An I/O controller is hardware that manages the device-side interface; a device driver is operating-system software that programs that controller. Typical controller registers are DATA for the transferred value, STATUS for ready, busy and error bits, CONTROL or COMMAND for starting and configuring operations, and address and count registers for DMA. A status bit reports readiness; it is not the data. Memory-mapped I/O (MMIO) places controller registers at addresses in the memory address space, accessed by loads and stores at illustrative addresses such as 0x40001000 for DATA, 0x40001004 for STATUS and 0x40001008 for CONTROL. Isolated or port-mapped I/O uses a separate port space and special instructions. An interrupt request (IRQ) asks for CPU attention, an acknowledge accepts or identifies it, a vector selects the handler entry, and end-of-interrupt (EOI) or source clearing completes the protocol. Maskable interrupts can be disabled by a mask, non-maskable interrupts cannot be disabled by the ordinary mask, and priority decides among simultaneous requests. Interrupt latency ends at handler start and excludes ISR execution time. A DMA controller is a bus master configured with source, destination, count, direction and control, and bus arbitration decides which master uses a shared bus.`,
+    intro: `A processor without I/O is a calculator. Talking to devices is where the interesting engineering lives, because devices are slow, asynchronous, and often need to move large blocks while the CPU has better things to do. The core question of this chapter is who does the work: the CPU waiting (programmed I/O), the CPU being notified (interrupts), or a dedicated engine (DMA).
+
+Each answer has a cost model. Polling is simple and wastes CPU time proportional to the wait. Interrupts free the CPU but pay a fixed handling cost per event, and they introduce latency and priority complexity. DMA adds setup and bus-contention costs but frees the CPU for the whole transfer. Choosing well requires the arithmetic: words, device time per word, CPU overhead per word or per interrupt, and setup cost.
+
+Around that core sit the structures: device controllers with registers, the two ways to expose those registers (memory-mapped versus isolated port space), the bus and its arbitration, buffering to smooth rate mismatches, and the cache-coherence complications when a device writes memory behind the CPU's back. For GATE CSE the exam asks for cycle counts, latency components, DMA word counts, bus bandwidth arithmetic and the right method for a given scenario. This chapter develops all of it and includes an interactive timeline where you can race the three strategies and watch the CPU time split.`,
+    prereq: `This chapter assumes the CPU organisation basics from earlier chapters. Use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Clock and cycles | Convert a cycle count to time | time = cycles × clock period |
+| Addressing | Read M[address] and register numbers | Memory-mapped registers are just addresses |
+| Interrupts | Know that an event can divert execution | Save context, jump to a handler, return |
+| Bus basics | Distinguish address, data and control lines | One transfer = one bus transaction |
+| Arithmetic | Compute ratios and percentages | utilisation = busy time / total time |
+| Latency | Add components in sequence | latency = detect + acknowledge + save + vector |
+| Binary units | Convert KB, MB and word counts | 1 KB = 1024 B, a word is often 4 B |
+| Timing diagrams | Read a handshake request/acknowledge | Ready and valid signs on a transfer |
+
+One warm-up in the chapter's language: if a device needs 5 units per word and there are 32 words, the device alone needs 160 units; every strategy pays that, and they differ only in what the CPU adds.`,
+    foundations: `Throughout, a device controller exposes registers (data, status, control), the CPU executes instructions, and the bus carries address, data and control between them.
+
+- **Programmed I/O (polling):** the CPU repeatedly reads the status register and transfers when ready. CPU time = wait time plus transfer time, per word.
+- **Interrupt-driven I/O:** the device raises an interrupt request (IRQ) when ready; the CPU finishes the current instruction, acknowledges, saves context, jumps to an ISR through the vector table, transfers, and returns (RTI/IRET).
+- **Interrupt latency:** the time from the IRQ to the start of the handler = detection/priority resolution + acknowledge + context save + vector fetch. It does not include the handler's execution.
+- **Interrupt nesting/priority:** a higher-priority IRQ can preempt a lower-priority handler; masking disables interrupts temporarily.
+- **DMA:** a DMA controller is programmed with source, destination, count and direction; it moves words directly to/from memory, stealing bus cycles, and raises a completion interrupt.
+- **DMA modes:** burst (holds the bus for a whole transfer), cycle stealing (one cycle at a time, slowing the CPU), transparent (takes cycles the CPU is not using).
+- **Bus arbitration:** daisy chain, centralised parallel, or distributed; the master for a transaction is chosen by a grant.
+- **Synchronous vs asynchronous bus:** fixed clocked transfers versus handshaked (request/acknowledge) transfers.
+- **Memory-mapped I/O:** device registers occupy ordinary address space (use normal load/store); **isolated (port-mapped) I/O** uses a separate address space and special instructions (IN/OUT).
+- **Buffering:** single/double buffering smooths the producer–consumer rate mismatch; scatter-gather lets DMA handle non-contiguous lists.
+- **Coherence for DMA:** the device sees memory, not caches, so the CPU may have stale data (cache invalidate) or a dirty block may not be written (flush). Consistent DMA mappings handle this.`,
     concepts: [
       {
-        title: "Three ways to fetch a parcel: watch the door, hear a doorbell, or send a forklift",
-        body: `Imagine data arriving as parcels at a loading door, and imagine the processor as a cook who would rather keep cooking than stand at that door. A device controller is the parcel office at the door, with three slots the cook can inspect: the DATA slot where the parcel itself rests, the STATUS slot whose ready flag announces that a parcel is waiting, and the CONTROL slot where the cook writes instructions such as start or interrupt me when ready. In polling, the cook walks to the door again and again asking whether the flag is set, and walks back empty-handed every time it is not. In interrupt-driven I/O, the parcel office rings a bell the moment a parcel lands, the cook stops, follows the bell number to the right handler, collects the parcel in person, resets the office flag and returns to cooking. In Direct Memory Access, or DMA, the cook fills in a delivery form once, describing where the trolley load should go and how much it contains, and a forklift driver moves the whole load to the shelves alone, ringing once when the job is finished. One keypress illustrates the bell method: the flag rises, the bell rings, the handler reads STATUS, then DATA, then clears the source, and the cook resumes. The forklift appears only when the load is a trolley rather than a single parcel.`,
+        title: "The I/O problem and device controllers",
+        body: `I/O is the interface between a processor that executes in nanoseconds and devices that respond in microseconds to milliseconds.
+
+**The controller.** Each device is attached through a controller that presents a small set of registers to the CPU:
+- **data** (a byte/word buffer),
+- **status** (ready, busy, error bits),
+- **control** (commands, interrupt enable).
+
+The CPU never touches the device directly; it reads and writes these registers, and the controller's hardware drives the physical device on the other side. Software that manages it is the **device driver**.
+
+**The rate gap.** A 3 GHz CPU executes a few instructions per nanosecond; a disk seek is milliseconds (millions of cycles) and a network packet arrival is microseconds. The gap is why waiting, interrupting and DMA are all needed: each hides the mismatch differently.
+
+**Synchronisation.** The CPU and device must agree on when data is valid: a ready bit (polling), an interrupt, or a DMA completion. The handshake is the contract.
+
+> **Common traps.** Treating device registers as ordinary memory (they can change behind the program's back, and reads may have side effects), and forgetting that the controller, not the CPU, does the actual device timing.
+
+**Quick self-check.** If a device takes 2 ms per transfer and the CPU runs at 1 GHz, that is about 2 million CPU cycles: enough to make any per-word CPU involvement expensive.`,
       },
       {
-        title: "Controllers, drivers and registers with side effects",
-        body: `The controller translates device electrical and protocol behaviour into bus-visible registers; the driver is software that writes those registers, handles interrupts and reports completion to the operating system. Calling the driver a circuit or the controller a routine mixes hardware with software. A simple input controller exposes DATA holding the newest byte, STATUS.READY set to 1 when a valid byte waits, and CONTROL.IE enabling interrupts. Software must check readiness before trusting DATA, by polling or by interrupt. Device registers need not behave like RAM: a register may be read-only, write-only, write-one-to-clear or read-to-clear, and reading STATUS or DATA can clear a flag or start an action. Access order, width, count and repetition therefore matter, and systems use volatile accesses, memory attributes and barriers to preserve them. Edge case: compiling MMIO accesses like ordinary memory could delete a repeated status read, merge accesses or reorder a command after data, changing device behaviour even when addresses are correct.`,
+        title: "Memory-mapped versus isolated I/O",
+        body: `Device registers must be addressable, and there are two conventions.
+
+**Memory-mapped I/O (MMIO).** Device registers occupy addresses in the ordinary memory space. The CPU uses normal loads and stores, every addressing mode works, and protection comes from the page-table permissions. The cost: device addresses consume the memory map, and caches must be told not to cache them (read them as volatile; reads can change without a store and may have side effects).
+
+**Isolated I/O (port-mapped).** A separate address space accessed by special instructions (\`IN\`/\`OUT\` on x86). Device traffic never mixes with memory addresses, the cache is not involved, and the address space is small (typically 64 KiB). The cost: special instructions, less flexible addressing, and a second address decoder.
+
+**Comparison.**
+- MMIO: simpler ISA, richer addressing, needs cache control.
+- Port-mapped: clean separation, needs special instructions and privilege handling.
+
+Most RISC machines use only MMIO; x86 provides both. ARM uses MMIO; x86 devices often appear as MMIO (PCIe BARs) even though the CPU has \`IN\`/\`OUT\` for legacy devices.
+
+> **Common traps.** Caching a device register (the CPU may never see the device's update), reordering MMIO accesses (needs memory barriers or volatile), and assuming \`IN\`/\`OUT\` are available on every ISA.
+
+**Quick self-check.** A UART data register at 0x40000000 can be written with \`store [0x40000000], 'A'\` under MMIO, but would need \`OUT\` under port-mapped I/O.`,
       },
       {
-        title: "Memory-mapped I/O versus isolated port-mapped I/O",
-        body: `In memory-mapped I/O the CPU accesses a controller register with an ordinary load or store to its assigned memory address, using the same address-generation path as RAM. The advantage is a uniform programming model with no special I/O instructions. The costs are that device registers consume part of the physical address map, accesses may have side effects, caches must generally not treat device registers as cacheable memory, and ordering rules apply. In isolated I/O the processor keeps a separate I/O port space and uses special instructions, conceptually IN R1, PORT_STATUS and OUT PORT_CONTROL, R2. The advantage is that memory space is not consumed and I/O accesses are explicitly distinguished, decoded by a port decoder rather than the memory-map decoder. The cost is a second access mechanism with separate semantics. Some architectures support both. Edge case: an MMIO STATUS address such as 0x40002004 is in the memory map but is not a RAM location; loading it reads controller state, and a read may itself be the event that clears a ready flag.`,
+        title: "Programmed I/O and polling",
+        body: `Programmed I/O is the simplest protocol: the CPU drives everything.
+
+**The loop.**
+1. Read the status register.
+2. Test the ready bit.
+3. If not ready, branch back (busy-wait).
+4. If ready, read/write the data register.
+5. Update the pointer and count, repeat.
+
+**Cost.** Per word the CPU spends the wait $T_d$ plus the transfer instructions $T_c$: total $T_d + T_c$. The CPU is busy 100% of the time but mostly doing nothing useful; the wasted work is $T_d$ per word. Example: a device needs 2 ms per word and the CPU runs at 1 GHz: 2 million cycles of polling per word.
+
+**When polling is right.** Dedicated embedded systems with nothing else to run, devices that are faster than the CPU's interrupt overhead, or cases needing a guaranteed short reaction time without interrupt complexity. It is also the fallback when interrupts are disabled.
+
+**Busy-wait versus sleep.** A polling loop can be replaced by a "wait" instruction that halts the CPU until an interrupt, which is why even polling systems often use interrupts to wake up.
+
+> **Common traps.** Counting only the data transfer and not the wait, and polling in a tight loop while other processes could run (the OS would rather block the process).
+
+**Quick self-check.** A device ready every 500 ns, CPU transfer cost 20 ns: the polling fraction of the CPU is $500/(500+20) \\approx 96\\%$ wasted.`,
       },
       {
-        title: "Standing at the door asking if it is ready yet: polling",
-        body: `Programmed I/O makes the CPU responsible for asking whether the controller is ready and for moving every data item. The tight loop reads STATUS, tests READY, repeats while it is 0, reads DATA when it becomes 1, processes the byte and repeats. Continuous checking is busy waiting. For a block transfer the CPU sends a command, waits for each ready indication, reads one word from DATA, stores it into a memory buffer and repeats N times for an N-word block, besides status checks and loop control. Polling is simple, has no interrupt entry cost and can suit very short or immediate operations, but a slow device turns readiness checks into wasted cycles, bus traffic and power. The arithmetic is unforgiving: a 1 GHz CPU polling every 20 cycles for 2 ms executes 1,000,000,000 x 0.002 = 2,000,000 cycles, which is 2,000,000 / 20 = 100,000 iterations before the device is ready. Edge case: polling is not automatically wrong; when the result is expected almost immediately, the check cost can be lower than interrupt entry and exit. Why the waste grows in a straight line, and when the line bends: every status check performed before the device is ready moves no data at all, so the wasted work is simply the number of checks that fit inside the waiting time, and doubling the wait doubles the checks. The straight line assumes the processor does nothing but check, which is exactly what busy polling means. It bends as soon as the design changes its habits: a processor that halts or sleeps between checks spends energy rather than cycles, a check that itself contends for a busy bus can slow the very device it is watching, and a scheduler that interleaves useful instructions converts pure waste into context-switch overhead. The comparison against interrupts is therefore a comparison between an expected waiting cost that grows with device latency and a fixed entry and exit cost paid per event. Rare, slow events favour the bell, events predicted to arrive almost at once can favour a brief check first, and events arriving as a rapid stream favour collecting them in batches so that neither repeated checking nor repeated bell-ringing dominates.`,
+        title: "Interrupts: mechanism and priorities",
+        body: `An interrupt lets the device notify the CPU instead of being watched.
+
+**The sequence.**
+1. The device asserts its interrupt request line when it needs service.
+2. The CPU finishes the current instruction (interrupts are checked at instruction boundaries).
+3. If not masked and the priority allows, it acknowledges, saves the PC and status, and jumps to the handler through the vector table.
+4. The ISR services the device, clears the request, and returns with an interrupt-return instruction that restores context.
+
+**Kinds.** Maskable hardware interrupts (can be disabled), non-maskable (NMI, for catastrophic events), software interrupts/traps (system calls), and exceptions (faults like divide-by-zero or page faults). Level-triggered requests stay asserted until cleared; edge-triggered ones latch a transition.
+
+**Priorities and nesting.** A higher-priority request can preempt a lower-priority ISR if interrupts are re-enabled inside it; otherwise handlers run to completion (non-nesting). Keep ISRs short: they run with the world paused, so defer heavy work.
+
+> **Common traps.** Treating an interrupt like a subroutine call (it is asynchronous and saves/restores different state), forgetting to clear the device's request (it fires again forever), and assuming interrupts are instant (latency is the next concept).
+
+**Quick self-check.** If the ISR takes 100 cycles and the interrupt overhead is 20, a device interrupting every 1000 cycles consumes about 12% of the CPU; every 100 cycles it would saturate it.`,
       },
       {
-        title: "Ringing the doorbell: interrupts, handlers and priorities",
-        body: `Interrupt-driven I/O reverses the question: the CPU issues a request and does other work, the controller raises an IRQ when service is needed, and the CPU saves enough state, finds the handler through a vector, runs the ISR, services the device, acknowledges or clears the source, restores state and returns from interrupt. A vector such as illustrative 0x20 for a timer, 0x21 for a keyboard or 0x22 for storage selects a table entry holding the ISR address; without vectoring, a common handler polls status registers to identify the source. Separate steps must not be merged: request asks, acknowledge accepts or identifies, and EOI or clearing releases the controller, because returning from an ISR does not automatically clear every device condition. Maskable interrupts can be temporarily disabled and nested by priority where policy permits; a non-maskable interrupt bypasses the ordinary mask for urgent faults. Latency is the time from request to handler start and excludes the ISR run. Edge case: the interrupt itself transfers no block; in interrupt-driven programmed transfer the ISR still reads and stores each word, so CPU data-path work remains.`,
+        title: "Interrupt latency and response time",
+        body: `Latency is the price of interrupts, and it has several components.
+
+**Interrupt latency** (request to first handler instruction):
+- detection/synchronisation of the request,
+- priority resolution among pending requests,
+- acknowledge and vector fetch,
+- saving the context (PC, flags, registers).
+
+**Response time** adds the handler's own execution until the device is actually serviced.
+
+Example: 2 cycles to detect, 3 to acknowledge, 6 to save state, 4 to fetch the vector: latency 15 cycles. At 1 GHz that is 15 ns; if the device has a 200 ns deadline, the handler has all the rest of the budget.
+
+**Why it matters.** Latency bounds the acceptable interrupt overhead and decides whether a device can be served in time. Nested interrupts complicate it: a handler's own execution is delayed by higher-priority ones. Masking (briefly disabling interrupts) increases latency for everyone.
+
+> **Common traps.** Measuring latency only as the handler execution time (the handler starts after the latency), and forgetting that the CPU must first finish the current instruction (which can itself be long).
+
+**Quick self-check.** A 100-cycle device deadline with 20 cycles of latency leaves 80 cycles for the handler; a handler needing 120 cycles fails even though its "average" cost is fine.`,
       },
       {
-        title: "Pricing the doorbell: interrupt latency ends when the handler starts",
-        body: `Interrupt latency is the time from the device request to the first handler instruction, and it deliberately excludes the handler run itself. The bill has named parts in order. First, recognition waits for an instruction boundary, so the remainder of the instruction in flight must finish before state can be saved cleanly. Second, enough context is saved, typically the program counter, status and the registers the handler will clobber, one push per saved item in a simple model. Third, the vector is fetched or decoded to find the handler entry. Fourth, control jumps and the pipeline settles, after which the latency clock stops and handler execution begins. Enabling interrupts inside a handler and respecting priority allows nesting: a higher-priority request then pays only the finish, save and vector parts again, not the rest of the lower handler. Masking or a handler critical section with interrupts disabled stretches step one until the rules permit recognition, while a non-maskable request bypasses the ordinary mask. Return-from-interrupt and context restore are real costs of the whole episode, but they are not latency by this definition, which is why latency sums must stop at handler start.`,
+        title: "DMA: principle and modes",
+        body: `Direct memory access hands the bulk transfer to a dedicated controller.
+
+**Setup.** The CPU programs the DMA controller: source address, destination address, word count, direction, and block size. Then it starts the transfer and goes back to useful work.
+
+**Transfer.** The DMA controller requests the bus, becomes bus master, and moves words between device and memory (or memory and memory) without CPU instructions.
+
+**Completion.** When the count reaches zero, the DMA controller raises an interrupt; the CPU checks status and resumes.
+
+**Modes.**
+- **Burst:** the controller holds the bus for a whole block; the CPU is locked out until the burst ends. Fastest for DMA, worst for CPU.
+- **Cycle stealing:** the controller takes one bus cycle at a time, interleaved with the CPU. The CPU is slowed but not stopped; the slowdown is roughly the fraction of stolen cycles.
+- **Transparent:** the controller uses cycles when the CPU is busy internally (e.g., during instruction decode or cache hits); it does not slow the CPU at all, but can only use spare bus time.
+
+**Cost arithmetic.** Moving $N$ words of $T_d$ each with setup $T_s$ and completion $T_i$:
+$T_{DMA} = T_s + N T_d + T_i$ (plus contention), versus polling $N(T_d + T_c)$.
+DMA wins when $T_s + T_i < N \\cdot T_c$: the setup amortises over the block.
+
+> **Common traps.** Forgetting the setup cost for small blocks, ignoring that the CPU may still be slowed by cycle stealing, and forgetting cache coherence: the DMA writes memory, not the cache, so the CPU may read stale cached data unless it flushes or invalidates.
+
+**Quick self-check.** 4096 words, $T_d$ = 1 cycle, setup 20, completion 5: DMA ≈ 4121 cycles versus polling 4096(1 + 2) = 12288 (if the CPU waits each word), a 3× saving.`,
       },
       {
-        title: "Sending a forklift: DMA moves the block while the CPU sets it up",
-        body: `DMA removes the CPU from moving each word of a large transfer. The CPU prepares a buffer, writes DMA registers or descriptors such as destination address 0x8000, transfer count 2048 bytes, direction device-to-memory, device or channel selection and interrupt-on-completion, then starts the engine. The DMA controller requests the bus, transfers data directly between device and main memory, updates address and count state, and on completion sets status or raises an interrupt, after which the CPU validates errors and releases the buffer. For a 4096-byte block in 4-byte words, word-at-a-time CPU copying needs 4096 / 4 = 1024 data reads and 1024 memory stores; DMA performs those transfers as bus master activity instead. Completion is known only from a status bit, interrupt or defined notification. Edge case: DMA does not mean the CPU never participates and does not bypass memory; it bypasses CPU register-by-register copying while the CPU still sets up, supervises and consumes the result. Why the setup cost fades, and when it does not: programming the address, count, direction and control registers is a fixed price paid once per transfer, so spreading that price over many words makes the cost per word fall toward the small per-word cost of the engine itself. For a large disk block the fixed price becomes a rounding error beside the thousands of word copies the processor avoids. For a tiny transfer the arithmetic reverses, because descriptor preparation, cache maintenance for coherent visibility, bus arbitration and a completion interrupt can each cost more than copying a handful of words directly. DMA also does not repeal the memory system: the block still crosses the same bus and the same memory bandwidth, a burst can starve the processor of bus cycles, and the result is usable only after completion is signalled and the processor view of the buffer is made correct. The honest claim is therefore narrow and strong at once, namely that DMA removes per-word processor copying and its place is taken by a fixed setup, shared bandwidth and a synchronisation obligation, and the balance among those three decides each concrete case.`,
+        title: "Bus structure, arbitration and handshaking",
+        body: `A bus is the shared path between the CPU, memory and devices, carrying address, data and control lines.
+
+**Master and slave.** A bus master initiates a transaction; a slave responds. The CPU is normally the master, but a DMA controller must also become one, which is why arbitration exists.
+
+**Arbitration schemes.**
+- **Daisy chain:** a grant line passes through devices in order; the first requester in the chain takes it. Simple, but the priority depends on physical position and the grant propagation is slow.
+- **Centralised parallel:** one arbiter receives all requests and drives separate grants. Faster, more wires.
+- **Distributed:** each device participates in the decision.
+
+**Bus transactions.** An address phase (send the address) and a data phase (read or write), plus arbitration time before them. Burst transfers send one address and many data words, amortising overhead.
+
+**Synchronous versus asynchronous.**
+- **Synchronous:** everything follows a clock; simple and fast for short buses, but the clock must accommodate the slowest device.
+- **Asynchronous:** handshake with request/acknowledge (or ready), letting fast and slow devices interoperate at their own speeds, at the cost of more control logic and latency.
+
+> **Common traps.** Ignoring arbitration time when computing bus bandwidth, and assuming a wider data bus always doubles throughput (the address/control overhead may dominate).
+
+**Quick self-check.** A 32-bit bus at 200 MHz with one transfer per cycle has a peak of 800 MB/s; if each transaction costs 2 cycles of overhead plus the data cycle, the effective rate for single-word transactions is about 267 MB/s.`,
       },
       {
-        title: "DMA modes and bus sharing: burst, cycle stealing and transparent",
-        body: `The mode decides how DMA bus cycles are scheduled, not how many data words exist. In burst mode the controller holds the bus for a sequence of transfers, giving high throughput and low repeated arbitration cost while blocking the CPU and other masters during the burst. In cycle-stealing mode the controller takes one transfer opportunity, releases the bus, and repeats, sharing bandwidth with the CPU at the cost of slowing CPU memory traffic whenever a cycle is taken. In transparent mode the controller uses only bus cycles the CPU is not using, minimising interference but progressing slowly or unpredictably when the bus stays busy. A 1024-byte transfer with 4-byte words needs 1024 / 4 = 256 word transfers in every mode; burst concentrates them in 256 consecutive cycles, cycle stealing spreads 256 separate taken cycles among CPU cycles, and transparent mode stretches them over however long idle cycles take to accumulate. Edge case: cycle stealing takes bus cycles, not architectural CPU registers or program execution itself.`,
+        title: "Bus bandwidth and interleaving",
+        body: `Bandwidth is the product of how much data one transfer carries and how many transfers happen per second.
+
+$\\text{Bandwidth} = \\frac{\\text{bytes per transfer}}{\\text{bus cycle time}}$.
+
+Example: 32-bit (4-byte) data and a 100 MHz bus with one transfer per cycle: $4 \\times 10^{8} = 400$ MB/s. If arbitration plus address setup costs 2 extra cycles per transaction, a single-word transfer takes 3 cycles and the effective rate is $4 \\times 100\\text{M}/3 \\approx 133$ MB/s. Burst mode amortises: 8 data words after one address phase give $8/9$ of the peak.
+
+**Interleaving.** Multiple memory banks let transfers overlap: with 4 banks and a pipelined bus, the effective bandwidth can approach 4× that of one bank, provided the accesses are sequential and distributed across banks.
+
+**Contention.** When DMA steals cycles, CPU-visible bandwidth drops by the stolen fraction. If DMA takes 30% of bus cycles, the CPU sees 70%.
+
+> **Common traps.** Mixing bits and bytes (a 32-bit bus carries 4 bytes per transfer), ignoring overhead cycles, and assuming the peak bandwidth is the achieved one.
+
+**Quick self-check.** 16-bit data, 50 MHz, 1 transfer per cycle: 2 × 50M = 100 MB/s. Bursting 4 words with one address cycle: 8 bytes per 5 cycles = 80 MB/s? No: 4 words = 8 bytes over 5 cycles at 50 MHz = 8/5 × 50M = 80 MB/s, less than the peak because the overhead is large relative to a short burst.`,
       },
       {
-        title: "Bus arbitration and synchronous versus asynchronous transfer",
-        body: `A shared bus cannot be driven by two masters at once, so arbitration grants ownership. The abstract sequence is request, grant, address and data transfer, then release. Centralised arbitration lets one arbiter apply fixed priority, which is simple but can starve lower requesters under continuous high-priority demand, or rotating priority, which is fairer. Daisy-chain arbitration passes a grant down a fixed physical chain: the first requester captures it, wiring is simple, priority is position, and later devices can starve while propagation delay grows with chain length. Distributed arbitration lets requesters participate in a protocol using arbitration lines, identifiers or token-like rules instead of one central decider. Transfer timing is a separate axis. Synchronous transfer aligns activity to a shared clock, possibly with wait states for slow devices. Asynchronous transfer coordinates by handshake, for example a four-phase request and acknowledge sequence in which the receiver acknowledges sampled data, the sender drops request and the receiver drops acknowledge. Edge case: asynchronous bus transfer is not the same concept as an asynchronous interrupt, and a device can use either transfer timing while still raising interrupts.`,
+        title: "Buffering, scatter-gather and DMA coherence",
+        body: `Devices and CPU run at different rates, and data can be stale, so I/O needs buffers and care.
+
+**Buffering.**
+- **Single buffer:** the device fills the buffer while the CPU consumes the previous contents, but they cannot both use it; the CPU may stall.
+- **Double buffer:** the device fills one buffer while the CPU drains the other, then they swap. The rate mismatch is smoothed as long as the average rates match.
+- **Circular/queue buffer:** many slots, for bursty sources.
+
+**Scatter-gather DMA.** Instead of one contiguous buffer, the DMA controller walks a list of (address, length) descriptors, moving each piece. The OS uses it to transfer a file scattered across pages without copying.
+
+**Cache coherence for DMA.** The device reads and writes main memory, not the CPU cache. Two hazards:
+- After the device writes memory, the CPU cache may hold a stale copy → invalidate (or the mapping must be uncached).
+- Before the device reads memory, dirty cache lines may not have reached memory → flush/write-back.
+Modern systems use coherent DMA (hardware maintains consistency) or explicit cache maintenance on non-coherent mappings.
+
+> **Common traps.** Forgetting the cache maintenance steps (data silently wrong), and using a single buffer when the device can outrun the CPU.
+
+**Quick self-check.** The CPU writes a block, then starts a DMA read of it: the block must be written back from the cache first, or the device reads stale memory.`,
       },
       {
-        title: "Bus bandwidth, arbitration turns and interleaved banks",
-        body: `Peak bus bandwidth is bytes per transfer multiplied by transfers per second, so a bus of width W bytes running at F cycles per second with one transfer per cycle peaks at W x F bytes per second, and multiple beats per cycle multiply the transfer count accordingly. Effective bandwidth is lower, because every burst may pay arbitration cycles to win the bus, wait states for a slow device, and turnaround gaps before the next master drives. Request, grant, transfer and release is the arbitration rhythm, and its policy matters: fixed priority is simple but can starve a low requester under sustained high-priority demand, while rotating priority spreads grants more fairly at the cost of more arbiter state. Memory interleaving attacks a different limit. Low-order interleaving deals consecutive blocks round-robin across banks named by low block-address bits, so a streaming reader overlaps one bank reset cycle with transfers from other banks instead of waiting on a single busy bank. The bus width still caps how fast finished blocks can move, so interleaving only pays when bank service, not the bus, was the bottleneck. A strided pattern that revisits the same bank every time defeats the dealing and stalls at single-bank speed.`,
-      },
-      {
-        title: "Correctness at the edges: cache coherence, buffers, scatter-gather and method choice",
-        body: `A DMA transfer is complete for the CPU only when the CPU view of memory is correct, not merely when bytes reached DRAM. If the CPU holds a dirty cached line for a buffer, a device reading main memory directly can see stale data until a clean or flush makes the newest value visible. If the device writes new data to memory while the CPU holds an old cached line, the CPU can read stale data until invalidation. Coherent DMA hardware prevents this; non-coherent systems require defined cache maintenance, barriers around descriptor writes and completion checks, and buffer lifetime until transfer end. A CPU virtual pointer also may not be a device DMA address: drivers map DMA-capable buffers under IOMMU rules that translate and restrict device accesses. Scatter-gather DMA generalises one contiguous range into descriptors, for example regions of 512, 256 and 1024 bytes, so fragmented buffers need no CPU copying into one region. Choice follows shape: tiny immediate checks suit polling, irregular keyboard events suit interrupts, large storage blocks suit DMA, and high-rate streams often combine DMA with batched completion interrupts.`,
+        title: "Choosing the method and an exam checklist",
+        body: `The three strategies are not ranked absolutely; the numbers decide.
+
+\`\`\`widget
+{"kind":"iotimeline"}
+\`\`\`
+
+**Try it.** Start with the defaults (32 words, device 5 per word, interrupt cost 3, DMA setup 12) and compare the three totals. Then set the words to 4: the DMA setup dominates and polling may win. Set words to 64: DMA wins by a wide margin. Raise the interrupt cost above the device time and watch interrupts become CPU-bound.
+
+**The decision table.**
+- Tiny transfers or a dedicated system with nothing else to do: **polling** (simple, no overhead, predictable).
+- Moderate rates, many devices, multitasking: **interrupts** (CPU free between events, priority handling).
+- Large blocks, disks, networks, graphics: **DMA** (CPU only sets up and completes).
+
+**Why DMA scales.** Its CPU cost is fixed ($T_s + T_i$) while the device cost grows with $N$; polling and interrupts pay per word. DMA wins once $N$ is large enough that $T_s + T_i < N \\cdot (\\text{per-word CPU cost})$.
+
+**Final checklist.**
+- Is the register access MMIO or port-mapped, and is it cached or volatile?
+- Count cycles for the wait, the transfer and the handler separately.
+- For interrupts, separate latency from response time.
+- For DMA, include setup, completion, contention and cache maintenance.
+- For buses, count arbitration and address cycles, not just data.
+
+> **Common trap.** Choosing from intuition rather than arithmetic: the crossover between the strategies is a calculation, and the exam usually gives exactly the numbers needed to do it.`,
       },
     ],
     worked: [
       {
-        title: "Calculate wasted polling work for a 2 ms wait",
-        body: `Given a 1 GHz CPU, 20 cycles per polling iteration and a device ready after 2 ms, with continuous polling. Step 1, convert the wait to seconds: 2 ms = 0.002 s. Step 2, cycles elapsed during the wait: 1 x 10 to the power 9 cycles per second x 0.002 s = 2,000,000 cycles. Step 3, iterations performed: the CPU completes one status check every 20 cycles, so iterations = 2,000,000 / 20 = 100,000 checks. Step 4, interpretation: one final check finds READY = 1 and leads to the productive DATA read; the preceding checks found READY = 0 and moved no device data. Step 5, comparison basis: an interrupt-driven design still pays handler entry, service and return when the event arrives, but it does not spend the 2,000,000-cycle interval inside the readiness loop, freeing those cycles for other instructions. Polling cost grows linearly with wait time and shrinks only when the device responds sooner or the check becomes cheaper.`,
+        title: "Pricing polling waste",
+        body: `A device takes 2 ms per word and the CPU runs at 1 GHz. How much CPU time is wasted busy-waiting for 100 words?
+
+**Per word:** $2\\text{ ms} \\times 1\\text{ GHz} = 2\\times10^{6}$ cycles of waiting.
+
+**For 100 words:** $2\\times10^{8}$ cycles $= 0.2$ s of CPU time spent doing nothing but testing a ready bit.
+
+**With interrupts:** the CPU is free during the 2 ms and pays only the handler per word, say 50 cycles: $5000$ cycles total, four orders of magnitude less.
+
+**With DMA:** the CPU sets up once (say 100 cycles) and is interrupted once at the end.
+
+**Lesson.** The wait dominates, not the transfer. Any mechanism that lets the CPU do something else during the wait wins by the ratio of wait to overhead, which is why polling survives only when the wait is tiny or there is nothing else to run.`,
       },
       {
-        title: "Compare CPU cycles for moving a 4096-byte block by programmed I/O and by DMA setup",
-        body: `Given a 4096-byte block, 4-byte words, and a simplified cost of 8 CPU cycles for one CPU data read plus 8 cycles for one CPU memory store per word, at 1 GHz and excluding polling, loop and interrupt overhead. Step 1, word count: 4096 / 4 = 1024 words. Step 2, programmed data movement: each word costs 8 + 8 = 16 cycles, so total = 1024 x 16 = 16,384 cycles. Step 3, time for that CPU work: 16,384 / 1,000,000,000 s = 16.384 microseconds. Step 4, interrupt-driven programmed transfer: between events the CPU can do other work, but when each word is serviced it still executes the same load-and-store movement, so the 16,384-cycle data-path component remains, with entry and return costs added. Step 5, DMA: the 1024 transfers are performed by the DMA controller after register or descriptor setup, so the per-word CPU load and store cycles are removed; bus occupancy, arbitration and completion handling remain as system costs rather than CPU copy cycles.`,
+        title: "Programmed I/O versus interrupts versus DMA",
+        body: `Move 4096 words from a device. Device is ready every 10 cycles, CPU transfer costs 4 cycles per word, interrupt handler 8 cycles, DMA setup 50 and completion 10, one bus cycle per word.
+
+**Programmed I/O:** per word $10 + 4 = 14$ cycles ⇒ $4096 \\times 14 = 57344$ cycles of CPU time, and the transfer finishes at the same time (the CPU is the waiter).
+
+**Interrupt-driven:** the device still needs $4096 \\times 10 = 40960$ cycles; the CPU spends $4096 \\times 8 = 32768$ cycles handling interrupts, interleaved with other work. Total time $\\approx \\max(40960, 32768) = 40960$ cycles, CPU busy 80%.
+
+**DMA:** CPU cost $50 + 10 = 60$ cycles; the device needs about 40960 bus cycles, during which the CPU may be slowed if the DMA steals cycles. Total time $\\approx 50 + 40960 + 10$ cycles, CPU busy under 1%.
+
+**Lesson.** DMA barely changes the transfer time (the device is the bottleneck) but collapses the CPU involvement from tens of thousands of cycles to dozens. Interrupts sit in between. The right metric depends on whether you care about completion time or CPU availability.`,
       },
       {
-        title: "Configure a DMA transfer and count its words",
-        body: `A DMA controller must copy 2048 bytes from a device into a memory buffer beginning at address 0x8000. Step 1, destination address field: write 0x8000, the first buffer address in the addressing space the DMA engine uses. Step 2, count field: write 2048 bytes or the equivalent count in device words; with 4-byte words the engine performs 2048 / 4 = 512 word transfers and decrements its progress state to zero. Step 3, direction field: select device-to-memory so device data lands in the buffer rather than buffer data being sent out. Step 4, channel or device selection: choose the peripheral whose request signals feed this engine. Step 5, control and start: set transfer size, mode such as burst or cycle stealing, enable completion interrupt if wanted, then issue start. Step 6, completion: the CPU waits for the status or interrupt notification, checks error bits, and only then treats the 2048 buffer bytes as valid input. A 4096-byte example at the same word size needs 4096 / 4 = 1024 transfers, showing why setup cost is amortised over the block.`,
+        title: "Pricing one interrupt and nesting",
+        body: `Price one interrupt, then a nested one.
+
+**One interrupt:** detection 2 + acknowledge 3 + save context 6 + vector fetch 4 = 15 cycles of latency, plus the handler, say 25 cycles: 40 cycles of CPU time per event.
+
+At 1 GHz and 10000 events/s: $10000 \\times 40 = 4\\times10^{5}$ cycles/s = 40% of the CPU. At 25000 events/s it saturates.
+
+**Nesting:** a high-priority interrupt arrives while a low-priority handler is running. Its latency adds to the low-priority response time: the low handler is paused for the high handler's latency plus execution (say 40 cycles), so a low-priority device with a 60-cycle deadline may miss it even though its own handler is fast.
+
+**Lesson.** Interrupt cost has two faces: throughput (fraction of CPU consumed) and latency (worst-case delay under nesting). Real-time systems budget both.`,
       },
       {
-        title: "Price one interrupt, then price priority nesting",
-        body: `Given a 2 GHz clock, period 0.5 ns, and a simple cost model stated per part. Part A, base latency: the request arrives mid-instruction with 14 cycles remaining to the boundary, saving PC, status and 8 registers costs 10 pushes = 10 cycles, vector fetch and decode costs 4 cycles, and the jump with pipeline flush costs 2 cycles. Step total: 14 + 10 + 4 + 2 = 30 cycles, times 0.5 ns = 15 ns from request to handler start. If the handler then runs 400 cycles, that is 200 ns of service, but it is excluded from latency by definition, however large it feels to the device. Part B, nesting with a wait: a high-priority request arrives 10 cycles into a lower handler section that runs 50 cycles with interrupts disabled. Step 1: it waits the remaining 50 - 10 = 40 cycles until interrupts are re-enabled. Step 2: in the stated model it then waits for one 5-cycle instruction to reach its boundary. Step 3: save 10 cycles, vector 4 cycles and jump 2 cycles follow. Step 4: total latency = 40 + 5 + 10 + 4 + 2 = 61 cycles = 30.5 ns. Step 5: had interrupts been enabled on arrival, the same finish, save and vector parts would total 5 + 10 + 4 + 2 = 21 cycles = 10.5 ns, and the lower handler would resume afterward from its saved stack context. A lower-priority request in the same window would not nest at all and would wait for the full lower handler plus return.`,
+        title: "Three DMA modes on one transfer",
+        body: `Schedule 256 words of transfer under three DMA modes. Bus cycle 1 unit per word, CPU needs 1 unit per instruction and issues one instruction per cycle when it has the bus.
+
+**Burst:** the DMA controller holds the bus for the whole transfer: 256 units. The CPU is locked out for 256 units (but can work from cache/registers during part of it).
+
+**Cycle stealing:** the DMA takes one bus cycle out of every $k$ (say every 2), so the transfer lasts 512 units while the CPU runs at half speed during it. The CPU keeps making progress, but at 50%.
+
+**Transparent:** the DMA uses cycles when the CPU does not need the bus (during ALU-only work, say 40% of cycles), so it takes $256/0.4 = 640$ units but slows the CPU not at all.
+
+**Lesson.** Burst is best for DMA throughput, cycle stealing balances, transparent is best for CPU performance. The choice depends on whether the CPU has other work with a deadline.`,
       },
       {
-        title: "Schedule the same 256 word transfers under three DMA modes",
-        body: `Given a 1024-byte transfer, 4-byte words and one bus cycle per word transfer, ignoring setup and arbitration overhead. Step 1, word count: 1024 / 4 = 256 words, hence 256 data-transfer bus cycles in every mode. Step 2, burst mode: DMA is granted once and uses 256 consecutive cycles; elapsed bus time for data is 256 cycles and the CPU obtains no bus cycle during that burst. Step 3, cycle-stealing mode: DMA takes 256 individual cycles with releases between them; the CPU can use intervening cycles, but 256 cycles in the elapsed window are unavailable to CPU memory accesses, so a CPU load needing the bus waits for the current stolen opportunity to pass. Step 4, transparent mode: DMA takes only cycles the CPU leaves idle; if idle cycles are 10 percent of elapsed cycles, accumulating 256 idle transfer cycles needs about 256 / 0.10 = 2560 elapsed bus cycles in this simplified proportional model. Step 5, conclusion: mode changes blocking, latency and fairness, while the count of data cycles stays 256.`,
+        title: "Effective bus bandwidth",
+        body: `Compute effective bus bandwidth for a 32-bit bus at 100 MHz.
+
+**Single-word transactions:** arbitration 2 cycles + address 1 + data 1 = 4 cycles for 4 bytes.
+Bandwidth $= 4\\text{ B} \\times 100\\text{M}/4 = 100$ MB/s (one quarter of the 400 MB/s peak).
+
+**Burst of 8 words:** arbitration 2 + address 1 + 8 data = 11 cycles for 32 bytes.
+Bandwidth $= 32 \\times 100\\text{M}/11 \\approx 291$ MB/s.
+
+**With DMA stealing 25% of cycles:** the CPU-visible bandwidth drops to 75% of the above.
+
+**Lesson.** Overhead cycles and burst length dominate the achieved bandwidth. The peak is only reached with long bursts and no arbitration cost.`,
       },
       {
-        title: "Compute bus bandwidth with arbitration, then check interleaving overlap",
-        body: `Part A, bus with arbitration cost: a 32-bit bus moves 4 bytes per transfer at 50 MHz, period 20 ns, one transfer per cycle. Step 1, peak bandwidth = 4 bytes x 50,000,000 = 200,000,000 bytes per second, 200 MB per second. Step 2, bursts of 4 words pay 1 arbitration cycle before 4 transfer cycles, so each burst moves 16 bytes in 5 cycles = 100 ns. Step 3, effective bandwidth = 16 bytes / 100 ns = 160 MB per second, which is 80 percent of peak, the missing fifth being arbitration turns. Part B, interleaving in a separate stated configuration: a wider memory path delivers one 16-byte block every 20 ns, a bus cap of 16 / 20 ns = 800 MB per second, while one bank needs a 70 ns cycle before reuse. Step 4, sequential streaming over 4 banks dealt by low block bits: the same bank is revisited only every 4 blocks, after 4 x 20 = 80 ns, which exceeds the 70 ns bank cycle, so no bank stall occurs and the stream sustains the 800 MB per second bus cap. Step 5, a single bank in the same setup finishes one block per 70 ns: 16 / 70 ns = about 228.6 MB per second, with the bus idle waiting. Step 6, stride warning: blocks 0, 4, 8, 12 all deal to bank 0, revisited every 20 ns against a 70 ns cycle, so throughput collapses back toward 228.6 MB per second despite four banks existing. Bandwidth is the minimum of bus rate and bank supply for the actual address pattern.`,
-      },
-      {
-        title: "Find the block size where DMA setup stops being worth it",
-        body: `This worked variant uses the same 4096-byte block shape as an earlier count, but asks the sharper question of when DMA pays at all. Given a simplified model in which CPU copying costs 20 cycles per 4-byte word, counting the load, the store and the loop work, and DMA setup, excluding any completion interrupt, costs a fixed 500 CPU cycles with no per-word CPU cost counted. Step 1, saving per word: DMA removes the whole 20-cycle copy, so each word moved saves 20 CPU cycles. Step 2, break-even point: setup must be repaid at 20 cycles per word, so the threshold is 500 / 20 = 25 words. Step 3, threshold in bytes: 25 words x 4 bytes = 100 bytes, so blocks comfortably above about 100 bytes repay the setup in this model and blocks below it do not. Step 4, a small case: a 16-byte transfer is 4 words, CPU copying costs 4 x 20 = 80 cycles, while DMA setup alone costs 500 cycles, so the direct method is cheaper by 420 CPU cycles before any polling or interrupt cost is considered. Step 5, the large case: a 4096-byte block is 1024 words, CPU copying costs 1024 x 20 = 20,480 cycles, DMA setup costs 500 cycles, and the saving is 20,480 - 500 = 19,980 CPU cycles. Step 6, caveats that move the threshold: a completion interrupt, cache clean or invalidate work, and descriptor fetching all belong in the fixed setup cost and raise the break-even size, while bus contention during the transfer reduces the elapsed-time gain even when the CPU-cycle saving stands. The threshold is a CPU-cycle break-even for the stated costs, not a law of nature for every controller.`,
+        title: "The DMA crossover block size",
+        body: `Find the block size where DMA setup stops dominating.
+
+DMA CPU cost: $T_s + T_i$ fixed. Polling CPU cost per word: $T_c$.
+DMA is cheaper when $T_s + T_i < N T_c$, i.e. $N > (T_s + T_i)/T_c$.
+
+With $T_s = 50$, $T_i = 10$, $T_c = 4$: $N > 15$. So from 16 words on, DMA spends less CPU time than polling (ignoring bus contention).
+
+If cycle stealing slows the CPU by 10% during the transfer, add that cost: for small $N$ the fixed setup still dominates, and the crossover moves a little higher. If the device is very slow, the transfer time is long and the percentage slowdown is over a long window, making DMA even more attractive.
+
+**Lesson.** The crossover is a simple inequality. Below it, polling or interrupts; above it, DMA. The exam numbers usually make the crossover an integer.`,
       },
     ],
     exam: [
       {
-        question: `Practice: A controller exposes DATA, STATUS and CONTROL. Which register normally indicates that new input data is ready to read? (A) DATA (B) CONTROL (C) STATUS (D) The count register`,
-        answer: `Correct answer is (C) STATUS. A READY or DATA_AVAILABLE bit in STATUS says a valid value is waiting, DATA holds that value, and CONTROL configures or starts the operation. Option (A) confuses the payload with its validity indication; reading DATA before readiness is exactly the error polling and interrupts exist to prevent. Option (B) is written by software to command the device, not read as the readiness result. Option (D) describes how much DMA or block data remains to move. Check STATUS first, then consume DATA.`,
+        question: `GATE-style MCQ (1 mark). In programmed I/O (polling), the CPU
+
+(A) is interrupted by the device when data is ready
+(B) repeatedly tests the device status and transfers when ready
+(C) hands the transfer to the DMA controller
+(D) never accesses the device registers`,
+        answer: `The correct choice is **(B)**.
+
+The CPU drives the loop: read status, test ready, transfer. (A) is interrupt-driven I/O, (C) is DMA, (D) is nonsense (the registers are the interface).
+
+Trap: polling keeps the CPU busy the whole time, most of it wasted waiting.
+`,
       },
       {
-        question: `Practice: A disk controller interrupts the CPU when a block is ready, and the ISR reads each word and stores it to RAM. Is this DMA? (A) Yes, because an interrupt occurred (B) No, because the CPU still moves each word (C) Yes, because the work is done in a handler (D) No, because interrupts never relate to disks`,
-        answer: `Correct answer is (B). This is interrupt-driven programmed transfer: the interrupt changes control flow to the ISR, but CPU instructions still read every word from the controller and store it to memory. DMA instead makes a DMA controller or bus-mastering device transfer the block directly between device and memory after CPU setup. Option (A) treats any interrupt as DMA, which erases the central distinction of who moves data. Option (C) likewise confuses handler execution with bus mastering. Option (D) is false because disks commonly interrupt both for programmed transfers and for DMA completion.`,
+        question: `GATE-style MCQ (1 mark). Interrupt latency ends when
+
+(A) the device raises its request
+(B) the CPU finishes the current instruction
+(C) the first instruction of the handler starts executing
+(D) the handler returns`,
+        answer: `The correct choice is **(C)**.
+
+Latency is request → handler start: detection, priority resolution, acknowledge, context save and vector fetch. (B) is one component of it, (D) is response time (latency plus handler execution), and (A) is the start point.
+
+Trap: latency and response time are different figures.
+`,
       },
       {
-        question: `Practice: What does cycle-stealing DMA do with the bus? (A) Holds it for a whole block without release (B) Takes individual transfer cycles and releases the bus between them (C) Uses only cycles when the CPU is idle (D) Steals architectural registers from the CPU`,
-        answer: `Correct answer is (B). Cycle stealing acquires the bus for one transfer unit, releases it, lets the CPU use intervening cycles and repeats until the count finishes, sharing bandwidth in small units. Option (A) describes burst DMA. Option (C) describes transparent DMA in the simplified model. Option (D) misreads the name: what is temporarily borrowed is a bus cycle the CPU might otherwise have used, slowing its memory traffic, not a register or its execution state.`,
+        question: `GATE-style MCQ (1 mark). The main advantage of DMA over interrupt-driven I/O for a large block is
+
+(A) it transfers data faster than the device can produce it
+(B) it removes per-word CPU involvement
+(C) it eliminates the need for a bus
+(D) it makes the device interrupt-free forever`,
+        answer: `The correct choice is **(B)**.
+
+The device still sets the pace (A is impossible), but the CPU only sets up and completes instead of handling every word. (C) is wrong: DMA uses the bus more heavily. (D) is wrong: completion is still an interrupt.
+
+Trap: DMA improves CPU availability more than it improves transfer time.
+`,
       },
       {
-        question: `Practice: The CPU has a dirty cache line for a buffer, and a DMA device is about to read that buffer directly from main memory on a non-coherent system. What can go wrong? (A) Nothing, because dirty means invalid (B) The device can read stale main-memory data because the newest CPU writes may still be only in cache (C) The device must be given a CPU virtual pointer (D) DMA stops the CPU permanently`,
-        answer: `Correct answer is (B). A dirty line is valid but modified relative to lower memory, so the newest data may not yet have reached DRAM where the device reads. The platform contract requires coherent DMA or explicit cache clean or flush care before the device reads, plus ordering care for descriptors. Option (A) confuses dirty, meaning modified, with invalid, meaning absent. Option (C) names a separate addressing problem; DMA addresses and IOMMU mappings are not automatically CPU virtual addresses. Option (D) overstates the effect: DMA consumes bus opportunities and needs correct views, but it does not permanently stop the CPU.`,
+        question: `GATE-style MCQ (1 mark). In cycle-stealing DMA, the CPU
+
+(A) is halted for the whole transfer
+(B) loses individual bus cycles to the DMA controller, so it runs slower
+(C) never loses any cycle
+(D) takes over the DMA controller's work`,
+        answer: `The correct choice is **(B)**.
+
+The DMA controller takes one cycle at a time, interleaving with the CPU. (A) describes burst mode, (C) describes transparent mode, (D) is backwards.
+
+Trap: the transfer still takes the device's time; the difference is who loses the bus during it.
+`,
       },
       {
-        question: `Practice: A sensor produces one byte at unpredictable times, often minutes apart, and a busy polling loop is proposed. Which method is usually the sensible default, and why? (A) DMA for every byte, because DMA always removes the processor (B) Interrupt-driven I/O, because the bell is paid for only when a byte actually arrives (C) Polling, because interrupts themselves copy the byte into memory (D) Polling and DMA, since both cost the same for one byte`,
-        answer: `Correct answer is (B). An unpredictable event minutes away makes the polling line of waste grow without bound, since the processor would check STATUS continuously and move no data for almost every check. An interrupt converts that open-ended wait into a fixed entry, service and return cost paid once per byte, and one byte is cheap for the handler to read and store. Option (A) ignores that a DMA setup for a single byte, with its registers, completion handling and visibility care, costs far more than the copy it replaces. Option (C) states a falsehood that reverses the lesson: an interrupt changes control flow, and the handler still performs the copy, trivial here only because the payload is one byte. Option (D) equates two methods whose costs differ in both setup and waiting behaviour.`,
+        question: `GATE-style MCQ (1 mark). Which statement about memory-mapped I/O is TRUE?
+
+(A) It requires special IN/OUT instructions.
+(B) Device registers share the ordinary address space and use normal load/store instructions.
+(C) It cannot be protected by page tables.
+(D) It has no cache-coherence issues.`,
+        answer: `The correct choice is **(B)**.
+
+MMIO maps registers into memory, so every addressing mode and load/store instruction applies, and page-table permissions can protect them. (A) is port-mapped I/O. (C) is false: that is a main advantage. (D) is false: the opposite, registers must be marked uncached/volatile.
+
+Trap: with MMIO, ordinary memory instructions now have device side effects.
+`,
       },
       {
-        question: `Practice: At 1 GHz, one cycle is 1 ns. A request arrives with 6 cycles left on the current instruction, saving context takes 12 cycles, and vector plus jump takes 4 cycles. The handler then runs 200 cycles. What is the interrupt latency to handler start? (A) 22 ns (B) 222 ns (C) 6 ns (D) 16 ns`,
-        answer: `Correct answer is (A) 22 ns. Latency stops at handler start, so add finish-the-instruction 6 cycles plus save-context 12 cycles plus vector-and-jump 4 cycles, totalling 22 cycles at 1 ns each. Option (B) 222 ns has wrongly added the full 200-cycle handler run, which is service time paid after latency ends. Option (C) 6 ns prices only the wait for the instruction boundary. Option (D) 16 ns drops the vector-and-jump step on the path to the first handler instruction. Add exactly the named parts before handler start and nothing after it.`,
+        question: `GATE-style MCQ (1 mark). A 32-bit data bus runs at 100 MHz with one transfer per cycle and 1 cycle of overhead per transaction. The effective bandwidth for single-word transactions is about
+
+(A) 400 MB/s
+(B) 200 MB/s
+(C) 100 MB/s
+(D) 800 MB/s`,
+        answer: `The correct choice is **(B): about 200 MB/s**.
+
+4 bytes per transfer over 2 cycles (1 data + 1 overhead) at 100 MHz: $4 \\times 100\\text{M}/2 = 200$ MB/s. (A) ignores the overhead, (C) uses 4 cycles, (D) doubles the data width.
+
+Trap: the peak is $4 \\times 100\\text{M} = 400$ MB/s, reached only with no overhead or with long bursts.
+`,
       },
       {
-        question: `Practice: A 64-bit bus runs at 100 MHz with one 8-byte transfer per cycle. Bursts of 8 transfers each pay 2 arbitration cycles. What are the peak and effective bandwidths? (A) 800 MB per second peak, 640 MB per second effective (B) 800 MB per second for both (C) 80 MB per second peak, 64 MB per second effective (D) 640 MB per second peak, 800 MB per second effective`,
-        answer: `Correct answer is (A). Peak is 8 bytes x 100,000,000 transfers per second = 800 MB per second. A burst moves 8 transfers x 8 bytes = 64 bytes in 8 transfer cycles plus 2 arbitration cycles = 10 cycles. At 100 MHz, 10 cycles take 100 ns, so effective bandwidth is 64 bytes / 100 ns = 640 MB per second. Option (B) forgets that arbitration cycles move no data. Option (C) misplaces the megabyte scale by a factor of ten. Option (D) swaps peak and effective, but arbitration can only subtract from peak, never add to it. Count bytes per burst first, then divide by the whole burst time including arbitration.`,
+        question: `GATE-style written question (2 marks). A device is ready every 400 ns. The CPU at 1 GHz spends 20 cycles per word on the transfer and polls otherwise. Find the wasted CPU time per word and the polling fraction for a 100-word transfer.`,
+        answer: `Wait per word: 400 ns = 400 cycles. Transfer: 20 cycles. Total per word: 420 cycles, of which 400 are wasted waiting.
+
+For 100 words: 40,000 cycles wasted (40 µs at 1 GHz) and 2,000 cycles transferring; the polling fraction is 400/420 ≈ 95.2%.
+
+Trap: the transfer is only 4.8% of the CPU's busy-wait time, which is exactly the argument for interrupts or DMA.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A DMA controller has setup 40 cycles and completion 10. The device transfers one word every 8 cycles. Compare the CPU cost of a 200-word transfer by DMA with polling that costs 5 CPU cycles per word plus the 8-cycle wait.`,
+        answer: `Polling per word: 8 (wait) + 5 (transfer) = 13 cycles; for 200 words, 2600 CPU cycles.
+
+DMA: $40 + 10 = 50$ CPU cycles (plus contention during the 1600 cycles of transfer, where the CPU may be slowed).
+
+Ratio: 2600/50 = 52× less CPU involvement. Transfer time is 1600 cycles either way (device-limited), roughly plus DMA setup.
+
+Trap: counting the whole transfer as CPU time in the DMA case.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). An interrupt has detection 2, acknowledge 4, context save 8 and vector fetch 3 cycles, then a handler of 30 cycles. Find the latency and response time, and the CPU fraction at 1 GHz with 20,000 interrupts per second.`,
+        answer: `Latency = 2 + 4 + 8 + 3 = 17 cycles. Response time = latency + 30 = 47 cycles.
+
+CPU fraction = 20,000 × 47 cycles/s = 940,000 cycles/s ⇒ 0.094% at 1 GHz. (At 100 MHz it would be 0.94%.)
+
+Trap: using the handler alone (30) understates the per-event cost, and latency ≠ response time.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A bus has 64-bit data, a 200 MHz clock, 2 cycles of arbitration, 1 address cycle and 1 data cycle per single transfer. Compute the effective bandwidth. How does an 8-word burst change it?`,
+        answer: `Single transfer: 4 cycles for 8 bytes ⇒ $8 \\times 200\\text{M}/4 = 400$ MB/s (peak $8 \\times 200\\text{M} = 1600$ MB/s).
+
+8-word burst: 2 arbitration + 1 address + 8 data = 11 cycles for 64 bytes ⇒ $64 \\times 200\\text{M}/11 \\approx 1164$ MB/s.
+
+Trap: using the data width times clock (peak) without the arbitration and address cycles.
+`,
       },
     ],
     cheat: [
-      "Controller = hardware registers; driver = software that programs them. STATUS READY says data is valid.",
-      "MMIO: device registers at memory addresses, load/store access, side effects and cache rules. Isolated: separate port space, IN/OUT.",
-      "Polling: CPU loops on STATUS and copies data; wasted cycles = wait cycles / cycles per check.",
-      "Interrupt: device notifies, vector selects ISR, CPU returns after EOI or source clear; latency excludes ISR time.",
-      "Interrupt-driven transfer still copies per word in the ISR; interrupt alone is notification, not data movement.",
-      "DMA: CPU writes address, count, direction and control; controller bus-masters the block; completion by status or IRQ.",
-      "Burst holds bus for a sequence; cycle stealing takes single cycles; transparent uses idle cycles only.",
-      "DMA correctness: clean dirty CPU lines before device reads, invalidate stale lines after device writes, honour IOMMU mappings.",
-      "Interrupt latency = finish current instruction + save context + vector/jump; ISR execution and return are service cost, not latency.",
-      "DMA break-even: fixed setup cycles divided by CPU-copy cycles saved per word gives the word count where DMA starts to pay.",
-      "Effective bus bandwidth = bytes per burst / (transfer + arbitration + wait/turnaround time); peak counts transfers alone.",
-      "Interleaving pays only if bank cycle, not bus width, is the limit and consecutive blocks deal to different banks; same-bank strides stall.",
+      `Controller registers: data, status, control. The CPU touches registers; the controller drives the device; the driver is the software that manages it.`,
+      `Memory-mapped I/O: registers in the ordinary address space, normal loads/stores, protect with page tables, mark uncached/volatile. Port-mapped: separate space, IN/OUT instructions, no cache interaction.`,
+      `Programmed I/O (polling): read status, test ready, transfer. CPU busy 100%, mostly wasted: cost per word = wait + transfer.`,
+      `Interrupts: device requests, CPU finishes the instruction, acknowledges, saves context, vectors to the ISR, returns. Maskable, non-maskable, software/trap and exceptions are different kinds.`,
+      `Interrupt latency = detection + priority resolution + acknowledge + context save + vector fetch. Response time = latency + handler execution. Nesting raises the worst-case latency.`,
+      `Priority: higher-priority requests preempt lower ISRs when interrupts are re-enabled; masking delays everyone. Keep ISRs short and defer work.`,
+      `DMA: CPU programs source, destination, count, direction; the DMAC becomes bus master and moves words; completion raises an interrupt. CPU cost = setup + completion.`,
+      `DMA modes: burst (bus held for the block), cycle stealing (one cycle at a time, CPU slowed), transparent (only spare bus cycles, CPU not slowed).`,
+      `DMA crossover: DMA wins when setup + completion < words × per-word CPU cost.`,
+      `Bus: address, data and control lines; master initiates, slave responds. Arbitration: daisy chain (position = priority), centralised, distributed.`,
+      `Bus transaction = arbitration + address phase + data phase(s). Burst amortises address and arbitration across many words.`,
+      `Synchronous bus: clocked, fast, limited by the slowest device. Asynchronous: request/acknowledge handshake, tolerant of speed differences.`,
+      `Bandwidth = bytes per transfer × transfers per second = bytes / bus cycle time. Peak is reached only with long bursts and no arbitration.`,
+      `Interleaving spreads consecutive addresses over banks to overlap accesses and multiply effective bandwidth.`,
+      `Contention: if DMA steals a fraction f of cycles, CPU-visible bandwidth falls by f.`,
+      `Buffering: single (one buffer, CPU or device waits), double (fill one while draining the other), circular (bursty). Scatter-gather DMA walks a descriptor list.`,
+      `DMA and caches: the device bypasses the cache. After a device write, invalidate; before a device read, flush dirty lines. Coherent DMA hardware does it for you.`,
+      `Interrupt cost has two faces: throughput (CPU fraction = events/s × cycles/event) and latency (worst case under nesting).`,
+      `Choosing: tiny or dedicated → polling; moderate and many devices → interrupts; large blocks → DMA. Compute the crossover instead of guessing.`,
+      `Trap list: caching device registers; forgetting to clear the IRQ; latency ≠ handler time; DMA setup ignored for small blocks; bandwidth computed from peak; bits vs bytes.`,
+      `Exam strategy: write the timeline (wait, transfer, setup, completion), convert everything to cycles, then compare totals and CPU busy time separately.`,
     ],
-    recap: `I/O controllers expose DATA, STATUS and CONTROL registers with device-specific side effects, addressed either by memory-mapped load and store access or by isolated port instructions. Programmed I/O keeps the CPU in a polling loop and on the data path, interrupt-driven I/O lets the CPU work until a vectored, prioritised interrupt calls a handler that still moves the data, and DMA lets a bus-mastering controller move blocks after CPU setup with completion notification. Burst, cycle-stealing and transparent modes schedule the same transfer cycles differently under bus arbitration, while synchronous timing contrasts with request-acknowledge handshaking. Cache coherence, buffer mapping and ordered descriptors determine whether completed DMA data is actually visible and safe for the CPU to consume.`,
+    recap: `I/O is a coordination problem: devices are slow and independent, the CPU is fast, and the bus is shared. The controller and its registers are the interface, exposed either as memory-mapped addresses (normal load/store, protected by page tables, needing cached-register care) or as a separate port space with special instructions.
+
+The three strategies differ in who waits. Polling leaves the CPU in a busy loop: simple, but the wasted cycles are the wait time. Interrupts notify the CPU, which pays latency (detection, acknowledge, context save, vector) and handler time per event, and must deal with priorities and nesting. DMA hands the block to a controller: fixed setup and completion plus bus contention, with per-word CPU cost near zero. The numbers decide: DMA wins for large blocks, interrupts for moderate rates, polling for tiny waits or dedicated systems.
+
+Underneath sit the bus and its arbitration, the trade-off between synchronous and asynchronous transfers, and the bandwidth arithmetic where overhead cycles and burst length dominate. Buffers smooth rate mismatches, scatter-gather handles non-contiguous memory, and cache coherence maintenance is the subtle correctness trap when a device writes memory behind the CPU's back.
+
+The exam habit: draw the timeline, convert everything to cycles, and report CPU busy time and total time separately. Most questions are one of those two numbers, and the mistake is usually counting the transfer as CPU work (or the wait as free).`,
     code: {
-      title: "Polling waste and CPU-copy versus DMA word counts",
-      language: "Python",
-      code: `def polling_checks(clock_hz, wait_s, cycles_per_check):
-    wait_cycles = clock_hz * wait_s
-    checks = wait_cycles / cycles_per_check
-    return wait_cycles, checks
+      title: "I/O strategies and bus arithmetic as executable checks",
+      language: "python",
+      code: `"""I/O strategies and bus arithmetic, run as executable checks.
 
-def cpu_copy_cycles(block_bytes, word_bytes, read_cycles, store_cycles):
-    words = block_bytes // word_bytes
-    per_word = read_cycles + store_cycles
-    return words, words * per_word
+Pure standard library: the cost of polling, interrupt-driven I/O and DMA,
+interrupt latency, bus bandwidth with overhead, and the DMA crossover point.
+"""
 
-def dma_words(block_bytes, word_bytes):
-    return block_bytes // word_bytes
 
-wait_cycles, checks = polling_checks(1_000_000_000, 0.002, 20)
-print(wait_cycles, checks)
+def polling_cycles(words, device_time, cpu_per_word):
+    """CPU busy cycles: wait for each word plus transfer it."""
+    return words * (device_time + cpu_per_word)
 
-words, cycles = cpu_copy_cycles(4096, 4, 8, 8)
-print(words, cycles)
-print("dma_word_transfers", dma_words(4096, 4))`,
-      explanation: "The polling function converts wait time to CPU cycles first and divides by the check cost second, which is the order that exposes busy-wait waste. The copy function counts words before multiplying by read-plus-store cost, and the DMA counter shows that the transfer count itself is unchanged by DMA; what changes is that a bus-mastering controller, not CPU load and store instructions, performs those word transfers.",
+
+def interrupt_cycles(words, device_time, isr_cost):
+    """Elapsed cycles: the device is the bottleneck unless ISRs are slower."""
+    return words * max(device_time, isr_cost)
+
+
+def dma_elapsed(words, device_time, setup, completion):
+    return setup + words * device_time + completion
+
+
+def dma_cpu_cycles(setup, completion):
+    return setup + completion
+
+
+def latency(detect, acknowledge, save, vector):
+    return detect + acknowledge + save + vector
+
+
+def bandwidth(bytes_per_transfer, clock_mhz, cycles_per_transfer):
+    """MB/s."""
+    return bytes_per_transfer * clock_mhz / cycles_per_transfer
+
+
+def dma_crossover(setup, completion, cpu_per_word):
+    """Smallest block where DMA uses fewer CPU cycles than polling."""
+    return (setup + completion) // cpu_per_word + 1
+
+
+# ---------------------------------------------------------------- checks
+
+# Polling versus DMA CPU involvement for 32 words.
+assert polling_cycles(32, 5, 2) == 224
+assert dma_cpu_cycles(12, 3) == 15
+assert dma_elapsed(32, 5, 12, 3) == 175
+
+# Interrupts are device-bound when the ISR is cheaper than the device.
+assert interrupt_cycles(32, 5, 3) == 160
+assert interrupt_cycles(32, 5, 8) == 256
+
+# Latency components add.
+assert latency(2, 4, 8, 3) == 17
+
+# Bandwidth: 32-bit data at 100 MHz, 1 cycle per transfer, then 4 cycles.
+assert bandwidth(4, 100, 1) == 400
+assert bandwidth(4, 100, 4) == 100
+assert abs(bandwidth(64, 200, 11) - 1163.636) < 0.01
+
+# DMA crossover: setup 12 + completion 3 over a 3-cycle polled word.
+assert dma_crossover(12, 3, 3) == 6
+
+# The three strategies ordered for a large block.
+assert dma_cpu_cycles(12, 3) < 32 * 3 < polling_cycles(32, 5, 2)
+
+print('polling 32 words:', polling_cycles(32, 5, 2), 'cycles')
+print('interrupts 32 words (ISR 3):', interrupt_cycles(32, 5, 3), '| (ISR 8):', interrupt_cycles(32, 5, 8))
+print('DMA 32 words:', dma_elapsed(32, 5, 12, 3), 'elapsed, CPU', dma_cpu_cycles(12, 3))
+print('interrupt latency:', latency(2, 4, 8, 3), 'cycles')
+print('bandwidth 32-bit at 100 MHz: 1 cycle', bandwidth(4, 100, 1), 'MB/s; 4 cycles', bandwidth(4, 100, 4), 'MB/s')
+print('DMA crossover block size:', dma_crossover(12, 3, 3), 'words')
+print('all I/O checks passed')
+`,
+      explanation: `This script computes the cycle costs of polling, interrupt-driven I/O and DMA for the same block, adds the components of interrupt latency, converts bus width and clock into bandwidth with and without overhead cycles, and finds the block size where DMA beats polling. Each block asserts the chapter's worked numbers, so a units slip (bits versus bytes, CPU versus elapsed cycles) fails immediately.`,
     },
     diagram: {
       title: "Three ways to move device data",
-      caption: "Polling and interrupt-driven transfer keep the CPU copying each word; DMA moves the block by bus mastering after setup.",
+      caption: "Choose by rate and block size, then check the bus and cache details.",
       mermaid: `flowchart TD
-    DEV[Device and controller] --> POLL[Programmed I/O CPU polls STATUS CPU copies each word]
-    DEV --> IRQ[Interrupt-driven I/O IRQ and vector ISR copies each word]
-    DEV --> DMA[DMA controller bus master]
-    CPU[CPU setup address count direction] --> DMA
-    DMA --> MEM[Main memory buffer]
-    POLL --> MEM
-    IRQ --> MEM
-    DMA --> DONE[Completion IRQ CPU checks status]`,
+S[Device has data] --> Q{How often?}
+Q -->|Rare, tiny| P[Polling]
+Q -->|Moderate, many devices| I[Interrupts]
+Q -->|Large blocks| D[DMA]
+P --> P1[CPU waits: simple but wasteful]
+I --> I1[Latency plus handler cost]
+D --> D1[Setup plus completion, bus contention]
+D1 --> D2{CPU has other work?}
+D2 -->|Yes| D3[Burst or cycle stealing]
+D2 -->|No| D4[Transparent]
+I1 --> C{Where do the registers live?}
+P1 --> C
+C -->|Memory mapped| M[Ordinary loads and stores]
+C -->|Port mapped| T[IN and OUT instructions]`,
     },
   },
   "gate-cs-computer-organization-and-architecture-instruction-pipelining-performance-hazards": {

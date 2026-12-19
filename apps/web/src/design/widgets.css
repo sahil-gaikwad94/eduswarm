@@ -2324,3 +2324,28 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-trace-chip.hit { border-color: var(--lw-good); background: var(--success-soft); color: var(--ink); }
 .lw-trace-chip.miss { border-color: var(--lw-bad); background: var(--error-soft); color: var(--ink); }
 .lw-trace-chip.current { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* ----------------------------------------------------------- I/O race */
+
+.lw-io-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.lw-io-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.72rem; color: var(--ink-3); }
+.lw-io-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.lw-io-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.lw-io-key.useful { background: var(--lw-good); }
+.lw-io-key.overhead { background: var(--lw-warm); }
+.lw-io-key.device { background: var(--lw-info); }
+.lw-io-race { display: grid; gap: 8px; }
+.lw-io-mode { display: grid; gap: 5px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.lw-io-mode-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; align-items: baseline; }
+.lw-io-mode-head b { font-size: 0.8rem; color: var(--ink); }
+.lw-io-lane { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); gap: 8px; align-items: center; }
+.lw-io-lane-label { font-family: var(--font-mono); font-size: 0.58rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3); }
+.lw-io-track { position: relative; height: 12px; overflow: hidden; border-radius: 4px; background: var(--surface-3); }
+.lw-io-seg { position: absolute; top: 0; bottom: 0; min-width: 1px; border-radius: 2px; }
+.lw-io-seg.useful { background: var(--lw-good); }
+.lw-io-seg.overhead { background: var(--lw-warm); }
+.lw-io-seg.device { background: var(--lw-info); }
+.lw-io-compare { display: grid; gap: 4px; }
+.lw-io-compare-row { display: grid; grid-template-columns: 5.6em minmax(0, 1fr) 3em; gap: 8px; align-items: center; font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-3); }
+.lw-io-compare-row b { text-align: right; color: var(--ink); }
+.lw-bar-good { background: var(--lw-good); }
