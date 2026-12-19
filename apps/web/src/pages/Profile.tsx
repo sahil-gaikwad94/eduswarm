@@ -6,7 +6,7 @@
  * Saved-reads logic is unchanged from the pre-5.0 page.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, BookOpen, Check, ChevronRight, ExternalLink, Flame, FolderOpen, ImagePlus, Layers, ListChecks, LogOut, Menu, Pencil, Sparkles, Star, Target, Trophy, User as UserIcon, Wrench } from 'lucide-react';
+import { Award, BookOpen, Check, ChevronRight, ExternalLink, Flame, FolderOpen, ImagePlus, ListChecks, LogOut, Menu, Pencil, Sparkles, Star, Target, Trophy, User as UserIcon, Wrench } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { migrateLegacySaves, readLegacySaveIds, removeLegacySaveId } from '../lib/discoverMigration';
@@ -358,11 +358,6 @@ export function Profile() {
         <button type="button" className="prof-nav-row" onClick={() => navigate('progress')}>
           <span className="prof-nav-icon" aria-hidden><Trophy size={17} /></span>
           <span className="prof-nav-copy"><b>Progress</b><small>{dashboard?.streak.current ?? 0}-day streak · {dashboard?.accuracy ?? 0}% accuracy</small></span>
-          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
-        </button>
-        <button type="button" className="prof-nav-row" onClick={() => navigate('flashcards')}>
-          <span className="prof-nav-icon" aria-hidden><Layers size={17} /></span>
-          <span className="prof-nav-copy"><b>Flashcards due</b><small>{dashboard?.dueReviews ? `${dashboard.dueReviews} due today` : 'Spaced review'}</small></span>
           <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
         </button>
         <button type="button" className="prof-nav-row" onClick={() => navigate('mistakes')}>

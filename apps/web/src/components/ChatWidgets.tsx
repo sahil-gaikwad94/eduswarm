@@ -172,27 +172,6 @@ function QuizWidget({ widget, topicId }: { widget: ChatWidget; topicId?: string 
                 <b>{result.correct ? 'Correct.' : `Not quite${result.correctAnswer ? ` — the answer is ${result.correctAnswer}` : ''}.`}</b>
                 {result.explanation && <p>{result.explanation}</p>}
                 {result.whyItWorks && <p className="muted"><b>Trap:</b> {result.whyItWorks}</p>}
-                {!result.correct && result.proposedCard && (
-                  minted.has(question.id) ? (
-                    <p className="muted"><Check size={12} /> Repair card added to your SRS deck.</p>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-soft btn-sm"
-                      disabled={busy === question.id}
-                      onClick={async () => {
-                        setBusy(question.id);
-                        try {
-                          await apiPost('/api/flashcards/mint', result.proposedCard);
-                          setMinted((prev) => new Set(prev).add(question.id));
-                        } catch { /* the rematch list still holds the repair */ }
-                        finally { setBusy(null); }
-                      }}
-                    >
-                      <Layers size={13} /> Mint repair card
-                    </button>
-                  )
-                )}
               </div>
             )}
           </div>
@@ -311,10 +290,6 @@ function usePendingAction(widget: ChatWidget) {
       const result = await apiPost(`/api/chat/actions/${encodeURIComponent(pendingActionId)}/${verb}`, {});
       if (verb === 'dismiss') {
         setState({ status: 'done', message: 'Dismissed — nothing was changed.' });
-      } else if (result?.kind === 'flashcards') {
-        const added = Number(result?.applied?.cardsAdded || 0);
-        const existing = Number(result?.applied?.cardsExisting || 0);
-        setState({ status: 'done', message: `Added to your SRS deck${added ? ` (${added} new${existing ? `, ${existing} already there` : ''})` : ' — they were already in your deck'}.` });
       } else {
         const blocks = Number(result?.applied?.blocks || 0);
         setState({ status: 'done', message: `Today's plan rebalanced (${blocks} leg${blocks === 1 ? '' : 's'}).` });
@@ -324,44 +299,6 @@ function usePendingAction(widget: ChatWidget) {
     }
   };
   return { state, pendingActionId, expired, act };
-}
-
-function FlashcardsWidget({ widget }: { widget: ChatWidget }) {
-  const cards: Array<{ question: string; answer: string }> = widget.cards || [];
-  const { state, pendingActionId, expired, act } = usePendingAction(widget);
-  if (!cards.length) return null;
-  return (
-    <Frame title={widget.title || 'Cards worth keeping'} icon={<Layers size={14} />} tone="flashcards">
-      <ul className="chat-flashcards">
-        {cards.map((card, index) => (
-          <li key={index}>
-            <b>{card.question}</b>
-            <small>{card.answer}</small>
-          </li>
-        ))}
-      </ul>
-      {state.status === 'done' ? (
-        <p className="chat-widget-note" role="status"><Check size={13} /> {state.message}</p>
-      ) : (
-        <div className="chat-widget-actions">
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={!pendingActionId || expired || state.status === 'busy'}
-            onClick={() => void act('confirm')}
-          >
-            {state.status === 'busy' ? 'Adding…' : 'Add to my SRS deck'}
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!pendingActionId || state.status === 'busy'} onClick={() => void act('dismiss')}>
-            Skip
-          </button>
-          {expired && <span className="chat-widget-note">This proposal expired — ask the Dean again.</span>}
-          {!pendingActionId && !expired && <span className="chat-widget-note">{(widget as any).confirmUnavailable ? 'This proposal could not be prepared — ask again to retry.' : 'Confirmation unavailable for this older message.'}</span>}
-        </div>
-      )}
-      {state.status === 'error' && <p className="chat-widget-note chat-widget-error" role="alert">{state.message}</p>}
-    </Frame>
-  );
 }
 
 function PlanUpdateWidget({ widget }: { widget: ChatWidget }) {
@@ -421,7 +358,6 @@ export function ChatWidgetCard({ widget, topicId }: { widget: ChatWidget; topicI
     case 'code': return <CodeWidget widget={widget} />;
     case 'mermaid': return <MermaidWidget widget={widget} />;
     case 'spot-the-flaw': return <SpotTheFlawWidget widget={widget} />;
-    case 'flashcards': return <FlashcardsWidget widget={widget} />;
     case 'plan-update': return <PlanUpdateWidget widget={widget} />;
     default:
       return (

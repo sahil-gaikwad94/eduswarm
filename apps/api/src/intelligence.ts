@@ -665,8 +665,8 @@ export function generateStudyPlan(input: {
   if (input.dueReviews > 0 && remaining >= 10) {
     blocks.push({
       kind: 'review',
-      title: `Loot run · ${input.dueReviews} due chest${input.dueReviews === 1 ? '' : 's'}`,
-      detail: 'Recall before you re-read. Grade each chest honestly so the scheduler adapts.',
+      title: `Review run · ${input.dueReviews} item${input.dueReviews === 1 ? '' : 's'} due`,
+      detail: 'Recall before you re-read. Grade each recall honestly so the scheduler adapts.',
       minutes: take(Math.min(20, 5 + input.dueReviews * 2)),
       page: 'flashcards',
     });

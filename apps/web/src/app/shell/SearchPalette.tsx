@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowRight, BookOpen, Bookmark, CircleHelp, Compass, FolderOpen, GraduationCap, Home, Layers,
+  ArrowRight, BookOpen, Bookmark, CircleHelp, Compass, FolderOpen, GraduationCap, Home,
   Library, Moon, Plus, RefreshCw, Search, Sparkles, Target, Trophy, User, Wrench, Zap,
 } from 'lucide-react';
 import { preselectPractice, useApp } from '../store';
@@ -121,7 +121,6 @@ export function SearchPalette() {
       nav('home', 'Home', 'Overview and today’s plan', 'dashboard', <Home />, 'camp dashboard home'),
       nav('practice', 'Practice', 'Quests, drills, challenges and community', 'practice', <Zap />, 'practice arena agora quest drills quiz kit-practice skirmish mock'),
       nav('plan', 'Study plan', 'Today’s time-boxed mission', 'plan', <Target />, 'plan mission today'),
-      nav('flashcards', 'Flashcards', 'Spaced repetition', 'flashcards', <Layers />, 'loot flashcards spaced repetition review'),
       nav('mistakes', 'Mistakes', 'Rematches for missed questions', 'mistakes', <Wrench />, 'mistakes rematch weak'),
       nav('discover', 'Discover', 'Your personalized edition', 'discover', <Compass />, 'discover feed explore'),
       nav('sources', 'Source Library', 'Import a source and learn from it', 'sources', <Library />, 'sources library import upload'),

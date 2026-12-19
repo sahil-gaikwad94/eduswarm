@@ -9,7 +9,7 @@
 export const API = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? '' : 'http://localhost:4000');
 
 export type Page =
-  | 'dashboard' | 'plan' | 'lesson' | 'flashcards' | 'practice' | 'kit-practice'
+  | 'dashboard' | 'plan' | 'lesson' | 'practice' | 'kit-practice'
   | 'discover' | 'library' | 'sources' | 'progress' | 'mistakes' | 'profile' | 'chat'
   | 'spaces' | 'missions';
 /** 'practice' is the ONE practice destination (Quests/Drills/Challenges/Community).
@@ -33,7 +33,7 @@ export type Pack = {
   /** Generation intent (separate from explanation style) + authored scope contract. */
   generationMode?: GenerationMode; readingLevel?: ReadingLevel;
   manifest?: any; edition?: any; editionId?: string; version?: number; wordCount?: number;
-  notes: { sections: any[] }; videos: any[]; flashcards: any[]; quiz: any[]; pyqs: any[];
+  notes: { sections: any[] }; videos: any[]; quiz: any[]; pyqs: any[];
   codeExamples?: any[]; diagrams?: any[]; cheatSheet?: string[];
   localCompanion?: { title: string; summary: string; sources?: any[]; sections?: any[] };
 };

@@ -1509,79 +1509,7 @@
   .repair-steps li { font-size: var(--text-base); line-height: 1.55; }
   .repair-steps li::marker { color: var(--link); font-weight: 800; }
 
-  /* =========================================================== FLASHCARDS */
-  .flashcard-shell { display: grid; gap: var(--s-4); max-width: 760px; width: 100%; margin-inline: auto; }
-  .flashcard-shell.card { padding: var(--s-6); }
-  .flashcard-progress { display: flex; align-items: center; gap: var(--s-3); font-size: var(--text-xs); font-weight: 700; }
-  .flashcard-progress .num { font-family: var(--font-mono); font-weight: 700; color: var(--ink-3); }
 
-  .flashcard { perspective: 1400px; width: 100%; text-align: left; }
-  .flashcard-inner { display: grid; min-height: 300px; transform-style: preserve-3d; transition: transform 420ms var(--ease-spring); }
-  .flashcard-shell .bar { height: 6px; }
-  .flashcard.flipped .flashcard-inner { transform: rotateY(180deg); }
-  .flashcard-face {
-    grid-area: 1 / 1;
-    display: grid;
-    gap: var(--s-3);
-    align-content: center;
-    justify-items: center;
-    padding: var(--s-8) var(--s-6);
-    border-radius: var(--r-2xl);
-    border: 1px solid var(--line-2);
-    box-shadow: var(--shadow-sm);
-    text-align: center;
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
-  }
-  .flashcard-face.front { background: var(--surface); }
-  .flashcard-face.back { transform: rotateY(180deg); background: var(--warning-soft); border-color: var(--line-2); box-shadow: var(--shadow-sm); }
-  .flashcard-face small { font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
-  .flashcard-face strong { max-width: 36ch; font-family: var(--font-display); font-size: clamp(1.2rem, 2.4vw, 1.7rem); font-weight: 600; line-height: 1.5; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-  .flashcard-face em { font-size: var(--text-xs); font-style: normal; font-weight: 700; color: var(--ink-3); }
-  /* A paragraph-sized answer is body copy, not a headline. */
-  .flashcard-face.long { justify-items: start; text-align: left; }
-  .flashcard-face.long strong { max-width: 62ch; font-family: var(--font-body); font-size: var(--text-base); font-weight: 600; line-height: 1.7; letter-spacing: 0; }
-  .flashcard-face.long em { justify-self: center; }
-  .flashcard:focus-visible { outline: none; }
-  .flashcard:focus-visible .flashcard-face { box-shadow: var(--focus); }
-  @media (prefers-reduced-motion: reduce) { .flashcard-inner { transition: none; } }
-  @media (max-width: 560px) { .flashcard-inner { min-height: 240px; } .flashcard-face { padding: var(--s-6) var(--s-5); } }
-
-  .srs-grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
-  @media (max-width: 560px) { .srs-grades { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .srs-grade {
-    position: relative;
-    display: grid;
-    gap: 2px;
-    justify-items: start;
-    min-height: 56px;
-    padding: var(--s-3) var(--s-4);
-    border-radius: var(--r-md);
-    border: 1px solid var(--line-2);
-    background: var(--surface);
-    
-    text-align: left;
-    transition:
-      border-color var(--dur-2) var(--ease-out),
-      transform var(--dur-1) var(--ease-out),
-      box-shadow var(--dur-1) var(--ease-out),
-      opacity var(--dur-2) var(--ease-out);
-  }
-  .srs-grade:hover:not(:disabled) { border-color: var(--accent-strong); transform: translateY(-2px); box-shadow: var(--shadow-sm); }
-  .srs-grade:active:not(:disabled) { transform: translateY(0); box-shadow: var(--shadow-xs); }
-  .srs-grade:disabled { opacity: 0.45; cursor: default; }
-  .srs-grade b { font-family: var(--font-display); font-size: var(--text-sm); font-weight: 600; }
-  .srs-grade small { font-size: 0.6875rem; font-weight: 700; color: var(--ink-3); }
-  .srs-key { position: absolute; top: 8px; right: 10px; font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--ink-3); }
-  .srs-grade.again:hover:not(:disabled) { border-color: var(--error); }
-  .srs-grade.good:hover:not(:disabled), .srs-grade.easy:hover:not(:disabled) { border-color: var(--success); }
-  .flashcard-shell > .keys-hint { text-align: center; }
-
-  .flashcard-done { display: grid; gap: var(--s-4); max-width: 760px; width: 100%; margin-inline: auto; }
-  .flashcard-done .row { justify-content: center; }
-  .deck-picker { padding: var(--s-5); display: grid; gap: var(--s-3); }
-  .deck-picker h2 { font-size: var(--text-lg); letter-spacing: -0.01em; }
-  .deck-picker .btn { justify-self: start; }
 }
 
 @layer pages {
@@ -2516,18 +2444,6 @@
 .src-quiz-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
 .src-quiz-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 
-/* flashcards */
-.src-flash { display: grid; gap: var(--s-3); max-width: 640px; }
-/* Matches Practice's .flashcard-face: r-2xl face on a soft shadow. */
-.src-flash-card { display: grid; gap: var(--s-2); justify-items: start; text-align: left; width: 100%; min-height: 220px; padding: var(--s-5); border: 1px solid var(--line-2); border-radius: var(--r-2xl); background: var(--surface); box-shadow: var(--shadow-sm); color: var(--ink); cursor: pointer; }
-.src-flash-card:focus-visible { outline: none; box-shadow: var(--focus); }
-.src-flash-side { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
-.src-flash-text { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 600; line-height: 1.35; overflow-wrap: break-word; white-space: pre-wrap; }
-.src-flash-hint { font-size: var(--text-xs); color: var(--ink-3); }
-.src-flash-actions, .src-flash-grades, .src-flash-submit { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.src-flash-summary { display: grid; gap: var(--s-2); max-width: 56ch; font-size: var(--text-base); line-height: 1.6; color: var(--ink-2); }
-.src-flash-summary h3 { font-family: var(--font-display); color: var(--ink); font-size: var(--text-lg); }
-
 /* concept map */
 .src-concept { display: grid; gap: var(--s-3); }
 .src-concept-svg { width: 100%; height: auto; max-width: 680px; }
@@ -2641,10 +2557,6 @@
   .sky-departure-gate .sky-mono-code { margin-left: auto; }
   .practice-modes { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
   .mock-palette .palette-grid button { min-width: 44px; min-height: 44px; }
-
-  /* Flashcards dots row */
-  .flashcard-dots-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-top: var(--s-2); }
-  .flashcard-dots-row .muted { font-size: var(--text-sm); }
 
   /* Discover morphing bar: collapsed = trigger button + wrapping chips;
      expanded (Explore selected) = tabs scroll row, search gets full width */

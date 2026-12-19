@@ -71,7 +71,6 @@ export function Agora() {
   const [challengeTab, setChallengeTab] = useState<'flaws' | 'blitz' | 'duels'>('flaws');
   const universe = universeById(goal);
 
-  const due = dashboard?.dueReviews ?? 0;
   const mistakes = dashboard?.mistakes ?? 0;
   const practiceHead = (
     <>
@@ -80,9 +79,6 @@ export function Agora() {
         <h1 className="h6-title">Open water</h1>
         <p className="h6-sub">Short swims, timed crossings, and repairs — every attempt tells the tide what to bring back.</p>
         <div className="prof6-chips" style={{ marginTop: 12 }}>
-          <button type="button" className="prof6-chip" onClick={() => navigate('flashcards')} aria-label={`${due} cards due. Open flashcards.`}>
-            <Clock size={13} aria-hidden /> {due} due {due === 1 ? 'card' : 'cards'}
-          </button>
           <button type="button" className="prof6-chip" onClick={() => navigate('mistakes')} aria-label={`${mistakes} mistakes to repair. Open mistake notebook.`}>
             <Wrench size={13} aria-hidden /> {mistakes} in the undertow
           </button>
@@ -90,11 +86,6 @@ export function Agora() {
         </div>
       </div>
       <div className="tide-gates" style={{ marginTop: 14 }}>
-        <button type="button" className="tide-gate" onClick={() => navigate('flashcards')}>
-          <span className="tg-icon" aria-hidden><Layers size={20} /></span>
-          <span><b>Rockpool checks</b><small>{due ? `${due} still held since the last tide` : 'Spaced review — nothing due right now'}</small></span>
-          <span className="tg-code" aria-hidden>RP-01</span>
-        </button>
         <button type="button" className="tide-gate" onClick={() => navigate('mistakes')}>
           <span className="tg-icon" aria-hidden><Wrench size={20} /></span>
           <span><b>Undertow repairs</b><small>{mistakes ? `${mistakes} misses pulling sideways` : 'All clear — no undertow'}</small></span>
@@ -944,7 +935,6 @@ function KitsTab({ goal }: { goal: string }) {
     <div className="agora-stack">
       <Card className="agora-composer">
         <h3>Share a repair deck</h3>
-        <p className="muted">Forkable kits mint a topic’s flashcards straight into a peer’s SRS deck.</p>
         <div className="agora-composer-row">
           <label className="field"><span className="field-label">Place</span>
             <select className="select" value={shareTopic} onChange={(e) => setShareTopic(e.target.value)}>

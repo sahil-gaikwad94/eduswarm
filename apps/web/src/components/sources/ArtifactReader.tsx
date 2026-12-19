@@ -1,7 +1,7 @@
 /**
  * Artifact reader: editorial document on paper. Content shapes mirror the
  * API validators exactly — block types render prose + citation chips,
- * quiz/flashcards are server-graded, experiments render their declarative
+ * quizzes are server-graded, experiments render their declarative
  * spec only. Nothing here executes or injects source HTML.
  */
 import { useEffect, useState } from 'react';
@@ -11,7 +11,6 @@ import { safeExternalHref, humanDate } from '../../lib/format';
 import { Banner, Button, Card, Empty, Skeleton } from '../primitives';
 import { ConceptMap } from './ConceptMap';
 import { ExperimentView } from './ExperimentView';
-import { FlashcardDeck } from './FlashcardDeck';
 import { QuizPlayer } from './QuizPlayer';
 import { CitationChips, ModeBadge } from './shared';
 import {
@@ -164,7 +163,6 @@ export function ArtifactReader({ artifactId, onBack, onCitation, onRetryForce, r
         ) : (
           <div className="src-reader-body">
             {artifact.type === 'quiz' && <QuizPlayer artifact={artifact} onCitation={onCitation} />}
-            {artifact.type === 'flashcards' && <FlashcardDeck artifact={artifact} onCitation={onCitation} />}
             {artifact.type === 'conceptMap' && <ConceptMap artifact={artifact} onCitation={onCitation} />}
             {artifact.type === 'experiment' && <ExperimentView artifact={artifact} onCitation={onCitation} />}
             {artifact.type === 'ask' && (
@@ -216,7 +214,7 @@ export function ArtifactReader({ artifactId, onBack, onCitation, onRetryForce, r
                 </ol>
               </div>
             )}
-            {!isBlockType && !['quiz', 'flashcards', 'conceptMap', 'experiment', 'ask', 'challenge'].includes(artifact.type) && (
+            {!isBlockType && !['quiz', 'conceptMap', 'experiment', 'ask', 'challenge'].includes(artifact.type) && (
               <p className="src-reader-prose">{artifact.summary || 'This creation type cannot be rendered here yet. Open the source to read the material directly.'}</p>
             )}
           </div>

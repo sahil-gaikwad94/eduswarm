@@ -757,7 +757,7 @@
   .ta-icon svg { width: 20px; height: 20px; }
 
   /* Consistency fixes from deployed screenshots: topbar sizing, brand tile,
-     inline meta icons, dock clearance, flashcard column. */
+     inline meta icons, dock clearance. */
   .brand-mark { background: #0a0a09; border: 1px solid #0a0a09; }
   .logo-mark { background: #fbfaf6; }
   .topbar .icon-btn { width: 44px; height: 44px; }
@@ -767,15 +767,13 @@
   .avatar-trigger .user-avatar { width: 36px !important; height: 36px !important; }
   .h6-now-meta svg { display: inline-block; vertical-align: -3px; }
   .h6-cmd .kbd { flex: none; white-space: nowrap; }
-  .flashcard-shell { width: min(640px, 100%); margin-inline: auto; }
-  .flashcard-face.back { background: var(--surface); }
   .chapter-body section[id], .chapter-body [id] { scroll-margin-top: 96px; }
   @media (max-width: 1080px) {
     #main { padding-bottom: calc(var(--dock-h) + 58px + env(safe-area-inset-bottom, 0px)); }
   }
 
-  /* Finalised compositions, better finish: Practice options, Flashcards
-     serif card, Profile board bento, Book current row. */
+  /* Finalised compositions, better finish: Practice options, Profile board bento,
+     Book current row. */
   .question-card { border-radius: 20px; }
   .question-text { font-size: 1.4rem; font-weight: 650; letter-spacing: -0.025em; line-height: 1.3; }
   .question-card .bar > i { background: var(--gold); }
@@ -787,9 +785,6 @@
   .option.correct { border-color: var(--ink); }
   .option.correct::after { content: ''; margin-left: auto; width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--gold) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230A0A09' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12.5l5 5L20 6.5'/%3E%3C/svg%3E") center / 12px no-repeat; }
   .option.incorrect { border-color: var(--error); background: var(--error-soft); }
-  .flashcard { border-radius: 24px; }
-  .flashcard-face { text-align: center; }
-  .flashcard-face strong { font-family: var(--font-serif); font-weight: 400; font-size: 2rem; letter-spacing: -0.01em; line-height: 1.2; }
   .srs-grade { border-radius: 16px; }
   .srs-grade.good { background: var(--ink); color: var(--chalk); border-color: var(--ink); }
   .srs-grade.good small { color: color-mix(in srgb, var(--chalk) 65%, transparent); }
@@ -1032,27 +1027,6 @@
   .question-actions .btn { min-height: 52px; border-radius: 16px; }
   .boss-face { display: none; }
 
-  /* Finalised Flashcards (08): header row + bar, centred serif card, grades. */
-  .fc6-head { display: grid; gap: 12px; margin-bottom: 16px; }
-  .fc6-toprow { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .fc6-kicker { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fc6-done { margin-left: auto; flex: none; display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: var(--r-pill); background: var(--gold); color: #0a0a09; font-size: 0.8rem; font-weight: 800; }
-  .fc6-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
-  .fc6-bar i { display: block; height: 100%; background: var(--ink); border-radius: 3px; transition: width 260ms var(--ease-out); }
-  .flashcard-face { display: flex; flex-direction: column; }
-  .fc-face-top { width: 100%; display: flex; align-items: center; gap: 10px; }
-  .fc-face-top .fc-topic { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fc-card-pill { margin-left: auto; flex: none; display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: var(--r-pill); border: 1.5px solid var(--line-2); font-size: 0.75rem; font-weight: 700; color: var(--ink-2); }
-  .flashcard-face strong { flex: 1; display: grid; place-items: center; align-content: center; padding: 18px 0; }
-  .flashcard-face em { text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.68rem; }
-  .flashcard-face.long { justify-items: stretch; }
-  .fc6-left { margin: 14px 0 4px; text-align: center; font-family: var(--font-serif); font-style: italic; font-size: 1.05rem; color: var(--ink-3); }
-  .srs-grades { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  @media (max-width: 560px) {
-    .srs-grade { padding: 12px 6px; }
-    .srs-grade b { font-size: 0.85rem; }
-    .srs-grade small { font-size: 0.65rem; }
-  }
 
   /* Paged lesson reader: one section per page, story-style edge taps. */
   .chapter-section { position: relative; animation: pageIn 320ms var(--ease-out); }

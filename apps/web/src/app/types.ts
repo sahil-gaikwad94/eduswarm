@@ -41,7 +41,6 @@ export type ProgressRow = {
   topicId: string;
   completed: boolean;
   solvedQuestions?: number;
-  reviewedFlashcards?: number;
   updatedAt?: string;
 };
 

@@ -31,7 +31,7 @@ import { BookCover } from '../components/SubjectShelf';
 const STEPS = [
   { n: '01', title: 'Choose a coast', copy: 'GATE CSE, full-stack engineering or AI/ML — a complete syllabus, chapter by chapter.' },
   { n: '02', title: 'Follow today', copy: 'The next step is ranked from due reviews, repaired misses and the chapter that comes next.' },
-  { n: '03', title: 'Return on schedule', copy: 'Flashcards come back before you forget. Accuracy and mastery move with every attempt.' },
+  { n: '03', title: 'Return on schedule', copy: 'Weak spots come back before you forget. Accuracy and mastery move with every attempt.' },
 ];
 
 const SWARM = [
@@ -200,7 +200,7 @@ function TodayScene() {
         <div className="lh-tide-head"><span>Returning tides</span><span>8 cards due</span></div>
         <div className="lh-tide-list">
           {[
-            { icon: Layers, title: 'Review — flashcards due', meta: '8 cards · about 4 min', time: '4m' },
+            { icon: Layers, title: 'Practice — weak spots due', meta: '8 items · about 4 min', time: '4m' },
             { icon: Wrench, title: 'Repair — deadlock detection', meta: 'Keeps slipping · 41% recall', time: '22m' },
             { icon: BookOpen, title: 'Learn — B+ trees', meta: 'New chapter · DBMS', time: '12m' },
           ].map((row) => {
@@ -593,7 +593,7 @@ export function Landing() {
             Learn in<br /><em>swarms.</em>
           </h1>
           <p className="lh-lead">
-            Lessons, flashcards, drills and timed mocks for GATE CSE, full-stack engineering and AI/ML.
+            Lessons, drills and timed mocks for GATE CSE, full-stack engineering and AI/ML.
             Your plan is rebuilt every day from what is due, what you missed and what comes next.
           </p>
           <div className="lh-actions">
@@ -785,7 +785,7 @@ export function Landing() {
         </div>
         <footer className="lh-footer">
           <span className="lh-footer-brand"><span className="lh-nav-mark" aria-hidden><span /></span> eduSwarm</span>
-          <span>Lessons, flashcards, drills and mocks — planned around what is due.</span>
+          <span>Lessons, drills and mocks — planned around what is due.</span>
           <span className="lh-footer-links">
             <a href="#swarm">The swarm</a>
             <a href="#shelf">Subjects</a>

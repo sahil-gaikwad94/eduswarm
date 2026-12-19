@@ -6,7 +6,7 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, BookOpen, Brain, Check, Clock, Compass, ExternalLink, Layers, List, MessageSquare, Play, ShieldCheck, Sparkles, X, Zap,
+  ArrowLeft, ArrowRight, BookOpen, Brain, Check, Clock, Compass, ExternalLink, List, MessageSquare, Play, ShieldCheck, Sparkles, X, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
@@ -456,7 +456,7 @@ export function Lesson() {
             <b>{guest ? 'Free chapter — no account needed.' : 'Authored chapter, ready instantly.'}</b>
             <small>
               {guest
-                ? 'Written and reviewed by our curriculum team. Sign in to save progress, notes, flashcards and your streak.'
+                ? 'Written and reviewed by our curriculum team. Sign in to save progress, notes and your streak.'
                 : `${sections.length} parts, worked examples, a cheat sheet and practice — no model call needed. Want another angle? Generate an AI expansion.`}
             </small>
           </div>
@@ -850,7 +850,6 @@ export function Lesson() {
 
             <div className="lesson-actions">
               <Button variant="secondary" icon={<Zap size={16} />} onClick={() => navigate('kit-practice')}>Quiz this place</Button>
-              <Button variant="secondary" icon={<Layers size={16} />} onClick={() => navigate('flashcards')}>Review</Button>
               <Button variant="secondary" icon={<Compass size={16} />} onClick={() => navigate('discover')}>Discover</Button>
               <Button variant="ghost" size="sm" icon={<BookOpen size={15} />} onClick={() => navigate('sources')}>Learn from a source</Button>
             </div>

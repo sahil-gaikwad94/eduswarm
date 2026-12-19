@@ -45,7 +45,6 @@ export function Home() {
 
   const level = dashboard?.level;
   const xp = dashboard?.xp || 0;
-  const dueCount = dashboard?.dueReviews ?? dashboard?.memory?.examForecast?.dueToday ?? 0;
   const streakDays = dashboard?.streak?.current || 0;
   const week = dashboard?.week || [];
   const weekMax = Math.max(1, ...week.map((day) => day.xp));
@@ -79,9 +78,6 @@ export function Home() {
   const forecast = dashboard?.memory?.examForecast;
 
   const feedRows: Array<{ agent: string; text: string; onRun: () => void }> = [];
-  if (dueCount > 0) {
-    feedRows.push({ agent: 'Scheduler', text: `${dueCount} cards due — your review set is prepared`, onRun: () => navigate('flashcards') });
-  }
   const firstAction = dashboard?.nextActions?.[0];
   if (firstAction) {
     feedRows.push({ agent: 'Scout', text: `Ranked first: ${firstAction.title}`, onRun: () => navigate(firstAction.page, firstAction.topicId) });
@@ -99,13 +95,11 @@ export function Home() {
         <div className="h6-top">
           <div>
             <p className="eyebrow">{greeting()}, {firstName(user?.name)} — {longDate()} · {universe.world}</p>
-            <h1 className="h6-title">The tide is bringing cards back.</h1>
+            <h1 className="h6-title">The tide is turning.</h1>
             <p className="h6-sub">
-              {dueCount > 0
-                ? `${dueCount} ${dueCount === 1 ? 'card is' : 'cards are'} returning with today's tide.`
-                : streakDays > 0 && dashboard && !dashboard.streak.activeToday
-                  ? 'Keep today\'s streak alive with one short session.'
-                  : 'The water is clear. Pick up the coast below.'}
+              {streakDays > 0 && dashboard && !dashboard.streak.activeToday
+                ? 'Keep today\'s streak alive with one short session.'
+                : 'The water is clear. Pick up the coast below.'}
             </p>
           </div>
           <span className="h6-streak"><Flame size={13} aria-hidden /> {streakDays}-day streak</span>
@@ -119,7 +113,7 @@ export function Home() {
           </button>
         )}
         <p className="muted" style={{ marginTop: 10, fontSize: '0.85rem' }}>
-          Level {level?.level ?? 1} · <Odometer value={xp} /> XP{level ? ` · ${Math.max(0, level.needed - level.into)} XP to level ${level.level + 1}` : ''} · {weekXp.toLocaleString('en-IN')} XP this week · {dueCount} due today
+          Level {level?.level ?? 1} · <Odometer value={xp} /> XP{level ? ` · ${Math.max(0, level.needed - level.into)} XP to level ${level.level + 1}` : ''} · {weekXp.toLocaleString('en-IN')} XP this week
         </p>
         <button type="button" className="h6-cmd" onClick={() => openPalette(true)} aria-label="Open command palette">
           <Search size={15} aria-hidden /> <span>Ask the swarm, or jump anywhere…</span> <kbd className="kbd">Ctrl K</kbd>
@@ -179,7 +173,6 @@ export function Home() {
             <p className="muted">{forecast.message}</p>
           </div>
           <div className="continue-actions">
-            <Button iconRight={<ArrowRight size={17} />} onClick={() => navigate('flashcards')}>Review due cards</Button>
           </div>
         </Card>
       )}
@@ -191,7 +184,6 @@ export function Home() {
               <p className="eyebrow">Tidal range · 7 days</p>
               <h3>{weekXp} XP this week</h3>
             </div>
-            <button type="button" className="pill" onClick={() => navigate('flashcards')} aria-label={`${dueCount} cards due. Review due cards.`}>{dueCount} due</button>
           </div>
           <div className="tide-range" role="group" aria-label="XP per day this week">
             {week.map((day) => (

@@ -32,7 +32,7 @@ const CHAT_SESSION_KEY = 'eduswarm.chat.session';
 const SPACE_KEY = 'eduswarm.activeSpaceId';
 
 /** Reading surfaces where the Dean drawer is allowed. */
-const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'flashcards', 'mistakes', 'discover', 'progress', 'chat']);
+const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'mistakes', 'discover', 'progress', 'chat']);
 
 /** Practice tab preselect (sessionStorage): deep links land on a specific tab
  *  of the ONE Practice page. Read-but-not-consumed on mount by the page, then

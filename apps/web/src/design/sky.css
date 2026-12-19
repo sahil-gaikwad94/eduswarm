@@ -287,21 +287,6 @@
   .question-card .bar { height: 6px; }
 
   /* =====================================================================
-     Flashcards — postcard stack
-     ===================================================================== */
-  .flashcard-shell { position: relative; isolation: isolate; }
-  .flashcard-shell > * { position: relative; z-index: 1; }
-  .flashcard-shell::before, .flashcard-shell::after {
-    content: ''; position: absolute; inset: 46px 6px auto 6px; height: 300px;
-    border-radius: var(--r-2xl); background: var(--surface-2); border: 1px solid var(--line-2);
-    z-index: 0; pointer-events: none;
-  }
-  .flashcard-shell::before { transform: rotate(-1.6deg); }
-  .flashcard-shell::after { transform: rotate(1.2deg); background: var(--surface-3); }
-  .srs-grade { min-height: 56px; border-radius: var(--r-lg); }
-  .flashcard-face { border-radius: var(--r-2xl); box-shadow: var(--shadow-md); }
-
-  /* =====================================================================
      Discover — front page, brief columns, pressed saved strip
      ===================================================================== */
   .discover-head { border: 1px solid var(--line-2); border-radius: var(--r-xl); background: var(--surface); }
@@ -570,7 +555,7 @@
 
   /* =====================================================================
      Components + motion rebuild (2026-12-10) — shine border, marker wash,
-     dot paper, marquee, segmented progress, flashcard flip + drag stage,
+     dot paper, marquee, segmented progress,
      quiz picked-check slot, word-rotate slot, morph-icon alignment.
      Tokens only; every animation here goes static under reduced motion.
      ===================================================================== */
@@ -652,37 +637,6 @@
   /* Icon-swap alignment for morphing buttons (Copy / Save). */
   .sky-morph-icon { display: inline-flex; line-height: 0; flex: none; }
 
-  /* Flashcards — source deck 3D flip (page deck shares the timing below).
-     The button is the scene; faces keep the button's accessible label. */
-  .flashcard-inner { transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
-  .src-flash-scene { perspective: 1400px; }
-  .src-flash-inner {
-    position: relative; display: block; width: 100%;
-    transform-style: preserve-3d;
-    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-  .src-flash-inner.flipped { transform: rotateY(180deg); }
-  .src-flash-face {
-    display: grid; gap: var(--s-2); justify-items: start; align-content: start;
-    height: 100%; min-height: 180px;
-    backface-visibility: hidden; -webkit-backface-visibility: hidden;
-  }
-  .src-flash-face.src-flash-back { position: absolute; inset: 0; overflow: auto; transform: rotateY(180deg); }
-
-  /* Flashcard stage: peek of the next card + horizontal drag surface.
-     Vertical pan stays with the page (touch-action pan-y). */
-  .src-flash-stage { position: relative; isolation: isolate; max-width: 640px; }
-  .src-flash-peek {
-    position: absolute; top: 12px; left: 10px; right: 10px; bottom: -4px; z-index: 0;
-    border-radius: var(--r-2xl); background: var(--surface-2); border: 1px solid var(--line-2);
-    transform: scale(0.95) translateY(8px); transform-origin: 50% 0;
-    pointer-events: none;
-  }
-  .src-flash-drag { position: relative; z-index: 1; touch-action: pan-y; cursor: grab; }
-  .src-flash-drag:active { cursor: grabbing; }
-  .src-flash-progress { display: grid; gap: var(--s-2); max-width: 640px; }
-  .src-flash-progress .muted { margin: 0; }
-
   /* Quiz: picked-check slot pinned to the option's trailing edge. */
   .src-quiz-picked { display: inline-flex; flex: none; margin-left: auto; color: var(--accent-text); }
 
@@ -690,7 +644,6 @@
     .sky-shine::before { display: none; }
     .sky-marker { transition: none; background-size: 100% 76%; }
     .sky-marquee-track { animation: none; }
-    .src-flash-inner, .flashcard-inner { transition: none; }
   }
 
   /* =====================================================================
@@ -707,7 +660,6 @@
     .sky-stamp-corner { position: static; transform: rotate(-6deg); margin-bottom: var(--s-2); }
     .sky-postcard-stub { min-width: 60px; padding-left: var(--s-3); }
     .chapter-main { padding: var(--s-4); border-radius: var(--r-xl); }
-    .flashcard-shell::before, .flashcard-shell::after { height: 240px; top: 40px; }
     .sky-home-flight { display: none; }
     .sky-landing-flight { display: none; }
   }

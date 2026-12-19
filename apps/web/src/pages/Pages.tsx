@@ -9,7 +9,6 @@ import { useApp } from '../app/store';
 import { Skeleton } from '../components/primitives';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 
-const Flashcards = lazy(() => import('./Flashcards').then((m) => ({ default: m.Flashcards })));
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const SwarmChatPage = lazy(() => import('./Chat').then((m) => ({ default: m.SwarmChatPage })));
 const Lesson = lazy(() => import('./Lesson').then((m) => ({ default: m.Lesson })));
@@ -85,7 +84,6 @@ function RoutedPage({ page }: { page: ReturnType<typeof useApp>['page'] }) {
     case 'plan': return <Mission />;
     case 'lesson': return <Lesson />;
     case 'kit-practice': return <Practice />;
-    case 'flashcards': return <Flashcards />;
     case 'mistakes': return <Mistakes />;
     case 'discover':
     case 'library': return <Discover />;

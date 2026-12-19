@@ -100,7 +100,7 @@ const FALLBACK_MESSAGES = [
   'Mapping the place and the prerequisite edges.',
   'Reading sources and picking the cleanest explanation.',
   'Writing parts, examples and a cheat sheet.',
-  'Drafting questions and flashcards from the notes.',
+  'Drafting questions from the notes.',
   'Checking every claim against the source list.',
   'Typesetting the final chapter.',
 ];

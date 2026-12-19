@@ -25,7 +25,7 @@ type Metric = 'attempts' | 'xp' | 'reviews';
 const METRICS: Array<{ id: Metric; label: string; unit: string }> = [
   { id: 'attempts', label: 'Strikes', unit: 'strikes' },
   { id: 'xp', label: 'XP', unit: 'XP' },
-  { id: 'reviews', label: 'Chests', unit: 'chests' },
+  { id: 'reviews', label: 'Reviews', unit: 'reviews' },
 ];
 
 export function Progress() {
@@ -91,7 +91,6 @@ export function Progress() {
   const today = new Date().toISOString().slice(0, 10);
   const activeDays = days.filter((day) => day.attempts > 0 || day.reviews > 0).length;
   const unlocked = achievements.filter((item) => item.unlocked).length;
-  const cardsReviewed = progress.reduce((sum, row) => sum + (row.reviewedFlashcards || 0), 0);
   const unit = METRICS.find((item) => item.id === metric)?.unit || '';
 
   return (
@@ -146,11 +145,6 @@ export function Progress() {
           <span className="stat-label">Strikes landed</span>
           <b className="stat-value"><Odometer value={dashboard?.totalAttempts ?? 0} /></b>
           <small className="muted">{dashboard?.accuracy ?? 0}% correct · {dashboard?.mistakes ?? 0} rematches</small>
-        </Card>
-        <Card className="stat-card">
-          <span className="stat-label">Chests opened</span>
-          <b className="stat-value"><Odometer value={cardsReviewed} /></b>
-          <small className="muted">{dashboard?.dueReviews ?? 0} due right now</small>
         </Card>
         <Card className="stat-card">
           <span className="stat-label">Boss fights fought</span>
@@ -313,7 +307,7 @@ export function Progress() {
               <div><b>{selectedDay.correct}</b><small>Correct</small></div>
               <div><b>{selectedDay.xp}</b><small>XP</small></div>
             </div>
-            <p className="muted">{selectedDay.reviews} flashcard reviews that day. Counts only — this is everything the weekly record keeps.</p>
+            <p className="muted">{selectedDay.reviews} reviews that day. Counts only — this is everything the weekly record keeps.</p>
           </div>
         )}
       </Sheet>

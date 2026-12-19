@@ -15,7 +15,7 @@ import {
 
 const PICKER_TYPES = [
   'explain', 'lesson', 'brief', 'repoTour', 'videoGuide', 'conceptMap',
-  'quiz', 'flashcards', 'challenge', 'compare', 'experiment',
+  'quiz', 'challenge', 'compare', 'experiment',
 ] as const;
 
 type PickerType = (typeof PICKER_TYPES)[number];
@@ -28,7 +28,6 @@ const BLURB: Record<string, string> = {
   videoGuide: 'A guide tied to moments in the video transcript.',
   conceptMap: 'The key ideas and how they link.',
   quiz: 'Questions graded by the server — answers stay hidden until you submit.',
-  flashcards: 'Front-and-back cards for recall practice.',
   challenge: 'A practical, hands-on challenge built from the source.',
   compare: 'Put this source side by side with another in your library.',
   experiment: 'A hands-on model you can explore with controls.',

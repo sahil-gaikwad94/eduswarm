@@ -117,7 +117,7 @@ export type ArtifactMode = 'source_faithful' | 'tutor' | 'synthesis';
 
 export type TransformType =
   | 'explain' | 'lesson' | 'brief' | 'repoTour' | 'videoGuide' | 'conceptMap'
-  | 'quiz' | 'flashcards' | 'challenge' | 'compare' | 'experiment' | 'ask';
+  | 'quiz' | 'challenge' | 'compare' | 'experiment' | 'ask';
 
 /** Content shapes exactly as validated by apps/api/src/sources/schemas.ts. */
 export type ArtifactBlock = { text: string; claimRefs: string[] };
@@ -127,7 +127,6 @@ export type QuizQuestion = {
   correctIndex?: number;
   claimRefs: string[];
 };
-export type Flashcard = { front: string; back: string; claimRefs: string[] };
 export type ConceptNode = { id: string; label: string };
 export type ConceptEdge = { from: string; to: string; label?: string; claimRefs: string[] };
 export type ExperimentControl = {
@@ -148,7 +147,6 @@ export type ArtifactContent = {
   summary?: string;
   blocks?: ArtifactBlock[];
   questions?: QuizQuestion[];
-  cards?: Flashcard[];
   nodes?: ConceptNode[];
   edges?: ConceptEdge[];
   steps?: ArtifactBlock[];
@@ -297,7 +295,6 @@ export const TRANSFORM_LABEL: Record<string, string> = {
   videoGuide: 'Video guide',
   conceptMap: 'Concept map',
   quiz: 'Quiz',
-  flashcards: 'Flashcards',
   challenge: 'Practical challenge',
   compare: 'Compare sources',
   experiment: 'Interactive experiment',
