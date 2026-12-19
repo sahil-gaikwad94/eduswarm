@@ -5339,7 +5339,13 @@ Application, 36 fair die rolls: each roll has $\\mu = 3.5$ and $\\sigma^2 = 35/1
 
 > **Common traps.** A p-value is not $P(H_0 \\mid \\text{data})$; significance is not effect size; a 95% CI is not a 95% chance for $\\theta$; and failing to reject is not proving $H_0$.
 
-**Quick self-check.** With $n = 100$, $\\bar x = 5.1$, $s = 1$: SE $= 0.1$ and the 95% interval is $5.1 \\pm 1.96 \\cdot 0.1 \\approx (4.904, 5.296)$; a two-sided test of $H_0: \\mu = 5$ gives $z = 1$, $p \\approx 0.317$, so it does not reject at 5%.`,
+**Quick self-check.** With $n = 100$, $\\bar x = 5.1$, $s = 1$: SE $= 0.1$ and the 95% interval is $5.1 \\pm 1.96 \\cdot 0.1 \\approx (4.904, 5.296)$; a two-sided test of $H_0: \\mu = 5$ gives $z = 1$, $p \\approx 0.317$, so it does not reject at 5%.
+
+\`\`\`widget
+{"kind":"inference"}
+\`\`\`
+
+**Try it.** Draw a few hundred intervals: the green fraction stays near the nominal level whatever the true mean does. Then move μ away from 0 and watch the test's power climb while the interval coverage stays honest.`,
       },
     ],
     worked: [

@@ -10,6 +10,7 @@ import { EigenLab, LuLab, MarkovLab, MatrixMapLab, RrefLab, SystemLab } from './
 import { SvdLab } from './SvdWidgets';
 import { LimitLab, RiemannLab, TangentLab, TaylorLab } from './CalculusWidgets';
 import { BayesLab, CltLab, DistLab } from './ProbabilityWidgets';
+import { InferenceLab } from './StatsWidgets';
 import { BasesLab, IeeeLab, TwosLab } from './NumberWidgets';
 import { KMapLab } from './KMapWidgets';
 import { GatesLab } from './GateWidgets';
@@ -73,6 +74,7 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'dist': return <DistLab spec={spec} />;
     case 'bayes': return <BayesLab spec={spec} />;
     case 'clt': return <CltLab spec={spec} />;
+    case 'inference': return <InferenceLab spec={spec} />;
     case 'bases': return <BasesLab spec={spec} />;
     case 'twos': return <TwosLab spec={spec} />;
     case 'ieee': return <IeeeLab spec={spec} />;

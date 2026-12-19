@@ -3125,3 +3125,14 @@ button.lw-decl-tok:hover { border-color: var(--line-2); background: var(--surfac
 .lw-svd-key.axis1 { border-top-color: var(--accent-strong); }
 .lw-svd-key.axis2 { border-top-color: var(--lw-warm); }
 .lw-svd-key.pre { border-top-style: dashed; }
+
+/* --------------------------------------------------- inference (CI/tests) */
+
+.lw-inf-bar { stroke-width: 1.6; }
+.lw-inf-bar.cover { stroke: var(--lw-good); }
+.lw-inf-bar.miss { stroke: var(--lw-bad); }
+.lw-inf-dot.cover { fill: var(--lw-good); }
+.lw-inf-dot.miss { fill: var(--lw-bad); }
+.lw-inf-reject { fill: color-mix(in srgb, var(--lw-bad) 12%, transparent); }
+.lw-inf-h0 { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.lw-inf-truth { fill: none; stroke: var(--lw-info); stroke-width: 1.5; stroke-dasharray: 5 3; }
