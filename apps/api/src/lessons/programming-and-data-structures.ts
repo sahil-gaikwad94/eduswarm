@@ -914,6 +914,12 @@ so $T(n) = \\Theta(\\varphi^{n})$ with $\\varphi = (1+\\sqrt5)/2 \\approx 1.618$
 **Memoisation.** Keep a cache indexed by n; on entry return the cached value if present, otherwise compute, store and return.
 \`memo[n] = memo[n] ?? (memo[n] = memo[n-1] + memo[n-2])\` reduces the number of calls to about $2n$: each n is computed once, and each lookup is O(1). Time O(n), space O(n), stack depth still O(n).
 
+\`\`\`widget
+{"kind":"rectree"}
+\`\`\`
+
+**Try it.** Step through fib(5) in call order and watch fib(3) and fib(2) come back with the same colour; then turn memoisation on and the repeats collapse into grey cached leaves. Switch to fact(4) to see a single path with no repeats at all.
+
 **Bottom-up (tabulation).** Fill an array from 0 upward with a loop: same O(n) time, no stack depth at all.
 
 **When it helps.** Only with overlapping subproblems (Fibonacci, binomial coefficients, edit distance). Merge sort has *independent* subproblems with no overlap, so memoisation does nothing there.

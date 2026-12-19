@@ -2580,3 +2580,32 @@ button.lw-decl-tok:hover { border-color: var(--line-2); background: var(--surfac
 .lw-decl-build { padding-top: 9px; border-top: 1px dashed var(--line); }
 .lw-decl-build .lw-chip { font-family: var(--font-mono); }
 .lw-decl-build .lw-chip:disabled { opacity: 0.42; cursor: not-allowed; }
+
+/* ------------------------------------------------------ recursion tree */
+
+.lw-rt-figure { min-width: 0; padding: 2px 0; max-width: 560px; margin-inline: auto; }
+.lw-rt-figure svg { display: block; width: 100%; height: auto; }
+
+.lw-rt-edge { stroke: var(--line-2); stroke-width: 1.3; }
+.lw-rt-edge.on-path { stroke: var(--accent-strong); stroke-width: 2.2; }
+
+.lw-rt-node {
+  --rt-pop: var(--pop-blue);
+  fill: color-mix(in srgb, var(--rt-pop) 42%, var(--surface));
+  stroke: color-mix(in srgb, var(--rt-pop) 45%, var(--ink-2));
+  stroke-width: 1.4;
+}
+.lw-rt-node.t0 { --rt-pop: var(--pop-blue); }
+.lw-rt-node.t1 { --rt-pop: var(--pop-coral); }
+.lw-rt-node.t2 { --rt-pop: var(--pop-mint); }
+.lw-rt-node.t3 { --rt-pop: var(--pop-sun); }
+.lw-rt-node.t4 { --rt-pop: var(--pop-violet); }
+.lw-rt-node.t5 { --rt-pop: var(--pop-lime); }
+.lw-rt-node.repeat { stroke-dasharray: 3 2; }
+.lw-rt-node.cached { fill: var(--surface-3); stroke: var(--ink-3); stroke-dasharray: 3 2; }
+.lw-rt-node.on-path { stroke: var(--accent-strong); }
+.lw-rt-node.current { stroke: var(--accent-strong); stroke-width: 3; }
+
+.lw-rt-label { fill: var(--ink); font-family: var(--font-mono); font-size: 12px; font-weight: 700; }
+.lw-rt-fn { fill: var(--ink-3); font-family: var(--font-mono); font-size: 8.5px; font-weight: 600; }
+.lw-rt-tag { fill: var(--ink-3); font-family: var(--font-mono); font-size: 7.5px; font-weight: 700; letter-spacing: 0.04em; }
