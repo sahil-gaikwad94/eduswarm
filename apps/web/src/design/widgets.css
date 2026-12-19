@@ -2397,3 +2397,20 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-c-cell { display: grid; justify-items: center; min-width: 38px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; font-family: var(--font-mono); font-size: 0.74rem; color: var(--ink); }
 .lw-c-cell small { font-size: 0.52rem; color: var(--ink-3); }
 .lw-c-cell.targeted { border-color: var(--accent-strong); background: var(--accent-soft); }
+
+/* ---------------------------------------------------- call-stack stepper */
+
+.lw-cs-stage { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 640px) { .lw-cs-stage { grid-template-columns: minmax(0, 1fr); } }
+.lw-cs-stack { display: grid; gap: 5px; align-content: start; min-height: 80px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.lw-cs-frame { display: grid; gap: 1px; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--surface); }
+.lw-cs-frame.top { border-color: var(--accent-strong); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-strong); }
+.lw-cs-frame b { font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink); }
+.lw-cs-frame small { font-family: var(--font-mono); font-size: 0.62rem; color: var(--ink-3); }
+.lw-cs-side { display: grid; gap: 10px; min-width: 0; }
+.lw-cs-event { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); }
+.lw-cs-event p { font-size: 0.8rem; color: var(--ink-2); }
+.lw-cs-badge { flex: none; padding: 2px 7px; border-radius: var(--r-pill); font-family: var(--font-mono); font-size: 0.6rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.lw-cs-badge.call { background: var(--info-soft); color: var(--lw-info); }
+.lw-cs-badge.return { background: var(--success-soft); color: var(--lw-good); }
+.lw-cs-return { padding: 6px 9px; border-left: 3px solid var(--lw-good); border-radius: 0 8px 8px 0; background: var(--success-soft); font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink); }

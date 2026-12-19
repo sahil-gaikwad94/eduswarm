@@ -782,107 +782,626 @@ F --> G[Check with sizeof and one expression]`,
     },
   },
   "gate-cs-programming-and-data-structures-recursion-call-stack-recurrence-relations-tracing": {
-    intro: `Imagine asking a friend to count a long queue by asking the next person to count everyone behind them, and so on down the line. The last person answers at once, then each answer grows by one on its way back, which is exactly questions going down followed by answers coming back up. Recursion is the technique of solving a problem by solving strictly smaller versions of the same problem: a function calls itself on reduced input until a base case answers directly, then pending calls combine those answers on the way back up. Everyday picture: each call is a note passed to a helper, the helper may pass a smaller note onward, and nobody finishes until the smallest note is answered and handed back. Tiny trace: fact(3) sends notes 3, then 2, then 1, then 0 down a pile of waiting frames, receives 1 back, computes 1, then 2, then 6 as the pile unwinds, before any formal stack rule is needed. This chapter covers the machinery that makes that description literal — activation records on the call stack, descent and unwinding order, the two correctness obligations of termination and soundness — and the analysis tools GATE pairs with it: recursion trees, recurrence relations from code, time-versus-stack-space separation, tail recursion, memoisation, and backtracking searches such as subsets and N-Queens.`,
-    foundations: `Each call creates a fresh activation record holding the parameter copies, local variables, saved registers and the return address, and records are popped in strict last-in-first-out order, so local variables of the same name in different calls are different objects. A correct recursive function needs two separate proofs. Termination: some measure of the input (n itself, a remaining length, a search index) strictly decreases at every recursive call and reaches a base case. Soundness: assuming correct answers for all smaller inputs, the combination step computes the correct answer for this input — the inductive step matching mathematical induction. Depth and total work are different quantities: the deepest chain of nested calls fixes stack space, while every node of the recursion tree contributes work to time. In C and C++, tail calls are not guaranteed any optimisation by the standard even when the recursive call is syntactically last, so tail recursion must be assumed to cost stack depth unless a specific compiler is being reasoned about. Plain gloss: a frame (activation record) is one waiting note with its own private copies, depth is the height of the pile at its tallest rather than the number of notes handled in total, and a progress measure is the shrinking quantity, such as remaining length, that proves the pile cannot grow forever. If the measure does not shrink, descent has no floor.`,
+    intro: `Recursion is a function defined in terms of itself, and it is the natural way to describe anything self-similar: factorials, Fibonacci numbers, tree traversals, divide-and-conquer algorithms, backtracking searches. Every recursive definition needs a base case (where the descent stops) and a progress measure (each call gets closer to it); without both, the definition is not an algorithm but an infinite regress.
+
+The machine executes recursion with the call stack: each call pushes a frame holding its arguments and return point, and each return pops it. That single mechanism explains stack depth (memory proportional to recursion depth), stack overflow, and why tail calls can be flattened into loops. On paper, the same process is a recursion tree, and its size is what the recurrence relations measure: T(n) = aT(n/b) + f(n) for divide and conquer, T(n) = T(n−1) + T(n−2) + c for Fibonacci. Solving those recurrences (unrolling, recursion trees, the Master theorem) is how complexity is derived.
+
+For GATE CSE this topic is examined from several angles: trace the output of a recursive function, count calls or multiplications, find the recurrence from code, solve it, and reason about stack depth or memoisation. The chapter covers all of them, with an interactive call-stack stepper where you can run factorial and Fibonacci frame by frame.`,
+    prereq: `This chapter assumes functions, induction and basic asymptotics. Use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Function calls | Read f(n) and understand arguments | A call is a copy of the arguments plus a return point |
+| Stack (LIFO) | Push and pop | Last in, first out: a pile of plates |
+| Mathematical induction | Prove P(0) and P(n) ⇒ P(n+1) | Base case plus induction step |
+| Logarithms | Solve 2ᵏ = n | k = log₂ n |
+| Summation | Evaluate 1 + 2 + … + n = n(n+1)/2 | Pair terms or use the formula |
+| Binary trees | Know nodes, height, leaves | Height h has at most 2ʰ leaves |
+| Big-O | Compare n log n and n² | Ignore constants and lower terms |
+| Exponentiation | Know that φⁿ grows exponentially | φ = (1+√5)/2 ≈ 1.618 |
+
+One warm-up in the chapter's language: fact(4) = 4·fact(3) = … = 4·3·2·1, and the pile of unfinished multiplications is exactly the call stack.`,
+    foundations: `Throughout, a recursive function is written with its base case and recursive case, $T(n)$ is the number of basic operations on input size $n$, and the call tree is the tree of calls with the root as the first call.
+
+- **Base case:** a case solved without recursion. **Recursive case:** expresses the problem in terms of smaller subproblems. **Progress measure:** a nonnegative quantity that strictly decreases (n, array length, remaining moves).
+- **Call stack:** frames pushed on call, popped on return. **Depth** = maximum number of frames alive. **Stack overflow** when depth exceeds the stack limit.
+- **Tail call:** a recursive call that is the last action, with nothing left to do after it returns; it can be replaced by a loop (tail-call elimination).
+- **Recursion tree:** each call is a node, its subcalls are children. Total work = sum over levels of (nodes × work per node).
+- **Linear recurrence:** $T(n) = T(n-1) + f(n)$ (factorial, linear search).
+- **Tree recurrence:** $T(n) = T(n-1) + T(n-2) + c$ (naive Fibonacci, exponential).
+- **Divide-and-conquer recurrence:** $T(n) = aT(n/b) + f(n)$ with $a \\ge 1$, $b > 1$.
+- **Master theorem** for $T(n) = aT(n/b) + f(n)$:
+  1. if $f(n) = O(n^{\\log_b a - \\epsilon})$ then $T(n) = \\Theta(n^{\\log_b a})$;
+  2. if $f(n) = \\Theta(n^{\\log_b a})$ then $T(n) = \\Theta(n^{\\log_b a}\\log n)$;
+  3. if $f(n) = \\Omega(n^{\\log_b a + \\epsilon})$ (with a regularity condition) then $T(n) = \\Theta(f(n))$.
+- **Memoisation:** caching results of subproblems to turn exponential tree recursion into polynomial.
+- **Backtracking:** choose an option, recurse, undo the choice; explores the search space and prunes.`,
     concepts: [
       {
-        title: "The call stack: descend first, combine on the way back.",
-        body: `Trace factorial(4) as two phases. Descent: factorial(4) calls factorial(3), which calls factorial(2), factorial(1), factorial(0) — five live frames, each holding its own n. The base case factorial(0) returns 1. Unwinding: factorial(1) computes 1*1 = 1, factorial(2) computes 2*1 = 2, factorial(3) computes 3*2 = 6, factorial(4) computes 4*6 = 24, each resuming exactly where it suspended. A print placed before the recursive call therefore appears in descent order (4, 3, 2, 1, 0), while a print after it appears in reverse (0, 1, 2, 3, 4) — the single most-tested consequence of the stack discipline. Edge case: depth is 5 here, fixed by the longest chain, and it stays 5 however many times factorial(1) is called in separate branches of another function.`,
+        title: "Recursive thinking: base case, progress and combine",
+        body: `A recursive definition has two parts: a **base case** where the answer is immediate, and a **recursive case** that expresses the problem in terms of smaller instances. For it to be an algorithm, a **progress measure** must strictly decrease on every recursive call.
+
+Examples:
+- Factorial: $0! = 1$; $n! = n\\cdot(n-1)!$. Progress: $n$ decreases.
+- Euclidean gcd: $g(a,0) = a$; $g(a,b) = g(b, a \\bmod b)$. Progress: the second argument strictly decreases (to 0).
+- Binary search: base when the range is empty; else recurse into the half that can contain the target. Progress: the range halves.
+- Tower of Hanoi: move $n$ disks from A to C using B: move $n-1$ to B, move the largest, move $n-1$ to C. Progress: disk count.
+
+Two different questions must both be answered:
+- **Termination:** does the progress measure eventually hit the base case? (For $n \\ge 0$ and $n \\to n-1$, yes after $n$ steps.)
+- **Correctness:** assuming smaller calls are correct, is the current call correct? That is the induction step.
+
+Common failure: a recursive case that does not progress. \`int f(int n) { return n == 0 ? 0 : f(n + 1); }\` has a base case that is never reached from $n > 0$: infinite recursion, then a stack overflow.
+
+> **Common traps.** Having a base case but no progress (infinite recursion), and having progress but an unreachable base (same result).
+
+**Quick self-check.** For \`sum(n) = n == 0 ? 0 : n + sum(n-1)\`, the base is $n = 0$ and the progress is $n \\to n-1$: $n+1$ calls for input $n$.`,
       },
       {
-        title: "Designing recursion: base case, progress measure, combine step.",
-        body: `The design method from the Notion chapter: decide what the parameter means, state the smallest input whose answer is known without recursion, then express the answer for a general input purely through smaller calls. Sum of an array by index: sum(a, i) adds a[i] plus sum(a, i+1) when i is the first index, and returns a[i] at the last index, with progress measured by the shrinking suffix. Maximum of an array uses the same shape: the maximum of a[i..] is a[i] compared against the maximum of a[i+1..]. Edge cases expose bad designs immediately: factorial(-1) never reaches a base case written as n == 0 (it descends past it), and a base case that exists but is never reached by the decreasing measure is the same bug with better camouflage. Always ask which quantity strictly decreases and what stops at its floor.`,
+        title: "The call stack and frames",
+        body: `The call stack is how a machine implements recursion: each call pushes a **frame** (activation record) holding the arguments, local variables and the return address; each return pops it and delivers the value to the caller.
+
+\`\`\`widget
+{"kind":"callstack"}
+\`\`\`
+
+**Try it.** Step through \`fact(4)\`: four frames pile up, the base case returns 1, then each frame multiplies and returns (2, 6, 24), unwinding in the reverse order. Then switch to Fibonacci and notice the stack is never deeper than $n$ even though the number of calls is exponential: depth and total work are different measures.
+
+**Stack depth** is the maximum number of frames alive at once. For linear recursion it is $n$ (factorial, linear search), for balanced divide and conquer it is $\\log n$ (binary search, merge sort), and for unbalanced tree recursion it can be $n$ with an exponential number of calls.
+
+**Why it matters.** Each frame occupies memory, so deep recursion can overflow the stack (a real limit, often a few MB). Languages with tail-call elimination can reuse the frame when the recursive call is the final action; without it, a tail-recursive function still uses $n$ frames.
+
+> **Common traps.** Confusing the stack depth with the number of calls, and assuming tree recursion has a huge stack depth when it usually has a modest one.
+
+**Quick self-check.** fib(5) makes 15 calls but its stack depth is only 5: the two branches run one after another, not simultaneously.`,
       },
       {
-        title: "One call at a time: a straight pile, and when a tail call can avoid it.",
-        body: `Linear recursion makes exactly one recursive call per invocation, so T(n) = T(n-1) + constant work = Theta(n) time and Theta(n) depth. Factorial written as return n * factorial(n-1) is linear but not tail-recursive, because a multiplication waits after the call returns. The accumulator form fact(n, acc) returning fact(n-1, n*acc) at the base returning acc is tail-recursive: the recursive call is the last action. In languages or compilers with guaranteed tail-call optimisation that form runs in O(1) stack; in standard C it does not — the standard permits, but never requires, the optimisation. Edge case: converting linear recursion to a loop (result = 1; for (i = 2; i <= n; i++) result *= i;) always uses O(1) extra space, which is the reliable repair when depth is a concern in C. Depth failure is concrete: a descent a million calls deep needs a million live frames even though each frame does tiny work, and the C stack is finite, so overflow can arrive long before time does. The shortcut fails in the other direction too: calling a function tail-recursive does not license O(1) space in standard C, because a compiler is allowed to reuse the frame but never required to, so the loop conversion above is the portable repair.`,
+        title: "Tracing recursion: substitution and recursion trees",
+        body: `Tracing recursion means expanding the definition until the base case is reached, then combining upward.
+
+**Substitution (unrolling).** For $T(n) = T(n-1) + c$:
+$T(n) = T(n-2) + 2c = \\dots = T(0) + nc = \\Theta(n)$.
+For $T(n) = 2T(n/2) + n$:
+$T(n) = 2[2T(n/4) + n/2] + n = 4T(n/4) + 2n = \\dots = nT(1) + n\\log n = \\Theta(n\\log n)$.
+The pattern is the key: guess the closed form after a few levels, then check it.
+
+**Recursion trees.** Draw each call as a node, its subcalls as children, and write the non-recursive work at each node. Sum level by level.
+Example, $T(n) = 2T(n/2) + n$: level 0 has 1 node doing $n$; level 1 has 2 nodes doing $n/2$ each = $n$; level $k$ has $2^{k}$ nodes doing $n/2^{k}$ each = $n$; there are $\\log_2 n$ levels plus the leaves, so the total is $n\\log n + n = \\Theta(n\\log n)$.
+
+**Counting calls.** Write a recurrence for the count itself:
+- factorial: $C(n) = 1 + C(n-1)$, $C(0) = 1$ ⇒ $C(n) = n + 1$.
+- naive Fibonacci: $C(n) = C(n-1) + C(n-2) + 1$, $C(0) = C(1) = 1$ ⇒ $C(n) = 2F(n+1) - 1$ (e.g. fib(5): $2\\cdot8 - 1 = 15$).
+- Hanoi: $M(n) = 2M(n-1) + 1$, $M(0) = 0$ ⇒ $M(n) = 2^{n} - 1$ moves, $2^{n+1}-1$ calls.
+
+**Print order.** A print before the recursive call appears on the way down (pre-order); after it, on the way up (post-order). \`f(n) { if (!n) return; print(n); f(n-1); print(n); }\` prints $n, n-1, \\dots, 1, 1, \\dots, n-1, n$.
+
+> **Common traps.** Assuming the number of calls equals the depth, and mixing pre- and post-order prints.
+
+**Quick self-check.** For $T(n) = T(n/2) + 1$, unrolling gives $T(n) = \\log_2 n + T(1) = \\Theta(\\log n)$.`,
       },
       {
-        title: "Tree recursion, repeated work and memoisation.",
-        body: `When one invocation makes two recursive calls, the recursion tree branches and total calls explode even though depth stays modest. Naive Fibonacci fib(n) = fib(n-1) + fib(n-2) with fib(0) = 0, fib(1) = 1 recomputes fib(3) inside both fib(5) and fib(4); the call count obeys C(n) = C(n-1) + C(n-2) + 1, giving 1, 1, 3, 5, 9, 15 for n = 0..5 — exponential total work, yet depth is only n because the longest chain is fib(5) to fib(0). Memoisation stores each computed value once, collapsing the tree to n distinct subproblems and Theta(n) time; dynamic programming is the tabulated version of the same repair. Edge case: exams deliberately conflate the two quantities — 'how deep' gets Theta(n) for naive Fibonacci, 'how much work' gets exponential, and mixing the answers is the designed error. Memoisation works only when the same parameter values recur and each result depends only on those values. If a call reads changing global state or depends on the order in which calls happen, caching the first answer can freeze a result that a later identical-looking call should not reuse. Check overlap and purity first; the table is a shortcut only under those two assumptions.`,
+        title: "Tail recursion and eliminating the stack",
+        body: `A recursive call is a **tail call** when it is the last thing the function does: its result is returned immediately, with no pending work. Tail calls can be replaced by a loop, using the same frame.
+
+**Tail versus non-tail.**
+- \`fact(n) = n * fact(n-1)\` is **not** tail: after the call returns, a multiplication is still pending.
+- With an accumulator, \`fact(n, acc) = fact(n-1, acc*n)\` with \`fact(0, acc) = acc\` **is** tail: nothing is pending.
+
+The accumulator version of factorial, sum or list reversal stores intermediate results in the argument rather than the stack. With tail-call elimination (TCO) the compiler reuses one frame, so the stack depth is O(1) instead of O(n) and the recursion becomes a loop.
+
+**Fibonacci is not tail** in its natural form because it makes two calls; converting it needs a different formulation (iterate a pair of values). **Mutual recursion** (A calls B calls A) can also be tail.
+
+**Does TCO happen?** Scheme requires it; many C compilers do it at high optimisation; Python and Java (for methods) do not. The exam may ask whether a given function is tail-recursive, not whether the compiler optimises it.
+
+> **Common traps.** Judging "tail" by the last *line* rather than by the last *operation* (\`return n * f(n-1)\` is not tail), and assuming TCO always happens.
+
+**Quick self-check.** \`gcd(a, b) = b == 0 ? a : gcd(b, a % b)\` is tail-recursive: the recursive call is returned directly.`,
       },
       {
-        title: "Divide and conquer: recurrences from code and recursion trees.",
-        body: `Read the recurrence straight off the code shape: recursive work on smaller inputs plus non-recursive work at this level. Binary search makes one call on half the range, T(n) = T(n/2) + Theta(1), whose recursion tree is a single path of log2(n) constant-work levels, giving Theta(log n). Merge sort makes two calls on halves plus Theta(n) merge work, T(n) = 2T(n/2) + Theta(n): each of the log2(n) levels does Theta(n) total work, giving Theta(n log n). The recursion-tree method generalises this — multiply nodes per level by work per node and sum over levels — and the Master theorem is its shortcut form comparing the level work against n^(log2 a). Numerical check for merge sort at n = 8 with T(1) = 1: T(2) = 4, T(4) = 12, T(8) = 32. Edge case: the merge-sort depth is only log2(n) (about 3 at n = 8) while total work is 32 — again, depth is not work.`,
+        title: "Tree recursion, overlap and memoisation",
+        body: `Tree recursion calls itself more than once, so the call tree branches.
+
+**Naive Fibonacci.** \`fib(n) = n < 2 ? n : fib(n-1) + fib(n-2)\` gives
+$T(n) = T(n-1) + T(n-2) + 1$, $T(0) = T(1) = 1$,
+so $T(n) = \\Theta(\\varphi^{n})$ with $\\varphi = (1+\\sqrt5)/2 \\approx 1.618$: exponential. The cause is **overlapping subproblems**: fib(n−2) is recomputed inside fib(n−1), and fib(n−3) many times, etc. For n = 30 that is about a million calls for a 30-step computation.
+
+**Memoisation.** Keep a cache indexed by n; on entry return the cached value if present, otherwise compute, store and return.
+\`memo[n] = memo[n] ?? (memo[n] = memo[n-1] + memo[n-2])\` reduces the number of calls to about $2n$: each n is computed once, and each lookup is O(1). Time O(n), space O(n), stack depth still O(n).
+
+**Bottom-up (tabulation).** Fill an array from 0 upward with a loop: same O(n) time, no stack depth at all.
+
+**When it helps.** Only with overlapping subproblems (Fibonacci, binomial coefficients, edit distance). Merge sort has *independent* subproblems with no overlap, so memoisation does nothing there.
+
+> **Common traps.** Thinking memoisation reduces stack depth (it does not), and forgetting the cache must be keyed by *all* the arguments that affect the result.
+
+**Quick self-check.** fib(6) computes fib(3) three times without memoisation and once with it.`,
       },
       {
-        title: "Termination and soundness are two different proofs.",
-        body: `A recursive sum can be proved correct by induction on the remaining length: the empty suffix sums to 0 (base), and if sum of the suffix from i+1 is correct then a[i] plus that sum is the sum from i (step) — soundness. Termination is a separate argument about the index i advancing to the end. Example of the split: a function that combines correctly but calls itself with the same index i instead of i+1 is locally sound and globally non-terminating, dying by stack overflow; conversely a function that decreases i but adds a[i+1] instead of a[i] terminates and is simply wrong. Edge case: factorial of a negative input illustrates a termination proof failing on domain grounds — the measure argument silently assumed n >= 0, so the precondition belongs in the contract. GATE questions separate these: one asks for the value (soundness), another for whether or with what depth it halts (termination).`,
+        title: "Divide and conquer: from code to recurrence",
+        body: `Divide and conquer is recursion with a regular shape: split the input, recurse on the parts, combine the answers.
+
+**From code to recurrence.** Count three things:
+- $a$: how many recursive calls,
+- $n/b$: the size of each (assume equal; otherwise take the worst),
+- $f(n)$: the cost of splitting plus combining (everything outside the calls).
+
+Template: $T(n) = a\\,T(n/b) + f(n)$, with a base case $T(1) = \\Theta(1)$.
+
+**Examples.**
+- Merge sort: two halves of $n/2$, merge costs $n$: $T(n) = 2T(n/2) + n \\Rightarrow \\Theta(n\\log n)$.
+- Binary search: one half, constant compare: $T(n) = T(n/2) + 1 \\Rightarrow \\Theta(\\log n)$.
+- Karatsuba multiplication: three multiplies of half size plus linear work: $T(n) = 3T(n/2) + n \\Rightarrow \\Theta(n^{\\log_2 3}) \\approx \\Theta(n^{1.585})$, better than schoolbook $n^2$.
+- Strassen matrix multiply: $T(n) = 7T(n/2) + n^2 \\Rightarrow \\Theta(n^{\\log_2 7}) \\approx \\Theta(n^{2.807})$.
+- Quicksort: worst case splits $0$ and $n-1$: $T(n) = T(n-1) + n \\Rightarrow \\Theta(n^2)$; best/average balanced split gives $T(n) = 2T(n/2) + n \\Rightarrow \\Theta(n\\log n)$.
+
+> **Common traps.** Forgetting that $f(n)$ includes both the divide and the combine cost, and using the balanced recurrence for quicksort's worst case (the imbalance is the worst case).
+
+**Quick self-check.** A routine that splits into 4 quarters and does linear work has $T(n) = 4T(n/4) + n$, which by the Master theorem is $\\Theta(n\\log n)$.`,
       },
       {
-        title: "Backtracking: choose, recurse, undo.",
-        body: `Backtracking turns recursion into a search over a decision tree: at each level choose one option, recurse, then undo that choice before trying the next sibling. Subsets of an n-element set choose include-or-exclude per element, producing 2^n leaves at depth n; for {a, b} the leaves are {}, {a}, {b}, {a, b}. N-Queens places one queen per row and prunes any placement sharing a column or diagonal with an existing queen, cutting the 8^8 naive tree drastically. The undo step is the whole correctness point: state mutated on the way down must be restored on the way up, or sibling branches inherit polluted state and silently miss or duplicate solutions. Edge case: printing the current choice before recursing enumerates in include-first order, after recursing enumerates in reverse — order questions on backtracking code are decided by exactly where the print sits relative to the recursive call.`,
+        title: "The Master theorem",
+        body: `The Master theorem solves a large class of divide-and-conquer recurrences in one step.
+
+For $T(n) = aT(n/b) + f(n)$ with $a \\ge 1$, $b > 1$, let $p = \\log_b a$ (the "critical exponent").
+
+1. **Leaves dominate:** if $f(n) = O(n^{p-\\epsilon})$ for some $\\epsilon > 0$, then $T(n) = \\Theta(n^{p})$.
+2. **Balanced:** if $f(n) = \\Theta(n^{p})$, then $T(n) = \\Theta(n^{p}\\log n)$.
+3. **Root dominates:** if $f(n) = \\Omega(n^{p+\\epsilon})$ for some $\\epsilon > 0$ (and $af(n/b) \\le cf(n)$ eventually), then $T(n) = \\Theta(f(n))$.
+
+Intuition: compare the work at the root $f(n)$ with the total at the leaves $n^{p}$. Whichever is polynomially larger wins; when they are equal, every level contributes and a $\\log n$ appears.
+
+**Examples.**
+- Merge sort: $a=2,b=2,f=n$, $p=1$, case 2 ⇒ $\\Theta(n\\log n)$.
+- $2T(n/2) + n^{2}$: $p=1$ and $n^{2} = \\Omega(n^{1+\\epsilon})$ ⇒ case 3 ⇒ $\\Theta(n^{2})$.
+- $4T(n/2) + n$: $p=2$ and $n = O(n^{2-\\epsilon})$ ⇒ case 1 ⇒ $\\Theta(n^{2})$.
+- Binary search: $1\\cdot T(n/2) + 1$, $p=0$, $f = \\Theta(1)$ ⇒ case 2 ⇒ $\\Theta(\\log n)$.
+
+**When it does not apply.** Subtract-and-conquer ($T(n) = T(n-1) + n$), unequal subproblem sizes, or $f$ not polynomially comparable (e.g. $f(n) = n/\\log n$). Use unrolling or a recursion tree instead.
+
+> **Common traps.** Computing $p = a/b$ instead of $\\log_b a$, and forcing case 2 when $f$ is only $\\Theta(n^{p}\\log^{k} n)$ (an extended version covers that, but the basic statement needs equality).
+
+**Quick self-check.** $T(n) = 8T(n/2) + n^{2}$: $p = 3$, $n^{2} = O(n^{3-\\epsilon})$ ⇒ $\\Theta(n^{3})$.`,
+      },
+      {
+        title: "Termination and correctness",
+        body: `Termination and correctness are separate obligations, and each has its own proof technique.
+
+**Termination.** Exhibit a progress measure (a nonnegative integer that strictly decreases on each call). For factorial $n$ decreases to 0. For Hanoi the number of disks decreases. For binary search the interval length decreases. For gcd the second argument decreases to 0. Non-obvious cases exist (Ackermann's function terminates but needs a lexicographic ordering of pairs); mutual recursion needs a measure for the whole call cycle.
+
+**Correctness by induction.**
+1. Base case: show it directly.
+2. Induction step: assume every smaller call returns the correct answer, then show the current call combines them correctly.
+
+For factorial: base $0! = 1$; step $n! = n\\cdot(n-1)!$ by definition and the hypothesis.
+For merge sort: base a single element is sorted; step merges two correctly sorted halves into a sorted whole (which needs a merge-correctness argument).
+For tree recursion (Fibonacci) use **strong induction**: assume all values below $n$ are correct.
+
+**Why both matter.** A function can terminate with the wrong answer (a wrong base case) or be correct but not terminate (missing progress). Testing is evidence, not proof: it checks finitely many cases.
+
+> **Common traps.** Proving only the base case, using "it works for small n" as induction, and forgetting mutual induction when functions call each other.
+
+**Quick self-check.** \`power(x,n) = n == 0 ? 1 : x * power(x, n-1)\` terminates (n decreases) and is correct by induction on n, for any real x.`,
+      },
+      {
+        title: "Backtracking and a recursion checklist",
+        body: `Backtracking is recursion over choices: at each step pick an option, recurse, then undo it before trying the next.
+
+**Template.**
+\`\`\`
+explore(state):
+    if complete(state): record(state); return
+    for option in choices(state):
+        if not valid(state, option): continue    # prune
+        apply(state, option)
+        explore(state)
+        undo(state, option)                      # restore exactly
+\`\`\`
+
+**Examples.**
+- Subsets of a list: at each element choose include or exclude: $2^{n}$ leaves, depth $n$.
+- Permutations: choose the next position among unused items: $n!$ leaves, depth $n$.
+- N-queens: place a queen per row, reject columns and diagonals: the pruning cuts far below $n!$ but the worst case is still exponential.
+- Sudoku, graph colouring, maze paths.
+
+**Cost.** The recursion tree has as many nodes as partial candidates; without pruning it can be $O(n!)$ or $O(2^{n})$, and pruning is the whole practical point. The stack depth is the depth of the choice sequence (often $n$).
+
+> **Common traps.** Forgetting to undo (later branches see a corrupted state), pruning with an incomplete validity test, and copying the state at every node (correct but slow) instead of mutating and undoing.
+
+**Quick self-check.** Generating all permutations of 3 items: 3 choices at depth 0, 2 at depth 1, 1 at depth 2 ⇒ 6 leaves, 1 + 3 + 6 + 6 = 16 calls.
+
+**Final checklist for recursion questions.**
+- Identify base case(s) and the progress measure.
+- Count calls and depth separately.
+- Write the recurrence from the code (calls, size, outside work).
+- Solve by unrolling, tree or Master theorem; check with the base case.
+- For output questions, distinguish pre-order (down) from post-order (up).
+- For design, state the invariant and prove termination plus correctness.`,
       },
     ],
     worked: [
       {
-        title: "Factorial(4) with a full frame table.",
-        body: `Function: if n == 0 return 1, else return n * factorial(n-1). Descent phase, frame pushed at each step: factorial(4) suspends awaiting factorial(3); factorial(3) awaiting factorial(2); factorial(2) awaiting factorial(1); factorial(1) awaiting factorial(0); factorial(0) hits the base case and returns 1. Maximum live frames: 5. Unwind phase: factorial(1) resumes, computes 1 * 1 = 1, returns; factorial(2) computes 2 * 1 = 2, returns; factorial(3) computes 3 * 2 = 6, returns; factorial(4) computes 4 * 6 = 24, returns to main. Tallies that exam questions ask for: total invocations 5, maximum depth 5, final value 24, and prints placed before the recursive call would read 4 3 2 1 0 while prints after it would read 0 1 2 3 4 — all four answers read off this one table.`,
+        title: "Factorial(4), frame by frame",
+        body: `Trace \`fact(n) = n <= 1 ? 1 : n * fact(n - 1)\` for n = 4.
+
+**Frames (top is current):**
+
+| event | frame | pending work |
+|---|---|---|
+| call | fact(4) | 4 × fact(3) |
+| call | fact(3) | 3 × fact(2) |
+| call | fact(2) | 2 × fact(1) |
+| call | fact(1) | base case → 1 |
+| return | fact(1) = 1 | pops; fact(2) resumes |
+| return | fact(2) = 2 | 2 × 1 |
+| return | fact(3) = 6 | 3 × 2 |
+| return | fact(4) = 24 | 4 × 6 |
+
+**Counts.** Calls = 4 (n down to 1), maximum depth = 4, result 24.
+
+**Lesson.** The stack holds the unfinished multiplications; the value is rebuilt on the way up. Depth is linear even though the arithmetic is simple. With n = 1000 the depth is 1000: fine, but n = 10⁶ may overflow a typical stack.`,
       },
       {
-        title: "A non-Fibonacci recurrence: values and call counts together.",
-        body: `Define f(0) = 0, f(1) = 1, and f(n) = f(n-1) + 2*f(n-2) for n >= 2. Values bottom-up: f(2) = f(1) + 2*f(0) = 1 + 0 = 1; f(3) = f(2) + 2*f(1) = 1 + 2 = 3; f(4) = f(3) + 2*f(2) = 3 + 2 = 5; f(5) = f(4) + 2*f(3) = 5 + 6 = 11. Now count calls C(n) with C(0) = C(1) = 1 and C(n) = C(n-1) + C(n-2) + 1 (the two subcalls plus this invocation): C(2) = 1+1+1 = 3 (f(2), f(1), f(0)); C(3) = 3+1+1 = 5; C(4) = 5+3+1 = 9; C(5) = 9+5+1 = 15. So f(5) returns 11 after 15 invocations, at maximum depth 6 (f(5) down to f(0) along the f(n-1) chain). The method is the lesson: always run the value recurrence and the count recurrence side by side to n, never estimate either in your head.`,
+        title: "Counting naive Fibonacci's calls",
+        body: `Count the calls of naive \`fib(5)\`.
+
+**Recurrence for the count:** $C(n) = C(n-1) + C(n-2) + 1$, $C(0) = C(1) = 1$.
+
+Compute: $C(2) = 3$, $C(3) = 5$, $C(4) = 9$, $C(5) = 15$.
+
+**Closed form:** $C(n) = 2F(n+1) - 1$ with $F(6) = 8$: $2\\cdot8 - 1 = 15$ ✓.
+
+**Duplicated work.** fib(3) is computed twice (once under fib(5) → fib(4), once as fib(5)'s second child), fib(2) three times, fib(1) five times. The tree has 15 calls for 6 distinct inputs, and the waste grows exponentially.
+
+**Stack depth:** the deepest path is 5 → 4 → 3 → 2 → 1: 5 frames, not 15. The two branches of a call run one after the other.
+
+**Memoised:** each value computed once, about $2n - 1 = 9$ calls for n = 5, time $O(n)$.`,
       },
       {
-        title: "Tower of Hanoi for 3 disks, move by move.",
-        body: `Move a tower of n disks from source to target using an auxiliary peg: move n-1 disks to auxiliary, move the largest disk, move n-1 disks onto it. For n = 3 from A to C via B the moves are: 1) disk 1 A to C; 2) disk 2 A to B; 3) disk 1 C to B (onto disk 2); 4) disk 3 A to C; 5) disk 1 B to A; 6) disk 2 B to C (onto disk 3); 7) disk 1 A to C. The count satisfies M(n) = 2*M(n-1) + 1 with M(1) = 1, giving 1, 3, 7, and in closed form M(n) = 2^n - 1: the recursion tree is a perfect binary tree of height n with 2^n - 1 move-nodes. Stack depth is only n, yet moves are exponential — at n = 10 already 1023 moves, at n = 64 more moves than atoms reasoning is ever asked to simulate, which is why the exam asks for the formula, not the trace, beyond n = 3 or 4.`,
+        title: "Tower of Hanoi for 3 disks",
+        body: `Solve Tower of Hanoi for 3 disks (move n−1 to the spare peg, move the largest, move n−1 back).
+
+**Moves:**
+1. A → C
+2. A → B
+3. C → B
+4. A → C
+5. B → A
+6. B → C
+7. A → C
+
+Seven moves. Check the recurrence: $M(n) = 2M(n-1) + 1$, $M(0) = 0$ ⇒ $M(1) = 1$, $M(2) = 3$, $M(3) = 7$, closed form $M(n) = 2^{n} - 1$.
+
+**Calls:** each move is one leaf, and the call tree is a full binary tree with $2^{n+1} - 1 = 15$ calls for n = 3 (8 leaves = 8 base calls? $M(3) = 7$ moves and 15 calls counts internal nodes too: $2^{4}-1 = 15$).
+
+**Lower bound:** $M(n) = 2^{n} - 1$ is also optimal: the largest disk moves once, and before and after it you must move the other n−1 disks twice. Hence Hanoi takes exponential time, a standard example of a problem whose recursive solution is provably optimal.`,
       },
       {
-        title: "Merge sort recurrence solved by the tree at n = 8.",
-        body: `Merge sort on n elements: split into two halves, sort each recursively, merge in Theta(n) work, so T(n) = 2*T(n/2) + Theta(n) with T(1) = Theta(1) = 1 unit. Recursion tree: level 0 has 1 node doing 8 units of merge work; level 1 has 2 nodes doing 4 each, total 8; level 2 has 4 nodes doing 2 each, total 8; level 3 has 8 leaves doing 1 each, total 8. Sum over the 4 levels: 32 units. Bottom-up check: T(1) = 1; T(2) = 2*T(1) + 2 = 4; T(4) = 2*4 + 4 = 12; T(8) = 2*12 + 8 = 32 — identical. In general there are log2(n) + 1 levels each totalling Theta(n), hence Theta(n log n). The simultaneous live frames peak at height 3 (8 down to 1 along one branch), giving Theta(log n) stack space, a third quantity distinct from both the 32 units of work and the 15 total tree nodes.`,
+        title: "Merge sort at n = 8",
+        body: `Count merge-sort work at n = 8 with $T(n) = 2T(n/2) + n$ and $T(1) = 0$ (no merge work for one element).
+
+**Level sums (recursion tree):**
+- level 0: 1 node × 8 = 8;
+- level 1: 2 × 4 = 8;
+- level 2: 4 × 2 = 8;
+- level 3: 8 leaves of size 1 contribute nothing ($T(1) = 0$).
+
+Three merge levels of 8 units: $T(8) = 24 = n\\log_2 n$. The recurrence agrees: $T(1)=0$, $T(2)=2$, $T(4)=8$, $T(8)=24$.
+
+**Lesson.** The level sum is constant ($n$) and there are $\\log_2 n$ merge levels: $T(n) = n\\log n$ (with this base convention). The exact constant depends on what you count (comparisons, moves, assignments), which is why Big-Theta is the honest statement.`,
       },
       {
-        title: "Worked variant: print on the way down versus on the way up.",
-        body: `Define down(n) to print n before its recursive call, returning at once after printing 0 when n is 0, and define up(n) with the same base case but printing n only after the recursive call returns. Step 1 for down(3): frame down(3) prints 3, then calls down(2). Step 2: down(2) prints 2, then calls down(1). Step 3: down(1) prints 1, then calls down(0). Step 4: down(0) prints 0 and returns; the three waiting frames then resume and return with no further prints, giving the verified output 3 2 1 0. Step 5 for up(3): up(3), up(2) and up(1) each call onward before printing anything, reaching up(0), which prints 0. Step 6: unwinding prints 1 from up(1), then 2, then 3, giving the verified output 0 1 2 3. Both versions make four calls with four frames live at the deepest point; only the position of the print relative to the recursive call changes the order. That single placement fact, not the arithmetic, is what these output-order questions test.`,
+        title: "Four recurrences through the Master theorem",
+        body: `Apply the Master theorem to four recurrences.
+
+**$T(n) = 2T(n/2) + n^{2}$.** $a=2, b=2$, $p = \\\\log_2 2 = 1$. $f = n^{2} = \\\\Omega(n^{1+\\\\epsilon})$ ⇒ case 3 ⇒ $T = \\\\Theta(n^{2})$. The root work dominates.
+
+**$T(n) = 4T(n/2) + n$.** $p = \\\\log_2 4 = 2$. $f = n = O(n^{2-\\\\epsilon})$ ⇒ case 1 ⇒ $T = \\\\Theta(n^{2})$. The leaves dominate ($4^{\\\\log_2 n} = n^{2}$ leaves).
+
+**$T(n) = 2T(n/2) + n$.** $p = 1$, $f = \\\\Theta(n^{1})$ ⇒ case 2 ⇒ $T = \\\\Theta(n\\\\log n)$. Every level contributes equally (merge sort).
+
+**$T(n) = T(n/2) + 1$.** $p = \\\\log_2 1 = 0$, $f = \\\\Theta(1)$ ⇒ case 2 ⇒ $T = \\\\Theta(\\\\log n)$ (binary search).
+
+**Outside the basic theorem:** $T(n) = 2T(n/2) + n\\\\log n$ has $f$ not polynomially larger or smaller than $n$. The tree gives level $k$ work $n(\\\\log n - k)$, summed over $\\\\log n$ levels: $\\\\Theta(n\\\\log^{2} n)$. Another escape: $T(n) = T(n-1) + n$ has shrinking size, not division: unroll to $\\\\Theta(n^{2})$.
+
+**Lesson.** Compare $f(n)$ with $n^{\\\\log_b a}$, not with $n$, and fall back to the tree when the comparison is not polynomial.`,
+      },
+      {
+        title: "Naive versus memoised Fibonacci at n = 20",
+        body: `Compare naive and memoised Fibonacci for n = 20.
+
+**Naive calls:** $C(n) = 2F(n+1) - 1$ with $F(21) = 10946$ ⇒ $21891$ calls. Time $\\\\Theta(\\\\varphi^{n})$.
+
+**Memoised:** each value $0..20$ is computed once; each computation makes at most two lookups, so about $2n - 1 = 39$ calls and $O(n)$ arithmetic operations. The cache turns the exponential tree into a path with shortcuts.
+
+**Space:** the memo table is $O(n)$ cells, and the recursion depth is still $n = 21$ frames at the deepest (the first branch). Bottom-up tabulation removes even that stack.
+
+**Ratio:** about $21891/39 \\\\approx 561$ times fewer calls at n = 20; the gap grows exponentially with n.
+
+**Lesson.** Overlapping subproblems are the difference: memoisation is the cheapest fix, but only when subproblems actually repeat.`,
       },
     ],
     exam: [
       {
-        question: "Practice: int fact(int n) { if (n == 0) return 1; return n * fact(n - 1); } What is the maximum number of simultaneously live fact frames during fact(10) from main? (A) 1 (B) 10 (C) 11 (D) 2^10",
-        answer: "Correct: (C) 11 — every value 10, 9, ..., 1, 0 is live at once at the deepest point, because fact(0) is an invocation like any other and main is not counted. (A) 1 would be true only if calls replaced each other; frames persist until their callee returns, which is the defining stack property. (B) 10 is the off-by-one error: it counts the recursive calls below fact(10) but forgets fact(10) itself, or equivalently forgets the base-case frame. (D) 1024 confuses depth with a branching count; factorial makes one call per level, so the tree is a path, not a binary tree.",
+        question: `GATE-style MCQ (1 mark). \`fact(n) = n <= 1 ? 1 : n * fact(n - 1)\`: how many calls does \`fact(5)\` make, counting the initial call?
+
+(A) 4
+(B) 5
+(C) 6
+(D) 120`,
+        answer: `The correct choice is **(B): 5**.
+
+The calls are fact(5), fact(4), fact(3), fact(2), fact(1): five. The result 120 is the return value, not the call count (D). Trap: calls count the descent, not the arithmetic.
+`,
       },
       {
-        question: "Practice: Naive recursive Fibonacci (two calls per level) is run for fib(20). Which pair is correct? (A) Time Theta(n), stack space exponential (B) Time exponential, stack space Theta(n) (C) Time Theta(n), stack space Theta(n) (D) Time exponential, stack space exponential",
-        answer: "Correct: (B). Total work is exponential because the recursion tree recomputes overlapping subproblems — around 2^n nodes — while the deepest chain is fib(20) down to fib(0), exactly 21 frames, i.e. Theta(n) stack space. (A) swaps the two quantities, the exact confusion the question is built to catch. (C) describes the memoised version, not the naive code written. (D) gets time right but imagines all branches live simultaneously; they are not — a frame is popped before its sibling subtree starts, so at most one root-to-leaf path exists at any instant.",
+        question: `GATE-style MCQ (1 mark). Naive \`fib(5)\` (with \`fib(n) = n < 2 ? n : fib(n-1) + fib(n-2)\`) makes
+
+(A) 5 calls
+(B) 9 calls
+(C) 15 calls
+(D) 25 calls`,
+        answer: `The correct choice is **(C): 15**.
+
+$C(n) = C(n-1) + C(n-2) + 1$ with $C(0) = C(1) = 1$ gives $C(2)=3, C(3)=5, C(4)=9, C(5)=15 = 2F(6)-1$. (B) is fib(4); (A) is the value. Trap: the value and the call count are different sequences.
+`,
       },
       {
-        question: "Practice: Which function is tail-recursive? (A) int f(int n) { return n <= 1 ? 1 : n * f(n - 1); } (B) int g(int n, int acc) { return n <= 1 ? acc : g(n - 1, n * acc); } (C) int h(int n) { return h(n - 1) + h(n - 2); } (D) int k(int n) { if (n <= 1) return 1; return k(n - 1) + k(n - 2) + 1; }",
-        answer: "Correct: (B) only. In g the recursive call is the final action — its result is returned directly, with all pending arithmetic already folded into acc — which is the definition of tail recursion. (A) multiplies n * (result) after the call returns, so that frame must stay live to perform the multiplication; syntactically one call does not make it a tail call. (C) makes two calls and adds them, so neither is last and both frames persist. (D) likewise adds after both calls. Note the C caveat: even (B) is not guaranteed O(1) stack by the standard, since C does not mandate tail-call optimisation.",
+        question: `GATE-style MCQ (1 mark). Merge sort's recurrence is $T(n) = 2T(n/2) + n$. Its solution is
+
+(A) $\\Theta(n)$
+(B) $\\Theta(n\\log n)$
+(C) $\\Theta(n^2)$
+(D) $\\Theta(\\log n)$`,
+        answer: `The correct choice is **(B): $\\Theta(n\\log n)$**.
+
+$a=2, b=2$, so $p=\\log_2 2=1$ and $f(n)=n=\\Theta(n^1)$: Master theorem case 2. (A) ignores the per-level merge work, (C) would need $f=n^2$, (D) is binary search.
+
+Trap: each level costs $n$ and there are $\\log n$ levels.
+`,
       },
       {
-        question: "Practice: A search function makes one recursive call on half the input and does constant work per call: given(n) { if small return; given(n/2); }. Its recurrence and time are: (A) T(n) = 2T(n/2) + Theta(1), Theta(n) (B) T(n) = T(n/2) + Theta(1), Theta(log n) (C) T(n) = T(n-1) + Theta(1), Theta(n) (D) T(n) = T(n/2) + Theta(n), Theta(n log n)",
-        answer: "Correct: (B). One call per level on n/2 gives the recurrence T(n) = T(n/2) + Theta(1); its recursion tree is a single path of log2(n) levels at constant work each, totalling Theta(log n) — the same shape as binary search. (A) invents a second recursive call that the code does not make; doubling the branches without doubling the code is the most common recurrence-transcription error. (C) replaces halving with decrementing, which would be a linear scan's shape and Theta(n). (D) imports merge sort's Theta(n) level work into a function whose per-call work is constant. The discipline: count calls and per-call work separately, then solve.",
+        question: `GATE-style MCQ (1 mark). Which function is tail-recursive?
+
+(A) \`fact(n) = n <= 1 ? 1 : n * fact(n - 1)\`
+(B) \`gcd(a, b) = b == 0 ? a : gcd(b, a % b)\`
+(C) \`fib(n) = n < 2 ? n : fib(n - 1) + fib(n - 2)\`
+(D) \`hanoi(n) = hanoi(n - 1) + move() + hanoi(n - 1)\``,
+        answer: `The correct choice is **(B)**.
+
+The recursive call is the entire returned value, so no work is pending and a compiler can reuse the frame. (A) multiplies after the call, (C) calls twice, and (D) has work after the first call. Trap: tail means "last operation", not "last line".
+`,
       },
       {
-        question: "Practice: int f(int n) { if (n == 1) return 1; return n * f(n + 1); } What happens on f(3)? (A) It returns 6 (B) It never reaches the base case, so frames pile up until the stack is exhausted (C) It returns 1 at once (D) It returns 3, because only the first multiplication matters",
-        answer: "Correct: (B). The base case exists, but the argument moves 3, 4, 5 and onward, away from the value n == 1 that would stop it, so no progress measure decreases toward the base and every call waits for a callee that never returns. (A) assumes the calls run 3 then 2 then 1, which is the code for f(n - 1); here the sign is plus, and reading the direction of change is the whole test. (C) confuses a base case being present in the text with it being reachable from this input. (D) ignores that each pending frame still owns its multiplication by n, so even the already-entered frames cannot finish. Termination fails first; there is no value to compute.",
+        question: `GATE-style MCQ (1 mark). The maximum stack depth of naive \`fib(6)\` is
+
+(A) 6
+(B) 13
+(C) 25
+(D) 64`,
+        answer: `The correct choice is **(A): 6**.
+
+The deepest path is fib(6) → fib(5) → … → fib(1), six frames. The two branches execute one after the other, so the depth is linear while the number of calls (25) is exponential. (B) is the value fib(6). Trap: depth ≠ calls.
+`,
+      },
+      {
+        question: `GATE-style MCQ (1 mark). Tower of Hanoi with n disks needs this many moves:
+
+(A) $n$
+(B) $2n$
+(C) $2^{n} - 1$
+(D) $n!$`,
+        answer: `The correct choice is **(C): $2^{n}-1$**.
+
+$M(n) = 2M(n-1)+1$, $M(0)=0$ gives $M(n)=2^{n}-1$, and it is optimal because the largest disk moves once and the n−1 smaller ones move twice around it. (D) is the number of permutation orders, irrelevant. Trap: exponential in n, not linear.
+`,
+      },
+      {
+        question: `GATE-style MCQ (1 mark). Memoisation improves naive Fibonacci because the subproblems
+
+(A) are independent
+(B) overlap heavily
+(C) are already sorted
+(D) have constant size`,
+        answer: `The correct choice is **(B)**.
+
+fib(n) recomputes fib(n−2), fib(n−3) … many times; caching each value once makes the call count linear. (A) would mean no benefit (merge sort gets none from memoisation). Trap: memoisation helps only with overlap, and it reduces calls, not stack depth.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Give the recurrence for \`search(a, lo, hi, x)\` that compares the middle element and recurses into one half, and solve it.`,
+        answer: `Code shape: one recursive call on a range of size $n/2$, plus constant work (compare, mid computation, branch).
+
+$T(n) = T(n/2) + c$, $T(1) = c$.
+
+Unroll: $T(n) = T(n/2) + c = T(n/4) + 2c = \\dots = T(n/2^{k}) + kc$; stop when $n/2^{k} = 1$, i.e. $k = \\log_2 n$. So $T(n) = \\Theta(\\log n)$.
+
+Master theorem: $a=1$, $b=2$, $p=0$, $f(n)=\\Theta(1)$ ⇒ case 2 ⇒ $\\Theta(\\log n)$.
+
+Trap: binary search is logarithmic because the range halves, not because it is "divide and conquer" in general; if the code scanned both halves it would be linear.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). What does \`g(3)\` print?
+\`void g(int n) { if (n > 0) { g(n - 1); printf("%d ", n); g(n - 1); } }\``,
+        answer: `This prints each n between two copies of the smaller output. Let $O(n)$ be the output:
+$O(0)$ is empty, $O(n) = O(n-1)$ then $n$ then $O(n-1)$.
+$O(1) = 1$; $O(2) = 1\\ 2\\ 1$; $O(3) = 1\\ 2\\ 1\\ 3\\ 1\\ 2\\ 1$.
+
+So g(3) prints \`1 2 1 3 1 2 1\` (7 = $2^{3}-1$ numbers).
+
+Trap: the first recursive call completes before the print, so the order is not simply descending; and the second call repeats the whole left pattern.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Classify each by the Master theorem: (a) $T(n) = 2T(n/2) + n^{2}$; (b) $T(n) = 4T(n/2) + n$; (c) $T(n) = 8T(n/2) + n^{2}$.`,
+        answer: `(a) $p = \\log_2 2 = 1$; $f = n^{2} = \\Omega(n^{1+\\epsilon})$ ⇒ case 3 ⇒ $\\Theta(n^{2})$.
+
+(b) $p = \\log_2 4 = 2$; $f = n = O(n^{2-\\epsilon})$ ⇒ case 1 ⇒ $\\Theta(n^{2})$.
+
+(c) $p = \\log_2 8 = 3$; $f = n^{2} = O(n^{3-\\epsilon})$ ⇒ case 1 ⇒ $\\Theta(n^{3})$.
+
+Trap: for (b), $a/b = 2$ is not $p$; the critical exponent is $\\log_b a = 2$ (coincidence here), while for (c) $\\log_2 8 = 3$, not $8/2$.
+`,
       },
     ],
     cheat: [
-      "Every call pushes a frame; returns pop in exact reverse — prints before the call descend, prints after ascend.",
-      "Two proofs: termination (a measure strictly decreases to a base case) and soundness (combine step, by induction).",
-      "Depth = longest chain = stack space. Total calls = recursion-tree nodes = time. Never conflate them.",
-      "Tail call = recursive call is the returned value with nothing pending; C does not guarantee the optimisation.",
-      "Count C(n) beside f(n): C(n) = C(n-1) + C(n-2) + 1 for two-call forms; memoisation collapses overlap to Theta(n).",
-      "Read recurrences off code: T(n/2)+c = Theta(log n); 2T(n/2)+n = Theta(n log n); T(n-1)+c = Theta(n).",
-      "Hanoi moves M(n) = 2M(n-1)+1 = 2^n - 1 at depth n; subsets give 2^n leaves at depth n.",
-      "Backtracking invariant: mutate, recurse, undo — omit the undo and sibling branches see corrupted state.",
-      "Progress check before coding: name the quantity that strictly decreases and its floor; calling with n+1 never reaches a base case at 1, however correct the combine step alone looks.",
-      "Memoisation only when the same parameter values recur and results depend only on those values; changing global state or call order can make a cached answer stale.",
-      "Backtracking order follows where choices and prints sit relative to the recursive call; prune choices sharing a column or diagonal in N-Queens, and undo every mutation before the next sibling.",
-      "Depth is a hard resource in C: a million nested calls need a million live frames even with tiny work per call, so convert to a loop for reliable constant extra space rather than trusting tail-call optimisation.",
+      `Recursion = base case + recursive case + progress measure. Termination asks whether the measure reaches the base; correctness asks whether combining smaller answers is right (induction).`,
+      `The call stack: each call pushes a frame (arguments, locals, return point), each return pops it. Depth = frames alive; stack overflow when depth exceeds the stack.`,
+      `fact(n): n calls, depth n, T(n) = T(n−1) + 1 = Θ(n). fib(n) naive: C(n) = C(n−1) + C(n−2) + 1 = 2F(n+1) − 1 calls, T(n) = Θ(φⁿ), depth n.`,
+      `Hanoi: M(n) = 2M(n−1) + 1 = 2ⁿ − 1 moves, optimal. Calls = 2ⁿ⁺¹ − 1.`,
+      `Tracing: substitute until the base case, then combine upward. A print before the call is pre-order (down); after it is post-order (up).`,
+      `Tail call: the recursive call is the last operation and its result is returned directly. Convert with an accumulator, then run as a loop (TCO) with O(1) stack.`,
+      `return n * f(n−1) is NOT tail (multiplication pending); gcd is tail.`,
+      `Tree recursion: exponential when subproblems overlap (Fibonacci). Memoisation caches results: O(n) calls for fib, same depth n. It helps only with overlapping subproblems.`,
+      `Divide and conquer: T(n) = a T(n/b) + f(n), where a = number of calls, n/b = subproblem size, f = divide + combine cost. Read a, b, f from the code.`,
+      `Examples: merge sort 2T(n/2)+n → n log n; binary search T(n/2)+1 → log n; Karatsuba 3T(n/2)+n → n^1.585; Strassen 7T(n/2)+n² → n^2.807; quicksort worst T(n−1)+n → n².`,
+      `Master theorem with p = log_b a: f = O(n^(p−ε)) → Θ(n^p); f = Θ(n^p) → Θ(n^p log n); f = Ω(n^(p+ε)) with regularity → Θ(f).`,
+      `Check p = log_b a, not a/b. If f is between (e.g. n log n when p = 1), use the recursion tree, not the basic theorem.`,
+      `Unrolling: T(n) = T(n−1) + c → nc; T(n) = 2T(n/2) + n → n log n. Guess the pattern, verify with the base case.`,
+      `Recursion tree: sum the work per level. For 2T(n/2)+n each level is n and there are log n levels (+ leaves).`,
+      `Memoisation: top-down cache, O(subproblems × work each); tabulation: bottom-up loop, no stack. Both need the subproblem graph to be acyclic.`,
+      `Termination proof: a strictly decreasing nonnegative measure. Correctness: induction on the measure (strong induction for two recursive calls).`,
+      `Backtracking: choose, recurse, undo. Prune invalid choices. Complexity = size of the explored search tree, often n! or 2ⁿ without pruning.`,
+      `Recursion versus iteration: recursion is clearer for trees, D&C and backtracking; iteration avoids stack limits for linear scans. Tail recursion transforms one into the other.`,
+      `Depth vs work: depth is O(log n) for balanced D&C, O(n) for linear recursion; total calls may be exponential while depth stays n (fib).`,
+      `Stack frame contents matter for memory questions: parameters, locals, saved return address; deep recursion uses O(depth) memory.`,
+      `Trap list: missing progress; base case unreachable; calls vs depth; pre- vs post-order; Master theorem p = a/b; memoisation without overlap; forgetting to undo in backtracking; assuming TCO always happens.`,
+      `Exam strategy: write the recurrence from the code, count calls and depth separately, solve by unrolling or Master, then verify on a small n by hand.`,
     ],
-    recap: `Recursion is descent plus unwinding: frames accumulate along one root-to-leaf path while results combine in reverse, correctness rests on a decreasing measure and an inductive combine step, and cost splits into depth (stack space) versus tree size (time). Recurrences read directly off the call structure — halve once for log time, branch twice on halves for n log n, branch twice on n-1 for exponential work — and memoisation or an explicit loop removes the repeated work that naive tree recursion pays for.`,
+    recap: `Recursion is the art of describing a problem in terms of smaller copies of itself, and the machine's implementation of that description is the call stack. Every call pushes a frame, every return pops one and hands a value back, so the depth of the stack measures the memory and the number of calls measures the time. Keeping those two counts separate explains everything from factorial's linear stack to naive Fibonacci's exponential tree with only linear depth.
+
+For analysis, the call tree becomes a recurrence: T(n) = aT(n/b) + f(n) for divide and conquer, T(n−1)+c for linear descent, T(n−1)+T(n−2)+c for tree recursion. Unrolling and level-summing solve them; the Master theorem handles the regular divide-and-conquer case by comparing f(n) with n raised to log base b of a. Memoisation attacks overlapping subproblems and collapses exponential trees to polynomial ones, while tail-call transformation attacks the stack.
+
+For design, recursion needs a base case, a progress measure and a combine step, and its correctness is an induction proof. Backtracking adds the discipline of choosing, recursing and undoing. The exam habit: write the recurrence from the code, count calls and depth separately, solve, and verify on a small input by hand.`,
     code: {
-      title: "Factorial with a live-call counter",
-      language: "c",
-      code: `#include <stdio.h>\nstatic int calls = 0;\nstatic int fact(int n) {\n    calls++;\n    if (n == 0) return 1;\n    return n * fact(n - 1);\n}\nint main(void) {\n    printf("%d %d\\n", fact(5), calls);\n    return 0;\n}`,
-      explanation: "Prints 120 6. The invariant it exposes: calls counts invocations (fact(5) down to fact(0) is 6 entries), which equals the maximum live frames because a single-call chain keeps every ancestor frame alive — measuring both numbers separately is exactly what the exam's depth-versus-work questions probe.",
+      title: "Recursion and recurrences as executable checks",
+      language: "python",
+      code: `"""Recursion, call stacks and recurrence solving, run as executable checks.
+
+Pure standard library: call counting, maximum stack depth, Hanoi moves,
+memoised Fibonacci, and the three Master-theorem cases.
+"""
+import math
+from functools import lru_cache
+
+CALLS = {'fact': 0, 'fib': 0}
+
+
+def fact(n, depth=1, depths=None):
+    CALLS['fact'] += 1
+    if depths is not None:
+        depths.append(depth)
+    return 1 if n <= 1 else n * fact(n - 1, depth + 1, depths)
+
+
+def fib(n, depth=1, depths=None):
+    CALLS['fib'] += 1
+    if depths is not None:
+        depths.append(depth)
+    return n if n < 2 else fib(n - 1, depth + 1, depths) + fib(n - 2, depth + 1, depths)
+
+
+MEMO_CALLS = [0]
+
+
+@lru_cache(maxsize=None)
+def fib_memo(n):
+    MEMO_CALLS[0] += 1
+    return n if n < 2 else fib_memo(n - 1) + fib_memo(n - 2)
+
+
+def hanoi(n, source='A', target='C', spare='B', moves=None):
+    moves = moves if moves is not None else []
+    if n == 0:
+        return moves
+    hanoi(n - 1, source, spare, target, moves)
+    moves.append((source, target))
+    hanoi(n - 1, spare, target, source, moves)
+    return moves
+
+
+def master(a, b, power_of_f):
+    """Classify T(n) = a T(n/b) + n^power_of_f; returns the exponent and case."""
+    p = math.log(a, b)
+    if power_of_f < p - 1e-9:
+        return p, 1
+    if abs(power_of_f - p) < 1e-9:
+        return p, 2
+    return p, 3
+
+
+def merge_sort_comparisons(values, counter=None):
+    counter = counter if counter is not None else [0]
+    if len(values) <= 1:
+        return values, counter
+    mid = len(values) // 2
+    left, counter = merge_sort_comparisons(values[:mid], counter)
+    right, counter = merge_sort_comparisons(values[mid:], counter)
+    merged, i, j = [], 0, 0
+    while i < len(left) and j < len(right):
+        counter[0] += 1
+        if left[i] <= right[j]:
+            merged.append(left[i]); i += 1
+        else:
+            merged.append(right[j]); j += 1
+    return merged + left[i:] + right[j:], counter
+
+
+# ---------------------------------------------------------------- checks
+
+CALLS['fact'] = 0
+depths = []
+assert fact(4, 1, depths) == 24
+assert CALLS['fact'] == 4 and max(depths) == 4
+
+CALLS['fib'] = 0
+depths = []
+assert fib(5, 1, depths) == 5
+assert CALLS['fib'] == 15 and max(depths) == 5  # exponential calls, linear depth
+
+assert fib_memo(20) == 6765
+assert MEMO_CALLS[0] <= 2 * 20 + 1  # memoisation: linear calls
+
+assert hanoi(3) == [('A', 'C'), ('A', 'B'), ('C', 'B'), ('A', 'C'), ('B', 'A'), ('B', 'C'), ('A', 'C')]
+assert len(hanoi(4)) == 15 and len(hanoi(10)) == 1023
+
+assert master(2, 2, 1) == (1.0, 2)   # merge sort: n log n
+assert master(2, 2, 2) == (1.0, 3)   # n^2
+assert master(4, 2, 1) == (2.0, 1)   # n^2
+assert master(1, 2, 0) == (0.0, 2)   # log n
+
+sorted_values, comparisons = merge_sort_comparisons([5, 1, 4, 2, 8])
+assert sorted_values == [1, 2, 4, 5, 8]
+assert comparisons[0] > 0
+
+print('fact(4) = 24 with', 4, 'calls and depth', 4)
+print('fib(5) = 5 with 15 calls and depth 5')
+print('memo fib(20) = 6765 with', MEMO_CALLS[0], 'calls')
+print('hanoi moves: n=3 ->', len(hanoi(3)), '| n=10 ->', len(hanoi(10)))
+print('master cases:', master(2, 2, 1), master(2, 2, 2), master(4, 2, 1), master(1, 2, 0))
+print('all recursion checks passed')
+`,
+      explanation: `This script instruments recursive functions to count calls and measure maximum stack depth (factorial versus Fibonacci), verifies Hanoi's move list and 2ⁿ−1 count, memoises Fibonacci with lru_cache and checks the call collapse, classifies recurrences with the Master theorem, and runs merge sort while counting comparisons. Each block asserts the chapter's numbers, so a wrong call count or depth fails loudly.`,
     },
     diagram: {
-      title: "Recursion tree of fib(5), showing recomputed subtrees",
-      caption: "fib(3) appears under both fib(5) and fib(4): the overlap memoisation removes.",
-      mermaid: `flowchart TD\n  F5[fib5] --> F4[fib4]\n  F5 --> F3a[fib3]\n  F4 --> F3b[fib3 again]\n  F4 --> F2[fib2]\n  F3a --> F2a[fib2 again]\n  F3a --> F1[fib1]`,
+      title: "Solving a recurrence",
+      caption: "Match the shape, pick the method, then verify on the base case.",
+      mermaid: `flowchart TD
+S[Recurrence T of n] --> F{What form?}
+F -->|T of n minus 1| L[Unroll: arithmetic or geometric sum]
+F -->|a T of n over b plus f| M{Master theorem applies?}
+M -->|Yes| M1[Compare f with n to the log base b of a]
+M -->|No| T[Recursion tree: sum each level]
+M1 --> C{Which dominates?}
+C -->|Leaves| C1[Theta n to the p]
+C -->|Balanced| C2[Theta n to the p times log n]
+C -->|Root| C3[Theta f]
+L --> Z[Check with the base case]
+T --> Z
+C1 --> Z
+C2 --> Z
+C3 --> Z
+Z --> Q[Also state calls and stack depth separately]`,
     },
   },
   "gate-cs-programming-and-data-structures-arrays-linked-lists-stacks-queues": {
