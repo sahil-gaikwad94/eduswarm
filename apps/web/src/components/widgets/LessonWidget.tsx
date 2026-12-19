@@ -8,6 +8,7 @@ import { GroupLab } from './GroupWidgets';
 import { ProofSortLab } from './ProofWidgets';
 import { EigenLab, LuLab, MarkovLab, MatrixMapLab, RrefLab, SystemLab } from './LinearAlgebraWidgets';
 import { LimitLab, RiemannLab, TangentLab, TaylorLab } from './CalculusWidgets';
+import { BayesLab, CltLab, DistLab } from './ProbabilityWidgets';
 
 /**
  * Renders an authored ```widget fence. The fence carries one JSON object with
@@ -46,6 +47,9 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'tangent': return <TangentLab spec={spec} />;
     case 'riemann': return <RiemannLab spec={spec} />;
     case 'taylor': return <TaylorLab spec={spec} />;
+    case 'dist': return <DistLab spec={spec} />;
+    case 'bayes': return <BayesLab spec={spec} />;
+    case 'clt': return <CltLab spec={spec} />;
     default:
       return (
         <div className="lw lw-unknown" role="note">

@@ -2067,3 +2067,22 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-plot-poly { fill: none; stroke: var(--lw-info); stroke-width: 1.6; stroke-dasharray: 5 3; }
 .lw-plot-poly-dot { fill: var(--lw-info); }
 .lw-plot-outside { fill: color-mix(in srgb, var(--ink) 7%, transparent); }
+
+/* --------------------------------------------------- probability labs */
+
+.lw-pmf-bar { fill: color-mix(in srgb, var(--accent) 45%, var(--surface)); stroke: var(--accent-strong); stroke-width: 0.8; }
+.lw-pmf-bar.selected { fill: var(--accent-strong); }
+.lw-cdf-curve { fill: none; stroke: var(--lw-info); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.lw-prob-shade { fill: color-mix(in srgb, var(--accent) 22%, transparent); }
+.lw-hist-bar { fill: color-mix(in srgb, var(--accent) 42%, var(--surface)); stroke: var(--accent-strong); stroke-width: 0.6; }
+.lw-normal-overlay { fill: none; stroke: var(--lw-bad); stroke-width: 1.7; }
+.lw-legend { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 6px; font-size: 0.72rem; color: var(--ink-3); }
+.lw-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.lw-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.lw-swatch-pdf { background: var(--accent-strong); }
+.lw-swatch-cdf { border: 1.5px dashed var(--lw-info); border-radius: 2px; }
+.lw-bayes-bars { display: grid; gap: 8px; }
+.lw-bayes-row { display: grid; grid-template-columns: 5.6em minmax(0, 1fr) 4em; gap: 8px; align-items: center; }
+.lw-bayes-row span { font-size: 0.7rem; color: var(--ink-3); }
+.lw-bayes-row b { font-family: var(--font-mono); font-size: 0.76rem; text-align: right; }
+.lw-bar-c { background: var(--lw-bad); }

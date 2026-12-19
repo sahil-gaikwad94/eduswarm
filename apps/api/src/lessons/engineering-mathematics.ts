@@ -5025,200 +5025,985 @@ D3 --> D5[Compare values and test signs]`,
     },
   },
   "gate-cs-engineering-mathematics-probability-statistics-conditional-probability-distributions-expectation": {
-    intro: `Imagine drawing one ticket from a drum, or rolling a die before it lands. You cannot say which ticket appears, but you can say exactly how likely each outcome is — that is the subject in one draw. Probability models uncertainty by assigning numbers to events in a sample space, where an experiment produces outcomes, events are sets of outcomes, and probabilities obey fixed axioms. Conditional probability zooms into the smaller world where an event is known to have occurred, and Bayes theorem reverses the conditioning to infer hidden causes from observed evidence. A random variable labels outcomes with numbers, and its distribution — PMF, PDF or CDF — describes the labelling; expectation is the long-run weighted average and variance measures spread around it. The named distributions are recognised by their stories: fixed independent trials give binomial, counts in an interval give Poisson, waiting times give exponential, equal likelihood gives uniform, and μ and σ describe the normal. Statistics then summarises data by centre and spread, with mean, median and mode reacting differently to outliers.`,
-    foundations: `Notation: S is the sample space; P(A) is the probability of event A; P(A|B) = P(A ∩ B)/P(B) needs P(B) > 0; X is a random variable; P(X = x) is its PMF mass in the discrete case; f(x) is a PDF density in the continuous case, where probability is area, not height; F(x) = P(X ≤ x) is the CDF. Core rules: probabilities lie in [0, 1] and P(S) = 1; disjoint events add; P(Aᶜ) = 1 − P(A); expectation E[X] = Σ x·P(X = x) discretely; Var(X) = E[X²] − (E[X])² with SD = √Var(X). Two distinctions guard everything: independence P(A ∩ B) = P(A)P(B) means learning one event tells nothing about the other, while mutual exclusivity means the events cannot co-occur — different claims, rarely both true.`,
+    intro: `Probability is the calculus of uncertainty: it assigns numbers to outcomes so that "likely" becomes something you can add, compare and update. A random experiment has a set of possible outcomes; an event is a subset; a probability is a weight on events obeying three rules (nonnegative, total weight 1, disjoint events add). Everything else in the subject is a consequence of those rules plus the art of counting.
+
+The two halves of this chapter are two directions of the same arrow. **Probability** starts from a model and predicts data: given a fair coin, what is the chance of 7 heads in 10? **Statistics** starts from data and guesses the model: given 7 heads in 10, what can we say about the coin? Between them sit conditional probability and Bayes' theorem (the mathematics of updating), random variables and their distributions (the catalogue of standard models), expectation and variance (the summary numbers), and the limit theorems (why averages become predictable even when individual outcomes are not).
+
+For GATE CSE this material is examined both directly and indirectly: randomised algorithms, hashing, queuing, reliability, machine learning and the analysis of average-case complexity all speak this language. The chapter follows the natural order: rules, conditioning, random variables, the standard distributions, several variables, limit theorems, and the statistical inference built on top. Every section includes an interactive lab where you can move parameters and watch the distribution respond.`,
+    prereq: `This chapter assumes basic set notation, fractions, and the algebraic habits from the earlier mathematics chapters. Use the table as a five-minute diagnostic; each row includes the exact repair.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Sets | Read $A \\\\cup B$, $A \\\\cap B$, $A^{c}$, $|A|$ | Union = or, intersection = and, complement = not, $|A|$ = number of elements |
+| Counting | Use $n!$, $\\\\binom{n}{k}$ | $\\\\binom{n}{k} = n!/(k!(n-k)!)$ counts unordered choices of $k$ from $n$ |
+| Fractions and decimals | Convert $1/8 = 0.125$, add $1/3 + 1/6 = 1/2$ | Common denominators; keep exact fractions until the final step |
+| Summation | Expand $\\\\sum_{k=0}^{n} p_k$ and know the geometric sum | $\\\\sum_{k\\\\ge0} r^{k} = 1/(1-r)$ for $|r| < 1$ |
+| Exponentials and logs | Solve $e^{-x} = 0.5$ | $x = -\\\\ln 0.5 = \\\\ln 2 \\\\approx 0.693$ |
+| Function notation | Read $f(x)$ as the density or mass at $x$ | A density is not a probability: probabilities are areas under it |
+| Basic calculus | Integrate $x$, $e^{x}$, and find a minimum | $\\\\int_0^a x\\\\,dx = a^2/2$; $\\\\int_0^\\\\infty e^{-\\\\lambda x}dx = 1/\\\\lambda$ |
+| Trees and tables | Split cases without double counting | Multiply along a branch, add across branches |
+
+One warm-up with the chapter's core tool: a distribution you can reshape. Move the parameters and watch the mean, spread and shape respond.
+
+\`\`\`widget
+{"kind":"dist","dist":"binomial"}
+\`\`\`
+
+**Try it.** Raise the number of trials and move $p$ toward $1/2$: the bars spread out and the mean $np$ moves. Set $p = 0.95$ and the mass piles up at the right edge.`,
+    foundations: `Throughout, $S$ is the sample space (all outcomes), an event is a subset $A \\\\subseteq S$, and $P$ is a probability on events.
+
+- **Axioms.** $P(A) \\\\ge 0$; $P(S) = 1$; for disjoint events $P(A \\\\cup B) = P(A) + P(B)$. Consequences: $P(A^{c}) = 1 - P(A)$, $P(\\\\emptyset) = 0$, $P(A \\\\cup B) = P(A) + P(B) - P(A \\\\cap B)$.
+- **Equally likely outcomes.** $P(A) = |A|/|S|$ when every outcome has the same weight.
+- **Conditional probability.** $P(A \\\\mid B) = P(A \\\\cap B)/P(B)$ for $P(B) > 0$: restrict the world to $B$ and renormalise.
+- **Independence.** $P(A \\\\cap B) = P(A)P(B)$, equivalently $P(A \\\\mid B) = P(A)$.
+- **Random variable.** $X: S \\\\to \\\\mathbb{R}$. Discrete variables have a PMF $p_X(x) = P(X = x)$; continuous ones have a density $f_X$ with $P(a \\\\le X \\\\le b) = \\\\int_a^b f_X(x)\\\\,dx$. The CDF is $F_X(x) = P(X \\\\le x)$.
+- **Expectation and variance.** $E[X] = \\\\sum_x x\\\\,p_X(x)$ or $\\\\int x\\\\,f_X(x)\\\\,dx$; $\\\\operatorname{Var}(X) = E[(X - E[X])^2] = E[X^2] - (E[X])^2$; $\\\\sigma_X = \\\\sqrt{\\\\operatorname{Var}(X)}$.
+- **Standard families.** Bernoulli$(p)$, Binomial$(n,p)$, Geometric$(p)$, Poisson$(\\\\lambda)$, Uniform$(a,b)$, Exponential$(\\\\lambda)$, Normal$(\\\\mu, \\\\sigma^2)$.
+- **Two variables.** The joint PMF is $p(x,y) = P(X = x, Y = y)$; marginals sum one coordinate out; $X, Y$ are independent iff $p(x,y) = p_X(x)p_Y(y)$; $\\\\operatorname{Cov}(X,Y) = E[XY] - E[X]E[Y]$ and $\\\\rho = \\\\operatorname{Cov}/(\\\\sigma_X\\\\sigma_Y)$.
+- **Notation conventions.** $\\\\Phi$ is the standard normal CDF, $\\\\bar X$ is the sample mean $\\\\frac1n\\\\sum X_i$, and $\\\\hat\\\\theta$ is an estimator of a parameter $\\\\theta$. A confidence interval is a random interval built from a procedure, not a probability statement about a fixed parameter.`,
     concepts: [
       {
-        title: "Listing every outcome: when counting tickets works",
-        body: `Picture a raffle drum holding numbered tickets. You draw one ticket without looking. Probability is the disciplined way to talk about that draw before it happens. It begins with a well-defined experiment: list every possible outcome (the sample space, meaning the full list), group outcomes into events (an event is a set of outcomes you care about), and assign probabilities respecting non-negativity, total mass 1, and additivity over disjoint events (disjoint means no shared outcomes). Counting favourable over total outcomes is valid only when outcomes are equally likely — the assumption hidden inside most elementary questions and the first thing to verify. The complement rule P(Aᶜ) = 1 − P(A) and the union rule P(A ∪ B) = P(A) + P(B) − P(A ∩ B) handle most bookkeeping, with the subtraction preventing double-counting of the overlap. Mini-example: a fair die has sample space {1,…,6} each with probability 1/6, so P(even) = 3/6 and every later conditional calculation inherits this equal-likelihood structure. Edge case: when outcomes are not equally likely, counting ratios silently break, and weights must be carried explicitly. Tiny failure case: suppose a die makes 6 twice as likely as each other face. Counting faces still says P(even) = 3/6 = 1/2. That is now wrong. Give faces 1 to 5 weight 1 each and face 6 weight 2. Total weight is 7. Even faces weigh 1 + 1 + 2 = 4. So P(even) = 4/7. Counting only works when the tickets in the drum are equally likely tickets.`,
+        title: "Sample spaces, axioms and equally likely outcomes",
+        body: `A probability model has three ingredients: a **sample space** $S$ (every possible outcome), a collection of **events** (subsets of $S$), and a probability $P$ assigning each event a number. The axioms are short: $P(A) \\ge 0$, $P(S) = 1$, and disjoint events add.
+
+From them follow the workhorses:
+- $P(A^{c}) = 1 - P(A)$ (the complement rule, often the fastest route for "at least one");
+- $P(A \\cup B) = P(A) + P(B) - P(A \\cap B)$ (inclusion–exclusion for two events);
+- $P(\\emptyset) = 0$, and $A \\subseteq B \\Rightarrow P(A) \\le P(B)$.
+
+When outcomes are **equally likely**, probability reduces to counting: $P(A) = \\frac{\\text{number of favourable outcomes}}{\\text{total outcomes}}$. A fair die: $P(\\text{even}) = 3/6 = 1/2$, $P(\\ge 5) = 2/6 = 1/3$. Two fair coins: $P(\\text{at least one head}) = 1 - P(\\text{TT}) = 3/4$. Four tosses, exactly two heads: $\\binom{4}{2}/2^{4} = 6/16 = 3/8$, because there are 16 ordered outcomes and 6 have exactly two heads.
+
+> **Common trap.** The equally likely formula is not a definition: it only applies when the outcomes really are symmetric. Loaded dice, non-uniform birthdays or dependent draws need the general rules.
+
+> **Common trap.** "At least one" is almost always easier by complement: $1 - P(\\text{none})$.
+
+**Quick self-check.** From a standard 52-card deck, $P(\\text{king or heart}) = \\frac{4}{52} + \\frac{13}{52} - \\frac{1}{52} = \\frac{16}{52} = \\frac{4}{13}$.`,
       },
       {
-        title: "Given that it happened: inside a smaller world",
-        body: `Conditional probability P(A|B) = P(A ∩ B)/P(B) restricts attention to the world where B occurred; the denominator is a new, smaller universe, not a formality. It is not symmetric: P(A|B) and P(B|A) generally differ, because each zooms into a different sub-world. Mini-example: on a fair die, given the result is even — outcomes {2, 4, 6} — the probability it exceeds 3 is 2/3, since the favourable conditioned outcomes are {4, 6}. The computation is trustworthy when done by renormalising the conditioned sample space rather than by intuition about the original one. Edge cases: conditioning on an impossible event (P(B) = 0) is undefined, and sequential draws without replacement change the conditioned universe at every step, which is exactly dependence in action.`,
+        title: "Conditional probability, independence and the multiplication rule",
+        body: `Conditioning shrinks the world. $P(A \\mid B) = \\frac{P(A \\cap B)}{P(B)}$ (for $P(B) > 0$) is the probability of $A$ when we already know $B$ happened: keep only the part of $A$ inside $B$ and rescale by $P(B)$.
+
+Example with a fair die: $P(\\text{even} \\mid \\ge 3) = \\frac{P(\\{4,6\\})}{P(\\{3,4,5,6\\})} = \\frac{2/6}{4/6} = \\frac12$, while $P(\\ge 3 \\mid \\text{even}) = \\frac{P(\\{4,6\\})}{P(\\{2,4,6\\})} = \\frac{2}{3}$. Order matters: $P(A \\mid B) \\neq P(B \\mid A)$ in general.
+
+Two events are **independent** when $P(A \\cap B) = P(A)P(B)$, equivalently $P(A \\mid B) = P(A)$: knowing one gives no information about the other. The multiplication rule $P(A \\cap B) = P(A \\mid B)P(B) = P(B \\mid A)P(A)$ always holds and extends to chains: $P(A \\cap B \\cap C) = P(A)P(B \\mid A)P(C \\mid A \\cap B)$.
+
+> **Common trap.** Disjoint events are not independent. If $A$ and $B$ cannot happen together and both have positive probability, then $P(A \\cap B) = 0 \\neq P(A)P(B)$: knowing $A$ happened tells you $B$ did not. Independence is about information, mutual exclusivity is about overlap.
+
+Drawing without replacement is dependent: from 3 red and 2 blue balls, $P(\\text{red then red}) = \\frac35 \\cdot \\frac24 = \\frac{3}{10}$, while with replacement it would be $\\left(\\frac35\\right)^2 = \\frac{9}{25}$.
+
+**Quick self-check.** Two draws from a deck without replacement: $P(\\text{second ace} \\mid \\text{first ace}) = \\frac{3}{51} = \\frac{1}{17}$, but $P(\\text{second ace}) = \\frac{4}{52} = \\frac{1}{13}$ unconditionally.`,
       },
       {
-        title: "No information gained, versus cannot happen together",
-        body: `Events A and B are independent when P(A ∩ B) = P(A)P(B), equivalently P(A|B) = P(A): learning B occurred does not move A. Two fair coin tosses illustrate it: B = first toss heads and C = second toss heads satisfy P(B ∩ C) = P({HH}) = 1/4 = (1/2)(1/2), so they are independent. Mutual exclusivity instead means A ∩ B is empty — the events cannot co-occur at all. The two notions conflict except degenerately: genuinely mutually exclusive events with positive probabilities are always dependent, since P(A ∩ B) = 0 ≠ P(A)P(B) > 0. For three or more events, pairwise independence (every pair independent) is weaker than mutual independence (every subcollection factorizes), a distinction exams probe with coin-toss constructions. Testing independence is always the product check, never a vibe about physical separateness. Pairwise independence can still fool you. With two fair coins, let B be first heads, C be second heads, and D be both outcomes the same (HH or TT). Every pair passes the product check. Yet P(B ∩ C ∩ D) = P(HH) = 1/4, while (1/2)(1/2)(1/2) = 1/8. So the three together are not mutually independent. Checking pairs one at a time was necessary. It was not sufficient for the whole collection.`,
+        title: "The law of total probability and Bayes' theorem",
+        body: `Bayes' theorem reverses a conditional: from $P(\\text{evidence} \\mid \\text{cause})$ to $P(\\text{cause} \\mid \\text{evidence})$.
+
+**Law of total probability.** If $B_1, \\dots, B_k$ partition the sample space, then
+$P(A) = \\sum_i P(A \\mid B_i)P(B_i)$.
+
+**Bayes' theorem.** For any part $B_j$ with $P(B_j) > 0$,
+$P(B_j \\mid A) = \\frac{P(A \\mid B_j)P(B_j)}{P(A)} = \\frac{\\text{likelihood} \\times \\text{prior}}{\\text{evidence}}$.
+
+\`\`\`widget
+{"kind":"bayes"}
+\`\`\`
+
+**Try it.** Load "Rare disease" and look at the posterior after a positive test. Even with 99% sensitivity and 99% specificity, when the disease is rare most positives are false positives. Raise the prevalence to 20% and watch the posterior jump.
+
+### The classic numbers
+
+For prevalence $1\\%$, sensitivity $99\\%$, specificity $99\\%$:
+$P(+) = 0.99 \\cdot 0.01 + 0.01 \\cdot 0.99 = 0.0198$, so
+$P(D \\mid +) = \\frac{0.0099}{0.0198} = 50\\%$.
+With prevalence $0.1\\%$ it drops to about $9\\%$: the base rate dominates.
+
+> **Common traps.** Confusing $P(D \\mid +)$ with $P(+ \\mid D)$ (the prosecutor's fallacy); ignoring the prior; and treating the two error rates as symmetric when they are not.
+
+**Quick self-check.** Two urns: urn 1 has 2 red and 8 blue, urn 2 has 6 red and 4 blue; pick an urn at random, draw red. Then $P(\\text{urn 2} \\mid \\text{red}) = \\frac{0.5 \\cdot 0.6}{0.5 \\cdot 0.2 + 0.5 \\cdot 0.6} = 0.75$.`,
       },
       {
-        title: "From evidence back to hidden cause: Bayes in reverse",
-        body: `When evidence can arise from several hidden causes, split by those causes: the law of total probability writes P(A) = Σᵢ P(A|Bᵢ)P(Bᵢ) over a partition of causes Bᵢ. Bayes theorem then reverses the conditioning, P(Bⱼ|A) = P(A|Bⱼ)P(Bⱼ) / Σᵢ P(A|Bᵢ)P(Bᵢ), turning "how likely is this evidence under each cause" into "how likely is each cause given this evidence". Priors P(Bⱼ) matter decisively: a rare cause needs overwhelming evidence, which is the base-rate phenomenon behind surprising posteriors. Preview with the fake-coin structure: prior fake probability 1/5 rises after two heads because the fake coin produces HH with probability 1 against a regular coin likelihood of 1/4 — the full calculation is an exam item below. Failure analysis: swapping P(A|B) with P(B|A) is the canonical Bayes error; draw the cause-to-evidence tree or a count table whenever direction matters.`,
+        title: "Random variables, PMFs, PDFs and CDFs",
+        body: `A **random variable** $X$ is a function from outcomes to numbers: it turns "the coin landed HH" into $X = 2$ heads. Everything probabilistic is then carried by its distribution.
+
+For a **discrete** $X$, the PMF $p(x) = P(X = x)$ satisfies $p(x) \\ge 0$ and $\\sum_x p(x) = 1$. For a **continuous** $X$, the density $f$ satisfies $f(x) \\ge 0$ and $\\int f = 1$, and probabilities are areas: $P(a \\le X \\le b) = \\int_a^b f$. A density is not a probability: it may exceed 1 (Uniform$(0, 0.5)$ has $f = 2$), only its integral is bounded by 1.
+
+The **CDF** $F(x) = P(X \\le x)$ works for both types:
+- $F$ is nondecreasing, right-continuous, $F \\to 0$ as $x \\to -\\infty$ and $F \\to 1$ as $x \\to +\\infty$;
+- $P(a < X \\le b) = F(b) - F(a)$;
+- for continuous $X$, $F' = f$ wherever $f$ is continuous;
+- for discrete $X$, $F$ is a step function with jumps $p(x)$ at each support point.
+
+Example: a fair die has $p(k) = 1/6$ for $k = 1, \\dots, 6$ and $F(x) = \\lfloor x \\rfloor/6$ for $0 \\le x < 6$. Uniform$[0,2]$ has $f = 1/2$, $F(x) = x/2$ on $[0,2]$, and $P(0.5 < X \\le 1.5) = F(1.5) - F(0.5) = 1/2$.
+
+> **Common traps.** For continuous $X$, every single point has probability 0, so $<$ and $\\le$ give the same answers; for discrete $X$ they differ. And $f(x) > 1$ is not an error.
+
+**Quick self-check.** Exponential with rate $\\lambda = 1$: $F(x) = 1 - e^{-x}$ for $x \\ge 0$, so $P(X > 2) = 1 - F(2) = e^{-2} \\approx 0.135$.`,
       },
       {
-        title: "Turning outcomes into numbers: three views of a variable",
-        body: `A random variable X is a measurement rule mapping outcomes to numbers — for a die, X = the number shown. In the discrete case the PMF assigns masses P(X = x) ≥ 0 summing to 1 over the possible values; for a fair die every mass is 1/6. The CDF F(x) = P(X ≤ x) accumulates mass left to right, so for the die it is a staircase jumping by 1/6 at each integer: 0 below 1, then 1/6, 2/6, …, 1 from 6 onward. In the continuous case the PDF f is a density: probabilities are areas under f, P(a ≤ X ≤ b) = ∫ from a to b of f, and the CDF accumulates area with slope f where differentiable. Uniform on [0, 1] shows all three at once: constant density 1, CDF equal to x on [0, 1]. Edge case: PDF values are densities, not probabilities, and may exceed 1; PMF values may not.`,
+        title: "Expectation and linearity",
+        body: `The **expectation** $E[X]$ is the probability-weighted average of the values:
+$E[X] = \\sum_x x\\,p(x)$ (discrete) or $E[X] = \\int x\\,f(x)\\,dx$ (continuous).
+
+It is the long-run mean of $X$, not necessarily a value $X$ can take: a fair die has $E[X] = 3.5$.
+
+**Linearity** is the most useful property:
+$E[aX + bY + c] = aE[X] + bE[Y] + c$,
+always, with no independence required. Also $E[g(X)] = \\sum g(x)p(x)$ (the law of the unconscious statistician). If $X, Y$ are independent then $E[XY] = E[X]E[Y]$, but not conversely.
+
+**Indicators** turn counting into expectation: for an event $A$, let $I_A = 1$ if $A$ occurs and 0 otherwise; then $E[I_A] = P(A)$. Example: the expected number of fixed points of a random permutation of $n$ items is $n \\cdot \\frac1n = 1$, because each position is fixed with probability $1/n$ and the $n$ indicators add. Linearity handles the dependence that would make a direct count painful.
+
+Standard means: Binomial$(n,p)$ has $np$; Geometric$(p)$ has $1/p$; Poisson$(\\\\lambda)$ has $\\\\lambda$; Exponential$(\\\\lambda)$ has $1/\\\\lambda$; Uniform$(a,b)$ has $(a+b)/2$; Normal has $\\\\mu$.
+
+> **Common traps.** $E[1/X] \\neq 1/E[X]$ and $E[g(X)] \\neq g(E[X])$ in general (only affine $g$ commutes with expectation). And expectation can be infinite or undefined for heavy-tailed variables.
+
+**Quick self-check.** A fair die: $E[X] = (1+\\dots+6)/6 = 3.5$. If you flip 100 fair coins, the expected number of heads is $100 \\cdot 0.5 = 50$ by linearity, with no need for the binomial formula.`,
       },
       {
-        title: "Two variables at once: joint tables, marginals and covariance",
-        body: `One variable may not be enough: dice rolls come in pairs, prices move together, and the dependence between variables is often the real question. The joint distribution records them together: a joint PMF p(x, y) = P(X = x, Y = y) in the discrete case, or a joint density f(x, y) whose integrals over regions give probabilities. Marginals recover each variable alone by summing or integrating out the other: P(X = x) = Σ_y p(x, y), summed over every y. Independence is the strong statement that the table factorises, p(x, y) = P(X = x)·P(Y = y) at every cell, equivalently at every pair of events about X and Y separately. Covariance measures only linear co-movement: Cov(X, Y) = E[(X − μ_X)(Y − μ_Y)] = E[XY] − μ_Xμ_Y, in squared mixed units, positive when the variables tend to rise together. Its key algebraic payoff is Var(X + Y) = Var(X) + Var(Y) + 2Cov(X, Y), so dependence enters variance through exactly this term. Independence implies covariance zero, since factorising makes E[XY] = E[X]E[Y]. The converse is false: let X take values −1, 0, 1 equally and Y = X²; then E[XY] = E[X³] = 0 and E[X] = 0, so Cov(X, Y) = 0, yet Y is determined by X. Edge cases: marginals always exist by summing out, a zero cell pattern or a single impossible combination can kill independence even when marginals look ordinary, and conditional distributions P(X = x | Y = y) come from renormalising one row or column of the joint table inside the conditioned variable.`,
+        title: "Variance, standard deviation and Chebyshev",
+        body: `Expectation locates a distribution; **variance** measures its spread:
+$\\operatorname{Var}(X) = E[(X - \\mu)^2] = E[X^2] - \\mu^2$, with $\\mu = E[X]$. The standard deviation $\\sigma = \\sqrt{\\operatorname{Var}(X)}$ has the same units as $X$.
+
+Properties:
+- $\\operatorname{Var}(c) = 0$, $\\operatorname{Var}(aX + b) = a^2\\operatorname{Var}(X)$ (shifts do nothing, scaling squares);
+- $\\operatorname{Var}(X + Y) = \\operatorname{Var}(X) + \\operatorname{Var}(Y) + 2\\operatorname{Cov}(X,Y)$, which becomes the sum for independent variables;
+- $\\operatorname{Var}(X - Y) = \\operatorname{Var}(X) + \\operatorname{Var}(Y)$ for independent $X, Y$ (signs disappear in the square).
+
+Standard variances: Binomial $np(1-p)$, Geometric $(1-p)/p^2$, Poisson $\\lambda$ (equal to its mean), Exponential $1/\\lambda^2$, Uniform $(b-a)^2/12$, Normal $\\sigma^2$.
+
+**Chebyshev's inequality** bounds spread without knowing the distribution:
+$P(|X - \\mu| \\ge k\\sigma) \\le \\frac{1}{k^2}$, equivalently $P(|X - \\mu| < k\\sigma) \\ge 1 - \\frac{1}{k^2}$.
+At $k = 2$ at least 75% lies within two standard deviations; at $k = 3$ at least 89%. The normal gives sharper numbers (95%, 99.7%), but Chebyshev works for every distribution with finite variance. Its sibling, **Markov's inequality**, says $P(X \\ge a) \\le E[X]/a$ for nonnegative $X$.
+
+> **Common traps.** $\\operatorname{Var}(X + Y) \\neq \\operatorname{Var}(X) + \\operatorname{Var}(Y)$ when they are dependent (include the covariance). Also $\\operatorname{Var}(aX) = a^2\\operatorname{Var}(X)$, not $a\\operatorname{Var}(X)$.
+
+**Quick self-check.** A fair die: $E[X^2] = (1+4+9+16+25+36)/6 = 91/6 \\approx 15.167$, so $\\operatorname{Var} = 91/6 - 12.25 = 35/12 \\approx 2.917$ and $\\sigma \\approx 1.708$.`,
       },
       {
-        title: "Centre and spread: weighted average, typical distance",
-        body: `Expectation E[X] = Σ x·P(X = x) is the probability-weighted long-run average — weighted being the operative word, so it need neither equal the plain average of values nor be a value X can take. Linearity, E[aX + b] = aE[X] + b and expectations of sums splitting termwise, makes computation tractable without joint distributions. Variance Var(X) = E[X²] − (E[X])² measures spread around the centre, with standard deviation σ = √Var(X) restoring the original units. For independent summands variances add, which is why the binomial variance accumulates trial by trial. Mini-example: the head count in two fair tosses has PMF 1/4, 1/2, 1/4 on 0, 1, 2, mean 1, E[X²] = 0 + 1/2 + 1 = 3/2, so Var = 3/2 − 1 = 1/2. Confusing E[X²] with (E[X])², or averaging support values with equal weights, are the two standard slips. Why does linearity always work, even without independence? Averages add term by term. The average of a sum is the sum of the averages, whatever the joint behaviour. Variance is stricter. Variances add cleanly only for independent summands. Edge case: adding a die to itself gives 2X, whose variance is 4·Var(X), not 2·Var(X). The two copies move together, so the spread doubles instead of merely accumulating.`,
+        title: "Bernoulli and binomial distributions",
+        body: `The Bernoulli is the simplest random variable: $X = 1$ with probability $p$ (success), $0$ with probability $1 - p$. Then $E[X] = p$ and $\\operatorname{Var}(X) = p(1-p)$.
+
+Run $n$ independent Bernoulli trials and count successes: $X \\sim \\text{Binomial}(n, p)$ with
+$P(X = k) = \\binom{n}{k}p^{k}(1-p)^{n-k}$, $k = 0, \\dots, n$,
+$E[X] = np$, $\\operatorname{Var}(X) = np(1-p)$, mode $\\lfloor (n+1)p \\rfloor$.
+
+The binomial coefficient counts which $k$ trials succeeded; the powers weight each ordered string by its probability. Example: exactly 7 heads in 10 fair tosses is $\\binom{10}{7}/2^{10} = 120/1024 \\approx 0.1172$.
+
+Useful facts:
+- the terms satisfy the recurrence $\\frac{p_{k+1}}{p_k} = \\frac{n-k}{k+1}\\cdot\\frac{p}{1-p}$, which locates the mode;
+- the sum of independent Binomial$(n_1,p)$ and Binomial$(n_2,p)$ is Binomial$(n_1+n_2,p)$ (same $p$);
+- for large $n$ and small $p$ with $\\lambda = np$ moderate, Binomial is well approximated by Poisson$(\\\\lambda)$;
+- for $n$ large, it is well approximated by Normal($np$, $np(1-p)$).
+
+> **Common traps.** Exactly $k$ versus at least $k$ (the latter is a sum or a complement); trials must be independent with the same $p$; and $\\binom{n}{k}$ counts unordered sets of positions, which is exactly right because all $\\binom{n}{k}$ strings with $k$ successes have the same probability.
+
+**Quick self-check.** Four fair tosses, exactly two heads: $\\binom{4}{2}/16 = 6/16 = 3/8$. At least one head: $1 - 1/16 = 15/16$.`,
       },
       {
-        title: "Middle, most frequent, typical spread: median, mode and standard deviation",
-        body: `Data summaries answer three different questions that are easy to conflate. The mean is the balance point, the sum divided by the count, and it feels every outlier. The median is the middle value after sorting (with an even count, the average of the two middle values), and it feels only ranks, so replacing the largest value by a far larger one leaves it unchanged. The mode is the most frequent value, which may not exist (all values distinct), may be unique, or may be several values at once in a multimodal set. Standard deviation σ is the root-mean-square distance from the mean: square each deviation from the mean, average those squares for the variance, then take the square root to return to the original units. Worked micro-example: the data 2, 3, 3, 4, 9 have mean 21/5 = 4.2, median 3, mode 3, and squared deviations 4.84, 1.44, 1.44, 0.04, 23.04 summing to 30.8, so population variance is 30.8/5 = 6.16 and σ ≈ 2.48. Replacing 9 by 99 leaves median and mode at 3 while the mean jumps to 21.8 and σ explodes; that differential sensitivity is the entire point. Shape language follows: for a right-skewed distribution (long right tail) the mean is typically pulled above the median, and for symmetric distributions mean and median coincide. Two SD conventions must not be mixed: describing a given list uses the average squared deviation (denominator n), while estimating a population SD from a sample conventionally divides by n − 1 to correct bias, a distinction estimation questions exploit. Edge case: median and mode resist outliers only individually; the mode of continuous rounded data can be an artefact of binning, and a single summary never replaces looking at the sorted data.`,
+        title: "The Poisson distribution",
+        body: `The Poisson distribution counts how many rare events occur in a fixed interval of time, space or size, given an average rate $\\lambda$:
+$P(X = k) = \\frac{e^{-\\lambda}\\lambda^{k}}{k!}$, $k = 0, 1, 2, \\dots$,
+with $E[X] = \\operatorname{Var}(X) = \\lambda$. A defining property: mean equals variance.
+
+It arises as the limit of Binomial$(n, p)$ when $n \\to \\infty$, $p \\to 0$ and $np \\to \\lambda$: many trials, each rare. That is why it models typos per page, packets per millisecond, radioactive decays, or requests per second. Independent Poissons add their rates: $X + Y \\sim \\text{Poisson}(\\lambda_X + \\lambda_Y)$.
+
+\`\`\`widget
+{"kind":"dist","dist":"poisson"}
+\`\`\`
+
+**Try it.** Set the rate to 3 and read P(X ≤ 3) from the panel. Raise the rate: the bars shift right and widen, keeping mean = variance.
+
+Example with $\\lambda = 3$ per minute: $P(X = 0) = e^{-3} \\approx 0.0498$, $P(X \\ge 1) = 1 - e^{-3} \\approx 0.9502$, and $P(X = 2) = e^{-3}9/2 \\approx 0.2240$.
+
+Waiting times between Poisson events are Exponential with the same rate $\\lambda$, which links the count model to the continuous one.
+
+> **Common traps.** Match $\\lambda$ to the *interval asked about*: if the rate is 2 per hour, the count over 30 minutes is Poisson with $\\lambda = 1$. And do not use Poisson when events cluster or trials are not rare (use binomial or negative binomial instead).
+
+**Quick self-check.** If calls arrive at 4 per minute on average, the probability of zero calls in 30 seconds is $e^{-2} \\approx 0.135$.`,
       },
       {
-        title: "Matching the story to the distribution",
-        body: `Choose the model by telling the story. Binomial(n, p) counts successes in a fixed number n of independent trials with common success probability p: P(X = k) = C(n, k) p^k (1 − p)^(n−k), mean np, variance np(1 − p). Poisson(λ) counts events in an interval at steady average rate, with mean = variance = λ and λ scaled by interval length — rate 3 per minute over 2 minutes gives λ = 6, not 3. Exponential with rate λ models waiting time until the next such event, survival probability e^(−λt), mean 1/λ, variance 1/λ², and memorylessness. Uniform on [a, b] spreads probability evenly, density 1/(b − a), mean (a + b)/2, variance (b − a)²/12. Normal variables are compared after standardising Z = (X − μ)/σ. For data, mean is the arithmetic centre, median the middle value, mode the most frequent; in 1, 2, 2, 3, 100 the median and mode stay 2 while the mean is dragged to 21.6 by the outlier — robustness differences exams love to probe. Standardising a normal variable has a plain job. Subtracting μ (the Greek letter for the mean) recentres it at 0. Dividing by σ (the letter for standard deviation) rescales it so one unit means one typical spread. After both steps, different normal variables can be compared on one shared Z scale. Edge case: that shared scale is a property of the normal shape. Rescaling does not make a skewed variable normal.`,
+        title: "Geometric and exponential waiting",
+        body: `Two distributions describe waiting, one discrete and one continuous, and both are **memoryless**.
+
+**Geometric.** Repeat independent trials with success probability $p$ until the first success; let $X$ be the number of trials (support $1, 2, \\dots$). Then $P(X = k) = (1-p)^{k-1}p$, $E[X] = 1/p$, $\\operatorname{Var}(X) = (1-p)/p^{2}$. Failure first: $P(X > k) = (1-p)^{k}$.
+
+**Exponential.** The continuous waiting time with rate $\\lambda > 0$: $f(x) = \\lambda e^{-\\lambda x}$ for $x \\ge 0$, $F(x) = 1 - e^{-\\lambda x}$, $E[X] = 1/\\lambda$, $\\operatorname{Var}(X) = 1/\\lambda^{2}$.
+
+**Memorylessness.** $P(X > m + n \\mid X > m) = P(X > n)$: having waited already changes nothing about the remaining wait. For the geometric, $\\frac{(1-p)^{m+n}}{(1-p)^{m}} = (1-p)^{n}$; for the exponential, $\\frac{e^{-\\lambda(m+n)}}{e^{-\\lambda m}} = e^{-\\lambda n}$. This property characterises each family among discrete/continuous variables.
+
+It is exactly what makes them good models for "time between arrivals" in a Poisson process, and exactly what makes them bad models for anything that wears out or ages.
+
+> **Common trap.** Conventions differ: "$X$ = trials until success" has support $1, 2, \\dots$ and mean $1/p$, while "$Y$ = failures before success" has support $0, 1, \\dots$ and mean $(1-p)/p$. Read which one the question defines. Similarly for exponential, check whether $\\lambda$ is a rate or a mean.
+
+**Quick self-check.** With $p = 0.2$, the mean number of trials is 5, and after 10 failures the expected additional trials is still 5 by memorylessness.`,
       },
       {
-        title: "Adding random variables, and waiting times that forget the past",
-        body: `Sums of random variables follow clean rules when the summands are independent. Independent Poisson counts add their rates: Poisson(λ₁) + Poisson(λ₂) is Poisson(λ₁ + λ₂), because counts in disjoint intervals simply accumulate. Independent Binomial variables with the same success probability p add their trial counts, Binomial(n₁, p) + Binomial(n₂, p) = Binomial(n₁ + n₂, p), since the trials pool into one longer run. Independent normals add means and variances: Normal(μ₁, σ₁²) + Normal(μ₂, σ₂²) is Normal(μ₁ + μ₂, σ₁² + σ₂²). In general the distribution of a sum is a convolution of the joint or marginal distributions, which is why the dice-sum table (probabilities 1/36, 2/36, …, 6/36 at sum 7, …, 1/36) has its triangular shape. Expectation of a sum always splits by linearity, with no independence needed, while variance of a sum splits only after covariance terms vanish, so independence (or mere uncorrelatedness) is the licence for Var(X + Y) = Var(X) + Var(Y). Memorylessness belongs to waiting-time variables: an exponential waiting time T with rate λ satisfies P(T > s + t | T > s) = P(T > t) = e^(−λt) for all s, t ≥ 0, because the survival ratio e^(−λ(s+t))/e^(−λs) cancels the already-waited s. The discrete twin is the geometric count of trials until success. Edge cases: adding a variable to itself is perfect dependence, so Var(2X) = 4Var(X), not 2Var(X); unequal-p binomials do not pool under one p; and memorylessness characterises the exponential (continuous) and geometric (discrete) laws, so a normal or uniform waiting time genuinely ages, and conditioning on survival then changes the remaining distribution.`,
+        title: "Uniform and normal distributions",
+        body: `Two continuous families cover most of the exam.
+
+**Uniform$(a, b)$.** Density $f(x) = \\frac{1}{b-a}$ on $[a,b]$ (0 outside), CDF linear from 0 to 1, mean $(a+b)/2$, variance $(b-a)^2/12$. Every subinterval of equal length has equal probability: the "no information" model.
+
+**Normal$(\\mu, \\sigma^2)$.** Density
+$f(x) = \\frac{1}{\\sigma\\sqrt{2\\pi}}e^{-(x-\\mu)^2/(2\\sigma^2)}$.
+It is symmetric about $\\mu$, so mean = median = mode = $\\mu$; variance is $\\sigma^2$. The 68–95–99.7 rule: about 68.3% within $\\mu \\pm \\sigma$, 95.4% within $\\mu \\pm 2\\sigma$, 99.7% within $\\mu \\pm 3\\sigma$.
+
+\`\`\`widget
+{"kind":"dist","dist":"normal"}
+\`\`\`
+
+**Try it.** Move $\\mu$ (the bell slides) and $\\sigma$ (the bell widens or sharpens while keeping area 1). Shade past $k$ to read tail probabilities.
+
+### Standardising
+
+If $X \\sim N(\\mu, \\sigma^2)$, then $Z = (X-\\mu)/\\sigma \\sim N(0,1)$ and
+$P(X \\le x) = \\Phi\\left(\\frac{x-\\mu}{\\sigma}\\right)$,
+where $\\Phi$ is the standard normal CDF. Useful values: $\\Phi(0) = 0.5$, $\\Phi(1) \\approx 0.8413$, $\\Phi(1.96) \\approx 0.975$, $\\Phi(2.58) \\approx 0.995$. For example $X \\sim N(10, 4)$ means $\\sigma = 2$ and $P(X \\le 12) = \\Phi(1) \\approx 0.8413$.
+
+> **Common traps.** $N(\\mu, \\sigma^2)$ uses the *variance* in the second slot (so $N(10,4)$ has $\\sigma = 2$). Never integrate the density by hand; standardise. When approximating a discrete binomial by a normal, apply the continuity correction ($P(X \\le k) \\approx \\Phi((k + 0.5 - np)/\\sqrt{np(1-p)})$).
+
+**Quick self-check.** $X \\sim N(5, 9)$: $P(X \\le 8) = \\Phi(1) \\approx 0.8413$, and $P(2 \\le X \\le 8) = \\Phi(1) - \\Phi(-1) \\approx 0.6826$.`,
       },
       {
-        title: "Averages settle down, fluctuations turn bell-shaped: LLN and CLT",
-        body: `Two limit theorems describe what large samples do. The law of large numbers (LLN) says the sample mean of independent identically distributed variables converges to the population mean μ as the sample size n grows: with more rolls, the average of a fair die settles near 3.5, not because any roll is biased, but because deviations average out. The central limit theorem (CLT) adds the shape of the remaining fluctuations: the standardised sample mean (X̄ − μ)/(σ/√n) converges in distribution to a standard normal, provided the variance σ² is finite. Equivalently, for large n the sample mean is approximately Normal(μ, σ²/n), with standard error σ/√n shrinking like 1/√n, so quadrupling n halves the typical error. A die computation shows the scale: Var of one roll is 35/12 ≈ 2.92, so with n = 36 rolls the mean has standard deviation about 0.285, and the CLT puts the sample mean between 3 and 4 with probability near 0.92. Chebyshev inequality gives the distribution-free companion bound P(|X̄ − μ| ≥ kσ/√n) ≤ 1/k², loose but assumption-light. Edge cases separate theorem from folklore in exams: the CLT needs finite variance (a Cauchy-like heavy tail can defeat the standard form), strongly skewed populations need larger n before the normal approximation is trustworthy, and n ≥ 30 is a rule of thumb, not a theorem. The CLT also does not make individual observations normal; it normalises only the standardised average, a distinction questions repeatedly probe.`,
+        title: "Mean, median, mode and spread of data",
+        body: `Descriptive statistics summarise a data sample before any model is assumed.
+
+- **Mean** $\\bar x = \\frac1n \\sum x_i$: the balance point, sensitive to outliers.
+- **Median**: the middle value (for even $n$, the average of the two middle values); robust to outliers.
+- **Mode**: the most frequent value; may not be unique.
+- **Variance and SD**: sample variance $s^2 = \\frac{1}{n-1}\\sum (x_i - \\bar x)^2$ (the $n-1$ makes it unbiased), sample standard deviation $s = \\sqrt{s^2}$. The population versions divide by $n$.
+- **Range and IQR**: max − min, and $Q_3 - Q_1$ (quartiles from the sorted data); the IQR is robust.
+
+For the data $2, 3, 3, 4, 9$: mean $= 21/5 = 4.2$, median $= 3$, mode $= 3$, deviations $-2.2, -1.2, -1.2, -0.2, 4.8$, sum of squares $= 4.84 + 1.44 + 1.44 + 0.04 + 23.04 = 30.8$, so $s^2 = 30.8/4 = 7.7$ and $s \\approx 2.77$. Replacing 9 by 90 moves the mean to 16.4 but the median stays 3: the median resists outliers, the mean does not.
+
+**Shape.** If mean > median the data is right-skewed (a long right tail), if mean < median it is left-skewed, and if they agree it is roughly symmetric. For distributions the same summary applies: exponential has median $\\ln 2/\\lambda <$ mean $1/\\lambda$ (right-skewed), while the normal has all three equal.
+
+> **Common traps.** For even $n$ the median is an average; a mode can be absent or multiple; the sample SD divides by $n-1$ (read the question); and units matter (variance is squared units, SD is not).
+
+**Quick self-check.** For $1, 2, 2, 3, 10$: mean $3.6$, median $2$, mode $2$; the mean exceeds the median, signalling right skew.`,
       },
       {
-        title: "Guessing a fixed parameter from data: estimators and maximum likelihood",
-        body: `Estimation reverses the probability direction. A parameter θ (a true coin bias, a population mean) is fixed but unknown; an estimator θ̂ is a statistic, a function of the sample, hence itself random across repeated samples. Quality is judged over that repetition: bias is E[θ̂] − θ, variance is the estimator spread, and mean squared error decomposes as MSE = Var(θ̂) + Bias(θ̂)², which permits a small bias in exchange for a large variance reduction. Consistency asks the estimator to converge to θ as n grows. Maximum likelihood estimation picks the parameter value making the observed data most probable (or, with densities, giving the highest likelihood). For n Bernoulli trials with k successes and unknown p, the likelihood is L(p) = p^k(1 − p)^(n−k), the log-likelihood is k·ln p + (n − k)·ln(1 − p), and differentiating gives k/p − (n − k)/(1 − p) = 0, hence p̂ = k/n, the sample proportion, with negative second derivative confirming a maximum. MLEs are usually consistent and, at large samples, approximately normal with a variance the CLT machinery describes. Edge cases expose the method limits: the normal-variance MLE divides by n rather than n − 1 and is biased for small samples; for a Uniform(0, θ) sample the likelihood is maximised at the sample maximum by boundary logic, not by setting any derivative to zero, because calculus interior optima do not cover boundary maxima; and an MLE at the edge of the parameter space needs the candidate set compared directly rather than a derivative test alone.`,
+        title: "Joint distributions, covariance and correlation",
+        body: `Two random variables live in a joint distribution. For discrete $X, Y$ the joint PMF is $p(x,y) = P(X=x, Y=y)$, with marginals $p_X(x) = \\sum_y p(x,y)$ and $p_Y(y) = \\sum_x p(x,y)$. $X$ and $Y$ are **independent** iff $p(x,y) = p_X(x)p_Y(y)$ for every pair.
+
+**Covariance** measures joint variation:
+$\\operatorname{Cov}(X,Y) = E[(X - \\mu_X)(Y - \\mu_Y)] = E[XY] - E[X]E[Y]$.
+It is positive when they move together, negative when one rises as the other falls, and zero when there is no *linear* association. Properties: $\\operatorname{Cov}(X,X) = \\operatorname{Var}(X)$, it is symmetric and bilinear, and $\\operatorname{Cov}(X, c) = 0$.
+
+**Correlation** removes the units: $\\rho = \\frac{\\operatorname{Cov}(X,Y)}{\\sigma_X\\sigma_Y}$, always in $[-1, 1]$, with $\\pm1$ exactly when $Y = aX + b$ for some $a \\neq 0$.
+
+The addition formula: $\\operatorname{Var}(X + Y) = \\operatorname{Var}(X) + \\operatorname{Var}(Y) + 2\\operatorname{Cov}(X,Y)$.
+
+**Example.** Toss one fair coin twice, let $X$ count heads on the first toss and $Y$ on both. The joint table is $(0,0): 1/4$, $(0,1): 1/4$, $(1,1): 1/4$, $(1,2): 1/4$. Marginals: $X$ is Bernoulli$(1/2)$, $Y$ has $P(0)=1/4$, $P(1)=1/2$, $P(2)=1/4$ with mean 1. Then $E[XY] = \\frac14(0 + 0 + 1 + 2) = 3/4$ and $E[X]E[Y] = 1/2$, so $\\operatorname{Cov} = 1/4 > 0$: they share the first toss.
+
+> **Common traps.** Uncorrelated does not mean independent: with $X$ uniform on $\\{-1,0,1\\}$ and $Y = X^2$, $\\operatorname{Cov} = 0$ but $Y$ is determined by $X$. Correlation detects only linear dependence, and it is not causation.
+
+**Quick self-check.** For independent $X, Y$: $\\operatorname{Cov} = 0$ and $\\operatorname{Var}(X + Y) = \\operatorname{Var}X + \\operatorname{Var}Y$; for identical copies $X = Y$: $\\operatorname{Cov} = \\operatorname{Var}(X)$ and $\\rho = 1$.`,
       },
       {
-        title: "Intervals from a procedure, and tests with two kinds of error",
-        body: `A confidence interval converts an estimate into a range with a long-run guarantee. For a population mean with known σ, a 95% interval is X̄ ± 1.96σ/√n; with σ unknown and a small normal sample, σ is replaced by the sample SD s and 1.96 by the t critical value on n − 1 degrees of freedom. The correct interpretation is procedural: 95% of intervals built this way over repeated samples contain the fixed μ. A single realised interval either contains μ or it does not, and saying μ lies inside with 95% probability smuggles in a posterior the frequentist interval never computed. Width shrinks like σ/√n, and wider intervals trade precision for confidence. Hypothesis testing runs the same machinery as a decision: state a null H₀ (typically no effect, μ = μ₀) against an alternative, compute a test statistic, and find the p-value, the probability under H₀ of data at least as extreme as observed. Reject H₀ when p ≤ α, the significance level. A Type I error rejects a true H₀ with probability α; a Type II error fails to reject a false H₀ with probability β; power 1 − β is the chance of catching a real effect. Two-sided tests split α across both tails, one-sided tests spend it in the predicted direction. Edge cases are the standard traps: a p-value is not P(H₀ is true | data), statistical significance with huge n can accompany a trivial effect size, and shrinking α at fixed n usually inflates β unless the sample grows or the effect is large.`,
+        title: "The law of large numbers and the central limit theorem",
+        body: `Why do averages stabilise? Two theorems, with different jobs.
+
+**Law of large numbers (LLN).** For i.i.d. $X_1, \\dots, X_n$ with mean $\\mu$, the sample mean $\\bar X_n = \\frac1n\\sum X_i$ converges to $\\mu$ (weakly in probability, strongly almost surely). With finite variance $\\sigma^2$, Chebyshev gives a one-line proof: $P(|\\bar X_n - \\mu| \\ge \\epsilon) \\le \\frac{\\sigma^2}{n\\epsilon^2} \\to 0$. The LLN says *where* the average goes, not how it fluctuates.
+
+**Central limit theorem (CLT).** The fluctuations are approximately normal:
+$\\frac{\\bar X_n - \\mu}{\\sigma/\\sqrt n} \\to N(0,1)$ in distribution.
+Equivalently $\\bar X_n \\approx N(\\mu, \\sigma^2/n)$ and $\\sum X_i \\approx N(n\\mu, n\\sigma^2)$ for large $n$. The standard error of the mean is $\\sigma/\\sqrt n$: quadrupling the sample size halves the noise.
+
+\`\`\`widget
+{"kind":"clt"}
+\`\`\`
+
+**Try it.** Choose Bimodal or Exponential (very non-normal), start at $n = 1$, and draw 100 samples: the histogram copies the population. Raise $n$ to 30 and draw again: a bell appears, centred at $\\mu$ and much narrower.
+
+Application, 36 fair die rolls: each roll has $\\mu = 3.5$ and $\\sigma^2 = 35/12$, so the sum has mean 126 and SD $\\sqrt{36 \\cdot 35/12} = \\sqrt{105} \\approx 10.25$. Then $P(108 \\le \\text{sum} \\le 144) \\approx P(|Z| \\le 1.757) \\approx 0.921$.
+
+> **Common traps.** The CLT is about sums and means, not the individual values (they keep the population shape). It needs finite variance, and "n ≥ 30" is a rule of thumb, not a theorem: skew and heavy tails need larger n. For discrete variables use the continuity correction.
+
+**Quick self-check.** For exponential samples with mean 1, the sample mean after $n = 100$ draws has SE $1/10$, so about 95% of sample means land in $1 \\pm 0.196$.`,
       },
       {
-        title: "Measuring a straight-line partnership: correlation and regression",
-        body: `Covariance has units and a scale set by the variables, so correlation normalises it: r = Cov(X, Y)/(σ_Xσ_Y), a unitless number in [−1, 1]. Values near 1 or −1 mean points hug a line with positive or negative slope; near 0 means no linear association, which is not the same as no association, since a perfect U-shaped relationship can have r = 0. In a simple linear regression the slope is Cov(X, Y)/Var(X) and the intercept is Ȳ − slope·X̄, so the fitted line always passes through the centroid (X̄, Ȳ) and minimises the sum of squared vertical residuals. The coefficient r² is then the fraction of Y-variance explained by the linear fit in that sample. Micro-example: points (1, 2), (2, 3), (3, 5) give X̄ = 2, Ȳ = 10/3, slope 3/2, intercept 1/3, and r = 3/√(28/3) ≈ 0.98, with residuals (1/6, −1/3, 1/6) summing to zero. Correlation never implies causation: a lurking third variable can drive both, the arrow can run backward, and a handful of outliers can manufacture or destroy a correlation, which is why residual plots and scatterplots precede quoted numbers. Spearman rank correlation, computed on ranks instead of values, captures monotone (not only linear) association and resists outliers better. Edge case for exams: regressing Y on X and X on Y give different lines unless |r| = 1, since only the first minimises vertical Y-residuals, and swapping them is a reliable distractor.`,
+        title: "Estimation, confidence intervals and hypothesis tests",
+        body: `Statistics reverses probability: the parameter $\\theta$ is fixed and unknown, the data is random.
+
+**Estimators.** An estimator $\\hat\\theta$ is a function of the sample. Its error is summarised by $\\operatorname{MSE}(\\hat\\theta) = \\operatorname{Bias}(\\hat\\theta)^2 + \\operatorname{Var}(\\hat\\theta)$, where $\\operatorname{Bias} = E[\\hat\\theta] - \\theta$. The sample mean is unbiased for $\\mu$; the sample variance with $n-1$ is unbiased for $\\sigma^2$ (dividing by $n$ underestimates on average).
+
+**Maximum likelihood.** Choose the parameter making the observed data most probable: maximise $L(\\theta) = \\prod_i f(x_i; \\theta)$, usually by maximising $\\ell = \\ln L$ and solving $\\ell'(\\theta) = 0$. For Bernoulli trials with $k$ successes in $n$, $\\hat p = k/n$; for exponential data, $\\hat\\lambda = 1/\\bar x$; for normal, $\\hat\\mu = \\bar x$ and $\\hat\\sigma^2 = \\frac1n\\sum(x_i - \\bar x)^2$ (biased, hence the $n-1$ correction for the usual estimator).
+
+**Confidence intervals.** With known $\\sigma$: $\\bar x \\pm z_{\\alpha/2}\\frac{\\sigma}{\\sqrt n}$; with unknown $\\sigma$ replace $z$ by $t_{n-1}$ and $\\sigma$ by $s$. Correct interpretation: the *procedure* produces intervals containing $\\theta$ in 95% of repeated samples. For one realised interval you cannot say "the parameter has 95% probability" (in the frequentist view it is either inside or not).
+
+**Hypothesis tests.** $H_0$ (null) versus $H_1$; a test rejects $H_0$ when a statistic falls in a critical region. Errors: type I (reject a true $H_0$) has probability $\\alpha$ (the significance level); type II (fail to reject a false $H_0$) has probability $\\beta$, and power is $1 - \\beta$. The **p-value** is the probability, under $H_0$, of data at least as extreme as observed: small $p$ is evidence *against* $H_0$, not the probability that $H_0$ is true.
+
+> **Common traps.** A p-value is not $P(H_0 \\mid \\text{data})$; significance is not effect size; a 95% CI is not a 95% chance for $\\theta$; and failing to reject is not proving $H_0$.
+
+**Quick self-check.** With $n = 100$, $\\bar x = 5.1$, $s = 1$: SE $= 0.1$ and the 95% interval is $5.1 \\pm 1.96 \\cdot 0.1 \\approx (4.904, 5.296)$; a two-sided test of $H_0: \\mu = 5$ gives $z = 1$, $p \\approx 0.317$, so it does not reject at 5%.`,
       },
     ],
     worked: [
       {
-        title: "Build a PMF and CDF for a fair die",
-        body: `Roll a fair die and let X be the number shown. The PMF is P(X = x) = 1/6 for x in {1, 2, 3, 4, 5, 6}, and the masses sum to 6 × (1/6) = 1 as required. The CDF F(x) = P(X ≤ x) accumulates from the left: F(x) = 0 for x < 1; 1/6 for 1 ≤ x < 2; 2/6 for 2 ≤ x < 3; 3/6 for 3 ≤ x < 4; 4/6 for 4 ≤ x < 5; 5/6 for 5 ≤ x < 6; 1 for x ≥ 6. Graphically this is a staircase with jumps of height 1/6 exactly at the support points, each jump size equal to the PMF mass there. In the continuous case the picture smooths into accumulated area under the density, with CDF slope equal to the PDF. Reading probabilities off the wrong view — treating a density height as a mass, or a CDF value as a point probability — is the error this example inoculates against.`,
+        title: "One die: PMF, CDF, mean and variance",
+        body: `A fair die: $S = \\{1,\\dots,6\\}$, each outcome with probability $1/6$.
+
+**PMF:** $p(k) = 1/6$ for $k = 1, \\dots, 6$, zero otherwise. It sums to 1.
+
+**CDF:** $F(x) = 0$ for $x < 1$; $F(x) = \\lfloor x \\rfloor/6$ for $1 \\le x < 6$; $F(x) = 1$ for $x \\ge 6$. It is a step function, nondecreasing, jumping by $1/6$ at each integer, with $F \\to 0$ at $-\\infty$ and $F \\to 1$ at $+\\infty$.
+
+**Mean:** $E[X] = \\frac{1+2+3+4+5+6}{6} = 3.5$.
+
+**Second moment:** $E[X^2] = \\frac{1+4+9+16+25+36}{6} = \\frac{91}{6} \\approx 15.167$.
+
+**Variance and SD:** $\\operatorname{Var} = \\frac{91}{6} - \\left(\\frac72\\right)^2 = \\frac{91}{6} - \\frac{147}{12} = \\frac{182-147}{12} = \\frac{35}{12} \\approx 2.917$, so $\\sigma \\approx 1.708$.
+
+**Median and mode:** the median is conventionally the smallest $k$ with $F(k) \\ge 0.5$, namely 3 ($F(3) = 0.5$); every face is a mode, so there is no unique mode.
+
+**Checks.** $E[X]$ is not a possible outcome, which is normal for an expectation. $\\sum_k p(k) = 1$ and $\\operatorname{Var} = E[X^2] - \\mu^2$; by Chebyshev, $P(|X - 3.5| \\ge 2\\sigma) \\le 1/4$, and since $2\\sigma \\approx 3.42$ no face is that far, so the bound holds trivially (Chebyshev is usually loose, but always true).
+
+**Lesson.** PMF, CDF, mean and variance are four views of one distribution; computing $E[X^2]$ first makes variance painless.`,
       },
       {
-        title: "Conditional probability on a die, renormalised",
-        body: `A fair die is rolled. Given that the result is even, find P(result > 3). Condition on the event E = {2, 4, 6}, with P(E) = 1/2. The favourable event F = {result > 3} = {4, 5, 6} meets E in F ∩ E = {4, 6}, with P(F ∩ E) = 2/6. By definition P(F|E) = P(F ∩ E)/P(E) = (2/6)/(1/2) = 2/3. Equivalently, renormalise the conditioned universe {2, 4, 6} to three equally likely outcomes, of which two ({4, 6}) are favourable. The wrong answers diagnose themselves: 1/2 comes from using the unconditioned universe (P(F) = 1/2), and 2/6 comes from forgetting to divide at all. Conditioning is always: shrink the universe, then count inside it.`,
+        title: "Conditioning renormalises the world",
+        body: `One fair die. Condition on "the roll is at least 4" and recompute.
+
+Unconditional: $P(\\text{even}) = 1/2$ and $P(\\ge 4) = 1/2$.
+
+Conditional: $P(\\text{even} \\mid \\ge 4) = \\frac{P(\\{4,6\\})}{P(\\{4,5,6\\})} = \\frac{2/6}{3/6} = \\frac23$.
+The world shrank from 6 outcomes to 3, and 2 of them are even. That is the renormalisation in $P(A \\mid B) = P(A \\cap B)/P(B)$.
+
+Independence test: $P(\\text{even} \\cap \\ge 4) = 2/6 = 1/3$, but $P(\\text{even})P(\\ge 4) = 1/2 \\cdot 1/2 = 1/4$. Since $1/3 \\neq 1/4$, the events are **dependent**: knowing the roll is at least 4 makes even more likely.
+
+Also compute $P(\\ge 4 \\mid \\text{even}) = \\frac{2/6}{3/6} = \\frac23$ here (symmetric because both sets have size 3). A non-symmetric pair: $P(X = 6 \\mid X \\ge 4) = \\frac{1/6}{3/6} = \\frac13$.
+
+Two dice version: $P(\\text{sum} = 7 \\mid \\text{first} = 3) = 1/6$, and $P(\\text{first} = 3 \\mid \\text{sum} = 7) = \\frac{1/36}{6/36} = 1/6$ (all six pairs summing to 7 are equally likely). Conditional probabilities can agree by symmetry or differ wildly; always compute.
+
+**Lesson.** Conditioning is not "the probability of $A$, adjusted"; it is a new probability measure on a smaller sample space.`,
       },
       {
-        title: "Binomial: exactly two heads in four tosses",
-        body: `A fair coin is tossed four times; let X count heads, so X follows Binomial(4, 1/2). P(X = 2) = C(4, 2) · (1/2)² · (1/2)² = 6 · (1/16) = 6/16 = 3/8. Each factor earns its place: C(4, 2) = 6 counts which two of the four tosses are heads, (1/2)² is the probability those two are heads, and (1/2)² covers the other two landing tails. Direct enumeration agrees: 6 of the 16 equally likely sequences have exactly two heads. Checklist before applying the formula anywhere: fixed number of trials, independence, identical success probability p, binary outcomes. Break any one — varying p, stopping early, sampling without replacement from a small population — and the binomial coefficient is counting the wrong experiment.`,
+        title: "Four coin tosses, three binomial questions",
+        body: `Four fair coin tosses, $X$ = number of heads, $X \\sim \\text{Binomial}(4, 1/2)$.
+
+**PMF:** $P(X=k) = \\binom{4}{k}/16$: $1/16, 4/16, 6/16, 4/16, 1/16$ for $k = 0, \\dots, 4$. They sum to 1.
+
+**Exactly two heads:** $\\binom42/16 = 6/16 = 3/8 = 0.375$.
+
+**At least one head:** $1 - P(X = 0) = 15/16 = 0.9375$ (complement is much easier than summing four terms).
+
+**At most two heads:** $P(0) + P(1) + P(2) = (1 + 4 + 6)/16 = 11/16$.
+
+**Mean and variance:** $np = 2$, $np(1-p) = 4 \\cdot \\frac14 = 1$, so $\\sigma = 1$.
+
+**Mode:** the recurrence $\\frac{p_{k+1}}{p_k} = \\frac{4-k}{k+1}$ is > 1 for $k < 2$ and < 1 for $k \\ge 2$, so $k = 2$ is the unique mode (the PMF is symmetric).
+
+**A non-fair check:** with $n = 10$, $p = 0.3$, $P(X = 3) = \\binom{10}{3}(0.3)^3(0.7)^7 = 120 \\cdot 0.027 \\cdot 0.0823543 \\approx 0.2668$, with mean 3 and variance 2.1.
+
+**Lesson.** Count the strings, weight by the powers, and use the complement for "at least". The recurrence for consecutive terms locates the mode without evaluating everything.`,
       },
       {
-        title: "Poisson: convert the rate to the interval",
-        body: `Calls arrive at an average rate of 3 per minute as a Poisson process. Over t minutes the count is Poisson with parameter λ = 3t. For a 2-minute interval, λ = 6: the expected number of calls is 6, and P(no calls) = e^(−6) · 6⁰/0! = e^(−6). The single most common error is answering with the per-minute rate: using λ = 3 over two minutes understates both the mean (3 instead of 6) and the zero-probability. The modelling story to verify each time: counts in an interval (Poisson), steady rate, independent increments; waiting time to the next call would instead be exponential with rate 3 and mean 1/3 minute. For small p and large n, Poisson(λ = np) approximates Binomial(n, p) — an approximation, never an identity.`,
+        title: "Poisson counts in rescaled intervals",
+        body: `Calls arrive as a Poisson process with rate $\\lambda = 2$ per hour.
+
+**One hour, $X \\sim \\text{Poisson}(2)$:**
+- $P(X = 0) = e^{-2} \\approx 0.1353$;
+- $P(X = 1) = 2e^{-2} \\approx 0.2707$;
+- $P(X \\ge 2) = 1 - 3e^{-2} \\approx 0.5940$;
+- mean = variance = 2.
+
+**Half an hour:** the rate scales with the interval, so $X \\sim \\text{Poisson}(1)$ and $P(X = 0) = e^{-1} \\approx 0.3679$. Forgetting to rescale the rate is the classic error.
+
+**Two independent hours:** the counts add, giving $\\text{Poisson}(4)$; $P(X = 0) = e^{-4} \\approx 0.0183$ and the mean is 4.
+
+**Waiting time:** the time to the next call is Exponential$(2)$ with mean $1/2$ hour; $P(T > 1) = e^{-2} \\approx 0.1353$ (the same number as $P(X=0)$ in one hour, as it must be).
+
+**Poisson from binomial:** 1000 packets, each dropped with probability $0.002$: $\\text{Binomial}(1000, 0.002)$ has mean 2, and $\\text{Poisson}(2)$ approximates it closely: $P(0) \\approx e^{-2} = 0.1353$ versus the exact $0.998^{1000} \\approx 0.1351$.
+
+**Lesson.** Poisson is about the *interval*: convert the rate, add rates for independent sources, and remember mean = variance as a sanity check.`,
       },
       {
-        title: "Variant when independence breaks: two reds drawn without replacement",
-        body: `An urn holds 3 red balls and 2 blue balls. Draw 2 balls without replacement. Find P(both red). Step 1: do not reach for Binomial(2, 3/5) yet. Ask the checklist question first: are the trials independent with the same p? Here they are not, because the first draw changes what remains. Step 2: use sequential conditional probabilities. P(first red) = 3/5. Why does the second number change? After a red is removed, 2 reds remain out of 4 balls. So P(second red given first red) = 2/4 = 1/2. Step 3: multiply along this one path: (3/5)(1/2) = 3/10. Step 4: check by direct counting. Choose both reds from 3 reds in C(3, 2) = 3 ways. Choose both balls from 5 in C(5, 2) = 10 ways. The ratio is 3/10, agreeing with Step 3. The slip this variant guards against is writing (3/5)² = 9/25. That squares the first-draw probability as if the urn had been refilled. Without replacement, the denominator shrinks. Shrinkage is dependence in action, and the binomial shortcut fails exactly there.`,
+        title: "Drawing without replacement",
+        body: `An urn has 3 red and 2 blue balls. Draw two without replacement.
+
+**Both red:** $P(R_1 \\cap R_2) = P(R_1)P(R_2 \\mid R_1) = \\frac35 \\cdot \\frac24 = \\frac{3}{10}$.
+
+**With replacement:** $(3/5)^2 = 9/25 = 0.36$, versus $0.30$ without. Removing a red ball lowers the chance of a second red, so the draws are negatively dependent.
+
+**Second draw red, unconditionally:** by total probability,
+$P(R_2) = P(R_2 \\mid R_1)P(R_1) + P(R_2 \\mid B_1)P(B_1) = \\frac24\\cdot\\frac35 + \\frac34\\cdot\\frac25 = \\frac{3}{10} + \\frac{3}{10} = \\frac35$.
+Same as the first draw: symmetry.
+
+**At least one red:** $1 - P(\\text{both blue}) = 1 - \\frac25\\cdot\\frac14 = 1 - \\frac{1}{10} = \\frac{9}{10}$.
+
+**Exactly one red:** $P(RB) + P(BR) = \\frac35\\cdot\\frac24 + \\frac25\\cdot\\frac34 = \\frac{3}{10} + \\frac{3}{10} = \\frac35$.
+
+**With replacement**, the same quantities: both red $9/25$, at least one red $1 - 4/25 = 21/25$, exactly one red $2 \\cdot \\frac35\\cdot\\frac25 = 12/25$.
+
+**Lesson.** Without replacement, later draws depend on earlier ones; the chain rule handles the dependence, and symmetry often recovers the marginal. With replacement, draws are independent and probabilities multiply directly.`,
       },
       {
-        title: "Joint table: marginals, covariance, correlation, and Var(X + Y) two ways",
-        body: `Let the joint PMF be P(0, 0) = 1/2, P(0, 1) = 1/6, P(1, 0) = 1/6 and P(1, 1) = 1/6 (masses sum to 1). Step 1: marginals by summing out. P(X = 0) = 1/2 + 1/6 = 2/3 and P(X = 1) = 1/6 + 1/6 = 1/3; Y has the same marginal by symmetry. Step 2: means are E[X] = E[Y] = 1/3, and E[XY] picks up only the (1, 1) cell: 1·(1/6) = 1/6. Covariance is E[XY] − E[X]E[Y] = 1/6 − 1/9 = 1/18, positive. Step 3: each variance is E[X²] − (1/3)² = 1/3 − 1/9 = 2/9, so correlation r = (1/18)/(2/9) = 1/4 after σ_X = σ_Y = √2/3. Step 4: dependence check: P(1, 1) = 1/6 ≠ (1/3)(1/3) = 1/9, so X and Y are dependent, as positive covariance already hinted. Step 5: Var(X + Y) by formula: 2/9 + 2/9 + 2·(1/18) = 5/9. Step 6: verify directly from the sum S = X + Y: P(S = 0) = 1/2, P(S = 1) = 1/6 + 1/6 = 1/3, P(S = 2) = 1/6, so E[S] = 2/3 and E[S²] = 1/3 + 4/6 = 1, giving Var(S) = 1 − 4/9 = 5/9. Both routes agree, and the forgetting-covariance answer 4/9 is the trap.`,
+        title: "A joint table from marginals to correlation",
+        body: `Toss a fair coin twice. Let $X$ = heads on the first toss and $Y$ = total heads.
+
+**Joint table:**
+
+| $(x,y)$ | probability |
+|---|---|
+| $(0,0)$ TT | $1/4$ |
+| $(0,1)$ TH | $1/4$ |
+| $(1,1)$ HT | $1/4$ |
+| $(1,2)$ HH | $1/4$ |
+
+**Marginals:** $X$ is Bernoulli$(1/2)$: $P(0) = P(1) = 1/2$. $Y$: $P(0) = 1/4$, $P(1) = 1/2$, $P(2) = 1/4$.
+
+**Means:** $E[X] = 1/2$; $E[Y] = 0 + \\frac12 + \\frac12 = 1$.
+
+**Variances:** $\\operatorname{Var}(X) = 1/4$; $E[Y^2] = 0 + \\frac12 + 1 = 3/2$, so $\\operatorname{Var}(Y) = 3/2 - 1 = 1/2$.
+
+**Not independent:** $P(X=0, Y=0) = 1/4$ but $P(X=0)P(Y=0) = \\frac12\\cdot\\frac14 = 1/8$. Knowing the first toss changes the total.
+
+**Covariance:** $E[XY] = \\frac14(0 + 0 + 1 + 2) = 3/4$, so $\\operatorname{Cov} = 3/4 - (1/2)(1) = 1/4$.
+
+**Correlation:** $\\rho = \\frac{1/4}{\\frac12\\sqrt{1/2}} = \\frac{1}{\\sqrt2} \\approx 0.707$.
+
+**Var(X + Y) two ways.** Directly, $X + Y$ takes 0, 1, 2, 3 each with probability $1/4$: mean $3/2$, $E[(X+Y)^2] = (0+1+4+9)/4 = 7/2$, variance $7/2 - 9/4 = 5/4$. By formula: $\\frac14 + \\frac12 + 2\\cdot\\frac14 = 5/4$. ✓
+
+**Lesson.** The joint table contains everything; marginals lose the dependence, which is exactly what covariance measures. $\\operatorname{Cov} > 0$ here because both variables share the first toss.`,
       },
       {
-        title: "Mean, median, mode and SD for 2, 3, 3, 4, 9 — then an outlier",
-        body: `Step 1: sort (already sorted) and locate summaries. Mean = (2 + 3 + 3 + 4 + 9)/5 = 21/5 = 4.2. Median is the third value, 3. Mode is the most frequent value, 3. Step 2: deviations from 4.2 are −2.2, −1.2, −1.2, −0.2, 4.8, with squares 4.84, 1.44, 1.44, 0.04, 23.04 summing to 30.8. Population variance (describing this list) is 30.8/5 = 6.16, so SD = √6.16 ≈ 2.48. Step 3: replace 9 by 99 and recompute only what must change. Median stays 3 and mode stays 3 because ranks and frequencies are untouched. Mean becomes (2 + 3 + 3 + 4 + 99)/5 = 111/5 = 22.2, dragged by the outlier, and the SD grows correspondingly (the 99 deviation alone contributes about (76.8)²). Step 4: read the lesson quantitatively: median and mode are resistant summaries, mean and SD are not, and mean above median signals the right skew the large value created. The denominator slip also lives here: dividing 30.8 by 4 instead of 5 estimates a population variance from a sample (sample SD would be √7.7 ≈ 2.77); describing these five values as the complete population requires 5.`,
+        title: "Centre and spread, with and without an outlier",
+        body: `For the data $2, 3, 3, 4, 9$:
+
+- **Mean:** $(2+3+3+4+9)/5 = 21/5 = 4.2$.
+- **Median:** sorted, the middle (third) value is 3.
+- **Mode:** 3 (appears twice).
+- **Deviations:** $-2.2, -1.2, -1.2, -0.2, 4.8$; they sum to 0, a useful check.
+- **Sum of squared deviations:** $4.84 + 1.44 + 1.44 + 0.04 + 23.04 = 30.8$.
+- **Sample variance:** $30.8/4 = 7.7$; sample SD $\\\\approx 2.77$. The population variance would be $30.8/5 = 6.16$.
+- **Range:** $9 - 2 = 7$.
+
+**Add an outlier:** replace 9 by 90. The mean jumps to $102/5 = 20.4$, the sample variance to about $1514$, and the SD to about $38.9$, but the median stays 3 and the mode stays 3. Mean and SD are sensitive to extreme values; median and IQR are resistant. That is why income data is reported by median and why robust statistics exists.
+
+**Shape:** mean 4.2 > median 3, so the data is right-skewed, consistent with the long right tail (9, or 90).
+
+**From data to distribution:** the same summaries describe models, e.g. Exponential($\\\\lambda$) has median $\\\\ln 2/\\\\lambda <$ mean $1/\\\\lambda$, matching the right skew of this sample, while the normal has mean = median = mode.
+
+**Lesson.** Report centre and spread together, prefer robust summaries when outliers are plausible, and be explicit whether the variance is the sample ($n-1$) or population version.`,
       },
       {
-        title: "Poisson sums add rates; exponential waiting forgets elapsed time",
-        body: `Step 1: counts. Calls follow Poisson processes at rates 2 and 3 per hour, independent. In one hour the total count is Poisson(2 + 3) = Poisson(5), so P(total = 0) = e^(−5)·5⁰/0! = e^(−5) ≈ 0.00674. Adding the variables meant adding rates, not multiplying probabilities, because the pooled process has rate 5. Step 2: waiting time. Let T be exponential with rate λ = 2 per minute, so P(T > t) = e^(−2t) and mean 1/2 minute. Given the event has not yet occurred by minute 1, the probability it survives past minute 3 is P(T > 3 | T > 1) = P(T > 3)/P(T > 1) = e^(−6)/e^(−2) = e^(−4) ≈ 0.0183, which equals the unconditional P(T > 2): two minutes must still elapse, exactly as if the clock had just started. Step 3: contrast with a non-memoryless law: for a normal waiting time the conditional remaining distribution genuinely depends on elapsed time, so this cancellation is special to the exponential (and its discrete geometric twin). Step 4: variance check for the sum story: Poisson(5) has mean 5 and variance 5, the sum of the two variances 2 + 3, consistent with independent summands adding variances. The slip guarded against is answering e^(−6) in Step 2 by reporting the joint survival P(T > 3) instead of the conditional ratio.`,
+        title: "Memoryless waiting, discrete and continuous",
+        body: `Compare the discrete and continuous waiting distributions.
+
+**Exponential.** Let $T$ be the waiting time with rate $\\\\lambda = 1/5$, so $E[T] = 5$ and $P(T > s) = e^{-s/5}$.
+$P(T > 8 \\\\mid T > 3) = \\\\frac{P(T > 8)}{P(T > 3)} = \\\\frac{e^{-8/5}}{e^{-3/5}} = e^{-1} \\\\approx 0.3679$,
+which equals $P(T > 5)$: after 3 minutes of waiting, the remaining wait is still Exponential with mean 5. The past is erased.
+
+**Geometric.** Let $X$ be the number of trials until the first success with $p = 0.2$, so $P(X > k) = 0.8^{k}$ and $E[X] = 5$.
+$P(X > 8 \\\\mid X > 3) = \\\\frac{0.8^{8}}{0.8^{3}} = 0.8^{5} = P(X > 5)$.
+Same memorylessness, in discrete steps.
+
+**Contrast: a uniform wait is not memoryless.** For $U \\\\sim \\\\text{Uniform}(0, 10)$: $P(U > 8 \\\\mid U > 3) = \\\\frac{2/10}{7/10} = 2/7 \\\\approx 0.286$, while $P(U > 5) = 1/2$. Knowing you already waited 3 changes the odds: the clock is running out.
+
+**Why it matters.** Memorylessness is what makes exponential/geometric waits tractable in queuing and reliability (the future does not depend on how long a component has survived), but it is exactly wrong for anything that wears out.
+
+**Lesson.** The condition $P(X > m + n \\\\mid X > m) = P(X > n)$ characterises geometric (discrete) and exponential (continuous) among positive variables.`,
       },
       {
-        title: "CLT for 36 die rolls: sample mean between 3 and 4",
-        body: `Step 1: one fair die has μ = 3.5 and E[X²] = (1 + 4 + 9 + 16 + 25 + 36)/6 = 91/6, so Var(X) = 91/6 − (7/2)² = 91/6 − 49/4 = 35/12 ≈ 2.9167. Step 2: for n = 36 independent rolls the sample mean X̄ has mean 3.5 and variance (35/12)/36 = 35/432 ≈ 0.0810, standard deviation √0.0810 ≈ 0.2846. Step 3: standardise the endpoints: the values 3 and 4 are each 0.5 from 3.5, giving z = 0.5/0.2846 ≈ 1.757. Step 4: by the CLT, P(3 ≤ X̄ ≤ 4) ≈ Φ(1.757) − Φ(−1.757) ≈ 0.921, about 92 percent. Step 5: name what was approximated: the average of 36 rolls is approximately normal even though a single roll is flat on {1,…,6}; the CLT normalises the standardised average, not the individual rolls. The trap answers are using the single-roll σ ≈ 1.707 in the standardisation (giving z ≈ 0.29 and a far too wide interval) or reporting the LLN limit 1 as the probability, which confuses eventual certainty with this finite-n computation. Chebyshev would give the cruder distribution-free bound P(|X̄ − 3.5| ≥ 0.5) ≤ (35/432)/(0.25) ≈ 0.324, so at least about 68 percent, weaker than the CLT number because it assumes nothing about shape.`,
+        title: "How fast the CLT kicks in, and how many samples",
+        body: `Exponential waiting times with rate $\\\\lambda = 0.5$ have mean $\\\\mu = 2$ and SD $\\\\sigma = 2$. Average $n = 100$ independent draws.
+
+**CLT:** $\\\\bar X \\\\approx N(2,\\\\ \\\\sigma^2/n)$ with standard error $\\\\sigma/\\\\sqrt n = 2/10 = 0.2$. Therefore
+$P(|\\\\bar X - 2| \\\\le 0.392) \\\\approx P(|Z| \\\\le 1.96) \\\\approx 0.95$,
+because $1.96 \\\\cdot 0.2 = 0.392$.
+
+**Sample size:** to halve the SE to 0.1, quadrupling is needed: $n = (\\\\sigma/0.1)^2 = 400$.
+
+**Compare with Chebyshev:** the inequality guarantees $P(|\\\\bar X - 2| \\\\ge 0.4) \\\\le \\\\frac{4}{n (0.4)^2} = \\\\frac{25}{n}$, so $n = 500$ is needed for a 5% bound. The CLT says 100 is enough approximately, while Chebyshev is distribution-free and conservative. Both are correct; they answer different questions (exact guarantee versus asymptotic shape).
+
+**Why the CLT is plausible here:** the sample mean of 100 exponential draws has a much thinner right tail than one draw, and the standardised histogram looks normal despite the population being strongly skewed (mean 2, median $\\\\ln 2/\\\\lambda \\\\approx 1.386$).
+
+**Lesson.** The CLT gives the standard error and approximate normality; Chebyshev gives worst-case bounds. Use the CLT for approximations, Chebyshev when you need a guarantee with only a mean and variance.`,
       },
       {
-        title: "Maximum likelihood for a Bernoulli bias, n = 20 with 7 successes",
-        body: `Step 1: write the likelihood for unknown success probability p from 20 independent tosses with k = 7 heads: L(p) = p⁷(1 − p)¹³, a function of p with the data now fixed. Step 2: take logs (monotone, so the maximiser is unchanged): ln L = 7·ln p + 13·ln(1 − p). Step 3: differentiate: 7/p − 13/(1 − p) = 0. Cross-multiplying, 7(1 − p) = 13p, so 7 = 20p and p̂ = 7/20 = 0.35. Step 4: confirm a maximum: the second derivative of ln L is −7/p² − 13/(1 − p)², negative everywhere on (0, 1), so the stationary point is the global maximum. Step 5: sanity-check the estimator properties: E[p̂] = E[K]/20 = 20p/20 = p, so this MLE is unbiased here, and its variance is p(1 − p)/20. Step 6: note the boundary logic that derivative tests skip: at k = 0 the log-likelihood is decreasing throughout and the MLE sits at p = 0 on the boundary, a case the equation 7/p − … never solves. The slip guarded against is maximising the probability of the data-formula as if p were random; likelihood is the same algebraic expression read as a function of the parameter, with the data frozen.`,
+        title: "Maximum likelihood and the bias of an estimator",
+        body: `Estimate a Bernoulli bias from $n = 20$ trials with $k = 7$ successes.
+
+**MLE.** The likelihood is $L(p) = p^{7}(1-p)^{13}$ (the constant $\\\\binom{20}{7}$ does not affect the maximiser). Log-likelihood: $\\\\ell(p) = 7\\\\ln p + 13\\\\ln(1-p)$. Differentiate:
+$\\\\ell'(p) = \\\\frac{7}{p} - \\\\frac{13}{1-p} = 0 \\\\Rightarrow 7(1-p) = 13p \\\\Rightarrow p = \\\\frac{7}{20} = 0.35$.
+Second derivative $\\\\ell'' = -7/p^2 - 13/(1-p)^2 < 0$, so it is a maximum. The general answer is $\\\\hat p = k/n$.
+
+**Bias.** $E[\\\\hat p] = p$: unbiased, with standard error $\\\\sqrt{p(1-p)/n}$ (estimated by $\\\\sqrt{0.35 \\\\cdot 0.65/20} \\\\approx 0.1066$).
+
+**Variance estimator.** The MLE $\\\\hat\\\\sigma^2 = \\\\frac1n\\\\sum(x_i - \\\\bar x)^2$ is biased low: $E[\\\\hat\\\\sigma^2] = \\\\frac{n-1}{n}\\\\sigma^2$. The unbiased version $s^2$ divides by $n - 1$. For $n = 20$ the bias is a 5% underestimate.
+
+**Why still consider the biased one?** Its MSE is $\\\\frac{2n-1}{n^2}\\\\sigma^4 \\\\approx 0.0975\\\\sigma^4$ for $n=20$, versus $\\\\frac{2}{n-1}\\\\sigma^4 \\\\approx 0.1053\\\\sigma^4$ for the unbiased $s^2$. A little bias can buy a lower mean squared error; unbiasedness is not the only criterion.
+
+**Lesson.** MLE is found by maximising the log-likelihood; bias and variance are separate properties, and the best estimator is judged by MSE, not by any single property.`,
       },
       {
-        title: "A 95% t interval and a one-sample t-test, both computed",
-        body: `Part 1, interval. A sample of n = 25 study times has mean 12 and sample SD s = 4; assume approximate normality. Standard error is s/√n = 4/5 = 0.8. With 24 degrees of freedom the two-sided 95% t critical value is about 2.064, so the interval is 12 ± 2.064·0.8 = 12 ± 1.651, i.e. [10.35, 13.65]. Read it procedurally: 95% of intervals constructed this way capture the true mean; this realised interval either does or does not. Part 2, test. Bottles claim mean 500 ml; a sample of n = 16 gives mean 495 and s = 8. The standard error is 8/√16 = 2, so t = (495 − 500)/2 = −2.5 on 15 degrees of freedom. The two-sided α = 0.05 critical value is about 2.131; since |−2.5| exceeds 2.131, reject H₀: μ = 500, with p-value about 0.025. Part 3, interpretation discipline: the p-value is P(data at least this extreme | H₀), not P(H₀ true | data), and the estimated effect is only 5 ml, so statistical rejection and practical importance are separate judgements. Using z = 1.96 instead of the t values in Part 1 or 2 is the small-sample slip, since s replaces σ with extra uncertainty that t prices in.`,
+        title: "A confidence interval and its matching test",
+        body: `From a sample of $n = 25$ with $\\\\bar x = 51$ and $s = 10$ (unknown population SD), build a 95% confidence interval for $\\\\mu$ and test $H_0: \\\\mu = 50$.
+
+**Standard error:** $s/\\\\sqrt n = 10/5 = 2$.
+
+**Interval:** since $\\\\sigma$ is unknown, use $t$ with $df = 24$: $t_{0.975} \\\\approx 2.064$, so
+$\\\\bar x \\\\pm 2.064 \\\\cdot 2 = 51 \\\\pm 4.128 = (46.872,\\\\ 55.128)$.
+
+**Test:** $t = \\\\frac{51 - 50}{2} = 0.5$ with 24 degrees of freedom. Two-sided $p \\\\approx 0.62$, far above $0.05$: do not reject $H_0$. Equivalently, the interval contains 50, which is always equivalent for a two-sided test at the same level.
+
+**Shift the data:** with $\\\\bar x = 54$, $t = 2$, $p \\\\approx 0.057$: still not rejected at 5%, and the interval $(49.872, 58.128)$ still contains 50. With $\\\\bar x = 55$, $t = 2.5$, $p \\\\approx 0.02$: reject, and the interval $(50.872, 59.128)$ excludes 50.
+
+**If $\\\\sigma = 10$ were known:** use $z$ instead, $z = 0.5$, $p \\\\approx 0.617$, nearly identical for this sample size.
+
+**Interpretation:** the 95% refers to the procedure: 95% of samples would produce intervals covering the true $\\\\mu$. It is not "$P(\\\\mu \\\\in (46.872, 55.128)) = 0.95$" in the frequentist reading, since $\\\\mu$ is fixed.
+
+**Lesson.** Same formula, two readings: interval = set of plausible parameter values, test = decision. Overlapping with the null value, failing to reject, and $p > 0.05$ are three statements of the same thing.`,
       },
       {
-        title: "Correlation and regression line for (1, 2), (2, 3), (3, 5)",
-        body: `Step 1: means are X̄ = (1 + 2 + 3)/3 = 2 and Ȳ = (2 + 3 + 5)/3 = 10/3. Step 2: sums of cross-products: (x − X̄)(y − Ȳ) values are (−1)(−4/3) = 4/3, 0·(−1/3) = 0 and (1)(5/3) = 5/3, totalling Sxy = 3. Sxx = 1 + 0 + 1 = 2, and Syy = 16/9 + 1/9 + 25/9 = 42/9 = 14/3. Step 3: slope = Sxy/Sxx = 3/2 and intercept = Ȳ − (3/2)X̄ = 10/3 − 3 = 1/3, so the regression line is y = 1/3 + (3/2)x, passing through the centroid (2, 10/3) as it must. Step 4: correlation r = Sxy/√(Sxx·Syy) = 3/√(2·14/3) = 3/√(28/3) ≈ 0.982, and r² = 27/28 ≈ 0.964, the fraction of Y-variance the line explains in these three points. Step 5: predictions are 11/6, 10/3 and 29/6… in decimal terms about 1.83, 3.33, 4.83, leaving residuals about (1/6, −1/3, 1/6) summing to zero. Step 6: caution explicitly: three points with r ≈ 0.98 still prove no causation, and regressing x on y instead would give a different line (slope Sxy/Syy = 9/14) because only the Y-on-X line minimises vertical residuals.`,
+        title: "Bayes after a positive test",
+        body: `A rare disease affects $0.1\\\\%$ of people. A test is 99% sensitive and 99% specific. What does a positive test mean?
+
+Set $D$ = disease, $+$ = positive. Prior $P(D) = 0.001$, $P(+ \\\\mid D) = 0.99$, $P(+ \\\\mid D^{c}) = 0.01$.
+
+$P(+) = 0.99 \\\\cdot 0.001 + 0.01 \\\\cdot 0.999 = 0.00099 + 0.00999 = 0.01098$,
+$P(D \\\\mid +) = \\\\frac{0.00099}{0.01098} \\\\approx 0.0902$.
+
+So only about **9%** of positive results come from diseased people, even with a 99% accurate test. Out of 10,000 people: 10 have the disease, about 9.9 of them test positive; 9,990 are healthy, and about 99.9 of those falsely test positive. Among about 109.8 positives, only 9.9 are real.
+
+\`\`\`widget
+{"kind":"bayes"}
+\`\`\`
+
+**Try it.** Load "Rare disease" and confirm the 9% posterior, then raise the prevalence and watch the posterior climb. With prevalence 1% the same test gives a 50% posterior; with 20% it gives about 96%.
+
+**Why the result feels wrong.** The mind focuses on $P(+ \\\\mid D) = 99\\\\%$ and forgets the base rate $P(D) = 0.1\\\\%$. Bayes' theorem is precisely the correction for that oversight.
+
+**After two independent positive tests:** posterior $\\\\propto$ likelihood$^2 \\\\times$ prior, giving $\\\\frac{0.00099 \\\\cdot 0.99}{0.00099 \\\\cdot 0.99 + 0.00999 \\\\cdot 0.01} \\\\approx \\\\frac{0.00098}{0.00108} \\\\approx 0.907$: a second positive result transforms the picture.
+
+**Lesson.** $P(D \\\\mid +) \\\\neq P(+ \\\\mid D)$. Prior evidence matters, and independent repeats of a test multiply the likelihood evidence.`,
       },
     ],
     exam: [
       {
-        question: `PYQ — GATE CSE 2025, Session 1, Q32, 1-mark NAT. A box contains four regular coins and one fake coin. A regular coin lands heads with probability 1/2; the fake coin always gives heads. A coin is selected uniformly at random and tossed twice. Given both tosses are heads, find the probability the coin was fake. Official answer: 0.50.`,
-        answer: `Let F = fake, R = regular, HH = two heads. Priors from the uniform selection: P(F) = 1/5, P(R) = 4/5. Likelihoods: P(HH|F) = 1, since the fake coin always gives heads, and P(HH|R) = (1/2)² = 1/4 for two independent fair tosses. Total probability: P(HH) = 1·(1/5) + (1/4)(4/5) = 1/5 + 1/5 = 2/5. Bayes: P(F|HH) = P(HH|F)P(F)/P(HH) = (1 · 1/5)/(2/5) = 1/2 = 0.50. The traps: reporting the prior 0.20 (ignoring the evidence), or answering 1/4 (a likelihood, not a posterior). Two heads double-plus the fake odds precisely because the fake coin explains HH with certainty while a regular coin does so only one time in four.`,
+        question: `GATE-style MCQ (1 mark). Two fair dice are rolled and it is known that the sum is 8. What is the probability that one of the dice shows 3?
+
+(A) 1/6
+(B) 2/5
+(C) 1/3
+(D) 2/9`,
+        answer: `The correct choice is **(B): 2/5**.
+
+The pairs summing to 8 are (2,6), (3,5), (4,4), (5,3), (6,2): 5 equally likely outcomes. Of these, (3,5) and (5,3) contain a 3, so the conditional probability is 2/5.
+
+(A) 1/6 is the unconditional probability that one specified die is 3; (C) misreads the three pairs with a 2 or 6? (D) 2/9 uses 36 as the denominator instead of conditioning. Trap: "given the sum is 8" shrinks the sample space to 5 outcomes, not 36.
+`,
       },
       {
-        question: `PYQ — GATE CSE 2026, Session 1 (CS1), Q58, 2-mark NAT. X takes values 1 through 8. Values 1, 2, 5, 7 each have probability 1/6; values 3, 4, 6, 8 each have probability 1/12. Find E[X]. Official answer: 4.25 (range 4.24–4.26).`,
-        answer: `First verify the PMF: 4·(1/6) + 4·(1/12) = 2/3 + 1/3 = 1, so the masses are consistent. Expectation is the weighted sum E[X] = Σ x·P(X = x); group equal probabilities: (1 + 2 + 5 + 7)/6 + (3 + 4 + 6 + 8)/12 = 15/6 + 21/12 = 2.5 + 1.75 = 4.25. The plain average of the support, (1 + 2 + … + 8)/8 = 4.5, is wrong because the values are not equally weighted — the smaller values 1 and 2 carry double weight, dragging the mean below 4.5. The lesson generalises: E[X] is a probability-weighted average, and any solution that averages support values unweighted has silently assumed a uniform distribution the problem did not state.`,
+        question: `GATE-style MCQ (1 mark). Which statement is TRUE?
+
+(A) Mutually exclusive events with positive probability are independent.
+(B) If A and B are independent then they are mutually exclusive.
+(C) Independence means P(A ∩ B) = P(A)P(B); mutual exclusivity means P(A ∩ B) = 0.
+(D) P(A | B) = P(B | A) for all events A and B.`,
+        answer: `The correct choice is **(C)**.
+
+Independence and mutual exclusivity are different (and for positive probabilities, opposite) ideas. If A and B are disjoint with P(A), P(B) > 0, then P(A ∩ B) = 0 ≠ P(A)P(B): knowing A happened rules B out, the strongest possible dependence. So (A) is false and (B) is false. (D) fails unless P(A) = P(B).
+
+Trap: "independent" is about information, "mutually exclusive" is about overlap. Two events can be independent (coin tosses) and certainly overlap.
+`,
       },
       {
-        question: `PYQ — GATE CSE 2023, Q53, 2-mark MSQ. Two fair coins are tossed. A means both heads; B means the first toss is heads; C means the second toss is heads. The paper options test independence claims about these events; the official key selects C and D. Determine which pairs are independent.`,
-        answer: `Sample space {HH, HT, TH, TT}, each outcome probability 1/4. P(A) = 1/4, P(B) = 1/2, P(C) = 1/2. Pair A–B: A ∩ B = {HH}, so P(A ∩ B) = 1/4, but P(A)P(B) = 1/8; unequal, hence dependent — knowing the first toss is heads genuinely raises the chance both are heads. Pair A–C fails symmetrically, P(A ∩ C) = 1/4 ≠ 1/8. Pair B–C: B ∩ C = {HH}, P(B ∩ C) = 1/4 = (1/2)(1/2) = P(B)P(C), hence independent; equivalently P(B|C) = (1/4)/(1/2) = 1/2 = P(B). So claims asserting A–B or A–C independence fail the product test, while the B–C independence claims (options C and D in the key) pass. MSQ discipline: test each pair separately; dependence of one pair implies nothing about another.`,
+        question: `GATE-style MCQ (1 mark). A disease has prevalence 2%. A test is 90% sensitive and 90% specific. Given a positive test, the probability of disease is closest to
+
+(A) 90%
+(B) 50%
+(C) 15.5%
+(D) 2%`,
+        answer: `The correct choice is **(C): about 15.5%**.
+
+Bayes: P(D | +) = 0.9 · 0.02 / [0.9 · 0.02 + 0.1 · 0.98] = 0.018 / (0.018 + 0.098) = 0.018/0.116 ≈ 0.155.
+
+(A) is the sensitivity backwards (the prosecutor's fallacy); (B) would need prevalence 10%; (D) is the prior. Trap: with a rare condition, the 10% false-positive rate applied to the huge healthy group swamps the true positives.
+`,
       },
       {
-        question: `Practice: (a) X is Uniform(2, 8). Find its mean and variance. (b) A waiting time is exponential with rate λ = 2 per minute. Find the mean waiting time.`,
-        answer: `(a) For Uniform[a, b] the mean is the midpoint (a + b)/2 = (2 + 8)/2 = 5, and the variance is (b − a)²/12 = 36/12 = 3, so SD = √3. The density is constant 1/(b − a) = 1/6 on [2, 8]; equal lengths carry equal probability, which is why the variance depends only on the width. (b) For an exponential waiting time with rate λ, the mean is 1/λ = 1/2 = 0.5 minute, with variance 1/λ² = 1/4. The rate-to-mean conversion is the whole question: λ = 2 events per minute means one event per half-minute on average. Confusing (a) with a discrete uniform on integers {2,…,8}, or reporting λ itself as the mean in (b), are the standard slips.`,
+        question: `GATE-style MCQ (1 mark). X ~ Binomial(10, 0.2). Which statement is TRUE?
+
+(A) P(X = 0) = 0.8^10 ≈ 0.107
+(B) E[X] = 2 and Var(X) = 2
+(C) P(X ≥ 1) = 0.8^10
+(D) The mode is 10`,
+        answer: `The correct choice is **(A)**.
+
+P(X = 0) = C(10,0)(0.2)^0(0.8)^10 = 0.8^10 ≈ 0.1074.
+
+(B) is false: mean np = 2, but variance np(1−p) = 1.6, not 2. (C) has the complement backwards: P(X ≥ 1) = 1 − 0.8^10. (D) is absurd: the mode is floor((n+1)p) = floor(2.2) = 2.
+
+Trap: mean and variance coincide only for the Poisson, not for the binomial.
+`,
       },
       {
-        question: `Practice: A random variable X has P(X = 0) = 1/4, P(X = 1) = 1/4, and P(X = 3) = 1/2. Find E[X] and Var(X).`,
-        answer: `Step 1: check the masses first. 1/4 + 1/4 + 1/2 = 1, so this is a valid PMF. Step 2: compute the weighted mean. E[X] = 0·(1/4) + 1·(1/4) + 3·(1/2) = 0 + 1/4 + 3/2 = 7/4 = 1.75. Step 3: compute E[X²] with the same weights, squaring each value first: 0²·(1/4) + 1²·(1/4) + 3²·(1/2) = 0 + 1/4 + 9/2 = 19/4 = 4.75. Step 4: subtract the square of the mean. Var(X) = 19/4 − (7/4)² = 19/4 − 49/16 = 76/16 − 49/16 = 27/16 = 1.6875. The tempting answer Var(X) = 4.75 is wrong because it reports E[X²] and forgets to centre around the mean. The equally tempting answer 0 is wrong because it confuses this variance formula with (E[X])² alone. Values spread from 0 to 3, so a positive spread is the sanity check that catches both slips.`,
+        question: `GATE-style MCQ (1 mark). Requests arrive as a Poisson process at 3 per hour. The probability of exactly 2 requests in 20 minutes is
+
+(A) e^{-3}·9/2
+(B) e^{-1}/2
+(C) 2/20
+(D) e^{-1}`,
+        answer: `The correct choice is **(B): e^{-1}/2 ≈ 0.184**.
+
+20 minutes is one third of an hour, so the rate for that interval is λ = 3 · 1/3 = 1. Then P(X = 2) = e^{-1}·1^2/2! = e^{-1}/2.
+
+(A) forgets to rescale the rate to the interval; (C) is not a probability formula; (D) is P(X = 1)? No: e^{-1} is P(X = 0) plus... e^{-1} ≈ 0.368 is P(X = 0) for λ = 1. Trap: always convert the rate to the interval asked about.
+`,
       },
       {
-        question: `Practice: E[X] = 2, E[Y] = 3, E[XY] = 8, Var(X) = 4, Var(Y) = 9. Find Cov(X, Y), Corr(X, Y) and Var(X + Y).`,
-        answer: `Cov(X, Y) = E[XY] − E[X]E[Y] = 8 − 6 = 2. Correlation divides by the product of SDs in original units: r = 2/(2·3) = 1/3. Var(X + Y) = Var(X) + Var(Y) + 2Cov(X, Y) = 4 + 9 + 4 = 17. Answering Var(X + Y) = 13 forgets the covariance term; that smaller value is correct only for uncorrelated summands, and Cov = 2 here is positive, so the sum is more spread than the parts. Also note E[XY] = 8 was used as given; computing it would require the joint distribution.`,
+        question: `GATE-style MCQ (1 mark). Which distribution is memoryless, i.e. satisfies P(X > m + n | X > m) = P(X > n)?
+
+(A) Uniform on [0, 1]
+(B) Exponential
+(C) Normal
+(D) Binomial`,
+        answer: `The correct choice is **(B)**: the exponential (and the geometric, in the discrete case).
+
+For exponential: P(X > m+n | X > m) = e^{-λ(m+n)}/e^{-λm} = e^{-λn} = P(X > n).
+
+A uniform wait is not memoryless: for U on [0,10], P(U > 8 | U > 3) = 2/7 ≠ 1/2 = P(U > 5). The normal and binomial are not either. These two families are the only memoryless ones among the continuous and discrete positive distributions respectively.
+`,
       },
       {
-        question: `Practice: For data 4, 1, 4, 9, 9, 2 find the mean, median, mode(s) and population SD.`,
-        answer: `Sorted data: 1, 2, 4, 4, 9, 9. Mean = 28/6 = 14/3 ≈ 4.67. Median averages the two middle values: (4 + 4)/2 = 4. Modes are 4 and 9, each appearing twice, so the data are bimodal; reporting only 4 misses 9. Squared deviations from 14/3 sum to 59 (values 121/9, 64/9, 4/9, 4/9, 169/9, 169/9), so population variance is 59/6 ≈ 9.83 and SD ≈ 3.14. Answering median 4.5 or a single mode are the standard slips; even counts average the two central order statistics, and tied frequencies both count.`,
+        question: `GATE-style MCQ (1 mark). X ~ N(5, 9). Then P(X ≤ 8) is approximately
+
+(A) 0.8413
+(B) 0.9772
+(C) 0.5
+(D) 0.1587`,
+        answer: `The correct choice is **(A): 0.8413**.
+
+Careful: N(5, 9) has μ = 5 and variance 9, so σ = 3. Standardise: z = (8 − 5)/3 = 1, and Φ(1) ≈ 0.8413.
+
+(B) is Φ(2), (C) is Φ(0), (D) is Φ(−1). Trap: the second parameter of N(μ, σ²) is the variance, not the SD; using σ = 9 would give z = 1/3 and a much larger probability.
+`,
       },
       {
-        question: `Practice: (a) Independent Poisson counts with rates 2 and 3 in an hour: P(total = 0)? (b) T is exponential with rate 2: P(T > 4 | T > 1)?`,
-        answer: `(a) The sum is Poisson(5), so P(0) = e^(−5) ≈ 0.0067. Multiplying e^(−2)·e^(−3) happens to give the same number here (it is the event both counts are zero), but the rate-addition is the general principle for every count, not just zero. (b) By memorylessness, P(T > 4 | T > 1) = P(T > 3) = e^(−2·3) = e^(−6) ≈ 0.0025. Answering e^(−8) reports the joint survival P(T > 4) and forgets to condition, dividing by P(T > 1) = e^(−2) as the definition requires.`,
+        question: `GATE-style MCQ (1 mark). X and Y are independent with Var(X) = 1 and Var(Y) = 2. Then Var(2X − 3Y) equals
+
+(A) 22
+(B) 14
+(C) −14
+(D) 10`,
+        answer: `The correct choice is **(A): 22**.
+
+Var(aX + bY) = a²Var(X) + b²Var(Y) for independent X, Y, so 4·1 + 9·2 = 4 + 18 = 22.
+
+The minus sign disappears when squared: subtraction is as uncertain as addition. (B) 14 comes from 2·1 + 3·2·... mixing coefficients without squaring; (C) is the impossible negative; (D) is 2·1 + 2·... Trap: always square the coefficients.
+`,
       },
       {
-        question: `Practice: A fair coin is tossed 10,000 times. Approximately, what is P(sample proportion of heads lies within 0.01 of 0.5)? (A) About 0.68 (B) About 0.95 (C) About 0.50 (D) 1 exactly`,
-        answer: `The correct answer is B. The sample proportion has mean 0.5 and standard deviation √(0.25/10000) = 0.005. The band 0.01 is therefore ±2 standard errors, and by the CLT the probability is Φ(2) − Φ(−2) ≈ 0.9545, about 0.95. Option A corresponds to ±1 standard error (a band of 0.005, half as wide), option C confuses the proportion itself with its probability, and option D overclaims: the LLN gives convergence, never certainty at finite n. Using the single-toss SD 0.5 in place of the standard error is the scaling trap.`,
+        question: `GATE-style written question (2 marks). Urn 1 has 3 red and 2 blue balls; urn 2 has 1 red and 4 blue. Urn 1 is chosen with probability 1/3 and urn 2 with 2/3, then one ball is drawn.
+(a) Find P(red).
+(b) Given the ball is red, find the probability each urn was chosen.
+(c) A second ball is drawn from the same urn without replacement. Given the first was red, find P(second red).`,
+        answer: `**(a)** Total probability: P(R) = P(R|U1)P(U1) + P(R|U2)P(U2) = (3/5)(1/3) + (1/5)(2/3) = 1/5 + 2/15 = 3/15 + 2/15 = 5/15 = 1/3.
+
+**(b)** Bayes: P(U1|R) = (1/5)/(1/3) = 3/5, P(U2|R) = (2/15)/(1/3) = 2/5. The prior (1/3, 2/3) turned into (3/5, 2/5): a red ball is more likely from urn 1.
+
+**(c)** Condition on the posterior after the first draw: P(R2|R1) = (3/5)·P(R2|U1,R1) + (2/5)·P(R2|U2,R1) = (3/5)(2/4) + (2/5)(0/4) = 3/10.
+
+Trap: for the second draw the right weights are the posterior urn probabilities, not the original priors, and the draw is without replacement.
+`,
       },
       {
-        question: `Practice: In 50 Bernoulli trials with unknown p, 15 successes occur. Find the MLE of p and verify it does not depend on any prior.`,
-        answer: `The MLE is p̂ = 15/50 = 0.3. Derivation: log-likelihood 15·ln p + 35·ln(1 − p); derivative 15/p − 35/(1 − p) = 0 gives 15(1 − p) = 35p, so 15 = 50p and p = 0.3, a maximum since the second derivative is negative throughout (0, 1). No prior enters because likelihood is read purely as a function of the parameter with the data frozen; priors belong to Bayesian posteriors, a different machine. Answering 0.5 would be ignoring the data, and swapping successes with failures (0.7) reverses which count multiplies ln p.`,
+        question: `GATE-style written question (2 marks). X ~ Binomial(100, 0.02).
+(a) Write the exact P(X = 0) and P(X ≤ 1).
+(b) Approximate both with Poisson(2).
+(c) Approximate P(X ≤ 1) with a normal using the continuity correction, and compare.`,
+        answer: `**(a)** P(X = 0) = 0.98^100 ≈ 0.1326. P(X ≤ 1) = 0.98^100 + 100·0.02·0.98^99 ≈ 0.1326 + 2·0.1353 = 0.4033.
+
+**(b)** Poisson λ = np = 2: P(X = 0) = e^{-2} ≈ 0.1353; P(X ≤ 1) = e^{-2}(1 + 2) ≈ 0.4060. Excellent agreement (n large, p small).
+
+**(c)** Mean 2, variance np(1−p) = 1.96, σ = 1.4. With continuity correction, P(X ≤ 1) ≈ P(Y ≤ 1.5) = Φ((1.5 − 2)/1.4) = Φ(−0.357) ≈ 0.3605. Without the correction: Φ((1 − 2)/1.4) = Φ(−0.714) ≈ 0.2375. The correction is much closer to the exact 0.4033.
+
+Trap: the normal approximation of a discrete count needs the ±0.5 correction, and Poisson is the better choice when p is small.
+`,
       },
       {
-        question: `Practice: n = 36, sample mean 50, known σ = 12. (a) 95% confidence interval for μ. (b) Test H₀: μ = 52 at α = 0.05 (two-sided): decision?`,
-        answer: `(a) Standard error = 12/6 = 2, margin = 1.96·2 = 3.92, interval [46.08, 53.92]. Procedure reading: 95% of intervals built this way capture μ. (b) z = (50 − 52)/2 = −1, whose two-sided p-value is about 0.317, well above 0.05, so do not reject H₀. Note 52 lies comfortably inside the interval from part (a), consistent with the non-rejection. The traps are using σ instead of σ/√n for the margin (giving [26.5, 73.5] nonsense) and reading the p-value 0.317 as a 31.7% chance that H₀ is true.`,
+        question: `GATE-style written question (2 marks). The joint distribution of X, Y is
+
+| X \\ Y | 0 | 1 |
+|---|---|---|
+| 0 | 0.1 | 0.2 |
+| 1 | 0.3 | 0.4 |
+
+(a) Find the marginals and decide whether X, Y are independent.
+(b) Find E[X], E[Y], Var(X), Var(Y).
+(c) Find Cov(X, Y) and ρ.
+(d) Compute Var(X + Y) directly and by formula.`,
+        answer: `**(a)** P(X=0) = 0.3, P(X=1) = 0.7; P(Y=0) = 0.4, P(Y=1) = 0.6. But P(X=0,Y=0) = 0.1 while 0.3·0.4 = 0.12: not independent (all four cells differ from the product except by coincidence).
+
+**(b)** E[X] = 0.7, E[Y] = 0.6. E[X²] = 0.7, so Var(X) = 0.7 − 0.49 = 0.21. E[Y²] = 0.6, so Var(Y) = 0.6 − 0.36 = 0.24.
+
+**(c)** E[XY] = 0.4 (only the (1,1) cell), so Cov = 0.4 − 0.42 = −0.02. ρ = −0.02/√(0.21·0.24) = −0.02/0.2245 ≈ −0.089: a very weak negative linear association.
+
+**(d)** X + Y takes 0 (0.1), 1 (0.2 + 0.3 = 0.5), 2 (0.4): E = 1.3, E[(X+Y)²] = 0 + 0.5 + 1.6 = 2.1, Var = 2.1 − 1.69 = 0.41. Formula: 0.21 + 0.24 + 2(−0.02) = 0.41. ✓
+
+Trap: the marginals look plausible but the dependence lives in the joint cells; and a near-zero correlation does not mean independence.
+`,
       },
       {
-        question: `Practice: Given Cov(X, Y) = 4, Var(X) = 8, σ_Y = 3, X̄ = 3, Ȳ = 10: find the regression slope and intercept of Y on X, and the correlation r.`,
-        answer: `Slope = Cov/Var(X) = 4/8 = 1/2. Intercept = Ȳ − slope·X̄ = 10 − (1/2)(3) = 8.5, so the line is Y = 8.5 + 0.5X and it passes through (3, 10). Correlation r = Cov/(σ_Xσ_Y) = 4/(√8·3) ≈ 4/8.485 ≈ 0.47. Inverting the slope (2 instead of 1/2) computes the X-on-Y regression, a different line minimising horizontal residuals; the two coincide only at |r| = 1. Reporting r = 4 forgets normalisation, since correlation is bounded by 1 while covariance is not.`,
+        question: `GATE-style written question (2 marks). For the data 4, 6, 6, 7, 9, 12:
+(a) find the mean, median, mode, range, sample variance and sample SD;
+(b) append the value 40 and recompute the mean and median; which is more robust?
+(c) describe the skew before and after.`,
+        answer: `**(a)** Mean = 44/6 ≈ 7.333. Sorted: 4, 6, 6, 7, 9, 12, median = (6+7)/2 = 6.5, mode 6, range 8.
+Deviations: −3.333, −1.333, −1.333, −0.333, 1.667, 4.667; squares sum to ≈ 39.333. Sample variance = 39.333/5 ≈ 7.867, sample SD ≈ 2.805. (Population variance would be 39.333/6 ≈ 6.556.)
+
+**(b)** With 40: sum 84 over 7 values, mean = 12; sorted 4, 6, 6, 7, 9, 12, 40, median = 7. The mean more than doubled its neighbours? It moved from 7.33 to 12 while the median moved from 6.5 to 7: the median is far more robust.
+
+**(c)** Before: mean 7.33 > median 6.5, mild right skew. After: mean 12 ≫ median 7, strong right skew driven by the outlier. The SD would also explode.
+
+Trap: for even n the median averages the middle two; and "variance" without qualification could mean the sample or population version.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). The time to serve one request has mean 50 ms and SD 30 ms. Average n = 900 independent requests.
+(a) Find the approximate distribution of the sample mean and P(\\bar X ≤ 51 ms).
+(b) How large must n be so that P(|\\bar X − 50| ≤ 1 ms) ≥ 0.95 approximately?`,
+        answer: `**(a)** By the CLT, \\bar X ≈ N(50, σ²/n) with SE = 30/30 = 1 ms. Then P(\\bar X ≤ 51) ≈ Φ(1) ≈ 0.8413.
+
+**(b)** Want 1.96 · 30/√n ≤ 1, so √n ≥ 58.8 and n ≥ 3457.44, i.e. n = 3458. (Quadrupling n halves the SE, so precision by a factor 1/30 needs 900 times the samples.)
+
+Trap: the CLT concerns the mean of n requests, not a single request (which stays heavily skewed); and the SD of the mean is σ/√n, not σ. The exact answer depends on the (unknown) population shape, but the CLT makes it approximately normal for large n.`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A sample has n = 64, \\bar x = 102 and s = 16. Consider H0: μ = 100.
+(a) Build a 95% confidence interval (use z ≈ 1.96).
+(b) Test H0 against a two-sided alternative and state the conclusion.
+(c) Redo the test with \\bar x = 105.`,
+        answer: `**(a)** SE = 16/8 = 2, so the interval is 102 ± 1.96·2 = (98.08, 105.92).
+
+**(b)** z = (102 − 100)/2 = 1, p-value ≈ 0.317 > 0.05: do not reject H0. The interval contains 100, consistent with the test.
+
+**(c)** z = (105 − 100)/2 = 2.5, p ≈ 0.0124 < 0.05: reject H0. The interval becomes (101.08, 108.92), which excludes 100.
+
+Trap: the p-value is not P(H0 true), and failing to reject is not proof of H0. Also, a 95% interval is a procedure: 95% of samples produce intervals containing μ, not a 95% chance for this realised interval.`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Waiting times are Exponential with rate λ, and a sample \\bar x = 4 is observed.
+(a) Derive the maximum likelihood estimator of λ.
+(b) Is it unbiased? Compute E[1/\\bar X] using \\bar X ~ Gamma(n, nλ).
+(c) Evaluate the estimate when \\bar x = 4 and n = 10.`,
+        answer: `**(a)** Likelihood L(λ) = Π λe^{-λx_i} = λ^n e^{-λΣx_i}; log-likelihood ℓ = n ln λ − λΣx_i; ℓ' = n/λ − Σx_i = 0 gives λ̂ = 1/\\bar x. Since ℓ'' = −n/λ² < 0, it is the maximum.
+
+**(b)** \\bar X ~ Gamma(n, nλ) (shape n, rate nλ), so E[1/\\bar X] = nλ/(n−1) for n > 1, not λ: biased upward (Jensen: 1/E[\\bar X] ≠ E[1/\\bar X]). The bias factor is n/(n−1).
+
+**(c)** λ̂ = 1/4 = 0.25. With n = 10 the expected estimate is (10/9)λ, an 11% overestimate; the bias shrinks as n grows.
+
+Trap: the MLE is found by maximising the log-likelihood, but maximum likelihood does not promise unbiasedness.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Requests follow a Poisson process at 5 per second.
+(a) Find P(exactly 0 requests in 1 s) and P(at least 1).
+(b) Find the distribution of the waiting time to the next request and P(wait > 0.5 s).
+(c) What is the distribution of the number of requests in 2 s?`,
+        answer: `**(a)** X ~ Poisson(5): P(X = 0) = e^{-5} ≈ 0.00674; P(X ≥ 1) = 1 − e^{-5} ≈ 0.99326.
+
+**(b)** Waiting time T ~ Exponential(5), mean 1/5 s. P(T > 0.5) = e^{-5·0.5} = e^{-2.5} ≈ 0.0821.
+
+**(c)** The rate scales with the interval: 10 in 2 s, Poisson(10), mean = variance = 10. (Independent counts over disjoint intervals add.)
+
+Trap: do not confuse the count distribution (Poisson) with the waiting-time distribution (Exponential); they share the rate but not the units.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks).
+(a) For Y ~ N(100, 225), find P(85 ≤ Y ≤ 115).
+(b) X ~ Binomial(50, 0.4). Approximate P(X ≤ 18) with a normal and the continuity correction, and without it.`,
+        answer: `**(a)** σ = 15, so z = (85−100)/15 = −1 and (115−100)/15 = 1. Then P = Φ(1) − Φ(−1) ≈ 0.8413 − 0.1587 = 0.6827 (the 68% rule).
+
+**(b)** Mean 20, variance 50·0.4·0.6 = 12, σ ≈ 3.4641.
+With correction: P(X ≤ 18) ≈ Φ((18.5−20)/3.4641) = Φ(−0.4330) ≈ 0.3325.
+Without: Φ((18−20)/3.4641) = Φ(−0.5774) ≈ 0.2819.
+The exact binomial is ≈ 0.3355, so the correction is much better.
+
+Trap: (a) uses the normal as the model itself; (b) uses it as an approximation to a discrete sum, where ±0.5 matters. Also σ = √12, not 12.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). X has mean 10 and variance 4.
+(a) Bound P(|X − 10| ≥ 6) by Chebyshev.
+(b) Compute the exact value if X ~ N(10, 4), and compare.
+(c) If X is nonnegative, bound P(X ≥ 30) by Markov.`,
+        answer: `**(a)** Chebyshev: P(|X − μ| ≥ kσ) ≤ 1/k². With σ = 2 and kσ = 6, k = 3: P ≤ 1/9 ≈ 0.1111.
+
+**(b)** Normal: P(|X − 10| ≥ 6) = P(|Z| ≥ 3) = 2(1 − Φ(3)) ≈ 0.0027. Chebyshev is ~40 times looser; it must hold for every distribution, so it cannot be sharp for the bell.
+
+**(c)** Markov for X ≥ 0: P(X ≥ 30) ≤ E[X]/30 = 10/30 = 1/3. (Chebyshev gives the weaker/other bound P(|X − 10| ≥ 20) ≤ 4/400 = 0.01, which is stronger here but needs the variance; both are valid.)
+
+Trap: Chebyshev and Markov are universal upper bounds, not exact probabilities; and Markov requires nonnegativity.
+`,
       },
     ],
     cheat: [
-      "Conditional: P(A|B) = P(A ∩ B)/P(B). Renormalise the conditioned universe; P(A|B) ≠ P(B|A) generally.",
-      "Independence: P(A ∩ B) = P(A)P(B). Mutually exclusive means disjoint — positively probable disjoint events are dependent.",
-      "Total: P(A) = Σ P(A|Bᵢ)P(Bᵢ). Bayes: P(Bⱼ|A) = P(A|Bⱼ)P(Bⱼ) / Σ P(A|Bᵢ)P(Bᵢ). Prior is not posterior.",
-      "PMF masses sum to 1; PDF is a density (area = probability, may exceed 1); CDF F(x) = P(X ≤ x).",
-      "E[X] = Σ x·P(X = x) (weighted!). Var(X) = E[X²] − (E[X])². Independent variances add.",
-      "Binomial(n, p): mean np, var np(1 − p). Poisson(λ): mean = var = λ (scale λ by interval length).",
-      "Uniform[a, b]: mean (a + b)/2, var (b − a)²/12. Exponential(rate λ): mean 1/λ. Normal: Z = (X − μ)/σ.",
-      "Complement P(Aᶜ) = 1 − P(A); union subtracts the overlap once. Median and mode resist outliers; mean does not.",
-      "Joint to marginal: sum or integrate out the other variable. Cov(X, Y) = E[XY] − μ_Xμ_Y; Var(X+Y) = Var(X) + Var(Y) + 2Cov, so independence gives Cov = 0 but Cov = 0 does not give independence.",
-      "Sums: independent Poissons add rates, same-p binomials add n, normals add means and variances. Exponential waiting is memoryless; Var(2X) = 4Var(X), not 2Var(X).",
-      "LLN/CLT: the sample mean tends to μ and (X̄ − μ)/(σ/√n) is near standard normal (SE = σ/√n). CLT normalises averages, not single observations.",
-      "CI/tests: X̄ ± 1.96σ/√n is a long-run procedure, not a 95% probability for this one interval. p is not P(H₀ true | data); Type I rate = α, power = 1 − β. Estimation: MSE = Var(θ̂) + Bias²; Bernoulli MLE is p̂ = k/n (compare boundary candidates).",
-      "Correlation r = Cov/(σ_Xσ_Y) in [−1, 1] measures linear fit only (r = 0 can still be U-shaped). Y-on-X slope = Cov/Var(X) through (X̄, Ȳ); swapping X and Y gives a different line.",
+      `Axioms: P(A) ≥ 0, P(S) = 1, disjoint events add. Consequences: P(Aᶜ) = 1 − P(A), P(A ∪ B) = P(A) + P(B) − P(A ∩ B), P(∅) = 0, A ⊆ B ⇒ P(A) ≤ P(B).`,
+      `Equally likely outcomes: P(A) = |A|/|S|. Conditional: P(A | B) = P(A ∩ B)/P(B). Independence: P(A ∩ B) = P(A)P(B) ⇔ P(A | B) = P(A). Disjoint with positive probability is the opposite of independent.`,
+      `Total probability: P(A) = Σ P(A | Bᵢ)P(Bᵢ) over a partition. Bayes: P(B | A) = P(A | B)P(B)/P(A) = likelihood × prior / evidence. P(D | +) ≠ P(+ | D): mind the base rate.`,
+      `Random variable X: discrete PMF p(x) with Σp = 1; continuous density f with ∫f = 1 (f may exceed 1). CDF F(x) = P(X ≤ x): nondecreasing, right-continuous, limits 0 and 1, P(a < X ≤ b) = F(b) − F(a).`,
+      `Expectation: E[X] = Σx p(x) or ∫x f(x) dx. Linearity always: E[aX + bY + c] = aE[X] + bE[Y] + c. E[g(X)] = Σg(x)p(x). If independent, E[XY] = E[X]E[Y]. Indicators: E[I_A] = P(A).`,
+      `Variance: Var(X) = E[(X − μ)²] = E[X²] − μ². Var(aX + b) = a²Var(X). Var(X + Y) = Var X + Var Y + 2Cov(X,Y) (sum if independent). SD = √Var, same units as X.`,
+      `Binomial(n, p): P(X = k) = C(n,k)pᵏ(1 − p)ⁿ⁻ᵏ, mean np, variance np(1 − p), mode floor((n+1)p). Sum of independent binomials with the same p adds trials. Poisson limit when n large and p small with λ = np.`,
+      `Poisson(λ): P(X = k) = e^{−λ}λᵏ/k!, mean = variance = λ. Rescale λ to the interval asked about; independent Poissons add rates; interarrival times are Exponential(λ).`,
+      `Geometric(p): P(X = k) = (1 − p)ᵏ⁻¹p, mean 1/p, variance (1 − p)/p². Exponential(λ): f = λe^{−λx}, mean 1/λ, variance 1/λ², median ln2/λ. Both are memoryless: P(X > m + n | X > m) = P(X > n).`,
+      `Uniform(a, b): f = 1/(b − a), mean (a + b)/2, variance (b − a)²/12. Normal(μ, σ²): symmetric, mean = median = mode = μ, variance σ²; standardise Z = (X − μ)/σ and use Φ. 68–95–99.7 within 1, 2, 3 SD.`,
+      `Descriptive statistics: mean = balance point (outlier-sensitive); median = middle (robust); mode = most frequent. Sample variance s² = Σ(xᵢ − x̄)²/(n − 1) (unbiased), population version divides by n. Range and IQR measure spread; mean > median suggests right skew.`,
+      `Joint: p(x, y) with marginals Σ over the other variable. Independence iff p(x, y) = p_X(x)p_Y(y). Cov(X, Y) = E[XY] − E[X]E[Y]; ρ = Cov/(σXσY) ∈ [−1, 1]. Uncorrelated does not imply independent.`,
+      `LLN: X̄ → μ in probability (Chebyshev proof with finite variance). CLT: (X̄ − μ)/(σ/√n) → N(0, 1), so X̄ ≈ N(μ, σ²/n) and SE = σ/√n. Quadruple n to halve the SE. Finite variance required; n ≥ 30 is only a rule of thumb.`,
+      `Chebyshev: P(|X − μ| ≥ kσ) ≤ 1/k². Markov: P(X ≥ a) ≤ E[X]/a for X ≥ 0. Both universal; both conservative.`,
+      `Estimators: bias = E[θ̂] − θ; MSE = bias² + variance. Sample mean is unbiased for μ, s² for σ². MLE maximises the log-likelihood: Bernoulli p̂ = k/n, exponential λ̂ = 1/x̄, normal μ̂ = x̄ and σ̂² = (1/n)Σ(x − x̄)² (biased low; s² fixes it).`,
+      `Confidence interval with known σ: x̄ ± z_{α/2}σ/√n; unknown σ: x̄ ± t_{n−1,α/2}s/√n. Interpretation: the procedure covers the parameter 95% of the time, not a 95% probability for this interval.`,
+      `Hypothesis tests: H0 versus H1; type I error = reject true H0 (probability α), type II = fail to reject false H0 (probability β), power = 1 − β. p-value = P(data at least as extreme | H0), not P(H0 | data). Two-sided test at level α ⇔ the 1 − α interval excludes the null value.`,
+      `Common approximations: binomial → Poisson when n large, p small (λ = np); binomial → normal N(np, np(1 − p)) with continuity correction ±0.5; exponential → normal for large n by the CLT.`,
+      `Sanity checks: every PMF sums to 1, every PDF integrates to 1, probabilities lie in [0, 1], variance is never negative, and a Poisson's mean equals its variance.`,
+      `Trap list: P(A|B) ≠ P(B|A); disjoint ≠ independent; density ≠ probability; E[g(X)] ≠ g(E[X]); Var(X + Y) ≠ Var X + Var Y when dependent; uncorrelated ≠ independent; forgetting to rescale a Poisson rate; σ² vs σ in N(μ, σ²).`,
+      `Exam strategy: name the model first (uniform, binomial, Poisson, exponential, normal or none), convert every rate and unit, write down the conditional or joint structure, and only then compute.`,
     ],
-    recap: `Probability is disciplined bookkeeping over a sample space: define the experiment, identify equally likely outcomes or carry weights, condition by shrinking the universe, reverse conditioning with Bayes while respecting priors, and pass from outcomes to numbers through a random variable. Expectation summarises centre as a weighted average and variance summarises spread; the named distributions are then recognised by story — fixed trials, interval counts, waiting times, flat intervals, bell curves — with parameters converted to the interval actually asked about.`,
-    code: {
-      title: "Check the expectation and the Bayes posterior numerically",
-      language: "python",
-      code: `pmf = {1: 1/6, 2: 1/6, 3: 1/12, 4: 1/12, 5: 1/6, 6: 1/12, 7: 1/6, 8: 1/12}
-print("mass:", sum(pmf.values()))
-print("E[X]:", sum(x * p for x, p in pmf.items()))
+    recap: `Probability is the algebra of uncertainty: three axioms, then the art of counting and conditioning. Conditional probability is the central move: it shrinks the world to the evidence and renormalises, which makes independence meaningful (no information) and Bayes unavoidable (updating a prior with a likelihood). The base-rate lesson is the one most often missed: a good test can still produce mostly false positives when the condition is rare.
 
-p_fake = 1/5
-p_hh_given_fake = 1.0
-p_hh_given_regular = 1/4
-p_hh = p_hh_given_fake * p_fake + p_hh_given_regular * (4/5)
-print("P(fake | HH):", p_hh_given_fake * p_fake / p_hh)`,
-      explanation: "The script verifies mass normalisation (PMF sums to 1) before trusting E[X] = 4.25, and recomputes the fake-coin posterior 0.50 from priors and likelihoods. Normalisation-first and tree-order computation are the invariants: check total mass, then weight, never the reverse.",
+Random variables turn outcomes into numbers, and distributions are their fingerprints. The PMF or density says how mass is spread, the CDF accumulates it, and expectation and variance compress it into a location and a spread. Linearity of expectation is the most powerful single fact in the chapter because it needs no independence; variance is subtler, with covariance measuring what independence switches off. The standard families each encode a story: binomial for fixed trials, Poisson for rare counts in an interval, geometric and exponential for memoryless waiting, uniform for no information, normal for the shape that emerges from adding.
+
+Two limit theorems explain why statistics works at all. The law of large numbers says averages converge to their expectation; the central limit theorem says the leftover fluctuation is approximately normal with standard error σ/√n. That gives the machinery for inference: estimators with bias and variance, maximum likelihood, confidence intervals that describe procedures rather than single realisations, and tests with two kinds of error and a p-value that is easy to misread. The recurring exam habit: identify the model, fix the units and the conditioning, then compute.`,
+    code: {
+      title: "Probability and statistics as executable checks",
+      language: "python",
+      code: `"""Probability and statistics of the chapter, run as executable checks.
+
+Pure standard library: exact combinatorial probabilities, Bayes updating,
+expectation and variance, the normal CDF, and a seeded simulation showing
+the central limit theorem.
+"""
+import math
+import random
+from fractions import Fraction as F
+
+random.seed(7)
+
+
+def choose(n, k):
+    return math.comb(n, k)
+
+
+def binomial_pmf(n, p, k):
+    return choose(n, k) * p ** k * (1 - p) ** (n - k)
+
+
+def poisson_pmf(lam, k):
+    return math.exp(-lam) * lam ** k / math.factorial(k)
+
+
+def bayes(prior, sensitivity, specificity):
+    """Return (posterior, evidence) for a positive test."""
+    evidence = sensitivity * prior + (1 - specificity) * (1 - prior)
+    return sensitivity * prior / evidence, evidence
+
+
+def expectation(values, probs):
+    return sum(v * p for v, p in zip(values, probs))
+
+
+def variance(values, probs):
+    mu = expectation(values, probs)
+    return sum(p * (v - mu) ** 2 for v, p in zip(values, probs))
+
+
+def normal_cdf(x):
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+def mean(xs):
+    return sum(xs) / len(xs)
+
+
+def sd(xs):
+    m = mean(xs)
+    return math.sqrt(sum((x - m) ** 2 for x in xs) / (len(xs) - 1))
+
+
+def ci95(xs):
+    """Large-sample 95% confidence interval for the mean."""
+    half = 1.96 * sd(xs) / math.sqrt(len(xs))
+    return mean(xs) - half, mean(xs) + half
+
+
+def exp_draw(lam):
+    return -math.log(1 - random.random()) / lam
+
+
+# ---------------------------------------------------------------- checks
+
+# A fair die: mean and variance.
+faces = list(range(1, 7))
+probs = [F(1, 6)] * 6
+assert expectation(faces, probs) == F(7, 2)
+assert variance(faces, probs) == F(35, 12)
+
+# Binomial: exactly two heads in four tosses.
+assert binomial_pmf(4, F(1, 2), 2) == F(3, 8)
+
+# Poisson: no arrivals with rate 2.
+assert abs(poisson_pmf(2, 0) - math.exp(-2)) < 1e-15
+
+# Bayes: rare disease, 99% sensitive and specific.
+posterior, evidence = bayes(0.001, 0.99, 0.99)
+assert abs(posterior - 0.0901639344262295) < 1e-12
+assert abs(evidence - 0.01098) < 1e-12
+assert abs(bayes(0.01, 0.99, 0.99)[0] - 0.5) < 1e-12
+
+# Normal CDF.
+assert abs(normal_cdf(1) - 0.8413447460685429) < 1e-9
+
+# Memorylessness of the exponential, numerically.
+lam = 0.5
+assert abs(math.exp(-lam * 5) - math.exp(-lam * 8) / math.exp(-lam * 3)) < 1e-12
+
+# CLT: sample means of 30 exponential draws have mean ~1 and SD ~1/sqrt(30).
+means = [mean([exp_draw(1.0) for _ in range(30)]) for _ in range(400)]
+assert abs(mean(means) - 1.0) < 0.1
+assert abs(sd(means) - 1 / math.sqrt(30)) < 0.03
+
+# A 95% interval from 100 exponential draws covers the true mean 1.
+sample = [exp_draw(1.0) for _ in range(100)]
+lo, hi = ci95(sample)
+assert lo < 1 < hi
+
+print('die: mean', float(expectation(faces, probs)), 'variance', float(variance(faces, probs)))
+print('binomial P(2 heads in 4):', binomial_pmf(4, F(1, 2), 2))
+print('poisson P(0; 2):', round(poisson_pmf(2, 0), 5))
+print('Bayes posterior for a positive test:', round(posterior, 5), 'with evidence', round(evidence, 5))
+print('normal CDF at 1:', round(normal_cdf(1), 5))
+print('CLT: mean of means', round(mean(means), 4), 'SD of means', round(sd(means), 4), 'predicted', round(1 / math.sqrt(30), 4))
+print('95% CI for the exponential mean:', (round(lo, 3), round(hi, 3)))
+print('all probability checks passed')
+`,
+      explanation: `This script checks the chapter's numbers exactly where it can: die mean and variance, the binomial, the Poissons, Bayes posteriors for the rare-disease test, the normal CDF, memorylessness, and then a seeded CLT simulation with a confidence interval. Every block asserts its claim, so running it is a fast way to catch a slipped formula before the exam.`,
     },
     diagram: {
-      title: "Model selection by story",
-      caption: "Name the experiment before reaching for a distribution formula.",
-      mermaid: `flowchart TD E[Experiment] --> Q{What is random?} Q -->|Event given event| C[Conditional probability] Q -->|Hidden cause| B[Total probability then Bayes] Q -->|Number from outcomes| R[Random variable: PMF PDF CDF] R --> D{Story?} D -->|Fixed trials| BIN[Binomial] D -->|Count in interval| POI[Poisson] D -->|Waiting time| EXP[Exponential]`,
+      title: "Choosing a probability tool",
+      caption: "Classify the question first: conditioning, a single variable, several variables, a limit or inference.",
+      mermaid: `flowchart TD
+S[What is asked?] --> C{Condition or update?}
+C -->|Yes| B[Conditional probability]
+B --> B1{Bayes?}
+B1 -->|Yes| B2[Prior times likelihood over evidence]
+B1 -->|No| B3[Restrict the sample space]
+C -->|No| D{Single variable?}
+D -->|Yes| E{Discrete or continuous?}
+E -->|Discrete| E1[PMF sums to 1: binomial, Poisson, geometric]
+E -->|Continuous| E2[PDF integrates to 1: uniform, exponential, normal]
+D -->|No| J[Two variables]
+J --> J1{Joint table available?}
+J1 -->|Yes| J2[Marginals, covariance, correlation]
+J1 -->|No| J3[Independence: product of marginals]
+S --> A{Average or limit?}
+A -->|Sample mean| A1[CLT: normal with SE sigma over root n]
+A -->|Bound without a model| A2[Chebyshev or Markov]
+S --> T{Infer from data?}
+T --> T1[Estimator: bias and variance]
+T1 --> T2[Confidence interval or test]
+E1 --> X[Check mean and variance]
+E2 --> X`,
     },
   },
 };
