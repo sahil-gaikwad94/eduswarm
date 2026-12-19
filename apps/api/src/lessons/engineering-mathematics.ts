@@ -3772,165 +3772,1256 @@ FV --> FV1[Particular solution plus null space]`,
     },
   },
   "gate-cs-engineering-mathematics-calculus-limits-continuity-differentiability-extrema-integration": {
-    intro: `Follow a cyclist up and down a hill: where are you heading next, how steep is the climb right here, and how far have you travelled overall. Calculus answers those three everyday questions about a changing quantity, in that order. Calculus studies what happens near a point, how fast something changes, and how quantities accumulate, by asking three questions of a function: what is it approaching, how fast is it changing there, and how much has accumulated over an interval. A limit asks what output values approach as inputs close in, without requiring the value at the point itself. Continuity demands that value agree with the nearby behaviour, and differentiability demands a single smooth local rate of change. Maxima and minima locate the high and low points, the Mean Value Theorem connects average speed to an instantaneous speed somewhere, and integration accumulates tiny contributions exactly through the Fundamental Theorem. GATE CSE tests this material mainly through piecewise joins, extrema classification and definite integrals.`,
-    foundations: `Notation: f(a) is the value at a; lim as x → a f(x) is the limit; f′(x) or df/dx is the derivative; a critical point has derivative zero or undefined with f defined there; ∫ from a to b of f is the definite integral, while ∫ f dx + C denotes an antiderivative family. Governing rules: a two-sided limit exists exactly when both one-sided limits exist and agree; continuity at a requires f(a) to exist, the limit to exist, and the two to be equal; differentiability implies continuity but not conversely; trigonometric standard limits assume radians. The Mean Value Theorem needs continuity on [a, b] and differentiability on (a, b) — hypotheses are part of the theorem, not decoration. Definite integrals are signed accumulation: F(b) − F(a) for any antiderivative F.`,
+    intro: `Calculus is the mathematics of change done exactly: instead of measuring an average speed over a trip, it asks what the speedometer reads at one instant; instead of adding up rectangles, it asks what the area becomes when the rectangles get infinitely thin. Two operations carry the subject: the **derivative**, which turns a function into its instantaneous rate of change, and the **integral**, which accumulates a rate back into a total. They are inverse to each other, and that single fact (the fundamental theorem of calculus) is the engine behind almost every formula in this chapter.
+
+For GATE CSE the syllabus is compact but every part is examinable: limits, continuity and differentiability, maxima and minima, the mean value theorem, and integration. These ideas also leak into the rest of computer science. Asymptotic analysis is a limit comparison of growth rates; the analysis of algorithms uses sums and recurrences; machine learning minimises functions by following derivatives; numerical methods approximate roots and areas when formulas fail.
+
+The chapter moves from local behaviour (limits, continuity, derivatives) to global behaviour (extrema, mean value theorems), then to accumulation (integration, series, improper integrals), and finishes with the numerical tools that turn calculus into algorithms. Each section has an interactive lab: approach a limit from both sides, shrink a secant into a tangent, build a Taylor polynomial, and turn rectangles into an integral.`,
+    prereq: `This chapter assumes school-level algebra, trigonometry and graphing. Every specialised tool is recalled below or built later; use the table as a five-minute diagnostic.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Functions and graphs | Evaluate $f(x)$, read domain and range, sketch a line or parabola | Substitute carefully; a graph is the set of pairs $(x, f(x))$ |
+| Powers and factorials | Simplify $x^{a}x^{b} = x^{a+b}$, know $n! = n(n-1)\\cdots 1$ | $x^{m}/x^{n} = x^{m-n}$; $0! = 1$ by convention |
+| Trigonometry | Know $\\sin 0 = 0$, $\\cos 0 = 1$, period $2\\pi$, $\\sin^{2} + \\cos^{2} = 1$ | The unit circle: $(\\cos\\theta, \\sin\\theta)$ |
+| Exponentials and logs | Use $e^{0} = 1$, $\\ln 1 = 0$, $\\ln(ab) = \\ln a + \\ln b$ | $\\log$ and $e^{x}$ are inverse functions |
+| Factoring | Factor $x^{2} - 1 = (x-1)(x+1)$, $x^{3} - 1 = (x-1)(x^{2}+x+1)$ | Difference of squares and the factor theorem |
+| Inequalities and intervals | Read $[a, b]$, $(a, b)$, $|x| < c \\iff -c < x < c$ | Square brackets include endpoints, round brackets exclude |
+| Summation | Expand $\\sum_{k=1}^{n} k = n(n+1)/2$ | Test with $n = 3$: $1+2+3 = 6 = 3\\cdot4/2$ |
+| Basic combinatorics | Read $\\binom{n}{k}$ in a Taylor coefficient | $\\binom{n}{k} = n!/(k!(n-k)!)$ |
+
+One warm-up uses the chapter's first tool: a function with a hole. Slider the distance to the point and watch both sides of the limit table.
+
+\`\`\`widget
+{"kind":"limit","preset":"ratio"}
+\`\`\`
+
+**Try it.** Slide $h$ down: both columns head to 2 even though the function has no value at $x = 1$. That "approach without arriving" is the whole idea of a limit.`,
+    foundations: `Throughout, $f$, $g$ are real functions defined on intervals, and a point of interest is $a$ (or endpoints $a < b$).
+
+- **Limits.** $\\lim_{x \\to a} f(x) = L$ means $f(x)$ can be made as close to $L$ as desired by taking $x$ close enough to $a$, but not equal to $a$. One-sided versions are $\\lim_{x \\to a^-}$ (from the left) and $\\lim_{x \\to a^+}$ (from the right); the two-sided limit exists exactly when both one-sided limits exist and agree.
+- **Continuity.** $f$ is continuous at $a$ when $\\lim_{x \\to a} f(x) = f(a)$: the limit exists, the value exists, and they match.
+- **Derivative.** $f'(a) = \\lim_{h \\to 0} \\frac{f(a+h) - f(a)}{h}$, also written $\\frac{df}{dx}$, and read as the slope of the tangent or the instantaneous rate of change.
+- **Integral.** $\\int_a^b f(x)\\,dx$ is the signed area: the limit of sums $\\sum_i f(x_i)\\,\\Delta x_i$ as the partition gets finer. The indefinite integral $\\int f(x)\\,dx$ denotes the family of antiderivatives $F + C$.
+- **Fundamental theorem.** If $f$ is continuous, $F(x) = \\int_a^x f(t)\\,dt$ satisfies $F' = f$, and $\\int_a^b f = F(b) - F(a)$ for any antiderivative $F$.
+- **Standard notation.** $f'(x)$, $f''(x)$ for first and second derivatives; $e = \\lim_{n\\to\\infty}(1 + 1/n)^n \\approx 2.71828$; $\\ln$ is the natural logarithm; $\\binom{n}{k}$ is a binomial coefficient.
+- **Series.** $\\sum_{k=0}^{\\infty} a_k$ converges when its partial sums have a finite limit. The geometric series $\\sum r^k$ converges exactly for $|r| < 1$, to $1/(1-r)$.
+- **Asymptotics.** $f(n) = O(g(n))$ when $|f(n)| \\le C|g(n)|$ eventually; $f = \\Theta(g)$ when both $f = O(g)$ and $g = O(f)$; $f = o(g)$ when $f/g \\to 0$.
+
+Two conventions: an interval is written $[a, b]$ when endpoints are included, $(a, b)$ when not; and "differentiable on $(a, b)$, continuous on $[a, b]$" is the exact hypothesis pattern of the mean value theorems.`,
     concepts: [
       {
-        title: "Approaching a point: what the values get close to",
-        body: `Picture walking toward a gate in a fence. You can get closer and closer to the gate. You might never need to stand exactly in it. A limit is that idea for a function. As x creeps toward a point, watch the output values. Where are they heading? A limit asks what the output is approaching as x closes in on a point; getting arbitrarily close does not mean eventually equalling. The value at the point is a separate question, answered later under continuity. One-sided limits separate the two approaches: for |x|/x at 0 the left limit is −1 and the right limit is 1, so the two-sided limit does not exist. Removable behaviour (limit exists, value differs or is missing), jump behaviour (one-sided limits differ) and infinite behaviour are the three failure shapes, and the domain must be checked first. Indeterminate forms like 0/0 become tractable after factoring or recognising standard patterns near zero: sin x / x → 1, (1 − cos x)/x² → 1/2, (e^x − 1)/x → 1, ln(1 + x)/x → 1, and (1 + x)^(1/x) → e, all with x in radians for the trigonometric pair. The squeeze theorem traps an oscillating function between two functions sharing a limit, and L'Hôpital rule applies only under its conditions — an indeterminate form with differentiable pieces — never as a universal simplifier. Why can L'Hôpital rule work at all? Near the point both top and bottom are heading to 0. So compare how fast each one vanishes, using derivatives. That comparison is valid only for an indeterminate form such as 0/0 or ∞/∞. Check the form first, every time. For (x + 1)/(x + 2) as x → 0, direct substitution gives 1/2. Differentiating top and bottom would wrongly give 1. The rule was never licensed there.`,
+        title: "Limits: approaching without arriving",
+        body: `A **limit** describes where a function is heading, not where it is. We write $\\lim_{x \\to a} f(x) = L$ when the values $f(x)$ can be forced arbitrarily close to $L$ by taking $x$ sufficiently close to $a$ (but $x \\neq a$). The value $f(a)$ itself is irrelevant: it may be undefined, may equal $L$, or may be something else entirely.
+
+\`\`\`widget
+{"kind":"limit"}
+\`\`\`
+
+**Try it.** Load \`sin x / x\`. The function is undefined at 0, yet both columns of the table converge to 1 as $h$ shrinks: the limit exists. Now load \`|x| / x\`: the left column heads to −1 and the right to 1, so the two-sided limit does not exist.
+
+### Limit laws
+
+If $\\lim_{x\\to a} f(x) = L$ and $\\lim_{x\\to a} g(x) = M$, then limits respect the usual operations: the limit of $f + g$ is $L + M$, of $fg$ is $LM$, of $f/g$ is $L/M$ provided $M \\neq 0$, and constants factor out. Polynomials and rational functions are therefore evaluated by substitution wherever the denominator does not vanish.
+
+When substitution produces $\\frac{0}{0}$ (or another **indeterminate form**), the limit may still exist: the expression needs rewriting, not the conclusion "does not exist". Standard repairs are factoring, multiplying by conjugates, using trig identities, or L'Hôpital's rule later in the chapter.
+
+> **Common trap.** $\\frac{0}{0}$ is not a value and not automatically a limit of 0 or "undefined". For $\\lim_{x\\to 1}\\frac{x^2-1}{x-1}$ the quotient is $\\frac{0}{0}$ at 1, but factoring gives $x + 1 \\to 2$.
+
+**Quick self-check.** $\\lim_{x\\to 3}(x^2 - 2x + 1) = 9 - 6 + 1 = 4$ by substitution, and $\\lim_{x\\to 0}(1+x)^{1/x} = e$ is a standard form.`,
       },
       {
-        title: "Continuity: when the value matches the approach",
-        body: `Continuity at a point bundles three separate checks: f(a) exists (the point is in the domain), the two-sided limit at a exists (both sides agree), and the limit equals f(a). Failing the first is a domain problem, failing the second is a jump, and failing only the third is removable. A piecewise function is continuous exactly when values and limits agree at every join, which is why the workflow is mechanical: evaluate each piece at the join, evaluate each relevant one-sided limit, compare. Globally on an interval, continuity must hold at every interior point plus the endpoint one-sided limits. Edge case: a function can be perfectly well-behaved on both sides of a point and still be discontinuous there simply because its defined value disagrees — the classic removable trap, and the reason "the limit exists" is never the whole continuity test.`,
+        title: "One-sided limits, infinite limits and standard limits",
+        body: `The two-sided limit can fail in two different ways, and separating them is the skill.
+
+### One-sided limits
+
+$\\lim_{x\\to a^-} f(x)$ uses only $x < a$; $\\lim_{x\\to a^+}$ uses only $x > a$. The two-sided limit exists iff both one-sided limits exist and are equal. For $f(x) = |x|/x$ at 0: the left limit is −1 and the right is +1, so the two-sided limit does not exist. For a piecewise function, check each side with its own formula.
+
+### Infinite limits
+
+If $f(x)$ grows without bound as $x \\to a$, write $\\lim_{x\\to a} f(x) = +\\infty$ (likewise $-\\infty$). This is shorthand for unbounded growth, not a real number: such a limit is said not to exist as a finite limit, but the notation records the behaviour. For $1/x$: left side $-\\infty$, right side $+\\infty$, so no two-sided limit; for $1/x^2$ both sides are $+\\infty$. The vertical line $x = a$ is a vertical asymptote.
+
+### Limits at infinity
+
+For large $x$, $\\lim_{x\\to\\infty} f(x)$ describes end behaviour and horizontal asymptotes. For a rational function, compare degrees: if numerator degree < denominator degree, the limit is 0; if equal, it is the ratio of leading coefficients; if greater, it is $\\pm\\infty$. For example, $\\frac{3x^2+1}{x^2 - x} \\to 3$.
+
+### Standard limits worth memorising
+
+$\\lim_{x\\to 0}\\frac{\\sin x}{x} = 1$, $\\lim_{x\\to 0}\\frac{1-\\cos x}{x^2} = \\frac12$, $\\lim_{x\\to 0}\\frac{e^x-1}{x} = 1$, $\\lim_{x\\to 0}\\frac{\\ln(1+x)}{x} = 1$, and $\\lim_{x\\to 0}(1+x)^{1/x} = e$ (equivalently $(1+1/n)^n \\to e$).
+
+> **Common trap.** $\\lim_{x\\to 0} \\sin(1/x)$ exists neither as a finite nor an infinite limit: the function oscillates forever between −1 and 1. Unboundedness and oscillation are different failures.
+
+**Quick self-check.** $\\lim_{x\\to 0}\\frac{\\sin 5x}{x} = 5\\lim_{x\\to 0}\\frac{\\sin 5x}{5x} = 5$, using the standard limit with $u = 5x$.`,
       },
       {
-        title: "Instant speed, not trip average: derivatives",
-        body: `The derivative is the limit of the average rate of change, the difference quotient (f(x + h) − f(x))/h as h → 0, turning an average slope into an instantaneous one — a speedometer rather than a trip average. From first principles, x² has derivative 2x because ((x + h)² − x²)/h = 2x + h → 2x, and similarly x³ expands to 3x². Three rules handle composed structure: the product rule (uv)′ = u′v + uv′ because both factors change; the quotient rule for ratios; and the chain rule, where differentiating an outer function leaves an inner derivative factor that must be multiplied in, since the inner variable itself moves. Equivalently the derivative is the best local linear approximation, f(a) + f′(a)(x − a) near a. Edge case: rules require the pieces to be differentiable where applied; a formula manipulated across a corner proves nothing. Why does the chain rule multiply? Follow a tiny change through gears. A small push in x moves the inner function by a small amount. That small amount then moves the outer function. The total effect is the product of the two step effects, like converting through two currencies in a row. If either gear sticks because that piece is not differentiable there, the chain rule gives no permission to multiply.`,
+        title: "Continuity and its consequences",
+        body: `A function is **continuous at** $a$ when three things hold: $f(a)$ is defined, $\\lim_{x\\to a} f(x)$ exists, and the limit equals $f(a)$. Intuitively, the graph has no hole, jump or blow-up at $a$: you can draw it through the point without lifting the pen. On an interval, continuity means continuity at every interior point, with one-sided continuity at included endpoints.
+
+Sums, products, quotients (where the denominator is nonzero) and compositions of continuous functions are continuous. Polynomials, rational functions away from their poles, $\\sin$, $\\cos$, $e^x$ and $\\ln x$ on its domain are continuous.
+
+### Two theorems that power everything else
+
+- **Intermediate value theorem (IVT).** If $f$ is continuous on $[a,b]$ and $N$ lies between $f(a)$ and $f(b)$, then $f(c) = N$ for some $c \\in (a,b)$. The special case "sign change ⇒ root" is exactly what bisection relies on.
+- **Extreme value theorem (EVT).** If $f$ is continuous on a closed, bounded interval $[a,b]$, then it attains both a maximum and a minimum there. Both hypotheses matter: $1/x$ on $(0,1]$ is unbounded, and $x$ on $(0,1)$ has no maximum.
+
+### Classifying discontinuities
+
+- **Removable:** the limit exists but differs from the value (a hole), e.g. $\\frac{x^2-4}{x-2}$ at 2.
+- **Jump:** left and right limits exist but differ, e.g. a step function.
+- **Infinite:** a vertical asymptote, e.g. $1/x$ at 0.
+- **Oscillatory:** $\\sin(1/x)$ at 0, where no limit exists at all.
+
+> **Common trap.** Continuity is a pointwise property and can fail at a single point while holding everywhere else. A function can be discontinuous and still have a limit there (a removable discontinuity).
+
+**Quick self-check.** For $f(x) = \\frac{x^2-4}{x-2}$ when $x \\neq 2$ and $f(2) = k$: the limit at 2 is $4$, so $k = 4$ makes $f$ continuous; any other $k$ is a removable discontinuity.`,
       },
       {
-        title: "Beyond the tangent line: Taylor approximation with a controlled error",
-        body: `The tangent line is the best linear approximation near a point, and Taylor expansion extends that idea order by order: the quadratic term adds curvature, the cubic adds how the curvature itself is changing, and each term uses the next derivative at the centre. Around a point a, f(x) ≈ f(a) + f′(a)(x − a) + f″(a)(x − a)²/2! + f‴(a)(x − a)³/3! + …, with the factorials coming from repeatedly matching derivatives. Taylor theorem makes the error honest: after the degree-n polynomial, the remainder is Rₙ = f⁽ⁿ⁺¹⁾(ξ)·(x − a)ⁿ⁺¹/(n + 1)! for some ξ between a and x, so bounding the next derivative bounds the error. Around 0 the exponential gives eˣ ≈ 1 + x + x²/2, and at x = 0.1 this equals 1.105 while the true value is about 1.10517; the Lagrange remainder bound uses e^0.1·(0.1)³/6 ≈ 0.000185, and indeed the error of about 0.00017 sits inside it. A polynomial of degree d is reproduced exactly once the expansion reaches degree d, with all higher remainders zero, which is why Taylor methods are exact on polynomial tests. Standard expansions near 0 are worth recognising on sight: sin x ≈ x − x³/6, cos x ≈ 1 − x²/2, ln(1 + x) ≈ x − x²/2 + x³/3, and 1/(1 − x) ≈ 1 + x + x² + x³, the last two only for |x| below 1. Edge cases: the remainder point ξ is unknown, so rigorous bounds maximise or bound the derivative over the whole interval rather than evaluating at a guessed point; the geometric series for 1/(1 − x) diverges at and beyond |x| = 1 even though each finite polynomial still computes a number there; and evaluating far from a is extrapolation, where a formally correct formula gives a practically useless answer.`,
+        title: "The derivative as an instantaneous rate",
+        body: `The **derivative** is the limit of an average rate:
+
+$f'(a) = \\lim_{h \\to 0} \\frac{f(a+h) - f(a)}{h}$,
+
+provided the limit exists. The quotient is the slope of the secant through $(a, f(a))$ and $(a+h, f(a+h))$; as $h \\to 0$ the secant pivots into the tangent. Equivalently, $f'(a)$ is the instantaneous rate of change of $f$ at $a$: speed for a position function, marginal cost for a cost function, sensitivity for an input-output function.
+
+\`\`\`widget
+{"kind":"tangent"}
+\`\`\`
+
+**Try it.** Load \`x²\` and shrink $h$: the dashed secant settles onto the solid tangent, and the secant slope approaches $f'(a) = 2a$. Then move $a$ to 0 and load \`x³\`: the tangent is horizontal ($f' = 0$) even though the function is strictly increasing there.
+
+The tangent line at $a$ is $y = f(a) + f'(a)(x - a)$, the best linear approximation to $f$ near $a$. Its error is $o(x-a)$, meaning it vanishes faster than the distance from $a$.
+
+Notation: $f'(x)$, $\\frac{df}{dx}$, $\\dot{f}$ for time derivatives; $f''$ for the derivative of the derivative.
+
+> **Common trap.** The derivative at $a$ is a *number*, not the function $f'$. Writing $f'(x)$ and evaluating at $a$ is different from writing the slope of a particular secant. Also, the limit must be two-sided: if the left and right difference quotients disagree, the derivative does not exist.
+
+**Quick self-check.** For $f(x) = x^2$, $\\frac{(a+h)^2 - a^2}{h} = 2a + h \\to 2a$, so $f'(a) = 2a$; the tangent at $a = 1$ is $y = 1 + 2(x - 1) = 2x - 1$.`,
       },
       {
-        title: "Smooth joins versus corners",
-        body: `Differentiability is a smooth local fit: one-sided derivatives exist and are equal. It implies continuity, but the converse is false — |x| is continuous at 0 yet its left derivative is −1 and right derivative is 1, a corner that no single tangent fits. At a piecewise join, differentiability needs two independent conditions: values agree (continuity) and one-sided derivatives agree. A subtlety worth memorising: when two formulas cross, the joined function need not be non-differentiable — if the crossing branches also share the same derivative there, the join is smooth. Non-differentiability at a crossing is therefore always a slope comparison, never a mere intersection report. Boundary checklist at any join: piece values at the point, left limit, right limit, left derivative, right derivative — five quantities, two equalities required.`,
+        title: "Differentiation rules and higher derivatives",
+        body: `From the limit definition come the rules that make differentiation mechanical.
+
+### Core rules
+
+- **Constant and power:** $(c)' = 0$, $(x^n)' = n x^{n-1}$ for any real exponent $n$ (where defined).
+- **Sum and constant multiple:** $(f \\pm g)' = f' \\pm g'$, $(cf)' = cf'$.
+- **Product:** $(fg)' = f'g + fg'$; three factors: $(fgh)' = f'gh + fg'h + fgh'$.
+- **Quotient:** $(f/g)' = \\frac{f'g - fg'}{g^2}$ when $g \\neq 0$.
+- **Chain:** $\\frac{d}{dx} f(g(x)) = f'(g(x))\\,g'(x)$, or in Leibniz form $\\frac{dy}{dx} = \\frac{dy}{du}\\frac{du}{dx}$.
+- **Elementary functions:** $(e^x)' = e^x$, $(\\ln x)' = 1/x$, $(\\sin x)' = \\cos x$, $(\\cos x)' = -\\sin x$, $(\\tan x)' = \\sec^2 x$, $(\\arcsin x)' = 1/\\sqrt{1-x^2}$, $(\\arctan x)' = 1/(1+x^2)$.
+
+### Using them
+
+For $y = (x^2 + 1)^5$: chain with $u = x^2 + 1$, $y' = 5u^4 \\cdot 2x = 10x(x^2+1)^4$.
+For $y = x e^x$: product, $y' = e^x + x e^x = (1+x)e^x$.
+For $y = \\sin(x^2)$: chain, $y' = \\cos(x^2) \\cdot 2x$.
+For $y = x^x$ ($x > 0$): take logs first, $\\ln y = x\\ln x$, so $y'/y = \\ln x + 1$ and $y' = x^x(\\ln x + 1)$. This is **logarithmic differentiation**, the standard move when the variable is in both base and exponent.
+
+### Higher derivatives
+
+$f''$ is the derivative of $f'$: the rate of change of the slope, used for concavity and the second-derivative test. $f'''$, $f^{(4)}$, … continue; for $x^n$ the $k$-th derivative is $n(n-1)\\cdots(n-k+1)x^{n-k}$ (zero after $k > n$).
+
+> **Common traps.** $(fg)' \\neq f'g'$; $(f(g(x)))' \\neq f'(g(x))$ alone (missing $g'$); and $\\frac{d}{dx}(f/g)$ is not $f'/g'$. Also $\\ln x$ is only differentiable for $x > 0$, and $\\arcsin$ only on $(-1,1)$.
+
+**Quick self-check.** $\\frac{d}{dx}\\left[(x^2+3x)\\sin x\\right] = (2x+3)\\sin x + (x^2+3x)\\cos x$ by the product rule, and $\\frac{d}{dx} e^{\\sin x} = \\cos x\\,e^{\\sin x}$ by the chain rule.`,
       },
       {
-        title: "Hunting highs and lows: turning points and endpoints",
-        body: `Critical points are candidates, not guaranteed extrema: they are where f′ = 0 or f′ is undefined (with f defined). The first derivative test reads the sign change — positive to negative gives a local maximum, negative to positive a local minimum, no sign change gives neither (a stationary inflection). The second derivative test shortcuts when f″ exists and is nonzero at the critical point: negative means local maximum, positive local minimum, zero means inconclusive and sends you back to the sign test. Local and global differ crucially: a cubic can have both a local maximum and local minimum while having neither a global maximum nor a global minimum over all reals. On a closed interval, global extrema occur at interior critical points or endpoints, so endpoints are always extra candidates. Mini-example: f(x) = x² − 4x + 1 has f′ = 2x − 4, critical point x = 2, f″ = 2 > 0, a (global) minimum of −3. Why does the second derivative test work? At a flat turning point, f″ tells which way the curve bends. Bend upward like a cup and you are near a low point. Bend downward like a hilltop and you are near a high point. When f″ = 0, there is no bend to read. Then x⁴ has a minimum at 0 while x³ only crosses there. Same zero second derivative. Different outcomes. Send those cases back to the sign test.`,
+        title: "Differentiability versus continuity",
+        body: `Differentiability is stronger than continuity.
+
+**Differentiable ⇒ continuous.** If $f'(a)$ exists then
+$f(a+h) - f(a) = h \\cdot \\frac{f(a+h)-f(a)}{h} \\to 0 \\cdot f'(a) = 0$,
+so $f$ is continuous at $a$.
+
+**Continuous ⇏ differentiable.** The converse fails in several instructive ways:
+
+- **Corner:** $f(x) = |x|$ at 0. Left quotient −1, right quotient +1: the slopes disagree, though the function is continuous.
+- **Cusp:** $f(x) = x^{2/3}$ at 0. The quotient $\\frac{h^{2/3}}{h} = h^{-1/3}$ tends to $+\\infty$ from the right and $-\\infty$ from the left.
+- **Vertical tangent:** $f(x) = \\sqrt{x}$ at 0. The quotient $1/\\sqrt{h} \\to \\infty$: continuous, but the tangent is vertical.
+- **Jump:** a step function at the jump is not even continuous, so not differentiable.
+- **Oscillation:** $f(x) = x\\sin(1/x)$ at 0 (with $f(0)=0$) has an oscillating slope, though $|f(x)| \\le |x|$ makes it continuous.
+
+\`\`\`widget
+{"kind":"tangent","preset":"abs"}
+\`\`\`
+
+**Try it.** Put $a$ at 0 on \`|x|\` and compare the secant slopes for $h > 0$ and $h < 0$ (drag the offset and watch the secant flip). Then switch to \`√x\` and approach 0 from the right.
+
+A subtle point: differentiability on $(a,b)$ means differentiable at every point, and that does not require $f'$ to be continuous. The classic example is $f(x) = x^2\\sin(1/x)$ for $x \\neq 0$ and $f(0) = 0$: it is differentiable at 0 with $f'(0) = 0$, but $f'$ oscillates wildly near 0 and is not continuous there.
+
+> **Common trap.** "The graph looks smooth" is not a proof. Check the difference quotient from both sides, especially at points where a formula changes (absolute values, piecewise definitions, endpoints of domains).
+
+**Quick self-check.** Is $f(x) = |x|\\,x$ differentiable at 0? Yes: for $h > 0$ the quotient is $h$, for $h < 0$ it is $-h$, and both tend to 0, so $f'(0) = 0$ (the function is $x^2$ on one side and $-x^2$ on the other).`,
       },
       {
-        title: "Optimising in several variables, and on a curved fence: Lagrange multipliers",
-        body: `In several variables the derivative splits into partial derivatives, one per direction holding the others fixed, assembled into the gradient ∇f, the vector of steepest increase. At an interior local extremum of a function of two variables both partials vanish, ∇f = 0, and the Hessian matrix of second partials classifies the point: positive definite gives a local minimum, negative definite a local maximum, and indefinite (eigenvalues of both signs, for f(x, y) = x² − y² at the origin) a saddle point that is extremal in neither direction. Constrained optimisation adds a fence g(x, y) = 0 that the point must stay on. Maximise f = xy subject to the fence x + y = 10: at an optimum the level curve of f is tangent to the fence, which algebraically becomes ∇f = λ∇g, i.e. y = λ and x = λ together with x + y = 10, giving x = y = 5 and maximum value 25, the square of fixed perimeter intuition made exact. The multiplier carries meaning: λ = 5 here is the rate at which the optimal value grows per unit relaxation of the constraint constant. The workflow is always the same: write ∇f = λ∇g plus the constraint, solve the simultaneous system, and evaluate f at every candidate. Edge cases are where exams bite. Lagrange equations require ∇g ≠ 0 at the optimum (the constraint qualification); singular points of the fence where ∇g = 0 must be checked separately because the tangent argument fails there. Inequality constraints and closed bounded domains add boundary candidates exactly as endpoints do in one variable, and a stationary point found by Lagrange conditions is a candidate requiring a max/min comparison, not a conclusion by itself.`,
+        title: "Taylor and Maclaurin expansions",
+        body: `Taylor expansion is the polynomial imitation of a function. Matching value, slope, curvature and all higher derivatives at a point gives the **Taylor polynomial**
+
+$P_n(x) = \\sum_{k=0}^{n} \\frac{f^{(k)}(a)}{k!}(x-a)^k$,
+
+and at $a = 0$ this is the **Maclaurin** polynomial.
+
+\`\`\`widget
+{"kind":"taylor"}
+\`\`\`
+
+**Try it.** Load \`sin x\`, raise the degree one at a time and watch the polynomial hug the curve over a wider range. Then load \`1/(1 − x)\`, set $x = 1.4$ (outside the shaded radius 1) and raise the degree: the approximation gets *worse*, because the series only converges for $|x| < 1$.
+
+### Series you should recognise
+
+$e^x = 1 + x + \\frac{x^2}{2!} + \\cdots$, $\\sin x = x - \\frac{x^3}{3!} + \\frac{x^5}{5!} - \\cdots$, $\\cos x = 1 - \\frac{x^2}{2!} + \\frac{x^4}{4!} - \\cdots$, $\\ln(1+x) = x - \\frac{x^2}{2} + \\frac{x^3}{3} - \\cdots$ for $-1 < x \\le 1$, and $\\frac{1}{1-x} = 1 + x + x^2 + \\cdots$ for $|x| < 1$.
+
+### Error control
+
+The **Lagrange remainder** says that for some $c$ between $a$ and $x$,
+$f(x) = P_n(x) + \\frac{f^{(n+1)}(c)}{(n+1)!}(x-a)^{n+1}$.
+So if $|f^{(n+1)}| \\le M$ on the interval, the error is at most $M|x-a|^{n+1}/(n+1)!$. For example, $e^{0.1}$ with $n = 2$: $P_2 = 1 + 0.1 + 0.005 = 1.105$, and the error is at most $e^{0.1}(0.1)^3/6 \\approx 0.000184$.
+
+> **Common trap.** A Taylor polynomial is a local approximation, not an identity. Some functions ($|x|$ at 0, or $e^{-1/x^2}$ extended by $f(0)=0$) are not faithfully represented by their Taylor series at all; others converge only inside a radius.
+
+**Quick self-check.** The degree-4 Maclaurin polynomial of $\\cos x$ is $1 - x^2/2 + x^4/24$, and at $x = 0.2$ it gives $0.980067$ versus $\\cos 0.2 \\approx 0.980067$.`,
       },
       {
-        title: "Somewhere, instant speed equals average speed",
-        body: `The Mean Value Theorem promises that for f continuous on [a, b] and differentiable on (a, b), some c strictly inside satisfies f′(c) = (f(b) − f(a))/(b − a): the average slope is attained instantaneously somewhere. The hypotheses are part of the theorem — differentiability is required only on the open interval, but continuity must reach the closed endpoints, and a function like 1/x on [−1, 1] fails outright because it is undefined, hence discontinuous, at 0. After computing a candidate c, always verify it lies in (a, b); a value outside the interval exposes an algebra error, not a counterexample. A key consequence: if f′ = 0 everywhere on an interval, f is constant there, since every secant slope is then attained by a zero derivative. The theorem also proves inequalities by comparing a function against its tangent or secant line.`,
+        title: "Mean value theorems: Rolle, Lagrange and Cauchy",
+        body: `The mean value theorems connect a function's overall change to its derivative somewhere inside.
+
+### Rolle's theorem
+
+If $f$ is continuous on $[a,b]$, differentiable on $(a,b)$, and $f(a) = f(b)$, then $f'(c) = 0$ for some $c \\in (a,b)$.
+
+### Lagrange's mean value theorem (MVT)
+
+If $f$ is continuous on $[a,b]$ and differentiable on $(a,b)$, then
+
+$f'(c) = \\frac{f(b) - f(a)}{b - a}$ for some $c \\in (a,b)$.
+
+In words: somewhere the instantaneous rate equals the average rate. Rolle is the special case $f(a) = f(b)$. The proof is a shift of Rolle: $h(x) = f(x) - \\left[f(a) + \\frac{f(b)-f(a)}{b-a}(x-a)\\right]$ vanishes at both ends.
+
+### Cauchy's mean value theorem
+
+For $f, g$ continuous on $[a,b]$ and differentiable inside, there is $c$ with
+$(f(b)-f(a))g'(c) = (g(b)-g(a))f'(c)$,
+which reduces to Lagrange when $g(x) = x$ and is the engine behind L'Hôpital's rule.
+
+### What MVT buys you
+
+- $f' = 0$ everywhere on an interval ⇒ $f$ is constant there.
+- $f' > 0$ ⇒ $f$ strictly increasing; $f' \\ge 0$ ⇒ non-decreasing.
+- $|f'| \\le M$ ⇒ $|f(x) - f(y)| \\le M|x - y|$ (Lipschitz), the key bound for error analysis and fixed-point convergence.
+- $f(x) = f(0) + x f'(c)$ gives first-order error estimates.
+
+> **Common trap.** The hypotheses matter. $f(x) = |x|$ on $[-1,1]$ is continuous but not differentiable at 0; the average rate is 0, yet $f'$ is never 0. No $c$ works, which shows differentiability cannot be dropped. The point $c$ also need not be the midpoint or unique.
+
+**Quick self-check.** $f(x) = x^2$ on $[1,3]$: average rate $\\frac{9-1}{3-1} = 4$, and $2c = 4$ gives $c = 2 \\in (1,3)$. For $f(x) = x^3$ on $[-1,1]$: average rate 0 and $3c^2 = 0$ gives $c = 0$ (the only choice).`,
       },
       {
-        title: "Adding tiny slices: integration and undoing differentiation",
-        body: `Integration accumulates tiny contributions: definite integrals are signed area, so parts below the axis count negatively and geometric area requires splitting at zeros. The Fundamental Theorem, ∫ from a to b of f = F(b) − F(a) for any antiderivative F, is why differentiation and integration undo each other. Substitution reverses the chain rule — pick u as the inner function, track du, and for definite integrals change the limits with the variable or convert back before evaluating. Integration by parts reverses the product rule, ∫ u dv = uv − ∫ v du, and pays off when differentiating one factor simplifies it; always verify by differentiating the result. Partial fractions split rational functions with factorable denominators before integrating. Symmetry shortcuts: an odd function integrated over a symmetric interval gives zero, an even function gives twice the half-interval integral. Why does substitution work? Differentiation of a composite function produces an inner derivative factor. Substitution is that film run backwards. You spot the inner function, name it u, and let du supply the missing factor. It fails when that factor is truly absent and cannot be manufactured from constants in the integrand. Symmetry shortcuts also fail if the limits are not symmetric: oddness alone, over lopsided limits, gives no zero.`,
+        title: "Maxima and minima on intervals",
+        body: `A **local maximum** at $a$ means $f(a) \\ge f(x)$ for nearby $x$; a **global maximum** means it for all $x$ in the domain. Minima are analogous. The extreme value theorem guarantees global extrema for a continuous function on a closed bounded interval, but you still have to find them.
+
+### Candidates
+
+Extrema can occur only where $f'(a) = 0$, where $f'(a)$ does not exist, or at an endpoint. These are the **critical points** (plus endpoints). A point with $f'(a) = 0$ is a *stationary* point, but it need not be an extremum: $f(x) = x^3$ has $f'(0) = 0$ and no extremum at 0.
+
+### The closed-interval algorithm
+
+1. Verify $f$ is continuous on $[a,b]$ (otherwise be careful).
+2. Find all $x \\in (a,b)$ with $f'(x) = 0$ or undefined.
+3. Evaluate $f$ at those points and at $a, b$.
+4. The largest value is the global maximum, the smallest the global minimum.
+
+### Classifying stationary points
+
+- **First-derivative test:** if $f'$ changes + → −, it is a local max; − → +, a local min; no sign change, neither.
+- **Second-derivative test:** $f''(a) > 0$ ⇒ local min, $f''(a) < 0$ ⇒ local max, $f''(a) = 0$ ⇒ inconclusive (use the first test).
+
+**Example.** $f(x) = x^3 - 3x$ on $[-2,2]$: $f' = 3x^2 - 3 = 0$ at $x = \\pm 1$. Values: $f(-2) = -2$, $f(-1) = 2$, $f(1) = -2$, $f(2) = 2$. Global max 2 (at −1 and 2), global min −2 (at 1 and −2). Note both a local max at −1 and a local min at 1, but the endpoint 2 ties the local max.
+
+> **Common traps.** Forgetting endpoints (often the true global extremum); assuming $f'=0$ implies an extremum; missing a cusp where $f'$ is undefined ($|x|$ at 0 is a minimum); and applying the second-derivative test when $f'' = 0$ without further checks.
+
+**Quick self-check.** $f(x) = x^4$ at 0: $f' = f'' = 0$, so both tests are inconclusive directly, but $f'$ changes − → + and 0 is a global minimum.`,
       },
       {
-        title: "Hunting a root without a formula: bisection, Newton and secant",
-        body: `Many equations have no usable closed form, so numerical root-finding iterates towards a solution of f(x) = 0 instead. Bisection is the guaranteed baseline: if f is continuous on [a, b] and f(a), f(b) have opposite signs, the Intermediate Value Theorem puts a root inside, and evaluating the midpoint then keeping the half with the sign change halves the uncertainty every step. After n steps the error is at most (b − a)/2ⁿ, so width 1 needs 10 steps to pass below 0.001, slow but unconditional once continuity and the sign bracket are verified. Newton method uses the tangent line at the current guess: x ← x − f(x)/f′(x), the x-intercept of the tangent as the next guess. Near a simple root (where f′ at the root is nonzero) convergence is quadratic, correct digits roughly doubling per step, as x² − 2 from x₀ = 1 shows: 1.5, then about 1.4167, then 1.41422. Far from the root, or where f′ is near zero, Newton can overshoot, cycle, or diverge outright, so the starting point is part of the method, not a detail. The secant method replaces the exact derivative with the slope between the last two guesses, x ← x − f(x)·(x − x_prev)/(f(x) − f(x_prev)), needing no derivative formula and converging superlinearly, between linear and quadratic speed. Edge cases unify the three: bisection needs continuity, because a sign change across a vertical asymptote (1/x across 0) brackets no root; Newton stalls at multiple roots where f′ vanishes at the solution and slows to linear; and every method needs a stopping test on step size or residual, because iteration count alone certifies nothing.`,
+        title: "Monotonicity, concavity and curve sketching",
+        body: `Derivatives describe shape, and shape organises everything after this.
+
+### Monotonicity
+
+If $f' > 0$ on an interval, $f$ is strictly increasing there; $f' < 0$ means strictly decreasing. The sign chart of $f'$ splits the domain at critical points and gives a complete increase/decrease picture. This is also the first-derivative test in disguise.
+
+### Concavity and inflection
+
+$f'' > 0$ means $f'$ is increasing: the graph is **concave up** (holds water), and every tangent lies below the curve. $f'' < 0$ is **concave down**. A point where concavity changes is an **inflection point**; it must have $f'' = 0$ or $f''$ undefined, but that condition alone is not enough ($x^4$ has $f''(0) = 0$ yet stays concave up on both sides).
+
+### Sketching checklist
+
+1. Domain and intercepts ($f(0)$, roots of $f$).
+2. Vertical asymptotes (denominator zeros) and end behaviour (limits at $\\pm\\infty$).
+3. First derivative: critical points, intervals of increase/decrease, local extrema.
+4. Second derivative: concavity intervals, inflections.
+5. Plot the special points and connect with the correct shapes.
+
+**Example.** $f(x) = x^3 - 3x$: $f' = 3(x-1)(x+1)$, so increasing on $(-\\infty,-1)$ and $(1,\\infty)$, decreasing on $(-1,1)$, local max $f(-1) = 2$, local min $f(1) = -2$. $f'' = 6x$, so concave down on $(-\\infty,0)$, concave up on $(0,\\infty)$, and the origin is an inflection point. Odd function, so the picture has 180° symmetry about the origin.
+
+### Optimisation in words
+
+For a word problem: write the quantity as a function of one variable using the constraint, state its domain, then apply the critical-point and endpoint tests. Example: a rectangle with perimeter 100 has sides $x$ and $50 - x$, area $A(x) = x(50-x)$; $A' = 50 - 2x = 0$ gives $x = 25$, and $A'' = -2 < 0$ confirms the maximum area $625$ (a square).
+
+> **Common trap.** Do not infer an inflection from $f''=0$; demand a sign change. And keep track of the domain: a formula's maximum may lie outside the physically allowed range, leaving an endpoint answer.
+
+**Quick self-check.** $f(x) = x^4 - 4x^2$: $f' = 4x(x^2 - 2)$, critical points $0, \\pm\\sqrt2$; $f'' = 12x^2 - 8$, so inflections at $x = \\pm\\sqrt{2/3}$.`,
       },
       {
-        title: "Guessing between points and adding areas numerically: interpolation and quadrature",
-        body: `Interpolation asks for a function of known simple type passing through known points, then reads values between them. Given n + 1 points with distinct x-coordinates, exactly one polynomial of degree at most n passes through all of them, assembled in Lagrange form as a sum yᵢLᵢ(x) where each basis polynomial Lᵢ equals 1 at xᵢ and 0 at every other node. The interpolation error for a smooth f has the memorable shape f(x) − P(x) = f⁽ⁿ⁺¹⁾(ξ)·(x − x₁)⋯(x − xₙ₊₁)/(n + 1)!, which explains both facts students observe: error vanishes at the nodes and grows away from them, and distinctness of nodes is non-negotiable. Quadrature turns the same idea into area: the trapezoidal rule replaces f by its chord, exact for linear functions, while Simpson rule replaces f by the quadratic through three equally spaced points and integrates that. On [0, 2] for f(x) = x², trapezoid with the single panel gives (0 + 4)/2·2 = 4 against the true 8/3, while Simpson gives (2/6)(f(0) + 4f(1) + f(2)) = (1/3)(0 + 4 + 4) = 8/3 exactly, and Simpson is in fact exact for cubics as well. Composite versions subdivide: trapezoid error shrinks like h² and Simpson like h⁴ in the panel width h, for smooth integrands. Edge cases matter more than formulas. High-degree polynomial interpolation at equally spaced nodes can oscillate violently near the ends (Runge phenomenon), which is why splines (piecewise low-degree fits) handle large datasets; Simpson composite needs an even number of panels; and interpolation inside the node range is guarded guessing, while extrapolation beyond it is unguarded, however perfectly the polynomial fits the given points.`,
+        title: "Indeterminate forms and L'Hôpital's rule",
+        body: `L'Hôpital's rule turns certain hard limits into easier derivative limits.
+
+**Statement.** If $f(a) = g(a) = 0$ (or both tend to $\\pm\\infty$) near $a$, $f$ and $g$ are differentiable near $a$ with $g' \\neq 0$, and $\\lim_{x\\to a} f'(x)/g'(x)$ exists (or is $\\pm\\infty$), then
+$\\lim_{x\\to a} \\frac{f(x)}{g(x)} = \\lim_{x\\to a} \\frac{f'(x)}{g'(x)}$.
+
+**Examples.**
+- $\\lim_{x\\to 0}\\frac{1-\\cos x}{x^2}$ (0/0) $= \\lim \\frac{\\sin x}{2x} = \\frac12$, using the standard limit or one more application.
+- $\\lim_{x\\to\\infty}\\frac{\\ln x}{x}$ (∞/∞) $= \\lim \\frac{1/x}{1} = 0$.
+- $\\lim_{x\\to 0^+} x\\ln x$ is $0\\cdot(-\\infty)$: rewrite as $\\frac{\\ln x}{1/x}$ (∞/∞), derivative quotient $\\frac{1/x}{-1/x^2} = -x \\to 0$.
+- $\\lim_{x\\to 0^+} x^x$ is $0^0$: take logs, $x\\ln x \\to 0$, so the limit is $e^0 = 1$.
+- $\\lim_{x\\to\\infty}(1+1/x)^x$ is $1^\\infty$: logs give $x\\ln(1+1/x) \\to 1$, so the limit is $e$.
+
+**When it does not apply or does not help.**
+- $\\lim_{x\\to 0}\\frac{x+1}{x+2} = \\frac12$ is not indeterminate; applying the rule gives the same answer here by luck, but that is not a reason.
+- $\\lim_{x\\to\\infty}\\frac{\\sin x}{x} = 0$ exists, while the derivative quotient $\\frac{\\cos x}{1}$ has no limit. The rule is one-directional: if the derivative limit exists you may conclude, but if it fails the original limit may still exist.
+- For $\\frac{e^x}{x^2}$ as $x\\to\\infty$, repeated application is fine (∞/∞ each time), but for $\\frac{x}{\\sqrt{x^2+1}}$ the derivative quotient is messy; dividing by $x$ is better.
+
+> **Common traps.** Applying the rule to a non-indeterminate form; stopping after one application when the form is still indeterminate (that is fine, just apply again); forgetting to rewrite $0\\cdot\\infty$, $\\infty-\\infty$ or exponential forms into a quotient first.
+
+**Quick self-check.** $\\lim_{x\\to 0}\\frac{e^x - 1 - x}{x^2}$ (0/0) $= \\lim \\frac{e^x - 1}{2x}$ (still 0/0) $= \\lim \\frac{e^x}{2} = \\frac12$.`,
+      },
+      {
+        title: "Integration and the fundamental theorem",
+        body: `Integration accumulates. The definite integral $\\int_a^b f(x)\\,dx$ is the signed area between the graph and the x-axis, defined as the limit of Riemann sums $\\sum_i f(x_i^*)\\Delta x_i$ as the partition gets finer. Area above the axis counts positive, below negative.
+
+\`\`\`widget
+{"kind":"riemann"}
+\`\`\`
+
+**Try it.** Load \`x² on [0, 2]\`, choose Left, and raise $n$: the sum creeps toward $8/3$. Switch to Midpoint and compare the error at the same $n$: it drops much faster.
+
+### The fundamental theorem of calculus
+
+- **Part 1.** If $f$ is continuous and $F(x) = \\int_a^x f(t)\\,dt$, then $F'(x) = f(x)$. Accumulation differentiates back to the rate.
+- **Part 2.** If $F$ is any antiderivative of $f$, then $\\int_a^b f(x)\\,dx = F(b) - F(a)$.
+
+So the definite integral is evaluated by finding an antiderivative, not by adding rectangles. The rectangle picture is what proves the theorem; the antiderivative is what computes.
+
+### Properties
+
+Linearity: $\\int (cf + g) = c\\int f + \\int g$. Additivity: $\\int_a^b + \\int_b^c = \\int_a^c$. Reversal: $\\int_a^b = -\\int_b^a$ and $\\int_a^a = 0$. Symmetry: for even $f$, $\\int_{-a}^{a} f = 2\\int_0^a f$; for odd $f$, it is 0. The average value of $f$ on $[a,b]$ is $\\frac{1}{b-a}\\int_a^b f$.
+
+> **Common traps.** $\\int f g \\neq \\left(\\int f\\right)\\left(\\int g\\right)$; the constant $C$ matters for indefinite integrals but cancels in definite ones; and the FTC requires an antiderivative valid on the whole interval (watch for discontinuities, such as $\\int_{-1}^{1} 1/x^2\\,dx$ where the integrand is undefined at 0 and the naive computation gives a negative answer).
+
+**Quick self-check.** $\\int_0^1 x^2\\,dx = 1/3$ and $\\int_0^{\\pi}\\sin x\\,dx = 2$, both matching the geometric area.`,
+      },
+      {
+        title: "Techniques of integration",
+        body: `Most integrals are not in a table; they are transformed into one.
+
+### Substitution (the chain rule backwards)
+
+$\\int f(g(x))\\,g'(x)\\,dx = \\int f(u)\\,du$ with $u = g(x)$, $du = g'(x)dx$. For a definite integral, change the limits too: $\\int_a^b f(g(x))g'(x)\\,dx = \\int_{g(a)}^{g(b)} f(u)\\,du$.
+
+Example: $\\int 2x\\cos(x^2)\\,dx$ with $u = x^2$ gives $\\int \\cos u\\,du = \\sin u + C = \\sin(x^2) + C$.
+Example: $\\int_0^{\\pi/2}\\sin x\\cos x\\,dx$ with $u = \\sin x$ gives $\\int_0^1 u\\,du = 1/2$.
+
+### Integration by parts (the product rule backwards)
+
+$\\int u\\,dv = uv - \\int v\\,du$, the integral form of $(uv)' = u'v + uv'$. Choose $u$ to get simpler when differentiated and $dv$ to be integrable: a common priority is logs, inverse trig, algebraic, trig, exponential (LIATE).
+
+Example: $\\int x e^x\\,dx = x e^x - \\int e^x\\,dx = (x-1)e^x + C$.
+Example: $\\int \\ln x\\,dx = x\\ln x - x + C$ with $u = \\ln x$, $dv = dx$.
+For $\\int e^x\\sin x\\,dx$, apply parts twice and solve the equation for the integral.
+
+### Partial fractions (for rational functions)
+
+If the integrand is $\\frac{P(x)}{Q(x)}$ with $\\deg P < \\deg Q$, factor $Q$ and split: distinct linear factors $A/(x-r)$, repeats $(x-r)^k$ with powers, irreducible quadratics with a linear numerator. Example: $\\frac{1}{x^2-1} = \\frac{1/2}{x-1} - \\frac{1/2}{x+1}$, so the integral is $\\frac12\\ln\\left|\\frac{x-1}{x+1}\\right| + C$. If $\\deg P \\ge \\deg Q$, divide first.
+
+### Standard forms worth knowing
+
+$\\int \\frac{dx}{x} = \\ln|x|$, $\\int \\frac{dx}{x^2+a^2} = \\frac1a\\arctan\\frac{x}{a}$, $\\int \\frac{dx}{\\sqrt{a^2-x^2}} = \\arcsin\\frac{x}{a}$, $\\int \\frac{dx}{a^2-x^2} = \\frac{1}{2a}\\ln\\left|\\frac{a+x}{a-x}\\right|$.
+
+> **Common traps.** Forgetting $du$ in substitution; forgetting to convert the limits (then plugging $x$ limits into a $u$-antiderivative); using parts with a bad choice, e.g. $u = e^x$ for $\\int x e^x$; and applying partial fractions without first making the fraction proper.
+
+**Quick self-check.** $\\int x^2 e^{x^3}\\,dx = \\frac13 e^{x^3} + C$ by $u = x^3$, differentiated back: $\\frac13 e^{x^3}\\cdot 3x^2 = x^2e^{x^3}$. ✓`,
+      },
+      {
+        title: "Improper integrals and convergence",
+        body: `An **improper integral** has an infinite interval or an unbounded integrand. It is defined by a limit, and it converges only if that limit is finite.
+
+- Infinite interval: $\\int_a^\\infty f = \\lim_{R\\to\\infty}\\int_a^R f$.
+- Unbounded integrand at $a$: $\\int_a^b f = \\lim_{\\epsilon\\to 0^+}\\int_{a+\\epsilon}^b f$.
+- A point inside the interval where the integrand blows up forces a split: $\\int_{-1}^1 \\frac{1}{x^2}\\,dx = \\int_{-1}^0 + \\int_0^1$, and both pieces must converge. (The naive antiderivative gives $-2$, which is nonsense for a positive integrand.)
+
+### The p-tests
+
+$\\int_1^\\infty \\frac{dx}{x^p}$ converges iff $p > 1$ (it equals $\\frac{1}{p-1}$), and $\\int_0^1 \\frac{dx}{x^p}$ converges iff $p < 1$ (it equals $\\frac{1}{1-p}$). The boundary case $p = 1$ diverges on both ends: $\\int_1^R \\frac{dx}{x} = \\ln R \\to \\infty$ and $\\int_\\epsilon^1 \\frac{dx}{x} = -\\ln\\epsilon \\to \\infty$.
+
+Examples: $\\int_1^\\infty \\frac{dx}{x^2} = 1$ (converges), $\\int_1^\\infty \\frac{dx}{x}$ diverges, $\\int_0^1 \\frac{dx}{\\sqrt{x}} = 2$ (converges), $\\int_0^1 \\frac{dx}{x}$ diverges.
+
+### Comparison
+
+If $0 \\le f \\le g$ eventually and $\\int g$ converges, then $\\int f$ converges; if $\\int f$ diverges and $f \\le g$, then $\\int g$ diverges. Limit comparison: when $f/g \\to c$ with $0 < c < \\infty$, both behave the same.
+
+For $\\int_2^\\infty \\frac{dx}{x\\ln x}$, substitute $u = \\ln x$: $\\int \\frac{du}{u}$ diverges, so the original diverges. For $\\int_1^\\infty \\frac{dx}{x^2+1}$, compare with $1/x^2$ to conclude convergence (it equals $\\pi/2$).
+
+> **Common traps.** Ignoring a singularity in the middle of the interval; treating a divergent improper integral as a number by blindly applying the antiderivative; and assuming that an integrand tending to 0 makes the integral converge (the integral of 1/x tends to a divergent logarithm).
+
+**Quick self-check.** $\\int_0^\\infty e^{-x}\\,dx = \\lim_{R\\to\\infty}(1 - e^{-R}) = 1$: converges, even over an infinite interval, because the tail decays fast.`,
+      },
+      {
+        title: "Sequences, series and convergence tests",
+        body: `A **sequence** $a_1, a_2, \\dots$ converges to $L$ if $a_n$ can be made arbitrarily close to $L$ for all large $n$. A **series** $\\sum a_n$ converges if the sequence of partial sums $S_N = a_1 + \\dots + a_N$ converges; the value is the limit of $S_N$.
+
+### Tests, from cheapest to strongest
+
+- **Divergence test:** if $a_n \\not\\to 0$, the series diverges. The converse is false: $\\sum 1/n$ has terms tending to 0 but diverges (the harmonic series, because $\\sum_{n=2^{k}}^{2^{k+1}-1} 1/n > 1/2$ each block).
+- **Geometric:** $\\sum r^n$ converges iff $|r| < 1$, to $1/(1-r)$.
+- **p-series:** $\\sum 1/n^p$ converges iff $p > 1$. The case $p = 2$ sums to $\\pi^2/6$, the case $p = 1$ is harmonic.
+- **Comparison / limit comparison:** compare with a geometric or p-series.
+- **Ratio:** if $|a_{n+1}/a_n| \\to \\rho$, then the series converges absolutely for $\\rho < 1$, diverges for $\\rho > 1$, and the test is inconclusive at $\\rho = 1$ (both $\\sum 1/n$ and $\\sum 1/n^2$ have ratio limit 1). For example $\\sum n!/n^n$ has ratio $\\frac{(n+1)!/(n+1)^{n+1}}{n!/n^n} = \\left(\\frac{n}{n+1}\\right)^n \\to e^{-1} < 1$, so it converges.
+- **Root:** if $|a_n|^{1/n} \\to \\rho$, conclusions as for the ratio test.
+- **Alternating series:** if $b_n$ decreases to 0, $\\sum (-1)^n b_n$ converges, and the error after $N$ terms is at most $b_{N+1}$.
+
+### Absolute versus conditional
+
+$\\sum a_n$ is **absolutely convergent** if $\\sum|a_n|$ converges; absolute convergence implies convergence. $\\sum (-1)^n/n$ converges (alternating test) but $\\sum 1/n$ diverges, so it is only **conditionally** convergent. Rearranging a conditionally convergent series can change its sum; absolutely convergent series can be rearranged freely.
+
+> **Common trap.** "The terms go to 0" is necessary, not sufficient. Also the ratio test tells you nothing at the boundary $\\rho = 1$; fall back to p-series or comparison there.
+
+**Quick self-check.** $\\sum_{n\\ge 0} (1/2)^n = 2$; $\\sum_{n\\ge 1} 1/n^2$ converges; $\\sum_{n\\ge 1} 1/n$ diverges; $\\sum_{n\\ge 1} (-1)^{n+1}/n = \\ln 2$.`,
+      },
+      {
+        title: "Growth rates and asymptotics",
+        body: `Asymptotics is calculus applied to running times. The definitions:
+
+- $f(n) = O(g(n))$: $|f| \\le C|g|$ eventually (an upper bound up to constants).
+- $f = \\Omega(g)$: $g = O(f)$ (a lower bound).
+- $f = \\Theta(g)$: both (same order).
+- $f = o(g)$: $f/g \\to 0$ (strictly smaller order).
+
+The limit $f/g$ decides most of it: a finite nonzero limit means $\\Theta$; limit 0 means $f = o(g)$ and $f = O(g)$; limit $\\infty$ means $g = o(f)$.
+
+### The hierarchy
+
+For $n \\to \\infty$:
+$1 \\prec \\log\\log n \\prec \\log n \\prec \\sqrt n \\prec n \\prec n\\log n \\prec n^2 \\prec n^3 \\prec 2^n \\prec n! \\prec n^n$.
+Logarithm base does not matter for $\\Theta$ (a change of base is a constant), and constants never matter inside $O$.
+
+### Proving the comparisons
+
+- $\\log n = o(n^\\epsilon)$ for every $\\epsilon > 0$: $\\lim \\frac{\\ln n}{n^\\epsilon} = \\lim \\frac{1/n}{\\epsilon n^{\\epsilon-1}} = \\lim \\frac{1}{\\epsilon n^\\epsilon} = 0$ by L'Hôpital.
+- $n^k = o(2^n)$ for every fixed $k$: apply L'Hôpital $k$ times, or observe that $2^n = (1+1)^n \\ge \\binom{n}{k+1} \\ge c n^{k+1}$ by the binomial theorem.
+- $2^n = o(n!)$: the ratio $\\frac{2^{n+1}/(n+1)!}{2^n/n!} = \\frac{2}{n+1} \\to 0$, so the terms shrink and the sequence ratio test applies.
+- $n! = o(n^n)$: $n!/n^n = \\prod_{k=1}^n \\frac{k}{n} \\le 1 \\cdot 1 \\cdots$; more directly each factor is at most 1 and the first is $1/n$, so the product is at most $1/n \\to 0$.
+- Stirling sharpens $n!$: $n! \\sim \\sqrt{2\\pi n}\\,(n/e)^n$, so $\\log n! = \\Theta(n\\log n)$.
+
+### Why it matters
+
+The same function can look different at different scales: insertion sort is $\\Theta(n^2)$ worst case but $\\Theta(n)$ on nearly sorted input; mergesort is always $\\Theta(n\\log n)$ but uses more memory. Sums of the hierarchy are dominated by their largest term: $n^2 + n\\log n + 5 = \\Theta(n^2)$.
+
+> **Common traps.** $O$ is an upper bound, not equality ($n = O(n^2)$ is true); writing $f = O(g)$ is abuse of notation (formally $f \\in O(g)$); $\\log(n!)$ is $\\Theta(n\\log n)$, not $O(\\log n)$; and exponentials with different bases are all the same order: $2^n = \\Theta(3^n)$? No: $(2/3)^n \\to 0$, so $2^n = o(3^n)$. Different bases give different exponential classes.
+
+**Quick self-check.** Sort $\\sqrt n$, $n$, $\\log n$, $n\\log n$, $2^n$: $\\log n \\prec \\sqrt n \\prec n \\prec n\\log n \\prec 2^n$.`,
+      },
+      {
+        title: "Numerical root finding and quadrature",
+        body: `When an antiderivative or a root has no closed form, calculus becomes an algorithm.
+
+### Root finding
+
+- **Bisection.** Start with $f(a)f(b) < 0$; by the intermediate value theorem a root lies inside. Evaluate at the midpoint and keep the half with a sign change. The interval halves every step, so the error is $(b-a)/2^k$: guaranteed, but slow (about 3.3 steps per decimal digit). It needs only continuity.
+- **Newton–Raphson.** $x_{k+1} = x_k - \\frac{f(x_k)}{f'(x_k)}$, the tangent line's x-intercept. Near a simple root it is quadratically convergent: the number of correct digits roughly doubles each step. It needs a good start and $f' \\neq 0$, and it can cycle or shoot off if those fail.
+- **Secant.** Replace $f'$ with a finite difference, $x_{k+1} = x_k - f(x_k)\\frac{x_k - x_{k-1}}{f(x_k) - f(x_{k-1})}$: no derivative needed, superlinear (order 1.618).
+
+For $\\sqrt2$ (root of $x^2 - 2$): bisection on $[1,2]$ gives $1.5, 1.25, 1.375, \\dots$; Newton from $x_0 = 1$ gives $x_1 = 1.5$, $x_2 = 1.41667$, $x_3 = 1.41422$, already 6 digits after three steps.
+
+### Numerical integration
+
+- **Trapezoid:** error $O(h^2)$ for a twice-differentiable integrand (exact for lines).
+- **Simpson:** $\\frac{h}{3}\\left[f_0 + 4f_1 + 2f_2 + \\dots + 4f_{n-1} + f_n\\right]$ for even $n$; error $O(h^4)$ and exact for cubics. On $\\int_0^1 x^2 dx$ with 4 subintervals: trapezoid gives $0.34375$, Simpson gives exactly $1/3$.
+
+### Fixed points
+
+Solving $x = g(x)$ by iteration $x_{k+1} = g(x_k)$ converges to a fixed point $x^*$ when $|g'(x^*)| < 1$ (locally); the error shrinks by roughly $|g'(x^*)|$ per step. Newton is the fixed-point iteration $g(x) = x - f(x)/f'(x)$, whose derivative at a simple root is 0, which is why it converges so fast.
+
+> **Common traps.** Newton is not guaranteed: $x_0$ near a stationary point gives a huge or undefined step, and symmetric cycles exist (e.g. $f(x) = x^3 - 2x + 2$ from 0 goes to 0 after two steps). Bisection is guaranteed but slow; Newton is fast but fragile. Quadrature error formulas assume the stated smoothness.
+
+**Quick self-check.** $\\int_0^1 x^2\\,dx$ with $n = 2$: trapezoid $\\frac12(0 + \\frac14) + \\frac12(\\frac14 + 1) \\cdot \\frac12$ ... compute: $h = 1/2$, $T = \\frac{h}{2}[f(0) + 2f(0.5) + f(1)] = \\frac14[0 + 0.5 + 1] = 0.375$. Simpson with $n=2$: $\\frac{h}{3}[0 + 4(0.25) + 1] = \\frac{1/6}{1}[2] = 1/3$, exact. Trapezoid is off by $1/24$.`,
       },
     ],
     worked: [
       {
-        title: "Mean Value Theorem on x² over [1, 3]",
-        body: `Take f(x) = x² on [1, 3]. Hypotheses: f is continuous on the closed interval [1, 3] and differentiable on (1, 3), so the Mean Value Theorem applies and guarantees some c in (1, 3) with f′(c) equal to the average slope. Average slope: (f(3) − f(1))/(3 − 1) = (9 − 1)/2 = 4. Derivative: f′(x) = 2x. Solve 2c = 4, giving c = 2. Membership check: 2 lies strictly inside (1, 3), as required. The theorem guaranteed at least one such point; the calculation found it. The common exam slip is reporting c without the interval membership check — hypotheses in, conclusion out, membership verified, in that order.`,
+        title: "Three limits, three tools",
+        body: `Evaluate three limits with different tools.
+
+**(a)** $\\lim_{x\\to 1}\\frac{x^3 - 1}{x^2 - 1}$. Substitution gives $0/0$, so factor: $\\frac{(x-1)(x^2+x+1)}{(x-1)(x+1)} = \\frac{x^2+x+1}{x+1}$ for $x \\neq 1$, which tends to $\\frac{3}{2}$. L'Hôpital agrees: $\\frac{3x^2}{2x} \\to \\frac{3}{2}$.
+
+**(b)** $\\lim_{x\\to 0}\\frac{\\sin 3x}{x}$. Multiply and divide by 3: $3\\cdot\\frac{\\sin 3x}{3x} \\to 3 \\cdot 1 = 3$, using $\\frac{\\sin u}{u} \\to 1$ with $u = 3x$.
+
+**(c)** $\\lim_{x\\to\\infty}\\frac{\\ln x}{x}$. This is $\\infty/\\infty$; L'Hôpital gives $\\frac{1/x}{1} = 1/x \\to 0$. So logarithms grow slower than any positive power of $x$ (compare with $\\sqrt x$ too).
+
+**Lesson.** Try substitution first; if it is indeterminate, factor or use a standard limit before reaching for L'Hôpital, and always check that L'Hôpital's form is genuinely $0/0$ or $\\infty/\\infty$.`,
       },
       {
-        title: "Classify the critical point of x² − 4x + 1",
-        body: `Let f(x) = x² − 4x + 1 for all real x. First derivative f′(x) = 2x − 4, which vanishes only at x = 2, the sole critical point. Second derivative f″(x) = 2 > 0 everywhere, in particular at x = 2, so the second derivative test classifies x = 2 as a local minimum. Value: f(2) = 4 − 8 + 1 = −3. Sign check confirming it: f′ is negative for x < 2 and positive for x > 2, the − to + pattern of a minimum. Since the parabola opens upward and this is its only critical point, the local minimum is also global, with minimum value −3, and there is no global maximum on all of R. Endpoint discipline would matter on a closed interval; on R the asymptotics settle it.`,
+        title: "Continuity, discontinuities and a guaranteed root",
+        body: `**(a) Making a piecewise function continuous.** Let $f(x) = \\frac{x^2-4}{x-2}$ for $x \\neq 2$ and $f(2) = k$. Since $\\frac{x^2-4}{x-2} = x+2$ away from 2, the limit at 2 is 4. Continuity needs $k = 4$; if $k = 5$ the point is a removable discontinuity (a hole with a displaced dot), and if $f(2)$ were undefined the discontinuity would still be removable by defining it as 4.
+
+**(b) Classifying failures.** $|x|/x$ at 0 has left limit −1 and right limit 1: a jump. $\\sin(1/x)$ at 0 oscillates with no limit: oscillatory. $1/x$ at 0 blows up: infinite.
+
+**(c) Guaranteeing a root.** $g(x) = x^3 + x - 1$ is a polynomial, hence continuous on $[0,1]$. $g(0) = -1 < 0$ and $g(1) = 1 > 0$, so by the intermediate value theorem there is a root in $(0,1)$. Bisection turns the guarantee into an algorithm: the midpoint $g(0.5) = -0.375 < 0$ moves the bracket to $[0.5,1]$; $g(0.75) = 0.171875 > 0$ moves it to $[0.5,0.75]$, and so on. Each step halves the uncertainty.
+
+**Lesson.** Continuity is what licenses "sign change ⇒ root", and it is a hypothesis you should state before invoking IVT. The classification of a discontinuity (removable, jump, infinite, oscillatory) is about the limits, not the value.`,
       },
       {
-        title: "Definite integral by substitution with changed limits",
-        body: `Evaluate ∫ from 0 to 1 of 2x(x² + 1)³ dx. Substitute u = x² + 1, so du = 2x dx — exactly the remaining factor. Change the limits with the variable: x = 0 gives u = 1, and x = 1 gives u = 2. The integral becomes ∫ from 1 to 2 of u³ du = [u⁴/4] from 1 to 2 = (16 − 1)/4 = 15/4. The consistency rule: changing the variable while keeping the old limits mixes two coordinate systems and is never valid; either transport the limits (done here) or convert the antiderivative back to x before evaluating. A magnitude sanity check agrees: the integrand rises from 0 to 16 on [0, 1] convexly, and 15/4 = 3.75 sits plausibly below the secant-triangle estimate.`,
+        title: "Differentiability at trouble spots",
+        body: `Test differentiability at the trouble spots.
+
+**(a)** $f(x) = |x|$ at 0: the difference quotient is $|h|/h$, equal to 1 for $h>0$ and −1 for $h<0$. The one-sided limits differ, so $f'(0)$ does not exist. Continuous, not differentiable: a corner.
+
+**(b)** $f(x) = x^{2/3}$ at 0: the quotient is $\\frac{h^{2/3}}{h} = h^{-1/3}$. As $h\\to 0^+$ this is $+\\infty$; as $h\\to 0^-$, $h^{-1/3} = -|h|^{-1/3} \\to -\\infty$. A cusp: both branches have infinite slope with opposite signs.
+
+**(c)** $f(x) = \\begin{cases} x^2 & x \\le 1 \\\\ ax + b & x > 1\\end{cases}$. Continuity at 1 requires $1 = a + b$. Differentiability requires the left derivative $2x|_{x=1} = 2$ to equal the right derivative $a$, so $a = 2$ and then $b = -1$.
+
+**(d)** $f(x) = x^2\\sin(1/x)$ for $x \\neq 0$, $f(0) = 0$. At 0, $\\frac{f(h)-f(0)}{h} = h\\sin(1/h) \\to 0$ by the squeeze theorem ($|h\\sin(1/h)| \\le |h|$), so $f'(0) = 0$. Yet for $x \\neq 0$, $f'(x) = 2x\\sin(1/x) - \\cos(1/x)$, which has no limit as $x \\to 0$. So $f$ is differentiable everywhere but $f'$ is not continuous at 0.
+
+**Lesson.** Check the two sides of the difference quotient separately, especially at a formula change or a kink. Differentiability is stronger than continuity but does not imply a continuous derivative.`,
       },
       {
-        title: "Integration by parts: ∫ x eˣ dx",
-        body: `The product rule (uv)′ = u′v + uv′ rearranges to ∫ u dv = uv − ∫ v du. For ∫ x eˣ dx choose u = x and dv = eˣ dx, so du = dx and v = eˣ; differentiating the polynomial factor is what simplifies the remainder. Then ∫ x eˣ dx = x eˣ − ∫ eˣ dx = x eˣ − eˣ + C = eˣ(x − 1) + C. Verification by differentiation: the derivative of eˣ(x − 1) is eˣ(x − 1) + eˣ·1 = x eˣ, exactly the integrand, so the antiderivative is correct. The same one-line check catches sign errors in boundary terms on definite versions. Choosing u = eˣ instead would complicate rather than simplify, which is the whole strategic content of the method.`,
+        title: "A mixed bag of derivatives",
+        body: `Differentiate a mixed bag, naming the rule each time.
+
+**(a) Product rule.** $y = x^2\\sin x$: $y' = 2x\\sin x + x^2\\cos x$.
+
+**(b) Chain rule.** $y = (x^2+1)^5$: $y' = 5(x^2+1)^4 \\cdot 2x = 10x(x^2+1)^4$.
+
+**(c) Nested chain.** $y = e^{\\sin x}$: $y' = e^{\\sin x}\\cos x$.
+
+**(d) Quotient rule.** $y = \\frac{x}{x+1}$: $y' = \\frac{1\\cdot(x+1) - x\\cdot 1}{(x+1)^2} = \\frac{1}{(x+1)^2}$.
+
+**(e) Logarithmic differentiation.** $y = x^x$ ($x > 0$): $\\ln y = x\\ln x$, so $\\frac{y'}{y} = \\ln x + 1$ and $y' = x^x(\\ln x + 1)$. The base-is-variable exponent needs this trick; the power rule only covers a constant exponent.
+
+**(f) Higher derivative.** $y = x^4$: $y' = 4x^3$, $y'' = 12x^2$, $y''' = 24x$, $y^{(4)} = 24$, and $y^{(5)} = 0$.
+
+**Lesson.** Identify the outermost structure first (product, quotient, composition), then recurse. The most common exam error is a missing chain factor, as in writing $(e^{\\sin x})' = e^{\\sin x}$ instead of $e^{\\sin x}\\cos x$.`,
       },
       {
-        title: "Variant with two answers: Mean Value Theorem on x³ over [-1, 1]",
-        body: `Take f(x) = x³ on [-1, 1]. Step 1: check the hypotheses. The polynomial is continuous on the closed interval and differentiable on the open interval, so the theorem applies. Step 2: compute the average slope: (f(1) − f(−1))/(1 − (−1)) = (1 − (−1))/2 = 1. Step 3: set the derivative equal to that average. Since f′(x) = 3x², solve 3c² = 1. Why two solutions now? Squaring-type equations can give a positive and a negative root. Here c² = 1/3, so c = 1/√3 or c = −1/√3. Step 4: check membership, the step learners skip. Both values are about 0.577 and −0.577. Both lie strictly inside (−1, 1). So both points work: f′(1/√3) = 3·(1/3) = 1 and f′(−1/√3) = 1 too. Step 5: read the theorem correctly. It promises at least one such c. It never promises exactly one. The slip this variant guards against is stopping after the first root found. In the x² worked example there happened to be one root in the interval. That was luck of the equation, not part of the theorem. Always solve fully, then filter by the open interval.`,
+        title: "Taylor estimates with honest error bounds",
+        body: `Estimate and bound two values with Taylor polynomials.
+
+**(a) $e^{0.1}$ with degree 3.** $e^x = 1 + x + x^2/2 + x^3/6 + R_3$ with $R_3 = e^{c}x^4/24$ for some $c \\in (0, 0.1)$.
+$P_3(0.1) = 1 + 0.1 + 0.005 + 0.00016667 = 1.10516667$, while $e^{0.1} \\approx 1.10517092$, so the error is about $4.2\\times 10^{-6}$.
+Bound: $e^{c} \\le e^{0.1} < 1.11$, so $|R_3| \\le 1.11 \\cdot (0.1)^4/24 \\approx 4.6\\times 10^{-6}$. The bound is tight and honest.
+
+**(b) $\\sin(0.5)$ with degree 3.** $\\sin x = x - x^3/6 + R_3$, and the remainder is bounded by the next term for the alternating series: $|R_3| \\le x^5/120 = 0.03125/120 \\approx 2.6\\times 10^{-4}$.
+$P_3(0.5) = 0.5 - 0.0208333 = 0.4791667$ versus $\\sin 0.5 = 0.4794255$: actual error $2.6\\times 10^{-4}$. ✓
+
+**(c) Radius of convergence.** For $1/(1-x)$ the Maclaurin series is $1 + x + x^2 + \\cdots$, valid only for $|x|<1$. At $x = 2$ the polynomial values $1, 3, 7, 15, \\dots$ diverge while $f(2) = -1$: outside the radius, the Taylor polynomial is not even close as the degree grows.
+
+**Lesson.** A Taylor estimate is a two-part claim: a value and an error bound. The bound comes from the remainder term (Lagrange, alternating, or integral form), not from wishful thinking, and it only applies inside the radius where it is valid.`,
       },
       {
-        title: "Taylor bound for e^0.1, with the error certificate",
-        body: `Step 1: expand eˣ about 0 and truncate after the quadratic term: at x = 0.1 the approximation is 1 + 0.1 + (0.1)²/2 = 1 + 0.1 + 0.005 = 1.105. Step 2: bound the remainder instead of estimating it from the next term alone. Taylor theorem with Lagrange remainder gives error = e^ξ·(0.1)³/6 for some ξ between 0 and 0.1, and since e^ξ ≤ e^0.1 ≈ 1.1052, the error is at most 1.1052·0.001/6 ≈ 0.000185. Step 3: compare with the true value e^0.1 ≈ 1.10517, whose error against 1.105 is about 0.00017, inside the bound as the theorem promises. Step 4: read the certificate correctly: the bound says the approximation is accurate to under 0.0002, and the next-term guess (0.1)³/6 ≈ 0.000167 happens to be close because e^ξ is near 1 here, but only the maximised derivative version is a proof. The contrasting slip is quoting 1.105 as if exact, or worse, expanding about 0 and evaluating at x = 5, where the same three terms give 1 + 5 + 12.5 = 18.5 against e⁵ ≈ 148.4; the remainder factor (x − a)ⁿ⁺¹ is what punishes distance from the centre.`,
+        title: "Mean value theorem, and what happens without differentiability",
+        body: `Apply the mean value theorem, and see what happens when its hypotheses fail.
+
+**(a)** $f(x) = x^2$ on $[1,3]$: the average rate is $(9-1)/(3-1) = 4$. Solve $f'(c) = 2c = 4$: $c = 2 \\in (1,3)$. ✓
+
+**(b)** $f(x) = x^3$ on $[-1,1]$: average rate $\\frac{1-(-1)}{2} = 0$. Solve $3c^2 = 0$: $c = 0$, the only choice, and it is the midpoint by symmetry.
+
+**(c)** $f(x) = |x|$ on $[-1,1]$: continuous, average rate 0, but $f'(x) = \\pm 1$ for $x \\neq 0$ and undefined at 0. There is no $c$ with $f'(c) = 0$. The theorem does not apply because $f$ is not differentiable on $(-1,1)$, and the conclusion really does fail: differentiability is essential.
+
+**(d) Counting roots with Rolle.** For $f(x) = x^3 - 3x + 1$, $f' = 3x^2 - 3$ vanishes only at $\\pm1$. Between any two roots of $f$ there must be a root of $f'$ (Rolle). So $f$ has at most one root in each of $(-\\infty,-1)$, $(-1,1)$, $(1,\\infty)$: at most three. Sign checks: $f(-2) = -1$, $f(-1) = 3$, $f(1) = -1$, $f(2) = 3$. Each adjacent pair changes sign, so there is exactly one root in $(-2,-1)$, one in $(-1,1)$, and one in $(1,2)$: exactly three real roots.
+
+**Lesson.** Rolle/MVT convert information about $f'$ into information about $f$: root counts, monotonicity, and error bounds. Always check the hypotheses first; case (c) is the standard counterexample when differentiability is dropped.`,
       },
       {
-        title: "Lagrange multipliers maximise xy on x + y = 10; saddle in two variables",
-        body: `Step 1: set up ∇f = λ∇g for f(x, y) = xy and constraint g(x, y) = x + y − 10 = 0. The gradient of f is (y, x) and of g is (1, 1), so the equations are y = λ, x = λ and x + y = 10. Step 2: solve: x = y = λ, hence 2λ = 10 and λ = 5, so the unique candidate is (5, 5) with f = 25. Step 3: confirm it is a maximum, not merely a candidate: along the constraint y = 10 − x turns f into 10x − x², a downward parabola maximised at x = 5, and ∇g = (1, 1) is never zero so no singular fence points were skipped. Step 4: classify an unconstrained point for contrast: f(x, y) = x² − y² has ∇f = (2x, −2y) = 0 only at (0, 0), with Hessian diag(2, −2), indefinite, so (0, 0) is a saddle, a minimum along the x-direction and a maximum along the y-direction. Step 5: read λ = 5 marginally: relaxing the constraint to x + y = 10 + ε raises the optimum to ((10 + ε)/2)² ≈ 25 + 5ε, a rate of 5 per unit, matching λ. The exam slip is reporting the Lagrange candidate without the comparison step; solving ∇f = λ∇g finds candidates, values decide.`,
+        title: "Extrema on an interval and an optimisation problem",
+        body: `Find global extrema, then optimise a word problem.
+
+**(a) Closed interval.** $f(x) = x^3 - 3x$ on $[-2,2]$. $f' = 3x^2 - 3 = 0$ gives $x = \\pm1$. Evaluate at critical points and endpoints:
+$f(-2) = -2$, $f(-1) = 2$, $f(1) = -2$, $f(2) = 2$.
+Global maximum 2 at $x = -1$ and $x = 2$; global minimum $-2$ at $x = 1$ and $x = -2$. (Local max at −1 with $f''= -6 < 0$; local min at 1 with $f'' = 6 > 0$.)
+
+**(b) Classifying with the second derivative.** $g(x) = x^4 - 4x^2$: $g' = 4x(x^2-2)$, critical points $0, \\pm\\sqrt2$. $g'' = 12x^2 - 8$: at $\\pm\\sqrt2$, $g'' = 16 > 0$ (local minima, value $-4$); at 0, $g'' = -8 < 0$ (local max, value 0). No endpoints, so these are global: minimum $-4$, maximum 0.
+
+**(c) Word problem.** A rectangle has perimeter 100. With sides $x$ and $50-x$, area $A(x) = x(50-x) = 50x - x^2$ on $(0,50)$. $A' = 50 - 2x = 0$ gives $x = 25$, and $A'' = -2 < 0$ confirms a maximum. The maximum area is $25 \\cdot 25 = 625$: a square.
+
+**Lesson.** On a closed interval, compare critical points *and* endpoints. In a word problem, write the goal as a function of one variable using the constraint, state the domain, and justify that the critical point is the extremum you want.`,
       },
       {
-        title: "Bisection and Newton side by side for the square root of 2",
-        body: `Step 1: bracket with f(x) = x² − 2 on [1, 2]: f(1) = −1 and f(2) = 2, opposite signs. Step 2: bisect. Midpoint 1.5 gives f = 0.25 positive, keep [1, 1.5]. Midpoint 1.25 gives f = −0.4375, keep [1.25, 1.5]. Midpoint 1.375 gives f = −0.109375, keep [1.375, 1.5]. Midpoint 1.4375 gives f ≈ 0.0664 positive, keep [1.375, 1.4375]. After 4 steps the width is 1/16 = 0.0625, and the root √2 ≈ 1.4142 sits inside as promised. Step 3: Newton from x₀ = 1 with iteration (x + 2/x)/2: x₁ = 1.5, x₂ = (1.5 + 2/1.5)/2 ≈ 1.41667, x₃ ≈ (1.41667 + 1.41176)/2 ≈ 1.41422. Step 4: compare guarantees: bisection needed a sign bracket and four halvings to know the root within ±0.03125 with certainty, while Newton reached a comparable accuracy in two steps but only because the start was close and f′ = 2x stayed safely nonzero. Step 5: the secant variant from starts 1 and 1.5 uses midpoint-free updating: next guess 1.5 − 0.25·(0.5/2.5) = 1.4, then slope 2.9 between 1.4 and 1.5 gives about 1.4138, between bisection certainty and Newton speed.`,
+        title: "Every indeterminate form",
+        body: `Compute limits in every standard indeterminate form.
+
+**(a) $0/0$.** $\\lim_{x\\to0}\\frac{1-\\cos x}{x^2} = \\lim\\frac{\\sin x}{2x} = \\lim\\frac{\\cos x}{2} = \\frac12$.
+
+**(b) $0\\cdot(-\\infty)$.** $\\lim_{x\\to0^+} x\\ln x$: rewrite as $\\frac{\\ln x}{1/x}$ (now $-\\infty/\\infty$), derivative quotient $\\frac{1/x}{-1/x^2} = -x \\to 0$.
+
+**(c) $1^\\infty$.** $\\lim_{x\\to\\infty}(1+1/x)^x$. Let $y = (1+1/x)^x$; then $\\ln y = x\\ln(1+1/x) = \\frac{\\ln(1+1/x)}{1/x}$. With $u = 1/x \\to 0$: $\\frac{\\ln(1+u)}{u} \\to 1$, so $\\ln y \\to 1$ and $y \\to e$.
+
+**(d) $\\infty-\\infty$.** $\\lim_{x\\to1^+}\\left(\\frac{1}{\\ln x} - \\frac{1}{x-1}\\right)$. Combine: $\\frac{x-1-\\ln x}{(x-1)\\ln x}$ (0/0). One application gives $\\frac{1-1/x}{\\ln x + (x-1)/x} = \\frac{x-1}{x\\ln x + x - 1}$ (still 0/0); another gives $\\frac{1}{\\ln x + 2} \\to \\frac12$.
+
+**(e) A failure of L'Hôpital.** $\\lim_{x\\to\\infty}\\frac{\\sin x}{x} = 0$ by the squeeze theorem ($|\\sin x| \\le 1$), yet the derivative quotient $\\cos x$ has no limit. The rule cannot be applied, but the original limit exists: if the derivative quotient fails, the original may still succeed.
+
+**Lesson.** Identify the form first, rewrite products and powers into quotients (logs for powers), and stop relying on L'Hôpital as soon as the form is not indeterminate.`,
       },
       {
-        title: "Quadratic interpolation, then Simpson beats trapezoid on x²",
-        body: `Step 1: interpolate (0, 0), (1, 1) and (2, 5). Let P(x) = ax² + bx + c. The first point gives c = 0; the second gives a + b = 1; the third gives 4a + 2b = 5. Doubling the second equation and subtracting from the third gives 2a = 3, so a = 3/2 and b = −1/2. Thus P(x) = (3/2)x² − (1/2)x, and P(1) = 1, P(2) = 5 check. Step 2: interpolate between nodes at x = 1.5: P(1.5) = (3/2)(2.25) − 0.75 = 3.375 − 0.75 = 2.625. The error formula explains why this is trusted inside [0, 2] and distrusted at, say, x = 10, where the product (x − 0)(x − 1)(x − 2) is huge. Step 3: integrate f(x) = x² on [0, 2] numerically. Trapezoid on one panel: ((f(0) + f(2))/2)·2 = (0 + 4)/2·2 = 4, an overestimate because the chord lies above the convex curve. Step 4: Simpson with midpoint 1: ((2 − 0)/6)·(f(0) + 4f(1) + f(2)) = (1/3)(0 + 4 + 4) = 8/3 ≈ 2.6667, matching the exact integral ∫₀² x² dx = 8/3. Step 5: moral: Simpson is exact here because the integrand is a quadratic (and it remains exact for cubics), while trapezoid pays for replacing a curved graph by a chord. Composite trapezoid would converge only as panels multiply, at the h² rate.`,
+        title: "Substitution, parts and partial fractions",
+        body: `Evaluate two definite integrals and two indefinite ones.
+
+**(a) Substitution.** $\\int_0^{\\pi/2}\\sin x\\cos x\\,dx$: with $u = \\sin x$, $du = \\cos x\\,dx$ and the limits become $0 \\to 1$:
+$\\int_0^1 u\\,du = \\frac12$. (Double-angle check: $\\sin x\\cos x = \\frac12\\sin 2x$, integral $\\left[-\\frac14\\cos 2x\\right]_0^{\\pi/2} = \\frac14 + \\frac14 = \\frac12$.)
+
+**(b) Substitution with a log.** $\\int_0^1 \\frac{x}{x^2+1}\\,dx$: $u = x^2+1$, $du = 2x\\,dx$:
+$\\frac12\\int_1^2 \\frac{du}{u} = \\frac12\\ln 2$.
+
+**(c) By parts.** $\\int x e^x\\,dx = x e^x - \\int e^x\\,dx = (x-1)e^x + C$. Differentiate back: $e^x + (x-1)e^x = xe^x$. ✓
+
+**(d) Partial fractions.** $\\frac{1}{x^2-1} = \\frac12\\left(\\frac{1}{x-1} - \\frac{1}{x+1}\\right)$, so
+$\\int \\frac{dx}{x^2-1} = \\frac12\\ln\\left|\\frac{x-1}{x+1}\\right| + C$.
+
+**Lesson.** Choose the technique by shape: a factor and its derivative suggest substitution; a product of unlike types (polynomial × exponential, log alone) suggests parts; a proper rational function suggests partial fractions. With definite integrals, either change the limits with the variable or convert back before substituting.`,
       },
       {
-        title: "Secant iteration for x² − 2 from two starting guesses",
-        body: `Step 1: start secant iteration for f(x) = x² − 2 at x₀ = 1 and x₁ = 1.5, with f values −1 and 0.25. The secant line through these points has slope (0.25 − (−1))/(1.5 − 1) = 1.25/0.5 = 2.5. Step 2: its x-intercept is x₂ = 1.5 − 0.25/2.5 = 1.5 − 0.1 = 1.4, with f(1.4) = 1.96 − 2 = −0.04. Step 3: update using the two most recent guesses (1.5, 1.4): slope = (0.25 − (−0.04))/(1.5 − 1.4) = 0.29/0.1 = 2.9, giving x₃ = 1.4 − (−0.04)/2.9 ≈ 1.4 + 0.0138 = 1.4138, against √2 ≈ 1.41421. Step 4: note what was never needed: no derivative f′(x) = 2x was evaluated, which is the secant selling point when derivative formulas are unavailable or costly. Step 5: note the failure guard: if two successive f values coincide the slope divides by zero, and a poor opening pair can send secant iterates wandering, so a sign bracket kept in reserve (the false-position hybrid idea) is the practical safety net. Accuracy went from errors 0.414, 0.086, 0.014, 0.0004 across the iterates, faster than bisection and without Newton tangent risk.`,
+        title: "Four improper integrals",
+        body: `Decide convergence for four improper integrals.
+
+**(a)** $\\int_1^\\infty \\frac{dx}{x^2} = \\lim_{R\\to\\infty}\\left[-\\frac1x\\right]_1^R = \\lim\\left(1 - \\frac1R\\right) = 1$: converges ($p = 2 > 1$).
+
+**(b)** $\\int_0^1 \\frac{dx}{\\sqrt x} = \\lim_{\\epsilon\\to0^+}\\left[2\\sqrt x\\right]_\\epsilon^1 = 2$: converges ($p = 1/2 < 1$ at 0).
+
+**(c)** $\\int_2^\\infty \\frac{dx}{x\\ln x}$. Substitute $u = \\ln x$: $\\int_{\\ln 2}^\\infty \\frac{du}{u}$, which diverges logarithmically. The integrand tends to 0, yet the area is infinite: a useful reminder that decay to 0 is not enough.
+
+**(d)** $\\int_{-1}^1 \\frac{dx}{x^2}$ must be split at 0: both $\\int_0^1 \\frac{dx}{x^2}$ and $\\int_{-1}^0$ diverge (each equals $\\lim [ -1/x ] = \\infty$). So the whole integral diverges. The naive antiderivative gives $\\left[-1/x\\right]_{-1}^{1} = -2$, a negative "area" for a positive function: proof that the FTC does not apply across a singularity.
+
+**Lesson.** Locate every singularity, split the interval, and test each piece with the p-test or comparison. Never apply an antiderivative across a point where the integrand is undefined.`,
+      },
+      {
+        title: "Five series",
+        body: `Decide convergence for five series.
+
+**(a) Geometric.** $\\sum_{n\\ge0}(2/3)^n = \\frac{1}{1-2/3} = 3$, since $|r| = 2/3 < 1$.
+
+**(b) Harmonic.** $\\sum 1/n$ diverges. Group terms: $\\frac{1}{2} + (\\frac13+\\frac14) + (\\frac15+\\dots+\\frac18) + \\dots \\ge \\frac12 + \\frac12 + \\frac12 + \\dots \\to \\infty$. The terms go to 0, so the divergence test says nothing; the blocks do the work.
+
+**(c) Alternating harmonic.** $\\sum (-1)^{n+1}/n$ converges by the alternating series test ($1/n$ decreases to 0). It is not absolutely convergent, since $\\sum 1/n$ diverges. Its sum is $\\ln 2$ (from the Taylor series of $\\ln(1+x)$ at $x=1$, with care).
+
+**(d) Ratio test.** $\\sum \\frac{n!}{n^n}$: $\\left|\\frac{a_{n+1}}{a_n}\\right| = \\left(\\frac{n}{n+1}\\right)^n \\to \\frac1e < 1$, so it converges.
+
+**(e) Exponential series.** $\\sum \\frac{2^n}{n!}$: ratio $2/(n+1) \\to 0 < 1$, converges (to $e^2$). The factorial beats every exponential.
+
+**Lesson.** Match the shape to the test: powers of a constant → geometric; powers of n → p-series; factorials or exponentials → ratio; alternating signs → alternating test, then check absolute convergence separately. When the ratio limit is 1, fall back.`,
+      },
+      {
+        title: "Ordering growth rates",
+        body: `Order and compare growth rates.
+
+**(a) Ordering.** $\\log n \\prec \\sqrt n \\prec n \\prec n\\log n \\prec n^2 \\prec 2^n \\prec n! \\prec n^n$ (all as $n\\to\\infty$).
+
+**(b) $\\log n = o(\\sqrt n)$.** Let $t = \\sqrt n$, so $\\log n = 2\\log t$. Then $\\frac{2\\log t}{t} \\to 0$ (for instance by L'Hôpital: $\\frac{2/t}{1} \\to 0$). Powers beat logarithms.
+
+**(c) $n^2 = o(2^n)$.** Consider $q_n = n^2/2^n$. Then $q_{n+1}/q_n = \\left(\\frac{n+1}{n}\\right)^2 \\cdot \\frac12 \\to \\frac12 < 1$, so $q_n$ decreases geometrically to 0 after some point. (Or apply L'Hôpital twice to $\\frac{x^2}{2^x}$.) Exponentials beat every polynomial.
+
+**(d) $2^n = o(n!)$.** $q_n = 2^n/n!$ satisfies $q_{n+1}/q_n = \\frac{2}{n+1} \\to 0 < 1$, so $q_n \\to 0$. Factorials beat exponentials.
+
+**(e) Why it matters.** An $\\Theta(n\\log n)$ sort on $n = 10^6$ does about $2\\times 10^7$ basic steps; an $\\Theta(n^2)$ sort does $10^{12}$: roughly 50,000 times more, which is the difference between seconds and days. The same distinction decides whether an algorithm is practical at scale.
+
+**Lesson.** To compare $f$ and $g$, study $f/g$ (ratio, L'Hôpital, or a known standard limit). Constants and log bases are irrelevant to $\\Theta$, but the choice between polynomial and exponential classes is decisive.`,
+      },
+      {
+        title: "Bisection, Newton and Simpson compared",
+        body: `Compare numerical methods on the same problem.
+
+**(a) Bisection for $\\sqrt2$** (root of $x^2 - 2$ on $[1,2]$): midpoints $1.5$ ($f>0$ → $[1,1.5]$), $1.25$ ($f<0$ → $[1.25,1.5]$), $1.375$ ($f<0$ → $[1.375,1.5]$), $1.4375$ ($f>0$ → $[1.375,1.4375]$), … After $k$ steps the error is at most $1/2^{k+1}$: about 3.3 steps per decimal digit, guaranteed.
+
+**(b) Newton for $\\sqrt2$** from $x_0 = 1$: $x_{k+1} = x_k - \\frac{x_k^2-2}{2x_k} = \\frac12\\left(x_k + \\frac{2}{x_k}\\right)$.
+$x_1 = 1.5$, $x_2 = 1.4166667$, $x_3 = 1.4142157$, $x_4 = 1.4142136$.
+Errors: $8.6\\times10^{-2}$, $2.4\\times10^{-3}$, $2.1\\times10^{-6}$, $1.2\\times10^{-12}$: roughly squaring each step (two digits, then four, then ten). Fast but start-dependent.
+
+**(c) Newton can fail.** For $f(x) = x^3 - 2x + 2$ starting at $x_0 = 0$: $x_1 = 0 - 2/(-2) = 1$, and $x_2 = 1 - 1/1 = 0$: a 2-cycle. Good starts and $f' \\neq 0$ matter.
+
+**(d) Quadrature on $\\int_0^1 x^2\\,dx = 1/3$** with $n = 2$ ($h = 1/2$): trapezoid $\\frac{h}{2}[f(0)+2f(1/2)+f(1)] = \\frac14[0+0.5+1] = 0.375$; Simpson $\\frac{h}{3}[f(0)+4f(1/2)+f(1)] = \\frac{1/6}[0+1+1] = 1/3$, exact because Simpson is exact for cubics.
+
+**Lesson.** Bisection trades speed for a guarantee; Newton trades a guarantee for speed; quadrature rules trade simplicity for order of accuracy. Know the hypotheses of each before choosing.`,
+      },
+      {
+        title: "Binary search and logarithms",
+        body: `Binary search on a sorted array of $n$ elements: after $k$ comparisons at most $n/2^{k}$ candidates remain, so we need $n/2^{k} < 1$, i.e. $k > \\log_2 n$. The worst case is $\\lceil \\log_2(n+1)\\rceil$ comparisons.
+
+Numbers: $\\log_2 1000 \\approx 9.97$ (so 10 comparisons), $\\log_2 10^{6} \\approx 19.9$ (20), and $\\log_2 10^{9} \\approx 29.9$ (30). Each factor of 1000 in input size costs only ten more comparisons, while linear search would need $n$ comparisons: $10^9$ versus 30.
+
+Why logarithms are the right language: the recurrence $T(n) = T(n/2) + 1$ unrolls to $T(n) = \\log_2 n + T(1) = \\Theta(\\log n)$. Analytically, the derivative $(\\ln x)' = 1/x$ is positive but decreasing, so $\\log$ grows without bound yet ever more slowly (concave). Comparing to linear: $\\lim_{x\\to\\infty}\\frac{\\ln x}{x} = 0$ by L'Hôpital, so $\\log n = o(n)$.
+
+The same logarithm appears whenever an algorithm discards a constant fraction of the input each step: balanced tree search, exponentiation by squaring, bit-length of a number. The base changes the constant only, which is why $\\Theta(\\log n)$ is written without a base.
+
+**Lesson.** A recurrence that halves the input gives logarithmic time; the derivative and limit tools explain the shape, while the recurrence explains the exact count.`,
+      },
+      {
+        title: "Gradient descent on a quadratic",
+        body: `Gradient descent is calculus driving an algorithm. Minimise $f(w) = (w-3)^2 + 1$ with the update $w_{k+1} = w_k - \\eta f'(w_k)$, where $\\eta > 0$ is the learning rate.
+
+Here $f'(w) = 2(w-3)$, so
+$w_{k+1} = w_k - 2\\eta(w_k - 3) = (1-2\\eta)w_k + 6\\eta$.
+The fixed point is $w^{*} = 3$ (the minimiser). Subtract 3 from both sides: the error $e_k = w_k - 3$ obeys
+$e_{k+1} = (1-2\\eta)e_k$.
+This is a fixed-point iteration with multiplier $|1-2\\eta|$, so it converges iff $|1-2\\eta| < 1$, i.e. $0 < \\eta < 1$. With $\\eta = 1/4$ the error halves every step; with $\\eta = 1$ it flips sign forever ($e_{k+1} = -e_k$); with $\\eta = 3/2$ it doubles and diverges.
+
+Trace from $w_0 = 0$ with $\\eta = 1/4$:
+$w_1 = 1.5$, $w_2 = 2.25$, $w_3 = 2.625$, errors $3, 1.5, 0.75, 0.375$.
+The objective falls too: $f(0) = 10$, $f(1.5) = 3.25$, $f(2.25) = 1.5625$, approaching 1 from above.
+
+Also note that Newton's method would jump to 3 in one step for this quadratic, because $w - f/f' = w - \\frac{(w-3)^2+1}{2(w-3)}$ is not exactly 3 (the +1 spoils it) but converges quadratically. Gradient descent is simpler and more general, but the step size decides everything.
+
+**Lesson.** Stability of an iterative algorithm is a derivative question: the error multiplier is $g'(w^{*})$ for the iteration $g(w) = w - \\eta f'(w)$, and convergence needs its absolute value below 1.`,
+      },
+      {
+        title: "Harmonic numbers and integral bounds",
+        body: `The harmonic numbers $H_n = 1 + \\frac12 + \\dots + \\frac1n$ are the standard example of logarithmic growth in algorithm analysis.
+
+Bound them by integrals. Since $1/x$ is decreasing, on $[k, k+1]$ we have $\\frac{1}{k+1} \\le \\int_k^{k+1}\\frac{dx}{x} \\le \\frac1k$. Summing from $k = 1$ to $n-1$:
+$H_n - 1 \\le \\ln n \\le H_n - \\frac1n$,
+so $\\ln(n+1) \\le H_n \\le 1 + \\ln n$. Hence $H_n = \\Theta(\\log n)$, and since $\\ln n \\to \\infty$, the harmonic series diverges: a second proof of $\\sum 1/n = \\infty$, now by the fundamental theorem.
+
+Numbers: $H_{10} = 2.92897$, while $\\ln 11 = 2.39790$ and $1 + \\ln 10 = 3.30259$ bracket it. $H_{1000} \\approx 7.48547$, and $\\ln 1001 \\approx 6.90875$, so the gap is slowly widening (it tends to the Euler–Mascheroni constant $\\gamma \\approx 0.5772$).
+
+Where it shows up: expected comparisons in quicksort are about $2n\\ln n$; the coupon-collector waiting time is $nH_n$; a loop that runs $n/k$ steps for each $k$ totals $nH_n = \\Theta(n\\log n)$; and the amortised analysis of growable arrays often sums harmonic-like series.
+
+**Lesson.** Integrals bound sums: when a summand is monotone, compare it with an integral of the same function. This is how $\\sum 1/n$, $\\sum 1/n^2$, and $H_n$ get their exact growth class without computing the sum.`,
       },
     ],
     exam: [
       {
-        question: `PYQ — GATE CSE 2024, Session 1, Q11, 1-mark MCQ. Let f(x) = max{x, x³}. Where is f not differentiable? Official answer: Option D, {−1, 0, 1}.`,
-        answer: `The active formula can change only where the branches are equal: x = x³ gives x(x − 1)(x + 1) = 0, candidates −1, 0, 1. Branch comparison: for x < −1, x³ < x so f = x; for −1 < x < 0, x³ > x so f = x³; for 0 < x < 1, f = x; for x > 1, f = x³. Derivatives are 1 for branch x and 3x² for branch x³. One-sided slopes: at −1, left 1 versus right 3; at 0, left 0 versus right 1; at 1, left 1 versus right 3. Slopes differ at every switching point, so f is non-differentiable at all three, giving {−1, 0, 1}. Any option omitting one point fails because the slope mismatch there is direct; and the tempting shortcut "non-differentiable exactly at intersections" is wrong in general — matching branch derivatives at a crossing would leave the join differentiable.`,
+        question: `GATE-style MCQ (1 mark). $\\lim_{x\\to 0}\\frac{e^{3x}-1}{x}$ equals
+
+(A) 0
+(B) 1
+(C) 3
+(D) $e^3$`,
+        answer: `The correct choice is **(C): 3**.
+
+Rewrite using the standard limit $\\frac{e^u-1}{u}\\to 1$ with $u = 3x$:
+$\\frac{e^{3x}-1}{x} = 3\\cdot\\frac{e^{3x}-1}{3x} \\to 3\\cdot 1 = 3$.
+
+L'Hôpital agrees: $\\frac{3e^{3x}}{1} \\to 3$.
+
+Trap: the exponent's coefficient multiplies the answer; $(e^{3x}-1)/x$ is not 1. Option (B) confuses it with $(e^x-1)/x$.
+`,
       },
       {
-        question: `PYQ — GATE CSE 2025, Session 1, Q31, 1-mark NAT. Let f(x) = ax + b for x < 1 and f(x) = x³ + x² + 1 for x ≥ 1. If f is differentiable everywhere, find b. Official answer: −2.`,
-        answer: `Differentiability at the join x = 1 needs two conditions. Derivative match: the left derivative is a, while the right derivative is 3x² + 2x, which at x = 1 equals 3 + 2 = 5, so a = 5. Continuity: the left limit a + b must equal the right-side value at x = 1, namely 1 + 1 + 1 = 3, giving a + b = 3. Substituting a = 5 yields b = 3 − 5 = −2. The two failure modes are instructive: matching derivatives alone leaves b free (a one-parameter family of functions with a corner in value), and matching values alone leaves the corner in slope; only both equalities together pin down (a, b) = (5, −2). This values-then-derivatives order is the reliable piecewise workflow.`,
+        question: `GATE-style MCQ (1 mark). Let $f(x) = |x|$. Which statement is TRUE at $x = 0$?
+
+(A) $f$ is continuous and differentiable
+(B) $f$ is continuous but not differentiable
+(C) $f$ is differentiable but not continuous
+(D) $f$ is neither continuous nor differentiable`,
+        answer: `The correct choice is **(B)**.
+
+Continuity: $|x| \\to 0 = f(0)$, so $f$ is continuous. Differentiability: the difference quotient is $|h|/h$, equal to $1$ for $h>0$ and $-1$ for $h<0$. The one-sided limits differ, so $f'(0)$ does not exist.
+
+(A) is false because of the corner; (C) is impossible: differentiability implies continuity; (D) is false because continuity holds.
+
+Trap: "continuous" is not "smooth". A corner is the standard example where the two notions separate.
+`,
       },
       {
-        question: `PYQ — GATE CSE 2023, Q28, 1-mark MSQ. For f(x) = x³ + 15x² − 33x − 36, the true statements include that f has a local maximum and a local minimum. Official key: options B and D.`,
-        answer: `Differentiate: f′(x) = 3x² + 30x − 33 = 3(x + 11)(x − 1), so critical points are x = −11 and x = 1. Second derivative f″(x) = 6x + 30: at x = −11, f″ = −66 + 30 = −36 < 0, a local maximum; at x = 1, f″ = 36 > 0, a local minimum. Those are statements B and D, the official key. Statements claiming a global maximum or global minimum over all reals fail: as x → +∞ the cubic tends to +∞ and as x → −∞ to −∞, so neither global extremum exists. The trap is reading "local" loosely — the second derivative test classifies neighbourhoods only, and the word local in the stem is load-bearing.`,
+        question: `GATE-style MCQ (1 mark). To which function can Rolle's theorem be applied on $[-1, 1]$?
+
+(A) $f(x) = |x|$
+(B) $f(x) = 1/x$
+(C) $f(x) = x^2 - 1$
+(D) $f(x) = x^3$`,
+        answer: `The correct choice is **(C)**.
+
+Rolle needs continuity on $[-1,1]$, differentiability on $(-1,1)$, and equal endpoint values. For $x^2-1$: a polynomial (continuous and differentiable everywhere) and $f(-1) = f(1) = 0$. The conclusion $f'(c) = 2c = 0$ gives $c = 0$. ✓
+
+- **(A)** is continuous but not differentiable at 0, and the conclusion fails: no $c$ has $f'(c)=0$ since $f' = \\pm1$.
+- **(B)** is not defined at 0, so it is not continuous on $[-1,1]$ (and not bounded).
+- **(D)** is differentiable but $f(-1) = -1 \\neq 1 = f(1)$: the equal-endpoints hypothesis fails (that is exactly why $x^3$ can be strictly increasing).
+
+Trap: all three hypotheses matter, and (A) shows the conclusion can genuinely fail without differentiability.
+`,
       },
       {
-        question: `Practice: (a) Find the left and right limits of |x|/x at 0. (b) Is |x| differentiable at 0?`,
-        answer: `(a) For x < 0, |x| = −x so |x|/x = −1 constantly, left limit −1. For x > 0, |x| = x so |x|/x = 1, right limit 1. The one-sided limits exist but disagree, so the two-sided limit does not exist. (b) |x| is continuous at 0 (value 0, both one-sided limits 0), but its left derivative is −1 and right derivative is 1, so it is not differentiable at 0. Together these miniatures carry the two big distinctions: a limit needs agreement of approaches, not merely good behaviour on each side, and continuity does not imply differentiability — the corner at 0 is the permanent counterexample.`,
+        question: `GATE-style MCQ (1 mark). $\\int_0^1 x e^{x^2}\\,dx$ equals
+
+(A) $\\frac{e-1}{2}$
+(B) $e - 1$
+(C) $\\frac{e^2-1}{2}$
+(D) $\\frac12$`,
+        answer: `The correct choice is **(A): $\\frac{e-1}{2}$**.
+
+Substitute $u = x^2$, $du = 2x\\,dx$; the limits $x=0,1$ become $u=0,1$:
+$\\int_0^1 x e^{x^2}dx = \\frac12\\int_0^1 e^u\\,du = \\frac12(e-1)$.
+
+(B) forgets the $1/2$ from $du = 2x\\,dx$. (C) would come from $e^{2u}$ or limits up to 2, i.e. $\\int_0^2 e^u du/2$. (D) is the value of $\\int_0^1 x\\,dx$, ignoring the exponential.
+
+Trap: the substitution factor $1/2$ is the most common slip.
+`,
       },
       {
-        question: `Practice: For f(x) = x³ − 3x on the closed interval [0, 2], find the global maximum and global minimum.`,
-        answer: `Step 1: differentiate. f′(x) = 3x² − 3 = 3(x − 1)(x + 1), so the only critical point inside [0, 2] is x = 1. Step 2: evaluate every candidate, including endpoints. f(0) = 0. f(1) = 1 − 3 = −2. f(2) = 8 − 6 = 2. Step 3: compare the values. The largest candidate value is 2 at the endpoint x = 2, so that is the global maximum. The smallest is −2 at x = 1, so that is the global minimum. The tempting answer misses the global maximum entirely: it reports only the turning point x = 1 and forgets that endpoints are candidates on a closed interval. A critical point can classify a local low while an endpoint quietly holds the global high. Always list candidates first, evaluate second, compare third.`,
+        question: `GATE-style MCQ (1 mark). Which series DIVERGES?
+
+(A) $\\sum_{n\\ge1} \\frac{1}{n^2}$
+(B) $\\sum_{n\\ge0} \\frac{1}{2^n}$
+(C) $\\sum_{n\\ge1} \\frac{1}{n}$
+(D) $\\sum_{n\\ge1} \\frac{1}{n^3}$`,
+        answer: `The correct choice is **(C)**: the harmonic series $\\sum 1/n$ diverges.
+
+Group terms: $\\frac12 + (\\frac13+\\frac14) + (\\frac15+\\dots+\\frac18) + \\dots \\ge \\frac12 + \\frac12 + \\frac12 + \\dots$, which is unbounded. Its partial sums grow like $\\ln n$.
+
+The others converge: (A) and (D) are p-series with $p = 2, 3 > 1$; (B) is geometric with ratio $1/2 < 1$ (sum 2).
+
+Trap: the terms of the harmonic series tend to 0, so the divergence test is inconclusive; "terms → 0" does not imply convergence.
+`,
       },
       {
-        question: `Practice: (a) Quadratic Taylor approximation to e^0.1 about 0 is: (A) 1.105 (B) 1.1 (C) 1.10517 exactly (D) 1.15. (b) True or false: the remainder after the quadratic term is zero.`,
-        answer: `(a) The approximation is 1 + 0.1 + 0.01/2 = 1.105, option A. Option B stops at the linear term. Option C is wrong because 1.10517 is the true value to five decimals, not the quadratic polynomial, whose error is about 0.00017. Option D has no derivation. (b) False. The remainder is e^ξ·(0.1)³/6 for the full exponential, nonzero here, merely small. The remainder vanishes identically only when all higher derivatives vanish, i.e. for polynomials already exhausted by the retained terms, not for eˣ.`,
+        question: `GATE-style MCQ (1 mark). If $f$ is differentiable at $a$, which statement is NECESSARILY true?
+
+(A) $f'$ is continuous at $a$
+(B) $f$ is continuous at $a$
+(C) $f$ has a local extremum at $a$
+(D) $f''(a)$ exists`,
+        answer: `The correct choice is **(B)**.
+
+Differentiability at $a$ implies continuity at $a$: $f(a+h)-f(a) = h\\cdot\\frac{f(a+h)-f(a)}{h} \\to 0\\cdot f'(a) = 0$.
+
+Why the others fail:
+- **(A)** is false in general: $f(x) = x^2\\sin(1/x)$ (with $f(0)=0$) is differentiable at 0 but $f'$ has no limit there.
+- **(C)** is false: $f(x) = x$ is differentiable at 0 with neither a max nor a min.
+- **(D)** is false: $f(x) = x^2\\sin(1/x)$ again, or simply $f(x) = |x|x$ at 0: $f'$ exists but is not differentiable at 0.
+
+Trap: the implication goes one way only. Continuous does not imply differentiable, and differentiable does not imply a continuous derivative or a second derivative.
+`,
       },
       {
-        question: `Practice: (a) Maximise xy subject to x + y = 10 using Lagrange multipliers; give the point and value. (b) Classify (0, 0) for f(x, y) = x² − y².`,
-        answer: `(a) ∇f = (y, x) and ∇g = (1, 1), so y = λ, x = λ with x + y = 10 gives x = y = 5 and maximum value 25. The candidate becomes a maximum because substituting y = 10 − x gives the downward parabola 10x − x², and λ = 5 is also the marginal rate of the optimum under relaxing the constraint. (b) (0, 0) is a saddle point: both partials vanish but the Hessian diag(2, −2) is indefinite, a minimum along x and a maximum along y. Calling it a minimum because x² dominates the first read, or a maximum by symmetry, both miss that the two directions disagree.`,
+        question: `GATE-style MCQ (1 mark). $\\lim_{x\\to\\infty}\\frac{\\ln x}{x^2}$ equals
+
+(A) $\\infty$
+(B) 0
+(C) 1
+(D) $\\frac12$`,
+        answer: `The correct choice is **(B): 0**.
+
+The form is $\\infty/\\infty$, so L'Hôpital applies: $\\frac{1/x}{2x} = \\frac{1}{2x^2} \\to 0$. More generally $\\ln x = o(x^\\epsilon)$ for every $\\epsilon > 0$, so any positive power of $x$ beats the logarithm.
+
+Options (C) and (D) confuse the behaviour near $x=1$ with behaviour at infinity; (A) would be the limit of $x^2/\\ln x$.
+
+Trap: at $x = 1$ the value is 0, but the limit at infinity is what is asked, and it is also 0 for a different reason: the denominator grows polynomially.
+`,
       },
       {
-        question: `Practice: (a) Bisection on an interval of width 1: how many steps guarantee width below 0.001? (b) First Newton iterate for x² − 2 starting at x₀ = 1? (c) Why does bisection fail on 1/x over [−1, 1]?`,
-        answer: `(a) Width after n steps is 1/2ⁿ, and 2¹⁰ = 1024, so 10 steps guarantee width below 0.001. Nine steps give width about 0.00195, which does not meet the target. (b) x₁ = 1 − (1 − 2)/2 = 1.5. Answering 1.4142 reports the limit, not the first iterate. (c) The endpoint values are −1 and 1, an apparent sign bracket, but 1/x is discontinuous at 0 and has no root anywhere; bisection hypotheses require continuity on the whole interval, and the midpoint steps would chase the asymptote rather than a zero.`,
+        question: `GATE-style MCQ (1 mark). The function $f(x) = x^3 - 3x$ has a local maximum at
+
+(A) $x = -1$
+(B) $x = 1$
+(C) $x = 0$
+(D) $x = 2$`,
+        answer: `The correct choice is **(A): $x = -1$**.
+
+$f' = 3x^2 - 3 = 3(x-1)(x+1)$, so the stationary points are $\\pm1$. $f'' = 6x$: at $x = -1$, $f'' = -6 < 0$ (local maximum); at $x = 1$, $f'' = 6 > 0$ (local minimum). Values: $f(-1) = 2$, $f(1) = -2$.
+
+$x = 0$ is not stationary ($f'(0)=-3$) and $x=2$ is an endpoint of no interval here; neither is a local maximum.
+
+Trap: solving $f'=0$ gives both candidates; the sign of $f''$ (or a sign chart) decides which is which.
+`,
       },
       {
-        question: `Practice: (a) Linear interpolation between (0, 0) and (4, 5) at x = 1 gives what? (b) Simpson with one panel on [0, 2] for x² gives what, and trapezoid gives what?`,
-        answer: `(a) The chord is P(x) = (5/4)x, so P(1) = 1.25. The midpoint of the y-values, 2.5, answers x = 2 instead and is the common slip here. (b) Simpson: (2/6)(f(0) + 4f(1) + f(2)) = (1/3)(0 + 4 + 4) = 8/3 ≈ 2.667, the exact integral. Trapezoid: ((0 + 4)/2)·2 = 4, overestimating because the chord lies above the convex parabola. Simpson needs the midpoint evaluation, and composite Simpson in general needs an even number of panels.`,
+        question: `GATE-style written question (2 marks). Evaluate $\\lim_{x\\to0}\\frac{1-\\cos x}{x\\sin x}$.`,
+        answer: `The form is $0/0$, so apply L'Hôpital:
+$\\frac{1-\\cos x}{x\\sin x} \\to \\frac{\\sin x}{\\sin x + x\\cos x}$.
+This is still $0/0$ at 0 (numerator 0, denominator 0), so apply again:
+$\\frac{\\cos x}{\\cos x + \\cos x - x\\sin x} = \\frac{\\cos x}{2\\cos x - x\\sin x} \\to \\frac{1}{2}$.
+So the limit is **1/2**.
+
+Alternative with standard limits: $\\frac{1-\\cos x}{x^2} \\cdot \\frac{x}{\\sin x} \\to \\frac12 \\cdot 1 = \\frac12$.
+
+Trap: stopping after the first application (the form is still indeterminate) or cancelling $\\sin x$ incorrectly (the denominator is a sum, not a product).
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Find every $c \\in (0,2)$ guaranteed by the mean value theorem for $f(x) = x^3 - x$ on $[0,2]$.`,
+        answer: `The hypotheses hold: $f$ is a polynomial, so continuous on $[0,2]$ and differentiable on $(0,2)$.
+
+Average rate: $\\frac{f(2)-f(0)}{2-0} = \\frac{(8-2)-0}{2} = 3$.
+
+Set $f'(c) = 3$: $3c^2 - 1 = 3 \\Rightarrow c^2 = 4/3 \\Rightarrow c = \\pm\\frac{2}{\\sqrt3}$. Only $c = 2/\\sqrt3 \\approx 1.155$ lies in $(0,2)$.
+
+So the MVT point is $c = 2/\\sqrt3$. Check: $f'(2/\\sqrt3) = 3(4/3) - 1 = 3$. ✓
+
+Trap: solve the equation and then filter by the open interval; the negative root is outside.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Find the global maximum and minimum of $f(x) = x^4 - 2x^2$ on $[-2, 2]$, and list all local extrema.`,
+        answer: `$f'(x) = 4x^3 - 4x = 4x(x-1)(x+1)$, so the critical points are $x = -1, 0, 1$. Evaluate at critical points and endpoints:
+$f(-2) = 16 - 8 = 8$, $f(-1) = 1 - 2 = -1$, $f(0) = 0$, $f(1) = -1$, $f(2) = 8$.
+
+Global maximum: **8** (at $x = \\pm2$, endpoints). Global minimum: **−1** (at $x = \\pm1$).
+
+Local extrema from $f'' = 12x^2 - 4$: at $x = \\pm1$, $f'' = 8 > 0$ (local minima, −1); at $x = 0$, $f'' = -4 < 0$ (local maximum, 0).
+
+Trap: the global maximum here is at the endpoints, not at the local maximum $x=0$: always compare all candidates.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Evaluate $\\int x\\ln x\\,dx$ for $x > 0$.`,
+        answer: `Use integration by parts with $u = \\ln x$ and $dv = x\\,dx$: then $du = \\frac{dx}{x}$ and $v = \\frac{x^2}{2}$.
+$\\int x\\ln x\\,dx = \\frac{x^2}{2}\\ln x - \\int \\frac{x^2}{2}\\cdot\\frac{1}{x}\\,dx = \\frac{x^2}{2}\\ln x - \\frac12\\int x\\,dx = \\frac{x^2}{2}\\ln x - \\frac{x^2}{4} + C$.
+
+Check by differentiating: $x\\ln x + \\frac{x}{2} - \\frac{x}{2} = x\\ln x$. ✓
+
+Trap: choosing $u = x$, $dv = \\ln x\\,dx$ makes it worse ($v$ needs an antiderivative of $\\ln x$, which is itself a parts problem). The priority rule (logs first for $u$) prevents that.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Evaluate $\\int \\frac{dx}{x^2 + 4x + 13}$.`,
+        answer: `Complete the square: $x^2 + 4x + 13 = (x+2)^2 + 9 = (x+2)^2 + 3^2$.
+
+Use $\\int \\frac{du}{u^2 + a^2} = \\frac1a\\arctan\\frac{u}{a} + C$ with $u = x+2$, $a = 3$ (and $du = dx$):
+
+$\\int \\frac{dx}{x^2+4x+13} = \\frac13\\arctan\\!\\left(\\frac{x+2}{3}\\right) + C$.
+
+Check the derivative: $\\frac13\\cdot\\frac{1}{1 + ((x+2)/3)^2}\\cdot\\frac13 = \\frac{1}{9 + (x+2)^2}$. ✓
+
+Trap: forgetting the $1/a = 1/3$ factor, or completing the square incorrectly as $(x+4)^2 + 13 - 16 = (x+4)^2 - 3$ (sign error: it is $(x+2)^2 + 9$).
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Decide whether each converges, with a reason.
+(a) $\\int_1^\\infty e^{-x}\\,dx$
+(b) $\\int_1^\\infty \\frac{dx}{\\sqrt x}$
+(c) $\\sum_{n\\ge1} \\frac{n^2}{2^n}$
+(d) $\\sum_{n\\ge2} \\frac{1}{n\\ln n}$`,
+        answer: `**(a) Converges.** $\\int_1^R e^{-x}dx = e^{-1} - e^{-R} \\to e^{-1} \\approx 0.368$.
+
+**(b) Diverges.** $\\int_1^R x^{-1/2}dx = 2\\sqrt R - 2 \\to \\infty$. This is the p-test at infinity with $p = 1/2 \\le 1$.
+
+**(c) Converges.** Ratio test: $\\frac{a_{n+1}}{a_n} = \\frac{(n+1)^2}{n^2}\\cdot\\frac12 \\to \\frac12 < 1$. (In fact the sum is 6.)
+
+**(d) Diverges.** Integral test with $\\int_2^R \\frac{dx}{x\\ln x} = [\\ln\\ln x]_2^R \\to \\infty$. The terms go to 0 but too slowly.
+
+Trap: in (b) and (d) the integrand tends to 0; that is not enough for convergence. Always compare with a p-integral or apply a test.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Let $P_4(x)$ be the degree-4 Maclaurin polynomial of $\\cos x$.
+(a) Write $P_4$.
+(b) Bound $|\\cos x - P_4(x)|$ for $|x| \\le 0.3$.
+(c) Evaluate $P_4(0.3)$ and compare with $\\cos 0.3 \\approx 0.955336$.`,
+        answer: `**(a)** $\\cos x = 1 - \\frac{x^2}{2!} + \\frac{x^4}{4!} - \\frac{x^6}{6!} + \\cdots$, so $P_4(x) = 1 - \\frac{x^2}{2} + \\frac{x^4}{24}$.
+
+**(b)** For the alternating cosine series with decreasing terms, the error is bounded by the first omitted term: $|\\cos x - P_4(x)| \\le \\frac{|x|^6}{6!} \\le \\frac{0.3^6}{720} = \\frac{0.000729}{720} \\approx 1.01\\times10^{-6}$.
+(The Lagrange remainder gives the same order: $|x|^6/720$ since all cosine derivatives are bounded by 1.)
+
+**(c)** $P_4(0.3) = 1 - 0.045 + 0.0003375 = 0.9553375$, versus $\\cos 0.3 = 0.9553365$: the actual error is about $1.0\\times10^{-6}$, inside the bound. ✓
+
+Trap: using the degree-4 term $x^4/24$ but bounding with the $x^5$ term (cosine has no odd terms); the next nonzero term is degree 6.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). An open-top box is made from a 12 cm × 12 cm square of cardboard by cutting a square of side $x$ from each corner and folding up the sides.
+(a) Write the volume $V(x)$ and its domain.
+(b) Find the $x$ that maximises the volume and the maximum volume.`,
+        answer: `**(a)** After cutting, the base is $(12 - 2x) \\times (12 - 2x)$ and the height is $x$, so
+$V(x) = x(12 - 2x)^2$, with $0 \\le x \\le 6$ (both dimensions must stay nonnegative).
+
+**(b)** Expand or use the product rule:
+$V'(x) = (12 - 2x)^2 + x \\cdot 2(12 - 2x)(-2) = (12 - 2x)\\left[(12 - 2x) - 4x\\right] = (12 - 2x)(12 - 6x)$.
+So $V' = 0$ at $x = 6$ and $x = 2$. At $x = 6$ the box has zero base ($V = 0$), so it is a minimum. At $x = 2$: $V = 2 \\cdot 8^2 = 128$ cm³.
+Confirm with $V''$: $V'' = -12(12 - 2x) + (12 - 6x)(-6) \\cdot$ ... simpler sign chart: $V' > 0$ for $0 < x < 2$ and $V' < 0$ for $2 < x < 6$, so $x = 2$ is the maximum.
+
+Maximum volume: **128 cm³** at $x = 2$ cm.
+
+Trap: forgetting the domain $0 \\le x \\le 6$ and the endpoint $x=6$ (zero volume), or differentiating $(12-2x)^2$ without the inner factor −2.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Use Newton's method on $f(x) = x^2 - 5$ starting at $x_0 = 2$.
+(a) Write the iteration formula.
+(b) Compute $x_1, x_2, x_3$ and compare with $\\sqrt5 \\approx 2.23606798$.`,
+        answer: `**(a)** $x_{k+1} = x_k - \\frac{x_k^2 - 5}{2x_k} = \\frac12\\left(x_k + \\frac{5}{x_k}\\right)$.
+
+**(b)** $x_1 = \\frac12(2 + 2.5) = 2.25$.
+$x_2 = \\frac12(2.25 + 5/2.25) = \\frac12(2.25 + 2.222222) = 2.2361111$.
+$x_3 = \\frac12(2.2361111 + 5/2.2361111) = \\frac12(2.2361111 + 2.2360248) = 2.2360680$.
+
+Errors: $0.01393$, $4.31\\times10^{-5}$, $4\\times10^{-10}$: the number of correct digits roughly doubles (quadratic convergence), because $x^* = \\sqrt5$ is a simple root.
+
+Trap: Newton converges fast only near the root. Starting at 0 would divide by $f'(0) = 0$ and fail outright, and some starts produce cycles.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks).
+(a) Order these from slowest to fastest growth: $n\\log n$, $2^n$, $\\log n$, $n$, $\\sqrt n$, $n!$, $n^2$.
+(b) Prove $2^n = o(n!)$.
+(c) True or false: $n! = O(2^n)$. Justify.`,
+        answer: `**(a)** $\\log n \\prec \\sqrt n \\prec n \\prec n\\log n \\prec n^2 \\prec 2^n \\prec n!$.
+
+**(b)** Let $q_n = 2^n/n!$. Then $\\frac{q_{n+1}}{q_n} = \\frac{2}{n+1} \\to 0 < 1$, so $q_n \\to 0$; equivalently $2^n/n! \\to 0$, which is the definition of $2^n = o(n!)$.
+
+**(c) False.** Since $2^n/n! \\to 0$, we have $2^n = O(n!)$ (the exponential is bounded by the factorial), not the reverse. Intuitively $n!$ has $n$ factors each growing with $n$, while $2^n$ has $n$ factors all equal to 2. $n!$ is not even polynomially bounded.
+
+Trap: $O$ is an upper bound, so $n! = O(n^n)$ and $2^n = O(n!)$ are true, but $n! = O(2^n)$ is not. Always ask which side is the bound.
+`,
+      },
+      {
+        question: `GATE-style MCQ (1 mark). Binary search is run on a sorted array of 1000 elements. What is the worst-case number of comparisons?
+
+(A) 3
+(B) 10
+(C) 500
+(D) 1000`,
+        answer: `The correct choice is **(B): 10**.
+
+Each comparison halves the candidate range: 1000 → 500 → 250 → 125 → 63 → 32 → 16 → 8 → 4 → 2 → 1, which is 10 halvings. Formally the worst case is $\\lceil\\log_2(n+1)\\rceil = \\lceil\\log_2 1001\\rceil = 10$ since $2^9 = 512 < 1001 \\le 1024 = 2^{10}$.
+
+(A) 3 is far too small (that would handle only 8 elements); (C) and (D) describe linear search. Trap: the base-2 logarithm counts halvings, and the answer is a count of comparisons, not the value $\\log_2 1000 \\approx 9.97$ itself.
+`,
+      },
+      {
+        question: `GATE-style MCQ (1 mark). Gradient descent minimises $f(w) = (w-3)^2$ with update $w_{k+1} = w_k - \\eta f'(w_k)$. Starting from $w_0 = 1$ with $\\eta = 0.1$, what is $w_1$?
+
+(A) 0.6
+(B) 1.4
+(C) 1.9
+(D) 2.8`,
+        answer: `The correct choice is **(B): 1.4**.
+
+$f'(w) = 2(w-3)$, so $f'(1) = -4$ and
+$w_1 = 1 - 0.1\\cdot(-4) = 1 + 0.4 = 1.4$.
+
+The negative derivative means $f$ decreases as $w$ increases, so the step moves right, toward the minimiser 3. (A) subtracts the magnitude with the wrong sign; (C) would be $\\eta = 0.25$; (D) overshoots.
+
+Trap: the update subtracts $\\eta f'$, and $f'$ is negative here, so the step is an increase.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A running time is $T(n) = n\\log_2 n + 3n$ for $n \\ge 1$.
+(a) Prove $T(n) = \\Theta(n\\log n)$.
+(b) Is $T(n) = O(n^2)$? Is $T(n) = \\Omega(n\\sqrt n)$? Justify each.`,
+        answer: `**(a)** For $n \\ge 2$, $\\log_2 n \\ge 1$, so $n\\log n \\le T(n)$ (lower bound, constant 1). Also $3n \\le 3n\\log n$, so $T(n) \\le 4n\\log n$ (upper bound, constant 4). Hence $c_1 n\\log n \\le T(n) \\le c_2 n\\log n$ with $c_1 = 1$, $c_2 = 4$, i.e. $T = \\Theta(n\\log n)$.
+
+**(b)** $T = O(n^2)$: yes, since $n\\log n \\le n^2$ for $n \\ge 1$, so $T \\le 4n^2$ for $n \\ge 2$.
+$T = \\Omega(n\\sqrt n)$: no. Compute $\\frac{T}{n\\sqrt n} = \\frac{\\log_2 n + 3}{\\sqrt n} \\to 0$ (powers beat logarithms), so $T = o(n\\sqrt n)$, which contradicts $T = \\Omega(n\\sqrt n)$.
+
+Trap: $\\Theta(n\\log n)$ is a tight class, not an upper bound: $T$ is also $O(n^2)$ and $O(n\\sqrt n)$, but it is not $\\Omega(n\\sqrt n)$. Always check the direction of the bound.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). A system component has survival probability $p(t) = e^{-\\lambda t}$ for $t \\ge 0$, with $\\lambda > 0$.
+(a) Show $p$ is decreasing and find $p(0)$ and $\\lim_{t\\to\\infty} p(t)$.
+(b) The mean lifetime is $\\int_0^\\infty t\\,\\lambda e^{-\\lambda t}\\,dt$. Evaluate it.
+(c) Find the median lifetime, where $p(t) = 1/2$.`,
+        answer: `**(a)** $p'(t) = -\\lambda e^{-\\lambda t} < 0$ for all $t$, so $p$ is strictly decreasing. $p(0) = 1$ and $\\lim_{t\\to\\infty} e^{-\\lambda t} = 0$.
+
+**(b)** Integrate by parts with $u = t$, $dv = \\lambda e^{-\\lambda t}dt$ (so $v = -e^{-\\lambda t}$):
+$\\int_0^\\infty t\\lambda e^{-\\lambda t}dt = \\left[-t e^{-\\lambda t}\\right]_0^\\infty + \\int_0^\\infty e^{-\\lambda t}dt = 0 + \\frac{1}{\\lambda}$.
+The boundary term vanishes at both ends (at $\\infty$ because $t e^{-\\lambda t} \\to 0$). So the mean lifetime is $1/\\lambda$.
+
+**(c)** $e^{-\\lambda t} = 1/2 \\Rightarrow -\\lambda t = -\\ln 2 \\Rightarrow t = \\frac{\\ln 2}{\\lambda} \\approx \\frac{0.693}{\\lambda}$.
+
+The median is below the mean ($\\ln 2 < 1$), as expected for a right-skewed exponential tail. Trap: the density is $\\lambda e^{-\\lambda t}$, not $e^{-\\lambda t}$; forgetting the normalising $\\lambda$ gives mean $1/\\lambda^2$ instead of $1/\\lambda$.
+`,
       },
     ],
     cheat: [
-      "Two-sided limit exists iff left and right limits exist and agree. Standard: sin x / x → 1 (radians).",
-      "Continuity at a: f(a) exists, limit exists, and they are equal. Removable, jump, infinite failures differ.",
-      "Differentiable implies continuous; converse false (|x| at 0). Join needs values AND one-sided derivatives equal.",
-      "Derivative = limit of difference quotient. Critical point: f′ = 0 or undefined, f defined.",
-      "Sign test: + → − maximum, − → + minimum. f″ < 0 max, f″ > 0 min, f″ = 0 inconclusive.",
-      "Closed interval global extrema: interior critical points plus endpoints. Local is not global (cubics).",
-      "MVT: continuous on [a, b], differentiable on (a, b); verify c inside the open interval.",
-      "FTC: ∫ₐᵇ f = F(b) − F(a). Odd on symmetric interval = 0; even = twice the half. Signed area: split at zeros.",
-      "Taylor at a: f(a) + f′(a)(x−a) + f″(a)(x−a)²/2! + …; bound the next derivative for the error. Near 0: sin x ≈ x − x³/6, cos x ≈ 1 − x²/2.",
-      "Several variables: interior extremum needs ∇f = 0; Hessian positive definite = min, negative definite = max, indefinite = saddle. Lagrange: ∇f = λ∇g plus the constraint (check ∇g = 0 separately).",
-      "Roots numerically: bisection keeps the sign-change half, error at most width/2ⁿ. Newton x ← x − f(x)/f′(x) is fast near a simple root but can cycle far away; secant needs no derivative.",
-      "Reverse rules: substitution undoes the chain rule (change the limits too); by parts ∫u dv = uv − ∫v du — verify by differentiating.",
-      "Quadrature: trapezoid uses chords, Simpson uses quadratics (exact for cubics, needs an even number of panels). Interpolation inside the nodes is guarded; extrapolation outside is not.",
+      `Limit: f(x) → L as x → a means the values can be made arbitrarily close to L; f(a) is irrelevant. The two-sided limit exists iff the left and right limits exist and agree.`,
+      `Standard limits: sin x/x → 1; (1 − cos x)/x² → 1/2; (eˣ − 1)/x → 1; ln(1 + x)/x → 1; (1 + x)^(1/x) → e as x → 0.`,
+      `L'Hôpital: only for 0/0 or ∞/∞, and only when the derivative quotient has a limit. If it fails, the original may still exist (sin x/x at ∞). Rewrite 0·∞, ∞ − ∞ and powers (take logs) into quotients first.`,
+      `Continuity at a: f(a) defined, the limit exists, and they match. IVT: continuous plus a sign change ⇒ a root. EVT: continuous on a closed bounded interval ⇒ max and min are attained.`,
+      `Derivative: f′(a) = lim [f(a + h) − f(a)]/h. Tangent: y = f(a) + f′(a)(x − a). Rules: (fg)′ = f′g + fg′; (f/g)′ = (f′g − fg′)/g²; chain (f ∘ g)′ = f′(g(x))·g′(x).`,
+      `Differentiable ⇒ continuous, not conversely: |x| (corner), x^(2/3) (cusp), √x at 0 (vertical tangent), sin(1/x) (oscillation). A derivative need not be continuous.`,
+      `Basic derivatives: (xⁿ)′ = n xⁿ⁻¹; (eˣ)′ = eˣ; (ln x)′ = 1/x; (sin x)′ = cos x; (cos x)′ = −sin x; (tan x)′ = sec² x; (arctan x)′ = 1/(1 + x²); (arcsin x)′ = 1/√(1 − x²).`,
+      `Taylor at a: Pₙ(x) = Σ f⁽ᵏ⁾(a)(x − a)ᵏ/k!. Remainder for some c between a and x: f⁽ⁿ⁺¹⁾(c)(x − a)ⁿ⁺¹/(n + 1)!. Learn eˣ, sin x, cos x, ln(1 + x) and 1/(1 − x) (radius 1).`,
+      `MVT: continuous on [a,b], differentiable on (a,b) ⇒ f′(c) = (f(b) − f(a))/(b − a). Rolle is the f(a) = f(b) case. Consequences: f′ = 0 ⇒ constant; f′ > 0 ⇒ increasing; |f′| ≤ M ⇒ |f(x) − f(y)| ≤ M|x − y|.`,
+      `Extrema on [a,b]: check f′ = 0, f′ undefined, and endpoints, then compare values. f″ > 0 local min, f″ < 0 local max, f″ = 0 inconclusive. f′ = 0 alone is not an extremum (x³ at 0).`,
+      `Shape: f′ > 0 increasing, f′ < 0 decreasing; f″ > 0 concave up, f″ < 0 concave down; an inflection needs a concavity change, not just f″ = 0 (x⁴ at 0).`,
+      `FTC: if F(x) = ∫ from a to x of f, then F′ = f; ∫ from a to b of f = F(b) − F(a). Properties: linearity, ∫ₐᵇ + ∫_b^c = ∫ₐ^c, reversal changes sign, even/odd symmetry. Average value = (1/(b − a))·∫ₐᵇ f.`,
+      `Integration: substitution ∫ f(g(x))g′(x) dx = ∫ f(u) du (change the limits); parts ∫ u dv = uv − ∫ v du (choose u by logs, inverse trig, algebraic, trig, exponential); partial fractions after dividing to a proper fraction.`,
+      `Standard integrals: ∫ dx/x = ln|x|; ∫ dx/(x² + a²) = (1/a) arctan(x/a); ∫ dx/√(a² − x²) = arcsin(x/a); ∫ dx/(a² − x²) = (1/2a) ln|(a + x)/(a − x)|.`,
+      `Improper integrals: the integral of 1/xᵖ on [1, ∞) converges iff p > 1; on (0, 1] iff p < 1. Split at every singularity and test each piece; comparison with a p-integral decides the rest. The integral of 1/(x ln x) on [2, ∞) diverges.`,
+      `Series: terms → 0 is necessary, not sufficient (harmonic Σ1/n diverges). Geometric Σrⁿ converges iff |r| < 1, to 1/(1 − r). p-series Σ1/nᵖ converges iff p > 1. Ratio test: limit < 1 converges, > 1 diverges, = 1 inconclusive. Alternating with decreasing terms → 0 converges, error ≤ first omitted term.`,
+      `Growth: 1 ≺ log log n ≺ log n ≺ √n ≺ n ≺ n log n ≺ n² ≺ n³ ≺ 2ⁿ ≺ n! ≺ nⁿ. log n = o(nᵋ) for every ε > 0; nᵏ = o(2ⁿ); 2ⁿ = o(n!); log(n!) = Θ(n log n) (Stirling).`,
+      `Numerics: bisection halves the error each step, guaranteed with a sign change, about 3.3 steps per digit. Newton x₊ = x − f/f′ doubles correct digits near a simple root but can diverge or cycle. Secant has order 1.618. Trapezoid error O(h²), Simpson O(h⁴) and exact for cubics.`,
+      `Trap list: (fg)′ ≠ f′g′; (f/g)′ ≠ f′/g′; ∫fg ≠ ∫f·∫g; 0/0 is indeterminate, not zero; f′ = 0 does not imply an extremum; continuous does not imply differentiable; terms → 0 does not imply a converging series; L'Hôpital only for the right forms.`,
+      `Exam strategy: classify the question first (limit, continuity, derivative, extremum, MVT, integral, series, growth, numerics), check the hypotheses before applying a theorem, and confirm with a sign chart or a small example when unsure.`,
     ],
-    recap: `Four ideas organise the subject: limits describe approach and need one-sided agreement; continuity adds agreement with the value; differentiability adds a single local slope and fails exactly at corners and jumps; and integration reverses differentiation through the Fundamental Theorem. Extrema are found by hunting critical points and endpoints, classified by sign change or second derivative, with local and global kept strictly apart. At every piecewise join, check values first and one-sided derivatives second — two separate equalities, both mandatory.`,
-    code: {
-      title: "Difference quotients converging to a derivative",
-      language: "python",
-      code: `def quotient(f, x, h):
-    return (f(x + h) - f(x)) / h
+    recap: `Calculus is two operations and one bridge. The derivative measures change at a point; the integral accumulates change over an interval; the fundamental theorem says each undoes the other. Everything in this chapter is a consequence of that triangle.
 
-cube = lambda t: t ** 3
-for h in (0.1, 0.01, 0.001, 0.0001):
-    print(h, quotient(cube, 2.0, h))`,
-      explanation: "For f(t) = t³ at t = 2 the difference quotient approaches 3·2² = 12 as h shrinks, exhibiting the derivative as a limit of average rates rather than a formula by fiat. Numeric convergence is a sanity check on the power rule, never a substitute for the limit argument.",
+Limits make the definitions honest: approaching is not arriving, and the value at a point is irrelevant. Continuity adds that the value is where the approach lands, which is what lets the intermediate value theorem guarantee roots and the extreme value theorem guarantee extrema. Differentiability is stronger than continuity and fails at corners, cusps and vertical tangents; the derivative is the limit of secant slopes, which is why its rules are the algebra of that limit. Taylor polynomials turn local derivative information into global approximation, with the remainder as the price of truncation.
+
+The mean value theorems convert derivative information back into statements about the function: constancy, monotonicity, Lipschitz bounds and root counts. That is exactly the logic of maxima and minima, where the candidates are stationary points, singular points and endpoints, and the tests only classify them. L'Hôpital is the MVT applied to quotients.
+
+For integration, the rectangle picture defines the object and antiderivatives compute it, with substitution and parts reversing the chain and product rules. Improper integrals and series extend accumulation to infinity, where convergence must be proved rather than assumed: p-tests, comparison, ratio and alternating tests. Growth rates turn the whole toolkit into computer science, ordering n log n against n², and numerical methods replace the formulas that fail with algorithms that converge, each with its own speed and guarantees. The exam habit that ties it together: state the hypotheses, choose the tool by the question's shape, and verify with a small example.`,
+    code: {
+      title: "Calculus as executable checks",
+      language: "python",
+      code: `"""Calculus of the chapter, run as executable checks.
+
+Pure standard library: limit tables, numeric derivatives, a mean-value point,
+Riemann sums and Simpson's rule, Taylor polynomials, harmonic growth, and
+bisection versus Newton for sqrt(2).
+"""
+import math
+
+
+def limit_table(f, a, hs=(0.5, 0.1, 0.01, 0.001)):
+    """Left and right values as the distance to a shrinks."""
+    return [(h, f(a - h), f(a + h)) for h in hs]
+
+
+def num_deriv(f, a, h=1e-6):
+    """Central difference, accurate to O(h^2)."""
+    return (f(a + h) - f(a - h)) / (2 * h)
+
+
+def mvt_point(f, df, a, b, steps=80):
+    """Bisection for the c in (a, b) where df(c) equals the secant slope."""
+    slope = (f(b) - f(a)) / (b - a)
+    lo, hi = a, b
+    for _ in range(steps):
+        mid = (lo + hi) / 2
+        if (df(lo) - slope) * (df(mid) - slope) <= 0:
+            hi = mid
+        else:
+            lo = mid
+    return (lo + hi) / 2
+
+
+def riemann(f, a, b, n, rule='left'):
+    dx = (b - a) / n
+    if rule == 'left':
+        return sum(f(a + i * dx) for i in range(n)) * dx
+    if rule == 'right':
+        return sum(f(a + (i + 1) * dx) for i in range(n)) * dx
+    if rule == 'mid':
+        return sum(f(a + (i + 0.5) * dx) for i in range(n)) * dx
+    return dx * ((f(a) + f(b)) / 2 + sum(f(a + i * dx) for i in range(1, n)))
+
+
+def simpson(f, a, b, n):
+    """Composite Simpson: n must be even."""
+    assert n % 2 == 0
+    dx = (b - a) / n
+    odd = sum(f(a + i * dx) for i in range(1, n, 2))
+    even = sum(f(a + i * dx) for i in range(2, n, 2))
+    return dx / 3 * (f(a) + f(b) + 4 * odd + 2 * even)
+
+
+def taylor(coeffs, x):
+    """Evaluate sum c_k x^k with Horner's rule."""
+    total = 0.0
+    for c in reversed(coeffs):
+        total = total * x + c
+    return total
+
+
+def bisection(f, a, b, steps=60):
+    assert f(a) * f(b) <= 0
+    for _ in range(steps):
+        mid = (a + b) / 2
+        if f(a) * f(mid) <= 0:
+            b = mid
+        else:
+            a = mid
+    return (a + b) / 2
+
+
+def newton(f, df, x0, steps=8):
+    x = x0
+    for _ in range(steps):
+        x = x - f(x) / df(x)
+    return x
+
+
+def harmonic(n):
+    return sum(1 / k for k in range(1, n + 1))
+
+
+# ---------------------------------------------------------------- checks
+
+# Limits: sin x / x approaches 1; one-sided values of |x|/x disagree.
+rows = limit_table(lambda x: math.sin(x) / x if x else float('nan'), 0)
+assert abs(rows[-1][1] - 1) < 1e-5 and abs(rows[-1][2] - 1) < 1e-5
+left_right = limit_table(lambda x: abs(x) / x, 0, (0.1,))
+assert left_right[0][1] == -1 and left_right[0][2] == 1
+
+# Derivatives.
+assert abs(num_deriv(lambda x: x * x, 2) - 4) < 1e-5
+assert abs(num_deriv(math.sin, 0) - 1) < 1e-6
+
+# Mean value theorem: x^2 on [1, 3] has c = 2.
+assert abs(mvt_point(lambda x: x * x, lambda x: 2 * x, 1, 3) - 2) < 1e-9
+
+# Integration: exact 8/3 for x^2 on [0, 2]; Simpson is exact for x^2 on [0, 1].
+exact = 8 / 3
+assert abs(riemann(lambda x: x * x, 0, 2, 200, 'left') - exact) < 0.02
+assert abs(riemann(lambda x: x * x, 0, 2, 200, 'mid') - exact) < 1e-4
+assert abs(simpson(lambda x: x * x, 0, 1, 2) - 1 / 3) < 1e-12
+assert abs(simpson(lambda x: x * x, 0, 1, 2) - 1 / 3) < abs(riemann(lambda x: x * x, 0, 1, 2, 'trap') - 1 / 3)
+
+# Taylor: the degree-5 Maclaurin polynomial of sin at 0.5.
+sin5 = [0, 1, 0, -1 / 6, 0, 1 / 120]
+assert abs(taylor(sin5, 0.5) - math.sin(0.5)) < 3e-4
+exp3 = [1, 1, 1 / 2, 1 / 6]
+assert abs(taylor(exp3, 0.1) - math.exp(0.1)) < 1e-4
+
+# Harmonic growth: H_1000 is about ln(1000) + gamma.
+gamma = 0.5772156649
+assert abs(harmonic(1000) - 7.48547) < 1e-4
+assert abs(harmonic(1000) - (math.log(1000) + gamma)) < 0.05
+
+# Root finding: sqrt(2).
+assert abs(bisection(lambda x: x * x - 2, 1, 2) - math.sqrt(2)) < 1e-12
+assert abs(newton(lambda x: x * x - 2, lambda x: 2 * x, 1) - math.sqrt(2)) < 1e-12
+
+# Geometric series partial sums approach 2.
+assert abs(sum(0.5 ** k for k in range(30)) - 2) < 1e-8
+
+print('limit of sin x / x from both sides:', [round(row[1], 5) for row in rows], [round(row[2], 5) for row in rows])
+print('|x|/x: left', left_right[0][1], 'right', left_right[0][2])
+print('numeric derivative of x^2 at 2:', round(num_deriv(lambda x: x * x, 2), 6), 'of sin at 0:', round(num_deriv(math.sin, 0), 6))
+print('MVT point for x^2 on [1, 3]:', round(mvt_point(lambda x: x * x, lambda x: 2 * x, 1, 3), 6))
+print('left Riemann n=200:', round(riemann(lambda x: x * x, 0, 2, 200, 'left'), 6), 'exact:', round(exact, 6))
+print('Simpson x^2 on [0,1]:', round(simpson(lambda x: x * x, 0, 1, 2), 8), 'trapezoid:', round(riemann(lambda x: x * x, 0, 1, 2, 'trap'), 6))
+print('sin(0.5) vs degree-5 Taylor:', round(math.sin(0.5), 6), round(taylor(sin5, 0.5), 6))
+print('H_1000:', round(harmonic(1000), 5), 'ln(1000)+gamma:', round(math.log(1000) + gamma, 5))
+print('sqrt(2): bisection', round(bisection(lambda x: x * x - 2, 1, 2), 10), 'Newton', round(newton(lambda x: x * x - 2, lambda x: 2 * x, 1), 10))
+print('all calculus checks passed')
+`,
+      explanation: `This script runs the chapter's computations numerically: limit tables from both sides, central-difference derivatives, a bisection search for the mean-value point, Riemann sums and Simpson's rule compared with exact values, Taylor polynomials, harmonic-number growth against ln n + gamma, and bisection versus Newton for sqrt(2). Each block ends with an assertion, so a failure points at the exact formula or hypothesis that broke.`,
     },
     diagram: {
-      title: "The four calculus questions in order",
-      caption: "Each property strengthens the previous one; failures localise at joins and corners.",
-      mermaid: `flowchart TD F[Function f] --> L{Limit at a?} L -->|Both sides agree| C{Continuous at a?} C -->|Value agrees| D{Differentiable at a?} D -->|One-sided slopes agree| E[Extrema via critical points] E --> I[Integration: FTC] D -.->|Corner, e.g. |x|| X[Continuous, not differentiable]`,
+      title: "Choosing a calculus tool",
+      caption: "Classify the question first; the branch names the tool and the hypothesis to check.",
+      mermaid: `flowchart TD
+S[What is asked?] --> L[Limit]
+S --> C[Continuity]
+S --> D[Derivative]
+S --> I[Integral]
+S --> X[Series or growth]
+L --> L1{Indeterminate form?}
+L1 -->|Yes| L2[Factor, use a standard limit, or L'Hopital]
+L1 -->|No| L3[Substitute directly]
+C --> C1{Sign change on an interval?}
+C1 -->|Yes| C2[Root by IVT or bisection]
+D --> D1{What is it for?}
+D1 -->|Slope or rate| D2[Rules plus chain rule]
+D1 -->|Extremum| D3[Critical points plus endpoints]
+D1 -->|Approximation| D4[Taylor with remainder]
+I --> I1{Which shape?}
+I1 -->|Composite| I2[Substitution]
+I1 -->|Product| I3[Integration by parts]
+I1 -->|Rational| I4[Partial fractions]
+I1 -->|Infinite or unbounded| I5[Split and test convergence]
+X --> X1{Series or growth?}
+X1 -->|Series| X2[Geometric, p-series, ratio, alternating]
+X1 -->|Growth| X3[Compare f over g with limits]
+D3 --> D5[Compare values and test signs]`,
     },
   },
   "gate-cs-engineering-mathematics-probability-statistics-conditional-probability-distributions-expectation": {

@@ -2049,3 +2049,21 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 .lw-bar-a { background: var(--accent-strong); }
 .lw-bar-b { background: var(--lw-info); }
 .lw-bar-row b { font-family: var(--font-mono); font-size: 0.78rem; text-align: right; }
+
+/* ----------------------------------------------------- calculus labs */
+
+.lw-limit-table th, .lw-limit-table td { padding: 2px 7px; font-family: var(--font-mono); font-size: 0.73rem; }
+.lw-limit-table th { font-size: 0.62rem; letter-spacing: 0.05em; white-space: nowrap; }
+.lw-plot-curve { fill: none; stroke: var(--ink); stroke-width: 1.9; }
+.lw-plot-secant { stroke: var(--lw-warm); stroke-width: 1.6; stroke-dasharray: 6 4; }
+.lw-plot-tangent { stroke: var(--accent-strong); stroke-width: 1.9; }
+.lw-plot-target { stroke: var(--lw-good); stroke-width: 1.1; stroke-dasharray: 3 4; opacity: 0.8; }
+.lw-plot-aside { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 2 4; }
+.lw-plot-dot { fill: var(--ink); }
+.lw-plot-hole { fill: var(--surface); stroke: var(--ink); stroke-width: 1.6; }
+.lw-plot-left { fill: var(--lw-bad); }
+.lw-plot-right { fill: var(--lw-info); }
+.lw-plot-slice { fill: color-mix(in srgb, var(--accent) 24%, transparent); stroke: var(--accent-strong); stroke-width: 0.8; }
+.lw-plot-poly { fill: none; stroke: var(--lw-info); stroke-width: 1.6; stroke-dasharray: 5 3; }
+.lw-plot-poly-dot { fill: var(--lw-info); }
+.lw-plot-outside { fill: color-mix(in srgb, var(--ink) 7%, transparent); }
