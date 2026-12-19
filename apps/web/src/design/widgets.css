@@ -2147,3 +2147,62 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
   .lw-pill { max-width: 100%; white-space: normal; }
   .lw-chip { max-width: 100%; overflow-wrap: anywhere; }
 }
+
+/* ------------------------------------------------------------ K-map lab */
+
+.lw-kmap-wrap { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 640px) { .lw-kmap-wrap { grid-template-columns: minmax(0, 1fr); } }
+.lw-kmap { border-collapse: separate; border-spacing: 3px; }
+.lw-kmap th { padding: 2px 4px; text-align: center; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; color: var(--ink-3); }
+.lw-kmap th.corner { text-align: left; font-size: 0.62rem; }
+.lw-kcell {
+  position: relative; display: grid; gap: 1px; justify-items: center; width: 100%; min-width: 44px;
+  padding: 5px 4px 4px; border: 1px solid var(--line-2); border-radius: 8px;
+  background: var(--surface); color: var(--ink); cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.lw-kcell:hover { border-color: var(--ink-3); }
+.lw-kcell b { font-family: var(--font-mono); font-size: 0.9rem; line-height: 1.1; }
+.lw-kcell small { font-family: var(--font-mono); font-size: 0.55rem; color: var(--ink-3); }
+.lw-kcell.dc { border-style: dashed; background: var(--surface-2); }
+.lw-kcell.focused { border-color: var(--accent-strong); background: color-mix(in srgb, var(--accent-soft) 60%, var(--surface)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
+.lw-kdots { display: flex; gap: 2px; min-height: 5px; }
+.lw-gdot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+.lw-gdot.g0 { background: #c26a4a; }
+.lw-gdot.g1 { background: #4a7fc2; }
+.lw-gdot.g2 { background: #6a9a4a; }
+.lw-gdot.g3 { background: #a06ac2; }
+.lw-gdot.g4 { background: #c2a04a; }
+.lw-gdot.g5 { background: #4aa8a0; }
+.lw-kmap-side { display: grid; gap: 8px; min-width: 0; }
+.lw-bool-card { display: grid; gap: 3px; min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.lw-bool-expr { font-family: var(--font-mono); font-size: 0.86rem; color: var(--ink); overflow-wrap: anywhere; }
+.lw-group-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.lw-group-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
+  border: 1px solid var(--line-2); border-radius: var(--r-pill); background: var(--surface);
+  font-size: 0.76rem; cursor: pointer;
+}
+.lw-group-chip.active { border-color: var(--ink); background: var(--surface-3); }
+.lw-group-chip b { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink); }
+.lw-group-chip small { font-family: var(--font-mono); font-size: 0.66rem; color: var(--ink-3); }
+
+/* --------------------------------------------------------- gate circuits */
+
+.lw-circuit { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.lw-circuit svg { width: 100%; height: auto; }
+.lw-gate-body { fill: var(--surface); stroke: var(--ink-2); stroke-width: 1.5; stroke-linejoin: round; }
+.lw-gate-extra { fill: none; stroke: var(--ink-2); stroke-width: 1.5; }
+.lw-gate-bubble { fill: var(--surface); stroke: var(--ink-2); stroke-width: 1.5; }
+.lw-gate-label { fill: var(--ink-3); font-family: var(--font-mono); font-size: 9px; font-weight: 700; }
+.lw-wire { fill: none; stroke-width: 1.7; stroke-linejoin: round; }
+.lw-wire.hot { stroke: var(--accent-strong); }
+.lw-wire.cold { stroke: var(--line-2); }
+.lw-wire-label { fill: var(--ink-3); font-family: var(--font-mono); font-size: 8.5px; }
+.lw-wire-label.bold { fill: var(--ink); font-weight: 700; font-size: 10px; }
+.lw-switch-dot, .lw-lamp { stroke-width: 1.5; }
+.lw-switch-dot.on, .lw-lamp.on { fill: color-mix(in srgb, var(--success) 30%, var(--surface)); stroke: var(--success); }
+.lw-switch-dot.off, .lw-lamp.off { fill: var(--surface); stroke: var(--line-2); }
+.lw-switch-text { fill: var(--ink); font-family: var(--font-mono); font-size: 9px; font-weight: 700; }
+.lw-switch-hit { fill: transparent; cursor: pointer; }
+.lw-switch-hit:focus-visible { stroke: var(--ink); stroke-width: 1; }

@@ -10,6 +10,8 @@ import { EigenLab, LuLab, MarkovLab, MatrixMapLab, RrefLab, SystemLab } from './
 import { LimitLab, RiemannLab, TangentLab, TaylorLab } from './CalculusWidgets';
 import { BayesLab, CltLab, DistLab } from './ProbabilityWidgets';
 import { BasesLab, IeeeLab, TwosLab } from './NumberWidgets';
+import { KMapLab } from './KMapWidgets';
+import { GatesLab } from './GateWidgets';
 
 /**
  * Renders an authored ```widget fence. The fence carries one JSON object with
@@ -54,6 +56,8 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'bases': return <BasesLab spec={spec} />;
     case 'twos': return <TwosLab spec={spec} />;
     case 'ieee': return <IeeeLab spec={spec} />;
+    case 'kmaps': return <KMapLab spec={spec} />;
+    case 'gates': return <GatesLab spec={spec} />;
     default:
       return (
         <div className="lw lw-unknown" role="note">

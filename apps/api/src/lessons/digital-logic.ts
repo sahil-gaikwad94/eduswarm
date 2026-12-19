@@ -999,155 +999,950 @@ D --> D1[Correct by 6 after each nibble]`,
     },
   },
   "gate-cs-digital-logic-boolean-algebra-logic-gates-minimisation": {
-    intro: `Imagine two wall switches in series with one lamp: both must be up for light, while switches on alternative paths light it if either is up. Listing every switch position beside the lamp result gives a small yes-or-no checklist that the rest of this chapter shortens without changing the answer. A Boolean function assigns 0 or 1 to every input combination, and its truth table is the complete specification from which algebraic expressions, simplified forms and gate networks are all derived. This lesson covers the basic gates and XOR and XNOR, reading and building expressions from requirements, the algebra laws including absorption, De Morgan and duality, canonical sum-of-products and product-of-sums forms, Karnaugh-map minimisation with don't-cares, prime and essential implicants, the Quine–McCluskey tabular method, and NAND-only and NOR-only implementation. The central discipline is that two expressions are equivalent only when their output columns agree on every row, so every simplification step must be a proven identity and every final circuit is checked against the original table.`,
-    foundations: `Variables take values 0 and 1 only, and what 1 means physically, active-high or active-low, must be defined before a specification is translated. A literal is a variable or its complement, a product term is an AND of literals and a sum term is an OR of literals. Precedence is NOT tightest, then AND, then OR, with parentheses overriding, and the width of a complement bar matters: the bar over AB is NAND, while NOT A AND B is a different function. Variable order is fixed at the start, conventionally A as the most significant bit, because minterm indices are binary numbers read in that order. An n-variable function has 2ⁿ rows and at most 2ⁿ minterms, and the number of distinct functions is 2 raised to 2ⁿ. Cost is not a single number: minimum terms, minimum literals, minimum gates and minimum delay are different criteria and can select different circuits, so the metric in a question must be read before minimising. Prerequisites are AND, OR and NOT as two-valued operations.`,
+    intro: `Boolean algebra is the arithmetic of two values, 0 and 1, with three operations: AND (∧), OR (∨) and NOT (′). It is the mathematics that digital circuits implement, and it is unusually complete: a handful of axioms generate every identity, and every Boolean function can be written as a formula, drawn as gates, tabulated, or minimised on a map.
+
+The subject matters for GATE CSE because it is the bridge between specification and hardware. A requirement becomes a truth table, the truth table becomes a minimal expression, and the expression becomes a gate network (often NAND-only). Each step has its own examinable skills: reading a specification, converting between canonical forms, applying algebraic laws without a false step, grouping a Karnaugh map correctly (including wrap-around and don't-cares), and counting gates. The same ideas return in combinational circuits, where adders, multiplexers and decoders are built from these primitives, and in hazards, where the algebra predicts glitches.
+
+This chapter builds it in that order: the algebra and its laws, truth tables and canonical forms, gates and universal gates, practical building blocks, K-map minimisation for sum-of-products and product-of-sums, don't-cares, Quine–McCluskey, and finally multi-level design with NAND–NAND realisation and hazard analysis. The K-map is interactive: you can click cells and watch the minimal expression recompute.`,
+    prereq: `This chapter assumes binary arithmetic and basic logic from earlier in the book. Use the table as a quick diagnostic; each row includes the exact repair.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Binary numbers | Convert 1011₂ to decimal and back | $1011_2 = 8 + 2 + 1 = 11$ |
+| Truth values | Read "if A then B" and its negation | $\\neg(A \\to B) = A \\land \\neg B$ |
+| Set notation | Relate $\\cup, \\cap, ^{c}$ to OR, AND, NOT | Union is OR, intersection is AND, complement is NOT |
+| Powers | Compute $2^{2^{n}}$ for $n = 2, 3$ | $2^{2} = 4$, $2^{2^{2}} = 16$, $2^{2^{3}} = 256$ |
+| Exponents and indices | Number rows of a truth table from 0 | $n$ variables give $2^{n}$ rows, numbered by binary value |
+| Basic algebra | Substitute and simplify expressions | $x + x = 2x$ is arithmetic; $x + x = x$ is Boolean |
+| Logical equivalence | Show two expressions have the same table | Compare every row, or prove with laws |
+| Gate shapes | Recognise AND, OR, NOT, XOR | AND is flat-backed, OR is curved, NOT is a triangle with a bubble |
+
+One warm-up using the chapter's own objects: a truth table you can fill in mentally before the algebra arrives.
+
+| A | B | A ∧ B | A ∨ B | A ⊕ B |
+|---|---|---|---|---|
+| 0 | 0 | 0 | 0 | 0 |
+| 0 | 1 | 0 | 1 | 1 |
+| 1 | 0 | 0 | 1 | 1 |
+| 1 | 1 | 1 | 1 | 0 |
+
+Notice that XOR is 1 exactly when the inputs differ; that observation is already a one-line definition, and it will reappear as a K-map pattern.`,
+    foundations: `Throughout, variables are Boolean (0 or 1), and expressions are built from ∧, ∨, ¬ (also written ·, +, ′) and ⊕ (XOR).
+
+- **Literal:** a variable or its complement, e.g. $A$ or $A'$.
+- **Product term (implicant):** an AND of literals, e.g. $A'BC$. **Sum term:** an OR of literals, e.g. $(A + B' + C)$.
+- **SOP (sum of products):** an OR of product terms, e.g. $AB' + AC$. **POS:** an AND of sum terms.
+- **Minterm $m_i$:** the product term that is 1 on exactly row $i$ of the truth table. **Maxterm $M_i$:** the sum term that is 0 on exactly row $i$.
+- **Canonical forms:** $F = \\sum m_i$ over the rows where $F = 1$ (canonical SOP), and $F = \\prod M_i$ over the rows where $F = 0$ (canonical POS).
+- **Don't-care:** an input combination whose output is irrelevant, written $×$ or $d$; it may be treated as 0 or 1 to make groups larger.
+- **Prime implicant:** a product term covering only 1s (or don't-cares) that cannot be enlarged. **Essential:** covers at least one 1 no other prime implicant covers.
+- **K-map:** a truth table arranged in Gray-code order so adjacent cells differ in exactly one variable; group sizes are powers of 2 and edges wrap.
+- **Cost:** number of gates and/or literals; a two-level SOP costs one AND per product term, one OR, and inverters per complemented literal (or NAND–NAND).
+- **Hazard:** a transient wrong output during an input change, caused by unequal path delays; a static-1 hazard appears when a K-map pair of adjacent 1s is covered by two groups that do not overlap.
+
+Two conventions: $+$ means OR (not addition) and juxtaposition means AND, so $A + BC$ is $A \\lor (B \\land C)$; and $\\bar A$, $A'$ and $\\neg A$ are the same complement.`,
     concepts: [
       {
-        title: "Start here: light switches that only answer yes or no",
-        body: `Picture the switches on a wall. Each switch is either up or down, and a lamp is either on or off. There is no half-up position in this chapter, and that forced yes-or-no choice is the whole subject. Take two switches, A and B, controlling one lamp. Wire the lamp through both switches in series, and the lamp is on only when both are up. That series rule is AND. Wire them as two alternative paths, and the lamp is on when either switch is up. That alternative-path rule is OR. Put a switch whose up position opens the path instead of closing it, and you have NOT, the switch read backwards. Now list the four possible positions of the two switches, A and B as up-up, up-down, down-up and down-down. That list is a truth table, nothing more mysterious than a checklist of every switch position with the lamp result written beside it. Two plain phrases will recur. A literal is one switch or its backwards version. A product term is a series requirement that several switches must all satisfy together. Once the checklist is written, the rest of Boolean algebra is just a disciplined way of rewriting the same checklist with fewer switches.`,
+        title: "Boolean algebra: values, operations and axioms",
+        body: `Boolean algebra works over $B = \\{0, 1\\}$ with three basic operations: AND ($A \\land B$, written $AB$ or $A \\cdot B$), OR ($A \\lor B$, written $A + B$) and NOT ($A'$, $\\bar A$ or $\\neg A$). XOR, $A \\oplus B$, is 1 exactly when the inputs differ, and XNOR is its complement. Precedence mirrors arithmetic: NOT binds tightest, then AND, then OR, so $A + BC$ means $A + (BC)$.
+
+The algebra is defined by axioms:
+
+- **Closure:** the operations return elements of $B$.
+- **Commutativity:** $AB = BA$, $A + B = B + A$.
+- **Associativity:** $(AB)C = A(BC)$, $(A + B) + C = A + (B + C)$.
+- **Distributivity:** $A(B + C) = AB + AC$ and $A + BC = (A + B)(A + C)$.
+- **Identity elements:** $A \\cdot 1 = A$, $A + 0 = A$.
+- **Complement:** $AA' = 0$, $A + A' = 1$.
+- **Distinct values:** $0 \\neq 1$.
+
+Every axiom comes in a dual pair: swap AND with OR and 0 with 1, and the statement transforms into another true statement. This **principle of duality** halves the memorisation and is a favourite exam trick.
+
+Two definitions are worth fixing early: the **order of operations** and the fact that $A + BC \\neq (A + B)C$ in general (take $A=1, B=0, C=0$: left is 1, right is 0). The distributive law that does hold is the second one above.
+
+How many Boolean functions are there of $n$ variables? A function is an arbitrary assignment of an output to each of the $2^{n}$ input rows, and each output has 2 choices, so there are $2^{2^{n}}$ functions: 4 of one variable, 16 of two variables, 256 of three. This is why truth tables are small enough to be definitive for small $n$ and hopeless for large $n$.
+
+**Quick self-check.** Verify the second distributive law by expanding: $(A + B)(A + C) = AA + AC + BA + BC = A + A(C + B) + BC = A(1 + C + B) + BC = A + BC$.`,
       },
       {
-        title: "Switches that answer yes or no: AND, OR, NOT, XOR, and complement scope",
-        body: `NOT inverts, AND is 1 only when all inputs are 1, and OR is 1 when at least one input is 1; NAND and NOR negate AND and OR outputs. XOR is 1 exactly when the inputs differ, giving A ⊕ B = A′B + AB′, the two product terms covering rows 01 and 10 without overlap. XNOR is 1 exactly when they match, A ⊙ B = AB + A′B′, covering rows 00 and 11. Multi-input AND and OR chains need no brackets because both operations are associative, so ABC means all three and A + B + C means at least one. The useful identities A ⊕ A = 0 and A ⊕ 0 = A follow directly from the differ definition. The persistent edge trap is bar scope: the complement of the product AB differs from the product of NOT A and B on row 01, and only parentheses or a full-width bar distinguish NAND from that product.`,
+        title: "Identities and simplification laws",
+        body: `From the axioms follow the identities that do all the work in simplification.
+
+| Identity | Dual form |
+|---|---|
+| $A + 0 = A$ | $A \\cdot 1 = A$ |
+| $A + 1 = 1$ | $A \\cdot 0 = 0$ |
+| $A + A = A$ (idempotent) | $AA = A$ |
+| $A + A' = 1$ | $AA' = 0$ |
+| $(A')' = A$ (involution) | — |
+| $A + AB = A$ (absorption) | $A(A + B) = A$ |
+| $A + A'B = A + B$ | $A(A' + B) = AB$ |
+| $(AB)' = A' + B'$ (De Morgan) | $(A + B)' = A'B'$ |
+| $AB + A'C + BC = AB + A'C$ (consensus) | $(A+B)(A'+C)(B+C) = (A+B)(A'+C)$ |
+
+The two most useful non-obvious laws are $A + A'B = A + B$ and consensus. Both are easy to over-apply in the wrong direction.
+
+**Proving $A + A'B = A + B$:** $A + A'B = (A + A')(A + B)$ by the second distributive law, and $A + A' = 1$, so it equals $A + B$.
+
+**Proving consensus:** $AB + A'C + BC = AB + A'C + BC(A + A') = AB + A'C + ABC + A'BC = AB(1 + C) + A'C(1 + B) = AB + A'C$.
+
+**A simplification strategy.** Remove complements with De Morgan, factor common literals, apply absorption ($A + AB = A$) and the $A + A'B$ rule, and stop when no group of terms can absorb another. Verify with a truth table when unsure: two expressions are equal iff they agree on every row.
+
+> **Common traps.** $A + BC = (A + B)(A + C)$ is valid, but $A + BC = (A + B)C$ is not. Also $A'B + AB' = A + B$? No: that is XOR-like; check the row $A=B=1$: left 0, right 1. And $(A + B)' = A' + B'$ is wrong; De Morgan flips the operator.
+
+**Quick self-check.** Simplify $A + AB + A'B$: absorption gives $A + A'B$, then $A + B$. Check the row $A=0,B=1$: original $0+0+1=1$, result 1. ✓`,
       },
       {
-        title: "Truth tables: reading expressions and translating specifications",
-        body: `A truth table lists all input combinations with the output, so F(A, B) = A + B′ is completely defined by outputs 1, 0, 1, 1 for rows 00, 01, 10, 11, with row 01 the only zero. Any other expression with that output column is equivalent, and any that differs on one row is not. Translating English is safest through the table: an alarm that sounds when door D or window W is open, but only when system S is armed, is Alarm = S(D + W), because SD + W would sound whenever W = 1 even unarmed. Similarly a warning that is active when temperature T is high, or when pressure P and override E are both active, is W = T + PE, not (T + P)E, which would wrongly require the override for temperature alone. Build the table from the words first, then read the expression off it and verify row by row.`,
-      },
-      {
-        title: "Algebra laws: absorption, De Morgan, duality, and a false step",
-        body: `The core identities include A + 0 = A, A·1 = A, A + 1 = 1, A·0 = 0, A + A = A, A·A = A, A + A′ = 1 and A·A′ = 0, with AND and OR commutative and distributive over each other, notably A + BC = (A + B)(A + C). Absorption, A + AB = A and A(A + B) = A, works because if A = 0 then AB = 0, and if A = 1 the first term already forces the output. De Morgan moves a bar inward by complementing every variable and swapping AND with OR: the negation of A(B + C) becomes first A′ + (B + C)′, then A′ + B′C′. Duality generates valid identities by swapping AND with OR and 0 with 1 throughout, for example A + 0 = A dualises to A·1 = A. The boundary case is an invalid step: A + BC = (A + B)C fails at A = 1, B = 0, C = 0, where the left side is 1 and the right side is 0, so one counterexample row destroys the claimed identity. De Morgan deserves a physical reading rather than blind trust. Series switches fail to conduct when at least one member fails, so the negation of a series requirement is the alternative-path requirement on the negated members. That sentence is the law in words. It also shows the common failure mode: complementing the variables but forgetting to swap the wiring, or swapping the wiring but forgetting to complement, produces a different checklist, and one row such as 100 exposes it immediately.`,
+        title: "Truth tables and function representations",
+        body: `A truth table lists every input combination and the output, so it is a complete specification: two expressions are equivalent exactly when their tables agree on every row. With $n$ variables there are $2^n$ rows, conventionally numbered from 0 in binary order (000, 001, 010, …).
+
+Building a table is mechanical: one column per subexpression, then the final column. For $F = (A + B')(A' + C)$:
+
+| A | B | C | A + B′ | A′ + C | F |
+|---|---|---|---|---|---|
+| 0 | 0 | 0 | 1 | 1 | 1 |
+| 0 | 0 | 1 | 1 | 1 | 1 |
+| 0 | 1 | 0 | 0 | 1 | 0 |
+| 0 | 1 | 1 | 0 | 1 | 0 |
+| 1 | 0 | 0 | 1 | 0 | 0 |
+| 1 | 0 | 1 | 1 | 1 | 1 |
+| 1 | 1 | 0 | 1 | 0 | 0 |
+| 1 | 1 | 1 | 1 | 1 | 1 |
+
+So $F$ is 1 on rows 0, 1, 5, 7.
+
+Three vocabulary items: a **tautology** is 1 on every row (e.g. $A + A'$), a **contradiction** is 0 on every row (e.g. $AA'$), and a **satisfiable** expression is 1 on at least one row. Every expression is satisfiable, tautology or neither; deciding which is the Boolean version of the SAT problem.
+
+Tables are definitive but they grow exponentially. A 10-variable function has 1024 rows, a 30-variable one a billion. This is exactly why algebra and K-maps exist: they manipulate the function without enumerating it. For small $n$, though, the table is the ground truth against which every simplification should be checked.
+
+**Quick self-check.** Is $A + A'B$ equal to $A + B$? Compare on the row $A=0, B=1$: both 1. On $A=1,B=0$: both 1. All four rows agree, so yes, matching the algebraic proof.`,
       },
       {
         title: "Canonical SOP and POS: minterms and maxterms",
-        body: `A minterm is an AND of every variable once, complemented where the row variable is 0 and plain where it is 1, so row 101 for A, B, C gives AB′C, minterm index 5, and a minterm is 1 on exactly one row. Canonical SOP ORs the minterms of the 1-rows, written Σm with the indices, for example Σm(1, 3, 5, 7) expands to A′B′C + A′BC + AB′C + ABC. A maxterm is the dual OR term, complemented where the row variable is 1 and plain where it is 0, so row 101 gives A′ + B + C′, and it is 0 on exactly one row. Canonical POS ANDs the maxterms of the 0-rows, written ΠM, so zeros at 0, 2, 6 give (A + B + C)(A + B′ + C)(A′ + B′ + C). Canonical forms are unique and always available from a table, which makes them good specifications and poor circuits. SOP suits few 1-rows and POS suits few 0-rows, and simplification then removes literals that canonical expansion carries.`,
+        body: `Every Boolean function has exactly two canonical (standard) forms, both read directly off its truth table.
+
+**Minterms and maxterms.** For row $i$ of an $n$-variable table, the minterm $m_i$ is the product that is 1 only on that row (variable if the input is 1, complement if 0), and the maxterm $M_i$ is the sum that is 0 only on that row (the opposite convention). They are complements: $M_i = m_i'$.
+
+Example for $A,B,C$ and row $i = 3$ ($011$): $m_3 = A'BC$, $M_3 = A + B' + C'$.
+
+**Canonical SOP** is the OR of the minterms where the function is 1:
+$F = \\sum m_i$ over those rows.
+**Canonical POS** is the AND of the maxterms where the function is 0:
+$F = \\prod M_i$ over those rows.
+
+Example: $F = AB + C$. Compute the table or reason: $F=1$ when $C=1$ (rows 1,3,5,7) or when $AB=1$ (rows 6,7), so
+$F = \\sum m(1,3,5,6,7) = \\prod M(0,2,4)$.
+
+The two index lists are complementary: $\\Sigma m(S) = \\Pi M(\\{0,\\dots,2^n-1\\} \\setminus S)$. Both forms describe the same function; SOP is usually shorter when there are few 1s, POS when there are few 0s.
+
+Canonical forms are unique up to ordering, which makes them ideal for comparing functions and for feeding a K-map (each minterm is one cell). Non-canonical forms are not unique: $AB + C$, $A'BC + AB'C + ABC' + ABC + C$ and many others are all the same function.
+
+> **Common traps.** Mixing the conventions: the minterm uses the complement when the input is 0, the maxterm when the input is 1. And $\\sum m(1,2)$ is not $\\prod M(1,2)$; the index sets are complementary.
+
+**Quick self-check.** XOR of two variables is $\\sum m(1,2) = A'B + AB'$ and $\\prod M(0,3) = (A + B)(A' + B')$. Multiply the POS out: $AA' + AB' + A'B + BB' = AB' + A'B$, the SOP. ✓`,
       },
       {
-        title: "Karnaugh maps: grouping neighbouring squares drops one switch",
-        body: `A K-map rearranges the truth table so neighbouring cells differ in exactly one variable, using Gray-code order 00, 01, 11, 10 for each pair of variables, so neighbouring labels including the wrapped pair 10-to-00 differ in exactly one bit; ordinary binary order would break that property, which is why the map wraps: first and last columns are neighbours, as are the four corners. Groups contain 1, 2, 4, 8 or 16 cells, each doubling eliminates one more variable, groups may overlap, and diagonal grouping is forbidden. For Σm(0, 2, 5, 7) the cells 000 and 010 share A′C′ once B is eliminated, and 101 and 111 give AC, so F = A′C′ + AC, the XNOR of A and C with B irrelevant. A don't-care may be taken as 1 to enlarge a group or ignored entirely, but a required 0 must never enter a group of 1s. An implicant is a valid product term, a prime implicant cannot be enlarged, and an essential prime implicant is the sole cover of some required 1, so it belongs to every minimum cover. Why does grouping work at all? Two neighbouring squares have the same lamp result although one switch differs. Since the result does not change when that switch flips, the circuit need not ask about that switch for those rows, so the variable is dropped. A group of four repeats the trick for a second switch, which is why sizes must double and why each doubling removes exactly one variable. Diagonal squares fail the test because they differ in two switches. Grouping the cells 000 and 011 diagonally would drop both A and B and produce the term C′ alone, which wrongly claims the rows 001 and 010 as well. The visual temptation to group diagonally is precisely the error the Gray ordering exists to prevent. Wraparound is not an exception. The first and last columns differ in one switch by construction, so they are genuine neighbours standing on a cylinder.`,
+        title: "Logic gates and universal gates",
+        body: `A logic gate is the hardware picture of an operator. The standard set: **AND** (flat back, $Y = AB$), **OR** (curved back, $Y = A + B$), **NOT** (triangle with a bubble, $Y = A'$), **NAND** (AND with a bubble, $Y = (AB)'$), **NOR** (OR with a bubble, $Y = (A + B)'$), **XOR** (OR with a double curve, $Y = A \\oplus B$) and **XNOR** ($Y = (A \\oplus B)'$).
+
+Two facts organise everything:
+
+1. **De Morgan turns bubbles into operators.** $A \\text{ NAND } B = (AB)' = A' + B'$ and $A \\text{ NOR } B = (A + B)' = A'B'$. A NAND is not "AND with the inputs inverted" in the sense of $A'B'$; that is NOR.
+2. **NAND and NOR are universal:** any Boolean function can be built from either alone. NOT is NAND with tied inputs, $A' = A \\text{ NAND } A$; AND is a NAND followed by NOT, $AB = ((A \\text{ NAND } B) \\text{ NAND } (A \\text{ NAND } B))$; OR is NAND with both inputs inverted, $A + B = (A' \\text{ NAND } B')$. The NOR constructions are dual.
+
+**XOR from NAND** (4 gates): $t_1 = A \\text{ NAND } B$, $t_2 = A \\text{ NAND } t_1$, $t_3 = B \\text{ NAND } t_1$, $Y = t_2 \\text{ NAND } t_3$. Verify by expanding: $Y = (A t_1)' \\text{ NAND } (B t_1)' = A t_1 + B t_1 = t_1(A + B) = (AB)'(A+B) = (A' + B')(A + B) = A'B + AB'$. ✓
+
+Multi-input gates are associative for AND and OR; XOR is associative too. Fan-in limits (how many inputs a physical gate accepts) are why real circuits are often built from 2-input NANDs, and gate count is a standard exam metric.
+
+> **Common traps.** Drawing NAND as AND with both inputs inverted (that is NOR after De Morgan), forgetting the output bubble, and assuming XOR is universal (it is not: XOR and AND cannot make OR without a constant 1).
+
+**Quick self-check.** Build OR from three NANDs: $A' = A \\text{ NAND } A$, $B' = B \\text{ NAND } B$, then $A + B = A' \\text{ NAND } B'$.
+
+\`\`\`widget
+{"kind":"gates","circuit":"half"}
+\`\`\`
+
+**Try it.** Toggle A and B and watch Sum light up for exactly one input while Carry lights only when both are 1. Switch to "2:1 MUX" and then "XOR from NAND" to see the same 0/1 signals routed through different gates.`,
       },
       {
-        title: "Four-variable and five-variable maps: corners wrap and layers stack",
-        body: `A four-variable map has 16 cells with rows AB and columns CD, each in Gray order 00, 01, 11, 10. The top row wraps to the bottom row, the left column wraps to the right column, and all four corners are mutually adjacent, because each corner pair differs in exactly one variable around the wrap. A group of 4 drops two variables and a group of 8 drops three, exactly as in three variables, only with more wrap choices to notice. A five-variable map has 32 cells drawn as two four-variable layers, one for the fifth variable equal to 0 and one for it equal to 1. Cells in the same position on the two layers are adjacent, since they differ only in the layer variable. A group may therefore use corresponding cells in both layers, and doing so drops the layer variable along with every other variable that varies inside the group. The practical method is unchanged: place every 1, look for groups of 8 and 4 first including wrap and cross-layer groups, then pairs, and read each group from the variables constant across all its cells. The new errors are missing a wrap group at the corners and failing to see a cross-layer group because the two layers are drawn apart. Beyond five variables the drawing stops being useful and tabular combining takes over.`,
+        title: "Combinational building blocks: adders, MUX and decoders",
+        body: `Boolean algebra becomes useful when it builds circuits that compute.
+
+**Half adder.** Two inputs $A, B$; sum $S = A \\oplus B$ (1 when exactly one input is 1) and carry $C = AB$ (both 1). Canonical: $S = \\sum m(1,2)$, $C = m(3)$.
+
+**Full adder.** Adds $A, B$ and a carry-in $C_{\\text{in}}$:
+$S = A \\oplus B \\oplus C_{\\text{in}} = \\sum m(1,2,4,7)$,
+$C_{\\text{out}} = AB + AC_{\\text{in}} + BC_{\\text{in}} = \\sum m(3,5,6,7)$.
+The carry is majority-of-three, and the sum is parity-of-three: 1 when an odd number of inputs are 1. Chaining full adders gives an $n$-bit ripple-carry adder, with the carry propagating one stage at a time.
+
+**Multiplexer (MUX).** A selector chooses among data inputs. A 2:1 MUX has $Y = S'I_0 + SI_1$; a 4:1 MUX has two select bits and $Y = \\sum$ over the four minterms of the select variables, each multiplied by its data input. A MUX is universal for functions of the select variables: feed constants 0 or 1 (or a remaining variable) into the data inputs.
+
+**Decoder.** An $n$-to-$2^{n}$ decoder activates exactly one output per input pattern, i.e. it generates all minterms of $n$ variables. With OR gates it realises any function in SOP form; with a MUX it selects one of those minterms.
+
+> **Common traps.** Mixing the select-bit order of a MUX, and forgetting that a decoder's output is active-high or active-low depending on the device. For a full adder, $C_{\\text{out}}$ is majority, not XOR.
+
+**Quick self-check.** Implement XOR with a 2:1 MUX: select $S = A$, data $I_0 = B$, $I_1 = B'$. Then $Y = A'B + A B'$, exactly XOR.`,
       },
       {
-        title: "POS minimisation: group the zeroes and read sum terms",
-        body: `Product-of-sums minimisation is the exact dual of SOP minimisation, performed on the zeroes instead of the ones. Place 0s for the zero rows and 1s elsewhere. Group the zeroes in powers of two, with the same Gray adjacency, wrapping and don't-care rules, never including a required 1. Read each group as a sum term by the dual rule: a variable constant at 0 throughout the group contributes itself plain, a variable constant at 1 contributes its complement, and a variable that varies is dropped. The dual reading is the part students reverse. In an SOP group a constant 0 gives a complemented literal because the product must be 0 there, while in a POS group a constant 0 gives the plain variable because the sum must be 0 there, and a sum is 0 only when every literal in it is 0. Each zero group becomes one sum factor, and the factors are ANDed. Choose POS when zeroes are fewer or group larger than ones, and always compare the final literal counts before committing, because the cheaper form in one metric may lose in the other. A don't-care may be grouped with zeroes to enlarge a zero group, exactly as it may be grouped with ones for SOP, but never with a required opposite value.`,
+        title: "Karnaugh maps: layout and grouping",
+        body: `A Karnaugh map is a truth table folded so that neighbouring cells differ in exactly one variable. Rows and columns follow Gray-code order (00, 01, 11, 10), not binary order, because that is what makes adjacency mean "one variable changes".
+
+\`\`\`widget
+{"kind":"kmaps"}
+\`\`\`
+
+**Try it.** Start on Σm(0,2,5,7) and click the preset groups: the cells 0,2 form one pair and 5,7 another. Then load "Wrap corners" on four variables: the four corner cells are one group of four because the map wraps left–right and top–bottom. Finally load "Don't cares" and toggle one × to 0 to see whether the cover changes.
+
+### Grouping rules
+
+- Groups are rectangles of 1, 2, 4, 8 or 16 cells, all containing 1s (don't-cares allowed).
+- Edges wrap; corners are adjacent; on a 4-variable map the four corners form a valid group of 4.
+- Every 1 must be in at least one group; groups may overlap.
+- Use as few groups as possible, each as large as possible.
+- Diagonals and L-shapes are not groups, and a group of 3 does not exist.
+
+### Reading a group
+
+For each variable, ask: does it stay fixed over the whole group? If yes, keep it (variable when fixed at 1, complement when fixed at 0); if it changes, drop it. A group of $2^{k}$ cells drops exactly $k$ variables.
+
+Example: the group {0,2,5,7} splits into {0,2} (A=0, C=0, B varies ⇒ $A'C'$) and {5,7} (A=1, C=1 ⇒ $AC$), so $F = A'C' + AC$.
+
+> **Common traps.** Grouping in binary column order (then the "adjacent" cells are not adjacent), missing wrap-around groups, making a group of three, and stopping before checking whether a 1 could join a larger group.
+
+**Quick self-check.** On a 4-variable map, a group of 8 cells leaves only 1 variable; a group of 4 leaves 2 literals.`,
       },
       {
-        title: "Quine–McCluskey combining and universal-gate implementation",
-        body: `Quine–McCluskey mechanises the same cancellation: list minterms in binary grouped by number of 1 bits, then combine pairs differing in exactly one bit, replacing that bit with a dash that deletes the variable. For Σm(0, 2, 5, 7) the binary forms are 000, 010, 101 and 111; 000 combines with 010 into 0-0, meaning A′C′, and 101 combines with 111 into 1-1, meaning AC, with no further combination possible. Either dash term or the K-map is checked by confirming both cover exactly the same rows. A prime-implicant chart then marks which primes cover each minterm, a column with one mark identifies an essential prime, and remaining columns are covered at minimum cost under the stated metric. NAND is universal because tying its inputs makes NOT, a following NAND-inverter makes AND, and inverted inputs into a NAND make OR by De Morgan; NOR is dual. Consequently SOP becomes NAND–NAND and POS becomes NOR–NOR, with inversion bubbles cancelling only on the same signal path. The dash in Quine–McCluskey is the same dropped switch wearing tabular clothes. When two minterms differ in exactly one bit, writing a dash there records that the output is 1 for both settings of that variable, so the variable can be omitted from the term. Combining minterms that differ in two bits would need two dashes at once and would claim the two unlisted rows between them, which may be required zeroes. That is the tabular version of the diagonal-grouping error. The method therefore fails, by design, whenever the tempting pair is not a one-bit pair, and recognizing that refusal is part of using the method correctly. NAND-only XOR and XNOR are the counted versions of universality. For XOR, let the first NAND compute the negation of AB, let the second NAND combine A with that output, and let the third combine B with that same output. A final NAND of the second and third outputs gives A XOR B in exactly four two-input NAND gates. Tracing the four input pairs shows the middle node is 1 only for input 00, and the network output is 1 exactly for 01 and 10. XNOR is that XOR output inverted, and one more tied-input NAND makes the inverter, so XNOR costs five two-input NAND gates by this construction. Counting gates without stating the construction invites the common error of quoting four for both.`,
+        title: "Don't-care conditions and POS minimisation",
+        body: `Don't-care conditions come from input combinations that cannot occur or whose output does not matter: BCD digits 1010–1111, unused states of a counter, or a display whose output is ignored for invalid inputs. On a K-map they are written × and may be treated as 1 or 0, whichever helps.
+
+**Rules for SOP.** Cover every 1. Never cover a 0. A × may be covered if it lets a group grow. Different valid choices give equally correct expressions on the specified rows; they may differ on the don't-care rows, which is allowed.
+
+\`\`\`widget
+{"kind":"kmaps"}
+\`\`\`
+
+**Try it.** Load "Don't cares" and compare with flipping one × to 0: the minimal expression either stays or gains literals.
+
+**Example.** $F(A,B,C,D) = \\sum m(0,2,4,6,8) + d(10,11,12,13,14,15)$. The 1s are all even digits 0–8. Treating 10, 12, 14 as 1 lets the eight cells with $D = 0$ form one group, so $F = D'$: five minterms and three don't-cares collapse to a single literal. Without don't-cares the same 1s need several groups.
+
+**POS minimisation.** Group the zeros instead (with × free as well), then read each group as a sum term: a variable fixed at 0 appears as itself, fixed at 1 as its complement, and changing variables are dropped. Multiply the sum terms.
+
+Example: $F = \\sum m(0,1,2,5,7)$ has zeros at 3, 4, 6. Group {4,6} ($A=1$, $C=0$, $B$ varies) gives $(A' + C)$; the lone zero 3 gives $(A + B' + C')$. So
+$F = (A' + C)(A + B' + C')$.
+The SOP form needs three product terms (e.g. $A'C' + AC + A'B'$), so POS wins here: fewer terms and fewer literals.
+
+> **Common traps.** Using a × to cover a 0 in SOP (illegal), forgetting that a don't-care can join several groups, and flipping the convention when reading zero groups: test the factor on one cell of its group, where it must evaluate to 0.
+
+**Quick self-check.** Zeros {4,6} on three variables give $(A' + C)$: at cell 4 ($A=1, C=0$) it is $0 + 0 = 0$, and at cell 5 ($A=1,C=1$) it is 1. Correct.`,
       },
       {
-        title: "Petrick's method: choosing a cover when essentials run out",
-        body: `After essential prime implicants are selected, the minterms still uncovered may be covered by more than one prime, and choosing greedily can waste literals. Petrick's method makes the choice algebraically. For each uncovered minterm write a sum, in the logical OR sense, of the prime implicants that cover it. Then take the product of those sums over all uncovered minterms, expanding it into a sum of products. Each product names a candidate cover, the set of primes in that product. Discard any product that is a superset of another product, because the smaller cover is never worse, then choose the remaining product with the fewest terms, breaking ties by the fewest total literals under the stated cost metric. Absorption does much of the work: a factor repeated because two minterms share the same covering primes collapses, and a product containing both a prime and that prime plus others reduces to the smaller choice. Petrick's method proves minimality for the stated metric instead of hoping a greedy pick was optimal, at the cost of an expansion that grows with the number of uncovered minterms. That growth is why essentials are removed first and why the tabular chart is kept small.`,
+        title: "Quine–McCluskey and prime implicants",
+        body: `K-maps are fast for up to four variables and unreliable beyond five. **Quine–McCluskey (QM)** is the systematic alternative: it generates every prime implicant and then chooses a minimum cover, exactly what the K-map does by eye.
+
+**Step 1: list minterms in binary, grouped by the number of 1s.** Terms differing by one bit always sit in adjacent groups (they differ by exactly one 1), so you only compare neighbours.
+
+**Step 2: combine.** Two terms that differ in exactly one position combine into a term with that position replaced by − (a dash means "this literal dropped"). Mark both parents as used and repeat on the combined list. Terms never combined are **prime implicants**.
+
+**Step 3: prime implicant chart.** Rows are prime implicants, columns are the original minterms, and an × marks coverage. A column with a single × makes that row **essential**: it must be in every cover. Remove the essential rows and the columns they cover.
+
+**Step 4: remaining choices.** If every column is gone, done. Otherwise pick a minimum set of rows covering the rest; for small charts, try in order or use Petrick's method (multiply sums of rows per column and expand into a minimum-cost product).
+
+QM guarantees a minimum two-level SOP and is easy to program, but the number of prime implicants can explode with $n$. K-maps are the same algorithm with human vision doing the merging, which is why exams use maps and CAD uses QM or its successors.
+
+> **Common traps.** Forgetting don't-cares in the merge step (they may create implicants but never need covering), stopping at round 1, and assuming every prime implicant is necessary.
+
+**Quick self-check.** For $F = \\sum m(0,1,2,3)$ (3 variables) the prime implicant is $A'$ (pattern 0--): the four cells form one group, dropping two variables.`,
+      },
+      {
+        title: "Multi-level design, NAND realisation and hazards",
+        body: `The minimal SOP is rarely the final circuit. Real designs are multi-level, restricted to certain gates, and must not glitch.
+
+**NAND–NAND realisation.** An AND–OR two-level form becomes NAND–NAND directly: the first level NANDs each product, and the second NAND combines them, since $\\big((AB)'\\cdot(CD)'\\big)' = AB + CD$. Complements of literals are made with NAND inverters. So $AB + CD$ is three NANDs plus inverters as needed.
+
+**Multi-level factoring.** $AB + AC = A(B + C)$: one fewer gate and one fewer literal, at the cost of an extra level of delay. Trade-offs are the norm: fewer gates versus shorter critical path versus higher fan-out.
+
+**Hazards.** When an input changes and two paths carrying different delays reconverge, the output can glitch. A **static-1 hazard** is a momentary 0 when the output should stay 1: it happens exactly when two adjacent 1-cells are covered by different groups that do not share a group. Example: $F = AB + A'C$ changing $A$ from 1 to 0 with $B = C = 1$; the first term may fall before the second rises. The cure is the consensus term $BC$ (redundant algebraically), which bridges the transition. Static-0 hazards are the dual in POS; dynamic hazards (multiple glitches) appear in multi-level circuits.
+
+**Detection and repair on a K-map:** look for adjacent 1s in different groups. Add a group covering them. Synchronous designs often just wait for the next clock instead.
+
+> **Common traps.** Believing a minimal expression is always hazard-free (minimality actually *creates* hazards), and thinking adding any gate removes a glitch: only the bridging consensus term does it.
+
+**Quick self-check.** $F = A'B + AC$ has a hazard when $A$ changes with $B = C = 1$; add $BC$ to get $F = A'B + AC + BC$.`,
+      },
+      {
+        title: "Cost trade-offs and an exam trap checklist",
+        body: `Two expressions that are logically equal can be wildly different circuits, so design always weighs several costs.
+
+**Cost metrics.** Gate count, literal count, number of levels (delay), maximum fan-in, and the number of gates on the critical path. A two-level SOP has depth 3 (inverters, ANDs, OR); a factored form may have more levels but fewer gates.
+
+**Example: parity (XOR chain).** For $n$ inputs, parity needs $n-1$ XOR gates in a chain. As a 2-level SOP it needs $2^{n-1}$ minterms, each with $n$ literals: for $n = 4$, 8 product terms versus 3 XORs. XOR is the classic case where an unusual gate pays for itself, and it is why parity is rarely built from AND/OR.
+
+**Example: MUX-based design.** A $2^{n-1}$:1 MUX plus one inverter can implement any $n$-variable function (feed the remaining variable as data input). For small $n$ this beats a pile of gates and is a favourite exam construction.
+
+**Choosing a canonical form.** SOP is natural when 1s are few, POS when 0s are few. Both are two-level; a factored multi-level form may be smaller but is not canonical.
+
+**Exam trap checklist.**
+- Precedence: $A + BC \\neq (A + B)C$.
+- Minterm conventions: complement when the input is 0 for $m_i$, opposite for $M_i$.
+- K-map order is Gray, not binary; wrap-around counts.
+- NAND is $(AB)'$, not $A'B'$; bubbles flip the operator by De Morgan.
+- MUX select order and decoder active-high/low.
+- Don't-cares may be used in groups but never cover a 0 in SOP.
+- A minimal expression may need a redundant consensus term to remove a hazard.
+- $A + A'B = A + B$, but $A'B + AB' \\neq A + B$.
+
+**Quick self-check.** Factoring $AB + AC + AD$ as $A(B + C + D)$: gates drop from 6 to 4 (one AND per term plus one OR becomes one AND plus one OR) and literals from 6 to 4, with one extra level.`,
       },
     ],
     worked: [
       {
-        title: "Simplify A + AB + A′B to A + B, justifying every step",
-        body: `Start with F = A + AB + A′B. First apply absorption to the first two terms: A + AB = A, because when A = 0 the product AB is 0 and when A = 1 the term A already forces the output, so B cannot matter. The expression reduces to F = A + A′B. Next use the distributive identity X + YZ = (X + Y)(X + Z) with X = A, Y = A′ and Z = B: A + A′B = (A + A′)(A + B). The complement law gives A + A′ = 1. Multiplying by 1 changes nothing, leaving F = A + B. Spot-check the rows: original gives 0 only at A = 0, B = 0, since there every term is 0, and gives 1 at 01, 10 and 11, exactly the OR table. Each step replaced the expression by a proven identity, so the final two-literal form is equivalent, not merely similar-looking.`,
+        title: "Absorption and the X + X′Y rule",
+        body: `Simplify $A + AB + A'B$ and justify every step.
+
+1. $AB$ is absorbed by $A$: $A + AB = A(1 + B) = A$ (absorption, since $1 + B = 1$).
+   So the expression becomes $A + A'B$.
+2. Apply $X + X'Y = X + Y$ with $X = A$, $Y = B$: $A + A'B = A + B$.
+
+Why step 2 works, without quoting the identity: $A + A'B = (A + A')(A + B)$ by the distributive law $X + YZ = (X + Y)(X + Z)$, and $A + A' = 1$, so the expression is $1 \\cdot (A + B) = A + B$.
+
+**Verify by minterms.** $A$ covers $\\{2,3\\}$, $AB$ covers $\\{3\\}$, $A'B$ covers $\\{1\\}$: the union is $\\{1,2,3\\}$, exactly the minterms of $A + B$. ✓
+
+**A false variant to avoid:** $A + AB' = A$ (not $A + B$), because $AB'$ is already inside $A$. The rule $X + X'Y$ needs the complemented variable to multiply the *other* term.
+
+**Lesson.** Absorption removes terms contained in a larger one; the $X + X'Y$ rule removes a complement when the plain variable is present.`,
       },
       {
-        title: "Minimise Σm(0, 2, 5, 7) on a three-variable K-map",
-        body: `Write the minterms as A B C rows: m0 = 000, m2 = 010, m5 = 101 and m7 = 111, and place them with columns BC in Gray order 00, 01, 11, 10 so wrapped neighbours differ in one bit. Group m0 with m2: A stays 0 and C stays 0 while B changes from 0 to 1, so B is eliminated and the term is A′C′. Group m5 with m7: A stays 1 and C stays 1 while B changes, giving the term AC. The two groups are disjoint, cover all four required 1s, and neither can be enlarged because row 001 and row 110 are required 0s. The minimal SOP is F = A′C′ + AC. This is XNOR between A and C: the output is 1 precisely when A and C match, at rows 000, 010, 101 and 111, and B never influences it, which the table confirms.`,
+        title: "De Morgan versus duality",
+        body: `Apply De Morgan and duality to $(A + B'C)'$.
+
+**De Morgan, step by step.**
+$(A + B'C)' = A' \\cdot (B'C)'$ (complement flips OR to AND),
+$(B'C)' = (B')' + C' = B + C'$ (complement flips AND to OR, double negation).
+So the result is $A'(B + C') = A'B + A'C'$.
+
+**Check with a row.** Take $A = 0$, $B = 1$, $C = 0$: inside, $B'C = 0 \\cdot 0 = 0$, so $A + B'C = 0$ and the complement is 1. The result $A'(B + C') = 1 \\cdot (1 + 1) = 1$. ✓ Take $A = 1$: original inside is 1, complement 0; result $A'(\\dots) = 0$. ✓
+
+**Duality.** The dual of an expression swaps AND with OR and 0 with 1, but leaves variables *uncomplemented*. The dual of $A + B'C$ is $A(B' + C)$. Compare with the complement $A'(B + C')$: different objects. The complement applies De Morgan (flipping literals too); the dual does not.
+
+**Why it matters.** Every identity has a dual identity, so proving $A(B+C) = AB + AC$ also proves $A + BC = (A+B)(A+C)$. The principle works because the axioms come in dual pairs.
+
+**Lesson.** De Morgan moves a complement inward by flipping the operator; duality transforms a whole valid identity into another without touching the literals.`,
       },
       {
-        title: "Use don't-cares legally: required 1s at 1, 3, 5, 7 with don't-cares at 0, 2, 4, 6",
-        body: `Plot required 1s at minterms 1, 3, 5, 7, meaning every odd row where C = 1, and mark minterms 0, 2, 4, 6 as don't-care rather than 0. Assigning each don't-care the value 1 makes all eight cells available, and the whole three-variable map is one group of eight. Across that group A, B and C all vary, so every variable is eliminated and the term is the constant 1: F = 1. This is legal only because the even rows are genuinely unspecified; the implementation is free to output 1 there. If any even row were a required 0, including it would produce a wrong 1 and the group-of-eight simplification would be invalid, leaving the smaller cover by C from the odd rows alone. The check performed before using a don't-care is always the same: does enlarging the group include any required opposite-valued cell, and if not, is the larger group cheaper under the stated cost?`,
+        title: "Canonical forms of 3-input parity",
+        body: `For the 3-input parity function $F = A \\oplus B \\oplus C$, build the truth table and both canonical forms.
+
+| A | B | C | F |
+|---|---|---|---|
+| 0 | 0 | 0 | 0 |
+| 0 | 0 | 1 | 1 |
+| 0 | 1 | 0 | 1 |
+| 0 | 1 | 1 | 0 |
+| 1 | 0 | 0 | 1 |
+| 1 | 0 | 1 | 0 |
+| 1 | 1 | 0 | 0 |
+| 1 | 1 | 1 | 1 |
+
+$F = 1$ on rows 1, 2, 4, 7 and 0 on rows 0, 3, 5, 6.
+
+**Canonical SOP:** $F = \\sum m(1,2,4,7) = A'B'C + A'BC' + AB'C' + ABC$.
+
+**Canonical POS:** $F = \\prod M(0,3,5,6) = (A+B+C)(A+B'+C')(A'+B+C')(A'+B'+C)$.
+
+Check one maxterm: row 3 is $A=0,B=1,C=1$, and $M_3 = A + B' + C'$ evaluates to $0 + 0 + 0 = 0$, as required (the product is 0 there).
+
+Each form has 4 terms because the function is balanced (exactly half the rows are 1); parity is the worst case for two-level SOP, needing $2^{n-1}$ minterms. That is why parity is built with XOR gates instead.
+
+**Lesson.** SOP lists the 1-rows, POS lists the 0-rows; both are complete and unique up to ordering.`,
       },
       {
-        title: "Build NOT, AND and OR from NAND only, then realise AB + CD as NAND–NAND",
-        body: `A NAND gate with both inputs tied to A outputs the negation of A·A, which is A′, so NAND makes NOT with one gate. Feeding that NAND output through a second tied-input NAND inverts it again, giving AB from a NAND plus inverter, which is AND. For OR, invert each input with tied NANDs to get A′ and B′, then apply one NAND: the output is the negation of A′B′, which by De Morgan is A + B. Now implement F = AB + CD. First level: one NAND computes (AB)′ and another computes (CD)′. Second level: a NAND combining those outputs gives the negation of (AB)′(CD)′, which De Morgan turns into AB + CD. The circuit uses five two-input NAND gates and no explicit AND or OR gate. The general pattern is that an SOP first level followed by a NAND final gate is equivalent to AND–OR, because the two inversions introduced by De Morgan cancel on the output path.`,
+        title: "K-map minimisation of Σm(0,2,5,7)",
+        body: `Minimise $F = \\sum m(0,2,5,7)$ on a three-variable map.
+
+\`\`\`widget
+{"kind":"kmaps"}
+\`\`\`
+
+The cells 0 and 2 are adjacent (they differ only in $B$), so they form a pair: $A$ is fixed at 0 and $C$ at 0 ⇒ $A'C'$. The cells 5 and 7 are adjacent (differ in $B$): $A = 1$, $C = 1$ ⇒ $AC$. No larger group exists because 1, 3, 4, 6 are 0.
+
+So $F = A'C' + AC$, which is XNOR of $A$ and $C$: the output is 1 when $A$ and $C$ agree.
+
+**POS from the zeros.** Zeros at 1, 3, 4, 6. Group {1,3}: $A = 0$, $C = 1$ ⇒ factor $(A + C')$. Group {4,6}: $A = 1$, $C = 0$ ⇒ factor $(A' + C)$. So $F = (A + C')(A' + C)$, consistent with the SOP (multiply out: $AA' + AC + C'A' + C'C = AC + A'C'$). ✓
+
+**Literal count.** SOP has 2 terms and 4 literals; POS has 2 terms and 4 literals. Here both levels are equally cheap, but the SOP version uses two 2-input ANDs and one OR, while POS uses two ORs and one AND.
+
+**Lesson.** Pairing drops exactly one variable; the map makes both the cover and its dual visible at once.`,
       },
       {
-        title: "Variant: minimise Σm(0, 1, 2, 3, 5, 7) and read off two dropped switches",
-        body: `Step 1, write every row as A B C. The required 1-rows are 000, 001, 010, 011, 101 and 111. Rows 100 and 110 are required 0s and must stay outside every group. Step 2, place the rows on the map with columns B C in Gray order 00, 01, 11, 10, so edge neighbours differ in one switch. Step 3, look for the largest group first. The four cells 000, 001, 010 and 011 form a block of four. A is 0 in all four cells, while B and C each take both settings inside the block. Grouping therefore drops B and C and leaves the term A′. Step 4, cover what remains. Cells 001 and 111 are already covered by A′, but cells 101 and 111 are not. Together with 001 and 011 they form the column block of all rows with C equal to 1, namely 001, 011, 101 and 111. That block drops A and B and leaves the term C. Step 5, check coverage. A′ covers 0, 1, 2 and 3. C covers 1, 3, 5 and 7. The union is exactly 0, 1, 2, 3, 5, 7, and neither required zero row, 100 or 110, is included. Step 6, state the result and verify by rows. F = A′ + C is two literals in two terms. Row 100 gives A′ = 0 and C = 0, so F = 0 as required. Row 111 gives C = 1, so F = 1. No group of eight is legal, because it would swallow the required zeroes, and no diagonal shortcut is needed, because the two legal blocks already cover everything with the fewest possible literals.`,
+        title: "Don't-cares that collapse to one literal",
+        body: `Minimise $F(A,B,C,D) = \\sum m(0,2,4,6,8) + d(10,11,12,13,14,15)$.
+
+\`\`\`widget
+{"kind":"kmaps"}
+\`\`\`
+
+Without don't-cares, the 1s at 0, 2, 4, 6, 8 require several pairs: {0,2}, {4,6}, {0,8}, {2,?}. With the × cells treated as 1, the eight cells with $D = 0$ (0,2,4,6,8,10,12,14) form one group of 8. A group of 8 on a 4-variable map drops 3 variables, leaving $D'$:
+
+$F = D'$.
+
+**Legality check.** Every 1 lies in the group ✓. No 0 lies in it: the cells with $D = 0$ are exactly the even numbers 0–14, and among them only 0,2,4,6,8 are 1 while 10,12,14 are × (the remaining even numbers are the ones listed) ✓. The don't-cares 11,13,15 are unused, which is allowed.
+
+**POS view.** Zeros are the odd numbers 1,3,5,7,9 (and × elsewhere). Grouping the zeros with × gives the single factor $(D')$: a zero group where $D$ is fixed at 1 contributes the complemented literal $D'$, so $F = (D')$ as well. Both canonical directions agree.
+
+**Lesson.** Don't-cares can turn a many-term function into a single literal. The rule that keeps it honest: cover every 1, cover no 0, and use each × only when it helps.`,
       },
       {
-        title: "Minimise a four-variable function on a wrapping K-map",
-        body: `Let F(A, B, C, D) equal the sum of minterms 0, 2, 5, 7, 8, 10, 13 and 15, with rows AB and columns CD each in Gray order 00, 01, 11, 10. Step 1, place the ones. Reading each required minterm as ABCD gives 0000, 0010, 0101, 0111, 1000, 1010, 1101 and 1111. Step 2, find a group of four at the corners. The cells 0000, 0010, 1000 and 1010 are the four corners of the map, using the top and bottom rows as wrap neighbours and the first and last columns as wrap neighbours. Across those four cells B is 0 and D is 0 in every cell, while A takes both values and C takes both values, so the group drops A and C and gives the term B prime D prime, written B′D′. Step 3, find the second group of four. The cells 0101, 0111, 1101 and 1111 form the central block with B equal 1 and D equal 1 in every cell, while A and C vary, giving the term BD. Step 4, check the cover. B′D′ covers minterms 0, 2, 8 and 10, BD covers 5, 7, 13 and 15, the union is exactly the required eight minterms, and no required zero is included. Neither group can grow to eight cells, because every neighbouring cell outside them is a required zero such as 0001 or 0110. The minimal result is F equal B′D′ plus BD, the XNOR of B and D, with A and C completely irrelevant. Spot checks agree: row 0110 has B 1 and D 0 so F is 0, and row 1111 has B and D both 1 so F is 1.`,
+        title: "SOP versus POS for the same function",
+        body: `Minimise in both directions: $F = \\sum m(0,1,2,5,7)$ on three variables.
+
+**SOP.** Ones at 0,1,2,5,7. Pairs: {0,1} ⇒ $A'B'$; {0,2} ⇒ $A'C'$; {5,7} ⇒ $AC$; {1,5} ⇒ $B'C$. There are no quads. A minimum cover: $A'C' + AC + A'B'$ (covers 0,2; 5,7; 0,1) or $A'C' + AC + B'C$. Both use 3 terms and 6 literals.
+
+**POS.** Zeros at 3, 4, 6. Groups: {4,6} ⇒ $(A' + C)$ (A fixed 1, C fixed 0, B varies); 3 alone ⇒ $(A + B' + C')$. So
+$F = (A' + C)(A + B' + C')$,
+which is 2 sum terms and 5 literals: cheaper than the SOP here.
+
+**Verify POS on a 1-row.** Row 5 ($A=1,B=0,C=1$): $(0 + 1)(1 + 1 + 0) = 1$ ✓. Row 3 (a zero): $(1 + 1)(0 + 0 + 0) = 0$ ✓.
+
+**Lesson.** The choice between SOP and POS is a choice between grouping 1s and grouping 0s. Count literals for both before deciding; the smaller set of minterms does not always give the smaller expression.`,
       },
       {
-        title: "Minimise a five-variable function with a group spanning both layers",
-        body: `Let variables be A, B, C, D, E in that order, with A the layer variable worth 16, and let F be the sum of minterms 0, 1, 2, 3, 12, 13, 14, 15, 16, 17, 18, 19, 28, 29, 30 and 31. Draw two four-variable layers for BCDE, one with A equal 0 and one with A equal 1. Step 1, note the layers match. In the A equal 0 layer the ones are BCDE patterns 0000, 0001, 0010, 0011 and 1100, 1101, 1110, 1111. The A equal 1 layer has exactly the same BCDE pattern, giving minterms 16 to 19 and 28 to 31. Step 2, group across the layers. Take all cells with B equal 0 and C equal 0 in both layers: minterms 0, 1, 2, 3 in the first layer and 16, 17, 18, 19 in the second. Corresponding cells in the two layers are adjacent, so this is one legal group of eight. Inside it A differs between layers, D and E take both values, and only B equal 0 and C equal 0 are constant, giving the term B′C′. Step 3, group the remaining ones. All cells with B equal 1 and C equal 1 in both layers, minterms 12 to 15 and 28 to 31, likewise form a cross-layer group of eight giving the term BC. Step 4, verify. B′C′ covers eight required minterms, BC covers the other eight, and neither group touches a required zero such as minterm 4, which has B 0 and C 1. The minimal form is F equal B′C′ plus BC, the XNOR of B and C, with A, D and E irrelevant. The layer variable dropped out only because the group used both layers, which is the whole point of the five-variable drawing.`,
+        title: "NAND-only realisation of AB + CD",
+        body: `Realise $F = AB + CD$ using only NAND gates.
+
+A two-level AND–OR becomes NAND–NAND by pushing a double complement through De Morgan:
+$AB + CD = \\big((AB)' \\cdot (CD)'\\big)'$.
+
+Construction:
+1. $t_1 = A \\text{ NAND } B = (AB)'$;
+2. $t_2 = C \\text{ NAND } D = (CD)'$;
+3. $F = t_1 \\text{ NAND } t_2 = \\big((AB)'(CD)'\\big)' = AB + CD$.
+
+Total: 3 two-input NAND gates.
+
+If the function arrived as $A'B + CD'$, first make the complemented literals: $A' = A \\text{ NAND } A$ and $D' = D \\text{ NAND } D$, then continue as above: 5 NANDs.
+
+**Check a row.** $A=B=1, C=D=0$: $t_1 = 0$, $t_2 = 1$, $F = 0 \\text{ NAND } 1 = 1$; directly $AB + CD = 1 + 0 = 1$ ✓.
+
+**Lesson.** NAND–NAND is AND–OR with bubbles absorbed: the first level produces inverted products, and the final NAND inverts their AND into an OR.`,
       },
       {
-        title: "Quine-McCluskey tabular combining and Petrick choice for a four-variable function",
-        body: `Let F(A, B, C, D) be the sum of minterms 0, 2, 5, 7, 8, 9, 10, 11, 13 and 15. Step 1, group the minterms by their number of 1 bits. Zero ones: 0000. One 1: 0010 and 1000. Two ones: 0101, 1001 and 1010. Three ones: 0111, 1011, 1101 and 1111. Only neighbouring groups can combine, since combining needs exactly one differing bit. Step 2, first combining round. Pairing one-bit neighbours gives the dash terms 00-0 from 0000 and 0010, -000 from 0000 and 1000, -010 from 0010 and 1010, 01-1 from 0101 and 0111, -101 from 0101 and 1101, -111 from 0111 and 1111, 100- from 1000 and 1001, 10-0 from 1000 and 1010, 10-1 from 1001 and 1011, 1-01 from 1001 and 1101, 101- from 1010 and 1011, 1-11 from 1011 and 1111, and 11-1 from 1101 and 1111. Step 3, second combining round. Terms with dashes in the same place and one other differing bit combine to -0-0, to -1-1, to 1--1, and to 10--. No third round is possible, so those four are the prime implicants: B′D′ covering 0, 2, 8, 10; BD covering 5, 7, 13, 15; AD covering 9, 11, 13, 15; and AB′ covering 8, 9, 10, 11. Step 4, find essentials from the chart. Minterm 2 is covered only by B′D′ and minterm 5 only by BD, so both are essential and belong to every cover. They cover 0, 2, 5, 7, 8, 10, 13 and 15, leaving minterms 9 and 11 uncovered. Step 5, apply Petrick to the remainder. Minterm 9 can use AD or AB′, and minterm 11 can use AD or AB′, giving the product AD plus AB′ times AD plus AB′. Expansion and absorption reduce this to AD plus AB′, with the product term AD times AB′ absorbed by each single prime, so either one prime finishes the cover. Both choices cost one term and two literals, a genuine tie. Choosing AD gives F equal B′D′ plus BD plus AD, three terms and six literals, and checking the cover gives exactly the ten required minterms.`,
+        title: "XOR from four NAND gates",
+        body: `Build XOR from NAND gates and count them.
+
+$A \\oplus B = A'B + AB'$. With NANDs:
+1. $t_1 = A \\text{ NAND } B = (AB)'$;
+2. $t_2 = A \\text{ NAND } t_1 = (A \\cdot (AB)')' = A' + AB = A' + B$;
+3. $t_3 = B \\text{ NAND } t_1 = B' + A$;
+4. $Y = t_2 \\text{ NAND } t_3 = \\big((A' + B)(B' + A)\\big)'$.
+
+Expand the product: $(A' + B)(A + B') = A'A + A'B' + BA + BB' = A'B' + AB$. Its complement is $A'B + AB' = A \\oplus B$ ✓.
+
+**Check rows.** $A = B = 1$: $t_1 = 0$, $t_2 = (1 \\cdot 0)' = 1$, $t_3 = 1$, $Y = (1\\cdot1)' = 0$ ✓. $A = 1, B = 0$: $t_1 = 1$, $t_2 = (1\\cdot1)' = 0$, $t_3 = (0\\cdot1)' = 1$, $Y = (0\\cdot1)' = 1$ ✓.
+
+**Count.** 4 NAND gates, all 2-input. XNOR needs one more NAND (invert the output) or 5 gates. As SOP, XOR is 2 product terms plus inverters; the NAND version is usually smaller because each NAND does both a product and a complement.
+
+**Lesson.** Universal gates can be cheaper than AND/OR because inversion is free in the bubble.
+
+\`\`\`widget
+{"kind":"gates","circuit":"nandxor"}
+\`\`\`
+
+**Try it.** Flip A and B in the NAND-only XOR and trace the intermediate wires t1, t2, t3: the output is 1 exactly when the inputs differ.`,
       },
       {
-        title: "POS minimisation from the zeroes for the product of maxterms 0, 1, 2, 4 and 5",
-        body: `Let F(A, B, C) be zero exactly at rows 000, 001, 010, 100 and 101, the product of maxterms 0, 1, 2, 4 and 5, and one at rows 011, 110 and 111. Step 1, plot zeroes on a three-variable map with columns BC in Gray order and group only zeroes. Step 2, take the four zeroes with B equal 0, namely 000, 001, 100 and 101. They form one group of four in which A and C vary and B is constant 0. Read a zero group as a sum term with the dual rule, constant 0 giving the plain variable, so this group gives the factor B alone. That factor is zero exactly on those four rows, as required. Step 3, cover the remaining zero at 010. Group it with 000, which shares A equal 0 and C equal 0 while B varies between the two rows, giving a sum term A plus C. Grouping 010 alone would give the longer maxterm A plus B prime plus C, so the pair grouping is cheaper. Step 4, write the POS form F equal B times the sum A plus C. Step 5, verify by rows. The factor B is zero at 000, 001, 100 and 101, and the factor A plus C is zero at 000 and 010, so the product is zero at exactly 000, 001, 010, 100 and 101. The one rows check out: 011 gives B equal 1 and A plus C equal 1, 110 gives both factors 1, and 111 gives both factors 1. Reversing the reading rule, writing B prime for the B equal 0 group, would make that factor one on the zero rows and zero on rows the function requires to be one, which the row check catches immediately.`,
+        title: "MUX-based XOR and a full adder",
+        body: `Implement XOR with a 2:1 multiplexer, then build a full adder from two half adders.
+
+**XOR with a MUX.** A 2:1 MUX computes $Y = S'I_0 + SI_1$. Choose $S = A$, $I_0 = B$, $I_1 = B'$:
+$Y = A'B + A B' = A \\oplus B$. ✓
+So one MUX and one inverter give XOR. Reading it differently: when $A = 0$ output $B$, when $A = 1$ output $B'$.
+
+**Half adder.** $S = A \\oplus B$, $C = AB$: one XOR and one AND.
+
+**Full adder from two half adders.**
+- First HA on $A, B$: $S_1 = A \\oplus B$, $C_1 = AB$.
+- Second HA on $S_1, C_{\\text{in}}$: $S = S_1 \\oplus C_{\\text{in}} = A \\oplus B \\oplus C_{\\text{in}}$, $C_2 = S_1 C_{\\text{in}}$.
+- Final carry: $C_{\\text{out}} = C_1 + C_2 = AB + (A \\oplus B)C_{\\text{in}}$.
+
+The last expression equals the majority $AB + AC_{\\text{in}} + BC_{\\text{in}}$: expanding $(A \\oplus B)C_{\\text{in}} = A'BC_{\\text{in}} + AB'C_{\\text{in}}$ and adding $AB$ gives $AB(1 + C_{\\text{in}}) + A'BC_{\\text{in}} + AB'C_{\\text{in}} = AB + AC_{\\text{in}} + BC_{\\text{in}}$ by consensus. ✓
+
+**Gate count.** Two HAs (2 gates each) plus one OR: 5 gates, if XOR counts as one. Chaining $n$ full adders gives an $n$-bit ripple-carry adder, with delay proportional to the carry chain.
+
+**Lesson.** Block reuse (HA inside FA) is the hardware version of algebraic factoring: same function, fewer distinct pieces.
+
+\`\`\`widget
+{"kind":"gates","circuit":"full"}
+\`\`\`
+
+**Try it.** Set A = B = Cin = 1: Sum is 1 (three ones, odd) and Cout is 1 (majority). Set A = B = 1, Cin = 0: Sum 0, Cout 1.`,
       },
       {
-        title: "Build XOR from four NAND gates and XNOR from five, counting every gate",
-        body: `Use only two-input NAND gates, writing NAND of X and Y as the negation of XY. Step 1, define the internal nodes for XOR. Node N1 is NAND of A and B. Node N2 is NAND of A and N1. Node N3 is NAND of B and N1. The output is NAND of N2 and N3, four gates in total. Step 2, trace input 00. N1 is NAND of 0 and 0, which is 1. N2 is NAND of 0 and 1, which is 1. N3 is NAND of 0 and 1, which is 1. The output is NAND of 1 and 1, which is 0. Step 3, trace input 01. N1 is 1, N2 is NAND of 0 and 1 which is 1, N3 is NAND of 1 and 1 which is 0, and the output is NAND of 1 and 0, which is 1. Step 4, trace input 10. By symmetry N1 is 1, N2 is NAND of 1 and 1 which is 0, N3 is NAND of 0 and 1 which is 1, and the output is 1. Step 5, trace input 11. N1 is NAND of 1 and 1, which is 0. N2 and N3 are both NAND with a 0 input, so both are 1, and the output is NAND of 1 and 1, which is 0. The output column 0, 1, 1, 0 is XOR, using four NAND gates and no separate inverter. Step 6, build XNOR. Feed the XOR output into one more NAND with both inputs tied together, which inverts it. That is a fifth gate, and the output column becomes 1, 0, 0, 1, exactly XNOR. The counts to quote are four for XOR and five for XNOR under this construction.`,
+        title: "Quine–McCluskey on Σm(0,1,2,3,5)",
+        body: `Run Quine–McCluskey on $F = \\sum m(0,1,2,3,5)$ (three variables).
+
+**Group by number of 1s:**
+- 0: 000 (m0)
+- 1: 001 (m1), 010 (m2)
+- 2: 011 (m3), 101 (m5)
+
+**Round 1 combinations** (differ in one bit):
+000 + 001 = 00−
+000 + 010 = 0−0
+001 + 011 = 0−1
+001 + 101 = −01
+010 + 011 = 01−
+
+**Round 2:** 00− + 0−1 = 0−−; 00− + 01− = 0−−; 0−1 + 01− = 0−−. The term −01 has no partner.
+
+**Prime implicants:** 0−− ($A'$) and −01 ($B'C$).
+
+**Chart:**
+
+| | m0 | m1 | m2 | m3 | m5 |
+|---|---|---|---|---|---|
+| 0−− | × | × | × | × | |
+| −01 | | × | | | × |
+
+$m_0$ appears only in $A'$, and $m_5$ only in $B'C$: both essential. They already cover every minterm, so
+$F = A' + B'C$.
+Petrick's method is not needed here; it would only matter if some column had no essential row.
+
+**Check.** m5 = 101: $A' = 0$, $B'C = 1 \\cdot 1 = 1$ ⇒ 1 ✓. m2 = 010: $A' = 1$ ⇒ 1 ✓. m6 = 110 (a zero): $A' = 0$, $B'C = 0$ ⇒ 0 ✓.
+
+**Lesson.** QM is the K-map executed mechanically: combine, collect primes, then cover with essentials first.`,
       },
     ],
     exam: [
       {
-        question: `Practice: Simplify the negation of A(B + C) correctly. A) A′ + B′C′ B) A′(B′ + C′) C) A′ + B + C D) B′C′`,
-        answer: `Correct: A. Moving the bar inward complements every variable and swaps each operator: the outer AND becomes OR, giving A′ plus the negation of (B + C), and the inner OR becomes AND, giving A′ + B′C′. B swaps only the inner operator and drops the A′ term's correct placement, producing a function that is 0 at row 100 where the original expression is 1. C complements A but forgets to complement B and C and to swap the inner operator. D drops the A′ term entirely, so it is 0 whenever B and C are not both 0 even if A is 0, which the original negation requires to be 1. The reliable procedure is complement all, swap all, then verify one row.`,
+        question: `GATE-style MCQ (1 mark). How many distinct Boolean functions of 4 variables are there?
+
+(A) 16
+(B) 256
+(C) 65536
+(D) 4294967296`,
+        answer: `The correct choice is **(C): 65536**.
+
+A function assigns an output to each of the $2^{4} = 16$ input rows, and each assignment is independent with 2 choices, so there are $2^{16} = 65536$ functions.
+
+(A) is the number of rows, (B) is $2^{8}$ for 3 variables, and (D) is $2^{32}$ for 5 variables. Trap: the exponent is the number of rows, not the number of variables.
+`,
       },
       {
-        question: `Practice: Simplify A + AB + ABC by absorption. A) AB + ABC B) ABC C) 1 D) A`,
-        answer: `Correct: D. Absorption applies twice: A + AB = A, and then A + ABC = A, because when A = 0 both products vanish and when A = 1 the bare term A already forces the output. So the whole expression is just A. A keeps only the product terms and loses the output on rows where A = 1 with B = 0, for example row 100, where the original is 1. B keeps only the smallest term and fails on every row with A = 1 but not all variables 1. C confuses A + A′ = 1 with absorption; here no complement of A appears, and the expression is 0 at 000.`,
+        question: `GATE-style MCQ (1 mark). Which identity is TRUE?
+
+(A) A + A′B = A + B
+(B) A + AB = A + B
+(C) (A + B)′ = A′ + B′
+(D) A + BC = (A + B)C`,
+        answer: `The correct choice is **(A)**.
+
+$A + A'B = (A + A')(A + B) = A + B$.
+
+(B) is false: $A + AB = A(1 + B) = A$. (C) is false: De Morgan gives $(A+B)' = A'B'$. (D) is false: try $A=1,B=0,C=0$: left 1, right 0.
+
+Trap: (B) looks like (A) but has no complement; the complement is what lets the other variable escape.
+`,
       },
       {
-        question: `Practice: For variables A, B, the function is zero only at row A = 0, B = 1. Its canonical maxterm is: A) A′B B) A′ + B C) A + B′ D) AB′`,
-        answer: `Correct: C. A maxterm complements variables that are 1 in the zero row and leaves 0-row variables plain, so row 01 gives A + B′. This sum is 0 only when A = 0 and B′ = 0, that is B = 1, exactly row 01. A and D are minterm-shaped products: A′B is actually the minterm for row 01, 1 there rather than 0, and AB′ is the minterm for row 10. B is the maxterm for row 10, zero at A = 1, B = 0, the wrong row. The minterm and maxterm rules are exact opposites, and keeping the zero-row definition straight is the whole question.`,
+        question: `GATE-style MCQ (1 mark). Which set of gates is NOT universal by itself?
+
+(A) NAND
+(B) NOR
+(C) XOR together with AND
+(D) {AND, OR, NOT}`,
+        answer: `The correct choice is **(C)**: XOR and AND cannot express OR (or negation) without a constant 1.
+
+NAND is universal ($A' = A \\uparrow A$, $AB = (A \\uparrow B) \\uparrow (A \\uparrow B)$), NOR is universal by duality, and {AND, OR, NOT} is the full standard set.
+
+Trap: XOR alone is even weaker (linear functions only), and a set needs to be able to build NOT and one of AND/OR to be universal.
+`,
       },
       {
-        question: `Practice: A prime implicant is the only implicant covering required minterm 6. What follows? A) It is prime but optional, since other groups can cover 6 B) It is essential and belongs to every minimum cover C) It cannot be prime, because essential terms are not maximal D) It must be excluded to minimise literals`,
-        answer: `Correct: B. Essential means sole cover: some required 1, here minterm 6, is covered by this implicant and by no other prime implicant, so every valid cover, minimum or not, must include it. A contradicts the premise, because if another group could cover 6 the implicant would not be the only cover. C confuses the two definitions: primeness is maximality, inability to enlarge, and an essential implicant is still prime. D reverses the logic, since excluding it leaves minterm 6 uncovered and the expression wrong on that row, however many literals are saved. After essential terms are selected, only the still-uncovered minterms need a covering choice.`,
+        question: `GATE-style MCQ (1 mark). On a 4-variable K-map, a group of 4 adjacent cells eliminates how many variables from the product term?
+
+(A) 0
+(B) 1
+(C) 2
+(D) 3`,
+        answer: `The correct choice is **(C): 2**.
+
+A group of $2^{k}$ cells drops $k$ variables. Here $2^{k} = 4$ gives $k = 2$, leaving $4 - 2 = 2$ literals.
+
+(A) is a single cell (4 literals), (B) is a pair, (D) is a group of 8. Trap: the count is about the size of the group, not its shape.
+`,
       },
       {
-        question: `Practice: On a three-variable K-map the four cells 000, 010, 100 and 110 form one legal group. Which product term does the group give? A) A′ B) B′ C) C′ D) AB`,
-        answer: `Correct: C. Read the group column by column. A takes both settings inside the group, so A is dropped. B also takes both settings, so B is dropped. C is 0 in every cell of the group, so the surviving literal is C′, giving F contribution C′. Option A would claim every row with A equal to 0, including 001, which is outside the group and may be a required zero. Option B makes the same overclaim for rows with B equal to 0, including rows 001 and 101 that lie outside the group. Option D names only the two rows 110 and 111, far too narrow for a four-cell group. Each doubling removes one variable, and after two doublings only the constant third variable remains.`,
+        question: `GATE-style MCQ (1 mark). In a K-map minimisation of a sum-of-products, a don't-care cell may be
+
+(A) grouped as if it were 1, even if no 1 in the group is specified
+(B) used to cover a 0
+(C) never used at all
+(D) used only when it is the sole cell of a group`,
+        answer: `The correct choice is **(A)**: a don't-care may be treated as 1 to enlarge a group that covers at least one specified 1 (and it is fine if it joins several such groups).
+
+(B) is illegal: groups cannot contain a 0. (C) is too strict: using them is often the whole point. (D) is unnecessary: a × alone is never a reason to make a group.
+
+Trap: don't-cares are optional helpers, never requirements: every 1 must be covered, no 0 may be.
+`,
       },
       {
-        question: `Practice: On a five-variable map, corresponding cells in the A equal 0 and A equal 1 layers are grouped together with D and E also varying, while B and C stay 0. What term and variable count result? A) Term B′C′, eliminating A, D and E B) Term A′B′C′, eliminating only D and E C) Illegal, because groups cannot span layers D) Term B′C′D′E′, eliminating only A`,
-        answer: `Correct: A. Corresponding cells in the two layers differ only in A, so they are adjacent and a group may span the layers. With eight cells, A varies across layers, D and E vary inside each layer, and B and C are constant 0, leaving the product term B′C′. B keeps A in the term, which contradicts using both layers, and also claims only half the grouped cells. C states a false rule, since cross-layer adjacency is exactly how the fifth variable is eliminated. D keeps D and E as constants even though both vary inside the group, naming a single minterm pattern rather than the group of eight.`,
+        question: `GATE-style MCQ (1 mark). The canonical sum-of-products of $A \\oplus B$ is
+
+(A) $\\sum m(0,3)$
+(B) $\\sum m(1,2)$
+(C) $\\sum m(0,1,2,3)$
+(D) $AB$`,
+        answer: `The correct choice is **(B): $\\sum m(1,2)$**.
+
+XOR is 1 when the inputs differ: rows 01 (m1) and 10 (m2), so $A \\oplus B = A'B + AB'$.
+
+(A) is XNOR (the complement), (C) is 1, (D) is AND. Trap: m1 and m2 are the differing rows; the equal rows are 0 and 3.
+`,
       },
       {
-        question: `Practice: For a POS function the zero group has A constant 1, B constant 0, and C varying. Its sum term is: A) A′ plus B B) A plus B′ C) A′B D) A plus B`,
-        answer: `Correct: A. Read a zero group with the dual rule: a variable constant at 1 contributes its complement, a variable constant at 0 contributes itself plain, and a varying variable is dropped. So A constant 1 gives A′, B constant 0 gives B, and C disappears, giving the sum A′ plus B. That sum is zero exactly when A is 1 and B is 0, the constant pattern of the group, with C free. B reverses both literals, producing a sum zero on the opposite corner. C is a product term, a minterm shape, not a sum factor. D complements neither constant, so it is zero at A 0 and B 0, a different group.`,
+        question: `GATE-style MCQ (1 mark). $F = AB + A'C$ should not glitch when $A$ changes with $B = C = 1$. Which added term removes the static-1 hazard?
+
+(A) $A'B$
+(B) $BC$
+(C) $AC$
+(D) no term is needed`,
+        answer: `The correct choice is **(B): $BC$**.
+
+The two product terms take over from each other during the transition: $AB$ falls and $A'C$ rises, and with unequal delays both can be 0 for an instant. The consensus term $BC$ is 1 throughout (both $B$ and $C$ are 1) and bridges the gap: $AB + A'C + BC = AB + A'C$ algebraically, but the extra group removes the hazard.
+
+(A) and (C) change the function or do not stay 1 during the transition. Trap: minimal expressions are exactly where hazards appear, since a redundant bridging term is what prevents them.
+`,
       },
       {
-        question: `Practice: After essentials are chosen, minterms 9 and 11 remain, each covered by primes P and Q only. Petrick's product for the remainder is P plus Q, times P plus Q. The minimum cover choice is: A) Both P and Q, forced B) Either P alone or Q alone, then compare literals C) Neither, a third prime is required D) P and Q and their product term as three primes`,
-        answer: `Correct: B. The product expands to P plus Q plus PQ, and absorption P plus PQ equals P, likewise for Q, so one prime alone covers both remaining minterms. The remaining decision is the literal tie-break between P and Q under the stated cost. A wastes a term, since either prime already covers minterms 9 and 11. C contradicts the premise that P and Q are the covering primes for both minterms. D treats the expanded product term P times Q as a separate prime implicant to include, when it is only a candidate cover in the expansion and is absorbed by the smaller choices.`,
+        question: `GATE-style MCQ (1 mark). A 2:1 multiplexer has select $S$, data $I_0, I_1$, output $Y = S'I_0 + SI_1$. To realise $Y = A \\oplus B$ you set
+
+(A) $S = A$, $I_0 = B$, $I_1 = B'$
+(B) $S = B$, $I_0 = A$, $I_1 = A'$
+(C) $S = A$, $I_0 = B'$, $I_1 = B$
+(D) both (A) and (B)`,
+        answer: `The correct choice is **(D): both (A) and (B)** work, since XOR is symmetric.
+
+With (A): $Y = A'B + A B' = A \\oplus B$. With (B): $Y = B'A + BA' = A \\oplus B$, the same expression with the roles of A and B exchanged.
+
+(C) gives XNOR: $A'B' + AB$. Trap: the MUX is universal for the remaining variable, and there can be more than one valid wiring.
+`,
       },
       {
-        question: `Practice: Using two-input NAND gates only, the counts for XOR and for XNOR by the standard constructions are: A) 4 and 4 B) 4 and 5 C) 3 and 4 D) 5 and 5`,
-        answer: `Correct: B. XOR takes four NAND gates: one for the NAND of the inputs, two combining that node with each input, and a final NAND of those two outputs. XNOR is XOR inverted, and one tied-input NAND makes that inverter, for five gates in total. A gives XNOR the XOR count and forgets the final inversion. C is one gate short for XOR, which needs both the shared first NAND and the final combining NAND in addition to the two side gates. D overcounts XOR by charging for an inverter the four-gate network does not use.`,
+        question: `GATE-style written question (2 marks). Simplify $F = AB + A'B + AB'$ using Boolean laws, and verify the result with minterms.`,
+        answer: `$AB + A'B = B(A + A') = B$, so $F = B + AB'$. Then $B + AB' = (B + A)(B + B') = A + B$ by $X + X'Y = X + Y$ (with $X = B$, $Y = A$).
+
+Minterms: $AB$ covers {3}, $A'B$ covers {1}, $AB'$ covers {2}: union {1,2,3} = the minterms of $A + B$ (which excludes only 0). ✓
+
+Trap: $AB + A'B$ is not $B$ plus something with a complement left over; cancel the pair first.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). For $F = (A + B')(A' + C)$, give the truth table, then write $F$ as $\\sum m$ and as $\\prod M$.`,
+        answer: `Evaluate the two factors per row:
+
+| A B C | A + B' | A' + C | F |
+|---|---|---|---|
+| 000 | 1 | 1 | 1 |
+| 001 | 1 | 1 | 1 |
+| 010 | 0 | 1 | 0 |
+| 011 | 0 | 1 | 0 |
+| 100 | 1 | 0 | 0 |
+| 101 | 1 | 1 | 1 |
+| 110 | 1 | 0 | 0 |
+| 111 | 1 | 1 | 1 |
+
+So $F = \\sum m(0,1,5,7) = \\prod M(2,3,4,6)$.
+
+Trap: the maxterm list is the complement of the minterm list, never the same indices.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Minimise $F(A,B,C,D) = \\sum m(0,1,2,3,5,7,8,10)$ with a K-map and give the number of literals.`,
+        answer: `Groups: {0,2,8,10} (the corners) ⇒ $B'D'$; {1,3,5,7} ⇒ $A'D$; {0,1,2,3} ⇒ $A'B'$.
+
+m8 and m10 are covered only by $B'D'$ (essential), m5 and m7 only by $A'D$ (essential). Together these two cover everything: 0,2,8,10 and 1,3,5,7. The group $A'B'$ is then redundant.
+
+$F = B'D' + A'D$, with 4 literals. Check m3 = 0011: $B'D' = 1$? B=0,D=1 → D'=0 → first 0; $A'D = 1$ → 1 ✓. m8 = 1000: $B'D' = 1$, $A'D = 0$ → 1 ✓. m6 = 0110: 0 + 0 = 0 ✓.
+
+Trap: do not include every large group; a cover needs all 1s, not all groups.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). For $F = \\sum m(0,1,4,5,6,7)$, minimise as SOP and as POS, and say which is cheaper.`,
+        answer: `SOP: {0,1,4,5} ⇒ $B'$; {4,5,6,7} ⇒ $A$. So $F = A + B'$ (2 terms, 2 literals).
+
+POS: zeros are 2,3. Group {2,3}: $A = 0$, $B = 1$, $C$ varies ⇒ factor $(A + B')$. So $F = (A + B')$ (1 term, 2 literals).
+
+The POS form is a single factor, so it is cheaper: one OR gate versus an OR plus an AND (or inverter). Both are the same function: $A + B'$ literally.
+
+Trap: reading a zero group flips the literal convention; test the factor on a zero cell: at $A=0,B=1$ it must be 0. ✓
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Realise $F = AB + A'C$ with NAND gates only and count them.`,
+        answer: `$F = AB + A'C = \\big((AB)' \\cdot (A'C)'\\big)'$.
+
+1. $A' = A \\text{ NAND } A$ (inverter);
+2. $t_1 = A \\text{ NAND } B = (AB)'$;
+3. $t_2 = A' \\text{ NAND } C = (A'C)'$;
+4. $F = t_1 \\text{ NAND } t_2$.
+
+Four NAND gates. If $A'$ is already available as an input, three.
+
+Check $A=1,B=1,C=0$: $t_1 = 0$, $t_2 = (0 \\cdot 0)' = 1$, $F = 0 \\text{ NAND } 1 = 1$; directly $1 + 0 = 1$ ✓.
+
+Trap: do not double-invert the final NAND; the second-level NAND is what turns the inverted products into the OR.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Design a full adder: give the truth table, minimal expressions for sum and carry-out, and a gate count using XOR gates.`,
+        answer: `| A B Cin | Sum | Cout |
+|---|---|---|
+| 000 | 0 | 0 |
+| 001 | 1 | 0 |
+| 010 | 1 | 0 |
+| 011 | 0 | 1 |
+| 100 | 1 | 0 |
+| 101 | 0 | 1 |
+| 110 | 0 | 1 |
+| 111 | 1 | 1 |
+
+$Sum = A \\oplus B \\oplus C_{in}$ (1 when an odd number of inputs are 1), $\\sum m(1,2,4,7)$.
+$C_{out} = AB + AC_{in} + BC_{in}$ (majority), $\\sum m(3,5,6,7)$; as a K-map it is three pairs: $AB$, $AC_{in}$, $BC_{in}$.
+
+Gate count: two XORs for the sum, and $C_{out}$ from $AB + C_{in}(A \\oplus B)$: two ANDs, one XOR-reuse and one OR, so 5 gates total (2 XOR, 2 AND, 1 OR).
+
+Verify row 110: Sum 0 (two 1s), Cout 1 (majority) ✓.
+
+Trap: swapping sum and carry (the carry is majority, the sum parity) is the most common slip.
+`,
+      },
+      {
+        question: `GATE-style written question (2 marks). $F = A'B' + AC$ may glitch when $A$ changes with $B = 0$ and $C = 1$. Explain the hazard, find the bridging term, and verify it changes nothing algebraically.`,
+        answer: `For $A$ changing while $B = 0, C = 1$: before the change ($A = 0$) $A'B' = 1$; after ($A = 1$) $AC = 1$. The two terms hand over, but with different gate delays both can be 0 momentarily, producing a 0 glitch on an output that should stay 1.
+
+On the K-map, cells 1 (0001? using A,B,C: 001) and 5 (101) are adjacent and lie in different groups. The consensus of $A'B'$ and $AC$ (with $X = A$: $X'Y = A'B'$, $XZ = AC$) is $B'C$.
+
+Add it: $F = A'B' + AC + B'C$. Algebraically the extra term is redundant: $A'B' + AC + B'C = A'B' + AC$ by the consensus theorem. During the transition $B'C = 1$ stays high, so the glitch disappears.
+
+Trap: adding an arbitrary extra term (say $AB$) would change the function; only the consensus term is guaranteed redundant.
+`,
       },
     ],
     cheat: [
-      "De Morgan: complement every variable and swap AND with OR; complement of AB differs from A′B.",
-      "Absorption: A + AB = A; A + ABC = A. Consensus AB + A′C + BC = AB + A′C.",
-      "Minterm: 1-variables plain, 0-variables complemented. Maxterm: exactly opposite; Σm lists 1-rows, ΠM lists 0-rows.",
-      "K-map labels use Gray order 00, 01, 11, 10; map wraps at edges and corners; group sizes are powers of two.",
-      "Each doubling of a group eliminates one variable; never group diagonally or include a required opposite cell.",
-      "Don't-cares may be taken as 1 to enlarge a group or ignored, but never override a required value.",
-      "Prime implicant cannot be enlarged; essential prime implicant is the sole cover of some required 1 and is forced.",
-      "NAND and NOR are universal: tied inputs make NOT; SOP maps to NAND–NAND and POS to NOR–NOR by De Morgan.",
-      "QM combining: group minterms by number of 1 bits, combine pairs differing in exactly one bit with a dash deleting that variable, and repeat; terms that never combine are prime implicants.",
-      "Petrick after essentials: form a product of sums of primes covering each uncovered minterm, expand it, discard any product that is a superset of another, then choose fewest terms and then fewest literals.",
-      "POS from zeroes: group the 0-cells, constant 0 gives the plain variable, constant 1 gives its complement, varying variable drops; AND the resulting sum factors together.",
-      "Five-variable map: draw two 4-variable layers, corresponding cells across layers are adjacent, so a cross-layer group drops the layer variable; corners and edges still wrap in Gray order.",
+      `Axioms: closure, commutativity, associativity, distributivity, identities 0 and 1, complements, 0 ≠ 1. Duality swaps AND with OR and 0 with 1, leaving literals alone.`,
+      `Core laws: A + AB = A; A + A′B = A + B; A(A′ + B) = AB; AB + A′C + BC = AB + A′C (consensus); (AB)′ = A′ + B′; (A + B)′ = A′B′.`,
+      `n variables: 2ⁿ rows, 2ⁿ minterms and maxterms, 2^(2ⁿ) distinct Boolean functions.`,
+      `Canonical forms: SOP = Σm over the 1-rows, POS = ΠM over the 0-rows. The index lists are complementary and Mᵢ = mᵢ′.`,
+      `Minterm convention: complement a variable that is 0. Maxterm convention: complement a variable that is 1.`,
+      `Gates: AND (·), OR (+), NOT (′), NAND (↑), NOR (↓), XOR (⊕). Precedence: NOT binds tightest, then AND, then OR.`,
+      `NAND and NOR are each universal: x′ = x NAND x; xy = (x NAND y) NAND (x NAND y); x + y = x′ NAND y′.`,
+      `XOR is not universal, and {XOR, AND} cannot make OR without the constant 1.`,
+      `K-map order is Gray (00, 01, 11, 10), so neighbours differ in one variable; edges wrap and the four corners of a 4-variable map are adjacent.`,
+      `Valid K-map groups are rectangles of 1, 2, 4, 8 or 16 cells. A group of 2ᵏ cells drops k variables: keep variables fixed across the group (1 → variable, 0 → complement).`,
+      `SOP cover: cover every 1, never cover a 0, use the largest groups and the fewest of them. Groups may overlap; diagonals, L-shapes and triples are invalid.`,
+      `POS cover: group the zeros instead. A variable fixed at 0 enters the sum as itself, fixed at 1 as its complement; multiply the sum terms.`,
+      `Don't-cares (×) may be treated as 1 for SOP or as 0 for POS to enlarge groups, but they never have to be covered. Never use one to cover a 0.`,
+      `Prime implicant = a maximal group. Essential prime implicant = covers a 1 no other prime covers. Minimum cover = all essentials, then a minimum choice among the rest (Petrick's method if needed).`,
+      `Half adder: Sum = A ⊕ B, Carry = AB. Full adder: Sum = A ⊕ B ⊕ Cᵢₙ, Cₒᵤₜ = AB + ACᵢₙ + BCᵢₙ = majority.`,
+      `2:1 MUX: Y = S′I₀ + SI₁. 4:1 MUX: Y = S₁′S₀′I₀ + S₁′S₀I₁ + S₁S₀′I₂ + S₁S₀I₃. An n-to-2ⁿ decoder generates every minterm.`,
+      `Any n-variable function fits a 2ⁿ⁻¹:1 MUX: select n − 1 variables and feed 0, 1, x or x′ into each data input.`,
+      `Cost measures: literals, gates, levels (delay), fan-in. Factoring A(B + C) trades one extra level for fewer gates; parity needs n − 1 XORs while SOP needs 2ⁿ⁻¹ minterms.`,
+      `Static-1 hazard: two adjacent 1s lie in different groups with no shared group. Fix by adding the consensus (bridging) group; static-0 is the POS dual; a clock can mask dynamic hazards.`,
+      `Trap list: A + BC ≠ (A + B)C; (A + B)′ ≠ A′ + B′; A′B + AB′ ≠ A + B; NAND is (AB)′, not A′B′; watch MUX select order and minterm versus maxterm.`,
+      `Design flow: specification → truth table → canonical form → K-map or QM → factored or NAND implementation → hazard and gate-count check.`,
     ],
-    recap: `A truth table is the complete definition of a Boolean function, and equivalence means identical output columns. Behind every row sits a switch position: series paths are AND, alternative paths are OR, a backwards switch is NOT, and a dropped variable is a switch the answer never needed to ask about. Gates, laws and canonical forms move between specifications and expressions, with absorption, distribution and De Morgan as the working identities and a single counterexample row destroying any false step. K-maps and Quine–McCluskey perform the same one-bit cancellations visually or tabularly, with don't-cares as free assignments and essential prime implicants forced into every minimum cover. Finally, NAND or NOR universality turns any minimised SOP or POS into a single-gate-type network, after which the original table is the verification.`,
+    recap: `Boolean algebra is the arithmetic of 0 and 1, and its axioms generate every simplification you will ever do. Duality halves the memorisation: every identity comes with a partner obtained by swapping AND with OR and 0 with 1. The practical core is a short list of laws, of which absorption, the X + X′Y rule and consensus do most of the work; De Morgan is what lets you push complements to the literals.
+
+Truth tables are the ground truth: two expressions are equal exactly when they agree on every row. Canonical SOP lists the 1-rows as minterms, canonical POS lists the 0-rows as maxterms, and the two index lists are complements. Gates give the same algebra a physical shape, and NAND and NOR are universal, so any formula can be built from one gate type.
+
+Minimisation is the search for the largest groups. A K-map arranges the table in Gray order so adjacency means one variable changes; a valid group is a power-of-two rectangle, wrapping at the edges, and reading a group keeps fixed variables and drops changing ones. Don't-cares enlarge groups without ever being required. Quine–McCluskey mechanicalises the same search with prime implicants and a cover chart, which is what a program does.
+
+Finally, minimal is not always best: factored forms trade levels for gates, parity prefers XOR chains, and minimal two-level expressions can glitch, which the consensus term repairs. The exam pattern is consistent: write the truth table or canonical form, group carefully, count literals, and check the result on one row of each kind.`,
     code: {
-      title: "Verify identities and NAND constructions exhaustively",
+      title: "Boolean algebra and minimisation as executable checks",
       language: "python",
-      code: `from itertools import product\n\ndef check(f, g, n):\n    return all(f(*row) == g(*row) for row in product([False, True], repeat=n))\n\nprint(check(lambda a, b: a or (a and b) or ((not a) and b), lambda a, b: a or b, 2))\nprint(check(lambda a, b, c: c, lambda a, b, c: ((not a) and (not b) and c) or ((not a) and b and c) or (a and (not b) and c) or (a and b and c), 3))\n\ndef nand(x, y):\n    return not (x and y)\n\ndef or_via_nand(a, b):\n    return nand(nand(a, a), nand(b, b))\n\nprint(check(or_via_nand, lambda a, b: a or b, 2))\nprint([m for m in range(8) if ((m >> 2) & 1) == ((m >> 0) & 1)])`,
-      explanation: "Exhaustive row checking is the computational form of the truth-table definition: the first check proves the absorption-and-distribution simplification A + AB + A′B = A + B on all four rows, the second confirms that Σm(1, 3, 5, 7) is exactly the function C, and the third verifies the three-NAND OR construction. The final list prints the minterms where A and C match, namely 0, 2, 5 and 7, confirming the K-map result A′C′ + AC.",
+      code: `"""Boolean algebra and minimisation, run as executable checks.
+
+Pure standard library: truth tables and canonical forms, Quine-McCluskey
+prime implicants, NAND-only gate constructions, adders and a multiplexer.
+"""
+from itertools import product
+
+
+def rows_of(fn, n):
+    return [(bits, fn(*bits)) for bits in product([0, 1], repeat=n)]
+
+
+def minterms_of(fn, n):
+    return [i for i, (_, value) in enumerate(rows_of(fn, n)) if value]
+
+
+def maxterms_of(fn, n):
+    return [i for i, (_, value) in enumerate(rows_of(fn, n)) if not value]
+
+
+def term_for(index, n, mode):
+    """Minterm (mode 'm') or maxterm (mode 'M') for a row index."""
+    bits = format(index, f'0{n}b')
+    if mode == 'm':
+        return ''.join(chr(65 + i) if bit == '1' else f"{chr(65 + i)}'" for i, bit in enumerate(bits))
+    return ' + '.join(f"{chr(65 + i)}'" if bit == '1' else chr(65 + i) for i, bit in enumerate(bits))
+
+
+def sop(fn, n):
+    terms = [term_for(i, n, 'm') for i in minterms_of(fn, n)]
+    return ' + '.join(terms) or '0'
+
+
+def pos(fn, n):
+    terms = [f"({term_for(i, n, 'M')})" for i in maxterms_of(fn, n)]
+    return ''.join(terms) or '1'
+
+
+def prime_implicants(minterms, dont_cares, n):
+    """Quine-McCluskey: all prime implicants as patterns over n bits."""
+    current = {format(m, f'0{n}b') for m in [*minterms, *dont_cares]}
+    primes = set()
+    while current:
+        items = sorted(current)
+        nxt, used = set(), set()
+        for i, a in enumerate(items):
+            for b in items[i + 1:]:
+                diff = [k for k in range(n) if a[k] != b[k]]
+                if len(diff) == 1:
+                    k = diff[0]
+                    nxt.add(a[:k] + '-' + a[k + 1:])
+                    used.update((a, b))
+        primes.update(current - used)
+        current = nxt
+    return sorted(primes)
+
+
+def covers(pattern):
+    out = [0]
+    for k, ch in enumerate(pattern):
+        bit = 1 << (len(pattern) - 1 - k)
+        if ch == '-':
+            out = [v for x in out for v in (x, x | bit)]
+        elif ch == '1':
+            out = [x | bit for x in out]
+    return out
+
+
+def minimum_cover(primes, needed):
+    cov = {p: set(covers(p)) for p in primes}
+    for size in range(1, len(primes) + 1):
+        from itertools import combinations
+        for combo in combinations(sorted(primes, key=lambda p: (-len(cov[p]), p)), size):
+            covered = set().union(*(cov[p] for p in combo))
+            if all(m in covered for m in needed):
+                return list(combo)
+    return []
+
+
+def nand(a, b):
+    return int(not (a and b))
+
+
+def xor_nand(a, b):
+    t1 = nand(a, b)
+    t2 = nand(a, t1)
+    t3 = nand(b, t1)
+    return nand(t2, t3)
+
+
+def half_adder(a, b):
+    return xor_nand(a, b), a and b
+
+
+def full_adder(a, b, cin):
+    s1, c1 = half_adder(a, b)
+    s, c2 = half_adder(s1, cin)
+    return s, int(bool(c1) or bool(c2))
+
+
+def mux2(select, i0, i1):
+    return i1 if select else i0
+
+
+# ---------------------------------------------------------------- checks
+
+xor2 = lambda a, b: a ^ b
+assert minterms_of(xor2, 2) == [1, 2]
+assert maxterms_of(xor2, 2) == [0, 3]
+assert sop(xor2, 2) == "A'B + AB'"
+assert pos(xor2, 2) == "(A + B)(A' + B')"
+
+parity3 = lambda a, b, c: a ^ b ^ c
+assert minterms_of(parity3, 3) == [1, 2, 4, 7]
+
+# QM on F = sum(0,1,2,3,5): prime implicants 0-- and -01, minimal cover both.
+primes = prime_implicants([0, 1, 2, 3, 5], [], 3)
+assert set(primes) == {'-01', '0--'}
+cover = minimum_cover(primes, [0, 1, 2, 3, 5])
+assert set(cover) == {'0--', '-01'}
+
+# Don't-cares collapse sum(0,2,4,6,8)+d(10,11,12,13,14,15) to D'.
+primes = prime_implicants([0, 2, 4, 6, 8], [10, 11, 12, 13, 14, 15], 4)
+cover = minimum_cover(primes, [0, 2, 4, 6, 8])
+assert cover == ['---0']
+
+# NAND-only XOR agrees with XOR on every row.
+for a, b in product([0, 1], repeat=2):
+    assert xor_nand(a, b) == (a ^ b)
+
+# Half and full adder match their definitions.
+for a, b in product([0, 1], repeat=2):
+    s, c = half_adder(a, b)
+    assert s == (a ^ b) and c == (a and b)
+for a, b, cin in product([0, 1], repeat=3):
+    s, cout = full_adder(a, b, cin)
+    assert s == (a ^ b ^ cin)
+    assert cout == int(a + b + cin >= 2)
+
+# MUX implements XOR with S = A, I0 = B, I1 = not B.
+for a, b in product([0, 1], repeat=2):
+    assert mux2(a, b, 1 - b) == (a ^ b)
+
+# Consensus: AB + A'C + BC == AB + A'C on every row.
+for a, b, c in product([0, 1], repeat=3):
+    assert (a and b) or ((not a) and c) or (b and c) == ((a and b) or ((not a) and c))
+
+print('XOR minterms:', minterms_of(xor2, 2), '| SOP:', sop(xor2, 2), '| POS:', pos(xor2, 2))
+print('3-input parity minterms:', minterms_of(parity3, 3))
+print('QM for sum(0,1,2,3,5): primes', prime_implicants([0, 1, 2, 3, 5], [], 3), 'cover', minimum_cover(prime_implicants([0, 1, 2, 3, 5], [], 3), [0, 1, 2, 3, 5]))
+print("don't-care example cover:", minimum_cover(prime_implicants([0, 2, 4, 6, 8], [10, 11, 12, 13, 14, 15], 4), [0, 2, 4, 6, 8]))
+print('XOR from 4 NANDs matches XOR on all rows')
+print('full adder: sum = A xor B xor Cin, carry = majority, verified on all 8 rows')
+print('MUX with S=A, I0=B, I1=B\\' implements XOR')
+print('all Boolean-algebra checks passed')
+`,
+      explanation: `This script derives canonical SOP/POS from truth tables, runs Quine-McCluskey and an exact minimum cover (including a don't-care example that collapses to one literal), verifies the four-NAND XOR against real XOR on every row, checks half and full adders exhaustively, shows a 2:1 MUX implementing XOR, and confirms the consensus identity. Each block asserts its claim, so a wrong convention (minterm versus maxterm, NAND bubbles) fails loudly.`,
     },
     diagram: {
       title: "From specification to gate network",
-      caption: "Canonical form specifies; algebra, K-map or tabular combining minimises; universality implements.",
-      mermaid: `flowchart TD\n    T[Truth table] --> C[Canonical SOP from 1-rows or POS from 0-rows]\n    C --> M[Algebra / K-map / Quine-McCluskey]\n    M --> P[Prime implicants, essentials forced]\n    P --> R[Minimal cover under stated cost]\n    R --> N[NAND-NAND for SOP or NOR-NOR for POS]\n    N --> V[Verify every row against T]`,
+      caption: "Each step is a different skill: translate, tabulate, minimise, realise, and check.",
+      mermaid: `flowchart TD
+S[Specification in words] --> T[Truth table]
+T --> M{How many 1s?}
+M -->|Few| SOP[Canonical SOP: sum of minterms]
+M -->|Few 0s| POS[Canonical POS: product of maxterms]
+SOP --> K[K-map or Quine-McCluskey]
+POS --> K
+K --> P[Prime implicants]
+P --> E{Essential?}
+E -->|Yes| C[Take it]
+E -->|No| H[Choose a minimal cover]
+C --> F[Minimal two-level expression]
+H --> F
+F --> D{Implementation}
+D -->|Discrete gates| G[AND-OR-NOT]
+D -->|Universal| N[NAND-NAND]
+D -->|Cost| X[Factor for fewer gates]
+G --> Z[Check hazards and gate count]
+N --> Z
+X --> Z`,
     },
   },
   "gate-cs-digital-logic-combinational-circuits-adders-mux-decoders-hazards": {
