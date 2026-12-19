@@ -43,7 +43,7 @@ flowchart LR
   (quizzes, drills, mocks, flashcards, mistake notebook) · Reads (the finite
   agent-ranked edition + in-app reader) · Profile (your shoreline) — plus a
   raised centre **Ask** button on the dock that opens the Dean chat from
-  anywhere. Lesson, Today's plan, Progress, Spaces, Missions and the Source
+  anywhere. Lesson, Today's plan, Progress, Missions and the Source
   Library keep their routes behind those four homes. Below 1080px the
   sidebar becomes the dock: Home · Practice · Ask · Reads · Profile.
 - `apps/api`: Express API — Google OAuth + signed sessions, curriculum, **question
@@ -192,7 +192,6 @@ progress and keep-alive heartbeats. Bring your own key — the repo ships none.
 | Jobs | `POST /api/jobs`, `GET /api/jobs/:id`, SSE `GET /api/jobs/:id/events`, `GET /api/content/:jobId` |
 | Learning | `GET/POST /api/learning/*`, `GET /api/learning/editions/:topicId` (+ `/:editionId`, `/compare`, `/:editionId/activate`), `GET/POST /api/practice/*`, `GET /api/practice/adaptive`, `GET/DELETE /api/mistakes`, `POST /api/mistakes/:id/repair` |
 | Intelligence | `GET /api/dashboard`, `GET /api/search`, `GET/POST /api/study-plan` |
-| Memory | `GET /api/flashcards/due`, `POST /api/flashcards/review` |
 | Exams | `POST/GET /api/mock-exams`, `GET /api/mock-exams/:id`, `POST /api/mock-exams/:id/submit` |
 | Community | `GET/POST /api/agora/flaws`, `POST /api/agora/flaws/:id/attempt`, `GET/POST /api/agora/blitz`, `GET/POST /api/agora/duels`, `GET/POST /api/agora/kits`, `GET/POST /api/agora/posts`, `GET/POST/DELETE /api/agora/annotations` |
 | Growth | `POST /api/doubt`, `GET/POST /api/diagnostic`, `GET /api/analytics/weekly`, `GET /api/achievements`, goals CRUD |

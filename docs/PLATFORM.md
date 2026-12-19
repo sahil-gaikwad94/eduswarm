@@ -211,7 +211,7 @@ community surfaces. Writes require an account and are owner-scoped:
   idempotent, feeding a ghost pack for replay.
 - **Code duels** (`/api/agora/duels`): self-reported test results with a
   verified count; unverified claims earn no XP.
-- **Shared kits** (`/api/agora/kits`): forkable flashcard decks; a fork mints
+- **Shared kits** (`/api/agora/kits`): forkable decks; a fork mints
   each card into the forker's deck exactly once.
 - **Q&A posts** (`/api/agora/posts`): titled posts with comments and a
   best-reply bounty paid exactly once.
@@ -234,7 +234,7 @@ interface so tests and demos run dependency-free.
 
 **Front end.** The browser app is a single-page React application described in
 `docs/design/REDESIGN-5.0.md`: landing → onboarding → the study shell (Home,
-Practice, Ask, Reads, Profile, with Mission, Lesson, Progress, Spaces and the
+Practice, Ask, Reads, Profile, with Mission, Lesson and Progress plus the
 Source Library behind them). It
 owns no intelligence of its own — every number it shows comes from the
 endpoints above — and it degrades to a CSS poster when WebGL is unavailable.
