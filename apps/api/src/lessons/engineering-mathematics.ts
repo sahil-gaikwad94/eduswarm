@@ -2500,196 +2500,1275 @@ G3 --> G4[Hamiltonian cycles and Ore]`,
     },
   },
   "gate-cs-engineering-mathematics-linear-algebra-matrices-systems-rank-eigenvalues-lu": {
-    intro: `Picture a recipe that turns one list of numbers into another: stretch it, turn it, or squash it flat. A tiny example is only doubling a pair (2, 3) to (4, 6), and a matrix is the shorthand that records every such turning. Linear algebra studies vectors, the matrices that transform them, and the systems Ax = b that arise when a transformation must produce a prescribed output. A matrix is at once a table of numbers, a linear transformation, and a compact encoding of a system of linear equations, and fluency means moving between those three readings without confusion. Gaussian elimination solves systems by recording pivots; rank counts the independent directions that survive a transformation; the determinant detects collapse and invertibility; eigenvalues name the special directions a transformation merely scales; and LU factorisation stores elimination work so many systems with one matrix cost almost nothing extra. For GATE CSE these are scored directly and also underpin algorithms, graphics and machine learning.`,
-    foundations: `Notation: vectors are columns in R^n; an m × n matrix A has m rows and n columns; Ax = b is the system with coefficient matrix A and constant vector b; λ denotes an eigenvalue with eigenvector v satisfying Av = λv and v nonzero. Four vocabulary items carry the subject. A pivot is the leading nonzero entry of a row in echelon form, and rank equals the number of pivots. The column space is every output Ax can produce; the null space is every input x sent to 0; nullity is its dimension, and rank + nullity = n, the number of columns. Linear independence means no vector is a combination of the others; a basis is an independent spanning set. Rules: matrix products need matching inner dimensions, row operations preserve a system solution set, and a square matrix is invertible exactly when its determinant is nonzero, equivalently when rank is full.`,
+    intro: `Linear algebra is the study of the simplest possible functions: those that take an input vector, scale and combine its coordinates, and return another vector. A matrix is nothing more than the table of numbers that records such a rule. Doubling (2, 3) to (4, 6), rotating a map, projecting a shadow, or solving three equations in three unknowns are all the same story told at different sizes.
+
+The subject becomes powerful because one object carries three meanings at once. A matrix is a **table of numbers** you can add, multiply and invert; a **linear transformation** that moves space while keeping grid lines parallel and evenly spaced; and a **system of equations**, because each row of $Ax = b$ is one equation. GATE CSE tests all three readings, and most mistakes come from using the wrong one: computing a determinant when the question asked for rank, or counting pivots when it asked about solutions.
+
+This chapter builds the ideas in the order they depend on each other. First come vectors, span, independence and dimension, the vocabulary for "how many directions". Then matrices as maps and as tables, with the row reduction that solves systems and exposes rank. Determinants measure whether a transformation preserves or destroys area, and eigenvalues find the special directions that are merely stretched. From there we cover the computational tools GATE names explicitly: LU decomposition, projections and least squares, conditioning and iterative methods, power iteration and Markov chains, and the singular value decomposition that generalises eigenvalues to every matrix. Every idea is illustrated by an interactive lab you can manipulate, and every section ends with something to try yourself.`,
+    prereq: `This chapter assumes only school algebra plus a willingness to read notation carefully. Every specialised tool is either recalled below or built from scratch later. Treat this bridge as a five-minute diagnostic: if a row feels unfamiliar, the repair is written next to it.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Solving two equations | Eliminate one variable and find the other | Multiply one equation and subtract; or substitute from $x = (e - by)/a$ |
+| Signed numbers and fractions | Add, multiply and simplify $-\\tfrac{2}{3}$, $\\tfrac{1}{2} - \\tfrac{1}{3}$ | Common denominator: $\\tfrac{3-2}{6} = \\tfrac{1}{6}$; keep one minus sign in front |
+| Summation notation | Read $\\sum_{k=1}^{n} c_k x_k$ as $c_1x_1 + \\dots + c_nx_n$ | Expand the first and last terms; the index is a dummy name |
+| Coordinates in the plane | Plot $(x, y)$, recognise $y = mx + c$ as a line | Horizontal axis first, vertical second; slope = rise over run |
+| Polynomials and roots | Solve $x^2 - 5x + 6 = 0$ by factoring or the quadratic formula | $(x-2)(x-3)$; or $x = \\frac{5 \\pm \\sqrt{25-24}}{2}$ |
+| Complex numbers | Know $i^2 = -1$ and add/multiply $a + bi$ | $(1+2i)(1-2i) = 1 + 4 = 5$ |
+| Function notation | Read $T(v)$ as "the output of $T$ on input $v$" | A function is a rule: one output per input |
+| Logical quantifiers | Distinguish "for all" from "there exists" | A single counterexample kills a "for all" claim |
+
+A quick warm-up that uses the same objects as the chapter: two lines, two unknowns. Move the coefficients and watch when the lines meet once, never, or everywhere.
+
+\`\`\`widget
+{"kind":"system"}
+\`\`\`
+
+**Try it.** Set both equations to $x + y = 2$ and $x + y = 4$: the lines are parallel and the system has no solution. Change the right side of the second equation to 2 and the two lines coincide, so every point on the line solves both.`,
+    foundations: `Throughout, scalars are real numbers unless stated otherwise, and a vector in $\\mathbb{R}^n$ is a column of $n$ numbers. Matrices are written $A = (a_{ij})$, where $a_{ij}$ is the entry in row $i$ and column $j$; the size is $m \\times n$.
+
+- **Vector operations.** $(u_1, \\dots, u_n) + (v_1, \\dots, v_n) = (u_1 + v_1, \\dots, u_n + v_n)$ and $c\\,(v_1, \\dots, v_n) = (cv_1, \\dots, cv_n)$. The **dot product** is $u \\cdot v = \\sum_i u_i v_i$, and the Euclidean norm is $\\lVert v \\rVert = \\sqrt{v \\cdot v}$.
+- **Matrix–vector product.** $(Ax)_i = \\sum_{j=1}^{n} a_{ij}x_j$: row $i$ of $A$ dotted with $x$. Equivalently, $Ax$ is the linear combination of the columns of $A$ with weights $x_1, \\dots, x_n$.
+- **Matrix product.** $(AB)_{ij} = \\sum_{k} a_{ik}b_{kj}$. The product is defined only when the number of columns of $A$ equals the number of rows of $B$, and $AB$ usually differs from $BA$.
+- **Transpose and inverse.** $(A^{T})_{ij} = a_{ji}$, $(AB)^{T} = B^{T}A^{T}$. $A$ is **invertible** when some $A^{-1}$ satisfies $AA^{-1} = A^{-1}A = I$; then $(AB)^{-1} = B^{-1}A^{-1}$.
+- **Special matrices.** $I_n$ (identity), $0$ (zero), diagonal (only $a_{ii}$ can be nonzero), upper/lower triangular (zeros below/above the diagonal), symmetric ($A^{T} = A$).
+- **Systems and elimination.** $Ax = b$ is solved by row operations on the **augmented matrix** $[A \\mid b]$. Pivots are leading nonzero entries of the echelon form; **rank** is the number of pivots; the **null space** is $\\{x : Ax = 0\\}$.
+- **Determinant.** For $2 \\times 2$, $\\det\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ad - bc$. It is zero exactly when the columns are dependent, and $\\det(AB) = \\det A \\det B$.
+- **Eigenvalues.** $\\lambda$ is an eigenvalue of a square $A$ when $Av = \\lambda v$ for some nonzero $v$. Equivalently $\\det(A - \\lambda I) = 0$, the **characteristic equation**.
+- **Complex numbers.** $\\mathbb{C}$ extends $\\mathbb{R}$ with $i^2 = -1$; a real matrix may still have complex eigenvalues, but they occur in conjugate pairs.
+
+Two conventions worth fixing now: a *solution* of $Ax = b$ is a vector $x$, while the *set* of solutions is written $x_p + \\text{null}(A)$ (one particular solution plus every null vector). And "rank" always means the dimension of the column space, which equals the number of pivots and the dimension of the row space.`,
     concepts: [
       {
-        title: "Arrows you can add and stretch: span, independence and basis",
-        body: `Picture two arrows on a map: one step east and one step north. Adding arrows tip-to-tail gives a diagonal walk. Stretching an arrow doubles its length. A vector is that idea made precise. It is not merely a list of numbers; it is an element of a vector space (a set where adding and stretching stay inside the set) equipped with addition and scalar multiplication, which is why combining vectors by their effects makes sense. A linear combination c1 v1 + c2 v2 + … reaches exactly the span, everything the vectors can generate. Vectors are linearly dependent when some nontrivial combination gives zero, equivalently when one vector adds no new direction: (1, 2) and (2, 4) are dependent because the second is twice the first, while (1, 0) and (0, 1) are independent. A basis is a minimal independent spanning set, and its size, the dimension, is fixed for the space. Edge case: the zero vector belongs to every span and makes any set containing it dependent, since 1 times the zero vector plus zeros gives zero.`,
+        title: "Vectors, linear combinations and span",
+        body: `A vector is a list of numbers, but the useful picture is an arrow from the origin. Adding two arrows puts them tip to tail; multiplying by a scalar stretches or flips the arrow. The set of everything you can build from a few arrows by adding and scaling them is their **span**.
+
+### Linear combinations
+
+A **linear combination** of $v_1, \\dots, v_k$ is any sum $c_1v_1 + \\dots + c_kv_k$. In $\\mathbb{R}^2$, a single nonzero vector spans a line, two non-parallel vectors span the whole plane, and three vectors can never span more than the plane because there are only two coordinates to fill.
+
+The equation $Ax = b$ is a span question in disguise: $Ax = x_1(\\text{column 1 of } A) + \\dots + x_n(\\text{column } n)$. So $Ax = b$ is solvable exactly when $b$ lies in the span of the columns of $A$. This is the **column picture**, and it explains consistency without any algebra: if $b$ sticks out of the plane spanned by the columns, no weights can reach it.
+
+### Checking a span in practice
+
+To decide whether $b$ is in the span of the columns, form $[A \\mid b]$ and reduce. A pivot in the last column means $b$ is not reachable; no pivot there means it is. In $\\mathbb{R}^3$, three vectors span everything exactly when the matrix formed from them has rank 3.
+
+### Why span matters
+
+Span is the first half of "how many directions do I need". The second half is independence: a spanning set may contain redundant vectors. Removing the redundancies leaves a basis, and the size of a basis is the dimension. GATE questions often give a few vectors and ask for the dimension of their span, which is exactly the rank of the matrix whose columns they are.
+
+> **Common trap.** "The vectors are in $\\mathbb{R}^3$, so they span $\\mathbb{R}^3$" is false by itself. Three vectors in $\\mathbb{R}^3$ span only if they are independent; $(1,0,0), (2,0,0), (3,0,0)$ span just the x-axis.
+
+**Quick self-check.** Do $(1,1,0)$ and $(0,1,1)$ and $(1,2,1)$ span $\\mathbb{R}^3$? Form the matrix with these as columns; the third column is the sum of the first two, so the rank is 2, not 3, and they span only a plane.`,
       },
       {
-        title: "Matrices act in order: why AB is usually not BA",
-        body: `Multiplying A by x computes each row of A dotted with x, and the columns of A tell the geometric story: column j is where the j-th basis vector lands, so the column picture shows the transformation directly. Dimensions must agree before anything else: an m × n matrix times an n-vector gives an m-vector, and (AB)x = A(Bx) says the rightmost transformation acts first. Matrix multiplication composes transformations, and order generally matters — AB and BA usually differ, unlike ordinary scalar multiplication. The failure mode in exams is silent dimension mismatch or reversing the action order. Sanity check worth keeping: for a 2 × 3 times 3 × 4 product the result is 2 × 4, and any answer of a different shape is wrong before arithmetic begins. Why does order matter? The first transformation changes the vector that the second transformation sees. Tiny example: stretch horizontally with diag(2, 1), then shear with [[1, 1], [0, 1]]. Reversing them gives a different top-right entry. So AB and BA can differ even for square matrices. Read every product right to left: B acts first, then A.`,
+        title: "Linear independence, basis and dimension",
+        body: `Vectors are **linearly independent** when no nontrivial combination of them is zero: $c_1v_1 + \\dots + c_kv_k = 0$ forces every $c_i = 0$. Equivalently, none of them is a combination of the others: each vector carries a direction the rest cannot produce.
+
+### Testing independence
+
+Put the vectors as columns of $A$ and solve $Ax = 0$ by elimination.
+
+- A pivot in every column (rank = number of vectors) means independence: the only solution is $x = 0$.
+- A free column means dependence: choose a nonzero value for the free variable and solve for the rest.
+
+For square $n \\times n$ matrices this is the same as $\\det A \\neq 0$. In $\\mathbb{R}^n$, more than $n$ vectors are automatically dependent; fewer than $n$ are automatically not spanning. The useful mental rule: **at most one vector per independent direction**.
+
+### Basis and dimension
+
+A **basis** of a vector space (or subspace) is an independent spanning set. Every vector has exactly one representation in a basis, which is why bases are the coordinate systems of linear algebra. The **dimension** is the number of vectors in any basis; the count does not depend on which basis you choose (the exchange argument swaps one vector at a time without changing the size).
+
+Standard bases: $e_1, \\dots, e_n$ for $\\mathbb{R}^n$; the $n \\times n$ matrices have dimension $n^2$; polynomials of degree at most $d$ have dimension $d + 1$ with basis $1, x, \\dots, x^d$.
+
+### Subspaces
+
+A **subspace** is a subset closed under addition and scalar multiplication, and it must contain the zero vector. Spans, null spaces, column spaces and eigenspaces are subspaces. To prove a subset $W$ is a subspace: show $0 \\in W$, then show $u, v \\in W \\Rightarrow u + v \\in W$ and $cu \\in W$. The union of two subspaces is usually not a subspace (the sum of two vectors from different lines leaves both); the intersection always is.
+
+> **Exam habit.** "Find a basis of the subspace" almost always means: write the constraints, solve them to get free variables, and read off the vectors that arise when each free variable is set to 1 and the others 0. The number of free variables is the dimension.
+
+**Quick self-check.** In $\\mathbb{R}^3$, is $W = \\{(x, y, z) : x + y + z = 0\\}$ a subspace? Yes: it is the null space of the $1 \\times 3$ matrix $(1,1,1)$, nonempty (contains 0), and closed under addition and scaling. A basis is $(1,-1,0)$ and $(1,0,-1)$, so $\\dim W = 2$.`,
       },
       {
-        title: "Solving by tidy row steps: pivots and free variables",
-        body: `A system of equations is a geometry problem — each equation is a hyperplane, and solving means finding their common intersection — encoded compactly as Ax = b. Gaussian elimination applies row operations that preserve the solution set: swap rows, scale a row by a nonzero constant, or add a multiple of one row to another. Forward elimination reaches echelon form, where each pivot starts a new column further right; back-substitution then reads off unknowns. Three outcomes exhaust the possibilities: a row 0 … 0 | nonzero signals inconsistency (no solution); a pivot in every unknown column gives exactly one solution; a missing pivot creates a free variable and infinitely many solutions, parametrised by assigning the free variable arbitrarily. Homogeneous systems Ax = 0 always admit x = 0, and admit nonzero solutions exactly when free variables exist.`,
+        title: "Matrices as linear maps and matrix multiplication",
+        body: `A matrix is best read as a function on vectors. The $2 \\times 2$ matrix $A = \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}$ sends $v = (x, y)$ to $Av = (ax + by,\\ cx + dy)$. It is **linear**: $A(u + v) = Au + Av$ and $A(cv) = cAv$, so it keeps the origin fixed, keeps lines straight, and keeps parallel lines parallel. Every linear map from $\\mathbb{R}^n$ to $\\mathbb{R}^m$ is multiplication by some matrix, and the columns of that matrix are the images of the standard basis vectors.
+
+Geometrically the unit square is sent to the parallelogram whose sides are the two columns. A rotation spins it, a shear slants it, a reflection flips it, and a projection flattens it onto a line.
+
+\`\`\`widget
+{"kind":"matrix"}
+\`\`\`
+
+**Try it.** Choose "Project" and watch the square collapse to a segment: that is rank 1, determinant 0. Then choose "Rotate 90°": the square keeps its area (determinant 1) but no direction survives unchanged except through a half-turn.
+
+### Composition is matrix multiplication
+
+If $B$ acts first and then $A$, the combined map is $A(Bx) = (AB)x$. So $AB$ means "do $B$, then $A$", and multiplication is defined by composition. Since order matters for actions in the plane, $AB$ usually differs from $BA$: a rotation then a shear is not the same as a shear then a rotation.
+
+Special maps worth naming: the identity $I$ does nothing, the zero matrix sends everything to the origin, a diagonal matrix scales each axis separately, and a rotation matrix has the form $\\begin{pmatrix} \\cos\\theta & -\\sin\\theta \\\\ \\sin\\theta & \\cos\\theta \\end{pmatrix}$.
+
+> **Common trap.** $AB = 0$ does not imply $A = 0$ or $B = 0$. Take $A$ projecting onto the x-axis and $B$ projecting onto the y-axis: $AB = 0$ even though both are nonzero. Also $AB = AC$ does not let you cancel $A$ unless $A$ is invertible.
+
+**Quick self-check.** For $A = \\begin{pmatrix} 1 & 1 \\\\ 0 & 1 \\end{pmatrix}$ (shear) and $B = \\begin{pmatrix} 0 & -1 \\\\ 1 & 0 \\end{pmatrix}$ (quarter turn), compute $AB$ and $BA$ and notice they differ; then check $(AB)^{T} = B^{T}A^{T}$.`,
       },
       {
-        title: "Rank: how many directions survive, and how many collapse",
-        body: `Rank is the number of independent pivot directions — not the number of nonzero entries, the most common misreading. The column space collects all reachable outputs Ax; the row space collects the independent equation directions; the null space collects inputs crushed to zero. Rank-nullity balances the books: for an m × n matrix, rank + nullity = n, using columns because nullity counts input dimensions. Concretely, a 4 × 6 matrix of rank 3 has nullity 6 − 3 = 3: three input directions survive as independent outputs and three collapse to zero. The complete solution of Ax = b is then particular solution plus null space, which explains infinite families geometrically. Edge case that traps candidates: a singular (det 0) square matrix does not force infinitely many solutions for every b — a given system may instead be inconsistent, because b might lie outside the column space. Tiny check: [[1, 1], [1, 1]] has three nonzero entries but rank 1. Why? The second row repeats the first. Elimination leaves one pivot. Nonzero entries count ink. Pivots count independent directions. That is why rank is defined by pivots after elimination, not by looking at the original entries.`,
+        title: "Matrix algebra: transpose, inverse and special matrices",
+        body: `Matrices form a ring-like algebra of their own. Addition is entrywise and commutative; multiplication is associative and distributive but **not** commutative. The transpose turns rows into columns and reverses products: $(AB)^{T} = B^{T}A^{T}$.
+
+### The inverse, carefully
+
+$A$ is invertible when there is a matrix $A^{-1}$ with $AA^{-1} = A^{-1}A = I$. For a $2 \\times 2$ matrix,
+$A^{-1} = \\frac{1}{ad - bc}\\begin{pmatrix} d & -b \\\\ -c & a \\end{pmatrix}$,
+which exists exactly when $\\det A = ad - bc \\neq 0$. For larger matrices, invert using $[A \\mid I] \\to [I \\mid A^{-1}]$ by row operations, or via adjugate: $A^{-1} = \\operatorname{adj}(A)/\\det A$.
+
+Useful identities: $(A^{-1})^{-1} = A$, $(AB)^{-1} = B^{-1}A^{-1}$, $(A^{T})^{-1} = (A^{-1})^{T}$, and $\\det(A^{-1}) = 1/\\det A$. A square matrix that is not invertible is called **singular**.
+
+### Elementary matrices
+
+Each row operation equals multiplication on the left by an elementary matrix. Swapping rows is a permutation matrix; adding a multiple of one row to another is a unit triangular matrix. This is why elimination can be written as $E_k \\cdots E_1 A = U$, and it is exactly where LU comes from: the product of the inverses of those elementary matrices is $L$.
+
+### Special classes
+
+- **Symmetric:** $A^{T} = A$. Real symmetric matrices have real eigenvalues and orthogonal eigenvectors.
+- **Orthogonal:** $Q^{T}Q = I$, so $Q^{-1} = Q^{T}$. These are rotations and reflections; they preserve lengths and angles, and $|\\det Q| = 1$.
+- **Idempotent:** $A^2 = A$ (projections).
+- **Nilpotent:** $A^k = 0$ for some $k$ (strictly triangular matrices, for example).
+- **Positive definite:** $x^{T}Ax > 0$ for every $x \\neq 0$; equivalently all eigenvalues are positive.
+
+> **Common trap.** $(A + B)^{-1} \\neq A^{-1} + B^{-1}$ in general, and $(AB)^{T} \\neq A^{T}B^{T}$ unless $A$ and $B$ happen to commute. Also $\\det(A + B) \\neq \\det A + \\det B$.
+
+**Quick self-check.** Invert $\\begin{pmatrix} 2 & 1 \\\\ 1 & 1 \\end{pmatrix}$. The determinant is 1, so the inverse is $\\begin{pmatrix} 1 & -1 \\\\ -1 & 2 \\end{pmatrix}$; multiply them to confirm the identity.`,
       },
       {
-        title: "Four rooms attached to a matrix: rank-nullity in every direction",
-        body: `Every matrix A (m rows, n columns) carries four subspaces, two living in the input space and two in the output space. The column space is all outputs Ax in R^m; its dimension is the rank r. The row space is the span of the rows in R^n; its dimension is also r, a nontrivial equality that elimination makes visible because pivots count both. The null space is all inputs x with Ax = 0 in R^n; by rank-nullity its dimension is n − r, because each of the n input directions either survives as an independent output or collapses into the null space, and the two counts exhaust n. The fourth room is the left null space, all y in R^m with yᵀA = 0, equivalently the null space of Aᵀ; its dimension is m − r by applying rank-nullity to the transpose. Dimension bookkeeping example: a 4 × 6 matrix of rank 3 has column space dimension 3 and left null space dimension 4 − 3 = 1 in the output space (3 + 1 = 4, the full row count), and row space dimension 3 with null space dimension 6 − 3 = 3 in the input space (3 + 3 = 6, the full column count). The complete solution of Ax = b is one particular solution plus the whole null space, which is why free variables parametrise families: each free variable is one null-space direction. Edge cases: rank belongs to both spaces, but nullity uses columns while left nullity uses rows, and swapping m and n is the standard error; for a square singular matrix both nullities are positive and equal, while for a wide matrix the null space is automatically nontrivial because n − r ≥ n − m ≥ 1 when n exceeds m.`,
+        title: "Gaussian elimination and reduced row echelon form",
+        body: `Gaussian elimination is the workhorse: it solves systems, computes rank, finds inverses, evaluates determinants (up to sign and product of pivots), and reveals null spaces. The algorithm is simple, but doing it in the right order with the right bookkeeping is the exam skill.
+
+### The algorithm
+
+Work left to right. In the current column, pick a nonzero entry at or below the current row (a row swap is allowed), use it to clear the entries below it, and move down. The result is **row echelon form (REF)**: nonzero rows on top, pivots moving right. Continuing to clear above each pivot and dividing each pivot row by its pivot gives **reduced row echelon form (RREF)**, which is unique for a given matrix.
+
+\`\`\`widget
+{"kind":"rref"}
+\`\`\`
+
+**Try it.** Load "Augmented" and step through. A pivot in the last column is the signal that $Ax = b$ has no solution; if the last column has no pivot, the system is consistent. Then load "Rank 1" and watch how quickly a whole column of pivots disappears.
+
+### Reading the echelon form
+
+From REF you can read everything at once:
+
+- **rank** = number of pivots;
+- **nullity** = number of free columns = $n - \\text{rank}$;
+- **consistency** of $Ax = b$: no pivot in the augmented column;
+- **unique solution**: consistent and rank = number of unknowns;
+- **infinitely many**: consistent and rank < number of unknowns.
+
+For the homogeneous system $Ax = 0$ there is always at least the zero solution, so it is either unique ($x = 0$) or infinite.
+
+### Pivoting and numerical caution
+
+Exchanging rows to bring the largest available pivot to the top (partial pivoting) is what real software does; it controls floating-point error. Mathematically any nonzero pivot works, but in finite precision a tiny pivot can blow up the multipliers and destroy accuracy. GATE questions occasionally ask why pivoting is used: the answer is numerical stability, not a change in the solution set.
+
+> **Common trap.** Row operations preserve the solution set but **do not** preserve eigenvalues, determinants or column space (they do preserve rank, null space, and row space). Never compute eigenvalues after elimination.
+
+**Quick self-check.** Reduce $\\begin{pmatrix} 1 & 2 & 1 \\\\ 2 & 4 & 3 \\end{pmatrix}$. The second column is dependent on the first; after $R_2 \\leftarrow R_2 - 2R_1$ you get $\\begin{pmatrix} 1 & 2 & 1 \\\\ 0 & 0 & 1 \\end{pmatrix}$: rank 2, nullity 1.`,
       },
       {
-        title: "Determinant: does the transformation squash space flat?",
-        body: `The determinant measures signed volume scaling: det 2 × 2 matrix [[a, b], [c, d]] = ad − bc, and determinant zero means the transformation collapses a dimension, which is exactly why no inverse can exist — an inverse would have to restore the lost direction. Row swaps flip the sign, scaling a row scales the determinant, and adding a multiple of one row to another leaves it unchanged, so elimination computes determinants efficiently. For 2 × 2 matrices the inverse is (1/det) [[d, −b], [−c, a]] whenever det ≠ 0; for larger systems Gauss-Jordan elimination augments A with I and reduces A to I while the right block becomes A⁻¹. Cramer rule exists but is limited to tiny systems. Mini-check: [[2, 1], [1, 2]] has det 3 and inverse (1/3)[[2, −1], [−1, 2]], verified by multiplication returning I. Why does adding a multiple of one row to another leave the determinant unchanged? Picture a parallelogram being sheared sideways. Its base stays put. Its height stays put. So its area stays put. The picture slants. It does not grow. Scaling a row is different: scaling stretches that base, so the determinant scales by the same factor. Swapping rows flips orientation, so only the sign flips.`,
+        title: "Solving Ax = b: consistency, free variables and geometry",
+        body: `The system $Ax = b$ can be drawn two ways. The **row picture** draws one line (or plane) per equation and looks for their common intersection. The **column picture** asks for the weights $x$ that combine the columns of $A$ into $b$. Both pictures describe the same solution set, and switching between them is often the fastest way to see whether a solution exists.
+
+\`\`\`widget
+{"kind":"system"}
+\`\`\`
+
+**Try it.** Start on "Unique" (the lines cross once), switch to "Parallel" (no intersection), then "Coincident" (the same line twice). Watch the ranks in the panel: the classification never needs the picture, only $\\operatorname{rank} A$ versus $\\operatorname{rank}[A \\mid b]$.
+
+### The three cases
+
+For an $m \\times n$ system:
+
+- **No solution** when $\\operatorname{rank}[A \\mid b] > \\operatorname{rank} A$ (a pivot in the augmented column).
+- **Exactly one solution** when both ranks equal $n$ (the number of unknowns).
+- **Infinitely many solutions** when both ranks are equal but less than $n$; the solution set is $x_p + \\text{null}(A)$, an affine copy of the null space with $n - \\operatorname{rank} A$ free parameters.
+
+Overdetermined systems ($m > n$) usually have no solution, which is exactly why least squares exists; underdetermined systems ($m < n$) usually have infinitely many.
+
+### Homogeneous versus nonhomogeneous
+
+$Ax = 0$ always has $x = 0$; its solutions form a subspace. If $x_p$ solves $Ax = b$ and $x_h$ solves $Ax = 0$, then $x_p + x_h$ also solves $Ax = b$, and every solution has this form. This "particular plus homogeneous" structure is the single most tested idea in the topic.
+
+> **Exam habit.** To count solutions, compute rank and the number of unknowns; do not try to eyeball the equations. One pivot in the augmented column settles inconsistency immediately.
+
+**Quick self-check.** $x + y = 2$, $2x + 2y = 4$: the second row is twice the first, so rank $A = \\operatorname{rank}[A \\mid b] = 1 < 2$; infinitely many solutions, $(x, y) = (2, 0) + t(-1, 1)$.`,
       },
       {
-        title: "Determinant zero means lost information: invertibility tests",
-        body: `Invertibility can be tested from several directions and they all agree: for a square matrix A, det(A) ≠ 0 exactly when A has an inverse, exactly when its columns are linearly independent, exactly when its rank is n, exactly when Ax = 0 has only the zero solution, and exactly when 0 is not an eigenvalue. The determinant also carries usable algebra. It is multiplicative, det(AB) = det(A)·det(B), and unchanged by transposition, det(Aᵀ) = det(A). Row swaps flip its sign, scaling one row by c scales it by c, and adding a multiple of one row to another leaves it unchanged, so elimination to triangular form computes it as the product of the pivots times (−1) per swap. Triangular matrices are the fast case: det is the product of diagonal entries, so diag(2, 3, 5) has determinant 30 with no expansion at all. Scaling the whole n × n matrix scales every row, hence det(cA) = cⁿ·det(A); for a 3 × 3 matrix with det(A) = 2, det(2A) = 8·2 = 16, not 4. Cofactor expansion along the first row, det = Σ a₁ⱼ·(signed minor), is reliable for 2 × 2 and small 3 × 3 work but grows factorially and is never the practical algorithm for large systems, where LU factorisation does the job. Edge cases that trap candidates: det(A) ≠ 0 does not mean volume-preserving (diag(2, 1) doubles area yet is invertible), det(A) = 1 does not imply orthogonality, and a zero entry in A says nothing by itself, since a permutation matrix has mostly zero entries and determinant ±1. Signed volume is the unifying picture: zero means the transformation flattened a direction away, and no inverse can resurrect a lost dimension.`,
+        title: "Rank, nullity and the four fundamental subspaces",
+        body: `Rank is the number of independent directions in a matrix. It has four equivalent readings, all worth knowing: the number of pivots in elimination, the dimension of the column space, the dimension of the row space, and the size of the largest invertible square submatrix (largest nonzero minor).
+
+### The four fundamental subspaces
+
+For $A$ of size $m \\times n$:
+
+- **Column space** $C(A) \\subseteq \\mathbb{R}^m$, spanned by the columns; dimension = rank $r$.
+- **Null space** $N(A) \\subseteq \\mathbb{R}^n$, solutions of $Ax = 0$; dimension = $n - r$.
+- **Row space** $C(A^{T}) \\subseteq \\mathbb{R}^n$, spanned by the rows; dimension = $r$.
+- **Left null space** $N(A^{T}) \\subseteq \\mathbb{R}^m$, solutions of $A^{T}y = 0$; dimension = $m - r$.
+
+These four fit together in two pairs of orthogonal complements: in $\\mathbb{R}^n$, the row space is orthogonal to the null space; in $\\mathbb{R}^m$, the column space is orthogonal to the left null space. Their dimensions add up correctly in each ambient space.
+
+### Rank–nullity
+
+The theorem is $\\operatorname{rank} A + \\operatorname{nullity} A = n$ (number of columns), sometimes stated as $\\dim C(A) + \\dim N(A) = n$. The reason is visible in RREF: each pivot column contributes one to rank, each free column contributes one to nullity, and every column is exactly one or the other. For the transpose, $\\operatorname{rank} A + \\dim N(A^{T}) = m$.
+
+Consequences: if $m < n$, then $N(A)$ is nonzero (more unknowns than equations). If rank $A = n$, then $N(A) = \\{0\\}$. Rank never exceeds $\\min(m, n)$.
+
+> **Common trap.** Rank is not the number of nonzero entries, and it does not change when you transpose (so row rank = column rank). Also the column space of $A$ and of its RREF are generally different spaces; the pivots tell you which original columns form a basis.
+
+**Quick self-check.** $A = \\begin{pmatrix} 1 & 2 & 0 & 1 \\\\ 0 & 0 & 1 & 3 \\end{pmatrix}$ has rank 2 and $n = 4$, so nullity is 2. A basis of $C(A)$ is the first and third columns; a basis of $N(A)$ comes from the free variables $x_2$ and $x_4$.`,
       },
       {
-        title: "Directions that only stretch: eigenvalues in plain words",
-        body: `An eigenvector is a special direction a transformation merely scales: Av = λv with v nonzero. Setting det(A − λI) = 0 gives the characteristic equation whose roots are the eigenvalues. Algebraic multiplicity counts how often λ is a root; geometric multiplicity is the dimension of the eigenspace {v : (A − λI)v = 0}, found as a null space — the two need not agree. Eigenvectors for distinct eigenvalues are always linearly independent, so n distinct eigenvalues guarantee diagonalisation A = PDP⁻¹ with eigenvectors as columns of P. Useful checks: eigenvalues counted with algebraic multiplicity sum to trace(A) and multiply to det(A), and A is singular exactly when 0 is an eigenvalue. Edge case: every nonzero scalar multiple of an eigenvector is again an eigenvector for the same λ, so eigenvectors are never unique — only their directions (eigenspaces) are.`,
+        title: "Determinants: volume, properties and computation",
+        body: `The determinant is the signed area (or volume) scale factor of a linear map. The unit square is sent to a parallelogram whose area is $|\\det A|$; a negative determinant means the transformation flips orientation, and $\\det A = 0$ means the image has lower dimension: the map collapses something.
+
+### Computing it
+
+- $2 \\times 2$: $\\det\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ad - bc$.
+- $3 \\times 3$: expansion along the first row,
+  $\\det A = a_{11}(a_{22}a_{33} - a_{23}a_{32}) - a_{12}(a_{21}a_{33} - a_{23}a_{31}) + a_{13}(a_{21}a_{32} - a_{22}a_{31})$.
+- General: cofactor expansion, or eliminate to triangular form and multiply the pivots (tracking row swaps: each swap flips the sign).
+
+### Properties that GATE loves
+
+- $\\det(AB) = \\det A \\det B$; $\\det(A^{T}) = \\det A$.
+- $\\det(cA) = c^{n}\\det A$ for an $n \\times n$ matrix (each of the $n$ rows is scaled).
+- $\\det(A^{-1}) = 1/\\det A$; $\\det(A^{k}) = (\\det A)^{k}$.
+- Swapping two rows changes the sign; adding a multiple of one row to another changes nothing; multiplying a row by $c$ multiplies the determinant by $c$.
+- Triangular (including diagonal) matrices have determinant equal to the product of the diagonal entries.
+- $\\det A = \\prod_i \\lambda_i$ (product of eigenvalues) and $\\operatorname{tr} A = \\sum_i \\lambda_i$ (sum of eigenvalues), both counted with multiplicity.
+
+### What it detects
+
+$\\det A \\neq 0$ exactly when $A$ is invertible, when the columns are independent, when rank is full, when $Ax = 0$ has only $x = 0$, and when $Ax = b$ has a unique solution for every $b$. Each of these is the same statement in different clothes.
+
+> **Common trap.** $\\det(A + B) \\neq \\det A + \\det B$. Also, in a $3 \\times 3$ matrix, $\\det(2A) = 8\\det A$, not $2\\det A$; the factor is $2^3$.
+
+**Quick self-check.** If $A$ is $3 \\times 3$ with $\\det A = 2$, then $\\det(2A) = 2^{3} \\cdot 2 = 16$, $\\det(A^{-1}) = 1/2$, and $\\det(A^{2}) = 4$.`,
       },
       {
-        title: "Enough eigenvectors to rebuild the matrix: diagonalizability, carefully",
-        body: `A matrix is diagonalisable when A = PDP⁻¹ with D diagonal: the columns of P are eigenvectors of A and the diagonal entries of D are the matching eigenvalues in the same order. The certificate can be checked column by column as AP = PD, which says each column v of P satisfies Av = λv for its paired λ. The exact criterion compares multiplicities: algebraic multiplicity counts how often λ is a root of the characteristic polynomial, geometric multiplicity is the dimension of its eigenspace, geometric never exceeds algebraic, and A is diagonalisable exactly when they are equal for every eigenvalue, equivalently when n linearly independent eigenvectors exist in total. Distinct eigenvalues always give independent eigenvectors, so n distinct eigenvalues guarantee diagonalisability, but the converse fails: the identity matrix has the single eigenvalue 1 with algebraic multiplicity n and geometric multiplicity n, and it is already diagonal. The defective case is a repeated eigenvalue with too few directions: [[2, 1], [0, 2]] has λ = 2 twice algebraically but only the direction (1, 0), so no invertible P exists. Consequences worth using: powers become cheap through Aᵏ = PDᵏP⁻¹, similar matrices PDP⁻¹ share trace, determinant, rank and eigenvalues, and real symmetric matrices are the best case via the spectral theorem, A = QΛQᵀ with Q orthogonal and all eigenvalues real. Edge cases: the ordering of D must match the columns of P or AP = PD fails even with correct eigenvectors, and over the reals a matrix with complex eigenvalues cannot be diagonalised over the reals at all, which is a field question, not an arithmetic slip.`,
+        title: "The invertibility equivalence web",
+        body: `For a square $n \\times n$ matrix, many statements that look different are all equivalent to "A is invertible". In GATE MCQs you are often given one condition and asked which others follow; knowing the full list is worth more than any single computation.
+
+### The equivalence web (A is n × n)
+
+The following are all equivalent:
+
+- $A^{-1}$ exists;
+- $\\det A \\neq 0$;
+- $\\operatorname{rank} A = n$ (full rank);
+- the columns (and the rows) are linearly independent;
+- $Ax = 0$ has only the solution $x = 0$ ($\\text{nullity} = 0$);
+- $Ax = b$ has exactly one solution for every $b \\in \\mathbb{R}^n$;
+- the columns of $A$ span $\\mathbb{R}^n$;
+- 0 is not an eigenvalue of $A$;
+- the RREF of $A$ is $I_n$;
+- the rows form a basis of $\\mathbb{R}^n$.
+
+### For non-square matrices
+
+For an $m \\times n$ matrix with $m \\neq n$ nothing is invertible, but the cousins survive: full column rank ($m \\ge n$, rank $n$) makes $A^{T}A$ invertible and $Ax = b$ have at most one solution; full row rank ($m \\le n$) makes $AA^{T}$ invertible and $Ax = b$ solvable for every $b$.
+
+### Using the web
+
+If the question says $\\det A = 0$, you may immediately use: singular, rank $< n$, dependent columns, null space nontrivial, 0 is an eigenvalue, $Ax = b$ either has no solution or infinitely many. If it says $Ax = 0$ has only the zero solution, you get invertibility and every other item for free.
+
+> **Common trap.** "Ax = b has a solution for some b" does not imply invertibility; only "for every b" does. And a square matrix with a zero eigenvalue is singular, so if $\\lambda = 0$ appears, the whole invertibility column collapses.
+
+**Quick self-check.** $A = \\begin{pmatrix} 1 & 2 \\\\ 2 & 4 \\end{pmatrix}$: the second column is twice the first, so rank 1, determinant 0, eigenvalues 5 and 0, and $Ax = (1, 2)$ has infinitely many solutions while $Ax = (1, 3)$ has none.`,
       },
       {
-        title: "Repeated multiplication finds the dominant direction: power iteration and Markov chains",
-        body: `Power iteration grows an eigenvector by repeated multiplication: start with any vector v₀, form v₁ = Av₀, v₂ = Av₁, and normalise each step to stop the numbers exploding. If one eigenvalue λ₁ is strictly largest in magnitude and v₀ has a component along its eigenvector, the iterates directionally converge to that dominant eigenvector, at a rate governed by the ratio |λ₂/λ₁| per step, so a close second eigenvalue means slow convergence. Markov chains are the showcase application. With a column-stochastic transition matrix P (columns are distributions over next states and sum to 1), a state distribution evolves as v ← Pv, and a stationary distribution π satisfies Pπ = π: it is the eigenvector for eigenvalue 1, normalised to sum to 1. Example: P = [[0.8, 0.3], [0.2, 0.7]] has stationary distribution (0.6, 0.4), since P(3, 2) = (3, 2), and the second eigenvalue 0.5 makes the error halve roughly each step, as power iteration from (1, 0) shows: (0.8, 0.2), then (0.7, 0.3), then (0.65, 0.35), heading to (0.6, 0.4). Eigenvalue 1 is always present for stochastic matrices, and when every other eigenvalue is smaller than 1 in magnitude the chain converges to stationarity from any start. Edge cases: two eigenvalues tied for largest magnitude (for example λ and −λ) make power iteration oscillate instead of settling, a start exactly orthogonal to the dominant eigenvector never acquires that component in exact arithmetic, and normalisation is not optional numerically even though direction alone is what matters mathematically.`,
+        title: "Eigenvalues and eigenvectors",
+        body: `An **eigenvector** of a square matrix $A$ is a nonzero vector $v$ that the matrix does not turn: $Av = \\lambda v$ for some scalar $\\lambda$, the **eigenvalue**. The matrix only stretches ($|\\lambda| > 1$), shrinks ($|\\lambda| < 1$), keeps ($\\lambda = 1$), flips ($\\lambda < 0$) or kills ($\\lambda = 0$) that direction.
+
+\`\`\`widget
+{"kind":"eigen"}
+\`\`\`
+
+**Try it.** Load "Symmetric" and sweep the probe until it locks onto (1, 1) or (1, −1). Then load "Rotation" and notice that nothing ever locks: a 90° rotation has eigenvalues $\\pm i$, with no real eigenvector. Finally load "Shear": eigenvalue 1 is repeated but only one eigenvector exists, which is the defective case.
+
+### Finding eigenvalues
+
+Solve the characteristic equation $\\det(A - \\lambda I) = 0$, a polynomial of degree $n$ in $\\lambda$. For $2 \\times 2$ matrices it is $\\lambda^{2} - (\\operatorname{tr} A)\\lambda + \\det A = 0$, so:
+
+- $\\lambda_1 + \\lambda_2 = \\operatorname{tr} A = a_{11} + a_{22}$;
+- $\\lambda_1\\lambda_2 = \\det A$.
+
+These two checks catch most arithmetic slips. Triangular and diagonal matrices expose their eigenvalues on the diagonal. For any matrix, $A$ and $A^{T}$ have the same eigenvalues, similar matrices have the same eigenvalues, $\\lambda$ of $A$ implies $\\lambda^{k}$ for $A^{k}$, $1/\\lambda$ for $A^{-1}$ (if $\\lambda \\neq 0$), and $p(\\lambda)$ for $p(A)$.
+
+### Finding eigenvectors
+
+For each $\\lambda$, solve $(A - \\lambda I)v = 0$: the null space of $A - \\lambda I$ is the **eigenspace** $E_\\lambda$. Its dimension is the **geometric multiplicity**, at least 1 and at most the **algebraic multiplicity** (how many times $\\lambda$ is a root of the characteristic polynomial).
+
+If $\\lambda = 0$ is an eigenvalue, $A$ is singular, since $Av = 0$ with $v \\neq 0$. The product of the eigenvalues is $\\det A$, so a zero eigenvalue always collapses the determinant.
+
+> **Common trap.** Eigenvalues are **not** preserved by row operations. Reducing a matrix before computing eigenvalues is a classic exam error. Also, the sum of two eigenvectors for the same eigenvalue is an eigenvector, but the sum of eigenvectors for different eigenvalues is generally not.
+
+**Quick self-check.** $A = \\begin{pmatrix} 4 & 1 \\\\ 2 & 3 \\end{pmatrix}$: trace 7, determinant 10, so $\\lambda^{2} - 7\\lambda + 10 = 0$ gives 5 and 2. For $\\lambda = 5$, $(A - 5I)v = 0$ gives $v = (1, 1)$; for $\\lambda = 2$, $v = (1, -2)$.`,
       },
       {
-        title: "LU: record the elimination once, reuse it many times",
-        body: `LU factorisation remembers elimination work: running Gaussian elimination once while recording multipliers m21, m31, m32 below the diagonal of a unit lower-triangular L produces an upper-triangular U with A = LU. Solving then splits into two triangular systems: forward substitution Ly = b, then back substitution Ux = y. The payoff is reuse — many right-hand sides b against one matrix cost only the cheap triangular solves after a single factorisation. The caveat is pivoting: a zero (or dangerously small) pivot blocks elimination at that step, fixed by row swaps giving PA = LU with a permutation matrix P recording the swaps. A factorisation claim should always be verified by multiplying L and U back together and comparing with A; most student errors die at exactly that multiplication. Why does storing just the multipliers suffice? Each multiplier records one row-subtraction step. L is therefore a receipt for the elimination. Replaying the receipt on a new b redoes the same row steps cheaply. The shortcut fails when a pivot is zero, because dividing by it is impossible. Then swap rows first. P, the permutation matrix (a row-swap record), gives PA = LU.`,
+        title: "Diagonalisation and multiplicities",
+        body: `A matrix is **diagonalisable** when it is similar to a diagonal matrix: $A = PDP^{-1}$ with $D$ diagonal. Reading the factors, $P$ collects eigenvectors as columns and $D$ collects the matching eigenvalues, so diagonalisability is exactly "there is a basis of eigenvectors".
+
+### The test
+
+$A$ ($n \\times n$) is diagonalisable over $\\mathbb{R}$ iff it has $n$ linearly independent eigenvectors. Equivalent tests:
+
+- All $n$ eigenvalues are distinct (sufficient, not necessary).
+- For every eigenvalue, geometric multiplicity = algebraic multiplicity.
+- The minimal polynomial has no repeated roots.
+
+If some eigenvalue has geometric multiplicity < algebraic multiplicity, the matrix is **defective** and not diagonalisable. The standard defective example is the shear $\\begin{pmatrix} 1 & 1 \\\\ 0 & 1 \\end{pmatrix}$: eigenvalue 1 twice, but only one eigenvector.
+
+### Why diagonalisation is powerful
+
+If $A = PDP^{-1}$ then $A^{k} = PD^{k}P^{-1}$, and $D^{k}$ just powers each eigenvalue. This turns repeated multiplication into cheap scalar arithmetic, the key to Fibonacci closed forms, Markov chains and stability analysis. The entries of $D$ also reveal behaviour: $|\\lambda| > 1$ grows, $|\\lambda| < 1$ decays, $|\\lambda| = 1$ oscillates or persists.
+
+Two matrices are **similar** when $B = P^{-1}AP$; they represent the same linear map in different bases and share eigenvalues, determinant, trace, rank and characteristic polynomial. They need not share eigenvectors or column spaces.
+
+> **Common trap.** "It has $n$ eigenvalues counting multiplicity, so it is diagonalisable" is false: counting multiplicity ignores the geometric side. Also, a matrix with repeated eigenvalues can still be diagonalisable: $\\begin{pmatrix} 2 & 0 \\\\ 0 & 2 \\end{pmatrix}$ is already diagonal.
+
+**Quick self-check.** $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ has eigenvalues 3 and 1 with eigenvectors $(1,1)$ and $(1,-1)$; with $P = \\begin{pmatrix} 1 & 1 \\\\ 1 & -1 \\end{pmatrix}$ and $D = \\operatorname{diag}(3, 1)$, check $AP = PD$.`,
       },
       {
-        title: "Solving by successive improvement: iterative solvers and conditioning",
-        body: `Direct elimination finishes in a fixed number of steps; iterative solvers instead improve a guess x₀ repeatedly, which suits large sparse systems where elimination fills in zeros but simple updates stay cheap. Jacobi iteration computes every new coordinate from the previous iterate only, while Gauss-Seidel uses each freshly computed coordinate immediately in the same sweep, usually converging in fewer sweeps. A reliable sufficient condition for both is strict diagonal dominance: in every row, the diagonal entry exceeds the sum of the magnitudes of the off-diagonal entries in that row. For symmetric positive definite systems (all eigenvalues positive), Gauss-Seidel is guaranteed to converge. The convergence question behind both methods is whether the iteration matrix shrinks errors, which is a spectral-radius-below-1 statement, so invertibility of A alone does not guarantee that any particular iteration converges. Conditioning is the separate half of the story: the condition number κ(A) = ‖A‖·‖A⁻¹‖ measures how much relative errors in the data can be amplified in the solution, and a large κ means the problem itself is sensitive, no matter how carefully it is solved. Nearly dependent rows create large κ: for A = [[1, 1], [1, 1.0001]] the determinant is 0.0001 and κ in the max norm is about 40004, and indeed changing the second right-hand side from 2.0001 to 2.0002 moves the exact solution from (1, 1) to (0, 2). Edge cases: a zero pivot can stall plain elimination where row swaps (pivoting) rescue it, an iterative method can diverge on a perfectly invertible system, and checking the residual Ax − b is the honest stop test rather than counting sweeps.`,
+        title: "Symmetric matrices, orthogonal diagonalisation and quadratic forms",
+        body: `Real symmetric matrices are the best-behaved matrices in linear algebra. The **spectral theorem** says that if $A = A^{T}$ (real), then:
+
+- every eigenvalue of $A$ is real;
+- eigenvectors belonging to distinct eigenvalues are orthogonal;
+- there is an orthonormal basis of eigenvectors, so $A = Q\\Lambda Q^{T}$ with $Q$ orthogonal ($Q^{-1} = Q^{T}$) and $\\Lambda$ diagonal.
+
+So symmetric matrices are not merely diagonalisable; they are **orthogonally** diagonalisable. This is why covariance matrices, Hessians and Gram matrices get special treatment.
+
+### Quadratic forms
+
+A quadratic form is $Q(x) = x^{T}Ax$ with $A$ symmetric. In two variables,
+$Q(x, y) = \\begin{pmatrix} x & y \\end{pmatrix}\\begin{pmatrix} a & b \\\\ b & c \\end{pmatrix}\\begin{pmatrix} x \\\\ y \\end{pmatrix} = ax^{2} + 2bxy + cy^{2}$.
+
+Its level sets are conic sections: ellipses when $A$ is positive definite, hyperbolas when it is indefinite, and degenerate lines or points when it is semidefinite. In the eigenbasis the form is just $Q = \\lambda_1 u_1^{2} + \\lambda_2 u_2^{2}$, so the level set $Q = 1$ is an ellipse with semi-axis lengths $1/\\sqrt{\\lambda_i}$ (when both eigenvalues are positive).
+
+### Definiteness
+
+- **Positive definite:** $x^{T}Ax > 0$ for all $x \\neq 0$; equivalently all eigenvalues $> 0$, or all leading principal minors $> 0$ (Sylvester's criterion).
+- **Positive semidefinite:** $x^{T}Ax \\ge 0$; eigenvalues $\\ge 0$.
+- **Negative definite:** eigenvalues $< 0$.
+- **Indefinite:** eigenvalues of both signs.
+
+The Rayleigh quotient $R(x) = \\frac{x^{T}Ax}{x^{T}x}$ lies between the smallest and largest eigenvalues, and attains them at the corresponding eigenvectors; this is the variational meaning of eigenvalues and the basis of PCA.
+
+> **Common trap.** A matrix with positive diagonal entries is not necessarily positive definite: $\\begin{pmatrix} 1 & 3 \\\\ 3 & 1 \\end{pmatrix}$ has eigenvalues 4 and −2. Use eigenvalues or the leading-minor test.
+
+**Quick self-check.** $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ has eigenvalues 3 and 1, both positive, so it is positive definite: $2x^{2} + 2xy + 2y^{2} > 0$ unless $(x,y) = (0,0)$.`,
       },
       {
-        title: "Closest point in a subspace: projections and least squares",
-        body: `The orthogonal projection of a vector b onto a subspace W is the closest point of W to b, equivalently the point p in W whose residual b − p is perpendicular to every vector in W. For a line fit y = a + bx through data points, the design matrix A has columns of ones and of x-values, a candidate coefficient vector gives predictions Ax, and least squares chooses the coefficients minimising the sum of squared residuals ‖b − Ax‖². Perpendicularity of the residual to every column of A converts that geometry into algebra: Aᵀ(b − Ax) = 0, the normal equations AᵀAx = Aᵀb. When the columns of A are linearly independent, AᵀA is invertible and the solution is unique, x = (AᵀA)⁻¹Aᵀb. The projection matrix P = A(AᵀA)⁻¹Aᵀ maps b to its closest point and satisfies P² = P (projecting twice changes nothing) and Pᵀ = P (it is an orthogonal projection, not an oblique one). Solving the 2-column case by hand is routine: for points (0, 1), (1, 2), (2, 2) the normal equations are 3a + 3b = 5 and 3a + 5b = 6, giving b = 1/2 and a = 7/6, and the residual vector (1, 2, 2) minus predictions (7/6, 5/3, 13/6) is (−1/6, 1/3, −1/6), which sums to zero against both design columns as required. Edge cases: an inconsistent system Ax = b may have no exact solution while least squares still returns the best approximation; if the columns are dependent then AᵀA is singular and solutions are non-unique; and forming AᵀA squares the condition number, which is why serious numerics prefer orthogonal factorisations, even though the normal equations are the GATE-exam formulation.`,
+        title: "LU decomposition",
+        body: `LU decomposition factors a square matrix into $A = LU$: $L$ is unit lower triangular (ones on the diagonal, multipliers below) and $U$ is upper triangular. It is Gaussian elimination with the multipliers kept instead of discarded. With row exchanges it becomes $PA = LU$.
+
+\`\`\`widget
+{"kind":"lu"}
+\`\`\`
+
+**Try it.** Load "Classic 3×3" and step through: each multiplier you subtract is stored in $L$. Then switch on "Partial pivoting" and load "Needs a swap": the first pivot is zero, so elimination cannot start without exchanging rows, and $P$ records the exchange.
+
+### Why it is useful
+
+Once the factors exist, each new right-hand side costs only $O(n^{2})$: solve $Ly = Pb$ by forward substitution, then $Ux = y$ by back substitution. Factorising costs about $n^{3}/3$ operations, so LU wins whenever the same $A$ is used with many $b$: circuit simulation, finite elements, repeated regression designs.
+
+It also gives the determinant cheaply: $\\det A = \\pm\\prod_i u_{ii}$, with the sign given by the number of row swaps. And it exposes singularity: if any pivot $u_{ii} = 0$, the matrix is singular (with pivoting, a zero column means no pivot is available).
+
+### Existence and variants
+
+Without pivoting, $A = LU$ exists whenever all leading principal minors are nonzero. With partial pivoting, $PA = LU$ exists for every invertible $A$. Related factorisations: $LDL^{T}$ for symmetric matrices, Cholesky $A = LL^{T}$ for symmetric positive definite $A$, and QR for least squares.
+
+> **Common trap.** LU is not unique: you can rescale rows of $U$ and columns of $L$, which is why "unit diagonal $L$" is part of the definition. Also do not confuse $PA = LU$ with $A = PLU$; the permutation acts on the rows of $A$ first.
+
+**Quick self-check.** $A = \\begin{pmatrix} 2 & 1 \\\\ 4 & 3 \\end{pmatrix}$ gives multiplier 2, so $L = \\begin{pmatrix} 1 & 0 \\\\ 2 & 1 \\end{pmatrix}$ and $U = \\begin{pmatrix} 2 & 1 \\\\ 0 & 1 \\end{pmatrix}$. Multiply back: $LU = A$. Then $\\det A = 2 \\cdot 1 = 2$.`,
+      },
+      {
+        title: "Projections, least squares and the normal equations",
+        body: `Projection answers the question "which point of a subspace is closest to $v$?". For a line spanned by $u$, the closest point is
+$\\operatorname{proj}_u(v) = \\frac{u \\cdot v}{u \\cdot u}\\,u$,
+and the error $v - \\operatorname{proj}_u(v)$ is perpendicular to $u$. For a subspace with orthonormal basis columns $Q$, the projection matrix is $P = QQ^{T}$; it is symmetric and idempotent ($P^{2} = P$). For general independent columns $A$, $P = A(A^{T}A)^{-1}A^{T}$.
+
+### Least squares
+
+When $Ax = b$ has no solution (usually because there are more equations than unknowns), the best we can do is minimise the residual norm $\\lVert Ax - b \\rVert$. The minimiser is characterised by the residual being orthogonal to the column space, which gives the **normal equations**:
+
+$A^{T}A\\,x = A^{T}b$.
+
+If $A$ has full column rank, $A^{T}A$ is invertible and the solution is unique: $\\hat{x} = (A^{T}A)^{-1}A^{T}b$. The fitted values are $A\\hat{x} = Pb$, the projection of $b$ onto $C(A)$.
+
+### Fitting a line
+
+For data $(x_i, y_i)$ and the model $y = a + bx$, the design matrix has rows $(1, x_i)$, and the normal equations are the familiar
+$\\begin{pmatrix} n & \\sum x_i \\\\ \\sum x_i & \\sum x_i^{2} \\end{pmatrix}\\begin{pmatrix} a \\\\ b \\end{pmatrix} = \\begin{pmatrix} \\sum y_i \\\\ \\sum x_iy_i \\end{pmatrix}$.
+
+For $(0,1), (1,2), (2,2)$: $3a + 3b = 5$, $3a + 5b = 6$, so $b = 1/2$, $a = 7/6$, and the fit is $y = 7/6 + x/2$.
+
+### What can go wrong
+
+- If the columns of $A$ are dependent, $A^{T}A$ is singular and the least-squares solution is not unique (infinitely many minimisers); use the pseudoinverse.
+- Normal equations square the condition number, so forming $A^{T}A$ numerically is riskier than a QR-based solve. This is why real software prefers QR.
+- The residual is orthogonal to the column space, not to $x$ or to $b$.
+
+> **Common trap.** Least squares minimises the sum of squared **vertical** distances, not perpendicular distances to the line, unless the model is formulated that way.
+
+**Quick self-check.** Project $v = (3,4)$ onto the line spanned by $u = (1,0)$: the projection is $(3,0)$ and the residual $(0,4)$ is perpendicular to $u$, as required.`,
+      },
+      {
+        title: "Norms, conditioning and iterative methods",
+        body: `Floating-point arithmetic is not exact, and linear algebra is where that matters most. The right question is not "is the answer wrong?" but "how much can the answer move when the data moves a little?". The **condition number** answers that.
+
+### Norms
+
+For a vector: $\\lVert x \\rVert_1 = \\sum |x_i|$, $\\lVert x \\rVert_2 = \\sqrt{\\sum x_i^{2}}$, $\\lVert x \\rVert_\\infty = \\max |x_i|$. For a matrix, the induced 2-norm is the largest singular value: $\\lVert A \\rVert_2 = \\sigma_{\\max}(A)$.
+
+### Conditioning
+
+$\\kappa(A) = \\lVert A \\rVert \\cdot \\lVert A^{-1} \\rVert$ (in the 2-norm, $\\sigma_{\\max}/\\sigma_{\\min}$). For $Ax = b$, a relative error in $b$ can be amplified by up to $\\kappa(A)$ in $x$; an error in $A$ can be amplified by roughly $\\kappa(A)$ as well. Rules of thumb: $\\kappa \\approx 1$ is excellent, $\\kappa \\approx 10^{k}$ loses about $k$ digits, and anything near $10^{16}$ is numerically singular in double precision. The determinant is a poor conditioning measure: it can be tiny while the matrix is well-conditioned after scaling (or huge while ill-conditioned).
+
+A classic ill-conditioned matrix is nearly equal rows, such as $\\begin{pmatrix} 1 & 1 \\\\ 1 & 1.0001 \\end{pmatrix}$: the determinant is small and the intersection of the almost-parallel lines is extremely sensitive.
+
+### Iterative methods
+
+For large sparse systems, direct elimination is too expensive, so we iterate. Write $A = D - L - U$ (diagonal, strictly lower, strictly upper):
+
+- **Jacobi:** $x^{(k+1)} = D^{-1}(b + (L + U)x^{(k)})$;
+- **Gauss-Seidel:** $x^{(k+1)} = (D - L)^{-1}(b + Ux^{(k)})$, which uses each freshly updated value immediately;
+- **SOR** adds an over-relaxation factor $\\omega$ to speed up Gauss-Seidel for $0 < \\omega < 2$.
+
+Both converge for every starting vector iff the spectral radius of the iteration matrix is less than 1. A practical sufficient condition: $A$ is strictly diagonally dominant ($|a_{ii}| > \\sum_{j \\neq i} |a_{ij}|$ for every $i$), or symmetric positive definite (for Gauss-Seidel and SOR with $0 < \\omega < 2$). Diagonal dominance is sufficient, not necessary.
+
+> **Common trap.** Convergence depends on $A$ and the splitting, not on the right-hand side $b$ or the starting guess. And Gauss-Seidel usually (not always) beats Jacobi; there are matrices where Jacobi converges and Gauss-Seidel does not.
+
+**Quick self-check.** $\\begin{pmatrix} 4 & 1 \\\\ 1 & 3 \\end{pmatrix}$ is strictly diagonally dominant ($4 > 1$, $3 > 1$), so both Jacobi and Gauss-Seidel converge for any $b$.`,
+      },
+      {
+        title: "Power iteration and Markov chains",
+        body: `Repeated multiplication by a matrix is one of the most useful processes in computer science: it powers graphs, hidden Markov models, PageRank and the analysis of algorithms. Two tools make it tractable: power iteration to find the dominant eigenvalue, and the Perron–Frobenius theory of positive matrices for Markov chains.
+
+\`\`\`widget
+{"kind":"markov"}
+\`\`\`
+
+**Try it.** Load "Weather" and press Step ten times: the distribution settles. Then load "Absorbing" (a = b = 0): nothing moves and every distribution is stationary. Finally drag the sliders to a = 0, b = 0.5 and watch the chain drift into state 0 and stay there.
+
+### Power iteration
+
+If $A$ has a dominant eigenvalue $|\\lambda_1| > |\\lambda_2| \\ge \\dots$ and the start vector has a nonzero component along its eigenvector, then
+$x_{k+1} = \\frac{Ax_k}{\\lVert Ax_k \\rVert}$
+converges to the dominant eigenvector. The ratio $\\lambda_1 \\approx \\frac{x_k^{T}Ax_k}{x_k^{T}x_k}$ (Rayleigh quotient) converges to the dominant eigenvalue, with error shrinking like $|\\lambda_2/\\lambda_1|^{k}$. This is why the convergence is fast when the top eigenvalues are separated and slow when they are close.
+
+### Markov chains
+
+A **stochastic matrix** has nonnegative entries and columns summing to 1; a probability vector stays a probability vector under multiplication. A vector $\\pi$ with $P\\pi = \\pi$ is a **stationary distribution** (eigenvector for eigenvalue 1). For a regular chain (some power $P^{k}$ has all positive entries, guaranteed if $P$ itself is positive), Perron–Frobenius gives:
+
+- eigenvalue 1 is simple and all other eigenvalues satisfy $|\\lambda| < 1$;
+- $P^{k}$ converges to the rank-one matrix whose columns are all $\\pi$;
+- the convergence rate is $|\\lambda_2|^{k}$.
+
+For a 2-state chain with $P = \\begin{pmatrix} 1-a & b \\\\ a & 1-b \\end{pmatrix}$, the stationary vector is $\\pi = \\frac{1}{a+b}(b, a)$ when $a + b > 0$, and the second eigenvalue is $1 - a - b$. If $a + b = 0$ the chain is the identity and has no unique limit.
+
+> **Common trap.** A chain can have a stationary distribution without convergence (periodic or reducible chains, for example $P = \\begin{pmatrix} 0 & 1 \\\\ 1 & 0 \\end{pmatrix}$). Stationarity is an eigenvector fact; convergence needs regularity. Also do not mix up row-stochastic and column-stochastic conventions; check which one the question uses.
+
+**Quick self-check.** For $P = \\begin{pmatrix} 0.9 & 0.2 \\\\ 0.1 & 0.8 \\end{pmatrix}$, $a = 0.1$, $b = 0.2$, so $\\pi = (2/3, 1/3)$ and the second eigenvalue is $0.7$: the error decays like $0.7^{k}$.`,
+      },
+      {
+        title: "Singular value decomposition and low-rank approximation",
+        body: `Eigenvalues exist only for square matrices and can be complex. The **singular value decomposition** (SVD) fixes both limitations: every real $m \\times n$ matrix factors as
+$A = U\\Sigma V^{T}$,
+where $U$ ($m \\times m$) and $V$ ($n \\times n$) are orthogonal and $\\Sigma$ is $m \\times n$ with nonnegative diagonal entries $\\sigma_1 \\ge \\sigma_2 \\ge \\dots \\ge 0$.
+
+### How it is built
+
+The singular values are the square roots of the eigenvalues of $A^{T}A$ (equivalently of $AA^{T}$): $\\sigma_i = \\sqrt{\\lambda_i(A^{T}A)}$. The columns of $V$ are an orthonormal eigenbasis of $A^{T}A$; the columns of $U$ are $Av_i/\\sigma_i$ for $\\sigma_i > 0$, extended to an orthonormal basis when there are fewer nonzero singular values. Geometrically, the unit circle is mapped to an ellipse whose semi-axes are $\\sigma_1, \\sigma_2$, rotated by $U$ and $V$: every linear map is "rotate, stretch, rotate".
+
+### What the SVD tells you
+
+- $\\operatorname{rank} A$ = number of nonzero singular values;
+- $\\lVert A \\rVert_2 = \\sigma_1$, $\\lVert A \\rVert_F = \\sqrt{\\sum \\sigma_i^{2}}$;
+- $\\kappa_2(A) = \\sigma_1/\\sigma_{\\min}$ for invertible square $A$;
+- the pseudoinverse is $A^{+} = V\\Sigma^{+}U^{T}$, and $A^{+}b$ is the least-squares solution of minimum norm;
+- by **Eckart–Young**, truncating after $k$ singular values gives the best rank-$k$ approximation in both the 2-norm and the Frobenius norm: $A_k = \\sum_{i \\le k}\\sigma_i u_iv_i^{T}$.
+
+That last property is why SVD drives image compression, latent semantic analysis, recommender systems and PCA: most data matrices have a few large singular values, and the rest is noise.
+
+> **Common trap.** Singular values are not eigenvalues: they are nonnegative, they exist for rectangular matrices, and their squares are eigenvalues of $A^{T}A$. Do not sort eigenvalues by absolute value and call them singular values. Also count the zero singular values for rank, and remember $U$ and $V$ are different spaces when $m \\neq n$.
+
+**Quick self-check.** $A = \\begin{pmatrix} 3 & 0 \\\\ 0 & 2 \\end{pmatrix}$ has singular values 3 and 2. $B = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ has $B^{T}B = \\begin{pmatrix} 5 & 4 \\\\ 4 & 5 \\end{pmatrix}$ with eigenvalues 9 and 1, so the singular values are 3 and 1, while its eigenvalues were also 3 and 1 (symmetric matrices are special: singular values are absolute eigenvalues).`,
       },
     ],
     worked: [
       {
-        title: "Solve a 3-variable system by elimination",
-        body: `Solve 2x + y − z = 8, −3x − y + 2z = −11, −2x + y + 2z = −3. Augmented matrix: rows [2, 1, −1 | 8], [−3, −1, 2 | −11], [−2, 1, 2 | −3]. Eliminate x: replace row 2 by 2·row2 + 3·row1, giving [0, 1, 1 | 2], and row 3 by row3 + row1, giving [0, 2, 1 | 5]. Eliminate y: row 3 becomes row3 − 2·row2 = [0, 0, −1 | 1]. Back-substitute: −z = 1 gives z = −1; y + z = 2 gives y = 3; 2x + y − z = 8 gives 2x + 3 + 1 = 8, so x = 2. Solution (2, 3, −1). Verify in the untouched equations: 4 + 3 + 1 = 8, −6 − 3 − 2 = −11, −4 + 3 − 2 = −3. All three check, and three pivots in three unknowns confirmed uniqueness in advance.`,
+        title: "Span, independence and a parameterised determinant",
+        body: `Take the three vectors $v_1 = (1,1,1)$, $v_2 = (1,2,3)$, $v_3 = (1,4,k)$ and ask when they are independent.
+
+Form the matrix with them as columns and compute its determinant:
+$\\det\\begin{pmatrix} 1 & 1 & 1 \\\\ 1 & 2 & 4 \\\\ 1 & 3 & k \\end{pmatrix} = 1(2k-12) - 1(k-4) + 1(3-2) = 2k - 12 - k + 4 + 1 = k - 7$.
+
+So the vectors are independent exactly when $k \\neq 7$, and dependent when $k = 7$. At $k = 7$, solve $c_1v_1 + c_2v_2 + c_3v_3 = 0$: subtracting the first equation from the others gives $c_2 + 3c_3 = 0$ and $2c_2 + 5c_3 = 0$, hence $c_2 = -3c_3$ and $c_1 = 2c_3$. With $c_3 = 1$: $2v_1 - 3v_2 + v_3 = 0$, i.e. $v_3 = 3v_2 - 2v_1 = 3(1,2,3) - 2(1,1,1) = (1,4,7)$. ✓ Notice that the dependence is a *relation*, not just "the determinant vanished": the third vector is redundant.
+
+Now check a span question. Do $(1,1,0), (1,0,1), (0,1,1)$ span $\\mathbb{R}^3$? Their determinant is $-2 \\neq 0$, so they are independent and, being three vectors in $\\mathbb{R}^3$, they form a basis. Express $b = (3,2,1)$: solve $(c_1+c_2,\\ c_1+c_3,\\ c_2+c_3) = (3,2,1)$. Adding the first two equations and using the third: $2c_1 + (c_2+c_3) = 5$, so $2c_1 = 4$, $c_1 = 2$, then $c_2 = 1$, $c_3 = 0$. Indeed $2(1,1,0) + 1(1,0,1) = (3,2,1)$.
+
+**Lesson.** A square matrix's columns are a basis iff its determinant is nonzero; for non-square or parameterised cases, reduce instead of guessing.`,
       },
       {
-        title: "Eigenvalues and eigenvectors of [[4, 1], [2, 3]]",
-        body: `Characteristic equation: det(A − λI) = det [[4−λ, 1], [2, 3−λ]] = (4−λ)(3−λ) − 2 = λ² − 7λ + 10 = (λ − 5)(λ − 2), so λ = 5 and λ = 2. For λ = 5, solve (A − 5I)v = 0 with A − 5I = [[−1, 1], [2, −2]]: the first row gives −x + y = 0, so y = x and one eigenvector is (1, 1). Check: A(1, 1) = (5, 5) = 5(1, 1). For λ = 2, A − 2I = [[2, 1], [2, 1]] gives 2x + y = 0, so y = −2x and one eigenvector is (1, −2). Check: A(1, −2) = (2, −4) = 2(1, −2). Independent verifications: trace 4 + 3 = 7 = 5 + 2 and det 12 − 2 = 10 = 5 × 2. Two distinct eigenvalues also certify diagonalisability.`,
+        title: "Matrix products, transposes and non-commutativity",
+        body: `Let $A = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}$ and $B = \\begin{pmatrix} 0 & 1 \\\\ 1 & 0 \\end{pmatrix}$ (this $B$ swaps coordinates).
+
+Multiply:
+$AB = \\begin{pmatrix} 1\\cdot0+2\\cdot1 & 1\\cdot1+2\\cdot0 \\\\ 3\\cdot0+4\\cdot1 & 3\\cdot1+4\\cdot0 \\end{pmatrix} = \\begin{pmatrix} 2 & 1 \\\\ 4 & 3 \\end{pmatrix}$,
+$BA = \\begin{pmatrix} 0\\cdot1+1\\cdot3 & 0\\cdot2+1\\cdot4 \\\\ 1\\cdot1+0\\cdot3 & 1\\cdot2+0\\cdot4 \\end{pmatrix} = \\begin{pmatrix} 3 & 4 \\\\ 1 & 2 \\end{pmatrix}$.
+
+They differ, so $AB \\neq BA$. Meaning: "swap, then apply $A$" is not "apply $A$, then swap" (swapping exchanges the two columns of $A$).
+
+Check the transpose rule $(AB)^{T} = B^{T}A^{T}$: $(AB)^{T} = \\begin{pmatrix} 2 & 4 \\\\ 1 & 3 \\end{pmatrix}$, and $B^{T}A^{T} = \\begin{pmatrix} 0 & 1 \\\\ 1 & 0 \\end{pmatrix}\\begin{pmatrix} 1 & 3 \\\\ 2 & 4 \\end{pmatrix} = \\begin{pmatrix} 2 & 4 \\\\ 1 & 3 \\end{pmatrix}$. ✓
+
+Now try the binomial identity: $(A+B)^{2} = A^{2} + AB + BA + B^{2}$, which equals $A^{2} + 2AB + B^{2}$ only if $AB = BA$. For these matrices, $(A+B)^{2} = \\begin{pmatrix} 1 & 3 \\\\ 4 & 5 \\end{pmatrix}^{2} = \\begin{pmatrix} 13 & 18 \\\\ 24 & 37 \\end{pmatrix}$, while $A^{2} + 2AB + B^{2}$ differs. The familiar expansion from real numbers quietly assumed commutativity.
+
+Finally, $(AB)^{-1} = B^{-1}A^{-1}$: undo the last operation first. With $A$ invertible ($\\det A = -2$), $B^{-1} = B$, so $(AB)^{-1} = B A^{-1}$, not $A^{-1}B$.
+
+**Lesson.** Matrix algebra is associative and distributive but not commutative; treat every product's order as meaningful.`,
       },
       {
-        title: "Eigenvalues of [[2, 1], [1, 2]] and diagonalisation",
-        body: `Characteristic equation: det [[2−λ, 1], [1, 2−λ]] = (2−λ)² − 1 = (λ − 3)(λ − 1) up to sign conventions, giving λ = 3 and λ = 1. For λ = 3: (A − 3I) = [[−1, 1], [1, −1]] forces y = x, eigenvector (1, 1); check A(1, 1) = (3, 3). For λ = 1: (A − I) = [[1, 1], [1, 1]] forces x + y = 0, eigenvector (1, −1); check A(1, −1) = (1, −1), the vector unchanged. The vectors (1, 1) and (1, −1) are linearly independent, so with P having them as columns and D = diag(3, 1), A = PDP⁻¹: the matrix is diagonalisable, and powers become trivial since A^k = PD^kP⁻¹. Distinct eigenvalues always supply independent eigenvectors — the subtle case is a repeated eigenvalue, handled in the exam practice below.`,
+        title: "One elimination, two verdicts: free variable versus inconsistency",
+        body: `Solve
+$x + 2y + z = 4$,
+$2x + 4y + 3z = 9$,
+$3x + 6y + 4z = 13$.
+
+Augment and eliminate:
+$\\left[\\begin{array}{ccc|c} 1 & 2 & 1 & 4 \\\\ 2 & 4 & 3 & 9 \\\\ 3 & 6 & 4 & 13 \\end{array}\\right]$
+$R_2 \\leftarrow R_2 - 2R_1$: $[0,0,1 \\mid 1]$;
+$R_3 \\leftarrow R_3 - 3R_1$: $[0,0,1 \\mid 1]$;
+$R_3 \\leftarrow R_3 - R_2$: $[0,0,0 \\mid 0]$.
+
+The final matrix has pivots in columns 1 and 3, so rank $= 2$, nullity $= 3 - 2 = 1$. Column 2 is free. Back-substitute: $z = 1$, then $x + 2y = 3$, so $x = 3 - 2y$. The solution set is
+$(x,y,z) = (3,0,1) + t(-2,1,0)$,
+a particular solution plus the null space. Check with $t = 1$: $(1,1,1)$ gives $1+2+1=4$ and $2+4+3=9$ and $3+6+4=13$. ✓
+
+Now change the third right-hand side to 14. Then $R_3 - 3R_1 = [0,0,1 \\mid 2]$ and $R_3 - R_2 = [0,0,0 \\mid 1]$: a pivot in the augmented column. rank $A = 2 < \\operatorname{rank}[A \\mid b] = 3$, so the system is inconsistent; the last row reads $0 = 1$.
+
+**Lesson.** One elimination answers both "is there a solution?" (augmented pivot?) and "how many?" (rank versus number of unknowns). A free column means parameters, not a unique answer.`,
       },
       {
-        title: "LU factorisation and solving with reuse",
-        body: `Factor A = [[2, 1, −1], [4, 3, −1], [−2, 1, 5]]. First pivot 2: multipliers m21 = 4/2 = 2 and m31 = −2/2 = −1; applying row2 − 2·row1 and row3 + row1 gives [[2, 1, −1], [0, 1, 1], [0, 2, 4]]. Second pivot 1: multiplier m32 = 2/1 = 2; row3 − 2·row2 gives U = [[2, 1, −1], [0, 1, 1], [0, 0, 2]], and L = [[1, 0, 0], [2, 1, 0], [−1, 2, 1]]. Multiplying LU returns A exactly, as it must. Now solve Ax = b with b = (2, 7, 5): forward substitution Ly = b gives y1 = 2, 2y1 + y2 = 7 so y2 = 3, −y1 + 2y2 + y3 = 5 so y3 = 1. Back substitution Ux = y gives 2z = 1 so z = 1/2, y + z = 3 so the second variable is 5/2, and 2x + 5/2 − 1/2 = 2 so x = 0. Solution (0, 5/2, 1/2), confirmed by Ax = (2, 7, 5).`,
+        title: "The four subspaces of a 3 × 4 matrix",
+        body: `For $A = \\begin{pmatrix} 1 & 2 & 0 & 1 \\\\ 0 & 0 & 1 & 3 \\\\ 2 & 4 & 1 & 5 \\end{pmatrix}$, note row $3$ = $2\\cdot$ row $1$ + row $2$, so rank is 2. Then $n - r = 4 - 2 = 2$ by rank–nullity, and $m - r = 3 - 2 = 1$.
+
+- **Column space** $C(A)$: basis the pivot columns of the original matrix, $(1,0,2)$ and $(0,1,1)$; dimension 2.
+- **Row space** $C(A^{T})$: basis the nonzero rows of the echelon form, $(1,2,0,1)$ and $(0,0,1,3)$; dimension 2.
+- **Null space** $N(A)$: solve $x_1 + 2x_2 + x_4 = 0$ and $x_3 + 3x_4 = 0$. With free variables $x_2 = s$, $x_4 = t$: $x = s(-2,1,0,0) + t(-1,0,-3,1)$; dimension 2.
+- **Left null space** $N(A^{T})$: solve $A^{T}y = 0$. The equations are $y_1 + 2y_3 = 0$, $y_2 + y_3 = 0$, $y_1 + 3y_2 + 5y_3 = 0$. Taking $y_3 = 1$ gives $y = (-2,-1,1)$; dimension 1.
+
+Two orthogonality checks confirm the theory: every row is orthogonal to every null vector, e.g. $(1,2,0,1)\\cdot(-2,1,0,0) = 0$ and $(0,0,1,3)\\cdot(-1,0,-3,1) = 0$; and every column is orthogonal to the left null vector, $(1,0,2)\\cdot(-2,-1,1) = 0$.
+
+**Lesson.** Rank is one number that fixes all four dimensions ($r$, $r$, $n-r$, $m-r$). The bases come from the *original* matrix for the column space (pivot columns) but from the *reduced* matrix for the row space and null space.`,
       },
       {
-        title: "Variant with a free variable: elimination that leaves a choice open",
-        body: `Solve x + 2y − z = 3 and 2x + 4y − 2z = 6. Step 1: write the rows as [1, 2, −1 | 3] and [2, 4, −2 | 6]. Step 2: eliminate x from row 2 by row2 − 2·row1. The result is [0, 0, 0 | 0]. Why this step matters: a learner often panics here and calls the system inconsistent. It is not. Step 3: read the zero row carefully. A row 0 … 0 | nonzero would mean no solution. Here the right-hand side is also 0, so the row says nothing new. It is a repeat of row 1 in disguise. Step 4: back-substitute from the one real equation, x + 2y − z = 3. There is only one pivot, for x. Columns y and z have no pivots. So y and z are free variables. Call them y = s and z = t. Step 5: solve for the pivot variable last: x = 3 − 2s + t. Every pair (s, t) gives a solution, written as (3 − 2s + t, s, t). Check s = 0, t = 0: (3, 0, 0) works. Check s = 1, t = 0: (1, 1, 0) gives 1 + 2 = 3 in the first equation and 2 + 4 = 6 in the second. The slip this variant guards against is treating every zero row as failure. Zero with a nonzero right side is inconsistency. Zero with a zero right side is redundancy, and redundancy is exactly where free variables come from.`,
+        title: "Determinant identities from a single number",
+        body: `Let $A$ be $3 \\times 3$ with $\\det A = -3$. Use the rules rather than expanding anything.
+
+- $\\det(2A) = 2^{3}\\det A = 8 \\cdot (-3) = -24$. The factor is $2^{3}$, one 2 per row, not 2.
+- $\\det(A^{-1}) = 1/\\det A = -1/3$.
+- $\\det(A^{T}A) = \\det A^{T}\\,\\det A = (-3)(-3) = 9$.
+- $\\det(A^{2}) = (-3)^{2} = 9$.
+- $\\det(\\operatorname{adj} A) = (\\det A)^{n-1} = (-3)^{2} = 9$, using $A\\,\\operatorname{adj}(A) = (\\det A)I$ and taking determinants.
+- $\\det(-A) = (-1)^{3}\\det A = 3$: negating all three rows flips the sign three times.
+
+Now a singular contrast: $B = \\begin{pmatrix} 1 & 2 \\\\ 2 & 4 \\end{pmatrix}$ has $\\det B = 0$ because the rows are proportional. Hence $B$ is singular, rank 1, its columns are dependent, and its eigenvalues (trace 5, determinant 0) are 5 and 0. There is no $B^{-1}$, and $Bx = b$ is solvable only for $b$ on the line $y = 2x$.
+
+Finally, for a triangular matrix the determinant is the product of the diagonal: $\\det\\begin{pmatrix} 2 & 9 & -1 \\\\ 0 & 3 & 7 \\\\ 0 & 0 & 5 \\end{pmatrix} = 30$.
+
+**Lesson.** Most GATE determinant questions are property questions in disguise: identify which row operation was applied and count its effect ($c$ for a row multiple, $-1$ per swap, $c^{n}$ for scaling the whole matrix).`,
       },
       {
-        title: "Determinant by expansion, and the scaling trap det(2A)",
-        body: `Let A = [[2, 1, −1], [0, 3, 2], [1, 0, 1]]. Step 1: expand along the first row with alternating signs. The (1,1) term is 2·det[[3, 2], [0, 1]] = 2·3 = 6. The (1,2) term carries a minus sign: −1·det[[0, 2], [1, 1]] = −1·(0·1 − 2·1) = −1·(−2) = 2. The (1,3) term is positive: (−1)·det[[0, 3], [1, 0]] = (−1)·(0·0 − 3·1) = (−1)·(−3) = 3. Step 2: add: det(A) = 6 + 2 + 3 = 11. Step 3: since 11 ≠ 0, A is invertible, its columns are independent, and Ax = b has exactly one solution for every b. Step 4: scaling trap: det(2A) multiplies each of the 3 rows by 2, so det(2A) = 2³·11 = 88. Answering 22 scales once instead of per row, and answering 11 forgets that every row was scaled. Cross-check by row operations: replacing row 3 by row 3 minus (1/2)row 1 (det unchanged) gives row [0, −1/2, 3/2], then adding (1/6) of row 2 zeroes the (3,2) entry and leaves (3,3) entry 3/2 + 1/3 = 11/6, so the triangular pivot product 2·3·(11/6) = 11 confirms the expansion.`,
+        title: "Eigenvalues, eigenvectors and powers via diagonalisation",
+        body: `Find the eigenvalues and eigenvectors of $A = \\begin{pmatrix} 4 & 1 \\\\ 2 & 3 \\end{pmatrix}$ and use them to compute $A^{2}$.
+
+Characteristic polynomial: $\\lambda^{2} - (\\operatorname{tr} A)\\lambda + \\det A = \\lambda^{2} - 7\\lambda + 10 = (\\lambda - 5)(\\lambda - 2)$. Roots 5 and 2. Check: $5 + 2 = 7 = \\operatorname{tr} A$, $5 \\cdot 2 = 10 = \\det A$. ✓
+
+For $\\lambda = 5$: $A - 5I = \\begin{pmatrix} -1 & 1 \\\\ 2 & -2 \\end{pmatrix}$, whose null space is spanned by $v_1 = (1,1)$.
+For $\\lambda = 2$: $A - 2I = \\begin{pmatrix} 2 & 1 \\\\ 2 & 1 \\end{pmatrix}$, spanned by $v_2 = (1,-2)$.
+
+Set $P = \\begin{pmatrix} 1 & 1 \\\\ 1 & -2 \\end{pmatrix}$ and $D = \\begin{pmatrix} 5 & 0 \\\\ 0 & 2 \\end{pmatrix}$. Then $AP = PD$ (check column by column: $Av_1 = 5v_1$, $Av_2 = 2v_2$), and $\\det P = -3 \\neq 0$, so $A = PDP^{-1}$ with $P^{-1} = \\begin{pmatrix} 2/3 & 1/3 \\\\ 1/3 & -1/3 \\end{pmatrix}$.
+
+Therefore $A^{2} = PD^{2}P^{-1}$:
+$PD^{2} = \\begin{pmatrix} 1 & 1 \\\\ 1 & -2 \\end{pmatrix}\\begin{pmatrix} 25 & 0 \\\\ 0 & 4 \\end{pmatrix} = \\begin{pmatrix} 25 & 4 \\\\ 25 & -8 \\end{pmatrix}$,
+and multiplying by $P^{-1}$ gives $\\begin{pmatrix} 18 & 7 \\\\ 14 & 11 \\end{pmatrix}$. Direct multiplication agrees: $\\begin{pmatrix} 4 & 1 \\\\ 2 & 3 \\end{pmatrix}^{2} = \\begin{pmatrix} 18 & 7 \\\\ 14 & 11 \\end{pmatrix}$. ✓
+
+**Lesson.** Eigenvectors turn a matrix into a diagonal one: powers become ordinary powers of scalars. The same trick gives $A^{k}$ for every $k$ and explains why $|\\lambda| > 1$ grows and $|\\lambda| < 1$ decays.`,
       },
       {
-        title: "Four subspaces of a concrete 3 × 4 matrix",
-        body: `Let A have rows [1, 2, 0, 1], [0, 1, 1, 0] and [1, 3, 1, 1]. Step 1: row 3 equals row 1 plus row 2, and rows 1 and 2 are independent, so rank r = 2. Step 2: dimensions first: column space and row space both have dimension 2; null space lies in R⁴ with dimension 4 − 2 = 2; left null space lies in R³ with dimension 3 − 2 = 1. Step 3: exhibit the null space basis by solving Ax = 0: the equations are x₁ + 2x₂ + x₄ = 0 and x₂ + x₃ = 0. Taking free variables x₂ = s and x₄ = t gives x₁ = −2s − t and x₃ = −s, so basis vectors are (−2, 1, −1, 0) for s and (−1, 0, 0, 1) for t. Step 4: exhibit the left null vector y with yᵀA = 0: column conditions give y₃ = −y₁ and y₂ = y₁, and the remaining columns check, so y = (1, 1, −1) spans the left null space. Step 5: sanity sums: 2 + 2 = 4 = n for the input side and 2 + 1 = 3 = m for the output side. The recurring slip is giving nullity 1 (= m − r) or left nullity 2 (= n − r); rows pair with the left null space, columns with the null space.`,
+        title: "Orthogonal diagonalisation and a quadratic form",
+        body: `Orthogonally diagonalise $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ and classify the quadratic form $Q(x,y) = 2x^{2} + 2xy + 2y^{2}$.
+
+Eigenvalues: $\\lambda^{2} - 4\\lambda + 3 = 0$, so $\\lambda = 3, 1$. Eigenvectors $(1,1)$ for 3 and $(1,-1)$ for 1 are already orthogonal (as the spectral theorem promises for distinct eigenvalues). Normalising, $q_1 = \\frac{1}{\\sqrt2}(1,1)$ and $q_2 = \\frac{1}{\\sqrt2}(1,-1)$, so
+$Q = \\frac{1}{\\sqrt2}\\begin{pmatrix} 1 & 1 \\\\ 1 & -1 \\end{pmatrix}$, $\\Lambda = \\begin{pmatrix} 3 & 0 \\\\ 0 & 1 \\end{pmatrix}$, $A = Q\\Lambda Q^{T}$.
+
+In rotated coordinates $u = q_1^{T}\\begin{pmatrix}x\\\\y\\end{pmatrix} = \\frac{x+y}{\\sqrt2}$, $v = q_2^{T}\\begin{pmatrix}x\\\\y\\end{pmatrix} = \\frac{x-y}{\\sqrt2}$, the form becomes simply
+$Q = 3u^{2} + v^{2}$.
+That is positive definite: a sum of squares with positive coefficients. The level set $Q = 1$ is an ellipse with semi-axes $1/\\sqrt3$ along $q_1$ and $1$ along $q_2$.
+
+Sylvester's criterion agrees: leading principal minors are $2 > 0$ and $\\det A = 3 > 0$. By contrast, $B = \\begin{pmatrix} 1 & 3 \\\\ 3 & 1 \\end{pmatrix}$ has diagonal entries positive but eigenvalues 4 and $-2$, so its form is indefinite: along $(1,-1)$, $x^{T}Bx = -2 < 0$.
+
+**Lesson.** For symmetric matrices, eigenvalues decide the shape of a quadratic form, and the eigenvectors are the axes of that shape. Positive diagonal entries alone prove nothing.`,
       },
       {
-        title: "Diagonalisation certificate AP = PD, and a defective contrast",
-        body: `Let A = [[4, 2], [1, 3]]. Step 1: characteristic polynomial λ² − (trace)λ + det = λ² − 7λ + 10 = (λ − 5)(λ − 2), so eigenvalues are 5 and 2. Step 2: eigenvectors: for λ = 5, A − 5I = [[−1, 2], [1, −2]] forces x = 2y, giving v = (2, 1). For λ = 2, A − 2I = [[2, 2], [1, 1]] forces x + y = 0, giving w = (1, −1). Step 3: assemble P with columns v, w and D = diag(5, 2), then verify AP = PD columnwise instead of computing P⁻¹: A(2, 1) = (10, 5) = 5(2, 1) and A(1, −1) = (2, −2) = 2(1, −1). The equality holding columnwise certifies A = PDP⁻¹ with P invertible because its columns are independent. Step 4: contrast with B = [[2, 1], [0, 2]]: eigenvalue 2 has algebraic multiplicity 2, but B − 2I = [[0, 1], [0, 0]] has null space spanned by (1, 0) alone, geometric multiplicity 1, so B is defective and no such P exists. Distinct eigenvalues in Step 1 settled diagonalisability before any eigenvector was computed; the repeated case always needs the geometric count.`,
+        title: "LU factorisation and reusing it for two right-hand sides",
+        body: `Factor $A = \\begin{pmatrix} 2 & 1 & 1 \\\\ 4 & 3 & 3 \\\\ 8 & 7 & 9 \\end{pmatrix}$ and solve $Ax = b$ for two right-hand sides.
+
+Elimination: $R_2 \\leftarrow R_2 - 2R_1$ gives $[0,1,1]$ (multiplier 2); $R_3 \\leftarrow R_3 - 4R_1$ gives $[0,3,5]$ (multiplier 4); then $R_3 \\leftarrow R_3 - 3R_2$ gives $[0,0,2]$ (multiplier 3). Hence
+$L = \\begin{pmatrix} 1 & 0 & 0 \\\\ 2 & 1 & 0 \\\\ 4 & 3 & 1 \\end{pmatrix}$, $U = \\begin{pmatrix} 2 & 1 & 1 \\\\ 0 & 1 & 1 \\\\ 0 & 0 & 2 \\end{pmatrix}$,
+and multiplying back gives $A$. ✓ The determinant is $2 \\cdot 1 \\cdot 2 = 4$, matching a direct expansion.
+
+First solve $Ax = (4, 10, 22)$: forward, $Ly = b$ gives $y_1 = 4$, $y_2 = 10 - 8 = 2$, $y_3 = 22 - 16 - 6 = 0$. Backward, $Ux = y$ gives $2x_3 = 0 \\Rightarrow x_3 = 0$, $x_2 + 0 = 2 \\Rightarrow x_2 = 2$, $2x_1 + 2 + 0 = 4 \\Rightarrow x_1 = 1$. So $x = (1,2,0)$.
+
+Now a second right-hand side $b = (1,3,5)$ reuses the same $L, U$: $y_1 = 1$, $y_2 = 3 - 2 = 1$, $y_3 = 5 - 4 - 3 = -2$; then $x_3 = -1$, $x_2 - 1 = 1 \\Rightarrow x_2 = 2$, $2x_1 + 2 - 1 = 1 \\Rightarrow x_1 = 0$. So $x = (0,2,-1)$. Check: $A x = (0+2-1,\\ 0+6-3,\\ 0+14-9) = (1,3,5)$. ✓
+
+\`\`\`widget
+{"kind":"lu"}
+\`\`\`
+
+**Try it.** In the lab, switch on partial pivoting and load "Needs a swap": the top-left entry starts at 0, so elimination cannot proceed until rows are exchanged, and $P$ records the swap.
+
+**Lesson.** The factorisation is the expensive part ($O(n^{3})$); each additional right-hand side is only $O(n^{2})$. This is exactly why LU is listed in the GATE syllabus.`,
       },
       {
-        title: "Least-squares line through (0, 1), (1, 2), (2, 2), recomputed",
-        body: `Step 1: build the normal equations. With design columns (1, 1, 1) and (0, 1, 2), AᵀA = [[3, 3], [3, 5]] and Aᵀb = (1 + 2 + 2, 0 + 2 + 4) = (5, 6). Step 2: solve 3a + 3b = 5 and 3a + 5b = 6. Subtract the first from the second: 2b = 1, so b = 1/2. Substitute back: 3a + 3/2 = 5, so 3a = 7/2 and a = 7/6. The least-squares line is y = 7/6 + x/2. Step 3: predictions are 7/6 at x = 0, 7/6 + 1/2 = 5/3 at x = 1, and 7/6 + 1 = 13/6 at x = 2. Residuals b minus predictions are (−1/6, 1/3, −1/6). Step 4: verify orthogonality, the defining property: the residual sums to −1/6 + 1/3 − 1/6 = 0 against the ones column, and 0·(−1/6) + 1·(1/3) + 2·(−1/6) = 0 against the x column. Step 5: squared-error total is 1/36 + 1/9 + 1/36 = 6/36 = 1/6. Note that a = 7/6, not 5/6: each normal equation must be solved against the other, and the residual-orthogonality check in Step 4 catches exactly that arithmetic slip.`,
+        title: "Least squares line through three points",
+        body: `Fit a line $y = a + bx$ to $(0,1), (1,2), (2,2)$ by least squares.
+
+The model is inconsistent as an exact system:
+$a = 1$, $a + b = 2$, $a + 2b = 2$, i.e. $\\begin{pmatrix} 1 & 0 \\\\ 1 & 1 \\\\ 1 & 2 \\end{pmatrix}\\begin{pmatrix} a \\\\ b \\end{pmatrix} = \\begin{pmatrix} 1 \\\\ 2 \\\\ 2 \\end{pmatrix}$.
+
+Normal equations $A^{T}A\\,\\hat{x} = A^{T}b$:
+$A^{T}A = \\begin{pmatrix} 3 & 3 \\\\ 3 & 5 \\end{pmatrix}$, $A^{T}b = \\begin{pmatrix} 5 \\\\ 6 \\end{pmatrix}$.
+(These are $n$, $\\sum x_i$, $\\sum x_i^{2}$, $\\sum y_i$, $\\sum x_iy_i$: $3, 3, 0+1+4 = 5$, $1+2+2 = 5$, $0+2+4 = 6$.)
+
+Solve: $3a + 3b = 5$, $3a + 5b = 6$; subtract to get $2b = 1$, so $b = 1/2$ and $a = 7/6$. The fit is $y = \\frac{7}{6} + \\frac{1}{2}x$.
+
+Residuals: at $x = 0$, $1 - 7/6 = -1/6$; at $x = 1$, $2 - 5/3 = 1/3$; at $x = 2$, $2 - 13/6 = -1/6$. Sum of squares $= 1/36 + 1/9 + 1/36 = 1/6$. The residual vector $(-1/6, 1/3, -1/6)$ is orthogonal to both columns of $A$: its sum is 0, and $0(-1/6) + 1(1/3) + 2(-1/6) = 0$. ✓
+
+Compare with the naive line $y = x + 1$: residuals $0, 0, -1$, sum of squares $1 > 1/6$. Least squares really is better.
+
+**Lesson.** Least squares = project $b$ onto the column space, and the normal equations are the statement "residual is orthogonal to every column". If the columns are dependent, $A^{T}A$ is singular and the answer is a whole family, not a point.`,
       },
       {
-        title: "Gauss-Seidel steps, and conditioning with nearly equal rows",
-        body: `Part 1, iteration. Solve 4x + y = 6 and x + 3y = 5 (strictly diagonally dominant: 4 exceeds 1, and 3 exceeds 1). Exact solution by determinant 11: x = 13/11 ≈ 1.182, y = 14/11 ≈ 1.273. Gauss-Seidel from (0, 0) solves for x first using current y, then y using the new x: sweep 1 gives x = 6/4 = 1.5, then y = (5 − 1.5)/3 ≈ 1.167. Sweep 2 gives x = (6 − 1.167)/4 ≈ 1.208, then y = (5 − 1.208)/3 ≈ 1.264. The iterates close on the exact pair, and reuse of the fresh x is what distinguishes Gauss-Seidel from Jacobi, which would update y from the old x = 0 in sweep 1. Part 2, conditioning. For A = [[1, 1], [1, 1.0001]] and b = (2, 2.0001), subtracting equations gives 0.0001y = 0.0001, so y = 1 and x = 1. Perturb b₂ to 2.0002, a relative change of about 0.005 percent: now 0.0001y = 0.0002, so y = 2 and x = 0. A data change in the fourth decimal moved the solution completely, which is ill-conditioning in action (here κ in the max norm is about 40004). Part 3, moral: iteration convergence and conditioning are different questions; this system iterates happily yet is sensitive, because its rows are nearly parallel.`,
+        title: "Conditioning and Gauss–Seidel convergence",
+        body: `Solve $\\begin{pmatrix} 4 & 1 \\\\ 1 & 3 \\end{pmatrix}\\begin{pmatrix} x_1 \\\\ x_2 \\end{pmatrix} = \\begin{pmatrix} 1 \\\\ 2 \\end{pmatrix}$ exactly, then by Gauss-Seidel.
+
+Exact: determinant $11$, so $x = \\frac{1}{11}\\begin{pmatrix} 3 & -1 \\\\ -1 & 4 \\end{pmatrix}\\begin{pmatrix} 1 \\\\ 2 \\end{pmatrix} = \\frac{1}{11}(1, 7) \\approx (0.0909, 0.6364)$.
+
+Gauss-Seidel uses each fresh value immediately: $x_1^{(k+1)} = (1 - x_2^{(k)})/4$, then $x_2^{(k+1)} = (2 - x_1^{(k+1)})/3$. Starting from $(0,0)$:
+
+| step | $x_1$ | $x_2$ |
+|---|---|---|
+| 1 | 0.25 | 0.58333 |
+| 2 | 0.10417 | 0.63194 |
+| 3 | 0.09201 | 0.63599 |
+| 4 | 0.09100 | 0.63633 |
+
+The iterates approach $(0.0909, 0.6364)$. Convergence is guaranteed because $A$ is strictly diagonally dominant: $4 > 1$ and $3 > 1$.
+
+Now a warning about conditioning. For $B = \\begin{pmatrix} 1 & 1 \\\\ 1 & 1.0001 \\end{pmatrix}$ and $b = (2, 2.0001)$, the solution is $x = (1,1)$. Change only the last digit to $b = (2, 2.0002)$ and the solution becomes $(0, 2)$: a relative change of about $5 \\times 10^{-5}$ in the data produced a 100% change in the answer. The condition number is roughly $4 \\times 10^{4}$, so about four digits are lost. The matrix is not singular, but numerically it behaves almost like one: its rows are nearly equal.
+
+**Lesson.** Diagonal dominance buys convergence; the condition number measures how much you should trust the answer. Iterative convergence depends on the matrix, not on $b$.`,
       },
       {
-        title: "Power iteration converging to a Markov stationary distribution",
-        body: `Let P = [[0.8, 0.3], [0.2, 0.7]], column-stochastic (each column sums to 1). Step 1: solve stationarity directly. Pπ = π with π = (π₁, π₂) gives 0.8π₁ + 0.3π₂ = π₁, i.e. 0.3π₂ = 0.2π₁, so π₁ : π₂ = 3 : 2 and normalising to sum 1 gives π = (0.6, 0.4). Step 2: run power iteration from v₀ = (1, 0) without renormalising (P preserves the sum, so normalisation is automatic): v₁ = (0.8, 0.2); v₂ = (0.8·0.8 + 0.3·0.2, 0.2·0.8 + 0.7·0.2) = (0.70, 0.30); v₃ = (0.8·0.70 + 0.3·0.30, 0.2·0.70 + 0.7·0.30) = (0.65, 0.35); v₄ = (0.625, 0.375). Step 3: errors against (0.6, 0.4) shrink by about half each step (0.2, 0.1, 0.05, 0.025 in the first coordinate), matching the second eigenvalue 0.5: characteristic λ² − 1.5λ + 0.5 = 0 gives λ = 1 and λ = 0.5. The eigenvalue 1 direction is the stationary distribution itself; the 0.5 eigenvalue is pure transient decay. Forgetting column-versus-row convention is the trap: transposing P gives a different stationary vector, here (0.5, 0.5) is not it, and the convention must be stated with the matrix.`,
+        title: "Markov chain convergence and its rate",
+        body: `Track the 2-state chain $P = \\begin{pmatrix} 0.9 & 0.2 \\\\ 0.1 & 0.8 \\end{pmatrix}$ from $x_0 = (1, 0)$.
+
+Iterate: $x_1 = (0.9, 0.1)$, $x_2 = (0.83, 0.17)$, $x_3 = (0.781, 0.219)$, and the mass slowly leaves state 0.
+
+Stationary distribution: solve $P\\pi = \\pi$, i.e. $0.1\\pi_0 = 0.2\\pi_1$, so $\\pi_0 = 2\\pi_1$ and, since $\\pi_0 + \\pi_1 = 1$, $\\pi = (2/3, 1/3)$.
+
+Why the iterates converge: the eigenvalues of $P$ are 1 and $0.9 + 0.8 - 1 = 0.7$. More directly,
+$x_k - \\pi = 0.7^{k}(x_0 - \\pi) = 0.7^{k}(1/3, -1/3)$,
+so after five steps $x_5 = (2/3, 1/3) + 0.16807(1/3, -1/3) \\approx (0.7227, 0.2773)$. The error shrinks by the factor $0.7$ per step, exactly the second eigenvalue.
+
+\`\`\`widget
+{"kind":"markov"}
+\`\`\`
+
+**Try it.** In the lab, set the sliders to $a = 0.1$, $b = 0.2$ and press Step; compare the displayed values with the table above. Then try "Absorbing": $P = I$, every vector is stationary, and the limit depends on the starting point.
+
+**Lesson.** For a regular chain the limit is independent of the start: $P^{k} \\to$ a matrix with every column equal to $\\pi$. The rate is the largest eigenvalue below 1 in absolute value.`,
+      },
+      {
+        title: "SVD of a symmetric 2 × 2 matrix and rank-1 approximation",
+        body: `Compute the SVD of $A = \\begin{pmatrix} 3 & 1 \\\\ 1 & 3 \\end{pmatrix}$ and its best rank-1 approximation.
+
+$A^{T}A = \\begin{pmatrix} 10 & 6 \\\\ 6 & 10 \\end{pmatrix}$, whose eigenvalues are $16$ and $4$ (trace 20, determinant 64), with eigenvectors $q_1 = \\frac{1}{\\sqrt2}(1,1)$ and $q_2 = \\frac{1}{\\sqrt2}(1,-1)$. Hence $\\sigma_1 = 4$, $\\sigma_2 = 2$, and $V = Q = \\frac{1}{\\sqrt2}\\begin{pmatrix} 1 & 1 \\\\ 1 & -1 \\end{pmatrix}$.
+
+Since $A$ is symmetric, $U = V$ as well ($Av_i = \\sigma_i v_i$ up to sign here), so
+$A = Q\\begin{pmatrix} 4 & 0 \\\\ 0 & 2 \\end{pmatrix}Q^{T}$.
+Check: $Q\\operatorname{diag}(4,2)Q^{T} = \\begin{pmatrix} 3 & 1 \\\\ 1 & 3 \\end{pmatrix}$. ✓ (For a symmetric matrix, singular values are $|\\lambda_i|$: here $|\\lambda| = 4, 2$.)
+
+Derived quantities: rank 2, $\\lVert A \\rVert_2 = 4$, $\\lVert A \\rVert_F = \\sqrt{16 + 4} = \\sqrt{20}$, $\\kappa_2 = 4/2 = 2$.
+
+Best rank-1 approximation by Eckart–Young: $A_1 = \\sigma_1 u_1v_1^{T} = 4 \\cdot \\frac{1}{2}\\begin{pmatrix} 1 & 1 \\\\ 1 & 1 \\end{pmatrix} = \\begin{pmatrix} 2 & 2 \\\\ 2 & 2 \\end{pmatrix}$.
+
+The error is $A - A_1 = \\begin{pmatrix} 1 & -1 \\\\ -1 & 1 \\end{pmatrix}$, whose 2-norm is 2 $= \\sigma_2$ and whose Frobenius norm is also 2. No rank-1 matrix can do better: the error norm equals the discarded singular value.
+
+**Lesson.** Singular values are nonnegative square roots of eigenvalues of $A^{T}A$; truncation gives the provably best low-rank compression, which is why SVD underlies PCA, compression and latent-factor models.`,
+      },
+      {
+        title: "The invertibility web on a singular 3 × 3 matrix",
+        body: `Run the invertibility web on $A = \\begin{pmatrix} 1 & 2 & 3 \\\\ 2 & 4 & 6 \\\\ 1 & 1 & 1 \\end{pmatrix}$.
+
+Row 2 is twice row 1, so the rows are dependent and $\\det A = 0$. Hence: singular, no inverse, rank $< 3$, columns dependent, $0$ is an eigenvalue, $N(A) \\neq \\{0\\}$, and $Ax = b$ cannot be uniquely solvable for every $b$.
+
+Rank: rows 1 and 3 are independent, so $r = 2$ and nullity $= 3 - 2 = 1$. The eigenvalues are $0$ and the roots of $\\lambda^{2} - 6\\lambda - 4 = 0$ (trace 6; the sum of the principal $2 \\times 2$ minors is $0 - 2 - 2 = -4$), namely $3 \\pm \\sqrt{13}$.
+
+Consistency depends on $b$. The column space satisfies the relation "second coordinate = 2 × first coordinate" (because row 2 = 2 row 1, the left null vector is $(2,-1,0)$ dotted with the columns ... concretely every column has $b_2 = 2b_1$). Therefore:
+
+- $b = (1,2,5)$: $2 = 2\\cdot1$, consistent. Solve: $x_1 + 2x_2 + 3x_3 = 1$, $x_1 + x_2 + x_3 = 5$. Subtracting gives $x_2 + 2x_3 = -4$, so $x_2 = -4 - 2x_3$ and $x_1 = 9 + x_3$. Solution set $(9,-4,0) + t(1,-2,1)$: infinitely many.
+- $b = (1,0,0)$: $0 \\neq 2 \\cdot 1$, inconsistent; no solution.
+- $b = 0$: the null space, a line.
+
+**Lesson.** $\\det A = 0$ settles *uniqueness* but not *existence*: a singular system can have no solution or infinitely many. Rank of $A$ versus rank of $[A \\mid b]$ makes the distinction.`,
+      },
+      {
+        title: "Kernel, image and a non-subspace",
+        body: `Let $T(x,y,z) = (x + y - z,\\ 2x - y + z)$. Find the kernel and image, and verify rank–nullity.
+
+The matrix is $M = \\begin{pmatrix} 1 & 1 & -1 \\\\ 2 & -1 & 1 \\end{pmatrix}$.
+
+**Kernel.**
+$x + y - z = 0$,
+$2x - y + z = 0$.
+Adding the equations: $3x = 0$, so $x = 0$; then $y = z$. Hence
+$\\ker T = \\{(0,t,t) : t \\in \\mathbb{R}\\} = \\operatorname{span}\\{(0,1,1)\\}$, dimension 1.
+
+**Image.** It is the column space of $M$: spanned by $(1,2)$, $(1,-1)$, $(-1,1)$. The last is the negative of the second, and the first two are independent, so a basis is $\\{(1,2), (1,-1)\\}$, dimension 2. The image is all of $\\mathbb{R}^2$ here.
+
+**Rank–nullity.** $2 + 1 = 3$, the number of input coordinates. ✓
+
+**Why the kernel is a subspace.** $T(0,0,0) = (0,0)$, so $0 \\in \\ker T$. If $T(u) = 0$ and $T(w) = 0$, linearity gives $T(u + w) = T(u) + T(w) = 0$ and $T(cu) = cT(u) = 0$. Closed under addition and scaling, nonempty: a subspace.
+(Similarly the image is a subspace: it contains $0$ and is closed under the same operations.)
+
+**Lesson.** Kernel = null space, image = column space. With $n$ inputs: $\\dim\\ker T + \\dim\\operatorname{im} T = n$. A map is injective exactly when its kernel is $\\{0\\}$, and surjective exactly when its rank is the dimension of the codomain.`,
       },
     ],
     exam: [
       {
-        question: `Practice: A is 4 × 6 with rank 3. What is its nullity? (A) 1 (B) 2 (C) 3 (D) 4`,
-        answer: `The correct answer is C. Rank-nullity says rank + nullity = n, where n is the number of columns because the null space lives in the input space R^6. Hence nullity = 6 − 3 = 3: three independent input directions survive as outputs and three collapse to zero. Option A and B fail the arithmetic once the column count is used. Option D is the trap answer: 4 is the row count, and rank-nullity never uses rows — nullity counts input dimensions, full stop. Rank itself is pivot count (3), not a count of nonzero entries, which is the related misconception this question is hunting.`,
+        question: `GATE-style MCQ (1 mark). Let $A$ be a $4 \\times 6$ matrix with rank 3. What is the dimension of its null space?
+
+(A) 2
+(B) 3
+(C) 4
+(D) 1`,
+        answer: `The correct choice is **(B): 3**.
+
+Rank–nullity for an $m \\times n$ matrix: $\\operatorname{rank} A + \\operatorname{nullity} A = n$. Here $n = 6$ columns and rank $= 3$, so nullity $= 6 - 3 = 3$.
+
+What the other numbers mean: the left null space has dimension $m - r = 4 - 3 = 1$, and the row space and column space both have dimension 3. Option (C) 4 is the number of rows, a classic mix-up; option (D) 1 is the left nullity.
+
+Trap: nullity counts free variables (columns without pivots), not rows minus pivots. In elimination, 3 pivot columns leave 3 free columns.`,
       },
       {
-        question: `Practice: Let A be square with det(A) = 0. For Ax = b, which statement is correct? (A) Always infinitely many solutions (B) Always exactly one solution (C) No solution, or infinitely many solutions — never exactly one (D) Solutions exist only when b = 0`,
-        answer: `The correct answer is C. Determinant zero means singular: A has no inverse, so the unique-solution option B is impossible, and a unique solution would force full rank and nonzero determinant. Option A fails because b may lie outside the column space, making the system inconsistent — singularity says outputs are restricted, not that every restricted system is solvable. Option D overshoots in the other direction: homogeneous systems always have the zero solution (and nonzero ones when nullity is positive), but inhomogeneous systems with b in the column space still have infinitely many solutions. So det = 0 narrows the world to "none or infinitely many", and consistency of b with the column space decides which.`,
+        question: `GATE-style MCQ (1 mark). $A$ is a $3 \\times 3$ matrix with $\\det A = 2$. What is $\\det(2A)$?
+
+(A) 4
+(B) 6
+(C) 16
+(D) 12`,
+        answer: `The correct choice is **(C): 16**.
+
+Scaling the whole matrix by 2 multiplies each of the 3 rows by 2, and each row scaling multiplies the determinant by 2: $\\det(2A) = 2^{3}\\det A = 8 \\cdot 2 = 16$.
+
+In general $\\det(cA) = c^{n}\\det A$ for an $n \\times n$ matrix. Option (A) forgets the exponent entirely, and (B) 6 is $3 \\cdot 2$, as if only one row were scaled.
+
+Trap: distinguish $\\det(2A)$ from $\\det(2I) \\cdot \\det A$; they happen to agree here because $\\det(2I) = 8$ for $n = 3$, but the row argument is what generalises.`,
       },
       {
-        question: `Practice: Is A = [[2, 1], [0, 2]] diagonalisable? (A) Yes, it has eigenvalue 2 twice (B) Yes, repeated eigenvalues are harmless (C) No (D) Only if it is symmetric`,
-        answer: `The correct answer is C. The characteristic equation is (2 − λ)² = 0, so λ = 2 has algebraic multiplicity 2. But A − 2I = [[0, 1], [0, 0]] has rank 1, hence nullity 1: every eigenvector is a multiple of (1, 0), geometric multiplicity 1. Diagonalisation needs 2 linearly independent eigenvectors; only one direction exists, so no invertible P works. Option A is precisely the trap — counting algebraic multiplicity as if it supplied eigenvectors. Option B repeats the same error. Option D names an irrelevant sufficient condition: symmetry guarantees diagonalisability, but non-symmetric matrices with distinct eigenvalues diagonalise fine, as the worked examples show. Always compare geometric with algebraic multiplicity for repeated values.`,
+        question: `GATE-style MCQ (1 mark). Which of the following matrices is diagonalisable over $\\mathbb{R}$?
+
+(A) $\\begin{pmatrix} 1 & 1 \\\\ 0 & 1 \\end{pmatrix}$
+(B) $\\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$
+(C) $\\begin{pmatrix} 0 & -1 \\\\ 1 & 0 \\end{pmatrix}$
+(D) $\\begin{pmatrix} 2 & 1 \\\\ 0 & 2 \\end{pmatrix}$`,
+        answer: `The correct choice is **(B)**.
+
+- **(A)** has eigenvalue 1 twice, but $A - I = \\begin{pmatrix} 0 & 1 \\\\ 0 & 0 \\end{pmatrix}$ has nullity 1: geometric multiplicity 1 < algebraic 2, so it is defective.
+- **(B)** is real symmetric, so by the spectral theorem it is orthogonally diagonalisable: eigenvalues 3 and 1 with perpendicular eigenvectors $(1,1)$ and $(1,-1)$.
+- **(C)** is a 90° rotation. Its characteristic polynomial is $\\lambda^{2} + 1$, with eigenvalues $\\pm i$: no real eigenvalues, so not diagonalisable over $\\mathbb{R}$ (it is over $\\mathbb{C}$).
+- **(D)** is a shear-type Jordan block with eigenvalue 2 repeated and only one eigenvector: defective.
+
+Trap: "it has 2 eigenvalues counting multiplicity" does not imply diagonalisable. The test is whether there are $n$ independent eigenvectors, i.e. geometric multiplicity equals algebraic multiplicity for every eigenvalue.`,
       },
       {
-        question: `Practice: Factor A = [[2, 1], [4, 3]] as LU with unit-diagonal L. (A) L = [[1, 0], [2, 1]], U = [[2, 1], [0, 1]] (B) L = [[1, 0], [2, 1]], U = [[2, 1], [0, 3]] (C) L = [[2, 0], [1, 1]], U = [[1, 1], [0, 1]] (D) No such factorisation exists`,
-        answer: `The correct answer is A. Eliminate the 4 below pivot 2: multiplier m21 = 4/2 = 2, and row2 − 2·row1 turns row 2 into [0, 1], giving U = [[2, 1], [0, 1]] and L = [[1, 0], [2, 1]]. Multiplying back: row 2 of LU is 2·[2, 1] + [0, 1] = [4, 3], recovering A. Option B fails the product check — its second row would be [4, 5]. Option C puts the pivot and multiplier in the wrong matrices and its product is not A; multipliers belong below the diagonal of unit L, pivots on the diagonal of U. Option D is false because a nonzero first pivot makes plain LU work; pivoting (PA = LU) is needed only when a pivot is zero.`,
+        question: `GATE-style MCQ (1 mark). $A = \\begin{pmatrix} 0 & 1 \\\\ 1 & 0 \\end{pmatrix}$. Which statement about an $LU$ factorisation with unit lower-triangular $L$ is correct?
+
+(A) $A = LU$ with $L = I$ and $U = A$
+(B) $A = LU$ exists because $\\det A \\neq 0$
+(C) $A = LU$ without row exchanges fails at the first pivot, but $PA = LU$ works after swapping the two rows
+(D) No factorisation is possible because $A$ is singular`,
+        answer: `The correct choice is **(C)**.
+
+Without pivoting, elimination needs a nonzero first pivot $a_{11}$, but here $a_{11} = 0$. You cannot produce a unit lower-triangular $L$ and upper-triangular $U$ with $A = LU$ in that order (try it: $u_{11} = 0$ would force the first column of $A$ to be zero).
+
+With a row exchange $P = \\begin{pmatrix} 0 & 1 \\\\ 1 & 0 \\end{pmatrix}$, $PA = \\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix} = I$, so $L = I$, $U = I$ and $PA = LU$ holds.
+
+(A) is false because $A$ is not upper triangular. (B) is a classic false implication: invertibility does not guarantee an LU without pivoting; it only guarantees $PA = LU$ with partial pivoting. (D) is false: $\\det A = -1 \\neq 0$, so $A$ is invertible.
+
+Trap: LU with pivoting always exists for invertible matrices; plain LU needs nonzero leading principal minors.`,
       },
       {
-        question: `Practice: Find the rank and determinant of A = [[1, 2], [2, 4]].`,
-        answer: `Step 1: look for a repeat before counting anything. Row 2 is exactly 2 times row 1. Step 2: eliminate below the first pivot: row2 − 2·row1 gives a zero row. Only one pivot survives, so rank = 1. Step 3: use the 2 × 2 determinant formula: det(A) = 1·4 − 2·2 = 4 − 4 = 0. So A is singular and has no inverse. The wrong answer rank = 2 comes from counting nonzero entries instead of pivots. There are four nonzero entries here, yet only one independent direction. The wrong answer det ≠ 0 comes from assuming a matrix with no zero entry must be invertible. Determinant zero is exactly the repeat-row case: the transformation squashes the plane onto a line, so a lost direction cannot be restored.`,
+        question: `GATE-style MCQ (1 mark). $A$ is an $m \\times n$ matrix with $m > n$ and full column rank, and $\\hat{x}$ minimises $\\lVert Ax - b \\rVert_2$. Which statement is TRUE?
+
+(A) The residual $b - A\\hat{x}$ is orthogonal to the column space of $A$, and $A^{T}A\\hat{x} = A^{T}b$
+(B) $A^{T}A$ is singular, so $\\hat{x}$ is not unique
+(C) $A\\hat{x} = b$ always
+(D) $\\hat{x}$ minimises the 1-norm of the residual`,
+        answer: `The correct choice is **(A)**.
+
+The least-squares problem is "project $b$ onto the column space $C(A)$". At the minimiser the residual is perpendicular to every column: $A^{T}(b - A\\hat{x}) = 0$, which rearranges to the normal equations $A^{T}A\\hat{x} = A^{T}b$.
+
+Full column rank makes $A^{T}A$ (an $n \\times n$ matrix) invertible, so $\\hat{x} = (A^{T}A)^{-1}A^{T}b$ is unique, and (B) is false. (C) is false whenever $b \\notin C(A)$, which is typical when $m > n$. (D) is false: the method is defined by the 2-norm; the 1-norm minimiser is a different (median-like) estimator.
+
+Trap: the residual is orthogonal to $C(A)$, not to $\\hat{x}$, and it is generally nonzero.`,
       },
       {
-        question: `Practice: A is 3 × 3 with det(A) = 2. What is det(2A)? (A) 4 (B) 6 (C) 16 (D) 18`,
-        answer: `The correct answer is C. Multiplying by 2 scales each of the 3 rows, and each row scaling multiplies the determinant by that factor, so det(2A) = 2³·det(A) = 8·2 = 16. Option A scales only once, as if the matrix had one row, and option B adds the factor once per matrix in the wrong way (2 + 2 + 2). Option D adds 16 to 2 by the same once-not-thrice confusion. The exponent is always the dimension n in det(cA) = cⁿ det(A).`,
+        question: `GATE-style MCQ (1 mark). A 2-state Markov chain has transition matrix $P = \\begin{pmatrix} 0.5 & 0.4 \\\\ 0.5 & 0.6 \\end{pmatrix}$ (columns sum to 1). Its stationary distribution $\\pi$ is:
+
+(A) $(0.5, 0.5)$
+(B) $(4/9, 5/9)$
+(C) $(5/9, 4/9)$
+(D) $(0.4, 0.6)$`,
+        answer: `The correct choice is **(B): $(4/9, 5/9)$**.
+
+Solve $P\\pi = \\pi$: $0.5\\pi_0 + 0.4\\pi_1 = \\pi_0$, so $0.4\\pi_1 = 0.5\\pi_0$, i.e. $\\pi_0 : \\pi_1 = 4 : 5$. Normalising gives $(4/9, 5/9)$.
+
+Check: $P\\pi = (0.5 \\cdot 4/9 + 0.4 \\cdot 5/9,\\ 0.5 \\cdot 4/9 + 0.6 \\cdot 5/9) = (2/9 + 2/9,\\ 2/9 + 3/9) = (4/9, 5/9)$. ✓
+
+The general 2-state formula for $\\begin{pmatrix} 1-a & b \\\\ a & 1-b \\end{pmatrix}$ is $\\pi = (b, a)/(a+b)$; here $a = 0.5$, $b = 0.4$.
+
+Trap: $(0.5, 0.5)$ is uniform, but $P$ is not symmetric; $(0.4, 0.6)$ is a row of $P$, not its stationary vector. And $(5/9, 4/9)$ swaps the coordinates.`,
       },
       {
-        question: `Practice: A is 5 × 4 with rank 2. What are the dimensions of its column space, row space, null space and left null space? (A) 2, 2, 2, 3 (B) 2, 2, 3, 2 (C) 3, 3, 2, 2 (D) 2, 2, 2, 1`,
-        answer: `The correct answer is A. Rank 2 gives both column space and row space dimension 2. Nullity uses columns: 4 − 2 = 2. Left nullity uses rows: 5 − 2 = 3, and the checks 2 + 3 = 5 (output side) and 2 + 2 = 4 (input side) both close. Option B swaps the two nullities, which is the exact rows-versus-columns confusion this question hunts. Option C invents rank 3, and option D uses 3 − 2 = 1 by subtracting from the wrong side count for the left null space.`,
+        question: `GATE-style MCQ (1 mark). For a real $m \\times n$ matrix $A$, which statement is TRUE?
+
+(A) Its singular values are the absolute values of its eigenvalues
+(B) Its singular values are the square roots of the eigenvalues of $A^{T}A$
+(C) It can always be diagonalised by an orthogonal matrix
+(D) Its rank equals the number of nonzero eigenvalues`,
+        answer: `The correct choice is **(B)**.
+
+The singular values of $A$ are defined as $\\sigma_i = \\sqrt{\\lambda_i(A^{T}A)}$ (equivalently of $AA^{T}$), and they are always nonnegative.
+
+Why the others fail:
+- **(A)** is true only for normal matrices (symmetric ones in particular). Counterexample: $A = \\begin{pmatrix} 0 & 1 \\\\ 0 & 0 \\end{pmatrix}$ has both eigenvalues 0, but $A^{T}A = \\begin{pmatrix} 0 & 0 \\\\ 0 & 1 \\end{pmatrix}$ has a singular value 1.
+- **(C)** is false for non-symmetric matrices: only normal matrices are orthogonally diagonalisable.
+- **(D)** is false for rectangular matrices (eigenvalues are not even defined) and for defective matrices: the Jordan block $\\begin{pmatrix} 1 & 1 \\\\ 0 & 1 \\end{pmatrix}$ has one nonzero eigenvalue but rank 2.
+
+Trap: singular values are not eigenvalues, and their squares are eigenvalues of $A^{T}A$, not of $A$.`,
       },
       {
-        question: `Practice: Which matrices are diagonalisable? (A) [[2, 1], [1, 2]] (B) [[2, 1], [0, 2]] (C) [[7, 0], [0, 7]] (D) [[0, 1], [0, 0]]`,
-        answer: `The correct answers are A and C. In A the eigenvalues 3 and 1 are distinct, supplying two independent eigenvectors. In C the eigenvalue 7 has algebraic multiplicity 2 and geometric multiplicity 2 (the whole plane is the eigenspace), so the matrix is already diagonal; repeated eigenvalues alone never disqualify a matrix. Option B fails because eigenvalue 2 has geometric multiplicity 1 against algebraic 2. Option D fails the same way: eigenvalue 0 twice algebraically, but only the direction (1, 0) as an eigenvector. Compare geometric with algebraic multiplicity for every repeated value before deciding.`,
+        question: `GATE-style MCQ (1 mark). For which values of $k$ are the vectors $(1,0,1)$, $(0,1,1)$, $(1,1,k)$ linearly independent?
+
+(A) Every real $k$
+(B) All $k \\neq 2$
+(C) All $k \\neq 0$
+(D) Only $k = 2$`,
+        answer: `The correct choice is **(B): all $k \\neq 2$**.
+
+Put the vectors as columns of $\\begin{pmatrix} 1 & 0 & 1 \\\\ 0 & 1 & 1 \\\\ 1 & 1 & k \\end{pmatrix}$. Its determinant is
+$1(1 \\cdot k - 1 \\cdot 1) - 0 + 1(0 \\cdot 1 - 1 \\cdot 1) = (k - 1) - 1 = k - 2$.
+The vectors are independent exactly when the determinant is nonzero, i.e. $k \\neq 2$.
+
+At $k = 2$: the third vector is $(1,1,2) = (1,0,1) + (0,1,1)$, so the set is dependent and spans only a plane.
+
+Trap: independence is about the determinant/rank, not about whether individual entries are zero. $k = 0$ is perfectly independent.`,
       },
       {
-        question: `Practice: The least-squares line y = a + bx for points (0, 0), (1, 1), (2, 1) is: (A) y = 1/6 + x/2 (B) y = 1/2 + x/2 (C) y = x/2 (D) y = 1/3 + x/3`,
-        answer: `The correct answer is A. Normal equations: AᵀA = [[3, 3], [3, 5]] and Aᵀb = (0 + 1 + 1, 0 + 1 + 2) = (2, 3). Solving 3a + 3b = 2 and 3a + 5b = 3 gives 2b = 1, so b = 1/2, and 3a = 2 − 3/2 = 1/2, so a = 1/6. Option C is the line through the first two points with the third ignored, and options B and D fail the residual-orthogonality check: for A the residuals are (−1/6, 1/3, −1/6), summing to zero against both design columns.`,
+        question: `GATE-style written question (2 marks). For which values of $k$ does the system
+$x + y + z = 3$,
+$x + 2y + 3z = 6$,
+$x + 4y + kz = 12$
+have (a) a unique solution, (b) no solution, (c) infinitely many solutions? Solve it in each consistent case.`,
+        answer: `Eliminate on the augmented matrix:
+$\\left[\\begin{array}{ccc|c} 1 & 1 & 1 & 3 \\\\ 1 & 2 & 3 & 6 \\\\ 1 & 4 & k & 12 \\end{array}\\right]$
+with $R_2 \\leftarrow R_2 - R_1$ and $R_3 \\leftarrow R_3 - R_1$:
+$\\left[\\begin{array}{ccc|c} 1 & 1 & 1 & 3 \\\\ 0 & 1 & 2 & 3 \\\\ 0 & 3 & k-1 & 9 \\end{array}\\right]$,
+then $R_3 \\leftarrow R_3 - 3R_2$:
+$\\left[\\begin{array}{ccc|c} 1 & 1 & 1 & 3 \\\\ 0 & 1 & 2 & 3 \\\\ 0 & 0 & k-7 & 0 \\end{array}\\right]$.
+
+- **(a) Unique solution:** $k \\neq 7$, three pivots. From the bottom up: $(k-7)z = 0$, so $z = 0$; $y + 2z = 3$, so $y = 3$; $x + y + z = 3$, so $x = 0$. The solution is $(0,3,0)$.
+- **(b) No solution:** never in this system: when $k = 7$ the last row is all zeros including the right side ($0 = 0$), not $0 = c$ with $c \\neq 0$.
+- **(c) Infinitely many:** $k = 7$, rank $2 < 3$. With $z = t$: $y = 3 - 2t$, $x = 3 - y - t = t$. Solution set $(0,3,0) + t(1,-2,1)$.
+
+Trap: you must reduce the augmented matrix, not just the coefficient matrix; consistency is decided by whether the augmented column gains a pivot.`,
       },
       {
-        question: `Practice: For which systems is Gauss-Seidel iteration guaranteed to converge (sufficiency)? (A) Any invertible system (B) Strictly diagonally dominant systems (C) Systems with det(A) ≠ 0 and integer entries (D) Square systems only`,
-        answer: `The correct answer is B. Strict diagonal dominance (each diagonal entry exceeding the sum of off-diagonal magnitudes in its row) guarantees convergence of both Jacobi and Gauss-Seidel, as does symmetric positive definiteness for Gauss-Seidel. Option A is the trap: invertibility gives a unique solution but says nothing about whether an iteration contracts towards it, and iterations can diverge on invertible systems. Option C adds irrelevant integrality, and option D is true of the setting but far too weak to guarantee anything. Convergence is a property of the iteration, not merely of the equation.`,
+        question: `GATE-style written question (2 marks). For $A = \\begin{pmatrix} 4 & 1 \\\\ 2 & 3 \\end{pmatrix}$, find $A^{5}$ using diagonalisation.`,
+        answer: `Eigenvalues: $\\lambda^{2} - 7\\lambda + 10 = (\\lambda - 5)(\\lambda - 2)$, so $\\lambda = 5, 2$.
+
+Eigenvectors: for 5, $(A - 5I) = \\begin{pmatrix} -1 & 1 \\\\ 2 & -2 \\end{pmatrix}$ gives $v_1 = (1,1)$; for 2, $(A - 2I) = \\begin{pmatrix} 2 & 1 \\\\ 2 & 1 \\end{pmatrix}$ gives $v_2 = (1,-2)$.
+
+So $A = PDP^{-1}$ with $P = \\begin{pmatrix} 1 & 1 \\\\ 1 & -2 \\end{pmatrix}$, $D = \\begin{pmatrix} 5 & 0 \\\\ 0 & 2 \\end{pmatrix}$, and $P^{-1} = \\begin{pmatrix} 2/3 & 1/3 \\\\ 1/3 & -1/3 \\end{pmatrix}$ (since $\\det P = -3$).
+
+Then $A^{5} = PD^{5}P^{-1}$ with $5^{5} = 3125$ and $2^{5} = 32$:
+$A^{5} = \\frac{1}{3}\\begin{pmatrix} 1 & 1 \\\\ 1 & -2 \\end{pmatrix}\\begin{pmatrix} 2 \\cdot 3125 & 3125 \\\\ 2 \\cdot 32 & -32 \\end{pmatrix}$ ... more directly, multiply $PD^{5} = \\begin{pmatrix} 3125 & 32 \\\\ 3125 & -64 \\end{pmatrix}$ by $P^{-1}$:
+row 1: $\\frac{1}{3}(3125 \\cdot 2 + 32 \\cdot 1,\\ 3125 \\cdot 1 - 32 \\cdot 1) = \\frac{1}{3}(6282, 3093) = (2094, 1031)$;
+row 2: $\\frac{1}{3}(3125 \\cdot 2 - 64 \\cdot 1,\\ 3125 \\cdot 1 + 64 \\cdot 1) = \\frac{1}{3}(6186, 3189) = (2062, 1063)$.
+
+So $A^{5} = \\begin{pmatrix} 2094 & 1031 \\\\ 2062 & 1063 \\end{pmatrix}$.
+
+Check by repeated multiplication: $A^{2} = \\begin{pmatrix} 18 & 7 \\\\ 14 & 11 \\end{pmatrix}$, $A^{3} = \\begin{pmatrix} 86 & 39 \\\\ 78 & 47 \\end{pmatrix}$, $A^{4} = \\begin{pmatrix} 422 & 203 \\\\ 406 & 219 \\end{pmatrix}$, and $A^{5}$ as above. ✓
+
+Trap: $D^{5}$ powers each eigenvalue, not the matrix; and the eigenvector matrix must be invertible (it is, because the eigenvalues are distinct).`,
       },
       {
-        question: `Practice: P = [[0.9, 0.2], [0.1, 0.8]] is column-stochastic. Its stationary distribution π with Pπ = π and π₁ + π₂ = 1 is: (A) (0.5, 0.5) (B) (2/3, 1/3) (C) (1/3, 2/3) (D) (0.9, 0.1)`,
-        answer: `The correct answer is B. Stationarity in the first coordinate gives 0.9π₁ + 0.2π₂ = π₁, i.e. 0.2π₂ = 0.1π₁, so π₁ = 2π₂; with π₁ + π₂ = 1 this gives π = (2/3, 1/3). Option A is the stationary vector of the transposed matrix, the convention trap. Option C reverses the ratio, and option D is merely the first column of P, one power-iteration step from a corner start, not the limit. Power iteration converges here because the second eigenvalue, 0.7, is below 1 in magnitude.`,
+        question: `GATE-style written question (2 marks). Let $A = \\begin{pmatrix} 1 & 1 & 1 \\\\ 1 & k & 1 \\\\ 1 & 1 & k \\end{pmatrix}$. Find $\\operatorname{rank} A$ for every real $k$, and state when $Ax = 0$ has a nontrivial solution.`,
+        answer: `Compute the determinant:
+$\\det A = 1(k^{2} - 1) - 1(k - 1) + 1(1 - k) = k^{2} - 1 - k + 1 + 1 - k = (k - 1)^{2}$.
+
+- If $k \\neq 1$, then $\\det A \\neq 0$, so $A$ is invertible and $\\operatorname{rank} A = 3$. The only solution of $Ax = 0$ is $x = 0$.
+- If $k = 1$, all three rows equal $(1,1,1)$, so $\\operatorname{rank} A = 1$ and nullity $= 3 - 1 = 2$. $Ax = 0$ becomes $x + y + z = 0$, with a two-parameter family of nonzero solutions, e.g. $(1,-1,0)$ and $(1,0,-1)$.
+
+So a nontrivial solution exists exactly when $k = 1$.
+
+Check the middle case: for $k = 1$ the determinant is 0, rank 1; for $k \\neq 1$ rank is 3. There is no $k$ giving rank 2: away from $k = 1$ the matrix is invertible, and at $k = 1$ all three rows coincide, so the rank drops all the way to 1.
+
+Trap: rank can drop by more than 1 when a parameter makes several rows coincide; always test the value where the determinant vanishes rather than assuming rank $n - 1$.`,
+      },
+      {
+        question: `GATE-style written question (2 marks).
+(a) Find the projection of $v = (3,4)$ onto the line spanned by $u = (1,2)$.
+(b) Find the projection of $b = (1,1,1)$ onto the column space of $A = \\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\\\ 1 & 1 \\end{pmatrix}$.`,
+        answer: `**(a)** $\\operatorname{proj}_u(v) = \\frac{u \\cdot v}{u \\cdot u}u = \\frac{3 + 8}{1 + 4}(1,2) = \\frac{11}{5}(1,2) = (11/5, 22/5)$.
+The residual is $v - \\operatorname{proj} = (4/5, -2/5)$, and $(4/5, -2/5) \\cdot (1,2) = 0$. ✓
+
+**(b)** Normal equations $A^{T}A\\hat{x} = A^{T}b$:
+$A^{T}A = \\begin{pmatrix} 1+1 & 1 \\\\ 1 & 1+1 \\end{pmatrix} = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$, $A^{T}b = \\begin{pmatrix} 1+1 \\\\ 1+1 \\end{pmatrix} = \\begin{pmatrix} 2 \\\\ 2 \\end{pmatrix}$.
+By symmetry $\\hat{x} = (2/3, 2/3)$, and the projection is $A\\hat{x} = (2/3, 2/3, 4/3)$.
+Residual: $b - A\\hat{x} = (1/3, 1/3, -1/3)$, orthogonal to both columns: $1/3 - 1/3 = 0$ each. ✓
+
+Trap: projection onto a set of columns is not the average of the columns; it requires solving the normal equations (or using an orthonormal basis).`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Find $P$, $L$ and $U$ with $PA = LU$ for $A = \\begin{pmatrix} 0 & 2 & 1 \\\\ 1 & 1 & 0 \\\\ 2 & 0 & 1 \\end{pmatrix}$ using partial pivoting.`,
+        answer: `Start with $P = I$ and $L = I$.
+
+**Column 1:** the largest magnitude is 2 in row 3, so swap $R_1 \\leftrightarrow R_3$ (in $A$, $P$ and the already-stored multipliers of $L$, of which there are none yet):
+$A = \\begin{pmatrix} 2 & 0 & 1 \\\\ 1 & 1 & 0 \\\\ 0 & 2 & 1 \\end{pmatrix}$, $P = \\begin{pmatrix} 0 & 0 & 1 \\\\ 0 & 1 & 0 \\\\ 1 & 0 & 0 \\end{pmatrix}$.
+Eliminate: $m_{21} = 1/2$, $m_{31} = 0$:
+$A = \\begin{pmatrix} 2 & 0 & 1 \\\\ 0 & 1 & -1/2 \\\\ 0 & 2 & 1 \\end{pmatrix}$, $L = \\begin{pmatrix} 1 & 0 & 0 \\\\ 1/2 & 1 & 0 \\\\ 0 & 0 & 1 \\end{pmatrix}$.
+
+**Column 2:** largest is 2 in row 3, so swap $R_2 \\leftrightarrow R_3$ in $A$, in $P$, and in the first column of $L$:
+$A = \\begin{pmatrix} 2 & 0 & 1 \\\\ 0 & 2 & 1 \\\\ 0 & 1 & -1/2 \\end{pmatrix}$, $P = \\begin{pmatrix} 0 & 0 & 1 \\\\ 1 & 0 & 0 \\\\ 0 & 1 & 0 \\end{pmatrix}$, $L = \\begin{pmatrix} 1 & 0 & 0 \\\\ 0 & 1 & 0 \\\\ 1/2 & 0 & 1 \\end{pmatrix}$.
+Eliminate: $m_{32} = 1/2$:
+$A = \\begin{pmatrix} 2 & 0 & 1 \\\\ 0 & 2 & 1 \\\\ 0 & 0 & -1 \\end{pmatrix}$, $L = \\begin{pmatrix} 1 & 0 & 0 \\\\ 0 & 1 & 0 \\\\ 1/2 & 1/2 & 1 \\end{pmatrix}$.
+
+So $U = \\begin{pmatrix} 2 & 0 & 1 \\\\ 0 & 2 & 1 \\\\ 0 & 0 & -1 \\end{pmatrix}$ and $P$, $L$ as above. Verify: $PA$ permutes the rows of $A$ to $(R_3, R_1, R_2) = \\begin{pmatrix} 2 & 0 & 1 \\\\ 0 & 2 & 1 \\\\ 1 & 1 & 0 \\end{pmatrix}$, and $LU$ equals that. ✓ Also $\\det A = \\det P \\cdot \\det L \\cdot \\det U = (-1)(1)(-4) = 4$.
+
+Trap: when swapping rows, you must swap the already-computed multipliers in $L$ as well, and update $P$; forgetting this breaks $PA = LU$.`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Classify each quadratic form as positive definite, positive semidefinite, indefinite or negative definite:
+(i) $Q_1(x,y) = x^{2} + 4xy + y^{2}$
+(ii) $Q_2(x,y) = 2x^{2} + 2xy + 2y^{2}$
+(iii) $Q_3(x,y) = x^{2} + 2xy + y^{2}$`,
+        answer: `Write each as $x^{T}Ax$ with $A$ symmetric ($b$ is half the cross coefficient).
+
+**(i)** $A = \\begin{pmatrix} 1 & 2 \\\\ 2 & 1 \\end{pmatrix}$: trace 2, determinant $-3$, eigenvalues 3 and $-1$. **Indefinite.** Witness: $Q_1(1,-1) = 1 - 4 + 1 = -2 < 0$, while $Q_1(1,1) = 6 > 0$.
+
+**(ii)** $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$: eigenvalues 3 and 1, both positive. **Positive definite** (leading minors $2 > 0$, $3 > 0$).
+
+**(iii)** $A = \\begin{pmatrix} 1 & 1 \\\\ 1 & 1 \\end{pmatrix}$: eigenvalues 2 and 0, determinant 0. **Positive semidefinite but not definite**: $Q_3 = (x+y)^{2} \\ge 0$, and $Q_3(1,-1) = 0$ with $(1,-1) \\neq 0$.
+
+Trap: positive diagonal entries do not imply positive definite (see (i)); you need eigenvalues or the leading-minor test, and semidefinite allows zero eigenvalues.`,
+      },
+      {
+        question: `GATE-style written question (2 marks). (a) For $A = \\begin{pmatrix} 4 & 1 \\\\ 1 & 3 \\end{pmatrix}$, do Jacobi and Gauss–Seidel converge? (b) For $B = \\begin{pmatrix} 1 & 2 \\\\ 2 & 1 \\end{pmatrix}$, do they? Compute spectral radii where possible.`,
+        answer: `**(a)** $A$ is strictly diagonally dominant ($4 > 1$, $3 > 1$), so both methods converge for any start. Check the radii: the Jacobi matrix is $-D^{-1}(L+U) = \\begin{pmatrix} 0 & -1/4 \\\\ -1/3 & 0 \\end{pmatrix}$, with eigenvalues $\\pm 1/\\sqrt{12} \\approx \\pm 0.289$, radius $0.289$ (converges). The Gauss–Seidel matrix has spectral radius $(1/\\sqrt{12})^{2} = 1/12 \\approx 0.083$ (converges faster here).
+
+**(b)** $B$ is not diagonally dominant ($1 < 2$). Jacobi matrix $-D^{-1}(L+U) = \\begin{pmatrix} 0 & -2 \\\\ -2 & 0 \\end{pmatrix}$ has eigenvalues $\\pm 2$, radius $2 > 1$: **diverges**. Gauss–Seidel: $D - L = \\begin{pmatrix} 1 & 0 \\\\ 2 & 1 \\end{pmatrix}$, $U = \\begin{pmatrix} 0 & 2 \\\\ 0 & 0 \\end{pmatrix}$, so $-(D-L)^{-1}U = -\\begin{pmatrix} 1 & 0 \\\\ -2 & 1 \\end{pmatrix}\\begin{pmatrix} 0 & 2 \\\\ 0 & 0 \\end{pmatrix} = \\begin{pmatrix} 0 & -2 \\\\ 0 & 4 \\end{pmatrix}$ with eigenvalues 0 and 4, radius $4 > 1$: **diverges**.
+
+Trap: diagonal dominance is sufficient, not necessary, and it can fail while a method still converges; when it fails you must compute the spectral radius. Also convergence does not depend on the right-hand side.`,
+      },
+      {
+        question: `GATE-style written question (2 marks). Apply power iteration to $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ starting from $x_0 = (1,0)$.
+(a) Compute $x_1$ and $x_2$ (normalised).
+(b) What is the expected limit and how fast does it converge?
+(c) What happens if $x_0 = (1,-1)$ instead?`,
+        answer: `**(a)** $Ax_0 = (2,1)$, $\\lVert (2,1) \\rVert = \\sqrt5$, so $x_1 = (2/\\sqrt5, 1/\\sqrt5) \\approx (0.894, 0.447)$.
+$Ax_1 = (2 \\cdot 0.894 + 0.447,\\ 0.894 + 2 \\cdot 0.447) = (2.236, 1.789)$, norm $\\approx 2.863$, so $x_2 \\approx (0.781, 0.625)$.
+
+**(b)** Eigenvalues 3 and 1 with eigenvectors $(1,1)$ and $(1,-1)$. Since $|3| > |1|$, power iteration converges to $(1,1)/\\sqrt2$, and the Rayleigh quotient converges to 3. The error shrinks by the ratio $|\\lambda_2/\\lambda_1| = 1/3$ per step, which matches the observed movement from $(0.894, 0.447)$ toward $(0.707, 0.707)$.
+
+**(c)** $(1,-1)$ is exactly the eigenvector for $\\lambda = 1$, so it never changes: $Ax_0 = (1,-1)$. Power iteration converges to the dominant eigenvector only when the starting vector has a nonzero component along it; here that component is zero. In floating point, roundoff would eventually reintroduce a tiny component, and the iterate would slowly drift toward $(1,1)$, but the exact arithmetic stays put.
+
+Trap: the method finds the *dominant* eigenvalue, not the eigenvalue closest to the starting guess, and it fails silently when the start is orthogonal to the dominant eigenspace.`,
+      },
+      {
+        question: `GATE-style written question (2 marks). For $A = \\begin{pmatrix} 1 & 2 \\\\ 2 & 1 \\end{pmatrix}$:
+(a) find its eigenvalues and singular values;
+(b) compute $\\lVert A \\rVert_2$, $\\lVert A \\rVert_F$ and the condition number;
+(c) give the best rank-1 approximation.`,
+        answer: `**(a)** Eigenvalues: $\\lambda^{2} - 2\\lambda - 3 = 0$, so $\\lambda = 3, -1$.
+Singular values: $A^{T}A = A^{2} = \\begin{pmatrix} 5 & 4 \\\\ 4 & 5 \\end{pmatrix}$ has eigenvalues 9 and 1, so $\\sigma = 3, 1$. For a symmetric matrix the singular values are $|\\lambda|$: $|3| = 3$ and $|-1| = 1$. ✓ (Note the negative eigenvalue becomes positive as a singular value.)
+
+**(b)** $\\lVert A \\rVert_2 = \\sigma_{\\max} = 3$; $\\lVert A \\rVert_F = \\sqrt{9 + 1} = \\sqrt{10}$; $\\kappa_2 = \\sigma_{\\max}/\\sigma_{\\min} = 3$.
+
+**(c)** The top singular pair is $\\sigma_1 = 3$ with $u_1 = v_1 = (1,1)/\\sqrt2$ (eigenvector for 3), so
+$A_1 = 3u_1u_1^{T} = \\frac{3}{2}\\begin{pmatrix} 1 & 1 \\\\ 1 & 1 \\end{pmatrix} = \\begin{pmatrix} 1.5 & 1.5 \\\\ 1.5 & 1.5 \\end{pmatrix}$.
+The error is $A - A_1 = \\begin{pmatrix} -0.5 & 0.5 \\\\ 0.5 & -0.5 \\end{pmatrix}$, whose 2-norm is $1 = \\sigma_2$, the Eckart–Young bound. ✓
+
+Trap: do not use eigenvalues directly for singular values unless the matrix is normal/symmetric; here $|-1|$ happens to work, but the general recipe is $\\sigma_i = \\sqrt{\\lambda_i(A^{T}A)}$.`,
+      },
+      {
+        question: `GATE-style written question (2 marks). $T(x,y,z) = (x - y,\\ y - z)$.
+(a) Find $\\ker T$ and a basis for it.
+(b) Find a basis for the image and its dimension.
+(c) Verify rank–nullity.
+(d) Is $W = \\{(x,y,z) : xyz = 0\\}$ a subspace of $\\mathbb{R}^3$? Justify.`,
+        answer: `The matrix of $T$ is $\\begin{pmatrix} 1 & -1 & 0 \\\\ 0 & 1 & -1 \\end{pmatrix}$.
+
+**(a)** Solve $x - y = 0$ and $y - z = 0$: $x = y = z$. So $\\ker T = \\{(t,t,t)\\} = \\operatorname{span}\\{(1,1,1)\\}$, dimension 1.
+
+**(b)** The image is the column space: columns $(1,0)$, $(-1,1)$, $(0,-1)$. The first two are independent and the third is their sum ... check: $(1,0) - (-1,1) = (2,-1) \\neq (0,-1)$; actually $(0,-1) = (1,0) + (-1,1)$? $(1,0) + (-1,1) = (0,1)$, so $(0,-1) = -[(1,0) + (-1,1)]$. Either way, the first two columns are independent, so the image is $\\mathbb{R}^2$ with basis $\\{(1,0),(-1,1)\\}$ and dimension 2.
+
+**(c)** $\\dim\\ker + \\dim\\operatorname{im} = 1 + 2 = 3$, the number of input coordinates. ✓
+
+**(d)** No. $W$ contains $(1,0,0)$ and $(0,1,0)$, but their sum $(1,1,0)$ is in $W$; take instead $(1,0,1) \\in W$ and $(0,1,0) \\in W$: their sum is $(1,1,1) \\notin W$ since $1 \\cdot 1 \\cdot 1 = 1 \\neq 0$. So $W$ is not closed under addition. (It is also not homogeneous in a useful way: $(1,0,1)$ is in $W$ but $2(1,0,1)$ is too; the failure is addition.)
+
+Trap: "contains 0 and looks symmetric" is not enough; check closure explicitly or identify the set as a known null space/span.`,
       },
     ],
     cheat: [
-      "Rank = number of pivots. Rank + nullity = number of columns (inputs), never rows.",
-      "Row ops preserve solutions. Row 0…0 | nonzero = no solution; free variable = infinitely many.",
-      "Complete solution = particular solution + null space. Ax = 0 always has the zero solution.",
-      "det = 0 iff singular iff no inverse iff 0 is an eigenvalue. A singular Ax = b: none or infinitely many.",
-      "2×2 inverse = (1/det) [[d, −b], [−c, a]]. Sum of eigenvalues = trace; product = det.",
-      "Eigen: det(A − λI) = 0 first, then null space of A − λI. Distinct λ give independent eigenvectors.",
-      "Repeated λ: compare algebraic vs geometric multiplicity before claiming diagonalisable.",
-      "LU: multipliers go in unit L, pivots in U. Solve Ly = b forward, then Ux = y back. Check by multiplying LU.",
-      "Four subspaces: rank r, nullity n−r (columns), left nullity m−r (rows). Rank-nullity uses columns, never rows.",
-      "Diagonalisable iff geometric multiplicity equals algebraic for every λ; certificate AP = PD. Symmetric: A = QΛQᵀ, all λ real.",
-      "Least squares: residual is perpendicular to every column, so AᵀAx = Aᵀb. Projection P = A(AᵀA)⁻¹Aᵀ has P² = P; dependent columns make AᵀA singular.",
-      "Iterative solvers: Jacobi uses the old iterate only, Gauss-Seidel uses fresh values at once. Invertibility alone does not guarantee convergence; large κ(A) means sensitive data, however carefully solved.",
-      "Power iteration: multiply and normalise; a tied dominant magnitude can oscillate instead. Markov stationary π satisfies Pπ = π (eigenvalue 1).",
+      `Vector space: closed under addition and scalar multiplication and contains 0. Subspace test: 0 ∈ W, and u, v ∈ W ⇒ u + v ∈ W and cu ∈ W. An intersection of subspaces is a subspace; a union usually is not.`,
+      `Independence: c₁v₁ + … + cₖvₖ = 0 forces every cᵢ = 0, equivalently the matrix of columns has rank k. n vectors in Rⁿ are a basis iff det ≠ 0. Dimensions: Rⁿ is n, m×n matrices are mn, polynomials of degree ≤ d are d + 1.`,
+      `AB means apply B, then A. (AB)ᵀ = BᵀAᵀ, (AB)⁻¹ = B⁻¹A⁻¹. AB ≠ BA in general, and AB = 0 does not imply A = 0 or B = 0.`,
+      `2×2 inverse: (1/(ad − bc))·[[d, −b], [−c, a]]. Invertible ⇔ det ≠ 0 ⇔ rank n ⇔ columns independent ⇔ Ax = 0 has only x = 0 ⇔ Ax = b is uniquely solvable for every b ⇔ 0 is not an eigenvalue.`,
+      `Elimination reads everything: rank = pivots; nullity = n − rank = free columns; Ax = b is consistent iff there is no pivot in the augmented column; unique iff also rank = n; otherwise the solutions are particular + null space.`,
+      `Rank–nullity: rank A + nullity A = n, and rank A + dim N(Aᵀ) = m. rank A = rank Aᵀ = rank AᵀA = rank AAᵀ. Four subspaces C(A), N(A), C(Aᵀ), N(Aᵀ) have dimensions r, n − r, r, m − r; row space ⊥ null space, column space ⊥ left null space.`,
+      `Determinants: 2×2 is ad − bc; triangular = product of the diagonal. det(AB) = det A det B, det(Aᵀ) = det A, det(cA) = cⁿ det A, det(A⁻¹) = 1/det A, det(Aᵏ) = (det A)ᵏ, det(adj A) = (det A)ⁿ⁻¹. A row swap flips the sign; adding a multiple of a row changes nothing. det A = Πλᵢ and tr A = Σλᵢ.`,
+      `Eigen: Av = λv with v ≠ 0, so det(A − λI) = 0. Triangular matrices expose eigenvalues on the diagonal. A, Aᵀ and similar matrices share eigenvalues. λ of A gives λᵏ for Aᵏ, 1/λ for A⁻¹ (λ ≠ 0) and p(λ) for p(A). Eigenvectors for distinct eigenvalues are independent, and orthogonal when A is symmetric.`,
+      `Diagonalisable ⇔ n independent eigenvectors ⇔ A = PDP⁻¹ ⇔ geometric multiplicity = algebraic multiplicity for every λ. Distinct eigenvalues are sufficient. Defective example: [[1,1],[0,1]]. Then Aᵏ = PDᵏP⁻¹.`,
+      `Real symmetric: all eigenvalues are real and there is an orthonormal eigenbasis, A = QΛQᵀ. Positive definite ⇔ every λ > 0 ⇔ every leading principal minor > 0. In eigen-coordinates xᵀAx = Σλᵢuᵢ², and the Rayleigh quotient lies between λmin and λmax.`,
+      `LU: A = LU with unit lower L; with partial pivoting PA = LU. det A = det P · Πuᵢᵢ. Cost n³/3 once, then O(n²) per new b via forward and back substitution. Cholesky A = LLᵀ for symmetric positive definite A; LDLᵀ for symmetric A.`,
+      `Projection onto a line u: (u·v / u·u)u. Onto C(A) with full column rank: P = A(AᵀA)⁻¹Aᵀ. Least squares: AᵀAx = Aᵀb, residual b − Ax ⊥ C(A). Fit y = a + bx with [[n, Σx], [Σx, Σx²]]·[a, b]ᵀ = [Σy, Σxy]ᵀ.`,
+      `Norms: ||x||₂ = √Σxᵢ²; induced ||A||₂ = σmax. κ(A) = ||A||·||A⁻¹|| = σmax/σmin bounds the relative error amplification. Nearly equal rows make a matrix ill-conditioned even with a perfectly ordinary determinant.`,
+      `Iterative methods with A = D − L − U: Jacobi x₊ = D⁻¹(b + (L+U)x); Gauss–Seidel x₊ = (D−L)⁻¹(b + Ux). They converge from every start iff the spectral radius of the iteration matrix is < 1; strict diagonal dominance is sufficient. Convergence does not depend on b or the start.`,
+      `Power iteration x₊ = Ax/||Ax|| converges to the dominant eigenvector when |λ₁| > |λ₂| and the start has a component along it; the rate is |λ₂/λ₁| and the Rayleigh quotient converges to λ₁.`,
+      `Markov: nonnegative entries with columns summing to 1. Stationary π = Pπ is the eigenvector for 1. A regular chain has Pᵏ → a matrix with every column π, with rate |λ₂|ᵏ. Two states P = [[1−a, b], [a, 1−b]]: π = (b, a)/(a + b), λ₂ = 1 − a − b. Periodic P = [[0,1],[1,0]] has π but does not converge.`,
+      `SVD: A = UΣVᵀ with σᵢ = √λᵢ(AᵀA) ≥ 0. rank = number of nonzero σ; ||A||₂ = σ₁; ||A||F = √Σσᵢ²; κ = σ₁/σmin. The best rank-k approximation truncates the SVD (Eckart–Young). The pseudoinverse A⁺ = VΣ⁺Uᵀ gives the minimum-norm least-squares solution.`,
+      `For m×n: rank ≤ min(m, n). If m < n the null space is nonzero (more unknowns than equations). Full column rank makes AᵀA invertible and Ax = b have at most one solution; full row rank makes AAᵀ invertible and Ax = b always solvable.`,
+      `Orthogonal Q: QᵀQ = I, Q⁻¹ = Qᵀ, ||Qx|| = ||x||, dot products and angles preserved, |det Q| = 1. Similar matrices P⁻¹AP share determinant, trace, rank, characteristic polynomial and eigenvalues.`,
+      `Trace: tr(AB) = tr(BA), tr(A + B) = tr A + tr B, tr(Aᵀ) = tr A, tr(P⁻¹AP) = tr A; eigenvalues sum to the trace. Cayley–Hamilton: the characteristic polynomial kills the matrix, p(A) = 0.`,
+      `Quick numbers: eigenvalues of [[a, b], [b, a]] are a ± b; of [[a, 1], [0, a]] just a; a rotation by θ has cos θ ± i sin θ. A 2×2 matrix with proportional rows has det 0, eigenvalues 0 and the trace.`,
+      `Exam discipline: decide whether the question is about existence (rank A versus rank [A|b]), uniqueness (rank = n), invariance (what row operations or similarity preserve), or optimisation (least squares, eigenvalues, singular values) before computing anything.`,
     ],
-    recap: `Linear algebra is three readings of one object: Ax = b as equations, A as a transformation, and A as data to be factored. Elimination reveals pivots; pivot count is rank; rank and nullity split the input dimensions between surviving outputs and collapse to zero; determinant zero marks the collapse; eigenvalues isolate directions that merely scale; and LU stores elimination so new right-hand sides are nearly free. Most errors are category errors — rows for columns, algebraic for geometric multiplicity, order-free for ordered multiplication — and each has a one-line correction.`,
+    recap: `Linear algebra is one subject with three languages: tables of numbers, functions on vectors, and systems of equations. The chapter's spine is the translation between them. Span and independence tell you how many directions a set carries; a basis makes that count precise; rank is the same count for a matrix, and rank–nullity splits the n input directions into those that survive (rank) and those that collapse into the null space.
+
+Elimination is the universal computation. It solves systems, exposes rank, produces bases for the four subspaces, and, when you keep the multipliers, gives LU factorisation. Determinants package the square case into one number measuring volume scaling and detecting collapse; the invertibility web then lists a dozen conditions that all say the same thing. Eigenvalues find the directions a map only stretches, diagonalisation turns powers into scalar powers, and symmetric matrices add orthogonality and definite quadratic forms.
+
+The applied half of the chapter is about what to do when things are not exact or not square. Least squares projects onto column spaces and solves the normal equations; condition numbers tell you how much to trust the answer; iterative methods trade exactness for speed and require a spectral-radius check. Markov chains and power iteration study repeated multiplication, and the SVD generalises eigenvalues to every matrix, giving rank, norms, conditioning and optimal low-rank compression from a single factorisation. If you remember one question to ask a matrix, ask which of these structures the problem is really about: directions, solutions, invariants or optimisation.`,
     code: {
-      title: "Gaussian elimination on the worked 3-variable system",
+      title: "Linear algebra as executable checks",
       language: "python",
-      code: `A = [
-    [2.0, 1.0, -1.0, 8.0],
-    [-3.0, -1.0, 2.0, -11.0],
-    [-2.0, 1.0, 2.0, -3.0],
-]
-n = 3
-for col in range(n):
-    piv = A[col][col]
-    for r in range(col + 1, n):
-        m = A[r][col] / piv
-        for c in range(col, n + 1):
-            A[r][c] -= m * A[col][c]
-x = [0.0] * n
-for r in range(n - 1, -1, -1):
-    s = A[r][n] - sum(A[r][c] * x[c] for c in range(r + 1, n))
-    x[r] = s / A[r][r]
-print(x)  # [2.0, 3.0, -1.0]`,
-      explanation: "Forward elimination zeroes entries below each pivot without changing the solution set, and back-substitution reads unknowns from the last row upward. The pivot invariant — operations preserve solutions — is what licenses every step, and the printed (2, 3, -1) matches the hand elimination exactly.",
+      code: `"""Linear algebra of the chapter, run as executable checks.
+
+Pure standard library (fractions + math), so it runs anywhere: exact row
+reduction, determinant, LU with pivoting, least squares, eigenvalues of 2x2
+matrices, Markov iteration, power iteration and 2x2 singular values.
+"""
+from fractions import Fraction as F
+import math
+
+
+def rref(rows):
+    """Gauss-Jordan over the rationals: returns (reduced matrix, pivot columns)."""
+    A = [[F(v) for v in row] for row in rows]
+    m, n = len(A), len(A[0])
+    pivots, r = [], 0
+    for c in range(n):
+        p = next((i for i in range(r, m) if A[i][c] != 0), None)
+        if p is None:
+            continue
+        A[r], A[p] = A[p], A[r]
+        pivot = A[r][c]
+        A[r] = [v / pivot for v in A[r]]
+        for i in range(m):
+            if i != r and A[i][c] != 0:
+                factor = A[i][c]
+                A[i] = [v - factor * w for v, w in zip(A[i], A[r])]
+        pivots.append(c)
+        r += 1
+    return A, pivots
+
+
+def det(rows):
+    """Determinant by elimination, tracking row swaps."""
+    A = [[F(v) for v in row] for row in rows]
+    n, value = len(A), F(1)
+    for c in range(n):
+        p = next((i for i in range(c, n) if A[i][c] != 0), None)
+        if p is None:
+            return F(0)
+        if p != c:
+            A[c], A[p] = A[p], A[c]
+            value = -value
+        value *= A[c][c]
+        for i in range(c + 1, n):
+            factor = A[i][c] / A[c][c]
+            A[i] = [v - factor * w for v, w in zip(A[i], A[c])]
+    return value
+
+
+def lu(rows):
+    """PA = LU with partial pivoting."""
+    n = len(rows)
+    A = [[F(v) for v in row] for row in rows]
+    L = [[F(1) if i == j else F(0) for j in range(n)] for i in range(n)]
+    P = [[F(1) if i == j else F(0) for j in range(n)] for i in range(n)]
+    for k in range(n - 1):
+        p = max(range(k, n), key=lambda i: abs(A[i][k]))
+        if p != k:
+            A[k], A[p] = A[p], A[k]
+            P[k], P[p] = P[p], P[k]
+            for j in range(k):
+                L[k][j], L[p][j] = L[p][j], L[k][j]
+        for i in range(k + 1, n):
+            factor = A[i][k] / A[k][k]
+            L[i][k] = factor
+            A[i] = [v - factor * w for v, w in zip(A[i], A[k])]
+    U = [[A[i][j] if j >= i else F(0) for j in range(n)] for i in range(n)]
+    return P, L, U
+
+
+def matmul(X, Y):
+    return [[sum(x * y for x, y in zip(row, col)) for col in zip(*Y)] for row in X]
+
+
+def eig2(a, b, c, d):
+    """Real eigenvalues of [[a, b], [c, d]], or None for a complex pair."""
+    tr, dt = a + d, a * d - b * c
+    disc = tr * tr - 4 * dt
+    if disc < 0:
+        return None
+    root = math.sqrt(disc)
+    return ((tr + root) / 2, (tr - root) / 2)
+
+
+def singular_values2(rows):
+    """Singular values of a 2x2 matrix via eigenvalues of A^T A."""
+    (a, b), (c, d) = rows
+    ata = (a * a + c * c, a * b + c * d, a * b + c * d, b * b + d * d)
+    values = eig2(*ata) or (0, 0)
+    return tuple(sorted((math.sqrt(max(0.0, v)) for v in values), reverse=True))
+
+
+def least_squares(points):
+    """Slope and intercept of the best line y = a + b x."""
+    n = len(points)
+    sx = sum(x for x, _ in points)
+    sxx = sum(x * x for x, _ in points)
+    sy = sum(y for _, y in points)
+    sxy = sum(x * y for x, y in points)
+    delta = n * sxx - sx * sx
+    return F(sy * sxx - sx * sxy, delta), F(n * sxy - sx * sy, delta)
+
+
+def markov_power(P, x, steps):
+    for _ in range(steps):
+        x = [sum(P[i][j] * x[j] for j in range(len(x))) for i in range(len(x))]
+    return x
+
+
+def power_iteration(A, x, steps):
+    for _ in range(steps):
+        y = [sum(row[j] * x[j] for j in range(len(x))) for row in A]
+        norm = math.sqrt(sum(v * v for v in y))
+        x = [v / norm for v in y]
+    return x
+
+
+# ---------------------------------------------------------------- checks
+
+# Rank, pivots and free columns.
+R, pivots = rref([[1, 2, -1], [2, 4, 0], [3, 6, 1]])
+assert pivots == [0, 2] and len(pivots) == 2
+assert all(v == 0 for v in R[2]), 'dependent row should reduce to zero'
+
+# Determinants: singular matrix, the LU example, triangular.
+assert det([[1, 2, 3], [2, 4, 6], [1, 1, 1]]) == 0
+assert det([[2, 1, 1], [4, 3, 3], [8, 7, 9]]) == 4
+assert det([[2, 9, -1], [0, 3, 7], [0, 0, 5]]) == 30
+assert det([[1, 1], [1, 1.0001]]) != 0  # invertible but ill-conditioned
+
+# Eigenvalues of the worked example.
+lams = eig2(4, 1, 2, 3)
+assert sorted(lams) == [2, 5]
+assert eig2(0, -1, 1, 0) is None  # rotation: complex pair
+assert sorted(singular_values2([[3, 1], [1, 3]])) == [2, 4]
+assert sorted(singular_values2([[1, 2], [2, 1]])) == [1, 3]
+
+# LU: PA = LU on a matrix that needs a swap.
+A = [[0, 2, 1], [1, 1, 0], [2, 0, 1]]
+P, L, U = lu(A)
+assert matmul(P, A) == matmul(L, U)
+assert det(A) == det(P) * det(L) * det(U) == -4
+
+# Least squares fit of (0,1), (1,2), (2,2).
+a, b = least_squares([(0, 1), (1, 2), (2, 2)])
+assert (a, b) == (F(7, 6), F(1, 2))
+
+# Markov chain converges to its stationary distribution.
+P2 = [[0.9, 0.2], [0.1, 0.8]]
+x = markov_power(P2, [1.0, 0.0], 200)
+assert abs(x[0] - 2 / 3) < 1e-9 and abs(x[1] - 1 / 3) < 1e-9
+
+# Power iteration finds the dominant eigenvector of a symmetric matrix.
+v = power_iteration([[2, 1], [1, 2]], [1.0, 0.0], 40)
+assert abs(v[0] - v[1]) < 1e-9  # points along (1, 1)
+
+print('rank 2 with 2 free columns: nullity =', 4 - 2)
+print('det singular = 0; det LU example =', det([[2, 1, 1], [4, 3, 3], [8, 7, 9]]))
+print('eigenvalues of [[4,1],[2,3]] =', sorted(eig2(4, 1, 2, 3)))
+print('singular values of [[3,1],[1,3]] =', singular_values2([[3, 1], [1, 3]]))
+print('PA = LU verified; det =', det(A))
+print('least-squares line: y =', a, '+', b, 'x')
+print('Markov limit after 200 steps =', [round(t, 6) for t in x])
+print('dominant eigenvector ≈', [round(t, 6) for t in v])
+print('all linear-algebra checks passed')
+`,
+      explanation: `This script redoes the chapter's computations exactly with fractions: Gauss-Jordan reduction with pivot columns, determinants by elimination, LU with partial pivoting verified as PA = LU, eigenvalues and singular values of 2x2 matrices, the least-squares line for three points, a Markov chain converging to (2/3, 1/3), and power iteration finding the dominant eigenvector. Each block ends in an assertion, so running it checks the same identities the chapter states; a failure points to the exact step that drifted.`,
     },
     diagram: {
-      title: "From Ax = b to the solution count",
-      caption: "Echelon form decides everything: consistency first, then pivots versus unknowns.",
-      mermaid: `flowchart TD S[System Ax = b] --> E[Echelon form] E --> Q{Row 0...0 | nonzero?} Q -->|Yes| N[No solution] Q -->|No| R{Rank vs columns} R -->|Equal| U[Exactly one solution] R -->|Less| I[Infinitely many: particular + null space]`,
+      title: "Choosing a linear algebra tool",
+      caption: "Start from the shape of the matrix and the question being asked, then follow the branch.",
+      mermaid: `flowchart TD
+S[Start with your matrix] --> Q{Square?}
+Q -->|Yes| Q2{What is the question?}
+Q -->|No| R{More rows than columns?}
+Q2 --> D[Determinant or inverse]
+Q2 --> E[Eigenvalues and eigenvectors]
+Q2 --> L[Repeated Ax = b]
+Q2 --> K[Repeated multiplication]
+R -->|Yes| LS[Least squares]
+R -->|No| FV[Free variables everywhere]
+D --> D1{det zero?}
+D1 -->|Yes| D2[Singular: rank below n and eigenvalue 0]
+D1 -->|No| D3[Invertible: unique solution for every b]
+E --> E1{Discriminant}
+E1 -->|Positive| E2[Distinct real eigenvalues: diagonalisable]
+E1 -->|Zero| E3[Check eigenvectors: defective or scalar]
+E1 -->|Negative| E4[Complex pair: not diagonalisable over R]
+L --> L1[LU factorisation and reuse]
+K --> K1{Stochastic matrix?}
+K1 -->|Yes| K2[Stationary distribution and convergence]
+K1 -->|No| K3[Power iteration on the dominant eigenvalue]
+LS --> LS1[Project b onto the column space]
+FV --> FV1[Particular solution plus null space]`,
     },
   },
   "gate-cs-engineering-mathematics-calculus-limits-continuity-differentiability-extrema-integration": {

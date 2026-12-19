@@ -2005,3 +2005,47 @@ button.lw-prop.active { border-color: var(--ink); box-shadow: var(--shadow-xs); 
 
 
 
+
+/* ------------------------------------------------- linear algebra labs */
+
+.lw-split { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 620px) { .lw-split { grid-template-columns: minmax(0, 1fr); } }
+.lw-figure { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.lw-figure svg { width: 100%; height: auto; }
+.lw-side { display: grid; gap: 12px; min-width: 0; align-content: start; }
+.lw-matrix-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lw-num-field .lw-stepper {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 3px 4px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface);
+}
+.lw-stepper b { min-width: 2.6em; text-align: center; font-family: var(--font-mono); font-size: 0.8rem; color: var(--ink); }
+.lw-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; }
+.lw-stat {
+  display: grid; gap: 2px; min-width: 0; padding: 6px 8px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2);
+}
+.lw-stat span { font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.lw-stat b { font-family: var(--font-mono); font-size: 0.82rem; color: var(--ink); overflow-wrap: anywhere; }
+.lw-matrix-wrap { display: grid; gap: 4px; min-width: 0; }
+.lw-matrix { width: auto; border-collapse: collapse; }
+.lw-matrix td { padding: 3px 8px; border: 0; text-align: right; font-family: var(--font-mono); }
+.lw-matrix td.pivot { border-radius: 4px; background: var(--success-soft); color: var(--ink); font-weight: 700; }
+.lw-triple { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+@media (max-width: 620px) { .lw-triple { grid-template-columns: minmax(0, 1fr); } }
+.lw-grid-line { stroke: var(--line); stroke-width: 1; }
+.lw-axis-line { stroke: var(--line-2); stroke-width: 1.4; }
+.lw-map-image { fill: color-mix(in srgb, var(--accent) 26%, transparent); stroke: var(--accent-strong); stroke-width: 1.6; }
+.lw-map-unit { fill: none; stroke: var(--ink-3); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.lw-map-circle { fill: none; stroke: color-mix(in srgb, var(--lw-info) 60%, transparent); stroke-width: 1.2; stroke-dasharray: 2 4; }
+.lw-origin-dot { fill: var(--ink); }
+.lw-line-bad { stroke: var(--lw-bad); stroke-width: 2; }
+.lw-line-info { stroke: var(--lw-info); stroke-width: 2; }
+.lw-solution-dot { fill: var(--ink); }
+.lw-solution-label { fill: var(--ink); font-family: var(--font-mono); }
+.lw-eig-line { stroke: var(--lw-good); stroke-width: 1.4; stroke-dasharray: 4 4; opacity: 0.8; }
+.lw-bar-row { display: grid; grid-template-columns: 3.4em minmax(0, 1fr) 3.2em; gap: 8px; align-items: center; }
+.lw-bar-track { height: 12px; overflow: hidden; border-radius: 6px; background: var(--surface-3); }
+.lw-bar-track i { display: block; height: 100%; border-radius: 6px; transition: width 0.3s ease; }
+.lw-bar-a { background: var(--accent-strong); }
+.lw-bar-b { background: var(--lw-info); }
+.lw-bar-row b { font-family: var(--font-mono); font-size: 0.78rem; text-align: right; }

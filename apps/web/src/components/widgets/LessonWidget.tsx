@@ -6,6 +6,7 @@ import { GeneratingFunctionLab, RecurrenceLab } from './RecurrenceWidgets';
 import { ColoringLab, GraphLab, MatchingLab, PlanarityLab, TreePruferLab } from './GraphWidgets';
 import { GroupLab } from './GroupWidgets';
 import { ProofSortLab } from './ProofWidgets';
+import { EigenLab, LuLab, MarkovLab, MatrixMapLab, RrefLab, SystemLab } from './LinearAlgebraWidgets';
 
 /**
  * Renders an authored ```widget fence. The fence carries one JSON object with
@@ -34,6 +35,12 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'prufer': return <TreePruferLab spec={spec} />;
     case 'group': return <GroupLab spec={spec} />;
     case 'proofsort': return <ProofSortLab spec={spec} />;
+    case 'matrix': return <MatrixMapLab spec={spec} />;
+    case 'rref': return <RrefLab spec={spec} />;
+    case 'system': return <SystemLab spec={spec} />;
+    case 'eigen': return <EigenLab spec={spec} />;
+    case 'lu': return <LuLab spec={spec} />;
+    case 'markov': return <MarkovLab spec={spec} />;
     default:
       return (
         <div className="lw lw-unknown" role="note">
