@@ -141,7 +141,7 @@ Without parentheses, ¬ binds tightest, then ∧, then ∨, then →, then ↔. 
 {"kind":"logic","variant":"implication"}
 \`\`\`
 
-**Quick self-check.** Without looking at the table, write the contrapositive of “If a graph is a tree, then it is bipartite.” Then explain why the converse (“if a graph is bipartite, it is a tree”) fails: an even cycle is bipartite but contains a cycle, so it is not a tree. Also count how many of the four rows of p → q evaluate to true — three, not two, because the vacuous row p = False, q = False is also true.`,
+**Check.** Without looking at the table, write the contrapositive of “If a graph is a tree, then it is bipartite.” Then explain why the converse (“if a graph is bipartite, it is a tree”) fails: an even cycle is bipartite but contains a cycle, so it is not a tree. Also count how many of the four rows of p → q evaluate to true — three, not two, because the vacuous row p = False, q = False is also true.`,
       },
       {
         title: "Normal forms, logical equivalence and resolution",
@@ -179,7 +179,7 @@ In the second lab you are given the four clauses above. Click two clauses that s
 {"kind":"resolution","clauses":[["p","q"],["¬p","r"],["¬q","r"],["¬r"]]}
 \`\`\`
 
-**Quick self-check.** Is (p ∨ ¬p) ∧ q in CNF? Yes — it is a conjunction of two clauses, and it is equivalent to q. Is every DNF also CNF? No; (p ∧ q) ∨ r has top connective ∨, so it is not in CNF until rewritten as (p ∨ r) ∧ (q ∨ r). Try to state why adding ¬G is legitimate: premises entail G means every model of the premises makes G true, so no assignment makes all premises and ¬G true together — exactly unsatisfiability.`,
+**Check.** Is (p ∨ ¬p) ∧ q in CNF? Yes — it is a conjunction of two clauses, and it is equivalent to q. Is every DNF also CNF? No; (p ∧ q) ∨ r has top connective ∨, so it is not in CNF until rewritten as (p ∨ r) ∧ (q ∨ r). Try to state why adding ¬G is legitimate: premises entail G means every model of the premises makes G true, so no assignment makes all premises and ¬G true together — exactly unsatisfiability.`,
       },
       {
         title: "Predicates, quantifiers and nested scope",
@@ -221,7 +221,7 @@ The rule repeats through any number of nested quantifiers. Notice that negation 
 {"kind":"quantifiers","variant":"shared"}
 \`\`\`
 
-**Quick self-check.** Translate “Not every student passed every exam” into logic. The negation applies to ∀ students, flipping it to “there exists a student” and then to “there exists an exam” inside, giving ∃s ∃e (student s did not pass exam e). A common wrong answer is ∀s ∃e (s did not pass e), which says every student failed at least one exam — similar English, different statement. Also check the negation of “Some student passed every exam”: ∃s∀e Pass(s, e) negates to ∀s∃e ¬Pass(s, e), meaning every student failed at least one exam.`,
+**Check.** Translate “Not every student passed every exam” into logic. The negation applies to ∀ students, flipping it to “there exists a student” and then to “there exists an exam” inside, giving ∃s ∃e (student s did not pass exam e). A common wrong answer is ∀s ∃e (s did not pass e), which says every student failed at least one exam — similar English, different statement. Also check the negation of “Some student passed every exam”: ∃s∀e Pass(s, e) negates to ∀s∃e ¬Pass(s, e), meaning every student failed at least one exam.`,
       },
       {
         title: "Direct proof, contrapositive, contradiction and induction",
@@ -259,7 +259,7 @@ Example: prove 1 + 3 + 5 + ⋯ + (2n − 1) = n² for n ≥ 1. Base: n = 1 gives
 
 Now switch to the induction preset and place the base case first, then the hypothesis, then the step that adds the next term, and finally the conclusion. Ask yourself: which line would be invalid if the inductive hypothesis were deleted? Then try the infinite-primes contradiction and notice that the final step does not just say “impossible” — it says which earlier assumption is contradicted.
 
-**Quick self-check.** Which proof method fits “If a graph has a vertex of odd degree, it has another vertex of odd degree”? A direct proof via the handshake identity works: the sum of all degrees is twice the number of edges, an even number, so odd-degree vertices must come in pairs. Which fits “There is no largest prime”? Contradiction (suppose finitely many, multiply them and add 1). Which fits “Every n ≥ 2 can be written as a product of primes”? Strong induction. Choosing the technique is half the answer in GATE proof questions; also remember that one counterexample is a complete disproof, while checking ten examples is not a proof.`,
+**Check.** Which proof method fits “If a graph has a vertex of odd degree, it has another vertex of odd degree”? A direct proof via the handshake identity works: the sum of all degrees is twice the number of edges, an even number, so odd-degree vertices must come in pairs. Which fits “There is no largest prime”? Contradiction (suppose finitely many, multiply them and add 1). Which fits “Every n ≥ 2 can be written as a product of primes”? Strong induction. Choosing the technique is half the answer in GATE proof questions; also remember that one counterexample is a complete disproof, while checking ten examples is not a proof.`,
       },
       {
         title: "Sets, Venn regions and inclusion–exclusion",
@@ -306,7 +306,7 @@ Equivalently, the number of elements lying outside every set is |U| − |A ∪ B
 {"kind":"venn","expr":"union-cap-c"}
 \`\`\`
 
-**Quick self-check.** How many subsets of a 10-element set contain a fixed element x? Fix x inside, and each of the other 9 elements is independently in or out: 2⁹ = 512. How many contain x or do not? All 2¹⁰; no need for inclusion–exclusion on complementary conditions. For a tricky three-set count, draw the Venn regions, label the innermost overlap first, and fill outward rather than plugging into the formula blindly.`,
+**Check.** How many subsets of a 10-element set contain a fixed element x? Fix x inside, and each of the other 9 elements is independently in or out: 2⁹ = 512. How many contain x or do not? All 2¹⁰; no need for inclusion–exclusion on complementary conditions. For a tricky three-set count, draw the Venn regions, label the innermost overlap first, and fill outward rather than plugging into the formula blindly.`,
       },
       {
         title: "Cardinality, countability and Cantor's diagonal",
@@ -337,7 +337,7 @@ Perspective: ℵ₀ is the cardinality of ℕ; the reals have the uncountable ca
 {"kind":"function","m":4,"n":4}
 \`\`\`
 
-**Quick self-check.** Is the set of all subsets of ℕ that are finite countable? Yes: each finite subset is a finite set of naturals, and those can be listed by size then lexicographically (or paired via a finite-string-like encoding, since each subset has a largest element and is a finite set of pairs). Is the set of all subsets of ℕ countable? No: that is P(ℕ), uncountable as shown above. The difference between finite subsets and all subsets is precisely finite strings (countable) versus infinite binary sequences (uncountable), a classic GATE distinction.`,
+**Check.** Is the set of all subsets of ℕ that are finite countable? Yes: each finite subset is a finite set of naturals, and those can be listed by size then lexicographically (or paired via a finite-string-like encoding, since each subset has a largest element and is a finite set of pairs). Is the set of all subsets of ℕ countable? No: that is P(ℕ), uncountable as shown above. The difference between finite subsets and all subsets is precisely finite strings (countable) versus infinite binary sequences (uncountable), a classic GATE distinction.`,
       },
       {
         title: "Relations, closures and equivalence classes",
@@ -380,7 +380,7 @@ The converse also holds: every partition defines an equivalence relation by decl
 {"kind":"relation","preset":"parity"}
 \`\`\`
 
-**Quick self-check.** On A = {1, 2, 3}, how many pairs must a relation contain to be reflexive? At least 3, the diagonal pairs (1,1), (2,2), (3,3). If a relation is symmetric and contains (1, 2), what else must it contain? (2, 1) — that is one extra pair, and transitivity with itself yields nothing new unless other pairs combine. What are the equivalence classes of congruence mod 4 on {0, 1, 2, 3, 4, 5, 6}? {0, 4}, {1, 5}, {2, 6}, {3}.`,
+**Check.** On A = {1, 2, 3}, how many pairs must a relation contain to be reflexive? At least 3, the diagonal pairs (1,1), (2,2), (3,3). If a relation is symmetric and contains (1, 2), what else must it contain? (2, 1) — that is one extra pair, and transitivity with itself yields nothing new unless other pairs combine. What are the equivalence classes of congruence mod 4 on {0, 1, 2, 3, 4, 5, 6}? {0, 4}, {1, 5}, {2, 6}, {3}.`,
       },
       {
         title: "Partial orders, Hasse diagrams, lattices and Boolean algebra",
@@ -422,7 +422,7 @@ Two consequences worth quoting: in a distributive lattice each element has at mo
 {"kind":"lattice","n":12}
 \`\`\`
 
-**Quick self-check.** In (P({1, 2, 3, 4}), ⊆), what is the meet and join of {1, 2} and {2, 3}? Meet {2}, join {1, 2, 3}; complement of {1, 2} is {3, 4}. How many elements does a Boolean algebra with 4 atoms have? 2⁴ = 16. In D₁₈, is 6 the meet of 12 and 18? D₁₈ has divisors 1, 2, 3, 6, 9, 18 (12 is not a divisor of 18), so use elements inside D₁₈: meet(6, 9) = gcd(6, 9) = 3 and join(6, 9) = lcm(6, 9) = 18. Is D₁₈ Boolean? No — 18 = 2·3² is not squarefree, so it has 6 divisors (not a power of 2) and 3 has no complement.`,
+**Check.** In (P({1, 2, 3, 4}), ⊆), what is the meet and join of {1, 2} and {2, 3}? Meet {2}, join {1, 2, 3}; complement of {1, 2} is {3, 4}. How many elements does a Boolean algebra with 4 atoms have? 2⁴ = 16. In D₁₈, is 6 the meet of 12 and 18? D₁₈ has divisors 1, 2, 3, 6, 9, 18 (12 is not a divisor of 18), so use elements inside D₁₈: meet(6, 9) = gcd(6, 9) = 3 and join(6, 9) = lcm(6, 9) = 18. Is D₁₈ Boolean? No — 18 = 2·3² is not squarefree, so it has 6 divisors (not a power of 2) and 3 has no complement.`,
       },
       {
         title: "Functions, composition and counting mappings",
@@ -465,7 +465,7 @@ For f : A → B and g : B → C, (g ∘ f)(x) = g(f(x)). Composition is associat
 {"kind":"function","m":4,"n":3}
 \`\`\`
 
-**Quick self-check.** Let f : {1, 2, 3} → {a, b} be f(1) = a, f(2) = a, f(3) = b. Is f injective? No (1 and 2 collide). Surjective? Yes (both a and b are hit). How many functions from a 5-element set to a 2-element set? 2⁵ = 32. How many are surjective? All except the two constant functions, 32 − 2 = 30; the inclusion–exclusion formula gives 2⁵ − C(2,1)·1⁵ = 32 − 2 = 30. Can a composition g ∘ f be surjective while f is not? Yes: f : {1, 2} → {1, 2, 3} with f(1) = 1, f(2) = 2, then g : {1, 2, 3} → {1, 2} with g(1) = 1, g(2) = 2, g(3) = 1; g ∘ f is surjective even though f misses 3.`,
+**Check.** Let f : {1, 2, 3} → {a, b} be f(1) = a, f(2) = a, f(3) = b. Is f injective? No (1 and 2 collide). Surjective? Yes (both a and b are hit). How many functions from a 5-element set to a 2-element set? 2⁵ = 32. How many are surjective? All except the two constant functions, 32 − 2 = 30; the inclusion–exclusion formula gives 2⁵ − C(2,1)·1⁵ = 32 − 2 = 30. Can a composition g ∘ f be surjective while f is not? Yes: f : {1, 2} → {1, 2, 3} with f(1) = 1, f(2) = 2, then g : {1, 2, 3} → {1, 2} with g(1) = 1, g(2) = 2, g(3) = 1; g ∘ f is surjective even though f misses 3.`,
       },
       {
         title: "Groups, monoids, subgroups and Lagrange's theorem",
@@ -508,7 +508,7 @@ A group is **cyclic** if some element g generates it: G = ⟨g⟩ = {gᵏ : k �
 {"kind":"group","preset":"z6"}
 \`\`\`
 
-**Quick self-check.** Is ({1, 2, 3, 4}, × mod 5) a group? Yes — non-zero residues mod 5, order 4, cyclic generated by 2. Is ({0, 1, 2, 3}, × mod 4) a group? No: 2 has no inverse (2·0=0, 2·1=2, 2·2=0, 2·3=2 mod 4). Can a group of order 6 have an element of order 4? No — Lagrange says element order divides 6. Can a monoid fail commutativity but still be a group? Yes, S₃ is associative, has identity, has inverses, but is not commutative. Which axiom fails for strings under concatenation if you delete the empty string? Identity (and inverses already fail), so it becomes only a semigroup.`,
+**Check.** Is ({1, 2, 3, 4}, × mod 5) a group? Yes — non-zero residues mod 5, order 4, cyclic generated by 2. Is ({0, 1, 2, 3}, × mod 4) a group? No: 2 has no inverse (2·0=0, 2·1=2, 2·2=0, 2·3=2 mod 4). Can a group of order 6 have an element of order 4? No — Lagrange says element order divides 6. Can a monoid fail commutativity but still be a group? Yes, S₃ is associative, has identity, has inverses, but is not commutative. Which axiom fails for strings under concatenation if you delete the empty string? Identity (and inverses already fail), so it becomes only a semigroup.`,
       },
       {
         title: "Permutations and combinations",
@@ -548,7 +548,7 @@ Why divide by r!? Start with ordered r-tuples, P(n, r); each unordered set has r
 {"kind":"counting","n":7,"r":3,"ordered":false,"repeat":false}
 \`\`\`
 
-**Quick self-check.** In a race with 8 distinct runners, how many ways can the gold, silver and bronze medals be awarded? P(8, 3) = 8·7·6 = 336 (ordered). How many ways to choose a 3-person podium committee (no order)? C(8, 3) = 56. How many distinct strings can be formed from MISSISSIPPI (11 letters: M×1, I×4, S×4, P×2)? 11!/(1!·4!·4!·2!) = 34650. How many ways to seat 5 people around a round table? (5 − 1)! = 24. How many 5-letter strings using A, B, C with exactly two As? Choose positions for A: C(5, 2) = 10; fill the remaining 3 positions with B or C: 2³ = 8; total 80.`,
+**Check.** In a race with 8 distinct runners, how many ways can the gold, silver and bronze medals be awarded? P(8, 3) = 8·7·6 = 336 (ordered). How many ways to choose a 3-person podium committee (no order)? C(8, 3) = 56. How many distinct strings can be formed from MISSISSIPPI (11 letters: M×1, I×4, S×4, P×2)? 11!/(1!·4!·4!·2!) = 34650. How many ways to seat 5 people around a round table? (5 − 1)! = 24. How many 5-letter strings using A, B, C with exactly two As? Choose positions for A: C(5, 2) = 10; fill the remaining 3 positions with B or C: 2³ = 8; total 80.`,
       },
       {
         title: "Stars and bars and the pigeonhole principle",
@@ -584,7 +584,7 @@ Pigeonhole gives existence, never the location: it says some box has t, not whic
 {"kind":"starsbars"}
 \`\`\`
 
-**Quick self-check.** How many non-negative integer solutions does x₁ + x₂ + x₃ + x₄ = 12 have? C(12 + 4 − 1, 3) = C(15, 3) = 455. How many positive solutions? C(12 − 1, 4 − 1) = C(11, 3) = 165. A drawer has 10 red, 10 blue and 10 green socks; how many socks must you pull (without looking) to guarantee 3 of the same colour? 3(3 − 1) + 1 = 7. To guarantee at least 4 of some colour: 3(4 − 1) + 1 = 10. How many solutions of x₁ + x₂ + x₃ = 10 with x₁ ≤ 3? 66 − 28 = 38 as computed above. Distinguish “identical candies in distinct boxes” (stars and bars) from “distinct candies in distinct boxes” (nʳ) before applying any formula.`,
+**Check.** How many non-negative integer solutions does x₁ + x₂ + x₃ + x₄ = 12 have? C(12 + 4 − 1, 3) = C(15, 3) = 455. How many positive solutions? C(12 − 1, 4 − 1) = C(11, 3) = 165. A drawer has 10 red, 10 blue and 10 green socks; how many socks must you pull (without looking) to guarantee 3 of the same colour? 3(3 − 1) + 1 = 7. To guarantee at least 4 of some colour: 3(4 − 1) + 1 = 10. How many solutions of x₁ + x₂ + x₃ = 10 with x₁ ≤ 3? 66 − 28 = 38 as computed above. Distinguish “identical candies in distinct boxes” (stars and bars) from “distinct candies in distinct boxes” (nʳ) before applying any formula.`,
       },
       {
         title: "Inclusion–exclusion, Stirling numbers, Bell numbers and derangements",
@@ -631,7 +631,7 @@ Do not confuse **set partitions** with **integer partitions**: an integer partit
 {"kind":"partition"}
 \`\`\`
 
-**Quick self-check.** How many partitions of {1, 2, 3, 4, 5} have exactly 2 blocks? S(5, 2) = 15 (shapes 4 + 1: 5 ways; 3 + 2: C(5, 3) = 10 ways). How many surjections from a 5-element set to a 2-element set? 2!·S(5, 2) = 30; by inclusion–exclusion 2⁵ − 2 = 30. What is D₄? 4!(1 − 1 + 1/2 − 1/6 + 1/24) = 24 − 24 + 12 − 4 + 1 = 9. How many permutations of 5 elements have at least one fixed point? 5! − D₅ = 120 − 44 = 76 — the complement question is often easier than direct counting.`,
+**Check.** How many partitions of {1, 2, 3, 4, 5} have exactly 2 blocks? S(5, 2) = 15 (shapes 4 + 1: 5 ways; 3 + 2: C(5, 3) = 10 ways). How many surjections from a 5-element set to a 2-element set? 2!·S(5, 2) = 30; by inclusion–exclusion 2⁵ − 2 = 30. What is D₄? 4!(1 − 1 + 1/2 − 1/6 + 1/24) = 24 − 24 + 12 − 4 + 1 = 9. How many permutations of 5 elements have at least one fixed point? 5! − D₅ = 120 − 44 = 76 — the complement question is often easier than direct counting.`,
       },
       {
         title: "Recurrence relations, forcing terms and resonance",
@@ -688,7 +688,7 @@ Resonance example: aₙ − 3aₙ₋₁ = 3ⁿ, a₀ = 1. Here b = 3 equals the 
 {"kind":"recurrence","preset":"forcing"}
 \`\`\`
 
-**Quick self-check.** Solve aₙ = 2aₙ₋₁ + 1, a₀ = 0: fixed point −1 gives aₙ + 1 = 2(aₙ₋₁ + 1), so aₙ + 1 = 2ⁿ(a₀ + 1) = 2ⁿ, aₙ = 2ⁿ − 1. Solve aₙ = 3aₙ₋₁ − 2aₙ₋₂ with a₀ = 1, a₁ = 3: characteristic r² − 3r + 2 = (r − 1)(r − 2), so aₙ = A + B2ⁿ; A + B = 1, A + 2B = 3 gives B = 2, A = −1, so aₙ = 2ⁿ⁺¹ − 1. For aₙ − 5aₙ₋₁ + 6aₙ₋₂ = 2ⁿ, roots are 2 and 3, and b = 2 is already a root, so the particular guess must be Dn2ⁿ, not D2ⁿ. This single sentence is the most frequently missed mark in recurrence questions.`,
+**Check.** Solve aₙ = 2aₙ₋₁ + 1, a₀ = 0: fixed point −1 gives aₙ + 1 = 2(aₙ₋₁ + 1), so aₙ + 1 = 2ⁿ(a₀ + 1) = 2ⁿ, aₙ = 2ⁿ − 1. Solve aₙ = 3aₙ₋₁ − 2aₙ₋₂ with a₀ = 1, a₁ = 3: characteristic r² − 3r + 2 = (r − 1)(r − 2), so aₙ = A + B2ⁿ; A + B = 1, A + 2B = 3 gives B = 2, A = −1, so aₙ = 2ⁿ⁺¹ − 1. For aₙ − 5aₙ₋₁ + 6aₙ₋₂ = 2ⁿ, roots are 2 and 3, and b = 2 is already a root, so the particular guess must be Dn2ⁿ, not D2ⁿ. This single sentence is the most frequently missed mark in recurrence questions.`,
       },
       {
         title: "Generating functions and convolution",
@@ -749,7 +749,7 @@ Generating functions are also a counting device. If a single choice can have any
 {"kind":"generating"}
 \`\`\`
 
-**Quick self-check.** What is the coefficient of x⁵ in 1/(1 − 3x)? 3⁵ = 243. In 1/(1 − x)²? 5 + 1 = 6. In x²/(1 − x)³? Shift by 2: coefficient of x³ in 1/(1 − x)³ is C(3 + 2, 2) = C(5, 2) = 10. What recurrence does 1/(1 − 3x + 2x²) encode? Denominator 1 − 3x + 2x² corresponds to aₙ = 3aₙ₋₁ − 2aₙ₋₂, with a₀ = 1 and a₁ = 3, so aₙ = 2ⁿ⁺¹ − 1. Does every generating function have a closed-form coefficient? No — 1/(1 − x − x²) gives Fibonacci, which has Binet's closed form only because its denominator factors; more complicated series may need recurrences, partial fractions over complex roots, or remain as coefficients.`,
+**Check.** What is the coefficient of x⁵ in 1/(1 − 3x)? 3⁵ = 243. In 1/(1 − x)²? 5 + 1 = 6. In x²/(1 − x)³? Shift by 2: coefficient of x³ in 1/(1 − x)³ is C(3 + 2, 2) = C(5, 2) = 10. What recurrence does 1/(1 − 3x + 2x²) encode? Denominator 1 − 3x + 2x² corresponds to aₙ = 3aₙ₋₁ − 2aₙ₋₂, with a₀ = 1 and a₁ = 3, so aₙ = 2ⁿ⁺¹ − 1. Does every generating function have a closed-form coefficient? No — 1/(1 − x − x²) gives Fibonacci, which has Binet's closed form only because its denominator factors; more complicated series may need recurrences, partial fractions over complex roots, or remain as coefficients.`,
       },
       {
         title: "Catalan numbers and balanced structures",
@@ -797,7 +797,7 @@ Ask whether the objects split at a distinguished point into **two ordered indepe
 {"kind":"catalan","n":4}
 \`\`\`
 
-**Quick self-check.** How many balanced parenthesis strings use 5 pairs? C₅ = 42. How many full binary trees have 4 internal nodes? C₄ = 14 (and 5 leaves). How many triangulations does a convex hexagon (n + 2 = 6, n = 4) have? C₄ = 14. Compute C₄ from the closed form: C(8, 4)/(4 + 1) = 70/5 = 14. Compute C₅ from the recurrence using C₀ = 1, C₁ = 1, C₂ = 2, C₃ = 5, C₄ = 14: C₅ = C₀C₄ + C₁C₃ + C₂C₂ + C₃C₁ + C₄C₀ = 14 + 5 + 4 + 5 + 14 = 42. If a counting problem yields 1, 1, 2, 5, 14, …, suspect Catalan; if it yields 1, 2, 3, 5, 8, …, suspect Fibonacci — check whether a single split removes one item or splits into two recursive pieces.`,
+**Check.** How many balanced parenthesis strings use 5 pairs? C₅ = 42. How many full binary trees have 4 internal nodes? C₄ = 14 (and 5 leaves). How many triangulations does a convex hexagon (n + 2 = 6, n = 4) have? C₄ = 14. Compute C₄ from the closed form: C(8, 4)/(4 + 1) = 70/5 = 14. Compute C₅ from the recurrence using C₀ = 1, C₁ = 1, C₂ = 2, C₃ = 5, C₄ = 14: C₅ = C₀C₄ + C₁C₃ + C₂C₂ + C₃C₁ + C₄C₀ = 14 + 5 + 4 + 5 + 14 = 42. If a counting problem yields 1, 1, 2, 5, 14, …, suspect Catalan; if it yields 1, 2, 3, 5, 8, …, suspect Fibonacci — check whether a single split removes one item or splits into two recursive pieces.`,
       },
       {
         title: "Graph basics, Euler trails and bipartite graphs",
@@ -848,7 +848,7 @@ Euler's rule says nothing about visiting each **vertex** exactly once: that is t
 {"kind":"graph","preset":"c5"}
 \`\`\`
 
-**Quick self-check.** A connected graph has degrees 4, 4, 2, 2, 2, 2: all even, so it has an Euler circuit. The sum is 16, so it has 8 edges. Can a connected graph with exactly 3 odd-degree vertices exist? No — odd-degree vertices come in even numbers. A graph has 10 vertices and 20 edges; what is the average degree? 2E/V = 40/10 = 4. Is a graph with two triangles sharing one vertex bipartite? No, each triangle is an odd cycle. Does the handshake lemma hold for directed graphs if degree means indegree + outdegree? Yes: each arc adds 1 to one outdegree and 1 to one indegree, total 2|A|.`,
+**Check.** A connected graph has degrees 4, 4, 2, 2, 2, 2: all even, so it has an Euler circuit. The sum is 16, so it has 8 edges. Can a connected graph with exactly 3 odd-degree vertices exist? No — odd-degree vertices come in even numbers. A graph has 10 vertices and 20 edges; what is the average degree? 2E/V = 40/10 = 4. Is a graph with two triangles sharing one vertex bipartite? No, each triangle is an odd cycle. Does the handshake lemma hold for directed graphs if degree means indegree + outdegree? Yes: each arc adds 1 to one outdegree and 1 to one indegree, total 2|A|.`,
       },
       {
         title: "Trees, bridges, Cayley's formula and Prüfer codes",
@@ -882,7 +882,7 @@ To **decode** a sequence s₁, s₂, …, sₙ₋₂: for i = 1, …, n − 2, l
 - **Degree formula:** deg(v) = 1 + (number of times v occurs in the Prüfer sequence).
 - **Leaves** are exactly the labels that do not appear in the sequence.
 
-So a tree's Prüfer code has length n − 2, a vertex appears (degree − 1) times, and a star has one label repeated n − 2 times while a path has an appropriate non-repeating sequence. Number of trees with a given degree sequence d₁, …, dₙ (sum = 2(n − 1)): by the multinomial count of sequences where label i occurs dᵢ − 1 times, it is **(n − 2)! / ((d₁ − 1)! (d₂ − 1)! ⋯ (dₙ − 1)!)**. Edge case: n = 2 has a code of length 0 and exactly one tree, consistent with 2⁰ = 1.
+So a tree's Prüfer code has length n − 2, a vertex appears (degree − 1) times, and a star has one label repeated n − 2 times while a path has an appropriate non-repeating sequence. Number of trees with a given degree sequence d₁, …, dₙ (sum = 2(n − 1)): by the multinomial count of sequences where label i occurs dᵢ − 1 times, it is **(n − 2)! / ((d₁ − 1)! (d₂ − 1)! ⋯ (dₙ − 1)!)**. N = 2 has a code of length 0 and exactly one tree, consistent with 2⁰ = 1.
 
 **Try it — encode and decode a tree.** With n = 4, press **Path code** and then **Decode next edge** three times (n − 1 = 3 edges): the widget walks through the smallest-absent-label rule, showing the edge created at each step and the log line. Check the degree chips: each label's chip shows deg = 1 + occurrences. Then press **Star code** and decode: label 1 repeats and becomes the hub. Finally type your own code, say 2, 2 for n = 4: both 2s mean vertex 2 has degree 3, so the decoded tree must be a star centred at 2 — decode to confirm. Change n to 5 and compare the header count 5³ = 125 labelled trees.
 
@@ -890,7 +890,7 @@ So a tree's Prüfer code has length n − 2, a vertex appears (degree − 1) tim
 {"kind":"prufer","n":4}
 \`\`\`
 
-**Quick self-check.** How many edges does a tree on 15 vertices have? 14. How many labelled trees on 5 vertices? 5³ = 125. A tree on 6 vertices has Prüfer code (2, 3, 2, 3): which vertices are the leaves? The labels absent from the code: 1, 4, 5, 6. What are the degrees of 2 and 3? 1 + 2 = 3 each. Does every tree have a spanning tree? Every connected graph does, and a tree is its own unique spanning tree. How many spanning trees does a cycle Cₙ have? Deleting any one of its n edges leaves a spanning tree, so n.`,
+**Check.** How many edges does a tree on 15 vertices have? 14. How many labelled trees on 5 vertices? 5³ = 125. A tree on 6 vertices has Prüfer code (2, 3, 2, 3): which vertices are the leaves? The labels absent from the code: 1, 4, 5, 6. What are the degrees of 2 and 3? 1 + 2 = 3 each. Does every tree have a spanning tree? Every connected graph does, and a tree is its own unique spanning tree. How many spanning trees does a cycle Cₙ have? Deleting any one of its n edges leaves a spanning tree, so n.`,
       },
       {
         title: "Matchings, Hall's theorem and König's theorem",
@@ -934,7 +934,7 @@ The sequence is 1, 2, 3, 5, 8, 13, 21, 34, … = Fₙ₊₁ with F₁ = 1, F₂ 
 {"kind":"matching","preset":"bottleneck"}
 \`\`\`
 
-**Quick self-check.** Does the graph with edges {A–1, A–2, B–1, B–2, C–1, C–2} (3 students, 2 projects) have a matching saturating all three students? No: S = {A, B, C} has |N(S)| = 2 < 3. What is the maximum matching size and minimum vertex cover size? 2 and 2. In K₄,₄, what is the maximum matching size? 4 (perfect), and the minimum vertex cover size is 4 (all of one side). What is the maximum matching in P₆? 3 edges cover all 6 vertices, a perfect matching. How many matchings does P₅ have? M(5) = 8. Is every maximal matching maximum? No; a single middle edge of P₄ is maximal of size 1 while size 2 is achievable.`,
+**Check.** Does the graph with edges {A–1, A–2, B–1, B–2, C–1, C–2} (3 students, 2 projects) have a matching saturating all three students? No: S = {A, B, C} has |N(S)| = 2 < 3. What is the maximum matching size and minimum vertex cover size? 2 and 2. In K₄,₄, what is the maximum matching size? 4 (perfect), and the minimum vertex cover size is 4 (all of one side). What is the maximum matching in P₆? 3 edges cover all 6 vertices, a perfect matching. How many matchings does P₅ have? M(5) = 8. Is every maximal matching maximum? No; a single middle edge of P₄ is maximal of size 1 while size 2 is achievable.`,
       },
       {
         title: "Graph colouring, chromatic number and Brooks' theorem",
@@ -975,7 +975,7 @@ For a cycle Cₙ, deletion–contraction gives P(Cₙ, k) = (k − 1)ⁿ + (−1
 {"kind":"coloring","preset":"c5"}
 \`\`\`
 
-**Quick self-check.** What is χ(K₅)? 5 (not planar anyway; clique = all 5). χ(K₃,₃)? 2 — it is bipartite. χ(C₇)? 3. χ of a tree on 100 vertices? 2. A graph has Δ = 4 and is neither K₅ nor an odd cycle; what is the best general upper bound? χ ≤ 4 by Brooks. How many proper 3-colourings does a path on 4 vertices have? 3·2³ = 24. Is a graph with χ = 3 necessarily containing a triangle? No — C₅ has χ = 3 and no triangle.`,
+**Check.** What is χ(K₅)? 5 (not planar anyway; clique = all 5). χ(K₃,₃)? 2 — it is bipartite. χ(C₇)? 3. χ of a tree on 100 vertices? 2. A graph has Δ = 4 and is neither K₅ nor an odd cycle; what is the best general upper bound? χ ≤ 4 by Brooks. How many proper 3-colourings does a path on 4 vertices have? 3·2³ = 24. Is a graph with χ = 3 necessarily containing a triangle? No — C₅ has χ = 3 and no triangle.`,
       },
       {
         title: "Planarity, Euler bounds and Kuratowski's theorem",
@@ -1024,7 +1024,7 @@ A **subdivision** of a graph is obtained by inserting degree-2 vertices along ed
 {"kind":"planarity","preset":"k33"}
 \`\`\`
 
-**Quick self-check.** Can a simple planar graph on 7 vertices have 16 edges? No: 3·7 − 6 = 15 is the maximum. Can a bipartite planar simple graph on 7 vertices have 11 edges? No: 2·7 − 4 = 10. Is a graph with 6 vertices and 11 edges necessarily planar? No: subdivided K₅ has 6 vertices and 11 edges and is nonplanar. Does a planar graph with 6 vertices and 12 edges exist? Yes, an octahedron: 3·6 − 6 = 12 and all 8 faces are triangles (check 6 − 12 + 8 = 2). Is K₃,₃ a subdivision of K₅? No — Kuratowski has two separate obstructions: K₃,₃ is itself the second type.`,
+**Check.** Can a simple planar graph on 7 vertices have 16 edges? No: 3·7 − 6 = 15 is the maximum. Can a bipartite planar simple graph on 7 vertices have 11 edges? No: 2·7 − 4 = 10. Is a graph with 6 vertices and 11 edges necessarily planar? No: subdivided K₅ has 6 vertices and 11 edges and is nonplanar. Does a planar graph with 6 vertices and 12 edges exist? Yes, an octahedron: 3·6 − 6 = 12 and all 8 faces are triangles (check 6 − 12 + 8 = 2). Is K₃,₃ a subdivision of K₅? No — Kuratowski has two separate obstructions: K₃,₃ is itself the second type.`,
       },
       {
         title: "Hamiltonian cycles, Dirac and Ore",
@@ -1059,7 +1059,7 @@ Dirac's bound cannot be lowered: take two copies of K_{m+1} sharing a single ver
 {"kind":"graph","preset":"prism"}
 \`\`\`
 
-**Quick self-check.** Is the complete bipartite graph K₂,₄ Hamiltonian? No — bipartition sizes 2 and 4 differ by more than 1, so not even a Hamiltonian path exists. Is K₅,₅ Hamiltonian? Yes, equal parts and all edges across, so alternating works. A graph has n = 6 and every vertex degree at least 3; does Dirac guarantee a Hamiltonian cycle? Yes, 3 = 6/2, so Dirac applies. Does a non-Hamiltonian graph on 8 vertices with degree sum of every non-adjacent pair ≥ 8 exist? No — Ore's theorem would force it to be Hamiltonian. How many undirected Hamiltonian cycles does K₅ have? 4!/2 = 12. Does a graph with a Hamiltonian path necessarily have a Hamiltonian cycle? No: P₄ has a Hamiltonian path but no cycle. Does every Hamiltonian graph have an even number of vertices? No: C₃ and K₃ are Hamiltonian.`,
+**Check.** Is the complete bipartite graph K₂,₄ Hamiltonian? No — bipartition sizes 2 and 4 differ by more than 1, so not even a Hamiltonian path exists. Is K₅,₅ Hamiltonian? Yes, equal parts and all edges across, so alternating works. A graph has n = 6 and every vertex degree at least 3; does Dirac guarantee a Hamiltonian cycle? Yes, 3 = 6/2, so Dirac applies. Does a non-Hamiltonian graph on 8 vertices with degree sum of every non-adjacent pair ≥ 8 exist? No — Ore's theorem would force it to be Hamiltonian. How many undirected Hamiltonian cycles does K₅ have? 4!/2 = 12. Does a graph with a Hamiltonian path necessarily have a Hamiltonian cycle? No: P₄ has a Hamiltonian path but no cycle. Does every Hamiltonian graph have an even number of vertices? No: C₃ and K₃ are Hamiltonian.`,
       },
     ],
     worked: [
@@ -1126,7 +1126,7 @@ The empty clause means no truth assignment satisfies all premises together with 
 - ¬(∀s∃e Pass(s, e)) ≡ **∃s∀e ¬Pass(s, e)**: “some student failed every exam.” A single repeated failure certificate.
 - ¬(∃s∀e Pass(s, e)) ≡ **∀s∃e ¬Pass(s, e)**: “every student failed at least one exam.” These two negations differ; do not collapse them.
 
-**Trap: “Not every student passed every exam.”** The sentence is ¬(∀s ∀e Pass(s, e)). Pushing the negation through both universal quantifiers gives **∃s ∃e ¬Pass(s, e)**: “some student failed some exam.” It is **not** ∀s ∃e ¬Pass(s, e) (“every student failed at least one exam”), which is much stronger and would be false if one student aced everything.
+**“Not every student passed every exam.”** The sentence is ¬(∀s ∀e Pass(s, e)). Pushing the negation through both universal quantifiers gives **∃s ∃e ¬Pass(s, e)**: “some student failed some exam.” It is **not** ∀s ∃e ¬Pass(s, e) (“every student failed at least one exam”), which is much stronger and would be false if one student aced everything.
 
 **What is implied by ∀s ∃e Pass(s, e)?** Consider the four candidate statements in a typical GATE pattern.
 
@@ -1245,7 +1245,7 @@ Levels: 1 at bottom; 2 and 3 above 1; 6 above both 2 and 3; 9 above 3; and 18 ab
 {"kind":"lattice","n":18}
 \`\`\`
 
-**Quick check.** In D₁₈, what are meet(2, 9) and join(2, 9)? gcd = 1 and lcm = 18 — both lie in D₁₈, as a lattice requires. Does the Hasse diagram draw an edge straight from 1 to 6? No: 1 < 2 < 6, so 1 ⋖ 6 is false and the transitive edge is omitted; the path 1 → 2 → 6 encodes the relation.`,
+**Check.** In D₁₈, what are meet(2, 9) and join(2, 9)? gcd = 1 and lcm = 18 — both lie in D₁₈, as a lattice requires. Does the Hasse diagram draw an edge straight from 1 to 6? No: 1 < 2 < 6, so 1 ⋖ 6 is false and the transitive edge is omitted; the path 1 → 2 → 6 encodes the relation.`,
       },
       {
         title: "Counting functions between small finite sets",
@@ -1300,7 +1300,7 @@ Different, so S₃ is non-abelian of order 6 (the smallest non-abelian group). I
 {"kind":"group","preset":"z8mul"}
 \`\`\`
 
-**Quick self-check.** Can a group of order 10 have an element of order 4? No: 4 ∤ 10 by Lagrange. Is every abelian group cyclic? No: V₄ is abelian, order 4, not cyclic. Is every group of prime order cyclic? Yes: its only subgroup orders are 1 and p, and any non-identity element generates a subgroup of order p.`,
+**Check.** Can a group of order 10 have an element of order 4? No: 4 ∤ 10 by Lagrange. Is every abelian group cyclic? No: V₄ is abelian, order 4, not cyclic. Is every group of prime order cyclic? Yes: its only subgroup orders are 1 and p, and any non-identity element generates a subgroup of order p.`,
       },
       {
         title: "Words, committees, gaps and circular seating",
@@ -1363,7 +1363,7 @@ Every non-negative solution of this sum automatically satisfies yᵢ ≤ 5 (a si
 {"kind":"starsbars"}
 \`\`\`
 
-**Quick check.** How many solutions to x₁ + x₂ + x₃ = 12 with xᵢ ≥ 0? C(14, 2) = 91. Positive? C(11, 2) = 55. How many 3-scoop bowls from 5 flavours with repetition allowed, order ignored? C(5 + 3 − 1, 3) = C(7, 3) = 35. “Distinct scoops in a bowl” would be C(5, 3) = 10; “three scoops in a cone (order matters) with repeats” would be 5³ = 125. Always read whether stars are identical and whether boxes are labelled.`,
+**Check.** How many solutions to x₁ + x₂ + x₃ = 12 with xᵢ ≥ 0? C(14, 2) = 91. Positive? C(11, 2) = 55. How many 3-scoop bowls from 5 flavours with repetition allowed, order ignored? C(5 + 3 − 1, 3) = C(7, 3) = 35. “Distinct scoops in a bowl” would be C(5, 3) = 10; “three scoops in a cone (order matters) with repeats” would be 5³ = 125. Always read whether stars are identical and whether boxes are labelled.`,
       },
       {
         title: "Derangements, partitions and Bell numbers",
@@ -1401,7 +1401,7 @@ Total **S(5, 3) = 25**. Recurrence check: S(5, 3) = 3·S(4, 3) + S(4, 2) = 3·6 
 {"kind":"partition"}
 \`\`\`
 
-**Quick self-check.** S(4, 2) = 7; S(6, 2) = 2⁵ − 1 = 31; D₆ = 6!·Σₖ₌₀⁶ (−1)ᵏ/k! = 265. How many partitions of 4 elements into 3 blocks? S(4, 3) = C(4, 2) = 6. How many onto functions from a 4-set to a 3-set? 3!·S(4, 3) = 36. How many permutations of 4 elements are derangements? 9.`,
+**Check.** S(4, 2) = 7; S(6, 2) = 2⁵ − 1 = 31; D₆ = 6!·Σₖ₌₀⁶ (−1)ᵏ/k! = 265. How many partitions of 4 elements into 3 blocks? S(4, 3) = C(4, 2) = 6. How many onto functions from a 4-set to a 3-set? 3!·S(4, 3) = 36. How many permutations of 4 elements are derangements? 9.`,
       },
       {
         title: "Forcing terms and repeated roots",
@@ -1445,7 +1445,7 @@ Subtract twice the first from the second: B = 2, then A = −1. So **aₙ = 2·3
 {"kind":"recurrence","preset":"resonance"}
 \`\`\`
 
-**Quick self-check.** For aₙ = 6aₙ₋₁ − 9aₙ₋₂, the characteristic polynomial is (r − 3)², so the general solution is (A + Bn)3ⁿ. If forcing 3ⁿ were added, the particular guess would be C n² 3ⁿ — two factors of n, not one.`,
+**Check.** For aₙ = 6aₙ₋₁ − 9aₙ₋₂, the characteristic polynomial is (r − 3)², so the general solution is (A + Bn)3ⁿ. If forcing 3ⁿ were added, the particular guess would be C n² 3ⁿ — two factors of n, not one.`,
       },
       {
         title: "Extracting coefficients and counting with Catalan generating functions",
@@ -1503,7 +1503,7 @@ For n = 5: C(10, 5)/6 = 252/6 = **42**. For n = 4: C(8, 4)/5 = 70/5 = **14**. De
 {"kind":"catalan","n":4}
 \`\`\`
 
-**Quick self-check.** [x⁶] of 1/(1 − 3x) is 3⁶ = 729. [x⁴] of 1/(1 − x)³ is C(4 + 2, 2) = 15. Is the generating function for aₙ = 2aₙ₋₁ + 1 with a₀ = 0 rational? Yes: summing aₙ = 2aₙ₋₁ + 1 over n ≥ 1 gives A − 2xA = x/(1 − x), so A(x) = x/((1 − x)(1 − 2x)) = −1/(1 − x) + 1/(1 − 2x), whose coefficient is 2ⁿ − 1, matching Part (c) of the previous example.`,
+**Check.** [x⁶] of 1/(1 − 3x) is 3⁶ = 729. [x⁴] of 1/(1 − x)³ is C(4 + 2, 2) = 15. Is the generating function for aₙ = 2aₙ₋₁ + 1 with a₀ = 0 rational? Yes: summing aₙ = 2aₙ₋₁ + 1 over n ≥ 1 gives A − 2xA = x/(1 − x), so A(x) = x/((1 − x)(1 − 2x)) = −1/(1 − x) + 1/(1 − 2x), whose coefficient is 2ⁿ − 1, matching Part (c) of the previous example.`,
       },
       {
         title: "Six questions about a graph with a bridge",
@@ -1527,7 +1527,7 @@ For n = 5: C(10, 5)/6 = 252/6 = **42**. For n = 4: C(8, 4)/5 = 70/5 = **14**. De
 {"kind":"graph","preset":"prism"}
 \`\`\`
 
-**Quick self-check.** Add one extra edge AD to G. The degrees become deg(A) = 3, deg(B) = 2, deg(C) = 3, deg(D) = 4, deg(E) = 2, deg(F) = 2, so the odd vertices are still just A and C (two of them) and an Euler trail exists from A to C. Is there now a Hamiltonian cycle? No: B has degree 2 and must use both AB and BC; A cannot also use AC (that would close triangle ABC early), so A must use AD; similarly C must use CD; then D already has its two cycle edges AD and CD and cannot connect to E or F, leaving E and F stranded. So removing the bridge was necessary but not sufficient — always re-check the whole structure. Perfect matchings, however, increase: {AB, CD, EF} and {AD, BC, EF}, so there are now 2. For the original G, every answer follows from the two triangles plus one bridge.`,
+**Check.** Add one extra edge AD to G. The degrees become deg(A) = 3, deg(B) = 2, deg(C) = 3, deg(D) = 4, deg(E) = 2, deg(F) = 2, so the odd vertices are still just A and C (two of them) and an Euler trail exists from A to C. Is there now a Hamiltonian cycle? No: B has degree 2 and must use both AB and BC; A cannot also use AC (that would close triangle ABC early), so A must use AD; similarly C must use CD; then D already has its two cycle edges AD and CD and cannot connect to E or F, leaving E and F stranded. So removing the bridge was necessary but not sufficient — always re-check the whole structure. Perfect matchings, however, increase: {AB, CD, EF} and {AD, BC, EF}, so there are now 2. For the original G, every answer follows from the two triangles plus one bridge.`,
       },
       {
         title: "Prüfer decoding, degree sequences and Cayley's formula",
@@ -1568,7 +1568,7 @@ Edges: **1–2, 3–4, 5–2, 2–4, 4–6**. Check degrees: vertex 2 touches 1,
 {"kind":"prufer","n":6}
 \`\`\`
 
-**Quick self-check.** A Prüfer code on 7 labels contains 3 three times and 5 once. Which labels are leaves, and what are deg(3) and deg(5)? Leaves are the absent labels {1, 2, 4, 6, 7}; deg(3) = 1 + 3 = 4; deg(5) = 1 + 1 = 2. How many labelled spanning trees does K_{3,3} have? m = n = 3: 3^{2}·3^{2} = 81 (formula m^{n−1}n^{m−1} = 3²·3² = 81). How many edges does a spanning tree of a connected 10-vertex graph have? 9.`,
+**Check.** A Prüfer code on 7 labels contains 3 three times and 5 once. Which labels are leaves, and what are deg(3) and deg(5)? Leaves are the absent labels {1, 2, 4, 6, 7}; deg(3) = 1 + 3 = 4; deg(5) = 1 + 1 = 2. How many labelled spanning trees does K_{3,3} have? m = n = 3: 3^{2}·3^{2} = 81 (formula m^{n−1}n^{m−1} = 3²·3² = 81). How many edges does a spanning tree of a connected 10-vertex graph have? 9.`,
       },
       {
         title: "Applicants, projects, Hall witnesses and König covers",
@@ -1603,7 +1603,7 @@ Size 4 = maximum matching size. ✓ This equality is special to bipartite graphs
 {"kind":"matching","preset":"tight"}
 \`\`\`
 
-**Quick self-check.** A bipartite graph with |L| = 6, |R| = 6 has a subset S with |N(S)| = 4 and |S| = 5; what is the max matching size at most? At most 6 − 1 = 5; if no worse set exists, exactly 5. If four students all accept only one common project and there are no other students, what is max matching and min vertex cover? 1 and 1. Does a graph with equal bipartition sizes and Hall's condition for one side have a perfect matching? Yes: a matching saturating that side also saturates the other because the sizes are equal.`,
+**Check.** A bipartite graph with |L| = 6, |R| = 6 has a subset S with |N(S)| = 4 and |S| = 5; what is the max matching size at most? At most 6 − 1 = 5; if no worse set exists, exactly 5. If four students all accept only one common project and there are no other students, what is max matching and min vertex cover? 1 and 1. Does a graph with equal bipartition sizes and Hall's condition for one side have a perfect matching? Yes: a matching saturating that side also saturates the other because the sizes are equal.`,
       },
       {
         title: "Countable versus uncountable infinities",
@@ -1640,7 +1640,7 @@ An **algebraic number** is a real root of a nonzero polynomial with integer coef
 - **Uncountable:** ℝ, every non-degenerate interval, the irrationals, the transcendental numbers, P(ℕ), infinite binary sequences, the set of all functions ℕ → ℕ.
 - **Trap check.** "Uncountable" does not mean "contains an interval" and not all uncountable sets have the same cardinality: P(ℝ) is strictly larger than ℝ. "Countable" includes finite sets; "countably infinite" specifically means bijection with ℕ. A surjection ℕ → X is enough to show X is at most countable, because choosing each element's first occurrence in the list gives a bijection from a subset of ℕ.
 
-**Quick self-check.** Is the set of all finite subsets of ℚ countable? Yes: ℚ is countable, and finite subsets of any countable set are countable (encode a finite subset as a finite string over an infinite countable alphabet, or use an injection into ℚ^k for suitable k). Is the set of all subsets of ℚ countable? No: an uncountable set (ℚ is countably infinite, so P(ℚ) is uncountable) has uncountable power set. Are the rational numbers in (0, 1) countable? Yes — subset of ℚ. Are the real numbers in (0, 1) countable? No — same cardinality as ℝ.`,
+**Check.** Is the set of all finite subsets of ℚ countable? Yes: ℚ is countable, and finite subsets of any countable set are countable (encode a finite subset as a finite string over an infinite countable alphabet, or use an injection into ℚ^k for suitable k). Is the set of all subsets of ℚ countable? No: an uncountable set (ℚ is countably infinite, so P(ℚ) is uncountable) has uncountable power set. Are the rational numbers in (0, 1) countable? Yes — subset of ℚ. Are the real numbers in (0, 1) countable? No — same cardinality as ℝ.`,
       },
       {
         title: "Colouring odd cycles, wheels and a triangular prism",
@@ -1691,7 +1691,7 @@ Greedy used 3 colours, yet **χ(P₄) = 2**: colour A = 1, B = 2, C = 1, D = 2. 
 {"kind":"coloring","preset":"wheel"}
 \`\`\`
 
-**Quick self-check.** What is χ(K₅)? 5 (all pairs adjacent). χ(K₃,₃)? 2 (bipartite with edges). χ(W₄) for an even 4-rim plus hub? 3 — alternate the rim with 2 colours, the hub needs the third, and triangles force at least 3. Which graph has ω = 2 but χ = 3? Any odd cycle (C₅, C₇, …). How many proper 2-colourings does a tree on 5 vertices have? 2 (choose the root colour, everything else forced). How many proper 3-colourings does a path P₃ have? 3·2·2 = 12.`,
+**Check.** What is χ(K₅)? 5 (all pairs adjacent). χ(K₃,₃)? 2 (bipartite with edges). χ(W₄) for an even 4-rim plus hub? 3 — alternate the rim with 2 colours, the hub needs the third, and triangles force at least 3. Which graph has ω = 2 but χ = 3? Any odd cycle (C₅, C₇, …). How many proper 2-colourings does a tree on 5 vertices have? 2 (choose the root colour, everything else forced). How many proper 3-colourings does a path P₃ have? 3·2·2 = 12.`,
       },
       {
         title: "Faces, edge bounds and subdivided K₅",
@@ -1761,7 +1761,7 @@ Applying the connected formula would wrongly predict F = 2. For a forest with c 
 {"kind":"planarity","preset":"subdiv"}
 \`\`\`
 
-**Quick self-check.** Can a simple planar graph on 12 vertices have 31 edges? 3·12 − 6 = 30, so 31 > 30: nonplanar. Can a simple bipartite planar graph on 9 vertices have 15 edges? 2·9 − 4 = 14, so 15 > 14: nonplanar. A simple planar graph has 7 vertices and is triangle-free; what is the maximum number of edges? 2·7 − 4 = 10. Does a graph with V = 8 and E = 17 have to be nonplanar? 3·8 − 6 = 18, so it could be planar (bound passes); the edge count alone is inconclusive. How many faces does a connected planar graph with V = 10, E = 15 have? F = 2 − 10 + 15 = 7.`,
+**Check.** Can a simple planar graph on 12 vertices have 31 edges? 3·12 − 6 = 30, so 31 > 30: nonplanar. Can a simple bipartite planar graph on 9 vertices have 15 edges? 2·9 − 4 = 14, so 15 > 14: nonplanar. A simple planar graph has 7 vertices and is triangle-free; what is the maximum number of edges? 2·7 − 4 = 10. Does a graph with V = 8 and E = 17 have to be nonplanar? 3·8 − 6 = 18, so it could be planar (bound passes); the edge count alone is inconclusive. How many faces does a connected planar graph with V = 10, E = 15 have? F = 2 − 10 + 15 = 7.`,
       },
       {
         title: "Hamiltonian cycles, Ore's theorem and counting Kₙ cycles",
@@ -1821,7 +1821,7 @@ Every condition above is **necessary only**. Passing all of them does not guaran
 {"kind":"graph","preset":"c5"}
 \`\`\`
 
-**Quick self-check.** Is K₂,₃ Hamiltonian? No cycle (parts 2 and 3 unequal), but yes Hamiltonian path (difference 1). Does Dirac apply to a 6-vertex graph where every degree is at least 3? Yes (3 = 6/2), so it is Hamiltonian. If a graph on 8 vertices has every non-adjacent pair with degree sum at least 8, what follows? Ore guarantees a Hamiltonian cycle. How many undirected Hamiltonian cycles does K₅ have? 4!/2 = 12. Does a graph with a Hamiltonian path have to contain a Hamiltonian cycle? No: P₄ is the counterexample. Can a graph with an Euler circuit fail to be Hamiltonian? Yes: the bowtie and the star K₁,₂? Star K_{1,2} is path P3: degrees 1,2,1 not all even so no circuit; use bowtie, whose degrees are all even and has no Hamiltonian cycle. Can a graph be Hamiltonian without an Euler trail? Yes: the triangular prism and K₃,₃ have all degrees odd.`,
+**Check.** Is K₂,₃ Hamiltonian? No cycle (parts 2 and 3 unequal), but yes Hamiltonian path (difference 1). Does Dirac apply to a 6-vertex graph where every degree is at least 3? Yes (3 = 6/2), so it is Hamiltonian. If a graph on 8 vertices has every non-adjacent pair with degree sum at least 8, what follows? Ore guarantees a Hamiltonian cycle. How many undirected Hamiltonian cycles does K₅ have? 4!/2 = 12. Does a graph with a Hamiltonian path have to contain a Hamiltonian cycle? No: P₄ is the counterexample. Can a graph with an Euler circuit fail to be Hamiltonian? Yes: the bowtie and the star K₁,₂? Star K_{1,2} is path P3: degrees 1,2,1 not all even so no circuit; use bowtie, whose degrees are all even and has no Hamiltonian cycle. Can a graph be Hamiltonian without an Euler trail? Yes: the triangular prism and K₃,₃ have all degrees odd.`,
       },
     ],
     exam: [
@@ -1866,7 +1866,7 @@ F says: for each x, there is at least one y (possibly depending on x) with R(x, 
 - **II is not implied.** On domain {1, 2}, let R(x, y) mean x = y. Then F is true (take y = x), but II asks for one y that satisfies R(x, y) for every x: y = 1 fails for x = 2, and y = 2 fails for x = 1. So II promotes a per-x witness into a single shared witness.
 - **III is not implied.** On the same domain {1, 2}, let R(x, y) mean y = 1. For each x, y = 1 works, so F is true. For III, take y = 2: there is no x with R(x, 2), so III is false.
 
-Thus only I and IV are implied. Trap: option D includes III, which swaps the roles of x and y; option C keeps the false II. Whenever order of quantifiers is tested, a two-element domain with equality or a constant predicate refutes the wrong direction.`,
+Thus only I and IV are implied. Option D includes III, which swaps the roles of x and y; option C keeps the false II. Whenever order of quantifiers is tested, a two-element domain with equality or a constant predicate refutes the wrong direction.`,
       },
       {
         question: `PYQ — GATE CSE 2026, Session 1 (CS1), Q57 (2-mark NAT). An undirected path graph has eight vertices in a line. How many matchings does it have? Count the empty matching as a matching.`,
@@ -1899,7 +1899,7 @@ The converse is [(p → r) → ((p → q) ∧ (q → r))]. At p = True, q = Fals
 
 C is false because whenever the premise (p → q) ∧ (q → r) is true, the conclusion p → r is forced to be true, as proved above; no assignment can make F false. D is false because when p = q = r = True, both inner implications are True and p → r is True, so F is True.
 
-Trap: the converse of the whole formula is not the same as reversing each inner implication. Implication is transitive from left to right, but not reversible; find an explicit row to refute a converse claim.`,
+The converse of the whole formula is not the same as reversing each inner implication. Implication is transitive from left to right, but not reversible; find an explicit row to refute a converse claim.`,
       },
       {
         question: `Practice — GATE-style MCQ (1 mark). Over the domain D = {0, 1, 2, 3}, let R(x, y) mean "x + y is even". Consider:
@@ -1922,7 +1922,7 @@ Notice that R(x, y) holds exactly when x and y have the same parity, so each x h
 - **(iii) true.** For each y, choose x = y; then x + y = 2y is even, so R(y, y) holds. (The general statements ∀x∃y R(x, y) and ∀y∃x R(x, y) are not logically equivalent for an arbitrary relation; symmetry of this R makes both directions true here.)
 - **(iv) true.** Push the negation: ¬∃x ∀y ¬R(x, y) ≡ ∀x ¬∀y ¬R(x, y) ≡ ∀x ∃y ¬¬R(x, y) ≡ ∀x ∃y R(x, y), which is exactly (i).
 
-Therefore (i), (iii), and (iv) are true, matching (B). Trap: (ii) looks similar to (i) but reverses the quantifier order; it claims one fixed y works for every x. Also note that (iii) is not the same as (ii): (iii) says every y has some x, while (ii) puts the universal quantifier inside the existential.`,
+Therefore (i), (iii), and (iv) are true, matching (B). (ii) looks similar to (i) but reverses the quantifier order; it claims one fixed y works for every x. Also note that (iii) is not the same as (ii): (iii) says every y has some x, while (ii) puts the universal quantifier inside the existential.`,
       },
       {
         question: `Practice — GATE-style 2-mark written question.
@@ -1995,7 +1995,7 @@ Equivalently, onto functions correspond to an unlabelled partition of A into 3 n
 - **Injective? No.** An injection from a 5-element set into a 2-element set is impossible by pigeonhole. (Also any injection g ∘ f would force f to be injective, and f cannot be injective since 5 > 3.)
 - **Surjective? Yes, possible.** Let C = {0, 1}; define f(1) = a, f(2) = a, f(3) = b, f(4) = b, f(5) = a, and g(a) = 0, g(b) = 1, g(c) = 0. Then (g ∘ f)(A) contains both 0 (from 1) and 1 (from 3), so h is onto C, even though f is not onto B (it misses c). Surjectivity of h forces g to be onto C (range(g ∘ f) ⊆ range(g)), but does not force f to be onto B or injective.
 
-Trap: |B|^{|A|} counts all functions; injections use falling factorial P(|B|, |A|) if |A| ≤ |B|; surjections use k! S(n, k) when |A| ≥ |B|.`,
+|B|^{|A|} counts all functions; injections use falling factorial P(|B|, |A|) if |A| ≤ |B|; surjections use k! S(n, k) when |A| ≥ |B|.`,
       },
       {
         question: `Practice — GATE-style MCQ (1 mark). Let G = {1, 2, 3, 4, 5, 6} with the operation x ∗ y = (x · y) mod 7, where the result is taken in {1, …, 6}. Which statement is true?
@@ -2012,7 +2012,7 @@ Trap: |B|^{|A|} counts all functions; injections use falling factorial P(|B|, |A
 - **Cyclic generator:** powers of 3 modulo 7 are 3¹ = 3, 3² = 2, 3³ = 6, 3⁴ = 4, 3⁵ = 5, 3⁶ = 1, which list all six elements. So 3 generates G and G is cyclic of order 6. (In fact G ≅ ℤ₆ under multiplication, while under addition the six elements would be a different group; do not confuse operations.)
 - **Element orders:** by Lagrange's theorem, the order of every element divides 6. Since the group is abelian, a⁶ = 1 for every a (also Fermat's little theorem). Element orders are 1 (for 1), 2 (for 6), 3 (for 2 and 4), and 6 (for 3 and 5). In particular not every non-identity element has order 2, so C is false; the Klein four-group V₄ has that property, not this cyclic group of order 6.
 
-Trap: A group does not need an element called 0; it needs a closed associative operation, an identity element, and inverses for every element. Also remember ℤ_n under addition has order n, while the multiplicative units mod n have order φ(n): here n = 7 prime gives φ(7) = 6.`,
+A group does not need an element called 0; it needs a closed associative operation, an identity element, and inverses for every element. Also remember ℤ_n under addition has order n, while the multiplicative units mod n have order φ(n): here n = 7 prime gives φ(7) = 6.`,
       },
       {
         question: `Practice — GATE-style 2-mark written question.
@@ -2032,7 +2032,7 @@ Do not divide by 2! for the L's again — the block is treated as one object, an
 
 **(d) Circular seating with A and B adjacent.** Fix one person, say A, at the top seat to remove rotational duplicates; reflections are not identified, so clockwise and counter-clockwise orders count separately. For A and B to be adjacent, B can sit immediately to A's left or immediately to A's right: 2 choices. The remaining 3 distinct people fill the remaining 3 seats in 3! = 6 ways. Total:
 2 · 3! = **12**.
-Equivalent block method: treat [AB] as one super-person (2 internal orders, AB or BA); arrange 4 distinct units around a circle in (4 − 1)! = 6 ways, giving 2 · 6 = 12. Trap: for a circle of n distinct people up to rotation, the count is (n − 1)!, not n!; if reflections were also considered the same, you would need Burnside's lemma rather than simply dividing by 2 in every case.`,
+Equivalent block method: treat [AB] as one super-person (2 internal orders, AB or BA); arrange 4 distinct units around a circle in (4 − 1)! = 6 ways, giving 2 · 6 = 12. For a circle of n distinct people up to rotation, the count is (n − 1)!, not n!; if reflections were also considered the same, you would need Burnside's lemma rather than simply dividing by 2 in every case.`,
       },
       {
         question: `Practice — GATE-style 2-mark written question.
@@ -2058,7 +2058,7 @@ By inclusion–exclusion:
 
 **(d) Pigeonhole principle.** In the worst case, each of the 12 months gets at most 2 people: that accounts for 12 · 2 = 24 people without forcing 3 in one month. The 25th person must land in some month that already has 2, giving 3 in that month. So the minimum is **25** people. Formula: to force at least m in one of k boxes, need N > k(m − 1), i.e. N ≥ k(m − 1) + 1; here 12 · 2 + 1 = 25.
 
-Trap: “at least 3 share a month” is not 12 · 3 = 36; that would be the threshold for exceeding 3 or for two distinct things. Also remember to add 1 after the worst-case capacity k(m − 1).`,
+“at least 3 share a month” is not 12 · 3 = 36; that would be the threshold for exceeding 3 or for two distinct things. Also remember to add 1 after the worst-case capacity k(m − 1).`,
       },
       {
         question: `Practice — GATE-style 2-mark written question.
@@ -2072,7 +2072,7 @@ Check by block-size types: 3 + 1 + 1 gives C(5,3) = 10, and 2 + 2 + 1 gives C(5,
 
 **(b) Surjections onto a labelled 3-element set.** An onto function partitions the 5 inputs into 3 nonempty fibres (S(5,3) = 25 unlabelled partitions), and then assigns the 3 fibres bijectively to the 3 labelled outputs in 3! = 6 ways. So the number is
 3! · S(5, 3) = 6 · 25 = **150**.
-Inclusion–exclusion agrees: 3⁵ − C(3,1)2⁵ + C(3,2)1⁵ = 243 − 96 + 3 = 150. Trap: 25 counts unlabelled blocks; 150 counts functions to a specific labelled codomain. Multiplying by 3! is required for onto functions, not for set partitions.
+Inclusion–exclusion agrees: 3⁵ − C(3,1)2⁵ + C(3,2)1⁵ = 243 − 96 + 3 = 150. 25 counts unlabelled blocks; 150 counts functions to a specific labelled codomain. Multiplying by 3! is required for onto functions, not for set partitions.
 
 **(c) Derangements of 4.** Use inclusion–exclusion over the four events A_i that permutation i is fixed:
 D₄ = 4! − C(4,1)·3! + C(4,2)·2! − C(4,3)·1! + C(4,4)·0!
@@ -2084,7 +2084,7 @@ Equivalently D_n = n! Σ_{k=0}^n (−1)^k / k!, or the recurrence D_n = (n − 1
 B₄ = S(4,1) + S(4,2) + S(4,3) + S(4,4) = 1 + 7 + 6 + 1 = **15**.
 Check block types: one block (1), 3 + 1 (4), 2 + 2 (3), 2 + 1 + 1 (6), 1 + 1 + 1 + 1 (1): total 15.
 
-Trap: S(5,3) = 25 while B₄ = 15; do not conflate Bell numbers with individual Stirling numbers. S(n,k) is for a fixed block count k; Bell sums over k.`,
+S(5,3) = 25 while B₄ = 15; do not conflate Bell numbers with individual Stirling numbers. S(n,k) is for a fixed block count k; Bell sums over k.`,
       },
       {
         question: `Practice — GATE-style 2-mark written question.
@@ -2114,7 +2114,7 @@ a_n^(p) = (3/2) n² 2ⁿ = 3n² 2^{n−1}.
 The general solution of the non-homogeneous recurrence is therefore
 a_n = (A + Bn)2ⁿ + (3/2)n²2ⁿ.
 
-Trap: Forcing term 2ⁿ when 2 is a simple root needs n·C2ⁿ; when 2 is a double root it needs n²·C2ⁿ. Also check the particular solution in the original recurrence — resonance changes the constant from C to 2C in this problem.`,
+Forcing term 2ⁿ when 2 is a simple root needs n·C2ⁿ; when 2 is a double root it needs n²·C2ⁿ. Also check the particular solution in the original recurrence — resonance changes the constant from C to 2C in this problem.`,
       },
       {
         question: `Practice — GATE-style 2-mark written question.
@@ -2124,7 +2124,7 @@ Trap: Forcing term 2ⁿ when 2 is a simple root needs n·C2ⁿ; when 2 is a doub
         answer: `**(a)** Use 1/(1 − 3x) = Σ_{n≥0} 3ⁿ xⁿ. Then
 (1 + x)/(1 − 3x) = 1/(1 − 3x) + x/(1 − 3x).
 The coefficient of x⁴ is 3⁴ + 3³ = 81 + 27 = **108**.
-(Trap: multiplying by (1 + x) shifts a copy, so add 3³; forgetting the x-term gives only 81.)
+(Multiplying by (1 + x) shifts a copy, so add 3³; forgetting the x-term gives only 81.)
 
 **(b)** Let c_n = [xⁿ] 1/(1 − x − x²). Since (1 − x − x²) Σ c_n xⁿ = 1, comparing coefficients gives c₀ = 1 and for n ≥ 2, c_n = c_{n−1} + c_{n−2}, and c₁ = c₀ = 1. The series begins
 1 + x + 2x² + 3x³ + 5x⁴ + 8x⁵ + ⋯,
@@ -2134,7 +2134,7 @@ so [x⁵] = **8**. These are Fibonacci numbers shifted: c_n = F_{n+1}, with F₀
 [x⁶] C(x) = C₆ = (1/7) C(12, 6) = 924 / 7 = **132**.
 The functional equation is
 C(x) = 1 + x C(x)²,
-which follows from the quadratic formula (or by splitting a balanced structure at its first return into an outer pair and two independent Catalan structures). Its coefficients begin 1, 1, 2, 5, 14, 42, 132, …. Trap: the binomial C(2n,n) alone counts all sequences of n steps and n steps; dividing by n + 1 enforces the ballot/never-going-negative condition. For n = 6, C(12,6) = 924, not 132.`,
+which follows from the quadratic formula (or by splitting a balanced structure at its first return into an outer pair and two independent Catalan structures). Its coefficients begin 1, 1, 2, 5, 14, 42, 132, …. The binomial C(2n,n) alone counts all sequences of n steps and n steps; dividing by n + 1 enforces the ballot/never-going-negative condition. For n = 6, C(12,6) = 924, not 132.`,
       },
       {
         question: `Practice — GATE-style 2-mark written question. Let G be the graph on 6 vertices {A, B, C, D, E, F} with edges AB, BC, CD, DE, EA, and AF (a 5-cycle A–B–C–D–E–A with a pendant edge AF attached at A).
@@ -2150,7 +2150,7 @@ which follows from the quadratic formula (or by splitting a balanced structure a
 
 **(d) Minimum edges to add for an Euler circuit.** An Euler circuit requires connected + all degrees even. Initially only A and F are odd. Adding one new edge toggles the parity of its two endpoints. To fix exactly A and F with one edge, we would have to add the edge AF — but AF is already present, and the graph must stay simple (no parallel edges). So one edge is not enough. Two edges suffice: add A–C and F–C (both are currently missing). Then deg(A) = 4, deg(F) = 2, deg(C) = 4, and B, D, E remain degree 2; all degrees are even and the graph stays connected, so an Euler circuit exists. Minimum = **2** edges.
 
-Trap: A graph with exactly two odd vertices has an Euler trail but not an Euler circuit. If parallel edges were allowed, a single extra edge between A and F would control the parity and give an Euler circuit; the word simple rules that out. Also adding edges never disconnects but adding an edge between the wrong pair can leave odd vertices unresolved.`,
+A graph with exactly two odd vertices has an Euler trail but not an Euler circuit. If parallel edges were allowed, a single extra edge between A and F would control the parity and give an Euler circuit; the word simple rules that out. Also adding edges never disconnects but adding an edge between the wrong pair can leave odd vertices unresolved.`,
       },
       {
         question: `Practice — GATE-style 2-mark written question.
@@ -2163,7 +2163,7 @@ Trap: A graph with exactly two odd vertices has an Euler trail but not an Euler 
 **(b) Degree-constrained trees.** A labelled tree on n vertices corresponds bijectively to a Prüfer sequence of length n − 2 = 4 over {1, …, 6}, and the degree of a vertex equals 1 + the number of times it appears in the sequence. Conditions deg(1) = 2 and deg(2) = 3 mean vertex 1 appears exactly once and vertex 2 appears exactly twice. The fourth (remaining) entry must be one of 3, 4, 5, 6 (it cannot be 1 or 2, or their counts change): 4 choices. For each choice, the multiset of four entries has multiplicities 1 once, 2 twice, and that other label once, so it has
 4! / (1! · 2! · 1!) = 24 / 2 = 12
 orderings. Total = 4 · 12 = **48** trees.
-Trap: 4 alone counts the choice of the extra label but forgets that Prüfer sequences are ordered; 12 alone forgets the 4 choices.
+4 alone counts the choice of the extra label but forgets that Prüfer sequences are ordered; 12 alone forgets the 4 choices.
 
 **(c) Prüfer decoding.** The sequence has length 3, so n = 5. Initial degrees = 1 + occurrence counts: deg(1) = 2, deg(2) = 3, deg(3) = deg(4) = deg(5) = 1. Read the sequence from left to right; at each step take the smallest label with current degree 1, join it to the next sequence entry, and decrement both degrees.
 
@@ -2193,7 +2193,7 @@ Model the situation as a bipartite graph with left side tasks T = {t₁, t₂, t
 
 (On the worker side there is a corresponding Hall violation: {w₃, w₄} has neighbourhood {t₄}, of size 1 < 2; Hall can fail on either side.)
 
-Trap: König's equality max matching = min vertex cover holds for bipartite graphs; do not apply it to non-bipartite graphs. Also, maximum matching size 3 does not mean workers w₁, w₂ can cover tasks t₁, t₂, t₃; at most two of those three tasks can be matched.`,
+König's equality max matching = min vertex cover holds for bipartite graphs; do not apply it to non-bipartite graphs. Also, maximum matching size 3 does not mean workers w₁, w₂ can cover tasks t₁, t₂, t₃; at most two of those three tasks can be matched.`,
       },
       {
         question: `Practice — GATE-style MCQ (1 mark). Let W₅ be the wheel graph formed by a 5-cycle rim A–B–C–D–E–A plus a hub F adjacent to every rim vertex. Which statement is TRUE?
@@ -2212,7 +2212,7 @@ Trap: König's equality max matching = min vertex cover holds for bipartite grap
 
 **Brooks' theorem:** W₅ is connected, is neither a complete graph nor an odd cycle, and has Δ = 5 (the hub). Brooks says χ ≤ Δ = 5, which is valid but not tight; the structural hub argument is what pins χ down to 4. Also, W₅ is planar and the Four Colour Theorem guarantees χ ≤ 4, so χ = 4 is the worst case for planar graphs.
 
-Trap: ω ≤ χ always, but equality can fail (odd cycles, wheels with odd rims). Greedy colouring uses at most Δ + 1 = 6 here, which is even looser. Do not confuse χ ≤ Δ + 1, Brooks χ ≤ Δ for non-complete non-odd-cycle connected graphs, and the planar bound χ ≤ 4.`,
+ω ≤ χ always, but equality can fail (odd cycles, wheels with odd rims). Greedy colouring uses at most Δ + 1 = 6 here, which is even looser. Do not confuse χ ≤ Δ + 1, Brooks χ ≤ Δ for non-complete non-odd-cycle connected graphs, and the planar bound χ ≤ 4.`,
       },
       {
         question: `Practice — GATE-style 2-mark written question.
@@ -2230,7 +2230,7 @@ For V = 9, E ≤ 2 · 9 − 4 = **14**. This is attainable by K_{2,7}, which is 
 
 **(d) False.** The inequality E ≤ 3V − 6 is necessary for a simple planar graph with V ≥ 3, but not sufficient. Counterexample: subdivide one edge of K₅ by inserting a new degree-2 vertex. It has V = 6, E = 11, and 3V − 6 = 12, so 11 ≤ 12 passes the bound; nevertheless it is nonplanar (it contains a subdivision of K₅, or smoothing the degree-2 vertex would produce a planar drawing of K₅). Another classic passing example is K₃,₃: V = 6, E = 9 ≤ 12, yet it violates the triangle-free bound 2V − 4 = 8 and is nonplanar by Kuratowski's theorem.
 
-Trap: failing a bound proves nonplanarity; passing a bound proves nothing. Check simplicity and V ≥ 3 before using 3V − 6, and use 2V − 4 when the graph is triangle-free (in particular bipartite). Kuratowski's theorem certifies the exact obstruction: a subdivision of K₅ or K₃,₃.`,
+Failing a bound proves nonplanarity; passing a bound proves nothing. Check simplicity and V ≥ 3 before using 3V − 6, and use 2V − 4 when the graph is triangle-free (in particular bipartite). Kuratowski's theorem certifies the exact obstruction: a subdivision of K₅ or K₃,₃.`,
       },
       {
         question: `Practice — GATE-style 2-mark written question.
@@ -2243,7 +2243,7 @@ Trap: failing a bound proves nonplanarity; passing a bound proves nothing. Check
 
 **(b) Hamiltonian cycles in K₃,₃.** Every cycle in a bipartite graph alternates between the two parts. Label parts X = {x₁, x₂, x₃} and Y = {y₁, y₂, y₃}. Fix x₁ as the start; a Hamiltonian cycle has the form x₁, y_{σ(1)}, x_{τ(2)}, y_{σ(2)}, x_{τ(3)}, y_{σ(3)}, x₁, where the remaining two X vertices and three Y vertices are permuted. There are 2! ways to order the remaining X side and 3! ways to order the Y side, and divide by 2 for direction:
 (2! · 3!) / 2 = 12 / 2 = **6**.
-General formula: K_{n,n} has n!(n − 1)! / 2 undirected Hamiltonian cycles. Trap: do not use the K_n formula for bipartite graphs, and do not forget the division by 2 for orientation.
+General formula: K_{n,n} has n!(n − 1)! / 2 undirected Hamiltonian cycles. Do not use the K_n formula for bipartite graphs, and do not forget the division by 2 for orientation.
 
 **(c) Petersen graph.** Here n = 10. Dirac's theorem requires every vertex to have degree at least n/2 = 5. The Petersen graph is 3-regular, so δ = 3 < 5; the hypothesis of Dirac's theorem fails, so Dirac does **not** guarantee a Hamiltonian cycle (and its failure proves nothing either way). In fact the **Petersen graph is not Hamiltonian**. It is the standard counterexample showing that being 3-regular, 3-connected, and satisfying the independence bound α ≤ ⌊n/2⌋ (here 4 ≤ 5) is still not enough. The obstruction requires a separate argument (case analysis on how many of the five "spokes" a putative 10-cycle would use). So the answer is: no guarantee from Dirac, and no Hamiltonian cycle exists.
 
@@ -2251,7 +2251,7 @@ General formula: K_{n,n} has n!(n − 1)! / 2 undirected Hamiltonian cycles. Tra
 
 The condition is **not necessary**. Example: the cycle C₈ itself is Hamiltonian, but two non-adjacent vertices at distance 2 (for instance vertices 1 and 3) each have degree 2, so their degree sum is 4 < 8; Ore's condition fails even though C₈ is Hamiltonian. Similarly C₅ fails Dirac and Ore but is Hamiltonian.
 
-Trap: sufficient conditions give existence when they apply; failing them never proves non-Hamiltonicity. To show a graph is non-Hamiltonian, use a structural obstruction (degree 0 or 1, cut vertex, bipartite imbalance, toughness violation, or an explicit argument like Petersen).`,
+Sufficient conditions give existence when they apply; failing them never proves non-Hamiltonicity. To show a graph is non-Hamiltonian, use a structural obstruction (degree 0 or 1, cut vertex, bipartite imbalance, toughness violation, or an explicit argument like Petersen).`,
       },
     ],
     cheat: [
@@ -2557,9 +2557,9 @@ To decide whether $b$ is in the span of the columns, form $[A \\mid b]$ and redu
 
 Span is the first half of "how many directions do I need". The second half is independence: a spanning set may contain redundant vectors. Removing the redundancies leaves a basis, and the size of a basis is the dimension. GATE questions often give a few vectors and ask for the dimension of their span, which is exactly the rank of the matrix whose columns they are.
 
-> **Common trap.** "The vectors are in $\\mathbb{R}^3$, so they span $\\mathbb{R}^3$" is false by itself. Three vectors in $\\mathbb{R}^3$ span only if they are independent; $(1,0,0), (2,0,0), (3,0,0)$ span just the x-axis.
+> **Common mistake.** "The vectors are in $\\mathbb{R}^3$, so they span $\\mathbb{R}^3$" is false by itself. Three vectors in $\\mathbb{R}^3$ span only if they are independent; $(1,0,0), (2,0,0), (3,0,0)$ span just the x-axis.
 
-**Quick self-check.** Do $(1,1,0)$ and $(0,1,1)$ and $(1,2,1)$ span $\\mathbb{R}^3$? Form the matrix with these as columns; the third column is the sum of the first two, so the rank is 2, not 3, and they span only a plane.`,
+**Check.** Do $(1,1,0)$ and $(0,1,1)$ and $(1,2,1)$ span $\\mathbb{R}^3$? Form the matrix with these as columns; the third column is the sum of the first two, so the rank is 2, not 3, and they span only a plane.`,
       },
       {
         title: "Linear independence, basis and dimension",
@@ -2586,7 +2586,7 @@ A **subspace** is a subset closed under addition and scalar multiplication, and 
 
 > **Exam habit.** "Find a basis of the subspace" almost always means: write the constraints, solve them to get free variables, and read off the vectors that arise when each free variable is set to 1 and the others 0. The number of free variables is the dimension.
 
-**Quick self-check.** In $\\mathbb{R}^3$, is $W = \\{(x, y, z) : x + y + z = 0\\}$ a subspace? Yes: it is the null space of the $1 \\times 3$ matrix $(1,1,1)$, nonempty (contains 0), and closed under addition and scaling. A basis is $(1,-1,0)$ and $(1,0,-1)$, so $\\dim W = 2$.`,
+**Check.** In $\\mathbb{R}^3$, is $W = \\{(x, y, z) : x + y + z = 0\\}$ a subspace? Yes: it is the null space of the $1 \\times 3$ matrix $(1,1,1)$, nonempty (contains 0), and closed under addition and scaling. A basis is $(1,-1,0)$ and $(1,0,-1)$, so $\\dim W = 2$.`,
       },
       {
         title: "Matrices as linear maps and matrix multiplication",
@@ -2606,9 +2606,9 @@ If $B$ acts first and then $A$, the combined map is $A(Bx) = (AB)x$. So $AB$ mea
 
 Special maps worth naming: the identity $I$ does nothing, the zero matrix sends everything to the origin, a diagonal matrix scales each axis separately, and a rotation matrix has the form $\\begin{pmatrix} \\cos\\theta & -\\sin\\theta \\\\ \\sin\\theta & \\cos\\theta \\end{pmatrix}$.
 
-> **Common trap.** $AB = 0$ does not imply $A = 0$ or $B = 0$. Take $A$ projecting onto the x-axis and $B$ projecting onto the y-axis: $AB = 0$ even though both are nonzero. Also $AB = AC$ does not let you cancel $A$ unless $A$ is invertible.
+> **Common mistake.** $AB = 0$ does not imply $A = 0$ or $B = 0$. Take $A$ projecting onto the x-axis and $B$ projecting onto the y-axis: $AB = 0$ even though both are nonzero. Also $AB = AC$ does not let you cancel $A$ unless $A$ is invertible.
 
-**Quick self-check.** For $A = \\begin{pmatrix} 1 & 1 \\\\ 0 & 1 \\end{pmatrix}$ (shear) and $B = \\begin{pmatrix} 0 & -1 \\\\ 1 & 0 \\end{pmatrix}$ (quarter turn), compute $AB$ and $BA$ and notice they differ; then check $(AB)^{T} = B^{T}A^{T}$.`,
+**Check.** For $A = \\begin{pmatrix} 1 & 1 \\\\ 0 & 1 \\end{pmatrix}$ (shear) and $B = \\begin{pmatrix} 0 & -1 \\\\ 1 & 0 \\end{pmatrix}$ (quarter turn), compute $AB$ and $BA$ and notice they differ; then check $(AB)^{T} = B^{T}A^{T}$.`,
       },
       {
         title: "Matrix algebra: transpose, inverse and special matrices",
@@ -2634,9 +2634,9 @@ Each row operation equals multiplication on the left by an elementary matrix. Sw
 - **Nilpotent:** $A^k = 0$ for some $k$ (strictly triangular matrices, for example).
 - **Positive definite:** $x^{T}Ax > 0$ for every $x \\neq 0$; equivalently all eigenvalues are positive.
 
-> **Common trap.** $(A + B)^{-1} \\neq A^{-1} + B^{-1}$ in general, and $(AB)^{T} \\neq A^{T}B^{T}$ unless $A$ and $B$ happen to commute. Also $\\det(A + B) \\neq \\det A + \\det B$.
+> **Common mistake.** $(A + B)^{-1} \\neq A^{-1} + B^{-1}$ in general, and $(AB)^{T} \\neq A^{T}B^{T}$ unless $A$ and $B$ happen to commute. Also $\\det(A + B) \\neq \\det A + \\det B$.
 
-**Quick self-check.** Invert $\\begin{pmatrix} 2 & 1 \\\\ 1 & 1 \\end{pmatrix}$. The determinant is 1, so the inverse is $\\begin{pmatrix} 1 & -1 \\\\ -1 & 2 \\end{pmatrix}$; multiply them to confirm the identity.`,
+**Check.** Invert $\\begin{pmatrix} 2 & 1 \\\\ 1 & 1 \\end{pmatrix}$. The determinant is 1, so the inverse is $\\begin{pmatrix} 1 & -1 \\\\ -1 & 2 \\end{pmatrix}$; multiply them to confirm the identity.`,
       },
       {
         title: "Gaussian elimination and reduced row echelon form",
@@ -2668,9 +2668,9 @@ For the homogeneous system $Ax = 0$ there is always at least the zero solution, 
 
 Exchanging rows to bring the largest available pivot to the top (partial pivoting) is what real software does; it controls floating-point error. Mathematically any nonzero pivot works, but in finite precision a tiny pivot can blow up the multipliers and destroy accuracy. GATE questions occasionally ask why pivoting is used: the answer is numerical stability, not a change in the solution set.
 
-> **Common trap.** Row operations preserve the solution set but **do not** preserve eigenvalues, determinants or column space (they do preserve rank, null space, and row space). Never compute eigenvalues after elimination.
+> **Common mistake.** Row operations preserve the solution set but **do not** preserve eigenvalues, determinants or column space (they do preserve rank, null space, and row space). Never compute eigenvalues after elimination.
 
-**Quick self-check.** Reduce $\\begin{pmatrix} 1 & 2 & 1 \\\\ 2 & 4 & 3 \\end{pmatrix}$. The second column is dependent on the first; after $R_2 \\leftarrow R_2 - 2R_1$ you get $\\begin{pmatrix} 1 & 2 & 1 \\\\ 0 & 0 & 1 \\end{pmatrix}$: rank 2, nullity 1.`,
+**Check.** Reduce $\\begin{pmatrix} 1 & 2 & 1 \\\\ 2 & 4 & 3 \\end{pmatrix}$. The second column is dependent on the first; after $R_2 \\leftarrow R_2 - 2R_1$ you get $\\begin{pmatrix} 1 & 2 & 1 \\\\ 0 & 0 & 1 \\end{pmatrix}$: rank 2, nullity 1.`,
       },
       {
         title: "Solving Ax = b: consistency, free variables and geometry",
@@ -2698,7 +2698,7 @@ $Ax = 0$ always has $x = 0$; its solutions form a subspace. If $x_p$ solves $Ax 
 
 > **Exam habit.** To count solutions, compute rank and the number of unknowns; do not try to eyeball the equations. One pivot in the augmented column settles inconsistency immediately.
 
-**Quick self-check.** $x + y = 2$, $2x + 2y = 4$: the second row is twice the first, so rank $A = \\operatorname{rank}[A \\mid b] = 1 < 2$; infinitely many solutions, $(x, y) = (2, 0) + t(-1, 1)$.`,
+**Check.** $x + y = 2$, $2x + 2y = 4$: the second row is twice the first, so rank $A = \\operatorname{rank}[A \\mid b] = 1 < 2$; infinitely many solutions, $(x, y) = (2, 0) + t(-1, 1)$.`,
       },
       {
         title: "Rank, nullity and the four fundamental subspaces",
@@ -2721,9 +2721,9 @@ The theorem is $\\operatorname{rank} A + \\operatorname{nullity} A = n$ (number 
 
 Consequences: if $m < n$, then $N(A)$ is nonzero (more unknowns than equations). If rank $A = n$, then $N(A) = \\{0\\}$. Rank never exceeds $\\min(m, n)$.
 
-> **Common trap.** Rank is not the number of nonzero entries, and it does not change when you transpose (so row rank = column rank). Also the column space of $A$ and of its RREF are generally different spaces; the pivots tell you which original columns form a basis.
+> **Common mistake.** Rank is not the number of nonzero entries, and it does not change when you transpose (so row rank = column rank). Also the column space of $A$ and of its RREF are generally different spaces; the pivots tell you which original columns form a basis.
 
-**Quick self-check.** $A = \\begin{pmatrix} 1 & 2 & 0 & 1 \\\\ 0 & 0 & 1 & 3 \\end{pmatrix}$ has rank 2 and $n = 4$, so nullity is 2. A basis of $C(A)$ is the first and third columns; a basis of $N(A)$ comes from the free variables $x_2$ and $x_4$.`,
+**Check.** $A = \\begin{pmatrix} 1 & 2 & 0 & 1 \\\\ 0 & 0 & 1 & 3 \\end{pmatrix}$ has rank 2 and $n = 4$, so nullity is 2. A basis of $C(A)$ is the first and third columns; a basis of $N(A)$ comes from the free variables $x_2$ and $x_4$.`,
       },
       {
         title: "Determinants: volume, properties and computation",
@@ -2749,9 +2749,9 @@ Consequences: if $m < n$, then $N(A)$ is nonzero (more unknowns than equations).
 
 $\\det A \\neq 0$ exactly when $A$ is invertible, when the columns are independent, when rank is full, when $Ax = 0$ has only $x = 0$, and when $Ax = b$ has a unique solution for every $b$. Each of these is the same statement in different clothes.
 
-> **Common trap.** $\\det(A + B) \\neq \\det A + \\det B$. Also, in a $3 \\times 3$ matrix, $\\det(2A) = 8\\det A$, not $2\\det A$; the factor is $2^3$.
+> **Common mistake.** $\\det(A + B) \\neq \\det A + \\det B$. Also, in a $3 \\times 3$ matrix, $\\det(2A) = 8\\det A$, not $2\\det A$; the factor is $2^3$.
 
-**Quick self-check.** If $A$ is $3 \\times 3$ with $\\det A = 2$, then $\\det(2A) = 2^{3} \\cdot 2 = 16$, $\\det(A^{-1}) = 1/2$, and $\\det(A^{2}) = 4$.`,
+**Check.** If $A$ is $3 \\times 3$ with $\\det A = 2$, then $\\det(2A) = 2^{3} \\cdot 2 = 16$, $\\det(A^{-1}) = 1/2$, and $\\det(A^{2}) = 4$.`,
       },
       {
         title: "The invertibility equivalence web",
@@ -2780,9 +2780,9 @@ For an $m \\times n$ matrix with $m \\neq n$ nothing is invertible, but the cous
 
 If the question says $\\det A = 0$, you may immediately use: singular, rank $< n$, dependent columns, null space nontrivial, 0 is an eigenvalue, $Ax = b$ either has no solution or infinitely many. If it says $Ax = 0$ has only the zero solution, you get invertibility and every other item for free.
 
-> **Common trap.** "Ax = b has a solution for some b" does not imply invertibility; only "for every b" does. And a square matrix with a zero eigenvalue is singular, so if $\\lambda = 0$ appears, the whole invertibility column collapses.
+> **Common mistake.** "Ax = b has a solution for some b" does not imply invertibility; only "for every b" does. And a square matrix with a zero eigenvalue is singular, so if $\\lambda = 0$ appears, the whole invertibility column collapses.
 
-**Quick self-check.** $A = \\begin{pmatrix} 1 & 2 \\\\ 2 & 4 \\end{pmatrix}$: the second column is twice the first, so rank 1, determinant 0, eigenvalues 5 and 0, and $Ax = (1, 2)$ has infinitely many solutions while $Ax = (1, 3)$ has none.`,
+**Check.** $A = \\begin{pmatrix} 1 & 2 \\\\ 2 & 4 \\end{pmatrix}$: the second column is twice the first, so rank 1, determinant 0, eigenvalues 5 and 0, and $Ax = (1, 2)$ has infinitely many solutions while $Ax = (1, 3)$ has none.`,
       },
       {
         title: "Eigenvalues and eigenvectors",
@@ -2809,9 +2809,9 @@ For each $\\lambda$, solve $(A - \\lambda I)v = 0$: the null space of $A - \\lam
 
 If $\\lambda = 0$ is an eigenvalue, $A$ is singular, since $Av = 0$ with $v \\neq 0$. The product of the eigenvalues is $\\det A$, so a zero eigenvalue always collapses the determinant.
 
-> **Common trap.** Eigenvalues are **not** preserved by row operations. Reducing a matrix before computing eigenvalues is a classic exam error. Also, the sum of two eigenvectors for the same eigenvalue is an eigenvector, but the sum of eigenvectors for different eigenvalues is generally not.
+> **Common mistake.** Eigenvalues are **not** preserved by row operations. Reducing a matrix before computing eigenvalues is a classic exam error. Also, the sum of two eigenvectors for the same eigenvalue is an eigenvector, but the sum of eigenvectors for different eigenvalues is generally not.
 
-**Quick self-check.** $A = \\begin{pmatrix} 4 & 1 \\\\ 2 & 3 \\end{pmatrix}$: trace 7, determinant 10, so $\\lambda^{2} - 7\\lambda + 10 = 0$ gives 5 and 2. For $\\lambda = 5$, $(A - 5I)v = 0$ gives $v = (1, 1)$; for $\\lambda = 2$, $v = (1, -2)$.`,
+**Check.** $A = \\begin{pmatrix} 4 & 1 \\\\ 2 & 3 \\end{pmatrix}$: trace 7, determinant 10, so $\\lambda^{2} - 7\\lambda + 10 = 0$ gives 5 and 2. For $\\lambda = 5$, $(A - 5I)v = 0$ gives $v = (1, 1)$; for $\\lambda = 2$, $v = (1, -2)$.`,
       },
       {
         title: "Diagonalisation and multiplicities",
@@ -2833,9 +2833,9 @@ If $A = PDP^{-1}$ then $A^{k} = PD^{k}P^{-1}$, and $D^{k}$ just powers each eige
 
 Two matrices are **similar** when $B = P^{-1}AP$; they represent the same linear map in different bases and share eigenvalues, determinant, trace, rank and characteristic polynomial. They need not share eigenvectors or column spaces.
 
-> **Common trap.** "It has $n$ eigenvalues counting multiplicity, so it is diagonalisable" is false: counting multiplicity ignores the geometric side. Also, a matrix with repeated eigenvalues can still be diagonalisable: $\\begin{pmatrix} 2 & 0 \\\\ 0 & 2 \\end{pmatrix}$ is already diagonal.
+> **Common mistake.** "It has $n$ eigenvalues counting multiplicity, so it is diagonalisable" is false: counting multiplicity ignores the geometric side. Also, a matrix with repeated eigenvalues can still be diagonalisable: $\\begin{pmatrix} 2 & 0 \\\\ 0 & 2 \\end{pmatrix}$ is already diagonal.
 
-**Quick self-check.** $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ has eigenvalues 3 and 1 with eigenvectors $(1,1)$ and $(1,-1)$; with $P = \\begin{pmatrix} 1 & 1 \\\\ 1 & -1 \\end{pmatrix}$ and $D = \\operatorname{diag}(3, 1)$, check $AP = PD$.`,
+**Check.** $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ has eigenvalues 3 and 1 with eigenvectors $(1,1)$ and $(1,-1)$; with $P = \\begin{pmatrix} 1 & 1 \\\\ 1 & -1 \\end{pmatrix}$ and $D = \\operatorname{diag}(3, 1)$, check $AP = PD$.`,
       },
       {
         title: "Symmetric matrices, orthogonal diagonalisation and quadratic forms",
@@ -2863,9 +2863,9 @@ Its level sets are conic sections: ellipses when $A$ is positive definite, hyper
 
 The Rayleigh quotient $R(x) = \\frac{x^{T}Ax}{x^{T}x}$ lies between the smallest and largest eigenvalues, and attains them at the corresponding eigenvectors; this is the variational meaning of eigenvalues and the basis of PCA.
 
-> **Common trap.** A matrix with positive diagonal entries is not necessarily positive definite: $\\begin{pmatrix} 1 & 3 \\\\ 3 & 1 \\end{pmatrix}$ has eigenvalues 4 and −2. Use eigenvalues or the leading-minor test.
+> **Common mistake.** A matrix with positive diagonal entries is not necessarily positive definite: $\\begin{pmatrix} 1 & 3 \\\\ 3 & 1 \\end{pmatrix}$ has eigenvalues 4 and −2. Use eigenvalues or the leading-minor test.
 
-**Quick self-check.** $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ has eigenvalues 3 and 1, both positive, so it is positive definite: $2x^{2} + 2xy + 2y^{2} > 0$ unless $(x,y) = (0,0)$.`,
+**Check.** $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ has eigenvalues 3 and 1, both positive, so it is positive definite: $2x^{2} + 2xy + 2y^{2} > 0$ unless $(x,y) = (0,0)$.`,
       },
       {
         title: "LU decomposition",
@@ -2887,9 +2887,9 @@ It also gives the determinant cheaply: $\\det A = \\pm\\prod_i u_{ii}$, with the
 
 Without pivoting, $A = LU$ exists whenever all leading principal minors are nonzero. With partial pivoting, $PA = LU$ exists for every invertible $A$. Related factorisations: $LDL^{T}$ for symmetric matrices, Cholesky $A = LL^{T}$ for symmetric positive definite $A$, and QR for least squares.
 
-> **Common trap.** LU is not unique: you can rescale rows of $U$ and columns of $L$, which is why "unit diagonal $L$" is part of the definition. Also do not confuse $PA = LU$ with $A = PLU$; the permutation acts on the rows of $A$ first.
+> **Common mistake.** LU is not unique: you can rescale rows of $U$ and columns of $L$, which is why "unit diagonal $L$" is part of the definition. Also do not confuse $PA = LU$ with $A = PLU$; the permutation acts on the rows of $A$ first.
 
-**Quick self-check.** $A = \\begin{pmatrix} 2 & 1 \\\\ 4 & 3 \\end{pmatrix}$ gives multiplier 2, so $L = \\begin{pmatrix} 1 & 0 \\\\ 2 & 1 \\end{pmatrix}$ and $U = \\begin{pmatrix} 2 & 1 \\\\ 0 & 1 \\end{pmatrix}$. Multiply back: $LU = A$. Then $\\det A = 2 \\cdot 1 = 2$.`,
+**Check.** $A = \\begin{pmatrix} 2 & 1 \\\\ 4 & 3 \\end{pmatrix}$ gives multiplier 2, so $L = \\begin{pmatrix} 1 & 0 \\\\ 2 & 1 \\end{pmatrix}$ and $U = \\begin{pmatrix} 2 & 1 \\\\ 0 & 1 \\end{pmatrix}$. Multiply back: $LU = A$. Then $\\det A = 2 \\cdot 1 = 2$.`,
       },
       {
         title: "Projections, least squares and the normal equations",
@@ -2918,9 +2918,9 @@ For $(0,1), (1,2), (2,2)$: $3a + 3b = 5$, $3a + 5b = 6$, so $b = 1/2$, $a = 7/6$
 - Normal equations square the condition number, so forming $A^{T}A$ numerically is riskier than a QR-based solve. This is why real software prefers QR.
 - The residual is orthogonal to the column space, not to $x$ or to $b$.
 
-> **Common trap.** Least squares minimises the sum of squared **vertical** distances, not perpendicular distances to the line, unless the model is formulated that way.
+> **Common mistake.** Least squares minimises the sum of squared **vertical** distances, not perpendicular distances to the line, unless the model is formulated that way.
 
-**Quick self-check.** Project $v = (3,4)$ onto the line spanned by $u = (1,0)$: the projection is $(3,0)$ and the residual $(0,4)$ is perpendicular to $u$, as required.`,
+**Check.** Project $v = (3,4)$ onto the line spanned by $u = (1,0)$: the projection is $(3,0)$ and the residual $(0,4)$ is perpendicular to $u$, as required.`,
       },
       {
         title: "Norms, conditioning and iterative methods",
@@ -2946,9 +2946,9 @@ For large sparse systems, direct elimination is too expensive, so we iterate. Wr
 
 Both converge for every starting vector iff the spectral radius of the iteration matrix is less than 1. A practical sufficient condition: $A$ is strictly diagonally dominant ($|a_{ii}| > \\sum_{j \\neq i} |a_{ij}|$ for every $i$), or symmetric positive definite (for Gauss-Seidel and SOR with $0 < \\omega < 2$). Diagonal dominance is sufficient, not necessary.
 
-> **Common trap.** Convergence depends on $A$ and the splitting, not on the right-hand side $b$ or the starting guess. And Gauss-Seidel usually (not always) beats Jacobi; there are matrices where Jacobi converges and Gauss-Seidel does not.
+> **Common mistake.** Convergence depends on $A$ and the splitting, not on the right-hand side $b$ or the starting guess. And Gauss-Seidel usually (not always) beats Jacobi; there are matrices where Jacobi converges and Gauss-Seidel does not.
 
-**Quick self-check.** $\\begin{pmatrix} 4 & 1 \\\\ 1 & 3 \\end{pmatrix}$ is strictly diagonally dominant ($4 > 1$, $3 > 1$), so both Jacobi and Gauss-Seidel converge for any $b$.`,
+**Check.** $\\begin{pmatrix} 4 & 1 \\\\ 1 & 3 \\end{pmatrix}$ is strictly diagonally dominant ($4 > 1$, $3 > 1$), so both Jacobi and Gauss-Seidel converge for any $b$.`,
       },
       {
         title: "Power iteration and Markov chains",
@@ -2976,9 +2976,9 @@ A **stochastic matrix** has nonnegative entries and columns summing to 1; a prob
 
 For a 2-state chain with $P = \\begin{pmatrix} 1-a & b \\\\ a & 1-b \\end{pmatrix}$, the stationary vector is $\\pi = \\frac{1}{a+b}(b, a)$ when $a + b > 0$, and the second eigenvalue is $1 - a - b$. If $a + b = 0$ the chain is the identity and has no unique limit.
 
-> **Common trap.** A chain can have a stationary distribution without convergence (periodic or reducible chains, for example $P = \\begin{pmatrix} 0 & 1 \\\\ 1 & 0 \\end{pmatrix}$). Stationarity is an eigenvector fact; convergence needs regularity. Also do not mix up row-stochastic and column-stochastic conventions; check which one the question uses.
+> **Common mistake.** A chain can have a stationary distribution without convergence (periodic or reducible chains, for example $P = \\begin{pmatrix} 0 & 1 \\\\ 1 & 0 \\end{pmatrix}$). Stationarity is an eigenvector fact; convergence needs regularity. Also do not mix up row-stochastic and column-stochastic conventions; check which one the question uses.
 
-**Quick self-check.** For $P = \\begin{pmatrix} 0.9 & 0.2 \\\\ 0.1 & 0.8 \\end{pmatrix}$, $a = 0.1$, $b = 0.2$, so $\\pi = (2/3, 1/3)$ and the second eigenvalue is $0.7$: the error decays like $0.7^{k}$.`,
+**Check.** For $P = \\begin{pmatrix} 0.9 & 0.2 \\\\ 0.1 & 0.8 \\end{pmatrix}$, $a = 0.1$, $b = 0.2$, so $\\pi = (2/3, 1/3)$ and the second eigenvalue is $0.7$: the error decays like $0.7^{k}$.`,
       },
       {
         title: "Singular value decomposition and low-rank approximation",
@@ -3006,9 +3006,9 @@ The singular values are the square roots of the eigenvalues of $A^{T}A$ (equival
 
 That last property is why SVD drives image compression, latent semantic analysis, recommender systems and PCA: most data matrices have a few large singular values, and the rest is noise.
 
-> **Common trap.** Singular values are not eigenvalues: they are nonnegative, they exist for rectangular matrices, and their squares are eigenvalues of $A^{T}A$. Do not sort eigenvalues by absolute value and call them singular values. Also count the zero singular values for rank, and remember $U$ and $V$ are different spaces when $m \\neq n$.
+> **Common mistake.** Singular values are not eigenvalues: they are nonnegative, they exist for rectangular matrices, and their squares are eigenvalues of $A^{T}A$. Do not sort eigenvalues by absolute value and call them singular values. Also count the zero singular values for rank, and remember $U$ and $V$ are different spaces when $m \\neq n$.
 
-**Quick self-check.** $A = \\begin{pmatrix} 3 & 0 \\\\ 0 & 2 \\end{pmatrix}$ has singular values 3 and 2. $B = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ has $B^{T}B = \\begin{pmatrix} 5 & 4 \\\\ 4 & 5 \\end{pmatrix}$ with eigenvalues 9 and 1, so the singular values are 3 and 1, while its eigenvalues were also 3 and 1 (symmetric matrices are special: singular values are absolute eigenvalues).`,
+**Check.** $A = \\begin{pmatrix} 3 & 0 \\\\ 0 & 2 \\end{pmatrix}$ has singular values 3 and 2. $B = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ has $B^{T}B = \\begin{pmatrix} 5 & 4 \\\\ 4 & 5 \\end{pmatrix}$ with eigenvalues 9 and 1, so the singular values are 3 and 1, while its eigenvalues were also 3 and 1 (symmetric matrices are special: singular values are absolute eigenvalues).`,
       },
     ],
     worked: [
@@ -3023,7 +3023,7 @@ So the vectors are independent exactly when $k \\neq 7$, and dependent when $k =
 
 Now check a span question. Do $(1,1,0), (1,0,1), (0,1,1)$ span $\\mathbb{R}^3$? Their determinant is $-2 \\neq 0$, so they are independent and, being three vectors in $\\mathbb{R}^3$, they form a basis. Express $b = (3,2,1)$: solve $(c_1+c_2,\\ c_1+c_3,\\ c_2+c_3) = (3,2,1)$. Adding the first two equations and using the third: $2c_1 + (c_2+c_3) = 5$, so $2c_1 = 4$, $c_1 = 2$, then $c_2 = 1$, $c_3 = 0$. Indeed $2(1,1,0) + 1(1,0,1) = (3,2,1)$.
 
-**Lesson.** A square matrix's columns are a basis iff its determinant is nonzero; for non-square or parameterised cases, reduce instead of guessing.`,
+A square matrix's columns are a basis iff its determinant is nonzero; for non-square or parameterised cases, reduce instead of guessing.`,
       },
       {
         title: "Matrix products, transposes and non-commutativity",
@@ -3041,7 +3041,7 @@ Now try the binomial identity: $(A+B)^{2} = A^{2} + AB + BA + B^{2}$, which equa
 
 Finally, $(AB)^{-1} = B^{-1}A^{-1}$: undo the last operation first. With $A$ invertible ($\\det A = -2$), $B^{-1} = B$, so $(AB)^{-1} = B A^{-1}$, not $A^{-1}B$.
 
-**Lesson.** Matrix algebra is associative and distributive but not commutative; treat every product's order as meaningful.`,
+Matrix algebra is associative and distributive but not commutative; treat every product's order as meaningful.`,
       },
       {
         title: "One elimination, two verdicts: free variable versus inconsistency",
@@ -3062,7 +3062,7 @@ a particular solution plus the null space. Check with $t = 1$: $(1,1,1)$ gives $
 
 Now change the third right-hand side to 14. Then $R_3 - 3R_1 = [0,0,1 \\mid 2]$ and $R_3 - R_2 = [0,0,0 \\mid 1]$: a pivot in the augmented column. rank $A = 2 < \\operatorname{rank}[A \\mid b] = 3$, so the system is inconsistent; the last row reads $0 = 1$.
 
-**Lesson.** One elimination answers both "is there a solution?" (augmented pivot?) and "how many?" (rank versus number of unknowns). A free column means parameters, not a unique answer.`,
+One elimination answers both "is there a solution?" (augmented pivot?) and "how many?" (rank versus number of unknowns). A free column means parameters, not a unique answer.`,
       },
       {
         title: "The four subspaces of a 3 × 4 matrix",
@@ -3075,7 +3075,7 @@ Now change the third right-hand side to 14. Then $R_3 - 3R_1 = [0,0,1 \\mid 2]$ 
 
 Two orthogonality checks confirm the theory: every row is orthogonal to every null vector, e.g. $(1,2,0,1)\\cdot(-2,1,0,0) = 0$ and $(0,0,1,3)\\cdot(-1,0,-3,1) = 0$; and every column is orthogonal to the left null vector, $(1,0,2)\\cdot(-2,-1,1) = 0$.
 
-**Lesson.** Rank is one number that fixes all four dimensions ($r$, $r$, $n-r$, $m-r$). The bases come from the *original* matrix for the column space (pivot columns) but from the *reduced* matrix for the row space and null space.`,
+Rank is one number that fixes all four dimensions ($r$, $r$, $n-r$, $m-r$). The bases come from the *original* matrix for the column space (pivot columns) but from the *reduced* matrix for the row space and null space.`,
       },
       {
         title: "Determinant identities from a single number",
@@ -3092,7 +3092,7 @@ Now a singular contrast: $B = \\begin{pmatrix} 1 & 2 \\\\ 2 & 4 \\end{pmatrix}$ 
 
 Finally, for a triangular matrix the determinant is the product of the diagonal: $\\det\\begin{pmatrix} 2 & 9 & -1 \\\\ 0 & 3 & 7 \\\\ 0 & 0 & 5 \\end{pmatrix} = 30$.
 
-**Lesson.** Most GATE determinant questions are property questions in disguise: identify which row operation was applied and count its effect ($c$ for a row multiple, $-1$ per swap, $c^{n}$ for scaling the whole matrix).`,
+Most GATE determinant questions are property questions in disguise: identify which row operation was applied and count its effect ($c$ for a row multiple, $-1$ per swap, $c^{n}$ for scaling the whole matrix).`,
       },
       {
         title: "Eigenvalues, eigenvectors and powers via diagonalisation",
@@ -3109,7 +3109,7 @@ Therefore $A^{2} = PD^{2}P^{-1}$:
 $PD^{2} = \\begin{pmatrix} 1 & 1 \\\\ 1 & -2 \\end{pmatrix}\\begin{pmatrix} 25 & 0 \\\\ 0 & 4 \\end{pmatrix} = \\begin{pmatrix} 25 & 4 \\\\ 25 & -8 \\end{pmatrix}$,
 and multiplying by $P^{-1}$ gives $\\begin{pmatrix} 18 & 7 \\\\ 14 & 11 \\end{pmatrix}$. Direct multiplication agrees: $\\begin{pmatrix} 4 & 1 \\\\ 2 & 3 \\end{pmatrix}^{2} = \\begin{pmatrix} 18 & 7 \\\\ 14 & 11 \\end{pmatrix}$. ✓
 
-**Lesson.** Eigenvectors turn a matrix into a diagonal one: powers become ordinary powers of scalars. The same trick gives $A^{k}$ for every $k$ and explains why $|\\lambda| > 1$ grows and $|\\lambda| < 1$ decays.`,
+Eigenvectors turn a matrix into a diagonal one: powers become ordinary powers of scalars. The same trick gives $A^{k}$ for every $k$ and explains why $|\\lambda| > 1$ grows and $|\\lambda| < 1$ decays.`,
       },
       {
         title: "Orthogonal diagonalisation and a quadratic form",
@@ -3124,7 +3124,7 @@ That is positive definite: a sum of squares with positive coefficients. The leve
 
 Sylvester's criterion agrees: leading principal minors are $2 > 0$ and $\\det A = 3 > 0$. By contrast, $B = \\begin{pmatrix} 1 & 3 \\\\ 3 & 1 \\end{pmatrix}$ has diagonal entries positive but eigenvalues 4 and $-2$, so its form is indefinite: along $(1,-1)$, $x^{T}Bx = -2 < 0$.
 
-**Lesson.** For symmetric matrices, eigenvalues decide the shape of a quadratic form, and the eigenvectors are the axes of that shape. Positive diagonal entries alone prove nothing.`,
+For symmetric matrices, eigenvalues decide the shape of a quadratic form, and the eigenvectors are the axes of that shape. Positive diagonal entries alone prove nothing.`,
       },
       {
         title: "LU factorisation and reusing it for two right-hand sides",
@@ -3144,7 +3144,7 @@ Now a second right-hand side $b = (1,3,5)$ reuses the same $L, U$: $y_1 = 1$, $y
 
 **Try it.** In the lab, switch on partial pivoting and load "Needs a swap": the top-left entry starts at 0, so elimination cannot proceed until rows are exchanged, and $P$ records the swap.
 
-**Lesson.** The factorisation is the expensive part ($O(n^{3})$); each additional right-hand side is only $O(n^{2})$. This is exactly why LU is listed in the GATE syllabus.`,
+The factorisation is the expensive part ($O(n^{3})$); each additional right-hand side is only $O(n^{2})$. This is exactly why LU is listed in the GATE syllabus.`,
       },
       {
         title: "Least squares line through three points",
@@ -3163,7 +3163,7 @@ Residuals: at $x = 0$, $1 - 7/6 = -1/6$; at $x = 1$, $2 - 5/3 = 1/3$; at $x = 2$
 
 Compare with the naive line $y = x + 1$: residuals $0, 0, -1$, sum of squares $1 > 1/6$. Least squares really is better.
 
-**Lesson.** Least squares = project $b$ onto the column space, and the normal equations are the statement "residual is orthogonal to every column". If the columns are dependent, $A^{T}A$ is singular and the answer is a whole family, not a point.`,
+Least squares = project $b$ onto the column space, and the normal equations are the statement "residual is orthogonal to every column". If the columns are dependent, $A^{T}A$ is singular and the answer is a whole family, not a point.`,
       },
       {
         title: "Conditioning and Gauss–Seidel convergence",
@@ -3184,7 +3184,7 @@ The iterates approach $(0.0909, 0.6364)$. Convergence is guaranteed because $A$ 
 
 Now a warning about conditioning. For $B = \\begin{pmatrix} 1 & 1 \\\\ 1 & 1.0001 \\end{pmatrix}$ and $b = (2, 2.0001)$, the solution is $x = (1,1)$. Change only the last digit to $b = (2, 2.0002)$ and the solution becomes $(0, 2)$: a relative change of about $5 \\times 10^{-5}$ in the data produced a 100% change in the answer. The condition number is roughly $4 \\times 10^{4}$, so about four digits are lost. The matrix is not singular, but numerically it behaves almost like one: its rows are nearly equal.
 
-**Lesson.** Diagonal dominance buys convergence; the condition number measures how much you should trust the answer. Iterative convergence depends on the matrix, not on $b$.`,
+Diagonal dominance buys convergence; the condition number measures how much you should trust the answer. Iterative convergence depends on the matrix, not on $b$.`,
       },
       {
         title: "Markov chain convergence and its rate",
@@ -3204,7 +3204,7 @@ so after five steps $x_5 = (2/3, 1/3) + 0.16807(1/3, -1/3) \\approx (0.7227, 0.2
 
 **Try it.** In the lab, set the sliders to $a = 0.1$, $b = 0.2$ and press Step; compare the displayed values with the table above. Then try "Absorbing": $P = I$, every vector is stationary, and the limit depends on the starting point.
 
-**Lesson.** For a regular chain the limit is independent of the start: $P^{k} \\to$ a matrix with every column equal to $\\pi$. The rate is the largest eigenvalue below 1 in absolute value.`,
+For a regular chain the limit is independent of the start: $P^{k} \\to$ a matrix with every column equal to $\\pi$. The rate is the largest eigenvalue below 1 in absolute value.`,
       },
       {
         title: "SVD of a symmetric 2 × 2 matrix and rank-1 approximation",
@@ -3222,7 +3222,7 @@ Best rank-1 approximation by Eckart–Young: $A_1 = \\sigma_1 u_1v_1^{T} = 4 \\c
 
 The error is $A - A_1 = \\begin{pmatrix} 1 & -1 \\\\ -1 & 1 \\end{pmatrix}$, whose 2-norm is 2 $= \\sigma_2$ and whose Frobenius norm is also 2. No rank-1 matrix can do better: the error norm equals the discarded singular value.
 
-**Lesson.** Singular values are nonnegative square roots of eigenvalues of $A^{T}A$; truncation gives the provably best low-rank compression, which is why SVD underlies PCA, compression and latent-factor models.`,
+Singular values are nonnegative square roots of eigenvalues of $A^{T}A$; truncation gives the provably best low-rank compression, which is why SVD underlies PCA, compression and latent-factor models.`,
       },
       {
         title: "The invertibility web on a singular 3 × 3 matrix",
@@ -3238,7 +3238,7 @@ Consistency depends on $b$. The column space satisfies the relation "second coor
 - $b = (1,0,0)$: $0 \\neq 2 \\cdot 1$, inconsistent; no solution.
 - $b = 0$: the null space, a line.
 
-**Lesson.** $\\det A = 0$ settles *uniqueness* but not *existence*: a singular system can have no solution or infinitely many. Rank of $A$ versus rank of $[A \\mid b]$ makes the distinction.`,
+$\\det A = 0$ settles *uniqueness* but not *existence*: a singular system can have no solution or infinitely many. Rank of $A$ versus rank of $[A \\mid b]$ makes the distinction.`,
       },
       {
         title: "Kernel, image and a non-subspace",
@@ -3259,7 +3259,7 @@ $\\ker T = \\{(0,t,t) : t \\in \\mathbb{R}\\} = \\operatorname{span}\\{(0,1,1)\\
 **Why the kernel is a subspace.** $T(0,0,0) = (0,0)$, so $0 \\in \\ker T$. If $T(u) = 0$ and $T(w) = 0$, linearity gives $T(u + w) = T(u) + T(w) = 0$ and $T(cu) = cT(u) = 0$. Closed under addition and scaling, nonempty: a subspace.
 (Similarly the image is a subspace: it contains $0$ and is closed under the same operations.)
 
-**Lesson.** Kernel = null space, image = column space. With $n$ inputs: $\\dim\\ker T + \\dim\\operatorname{im} T = n$. A map is injective exactly when its kernel is $\\{0\\}$, and surjective exactly when its rank is the dimension of the codomain.`,
+Kernel = null space, image = column space. With $n$ inputs: $\\dim\\ker T + \\dim\\operatorname{im} T = n$. A map is injective exactly when its kernel is $\\{0\\}$, and surjective exactly when its rank is the dimension of the codomain.`,
       },
     ],
     exam: [
@@ -3276,7 +3276,7 @@ Rank–nullity for an $m \\times n$ matrix: $\\operatorname{rank} A + \\operator
 
 What the other numbers mean: the left null space has dimension $m - r = 4 - 3 = 1$, and the row space and column space both have dimension 3. Option (C) 4 is the number of rows, a classic mix-up; option (D) 1 is the left nullity.
 
-Trap: nullity counts free variables (columns without pivots), not rows minus pivots. In elimination, 3 pivot columns leave 3 free columns.`,
+Nullity counts free variables (columns without pivots), not rows minus pivots. In elimination, 3 pivot columns leave 3 free columns.`,
       },
       {
         question: `GATE-style MCQ (1 mark). $A$ is a $3 \\times 3$ matrix with $\\det A = 2$. What is $\\det(2A)$?
@@ -3291,7 +3291,7 @@ Scaling the whole matrix by 2 multiplies each of the 3 rows by 2, and each row s
 
 In general $\\det(cA) = c^{n}\\det A$ for an $n \\times n$ matrix. Option (A) forgets the exponent entirely, and (B) 6 is $3 \\cdot 2$, as if only one row were scaled.
 
-Trap: distinguish $\\det(2A)$ from $\\det(2I) \\cdot \\det A$; they happen to agree here because $\\det(2I) = 8$ for $n = 3$, but the row argument is what generalises.`,
+Distinguish $\\det(2A)$ from $\\det(2I) \\cdot \\det A$; they happen to agree here because $\\det(2I) = 8$ for $n = 3$, but the row argument is what generalises.`,
       },
       {
         question: `GATE-style MCQ (1 mark). Which of the following matrices is diagonalisable over $\\mathbb{R}$?
@@ -3307,7 +3307,7 @@ Trap: distinguish $\\det(2A)$ from $\\det(2I) \\cdot \\det A$; they happen to ag
 - **(C)** is a 90° rotation. Its characteristic polynomial is $\\lambda^{2} + 1$, with eigenvalues $\\pm i$: no real eigenvalues, so not diagonalisable over $\\mathbb{R}$ (it is over $\\mathbb{C}$).
 - **(D)** is a shear-type Jordan block with eigenvalue 2 repeated and only one eigenvector: defective.
 
-Trap: "it has 2 eigenvalues counting multiplicity" does not imply diagonalisable. The test is whether there are $n$ independent eigenvectors, i.e. geometric multiplicity equals algebraic multiplicity for every eigenvalue.`,
+"it has 2 eigenvalues counting multiplicity" does not imply diagonalisable. The test is whether there are $n$ independent eigenvectors, i.e. geometric multiplicity equals algebraic multiplicity for every eigenvalue.`,
       },
       {
         question: `GATE-style MCQ (1 mark). $A = \\begin{pmatrix} 0 & 1 \\\\ 1 & 0 \\end{pmatrix}$. Which statement about an $LU$ factorisation with unit lower-triangular $L$ is correct?
@@ -3324,7 +3324,7 @@ With a row exchange $P = \\begin{pmatrix} 0 & 1 \\\\ 1 & 0 \\end{pmatrix}$, $PA 
 
 (A) is false because $A$ is not upper triangular. (B) is a classic false implication: invertibility does not guarantee an LU without pivoting; it only guarantees $PA = LU$ with partial pivoting. (D) is false: $\\det A = -1 \\neq 0$, so $A$ is invertible.
 
-Trap: LU with pivoting always exists for invertible matrices; plain LU needs nonzero leading principal minors.`,
+LU with pivoting always exists for invertible matrices; plain LU needs nonzero leading principal minors.`,
       },
       {
         question: `GATE-style MCQ (1 mark). $A$ is an $m \\times n$ matrix with $m > n$ and full column rank, and $\\hat{x}$ minimises $\\lVert Ax - b \\rVert_2$. Which statement is TRUE?
@@ -3339,7 +3339,7 @@ The least-squares problem is "project $b$ onto the column space $C(A)$". At the 
 
 Full column rank makes $A^{T}A$ (an $n \\times n$ matrix) invertible, so $\\hat{x} = (A^{T}A)^{-1}A^{T}b$ is unique, and (B) is false. (C) is false whenever $b \\notin C(A)$, which is typical when $m > n$. (D) is false: the method is defined by the 2-norm; the 1-norm minimiser is a different (median-like) estimator.
 
-Trap: the residual is orthogonal to $C(A)$, not to $\\hat{x}$, and it is generally nonzero.`,
+The residual is orthogonal to $C(A)$, not to $\\hat{x}$, and it is generally nonzero.`,
       },
       {
         question: `GATE-style MCQ (1 mark). A 2-state Markov chain has transition matrix $P = \\begin{pmatrix} 0.5 & 0.4 \\\\ 0.5 & 0.6 \\end{pmatrix}$ (columns sum to 1). Its stationary distribution $\\pi$ is:
@@ -3356,7 +3356,7 @@ Check: $P\\pi = (0.5 \\cdot 4/9 + 0.4 \\cdot 5/9,\\ 0.5 \\cdot 4/9 + 0.6 \\cdot 
 
 The general 2-state formula for $\\begin{pmatrix} 1-a & b \\\\ a & 1-b \\end{pmatrix}$ is $\\pi = (b, a)/(a+b)$; here $a = 0.5$, $b = 0.4$.
 
-Trap: $(0.5, 0.5)$ is uniform, but $P$ is not symmetric; $(0.4, 0.6)$ is a row of $P$, not its stationary vector. And $(5/9, 4/9)$ swaps the coordinates.`,
+$(0.5, 0.5)$ is uniform, but $P$ is not symmetric; $(0.4, 0.6)$ is a row of $P$, not its stationary vector. And $(5/9, 4/9)$ swaps the coordinates.`,
       },
       {
         question: `GATE-style MCQ (1 mark). For a real $m \\times n$ matrix $A$, which statement is TRUE?
@@ -3374,7 +3374,7 @@ Why the others fail:
 - **(C)** is false for non-symmetric matrices: only normal matrices are orthogonally diagonalisable.
 - **(D)** is false for rectangular matrices (eigenvalues are not even defined) and for defective matrices: the Jordan block $\\begin{pmatrix} 1 & 1 \\\\ 0 & 1 \\end{pmatrix}$ has one nonzero eigenvalue but rank 2.
 
-Trap: singular values are not eigenvalues, and their squares are eigenvalues of $A^{T}A$, not of $A$.`,
+Singular values are not eigenvalues, and their squares are eigenvalues of $A^{T}A$, not of $A$.`,
       },
       {
         question: `GATE-style MCQ (1 mark). For which values of $k$ are the vectors $(1,0,1)$, $(0,1,1)$, $(1,1,k)$ linearly independent?
@@ -3391,7 +3391,7 @@ The vectors are independent exactly when the determinant is nonzero, i.e. $k \\n
 
 At $k = 2$: the third vector is $(1,1,2) = (1,0,1) + (0,1,1)$, so the set is dependent and spans only a plane.
 
-Trap: independence is about the determinant/rank, not about whether individual entries are zero. $k = 0$ is perfectly independent.`,
+Independence is about the determinant/rank, not about whether individual entries are zero. $k = 0$ is perfectly independent.`,
       },
       {
         question: `GATE-style written question (2 marks). For which values of $k$ does the system
@@ -3410,7 +3410,7 @@ $\\left[\\begin{array}{ccc|c} 1 & 1 & 1 & 3 \\\\ 0 & 1 & 2 & 3 \\\\ 0 & 0 & k-7 
 - **(b) No solution:** never in this system: when $k = 7$ the last row is all zeros including the right side ($0 = 0$), not $0 = c$ with $c \\neq 0$.
 - **(c) Infinitely many:** $k = 7$, rank $2 < 3$. With $z = t$: $y = 3 - 2t$, $x = 3 - y - t = t$. Solution set $(0,3,0) + t(1,-2,1)$.
 
-Trap: you must reduce the augmented matrix, not just the coefficient matrix; consistency is decided by whether the augmented column gains a pivot.`,
+You must reduce the augmented matrix, not just the coefficient matrix; consistency is decided by whether the augmented column gains a pivot.`,
       },
       {
         question: `GATE-style written question (2 marks). For $A = \\begin{pmatrix} 4 & 1 \\\\ 2 & 3 \\end{pmatrix}$, find $A^{5}$ using diagonalisation.`,
@@ -3429,7 +3429,7 @@ So $A^{5} = \\begin{pmatrix} 2094 & 1031 \\\\ 2062 & 1063 \\end{pmatrix}$.
 
 Check by repeated multiplication: $A^{2} = \\begin{pmatrix} 18 & 7 \\\\ 14 & 11 \\end{pmatrix}$, $A^{3} = \\begin{pmatrix} 86 & 39 \\\\ 78 & 47 \\end{pmatrix}$, $A^{4} = \\begin{pmatrix} 422 & 203 \\\\ 406 & 219 \\end{pmatrix}$, and $A^{5}$ as above. ✓
 
-Trap: $D^{5}$ powers each eigenvalue, not the matrix; and the eigenvector matrix must be invertible (it is, because the eigenvalues are distinct).`,
+$D^{5}$ powers each eigenvalue, not the matrix; and the eigenvector matrix must be invertible (it is, because the eigenvalues are distinct).`,
       },
       {
         question: `GATE-style written question (2 marks). Let $A = \\begin{pmatrix} 1 & 1 & 1 \\\\ 1 & k & 1 \\\\ 1 & 1 & k \\end{pmatrix}$. Find $\\operatorname{rank} A$ for every real $k$, and state when $Ax = 0$ has a nontrivial solution.`,
@@ -3443,7 +3443,7 @@ So a nontrivial solution exists exactly when $k = 1$.
 
 Check the middle case: for $k = 1$ the determinant is 0, rank 1; for $k \\neq 1$ rank is 3. There is no $k$ giving rank 2: away from $k = 1$ the matrix is invertible, and at $k = 1$ all three rows coincide, so the rank drops all the way to 1.
 
-Trap: rank can drop by more than 1 when a parameter makes several rows coincide; always test the value where the determinant vanishes rather than assuming rank $n - 1$.`,
+Rank can drop by more than 1 when a parameter makes several rows coincide; always test the value where the determinant vanishes rather than assuming rank $n - 1$.`,
       },
       {
         question: `GATE-style written question (2 marks).
@@ -3457,7 +3457,7 @@ $A^{T}A = \\begin{pmatrix} 1+1 & 1 \\\\ 1 & 1+1 \\end{pmatrix} = \\begin{pmatrix
 By symmetry $\\hat{x} = (2/3, 2/3)$, and the projection is $A\\hat{x} = (2/3, 2/3, 4/3)$.
 Residual: $b - A\\hat{x} = (1/3, 1/3, -1/3)$, orthogonal to both columns: $1/3 - 1/3 = 0$ each. ✓
 
-Trap: projection onto a set of columns is not the average of the columns; it requires solving the normal equations (or using an orthonormal basis).`,
+Projection onto a set of columns is not the average of the columns; it requires solving the normal equations (or using an orthonormal basis).`,
       },
       {
         question: `GATE-style written question (2 marks). Find $P$, $L$ and $U$ with $PA = LU$ for $A = \\begin{pmatrix} 0 & 2 & 1 \\\\ 1 & 1 & 0 \\\\ 2 & 0 & 1 \\end{pmatrix}$ using partial pivoting.`,
@@ -3475,7 +3475,7 @@ $A = \\begin{pmatrix} 2 & 0 & 1 \\\\ 0 & 2 & 1 \\\\ 0 & 0 & -1 \\end{pmatrix}$, 
 
 So $U = \\begin{pmatrix} 2 & 0 & 1 \\\\ 0 & 2 & 1 \\\\ 0 & 0 & -1 \\end{pmatrix}$ and $P$, $L$ as above. Verify: $PA$ permutes the rows of $A$ to $(R_3, R_1, R_2) = \\begin{pmatrix} 2 & 0 & 1 \\\\ 0 & 2 & 1 \\\\ 1 & 1 & 0 \\end{pmatrix}$, and $LU$ equals that. ✓ Also $\\det A = \\det P \\cdot \\det L \\cdot \\det U = (-1)(1)(-4) = 4$.
 
-Trap: when swapping rows, you must swap the already-computed multipliers in $L$ as well, and update $P$; forgetting this breaks $PA = LU$.`,
+When swapping rows, you must swap the already-computed multipliers in $L$ as well, and update $P$; forgetting this breaks $PA = LU$.`,
       },
       {
         question: `GATE-style written question (2 marks). Classify each quadratic form as positive definite, positive semidefinite, indefinite or negative definite:
@@ -3490,7 +3490,7 @@ Trap: when swapping rows, you must swap the already-computed multipliers in $L$ 
 
 **(iii)** $A = \\begin{pmatrix} 1 & 1 \\\\ 1 & 1 \\end{pmatrix}$: eigenvalues 2 and 0, determinant 0. **Positive semidefinite but not definite**: $Q_3 = (x+y)^{2} \\ge 0$, and $Q_3(1,-1) = 0$ with $(1,-1) \\neq 0$.
 
-Trap: positive diagonal entries do not imply positive definite (see (i)); you need eigenvalues or the leading-minor test, and semidefinite allows zero eigenvalues.`,
+Positive diagonal entries do not imply positive definite (see (i)); you need eigenvalues or the leading-minor test, and semidefinite allows zero eigenvalues.`,
       },
       {
         question: `GATE-style written question (2 marks). (a) For $A = \\begin{pmatrix} 4 & 1 \\\\ 1 & 3 \\end{pmatrix}$, do Jacobi and Gauss–Seidel converge? (b) For $B = \\begin{pmatrix} 1 & 2 \\\\ 2 & 1 \\end{pmatrix}$, do they? Compute spectral radii where possible.`,
@@ -3498,7 +3498,7 @@ Trap: positive diagonal entries do not imply positive definite (see (i)); you ne
 
 **(b)** $B$ is not diagonally dominant ($1 < 2$). Jacobi matrix $-D^{-1}(L+U) = \\begin{pmatrix} 0 & -2 \\\\ -2 & 0 \\end{pmatrix}$ has eigenvalues $\\pm 2$, radius $2 > 1$: **diverges**. Gauss–Seidel: $D - L = \\begin{pmatrix} 1 & 0 \\\\ 2 & 1 \\end{pmatrix}$, $U = \\begin{pmatrix} 0 & 2 \\\\ 0 & 0 \\end{pmatrix}$, so $-(D-L)^{-1}U = -\\begin{pmatrix} 1 & 0 \\\\ -2 & 1 \\end{pmatrix}\\begin{pmatrix} 0 & 2 \\\\ 0 & 0 \\end{pmatrix} = \\begin{pmatrix} 0 & -2 \\\\ 0 & 4 \\end{pmatrix}$ with eigenvalues 0 and 4, radius $4 > 1$: **diverges**.
 
-Trap: diagonal dominance is sufficient, not necessary, and it can fail while a method still converges; when it fails you must compute the spectral radius. Also convergence does not depend on the right-hand side.`,
+Diagonal dominance is sufficient, not necessary, and it can fail while a method still converges; when it fails you must compute the spectral radius. Also convergence does not depend on the right-hand side.`,
       },
       {
         question: `GATE-style written question (2 marks). Apply power iteration to $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$ starting from $x_0 = (1,0)$.
@@ -3512,7 +3512,7 @@ $Ax_1 = (2 \\cdot 0.894 + 0.447,\\ 0.894 + 2 \\cdot 0.447) = (2.236, 1.789)$, no
 
 **(c)** $(1,-1)$ is exactly the eigenvector for $\\lambda = 1$, so it never changes: $Ax_0 = (1,-1)$. Power iteration converges to the dominant eigenvector only when the starting vector has a nonzero component along it; here that component is zero. In floating point, roundoff would eventually reintroduce a tiny component, and the iterate would slowly drift toward $(1,1)$, but the exact arithmetic stays put.
 
-Trap: the method finds the *dominant* eigenvalue, not the eigenvalue closest to the starting guess, and it fails silently when the start is orthogonal to the dominant eigenspace.`,
+The method finds the *dominant* eigenvalue, not the eigenvalue closest to the starting guess, and it fails silently when the start is orthogonal to the dominant eigenspace.`,
       },
       {
         question: `GATE-style written question (2 marks). For $A = \\begin{pmatrix} 1 & 2 \\\\ 2 & 1 \\end{pmatrix}$:
@@ -3528,7 +3528,7 @@ Singular values: $A^{T}A = A^{2} = \\begin{pmatrix} 5 & 4 \\\\ 4 & 5 \\end{pmatr
 $A_1 = 3u_1u_1^{T} = \\frac{3}{2}\\begin{pmatrix} 1 & 1 \\\\ 1 & 1 \\end{pmatrix} = \\begin{pmatrix} 1.5 & 1.5 \\\\ 1.5 & 1.5 \\end{pmatrix}$.
 The error is $A - A_1 = \\begin{pmatrix} -0.5 & 0.5 \\\\ 0.5 & -0.5 \\end{pmatrix}$, whose 2-norm is $1 = \\sigma_2$, the Eckart–Young bound. ✓
 
-Trap: do not use eigenvalues directly for singular values unless the matrix is normal/symmetric; here $|-1|$ happens to work, but the general recipe is $\\sigma_i = \\sqrt{\\lambda_i(A^{T}A)}$.`,
+Do not use eigenvalues directly for singular values unless the matrix is normal/symmetric; here $|-1|$ happens to work, but the general recipe is $\\sigma_i = \\sqrt{\\lambda_i(A^{T}A)}$.`,
       },
       {
         question: `GATE-style written question (2 marks). $T(x,y,z) = (x - y,\\ y - z)$.
@@ -3546,7 +3546,7 @@ Trap: do not use eigenvalues directly for singular values unless the matrix is n
 
 **(d)** No. $W$ contains $(1,0,0)$ and $(0,1,0)$, but their sum $(1,1,0)$ is in $W$; take instead $(1,0,1) \\in W$ and $(0,1,0) \\in W$: their sum is $(1,1,1) \\notin W$ since $1 \\cdot 1 \\cdot 1 = 1 \\neq 0$. So $W$ is not closed under addition. (It is also not homogeneous in a useful way: $(1,0,1)$ is in $W$ but $2(1,0,1)$ is too; the failure is addition.)
 
-Trap: "contains 0 and looks symmetric" is not enough; check closure explicitly or identify the set as a known null space/span.`,
+"contains 0 and looks symmetric" is not enough; check closure explicitly or identify the set as a known null space/span.`,
       },
     ],
     cheat: [
@@ -3832,9 +3832,9 @@ If $\\lim_{x\\to a} f(x) = L$ and $\\lim_{x\\to a} g(x) = M$, then limits respec
 
 When substitution produces $\\frac{0}{0}$ (or another **indeterminate form**), the limit may still exist: the expression needs rewriting, not the conclusion "does not exist". Standard repairs are factoring, multiplying by conjugates, using trig identities, or L'Hôpital's rule later in the chapter.
 
-> **Common trap.** $\\frac{0}{0}$ is not a value and not automatically a limit of 0 or "undefined". For $\\lim_{x\\to 1}\\frac{x^2-1}{x-1}$ the quotient is $\\frac{0}{0}$ at 1, but factoring gives $x + 1 \\to 2$.
+> **Common mistake.** $\\frac{0}{0}$ is not a value and not automatically a limit of 0 or "undefined". For $\\lim_{x\\to 1}\\frac{x^2-1}{x-1}$ the quotient is $\\frac{0}{0}$ at 1, but factoring gives $x + 1 \\to 2$.
 
-**Quick self-check.** $\\lim_{x\\to 3}(x^2 - 2x + 1) = 9 - 6 + 1 = 4$ by substitution, and $\\lim_{x\\to 0}(1+x)^{1/x} = e$ is a standard form.`,
+**Check.** $\\lim_{x\\to 3}(x^2 - 2x + 1) = 9 - 6 + 1 = 4$ by substitution, and $\\lim_{x\\to 0}(1+x)^{1/x} = e$ is a standard form.`,
       },
       {
         title: "One-sided limits, infinite limits and standard limits",
@@ -3856,9 +3856,9 @@ For large $x$, $\\lim_{x\\to\\infty} f(x)$ describes end behaviour and horizonta
 
 $\\lim_{x\\to 0}\\frac{\\sin x}{x} = 1$, $\\lim_{x\\to 0}\\frac{1-\\cos x}{x^2} = \\frac12$, $\\lim_{x\\to 0}\\frac{e^x-1}{x} = 1$, $\\lim_{x\\to 0}\\frac{\\ln(1+x)}{x} = 1$, and $\\lim_{x\\to 0}(1+x)^{1/x} = e$ (equivalently $(1+1/n)^n \\to e$).
 
-> **Common trap.** $\\lim_{x\\to 0} \\sin(1/x)$ exists neither as a finite nor an infinite limit: the function oscillates forever between −1 and 1. Unboundedness and oscillation are different failures.
+> **Common mistake.** $\\lim_{x\\to 0} \\sin(1/x)$ exists neither as a finite nor an infinite limit: the function oscillates forever between −1 and 1. Unboundedness and oscillation are different failures.
 
-**Quick self-check.** $\\lim_{x\\to 0}\\frac{\\sin 5x}{x} = 5\\lim_{x\\to 0}\\frac{\\sin 5x}{5x} = 5$, using the standard limit with $u = 5x$.`,
+**Check.** $\\lim_{x\\to 0}\\frac{\\sin 5x}{x} = 5\\lim_{x\\to 0}\\frac{\\sin 5x}{5x} = 5$, using the standard limit with $u = 5x$.`,
       },
       {
         title: "Continuity and its consequences",
@@ -3878,9 +3878,9 @@ Sums, products, quotients (where the denominator is nonzero) and compositions of
 - **Infinite:** a vertical asymptote, e.g. $1/x$ at 0.
 - **Oscillatory:** $\\sin(1/x)$ at 0, where no limit exists at all.
 
-> **Common trap.** Continuity is a pointwise property and can fail at a single point while holding everywhere else. A function can be discontinuous and still have a limit there (a removable discontinuity).
+> **Common mistake.** Continuity is a pointwise property and can fail at a single point while holding everywhere else. A function can be discontinuous and still have a limit there (a removable discontinuity).
 
-**Quick self-check.** For $f(x) = \\frac{x^2-4}{x-2}$ when $x \\neq 2$ and $f(2) = k$: the limit at 2 is $4$, so $k = 4$ makes $f$ continuous; any other $k$ is a removable discontinuity.`,
+**Check.** For $f(x) = \\frac{x^2-4}{x-2}$ when $x \\neq 2$ and $f(2) = k$: the limit at 2 is $4$, so $k = 4$ makes $f$ continuous; any other $k$ is a removable discontinuity.`,
       },
       {
         title: "The derivative as an instantaneous rate",
@@ -3900,9 +3900,9 @@ The tangent line at $a$ is $y = f(a) + f'(a)(x - a)$, the best linear approximat
 
 Notation: $f'(x)$, $\\frac{df}{dx}$, $\\dot{f}$ for time derivatives; $f''$ for the derivative of the derivative.
 
-> **Common trap.** The derivative at $a$ is a *number*, not the function $f'$. Writing $f'(x)$ and evaluating at $a$ is different from writing the slope of a particular secant. Also, the limit must be two-sided: if the left and right difference quotients disagree, the derivative does not exist.
+> **Common mistake.** The derivative at $a$ is a *number*, not the function $f'$. Writing $f'(x)$ and evaluating at $a$ is different from writing the slope of a particular secant. Also, the limit must be two-sided: if the left and right difference quotients disagree, the derivative does not exist.
 
-**Quick self-check.** For $f(x) = x^2$, $\\frac{(a+h)^2 - a^2}{h} = 2a + h \\to 2a$, so $f'(a) = 2a$; the tangent at $a = 1$ is $y = 1 + 2(x - 1) = 2x - 1$.`,
+**Check.** For $f(x) = x^2$, $\\frac{(a+h)^2 - a^2}{h} = 2a + h \\to 2a$, so $f'(a) = 2a$; the tangent at $a = 1$ is $y = 1 + 2(x - 1) = 2x - 1$.`,
       },
       {
         title: "Differentiation rules and higher derivatives",
@@ -3928,9 +3928,9 @@ For $y = x^x$ ($x > 0$): take logs first, $\\ln y = x\\ln x$, so $y'/y = \\ln x 
 
 $f''$ is the derivative of $f'$: the rate of change of the slope, used for concavity and the second-derivative test. $f'''$, $f^{(4)}$, … continue; for $x^n$ the $k$-th derivative is $n(n-1)\\cdots(n-k+1)x^{n-k}$ (zero after $k > n$).
 
-> **Common traps.** $(fg)' \\neq f'g'$; $(f(g(x)))' \\neq f'(g(x))$ alone (missing $g'$); and $\\frac{d}{dx}(f/g)$ is not $f'/g'$. Also $\\ln x$ is only differentiable for $x > 0$, and $\\arcsin$ only on $(-1,1)$.
+> **Common mistakes.** $(fg)' \\neq f'g'$; $(f(g(x)))' \\neq f'(g(x))$ alone (missing $g'$); and $\\frac{d}{dx}(f/g)$ is not $f'/g'$. Also $\\ln x$ is only differentiable for $x > 0$, and $\\arcsin$ only on $(-1,1)$.
 
-**Quick self-check.** $\\frac{d}{dx}\\left[(x^2+3x)\\sin x\\right] = (2x+3)\\sin x + (x^2+3x)\\cos x$ by the product rule, and $\\frac{d}{dx} e^{\\sin x} = \\cos x\\,e^{\\sin x}$ by the chain rule.`,
+**Check.** $\\frac{d}{dx}\\left[(x^2+3x)\\sin x\\right] = (2x+3)\\sin x + (x^2+3x)\\cos x$ by the product rule, and $\\frac{d}{dx} e^{\\sin x} = \\cos x\\,e^{\\sin x}$ by the chain rule.`,
       },
       {
         title: "Differentiability versus continuity",
@@ -3956,9 +3956,9 @@ so $f$ is continuous at $a$.
 
 A subtle point: differentiability on $(a,b)$ means differentiable at every point, and that does not require $f'$ to be continuous. The classic example is $f(x) = x^2\\sin(1/x)$ for $x \\neq 0$ and $f(0) = 0$: it is differentiable at 0 with $f'(0) = 0$, but $f'$ oscillates wildly near 0 and is not continuous there.
 
-> **Common trap.** "The graph looks smooth" is not a proof. Check the difference quotient from both sides, especially at points where a formula changes (absolute values, piecewise definitions, endpoints of domains).
+> **Common mistake.** "The graph looks smooth" is not a proof. Check the difference quotient from both sides, especially at points where a formula changes (absolute values, piecewise definitions, endpoints of domains).
 
-**Quick self-check.** Is $f(x) = |x|\\,x$ differentiable at 0? Yes: for $h > 0$ the quotient is $h$, for $h < 0$ it is $-h$, and both tend to 0, so $f'(0) = 0$ (the function is $x^2$ on one side and $-x^2$ on the other).`,
+**Check.** Is $f(x) = |x|\\,x$ differentiable at 0? Yes: for $h > 0$ the quotient is $h$, for $h < 0$ it is $-h$, and both tend to 0, so $f'(0) = 0$ (the function is $x^2$ on one side and $-x^2$ on the other).`,
       },
       {
         title: "Taylor and Maclaurin expansions",
@@ -3984,9 +3984,9 @@ The **Lagrange remainder** says that for some $c$ between $a$ and $x$,
 $f(x) = P_n(x) + \\frac{f^{(n+1)}(c)}{(n+1)!}(x-a)^{n+1}$.
 So if $|f^{(n+1)}| \\le M$ on the interval, the error is at most $M|x-a|^{n+1}/(n+1)!$. For example, $e^{0.1}$ with $n = 2$: $P_2 = 1 + 0.1 + 0.005 = 1.105$, and the error is at most $e^{0.1}(0.1)^3/6 \\approx 0.000184$.
 
-> **Common trap.** A Taylor polynomial is a local approximation, not an identity. Some functions ($|x|$ at 0, or $e^{-1/x^2}$ extended by $f(0)=0$) are not faithfully represented by their Taylor series at all; others converge only inside a radius.
+> **Common mistake.** A Taylor polynomial is a local approximation, not an identity. Some functions ($|x|$ at 0, or $e^{-1/x^2}$ extended by $f(0)=0$) are not faithfully represented by their Taylor series at all; others converge only inside a radius.
 
-**Quick self-check.** The degree-4 Maclaurin polynomial of $\\cos x$ is $1 - x^2/2 + x^4/24$, and at $x = 0.2$ it gives $0.980067$ versus $\\cos 0.2 \\approx 0.980067$.`,
+**Check.** The degree-4 Maclaurin polynomial of $\\cos x$ is $1 - x^2/2 + x^4/24$, and at $x = 0.2$ it gives $0.980067$ versus $\\cos 0.2 \\approx 0.980067$.`,
       },
       {
         title: "Mean value theorems: Rolle, Lagrange and Cauchy",
@@ -4017,9 +4017,9 @@ which reduces to Lagrange when $g(x) = x$ and is the engine behind L'Hôpital's 
 - $|f'| \\le M$ ⇒ $|f(x) - f(y)| \\le M|x - y|$ (Lipschitz), the key bound for error analysis and fixed-point convergence.
 - $f(x) = f(0) + x f'(c)$ gives first-order error estimates.
 
-> **Common trap.** The hypotheses matter. $f(x) = |x|$ on $[-1,1]$ is continuous but not differentiable at 0; the average rate is 0, yet $f'$ is never 0. No $c$ works, which shows differentiability cannot be dropped. The point $c$ also need not be the midpoint or unique.
+> **Common mistake.** The hypotheses matter. $f(x) = |x|$ on $[-1,1]$ is continuous but not differentiable at 0; the average rate is 0, yet $f'$ is never 0. No $c$ works, which shows differentiability cannot be dropped. The point $c$ also need not be the midpoint or unique.
 
-**Quick self-check.** $f(x) = x^2$ on $[1,3]$: average rate $\\frac{9-1}{3-1} = 4$, and $2c = 4$ gives $c = 2 \\in (1,3)$. For $f(x) = x^3$ on $[-1,1]$: average rate 0 and $3c^2 = 0$ gives $c = 0$ (the only choice).
+**Check.** $f(x) = x^2$ on $[1,3]$: average rate $\\frac{9-1}{3-1} = 4$, and $2c = 4$ gives $c = 2 \\in (1,3)$. For $f(x) = x^3$ on $[-1,1]$: average rate 0 and $3c^2 = 0$ gives $c = 0$ (the only choice).
 
 \`\`\`widget
 {"kind":"mvt"}
@@ -4049,9 +4049,9 @@ Extrema can occur only where $f'(a) = 0$, where $f'(a)$ does not exist, or at an
 
 **Example.** $f(x) = x^3 - 3x$ on $[-2,2]$: $f' = 3x^2 - 3 = 0$ at $x = \\pm 1$. Values: $f(-2) = -2$, $f(-1) = 2$, $f(1) = -2$, $f(2) = 2$. Global max 2 (at −1 and 2), global min −2 (at 1 and −2). Note both a local max at −1 and a local min at 1, but the endpoint 2 ties the local max.
 
-> **Common traps.** Forgetting endpoints (often the true global extremum); assuming $f'=0$ implies an extremum; missing a cusp where $f'$ is undefined ($|x|$ at 0 is a minimum); and applying the second-derivative test when $f'' = 0$ without further checks.
+> **Common mistakes.** Forgetting endpoints (often the true global extremum); assuming $f'=0$ implies an extremum; missing a cusp where $f'$ is undefined ($|x|$ at 0 is a minimum); and applying the second-derivative test when $f'' = 0$ without further checks.
 
-**Quick self-check.** $f(x) = x^4$ at 0: $f' = f'' = 0$, so both tests are inconclusive directly, but $f'$ changes − → + and 0 is a global minimum.`,
+**Check.** $f(x) = x^4$ at 0: $f' = f'' = 0$, so both tests are inconclusive directly, but $f'$ changes − → + and 0 is a global minimum.`,
       },
       {
         title: "Monotonicity, concavity and curve sketching",
@@ -4079,9 +4079,9 @@ $f'' > 0$ means $f'$ is increasing: the graph is **concave up** (holds water), a
 
 For a word problem: write the quantity as a function of one variable using the constraint, state its domain, then apply the critical-point and endpoint tests. Example: a rectangle with perimeter 100 has sides $x$ and $50 - x$, area $A(x) = x(50-x)$; $A' = 50 - 2x = 0$ gives $x = 25$, and $A'' = -2 < 0$ confirms the maximum area $625$ (a square).
 
-> **Common trap.** Do not infer an inflection from $f''=0$; demand a sign change. And keep track of the domain: a formula's maximum may lie outside the physically allowed range, leaving an endpoint answer.
+> **Common mistake.** Do not infer an inflection from $f''=0$; demand a sign change. And keep track of the domain: a formula's maximum may lie outside the physically allowed range, leaving an endpoint answer.
 
-**Quick self-check.** $f(x) = x^4 - 4x^2$: $f' = 4x(x^2 - 2)$, critical points $0, \\pm\\sqrt2$; $f'' = 12x^2 - 8$, so inflections at $x = \\pm\\sqrt{2/3}$.`,
+**Check.** $f(x) = x^4 - 4x^2$: $f' = 4x(x^2 - 2)$, critical points $0, \\pm\\sqrt2$; $f'' = 12x^2 - 8$, so inflections at $x = \\pm\\sqrt{2/3}$.`,
       },
       {
         title: "Indeterminate forms and L'Hôpital's rule",
@@ -4102,9 +4102,9 @@ $\\lim_{x\\to a} \\frac{f(x)}{g(x)} = \\lim_{x\\to a} \\frac{f'(x)}{g'(x)}$.
 - $\\lim_{x\\to\\infty}\\frac{\\sin x}{x} = 0$ exists, while the derivative quotient $\\frac{\\cos x}{1}$ has no limit. The rule is one-directional: if the derivative limit exists you may conclude, but if it fails the original limit may still exist.
 - For $\\frac{e^x}{x^2}$ as $x\\to\\infty$, repeated application is fine (∞/∞ each time), but for $\\frac{x}{\\sqrt{x^2+1}}$ the derivative quotient is messy; dividing by $x$ is better.
 
-> **Common traps.** Applying the rule to a non-indeterminate form; stopping after one application when the form is still indeterminate (that is fine, just apply again); forgetting to rewrite $0\\cdot\\infty$, $\\infty-\\infty$ or exponential forms into a quotient first.
+> **Common mistakes.** Applying the rule to a non-indeterminate form; stopping after one application when the form is still indeterminate (that is fine, just apply again); forgetting to rewrite $0\\cdot\\infty$, $\\infty-\\infty$ or exponential forms into a quotient first.
 
-**Quick self-check.** $\\lim_{x\\to 0}\\frac{e^x - 1 - x}{x^2}$ (0/0) $= \\lim \\frac{e^x - 1}{2x}$ (still 0/0) $= \\lim \\frac{e^x}{2} = \\frac12$.`,
+**Check.** $\\lim_{x\\to 0}\\frac{e^x - 1 - x}{x^2}$ (0/0) $= \\lim \\frac{e^x - 1}{2x}$ (still 0/0) $= \\lim \\frac{e^x}{2} = \\frac12$.`,
       },
       {
         title: "Integration and the fundamental theorem",
@@ -4127,9 +4127,9 @@ So the definite integral is evaluated by finding an antiderivative, not by addin
 
 Linearity: $\\int (cf + g) = c\\int f + \\int g$. Additivity: $\\int_a^b + \\int_b^c = \\int_a^c$. Reversal: $\\int_a^b = -\\int_b^a$ and $\\int_a^a = 0$. Symmetry: for even $f$, $\\int_{-a}^{a} f = 2\\int_0^a f$; for odd $f$, it is 0. The average value of $f$ on $[a,b]$ is $\\frac{1}{b-a}\\int_a^b f$.
 
-> **Common traps.** $\\int f g \\neq \\left(\\int f\\right)\\left(\\int g\\right)$; the constant $C$ matters for indefinite integrals but cancels in definite ones; and the FTC requires an antiderivative valid on the whole interval (watch for discontinuities, such as $\\int_{-1}^{1} 1/x^2\\,dx$ where the integrand is undefined at 0 and the naive computation gives a negative answer).
+> **Common mistakes.** $\\int f g \\neq \\left(\\int f\\right)\\left(\\int g\\right)$; the constant $C$ matters for indefinite integrals but cancels in definite ones; and the FTC requires an antiderivative valid on the whole interval (watch for discontinuities, such as $\\int_{-1}^{1} 1/x^2\\,dx$ where the integrand is undefined at 0 and the naive computation gives a negative answer).
 
-**Quick self-check.** $\\int_0^1 x^2\\,dx = 1/3$ and $\\int_0^{\\pi}\\sin x\\,dx = 2$, both matching the geometric area.`,
+**Check.** $\\int_0^1 x^2\\,dx = 1/3$ and $\\int_0^{\\pi}\\sin x\\,dx = 2$, both matching the geometric area.`,
       },
       {
         title: "Techniques of integration",
@@ -4158,9 +4158,9 @@ If the integrand is $\\frac{P(x)}{Q(x)}$ with $\\deg P < \\deg Q$, factor $Q$ an
 
 $\\int \\frac{dx}{x} = \\ln|x|$, $\\int \\frac{dx}{x^2+a^2} = \\frac1a\\arctan\\frac{x}{a}$, $\\int \\frac{dx}{\\sqrt{a^2-x^2}} = \\arcsin\\frac{x}{a}$, $\\int \\frac{dx}{a^2-x^2} = \\frac{1}{2a}\\ln\\left|\\frac{a+x}{a-x}\\right|$.
 
-> **Common traps.** Forgetting $du$ in substitution; forgetting to convert the limits (then plugging $x$ limits into a $u$-antiderivative); using parts with a bad choice, e.g. $u = e^x$ for $\\int x e^x$; and applying partial fractions without first making the fraction proper.
+> **Common mistakes.** Forgetting $du$ in substitution; forgetting to convert the limits (then plugging $x$ limits into a $u$-antiderivative); using parts with a bad choice, e.g. $u = e^x$ for $\\int x e^x$; and applying partial fractions without first making the fraction proper.
 
-**Quick self-check.** $\\int x^2 e^{x^3}\\,dx = \\frac13 e^{x^3} + C$ by $u = x^3$, differentiated back: $\\frac13 e^{x^3}\\cdot 3x^2 = x^2e^{x^3}$. ✓`,
+**Check.** $\\int x^2 e^{x^3}\\,dx = \\frac13 e^{x^3} + C$ by $u = x^3$, differentiated back: $\\frac13 e^{x^3}\\cdot 3x^2 = x^2e^{x^3}$. ✓`,
       },
       {
         title: "Improper integrals and convergence",
@@ -4182,9 +4182,9 @@ If $0 \\le f \\le g$ eventually and $\\int g$ converges, then $\\int f$ converge
 
 For $\\int_2^\\infty \\frac{dx}{x\\ln x}$, substitute $u = \\ln x$: $\\int \\frac{du}{u}$ diverges, so the original diverges. For $\\int_1^\\infty \\frac{dx}{x^2+1}$, compare with $1/x^2$ to conclude convergence (it equals $\\pi/2$).
 
-> **Common traps.** Ignoring a singularity in the middle of the interval; treating a divergent improper integral as a number by blindly applying the antiderivative; and assuming that an integrand tending to 0 makes the integral converge (the integral of 1/x tends to a divergent logarithm).
+> **Common mistakes.** Ignoring a singularity in the middle of the interval; treating a divergent improper integral as a number by blindly applying the antiderivative; and assuming that an integrand tending to 0 makes the integral converge (the integral of 1/x tends to a divergent logarithm).
 
-**Quick self-check.** $\\int_0^\\infty e^{-x}\\,dx = \\lim_{R\\to\\infty}(1 - e^{-R}) = 1$: converges, even over an infinite interval, because the tail decays fast.`,
+**Check.** $\\int_0^\\infty e^{-x}\\,dx = \\lim_{R\\to\\infty}(1 - e^{-R}) = 1$: converges, even over an infinite interval, because the tail decays fast.`,
       },
       {
         title: "Sequences, series and convergence tests",
@@ -4204,9 +4204,9 @@ For $\\int_2^\\infty \\frac{dx}{x\\ln x}$, substitute $u = \\ln x$: $\\int \\fra
 
 $\\sum a_n$ is **absolutely convergent** if $\\sum|a_n|$ converges; absolute convergence implies convergence. $\\sum (-1)^n/n$ converges (alternating test) but $\\sum 1/n$ diverges, so it is only **conditionally** convergent. Rearranging a conditionally convergent series can change its sum; absolutely convergent series can be rearranged freely.
 
-> **Common trap.** "The terms go to 0" is necessary, not sufficient. Also the ratio test tells you nothing at the boundary $\\rho = 1$; fall back to p-series or comparison there.
+> **Common mistake.** "The terms go to 0" is necessary, not sufficient. Also the ratio test tells you nothing at the boundary $\\rho = 1$; fall back to p-series or comparison there.
 
-**Quick self-check.** $\\sum_{n\\ge 0} (1/2)^n = 2$; $\\sum_{n\\ge 1} 1/n^2$ converges; $\\sum_{n\\ge 1} 1/n$ diverges; $\\sum_{n\\ge 1} (-1)^{n+1}/n = \\ln 2$.`,
+**Check.** $\\sum_{n\\ge 0} (1/2)^n = 2$; $\\sum_{n\\ge 1} 1/n^2$ converges; $\\sum_{n\\ge 1} 1/n$ diverges; $\\sum_{n\\ge 1} (-1)^{n+1}/n = \\ln 2$.`,
       },
       {
         title: "Growth rates and asymptotics",
@@ -4237,9 +4237,9 @@ Logarithm base does not matter for $\\Theta$ (a change of base is a constant), a
 
 The same function can look different at different scales: insertion sort is $\\Theta(n^2)$ worst case but $\\Theta(n)$ on nearly sorted input; mergesort is always $\\Theta(n\\log n)$ but uses more memory. Sums of the hierarchy are dominated by their largest term: $n^2 + n\\log n + 5 = \\Theta(n^2)$.
 
-> **Common traps.** $O$ is an upper bound, not equality ($n = O(n^2)$ is true); writing $f = O(g)$ is abuse of notation (formally $f \\in O(g)$); $\\log(n!)$ is $\\Theta(n\\log n)$, not $O(\\log n)$; and exponentials with different bases are not the same order: $(2/3)^n \\to 0$, so $2^n = o(3^n)$, and different bases give different exponential classes.
+> **Common mistakes.** $O$ is an upper bound, not equality ($n = O(n^2)$ is true); writing $f = O(g)$ is abuse of notation (formally $f \\in O(g)$); $\\log(n!)$ is $\\Theta(n\\log n)$, not $O(\\log n)$; and exponentials with different bases are not the same order: $(2/3)^n \\to 0$, so $2^n = o(3^n)$, and different bases give different exponential classes.
 
-**Quick self-check.** Sort $\\sqrt n$, $n$, $\\log n$, $n\\log n$, $2^n$: $\\log n \\prec \\sqrt n \\prec n \\prec n\\log n \\prec 2^n$.`,
+**Check.** Sort $\\sqrt n$, $n$, $\\log n$, $n\\log n$, $2^n$: $\\log n \\prec \\sqrt n \\prec n \\prec n\\log n \\prec 2^n$.`,
       },
       {
         title: "Numerical root finding and quadrature",
@@ -4262,9 +4262,9 @@ For $\\sqrt2$ (root of $x^2 - 2$): bisection on $[1,2]$ gives $1.5, 1.25, 1.375,
 
 Solving $x = g(x)$ by iteration $x_{k+1} = g(x_k)$ converges to a fixed point $x^*$ when $|g'(x^*)| < 1$ (locally); the error shrinks by roughly $|g'(x^*)|$ per step. Newton is the fixed-point iteration $g(x) = x - f(x)/f'(x)$, whose derivative at a simple root is 0, which is why it converges so fast.
 
-> **Common traps.** Newton is not guaranteed: $x_0$ near a stationary point gives a huge or undefined step, and symmetric cycles exist (e.g. $f(x) = x^3 - 2x + 2$ from 0 goes to 0 after two steps). Bisection is guaranteed but slow; Newton is fast but fragile. Quadrature error formulas assume the stated smoothness.
+> **Common mistakes.** Newton is not guaranteed: $x_0$ near a stationary point gives a huge or undefined step, and symmetric cycles exist (e.g. $f(x) = x^3 - 2x + 2$ from 0 goes to 0 after two steps). Bisection is guaranteed but slow; Newton is fast but fragile. Quadrature error formulas assume the stated smoothness.
 
-**Quick self-check.** $\\int_0^1 x^2\\,dx$ with $n = 2$: trapezoid $\\frac12(0 + \\frac14) + \\frac12(\\frac14 + 1) \\cdot \\frac12$ ... compute: $h = 1/2$, $T = \\frac{h}{2}[f(0) + 2f(0.5) + f(1)] = \\frac14[0 + 0.5 + 1] = 0.375$. Simpson with $n=2$: $\\frac{h}{3}[0 + 4(0.25) + 1] = \\frac{1/6}{1}[2] = 1/3$, exact. Trapezoid is off by $1/24$.`,
+**Check.** $\\int_0^1 x^2\\,dx$ with $n = 2$: trapezoid $\\frac12(0 + \\frac14) + \\frac12(\\frac14 + 1) \\cdot \\frac12$ ... compute: $h = 1/2$, $T = \\frac{h}{2}[f(0) + 2f(0.5) + f(1)] = \\frac14[0 + 0.5 + 1] = 0.375$. Simpson with $n=2$: $\\frac{h}{3}[0 + 4(0.25) + 1] = \\frac{1/6}{1}[2] = 1/3$, exact. Trapezoid is off by $1/24$.`,
       },
     ],
     worked: [
@@ -4278,7 +4278,7 @@ Solving $x = g(x)$ by iteration $x_{k+1} = g(x_k)$ converges to a fixed point $x
 
 **(c)** $\\lim_{x\\to\\infty}\\frac{\\ln x}{x}$. This is $\\infty/\\infty$; L'Hôpital gives $\\frac{1/x}{1} = 1/x \\to 0$. So logarithms grow slower than any positive power of $x$ (compare with $\\sqrt x$ too).
 
-**Lesson.** Try substitution first; if it is indeterminate, factor or use a standard limit before reaching for L'Hôpital, and always check that L'Hôpital's form is genuinely $0/0$ or $\\infty/\\infty$.`,
+Try substitution first; if it is indeterminate, factor or use a standard limit before reaching for L'Hôpital, and always check that L'Hôpital's form is genuinely $0/0$ or $\\infty/\\infty$.`,
       },
       {
         title: "Continuity, discontinuities and a guaranteed root",
@@ -4288,7 +4288,7 @@ Solving $x = g(x)$ by iteration $x_{k+1} = g(x_k)$ converges to a fixed point $x
 
 **(c) Guaranteeing a root.** $g(x) = x^3 + x - 1$ is a polynomial, hence continuous on $[0,1]$. $g(0) = -1 < 0$ and $g(1) = 1 > 0$, so by the intermediate value theorem there is a root in $(0,1)$. Bisection turns the guarantee into an algorithm: the midpoint $g(0.5) = -0.375 < 0$ moves the bracket to $[0.5,1]$; $g(0.75) = 0.171875 > 0$ moves it to $[0.5,0.75]$, and so on. Each step halves the uncertainty.
 
-**Lesson.** Continuity is what licenses "sign change ⇒ root", and it is a hypothesis you should state before invoking IVT. The classification of a discontinuity (removable, jump, infinite, oscillatory) is about the limits, not the value.`,
+Continuity is what licenses "sign change ⇒ root", and it is a hypothesis you should state before invoking IVT. The classification of a discontinuity (removable, jump, infinite, oscillatory) is about the limits, not the value.`,
       },
       {
         title: "Differentiability at trouble spots",
@@ -4302,7 +4302,7 @@ Solving $x = g(x)$ by iteration $x_{k+1} = g(x_k)$ converges to a fixed point $x
 
 **(d)** $f(x) = x^2\\sin(1/x)$ for $x \\neq 0$, $f(0) = 0$. At 0, $\\frac{f(h)-f(0)}{h} = h\\sin(1/h) \\to 0$ by the squeeze theorem ($|h\\sin(1/h)| \\le |h|$), so $f'(0) = 0$. Yet for $x \\neq 0$, $f'(x) = 2x\\sin(1/x) - \\cos(1/x)$, which has no limit as $x \\to 0$. So $f$ is differentiable everywhere but $f'$ is not continuous at 0.
 
-**Lesson.** Check the two sides of the difference quotient separately, especially at a formula change or a kink. Differentiability is stronger than continuity but does not imply a continuous derivative.`,
+Check the two sides of the difference quotient separately, especially at a formula change or a kink. Differentiability is stronger than continuity but does not imply a continuous derivative.`,
       },
       {
         title: "A mixed bag of derivatives",
@@ -4320,7 +4320,7 @@ Solving $x = g(x)$ by iteration $x_{k+1} = g(x_k)$ converges to a fixed point $x
 
 **(f) Higher derivative.** $y = x^4$: $y' = 4x^3$, $y'' = 12x^2$, $y''' = 24x$, $y^{(4)} = 24$, and $y^{(5)} = 0$.
 
-**Lesson.** Identify the outermost structure first (product, quotient, composition), then recurse. The most common exam error is a missing chain factor, as in writing $(e^{\\sin x})' = e^{\\sin x}$ instead of $e^{\\sin x}\\cos x$.`,
+Identify the outermost structure first (product, quotient, composition), then recurse. The most common exam error is a missing chain factor, as in writing $(e^{\\sin x})' = e^{\\sin x}$ instead of $e^{\\sin x}\\cos x$.`,
       },
       {
         title: "Taylor estimates with honest error bounds",
@@ -4335,7 +4335,7 @@ $P_3(0.5) = 0.5 - 0.0208333 = 0.4791667$ versus $\\sin 0.5 = 0.4794255$: actual 
 
 **(c) Radius of convergence.** For $1/(1-x)$ the Maclaurin series is $1 + x + x^2 + \\cdots$, valid only for $|x|<1$. At $x = 2$ the polynomial values $1, 3, 7, 15, \\dots$ diverge while $f(2) = -1$: outside the radius, the Taylor polynomial is not even close as the degree grows.
 
-**Lesson.** A Taylor estimate is a two-part claim: a value and an error bound. The bound comes from the remainder term (Lagrange, alternating, or integral form), not from wishful thinking, and it only applies inside the radius where it is valid.`,
+A Taylor estimate is a two-part claim: a value and an error bound. The bound comes from the remainder term (Lagrange, alternating, or integral form), not from wishful thinking, and it only applies inside the radius where it is valid.`,
       },
       {
         title: "Mean value theorem, and what happens without differentiability",
@@ -4349,7 +4349,7 @@ $P_3(0.5) = 0.5 - 0.0208333 = 0.4791667$ versus $\\sin 0.5 = 0.4794255$: actual 
 
 **(d) Counting roots with Rolle.** For $f(x) = x^3 - 3x + 1$, $f' = 3x^2 - 3$ vanishes only at $\\pm1$. Between any two roots of $f$ there must be a root of $f'$ (Rolle). So $f$ has at most one root in each of $(-\\infty,-1)$, $(-1,1)$, $(1,\\infty)$: at most three. Sign checks: $f(-2) = -1$, $f(-1) = 3$, $f(1) = -1$, $f(2) = 3$. Each adjacent pair changes sign, so there is exactly one root in $(-2,-1)$, one in $(-1,1)$, and one in $(1,2)$: exactly three real roots.
 
-**Lesson.** Rolle/MVT convert information about $f'$ into information about $f$: root counts, monotonicity, and error bounds. Always check the hypotheses first; case (c) is the standard counterexample when differentiability is dropped.`,
+Rolle/MVT convert information about $f'$ into information about $f$: root counts, monotonicity, and error bounds. Always check the hypotheses first; case (c) is the standard counterexample when differentiability is dropped.`,
       },
       {
         title: "Extrema on an interval and an optimisation problem",
@@ -4363,7 +4363,7 @@ Global maximum 2 at $x = -1$ and $x = 2$; global minimum $-2$ at $x = 1$ and $x 
 
 **(c) Word problem.** A rectangle has perimeter 100. With sides $x$ and $50-x$, area $A(x) = x(50-x) = 50x - x^2$ on $(0,50)$. $A' = 50 - 2x = 0$ gives $x = 25$, and $A'' = -2 < 0$ confirms a maximum. The maximum area is $25 \\cdot 25 = 625$: a square.
 
-**Lesson.** On a closed interval, compare critical points *and* endpoints. In a word problem, write the goal as a function of one variable using the constraint, state the domain, and justify that the critical point is the extremum you want.`,
+On a closed interval, compare critical points *and* endpoints. In a word problem, write the goal as a function of one variable using the constraint, state the domain, and justify that the critical point is the extremum you want.`,
       },
       {
         title: "Every indeterminate form",
@@ -4379,7 +4379,7 @@ Global maximum 2 at $x = -1$ and $x = 2$; global minimum $-2$ at $x = 1$ and $x 
 
 **(e) A failure of L'Hôpital.** $\\lim_{x\\to\\infty}\\frac{\\sin x}{x} = 0$ by the squeeze theorem ($|\\sin x| \\le 1$), yet the derivative quotient $\\cos x$ has no limit. The rule cannot be applied, but the original limit exists: if the derivative quotient fails, the original may still succeed.
 
-**Lesson.** Identify the form first, rewrite products and powers into quotients (logs for powers), and stop relying on L'Hôpital as soon as the form is not indeterminate.`,
+Identify the form first, rewrite products and powers into quotients (logs for powers), and stop relying on L'Hôpital as soon as the form is not indeterminate.`,
       },
       {
         title: "Substitution, parts and partial fractions",
@@ -4396,7 +4396,7 @@ $\\frac12\\int_1^2 \\frac{du}{u} = \\frac12\\ln 2$.
 **(d) Partial fractions.** $\\frac{1}{x^2-1} = \\frac12\\left(\\frac{1}{x-1} - \\frac{1}{x+1}\\right)$, so
 $\\int \\frac{dx}{x^2-1} = \\frac12\\ln\\left|\\frac{x-1}{x+1}\\right| + C$.
 
-**Lesson.** Choose the technique by shape: a factor and its derivative suggest substitution; a product of unlike types (polynomial × exponential, log alone) suggests parts; a proper rational function suggests partial fractions. With definite integrals, either change the limits with the variable or convert back before substituting.`,
+Choose the technique by shape: a factor and its derivative suggest substitution; a product of unlike types (polynomial × exponential, log alone) suggests parts; a proper rational function suggests partial fractions. With definite integrals, either change the limits with the variable or convert back before substituting.`,
       },
       {
         title: "Four improper integrals",
@@ -4410,7 +4410,7 @@ $\\int \\frac{dx}{x^2-1} = \\frac12\\ln\\left|\\frac{x-1}{x+1}\\right| + C$.
 
 **(d)** $\\int_{-1}^1 \\frac{dx}{x^2}$ must be split at 0: both $\\int_0^1 \\frac{dx}{x^2}$ and $\\int_{-1}^0$ diverge (each equals $\\lim [ -1/x ] = \\infty$). So the whole integral diverges. The naive antiderivative gives $\\left[-1/x\\right]_{-1}^{1} = -2$, a negative "area" for a positive function: proof that the FTC does not apply across a singularity.
 
-**Lesson.** Locate every singularity, split the interval, and test each piece with the p-test or comparison. Never apply an antiderivative across a point where the integrand is undefined.`,
+Locate every singularity, split the interval, and test each piece with the p-test or comparison. Never apply an antiderivative across a point where the integrand is undefined.`,
       },
       {
         title: "Five series",
@@ -4426,7 +4426,7 @@ $\\int \\frac{dx}{x^2-1} = \\frac12\\ln\\left|\\frac{x-1}{x+1}\\right| + C$.
 
 **(e) Exponential series.** $\\sum \\frac{2^n}{n!}$: ratio $2/(n+1) \\to 0 < 1$, converges (to $e^2$). The factorial beats every exponential.
 
-**Lesson.** Match the shape to the test: powers of a constant → geometric; powers of n → p-series; factorials or exponentials → ratio; alternating signs → alternating test, then check absolute convergence separately. When the ratio limit is 1, fall back.`,
+Match the shape to the test: powers of a constant → geometric; powers of n → p-series; factorials or exponentials → ratio; alternating signs → alternating test, then check absolute convergence separately. When the ratio limit is 1, fall back.`,
       },
       {
         title: "Ordering growth rates",
@@ -4442,7 +4442,7 @@ $\\int \\frac{dx}{x^2-1} = \\frac12\\ln\\left|\\frac{x-1}{x+1}\\right| + C$.
 
 **(e) Why it matters.** An $\\Theta(n\\log n)$ sort on $n = 10^6$ does about $2\\times 10^7$ basic steps; an $\\Theta(n^2)$ sort does $10^{12}$: roughly 50,000 times more, which is the difference between seconds and days. The same distinction decides whether an algorithm is practical at scale.
 
-**Lesson.** To compare $f$ and $g$, study $f/g$ (ratio, L'Hôpital, or a known standard limit). Constants and log bases are irrelevant to $\\Theta$, but the choice between polynomial and exponential classes is decisive.`,
+To compare $f$ and $g$, study $f/g$ (ratio, L'Hôpital, or a known standard limit). Constants and log bases are irrelevant to $\\Theta$, but the choice between polynomial and exponential classes is decisive.`,
       },
       {
         title: "Bisection, Newton and Simpson compared",
@@ -4458,7 +4458,7 @@ Errors: $8.6\\times10^{-2}$, $2.4\\times10^{-3}$, $2.1\\times10^{-6}$, $1.2\\tim
 
 **(d) Quadrature on $\\int_0^1 x^2\\,dx = 1/3$** with $n = 2$ ($h = 1/2$): trapezoid $\\frac{h}{2}[f(0)+2f(1/2)+f(1)] = \\frac14[0+0.5+1] = 0.375$; Simpson $\\frac{h}{3}[f(0)+4f(1/2)+f(1)] = \\frac{1/6}[0+1+1] = 1/3$, exact because Simpson is exact for cubics.
 
-**Lesson.** Bisection trades speed for a guarantee; Newton trades a guarantee for speed; quadrature rules trade simplicity for order of accuracy. Know the hypotheses of each before choosing.`,
+Bisection trades speed for a guarantee; Newton trades a guarantee for speed; quadrature rules trade simplicity for order of accuracy. Know the hypotheses of each before choosing.`,
       },
       {
         title: "Binary search and logarithms",
@@ -4470,7 +4470,7 @@ Why logarithms are the right language: the recurrence $T(n) = T(n/2) + 1$ unroll
 
 The same logarithm appears whenever an algorithm discards a constant fraction of the input each step: balanced tree search, exponentiation by squaring, bit-length of a number. The base changes the constant only, which is why $\\Theta(\\log n)$ is written without a base.
 
-**Lesson.** A recurrence that halves the input gives logarithmic time; the derivative and limit tools explain the shape, while the recurrence explains the exact count.`,
+A recurrence that halves the input gives logarithmic time; the derivative and limit tools explain the shape, while the recurrence explains the exact count.`,
       },
       {
         title: "Gradient descent on a quadratic",
@@ -4488,7 +4488,7 @@ The objective falls too: $f(0) = 10$, $f(1.5) = 3.25$, $f(2.25) = 1.5625$, appro
 
 Also note that Newton's method would jump to 3 in one step for this quadratic, because $w - f/f' = w - \\frac{(w-3)^2+1}{2(w-3)}$ is not exactly 3 (the +1 spoils it) but converges quadratically. Gradient descent is simpler and more general, but the step size decides everything.
 
-**Lesson.** Stability of an iterative algorithm is a derivative question: the error multiplier is $g'(w^{*})$ for the iteration $g(w) = w - \\eta f'(w)$, and convergence needs its absolute value below 1.`,
+Stability of an iterative algorithm is a derivative question: the error multiplier is $g'(w^{*})$ for the iteration $g(w) = w - \\eta f'(w)$, and convergence needs its absolute value below 1.`,
       },
       {
         title: "Harmonic numbers and integral bounds",
@@ -4502,7 +4502,7 @@ Numbers: $H_{10} = 2.92897$, while $\\ln 11 = 2.39790$ and $1 + \\ln 10 = 3.3025
 
 Where it shows up: expected comparisons in quicksort are about $2n\\ln n$; the coupon-collector waiting time is $nH_n$; a loop that runs $n/k$ steps for each $k$ totals $nH_n = \\Theta(n\\log n)$; and the amortised analysis of growable arrays often sums harmonic-like series.
 
-**Lesson.** Integrals bound sums: when a summand is monotone, compare it with an integral of the same function. This is how $\\sum 1/n$, $\\sum 1/n^2$, and $H_n$ get their exact growth class without computing the sum.`,
+Integrals bound sums: when a summand is monotone, compare it with an integral of the same function. This is how $\\sum 1/n$, $\\sum 1/n^2$, and $H_n$ get their exact growth class without computing the sum.`,
       },
     ],
     exam: [
@@ -4520,7 +4520,7 @@ $\\frac{e^{3x}-1}{x} = 3\\cdot\\frac{e^{3x}-1}{3x} \\to 3\\cdot 1 = 3$.
 
 L'Hôpital agrees: $\\frac{3e^{3x}}{1} \\to 3$.
 
-Trap: the exponent's coefficient multiplies the answer; $(e^{3x}-1)/x$ is not 1. Option (B) confuses it with $(e^x-1)/x$.
+The exponent's coefficient multiplies the answer; $(e^{3x}-1)/x$ is not 1. Option (B) confuses it with $(e^x-1)/x$.
 `,
       },
       {
@@ -4536,7 +4536,7 @@ Continuity: $|x| \\to 0 = f(0)$, so $f$ is continuous. Differentiability: the di
 
 (A) is false because of the corner; (C) is impossible: differentiability implies continuity; (D) is false because continuity holds.
 
-Trap: "continuous" is not "smooth". A corner is the standard example where the two notions separate.
+"continuous" is not "smooth". A corner is the standard example where the two notions separate.
 `,
       },
       {
@@ -4554,7 +4554,7 @@ Rolle needs continuity on $[-1,1]$, differentiability on $(-1,1)$, and equal end
 - **(B)** is not defined at 0, so it is not continuous on $[-1,1]$ (and not bounded).
 - **(D)** is differentiable but $f(-1) = -1 \\neq 1 = f(1)$: the equal-endpoints hypothesis fails (that is exactly why $x^3$ can be strictly increasing).
 
-Trap: all three hypotheses matter, and (A) shows the conclusion can genuinely fail without differentiability.
+All three hypotheses matter, and (A) shows the conclusion can genuinely fail without differentiability.
 `,
       },
       {
@@ -4571,7 +4571,7 @@ $\\int_0^1 x e^{x^2}dx = \\frac12\\int_0^1 e^u\\,du = \\frac12(e-1)$.
 
 (B) forgets the $1/2$ from $du = 2x\\,dx$. (C) would come from $e^{2u}$ or limits up to 2, i.e. $\\int_0^2 e^u du/2$. (D) is the value of $\\int_0^1 x\\,dx$, ignoring the exponential.
 
-Trap: the substitution factor $1/2$ is the most common slip.
+The substitution factor $1/2$ is the most common slip.
 `,
       },
       {
@@ -4587,7 +4587,7 @@ Group terms: $\\frac12 + (\\frac13+\\frac14) + (\\frac15+\\dots+\\frac18) + \\do
 
 The others converge: (A) and (D) are p-series with $p = 2, 3 > 1$; (B) is geometric with ratio $1/2 < 1$ (sum 2).
 
-Trap: the terms of the harmonic series tend to 0, so the divergence test is inconclusive; "terms → 0" does not imply convergence.
+The terms of the harmonic series tend to 0, so the divergence test is inconclusive; "terms → 0" does not imply convergence.
 `,
       },
       {
@@ -4606,7 +4606,7 @@ Why the others fail:
 - **(C)** is false: $f(x) = x$ is differentiable at 0 with neither a max nor a min.
 - **(D)** is false: $f(x) = x^2\\sin(1/x)$ again, or simply $f(x) = |x|x$ at 0: $f'$ exists but is not differentiable at 0.
 
-Trap: the implication goes one way only. Continuous does not imply differentiable, and differentiable does not imply a continuous derivative or a second derivative.
+The implication goes one way only. Continuous does not imply differentiable, and differentiable does not imply a continuous derivative or a second derivative.
 `,
       },
       {
@@ -4622,7 +4622,7 @@ The form is $\\infty/\\infty$, so L'Hôpital applies: $\\frac{1/x}{2x} = \\frac{
 
 Options (C) and (D) confuse the behaviour near $x=1$ with behaviour at infinity; (A) would be the limit of $x^2/\\ln x$.
 
-Trap: at $x = 1$ the value is 0, but the limit at infinity is what is asked, and it is also 0 for a different reason: the denominator grows polynomially.
+At $x = 1$ the value is 0, but the limit at infinity is what is asked, and it is also 0 for a different reason: the denominator grows polynomially.
 `,
       },
       {
@@ -4638,7 +4638,7 @@ $f' = 3x^2 - 3 = 3(x-1)(x+1)$, so the stationary points are $\\pm1$. $f'' = 6x$:
 
 $x = 0$ is not stationary ($f'(0)=-3$) and $x=2$ is an endpoint of no interval here; neither is a local maximum.
 
-Trap: solving $f'=0$ gives both candidates; the sign of $f''$ (or a sign chart) decides which is which.
+Solving $f'=0$ gives both candidates; the sign of $f''$ (or a sign chart) decides which is which.
 `,
       },
       {
@@ -4651,7 +4651,7 @@ So the limit is **1/2**.
 
 Alternative with standard limits: $\\frac{1-\\cos x}{x^2} \\cdot \\frac{x}{\\sin x} \\to \\frac12 \\cdot 1 = \\frac12$.
 
-Trap: stopping after the first application (the form is still indeterminate) or cancelling $\\sin x$ incorrectly (the denominator is a sum, not a product).
+Stopping after the first application (the form is still indeterminate) or cancelling $\\sin x$ incorrectly (the denominator is a sum, not a product).
 `,
       },
       {
@@ -4664,7 +4664,7 @@ Set $f'(c) = 3$: $3c^2 - 1 = 3 \\Rightarrow c^2 = 4/3 \\Rightarrow c = \\pm\\fra
 
 So the MVT point is $c = 2/\\sqrt3$. Check: $f'(2/\\sqrt3) = 3(4/3) - 1 = 3$. ✓
 
-Trap: solve the equation and then filter by the open interval; the negative root is outside.
+Solve the equation and then filter by the open interval; the negative root is outside.
 `,
       },
       {
@@ -4676,7 +4676,7 @@ Global maximum: **8** (at $x = \\pm2$, endpoints). Global minimum: **−1** (at 
 
 Local extrema from $f'' = 12x^2 - 4$: at $x = \\pm1$, $f'' = 8 > 0$ (local minima, −1); at $x = 0$, $f'' = -4 < 0$ (local maximum, 0).
 
-Trap: the global maximum here is at the endpoints, not at the local maximum $x=0$: always compare all candidates.
+The global maximum here is at the endpoints, not at the local maximum $x=0$: always compare all candidates.
 `,
       },
       {
@@ -4686,7 +4686,7 @@ $\\int x\\ln x\\,dx = \\frac{x^2}{2}\\ln x - \\int \\frac{x^2}{2}\\cdot\\frac{1}
 
 Check by differentiating: $x\\ln x + \\frac{x}{2} - \\frac{x}{2} = x\\ln x$. ✓
 
-Trap: choosing $u = x$, $dv = \\ln x\\,dx$ makes it worse ($v$ needs an antiderivative of $\\ln x$, which is itself a parts problem). The priority rule (logs first for $u$) prevents that.
+Choosing $u = x$, $dv = \\ln x\\,dx$ makes it worse ($v$ needs an antiderivative of $\\ln x$, which is itself a parts problem). The priority rule (logs first for $u$) prevents that.
 `,
       },
       {
@@ -4699,7 +4699,7 @@ $\\int \\frac{dx}{x^2+4x+13} = \\frac13\\arctan\\!\\left(\\frac{x+2}{3}\\right) 
 
 Check the derivative: $\\frac13\\cdot\\frac{1}{1 + ((x+2)/3)^2}\\cdot\\frac13 = \\frac{1}{9 + (x+2)^2}$. ✓
 
-Trap: forgetting the $1/a = 1/3$ factor, or completing the square incorrectly as $(x+4)^2 + 13 - 16 = (x+4)^2 - 3$ (sign error: it is $(x+2)^2 + 9$).
+Forgetting the $1/a = 1/3$ factor, or completing the square incorrectly as $(x+4)^2 + 13 - 16 = (x+4)^2 - 3$ (sign error: it is $(x+2)^2 + 9$).
 `,
       },
       {
@@ -4716,7 +4716,7 @@ Trap: forgetting the $1/a = 1/3$ factor, or completing the square incorrectly as
 
 **(d) Diverges.** Integral test with $\\int_2^R \\frac{dx}{x\\ln x} = [\\ln\\ln x]_2^R \\to \\infty$. The terms go to 0 but too slowly.
 
-Trap: in (b) and (d) the integrand tends to 0; that is not enough for convergence. Always compare with a p-integral or apply a test.
+In (b) and (d) the integrand tends to 0; that is not enough for convergence. Always compare with a p-integral or apply a test.
 `,
       },
       {
@@ -4731,7 +4731,7 @@ Trap: in (b) and (d) the integrand tends to 0; that is not enough for convergenc
 
 **(c)** $P_4(0.3) = 1 - 0.045 + 0.0003375 = 0.9553375$, versus $\\cos 0.3 = 0.9553365$: the actual error is about $1.0\\times10^{-6}$, inside the bound. ✓
 
-Trap: using the degree-4 term $x^4/24$ but bounding with the $x^5$ term (cosine has no odd terms); the next nonzero term is degree 6.
+Using the degree-4 term $x^4/24$ but bounding with the $x^5$ term (cosine has no odd terms); the next nonzero term is degree 6.
 `,
       },
       {
@@ -4748,7 +4748,7 @@ Confirm with $V''$: $V'' = -12(12 - 2x) + (12 - 6x)(-6) \\cdot$ ... simpler sign
 
 Maximum volume: **128 cm³** at $x = 2$ cm.
 
-Trap: forgetting the domain $0 \\le x \\le 6$ and the endpoint $x=6$ (zero volume), or differentiating $(12-2x)^2$ without the inner factor −2.
+Forgetting the domain $0 \\le x \\le 6$ and the endpoint $x=6$ (zero volume), or differentiating $(12-2x)^2$ without the inner factor −2.
 `,
       },
       {
@@ -4763,7 +4763,7 @@ $x_3 = \\frac12(2.2361111 + 5/2.2361111) = \\frac12(2.2361111 + 2.2360248) = 2.2
 
 Errors: $0.01393$, $4.31\\times10^{-5}$, $4\\times10^{-10}$: the number of correct digits roughly doubles (quadratic convergence), because $x^* = \\sqrt5$ is a simple root.
 
-Trap: Newton converges fast only near the root. Starting at 0 would divide by $f'(0) = 0$ and fail outright, and some starts produce cycles.
+Newton converges fast only near the root. Starting at 0 would divide by $f'(0) = 0$ and fail outright, and some starts produce cycles.
 `,
       },
       {
@@ -4777,7 +4777,7 @@ Trap: Newton converges fast only near the root. Starting at 0 would divide by $f
 
 **(c) False.** Since $2^n/n! \\to 0$, we have $2^n = O(n!)$ (the exponential is bounded by the factorial), not the reverse. Intuitively $n!$ has $n$ factors each growing with $n$, while $2^n$ has $n$ factors all equal to 2. $n!$ is not even polynomially bounded.
 
-Trap: $O$ is an upper bound, so $n! = O(n^n)$ and $2^n = O(n!)$ are true, but $n! = O(2^n)$ is not. Always ask which side is the bound.
+$O$ is an upper bound, so $n! = O(n^n)$ and $2^n = O(n!)$ are true, but $n! = O(2^n)$ is not. Always ask which side is the bound.
 `,
       },
       {
@@ -4791,7 +4791,7 @@ Trap: $O$ is an upper bound, so $n! = O(n^n)$ and $2^n = O(n!)$ are true, but $n
 
 Each comparison halves the candidate range: 1000 → 500 → 250 → 125 → 63 → 32 → 16 → 8 → 4 → 2 → 1, which is 10 halvings. Formally the worst case is $\\lceil\\log_2(n+1)\\rceil = \\lceil\\log_2 1001\\rceil = 10$ since $2^9 = 512 < 1001 \\le 1024 = 2^{10}$.
 
-(A) 3 is far too small (that would handle only 8 elements); (C) and (D) describe linear search. Trap: the base-2 logarithm counts halvings, and the answer is a count of comparisons, not the value $\\log_2 1000 \\approx 9.97$ itself.
+(A) 3 is far too small (that would handle only 8 elements); (C) and (D) describe linear search. The base-2 logarithm counts halvings, and the answer is a count of comparisons, not the value $\\log_2 1000 \\approx 9.97$ itself.
 `,
       },
       {
@@ -4808,7 +4808,7 @@ $w_1 = 1 - 0.1\\cdot(-4) = 1 + 0.4 = 1.4$.
 
 The negative derivative means $f$ decreases as $w$ increases, so the step moves right, toward the minimiser 3. (A) subtracts the magnitude with the wrong sign; (C) would be $\\eta = 0.25$; (D) overshoots.
 
-Trap: the update subtracts $\\eta f'$, and $f'$ is negative here, so the step is an increase.
+The update subtracts $\\eta f'$, and $f'$ is negative here, so the step is an increase.
 `,
       },
       {
@@ -4820,7 +4820,7 @@ Trap: the update subtracts $\\eta f'$, and $f'$ is negative here, so the step is
 **(b)** $T = O(n^2)$: yes, since $n\\log n \\le n^2$ for $n \\ge 1$, so $T \\le 4n^2$ for $n \\ge 2$.
 $T = \\Omega(n\\sqrt n)$: no. Compute $\\frac{T}{n\\sqrt n} = \\frac{\\log_2 n + 3}{\\sqrt n} \\to 0$ (powers beat logarithms), so $T = o(n\\sqrt n)$, which contradicts $T = \\Omega(n\\sqrt n)$.
 
-Trap: $\\Theta(n\\log n)$ is a tight class, not an upper bound: $T$ is also $O(n^2)$ and $O(n\\sqrt n)$, but it is not $\\Omega(n\\sqrt n)$. Always check the direction of the bound.
+$\\Theta(n\\log n)$ is a tight class, not an upper bound: $T$ is also $O(n^2)$ and $O(n\\sqrt n)$, but it is not $\\Omega(n\\sqrt n)$. Always check the direction of the bound.
 `,
       },
       {
@@ -4836,7 +4836,7 @@ The boundary term vanishes at both ends (at $\\infty$ because $t e^{-\\lambda t}
 
 **(c)** $e^{-\\lambda t} = 1/2 \\Rightarrow -\\lambda t = -\\ln 2 \\Rightarrow t = \\frac{\\ln 2}{\\lambda} \\approx \\frac{0.693}{\\lambda}$.
 
-The median is below the mean ($\\ln 2 < 1$), as expected for a right-skewed exponential tail. Trap: the density is $\\lambda e^{-\\lambda t}$, not $e^{-\\lambda t}$; forgetting the normalising $\\lambda$ gives mean $1/\\lambda^2$ instead of $1/\\lambda$.
+The median is below the mean ($\\ln 2 < 1$), as expected for a right-skewed exponential tail. The density is $\\lambda e^{-\\lambda t}$, not $e^{-\\lambda t}$; forgetting the normalising $\\lambda$ gives mean $1/\\lambda^2$ instead of $1/\\lambda$.
 `,
       },
     ],
@@ -4859,7 +4859,7 @@ The median is below the mean ($\\ln 2 < 1$), as expected for a right-skewed expo
       `Series: terms → 0 is necessary, not sufficient (harmonic Σ1/n diverges). Geometric Σrⁿ converges iff |r| < 1, to 1/(1 − r). p-series Σ1/nᵖ converges iff p > 1. Ratio test: limit < 1 converges, > 1 diverges, = 1 inconclusive. Alternating with decreasing terms → 0 converges, error ≤ first omitted term.`,
       `Growth: 1 ≺ log log n ≺ log n ≺ √n ≺ n ≺ n log n ≺ n² ≺ n³ ≺ 2ⁿ ≺ n! ≺ nⁿ. log n = o(nᵋ) for every ε > 0; nᵏ = o(2ⁿ); 2ⁿ = o(n!); log(n!) = Θ(n log n) (Stirling).`,
       `Numerics: bisection halves the error each step, guaranteed with a sign change, about 3.3 steps per digit. Newton x₊ = x − f/f′ doubles correct digits near a simple root but can diverge or cycle. Secant has order 1.618. Trapezoid error O(h²), Simpson O(h⁴) and exact for cubics.`,
-      `Trap list: (fg)′ ≠ f′g′; (f/g)′ ≠ f′/g′; ∫fg ≠ ∫f·∫g; 0/0 is indeterminate, not zero; f′ = 0 does not imply an extremum; continuous does not imply differentiable; terms → 0 does not imply a converging series; L'Hôpital only for the right forms.`,
+      `(fg)′ ≠ f′g′; (f/g)′ ≠ f′/g′; ∫fg ≠ ∫f·∫g; 0/0 is indeterminate, not zero; f′ = 0 does not imply an extremum; continuous does not imply differentiable; terms → 0 does not imply a converging series; L'Hôpital only for the right forms.`,
       `Exam strategy: classify the question first (limit, continuity, derivative, extremum, MVT, integral, series, growth, numerics), check the hypotheses before applying a theorem, and confirm with a sign chart or a small example when unsure.`,
     ],
     recap: `Calculus is two operations and one bridge. The derivative measures change at a point; the integral accumulates change over an interval; the fundamental theorem says each undoes the other. Everything in this chapter is a consequence of that triangle.
@@ -5046,13 +5046,13 @@ For GATE CSE this material is examined both directly and indirectly: randomised 
 
 | Assumed idea | What you must be able to do | Quick repair if it feels shaky |
 |---|---|---|
-| Sets | Read $A \\\\cup B$, $A \\\\cap B$, $A^{c}$, $|A|$ | Union = or, intersection = and, complement = not, $|A|$ = number of elements |
-| Counting | Use $n!$, $\\\\binom{n}{k}$ | $\\\\binom{n}{k} = n!/(k!(n-k)!)$ counts unordered choices of $k$ from $n$ |
+| Sets | Read $A \\cup B$, $A \\cap B$, $A^{c}$, $|A|$ | Union = or, intersection = and, complement = not, $|A|$ = number of elements |
+| Counting | Use $n!$, $\\binom{n}{k}$ | $\\binom{n}{k} = n!/(k!(n-k)!)$ counts unordered choices of $k$ from $n$ |
 | Fractions and decimals | Convert $1/8 = 0.125$, add $1/3 + 1/6 = 1/2$ | Common denominators; keep exact fractions until the final step |
-| Summation | Expand $\\\\sum_{k=0}^{n} p_k$ and know the geometric sum | $\\\\sum_{k\\\\ge0} r^{k} = 1/(1-r)$ for $|r| < 1$ |
-| Exponentials and logs | Solve $e^{-x} = 0.5$ | $x = -\\\\ln 0.5 = \\\\ln 2 \\\\approx 0.693$ |
+| Summation | Expand $\\sum_{k=0}^{n} p_k$ and know the geometric sum | $\\sum_{k\\ge0} r^{k} = 1/(1-r)$ for $|r| < 1$ |
+| Exponentials and logs | Solve $e^{-x} = 0.5$ | $x = -\\ln 0.5 = \\ln 2 \\approx 0.693$ |
 | Function notation | Read $f(x)$ as the density or mass at $x$ | A density is not a probability: probabilities are areas under it |
-| Basic calculus | Integrate $x$, $e^{x}$, and find a minimum | $\\\\int_0^a x\\\\,dx = a^2/2$; $\\\\int_0^\\\\infty e^{-\\\\lambda x}dx = 1/\\\\lambda$ |
+| Basic calculus | Integrate $x$, $e^{x}$, and find a minimum | $\\int_0^a x\\,dx = a^2/2$; $\\int_0^\\infty e^{-\\lambda x}dx = 1/\\lambda$ |
 | Trees and tables | Split cases without double counting | Multiply along a branch, add across branches |
 
 One warm-up with the chapter's core tool: a distribution you can reshape. Move the parameters and watch the mean, spread and shape respond.
@@ -5062,17 +5062,17 @@ One warm-up with the chapter's core tool: a distribution you can reshape. Move t
 \`\`\`
 
 **Try it.** Raise the number of trials and move $p$ toward $1/2$: the bars spread out and the mean $np$ moves. Set $p = 0.95$ and the mass piles up at the right edge.`,
-    foundations: `Throughout, $S$ is the sample space (all outcomes), an event is a subset $A \\\\subseteq S$, and $P$ is a probability on events.
+    foundations: `Throughout, $S$ is the sample space (all outcomes), an event is a subset $A \\subseteq S$, and $P$ is a probability on events.
 
-- **Axioms.** $P(A) \\\\ge 0$; $P(S) = 1$; for disjoint events $P(A \\\\cup B) = P(A) + P(B)$. Consequences: $P(A^{c}) = 1 - P(A)$, $P(\\\\emptyset) = 0$, $P(A \\\\cup B) = P(A) + P(B) - P(A \\\\cap B)$.
+- **Axioms.** $P(A) \\ge 0$; $P(S) = 1$; for disjoint events $P(A \\cup B) = P(A) + P(B)$. Consequences: $P(A^{c}) = 1 - P(A)$, $P(\\emptyset) = 0$, $P(A \\cup B) = P(A) + P(B) - P(A \\cap B)$.
 - **Equally likely outcomes.** $P(A) = |A|/|S|$ when every outcome has the same weight.
-- **Conditional probability.** $P(A \\\\mid B) = P(A \\\\cap B)/P(B)$ for $P(B) > 0$: restrict the world to $B$ and renormalise.
-- **Independence.** $P(A \\\\cap B) = P(A)P(B)$, equivalently $P(A \\\\mid B) = P(A)$.
-- **Random variable.** $X: S \\\\to \\\\mathbb{R}$. Discrete variables have a PMF $p_X(x) = P(X = x)$; continuous ones have a density $f_X$ with $P(a \\\\le X \\\\le b) = \\\\int_a^b f_X(x)\\\\,dx$. The CDF is $F_X(x) = P(X \\\\le x)$.
-- **Expectation and variance.** $E[X] = \\\\sum_x x\\\\,p_X(x)$ or $\\\\int x\\\\,f_X(x)\\\\,dx$; $\\\\operatorname{Var}(X) = E[(X - E[X])^2] = E[X^2] - (E[X])^2$; $\\\\sigma_X = \\\\sqrt{\\\\operatorname{Var}(X)}$.
-- **Standard families.** Bernoulli$(p)$, Binomial$(n,p)$, Geometric$(p)$, Poisson$(\\\\lambda)$, Uniform$(a,b)$, Exponential$(\\\\lambda)$, Normal$(\\\\mu, \\\\sigma^2)$.
-- **Two variables.** The joint PMF is $p(x,y) = P(X = x, Y = y)$; marginals sum one coordinate out; $X, Y$ are independent iff $p(x,y) = p_X(x)p_Y(y)$; $\\\\operatorname{Cov}(X,Y) = E[XY] - E[X]E[Y]$ and $\\\\rho = \\\\operatorname{Cov}/(\\\\sigma_X\\\\sigma_Y)$.
-- **Notation conventions.** $\\\\Phi$ is the standard normal CDF, $\\\\bar X$ is the sample mean $\\\\frac1n\\\\sum X_i$, and $\\\\hat\\\\theta$ is an estimator of a parameter $\\\\theta$. A confidence interval is a random interval built from a procedure, not a probability statement about a fixed parameter.`,
+- **Conditional probability.** $P(A \\mid B) = P(A \\cap B)/P(B)$ for $P(B) > 0$: restrict the world to $B$ and renormalise.
+- **Independence.** $P(A \\cap B) = P(A)P(B)$, equivalently $P(A \\mid B) = P(A)$.
+- **Random variable.** $X: S \\to \\mathbb{R}$. Discrete variables have a PMF $p_X(x) = P(X = x)$; continuous ones have a density $f_X$ with $P(a \\le X \\le b) = \\int_a^b f_X(x)\\,dx$. The CDF is $F_X(x) = P(X \\le x)$.
+- **Expectation and variance.** $E[X] = \\sum_x x\\,p_X(x)$ or $\\int x\\,f_X(x)\\,dx$; $\\operatorname{Var}(X) = E[(X - E[X])^2] = E[X^2] - (E[X])^2$; $\\sigma_X = \\sqrt{\\operatorname{Var}(X)}$.
+- **Standard families.** Bernoulli$(p)$, Binomial$(n,p)$, Geometric$(p)$, Poisson$(\\lambda)$, Uniform$(a,b)$, Exponential$(\\lambda)$, Normal$(\\mu, \\sigma^2)$.
+- **Two variables.** The joint PMF is $p(x,y) = P(X = x, Y = y)$; marginals sum one coordinate out; $X, Y$ are independent iff $p(x,y) = p_X(x)p_Y(y)$; $\\operatorname{Cov}(X,Y) = E[XY] - E[X]E[Y]$ and $\\rho = \\operatorname{Cov}/(\\sigma_X\\sigma_Y)$.
+- **Notation conventions.** $\\Phi$ is the standard normal CDF, $\\bar X$ is the sample mean $\\frac1n\\sum X_i$, and $\\hat\\theta$ is an estimator of a parameter $\\theta$. A confidence interval is a random interval built from a procedure, not a probability statement about a fixed parameter.`,
     concepts: [
       {
         title: "Sample spaces, axioms and equally likely outcomes",
@@ -5085,11 +5085,11 @@ From them follow the workhorses:
 
 When outcomes are **equally likely**, probability reduces to counting: $P(A) = \\frac{\\text{number of favourable outcomes}}{\\text{total outcomes}}$. A fair die: $P(\\text{even}) = 3/6 = 1/2$, $P(\\ge 5) = 2/6 = 1/3$. Two fair coins: $P(\\text{at least one head}) = 1 - P(\\text{TT}) = 3/4$. Four tosses, exactly two heads: $\\binom{4}{2}/2^{4} = 6/16 = 3/8$, because there are 16 ordered outcomes and 6 have exactly two heads.
 
-> **Common trap.** The equally likely formula is not a definition: it only applies when the outcomes really are symmetric. Loaded dice, non-uniform birthdays or dependent draws need the general rules.
+> **Common mistake.** The equally likely formula is not a definition: it only applies when the outcomes really are symmetric. Loaded dice, non-uniform birthdays or dependent draws need the general rules.
 
-> **Common trap.** "At least one" is almost always easier by complement: $1 - P(\\text{none})$.
+> **Common mistake.** "At least one" is almost always easier by complement: $1 - P(\\text{none})$.
 
-**Quick self-check.** From a standard 52-card deck, $P(\\text{king or heart}) = \\frac{4}{52} + \\frac{13}{52} - \\frac{1}{52} = \\frac{16}{52} = \\frac{4}{13}$.`,
+**Check.** From a standard 52-card deck, $P(\\text{king or heart}) = \\frac{4}{52} + \\frac{13}{52} - \\frac{1}{52} = \\frac{16}{52} = \\frac{4}{13}$.`,
       },
       {
         title: "Conditional probability, independence and the multiplication rule",
@@ -5099,11 +5099,11 @@ Example with a fair die: $P(\\text{even} \\mid \\ge 3) = \\frac{P(\\{4,6\\})}{P(
 
 Two events are **independent** when $P(A \\cap B) = P(A)P(B)$, equivalently $P(A \\mid B) = P(A)$: knowing one gives no information about the other. The multiplication rule $P(A \\cap B) = P(A \\mid B)P(B) = P(B \\mid A)P(A)$ always holds and extends to chains: $P(A \\cap B \\cap C) = P(A)P(B \\mid A)P(C \\mid A \\cap B)$.
 
-> **Common trap.** Disjoint events are not independent. If $A$ and $B$ cannot happen together and both have positive probability, then $P(A \\cap B) = 0 \\neq P(A)P(B)$: knowing $A$ happened tells you $B$ did not. Independence is about information, mutual exclusivity is about overlap.
+> **Common mistake.** Disjoint events are not independent. If $A$ and $B$ cannot happen together and both have positive probability, then $P(A \\cap B) = 0 \\neq P(A)P(B)$: knowing $A$ happened tells you $B$ did not. Independence is about information, mutual exclusivity is about overlap.
 
 Drawing without replacement is dependent: from 3 red and 2 blue balls, $P(\\text{red then red}) = \\frac35 \\cdot \\frac24 = \\frac{3}{10}$, while with replacement it would be $\\left(\\frac35\\right)^2 = \\frac{9}{25}$.
 
-**Quick self-check.** Two draws from a deck without replacement: $P(\\text{second ace} \\mid \\text{first ace}) = \\frac{3}{51} = \\frac{1}{17}$, but $P(\\text{second ace}) = \\frac{4}{52} = \\frac{1}{13}$ unconditionally.`,
+**Check.** Two draws from a deck without replacement: $P(\\text{second ace} \\mid \\text{first ace}) = \\frac{3}{51} = \\frac{1}{17}$, but $P(\\text{second ace}) = \\frac{4}{52} = \\frac{1}{13}$ unconditionally.`,
       },
       {
         title: "The law of total probability and Bayes' theorem",
@@ -5128,9 +5128,9 @@ $P(+) = 0.99 \\cdot 0.01 + 0.01 \\cdot 0.99 = 0.0198$, so
 $P(D \\mid +) = \\frac{0.0099}{0.0198} = 50\\%$.
 With prevalence $0.1\\%$ it drops to about $9\\%$: the base rate dominates.
 
-> **Common traps.** Confusing $P(D \\mid +)$ with $P(+ \\mid D)$ (the prosecutor's fallacy); ignoring the prior; and treating the two error rates as symmetric when they are not.
+> **Common mistakes.** Confusing $P(D \\mid +)$ with $P(+ \\mid D)$ (the prosecutor's fallacy); ignoring the prior; and treating the two error rates as symmetric when they are not.
 
-**Quick self-check.** Two urns: urn 1 has 2 red and 8 blue, urn 2 has 6 red and 4 blue; pick an urn at random, draw red. Then $P(\\text{urn 2} \\mid \\text{red}) = \\frac{0.5 \\cdot 0.6}{0.5 \\cdot 0.2 + 0.5 \\cdot 0.6} = 0.75$.`,
+**Check.** Two urns: urn 1 has 2 red and 8 blue, urn 2 has 6 red and 4 blue; pick an urn at random, draw red. Then $P(\\text{urn 2} \\mid \\text{red}) = \\frac{0.5 \\cdot 0.6}{0.5 \\cdot 0.2 + 0.5 \\cdot 0.6} = 0.75$.`,
       },
       {
         title: "Random variables, PMFs, PDFs and CDFs",
@@ -5146,9 +5146,9 @@ The **CDF** $F(x) = P(X \\le x)$ works for both types:
 
 Example: a fair die has $p(k) = 1/6$ for $k = 1, \\dots, 6$ and $F(x) = \\lfloor x \\rfloor/6$ for $0 \\le x < 6$. Uniform$[0,2]$ has $f = 1/2$, $F(x) = x/2$ on $[0,2]$, and $P(0.5 < X \\le 1.5) = F(1.5) - F(0.5) = 1/2$.
 
-> **Common traps.** For continuous $X$, every single point has probability 0, so $<$ and $\\le$ give the same answers; for discrete $X$ they differ. And $f(x) > 1$ is not an error.
+> **Common mistakes.** For continuous $X$, every single point has probability 0, so $<$ and $\\le$ give the same answers; for discrete $X$ they differ. And $f(x) > 1$ is not an error.
 
-**Quick self-check.** Exponential with rate $\\lambda = 1$: $F(x) = 1 - e^{-x}$ for $x \\ge 0$, so $P(X > 2) = 1 - F(2) = e^{-2} \\approx 0.135$.`,
+**Check.** Exponential with rate $\\lambda = 1$: $F(x) = 1 - e^{-x}$ for $x \\ge 0$, so $P(X > 2) = 1 - F(2) = e^{-2} \\approx 0.135$.`,
       },
       {
         title: "Expectation and linearity",
@@ -5163,11 +5163,11 @@ always, with no independence required. Also $E[g(X)] = \\sum g(x)p(x)$ (the law 
 
 **Indicators** turn counting into expectation: for an event $A$, let $I_A = 1$ if $A$ occurs and 0 otherwise; then $E[I_A] = P(A)$. Example: the expected number of fixed points of a random permutation of $n$ items is $n \\cdot \\frac1n = 1$, because each position is fixed with probability $1/n$ and the $n$ indicators add. Linearity handles the dependence that would make a direct count painful.
 
-Standard means: Binomial$(n,p)$ has $np$; Geometric$(p)$ has $1/p$; Poisson$(\\\\lambda)$ has $\\\\lambda$; Exponential$(\\\\lambda)$ has $1/\\\\lambda$; Uniform$(a,b)$ has $(a+b)/2$; Normal has $\\\\mu$.
+Standard means: Binomial$(n,p)$ has $np$; Geometric$(p)$ has $1/p$; Poisson$(\\lambda)$ has $\\lambda$; Exponential$(\\lambda)$ has $1/\\lambda$; Uniform$(a,b)$ has $(a+b)/2$; Normal has $\\mu$.
 
-> **Common traps.** $E[1/X] \\neq 1/E[X]$ and $E[g(X)] \\neq g(E[X])$ in general (only affine $g$ commutes with expectation). And expectation can be infinite or undefined for heavy-tailed variables.
+> **Common mistakes.** $E[1/X] \\neq 1/E[X]$ and $E[g(X)] \\neq g(E[X])$ in general (only affine $g$ commutes with expectation). And expectation can be infinite or undefined for heavy-tailed variables.
 
-**Quick self-check.** A fair die: $E[X] = (1+\\dots+6)/6 = 3.5$. If you flip 100 fair coins, the expected number of heads is $100 \\cdot 0.5 = 50$ by linearity, with no need for the binomial formula.`,
+**Check.** A fair die: $E[X] = (1+\\dots+6)/6 = 3.5$. If you flip 100 fair coins, the expected number of heads is $100 \\cdot 0.5 = 50$ by linearity, with no need for the binomial formula.`,
       },
       {
         title: "Variance, standard deviation and Chebyshev",
@@ -5185,9 +5185,9 @@ Standard variances: Binomial $np(1-p)$, Geometric $(1-p)/p^2$, Poisson $\\lambda
 $P(|X - \\mu| \\ge k\\sigma) \\le \\frac{1}{k^2}$, equivalently $P(|X - \\mu| < k\\sigma) \\ge 1 - \\frac{1}{k^2}$.
 At $k = 2$ at least 75% lies within two standard deviations; at $k = 3$ at least 89%. The normal gives sharper numbers (95%, 99.7%), but Chebyshev works for every distribution with finite variance. Its sibling, **Markov's inequality**, says $P(X \\ge a) \\le E[X]/a$ for nonnegative $X$.
 
-> **Common traps.** $\\operatorname{Var}(X + Y) \\neq \\operatorname{Var}(X) + \\operatorname{Var}(Y)$ when they are dependent (include the covariance). Also $\\operatorname{Var}(aX) = a^2\\operatorname{Var}(X)$, not $a\\operatorname{Var}(X)$.
+> **Common mistakes.** $\\operatorname{Var}(X + Y) \\neq \\operatorname{Var}(X) + \\operatorname{Var}(Y)$ when they are dependent (include the covariance). Also $\\operatorname{Var}(aX) = a^2\\operatorname{Var}(X)$, not $a\\operatorname{Var}(X)$.
 
-**Quick self-check.** A fair die: $E[X^2] = (1+4+9+16+25+36)/6 = 91/6 \\approx 15.167$, so $\\operatorname{Var} = 91/6 - 12.25 = 35/12 \\approx 2.917$ and $\\sigma \\approx 1.708$.`,
+**Check.** A fair die: $E[X^2] = (1+4+9+16+25+36)/6 = 91/6 \\approx 15.167$, so $\\operatorname{Var} = 91/6 - 12.25 = 35/12 \\approx 2.917$ and $\\sigma \\approx 1.708$.`,
       },
       {
         title: "Bernoulli and binomial distributions",
@@ -5202,12 +5202,12 @@ The binomial coefficient counts which $k$ trials succeeded; the powers weight ea
 Useful facts:
 - the terms satisfy the recurrence $\\frac{p_{k+1}}{p_k} = \\frac{n-k}{k+1}\\cdot\\frac{p}{1-p}$, which locates the mode;
 - the sum of independent Binomial$(n_1,p)$ and Binomial$(n_2,p)$ is Binomial$(n_1+n_2,p)$ (same $p$);
-- for large $n$ and small $p$ with $\\lambda = np$ moderate, Binomial is well approximated by Poisson$(\\\\lambda)$;
+- for large $n$ and small $p$ with $\\lambda = np$ moderate, Binomial is well approximated by Poisson$(\\lambda)$;
 - for $n$ large, it is well approximated by Normal($np$, $np(1-p)$).
 
-> **Common traps.** Exactly $k$ versus at least $k$ (the latter is a sum or a complement); trials must be independent with the same $p$; and $\\binom{n}{k}$ counts unordered sets of positions, which is exactly right because all $\\binom{n}{k}$ strings with $k$ successes have the same probability.
+> **Common mistakes.** Exactly $k$ versus at least $k$ (the latter is a sum or a complement); trials must be independent with the same $p$; and $\\binom{n}{k}$ counts unordered sets of positions, which is exactly right because all $\\binom{n}{k}$ strings with $k$ successes have the same probability.
 
-**Quick self-check.** Four fair tosses, exactly two heads: $\\binom{4}{2}/16 = 6/16 = 3/8$. At least one head: $1 - 1/16 = 15/16$.`,
+**Check.** Four fair tosses, exactly two heads: $\\binom{4}{2}/16 = 6/16 = 3/8$. At least one head: $1 - 1/16 = 15/16$.`,
       },
       {
         title: "The Poisson distribution",
@@ -5227,9 +5227,9 @@ Example with $\\lambda = 3$ per minute: $P(X = 0) = e^{-3} \\approx 0.0498$, $P(
 
 Waiting times between Poisson events are Exponential with the same rate $\\lambda$, which links the count model to the continuous one.
 
-> **Common traps.** Match $\\lambda$ to the *interval asked about*: if the rate is 2 per hour, the count over 30 minutes is Poisson with $\\lambda = 1$. And do not use Poisson when events cluster or trials are not rare (use binomial or negative binomial instead).
+> **Common mistakes.** Match $\\lambda$ to the *interval asked about*: if the rate is 2 per hour, the count over 30 minutes is Poisson with $\\lambda = 1$. And do not use Poisson when events cluster or trials are not rare (use binomial or negative binomial instead).
 
-**Quick self-check.** If calls arrive at 4 per minute on average, the probability of zero calls in 30 seconds is $e^{-2} \\approx 0.135$.`,
+**Check.** If calls arrive at 4 per minute on average, the probability of zero calls in 30 seconds is $e^{-2} \\approx 0.135$.`,
       },
       {
         title: "Geometric and exponential waiting",
@@ -5243,9 +5243,9 @@ Waiting times between Poisson events are Exponential with the same rate $\\lambd
 
 It is exactly what makes them good models for "time between arrivals" in a Poisson process, and exactly what makes them bad models for anything that wears out or ages.
 
-> **Common trap.** Conventions differ: "$X$ = trials until success" has support $1, 2, \\dots$ and mean $1/p$, while "$Y$ = failures before success" has support $0, 1, \\dots$ and mean $(1-p)/p$. Read which one the question defines. Similarly for exponential, check whether $\\lambda$ is a rate or a mean.
+> **Common mistake.** Conventions differ: "$X$ = trials until success" has support $1, 2, \\dots$ and mean $1/p$, while "$Y$ = failures before success" has support $0, 1, \\dots$ and mean $(1-p)/p$. Read which one the question defines. Similarly for exponential, check whether $\\lambda$ is a rate or a mean.
 
-**Quick self-check.** With $p = 0.2$, the mean number of trials is 5, and after 10 failures the expected additional trials is still 5 by memorylessness.`,
+**Check.** With $p = 0.2$, the mean number of trials is 5, and after 10 failures the expected additional trials is still 5 by memorylessness.`,
       },
       {
         title: "Uniform and normal distributions",
@@ -5269,9 +5269,9 @@ If $X \\sim N(\\mu, \\sigma^2)$, then $Z = (X-\\mu)/\\sigma \\sim N(0,1)$ and
 $P(X \\le x) = \\Phi\\left(\\frac{x-\\mu}{\\sigma}\\right)$,
 where $\\Phi$ is the standard normal CDF. Useful values: $\\Phi(0) = 0.5$, $\\Phi(1) \\approx 0.8413$, $\\Phi(1.96) \\approx 0.975$, $\\Phi(2.58) \\approx 0.995$. For example $X \\sim N(10, 4)$ means $\\sigma = 2$ and $P(X \\le 12) = \\Phi(1) \\approx 0.8413$.
 
-> **Common traps.** $N(\\mu, \\sigma^2)$ uses the *variance* in the second slot (so $N(10,4)$ has $\\sigma = 2$). Never integrate the density by hand; standardise. When approximating a discrete binomial by a normal, apply the continuity correction ($P(X \\le k) \\approx \\Phi((k + 0.5 - np)/\\sqrt{np(1-p)})$).
+> **Common mistakes.** $N(\\mu, \\sigma^2)$ uses the *variance* in the second slot (so $N(10,4)$ has $\\sigma = 2$). Never integrate the density by hand; standardise. When approximating a discrete binomial by a normal, apply the continuity correction ($P(X \\le k) \\approx \\Phi((k + 0.5 - np)/\\sqrt{np(1-p)})$).
 
-**Quick self-check.** $X \\sim N(5, 9)$: $P(X \\le 8) = \\Phi(1) \\approx 0.8413$, and $P(2 \\le X \\le 8) = \\Phi(1) - \\Phi(-1) \\approx 0.6826$.`,
+**Check.** $X \\sim N(5, 9)$: $P(X \\le 8) = \\Phi(1) \\approx 0.8413$, and $P(2 \\le X \\le 8) = \\Phi(1) - \\Phi(-1) \\approx 0.6826$.`,
       },
       {
         title: "Mean, median, mode and spread of data",
@@ -5287,9 +5287,9 @@ For the data $2, 3, 3, 4, 9$: mean $= 21/5 = 4.2$, median $= 3$, mode $= 3$, dev
 
 **Shape.** If mean > median the data is right-skewed (a long right tail), if mean < median it is left-skewed, and if they agree it is roughly symmetric. For distributions the same summary applies: exponential has median $\\ln 2/\\lambda <$ mean $1/\\lambda$ (right-skewed), while the normal has all three equal.
 
-> **Common traps.** For even $n$ the median is an average; a mode can be absent or multiple; the sample SD divides by $n-1$ (read the question); and units matter (variance is squared units, SD is not).
+> **Common mistakes.** For even $n$ the median is an average; a mode can be absent or multiple; the sample SD divides by $n-1$ (read the question); and units matter (variance is squared units, SD is not).
 
-**Quick self-check.** For $1, 2, 2, 3, 10$: mean $3.6$, median $2$, mode $2$; the mean exceeds the median, signalling right skew.`,
+**Check.** For $1, 2, 2, 3, 10$: mean $3.6$, median $2$, mode $2$; the mean exceeds the median, signalling right skew.`,
       },
       {
         title: "Joint distributions, covariance and correlation",
@@ -5305,9 +5305,9 @@ The addition formula: $\\operatorname{Var}(X + Y) = \\operatorname{Var}(X) + \\o
 
 **Example.** Toss one fair coin twice, let $X$ count heads on the first toss and $Y$ on both. The joint table is $(0,0): 1/4$, $(0,1): 1/4$, $(1,1): 1/4$, $(1,2): 1/4$. Marginals: $X$ is Bernoulli$(1/2)$, $Y$ has $P(0)=1/4$, $P(1)=1/2$, $P(2)=1/4$ with mean 1. Then $E[XY] = \\frac14(0 + 0 + 1 + 2) = 3/4$ and $E[X]E[Y] = 1/2$, so $\\operatorname{Cov} = 1/4 > 0$: they share the first toss.
 
-> **Common traps.** Uncorrelated does not mean independent: with $X$ uniform on $\\{-1,0,1\\}$ and $Y = X^2$, $\\operatorname{Cov} = 0$ but $Y$ is determined by $X$. Correlation detects only linear dependence, and it is not causation.
+> **Common mistakes.** Uncorrelated does not mean independent: with $X$ uniform on $\\{-1,0,1\\}$ and $Y = X^2$, $\\operatorname{Cov} = 0$ but $Y$ is determined by $X$. Correlation detects only linear dependence, and it is not causation.
 
-**Quick self-check.** For independent $X, Y$: $\\operatorname{Cov} = 0$ and $\\operatorname{Var}(X + Y) = \\operatorname{Var}X + \\operatorname{Var}Y$; for identical copies $X = Y$: $\\operatorname{Cov} = \\operatorname{Var}(X)$ and $\\rho = 1$.`,
+**Check.** For independent $X, Y$: $\\operatorname{Cov} = 0$ and $\\operatorname{Var}(X + Y) = \\operatorname{Var}X + \\operatorname{Var}Y$; for identical copies $X = Y$: $\\operatorname{Cov} = \\operatorname{Var}(X)$ and $\\rho = 1$.`,
       },
       {
         title: "The law of large numbers and the central limit theorem",
@@ -5327,9 +5327,9 @@ Equivalently $\\bar X_n \\approx N(\\mu, \\sigma^2/n)$ and $\\sum X_i \\approx N
 
 Application, 36 fair die rolls: each roll has $\\mu = 3.5$ and $\\sigma^2 = 35/12$, so the sum has mean 126 and SD $\\sqrt{36 \\cdot 35/12} = \\sqrt{105} \\approx 10.25$. Then $P(108 \\le \\text{sum} \\le 144) \\approx P(|Z| \\le 1.757) \\approx 0.921$.
 
-> **Common traps.** The CLT is about sums and means, not the individual values (they keep the population shape). It needs finite variance, and "n ≥ 30" is a rule of thumb, not a theorem: skew and heavy tails need larger n. For discrete variables use the continuity correction.
+> **Common mistakes.** The CLT is about sums and means, not the individual values (they keep the population shape). It needs finite variance, and "n ≥ 30" is a rule of thumb, not a theorem: skew and heavy tails need larger n. For discrete variables use the continuity correction.
 
-**Quick self-check.** For exponential samples with mean 1, the sample mean after $n = 100$ draws has SE $1/10$, so about 95% of sample means land in $1 \\pm 0.196$.`,
+**Check.** For exponential samples with mean 1, the sample mean after $n = 100$ draws has SE $1/10$, so about 95% of sample means land in $1 \\pm 0.196$.`,
       },
       {
         title: "Estimation, confidence intervals and hypothesis tests",
@@ -5343,9 +5343,9 @@ Application, 36 fair die rolls: each roll has $\\mu = 3.5$ and $\\sigma^2 = 35/1
 
 **Hypothesis tests.** $H_0$ (null) versus $H_1$; a test rejects $H_0$ when a statistic falls in a critical region. Errors: type I (reject a true $H_0$) has probability $\\alpha$ (the significance level); type II (fail to reject a false $H_0$) has probability $\\beta$, and power is $1 - \\beta$. The **p-value** is the probability, under $H_0$, of data at least as extreme as observed: small $p$ is evidence *against* $H_0$, not the probability that $H_0$ is true.
 
-> **Common traps.** A p-value is not $P(H_0 \\mid \\text{data})$; significance is not effect size; a 95% CI is not a 95% chance for $\\theta$; and failing to reject is not proving $H_0$.
+> **Common mistakes.** A p-value is not $P(H_0 \\mid \\text{data})$; significance is not effect size; a 95% CI is not a 95% chance for $\\theta$; and failing to reject is not proving $H_0$.
 
-**Quick self-check.** With $n = 100$, $\\bar x = 5.1$, $s = 1$: SE $= 0.1$ and the 95% interval is $5.1 \\pm 1.96 \\cdot 0.1 \\approx (4.904, 5.296)$; a two-sided test of $H_0: \\mu = 5$ gives $z = 1$, $p \\approx 0.317$, so it does not reject at 5%.
+**Check.** With $n = 100$, $\\bar x = 5.1$, $s = 1$: SE $= 0.1$ and the 95% interval is $5.1 \\pm 1.96 \\cdot 0.1 \\approx (4.904, 5.296)$; a two-sided test of $H_0: \\mu = 5$ gives $z = 1$, $p \\approx 0.317$, so it does not reject at 5%.
 
 \`\`\`widget
 {"kind":"inference"}
@@ -5373,7 +5373,7 @@ Application, 36 fair die rolls: each roll has $\\mu = 3.5$ and $\\sigma^2 = 35/1
 
 **Checks.** $E[X]$ is not a possible outcome, which is normal for an expectation. $\\sum_k p(k) = 1$ and $\\operatorname{Var} = E[X^2] - \\mu^2$; by Chebyshev, $P(|X - 3.5| \\ge 2\\sigma) \\le 1/4$, and since $2\\sigma \\approx 3.42$ no face is that far, so the bound holds trivially (Chebyshev is usually loose, but always true).
 
-**Lesson.** PMF, CDF, mean and variance are four views of one distribution; computing $E[X^2]$ first makes variance painless.`,
+PMF, CDF, mean and variance are four views of one distribution; computing $E[X^2]$ first makes variance painless.`,
       },
       {
         title: "Conditioning renormalises the world",
@@ -5390,7 +5390,7 @@ Also compute $P(\\ge 4 \\mid \\text{even}) = \\frac{2/6}{3/6} = \\frac23$ here (
 
 Two dice version: $P(\\text{sum} = 7 \\mid \\text{first} = 3) = 1/6$, and $P(\\text{first} = 3 \\mid \\text{sum} = 7) = \\frac{1/36}{6/36} = 1/6$ (all six pairs summing to 7 are equally likely). Conditional probabilities can agree by symmetry or differ wildly; always compute.
 
-**Lesson.** Conditioning is not "the probability of $A$, adjusted"; it is a new probability measure on a smaller sample space.`,
+Conditioning is not "the probability of $A$, adjusted"; it is a new probability measure on a smaller sample space.`,
       },
       {
         title: "Four coin tosses, three binomial questions",
@@ -5410,7 +5410,7 @@ Two dice version: $P(\\text{sum} = 7 \\mid \\text{first} = 3) = 1/6$, and $P(\\t
 
 **A non-fair check:** with $n = 10$, $p = 0.3$, $P(X = 3) = \\binom{10}{3}(0.3)^3(0.7)^7 = 120 \\cdot 0.027 \\cdot 0.0823543 \\approx 0.2668$, with mean 3 and variance 2.1.
 
-**Lesson.** Count the strings, weight by the powers, and use the complement for "at least". The recurrence for consecutive terms locates the mode without evaluating everything.`,
+Count the strings, weight by the powers, and use the complement for "at least". The recurrence for consecutive terms locates the mode without evaluating everything.`,
       },
       {
         title: "Poisson counts in rescaled intervals",
@@ -5430,7 +5430,7 @@ Two dice version: $P(\\text{sum} = 7 \\mid \\text{first} = 3) = 1/6$, and $P(\\t
 
 **Poisson from binomial:** 1000 packets, each dropped with probability $0.002$: $\\text{Binomial}(1000, 0.002)$ has mean 2, and $\\text{Poisson}(2)$ approximates it closely: $P(0) \\approx e^{-2} = 0.1353$ versus the exact $0.998^{1000} \\approx 0.1351$.
 
-**Lesson.** Poisson is about the *interval*: convert the rate, add rates for independent sources, and remember mean = variance as a sanity check.`,
+Poisson is about the *interval*: convert the rate, add rates for independent sources, and remember mean = variance as a sanity check.`,
       },
       {
         title: "Drawing without replacement",
@@ -5450,7 +5450,7 @@ Same as the first draw: symmetry.
 
 **With replacement**, the same quantities: both red $9/25$, at least one red $1 - 4/25 = 21/25$, exactly one red $2 \\cdot \\frac35\\cdot\\frac25 = 12/25$.
 
-**Lesson.** Without replacement, later draws depend on earlier ones; the chain rule handles the dependence, and symmetry often recovers the marginal. With replacement, draws are independent and probabilities multiply directly.`,
+Without replacement, later draws depend on earlier ones; the chain rule handles the dependence, and symmetry often recovers the marginal. With replacement, draws are independent and probabilities multiply directly.`,
       },
       {
         title: "A joint table from marginals to correlation",
@@ -5479,7 +5479,7 @@ Same as the first draw: symmetry.
 
 **Var(X + Y) two ways.** Directly, $X + Y$ takes 0, 1, 2, 3 each with probability $1/4$: mean $3/2$, $E[(X+Y)^2] = (0+1+4+9)/4 = 7/2$, variance $7/2 - 9/4 = 5/4$. By formula: $\\frac14 + \\frac12 + 2\\cdot\\frac14 = 5/4$. ✓
 
-**Lesson.** The joint table contains everything; marginals lose the dependence, which is exactly what covariance measures. $\\operatorname{Cov} > 0$ here because both variables share the first toss.`,
+The joint table contains everything; marginals lose the dependence, which is exactly what covariance measures. $\\operatorname{Cov} > 0$ here because both variables share the first toss.`,
       },
       {
         title: "Centre and spread, with and without an outlier",
@@ -5490,94 +5490,94 @@ Same as the first draw: symmetry.
 - **Mode:** 3 (appears twice).
 - **Deviations:** $-2.2, -1.2, -1.2, -0.2, 4.8$; they sum to 0, a useful check.
 - **Sum of squared deviations:** $4.84 + 1.44 + 1.44 + 0.04 + 23.04 = 30.8$.
-- **Sample variance:** $30.8/4 = 7.7$; sample SD $\\\\approx 2.77$. The population variance would be $30.8/5 = 6.16$.
+- **Sample variance:** $30.8/4 = 7.7$; sample SD $\\approx 2.77$. The population variance would be $30.8/5 = 6.16$.
 - **Range:** $9 - 2 = 7$.
 
 **Add an outlier:** replace 9 by 90. The mean jumps to $102/5 = 20.4$, the sample variance to about $1514$, and the SD to about $38.9$, but the median stays 3 and the mode stays 3. Mean and SD are sensitive to extreme values; median and IQR are resistant. That is why income data is reported by median and why robust statistics exists.
 
 **Shape:** mean 4.2 > median 3, so the data is right-skewed, consistent with the long right tail (9, or 90).
 
-**From data to distribution:** the same summaries describe models, e.g. Exponential($\\\\lambda$) has median $\\\\ln 2/\\\\lambda <$ mean $1/\\\\lambda$, matching the right skew of this sample, while the normal has mean = median = mode.
+**From data to distribution:** the same summaries describe models, e.g. Exponential($\\lambda$) has median $\\ln 2/\\lambda <$ mean $1/\\lambda$, matching the right skew of this sample, while the normal has mean = median = mode.
 
-**Lesson.** Report centre and spread together, prefer robust summaries when outliers are plausible, and be explicit whether the variance is the sample ($n-1$) or population version.`,
+Report centre and spread together, prefer robust summaries when outliers are plausible, and be explicit whether the variance is the sample ($n-1$) or population version.`,
       },
       {
         title: "Memoryless waiting, discrete and continuous",
         body: `Compare the discrete and continuous waiting distributions.
 
-**Exponential.** Let $T$ be the waiting time with rate $\\\\lambda = 1/5$, so $E[T] = 5$ and $P(T > s) = e^{-s/5}$.
-$P(T > 8 \\\\mid T > 3) = \\\\frac{P(T > 8)}{P(T > 3)} = \\\\frac{e^{-8/5}}{e^{-3/5}} = e^{-1} \\\\approx 0.3679$,
+**Exponential.** Let $T$ be the waiting time with rate $\\lambda = 1/5$, so $E[T] = 5$ and $P(T > s) = e^{-s/5}$.
+$P(T > 8 \\mid T > 3) = \\frac{P(T > 8)}{P(T > 3)} = \\frac{e^{-8/5}}{e^{-3/5}} = e^{-1} \\approx 0.3679$,
 which equals $P(T > 5)$: after 3 minutes of waiting, the remaining wait is still Exponential with mean 5. The past is erased.
 
 **Geometric.** Let $X$ be the number of trials until the first success with $p = 0.2$, so $P(X > k) = 0.8^{k}$ and $E[X] = 5$.
-$P(X > 8 \\\\mid X > 3) = \\\\frac{0.8^{8}}{0.8^{3}} = 0.8^{5} = P(X > 5)$.
+$P(X > 8 \\mid X > 3) = \\frac{0.8^{8}}{0.8^{3}} = 0.8^{5} = P(X > 5)$.
 Same memorylessness, in discrete steps.
 
-**Contrast: a uniform wait is not memoryless.** For $U \\\\sim \\\\text{Uniform}(0, 10)$: $P(U > 8 \\\\mid U > 3) = \\\\frac{2/10}{7/10} = 2/7 \\\\approx 0.286$, while $P(U > 5) = 1/2$. Knowing you already waited 3 changes the odds: the clock is running out.
+**Contrast: a uniform wait is not memoryless.** For $U \\sim \\text{Uniform}(0, 10)$: $P(U > 8 \\mid U > 3) = \\frac{2/10}{7/10} = 2/7 \\approx 0.286$, while $P(U > 5) = 1/2$. Knowing you already waited 3 changes the odds: the clock is running out.
 
-**Why it matters.** Memorylessness is what makes exponential/geometric waits tractable in queuing and reliability (the future does not depend on how long a component has survived), but it is exactly wrong for anything that wears out.
+Memorylessness is what makes exponential/geometric waits tractable in queuing and reliability (the future does not depend on how long a component has survived), but it is exactly wrong for anything that wears out.
 
-**Lesson.** The condition $P(X > m + n \\\\mid X > m) = P(X > n)$ characterises geometric (discrete) and exponential (continuous) among positive variables.`,
+The condition $P(X > m + n \\mid X > m) = P(X > n)$ characterises geometric (discrete) and exponential (continuous) among positive variables.`,
       },
       {
         title: "How fast the CLT kicks in, and how many samples",
-        body: `Exponential waiting times with rate $\\\\lambda = 0.5$ have mean $\\\\mu = 2$ and SD $\\\\sigma = 2$. Average $n = 100$ independent draws.
+        body: `Exponential waiting times with rate $\\lambda = 0.5$ have mean $\\mu = 2$ and SD $\\sigma = 2$. Average $n = 100$ independent draws.
 
-**CLT:** $\\\\bar X \\\\approx N(2,\\\\ \\\\sigma^2/n)$ with standard error $\\\\sigma/\\\\sqrt n = 2/10 = 0.2$. Therefore
-$P(|\\\\bar X - 2| \\\\le 0.392) \\\\approx P(|Z| \\\\le 1.96) \\\\approx 0.95$,
-because $1.96 \\\\cdot 0.2 = 0.392$.
+**CLT:** $\\bar X \\approx N(2,\\ \\sigma^2/n)$ with standard error $\\sigma/\\sqrt n = 2/10 = 0.2$. Therefore
+$P(|\\bar X - 2| \\le 0.392) \\approx P(|Z| \\le 1.96) \\approx 0.95$,
+because $1.96 \\cdot 0.2 = 0.392$.
 
-**Sample size:** to halve the SE to 0.1, quadrupling is needed: $n = (\\\\sigma/0.1)^2 = 400$.
+**Sample size:** to halve the SE to 0.1, quadrupling is needed: $n = (\\sigma/0.1)^2 = 400$.
 
-**Compare with Chebyshev:** the inequality guarantees $P(|\\\\bar X - 2| \\\\ge 0.4) \\\\le \\\\frac{4}{n (0.4)^2} = \\\\frac{25}{n}$, so $n = 500$ is needed for a 5% bound. The CLT says 100 is enough approximately, while Chebyshev is distribution-free and conservative. Both are correct; they answer different questions (exact guarantee versus asymptotic shape).
+**Compare with Chebyshev:** the inequality guarantees $P(|\\bar X - 2| \\ge 0.4) \\le \\frac{4}{n (0.4)^2} = \\frac{25}{n}$, so $n = 500$ is needed for a 5% bound. The CLT says 100 is enough approximately, while Chebyshev is distribution-free and conservative. Both are correct; they answer different questions (exact guarantee versus asymptotic shape).
 
-**Why the CLT is plausible here:** the sample mean of 100 exponential draws has a much thinner right tail than one draw, and the standardised histogram looks normal despite the population being strongly skewed (mean 2, median $\\\\ln 2/\\\\lambda \\\\approx 1.386$).
+**Why the CLT is plausible here:** the sample mean of 100 exponential draws has a much thinner right tail than one draw, and the standardised histogram looks normal despite the population being strongly skewed (mean 2, median $\\ln 2/\\lambda \\approx 1.386$).
 
-**Lesson.** The CLT gives the standard error and approximate normality; Chebyshev gives worst-case bounds. Use the CLT for approximations, Chebyshev when you need a guarantee with only a mean and variance.`,
+The CLT gives the standard error and approximate normality; Chebyshev gives worst-case bounds. Use the CLT for approximations, Chebyshev when you need a guarantee with only a mean and variance.`,
       },
       {
         title: "Maximum likelihood and the bias of an estimator",
         body: `Estimate a Bernoulli bias from $n = 20$ trials with $k = 7$ successes.
 
-**MLE.** The likelihood is $L(p) = p^{7}(1-p)^{13}$ (the constant $\\\\binom{20}{7}$ does not affect the maximiser). Log-likelihood: $\\\\ell(p) = 7\\\\ln p + 13\\\\ln(1-p)$. Differentiate:
-$\\\\ell'(p) = \\\\frac{7}{p} - \\\\frac{13}{1-p} = 0 \\\\Rightarrow 7(1-p) = 13p \\\\Rightarrow p = \\\\frac{7}{20} = 0.35$.
-Second derivative $\\\\ell'' = -7/p^2 - 13/(1-p)^2 < 0$, so it is a maximum. The general answer is $\\\\hat p = k/n$.
+**MLE.** The likelihood is $L(p) = p^{7}(1-p)^{13}$ (the constant $\\binom{20}{7}$ does not affect the maximiser). Log-likelihood: $\\ell(p) = 7\\ln p + 13\\ln(1-p)$. Differentiate:
+$\\ell'(p) = \\frac{7}{p} - \\frac{13}{1-p} = 0 \\Rightarrow 7(1-p) = 13p \\Rightarrow p = \\frac{7}{20} = 0.35$.
+Second derivative $\\ell'' = -7/p^2 - 13/(1-p)^2 < 0$, so it is a maximum. The general answer is $\\hat p = k/n$.
 
-**Bias.** $E[\\\\hat p] = p$: unbiased, with standard error $\\\\sqrt{p(1-p)/n}$ (estimated by $\\\\sqrt{0.35 \\\\cdot 0.65/20} \\\\approx 0.1066$).
+**Bias.** $E[\\hat p] = p$: unbiased, with standard error $\\sqrt{p(1-p)/n}$ (estimated by $\\sqrt{0.35 \\cdot 0.65/20} \\approx 0.1066$).
 
-**Variance estimator.** The MLE $\\\\hat\\\\sigma^2 = \\\\frac1n\\\\sum(x_i - \\\\bar x)^2$ is biased low: $E[\\\\hat\\\\sigma^2] = \\\\frac{n-1}{n}\\\\sigma^2$. The unbiased version $s^2$ divides by $n - 1$. For $n = 20$ the bias is a 5% underestimate.
+**Variance estimator.** The MLE $\\hat\\sigma^2 = \\frac1n\\sum(x_i - \\bar x)^2$ is biased low: $E[\\hat\\sigma^2] = \\frac{n-1}{n}\\sigma^2$. The unbiased version $s^2$ divides by $n - 1$. For $n = 20$ the bias is a 5% underestimate.
 
-**Why still consider the biased one?** Its MSE is $\\\\frac{2n-1}{n^2}\\\\sigma^4 \\\\approx 0.0975\\\\sigma^4$ for $n=20$, versus $\\\\frac{2}{n-1}\\\\sigma^4 \\\\approx 0.1053\\\\sigma^4$ for the unbiased $s^2$. A little bias can buy a lower mean squared error; unbiasedness is not the only criterion.
+**Why still consider the biased one?** Its MSE is $\\frac{2n-1}{n^2}\\sigma^4 \\approx 0.0975\\sigma^4$ for $n=20$, versus $\\frac{2}{n-1}\\sigma^4 \\approx 0.1053\\sigma^4$ for the unbiased $s^2$. A little bias can buy a lower mean squared error; unbiasedness is not the only criterion.
 
-**Lesson.** MLE is found by maximising the log-likelihood; bias and variance are separate properties, and the best estimator is judged by MSE, not by any single property.`,
+MLE is found by maximising the log-likelihood; bias and variance are separate properties, and the best estimator is judged by MSE, not by any single property.`,
       },
       {
         title: "A confidence interval and its matching test",
-        body: `From a sample of $n = 25$ with $\\\\bar x = 51$ and $s = 10$ (unknown population SD), build a 95% confidence interval for $\\\\mu$ and test $H_0: \\\\mu = 50$.
+        body: `From a sample of $n = 25$ with $\\bar x = 51$ and $s = 10$ (unknown population SD), build a 95% confidence interval for $\\mu$ and test $H_0: \\mu = 50$.
 
-**Standard error:** $s/\\\\sqrt n = 10/5 = 2$.
+**Standard error:** $s/\\sqrt n = 10/5 = 2$.
 
-**Interval:** since $\\\\sigma$ is unknown, use $t$ with $df = 24$: $t_{0.975} \\\\approx 2.064$, so
-$\\\\bar x \\\\pm 2.064 \\\\cdot 2 = 51 \\\\pm 4.128 = (46.872,\\\\ 55.128)$.
+**Interval:** since $\\sigma$ is unknown, use $t$ with $df = 24$: $t_{0.975} \\approx 2.064$, so
+$\\bar x \\pm 2.064 \\cdot 2 = 51 \\pm 4.128 = (46.872,\\ 55.128)$.
 
-**Test:** $t = \\\\frac{51 - 50}{2} = 0.5$ with 24 degrees of freedom. Two-sided $p \\\\approx 0.62$, far above $0.05$: do not reject $H_0$. Equivalently, the interval contains 50, which is always equivalent for a two-sided test at the same level.
+**Test:** $t = \\frac{51 - 50}{2} = 0.5$ with 24 degrees of freedom. Two-sided $p \\approx 0.62$, far above $0.05$: do not reject $H_0$. Equivalently, the interval contains 50, which is always equivalent for a two-sided test at the same level.
 
-**Shift the data:** with $\\\\bar x = 54$, $t = 2$, $p \\\\approx 0.057$: still not rejected at 5%, and the interval $(49.872, 58.128)$ still contains 50. With $\\\\bar x = 55$, $t = 2.5$, $p \\\\approx 0.02$: reject, and the interval $(50.872, 59.128)$ excludes 50.
+**Shift the data:** with $\\bar x = 54$, $t = 2$, $p \\approx 0.057$: still not rejected at 5%, and the interval $(49.872, 58.128)$ still contains 50. With $\\bar x = 55$, $t = 2.5$, $p \\approx 0.02$: reject, and the interval $(50.872, 59.128)$ excludes 50.
 
-**If $\\\\sigma = 10$ were known:** use $z$ instead, $z = 0.5$, $p \\\\approx 0.617$, nearly identical for this sample size.
+**If $\\sigma = 10$ were known:** use $z$ instead, $z = 0.5$, $p \\approx 0.617$, nearly identical for this sample size.
 
-**Interpretation:** the 95% refers to the procedure: 95% of samples would produce intervals covering the true $\\\\mu$. It is not "$P(\\\\mu \\\\in (46.872, 55.128)) = 0.95$" in the frequentist reading, since $\\\\mu$ is fixed.
+**Interpretation:** the 95% refers to the procedure: 95% of samples would produce intervals covering the true $\\mu$. It is not "$P(\\mu \\in (46.872, 55.128)) = 0.95$" in the frequentist reading, since $\\mu$ is fixed.
 
-**Lesson.** Same formula, two readings: interval = set of plausible parameter values, test = decision. Overlapping with the null value, failing to reject, and $p > 0.05$ are three statements of the same thing.`,
+Same formula, two readings: interval = set of plausible parameter values, test = decision. Overlapping with the null value, failing to reject, and $p > 0.05$ are three statements of the same thing.`,
       },
       {
         title: "Bayes after a positive test",
-        body: `A rare disease affects $0.1\\\\%$ of people. A test is 99% sensitive and 99% specific. What does a positive test mean?
+        body: `A rare disease affects $0.1\\%$ of people. A test is 99% sensitive and 99% specific. What does a positive test mean?
 
-Set $D$ = disease, $+$ = positive. Prior $P(D) = 0.001$, $P(+ \\\\mid D) = 0.99$, $P(+ \\\\mid D^{c}) = 0.01$.
+Set $D$ = disease, $+$ = positive. Prior $P(D) = 0.001$, $P(+ \\mid D) = 0.99$, $P(+ \\mid D^{c}) = 0.01$.
 
-$P(+) = 0.99 \\\\cdot 0.001 + 0.01 \\\\cdot 0.999 = 0.00099 + 0.00999 = 0.01098$,
-$P(D \\\\mid +) = \\\\frac{0.00099}{0.01098} \\\\approx 0.0902$.
+$P(+) = 0.99 \\cdot 0.001 + 0.01 \\cdot 0.999 = 0.00099 + 0.00999 = 0.01098$,
+$P(D \\mid +) = \\frac{0.00099}{0.01098} \\approx 0.0902$.
 
 So only about **9%** of positive results come from diseased people, even with a 99% accurate test. Out of 10,000 people: 10 have the disease, about 9.9 of them test positive; 9,990 are healthy, and about 99.9 of those falsely test positive. Among about 109.8 positives, only 9.9 are real.
 
@@ -5587,11 +5587,11 @@ So only about **9%** of positive results come from diseased people, even with a 
 
 **Try it.** Load "Rare disease" and confirm the 9% posterior, then raise the prevalence and watch the posterior climb. With prevalence 1% the same test gives a 50% posterior; with 20% it gives about 96%.
 
-**Why the result feels wrong.** The mind focuses on $P(+ \\\\mid D) = 99\\\\%$ and forgets the base rate $P(D) = 0.1\\\\%$. Bayes' theorem is precisely the correction for that oversight.
+**Why the result feels wrong.** The mind focuses on $P(+ \\mid D) = 99\\%$ and forgets the base rate $P(D) = 0.1\\%$. Bayes' theorem is precisely the correction for that oversight.
 
-**After two independent positive tests:** posterior $\\\\propto$ likelihood$^2 \\\\times$ prior, giving $\\\\frac{0.00099 \\\\cdot 0.99}{0.00099 \\\\cdot 0.99 + 0.00999 \\\\cdot 0.01} \\\\approx \\\\frac{0.00098}{0.00108} \\\\approx 0.907$: a second positive result transforms the picture.
+**After two independent positive tests:** posterior $\\propto$ likelihood$^2 \\times$ prior, giving $\\frac{0.00099 \\cdot 0.99}{0.00099 \\cdot 0.99 + 0.00999 \\cdot 0.01} \\approx \\frac{0.00098}{0.00108} \\approx 0.907$: a second positive result transforms the picture.
 
-**Lesson.** $P(D \\\\mid +) \\\\neq P(+ \\\\mid D)$. Prior evidence matters, and independent repeats of a test multiply the likelihood evidence.`,
+$P(D \\mid +) \\neq P(+ \\mid D)$. Prior evidence matters, and independent repeats of a test multiply the likelihood evidence.`,
       },
     ],
     exam: [
@@ -5606,7 +5606,7 @@ So only about **9%** of positive results come from diseased people, even with a 
 
 The pairs summing to 8 are (2,6), (3,5), (4,4), (5,3), (6,2): 5 equally likely outcomes. Of these, (3,5) and (5,3) contain a 3, so the conditional probability is 2/5.
 
-(A) 1/6 is the unconditional probability that one specified die is 3; (C) misreads the three pairs with a 2 or 6? (D) 2/9 uses 36 as the denominator instead of conditioning. Trap: "given the sum is 8" shrinks the sample space to 5 outcomes, not 36.
+(A) 1/6 is the unconditional probability that one specified die is 3; (C) misreads the three pairs with a 2 or 6? (D) 2/9 uses 36 as the denominator instead of conditioning. "given the sum is 8" shrinks the sample space to 5 outcomes, not 36.
 `,
       },
       {
@@ -5620,7 +5620,7 @@ The pairs summing to 8 are (2,6), (3,5), (4,4), (5,3), (6,2): 5 equally likely o
 
 Independence and mutual exclusivity are different (and for positive probabilities, opposite) ideas. If A and B are disjoint with P(A), P(B) > 0, then P(A ∩ B) = 0 ≠ P(A)P(B): knowing A happened rules B out, the strongest possible dependence. So (A) is false and (B) is false. (D) fails unless P(A) = P(B).
 
-Trap: "independent" is about information, "mutually exclusive" is about overlap. Two events can be independent (coin tosses) and certainly overlap.
+"independent" is about information, "mutually exclusive" is about overlap. Two events can be independent (coin tosses) and certainly overlap.
 `,
       },
       {
@@ -5634,7 +5634,7 @@ Trap: "independent" is about information, "mutually exclusive" is about overlap.
 
 Bayes: P(D | +) = 0.9 · 0.02 / [0.9 · 0.02 + 0.1 · 0.98] = 0.018 / (0.018 + 0.098) = 0.018/0.116 ≈ 0.155.
 
-(A) is the sensitivity backwards (the prosecutor's fallacy); (B) would need prevalence 10%; (D) is the prior. Trap: with a rare condition, the 10% false-positive rate applied to the huge healthy group swamps the true positives.
+(A) is the sensitivity backwards (the prosecutor's fallacy); (B) would need prevalence 10%; (D) is the prior. With a rare condition, the 10% false-positive rate applied to the huge healthy group swamps the true positives.
 `,
       },
       {
@@ -5650,7 +5650,7 @@ P(X = 0) = C(10,0)(0.2)^0(0.8)^10 = 0.8^10 ≈ 0.1074.
 
 (B) is false: mean np = 2, but variance np(1−p) = 1.6, not 2. (C) has the complement backwards: P(X ≥ 1) = 1 − 0.8^10. (D) is absurd: the mode is floor((n+1)p) = floor(2.2) = 2.
 
-Trap: mean and variance coincide only for the Poisson, not for the binomial.
+Mean and variance coincide only for the Poisson, not for the binomial.
 `,
       },
       {
@@ -5664,7 +5664,7 @@ Trap: mean and variance coincide only for the Poisson, not for the binomial.
 
 20 minutes is one third of an hour, so the rate for that interval is λ = 3 · 1/3 = 1. Then P(X = 2) = e^{-1}·1^2/2! = e^{-1}/2.
 
-(A) forgets to rescale the rate to the interval; (C) is not a probability formula; (D) is P(X = 0) for λ = 1, not P(X = 2). Trap: always convert the rate to the interval asked about.
+(A) forgets to rescale the rate to the interval; (C) is not a probability formula; (D) is P(X = 0) for λ = 1, not P(X = 2). Always convert the rate to the interval asked about.
 `,
       },
       {
@@ -5692,7 +5692,7 @@ A uniform wait is not memoryless: for U on [0,10], P(U > 8 | U > 3) = 2/7 ≠ 1/
 
 Careful: N(5, 9) has μ = 5 and variance 9, so σ = 3. Standardise: z = (8 − 5)/3 = 1, and Φ(1) ≈ 0.8413.
 
-(B) is Φ(2), (C) is Φ(0), (D) is Φ(−1). Trap: the second parameter of N(μ, σ²) is the variance, not the SD; using σ = 9 would give z = 1/3 and a much larger probability.
+(B) is Φ(2), (C) is Φ(0), (D) is Φ(−1). The second parameter of N(μ, σ²) is the variance, not the SD; using σ = 9 would give z = 1/3 and a much larger probability.
 `,
       },
       {
@@ -5706,7 +5706,7 @@ Careful: N(5, 9) has μ = 5 and variance 9, so σ = 3. Standardise: z = (8 − 5
 
 Var(aX + bY) = a²Var(X) + b²Var(Y) for independent X, Y, so 4·1 + 9·2 = 4 + 18 = 22.
 
-The minus sign disappears when squared: subtraction is as uncertain as addition. (B) 14 comes from 2·1 + 3·2·... mixing coefficients without squaring; (C) is the impossible negative; (D) is 2·1 + 2·... Trap: always square the coefficients.
+The minus sign disappears when squared: subtraction is as uncertain as addition. (B) 14 comes from 2·1 + 3·2·... mixing coefficients without squaring; (C) is the impossible negative; (D) is 2·1 + 2·... Always square the coefficients.
 `,
       },
       {
@@ -5720,7 +5720,7 @@ The minus sign disappears when squared: subtraction is as uncertain as addition.
 
 **(c)** Condition on the posterior after the first draw: P(R2|R1) = (3/5)·P(R2|U1,R1) + (2/5)·P(R2|U2,R1) = (3/5)(2/4) + (2/5)(0/4) = 3/10.
 
-Trap: for the second draw the right weights are the posterior urn probabilities, not the original priors, and the draw is without replacement.
+For the second draw the right weights are the posterior urn probabilities, not the original priors, and the draw is without replacement.
 `,
       },
       {
@@ -5734,7 +5734,7 @@ Trap: for the second draw the right weights are the posterior urn probabilities,
 
 **(c)** Mean 2, variance np(1−p) = 1.96, σ = 1.4. With continuity correction, P(X ≤ 1) ≈ P(Y ≤ 1.5) = Φ((1.5 − 2)/1.4) = Φ(−0.357) ≈ 0.3605. Without the correction: Φ((1 − 2)/1.4) = Φ(−0.714) ≈ 0.2375. The correction is much closer to the exact 0.4033.
 
-Trap: the normal approximation of a discrete count needs the ±0.5 correction, and Poisson is the better choice when p is small.
+The normal approximation of a discrete count needs the ±0.5 correction, and Poisson is the better choice when p is small.
 `,
       },
       {
@@ -5757,7 +5757,7 @@ Trap: the normal approximation of a discrete count needs the ±0.5 correction, a
 
 **(d)** X + Y takes 0 (0.1), 1 (0.2 + 0.3 = 0.5), 2 (0.4): E = 1.3, E[(X+Y)²] = 0 + 0.5 + 1.6 = 2.1, Var = 2.1 − 1.69 = 0.41. Formula: 0.21 + 0.24 + 2(−0.02) = 0.41. ✓
 
-Trap: the marginals look plausible but the dependence lives in the joint cells; and a near-zero correlation does not mean independence.
+The marginals look plausible but the dependence lives in the joint cells; and a near-zero correlation does not mean independence.
 `,
       },
       {
@@ -5772,7 +5772,7 @@ Deviations: −3.333, −1.333, −1.333, −0.333, 1.667, 4.667; squares sum to
 
 **(c)** Before: mean 7.33 > median 6.5, mild right skew. After: mean 12 ≫ median 7, strong right skew driven by the outlier. The SD would also explode.
 
-Trap: for even n the median averages the middle two; and "variance" without qualification could mean the sample or population version.
+For even n the median averages the middle two; and "variance" without qualification could mean the sample or population version.
 `,
       },
       {
@@ -5783,7 +5783,7 @@ Trap: for even n the median averages the middle two; and "variance" without qual
 
 **(b)** Want 1.96 · 30/√n ≤ 1, so √n ≥ 58.8 and n ≥ 3457.44, i.e. n = 3458. (Quadrupling n halves the SE, so precision by a factor 1/30 needs 900 times the samples.)
 
-Trap: the CLT concerns the mean of n requests, not a single request (which stays heavily skewed); and the SD of the mean is σ/√n, not σ. The exact answer depends on the (unknown) population shape, but the CLT makes it approximately normal for large n.`,
+The CLT concerns the mean of n requests, not a single request (which stays heavily skewed); and the SD of the mean is σ/√n, not σ. The exact answer depends on the (unknown) population shape, but the CLT makes it approximately normal for large n.`,
       },
       {
         question: `GATE-style written question (2 marks). A sample has n = 64, \\bar x = 102 and s = 16. Consider H0: μ = 100.
@@ -5796,7 +5796,7 @@ Trap: the CLT concerns the mean of n requests, not a single request (which stays
 
 **(c)** z = (105 − 100)/2 = 2.5, p ≈ 0.0124 < 0.05: reject H0. The interval becomes (101.08, 108.92), which excludes 100.
 
-Trap: the p-value is not P(H0 true), and failing to reject is not proof of H0. Also, a 95% interval is a procedure: 95% of samples produce intervals containing μ, not a 95% chance for this realised interval.`,
+The p-value is not P(H0 true), and failing to reject is not proof of H0. Also, a 95% interval is a procedure: 95% of samples produce intervals containing μ, not a 95% chance for this realised interval.`,
       },
       {
         question: `GATE-style written question (2 marks). Waiting times are Exponential with rate λ, and a sample \\bar x = 4 is observed.
@@ -5809,7 +5809,7 @@ Trap: the p-value is not P(H0 true), and failing to reject is not proof of H0. A
 
 **(c)** λ̂ = 1/4 = 0.25. With n = 10 the expected estimate is (10/9)λ, an 11% overestimate; the bias shrinks as n grows.
 
-Trap: the MLE is found by maximising the log-likelihood, but maximum likelihood does not promise unbiasedness.
+The MLE is found by maximising the log-likelihood, but maximum likelihood does not promise unbiasedness.
 `,
       },
       {
@@ -5823,7 +5823,7 @@ Trap: the MLE is found by maximising the log-likelihood, but maximum likelihood 
 
 **(c)** The rate scales with the interval: 10 in 2 s, Poisson(10), mean = variance = 10. (Independent counts over disjoint intervals add.)
 
-Trap: do not confuse the count distribution (Poisson) with the waiting-time distribution (Exponential); they share the rate but not the units.
+Do not confuse the count distribution (Poisson) with the waiting-time distribution (Exponential); they share the rate but not the units.
 `,
       },
       {
@@ -5837,7 +5837,7 @@ With correction: P(X ≤ 18) ≈ Φ((18.5−20)/3.4641) = Φ(−0.4330) ≈ 0.33
 Without: Φ((18−20)/3.4641) = Φ(−0.5774) ≈ 0.2819.
 The exact binomial is ≈ 0.3355, so the correction is much better.
 
-Trap: (a) uses the normal as the model itself; (b) uses it as an approximation to a discrete sum, where ±0.5 matters. Also σ = √12, not 12.
+(a) uses the normal as the model itself; (b) uses it as an approximation to a discrete sum, where ±0.5 matters. Also σ = √12, not 12.
 `,
       },
       {
@@ -5851,7 +5851,7 @@ Trap: (a) uses the normal as the model itself; (b) uses it as an approximation t
 
 **(c)** Markov for X ≥ 0: P(X ≥ 30) ≤ E[X]/30 = 10/30 = 1/3. (Chebyshev gives the weaker/other bound P(|X − 10| ≥ 20) ≤ 4/400 = 0.01, which is stronger here but needs the variance; both are valid.)
 
-Trap: Chebyshev and Markov are universal upper bounds, not exact probabilities; and Markov requires nonnegativity.
+Chebyshev and Markov are universal upper bounds, not exact probabilities; and Markov requires nonnegativity.
 `,
       },
     ],
@@ -5875,7 +5875,7 @@ Trap: Chebyshev and Markov are universal upper bounds, not exact probabilities; 
       `Hypothesis tests: H0 versus H1; type I error = reject true H0 (probability α), type II = fail to reject false H0 (probability β), power = 1 − β. p-value = P(data at least as extreme | H0), not P(H0 | data). Two-sided test at level α ⇔ the 1 − α interval excludes the null value.`,
       `Common approximations: binomial → Poisson when n large, p small (λ = np); binomial → normal N(np, np(1 − p)) with continuity correction ±0.5; exponential → normal for large n by the CLT.`,
       `Sanity checks: every PMF sums to 1, every PDF integrates to 1, probabilities lie in [0, 1], variance is never negative, and a Poisson's mean equals its variance.`,
-      `Trap list: P(A|B) ≠ P(B|A); disjoint ≠ independent; density ≠ probability; E[g(X)] ≠ g(E[X]); Var(X + Y) ≠ Var X + Var Y when dependent; uncorrelated ≠ independent; forgetting to rescale a Poisson rate; σ² vs σ in N(μ, σ²).`,
+      `P(A|B) ≠ P(B|A); disjoint ≠ independent; density ≠ probability; E[g(X)] ≠ g(E[X]); Var(X + Y) ≠ Var X + Var Y when dependent; uncorrelated ≠ independent; forgetting to rescale a Poisson rate; σ² vs σ in N(μ, σ²).`,
       `Exam strategy: name the model first (uniform, binomial, Poisson, exponential, normal or none), convert every rate and unit, write down the conditional or joint structure, and only then compute.`,
     ],
     recap: `Probability is the algebra of uncertainty: three axioms, then the art of counting and conditioning. Conditional probability is the central move: it shrinks the world to the evidence and renormalises, which makes independence meaningful (no information) and Bayes unavoidable (updating a prior with a likelihood). The base-rate lesson is the one most often missed: a good test can still produce mostly false positives when the condition is rare.

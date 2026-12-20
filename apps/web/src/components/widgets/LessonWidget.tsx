@@ -33,6 +33,18 @@ import { RecursionTreeLab } from './RecursionTreeWidgets';
 import { OperationArena } from './StructureWidgets';
 import { CircularQueueLab } from './QueueWidgets';
 import { AvlLab, TreeLab } from './TreeWidgets';
+import { TraversalLab } from './GraphTraversalWidgets';
+import { DpLab, GreedyLab, GraphAlgoLab, GrowthLab, SortLab } from './AlgorithmsWidgets';
+import { AutomataLab, PushdownLab, TuringLab } from './TheoryWidgets';
+import { BankerLab, DiskLab, PageReplaceLab, ProcessLab, RaceLab, SchedulerLab } from './SystemsWidgets';
+import { BTreeLab, FdClosureLab, RelationalAlgebraLab, SerializabilityLab } from './DataWidgets';
+import { DataflowLab, ParsingLab, TacLab } from './CompilerWidgets';
+import { LayerLab, SlidingWindowLab, SubnetLab, TcpLab } from './NetworkWidgets';
+import { ChartLab, RcLab } from './AptitudeWidgets';
+import { SpanLab } from './LinearAlgebraSpanWidget';
+import { ClockBudgetLab } from './ClockBudgetWidgets';
+import { LocalityLab } from './LocalityWidgets';
+import { GraphBuildLab } from './GraphBuildWidgets';
 
 /**
  * Renders an authored ```widget fence. The fence carries one JSON object with
@@ -103,6 +115,38 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'circular': return <CircularQueueLab spec={spec} />;
     case 'treelab': return <TreeLab spec={spec} />;
     case 'avl': return <AvlLab spec={spec} />;
+    case 'traversal': return <TraversalLab spec={spec} />;
+    case 'sortlab': return <SortLab spec={spec} />;
+    case 'growth': return <GrowthLab spec={spec} />;
+    case 'dplab': return <DpLab spec={spec} />;
+    case 'greedy': return <GreedyLab spec={spec} />;
+    case 'graphalgo': return <GraphAlgoLab spec={spec} />;
+    case 'automata': return <AutomataLab spec={spec} />;
+    case 'pushdown': return <PushdownLab spec={spec} />;
+    case 'turing': return <TuringLab spec={spec} />;
+    case 'process': return <ProcessLab spec={spec} />;
+    case 'scheduler': return <SchedulerLab spec={spec} />;
+    case 'race': return <RaceLab spec={spec} />;
+    case 'banker': return <BankerLab spec={spec} />;
+    case 'pagereplace': return <PageReplaceLab spec={spec} />;
+    case 'disk': return <DiskLab spec={spec} />;
+    case 'ra': return <RelationalAlgebraLab spec={spec} />;
+    case 'fdclosure': return <FdClosureLab spec={spec} />;
+    case 'serialize': return <SerializabilityLab spec={spec} />;
+    case 'btree': return <BTreeLab spec={spec} />;
+    case 'parsing': return <ParsingLab spec={spec} />;
+    case 'tac': return <TacLab spec={spec} />;
+    case 'dataflow': return <DataflowLab spec={spec} />;
+    case 'layers': return <LayerLab spec={spec} />;
+    case 'sliding': return <SlidingWindowLab spec={spec} />;
+    case 'subnet': return <SubnetLab spec={spec} />;
+    case 'tcp': return <TcpLab spec={spec} />;
+    case 'rc': return <RcLab spec={spec} />;
+    case 'chart': return <ChartLab spec={spec} />;
+    case 'span': return <SpanLab spec={spec} />;
+    case 'clockbudget': return <ClockBudgetLab spec={spec} />;
+    case 'locality': return <LocalityLab spec={spec} />;
+    case 'graphbuild': return <GraphBuildLab spec={spec} />;
     default:
       return (
         <div className="lw lw-unknown" role="note">

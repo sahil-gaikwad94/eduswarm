@@ -2,10 +2,12 @@
  * LaTeX segment splitter for RichText (Sprint 5). Pure and framework-free so
  * it can be unit-tested outside the browser.
  *
- * Delimiters: `$$…$$` display math and `$…$` inline math. Currency guardrails:
- * an opening `$` followed by a digit is treated as money, a closing `$`
- * followed by a digit doesn't close, escaped `\$` is literal, and inline
- * math never spans a blank line.
+ * Delimiters: `$$…$$` display math and `$…$` inline math. Inline math may start
+ * with a digit (`$3 \\mid 12$`, `$5! = 120$`). Currency guardrails: a closing
+ * `$` followed by a digit doesn't close, escaped `\$` is literal, and inline
+ * math never spans a blank line. A bare price such as `$5` has no closing `$`,
+ * and `$5 and $10` fails to close because the second `$` is followed by a
+ * digit, so both stay as money.
  */
 
 export type MathSegment =
@@ -41,7 +43,7 @@ export function splitMath(source: string): MathSegment[] {
     // Inline math $…$ (not currency: opener not followed by space/digit)
     if (source[i] === '$') {
       const next = source[i + 1] || '';
-      if (next && !/\s/.test(next) && !/[0-9]/.test(next)) {
+      if (next && !/\s/.test(next)) {
         let close = -1;
         for (let j = i + 1; j < source.length; j += 1) {
           if (source[j] === '\n' && source[j + 1] === '\n') break;

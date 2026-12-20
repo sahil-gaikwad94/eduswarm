@@ -7,7 +7,7 @@ import type { TopicLesson } from "../topicLessons.js";
  * Structures (8138-af09) and its five tutorials. Subject-first prose,
  * foundations, core concepts, worked examples, exam practice, cheat
  * sheet, recap. C is the exam language for the gate-cs track.
- * Every exam item below is labelled Practice: the Notion chapters
+ * Every exam item below is labelled The Notion chapters
  * state their question sets are original practice, not past-year
  * questions, so no past-year label is claimed anywhere in this file.
  */
@@ -57,9 +57,9 @@ Two subtleties are exam favourites:
 
 Also, \`sizeof(array)\` gives the whole array only where the array has not decayed; inside a function that received it as a parameter, it is a pointer and \`sizeof\` gives 4 or 8.
 
-> **Common traps.** Assuming int is always 4 bytes (it is on most systems, not by the standard), and forgetting the unsignedness of \`size_t\` in comparisons.
+> **Common mistakes.** Assuming int is always 4 bytes (it is on most systems, not by the standard), and forgetting the unsignedness of \`size_t\` in comparisons.
 
-**Quick self-check.** \`int a[5]; sizeof(a)/sizeof(a[0])\` is 5 inside the scope of the declaration, but inside \`void f(int a[])\` the same expression is 1 (or 2 on a 64-bit machine), because \`a\` is a pointer there.`,
+**Check.** \`int a[5]; sizeof(a)/sizeof(a[0])\` is 5 inside the scope of the declaration, but inside \`void f(int a[])\` the same expression is 1 (or 2 on a 64-bit machine), because \`a\` is a pointer there.`,
       },
       {
         title: "Integer conversions and promotions",
@@ -79,9 +79,9 @@ Also, \`sizeof(array)\` gives the whole array only where the array has not decay
 
 **Shifts.** Left-shifting a negative value or by at least the width is UB; right-shifting a negative value is implementation-defined (usually arithmetic, filling with the sign bit).
 
-> **Common traps.** Comparing signed and unsigned values, mixing \`size_t\` with negative counters, and assuming signed overflow wraps.
+> **Common mistakes.** Comparing signed and unsigned values, mixing \`size_t\` with negative counters, and assuming signed overflow wraps.
 
-**Quick self-check.** \`unsigned u = 10; int i = -20; printf("%u", u + i);\` prints a huge number equal to (10 − 20) mod 2³², i.e. 4294967286.`,
+**Check.** \`unsigned u = 10; int i = -20; printf("%u", u + i);\` prints a huge number equal to (10 − 20) mod 2³², i.e. 4294967286.`,
       },
       {
         title: "Expressions: precedence, sequencing and short-circuit",
@@ -101,9 +101,9 @@ Also, \`sizeof(array)\` gives the whole array only where the array has not decay
 
 **Conditional operator.** \`x ? a : b\` has the type the two branches can be converted to (e.g., \`1 ? 2 : 3.5\` is a double).
 
-> **Common traps.** \`=\` versus \`==\`, bitwise versus logical operators, and assuming left-to-right evaluation outside \`&&\`, \`||\`, \`?:\` and \`,\`.
+> **Common mistakes.** \`=\` versus \`==\`, bitwise versus logical operators, and assuming left-to-right evaluation outside \`&&\`, \`||\`, \`?:\` and \`,\`.
 
-**Quick self-check.** \`int i = 5; int x = i++ + 10;\` is fine (x = 15, i = 6). \`int y = i++ + i++;\` is UB.`,
+**Check.** \`int i = 5; int x = i++ + 10;\` is fine (x = 15, i = 6). \`int y = i++ + i++;\` is UB.`,
       },
       {
         title: "Pointers: addresses, dereference and const",
@@ -122,9 +122,9 @@ Also, \`sizeof(array)\` gives the whole array only where the array has not decay
 
 **Arithmetic.** \`p + k\` is valid only within an array (or one past the end); \`p - q\` gives the number of elements between them. Pointers are compared only meaningfully within the same array.
 
-> **Common traps.** Dereferencing NULL or a dangling pointer, returning the address of a local, and assuming pointer sizes equal the pointed type.
+> **Common mistakes.** Dereferencing NULL or a dangling pointer, returning the address of a local, and assuming pointer sizes equal the pointed type.
 
-**Quick self-check.** \`int x = 5; int *p = &x; int **pp = &p; **pp = 9;\` leaves x = 9.`,
+**Check.** \`int x = 5; int *p = &x; int **pp = &p; **pp = 9;\` leaves x = 9.`,
       },
       {
         title: "Arrays, decay and pointer arithmetic",
@@ -144,9 +144,9 @@ Also, \`sizeof(array)\` gives the whole array only where the array has not decay
 
 **One past the end.** \`a + 4\` may be formed (and compared) but not dereferenced.
 
-> **Common traps.** \`sizeof\` on a pointer parameter, returning a local array (it dies with the function), and assuming \`a\` and \`&a\` behave the same: their values match but \`&a + 1\` skips the whole array while \`a + 1\` skips one element.
+> **Common mistakes.** \`sizeof\` on a pointer parameter, returning a local array (it dies with the function), and assuming \`a\` and \`&a\` behave the same: their values match but \`&a + 1\` skips the whole array while \`a + 1\` skips one element.
 
-**Quick self-check.** With \`int a[5]\` and \`int *p = a + 2\`, \`p[-1]\` is \`a[1]\` and \`p + 3\` is one past the end.`,
+**Check.** With \`int a[5]\` and \`int *p = a + 2\`, \`p[-1]\` is \`a[1]\` and \`p + 3\` is one past the end.`,
       },
       {
         title: "Strings and const correctness",
@@ -166,9 +166,9 @@ Also, \`sizeof(array)\` gives the whole array only where the array has not decay
 
 **const correctness.** \`const char *p\` promises not to modify through p; a string literal has type \`const char[]\` conceptually, so passing it to \`char *\` is already a warning in C and an error in C++.
 
-> **Common traps.** Off-by-one for the terminator (\`char s[3] = "abc"\` has no room for \`'\\0'\`), using \`sizeof(buffer)\` when you meant the current string length, and comparing strings with \`==\` (that compares addresses, not contents).
+> **Common mistakes.** Off-by-one for the terminator (\`char s[3] = "abc"\` has no room for \`'\\0'\`), using \`sizeof(buffer)\` when you meant the current string length, and comparing strings with \`==\` (that compares addresses, not contents).
 
-**Quick self-check.** \`char b[8] = "hi"; printf("%zu %zu", sizeof b, strlen(b));\` prints 8 and 2.`,
+**Check.** \`char b[8] = "hi"; printf("%zu %zu", sizeof b, strlen(b));\` prints 8 and 2.`,
       },
       {
         title: "Structures, unions, padding and bit-fields",
@@ -187,9 +187,9 @@ Reordering to \`{ int i; char c; char d; }\` gives 8 bytes (i at 0, c at 4, d at
 
 **Copying and comparing.** Struct assignment copies all members (padding contents are unspecified). \`==\` does not work on structs, and \`memcmp\` can report inequality for equal members because padding bytes differ.
 
-> **Common traps.** Assuming no padding, assuming a union size equals the sum of members, and comparing structs with memcmp.
+> **Common mistakes.** Assuming no padding, assuming a union size equals the sum of members, and comparing structs with memcmp.
 
-**Quick self-check.** \`struct { char a; double b; char c; }\` is usually 24 bytes: 1 + 7 pad + 8 + 1 + 7 pad.`,
+**Check.** \`struct { char a; double b; char c; }\` is usually 24 bytes: 1 + 7 pad + 8 + 1 + 7 pad.`,
       },
       {
         title: "Dynamic memory and its error taxonomy",
@@ -211,9 +211,9 @@ Reordering to \`{ int i; char c; char d; }\` gives 8 bytes (i at 0, c at 4, d at
 
 Tooling (Valgrind, AddressSanitizer) detects most of these by tracking every block and redzones.
 
-> **Common traps.** \`p = realloc(p, n)\` (leak on failure), \`malloc(sizeof(p))\` instead of \`sizeof(*p)\`, and freeing a pointer then still reading it in a loop.
+> **Common mistakes.** \`p = realloc(p, n)\` (leak on failure), \`malloc(sizeof(p))\` instead of \`sizeof(*p)\`, and freeing a pointer then still reading it in a loop.
 
-**Quick self-check.** \`int *p = malloc(10 * sizeof *p); int *q = p; free(p); free(q);\` is a double free: p and q name the same block.`,
+**Check.** \`int *p = malloc(10 * sizeof *p); int *q = p; free(p); free(q);\` is a double free: p and q name the same block.`,
       },
       {
         title: "Storage duration, scope and linkage",
@@ -238,9 +238,9 @@ Tooling (Valgrind, AddressSanitizer) detects most of these by tracking every blo
 
 **extern.** \`extern int g;\` is a declaration (no storage); \`int g;\` is a tentative definition. One file must define it.
 
-> **Common traps.** Returning the address of a local (automatic lifetime ends), and assuming a static local is re-entered safely in recursion or threads (it is shared).
+> **Common mistakes.** Returning the address of a local (automatic lifetime ends), and assuming a static local is re-entered safely in recursion or threads (it is shared).
 
-**Quick self-check.** Two files each with \`static int count = 0;\` have two separate objects; without static they would clash at link time (one definition expected).`,
+**Check.** Two files each with \`static int count = 0;\` have two separate objects; without static they would clash at link time (one definition expected).`,
       },
       {
         title: "Function calls and function pointers",
@@ -256,9 +256,9 @@ Then \`qsort(a, n, sizeof *a, cmp)\` calls it back. \`typedef int (*Comparator)(
 
 **Recursion** uses the same mechanism: each call gets a new stack frame with its own automatic variables. Deep recursion can exhaust the stack.
 
-> **Common traps.** Passing a variable where a pointer is needed (\`swap(&a, &b)\` is required), a qsort comparator that returns an inconsistent sign or subtracts ints that overflow, and returning a pointer to a local array.
+> **Common mistakes.** Passing a variable where a pointer is needed (\`swap(&a, &b)\` is required), a qsort comparator that returns an inconsistent sign or subtracts ints that overflow, and returning a pointer to a local array.
 
-**Quick self-check.** \`void f(int a[]) { a[0] = 9; }\` modifies the caller's array, while \`void g(int a) { a = 9; }\` does not modify the caller's int.`,
+**Check.** \`void f(int a[]) { a[0] = 9; }\` modifies the caller's array, while \`void g(int a) { a = 9; }\` does not modify the caller's int.`,
       },
       {
         title: "Declarators: reading C types inside-out",
@@ -276,15 +276,15 @@ Then \`qsort(a, n, sizeof *a, cmp)\` calls it back. \`typedef int (*Comparator)(
 {"kind":"declarator"}
 \`\`\`
 
-**Why it matters.** \`int *a[3]\` is 3 pointers (24 bytes on LP64, 12 on ILP32); \`int (*a)[3]\` is one pointer (8 bytes) that can point at a whole array of 3 ints, so \`a + 1\` skips 12 bytes. Indexing differs: \`a[i]\` in the first is an int*, in the second is an int[3].
+\`int *a[3]\` is 3 pointers (24 bytes on LP64, 12 on ILP32); \`int (*a)[3]\` is one pointer (8 bytes) that can point at a whole array of 3 ints, so \`a + 1\` skips 12 bytes. Indexing differs: \`a[i]\` in the first is an int*, in the second is an int[3].
 
 **const placement.** Read from the identifier outward: \`char * const p\` is a const pointer; \`const char *p\` is a pointer to const char.
 
 **typedef simplifies.** \`typedef int (*BinOp)(int, int);\` then \`BinOp f;\` is the same as \`int (*f)(int, int)\`. This is how standard headers declare callbacks.
 
-> **Common traps.** Parenthesising the wrong part (\`int *a[3]\` versus \`int (*a)[3]\`), and mixing up \`const\` position.
+> **Common mistakes.** Parenthesising the wrong part (\`int *a[3]\` versus \`int (*a)[3]\`), and mixing up \`const\` position.
 
-**Quick self-check.** \`int (*p)[4]\` has \`sizeof(*p) = 16\`; \`int *p[4]\` has \`sizeof(*p) = 4\` (one pointer).`,
+**Check.** \`int (*p)[4]\` has \`sizeof(*p) = 16\`; \`int *p[4]\` has \`sizeof(*p) = 4\` (one pointer).`,
       },
       {
         title: "Macros and the preprocessor",
@@ -304,9 +304,9 @@ Then \`qsort(a, n, sizeof *a, cmp)\` calls it back. \`typedef int (*Comparator)(
 
 **Alternatives.** \`static inline\` functions give type checking and single evaluation; \`const\`/\`enum\` replace constants. Modern C prefers them, but macros remain for conditional compilation and generic text manipulation.
 
-> **Common traps.** Forgetting the outer parentheses, macro arguments with side effects, and names that accidentally replace identifiers elsewhere.
+> **Common mistakes.** Forgetting the outer parentheses, macro arguments with side effects, and names that accidentally replace identifiers elsewhere.
 
-**Quick self-check.** \`#define NEG(x) -x\` then \`NEG(2 + 3)\` expands to \`-2 + 3 = 1\`, not −5.`,
+**Check.** \`#define NEG(x) -x\` then \`NEG(2 + 3)\` expands to \`-2 + 3 = 1\`, not −5.`,
       },
       {
         title: "Undefined behaviour: the catalogue",
@@ -326,9 +326,9 @@ Then \`qsort(a, n, sizeof *a, cmp)\` calls it back. \`typedef int (*Comparator)(
 
 **Related but different.** *Implementation-defined* behaviour must be documented (size of int, right shift of negatives). *Unspecified* behaviour allows any of several results (argument evaluation order). UB allows anything.
 
-> **Common traps.** Believing "it prints the expected value on my compiler" makes it defined, and confusing UB with implementation-defined.
+> **Common mistakes.** Believing "it prints the expected value on my compiler" makes it defined, and confusing UB with implementation-defined.
 
-**Quick self-check.** \`int x = INT_MAX; x = x + 1;\` is UB, not a wrap (that is only guaranteed for unsigned). \`unsigned u = UINT_MAX; u = u + 1;\` is defined and gives 0.`,
+**Check.** \`int x = INT_MAX; x = x + 1;\` is UB, not a wrap (that is only guaranteed for unsigned). \`unsigned u = UINT_MAX; u = u + 1;\` is defined and gives 0.`,
       },
     ],
     worked: [
@@ -346,7 +346,7 @@ Then \`qsort(a, n, sizeof *a, cmp)\` calls it back. \`typedef int (*Comparator)(
 
 \`short s = -1; unsigned int z = s;\` s promotes to int −1, then converts to unsigned: 4294967295.
 
-**Lesson.** Operands are converted before the operation, and a signed value converted to unsigned wraps. Never write \`i < u\` when i can be negative: compare as signed (cast after checking i ≥ 0) or make both unsigned deliberately.`,
+Operands are converted before the operation, and a signed value converted to unsigned wraps. Never write \`i < u\` when i can be negative: compare as signed (cast after checking i ≥ 0) or make both unsigned deliberately.`,
       },
       {
         title: "Pointer states over an array",
@@ -363,7 +363,7 @@ Initial: \`p\` holds \`&a[2]\` (value 0x1008 if a starts at 0x1000), so \`*p == 
 
 **Common mistake.** Thinking \`p + 1\` adds 1 byte. It adds \`sizeof(*p)\` bytes; if p were a \`char *\` or a \`double *\`, the same expression would move 1 or 8 bytes.
 
-**Lesson.** Pointer arithmetic is in elements, and array indexing is exactly that arithmetic plus dereference.`,
+Pointer arithmetic is in elements, and array indexing is exactly that arithmetic plus dereference.`,
       },
       {
         title: "Two-dimensional sizes and addresses",
@@ -383,7 +383,7 @@ Initial: \`p\` holds \`&a[2]\` (value 0x1008 if a starts at 0x1000), so \`*p == 
 **Indexing.**
 \`m[i][j]\` = \`*(*(m + i) + j)\`, and its byte address is \`base + (i*4 + j)*4\`, i.e. row-major flattening.
 
-**Lesson.** The same numeric address can be wrapped in different types, and the type decides how far \`+1\` goes. \`sizeof\` is the quickest way to expose the type.`,
+The same numeric address can be wrapped in different types, and the type decides how far \`+1\` goes. \`sizeof\` is the quickest way to expose the type.`,
       },
       {
         title: "Lifetimes: static locals and dangling pointers",
@@ -401,7 +401,7 @@ int h(void) { static int n = 0; return ++n; }
 
 **String variant:** \`char *s = "abc";\` points at a static literal (not modifiable); \`char t[] = "abc";\` is a writable automatic array, and returning t would be the same dangling bug as f.
 
-**Lesson.** Distinguishing the three storage durations explains why one address is safe to return and another is not.`,
+Distinguishing the three storage durations explains why one address is safe to return and another is not.`,
       },
       {
         title: "Struct layout, bit-fields and union overlay",
@@ -421,7 +421,7 @@ struct F { unsigned ready:1; unsigned mode:2; unsigned count:5; };
 
 **Union overlay.** \`U u; u.i = 0x01020304;\` then on a little-endian machine \`u.b[0] = 0x04\`, \`u.b[1] = 0x03\`, \`u.b[2] = 0x02\`, \`u.b[3] = 0x01\`; on big-endian the order reverses. Reading a different union member is type punning: allowed in C with an implementation-defined result.
 
-**Lesson.** \`sizeof\` reveals padding you did not declare, and unions overlap rather than concatenate.`,
+\`sizeof\` reveals padding you did not declare, and unions overlap rather than concatenate.`,
       },
       {
         title: "Strings and the const trio",
@@ -444,7 +444,7 @@ char * const r = buf;
 
 **strcmp.** \`strcmp("abc", "abd") < 0\` because 'c' < 'd'; only the sign of the result is guaranteed.
 
-**Lesson.** \`const\` before the \`*\` protects the pointee; after the \`*\` it protects the pointer.`,
+\`const\` before the \`*\` protects the pointee; after the \`*\` it protects the pointer.`,
       },
       {
         title: "qsort through a function pointer",
@@ -465,7 +465,7 @@ qsort(arr, n, sizeof arr[0], cmp);
 
 **The casts.** \`void *\` is the generic pointer; casting to \`const int *\` and dereferencing is the standard way to recover the type. It is valid because qsort really passes int addresses.
 
-**Lesson.** A comparator must be consistent (a total order) and free of overflow; function pointers are how C passes behaviour as data.`,
+A comparator must be consistent (a total order) and free of overflow; function pointers are how C passes behaviour as data.`,
       },
       {
         title: "Macro expansion traps",
@@ -484,7 +484,7 @@ qsort(arr, n, sizeof arr[0], cmp);
 
 **Parenthesise everything.** Arguments *and* the whole expansion: \`#define MUL(a,b) ((a)*(b))\`.
 
-**Lesson.** Macros are text, so precedence, duplicated arguments and side effects are all on you.`,
+Macros are text, so precedence, duplicated arguments and side effects are all on you.`,
       },
     ],
     exam: [
@@ -499,7 +499,7 @@ qsort(arr, n, sizeof arr[0], cmp);
 
 The usual arithmetic conversions turn the signed -1 into unsigned (4294967295), which is greater than 1. (A) is the mathematical answer for signed values, (C) is the value 0 confused with false, and (D) is wrong: this is fully defined.
 
-Trap: mixing signed and unsigned silently converts the signed operand.
+Mixing signed and unsigned silently converts the signed operand.
 `,
       },
       {
@@ -513,7 +513,7 @@ Trap: mixing signed and unsigned silently converts the signed operand.
 
 A parameter declared \`int a[10]\` is adjusted to \`int *a\`: an array parameter is a pointer, so \`sizeof(a)\` is the pointer size (4 or 8) and the division gives 1 or 2. Only in the scope where the array is defined does \`sizeof\` see the whole array, giving 10.
 
-Trap: array parameters lose their length; pass the length separately.
+Array parameters lose their length; pass the length separately.
 `,
       },
       {
@@ -527,7 +527,7 @@ Trap: array parameters lose their length; pass the length separately.
 
 \`[]\` binds tighter than \`*\`, so \`int *a[3]\` is \`(int *) a[3]\`: an array of 3 pointers. The parentheses in \`int (*a)[3]\` force \`a\` to be a pointer to an array of 3 ints. On LP64, \`sizeof\` is 24 for the first and 8 for the second, and \`a + 1\` skips 8 bytes versus 12 bytes respectively.
 
-Trap: read declarators inside-out, starting from the name.
+Read declarators inside-out, starting from the name.
 `,
       },
       {
@@ -541,7 +541,7 @@ Trap: read declarators inside-out, starting from the name.
 
 Layout: c at 0, 3 padding bytes, i at 4-7, d at 8, then 3 trailing bytes so the size is a multiple of 4. (A) is the sum of the members with no padding, (B) is the reordered struct, (D) is the next multiple of 4.
 
-Trap: padding appears both between members and at the end.
+Padding appears both between members and at the end.
 `,
       },
       {
@@ -557,7 +557,7 @@ On failure realloc returns NULL and leaves the original block allocated; assigni
 
 (A) is the opposite (the old block is kept on failure), (C) is false (it may return the same pointer), (D) is false (new bytes are uninitialised).
 
-Trap: the leak is silent because the program continues with a NULL pointer.
+The leak is silent because the program continues with a NULL pointer.
 `,
       },
       {
@@ -571,7 +571,7 @@ Trap: the leak is silent because the program continues with a NULL pointer.
 
 Textual expansion gives \`2 + 3*2 + 3 = 2 + 6 + 3 = 11\`, because \`*\` binds tighter than \`+\`. \`((x)*(x))\` would give 25.
 
-Trap: macros substitute tokens, not values.
+Macros substitute tokens, not values.
 `,
       },
       {
@@ -592,7 +592,7 @@ Big-endian: b = {0x01, 0x02, 0x03, 0x04}.
 
 Legality: in C, reading a different union member than the one last written is allowed (type punning), with an implementation-defined result for non-character types; reading through \`unsigned char\` is even better defined because character types may alias anything. The size of U is 4.
 
-Trap: assuming the overlay is portable across endianness.
+Assuming the overlay is portable across endianness.
 `,
       },
       {
@@ -613,7 +613,7 @@ Fixes: one owner per allocation, set pointers to NULL after free (free(NULL) is 
 
 Related: right-shifting a negative value is implementation-defined (usually arithmetic), not UB; reading uninitialised memory is UB; out-of-bounds and dangling access are UB.
 
-Trap: "it worked on my compiler" does not make a program defined.
+"it worked on my compiler" does not make a program defined.
 `,
       },
     ],
@@ -839,9 +839,9 @@ Two different questions must both be answered:
 
 Common failure: a recursive case that does not progress. \`int f(int n) { return n == 0 ? 0 : f(n + 1); }\` has a base case that is never reached from $n > 0$: infinite recursion, then a stack overflow.
 
-> **Common traps.** Having a base case but no progress (infinite recursion), and having progress but an unreachable base (same result).
+> **Common mistakes.** Having a base case but no progress (infinite recursion), and having progress but an unreachable base (same result).
 
-**Quick self-check.** For \`sum(n) = n == 0 ? 0 : n + sum(n-1)\`, the base is $n = 0$ and the progress is $n \\to n-1$: $n+1$ calls for input $n$.`,
+**Check.** For \`sum(n) = n == 0 ? 0 : n + sum(n-1)\`, the base is $n = 0$ and the progress is $n \\to n-1$: $n+1$ calls for input $n$.`,
       },
       {
         title: "The call stack and frames",
@@ -855,11 +855,11 @@ Common failure: a recursive case that does not progress. \`int f(int n) { return
 
 **Stack depth** is the maximum number of frames alive at once. For linear recursion it is $n$ (factorial, linear search), for balanced divide and conquer it is $\\log n$ (binary search, merge sort), and for unbalanced tree recursion it can be $n$ with an exponential number of calls.
 
-**Why it matters.** Each frame occupies memory, so deep recursion can overflow the stack (a real limit, often a few MB). Languages with tail-call elimination can reuse the frame when the recursive call is the final action; without it, a tail-recursive function still uses $n$ frames.
+Each frame occupies memory, so deep recursion can overflow the stack (a real limit, often a few MB). Languages with tail-call elimination can reuse the frame when the recursive call is the final action; without it, a tail-recursive function still uses $n$ frames.
 
-> **Common traps.** Confusing the stack depth with the number of calls, and assuming tree recursion has a huge stack depth when it usually has a modest one.
+> **Common mistakes.** Confusing the stack depth with the number of calls, and assuming tree recursion has a huge stack depth when it usually has a modest one.
 
-**Quick self-check.** fib(5) makes 15 calls but its stack depth is only 5: the two branches run one after another, not simultaneously.`,
+**Check.** fib(5) makes 15 calls but its stack depth is only 5: the two branches run one after another, not simultaneously.`,
       },
       {
         title: "Tracing recursion: substitution and recursion trees",
@@ -881,9 +881,9 @@ Example, $T(n) = 2T(n/2) + n$: level 0 has 1 node doing $n$; level 1 has 2 nodes
 
 **Print order.** A print before the recursive call appears on the way down (pre-order); after it, on the way up (post-order). \`f(n) { if (!n) return; print(n); f(n-1); print(n); }\` prints $n, n-1, \\dots, 1, 1, \\dots, n-1, n$.
 
-> **Common traps.** Assuming the number of calls equals the depth, and mixing pre- and post-order prints.
+> **Common mistakes.** Assuming the number of calls equals the depth, and mixing pre- and post-order prints.
 
-**Quick self-check.** For $T(n) = T(n/2) + 1$, unrolling gives $T(n) = \\log_2 n + T(1) = \\Theta(\\log n)$.`,
+**Check.** For $T(n) = T(n/2) + 1$, unrolling gives $T(n) = \\log_2 n + T(1) = \\Theta(\\log n)$.`,
       },
       {
         title: "Tail recursion and eliminating the stack",
@@ -899,9 +899,9 @@ The accumulator version of factorial, sum or list reversal stores intermediate r
 
 **Does TCO happen?** Scheme requires it; many C compilers do it at high optimisation; Python and Java (for methods) do not. The exam may ask whether a given function is tail-recursive, not whether the compiler optimises it.
 
-> **Common traps.** Judging "tail" by the last *line* rather than by the last *operation* (\`return n * f(n-1)\` is not tail), and assuming TCO always happens.
+> **Common mistakes.** Judging "tail" by the last *line* rather than by the last *operation* (\`return n * f(n-1)\` is not tail), and assuming TCO always happens.
 
-**Quick self-check.** \`gcd(a, b) = b == 0 ? a : gcd(b, a % b)\` is tail-recursive: the recursive call is returned directly.`,
+**Check.** \`gcd(a, b) = b == 0 ? a : gcd(b, a % b)\` is tail-recursive: the recursive call is returned directly.`,
       },
       {
         title: "Tree recursion, overlap and memoisation",
@@ -924,9 +924,9 @@ so $T(n) = \\Theta(\\varphi^{n})$ with $\\varphi = (1+\\sqrt5)/2 \\approx 1.618$
 
 **When it helps.** Only with overlapping subproblems (Fibonacci, binomial coefficients, edit distance). Merge sort has *independent* subproblems with no overlap, so memoisation does nothing there.
 
-> **Common traps.** Thinking memoisation reduces stack depth (it does not), and forgetting the cache must be keyed by *all* the arguments that affect the result.
+> **Common mistakes.** Thinking memoisation reduces stack depth (it does not), and forgetting the cache must be keyed by *all* the arguments that affect the result.
 
-**Quick self-check.** fib(6) computes fib(3) three times without memoisation and once with it.`,
+**Check.** fib(6) computes fib(3) three times without memoisation and once with it.`,
       },
       {
         title: "Divide and conquer: from code to recurrence",
@@ -946,9 +946,9 @@ Template: $T(n) = a\\,T(n/b) + f(n)$, with a base case $T(1) = \\Theta(1)$.
 - Strassen matrix multiply: $T(n) = 7T(n/2) + n^2 \\Rightarrow \\Theta(n^{\\log_2 7}) \\approx \\Theta(n^{2.807})$.
 - Quicksort: worst case splits $0$ and $n-1$: $T(n) = T(n-1) + n \\Rightarrow \\Theta(n^2)$; best/average balanced split gives $T(n) = 2T(n/2) + n \\Rightarrow \\Theta(n\\log n)$.
 
-> **Common traps.** Forgetting that $f(n)$ includes both the divide and the combine cost, and using the balanced recurrence for quicksort's worst case (the imbalance is the worst case).
+> **Common mistakes.** Forgetting that $f(n)$ includes both the divide and the combine cost, and using the balanced recurrence for quicksort's worst case (the imbalance is the worst case).
 
-**Quick self-check.** A routine that splits into 4 quarters and does linear work has $T(n) = 4T(n/4) + n$, which by the Master theorem is $\\Theta(n\\log n)$.`,
+**Check.** A routine that splits into 4 quarters and does linear work has $T(n) = 4T(n/4) + n$, which by the Master theorem is $\\Theta(n\\log n)$.`,
       },
       {
         title: "The Master theorem",
@@ -970,9 +970,9 @@ Intuition: compare the work at the root $f(n)$ with the total at the leaves $n^{
 
 **When it does not apply.** Subtract-and-conquer ($T(n) = T(n-1) + n$), unequal subproblem sizes, or $f$ not polynomially comparable (e.g. $f(n) = n/\\log n$). Use unrolling or a recursion tree instead.
 
-> **Common traps.** Computing $p = a/b$ instead of $\\log_b a$, and forcing case 2 when $f$ is only $\\Theta(n^{p}\\log^{k} n)$ (an extended version covers that, but the basic statement needs equality).
+> **Common mistakes.** Computing $p = a/b$ instead of $\\log_b a$, and forcing case 2 when $f$ is only $\\Theta(n^{p}\\log^{k} n)$ (an extended version covers that, but the basic statement needs equality).
 
-**Quick self-check.** $T(n) = 8T(n/2) + n^{2}$: $p = 3$, $n^{2} = O(n^{3-\\epsilon})$ ⇒ $\\Theta(n^{3})$.`,
+**Check.** $T(n) = 8T(n/2) + n^{2}$: $p = 3$, $n^{2} = O(n^{3-\\epsilon})$ ⇒ $\\Theta(n^{3})$.`,
       },
       {
         title: "Termination and correctness",
@@ -990,9 +990,9 @@ For tree recursion (Fibonacci) use **strong induction**: assume all values below
 
 **Why both matter.** A function can terminate with the wrong answer (a wrong base case) or be correct but not terminate (missing progress). Testing is evidence, not proof: it checks finitely many cases.
 
-> **Common traps.** Proving only the base case, using "it works for small n" as induction, and forgetting mutual induction when functions call each other.
+> **Common mistakes.** Proving only the base case, using "it works for small n" as induction, and forgetting mutual induction when functions call each other.
 
-**Quick self-check.** \`power(x,n) = n == 0 ? 1 : x * power(x, n-1)\` terminates (n decreases) and is correct by induction on n, for any real x.`,
+**Check.** \`power(x,n) = n == 0 ? 1 : x * power(x, n-1)\` terminates (n decreases) and is correct by induction on n, for any real x.`,
       },
       {
         title: "Backtracking and a recursion checklist",
@@ -1017,9 +1017,9 @@ explore(state):
 
 **Cost.** The recursion tree has as many nodes as partial candidates; without pruning it can be $O(n!)$ or $O(2^{n})$, and pruning is the whole practical point. The stack depth is the depth of the choice sequence (often $n$).
 
-> **Common traps.** Forgetting to undo (later branches see a corrupted state), pruning with an incomplete validity test, and copying the state at every node (correct but slow) instead of mutating and undoing.
+> **Common mistakes.** Forgetting to undo (later branches see a corrupted state), pruning with an incomplete validity test, and copying the state at every node (correct but slow) instead of mutating and undoing.
 
-**Quick self-check.** Generating all permutations of 3 items: 3 choices at depth 0, 2 at depth 1, 1 at depth 2 ⇒ 6 leaves, 1 + 3 + 6 + 6 = 16 calls.
+**Check.** Generating all permutations of 3 items: 3 choices at depth 0, 2 at depth 1, 1 at depth 2 ⇒ 6 leaves, 1 + 3 + 6 + 6 = 16 calls.
 
 **Final checklist for recursion questions.**
 - Identify base case(s) and the progress measure.
@@ -1050,7 +1050,7 @@ explore(state):
 
 **Counts.** Calls = 4 (n down to 1), maximum depth = 4, result 24.
 
-**Lesson.** The stack holds the unfinished multiplications; the value is rebuilt on the way up. Depth is linear even though the arithmetic is simple. With n = 1000 the depth is 1000: fine, but n = 10⁶ may overflow a typical stack.`,
+The stack holds the unfinished multiplications; the value is rebuilt on the way up. Depth is linear even though the arithmetic is simple. With n = 1000 the depth is 1000: fine, but n = 10⁶ may overflow a typical stack.`,
       },
       {
         title: "Counting naive Fibonacci's calls",
@@ -1099,37 +1099,37 @@ Seven moves. Check the recurrence: $M(n) = 2M(n-1) + 1$, $M(0) = 0$ ⇒ $M(1) = 
 
 Three merge levels of 8 units: $T(8) = 24 = n\\log_2 n$. The recurrence agrees: $T(1)=0$, $T(2)=2$, $T(4)=8$, $T(8)=24$.
 
-**Lesson.** The level sum is constant ($n$) and there are $\\log_2 n$ merge levels: $T(n) = n\\log n$ (with this base convention). The exact constant depends on what you count (comparisons, moves, assignments), which is why Big-Theta is the honest statement.`,
+The level sum is constant ($n$) and there are $\\log_2 n$ merge levels: $T(n) = n\\log n$ (with this base convention). The exact constant depends on what you count (comparisons, moves, assignments), which is why Big-Theta is the honest statement.`,
       },
       {
         title: "Four recurrences through the Master theorem",
         body: `Apply the Master theorem to four recurrences.
 
-**$T(n) = 2T(n/2) + n^{2}$.** $a=2, b=2$, $p = \\\\log_2 2 = 1$. $f = n^{2} = \\\\Omega(n^{1+\\\\epsilon})$ ⇒ case 3 ⇒ $T = \\\\Theta(n^{2})$. The root work dominates.
+**$T(n) = 2T(n/2) + n^{2}$.** $a=2, b=2$, $p = \\log_2 2 = 1$. $f = n^{2} = \\Omega(n^{1+\\epsilon})$ ⇒ case 3 ⇒ $T = \\Theta(n^{2})$. The root work dominates.
 
-**$T(n) = 4T(n/2) + n$.** $p = \\\\log_2 4 = 2$. $f = n = O(n^{2-\\\\epsilon})$ ⇒ case 1 ⇒ $T = \\\\Theta(n^{2})$. The leaves dominate ($4^{\\\\log_2 n} = n^{2}$ leaves).
+**$T(n) = 4T(n/2) + n$.** $p = \\log_2 4 = 2$. $f = n = O(n^{2-\\epsilon})$ ⇒ case 1 ⇒ $T = \\Theta(n^{2})$. The leaves dominate ($4^{\\log_2 n} = n^{2}$ leaves).
 
-**$T(n) = 2T(n/2) + n$.** $p = 1$, $f = \\\\Theta(n^{1})$ ⇒ case 2 ⇒ $T = \\\\Theta(n\\\\log n)$. Every level contributes equally (merge sort).
+**$T(n) = 2T(n/2) + n$.** $p = 1$, $f = \\Theta(n^{1})$ ⇒ case 2 ⇒ $T = \\Theta(n\\log n)$. Every level contributes equally (merge sort).
 
-**$T(n) = T(n/2) + 1$.** $p = \\\\log_2 1 = 0$, $f = \\\\Theta(1)$ ⇒ case 2 ⇒ $T = \\\\Theta(\\\\log n)$ (binary search).
+**$T(n) = T(n/2) + 1$.** $p = \\log_2 1 = 0$, $f = \\Theta(1)$ ⇒ case 2 ⇒ $T = \\Theta(\\log n)$ (binary search).
 
-**Outside the basic theorem:** $T(n) = 2T(n/2) + n\\\\log n$ has $f$ not polynomially larger or smaller than $n$. The tree gives level $k$ work $n(\\\\log n - k)$, summed over $\\\\log n$ levels: $\\\\Theta(n\\\\log^{2} n)$. Another escape: $T(n) = T(n-1) + n$ has shrinking size, not division: unroll to $\\\\Theta(n^{2})$.
+**Outside the basic theorem:** $T(n) = 2T(n/2) + n\\log n$ has $f$ not polynomially larger or smaller than $n$. The tree gives level $k$ work $n(\\log n - k)$, summed over $\\log n$ levels: $\\Theta(n\\log^{2} n)$. Another escape: $T(n) = T(n-1) + n$ has shrinking size, not division: unroll to $\\Theta(n^{2})$.
 
-**Lesson.** Compare $f(n)$ with $n^{\\\\log_b a}$, not with $n$, and fall back to the tree when the comparison is not polynomial.`,
+Compare $f(n)$ with $n^{\\log_b a}$, not with $n$, and fall back to the tree when the comparison is not polynomial.`,
       },
       {
         title: "Naive versus memoised Fibonacci at n = 20",
         body: `Compare naive and memoised Fibonacci for n = 20.
 
-**Naive calls:** $C(n) = 2F(n+1) - 1$ with $F(21) = 10946$ ⇒ $21891$ calls. Time $\\\\Theta(\\\\varphi^{n})$.
+**Naive calls:** $C(n) = 2F(n+1) - 1$ with $F(21) = 10946$ ⇒ $21891$ calls. Time $\\Theta(\\varphi^{n})$.
 
 **Memoised:** each value $0..20$ is computed once; each computation makes at most two lookups, so about $2n - 1 = 39$ calls and $O(n)$ arithmetic operations. The cache turns the exponential tree into a path with shortcuts.
 
 **Space:** the memo table is $O(n)$ cells, and the recursion depth is still $n = 21$ frames at the deepest (the first branch). Bottom-up tabulation removes even that stack.
 
-**Ratio:** about $21891/39 \\\\approx 561$ times fewer calls at n = 20; the gap grows exponentially with n.
+**Ratio:** about $21891/39 \\approx 561$ times fewer calls at n = 20; the gap grows exponentially with n.
 
-**Lesson.** Overlapping subproblems are the difference: memoisation is the cheapest fix, but only when subproblems actually repeat.`,
+Overlapping subproblems are the difference: memoisation is the cheapest fix, but only when subproblems actually repeat.`,
       },
     ],
     exam: [
@@ -1142,7 +1142,7 @@ Three merge levels of 8 units: $T(8) = 24 = n\\log_2 n$. The recurrence agrees: 
 (D) 120`,
         answer: `The correct choice is **(B): 5**.
 
-The calls are fact(5), fact(4), fact(3), fact(2), fact(1): five. The result 120 is the return value, not the call count (D). Trap: calls count the descent, not the arithmetic.
+The calls are fact(5), fact(4), fact(3), fact(2), fact(1): five. The result 120 is the return value, not the call count (D). Calls count the descent, not the arithmetic.
 `,
       },
       {
@@ -1154,7 +1154,7 @@ The calls are fact(5), fact(4), fact(3), fact(2), fact(1): five. The result 120 
 (D) 25 calls`,
         answer: `The correct choice is **(C): 15**.
 
-$C(n) = C(n-1) + C(n-2) + 1$ with $C(0) = C(1) = 1$ gives $C(2)=3, C(3)=5, C(4)=9, C(5)=15 = 2F(6)-1$. (B) is fib(4); (A) is the value. Trap: the value and the call count are different sequences.
+$C(n) = C(n-1) + C(n-2) + 1$ with $C(0) = C(1) = 1$ gives $C(2)=3, C(3)=5, C(4)=9, C(5)=15 = 2F(6)-1$. (B) is fib(4); (A) is the value. The value and the call count are different sequences.
 `,
       },
       {
@@ -1168,7 +1168,7 @@ $C(n) = C(n-1) + C(n-2) + 1$ with $C(0) = C(1) = 1$ gives $C(2)=3, C(3)=5, C(4)=
 
 $a=2, b=2$, so $p=\\log_2 2=1$ and $f(n)=n=\\Theta(n^1)$: Master theorem case 2. (A) ignores the per-level merge work, (C) would need $f=n^2$, (D) is binary search.
 
-Trap: each level costs $n$ and there are $\\log n$ levels.
+Each level costs $n$ and there are $\\log n$ levels.
 `,
       },
       {
@@ -1180,7 +1180,7 @@ Trap: each level costs $n$ and there are $\\log n$ levels.
 (D) \`hanoi(n) = hanoi(n - 1) + move() + hanoi(n - 1)\``,
         answer: `The correct choice is **(B)**.
 
-The recursive call is the entire returned value, so no work is pending and a compiler can reuse the frame. (A) multiplies after the call, (C) calls twice, and (D) has work after the first call. Trap: tail means "last operation", not "last line".
+The recursive call is the entire returned value, so no work is pending and a compiler can reuse the frame. (A) multiplies after the call, (C) calls twice, and (D) has work after the first call. Tail means "last operation", not "last line".
 `,
       },
       {
@@ -1192,7 +1192,7 @@ The recursive call is the entire returned value, so no work is pending and a com
 (D) 64`,
         answer: `The correct choice is **(A): 6**.
 
-The deepest path is fib(6) → fib(5) → … → fib(1), six frames. The two branches execute one after the other, so the depth is linear while the number of calls (25) is exponential. (B) is the value fib(6). Trap: depth ≠ calls.
+The deepest path is fib(6) → fib(5) → … → fib(1), six frames. The two branches execute one after the other, so the depth is linear while the number of calls (25) is exponential. (B) is the value fib(6). Depth ≠ calls.
 `,
       },
       {
@@ -1204,7 +1204,7 @@ The deepest path is fib(6) → fib(5) → … → fib(1), six frames. The two br
 (D) $n!$`,
         answer: `The correct choice is **(C): $2^{n}-1$**.
 
-$M(n) = 2M(n-1)+1$, $M(0)=0$ gives $M(n)=2^{n}-1$, and it is optimal because the largest disk moves once and the n−1 smaller ones move twice around it. (D) is the number of permutation orders, irrelevant. Trap: exponential in n, not linear.
+$M(n) = 2M(n-1)+1$, $M(0)=0$ gives $M(n)=2^{n}-1$, and it is optimal because the largest disk moves once and the n−1 smaller ones move twice around it. (D) is the number of permutation orders, irrelevant. Exponential in n, not linear.
 `,
       },
       {
@@ -1216,7 +1216,7 @@ $M(n) = 2M(n-1)+1$, $M(0)=0$ gives $M(n)=2^{n}-1$, and it is optimal because the
 (D) have constant size`,
         answer: `The correct choice is **(B)**.
 
-fib(n) recomputes fib(n−2), fib(n−3) … many times; caching each value once makes the call count linear. (A) would mean no benefit (merge sort gets none from memoisation). Trap: memoisation helps only with overlap, and it reduces calls, not stack depth.
+fib(n) recomputes fib(n−2), fib(n−3) … many times; caching each value once makes the call count linear. (A) would mean no benefit (merge sort gets none from memoisation). Memoisation helps only with overlap, and it reduces calls, not stack depth.
 `,
       },
       {
@@ -1229,7 +1229,7 @@ Unroll: $T(n) = T(n/2) + c = T(n/4) + 2c = \\dots = T(n/2^{k}) + kc$; stop when 
 
 Master theorem: $a=1$, $b=2$, $p=0$, $f(n)=\\Theta(1)$ ⇒ case 2 ⇒ $\\Theta(\\log n)$.
 
-Trap: binary search is logarithmic because the range halves, not because it is "divide and conquer" in general; if the code scanned both halves it would be linear.
+Binary search is logarithmic because the range halves, not because it is "divide and conquer" in general; if the code scanned both halves it would be linear.
 `,
       },
       {
@@ -1241,7 +1241,7 @@ $O(1) = 1$; $O(2) = 1\\ 2\\ 1$; $O(3) = 1\\ 2\\ 1\\ 3\\ 1\\ 2\\ 1$.
 
 So g(3) prints \`1 2 1 3 1 2 1\` (7 = $2^{3}-1$ numbers).
 
-Trap: the first recursive call completes before the print, so the order is not simply descending; and the second call repeats the whole left pattern.
+The first recursive call completes before the print, so the order is not simply descending; and the second call repeats the whole left pattern.
 `,
       },
       {
@@ -1252,7 +1252,7 @@ Trap: the first recursive call completes before the print, so the order is not s
 
 (c) $p = \\log_2 8 = 3$; $f = n^{2} = O(n^{3-\\epsilon})$ ⇒ case 1 ⇒ $\\Theta(n^{3})$.
 
-Trap: for (b), $a/b = 2$ is not $p$; the critical exponent is $\\log_b a = 2$ (coincidence here), while for (c) $\\log_2 8 = 3$, not $8/2$.
+For (b), $a/b = 2$ is not $p$; the critical exponent is $\\log_b a = 2$ (coincidence here), while for (c) $\\log_2 8 = 3$, not $8/2$.
 `,
       },
     ],
@@ -1277,7 +1277,7 @@ Trap: for (b), $a/b = 2$ is not $p$; the critical exponent is $\\log_b a = 2$ (c
       `Recursion versus iteration: recursion is clearer for trees, D&C and backtracking; iteration avoids stack limits for linear scans. Tail recursion transforms one into the other.`,
       `Depth vs work: depth is O(log n) for balanced D&C, O(n) for linear recursion; total calls may be exponential while depth stays n (fib).`,
       `Stack frame contents matter for memory questions: parameters, locals, saved return address; deep recursion uses O(depth) memory.`,
-      `Trap list: missing progress; base case unreachable; calls vs depth; pre- vs post-order; Master theorem p = a/b; memoisation without overlap; forgetting to undo in backtracking; assuming TCO always happens.`,
+      `missing progress; base case unreachable; calls vs depth; pre- vs post-order; Master theorem p = a/b; memoisation without overlap; forgetting to undo in backtracking; assuming TCO always happens.`,
       `Exam strategy: write the recurrence from the code, count calls and depth separately, solve by unrolling or Master, then verify on a small n by hand.`,
     ],
     recap: `Recursion is the art of describing a problem in terms of smaller copies of itself, and the machine's implementation of that description is the call stack. Every call pushes a frame, every return pops one and hands a value back, so the depth of the stack measures the memory and the number of calls measures the time. Keeping those two counts separate explains everything from factorial's linear stack to naive Fibonacci's exponential tree with only linear depth.
@@ -1464,9 +1464,9 @@ One warm-up in the chapter's language: an array supports O(1) access because of 
 
 **Multi-dimensional arrays.** \`int m[R][C]\` is one contiguous block in row-major order; $m[i][j]$ is at $base + (iC + j)\\times\\text{sizeof(int)}$. Contiguous traversal (row by row) is faster than column by column, which is the same array with worse locality.
 
-> **Common traps.** Out-of-bounds indexing is undefined behaviour (C does not check), and an array parameter decays to a pointer, losing its length.
+> **Common mistakes.** Out-of-bounds indexing is undefined behaviour (C does not check), and an array parameter decays to a pointer, losing its length.
 
-**Quick self-check.** For \`int a[100]\` with \`a\` at 0x1000 and 4-byte ints, a[7] is at 0x101C ($0x1000 + 28$).`,
+**Check.** For \`int a[100]\` with \`a\` at 0x1000 and 4-byte ints, a[7] is at 0x101C ($0x1000 + 28$).`,
       },
       {
         title: "Dynamic arrays and amortised growth",
@@ -1482,9 +1482,9 @@ One warm-up in the chapter's language: an array supports O(1) access because of 
 
 **Shrinking.** Halving when the size falls below a quarter of the capacity (not a half) avoids thrashing from alternating grow/shrink around a boundary.
 
-> **Common traps.** Confusing amortised with average-case over random inputs (no randomness is involved), and forgetting that the copy step is what costs, not the allocation.
+> **Common mistakes.** Confusing amortised with average-case over random inputs (no randomness is involved), and forgetting that the copy step is what costs, not the allocation.
 
-**Quick self-check.** Starting at capacity 1, after 9 appends the capacity is 16 and the total copies are $1+2+4+8 = 15 < 2\\cdot9$.`,
+**Check.** Starting at capacity 1, after 9 appends the capacity is 16 and the total copies are $1+2+4+8 = 15 < 2\\cdot9$.`,
       },
       {
         title: "Linked lists and pointer operations",
@@ -1498,9 +1498,9 @@ One warm-up in the chapter's language: an array supports O(1) access because of 
 
 **Memory overhead.** Each node carries at least one pointer (8 bytes on LP64) plus allocator overhead, versus zero in an array: linked lists trade space and locality for cheap splicing.
 
-> **Common traps.** Losing the rest of the list by overwriting \`next\` before saving it, dangling pointers after free, and assuming singly linked delete is O(1).
+> **Common mistakes.** Losing the rest of the list by overwriting \`next\` before saving it, dangling pointers after free, and assuming singly linked delete is O(1).
 
-**Quick self-check.** Reverse 1→2→3→NULL: after the walk, head is 3→2→1→NULL and no node was copied.`,
+**Check.** Reverse 1→2→3→NULL: after the walk, head is 3→2→1→NULL and no node was copied.`,
       },
       {
         title: "Doubly linked, circular lists and sentinels",
@@ -1514,9 +1514,9 @@ One warm-up in the chapter's language: an array supports O(1) access because of 
 
 **Costs.** Doubly linked delete at a known node O(1); search still O(n); memory overhead 2 pointers per node.
 
-> **Common traps.** Broken \`prev\` links after deletion (the classic bug in a doubly linked list), infinite traversal of a circular list, and using a sentinel without initialising both its pointers to itself.
+> **Common mistakes.** Broken \`prev\` links after deletion (the classic bug in a doubly linked list), infinite traversal of a circular list, and using a sentinel without initialising both its pointers to itself.
 
-**Quick self-check.** Delete the only node in a circular doubly linked list with a sentinel: the sentinel's \`next\` and \`prev\` both return to the sentinel, and the list is empty without any special case.`,
+**Check.** Delete the only node in a circular doubly linked list with a sentinel: the sentinel's \`next\` and \`prev\` both return to the sentinel, and the list is empty without any special case.`,
       },
       {
         title: "Cycle detection with Floyd's algorithm",
@@ -1532,9 +1532,9 @@ One warm-up in the chapter's language: an array supports O(1) access because of 
 
 **Other slow/fast uses.** The middle node (fast twice as fast), palindrome checking (middle + reverse), and the n-th node from the end (two pointers n apart).
 
-> **Common traps.** Dereferencing \`fast->next\` when \`fast\` is NULL, and reporting the meeting point as the entrance.
+> **Common mistakes.** Dereferencing \`fast->next\` when \`fast\` is NULL, and reporting the meeting point as the entrance.
 
-**Quick self-check.** For 1→2→3→4→5→3 (entrance 3, L = 3): the meeting happens inside the cycle, and resetting one pointer to head finds 3.`,
+**Check.** For 1→2→3→4→5→3 (entrance 3, L = 3): the meeting happens inside the cycle, and resetting one pointer to head finds 3.`,
       },
       {
         title: "Stacks and their applications",
@@ -1553,9 +1553,9 @@ One warm-up in the chapter's language: an array supports O(1) access because of 
 
 **Monotonic stack example.** Next greater element for [2, 1, 4, 3, 5]: keep indices with decreasing values; when a new value is greater than the top, pop and record. Each element is pushed and popped at most once ⇒ O(n).
 
-> **Common traps.** Popping without checking emptiness, and confusing the stack's top with the bottom when implementing a queue by two stacks (the transfer reverses order).
+> **Common mistakes.** Popping without checking emptiness, and confusing the stack's top with the bottom when implementing a queue by two stacks (the transfer reverses order).
 
-**Quick self-check.** For \`[ { ( ) } ]\` the stack goes \`[\`, \`{\`, \`(\` then matches \`)\`, \`}\`, \`]\` and ends empty: valid. For \`[ ) ]\` the first close mismatches: invalid.`,
+**Check.** For \`[ { ( ) } ]\` the stack goes \`[\`, \`{\`, \`(\` then matches \`)\`, \`}\`, \`]\` and ends empty: valid. For \`[ ) ]\` the first close mismatches: invalid.`,
       },
       {
         title: "Expression conversion and evaluation",
@@ -1575,9 +1575,9 @@ Evaluate: \`3 4 5 2 - * +\` → 5 2 − = 3, 4 3 × = 12, 3 + 12 = 15. Check inf
 
 **Prefix evaluation.** Same stack but scan right to left (or recursively from the left).
 
-> **Common traps.** Swapping operands for subtraction/division, ignoring associativity (e.g. \`8/4/2\` is \`8 4 / 2 /\`), and mishandling unary minus.
+> **Common mistakes.** Swapping operands for subtraction/division, ignoring associativity (e.g. \`8/4/2\` is \`8 4 / 2 /\`), and mishandling unary minus.
 
-**Quick self-check.** \`8 4 / 2 /\` evaluates to (8/4)/2 = 1, not 8/(4/2) = 4.`,
+**Check.** \`8 4 / 2 /\` evaluates to (8/4)/2 = 1, not 8/(4/2) = 4.`,
       },
       {
         title: "Queues and circular buffers",
@@ -1598,11 +1598,11 @@ enqueue 10 (rear 1), 20 (2), 30 (3): now \`(3+1)%4 == 0 == front\`, so full with
 
 **Try it.** Start at capacity 4 in count mode and enqueue four values: rear wraps onto front while count still says full, so the two pointers alone now read as empty. Switch to sacrificed slot and the same state contradicts the scheme's invariant (the log records the switch); one dequeue restores it. Then enqueue until full and press enqueue once more: the reserved slot is why the operation is rejected instead of making rear equal front.
 
-> **Common traps.** Confusing full and empty when \`front == rear\` (hence the count or the sacrificed slot), and forgetting to wrap *both* indices.
+> **Common mistakes.** Confusing full and empty when \`front == rear\` (hence the count or the sacrificed slot), and forgetting to wrap *both* indices.
 
 **Applications.** BFS frontier, CPU ready queues, printer and packet buffers, producer-consumer pipelines.
 
-**Quick self-check.** Capacity 4 with a count: after enqueue ×4, count = 4 = full; one dequeue makes count 3 and room for one more.`,
+**Check.** Capacity 4 with a count: after enqueue ×4, count = 4 = full; one dequeue makes count 3 and room for one more.`,
       },
       {
         title: "Deques and priority queues",
@@ -1616,9 +1616,9 @@ Example, sliding window max over [1, 3, −1, −3, 5, 3, 6, 7] with window 3: k
 
 **They are not the same.** A queue removes the oldest; a priority queue removes the highest-priority, regardless of age. A deque removes either end. Exams love asking which structure fits a scenario (BFS → queue, DFS → stack, Dijkstra → priority queue, sliding window → deque).
 
-> **Common traps.** Using a heap when stability (FIFO among equal priorities) is required, and forgetting that a heap does not support fast arbitrary search.
+> **Common mistakes.** Using a heap when stability (FIFO among equal priorities) is required, and forgetting that a heap does not support fast arbitrary search.
 
-**Quick self-check.** Sliding window max of [2, 1, 4] with window 2 is [2, 4]: the monotonic deque drops 1 when 4 arrives.`,
+**Check.** Sliding window max of [2, 1, 4] with window 2 is [2, 4]: the monotonic deque drops 1 when 4 arrives.`,
       },
       {
         title: "Choosing a representation",
@@ -1671,7 +1671,7 @@ Example, sliding window max over [1, 3, −1, −3, 5, 3, 6, 7] with window 3: k
 
 **Total: 8 element moves** for two operations, versus O(1) pointer updates for the same operations in a linked list once the nodes are found.
 
-**Lesson.** The worst insert is at the front (n shifts) and the worst delete is at the front (n − 1). Appending and removing at the end are O(1) if capacity allows, which is why dynamic arrays excel as stacks.`,
+The worst insert is at the front (n shifts) and the worst delete is at the front (n − 1). Appending and removing at the end are O(1) if capacity allows, which is why dynamic arrays excel as stacks.`,
       },
       {
         title: "Reversing a four-node list",
@@ -1695,7 +1695,7 @@ Doing \`cur->next = prev\` first would lose the rest of the list.
 
 **Cost.** O(n) time, O(1) extra space. Recursively it is also O(n) time but O(n) stack space, which is a fine exam contrast.
 
-**Lesson.** Pointer surgery is a sequence of small state updates; keep an invariant (everything before \`prev\` is reversed) and save before overwriting.`,
+Pointer surgery is a sequence of small state updates; keep an invariant (everything before \`prev\` is reversed) and save before overwriting.`,
       },
       {
         title: "Circular queue wraparound",
@@ -1717,7 +1717,7 @@ After the last step the queue holds C, D, E in slots 2, 3, 0: front 2, rear 1.
 
 **The ambiguity.** Without a count, \`front == rear\` means both empty (fresh queue) and full (the row after enqueuing C had rear 3, front 0, not equal; but if we carelessly enqueued into the last slot, front would equal rear and the queue would look empty). The two fixes: keep a count (all 4 slots usable, full iff count == 4) or sacrifice one slot (usable capacity 3).
 
-**Lesson.** In a circular buffer, check the full condition *before* writing, and wrap both indices with \`% capacity\`.`,
+In a circular buffer, check the full condition *before* writing, and wrap both indices with \`% capacity\`.`,
       },
       {
         title: "Next greater element with a monotonic stack",
@@ -1736,7 +1736,7 @@ Result: [4, 4, 5, 5, −1].
 
 **Cost.** Each index is pushed once and popped at most once, so the loop is O(n) total, not O(n²) as the nested-loop version would be. The stack keeps indices whose next greater element is still unknown, in decreasing value order.
 
-**Lesson.** A monotonic stack turns "for each element, find the next larger" from quadratic into linear by discarding candidates that can never be the answer again.`,
+A monotonic stack turns "for each element, find the next larger" from quadratic into linear by discarding candidates that can never be the answer again.`,
       },
       {
         title: "Evaluating a postfix expression",
@@ -1758,7 +1758,7 @@ Result: **4**.
 
 **Equivalent infix:** $6 - 2\\cdot3 + 4 = 4$.
 
-**Lesson.** Postfix needs no precedence rules at evaluation time: the order is already encoded in the token sequence.`,
+Postfix needs no precedence rules at evaluation time: the order is already encoded in the token sequence.`,
       },
       {
         title: "Infix to postfix, step by step",
@@ -1783,7 +1783,7 @@ Postfix: \`3 4 5 2 - * +\`.
 
 **Rule summary.** Operands go straight out; an operator pops while the stack top is not \`(\` and has greater precedence, or equal precedence for a left-associative operator; \`(\` always pushes; \`)\` pops to \`(\`.
 
-**Lesson.** Postfix is the expression tree's post-order, so conversion is just a traversal decision.`,
+Postfix is the expression tree's post-order, so conversion is just a traversal decision.`,
       },
     ],
     exam: [
@@ -1798,7 +1798,7 @@ Postfix: \`3 4 5 2 - * +\`.
 
 $a[i]$ is at $base + i \\times \\text{sizeof(element)}$: one arithmetic step. (A) is irrelevant (sorted helps search, not access), (C) helps constants but not the asymptotic model, (D) is the opposite structure.
 
-Trap: linked lists need traversal precisely because their nodes are not at a computable address.
+Linked lists need traversal precisely because their nodes are not at a computable address.
 `,
       },
       {
@@ -1812,7 +1812,7 @@ Trap: linked lists need traversal precisely because their nodes are not at a com
 
 Copies total $1+2+4+\\dots+n < 2n$. (A) is growth by one slot; (B) would be a sort; (D) is the amortised per-operation cost, not the total.
 
-Trap: amortised is not worst case: one append can still cost $O(n)$.
+Amortised is not worst case: one append can still cost $O(n)$.
 `,
       },
       {
@@ -1826,7 +1826,7 @@ Trap: amortised is not worst case: one append can still cost $O(n)$.
 
 You must find p's predecessor to update its next pointer, and without a prev pointer that is a traversal. Doubly linked (or a sentinel) makes it O(1). The value-copy trick (copy next's value, delete next) is O(1) but fails for the tail.
 
-Trap: "delete a node" is O(1) only when the predecessor is available.
+"delete a node" is O(1) only when the predecessor is available.
 `,
       },
       {
@@ -1840,7 +1840,7 @@ Trap: "delete a node" is O(1) only when the predecessor is available.
 
 With a = head-to-entrance, b = entrance-to-meeting, L = cycle length, the meeting satisfies a ≡ L − b (mod L). Moving one pointer from head and one from the meeting at the same speed makes them coincide exactly at the entrance. (D) is useful but does not locate the entrance.
 
-Trap: both pointers must move one step at a time in this phase.
+Both pointers must move one step at a time in this phase.
 `,
       },
       {
@@ -1854,7 +1854,7 @@ Trap: both pointers must move one step at a time in this phase.
 
 Postfix \`5 3 -\` is $5 - 3$: the second popped operand is the right operand. (B) reverses the order. (C) is + and (D) is *.
 
-Trap: for non-commutative operators, the pop order matters; label left/right every time.
+For non-commutative operators, the pop order matters; label left/right every time.
 `,
       },
       {
@@ -1865,7 +1865,7 @@ After deletion there are 7 elements. Insert at index 5: elements at 5, 6 (2 elem
 
 Total: 7 shifts. The worst case is at the front: delete shifts $n - 1$, insert shifts $n$.
 
-Trap: recount $n$ after the deletion and remember the formula differs by 1 between insert and delete.
+Recount $n$ after the deletion and remember the formula differs by 1 between insert and delete.
 `,
       },
       {
@@ -1877,7 +1877,7 @@ Trap: recount $n$ after the deletion and remember the formula differs by 1 betwe
 
 Head = prev = 2, list 2 → 4 → 7 → NULL.
 
-Trap: assign next before overwriting cur->next, else the rest of the list is lost. Cost O(n) time, O(1) space.
+Assign next before overwriting cur->next, else the rest of the list is lost. Cost O(n) time, O(1) space.
 `,
       },
       {
@@ -1887,7 +1887,7 @@ Postfix: \`A B + C * D E / -\`.
 
 Evaluate: A+B = 3; 3*C = 9; D/E = 2; 9 − 2 = 7.
 
-Trap: the parentheses force + before *, and / before − because * and / bind tighter than −.
+The parentheses force + before *, and / before − because * and / bind tighter than −.
 `,
       },
       {
@@ -1902,7 +1902,7 @@ i3 (8): 8 > 2 pop 2, NGE[2] = 8; 8 > 5 pop 1, NGE[1] = 8; push [3].
 Remaining index 3: no greater: −1.
 Result: [5, 8, 8, −1]. Each index pushed and popped once: O(n).
 
-Trap: pop until the stack top's value is greater, not just once.
+Pop until the stack top's value is greater, not just once.
 `,
       },
       {
@@ -1911,7 +1911,7 @@ Trap: pop until the stack top's value is greater, not just once.
 
 Without a count, one slot must stay free to distinguish full from empty: full iff (rear + 1) % 6 == front, and only 5 elements fit.
 
-Trap: mixing the count convention with the sacrificed-slot one changes the usable capacity by one.
+Mixing the count convention with the sacrificed-slot one changes the usable capacity by one.
 `,
       },
     ],
@@ -1936,7 +1936,7 @@ Trap: mixing the count convention with the sacrificed-slot one changes the usabl
       `Postfix eval: push operands, on an operator pop right then left, apply, push. Operand order matters for − and /.`,
       `Infix to postfix: operands out; operators pop while the top has higher precedence (or equal for left-associative); ( pushes; ) pops to (.`,
       `Amortised ≠ average-case ≠ worst-case: amortised is a worst-case bound over a sequence, with no randomness.`,
-      `Trap list: array parameter decays; OOB is UB; singly delete needs prev; guard fast && fast->next; queue full/empty ambiguity; postfix operand order; priority queue ≠ queue.`,
+      `array parameter decays; OOB is UB; singly delete needs prev; guard fast && fast->next; queue full/empty ambiguity; postfix operand order; priority queue ≠ queue.`,
     ],
     recap: `Containers are defined by their operations, and their costs follow from representation. Arrays are contiguous, so indexing is arithmetic and O(1), searching is linear (or logarithmic when sorted), and inserting or deleting costs a shift. Dynamic arrays add capacity management on top, and the doubling argument is the canonical amortised analysis: an occasional O(n) copy paid for by many O(1) appends, for O(1) amortised and never O(1) worst case.
 
@@ -2159,9 +2159,9 @@ Subtracting gives $n_0 = n_2 + 1$: in any binary tree, leaves exceed two-child n
 
 These two extremes are exactly the best and worst cases for BST operations, which is why balancing matters.
 
-> **Common traps.** Mixing height conventions (edges versus levels: a single node has height 0 by edges, 1 by levels), and applying $n_0 = n_2 + 1$ to non-binary trees.
+> **Common mistakes.** Mixing height conventions (edges versus levels: a single node has height 0 by edges, 1 by levels), and applying $n_0 = n_2 + 1$ to non-binary trees.
 
-**Quick self-check.** A full binary tree with 5 internal nodes has $2\\cdot5+1 = 11$ nodes and 6 leaves.`,
+**Check.** A full binary tree with 5 internal nodes has $2\\cdot5+1 = 11$ nodes and 6 leaves.`,
       },
       {
         title: "Representations: pointers and arrays",
@@ -2183,9 +2183,9 @@ That is exactly why heaps use arrays: a heap is complete by definition. For a sp
 
 **Choosing.** Heap or segment tree: array. BST/AVL/general tree: pointers. Expression tree: pointers (or an array with a free list).
 
-> **Common traps.** Using an array for a nearly empty but deep binary tree, and forgetting that the array formulas assume the tree is *complete*.
+> **Common mistakes.** Using an array for a nearly empty but deep binary tree, and forgetting that the array formulas assume the tree is *complete*.
 
-**Quick self-check.** A heap with 10 elements lives in indices 0–9; node 4 has children 9 and 10, and 10 does not exist. Parent of 4 is index 1.`,
+**Check.** A heap with 10 elements lives in indices 0–9; node 4 has children 9 and 10, and 10 does not exist. Parent of 4 is index 1.`,
       },
       {
         title: "The four traversals",
@@ -2213,9 +2213,9 @@ That is exactly why heaps use arrays: a heap is complete by definition. For a sp
 
 **Iterative versions** use a stack (pre/in/post) or a queue (level), which connects trees to the earlier stack/queue chapter. Morris traversal reaches in-order with O(1) extra space by temporarily threading the tree.
 
-> **Common traps.** Applying "in-order is sorted" to a heap or to a non-BST; confusing pre-order with level-order (both start at the root).
+> **Common mistakes.** Applying "in-order is sorted" to a heap or to a non-BST; confusing pre-order with level-order (both start at the root).
 
-**Quick self-check.** For a single node A: every order gives A. For A with left B: pre A B, in B A, post B A.`,
+**Check.** For a single node A: every order gives A. For A with left B: pre A B, in B A, post B A.`,
       },
       {
         title: "Reconstructing a tree from traversals",
@@ -2235,9 +2235,9 @@ Post-order check: D E B F C A.
 
 **Why in-order is special.** It separates the left subtree from the right around the root; pre/post only give the root position.
 
-> **Common traps.** Duplicate keys (the split is ambiguous), and using pre+post as if it were unique.
+> **Common mistakes.** Duplicate keys (the split is ambiguous), and using pre+post as if it were unique.
 
-**Quick self-check.** pre \`1 2 3\`, post \`3 2 1\`: could be 1 with left 2 (left 3) or 1 with right 2 (right 3): two different trees.`,
+**Check.** pre \`1 2 3\`, post \`3 2 1\`: could be 1 with left 2 (left 3) or 1 with right 2 (right 3): two different trees.`,
       },
       {
         title: "Binary search trees",
@@ -2253,9 +2253,9 @@ Post-order check: D E B F C A.
 
 **Example.** Insert 50, 30, 70, 20, 40: search 40 visits 50 → 30 → 40; in-order is 20 30 40 50 70.
 
-> **Common traps.** Believing a BST is automatically balanced (it is not; AVL/red-black add balance), and forgetting the invariant is recursive over whole subtrees, not just direct children.
+> **Common mistakes.** Believing a BST is automatically balanced (it is not; AVL/red-black add balance), and forgetting the invariant is recursive over whole subtrees, not just direct children.
 
-**Quick self-check.** In a BST, the maximum is the rightmost node and the minimum the leftmost.`,
+**Check.** In a BST, the maximum is the rightmost node and the minimum the leftmost.`,
       },
       {
         title: "BST deletion",
@@ -2274,9 +2274,9 @@ Why the successor has at most one child: it is the leftmost node in the right su
 
 **Cost:** O(height) to find, O(height) to delete, no rebalancing in a plain BST (an AVL/red-black tree would rebalance afterwards).
 
-> **Common traps.** Forgetting to handle the successor's right child when splicing, and freeing the node before copying its value.
+> **Common mistakes.** Forgetting to handle the successor's right child when splicing, and freeing the node before copying its value.
 
-**Quick self-check.** Deleting the root with two children replaces it with the minimum of the right subtree, keeping the tree valid.`,
+**Check.** Deleting the root with two children replaces it with the minimum of the right subtree, keeping the tree valid.`,
       },
       {
         title: "Expression trees",
@@ -2297,9 +2297,9 @@ Why the successor has at most one child: it is the leftmost node in the right su
 
 **Compiler uses:** abstract syntax trees for parsing, symbolic differentiation, and optimisation (constant folding is just evaluation of a subtree).
 
-> **Common traps.** Swapping the left/right children when popping (matters for − and /), and printing in-order without restoring parentheses.
+> **Common mistakes.** Swapping the left/right children when popping (matters for − and /), and printing in-order without restoring parentheses.
 
-**Quick self-check.** For \`8 3 - 2 /\` the root is /, left is (− 8 3), right is 2: value $(8-3)/2 = 2.5$.`,
+**Check.** For \`8 3 - 2 /\` the root is /, left is (− 8 3), right is 2: value $(8-3)/2 = 2.5$.`,
       },
       {
         title: "AVL trees and rotations",
@@ -2321,9 +2321,9 @@ Why the successor has at most one child: it is the leftmost node in the right su
 
 **Insert vs delete.** An insertion needs at most one rebalancing (single or double rotation); a deletion can cascade, because fixing one node can unbalance an ancestor.
 
-> **Common traps.** Mixing up the case names (they describe the imbalance, not the rotation actually applied), and forgetting to update heights after each rotation.
+> **Common mistakes.** Mixing up the case names (they describe the imbalance, not the rotation actually applied), and forgetting to update heights after each rotation.
 
-**Quick self-check.** Insert 10, 30, 20: at 10 the right child 30 has a left child 20, the RL case, needing right rotation on 30 then left on 10.`,
+**Check.** Insert 10, 30, 20: at 10 the right child 30 has a left child 20, the RL case, needing right rotation on 30 then left on 10.`,
       },
       {
         title: "Heaps and sift operations",
@@ -2343,9 +2343,9 @@ Why the successor has at most one child: it is the leftmost node in the right su
 - **Peek:** O(1).
 - **Build-heap:** sift down from the last internal node to the root: O(n), not O(n log n), because most nodes are near the leaves (the sum of heights is linear).
 
-> **Common traps.** Assuming level order or in-order is sorted (neither is), and sifting down from the wrong end when building.
+> **Common mistakes.** Assuming level order or in-order is sorted (neither is), and sifting down from the wrong end when building.
 
-**Quick self-check.** Insert 1 into the min-heap [1? ] … In max-heap [9, 4, 7, 1, 3, 6, 2], insert 8: append at index 7, 8 > 4? parent of 7 is 3 (value 1): 8 > 1 swap → index 3, parent 1 (value 4): 8 > 4 swap → index 1, parent 0 (9): stop. Result [9, 8, 7, 4, 3, 6, 2, 1].`,
+**Check.** Insert 1 into the min-heap [1? ] … In max-heap [9, 4, 7, 1, 3, 6, 2], insert 8: append at index 7, 8 > 4? parent of 7 is 3 (value 1): 8 > 1 swap → index 3, parent 1 (value 4): 8 > 4 swap → index 1, parent 0 (9): stop. Result [9, 8, 7, 4, 3, 6, 2, 1].`,
       },
       {
         title: "Heapsort",
@@ -2363,9 +2363,9 @@ After step 2 the array is sorted ascending: the largest elements were parked fro
 
 **Heap as a priority queue:** if you only need the top k, don't sort: build a heap of size k and scan, O(n log k).
 
-> **Common traps.** Forgetting to shrink the heap after each swap, and using a max-heap to produce ascending output without reversing the parked order.
+> **Common mistakes.** Forgetting to shrink the heap after each swap, and using a max-heap to produce ascending output without reversing the parked order.
 
-**Quick self-check.** After the first extract in [10, 5, 3, 4] the parked 10 is at the end and the heap is [5, 4, 3].`,
+**Check.** After the first extract in [10, 5, 3, 4] the parked 10 is at the end and the heap is [5, 4, 3].`,
       },
       {
         title: "Priority queues and heap applications",
@@ -2390,9 +2390,9 @@ After step 2 the array is sorted ascending: the largest elements were parked fro
 
 **Heap versus sorting.** A priority queue answers "what is the max now" repeatedly, without paying for a full sort; a heap is a partial order, which is all those applications need.
 
-> **Common traps.** Using a heap when you need the elements in sorted order (you must extract them all), and needing stable ordering among equal keys (heaps are not stable; add a sequence number to the key).
+> **Common mistakes.** Using a heap when you need the elements in sorted order (you must extract them all), and needing stable ordering among equal keys (heaps are not stable; add a sequence number to the key).
 
-**Quick self-check.** For the top-3 of 1000 items, a heap of size 3 costs about 1000·log₂3 operations instead of 1000·log₂1000 for a full sort.`,
+**Check.** For the top-3 of 1000 items, a heap of size 3 costs about 1000·log₂3 operations instead of 1000·log₂1000 for a full sort.`,
       },
       {
         title: "Choosing a structure and a trap checklist",
@@ -2426,7 +2426,7 @@ After step 2 the array is sorted ascending: the largest elements were parked fro
 
 **Exam strategy.** Draw the tree, label the invariants (BST order, heap order, AVL balance), and for any "minimum height" question compare with the balanced bound ⌈log₂(n+1)⌉ − 1.
 
-**Quick self-check.** For 1000 nodes, a balanced BST has height about 9–10, a heap height exactly 9 (⌊log₂1000⌋), and a skewed BST up to 999.`,
+**Check.** For 1000 nodes, a balanced BST has height about 9–10, a heap height exactly 9 (⌊log₂1000⌋), and a skewed BST up to 999.`,
       },
     ],
     worked: [
@@ -2445,7 +2445,7 @@ After step 2 the array is sorted ascending: the largest elements were parked fro
 
 **Why the orders matter.** In-order extracts sorted data from a BST; post-order evaluates expression trees (children before parent); pre-order copies or serialises (root first); level-order checks completeness and prints by depth.
 
-**Lesson.** The four orders are the same DFS/BFS code with the visit placed before, between, after, or queued.`,
+The four orders are the same DFS/BFS code with the visit placed before, between, after, or queued.`,
       },
       {
         title: "BST insert, search and a two-child delete",
@@ -2475,7 +2475,7 @@ In-order: 20 40 50 60 70 80: still sorted ✓.
 
 **Costs.** Each operation is O(height) = O(log n) here, since the tree is balanced. Inserting sorted data would have made it a path and each operation O(n).
 
-**Lesson.** BST operations are proportional to the height, and deletion with two children reduces to deleting the successor, which has at most one child.`,
+BST operations are proportional to the height, and deletion with two children reduces to deleting the successor, which has at most one child.`,
       },
       {
         title: "The AVL LR case",
@@ -2499,7 +2499,7 @@ Balance factors all 0, height 1.
 
 **Contrast.** Inserting 10, 20, 30 (RR case) needs one left rotation only; inserting 10, 30, 20 (RL) needs a right then a left.
 
-**Lesson.** The case is named by where the insertion lies relative to the unbalanced node (left-left, left-right, …), and the double cases need the child rotated first.`,
+The case is named by where the insertion lies relative to the unbalanced node (left-left, left-right, …), and the double cases need the child rotated first.`,
       },
       {
         title: "Bottom-up heap build and extract-min",
@@ -2542,7 +2542,7 @@ Tree:
 
 **Why it works.** In-order gives the size of each subtree around the root; pre-order gives the root first (post-order would give it last). The recursion consumes exactly those sizes.
 
-**Lesson.** Two traversals are enough only when one of them is in-order (the only one that separates left from right).`,
+Two traversals are enough only when one of them is in-order (the only one that separates left from right).`,
       },
       {
         title: "An expression tree from postfix",
@@ -2571,7 +2571,7 @@ Tree:
 
 **Evaluation** (bottom-up): 3 + 4 = 7; 7 * 5 = 35.
 
-**Lesson.** Postfix is a linear encoding of the tree, and a stack rebuilds it in O(n). The same tree gives all three notations.`,
+Postfix is a linear encoding of the tree, and a stack rebuilds it in O(n). The same tree gives all three notations.`,
       },
     ],
     exam: [
@@ -2584,7 +2584,7 @@ Tree:
 (D) 20`,
         answer: `The correct choice is **(C): 11**.
 
-In any binary tree $n_0 = n_2 + 1$: leaves exceed two-child nodes by exactly one. (A) is $n_2 - 1$, (B) forgets the +1, (D) doubles. Trap: the formula holds for any binary tree, not just full ones.
+In any binary tree $n_0 = n_2 + 1$: leaves exceed two-child nodes by exactly one. (A) is $n_2 - 1$, (B) forgets the +1, (D) doubles. The formula holds for any binary tree, not just full ones.
 `,
       },
       {
@@ -2596,7 +2596,7 @@ In any binary tree $n_0 = n_2 + 1$: leaves exceed two-child nodes by exactly one
 (D) 19`,
         answer: `The correct choice is **(B): 4**.
 
-A complete tree with $n$ nodes has height $\\lfloor\\log_2 n\\rfloor = \\lfloor 4.32\\rfloor = 4$. (A) is $\\lceil\\log_2 20\\rceil - 1$? no, it is too small: $2^{4}-1 = 15 < 20 \\le 31 = 2^{5}-1$, so height 4. (D) is a path. Trap: height conventions; here edges, so a 20-node complete tree fills levels 0–3 (15 nodes) and part of level 4.
+A complete tree with $n$ nodes has height $\\lfloor\\log_2 n\\rfloor = \\lfloor 4.32\\rfloor = 4$. (A) is $\\lceil\\log_2 20\\rceil - 1$? no, it is too small: $2^{4}-1 = 15 < 20 \\le 31 = 2^{5}-1$, so height 4. (D) is a path. Height conventions; here edges, so a 20-node complete tree fills levels 0–3 (15 nodes) and part of level 4.
 `,
       },
       {
@@ -2608,7 +2608,7 @@ A complete tree with $n$ nodes has height $\\lfloor\\log_2 n\\rfloor = \\lfloor 
 (D) a heap`,
         answer: `The correct choice is **(B)**.
 
-In-order visits left subtree, node, right subtree; the BST invariant puts all smaller keys left and larger right, so the sequence is ascending. (A) is breadth-first, (C) depends on insertions, (D) is a shape property. Trap: this holds only for BSTs, not for arbitrary binary trees or heaps.
+In-order visits left subtree, node, right subtree; the BST invariant puts all smaller keys left and larger right, so the sequence is ascending. (A) is breadth-first, (C) depends on insertions, (D) is a shape property. This holds only for BSTs, not for arbitrary binary trees or heaps.
 `,
       },
       {
@@ -2620,7 +2620,7 @@ In-order visits left subtree, node, right subtree; the BST invariant puts all sm
 (D) pre-order alone`,
         answer: `The correct choice is **(B)**.
 
-In-order separates the left and right subtrees around the root; pre-order identifies the root first (post-order identifies it last). (A) is ambiguous for single-child nodes, (C) is missing the split information in general, (D) cannot distinguish shapes. Trap: two traversals suffice only with in-order.
+In-order separates the left and right subtrees around the root; pre-order identifies the root first (post-order identifies it last). (A) is ambiguous for single-child nodes, (C) is missing the split information in general, (D) cannot distinguish shapes. Two traversals suffice only with in-order.
 `,
       },
       {
@@ -2632,7 +2632,7 @@ In-order separates the left and right subtrees around the root; pre-order identi
 (D) at the last array position`,
         answer: `The correct choice is **(C)**.
 
-The only element guaranteed larger than both children is the root. Every other node is at least as deep as level 1 and has the root as an ancestor, so the second largest must be a child of the root (left or right, depending on which is larger). (A) and (B) are each only sometimes true; (D) is the last leaf, usually the smallest. Trap: a heap does not sort siblings, so you cannot know which child it is without comparing.
+The only element guaranteed larger than both children is the root. Every other node is at least as deep as level 1 and has the root as an ancestor, so the second largest must be a child of the root (left or right, depending on which is larger). (A) and (B) are each only sometimes true; (D) is the last leaf, usually the smallest. A heap does not sort siblings, so you cannot know which child it is without comparing.
 `,
       },
       {
@@ -2646,7 +2646,7 @@ The only element guaranteed larger than both children is the root. Every other n
 
 After the three inserts, node 10 is right-heavy with its right child 30 left-heavy: the insertion is in the right subtree of the left child, the LR case. A single right rotation would keep the imbalance, so the child rotates left first, then the node rotates right. The result is 20 with children 10 and 30.
 
-(A) is for left-left insertion, (B) for a right-right chain (10, 20, 30). Trap: the case name comes from the path of the imbalance, not from the final rotation.
+(A) is for left-left insertion, (B) for a right-right chain (10, 20, 30). The case name comes from the path of the imbalance, not from the final rotation.
 `,
       },
       {
@@ -2658,7 +2658,7 @@ After the three inserts, node 10 is right-heavy with its right child 30 left-hea
 (D) O(n log n)`,
         answer: `The correct choice is **(C): O(n)**.
 
-Sift-down from the last internal node to the root: the sum of subtree heights over all nodes is linear (most nodes are near the leaves), so the tight bound is O(n), even though n inserts would be O(n log n). (D) is the loose bound you get by charging O(log n) to every node. Trap: build-heap is linear; individual operations afterwards are logarithmic.
+Sift-down from the last internal node to the root: the sum of subtree heights over all nodes is linear (most nodes are near the leaves), so the tight bound is O(n), even though n inserts would be O(n log n). (D) is the loose bound you get by charging O(log n) to every node. Build-heap is linear; individual operations afterwards are logarithmic.
 `,
       },
       {
@@ -2670,7 +2670,7 @@ Level (BFS): 8 3 10 1 6 14.
 
 Check: in-order is sorted because the tree is a BST (1 3 6 8 10 14 ✓), pre starts and post ends with the root 8, and level groups by depth (1 + 2 + 3 nodes).
 
-Trap: 14 is a right child of 10, so the in-order visits it after 10, and level-order puts it on the third level.
+14 is a right child of 10, so the in-order visits it after 10, and level-order puts it on the third level.
 `,
       },
       {
@@ -2683,7 +2683,7 @@ Parent of 3 is 1 (value 70): 60 < 70 → stop.
 
 Final: [90, 70, 80, 60, 50, 30, 20, 40]. Two comparisons, one swap: O(log n) steps.
 
-Trap: comparing only with the immediate parent each time and stopping when the parent is larger, not continuing to the root.
+Comparing only with the immediate parent each time and stopping when the parent is larger, not continuing to the root.
 `,
       },
       {
@@ -2695,7 +2695,7 @@ root 60, left 30 (20, 40 (45)), right 70 (80).
 
 After: in-order 20 30 40 45 60 70 80.
 
-Cost: O(height) to find the successor, O(height) to delete. Trap: deleting the successor must also handle its right child (if 60 had a right subtree, that subtree would replace it).
+Cost: O(height) to find the successor, O(height) to delete. Deleting the successor must also handle its right child (if 60 had a right subtree, that subtree would replace it).
 `,
       },
     ],
@@ -2719,7 +2719,7 @@ Cost: O(height) to find the successor, O(height) to delete. Trap: deleting the s
       `Priority queue ADT: insert, extract-min/max, peek, decrease-key. Heap is the standard implementation; a sorted array has O(1) extract but O(n) insert.`,
       `Balanced BSTs (AVL, red-black) guarantee O(log n) for search, insert, delete AND keep sorted order; a heap gives O(1) max only.`,
       `Hash tables give O(1) average membership but no order; heaps give order by priority only; BSTs give full sorted order.`,
-      `Trap list: height convention; in-order sorted only for BST; heap is not sorted; AVL case names; array rep only for complete trees; build-heap O(n); delete must handle the successor's child.`,
+      `height convention; in-order sorted only for BST; heap is not sorted; AVL case names; array rep only for complete trees; build-heap O(n); delete must handle the successor's child.`,
       `Exam strategy: draw the tree, label the invariant, and for counting questions use n₀ = n₂ + 1 or the array index formulas.`,
     ],
     recap: `Trees are hierarchies with a root and unique paths, and their power comes from the invariants layered on the basic shape. The counting formulas (n − 1 edges, leaves = two-child nodes + 1, height bounds) are the vocabulary that exam questions assume. Representations follow shape: arrays for complete trees with index arithmetic, pointers for sparse ones.
@@ -2985,36 +2985,48 @@ K -->|No| M[Pointer representation]`,
     },
   },
   "gate-cs-programming-and-data-structures-graphs-representations-bfs-dfs-connectivity": {
-    intro: `Draw dots for places and lines for direct journeys between them, then ask what can be reached without lifting the pen. Spreading outward one journey at a time finds nearest places first, while following one road as far as it goes explores a branch before coming back. A graph is a set of vertices joined by edges, and nearly every question in this chapter is the same three decisions made carefully: directed or undirected, weighted or unweighted, and which representation — adjacency matrix, adjacency list or edge list — makes the asked operation cheap. Everyday picture: vertices are bus stops, edges are direct roads between stops, a directed edge is a one-way street, and a weight is the journey time written on the road. Tiny trace: from stop A, BFS first meets the direct neighbours B and C at distance one, then their neighbours at distance two, so a stop reached through C is not judged until every one-edge stop has been handled first. BFS then explores in layers from a source using a queue, which is why it finds fewest-edge paths in unweighted graphs, while DFS dives along one branch using recursion or an explicit stack, which is how the chapter detects cycles, orders dependencies topologically, and counts connected components. This chapter traces both traversals on one fixed graph with every queue, stack, distance and colour state shown, and separates the guarantees that hold (unweighted shortest paths, V-1 edges in a spanning tree) from those that fail the moment weights or direction enter.`,
+    intro: `Draw dots for places and lines for direct journeys between them, then ask what can be reached without lifting the pen. Spreading outward one journey at a time finds nearest places first, while following one road as far as it goes explores a branch before coming back. A graph is a set of vertices joined by edges, and nearly every question in this chapter is the same three decisions made carefully: directed or undirected, weighted or unweighted, and which representation — adjacency matrix, adjacency list or edge list — makes the asked operation cheap. Everyday picture: vertices are bus stops, edges are direct roads between stops, a directed edge is a one-way street, and a weight is the journey time written on the road. A small trace: from stop A, BFS first meets the direct neighbours B and C at distance one, then their neighbours at distance two, so a stop reached through C is not judged until every one-edge stop has been handled first. BFS then explores in layers from a source using a queue, which is why it finds fewest-edge paths in unweighted graphs, while DFS dives along one branch using recursion or an explicit stack, which is how the chapter detects cycles, orders dependencies topologically, and counts connected components. This chapter traces both traversals on one fixed graph with every queue, stack, distance and colour state shown, and separates the guarantees that hold (unweighted shortest paths, V-1 edges in a spanning tree) from those that fail the moment weights or direction enter.`,
     foundations: `Notation used throughout: V is the vertex set with |V| = n, E the edge or arc set with |E| = m. In an undirected graph an edge {u, v} contributes 1 to each endpoint's degree (a loop contributes 2, under the convention stated here); the degree sum is 2m. In a directed graph each arc u -> v adds 1 to outdegree(u) and 1 to indegree(v), and summed indegree equals summed outdegree equals m. A path is a sequence of distinct vertices (simple when vertices do not repeat) joined by edges in the right direction; a cycle returns to its start. A tree is a connected acyclic undirected graph: n vertices, exactly n - 1 edges, one unique simple path between any two vertices. Reachability in a directed graph follows arc direction; a strongly connected digraph has a directed path between every ordered pair, which is strictly stronger than underlying undirected connectivity. Traversal traces in this chapter process neighbours in a stated order (alphabetical); without such an order, traversal output is a set of valid orders, not one sequence — exam questions must supply it, explicitly or by adjacency-list order. Plain gloss: reachable means a path exists following the direction of arrows where direction matters, so a road back is not available unless an arc says so; a spanning tree keeps every vertex of a component with just enough edges and no cycle to stay connected; and order-independent facts such as component membership and unweighted distance survive a tie-break change, while a printed visit sequence usually does not.`,
     concepts: [
       {
+        title: "A graph is just places and journeys",
+        body: `Imagine a map with six towns and roads between them. A graph records only two things: which places exist (vertices) and which pairs are directly joined (edges). Direction says whether a road is one-way; a weight says how long it takes. The first question is always the same: starting from one town, which towns can I reach, and what is the fewest roads needed?
+
+Two walking rules answer it. Breadth-first search spreads out like ripples in a pond: visit every town one road away before any town two roads away. Depth-first search follows one road as far as it can, then backtracks to try the next branch. An adjacency list stores only the neighbours that really exist, so both traversals cost O(V + E) on a sparse graph. Press through the lab and predict which town joins the frontier next.
+
+\`\`\`widget
+{"kind":"traversal","preset":"small"}
+\`\`\`
+
+**Try it.** Switch between BFS and DFS on the same graph. Notice that BFS finds F at distance 2, while DFS can reach F much later after exploring the whole left branch.`,
+      },
+      {
         title: "Graph types and degree counting.",
-        body: `Undirected graphs model symmetric relations (mutual friendship, road connections both ways); directed graphs model asymmetric ones (web links, prerequisites, reachability). A complete undirected graph K_n has an edge between every pair, giving n(n-1)/2 edges: K_4 has 6 edges and every vertex degree 3, and the degree sum check 4*3 = 12 = 2*6 confirms the formula. In a directed example A->B, A->C, B->C, C->A: outdegrees are A=2, B=1, C=1; indegrees are A=1, B=1, C=2; both sums are m = 4. Weighted graphs attach costs to edges, which changes which shortest-path algorithm applies (BFS counts edges, Dijkstra sums weights). Edge case: a self-loop at v makes a graph non-bipartite and cyclic in every detection scheme, contributes 2 to undirected degree under this chapter's convention, and is its own cycle — three facts examiners bundle into one vertex.`,
+        body: `Undirected graphs model symmetric relations (mutual friendship, road connections both ways); directed graphs model asymmetric ones (web links, prerequisites, reachability). A complete undirected graph K_n has an edge between every pair, giving n(n-1)/2 edges: K_4 has 6 edges and every vertex degree 3, and the degree sum check 4*3 = 12 = 2*6 confirms the formula. In a directed example A->B, A->C, B->C, C->A: outdegrees are A=2, B=1, C=1; indegrees are A=1, B=1, C=2; both sums are m = 4. Weighted graphs attach costs to edges, which changes which shortest-path algorithm applies (BFS counts edges, Dijkstra sums weights). A self-loop at v makes a graph non-bipartite and cyclic in every detection scheme, contributes 2 to undirected degree under this chapter's convention, and is its own cycle — three facts examiners bundle into one vertex.`,
       },
       {
         title: "Adjacency matrix: O(1) edge tests at Theta(V^2) space.",
-        body: `The adjacency matrix stores a_i_j = 1 (or the weight) exactly when edge (i, j) exists: n^2 entries regardless of m. Checking whether a specific edge exists is O(1) — read one cell — and adding or removing an edge is O(1); but enumerating a vertex's neighbours requires scanning its entire row, Theta(n) per vertex and Theta(n^2) for a full traversal, because zeros must be inspected to be skipped. Space makes the trade concrete: n = 10,000 vertices needs 10^8 matrix entries even for a sparse graph with m = 15,000 edges. Undirected matrices are symmetric (a_i_j = a_j_i), a free consistency check and a counting shortcut (edges = half the number of 1s off the diagonal). Edge case: a matrix-based BFS still discovers every vertex correctly, just at Theta(n^2) cost when the graph is sparse — correctness and efficiency decouple exactly here.`,
+        body: `The adjacency matrix stores a_i_j = 1 (or the weight) exactly when edge (i, j) exists: n^2 entries regardless of m. Checking whether a specific edge exists is O(1) — read one cell — and adding or removing an edge is O(1); but enumerating a vertex's neighbours requires scanning its entire row, Theta(n) per vertex and Theta(n^2) for a full traversal, because zeros must be inspected to be skipped. Space makes the trade concrete: n = 10,000 vertices needs 10^8 matrix entries even for a sparse graph with m = 15,000 edges. Undirected matrices are symmetric (a_i_j = a_j_i), a free consistency check and a counting shortcut (edges = half the number of 1s off the diagonal). A matrix-based BFS still discovers every vertex correctly, just at Theta(n^2) cost when the graph is sparse — correctness and efficiency decouple exactly here.`,
       },
       {
         title: "Adjacency lists and edge lists for sparse graphs.",
-        body: `An adjacency list stores, per vertex, only its neighbours: total Theta(n + m) entries (2m neighbour mentions for undirected graphs, m for directed), so enumerating neighbours costs Theta(degree) and a full traversal costs Theta(n + m). For the n = 10,000, m = 15,000 example that is about 40,000 entries against the matrix's 10^8 — the representation choice is decided by sparsity, not taste. The cost paid back is Theta(degree) edge-existence tests instead of O(1), and cache behaviour worsens as neighbour lists scatter. An edge list (just the m edges, perhaps with weights) is Theta(m) space and ideal for algorithms that process edges globally, but answering 'neighbours of v' needs a full scan without auxiliary indexing. Edge case: dense graphs (m near n^2/2, as in K_n) erase the list's advantage — K_100 would store about 10^4 neighbour mentions against a 10^4-cell matrix, the same order, with worse constants.`,
+        body: `An adjacency list stores, per vertex, only its neighbours: total Theta(n + m) entries (2m neighbour mentions for undirected graphs, m for directed), so enumerating neighbours costs Theta(degree) and a full traversal costs Theta(n + m). For the n = 10,000, m = 15,000 example that is about 40,000 entries against the matrix's 10^8 — the representation choice is decided by sparsity, not taste. The cost paid back is Theta(degree) edge-existence tests instead of O(1), and cache behaviour worsens as neighbour lists scatter. An edge list (just the m edges, perhaps with weights) is Theta(m) space and ideal for algorithms that process edges globally, but answering 'neighbours of v' needs a full scan without auxiliary indexing. Dense graphs (m near n^2/2, as in K_n) erase the list's advantage — K_100 would store about 10^4 neighbour mentions against a 10^4-cell matrix, the same order, with worse constants.`,
       },
       {
         title: "Breadth-first layers: meeting nearest stops first, and marking them when first seen.",
-        body: `BFS maintains a queue and three arrays — visited, distance (in edges from the source), and parent — discovering vertices level by level: every vertex at distance d is dequeued before any at distance d+1. Marking visited at enqueue time (not dequeue) is load-bearing: it guarantees each vertex enters the queue once and gets its first — hence shortest — distance from its earliest discoverer. On the chapter's running graph (A connected to B, C; B to D, E; C to F; E to F), BFS from A in alphabetical neighbour order visits A, then discovers B and C at distance 1, then D, E, F at distance 2 (F via C, path A-C-F). Because all edges cost 1, processing in distance order means the first discovery of a vertex is along a fewest-edge path — the unweighted shortest-path guarantee, reconstructible by following parent pointers back to the source. Edge case: with weights, BFS by edge count can pick a 1-edge path of weight 10 over a 2-edge path of weight 2 — the guarantee evaporates and Dijkstra's priority discipline is required. Marking at dequeue breaks the same promise in a subtler way. A vertex can be placed in the queue by two different parents before either copy is dequeued, enter twice, and, if the second entry writes distance or parent again, overwrite the earliest discoverer with a later one. Recording visited, distance and parent at first discovery makes that first discovery final, and finality at the earliest layer is exactly what lets parent pointers reconstruct a fewest-edge path.`,
+        body: `BFS maintains a queue and three arrays — visited, distance (in edges from the source), and parent — discovering vertices level by level: every vertex at distance d is dequeued before any at distance d+1. Marking visited at enqueue time (not dequeue) is load-bearing: it guarantees each vertex enters the queue once and gets its first — hence shortest — distance from its earliest discoverer. On the chapter's running graph (A connected to B, C; B to D, E; C to F; E to F), BFS from A in alphabetical neighbour order visits A, then discovers B and C at distance 1, then D, E, F at distance 2 (F via C, path A-C-F). Because all edges cost 1, processing in distance order means the first discovery of a vertex is along a fewest-edge path — the unweighted shortest-path guarantee, reconstructible by following parent pointers back to the source. With weights, BFS by edge count can pick a 1-edge path of weight 10 over a 2-edge path of weight 2 — the guarantee evaporates and Dijkstra's priority discipline is required. Marking at dequeue breaks the same promise in a subtler way. A vertex can be placed in the queue by two different parents before either copy is dequeued, enter twice, and, if the second entry writes distance or parent again, overwrite the earliest discoverer with a later one. Recording visited, distance and parent at first discovery makes that first discovery final, and finality at the earliest layer is exactly what lets parent pointers reconstruct a fewest-edge path.`,
       },
       {
         title: "Depth-first dives: following one road to its end before backtracking.",
-        body: `DFS recurses (or pushes) along one unvisited neighbour until stuck, then backtracks: discovery times record entry, finish times record exit, and intervals nest parenthesised like the call stack. On the same running graph from A (alphabetical neighbours), recursive DFS visits A, dives to B, to D (dead end, finish), back to B's next neighbour E, to F, to C — order A B D E F C, finish order D C F E B A. In directed graphs the timestamps classify every edge as tree, back (to a live ancestor — a cycle exists iff a back edge appears), forward, or cross. Undirected DFS is simpler: every non-tree edge joins a vertex to a visited ancestor that is not its parent, and any such edge certifies a cycle. Iterative DFS with an explicit stack needs care: pushing neighbours and marking on pop can revisit vertices, and stack order reverses the neighbour processing order unless neighbours are pushed in reverse. Edge case: DFS tree depth can reach Theta(n) on a path graph, so recursive DFS risks call-stack overflow where BFS's queue only risks memory. Iteration adds an assumption that recursive code hides. Pushing neighbours onto a stack in listed order and popping from the top explores the last listed neighbour first, reversing the intended order unless neighbours are pushed in reverse. Marking on pop rather than on push can also push the same vertex several times. The connected set found is unchanged, but discovery times, parents and any printed order all change, so a trace must state whether DFS is recursive or iterative and when marking happens.`,
+        body: `DFS recurses (or pushes) along one unvisited neighbour until stuck, then backtracks: discovery times record entry, finish times record exit, and intervals nest parenthesised like the call stack. On the same running graph from A (alphabetical neighbours), recursive DFS visits A, dives to B, to D (dead end, finish), back to B's next neighbour E, to F, to C — order A B D E F C, finish order D C F E B A. In directed graphs the timestamps classify every edge as tree, back (to a live ancestor — a cycle exists iff a back edge appears), forward, or cross. Undirected DFS is simpler: every non-tree edge joins a vertex to a visited ancestor that is not its parent, and any such edge certifies a cycle. Iterative DFS with an explicit stack needs care: pushing neighbours and marking on pop can revisit vertices, and stack order reverses the neighbour processing order unless neighbours are pushed in reverse. DFS tree depth can reach Theta(n) on a path graph, so recursive DFS risks call-stack overflow where BFS's queue only risks memory. Iteration adds an assumption that recursive code hides. Pushing neighbours onto a stack in listed order and popping from the top explores the last listed neighbour first, reversing the intended order unless neighbours are pushed in reverse. Marking on pop rather than on push can also push the same vertex several times. The connected set found is unchanged, but discovery times, parents and any printed order all change, so a trace must state whether DFS is recursive or iterative and when marking happens.`,
       },
       {
         title: "Connectivity: components, forests, and directed reachability.",
-        body: `One BFS or DFS from a single source visits exactly the vertices reachable from it; a disconnected graph needs the outer loop — restart traversal at every unvisited vertex — and each restart root grows one connected component (directed: one weakly or 'reachability-from-root' group, depending on the algorithm). Every component's BFS/DFS tree, taken together, forms a traversal forest; a spanning tree of a connected component has exactly n_component - 1 edges, and a spanning forest of a k-component graph has n - k edges total. Isolated vertices are components of size 1 with zero edges — counting components must count them. Direction splits the notion: vertices can be connected in the underlying undirected sense yet not mutually reachable, and strongly connected components (maximal mutually reachable sets) are the directed refinement. Edge case: an isolated vertex also has distance infinity from every source and indegree/outdegree 0 — the outer-loop restart is what keeps it from being silently dropped from the traversal output.`,
+        body: `One BFS or DFS from a single source visits exactly the vertices reachable from it; a disconnected graph needs the outer loop — restart traversal at every unvisited vertex — and each restart root grows one connected component (directed: one weakly or 'reachability-from-root' group, depending on the algorithm). Every component's BFS/DFS tree, taken together, forms a traversal forest; a spanning tree of a connected component has exactly n_component - 1 edges, and a spanning forest of a k-component graph has n - k edges total. Isolated vertices are components of size 1 with zero edges — counting components must count them. Direction splits the notion: vertices can be connected in the underlying undirected sense yet not mutually reachable, and strongly connected components (maximal mutually reachable sets) are the directed refinement. An isolated vertex also has distance infinity from every source and indegree/outdegree 0 — the outer-loop restart is what keeps it from being silently dropped from the traversal output.`,
       },
       {
         title: "Cycles, bipartite testing, and topological order.",
-        body: `Three structural questions recycle the two traversals. Cycle detection: undirected DFS reports a cycle on reaching a visited vertex that is not the DFS parent; directed DFS (three-colour marking: white/gray/black) reports one on reaching a gray vertex, i.e. a back edge. Bipartite testing: BFS 2-colours vertices by distance parity from each component's root; a conflict edge joining equal colours proves an odd cycle — the square A-B-C-D-A colours cleanly (A0, B1, C0, D1) but the triangle A-B-C-A forces C to colour 0 opposite B, then edge C-A joins colour 0 to colour 0, a conflict. Topological ordering handles DAG dependencies by either DFS postorder reversal or Kahn's algorithm: start from indegree-0 vertices, repeatedly remove one and decrement neighbours' indegrees; if the queue empties with vertices remaining, a cycle exists and no order does. Edge case: a self-loop is an odd cycle of length 1 — not bipartite, cyclic in both directed and undirected detection, and an indegree that can never reach 0 in Kahn's algorithm.`,
+        body: `Three structural questions recycle the two traversals. Cycle detection: undirected DFS reports a cycle on reaching a visited vertex that is not the DFS parent; directed DFS (three-colour marking: white/gray/black) reports one on reaching a gray vertex, i.e. a back edge. Bipartite testing: BFS 2-colours vertices by distance parity from each component's root; a conflict edge joining equal colours proves an odd cycle — the square A-B-C-D-A colours cleanly (A0, B1, C0, D1) but the triangle A-B-C-A forces C to colour 0 opposite B, then edge C-A joins colour 0 to colour 0, a conflict. Topological ordering handles DAG dependencies by either DFS postorder reversal or Kahn's algorithm: start from indegree-0 vertices, repeatedly remove one and decrement neighbours' indegrees; if the queue empties with vertices remaining, a cycle exists and no order does. A self-loop is an odd cycle of length 1 — not bipartite, cyclic in both directed and undirected detection, and an indegree that can never reach 0 in Kahn's algorithm.`,
       },
     ],
     worked: [
@@ -3041,23 +3053,23 @@ K -->|No| M[Pointer representation]`,
     ],
     exam: [
       {
-        question: "Practice: Weighted undirected graph with edges S-X weight 10 (one edge), S-A weight 1, A-X weight 1. BFS from S (by edges) reports which S-to-X path as 'shortest', and what does Dijkstra report? (A) Both report S-X directly (B) BFS reports S-X (1 edge); Dijkstra reports S-A-X (total weight 2) (C) Both report S-A-X (D) BFS reports S-A-X; Dijkstra reports S-X by fewer edges",
+        question: "Weighted undirected graph with edges S-X weight 10 (one edge), S-A weight 1, A-X weight 1. BFS from S (by edges) reports which S-to-X path as 'shortest', and what does Dijkstra report? (A) Both report S-X directly (B) BFS reports S-X (1 edge); Dijkstra reports S-A-X (total weight 2) (C) Both report S-A-X (D) BFS reports S-A-X; Dijkstra reports S-X by fewer edges",
         answer: "Correct: (B). BFS minimises edge count, so it reaches X in 1 edge via the direct arc and stops caring — its guarantee is about unweighted distance, and this graph violates the premise. Dijkstra minimises summed weight: S-A-X costs 1 + 1 = 2, beating the direct edge's 10, so it correctly returns the two-edge path. (A) is wrong for Dijkstra, which never prefers fewer edges over less weight. (C) is wrong for BFS: from S, X is discovered at distance 1 in the first layer, before A is even dequeued, so BFS cannot return the longer edge-count path. (D) reverses both algorithms' criteria. The reusable pattern: whenever weights appear, BFS-based 'shortest' answers are suspect, and 0-1 or general weights demand Dijkstra (or Bellman-Ford with negative weights).",
       },
       {
-        question: "Practice: Undirected graph A-B, B-C, C-A, C-D (triangle A-B-C with leaf D at C). BFS from A with alphabetical neighbours visits in order: (A) A B C D (B) A B D C (C) A C B D (D) A B C A",
+        question: "Undirected graph A-B, B-C, C-A, C-D (triangle A-B-C with leaf D at C). BFS from A with alphabetical neighbours visits in order: (A) A B C D (B) A B D C (C) A C B D (D) A B C A",
         answer: "Correct: (A) A B C D. Trace: queue starts [A]; dequeue A discovers B and C (alphabetical), both marked at distance 1, queue [B, C]. Dequeue B: neighbours A and C already visited, nothing new. Dequeue C: discovers D at distance 2. Dequeue D: done. Order of first marking — the visit order BFS questions ask for — is A (source), then B, C, then D. (B) A B D C imagines diving from B to the leaf before finishing layer 1, a DFS habit; BFS never enqueues layer-2 vertices before layer-1 vertices are dequeued. (C) A C B D reverses the stated alphabetical neighbour order at A (B before C) — valid BFS under a different tie-break, but not under the stated one, which is why the tie-break must be stated. (D) repeats A, impossible once visited-marking at enqueue is in force; a repeat visit order signals the dequeue-marking bug, where A would be enqueued twice.",
       },
       {
-        question: "Practice: Which statement correctly separates cycle detection in undirected and directed DFS? (A) Both report a cycle on reaching any visited vertex (B) Undirected: a cycle is a visited neighbour that is not the DFS parent; directed: a cycle is an edge to a gray (on-stack) vertex (C) Undirected graphs cannot be tested by DFS (D) Directed: a cycle is reported only by BFS 2-colouring conflicts",
+        question: "Which statement correctly separates cycle detection in undirected and directed DFS? (A) Both report a cycle on reaching any visited vertex (B) Undirected: a cycle is a visited neighbour that is not the DFS parent; directed: a cycle is an edge to a gray (on-stack) vertex (C) Undirected graphs cannot be tested by DFS (D) Directed: a cycle is reported only by BFS 2-colouring conflicts",
         answer: "Correct: (B). In undirected DFS every visited neighbour is either the parent you arrived from (the trivial back-edge along the tree edge) or an ancestor reached by a non-tree edge, which closes a cycle — so the parent exception is essential and sufficient. In directed DFS, reaching a gray vertex (discovered but not finished, still on the recursion stack) means following directed edges from that ancestor down to here and one edge back up: a directed cycle; reaching a black (finished) vertex is merely a cross or forward edge, harmless, which is why option (A) over-reports in the directed case. (C) is false: undirected cycle detection by DFS parent-edge test is the standard method taught here. (D) confuses bipartiteness with cyclicity — 2-colouring conflicts detect odd cycles specifically, missing even cycles entirely (a square is cyclic but bipartite), so it cannot be the directed cycle test.",
       },
       {
-        question: "Practice: An undirected graph consists of a square A-B-C-D-A plus an isolated vertex Z. BFS 2-colouring from A colours A 0. Which claims hold? (A) The graph is bipartite; BFS from A alone colours all five vertices (B) The graph is bipartite; Z needs its own BFS restart and gets colour 0 (C) The graph is not bipartite because it has a cycle (D) Z's component is a spanning tree with 1 edge",
+        question: "An undirected graph consists of a square A-B-C-D-A plus an isolated vertex Z. BFS 2-colouring from A colours A 0. Which claims hold? (A) The graph is bipartite; BFS from A alone colours all five vertices (B) The graph is bipartite; Z needs its own BFS restart and gets colour 0 (C) The graph is not bipartite because it has a cycle (D) Z's component is a spanning tree with 1 edge",
         answer: "Correct: (B). Colouring from A: A 0, neighbours B and D colour 1, C (neighbour of both B and D) colour 0 — every edge joins opposite colours, no conflict, so the square component is bipartite; having a cycle does not preclude bipartiteness, only odd cycles do. But Z is unreachable from A, so a single BFS never touches it; the outer loop restarts BFS at Z, colouring it 0 as a fresh component root, and the combined colouring is still conflict-free. (A) fails on reachability — one traversal colours exactly one component. (C) applies the odd-cycle criterion to an even cycle. (D) miscounts: a spanning tree of the one-vertex component has n-1 = 0 edges, and the square's spanning tree has 3 edges (4 vertices), for a spanning forest total of 3 edges across the graph's n - components = 5 - 2 = 3. Isolated vertices are the standard trap in both counting and colouring questions.",
       },
       {
-        question: "Practice: Undirected graph with edge A-B and isolated vertex C. A single BFS run is started at A only, with no restart. Which description of C is correct? (A) dist(C) = 0, as a new source (B) C is unvisited and has no finite distance from A in this run; a restart is needed to include it (C) dist(C) = 1, discovered after B (D) C is visited third, in the same queue as A and B",
+        question: "Undirected graph with edge A-B and isolated vertex C. A single BFS run is started at A only, with no restart. Which description of C is correct? (A) dist(C) = 0, as a new source (B) C is unvisited and has no finite distance from A in this run; a restart is needed to include it (C) dist(C) = 1, discovered after B (D) C is visited third, in the same queue as A and B",
         answer: "Correct: (B). One BFS explores exactly the vertices reachable from its source, here A and B at distances 0 and 1; C has no path from A, is never enqueued, and receives no finite distance, so covering the whole graph requires the outer loop to restart at C. (A) resets the source only in a restarted run, not inside the run from A, and distance 0 means the run source itself. (C) invents an edge A-C or B-C that the graph does not contain; adjacency, not queue position, governs discovery. (D) describes a DFS-style plunge or an unstated restart happening inside one queue, neither of which a single-source BFS performs.",
       },
     ],

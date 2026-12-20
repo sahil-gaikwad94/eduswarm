@@ -47,6 +47,23 @@ export function splitSentences(body: string): string[] {
   let start = 0;
   for (let i = 0; i < text.length; i += 1) {
     const char = text[i];
+    // Sentence boundaries never live inside math: \cdot, decimals, or a
+    // period at the end of a formula must not cut a formula in half.
+    if (char === '\\' && text[i + 1] === '$') { i += 1; continue; }
+    if (char === '$') {
+      if (text[i + 1] === '$') {
+        const close = text.indexOf('$$', i + 2);
+        if (close > i) { i = close + 1; continue; }
+      } else {
+        let j = i + 1;
+        while (j < text.length) {
+          if (text[j] === '\\' && text[j + 1] === '$') { j += 2; continue; }
+          if (text[j] === '$') break;
+          j += 1;
+        }
+        if (j < text.length) { i = j; continue; }
+      }
+    }
     if (char !== '.' && char !== '!' && char !== '?') continue;
     const next = text[i + 1];
     if (next && !/\s/.test(next)) continue;

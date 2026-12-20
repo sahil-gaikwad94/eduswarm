@@ -52,9 +52,9 @@ Binary is the hardware language, hexadecimal the compact notation humans read: f
 
 Fractions extend the same rule to negative exponents: $1101.101_2 = 8 + 4 + 1 + \\frac12 + \\frac18 = 13.625$.
 
-> **Common traps.** A digit must be smaller than the base (\`129\` is not valid octal). Leading zeros do not change the value, but they matter when a fixed width is specified. And the rightmost digit has weight $b^0 = 1$, not $b$.
+> **Common mistakes.** A digit must be smaller than the base (\`129\` is not valid octal). Leading zeros do not change the value, but they matter when a fixed width is specified. And the rightmost digit has weight $b^0 = 1$, not $b$.
 
-**Quick self-check.** $2A_{16} = 2\\cdot16 + 10 = 42$, and $42 = 32 + 8 + 2 = 101010_2$.`,
+**Check.** $2A_{16} = 2\\cdot16 + 10 = 42$, and $42 = 32 + 8 + 2 = 101010_2$.`,
       },
       {
         title: "Base conversion and grouping",
@@ -71,9 +71,9 @@ $0.375 \\times 2 = 0.75$ (0), $0.75 \\times 2 = 1.5$ (1), $0.5 \\times 2 = 1.0$ 
 
 **Binary ↔ octal/hex.** Group bits from the binary point outward: triples for octal, quadruples for hex, padding with zeros. $101101_2 = 101\\,101 = 55_8$ and $0010\\,1101 = 2D_{16}$.
 
-> **Common traps.** $0.1$ in decimal never terminates in binary ($0.0001100110011\\ldots$), which is the root of floating-point surprises like $0.1 + 0.2 \\neq 0.3$. For fractions that repeat, a fixed-width representation must round. And do not reverse the remainder order when converting integers.
+> **Common mistakes.** $0.1$ in decimal never terminates in binary ($0.0001100110011\\ldots$), which is the root of floating-point surprises like $0.1 + 0.2 \\neq 0.3$. For fractions that repeat, a fixed-width representation must round. And do not reverse the remainder order when converting integers.
 
-**Quick self-check.** $100_{10} = 1100100_2 = 64_{16}$, and $0.6875 = 0.1011_2$ (multiply: 0.6875→1.375, 0.375→0.75, 0.75→1.5, 0.5→1.0).`,
+**Check.** $100_{10} = 1100100_2 = 64_{16}$, and $0.6875 = 0.1011_2$ (multiply: 0.6875→1.375, 0.375→0.75, 0.75→1.5, 0.5→1.0).`,
       },
       {
         title: "Unsigned binary arithmetic and ranges",
@@ -85,9 +85,9 @@ Unsigned subtraction $a - b$ borrows when $a < b$; the stored result is $(a - b)
 
 Multiplication of two $w$-bit numbers needs up to $2w$ bits for the exact product (e.g. $255 \\times 255 = 65025$ needs 16 bits), even though the hardware may keep only the low $w$. Division gives quotient and remainder with $a = qb + r$, $0 \\le r < b$.
 
-> **Common trap.** Carry out is *unsigned* overflow, not signed overflow. In 8 bits, $90 + 70 = 160$ has carry out 0 (160 < 256) but overflows the signed range; $200 + 100 = 300$ has carry out 1, yet read as signed ($-56 + 100 = 44$) it is perfectly fine. The two flags answer different questions, and the next sections keep them separate.
+> **Common mistake.** Carry out is *unsigned* overflow, not signed overflow. In 8 bits, $90 + 70 = 160$ has carry out 0 (160 < 256) but overflows the signed range; $200 + 100 = 300$ has carry out 1, yet read as signed ($-56 + 100 = 44$) it is perfectly fine. The two flags answer different questions, and the next sections keep them separate.
 
-**Quick self-check.** In 4 bits, $15 + 1 = 0$ with carry 1 (unsigned wrap), and $7 \\times 7 = 49$ needs 6 bits ($110001_2$), not 4.`,
+**Check.** In 4 bits, $15 + 1 = 0$ with carry 1 (unsigned wrap), and $7 \\times 7 = 49$ needs 6 bits ($110001_2$), not 4.`,
       },
       {
         title: "Sign-magnitude and one's complement",
@@ -100,9 +100,9 @@ Multiplication of two $w$-bit numbers needs up to $2w$ bits for the exact produc
 Example (4 bits), $5 - 3 = 5 + (-3)$: $0101 + 1100 = 1\\,0001$, carry 1, so $0001 + 1 = 0010 = 2$. ✓
 And $3 - 5 = 0011 + 1010 = 1101$ (no carry), which is one's complement for $-2$. ✓
 
-> **Common traps.** Two zeros break comparisons and waste a pattern; the extreme negative value $-(2^{w-1})$ is not representable; and the end-around carry is easy to forget, shifting every negative result by one.
+> **Common mistakes.** Two zeros break comparisons and waste a pattern; the extreme negative value $-(2^{w-1})$ is not representable; and the end-around carry is easy to forget, shifting every negative result by one.
 
-**Quick self-check.** At 6 bits, $-9$ in sign-magnitude is $101001$, in one's complement $110110$. Invert all bits of $110110$ to recover $001001 = 9$.`,
+**Check.** At 6 bits, $-9$ in sign-magnitude is $101001$, in one's complement $110110$. Invert all bits of $110110$ to recover $001001 = 9$.`,
       },
       {
         title: "Two's complement",
@@ -122,9 +122,9 @@ And $3 - 5 = 0011 + 1010 = 1101$ (no carry), which is one's complement for $-2$.
 
 **Hex.** Each 4 bits is one hex digit, so $11011011 = \\text{0xDB}$ and $-37$ at 8 bits is \`0xDB\`. To read a two's complement hex value, if the top hex digit is 8–F it is negative: subtract $2^{w}$.
 
-> **Common traps.** Minimum value has no positive counterpart; right-shifting a negative number is not the same as dividing by a power of two in many languages (arithmetic shift rounds toward $-\\infty$); and widening by zero extension silently changes the value.
+> **Common mistakes.** Minimum value has no positive counterpart; right-shifting a negative number is not the same as dividing by a power of two in many languages (arithmetic shift rounds toward $-\\infty$); and widening by zero extension silently changes the value.
 
-**Quick self-check.** $-1$ at 8 bits is \`11111111\` (\`0xFF\`), and $127 + 1$ wraps to $10000000 = -128$ (overflow).`,
+**Check.** $-1$ at 8 bits is \`11111111\` (\`0xFF\`), and $127 + 1$ wraps to $10000000 = -128$ (overflow).`,
       },
       {
         title: "Fixed-width addition, subtraction, carry and overflow",
@@ -143,9 +143,9 @@ equivalently: overflow iff both operands have the same sign and the result has t
 
 **Subtraction** is $a - b = a + \\overline{b} + 1$: invert $b$, set the initial carry to 1. The carry out is now inverted to give the borrow. Overflow for subtraction: iff $a$ and $b$ have different signs and the result's sign differs from $a$'s.
 
-> **Common traps.** Setting the carry-in of the adder to 0 for subtraction (it must be 1 when using the complement); reading the carry flag as overflow; and assuming intermediate results cannot overflow when the final answer fits ($a + b - c$ may overflow in $(a+b)$ even when the mathematical answer is in range).
+> **Common mistakes.** Setting the carry-in of the adder to 0 for subtraction (it must be 1 when using the complement); reading the carry flag as overflow; and assuming intermediate results cannot overflow when the final answer fits ($a + b - c$ may overflow in $(a+b)$ even when the mathematical answer is in range).
 
-**Quick self-check.** At 4 bits, $7 + 1 = 1000$: $0111 + 0001$, carry out 0, overflow 1 (result $-8$). And $7 + (-1) = 0110 = 6$ with carry out 1, no overflow.`,
+**Check.** At 4 bits, $7 + 1 = 1000$: $0111 + 0001$, carry out 0, overflow 1 (result $-8$). And $7 + (-1) = 0110 = 6$ with carry out 1, no overflow.`,
       },
       {
         title: "Multiplication: shift-add and Booth's algorithm",
@@ -165,9 +165,9 @@ After each decision, shift the accumulator-and-multiplier register right (arithm
 
 Example $-3 \\times -5$ at 4 bits: multiplicand $M = -3 = 1101$, multiplier $Q = -5 = 1011$, with an implicit $b_{-1} = 0$ below the LSB. Reading pairs from the bottom: $(b_0,b_{-1}) = (1,0) \\to -1$ (subtract $M$), $(b_1,b_0) = (1,1) \\to 0$, $(b_2,b_1) = (0,1) \\to +1$ (add $M$), $(b_3,b_2) = (1,0) \\to -1$. The 8-bit accumulator ends at $00001111_2 = 15$. ✓
 
-> **Common traps.** Keeping only $w$ bits of the product (silently wrong whenever the product exceeds $w$ bits); logical versus arithmetic shifts in Booth; and forgetting that the pair recoding looks at the bit below the current one.
+> **Common mistakes.** Keeping only $w$ bits of the product (silently wrong whenever the product exceeds $w$ bits); logical versus arithmetic shifts in Booth; and forgetting that the pair recoding looks at the bit below the current one.
 
-**Quick self-check.** $6 \\times 7 = 42$: $110 \\times 111$ gives partial products $110$, $1100$, $11000$, summing to $101010_2 = 42$.`,
+**Check.** $6 \\times 7 = 42$: $110 \\times 111$ gives partial products $110$, $1100$, $11000$, summing to $101010_2 = 42$.`,
       },
       {
         title: "Division: restoring and non-restoring",
@@ -184,9 +184,9 @@ Quotient $0010 = 2$, remainder $0001 = 1$, and $7 = 2\\cdot3 + 1$. ✓
 
 **Non-restoring division.** Instead of restoring, keep the (possibly negative) remainder and alternate: if $R \\ge 0$ subtract $D$, else add $D$; the quotient bit is 1 when the operation was a subtraction and 0 otherwise. At the end, if the remainder is negative, correct it by adding $D$ back (and adjust the quotient). It saves the restore step, which is why hardware often uses it.
 
-> **Common traps.** The quotient needs at most as many bits as the dividend, but the remainder needs the divisor's width; dividing by zero is undefined and must be signalled; and non-restoring needs the final correction.
+> **Common mistakes.** The quotient needs at most as many bits as the dividend, but the remainder needs the divisor's width; dividing by zero is undefined and must be signalled; and non-restoring needs the final correction.
 
-**Quick self-check.** $13 \\div 4$: quotient 3, remainder 1, since $13 = 3\\cdot4 + 1$; at 4 bits with signed values, $-7 \\div 2$ truncates to $-3$ with remainder $-1$ (or floors to $-4$ with remainder $+1$), a convention worth checking in code.`,
+**Check.** $13 \\div 4$: quotient 3, remainder 1, since $13 = 3\\cdot4 + 1$; at 4 bits with signed values, $-7 \\div 2$ truncates to $-3$ with remainder $-1$ (or floors to $-4$ with remainder $+1$), a convention worth checking in code.`,
       },
       {
         title: "Binary fractions and fixed-point notation",
@@ -203,9 +203,9 @@ Example $Q_{4.4}$ at 8 bits signed: resolution $2^{-4} = 0.0625$, range $[-8, 7.
 
 **Choosing $n$:** more fractional bits means finer resolution but less range and more overflow risk; more integer bits means more range but coarser steps. This trade-off is exactly the one floating point automates.
 
-> **Common traps.** Adding values with different $Q$ formats; forgetting the shift after multiplication; truncating instead of rounding (a bias); and assuming an unsigned format when the value is signed.
+> **Common mistakes.** Adding values with different $Q$ formats; forgetting the shift after multiplication; truncating instead of rounding (a bias); and assuming an unsigned format when the value is signed.
 
-**Quick self-check.** In $Q_{1.7}$ (8-bit signed), resolution $1/128 \\approx 0.0078$, range $[-1, 1 - 1/128]$. The value $0.75$ is stored as $0.75 \\times 128 = 96 = 01100000_2$.`,
+**Check.** In $Q_{1.7}$ (8-bit signed), resolution $1/128 \\approx 0.0078$, range $[-1, 1 - 1/128]$. The value $0.75$ is stored as $0.75 \\times 128 = 96 = 01100000_2$.`,
       },
       {
         title: "IEEE 754 binary32 layout",
@@ -233,9 +233,9 @@ Group into hex, split the fields, then evaluate: exponent field minus 127 is the
 
 Storing $E = e + 127$ makes the exponent field unsigned, so hardware can compare floats by comparing their bit patterns as integers. It also frees $E = 0$ for subnormals and zero and $E = 255$ for the specials.
 
-> **Common traps.** The fraction is base-2 after the point (not decimal); the hidden leading 1 is present only for normal numbers; and $1.0 \\times 2^{0}$ is not stored with exponent field 0, but with field 127.
+> **Common mistakes.** The fraction is base-2 after the point (not decimal); the hidden leading 1 is present only for normal numbers; and $1.0 \\times 2^{0}$ is not stored with exponent field 0, but with field 127.
 
-**Quick self-check.** $\\text{0x3F800000}$ is $1.0$: sign 0, exponent $01111111 = 127$, fraction 0. And $\\text{0x40400000}$ is $3.0$ (exponent 128, fraction 0.5).`,
+**Check.** $\\text{0x3F800000}$ is $1.0$: sign 0, exponent $01111111 = 127$, fraction 0. And $\\text{0x40400000}$ is $3.0$ (exponent 128, fraction 0.5).`,
       },
       {
         title: "Subnormals, special values and rounding",
@@ -255,9 +255,9 @@ Storing $E = e + 127$ makes the exponent field unsigned, so hardware can compare
 
 **binary64** (double) uses 1/11/52 with bias 1023, epsilon $2^{-52} \\approx 2.2 \\times 10^{-16}$.
 
-> **Common traps.** Comparing floats with \`==\`; assuming $(a+b)+c = a+(b+c)$; assuming $x + 1 > x$ always; and treating subnormal results as exact.
+> **Common mistakes.** Comparing floats with \`==\`; assuming $(a+b)+c = a+(b+c)$; assuming $x + 1 > x$ always; and treating subnormal results as exact.
 
-**Quick self-check.** In binary32, $2^{24} + 1$ rounds to $16777216$, while $2^{24} + 2$ is exactly $16777218$.`,
+**Check.** In binary32, $2^{24} + 1$ rounds to $16777216$, while $2^{24} + 2$ is exactly $16777218$.`,
       },
       {
         title: "Decimal codes, Gray code and error checking",
@@ -271,9 +271,9 @@ Storing $E = e + 127$ makes the exponent field unsigned, so hardware can compare
 
 **Parity and Hamming distance.** Append one bit to make the number of 1s even (or odd). This detects any odd number of flipped bits and corrects nothing. The Hamming distance between two codewords is the number of differing bits; a code with minimum distance $d$ detects $d - 1$ errors and corrects $\\lfloor (d-1)/2 \\rfloor$. A single parity bit gives $d = 2$: detect one error, correct none. Hamming(7,4) places parity bits at positions 1, 2, 4 and reaches $d = 3$, enough to correct one error; CRC codes generalise the idea with polynomials.
 
-> **Common traps.** BCD is not binary: $0100\\,0111$ is 47, not the binary value 71. Gray code is not weighted, so it must be decoded by $n = G \\oplus (G \\gg 1) \\oplus \\dots$ (repeated XOR with shifts). Parity fails on two simultaneous errors.
+> **Common mistakes.** BCD is not binary: $0100\\,0111$ is 47, not the binary value 71. Gray code is not weighted, so it must be decoded by $n = G \\oplus (G \\gg 1) \\oplus \\dots$ (repeated XOR with shifts). Parity fails on two simultaneous errors.
 
-**Quick self-check.** $\\text{Gray}(6)$: $6 = 110$, $6 \\gg 1 = 011$, XOR gives $101 = 5$. And $47$ in BCD is $0100\\,0111$, in excess-3 $0111\\,1010$.`,
+**Check.** $\\text{Gray}(6)$: $6 = 110$, $6 \\gg 1 = 011$, XOR gives $101 = 5$. And $47$ in BCD is $0100\\,0111$, in excess-3 $0111\\,1010$.`,
       },
       {
         title: "Widths, sign extension and the range summary",
@@ -295,9 +295,9 @@ Each doubling of width doubles the unsigned range and roughly doubles the signed
 
 **Why it matters in code.** In C, \`int\` arithmetic is signed and overflow is undefined behaviour (the compiler may assume it never happens); unsigned overflow is defined as modulo $2^{w}$ and wraps. Mixing signed and unsigned in one expression converts to unsigned, which is a classic source of bugs (\`if (i < vec.size())\` with signed \`i\`). Java defines signed overflow as wrapping, and Python has arbitrary precision, so widths appear only when you explicitly mask.
 
-> **Common traps.** Zero-extending a negative value; reading a hex constant like \`0xFFFFFFFF\` as signed without deciding the width; and assuming a language detects overflow (most do not by default).
+> **Common mistakes.** Zero-extending a negative value; reading a hex constant like \`0xFFFFFFFF\` as signed without deciding the width; and assuming a language detects overflow (most do not by default).
 
-**Quick self-check.** \`0xFF\` is 255 unsigned and $-1$ signed at 8 bits; widening the signed $-1$ to 16 bits gives \`0xFFFF\` (still $-1$), while zero-extending gives \`0x00FF\` (255).`,
+**Check.** \`0xFF\` is 255 unsigned and $-1$ signed at 8 bits; widening the signed $-1$ to 16 bits gives \`0xFFFF\` (still $-1$), while zero-extending gives \`0x00FF\` (255).`,
       },
     ],
     worked: [
@@ -315,7 +315,7 @@ All three agree, as they must: the grouping is just a relabelling of the same bi
 
 **Reverse direction.** $45.625$ in binary: $45 = 101101$; $0.625 \\times 2 = 1.25$ (1), $0.25 \\times 2 = 0.5$ (0), $0.5 \\times 2 = 1.0$ (1) ⇒ $0.101$. Back to $101101.101_2$.
 
-**Lesson.** Hex and octal are shorthand for binary, not separate number systems; decimal conversion is the only one that needs the repeated division/multiplication algorithm.`,
+Hex and octal are shorthand for binary, not separate number systems; decimal conversion is the only one that needs the repeated division/multiplication algorithm.`,
       },
       {
         title: "Encoding −37 three ways and decoding it",
@@ -331,7 +331,7 @@ All three agree, as they must: the grouping is just a relabelling of the same bi
 
 **Range check.** At 8 bits two's complement covers $-128 \\dots 127$, so $-37$ fits comfortably. Sign-magnitude and one's complement cover only $-127 \\dots 127$: $-128$ has no representation in those, while two's complement stores it as $1000\\,0000$ (and its negation overflows).
 
-**Lesson.** The three encodings share the positive numbers and the magnitude bits; they differ only in how negatives are formed, which is exactly what makes two's complement arithmetic work without special cases.`,
+The three encodings share the positive numbers and the magnitude bits; they differ only in how negatives are formed, which is exactly what makes two's complement arithmetic work without special cases.`,
       },
       {
         title: "Carry versus overflow on the same adder",
@@ -348,7 +348,7 @@ Unsigned: $300 \\bmod 256 = 44$. Signed: $200$ reads as $-56$, and $-56 + 100 = 
 
 **Rule.** Overflow $= C_{\\text{into sign}} \\oplus C_{\\text{out of sign}}$. For $90+70$: at the sign bit, $0 + 0 + 1 = 1$ with no carry out, so $1 \\oplus 0 = 1$. For $200+100$: the sign bits are 1 and 0, so the result can never overflow regardless of carries.
 
-**Lesson.** Carry and overflow answer different questions. A carry out can occur with a perfectly valid signed sum, and a signed overflow can occur with no carry at all.`,
+Carry and overflow answer different questions. A carry out can occur with a perfectly valid signed sum, and a signed overflow can occur with no carry at all.`,
       },
       {
         title: "Encoding 13.25 and decoding 0xC0D00000",
@@ -370,7 +370,7 @@ Value: $-(1.625) \\times 2^{2} = -6.5$.
 
 **Check.** $-6.5 = -110.1_2 = -1.101_2 \\times 2^{2}$: exponent field $129$, fraction $1010\\ldots$ ✓.
 
-**Lesson.** Encoding and decoding are the same three-field split; the hidden leading 1 appears only in decoding (and only for normal numbers).`,
+Encoding and decoding are the same three-field split; the hidden leading 1 appears only in decoding (and only for normal numbers).`,
       },
       {
         title: "Four readings of 1011, and widening",
@@ -391,7 +391,7 @@ Zero-extending the signed value would give 11, a silent bug.
 
 **Narrowing.** Keep the low bits: $1111\\,1011$ truncated to 4 bits is $1011 = -5$ (value preserved here because it fits), but $0001\\,0100 = 20$ truncated to 4 bits is $0100 = 4$, a different value ($20 \\bmod 16$).
 
-**Lesson.** A bit pattern is not a number until you specify width and encoding; extension preserves the value only when it matches the signedness.`,
+A bit pattern is not a number until you specify width and encoding; extension preserves the value only when it matches the signedness.`,
       },
       {
         title: "Shift-add multiplication",
@@ -410,7 +410,7 @@ Sum: $11 + 44 + 88 = 143 = 10001111_2$. Check with the weights: $128 + 8 + 4 + 2
 
 **Hardware view.** A $2w$-bit accumulator, the multiplicand in the upper half of a $2w$-bit register, and the multiplier in the lower half. Each step tests the multiplier's LSB, conditionally adds, then shifts right. After $w$ steps the product occupies the full $2w$ bits. The exact product of two 8-bit numbers needs 16 bits, so truncating to 8 keeps only $143 \\bmod 256$ (here 143 still fits).
 
-**Lesson.** Multiplication is a loop of test-add-shift; the width of the accumulator is the price of exactness.`,
+Multiplication is a loop of test-add-shift; the width of the accumulator is the price of exactness.`,
       },
       {
         title: "Booth's algorithm on −3 × −5",
@@ -434,7 +434,7 @@ Final $AQ = 0000\\,1111_2 = 15$. ✓
 
 **Check the signs.** Both operands are negative, so the product is positive: Booth handles this with no special case because the arithmetic shift preserves the sign and the recoding already encodes it.
 
-**Lesson.** Booth recodes runs of 1s into one add and one subtract; the multiplier's bits drive the decisions while the accumulator holds the running product.`,
+Booth recodes runs of 1s into one add and one subtract; the multiplier's bits drive the decisions while the accumulator holds the running product.`,
       },
       {
         title: "Restoring division of 7 by 3",
@@ -455,7 +455,7 @@ Quotient $0010 = 2$, remainder $0001 = 1$, and $7 = 2\\cdot3 + 1$ ✓.
 
 **Non-restoring** avoids it by leaving the negative remainder and compensating on the next step (add instead of subtract when $R < 0$). The quotient bits are then interpreted as 1 for a subtraction and 0 for an addition, with a final correction if the remainder ends negative. The saving is one operation per step, at the cost of a more intricate control.
 
-**Lesson.** Division = repeated compare/subtract/shift; the two algorithms differ only in how they handle a failed trial.`,
+Division = repeated compare/subtract/shift; the two algorithms differ only in how they handle a failed trial.`,
       },
       {
         title: "The subnormal 2⁻¹³⁰ and lost precision",
@@ -471,7 +471,7 @@ Bits: sign 0, exponent \`00000000\`, fraction \`0000 1000 0000 0000 0000 000\`, 
 
 **Check.** Decode \`0x00080000\`: fraction $2^{19}/2^{23} = 2^{-4}$, times $2^{-126}$ gives $2^{-130}$ ✓.
 
-**Lesson.** The exponent field being zero changes the formula: no hidden 1, exponent fixed at $-126$, and fewer significant bits the smaller the value.`,
+The exponent field being zero changes the formula: no hidden 1, exponent fixed at $-126$, and fewer significant bits the smaller the value.`,
       },
       {
         title: "BCD, excess-3, Gray code and a BCD addition",
@@ -490,7 +490,7 @@ Result: $0100\\,0010 = 42$ ✓.
 
 **Why the six correction.** A nibble holds 16 patterns but a decimal digit uses only 10, so the six patterns 1010–1111 must be skipped by adding 6 whenever the sum exceeds 9.
 
-**Lesson.** BCD is decimal in binary clothing; it is not the binary value of the digits, and its arithmetic needs a correction that plain binary does not.`,
+BCD is decimal in binary clothing; it is not the binary value of the digits, and its arithmetic needs a correction that plain binary does not.`,
       },
       {
         title: "One's complement subtraction with end-around carry",
@@ -506,7 +506,7 @@ $0011 + 1010 = 1101$: no carry, so no end-around. The result is negative: invert
 
 **Rule.** Add the complement. If the carry out is 1, add it back and the result is positive. If the carry out is 0, the result is negative and its true magnitude is the complement of the stored bits.
 
-**Lesson.** The end-around carry is the modular arithmetic of $2^w - 1$ in disguise; two's complement instead works modulo $2^w$ and needs no correction or double zero.`,
+The end-around carry is the modular arithmetic of $2^w - 1$ in disguise; two's complement instead works modulo $2^w$ and needs no correction or double zero.`,
       },
       {
         title: "Signed Q4.4 fixed point, end to end",
@@ -522,7 +522,7 @@ $0011 + 1010 = 1101$: no carry, so no end-around. The result is negative: invert
 
 **Rounding.** $0.1 \\times 16 = 1.6$ rounds to 2, storing $0.125$ with an error $0.025$, at most half a resolution $0.03125$.
 
-**Lesson.** Fixed point is integer arithmetic plus a bookkeeping convention: the same adder works, but you must track the scale through every operation.`,
+Fixed point is integer arithmetic plus a bookkeeping convention: the same adder works, but you must track the scale through every operation.`,
       },
     ],
     exam: [
@@ -537,7 +537,7 @@ $0011 + 1010 = 1101$: no carry, so no end-around. The result is negative: invert
 
 0x2A = 2·16 + 10 = 32 + 10 = 42.
 
-(A) treats A as 0; (C) treats A as 12? 2·16+12 = 44; (D) confuses the digits. Trap: hex digits A-F are 10-15.
+(A) treats A as 0; (C) treats A as 12? 2·16+12 = 44; (D) confuses the digits. Hex digits A-F are 10-15.
 `,
       },
       {
@@ -551,7 +551,7 @@ $0011 + 1010 = 1101$: no carry, so no end-around. The result is negative: invert
 
 The $2^8 = 256$ patterns split as 128 negative values (10000000 to 11111111, i.e. −128 to −1), one zero, and 127 positive values.
 
-(A) is the sign-magnitude/one's-complement range, (C) is unsigned, (D) would need 257 values. Trap: the range is asymmetric because there is no negative zero.
+(A) is the sign-magnitude/one's-complement range, (C) is unsigned, (D) would need 257 values. The range is asymmetric because there is no negative zero.
 `,
       },
       {
@@ -565,7 +565,7 @@ The $2^8 = 256$ patterns split as 128 negative values (10000000 to 11111111, i.e
 
 0xFF = 1111 1111. Sign bit 1, so decode: −128 + 64 + 32 + 16 + 8 + 4 + 2 + 1 = −1. Or negate: NOT gives 00000000, plus 1 is 00000001, negated is −1.
 
-(A) is the unsigned reading; (C) is the one's-complement reading; (D) is sign-magnitude (1 1111111). Trap: the same bits, four interpretations.
+(A) is the unsigned reading; (C) is the one's-complement reading; (D) is sign-magnitude (1 1111111). The same bits, four interpretations.
 `,
       },
       {
@@ -579,7 +579,7 @@ The $2^8 = 256$ patterns split as 128 negative values (10000000 to 11111111, i.e
 
 90 + 70 = 160 > 127, and both operands are positive while the bit result is negative: overflow. Bits: 01011010 + 01000110 = 10100000 = −96 signed.
 
-(B) −56 + 100 = 44 (no overflow; mixed signs), (C) 80 (fits), (D) −43 (fits). Trap: (B) has a carry out? 11001000 + 01100100 = 100101100: carry out 1, yet no signed overflow. Carry and overflow differ.
+(B) −56 + 100 = 44 (no overflow; mixed signs), (C) 80 (fits), (D) −43 (fits). (B) has a carry out? 11001000 + 01100100 = 100101100: carry out 1, yet no signed overflow. Carry and overflow differ.
 `,
       },
       {
@@ -593,7 +593,7 @@ The $2^8 = 256$ patterns split as 128 negative values (10000000 to 11111111, i.e
 
 0x3F800000 = 0 01111111 000…0: sign 0, exponent field 127 → 2^0, fraction 0 → significand 1.0. Value 1.0.
 
-(A) is 0x00000000; (C) is 0x40000000; (D) confuses the exponent field with a value. Trap: exponent field 127, not 0, is the exponent zero.
+(A) is 0x00000000; (C) is 0x40000000; (D) confuses the exponent field with a value. Exponent field 127, not 0, is the exponent zero.
 `,
       },
       {
@@ -607,7 +607,7 @@ The $2^8 = 256$ patterns split as 128 negative values (10000000 to 11111111, i.e
 
 Exponent field 0 is reserved: fraction 0 is zero, and fraction nonzero is subnormal, with no hidden leading 1 and fixed exponent −126.
 
-(A) needs fraction 0; (B) is the naive bias arithmetic that the standard deliberately overrides; (D) is exponent field 255 with fraction 0. Trap: the formula changes at the reserved exponents.
+(A) needs fraction 0; (B) is the naive bias arithmetic that the standard deliberately overrides; (D) is exponent field 255 with fraction 0. The formula changes at the reserved exponents.
 `,
       },
       {
@@ -621,7 +621,7 @@ Exponent field 0 is reserved: fraction 0 is zero, and fraction nonzero is subnor
 
 5 = 0101 and −3 = 1100 (invert 0011). Sum: 0101 + 1100 = 1 0001. Carry out 1, so add it back: 0001 + 1 = 0010 = 2. ✓
 
-(D) is what you get from 3 + (−3) = 1111 with no carry: the negative zero, numerically 0 but a second pattern. (B) forgets the end-around carry; (C) forgets it and misreads. Trap: in one's complement a carry out must be folded back into the LSB.
+(D) is what you get from 3 + (−3) = 1111 with no carry: the negative zero, numerically 0 but a second pattern. (B) forgets the end-around carry; (C) forgets it and misreads. In one's complement a carry out must be folded back into the LSB.
 `,
       },
       {
@@ -635,7 +635,7 @@ Exponent field 0 is reserved: fraction 0 is zero, and fraction nonzero is subnor
 
 Because only one bit changes between adjacent values, a sensor reading at the boundary can be off by at most one position (or ambiguous in that single bit), not by a large jump as with plain binary (where 0111 → 1000 flips four bits).
 
-(A) is false: Gray is not weighted; decoding requires XOR-shift. (C) is false: same number of bits. (D) is false: BCD is per-digit. Trap: Gray code is about adjacency, not magnitude.
+(A) is false: Gray is not weighted; decoding requires XOR-shift. (C) is false: same number of bits. (D) is false: BCD is per-digit. Gray code is about adjacency, not magnitude.
 `,
       },
       {
@@ -647,7 +647,7 @@ Hex: 1101 . 0110 (pad the fraction to 4 bits) = D.6 = 13 + 6/16 = 13.375 ✓.
 
 **(b)** 0xB6 = 1011 0110. Decimal: 128 + 32 + 16 + 4 + 2 = 182 (or 11·16 + 6 = 182).
 
-Trap: padding the fraction with zeros on the right (not the left) before grouping for hex.
+Padding the fraction with zeros on the right (not the left) before grouping for hex.
 `,
       },
       {
@@ -661,7 +661,7 @@ Ranges at 8 bits: SM and 1s are −127..127; 2s is −128..127.
 
 Decode check for 2s: 1110 0111 = −128 + 64 + 32 + 4 + 2 + 1 = −25 ✓.
 
-Trap: only the two's complement form is the bit pattern of the integer mod 256 (231 = 0xE7); the others are separate encodings.
+Only the two's complement form is the bit pattern of the integer mod 256 (231 = 0xE7); the others are separate encodings.
 `,
       },
       {
@@ -670,7 +670,7 @@ Trap: only the two's complement form is the bit pattern of the integer mod 256 (
 
 **5 − 7.** 5 = 0101, 7 = 0111, so −7 = 1001. 0101 + 1001 = 1110 = −2 ✓, carry out 0, no overflow (the expected −2 is in range). Note the "borrow" sense: since the final carry is 0, a borrow occurred in the unsigned reading.
 
-Trap: in the first sum a carry out appears and the signed result is still wrong; in the second no carry appears and the result is right.
+In the first sum a carry out appears and the signed result is still wrong; in the second no carry appears and the result is right.
 `,
       },
       {
@@ -679,7 +679,7 @@ Trap: in the first sum a carry out appears and the signed result is still wrong;
 
 The exact product of two 4-bit numbers can need up to 8 bits (max 15·15 = 225), though 42 fits in 6. Keeping only the low 4 bits would give 1010 = 10, the wrong answer.
 
-Trap: partial products are shifted, not just repeated; and the accumulator must be wide enough.
+Partial products are shifted, not just repeated; and the accumulator must be wide enough.
 `,
       },
       {
@@ -699,7 +699,7 @@ Trap: partial products are shifted, not just repeated; and the accumulator must 
 
 AQ = 1111 0100 = −12 ✓ (11110100₂ as 8-bit two's complement: −128+64+32+16+4 = −12).
 
-Trap: the shift must be arithmetic (sign-filled), and q₋₁ remembers the bit shifted out of Q.
+The shift must be arithmetic (sign-filled), and q₋₁ remembers the bit shifted out of Q.
 `,
       },
       {
@@ -715,7 +715,7 @@ Trap: the shift must be arithmetic (sign-filled), and q₋₁ remembers the bit 
 
 Quotient 0011 = 3, remainder 0010 = 2. Verify 11 = 3·3 + 2 ✓.
 
-Trap: each step shifts the remainder left and brings down one dividend bit before the trial subtraction; after a failed trial the remainder must be restored, not kept.
+Each step shifts the remainder left and brings down one dividend bit before the trial subtraction; after a failed trial the remainder must be restored, not kept.
 `,
       },
       {
@@ -729,7 +729,7 @@ Trap: each step shifts the remainder left and brings down one dividend bit befor
 
 (c) 0.1·32 = 3.2, rounds to 3 → 0.09375. Error 0.1 − 0.09375 = 0.00625, below half a resolution 0.015625. The stored value is 0000 0011.
 
-Trap: forgetting the scale in (b) (storing the decimal 2.75 directly is impossible in an integer register) and mixing up the number of fractional bits.
+Forgetting the scale in (b) (storing the decimal 2.75 directly is impossible in an integer register) and mixing up the number of fractional bits.
 `,
       },
       {
@@ -739,7 +739,7 @@ Trap: forgetting the scale in (b) (storing the decimal 2.75 directly is impossib
 
 (b) 0xC2C80000 = 1100 0010 1100 1000 …: sign 1; exponent field 10000101 = 133 → 133 − 127 = 6; fraction 1001000… = 1/2 + 1/16 = 0.5625, significand 1.5625. Value −1.5625 × 64 = −100.
 
-Trap: the fraction is a sum of negative powers of 2, and the second parameter in N(μ, σ²) has nothing to do here; exponent field 133 means 2⁶, not 2¹³³.
+The fraction is a sum of negative powers of 2, and the second parameter in N(μ, σ²) has nothing to do here; exponent field 133 means 2⁶, not 2¹³³.
 `,
       },
       {
@@ -749,7 +749,7 @@ Trap: the fraction is a sum of negative powers of 2, and the second parameter in
 
 (b) Just above 2²⁴ the ULP is 2. 2²⁴ + 1 is exactly halfway between 2²⁴ and 2²⁴ + 2; ties round to even, and 2²⁴ has an even last significand bit, so it rounds to 2²⁴. 2²⁴ + 3 is halfway between 2²⁴ + 2 (last bit 1, odd) and 2²⁴ + 4 (last bit 0, even), so it rounds to 2²⁴ + 4. Hence 2²⁴ + 1 == 2²⁴ in binary32 arithmetic.
 
-Trap: "adding a positive number always increases it" fails in floating point, and the result depends on the tie rule.
+"adding a positive number always increases it" fails in floating point, and the result depends on the tie rule.
 `,
       },
       {
@@ -760,7 +760,7 @@ Trap: "adding a positive number always increases it" fails in floating point, an
 
 (b) Take a = 2²⁴, b = 1, c = −2²⁴ in binary32 (ULP is 2 just above 2²⁴). Then (a + b) + c: a + b rounds to 2²⁴ (tie to even), and adding c gives 0. But a + (b + c) = 2²⁴ + (1 − 2²⁴) = 2²⁴ + (−16777215) = 1 exactly. So 0 ≠ 1: floating-point addition is not associative.
 
-Trap: "equal by algebra" does not survive rounding; reorder sums (e.g., sort small terms together) when precision matters.
+"equal by algebra" does not survive rounding; reorder sums (e.g., sort small terms together) when precision matters.
 `,
       },
     ],
@@ -785,7 +785,7 @@ Trap: "equal by algebra" does not survive rounding; reorder sums (e.g., sort sma
       `Gray code: consecutive words differ in exactly one bit; g = n XOR (n >> 1); decode by repeatedly XORing shifted copies; it is not a weighted code.`,
       `Error detection: parity catches an odd number of bit errors; a code with Hamming distance d detects d − 1 errors and corrects floor((d − 1)/2).`,
       `Ranges: 8-bit unsigned 0…255, SM/1s −127…127, 2s −128…127; 16-bit 2s −32768…32767; 32-bit unsigned 0…4294967295, 2s −2147483648…2147483647.`,
-      `Trap list: carry ≠ overflow; zero-extension ≠ sign-extension; truncation changes the value; BCD ≠ binary; the subnormal exponent is −126, not −127; negating the minimum overflows; signed overflow is undefined behaviour in C but wraps in Java.`,
+      `carry ≠ overflow; zero-extension ≠ sign-extension; truncation changes the value; BCD ≠ binary; the subnormal exponent is −126, not −127; negating the minimum overflows; signed overflow is undefined behaviour in C but wraps in Java.`,
     ],
     recap: `Number representation is a contract: a fixed number of bits plus an agreed encoding. Positional notation is the universal rule (sum of digit times a power of the base), and binary, octal and hexadecimal are the same rule at different bases, with hex and octal existing purely as compact groupings of bits.
 
@@ -1062,7 +1062,7 @@ Two definitions are worth fixing early: the **order of operations** and the fact
 
 How many Boolean functions are there of $n$ variables? A function is an arbitrary assignment of an output to each of the $2^{n}$ input rows, and each output has 2 choices, so there are $2^{2^{n}}$ functions: 4 of one variable, 16 of two variables, 256 of three. This is why truth tables are small enough to be definitive for small $n$ and hopeless for large $n$.
 
-**Quick self-check.** Verify the second distributive law by expanding: $(A + B)(A + C) = AA + AC + BA + BC = A + A(C + B) + BC = A(1 + C + B) + BC = A + BC$.`,
+**Check.** Verify the second distributive law by expanding: $(A + B)(A + C) = AA + AC + BA + BC = A + A(C + B) + BC = A(1 + C + B) + BC = A + BC$.`,
       },
       {
         title: "Identities and simplification laws",
@@ -1088,9 +1088,9 @@ The two most useful non-obvious laws are $A + A'B = A + B$ and consensus. Both a
 
 **A simplification strategy.** Remove complements with De Morgan, factor common literals, apply absorption ($A + AB = A$) and the $A + A'B$ rule, and stop when no group of terms can absorb another. Verify with a truth table when unsure: two expressions are equal iff they agree on every row.
 
-> **Common traps.** $A + BC = (A + B)(A + C)$ is valid, but $A + BC = (A + B)C$ is not. Also $A'B + AB' \\neq A + B$ (it is XOR): on the row $A=B=1$ the left side is 0 and the right side is 1. And $(A + B)' = A' + B'$ is wrong; De Morgan flips the operator.
+> **Common mistakes.** $A + BC = (A + B)(A + C)$ is valid, but $A + BC = (A + B)C$ is not. Also $A'B + AB' \\neq A + B$ (it is XOR): on the row $A=B=1$ the left side is 0 and the right side is 1. And $(A + B)' = A' + B'$ is wrong; De Morgan flips the operator.
 
-**Quick self-check.** Simplify $A + AB + A'B$: absorption gives $A + A'B$, then $A + B$. Check the row $A=0,B=1$: original $0+0+1=1$, result 1. ✓`,
+**Check.** Simplify $A + AB + A'B$: absorption gives $A + A'B$, then $A + B$. Check the row $A=0,B=1$: original $0+0+1=1$, result 1. ✓`,
       },
       {
         title: "Truth tables and function representations",
@@ -1115,7 +1115,7 @@ Three vocabulary items: a **tautology** is 1 on every row (e.g. $A + A'$), a **c
 
 Tables are definitive but they grow exponentially. A 10-variable function has 1024 rows, a 30-variable one a billion. This is exactly why algebra and K-maps exist: they manipulate the function without enumerating it. For small $n$, though, the table is the ground truth against which every simplification should be checked.
 
-**Quick self-check.** Is $A + A'B$ equal to $A + B$? Compare on the row $A=0, B=1$: both 1. On $A=1,B=0$: both 1. All four rows agree, so yes, matching the algebraic proof.`,
+**Check.** Is $A + A'B$ equal to $A + B$? Compare on the row $A=0, B=1$: both 1. On $A=1,B=0$: both 1. All four rows agree, so yes, matching the algebraic proof.`,
       },
       {
         title: "Canonical SOP and POS: minterms and maxterms",
@@ -1137,9 +1137,9 @@ The two index lists are complementary: $\\Sigma m(S) = \\Pi M(\\{0,\\dots,2^n-1\
 
 Canonical forms are unique up to ordering, which makes them ideal for comparing functions and for feeding a K-map (each minterm is one cell). Non-canonical forms are not unique: $AB + C$, $A'BC + AB'C + ABC' + ABC + C$ and many others are all the same function.
 
-> **Common traps.** Mixing the conventions: the minterm uses the complement when the input is 0, the maxterm when the input is 1. And $\\sum m(1,2)$ is not $\\prod M(1,2)$; the index sets are complementary.
+> **Common mistakes.** Mixing the conventions: the minterm uses the complement when the input is 0, the maxterm when the input is 1. And $\\sum m(1,2)$ is not $\\prod M(1,2)$; the index sets are complementary.
 
-**Quick self-check.** XOR of two variables is $\\sum m(1,2) = A'B + AB'$ and $\\prod M(0,3) = (A + B)(A' + B')$. Multiply the POS out: $AA' + AB' + A'B + BB' = AB' + A'B$, the SOP. ✓`,
+**Check.** XOR of two variables is $\\sum m(1,2) = A'B + AB'$ and $\\prod M(0,3) = (A + B)(A' + B')$. Multiply the POS out: $AA' + AB' + A'B + BB' = AB' + A'B$, the SOP. ✓`,
       },
       {
         title: "Logic gates and universal gates",
@@ -1154,9 +1154,9 @@ Two facts organise everything:
 
 Multi-input gates are associative for AND and OR; XOR is associative too. Fan-in limits (how many inputs a physical gate accepts) are why real circuits are often built from 2-input NANDs, and gate count is a standard exam metric.
 
-> **Common traps.** Drawing NAND as AND with both inputs inverted (that is NOR after De Morgan), forgetting the output bubble, and assuming XOR is universal (it is not: XOR and AND cannot make OR without a constant 1).
+> **Common mistakes.** Drawing NAND as AND with both inputs inverted (that is NOR after De Morgan), forgetting the output bubble, and assuming XOR is universal (it is not: XOR and AND cannot make OR without a constant 1).
 
-**Quick self-check.** Build OR from three NANDs: $A' = A \\text{ NAND } A$, $B' = B \\text{ NAND } B$, then $A + B = A' \\text{ NAND } B'$.
+**Check.** Build OR from three NANDs: $A' = A \\text{ NAND } A$, $B' = B \\text{ NAND } B$, then $A + B = A' \\text{ NAND } B'$.
 
 \`\`\`widget
 {"kind":"gates","circuit":"half"}
@@ -1179,9 +1179,9 @@ The carry is majority-of-three, and the sum is parity-of-three: 1 when an odd nu
 
 **Decoder.** An $n$-to-$2^{n}$ decoder activates exactly one output per input pattern, i.e. it generates all minterms of $n$ variables. With OR gates it realises any function in SOP form; with a MUX it selects one of those minterms.
 
-> **Common traps.** Mixing the select-bit order of a MUX, and forgetting that a decoder's output is active-high or active-low depending on the device. For a full adder, $C_{\\text{out}}$ is majority, not XOR.
+> **Common mistakes.** Mixing the select-bit order of a MUX, and forgetting that a decoder's output is active-high or active-low depending on the device. For a full adder, $C_{\\text{out}}$ is majority, not XOR.
 
-**Quick self-check.** Implement XOR with a 2:1 MUX: select $S = A$, data $I_0 = B$, $I_1 = B'$. Then $Y = A'B + A B'$, exactly XOR.`,
+**Check.** Implement XOR with a 2:1 MUX: select $S = A$, data $I_0 = B$, $I_1 = B'$. Then $Y = A'B + A B'$, exactly XOR.`,
       },
       {
         title: "Karnaugh maps: layout and grouping",
@@ -1207,9 +1207,9 @@ For each variable, ask: does it stay fixed over the whole group? If yes, keep it
 
 Example: the group {0,2,5,7} splits into {0,2} (A=0, C=0, B varies ⇒ $A'C'$) and {5,7} (A=1, C=1 ⇒ $AC$), so $F = A'C' + AC$.
 
-> **Common traps.** Grouping in binary column order (then the "adjacent" cells are not adjacent), missing wrap-around groups, making a group of three, and stopping before checking whether a 1 could join a larger group.
+> **Common mistakes.** Grouping in binary column order (then the "adjacent" cells are not adjacent), missing wrap-around groups, making a group of three, and stopping before checking whether a 1 could join a larger group.
 
-**Quick self-check.** On a 4-variable map, a group of 8 cells leaves only 1 variable; a group of 4 leaves 2 literals.`,
+**Check.** On a 4-variable map, a group of 8 cells leaves only 1 variable; a group of 4 leaves 2 literals.`,
       },
       {
         title: "Don't-care conditions and POS minimisation",
@@ -1231,9 +1231,9 @@ Example: $F = \\sum m(0,1,2,5,7)$ has zeros at 3, 4, 6. Group {4,6} ($A=1$, $C=0
 $F = (A' + C)(A + B' + C')$.
 The SOP form needs three product terms (e.g. $A'C' + AC + A'B'$), so POS wins here: fewer terms and fewer literals.
 
-> **Common traps.** Using a × to cover a 0 in SOP (illegal), forgetting that a don't-care can join several groups, and flipping the convention when reading zero groups: test the factor on one cell of its group, where it must evaluate to 0.
+> **Common mistakes.** Using a × to cover a 0 in SOP (illegal), forgetting that a don't-care can join several groups, and flipping the convention when reading zero groups: test the factor on one cell of its group, where it must evaluate to 0.
 
-**Quick self-check.** Zeros {4,6} on three variables give $(A' + C)$: at cell 4 ($A=1, C=0$) it is $0 + 0 = 0$, and at cell 5 ($A=1,C=1$) it is 1. Correct.`,
+**Check.** Zeros {4,6} on three variables give $(A' + C)$: at cell 4 ($A=1, C=0$) it is $0 + 0 = 0$, and at cell 5 ($A=1,C=1$) it is 1. Correct.`,
       },
       {
         title: "Quine–McCluskey and prime implicants",
@@ -1249,9 +1249,9 @@ The SOP form needs three product terms (e.g. $A'C' + AC + A'B'$), so POS wins he
 
 QM guarantees a minimum two-level SOP and is easy to program, but the number of prime implicants can explode with $n$. K-maps are the same algorithm with human vision doing the merging, which is why exams use maps and CAD uses QM or its successors.
 
-> **Common traps.** Forgetting don't-cares in the merge step (they may create implicants but never need covering), stopping at round 1, and assuming every prime implicant is necessary.
+> **Common mistakes.** Forgetting don't-cares in the merge step (they may create implicants but never need covering), stopping at round 1, and assuming every prime implicant is necessary.
 
-**Quick self-check.** For $F = \\sum m(0,1,2,3)$ (3 variables) the prime implicant is $A'$ (pattern 0--): the four cells form one group, dropping two variables.`,
+**Check.** For $F = \\sum m(0,1,2,3)$ (3 variables) the prime implicant is $A'$ (pattern 0--): the four cells form one group, dropping two variables.`,
       },
       {
         title: "Multi-level design, NAND realisation and hazards",
@@ -1265,9 +1265,9 @@ QM guarantees a minimum two-level SOP and is easy to program, but the number of 
 
 **Detection and repair on a K-map:** look for adjacent 1s in different groups. Add a group covering them. Synchronous designs often just wait for the next clock instead.
 
-> **Common traps.** Believing a minimal expression is always hazard-free (minimality actually *creates* hazards), and thinking adding any gate removes a glitch: only the bridging consensus term does it.
+> **Common mistakes.** Believing a minimal expression is always hazard-free (minimality actually *creates* hazards), and thinking adding any gate removes a glitch: only the bridging consensus term does it.
 
-**Quick self-check.** $F = A'B + AC$ has a hazard when $A$ changes with $B = C = 1$; add $BC$ to get $F = A'B + AC + BC$.`,
+**Check.** $F = A'B + AC$ has a hazard when $A$ changes with $B = C = 1$; add $BC$ to get $F = A'B + AC + BC$.`,
       },
       {
         title: "Cost trade-offs and an exam trap checklist",
@@ -1291,7 +1291,7 @@ QM guarantees a minimum two-level SOP and is easy to program, but the number of 
 - A minimal expression may need a redundant consensus term to remove a hazard.
 - $A + A'B = A + B$, but $A'B + AB' \\neq A + B$.
 
-**Quick self-check.** Factoring $AB + AC + AD$ as $A(B + C + D)$: gates drop from 6 to 4 (one AND per term plus one OR becomes one AND plus one OR) and literals from 6 to 4, with one extra level.`,
+**Check.** Factoring $AB + AC + AD$ as $A(B + C + D)$: gates drop from 6 to 4 (one AND per term plus one OR becomes one AND plus one OR) and literals from 6 to 4, with one extra level.`,
       },
     ],
     worked: [
@@ -1309,7 +1309,7 @@ Why step 2 works, without quoting the identity: $A + A'B = (A + A')(A + B)$ by t
 
 **A false variant to avoid:** $A + AB' = A$ (not $A + B$), because $AB'$ is already inside $A$. The rule $X + X'Y$ needs the complemented variable to multiply the *other* term.
 
-**Lesson.** Absorption removes terms contained in a larger one; the $X + X'Y$ rule removes a complement when the plain variable is present.`,
+Absorption removes terms contained in a larger one; the $X + X'Y$ rule removes a complement when the plain variable is present.`,
       },
       {
         title: "De Morgan versus duality",
@@ -1324,9 +1324,9 @@ So the result is $A'(B + C') = A'B + A'C'$.
 
 **Duality.** The dual of an expression swaps AND with OR and 0 with 1, but leaves variables *uncomplemented*. The dual of $A + B'C$ is $A(B' + C)$. Compare with the complement $A'(B + C')$: different objects. The complement applies De Morgan (flipping literals too); the dual does not.
 
-**Why it matters.** Every identity has a dual identity, so proving $A(B+C) = AB + AC$ also proves $A + BC = (A+B)(A+C)$. The principle works because the axioms come in dual pairs.
+Every identity has a dual identity, so proving $A(B+C) = AB + AC$ also proves $A + BC = (A+B)(A+C)$. The principle works because the axioms come in dual pairs.
 
-**Lesson.** De Morgan moves a complement inward by flipping the operator; duality transforms a whole valid identity into another without touching the literals.`,
+De Morgan moves a complement inward by flipping the operator; duality transforms a whole valid identity into another without touching the literals.`,
       },
       {
         title: "Canonical forms of 3-input parity",
@@ -1353,7 +1353,7 @@ Check one maxterm: row 3 is $A=0,B=1,C=1$, and $M_3 = A + B' + C'$ evaluates to 
 
 Each form has 4 terms because the function is balanced (exactly half the rows are 1); parity is the worst case for two-level SOP, needing $2^{n-1}$ minterms. That is why parity is built with XOR gates instead.
 
-**Lesson.** SOP lists the 1-rows, POS lists the 0-rows; both are complete and unique up to ordering.`,
+SOP lists the 1-rows, POS lists the 0-rows; both are complete and unique up to ordering.`,
       },
       {
         title: "K-map minimisation of Σm(0,2,5,7)",
@@ -1371,7 +1371,7 @@ So $F = A'C' + AC$, which is XNOR of $A$ and $C$: the output is 1 when $A$ and $
 
 **Literal count.** SOP has 2 terms and 4 literals; POS has 2 terms and 4 literals. Here both levels are equally cheap, but the SOP version uses two 2-input ANDs and one OR, while POS uses two ORs and one AND.
 
-**Lesson.** Pairing drops exactly one variable; the map makes both the cover and its dual visible at once.`,
+Pairing drops exactly one variable; the map makes both the cover and its dual visible at once.`,
       },
       {
         title: "Don't-cares that collapse to one literal",
@@ -1389,7 +1389,7 @@ $F = D'$.
 
 **POS view.** Zeros are the odd numbers 1,3,5,7,9 (and × elsewhere). Grouping the zeros with × gives the single factor $(D')$: a zero group where $D$ is fixed at 1 contributes the complemented literal $D'$, so $F = (D')$ as well. Both canonical directions agree.
 
-**Lesson.** Don't-cares can turn a many-term function into a single literal. The rule that keeps it honest: cover every 1, cover no 0, and use each × only when it helps.`,
+Don't-cares can turn a many-term function into a single literal. The rule that keeps it honest: cover every 1, cover no 0, and use each × only when it helps.`,
       },
       {
         title: "SOP versus POS for the same function",
@@ -1403,7 +1403,7 @@ which is 2 sum terms and 5 literals: cheaper than the SOP here.
 
 **Verify POS on a 1-row.** Row 5 ($A=1,B=0,C=1$): $(0 + 1)(1 + 1 + 0) = 1$ ✓. Row 3 (a zero): $(1 + 1)(0 + 0 + 0) = 0$ ✓.
 
-**Lesson.** The choice between SOP and POS is a choice between grouping 1s and grouping 0s. Count literals for both before deciding; the smaller set of minterms does not always give the smaller expression.`,
+The choice between SOP and POS is a choice between grouping 1s and grouping 0s. Count literals for both before deciding; the smaller set of minterms does not always give the smaller expression.`,
       },
       {
         title: "NAND-only realisation of AB + CD",
@@ -1423,7 +1423,7 @@ If the function arrived as $A'B + CD'$, first make the complemented literals: $A
 
 **Check a row.** $A=B=1, C=D=0$: $t_1 = 0$, $t_2 = 1$, $F = 0 \\text{ NAND } 1 = 1$; directly $AB + CD = 1 + 0 = 1$ ✓.
 
-**Lesson.** NAND–NAND is AND–OR with bubbles absorbed: the first level produces inverted products, and the final NAND inverts their AND into an OR.`,
+NAND–NAND is AND–OR with bubbles absorbed: the first level produces inverted products, and the final NAND inverts their AND into an OR.`,
       },
       {
         title: "XOR from four NAND gates",
@@ -1441,7 +1441,7 @@ Expand the product: $(A' + B)(A + B') = A'A + A'B' + BA + BB' = A'B' + AB$. Its 
 
 **Count.** 4 NAND gates, all 2-input. XNOR needs one more NAND (invert the output) or 5 gates. As SOP, XOR is 2 product terms plus inverters; the NAND version is usually smaller because each NAND does both a product and a complement.
 
-**Lesson.** Universal gates can be cheaper than AND/OR because inversion is free in the bubble.
+Universal gates can be cheaper than AND/OR because inversion is free in the bubble.
 
 \`\`\`widget
 {"kind":"gates","circuit":"nandxor"}
@@ -1468,7 +1468,7 @@ The last expression equals the majority $AB + AC_{\\text{in}} + BC_{\\text{in}}$
 
 **Gate count.** Two HAs (2 gates each) plus one OR: 5 gates, if XOR counts as one. Chaining $n$ full adders gives an $n$-bit ripple-carry adder, with delay proportional to the carry chain.
 
-**Lesson.** Block reuse (HA inside FA) is the hardware version of algebraic factoring: same function, fewer distinct pieces.
+Block reuse (HA inside FA) is the hardware version of algebraic factoring: same function, fewer distinct pieces.
 
 \`\`\`widget
 {"kind":"gates","circuit":"full"}
@@ -1509,7 +1509,7 @@ Petrick's method is not needed here; it would only matter if some column had no 
 
 **Check.** m5 = 101: $A' = 0$, $B'C = 1 \\cdot 1 = 1$ ⇒ 1 ✓. m2 = 010: $A' = 1$ ⇒ 1 ✓. m6 = 110 (a zero): $A' = 0$, $B'C = 0$ ⇒ 0 ✓.
 
-**Lesson.** QM is the K-map executed mechanically: combine, collect primes, then cover with essentials first.`,
+QM is the K-map executed mechanically: combine, collect primes, then cover with essentials first.`,
       },
     ],
     exam: [
@@ -1524,7 +1524,7 @@ Petrick's method is not needed here; it would only matter if some column had no 
 
 A function assigns an output to each of the $2^{4} = 16$ input rows, and each assignment is independent with 2 choices, so there are $2^{16} = 65536$ functions.
 
-(A) is the number of rows, (B) is $2^{8}$ for 3 variables, and (D) is $2^{32}$ for 5 variables. Trap: the exponent is the number of rows, not the number of variables.
+(A) is the number of rows, (B) is $2^{8}$ for 3 variables, and (D) is $2^{32}$ for 5 variables. The exponent is the number of rows, not the number of variables.
 `,
       },
       {
@@ -1540,7 +1540,7 @@ $A + A'B = (A + A')(A + B) = A + B$.
 
 (B) is false: $A + AB = A(1 + B) = A$. (C) is false: De Morgan gives $(A+B)' = A'B'$. (D) is false: try $A=1,B=0,C=0$: left 1, right 0.
 
-Trap: (B) looks like (A) but has no complement; the complement is what lets the other variable escape.
+(B) looks like (A) but has no complement; the complement is what lets the other variable escape.
 `,
       },
       {
@@ -1554,7 +1554,7 @@ Trap: (B) looks like (A) but has no complement; the complement is what lets the 
 
 NAND is universal ($A' = A \\uparrow A$, $AB = (A \\uparrow B) \\uparrow (A \\uparrow B)$), NOR is universal by duality, and {AND, OR, NOT} is the full standard set.
 
-Trap: XOR alone is even weaker (linear functions only), and a set needs to be able to build NOT and one of AND/OR to be universal.
+XOR alone is even weaker (linear functions only), and a set needs to be able to build NOT and one of AND/OR to be universal.
 `,
       },
       {
@@ -1568,7 +1568,7 @@ Trap: XOR alone is even weaker (linear functions only), and a set needs to be ab
 
 A group of $2^{k}$ cells drops $k$ variables. Here $2^{k} = 4$ gives $k = 2$, leaving $4 - 2 = 2$ literals.
 
-(A) is a single cell (4 literals), (B) is a pair, (D) is a group of 8. Trap: the count is about the size of the group, not its shape.
+(A) is a single cell (4 literals), (B) is a pair, (D) is a group of 8. The count is about the size of the group, not its shape.
 `,
       },
       {
@@ -1582,7 +1582,7 @@ A group of $2^{k}$ cells drops $k$ variables. Here $2^{k} = 4$ gives $k = 2$, le
 
 (B) is illegal: groups cannot contain a 0. (C) is too strict: using them is often the whole point. (D) is unnecessary: a × alone is never a reason to make a group.
 
-Trap: don't-cares are optional helpers, never requirements: every 1 must be covered, no 0 may be.
+Don't-cares are optional helpers, never requirements: every 1 must be covered, no 0 may be.
 `,
       },
       {
@@ -1596,7 +1596,7 @@ Trap: don't-cares are optional helpers, never requirements: every 1 must be cove
 
 XOR is 1 when the inputs differ: rows 01 (m1) and 10 (m2), so $A \\oplus B = A'B + AB'$.
 
-(A) is XNOR (the complement), (C) is 1, (D) is AND. Trap: m1 and m2 are the differing rows; the equal rows are 0 and 3.
+(A) is XNOR (the complement), (C) is 1, (D) is AND. M1 and m2 are the differing rows; the equal rows are 0 and 3.
 `,
       },
       {
@@ -1610,7 +1610,7 @@ XOR is 1 when the inputs differ: rows 01 (m1) and 10 (m2), so $A \\oplus B = A'B
 
 The two product terms take over from each other during the transition: $AB$ falls and $A'C$ rises, and with unequal delays both can be 0 for an instant. The consensus term $BC$ is 1 throughout (both $B$ and $C$ are 1) and bridges the gap: $AB + A'C + BC = AB + A'C$ algebraically, but the extra group removes the hazard.
 
-(A) and (C) change the function or do not stay 1 during the transition. Trap: minimal expressions are exactly where hazards appear, since a redundant bridging term is what prevents them.
+(A) and (C) change the function or do not stay 1 during the transition. Minimal expressions are exactly where hazards appear, since a redundant bridging term is what prevents them.
 `,
       },
       {
@@ -1624,7 +1624,7 @@ The two product terms take over from each other during the transition: $AB$ fall
 
 With (A): $Y = A'B + A B' = A \\oplus B$. With (B): $Y = B'A + BA' = A \\oplus B$, the same expression with the roles of A and B exchanged.
 
-(C) gives XNOR: $A'B' + AB$. Trap: the MUX is universal for the remaining variable, and there can be more than one valid wiring.
+(C) gives XNOR: $A'B' + AB$. The MUX is universal for the remaining variable, and there can be more than one valid wiring.
 `,
       },
       {
@@ -1633,7 +1633,7 @@ With (A): $Y = A'B + A B' = A \\oplus B$. With (B): $Y = B'A + BA' = A \\oplus B
 
 Minterms: $AB$ covers {3}, $A'B$ covers {1}, $AB'$ covers {2}: union {1,2,3} = the minterms of $A + B$ (which excludes only 0). ✓
 
-Trap: $AB + A'B$ is not $B$ plus something with a complement left over; cancel the pair first.
+$AB + A'B$ is not $B$ plus something with a complement left over; cancel the pair first.
 `,
       },
       {
@@ -1653,7 +1653,7 @@ Trap: $AB + A'B$ is not $B$ plus something with a complement left over; cancel t
 
 So $F = \\sum m(0,1,5,7) = \\prod M(2,3,4,6)$.
 
-Trap: the maxterm list is the complement of the minterm list, never the same indices.
+The maxterm list is the complement of the minterm list, never the same indices.
 `,
       },
       {
@@ -1664,7 +1664,7 @@ m8 and m10 are covered only by $B'D'$ (essential), m5 and m7 only by $A'D$ (esse
 
 $F = B'D' + A'D$, with 4 literals. Check m3 = 0011: $B'D' = 1$? B=0,D=1 → D'=0 → first 0; $A'D = 1$ → 1 ✓. m8 = 1000: $B'D' = 1$, $A'D = 0$ → 1 ✓. m6 = 0110: 0 + 0 = 0 ✓.
 
-Trap: do not include every large group; a cover needs all 1s, not all groups.
+Do not include every large group; a cover needs all 1s, not all groups.
 `,
       },
       {
@@ -1675,7 +1675,7 @@ POS: zeros are 2,3. Group {2,3}: $A = 0$, $B = 1$, $C$ varies ⇒ factor $(A + B
 
 The POS form is a single factor, so it is cheaper: one OR gate versus an OR plus an AND (or inverter). Both are the same function: $A + B'$ literally.
 
-Trap: reading a zero group flips the literal convention; test the factor on a zero cell: at $A=0,B=1$ it must be 0. ✓
+Reading a zero group flips the literal convention; test the factor on a zero cell: at $A=0,B=1$ it must be 0. ✓
 `,
       },
       {
@@ -1691,7 +1691,7 @@ Four NAND gates. If $A'$ is already available as an input, three.
 
 Check $A=1,B=1,C=0$: $t_1 = 0$, $t_2 = (0 \\cdot 0)' = 1$, $F = 0 \\text{ NAND } 1 = 1$; directly $1 + 0 = 1$ ✓.
 
-Trap: do not double-invert the final NAND; the second-level NAND is what turns the inverted products into the OR.
+Do not double-invert the final NAND; the second-level NAND is what turns the inverted products into the OR.
 `,
       },
       {
@@ -1714,7 +1714,7 @@ Gate count: two XORs for the sum, and $C_{out}$ from $AB + C_{in}(A \\oplus B)$:
 
 Verify row 110: Sum 0 (two 1s), Cout 1 (majority) ✓.
 
-Trap: swapping sum and carry (the carry is majority, the sum parity) is the most common slip.
+Swapping sum and carry (the carry is majority, the sum parity) is the most common slip.
 `,
       },
       {
@@ -1725,7 +1725,7 @@ On the K-map, cells 1 (0001? using A,B,C: 001) and 5 (101) are adjacent and lie 
 
 Add it: $F = A'B' + AC + B'C$. Algebraically the extra term is redundant: $A'B' + AC + B'C = A'B' + AC$ by the consensus theorem. During the transition $B'C = 1$ stays high, so the glitch disappears.
 
-Trap: adding an arbitrary extra term (say $AB$) would change the function; only the consensus term is guaranteed redundant.
+Adding an arbitrary extra term (say $AB$) would change the function; only the consensus term is guaranteed redundant.
 `,
       },
     ],
@@ -1749,7 +1749,7 @@ Trap: adding an arbitrary extra term (say $AB$) would change the function; only 
       `Any n-variable function fits a 2ⁿ⁻¹:1 MUX: select n − 1 variables and feed 0, 1, x or x′ into each data input.`,
       `Cost measures: literals, gates, levels (delay), fan-in. Factoring A(B + C) trades one extra level for fewer gates; parity needs n − 1 XORs while SOP needs 2ⁿ⁻¹ minterms.`,
       `Static-1 hazard: two adjacent 1s lie in different groups with no shared group. Fix by adding the consensus (bridging) group; static-0 is the POS dual; a clock can mask dynamic hazards.`,
-      `Trap list: A + BC ≠ (A + B)C; (A + B)′ ≠ A′ + B′; A′B + AB′ ≠ A + B; NAND is (AB)′, not A′B′; watch MUX select order and minterm versus maxterm.`,
+      `A + BC ≠ (A + B)C; (A + B)′ ≠ A′ + B′; A′B + AB′ ≠ A + B; NAND is (AB)′, not A′B′; watch MUX select order and minterm versus maxterm.`,
       `Design flow: specification → truth table → canonical form → K-map or QM → factored or NAND implementation → hazard and gate-count check.`,
     ],
     recap: `Boolean algebra is the arithmetic of 0 and 1, and its axioms generate every simplification you will ever do. Duality halves the memorisation: every identity comes with a partner obtained by swapping AND with OR and 0 with 1. The practical core is a short list of laws, of which absorption, the X + X′Y rule and consensus do most of the work; De Morgan is what lets you push complements to the literals.
@@ -1992,9 +1992,9 @@ Two activities dominate practice.
 
 The no-memory contract is what separates this chapter from the next. Feedback is the usual violation: if an output is wired back into the input network, the circuit may hold a state (a latch) or oscillate (a ring of an odd number of inverters), and a truth table no longer describes it. Even without a clock, such asynchronous circuits are sequential.
 
-> **Common trap.** A circuit with no flip-flop can still be sequential. Look for feedback, not just for clock symbols.
+> **Common mistake.** A circuit with no flip-flop can still be sequential. Look for feedback, not just for clock symbols.
 
-**Quick self-check.** Is $Y = (A \\oplus B) \\cdot (A + B)$ combinational? Yes: it is a pure expression, no feedback; simplify to $A \\oplus B$ (the product is redundant, since $A \\oplus B$ already implies exactly one input is 1, so $A + B = 1$ there).`,
+**Check.** Is $Y = (A \\oplus B) \\cdot (A + B)$ combinational? Yes: it is a pure expression, no feedback; simplify to $A \\oplus B$ (the product is redundant, since $A \\oplus B$ already implies exactly one input is 1, so $A + B = 1$ there).`,
       },
       {
         title: "Adders: half, full and ripple-carry",
@@ -2039,9 +2039,9 @@ Result $1000_2 = 8 = 5 + 3$. ✓
 
 The delay is the problem: bit 3 cannot finish until the carry has crossed all earlier stages, so the worst-case delay grows linearly with $n$ (roughly $2n$ gate delays).
 
-> **Common traps.** Confusing the carry-out with signed overflow (they differ, as the next sections show), and forgetting that the final carry is an extra output bit for unsigned addition.
+> **Common mistakes.** Confusing the carry-out with signed overflow (they differ, as the next sections show), and forgetting that the final carry is an extra output bit for unsigned addition.
 
-**Quick self-check.** $A = B = C_{in} = 1$: sum 1 (three ones, odd) and carry out 1 (majority). $A = 1, B = 0, C_{in} = 1$: sum 0 (two ones, even) and carry out 1.`,
+**Check.** $A = B = C_{in} = 1$: sum 1 (three ones, odd) and carry out 1 (majority). $A = 1, B = 0, C_{in} = 1$: sum 0 (two ones, even) and carry out 1.`,
       },
       {
         title: "Carry-lookahead and delay",
@@ -2065,9 +2065,9 @@ Sums: $S_0 = 1$, $S_1 = 0$, $S_2 = 0$, $S_3 = 0$, so the result is $10001_2 = 17
 
 **Beyond four bits.** Define a block's group generate $G^{*}$ and group propagate $P^{*}$ so that a block behaves like one big bit: $G^{*}$ is 1 if the block generates a carry, $P^{*}$ if it passes one. Blocks compose hierarchically, giving $O(\\log n)$ depth (prefix adders such as Kogge–Stone) at the cost of $O(n\\log n)$ gates; a hybrid with 4-bit lookahead groups and ripple between them is the usual compromise.
 
-> **Common traps.** Using $P_i = A_i + B_i$ in place of $A_i \\oplus B_i$ (both work in the carry recurrence because $G_i$ covers the $A_i = B_i = 1$ case, but mixing conventions between carry and sum is an error), and forgetting that the sum still needs an XOR per bit after the carry is known.
+> **Common mistakes.** Using $P_i = A_i + B_i$ in place of $A_i \\oplus B_i$ (both work in the carry recurrence because $G_i$ covers the $A_i = B_i = 1$ case, but mixing conventions between carry and sum is an error), and forgetting that the sum still needs an XOR per bit after the carry is known.
 
-**Quick self-check.** For $A = 1111$, $B = 1111$: every $G_i = 1$, so every carry is 1 and the result is $11110_2 = 30$. ✓`,
+**Check.** For $A = 1111$, $B = 1111$: every $G_i = 1$, so every carry is 1 and the result is $11110_2 = 30$. ✓`,
       },
       {
         title: "Subtraction, comparators and overflow",
@@ -2081,9 +2081,9 @@ Sums: $S_0 = 1$, $S_1 = 0$, $S_2 = 0$, $S_3 = 0$, so the result is $10001_2 = 17
 
 **Signed overflow.** For addition of two's complement numbers, overflow iff both operands have the same sign and the result has the opposite sign; in hardware, iff the carry into the sign bit differs from the carry out. For subtraction $A - B$, the rule flips: overflow iff $A$ and $B$ have different signs and the result's sign differs from $A$'s.
 
-> **Common traps.** The final carry of a subtraction means *no borrow*, the opposite of the borrow flag. And the carry-out for unsigned addition says nothing about signed overflow: $200 + 100$ carries but is fine as signed, while $90 + 70$ overflows signed with no carry.
+> **Common mistakes.** The final carry of a subtraction means *no borrow*, the opposite of the borrow flag. And the carry-out for unsigned addition says nothing about signed overflow: $200 + 100$ carries but is fine as signed, while $90 + 70$ overflows signed with no carry.
 
-**Quick self-check.** $7 - (-3)$ at 4 bits: $0111 + 0011 = 1010$ with carry 0. Signed values: $7 - (-3) = 10$, outside $[-8,7]$, so overflow (both signs differ? $7$ positive, $-3$ negative, result $1010$ negative: differs from $A$'s sign → overflow ✓).`,
+**Check.** $7 - (-3)$ at 4 bits: $0111 + 0011 = 1010$ with carry 0. Signed values: $7 - (-3) = 10$, outside $[-8,7]$, so overflow (both signs differ? $7$ positive, $-3$ negative, result $1010$ negative: differs from $A$'s sign → overflow ✓).`,
       },
       {
         title: "Multiplexers and Shannon expansion",
@@ -2110,9 +2110,9 @@ So the MUX is wired $I = (C, C', 0, 1)$. One MUX plus one inverter implements a 
 
 **Demultiplexer.** The inverse device routes one input to one of $2^{k}$ outputs chosen by the select lines; a decoder with an enable is a demultiplexer.
 
-> **Common traps.** Mixing the select order ($S_1S_0$ vs $S_0S_1$), and assuming the data inputs must be constants: they may be the remaining variable or its complement, which is what makes the scheme compact.
+> **Common mistakes.** Mixing the select order ($S_1S_0$ vs $S_0S_1$), and assuming the data inputs must be constants: they may be the remaining variable or its complement, which is what makes the scheme compact.
 
-**Quick self-check.** Implement $F = A \\oplus B$ with a 2:1 MUX: select $A$, $I_0 = B$, $I_1 = B'$.`,
+**Check.** Implement $F = A \\oplus B$ with a 2:1 MUX: select $A$, $I_0 = B$, $I_1 = B'$.`,
       },
       {
         title: "Decoders, encoders and priority encoders",
@@ -2128,9 +2128,9 @@ $F(A,B,C) = \\sum m(1,2,6,7)$ is the OR of decoder outputs 1, 2, 6 and 7 from a 
 **Example, 4-to-2 encoder with priority to the higher index:**
 input 1000 → 11, 0100 → 10, 0010 → 01, 0001 → 00, 1010 → 11 (input 3 wins).
 
-> **Common traps.** Forgetting that a decoder's outputs are minterms *in order* (watch the active level), and using a plain encoder where multiple inputs can be simultaneous.
+> **Common mistakes.** Forgetting that a decoder's outputs are minterms *in order* (watch the active level), and using a plain encoder where multiple inputs can be simultaneous.
 
-**Quick self-check.** A 4-to-16 decoder needs 4 inputs and 16 outputs; a 3-to-8 decoder plus an OR of outputs 0, 3, 5 implements $m_0 + m_3 + m_5$.`,
+**Check.** A 4-to-16 decoder needs 4 inputs and 16 outputs; a 3-to-8 decoder plus an OR of outputs 0, 3, 5 implements $m_0 + m_3 + m_5$.`,
       },
       {
         title: "ROM, PLA and PAL",
@@ -2152,9 +2152,9 @@ the three product terms are $AB$, $AC$, $BC$; $AB$ is shared, so the PLA needs 3
 
 **Choosing.** ROM: any function, no minimisation of the product terms needed, but exponential size. PLA: best when functions share implicants. PAL: simple and cheap for small functions. In an FPGA-like setting the same idea scales into lookup tables and programmable interconnect.
 
-> **Common traps.** Saying a ROM "cannot implement arbitrary functions" (it can: it stores every minterm); and assuming a PLA's size equals the sum of the terms of each function separately (sharing reduces it).
+> **Common mistakes.** Saying a ROM "cannot implement arbitrary functions" (it can: it stores every minterm); and assuming a PLA's size equals the sum of the terms of each function separately (sharing reduces it).
 
-**Quick self-check.** For $F_1 = AB + AC$ and $F_2 = AB + BC$, a PLA needs 3 product rows, while a ROM with 2 inputs needs 4 words (one per minterm) for each output.`,
+**Check.** For $F_1 = AB + AC$ and $F_2 = AB + BC$, a PLA needs 3 product rows, while a ROM with 2 inputs needs 4 words (one per minterm) for each output.`,
       },
       {
         title: "Static hazards and the consensus repair",
@@ -2174,9 +2174,9 @@ the three product terms are $AB$, $AC$, $BC$; $AB$ is shared, so the PLA needs 3
 
 **Function hazards.** If two or more inputs change simultaneously, the output may pass through values that no single-variable change could produce; no added gate can fix that. Fix by ordering the changes or by synchronising with a clock. **Dynamic hazards** (multiple toggles) appear in multi-level circuits when different paths have different numbers of inversions.
 
-> **Common traps.** Assuming a minimal expression is hazard-free (minimality often creates hazards); assuming any extra term helps (only the consensus does); and confusing a hazard with a race (a state-dependent problem in sequential circuits).
+> **Common mistakes.** Assuming a minimal expression is hazard-free (minimality often creates hazards); assuming any extra term helps (only the consensus does); and confusing a hazard with a race (a state-dependent problem in sequential circuits).
 
-**Quick self-check.** $F = AB + A'C$ has a hazard for $A$ changing with $B = C = 1$; add $BC$ to repair it.`,
+**Check.** $F = AB + A'C$ has a hazard for $A$ changing with $B = C = 1$; add $BC$ to repair it.`,
       },
       {
         title: "Dynamic and function hazards",
@@ -2190,9 +2190,9 @@ the three product terms are $AB$, $AC$, $BC$; $AB$ is shared, so the PLA needs 3
 
 Detection: for a single input change, mark the transition edge on the K-map; a static hazard shows as an adjacent pair with no shared group. For multiple input changes, check every intermediate vertex of the cube (all combinations between the start and end) and see whether the function is 0 on any of them; if yes, it is a function hazard.
 
-> **Common traps.** Applying a consensus term to a function hazard (it cannot help: the problem is the specification, not the implementation), and assuming a multi-level circuit is hazard-free because each level's static analysis passed.
+> **Common mistakes.** Applying a consensus term to a function hazard (it cannot help: the problem is the specification, not the implementation), and assuming a multi-level circuit is hazard-free because each level's static analysis passed.
 
-**Quick self-check.** $F = AB + A'C$ with only $A$ changing is a logic hazard (fixed by $BC$). $F = A'B' + AB$ with both $A$ and $B$ changing is a function hazard (fixed only by sequencing).`,
+**Check.** $F = AB + A'C$ with only $A$ changing is a logic hazard (fixed by $BC$). $F = A'B' + AB$ with both $A$ and $B$ changing is a function hazard (fixed only by sequencing).`,
       },
       {
         title: "Propagation delay and critical paths",
@@ -2210,9 +2210,9 @@ Example: a 4-bit ripple adder with each full adder's carry taking 2 units has $\
 
 **Reading a path list.** For $F = (A + B)C$ realised as OR then AND, the path from $A$ to $F$ has $t_{pd}(OR) + t_{pd}(AND)$. If $C$ arrives late, the path from $C$ has only the AND delay: the critical path starts at whichever input has the longest route, not necessarily the one with the most gates after it.
 
-> **Common traps.** Counting gate *levels* instead of delays (a slow gate at a shallow level can dominate); forgetting the clock period includes register setup and clock-to-output in a sequential design; and ignoring the shortest path when reasoning about hold time.
+> **Common mistakes.** Counting gate *levels* instead of delays (a slow gate at a shallow level can dominate); forgetting the clock period includes register setup and clock-to-output in a sequential design; and ignoring the shortest path when reasoning about hold time.
 
-**Quick self-check.** If AND has delay 2 and OR has delay 3, then $F = (A + B)C$ has $A\\to F$ delay 5 and $C\\to F$ delay 2; the critical path starts at $A$ or $B$.`,
+**Check.** If AND has delay 2 and OR has delay 3, then $F = (A + B)C$ has $A\\to F$ delay 5 and $C\\to F$ delay 2; the critical path starts at $A$ or $B$.`,
       },
       {
         title: "Multi-output sharing and cost",
@@ -2228,9 +2228,9 @@ Example: a 4-bit ripple adder with each full adder's carry taking 2 units has $\
 
 **Hazards from sharing.** Two outputs that share a gate can glitch together, and a shared term that is redundant for one function may be essential for another. Timing analysis must consider the shared fan-out.
 
-> **Common traps.** Forgetting fan-out when counting gates (a shared gate still counts once), and assuming the factored version is always faster: it has more levels.
+> **Common mistakes.** Forgetting fan-out when counting gates (a shared gate still counts once), and assuming the factored version is always faster: it has more levels.
 
-**Quick self-check.** $F_1 = AB + AC + AD$ and $F_2 = AB + AE$: share $AB$ and factor $A$ on the first: $A(B + C + D)$ plus $AB$ reused. Count literals before and after.`,
+**Check.** $F_1 = AB + AC + AD$ and $F_2 = AB + AE$: share $AB$ and factor $A$ on the first: $A(B + C + D)$ plus $AB$ reused. Count literals before and after.`,
       },
       {
         title: "A design and exam checklist",
@@ -2244,7 +2244,7 @@ Example: a 4-bit ripple adder with each full adder's carry taking 2 units has $\
 6. **Timing.** Longest path from each input to each output; compare with the required settling time. Shortest path if there is a following register.
 7. **Hazards.** For each single input change, check adjacent cells in different groups; add consensus terms if a glitch-free output is required.
 
-**A compact trap list.**
+**A compact list of mistakes.**
 - Carry ≠ overflow; borrow = NOT carry.
 - Minterm and maxterm conventions are opposite.
 - K-map Gray order and wrap-around.
@@ -2256,7 +2256,7 @@ Example: a 4-bit ripple adder with each full adder's carry taking 2 units has $\
 
 > **Exam habit.** In a multiple-choice question, identify which of the six checks the option is testing; most distractors are a different check's true statement.
 
-**Quick self-check.** A circuit is minimal, correct in steady state, and glitches on one input change: which check failed? Hazards (step 6), not function or minimality.`,
+**Check.** A circuit is minimal, correct in steady state, and glitches on one input change: which check failed? Hazards (step 6), not function or minimality.`,
       },
     ],
     worked: [
@@ -2275,7 +2275,7 @@ $C_{out} = AB + AC_{in} + BC_{in}$: on the K-map the three pairs are $\\{3,7\\}$
 
 **Half-adders inside:** $S_1 = A \\oplus B$, $C_1 = AB$; $S = S_1 \\oplus C_{in}$, $C_2 = S_1C_{in}$; $C_{out} = C_1 + C_2$. The same function, five gates if XOR counts as one.
 
-**Lesson.** Parity for the sum, majority for the carry: two different Boolean functions from one table, each minimised separately.`,
+Parity for the sum, majority for the carry: two different Boolean functions from one table, each minimised separately.`,
       },
       {
         title: "A 4-bit ripple addition, traced",
@@ -2296,7 +2296,7 @@ Result: $S = 1000$ with final carry $C_4 = 0$: $8 = 5 + 3$ ✓.
 
 **Interpretations.** Unsigned: the result is 8, no overflow (carry out 0). Signed (4-bit): $5 + 3 = 8$ is outside $[-8, 7]$, so signed overflow occurred: both operands are positive but the result $1000$ is $-8$. The carry out is 0 and overflow is 1, again showing they differ.
 
-**Lesson.** One bit-slice repeated, with the carry as the only connection between stages.`,
+One bit-slice repeated, with the carry as the only connection between stages.`,
       },
       {
         title: "Carries by lookahead",
@@ -2321,7 +2321,7 @@ Sums $S_i = P_i \\oplus C_i$: $S_0 = 1$, $S_1 = 0 \\oplus 0 = 0$, $S_2 = 1 \\opl
 
 **Delay comparison.** In ripple form, $C_2$ waits for $C_1$ waits for $C_0$: four stages deep. In lookahead every carry is a two-level AND–OR of the $G$'s and $P$'s, so all four settle in constant depth (about 3 gate delays), at the cost of wider gates.
 
-**Lesson.** Generate and propagate turn a chain into a parallel computation.`,
+Generate and propagate turn a chain into a parallel computation.`,
       },
       {
         title: "Subtraction and overflow in one adder",
@@ -2341,7 +2341,7 @@ Carry 0 means a borrow occurred ($A < B$), and $1110$ is $-2$ in two's complemen
 
 **Full subtractor** for comparison: $D = A \\oplus B \\oplus B_{in}$, $B_{out} = A'B + A'B_{in} + BB_{in}$.
 
-**Lesson.** One adder plus XOR-controlled inversion does both operations; the carry out is the *absence* of borrow, and signed overflow has its own rule.`,
+One adder plus XOR-controlled inversion does both operations; the carry out is the *absence* of borrow, and signed overflow has its own rule.`,
       },
       {
         title: "A function on a 4:1 MUX",
@@ -2362,7 +2362,7 @@ Check a row: $A=1,B=1,C=0$ is $m_6$, which should be 1; select $AB = 11$ picks $
 
 **Alternative with an 8:1 MUX:** feed each data input with the constant $F$ value for that minterm (0 or 1). More MUX, no inverter.
 
-**Lesson.** Shannon expansion on the select variables turns any function into a MUX wiring: the data inputs are the cofactors, constant or variable.`,
+Shannon expansion on the select variables turns any function into a MUX wiring: the data inputs are the cofactors, constant or variable.`,
       },
       {
         title: "A function from a decoder",
@@ -2378,7 +2378,7 @@ The decoder is shared: if a second function $G = \\sum m(1,5,7)$ is needed, add 
 
 **Cost.** One decoder ($3$ inputs, $8$ outputs, $8$ AND gates plus inverters) plus one OR. For a few functions of the same variables this is often cheaper and more regular than separate gate networks, and it is exactly a ROM without the storage framing.
 
-**Lesson.** A decoder materialises every minterm once; any number of functions then costs only their OR gates.`,
+A decoder materialises every minterm once; any number of functions then costs only their OR gates.`,
       },
       {
         title: "Detecting and repairing a static-1 hazard",
@@ -2396,14 +2396,14 @@ The extra term equals $AC' + BC$ algebraically (consensus theorem), and during t
 
 **Critical path.** With the repair, the worst path is an input through one AND (1 delay) and the final OR (1 delay): 2 gate delays, versus 3 if the inverter feeds an AND first.
 
-**Lesson.** Hazards are found by adjacency, repaired by consensus, and paid for with redundant logic.`,
+Hazards are found by adjacency, repaired by consensus, and paid for with redundant logic.`,
       },
       {
         title: "ROM versus PLA versus PAL for two functions",
         body: `Compare ROM, PLA and PAL for $F_1 = AB + AC$ and $F_2 = AB + BC$.
 
 **ROM (3 inputs, 2 outputs).** The AND plane contains all 8 minterms. Each output ORs the minterms where it is 1:
-$F_1 = \\sum m(5,6,7)$ ($AB$ covers 6,7; $AC$ covers 5,7$), $F_2 = \\sum m(3,6,7)$.
+$F_1 = \\sum m(5,6,7)$ ($AB$ covers 6,7; $AC$ covers 5,7), $F_2 = \\sum m(3,6,7)$.
 The ROM stores 8 words of 2 bits; no minimisation of the OR plane is needed, but every minterm row exists whether used or not.
 
 **PLA.** The product terms needed are $AB$, $AC$, $BC$: 3 rows, shared:
@@ -2414,7 +2414,7 @@ The AND plane is programmable, so $AB$ is generated once and fanned out to both 
 
 **Summary.** ROM: full generality, exponential row count. PLA: most compact when terms are shared. PAL: simple, fast, no sharing.
 
-**Lesson.** The device choice is a trade-off between flexibility, sharing and cost, not a difference in what can be computed.`,
+The device choice is a trade-off between flexibility, sharing and cost, not a difference in what can be computed.`,
       },
     ],
     exam: [
@@ -2429,7 +2429,7 @@ The AND plane is programmable, so $AB$ is generated once and fanned out to both 
 
 Sum is parity of the inputs: $1 \\oplus 1 \\oplus 0 = 0$ (two ones, even). Cout is majority: $1\\cdot1 + 1\\cdot0 + 1\\cdot0 = 1$ (at least two ones). Total $1+1+0 = 2 = 10_2$: sum bit 0, carry 1.
 
-(B) confuses parity with majority; (C) and (D) ignore one of the inputs. Trap: sum is XOR (odd count), carry is majority (at least two).
+(B) confuses parity with majority; (C) and (D) ignore one of the inputs. Sum is XOR (odd count), carry is majority (at least two).
 `,
       },
       {
@@ -2443,7 +2443,7 @@ Sum is parity of the inputs: $1 \\oplus 1 \\oplus 0 = 0$ (two ones, even). Cout 
 
 In ripple-carry, $C_{i+1}$ waits for $C_i$: delay grows linearly. Lookahead expresses carries directly as $C_{i+1} = G_i + P_iC_i$ unrolled into a two-level AND–OR form, so all carries settle in constant depth (logarithmic with hierarchical prefix networks).
 
-(A) is false: lookahead usually uses *more* gates. (C) is false: sums still use XOR. (D) is false: the technique scales, with area trade-offs. Trap: speed comes from parallelising the carry dependency, not from fewer components.
+(A) is false: lookahead usually uses *more* gates. (C) is false: sums still use XOR. (D) is false: the technique scales, with area trade-offs. Speed comes from parallelising the carry dependency, not from fewer components.
 `,
       },
       {
@@ -2457,7 +2457,7 @@ In ripple-carry, $C_{i+1}$ waits for $C_i$: delay grows linearly. Lookahead expr
 
 The adder computes $A + (2^{n} - B) = 2^{n} + (A - B)$. When $A \\ge B$ the result is at least $2^{n}$, producing carry 1 (and the low bits are $A - B$). When $A < B$ the sum is below $2^{n}$, the carry is 0, and the low bits are $2^{n} + (A - B)$, the two's complement negative value.
 
-So borrow = NOT carry. (C) is unrelated: overflow is a signed-range question decided by the sign bits. Trap: the carry of subtraction is inverted relative to a borrow flag.
+So borrow = NOT carry. (C) is unrelated: overflow is a signed-range question decided by the sign bits. The carry of subtraction is inverted relative to a borrow flag.
 `,
       },
       {
@@ -2471,7 +2471,7 @@ So borrow = NOT carry. (C) is unrelated: overflow is a signed-range question dec
 
 $Y = S_1'S_0'I_0 + S_1'S_0I_1 + S_1S_0'I_2 + S_1S_0I_3$; the select word $10$ (value 2) activates the third term, $I_2$.
 
-(A) is select 00, (B) is 01, (D) is 11. Trap: the select bits are read $S_1S_0$ (MSB first); reversing them swaps I1 and I2.
+(A) is select 00, (B) is 01, (D) is 11. The select bits are read $S_1S_0$ (MSB first); reversing them swaps I1 and I2.
 `,
       },
       {
@@ -2485,7 +2485,7 @@ $Y = S_1'S_0'I_0 + S_1'S_0I_1 + S_1S_0'I_2 + S_1S_0I_3$; the select word $10$ (v
 
 A decoder activates exactly the output indexed by the input word: for input $ABC = 101$, output $Y_5 = 1$ and all others 0. It is a minterm generator, which is why it implements functions by ORing the desired outputs.
 
-(B) and (C) would be encoders or a different device; (D) confuses the input and output counts. Trap: the output count is $2^{n}$, and the active level (high/low) must be checked.
+(B) and (C) would be encoders or a different device; (D) confuses the input and output counts. The output count is $2^{n}$, and the active level (high/low) must be checked.
 `,
       },
       {
@@ -2497,7 +2497,7 @@ A decoder activates exactly the output indexed by the input word: for input $ABC
 (D) invert the outputs`,
         answer: `The correct choice is **(B)**: a priority encoder assigns a fixed precedence and outputs the index of the highest-priority active input, plus a valid flag.
 
-(A) does not resolve simultaneous inputs in a combinational circuit. (C) is the inverse device. (D) does not create a decision rule. Trap: the ambiguity is in the specification, not the wiring; a priority order is the missing information.
+(A) does not resolve simultaneous inputs in a combinational circuit. (C) is the inverse device. (D) does not create a decision rule. The ambiguity is in the specification, not the wiring; a priority order is the missing information.
 `,
       },
       {
@@ -2511,7 +2511,7 @@ A decoder activates exactly the output indexed by the input word: for input $ABC
 
 PLA has both planes programmable, so a product term can feed several OR terms. PAL has a programmable AND plane but a fixed OR plane (one fixed-width OR per output), so it cannot share terms across outputs.
 
-(A) is false: a ROM stores every minterm, so it implements any function. (C) is false: PAL's OR is fixed. (D) is false: ROM's AND plane is a fixed full decoder. Trap: the three devices differ in which plane is programmable, not in what functions they can express.
+(A) is false: a ROM stores every minterm, so it implements any function. (C) is false: PAL's OR is fixed. (D) is false: ROM's AND plane is a fixed full decoder. The three devices differ in which plane is programmable, not in what functions they can express.
 `,
       },
       {
@@ -2525,7 +2525,7 @@ PLA has both planes programmable, so a product term can feed several OR terms. P
 
 The transition with $B = C = 1$ moves between cells 7 ($111$) and 3 ($011$), both 1s, covered by $AC$ and $A'B$ respectively. No group contains both, so during the transition both terms can be 0. The consensus term $BC$ covers the pair and repairs it.
 
-(A) describes a function hazard (both inputs changing), not this single-variable logic hazard. (C) is irrelevant: minimal expressions are the usual hazard source. (D) is false: only A changes. Trap: adjacency in different groups is the K-map signature.
+(A) describes a function hazard (both inputs changing), not this single-variable logic hazard. (C) is irrelevant: minimal expressions are the usual hazard source. (D) is false: only A changes. Adjacency in different groups is the K-map signature.
 `,
       },
       {
@@ -2552,7 +2552,7 @@ Carries: $C_1 = G_0 + P_0C_0 = 0$; $C_2 = G_1 + P_1G_0 + P_1P_0C_0 = 0$; $C_3 = 
 
 Sums $S_i = P_i \\oplus C_i$: $S_0 = 1$, $S_1 = 0$, $S_2 = 0 \\oplus 0 = 0$, $S_3 = 1 \\oplus 1 = 0$. Result $0001$ with $C_4 = 1$: $10001_2 = 17 = 12 + 5$ ✓.
 
-Trap: the carry into bit 2 can be 0 while the carry into bit 3 is 1 (a generate at bit 2); always evaluate the full unrolled formula rather than assuming monotonic carries.
+The carry into bit 2 can be 0 while the carry into bit 3 is 1 (a generate at bit 2); always evaluate the full unrolled formula rather than assuming monotonic carries.
 `,
       },
       {
@@ -2570,7 +2570,7 @@ Justification for $AB = 01$: the two rows are $m_2 = 1$ and $m_3 = 0$, so the da
 
 Implementation: one 4:1 MUX plus one inverter (for $C'$); constants 0 and 1 are tied.
 
-Trap: computing the cofactor for the wrong pair of rows (e.g. ordering $C$ as MSB in the table). The rule is: fix the select bits, then list the remaining variable's values in order.
+Computing the cofactor for the wrong pair of rows (e.g. ordering $C$ as MSB in the table). The rule is: fix the select bits, then list the remaining variable's values in order.
 `,
       },
       {
@@ -2582,7 +2582,7 @@ Two OR gates are needed (one per function), with 3 and 4 inputs respectively, pl
 
 Sharing check: $Y_3$ and $Y_6$ feed both OR gates, which is exactly the payoff of the shared decoder.
 
-Trap: with active-low decoder outputs you would NAND instead of OR, and the gate count changes.
+With active-low decoder outputs you would NAND instead of OR, and the gate count changes.
 `,
       },
       {
@@ -2593,7 +2593,7 @@ Trap: with active-low decoder outputs you would NAND instead of OR, and the gate
 
 (c) $AC' + BC + AB = AC' + BC$ by the consensus theorem, so the extra term is 1 only where the first two already give 1. It is redundant as a function but not as a timing bridge: during the transition $AB = 1$ holds the output high.
 
-Trap: any other extra term (say $A'C$) would change the function, not just the timing.
+Any other extra term (say $A'C$) would change the function, not just the timing.
 `,
       },
       {
@@ -2604,7 +2604,7 @@ Trap: any other extra term (say $A'C$) would change the function, not just the t
 
 **Function hazard.** With several inputs changing at once, the function may be 0 on some intermediate combination between the start and end vectors, even though it is 1 at both ends. Example: $F = A'B' + AB$ from $(0,0)$ to $(1,1)$ passes through $(1,0)$ or $(0,1)$, where $F = 0$. Since the value at the intermediate input is fixed by the specification, no implementation can avoid producing it: adding gates cannot change the function. The fix must be sequencing (change one input at a time) or clocking (sample only after settling).
 
-Trap: consensus terms repair logic hazards, not function hazards.
+Consensus terms repair logic hazards, not function hazards.
 `,
       },
       {
@@ -2615,7 +2615,7 @@ Trap: consensus terms repair logic hazards, not function hazards.
 
 (c) With $C$ arriving at 4, the AND can only finish 2 units after its latest input: OR output is ready at 3 (from 0), $C$ at 4, so $F$ is valid by $4 + 2 = 6$. The critical path from time 0 is then 6, because the late input $C$ starts after the early ones.
 
-Trap: the critical path depends on arrival times, not only on path lengths; a short path from a late input can still decide the settling time.
+The critical path depends on arrival times, not only on path lengths; a short path from a late input can still decide the settling time.
 `,
       },
     ],
@@ -2639,7 +2639,7 @@ Trap: the critical path depends on arrival times, not only on path lengths; a sh
       `Function hazard: several inputs change and the function itself is 0 on an intermediate combination. No gate can fix it; sequence the inputs or clock the result.`,
       `Multi-output sharing (e.g. a common product term) cuts gates and literals but raises fan-out and can create cross-output hazards.`,
       `Delay arithmetic: sum t_pd along each path; levels alone do not determine the critical path, and arrival times can reorder it.`,
-      `Trap list: carry ≠ overflow; borrow = NOT carry; MUX select order; decoder active level; minimal ≠ hazard-free; consensus does not fix function hazards; encoder needs priority.`,
+      `carry ≠ overflow; borrow = NOT carry; MUX select order; decoder active level; minimal ≠ hazard-free; consensus does not fix function hazards; encoder needs priority.`,
       `Exam approach: identify the block (adder, subtractor, MUX, decoder, PLA, hazard), write its defining equations, trace one row, then check timing or hazard only if asked.`,
     ],
     recap: `Combinational circuits are Boolean functions made physical, and the chapter's skill is moving fluently between the three descriptions: expression, truth table and hardware block. The full adder is the atom of arithmetic (parity for the sum, majority for the carry), and chaining it gives ripple-carry addition whose only weakness is the serial carry. Carry-lookahead replaces that chain with generate and propagate signals computed in parallel, trading area for depth, a theme repeated by prefix adders and hybrid designs.
@@ -2838,9 +2838,9 @@ The forbidden input is not a value you can store; it is the one case where $Q$ a
 
 **State equations.** For the SR latch: $Q^{+} = S + R'Q$, with the constraint $SR = 0$. For the D latch: $Q^{+} = D$ while enabled, $Q^{+} = Q$ otherwise.
 
-> **Common traps.** Mixing active-high and active-low inputs, and treating a latch as if it were edge-triggered (timing analysis differs).
+> **Common mistakes.** Mixing active-high and active-low inputs, and treating a latch as if it were edge-triggered (timing analysis differs).
 
-**Quick self-check.** Starting from $Q = 0$ with $(S,R) = (1,0)$: $Q = 1$. Then $(0,0)$ holds $Q = 1$. Then $(0,1)$ resets it to 0.`,
+**Check.** Starting from $Q = 0$ with $(S,R) = (1,0)$: $Q = 1$. Then $(0,0)$ holds $Q = 1$. Then $(0,1)$ resets it to 0.`,
       },
       {
         title: "Flip-flops and characteristic equations",
@@ -2870,9 +2870,9 @@ The JK is an SR latch with the forbidden state resolved into a toggle, which is 
 
 **Master–slave and race-around.** A level-triggered JK with the clock high can toggle repeatedly while the clock is high (race-around). Edge-triggered or master–slave devices avoid it. The exam may ask why the JK has a toggle mode but the gated latch misbehaves: the answer is edge versus level.
 
-> **Common traps.** Confusing the characteristic table (given inputs → next state) with the excitation table (given transition → inputs), and forgetting that a JK with both inputs 1 inverts the stored bit.
+> **Common mistakes.** Confusing the characteristic table (given inputs → next state) with the excitation table (given transition → inputs), and forgetting that a JK with both inputs 1 inverts the stored bit.
 
-**Quick self-check.** A JK with $J = K = 1$ alternates 0, 1, 0, 1 each edge; with $J = 1, K = 0$ it stays at 1 after one edge regardless of its start.`,
+**Check.** A JK with $J = K = 1$ alternates 0, 1, 0, 1 each edge; with $J = 1, K = 0$ it stays at 1 after one edge regardless of its start.`,
       },
       {
         title: "Timing: setup, hold and clock frequency",
@@ -2904,9 +2904,9 @@ Notice: the hold check does not contain $T$. Making the clock slower never fixes
 
 **Metastability.** If setup or hold is violated, the flip-flop output may hover between 0 and 1 for an unpredictable time. Synchronisers (two chained flip-flops) reduce the risk; they do not eliminate it in theory.
 
-> **Common traps.** Forgetting skew, thinking a slower clock helps with hold violations, and mixing up $t_{pd}$ with the clock period.
+> **Common mistakes.** Forgetting skew, thinking a slower clock helps with hold violations, and mixing up $t_{pd}$ with the clock period.
 
-**Quick self-check.** If $t_{cq} = 1$, $t_{pd} = 4$, $t_{su} = 0.5$, skew $= 0.5$, then $T \\ge 6$ ns and $f_{max} = 166.7$ MHz.`,
+**Check.** If $t_{cq} = 1$, $t_{pd} = 4$, $t_{su} = 0.5$, skew $= 0.5$, then $T \\ge 6$ ns and $f_{max} = 166.7$ MHz.`,
       },
       {
         title: "Registers and shift registers",
@@ -2929,9 +2929,9 @@ One clock edge loads or holds the whole word.
 
 **Applications.** Serial communication, CRC generation (a linear feedback shift register), pseudo-random pattern generation (LFSR), and one-hot FSM state registers.
 
-> **Common traps.** Bit order and shift direction (MSB-first versus LSB-first changes the transmitted string), ring counters locking at zero, and forgetting that a universal register's mode inputs are synchronous too.
+> **Common mistakes.** Bit order and shift direction (MSB-first versus LSB-first changes the transmitted string), ring counters locking at zero, and forgetting that a universal register's mode inputs are synchronous too.
 
-**Quick self-check.** A 4-bit SIPO fed $1,0,1,1$ LSB-first ends with $Q = 1011$ after four edges, regardless of the initial content.`,
+**Check.** A 4-bit SIPO fed $1,0,1,1$ LSB-first ends with $Q = 1011$ after four edges, regardless of the initial content.`,
       },
       {
         title: "Counters: ripple, synchronous and mod-N",
@@ -2945,9 +2945,9 @@ One clock edge loads or holds the whole word.
 
 **Johnson and ring counters** use shift registers for cheap non-binary sequences (see the previous section).
 
-> **Common traps.** Decoding a ripple counter mid-transition (glitches), forgetting unused-state lock-up, and mixing up "mod-N counts N states 0 to N−1" with "divides frequency by N" (they coincide for a simple counter but not for arbitrary sequences).
+> **Common mistakes.** Decoding a ripple counter mid-transition (glitches), forgetting unused-state lock-up, and mixing up "mod-N counts N states 0 to N−1" with "divides frequency by N" (they coincide for a simple counter but not for arbitrary sequences).
 
-**Quick self-check.** A 4-bit ripple counter driven at 1 MHz has LSB output at 500 kHz and MSB at 62.5 kHz; it cycles through all 16 states once every 16 clock periods.`,
+**Check.** A 4-bit ripple counter driven at 1 MHz has LSB output at 500 kHz and MSB at 62.5 kHz; it cycles through all 16 states once every 16 clock periods.`,
       },
       {
         title: "Finite state machines: Moore and Mealy",
@@ -2967,7 +2967,7 @@ One clock edge loads or holds the whole word.
 
 **Design questions.** How many states are needed (a sequence detector for a pattern of length $k$ can use $k$ or fewer with overlaps)? Moore or Mealy? Which encoding (binary, one-hot, Gray)? All three affect the flip-flop count and the next-state logic.
 
-> **Common traps.** Drawing a Moore output on a transition (or a Mealy output on a state); forgetting the overlap transition in a detector; and treating "unused states" as don't-cares in a way that leaves the machine unable to recover.`,
+> **Common mistakes.** Drawing a Moore output on a transition (or a Mealy output on a state); forgetting the overlap transition in a detector; and treating "unused states" as don't-cares in a way that leaves the machine unable to recover.`,
       },
       {
         title: "The FSM design procedure",
@@ -3001,9 +3001,9 @@ K-maps give $D_1 = Q_1'Q_0X'$ and $D_0 = X(Q_1' + Q_0')$, and $Z = Q_1$. The unu
 
 Trace $X = 101$: 00 → (1) 01 → (0) 10 with output 1 → (1) 01. ✓
 
-> **Common traps.** Output taken combinationally from the input (that is Mealy, not Moore), unused states left as don't-cares in a way that locks the machine, and forgetting the overlap transition (after 10, a 1 returns to S1, not S0).
+> **Common mistakes.** Output taken combinationally from the input (that is Mealy, not Moore), unused states left as don't-cares in a way that locks the machine, and forgetting the overlap transition (after 10, a 1 returns to S1, not S0).
 
-**Quick self-check.** With the equations above, the input 0 from state 10 returns to 00 and the output returns to 0 one edge later.`,
+**Check.** With the equations above, the input 0 from state 10 returns to 00 and the output returns to 0 one edge later.`,
       },
       {
         title: "State reduction and equivalence",
@@ -3029,9 +3029,9 @@ $P_2$: B and D both go to $(B, A)$ now, and A goes to $(B, C)$: no further split
 
 **Implication tables** do the same by hand: mark pairs with different outputs, then propagate "if (A,B) were equivalent then (nextA, nextB) must be". Equivalent states are useful for minimal hardware, but one-hot encodings sometimes deliberately keep unreduced states for speed.
 
-> **Common traps.** Same output now but different futures (not equivalent), and in Mealy machines the output lives on transitions, so compare (state, input) pairs, not just states.
+> **Common mistakes.** Same output now but different futures (not equivalent), and in Mealy machines the output lives on transitions, so compare (state, input) pairs, not just states.
 
-**Quick self-check.** In the table above, B and D are equivalent because both outputs are 0 and both go to D on 0 and A on 1.`,
+**Check.** In the table above, B and D are equivalent because both outputs are 0 and both go to D on 0 and A on 1.`,
       },
       {
         title: "Sequence detectors",
@@ -3049,9 +3049,9 @@ $P_2$: B and D both go to $(B, A)$ now, and A goes to $(B, C)$: no further split
 
 **Non-overlapping variant.** On a match, reset to $S_0$ instead of keeping the suffix: the same machine with different fallback edges.
 
-> **Common traps.** Forgetting overlap transitions, drawing the output on the wrong edge (Moore output on a transition), and assuming the minimum state count is always $k+1$: it is an upper bound, and reduction can do better.
+> **Common mistakes.** Forgetting overlap transitions, drawing the output on the wrong edge (Moore output on a transition), and assuming the minimum state count is always $k+1$: it is an upper bound, and reduction can do better.
 
-**Quick self-check.** For the pattern 11 with overlap, two states suffice: $S_0$ (no trailing 1) and $S_1$ (trailing 1); 1 from $S_1$ outputs and stays $S_1$.`,
+**Check.** For the pattern 11 with overlap, two states suffice: $S_0$ (no trailing 1) and $S_1$ (trailing 1); 1 from $S_1$ outputs and stays $S_1$.`,
       },
       {
         title: "State encodings",
@@ -3069,9 +3069,9 @@ $P_2$: B and D both go to $(B, A)$ now, and A goes to $(B, C)$: no further split
 
 **Counting rules.** Number of flip-flops: binary $\\lceil\\log_2 S\\rceil$, one-hot $S$, Johnson $n$ with $S = 2n$, ring $n$ with $S = n$. Unused binary codes ($2^{\\lceil\\log_2 S\\rceil} - S$ of them) must be handled.
 
-> **Common traps.** Assuming one-hot always uses more hardware (it uses more flip-flops but often fewer gates), and forgetting that unused binary states need transitions.
+> **Common mistakes.** Assuming one-hot always uses more hardware (it uses more flip-flops but often fewer gates), and forgetting that unused binary states need transitions.
 
-**Quick self-check.** For 10 states: binary needs 4 flip-flops, one-hot 10, and a Johnson counter 5 flip-flops (2n = 10).`,
+**Check.** For 10 states: binary needs 4 flip-flops, one-hot 10, and a Johnson counter 5 flip-flops (2n = 10).`,
       },
       {
         title: "Metastability and clock-domain crossings",
@@ -3087,9 +3087,9 @@ so the reliability improves exponentially with the extra settling time $t_r$.
 
 **Clock-domain crossings** appear whenever two parts of a design use different clocks. The exam may ask for the minimum number of synchroniser stages (usually 2), or why a single flop is insufficient, or which crossing technique fits a bus.
 
-> **Common traps.** Believing a synchroniser makes metastability impossible, and synchronising a multi-bit bus bit by bit.
+> **Common mistakes.** Believing a synchroniser makes metastability impossible, and synchronising a multi-bit bus bit by bit.
 
-**Quick self-check.** A button input (asynchronous) needs at least a two-flop synchroniser before it enters FSM logic; a 16-bit counter crossing domains should use Gray code or a FIFO, not 16 separate synchronisers.`,
+**Check.** A button input (asynchronous) needs at least a two-flop synchroniser before it enters FSM logic; a 16-bit counter crossing domains should use Gray code or a FIFO, not 16 separate synchronisers.`,
       },
       {
         title: "A sequential design checklist",
@@ -3123,9 +3123,9 @@ so the reliability improves exponentially with the extra settling time $t_r$.
 - For a timing question, draw the waveform edge by edge rather than trusting a formula.
 - For an FSM design question, write the state table before the equations.
 
-> **Common trap.** Answering the question you expected instead of the one asked: "minimum number of states" and "minimum number of flip-flops" are different questions with different answers (state reduction helps the first; encoding helps the second).
+> **Common mistake.** Answering the question you expected instead of the one asked: "minimum number of states" and "minimum number of flip-flops" are different questions with different answers (state reduction helps the first; encoding helps the second).
 
-**Quick self-check.** A mod-5 counter needs 3 flip-flops in binary, 5 in one-hot; the binary version has 3 unused states that must be handled.`,
+**Check.** A mod-5 counter needs 3 flip-flops in binary, 5 in one-hot; the binary version has 3 unused states that must be handled.`,
       },
     ],
     worked: [
@@ -3149,7 +3149,7 @@ Gates: $Q = (R + Q')'$, $Q' = (S + Q)'$. Characteristic equation: $Q^{+} = S + R
 
 **Active-low variant.** The NAND latch has the opposite convention: 00 is the forbidden input and 11 holds.
 
-**Lesson.** Memory = feedback + a stable pair of states; the forbidden input is where the feedback has no consistent solution.`,
+Memory = feedback + a stable pair of states; the forbidden input is where the feedback has no consistent solution.`,
       },
       {
         title: "Maximum clock frequency",
@@ -3169,7 +3169,7 @@ Setup: $T \\ge 2+5+1+1.2 = 9.2$ ns (slower). Hold: $2.8 \\ge 1.5+1.2 = 2.7$: bar
 **What if the hold check failed?**
 Adding delay to the data path (buffers) or reducing skew fixes it. Slowing the clock does nothing: the hold equation has no $T$.
 
-**Lesson.** Setup sets the maximum frequency; hold sets a minimum path delay. Both are checked separately, and skew enters both with different signs.`,
+Setup sets the maximum frequency; hold sets a minimum path delay. Both are checked separately, and skew enters both with different signs.`,
       },
       {
         title: "The JK flip-flop: toggle mode and race-around",
@@ -3188,7 +3188,7 @@ Starting from $Q = 0$ with $J = K = 1$, successive edges give $0, 1, 0, 1$: a T 
 
 **Excitation table** (for design): to force $0 \\to 0$ use $J = 0$; $0 \\to 1$ use $J = 1$; $1 \\to 0$ use $K = 1$; $1 \\to 1$ use $J = K = 0$ (don't-cares allowed).
 
-**Lesson.** Level sensitivity plus feedback means the number of toggles per clock depends on delay; edge-triggering makes it exactly one.`,
+Level sensitivity plus feedback means the number of toggles per clock depends on delay; edge-triggering makes it exactly one.`,
       },
       {
         title: "Ripple versus synchronous counters",
@@ -3209,9 +3209,9 @@ The state cycles through all 16 values once per 16 clock periods. If each flip-f
 
 **Synchronous.** Common clock, next-state logic: bit $i$ toggles when all lower bits are 1. It needs more gates but has one clock period of delay total, not $n$ cumulative delays.
 
-> **Common traps.** Treating the ripple counter's outputs as a stable state word, and assuming a synchronous counter is automatically glitch-free (skew plus decoding can still glitch unless the output is registered).
+> **Common mistakes.** Treating the ripple counter's outputs as a stable state word, and assuming a synchronous counter is automatically glitch-free (skew plus decoding can still glitch unless the output is registered).
 
-**Quick self-check.** At 8 MHz, Q3 completes one period every 2 µs? $1/0.5\\text{ MHz} = 2\\,\\mu s$: yes.`,
+**Check.** At 8 MHz, Q3 completes one period every 2 µs? $1/0.5\\text{ MHz} = 2\\,\\mu s$: yes.`,
       },
       {
         title: "A self-starting mod-6 counter",
@@ -3231,9 +3231,9 @@ The state cycles through all 16 values once per 16 clock periods. If each flip-f
 
 **Flip-flop count:** 3 (binary), though only 6 of the 8 states are used. One-hot would need 6 flip-flops.
 
-> **Common traps.** Lock-up through unused states, and a reset that creates an extra transient state in the output.
+> **Common mistakes.** Lock-up through unused states, and a reset that creates an extra transient state in the output.
 
-**Quick self-check.** After reset, the counter takes 6 clock periods to return to 000, so it divides the clock by 6.`,
+**Check.** After reset, the counter takes 6 clock periods to return to 000, so it divides the clock by 6.`,
       },
       {
         title: "Reducing a five-state machine",
@@ -3261,7 +3261,7 @@ So $P_1 = \\{A\\}, \\{B, D\\}, \\{C, E\\}$.
 
 **Benefit:** 3 states need 2 flip-flops instead of $\\lceil\\log_2 5\\rceil = 3$. The cost is the reduction work; one-hot encoding might deliberately skip it.
 
-**Lesson.** Partition refinement is just "same output now, and same block next, for every input", repeated to a fixed point.`,
+Partition refinement is just "same output now, and same block next, for every input", repeated to a fixed point.`,
       },
     ],
     exam: [
@@ -3274,7 +3274,7 @@ So $P_1 = \\{A\\}, \\{B, D\\}, \\{C, E\\}$.
 (D) Transparent latch`,
         answer: `The correct choice is **(B)**.
 
-A flip-flop samples only at a clock edge; a latch is transparent while its enable is high. (A), (C) and (D) are all latches (the transparent latch is the D latch). Trap: "flip-flop" and "latch" are often used loosely in prose, but in timing questions the distinction decides whether data can leak through in the same cycle.
+A flip-flop samples only at a clock edge; a latch is transparent while its enable is high. (A), (C) and (D) are all latches (the transparent latch is the D latch). "flip-flop" and "latch" are often used loosely in prose, but in timing questions the distinction decides whether data can leak through in the same cycle.
 `,
       },
       {
@@ -3300,7 +3300,7 @@ With J = K = 1 the JK toggles: $Q^{+} = JQ' + K'Q = Q'$, so 0 becomes 1 (and 1 w
 
 The launch edge takes $t_{cq}$ to change Q, the logic takes up to $t_{pd}$, and the capture register needs the data stable $t_{su}$ before the next edge; skew eats margin. (B) is the hold check (and contains the wrong parameters). (C) ignores the logic and clock-to-Q. (D) is backwards and would make faster logic require a slower clock.
 
-Trap: keep the setup and hold inequalities separate; only setup contains $T$.
+Keep the setup and hold inequalities separate; only setup contains $T$.
 `,
       },
       {
@@ -3312,7 +3312,7 @@ Trap: keep the setup and hold inequalities separate; only setup contains $T$.
 (D) removing the capture flip-flop`,
         answer: `The correct choice is **(B)**.
 
-The hold check is $t_{cq} + t_{cd} \\ge t_h + t_{skew}$: it contains no clock period, so slowing the clock (A) does nothing. Too-fast data or too much skew must be countered with extra path delay (buffers) or less skew. (C) makes setup worse, and (D) changes the architecture. Trap: hold violations are the ones that do not go away when you slow down.
+The hold check is $t_{cq} + t_{cd} \\ge t_h + t_{skew}$: it contains no clock period, so slowing the clock (A) does nothing. Too-fast data or too much skew must be countered with extra path delay (buffers) or less skew. (C) makes setup worse, and (D) changes the architecture. Hold violations are the ones that do not go away when you slow down.
 `,
       },
       {
@@ -3324,7 +3324,7 @@ The hold check is $t_{cq} + t_{cd} \\ge t_h + t_{skew}$: it contains no clock pe
 (D) 1 MHz`,
         answer: `The correct choice is **(C): 62.5 kHz**.
 
-Each of the 4 stages divides by 2, so the MSB is $10^6/2^4 = 62500$ Hz. (A) is after one stage, (B) after three, (D) the clock itself. Trap: the division factor is $2^{n}$, and the ripple delay (not the frequency division) limits how fast the clock may run.
+Each of the 4 stages divides by 2, so the MSB is $10^6/2^4 = 62500$ Hz. (A) is after one stage, (B) after three, (D) the clock itself. The division factor is $2^{n}$, and the ripple delay (not the frequency division) limits how fast the clock may run.
 `,
       },
       {
@@ -3338,7 +3338,7 @@ Each of the 4 stages divides by 2, so the MSB is $10^6/2^4 = 62500$ Hz. (A) is a
 
 Moore outputs are attached to states, so they change only at clock edges and are glitch-free to decode. (C) is a Mealy machine. (A) is a combinational circuit. (D) confuses the state update with the output function.
 
-Trap: in a state diagram, a Moore output is written inside the circle, a Mealy output on the arrow.
+In a state diagram, a Moore output is written inside the circle, a Mealy output on the arrow.
 `,
       },
       {
@@ -3350,7 +3350,7 @@ Trap: in a state diagram, a Moore output is written inside the circle, a Mealy o
 (D) 5`,
         answer: `The correct choice is **(C): 4**.
 
-States track the matched prefix: S0 (nothing), S1 ("1"), S2 ("10"), S3 ("101", output 1). S3 cannot be merged with a prefix state because its output differs. (B) 3 is what a Mealy version needs (the output can live on the completing transition). Trap: Moore generally needs one more state than Mealy for the same pattern, and overlap can reduce the count but here does not below 4.
+States track the matched prefix: S0 (nothing), S1 ("1"), S2 ("10"), S3 ("101", output 1). S3 cannot be merged with a prefix state because its output differs. (B) 3 is what a Mealy version needs (the output can live on the completing transition). Moore generally needs one more state than Mealy for the same pattern, and overlap can reduce the count but here does not below 4.
 `,
       },
       {
@@ -3362,7 +3362,7 @@ States track the matched prefix: S0 (nothing), S1 ("1"), S2 ("10"), S3 ("101", o
 (D) 16`,
         answer: `The correct choice is **(C): 8**.
 
-One-hot uses one flip-flop per state. (A) is the binary minimum $\\lceil\\log_2 8\\rceil = 3$. One-hot spends more flip-flops but usually has simpler next-state equations and faster paths. Trap: "minimum flip-flops" is binary encoding, not one-hot.
+One-hot uses one flip-flop per state. (A) is the binary minimum $\\lceil\\log_2 8\\rceil = 3$. One-hot spends more flip-flops but usually has simpler next-state equations and faster paths. "minimum flip-flops" is binary encoding, not one-hot.
 `,
       },
       {
@@ -3373,7 +3373,7 @@ Two latches in series with the same enable would both be transparent at once, so
 
 The classic fix is the master–slave pair: two latches with opposite enables (one transparent while the clock is high, the other while low), which together behave like an edge-triggered device.
 
-Trap: cascading latches with a common enable is a common "works in simulation, fails in timing" bug.
+Cascading latches with a common enable is a common "works in simulation, fails in timing" bug.
 `,
       },
       {
@@ -3387,7 +3387,7 @@ Trap: cascading latches with a common enable is a common "works in simulation, f
 
 (c) Each half has $t_{pd} = 2$ ns: $T \\ge 1.5 + 2 + 0.8 + 0.2 = 4.5$ ns, so $f_{max} \\approx 222.2$ MHz. Pipelining trades latency (one extra cycle) and area (one more register) for frequency.
 
-Trap: skew appears in both inequalities with different signs depending on its direction, and the hold check never uses $T$.
+Skew appears in both inequalities with different signs depending on its direction, and the hold check never uses $T$.
 `,
       },
       {
@@ -3407,7 +3407,7 @@ Encode S0 = 00, S1 = 01, S2 = 10 (Q1Q0). Table ($Q_1Q_0$, X → next):
 K-map results: $D_1 = Q_1'Q_0X'$ and $D_0 = X(Q_1' + Q_0')$, output $Z = Q_1$.
 Trace 101: 00 → 01 → 10 (Z=1) → 01. ✓
 
-Trap: after 10, a 1 must return to S1 (overlap), not S0; and unused state 11 is given a recovery transition.
+After 10, a 1 must return to S1 (overlap), not S0; and unused state 11 is given a recovery transition.
 `,
       },
       {
@@ -3427,7 +3427,7 @@ $P_1 = \\{A\\}, \\{C\\}, \\{B, D\\}$; refining again gives the same blocks (B, D
 
 A: 0→BD, 1→C, Z=0; C: 0→A, 1→C, Z=0; BD: 0→BD, 1→BD, Z=1.
 
-Trap: comparing only current outputs is not enough; equivalence needs equal next-state blocks for every input too.
+Comparing only current outputs is not enough; equivalence needs equal next-state blocks for every input too.
 `,
       },
       {
@@ -3441,7 +3441,7 @@ Trap: comparing only current outputs is not enough; equivalence needs equal next
 
 (c) Because 0000 is a fixed point of the ring shift: once all flip-flops are zero, the counter never leaves. It must be initialised, or the logic must force a 1 on startup (self-starting variant). The Johnson counter has no such bad state here: all 16 codes split into two 8-cycles, and 0000 is on one of them.
 
-Trap: a ring counter of n bits has n valid states out of $2^{n}$; the rest are invalid and need recovery.
+A ring counter of n bits has n valid states out of $2^{n}$; the rest are invalid and need recovery.
 `,
       },
       {
@@ -3455,7 +3455,7 @@ Trap: a ring counter of n bits has n valid states out of $2^{n}$; the rest are i
 
 (c) Not with 16 independent synchronisers: bits can resolve in different cycles and produce a value that never existed. Use a Gray-coded counter (one bit changes at a time), a handshake (request/acknowledge), or an asynchronous FIFO with Gray pointers.
 
-Trap: a synchroniser is safe for a single bit; buses need a coherent crossing scheme.
+A synchroniser is safe for a single bit; buses need a coherent crossing scheme.
 `,
       },
     ],
@@ -3480,7 +3480,7 @@ Trap: a synchroniser is safe for a single bit; buses need a coherent crossing sc
       `Encodings: binary ⌈log₂S⌉ flip-flops; one-hot S; Johnson n for 2n states; ring n for n states; Gray when adjacent states should differ in one bit.`,
       `Sequence detectors: state = length of the matched prefix; overlap transitions use the longest suffix that is still a prefix. Moore usually needs one more state than Mealy.`,
       `Unused states: never treat them as don't-cares without checking that the machine cannot lock into a closed loop outside the valid states.`,
-      `Trap list: latch ≠ flip-flop; setup ≠ hold; Moore adds a cycle of latency; one-hot is not minimum flip-flops; a synchroniser is not a bus solution; ripple outputs are not simultaneous.`,
+      `latch ≠ flip-flop; setup ≠ hold; Moore adds a cycle of latency; one-hot is not minimum flip-flops; a synchroniser is not a bus solution; ripple outputs are not simultaneous.`,
       `Exam approach: count flip-flops first, trace one input string through the options, draw the edge-by-edge waveform for timing, and always test the unused states.`,
     ],
     recap: `Sequential circuits add memory, and with it the notion of state. The primitive is the latch, built from cross-coupled gates: feedback plus a stable pair of outputs. Level-sensitive latches are simple but transparent, so practical designs use edge-triggered flip-flops, whose characteristic equations (D, JK, T, SR) and excitation tables convert a desired transition into the required inputs.

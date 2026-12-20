@@ -67,6 +67,7 @@ import { mlSystemDesign } from './lessons/ml-system-design.js';
 import { aiCareerAccelerator } from './lessons/ai-career-accelerator.js';
 import { aiSafetyResponsibleMl } from './lessons/ai-safety-responsible-ml.js';
 import { aiCapstoneProjects } from './lessons/ai-capstone-projects.js';
+import { principalRewrites } from './lessons/principal-rewrites.js';
 
 export const TOPIC_LESSONS: Record<string, TopicLesson> = {
   ...engineeringMathematics,
@@ -107,6 +108,7 @@ export const TOPIC_LESSONS: Record<string, TopicLesson> = {
   ...aiCareerAccelerator,
   ...aiSafetyResponsibleMl,
   ...aiCapstoneProjects,
+  ...principalRewrites,
 };
 
 export function lessonFor(topicId: string): TopicLesson | undefined {
