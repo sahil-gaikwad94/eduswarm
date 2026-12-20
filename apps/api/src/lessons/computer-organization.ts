@@ -55,9 +55,9 @@ An ISA specifies:
 
 The **programmer's model** is what code can see; branch predictors, caches, pipeline registers and reorder buffers are microarchitectural and invisible (except through performance). This separation is why the same binary runs on processors of different generations and speeds.
 
-> **Common trap.** Confusing ISA with implementation. Clock frequency, number of pipeline stages and cache size are not part of the ISA.
+> **Common mistake.** Confusing ISA with implementation. Clock frequency, number of pipeline stages and cache size are not part of the ISA.
 
-**Quick self-check.** Two processors at 1 GHz and 3 GHz can implement the same ISA; the faster one is a better microarchitecture, not a different architecture.`,
+**Check.** Two processors at 1 GHz and 3 GHz can implement the same ISA; the faster one is a better microarchitecture, not a different architecture.`,
       },
       {
         title: "RISC versus CISC",
@@ -73,9 +73,9 @@ No side wins in principle. Modern x86 decodes complex instructions into RISC-lik
 
 **Code size matters** for embedded caches and memory bandwidth (CISC's variable length wins), while decode complexity and scheduling favour fixed length (RISC).
 
-> **Common traps.** "RISC always executes faster" is false without the full product; and "RISC has fewer instructions" confuses the *size of the instruction set* with the *number executed by a program*.
+> **Common mistakes.** "RISC always executes faster" is false without the full product; and "RISC has fewer instructions" confuses the *size of the instruction set* with the *number executed by a program*.
 
-**Quick self-check.** If a CISC program has 100 instructions at CPI 3 and a RISC program 160 instructions at CPI 1.2, the cycle counts are 300 versus 192: here RISC wins, but different CPI values could reverse it.`,
+**Check.** If a CISC program has 100 instructions at CPI 3 and a RISC program 160 instructions at CPI 1.2, the cycle counts are 300 versus 192: here RISC wins, but different CPI values could reverse it.`,
       },
       {
         title: "Machine state: registers, PC, stack and flags",
@@ -95,9 +95,9 @@ No side wins in principle. Modern x86 decodes complex instructions into RISC-lik
 
 **Visible versus internal.** Registers and memory are part of the programmer's model; pipeline latches and TLB entries are not.
 
-> **Common traps.** Thinking the PC points at the executing instruction (it usually points at the next one by the time operands are fetched), and reversing the SP update order for push.
+> **Common mistakes.** Thinking the PC points at the executing instruction (it usually points at the next one by the time operands are fetched), and reversing the SP update order for push.
 
-**Quick self-check.** With SP = 1000 and 4-byte words, after pushing 7 the value is at M[996] and SP = 996; popping returns 7 and SP = 1000.`,
+**Check.** With SP = 1000 and 4-byte words, after pushing 7 the value is at M[996] and SP = 996; popping returns 7 and SP = 1000.`,
       },
       {
         title: "Instruction formats and k-address styles",
@@ -114,9 +114,9 @@ So fewer addresses per instruction means more instructions per program, but each
 
 **Encoding.** A fixed-length format wastes bits on small opcodes and immediates; a variable-length format saves space but makes decoding harder (you may not know the length until the opcode is decoded). Fields must be wide enough for the registers and immediates they name: a machine with 32 registers needs 5-bit register fields, and an opcode for $2^{6}$ operations needs 6 bits.
 
-> **Common traps.** Counting MOVs as free (they are instructions), and forgetting that 2-address form destroys a source.
+> **Common mistakes.** Counting MOVs as free (they are instructions), and forgetting that 2-address form destroys a source.
 
-**Quick self-check.** For \`X = A + B + C\`, 3-address needs 2 ADDs; 2-address needs \`MOV R1,A; ADD R1,B; ADD R1,C; MOV X,R1\` (4, or 3 if the result may stay in R1); 1-address needs \`LOAD A; ADD B; ADD C; STORE X\` (4); and a stack needs \`PUSH A; PUSH B; ADD; PUSH C; ADD; POP X\` (6).`,
+**Check.** For \`X = A + B + C\`, 3-address needs 2 ADDs; 2-address needs \`MOV R1,A; ADD R1,B; ADD R1,C; MOV X,R1\` (4, or 3 if the result may stay in R1); 1-address needs \`LOAD A; ADD B; ADD C; STORE X\` (4); and a stack needs \`PUSH A; PUSH B; ADD; PUSH C; ADD; POP X\` (6).`,
       },
       {
         title: "Operands, effective addresses and the instruction cycle",
@@ -141,9 +141,9 @@ The distinction EA versus operand is the most-tested idea: $EA$ is an address, t
 
 In a load–store machine the operand fetch stage may access memory only for LOAD/STORE; in a register–memory machine any instruction might. Either way, the instruction cycle is fetch → decode → EA computation → operand fetch → execute → write back.
 
-> **Common traps.** Saying "the operand is 100" when 100 is the EA; treating PC-relative as absolute (the PC has already advanced); and counting memory accesses for the instruction fetch itself when the question asks about operand accesses (read the wording).
+> **Common mistakes.** Saying "the operand is 100" when 100 is the EA; treating PC-relative as absolute (the PC has already advanced); and counting memory accesses for the instruction fetch itself when the question asks about operand accesses (read the wording).
 
-**Quick self-check.** \`LOAD R1, 100(R2)\` with R2 = 40: EA = 140, operand = M[140], one operand memory access.`,
+**Check.** \`LOAD R1, 100(R2)\` with R2 = 40: EA = 140, operand = M[140], one operand memory access.`,
       },
       {
         title: "Addressing modes",
@@ -171,9 +171,9 @@ In a load–store machine the operand fetch stage may access memory only for LOA
 
 **Why so many?** Each balances instruction bits, memory traffic and flexibility. Immediate and register are cheapest; direct needs a full address field; indirect adds a second memory read but allows a pointer to change without rewriting the instruction; indexed and base-displacement let one instruction serve a whole array or record by varying a register.
 
-> **Common traps.** Indexed and base+displacement are the same arithmetic with different intent (index is scaled element number, base is a frame pointer). PC-relative is relative to the *updated* PC, not to the branch's own address. Autoincrement changes the register as a side effect.
+> **Common mistakes.** Indexed and base+displacement are the same arithmetic with different intent (index is scaled element number, base is a frame pointer). PC-relative is relative to the *updated* PC, not to the branch's own address. Autoincrement changes the register as a side effect.
 
-**Quick self-check.** \`LOAD R1, (R2)+\` with R2 = 100 loads M[100] and leaves R2 = 101 (for byte addressing with a 1-byte element).`,
+**Check.** \`LOAD R1, (R2)+\` with R2 = 100 loads M[100] and leaves R2 = 101 (for byte addressing with a 1-byte element).`,
       },
       {
         title: "Comparing modes: cost and use cases",
@@ -202,9 +202,9 @@ For an instruction like \`ADD R1, <operand>\`, add one access for the operand fe
 - branch target → PC-relative;
 - local variable → SP-relative.
 
-> **Common traps.** Double indirection counted as one access, forgetting the register update of autoincrement, and treating a displacement as a full address.
+> **Common mistakes.** Double indirection counted as one access, forgetting the register update of autoincrement, and treating a displacement as a full address.
 
-**Quick self-check.** \`ADD R1, @100\` costs 2 operand memory accesses (read M[100] to get the EA, then read the operand). \`ADD R1, 100(R2)\` costs 1.`,
+**Check.** \`ADD R1, @100\` costs 2 operand memory accesses (read M[100] to get the EA, then read the operand). \`ADD R1, 100(R2)\` costs 1.`,
       },
       {
         title: "Instruction encoding and bit budgets",
@@ -229,9 +229,9 @@ The register fields are 5 bits because the ISA has 32 registers; the immediate i
 
 **Size trade-offs.** Fixed-length instructions simplify fetch and decode (the PC advances by a constant); variable-length instructions save code size but need more decode logic and can straddle word boundaries.
 
-> **Common traps.** Fields that overlap beyond the word size, forgetting padding/alignment bits, and assuming an immediate is unsigned when the instruction sign-extends it.
+> **Common mistakes.** Fields that overlap beyond the word size, forgetting padding/alignment bits, and assuming an immediate is unsigned when the instruction sign-extends it.
 
-**Quick self-check.** 32 registers need 5-bit fields; 6-bit opcode plus two 5-bit registers plus a 16-bit immediate is $6+10+16 = 32$ bits exactly.`,
+**Check.** 32 registers need 5-bit fields; 6-bit opcode plus two 5-bit registers plus a 16-bit immediate is $6+10+16 = 32$ bits exactly.`,
       },
       {
         title: "Byte addressing, endianness and alignment",
@@ -254,9 +254,9 @@ Big-endian puts the most significant byte first (network order, many embedded CP
 
 **Arrays.** Element $i$ of an array of 4-byte integers starting at $B$ lives at $B + 4i$: this is exactly the indexed addressing mode with a scale factor.
 
-> **Common traps.** Assuming endianness changes numeric arithmetic (it does not, only the byte layout), and forgetting struct padding when computing offsets.
+> **Common mistakes.** Assuming endianness changes numeric arithmetic (it does not, only the byte layout), and forgetting struct padding when computing offsets.
 
-**Quick self-check.** On a little-endian machine, the low byte of \`0x12345678\`, \`0x78\`, is at the lowest address 100.`,
+**Check.** On a little-endian machine, the low byte of \`0x12345678\`, \`0x78\`, is at the lowest address 100.`,
       },
       {
         title: "Stack machines and postfix evaluation",
@@ -272,9 +272,9 @@ Big-endian puts the most significant byte first (network order, many embedded CP
 
 **Useful stack operations.** \`DUP\` (duplicate top), \`SWAP\`, \`OVER\`, \`ROT\`, and \`PUSH/POP\` for transferring to registers.
 
-> **Common traps.** Operand order for non-commutative operations: postfix \`a b −\` means $a - b$, because $b$ was pushed last and is popped first. And \`a b c + *\` is $a \\cdot (b + c)$, not $(a+b)\\cdot c$, so evaluate step by step.
+> **Common mistakes.** Operand order for non-commutative operations: postfix \`a b −\` means $a - b$, because $b$ was pushed last and is popped first. And \`a b c + *\` is $a \\cdot (b + c)$, not $(a+b)\\cdot c$, so evaluate step by step.
 
-**Quick self-check.** \`5 2 3 * −\` = $5 - (2\\cdot3) = -1$; \`2 3 * 5 −\` = $6 - 5 = 1$.`,
+**Check.** \`5 2 3 * −\` = $5 - (2\\cdot3) = -1$; \`2 3 * 5 −\` = $6 - 5 = 1$.`,
       },
       {
         title: "Instruction counts, CPI and timing",
@@ -297,9 +297,9 @@ Example: $10^{6}$ instructions, average CPI $1.5$, clock $2$ GHz ⇒ $1.5\\times
 
 **ISA versus microarchitecture in the formula.** The ISA fixes the instruction count for a given compiler (roughly), the microarchitecture fixes CPI and frequency. RISC/CISC arguments are really about which product is smaller.
 
-> **Common traps.** Forgetting that variable-length instructions advance the PC by their size, not by 1; counting memory accesses without the fetch when the question asks with it; and mixing nanoseconds with gigahertz (1 GHz = 1 ns per cycle).
+> **Common mistakes.** Forgetting that variable-length instructions advance the PC by their size, not by 1; counting memory accesses without the fetch when the question asks with it; and mixing nanoseconds with gigahertz (1 GHz = 1 ns per cycle).
 
-**Quick self-check.** A \`LOAD\` with an indirect operand has 3 memory accesses total (fetch, pointer, data), while \`ADD R1, R2\` has 1.`,
+**Check.** A \`LOAD\` with an indirect operand has 3 memory accesses total (fetch, pointer, data), while \`ADD R1, R2\` has 1.`,
       },
       {
         title: "An ISA exam checklist",
@@ -307,7 +307,7 @@ Example: $10^{6}$ instructions, average CPI $1.5$, clock $2$ GHz ⇒ $1.5\\times
 
 **One question, six readings.** For any instruction, identify: (1) the ISA (what it means), (2) the format (where the fields are), (3) the mode (how EA is computed), (4) the memory accesses, (5) the register/memory changes, and (6) the timing. Most ISA questions are one of these six.
 
-**The trap list.**
+**Mistakes to avoid.**
 - EA is not the operand: \`100\` names an address, \`M[100]\` is the data.
 - Indirect addressing costs two operand accesses, not one.
 - PC-relative uses the updated PC, and it is what makes code position-independent.
@@ -325,7 +325,7 @@ Example: $10^{6}$ instructions, average CPI $1.5$, clock $2$ GHz ⇒ $1.5\\times
 
 **Exam strategy.** Write the fields, compute the EA, count the accesses, then evaluate the operand. For encoding questions, add the field widths and compare to the word size. For endianness, write the bytes in address order. For stack questions, evaluate step by step on paper.
 
-**Quick self-check.** \`LOAD R1, @100\` with M[100] = 120 and M[120] = 7: EA = 120, operand = 7, 2 operand accesses.`,
+**Check.** \`LOAD R1, @100\` with M[100] = 120 and M[120] = 7: EA = 120, operand = 7, 2 operand accesses.`,
       },
     ],
     worked: [
@@ -343,7 +343,7 @@ Final: R1 = 126, R2 = 41, R3 = 12, M[206] = 114.
 
 Total operand memory accesses: $1 + 0 + 2 + 1 + 0 = 4$ (add 5 instruction fetches if the question includes them).
 
-**Lesson.** Each mode contributes its own access count, and autoincrement changes a register even though the instruction is a LOAD. Always track both memory and registers.`,
+Each mode contributes its own access count, and autoincrement changes a register even though the instruction is a LOAD. Always track both memory and registers.`,
       },
       {
         title: "Effective addresses for every mode",
@@ -363,7 +363,7 @@ Total operand memory accesses: $1 + 0 + 2 + 1 + 0 = 4$ (add 5 instruction fetche
 
 **Key distinctions.** The EA is the same arithmetic for indexed and base+displacement; only the intent differs. Indirect is the only mode whose EA requires reading memory, so it is the only one with two operand accesses. Immediate and register modes have no EA at all. PC-relative uses the updated PC, which is why the same instruction relocated to another address still reaches the same target.
 
-**Quick check.** \`100(R2)\` with R2 = 40 gives 140, and if M[140] = 89 then the operand is 89, not 140.`,
+**Check.** \`100(R2)\` with R2 = 40 gives 140, and if M[140] = 89 then the operand is 89, not 140.`,
       },
       {
         title: "Fitting fields into 16 bits",
@@ -377,7 +377,7 @@ Total operand memory accesses: $1 + 0 + 2 + 1 + 0 = 4$ (add 5 instruction fetche
 
 **Observations.** Every extra register bit doubles the register file and takes one bit from somewhere else. The opcode width sets the base instruction count, the register width sets the machine's state, and the immediate width sets the constant range. There is no free bit: the total must equal the instruction length exactly.
 
-**Quick check.** Design 2: $6 + 5 + 5 = 16$ ✓, with $2^5 = 32$ registers and $2^6 = 64$ opcodes.`,
+**Check.** Design 2: $6 + 5 + 5 = 16$ ✓, with $2^5 = 32$ registers and $2^6 = 64$ opcodes.`,
       },
       {
         title: "Counting instructions through opcode escapes",
@@ -393,7 +393,7 @@ So the instruction space is layered: fewer operands, more possible operations. T
 
 **Check.** Total distinct instructions if all layers are used: $8 + 63 + 511$ (keeping one escape at each level) or $8 + 64 + 512$ if the escape layers are counted fully. The exam convention matters: usually "how many can be added" means keeping one escape.
 
-**Lesson.** An opcode field is not a fixed-size resource once escapes are allowed; the encoding tree trades operand fields for opcode depth.`,
+An opcode field is not a fixed-size resource once escapes are allowed; the encoding tree trades operand fields for opcode depth.`,
       },
       {
         title: "Bytes, alignment and address-space size",
@@ -416,7 +416,7 @@ So the instruction space is layered: fewer operands, more possible operations. T
 
 **Array arithmetic.** An \`int\` array at 100 (4 bytes each): element 3 is at $100 + 4\\cdot3 = 112$, which is the indexed addressing mode with a scale of 4.
 
-**Lesson.** Endianness is a byte-order convention, not a different integer; alignment and addressability decide the size of the space and the cost of access.`,
+Endianness is a byte-order convention, not a different integer; alignment and addressability decide the size of the space and the cost of access.`,
       },
       {
         title: "One expression in four instruction styles",
@@ -432,7 +432,7 @@ So the instruction space is layered: fewer operands, more possible operations. T
 
 **Checks.** The stack version is the postfix form \`A B + C D − *\`: evaluate left to right: (A+B), then (C−D), then multiply. The 2-address MUL overwrites R1, which is why the final MOV is needed. The 1-address accumulator needs a temporary T because the second subexpression overwrites the accumulator.
 
-**Lesson.** More operands per instruction means fewer instructions, but also wider instructions and more register fields. The stack is the extreme: shortest instructions, most of them, and the simplest hardware.`,
+More operands per instruction means fewer instructions, but also wider instructions and more register fields. The stack is the extreme: shortest instructions, most of them, and the simplest hardware.`,
       },
     ],
     exam: [
@@ -447,7 +447,7 @@ So the instruction space is layered: fewer operands, more possible operations. T
 
 Indirect reads the pointer from memory to get the effective address, then reads the operand at that address: 2 accesses. Direct, register indirect and indexed each compute the EA without a memory read (from the instruction field, a register, or a sum), so they need 1.
 
-Trap: register indirect looks like indirect but the pointer lives in a register, so it costs one access.
+Register indirect looks like indirect but the pointer lives in a register, so it costs one access.
 `,
       },
       {
@@ -461,7 +461,7 @@ Trap: register indirect looks like indirect but the pointer lives in a register,
 
 EA = 100 + 40 = 140, and the operand is M[140] = 89.
 
-(A) is the displacement, (B) the register value, (C) the effective address itself. Trap: EA and operand are different objects; the instruction loads the content at the EA.
+(A) is the displacement, (B) the register value, (C) the effective address itself. EA and operand are different objects; the instruction loads the content at the EA.
 `,
       },
       {
@@ -478,7 +478,7 @@ EA = 100 + 40 = 140, and the operand is M[140] = 89.
 
 (B) would be true if the 3-address result had to be moved and the accumulator needed a temporary, but for this simple expression it does not. (C) and (D) reverse the relationship.
 
-Trap: count the LOAD/STORE that the accumulator form forces, and remember that a register-only 3-address form would also need loads.
+Count the LOAD/STORE that the accumulator form forces, and remember that a register-only 3-address form would also need loads.
 `,
       },
       {
@@ -490,7 +490,7 @@ Trap: count the LOAD/STORE that the accumulator form forces, and remember that a
 (D) 4 G words of 32 bits`,
         answer: `The correct choice is **(A): 4 GiB**.
 
-$2^{32}$ byte addresses = 4 GiB = 4 × 2³⁰ bytes. (D) confuses bytes with words: as 4-byte words it would be $2^{30}$ words = 1 G words. (B) is $2^{32}$ bits. Trap: address width counts addresses, and byte addressing makes each address one byte.
+$2^{32}$ byte addresses = 4 GiB = 4 × 2³⁰ bytes. (D) confuses bytes with words: as 4-byte words it would be $2^{30}$ words = 1 G words. (B) is $2^{32}$ bits. Address width counts addresses, and byte addressing makes each address one byte.
 `,
       },
       {
@@ -504,7 +504,7 @@ $2^{32}$ byte addresses = 4 GiB = 4 × 2³⁰ bytes. (D) confuses bytes with wor
 
 Little-endian stores the least significant byte first: 100:78, 101:56, 102:34, 103:12. (A) is big-endian, (C) is the second byte, (D) is the big-endian placement of the low byte.
 
-Trap: endianness changes byte order only; the numeric value is the same when loaded as a 32-bit word.
+Endianness changes byte order only; the numeric value is the same when loaded as a 32-bit word.
 `,
       },
       {
@@ -518,7 +518,7 @@ Trap: endianness changes byte order only; the numeric value is the same when loa
 
 A relative displacement reaches the target from wherever the code is loaded, so a program works at any address without relocation (and the displacement field can be small). (A) is false: it still stores a displacement. (C) is false: it costs the same access as direct. (D) is false and undesirable.
 
-Trap: the PC value used is the updated one (next instruction), not the branch's own address.
+The PC value used is the updated one (next instruction), not the branch's own address.
 `,
       },
       {
@@ -530,7 +530,7 @@ Trap: the PC value used is the updated one (next instruction), not the branch's 
 (D) 30 bits`,
         answer: `The correct choice is **(C): 32 bits**.
 
-$6 + 5 + 5 + 16 = 32$. Field widths add; there is no overlap. (B) forgets one register field, (D) forgets the opcode. Trap: in a real format some fields are shared or absent per instruction type, but the maximum length must hold all of them.
+$6 + 5 + 5 + 16 = 32$. Field widths add; there is no overlap. (B) forgets one register field, (D) forgets the opcode. In a real format some fields are shared or absent per instruction type, but the maximum length must hold all of them.
 `,
       },
       {
@@ -544,7 +544,7 @@ $6 + 5 + 5 + 16 = 32$. Field widths add; there is no overlap. (B) forgets one re
 
 Load–store (register–register) ISAs keep memory access confined to explicit LOAD/STORE instructions, which makes instruction lengths regular and pipelines simpler. (A) describes a register–memory ISA (like x86's memory operands). (C) and (D) are nonsense.
 
-Trap: an instruction that mentions memory in its addressing mode is not necessarily allowed in every ISA.
+An instruction that mentions memory in its addressing mode is not necessarily allowed in every ISA.
 `,
       },
       {
@@ -561,7 +561,7 @@ Final: R1 = 114, R2 = 40, R3 = 60, M[206] = 114, M[140] = 89, M[40] = 12.
 
 Total operand accesses: 1 + 0 + 2 = 3 (plus 3 instruction fetches if counted).
 
-Trap: indirect STORE still needs the pointer read; do not count it as one access.
+Indirect STORE still needs the pointer read; do not count it as one access.
 `,
       },
       {
@@ -575,7 +575,7 @@ Trap: indirect STORE still needs the pointer read; do not count it as one access
 
 (c) Reserve one of the 64 as an escape: $63 \\times 2^3 = 504$ zero-register operations (or $64 \\times 8 = 512$ if the escape itself is counted at the next level).
 
-Trap: bits freed at one level become opcode bits at the next; the total instruction length stays 12.
+Bits freed at one level become opcode bits at the next; the total instruction length stays 12.
 `,
       },
       {
@@ -586,7 +586,7 @@ Trap: bits freed at one level become opcode bits at the next; the total instruct
 
 (c) $2^{20}$ bytes = 1 MiB; in 4-byte words, $2^{20}/4 = 2^{18} = 262144$ words.
 
-Trap: alignment is about the address modulo the access size, and the address space size depends on addressability (bytes vs words).
+Alignment is about the address modulo the access size, and the address space size depends on addressability (bytes vs words).
 `,
       },
       {
@@ -596,7 +596,7 @@ Careful with order: \`6 2 3 * −\` = 6 − (2·3) = 0. Then \`4 +\` = 4.
 
 **Infix to postfix:** \`(A − B) * (C + D)\` → \`A B − C D + *\`.
 
-Trap: for \`−\` the second pushed operand is the subtrahend: \`a b −\` is a − b. Evaluate on paper with a stack column.
+For \`−\` the second pushed operand is the subtrahend: \`a b −\` is a − b. Evaluate on paper with a stack column.
 `,
       },
       {
@@ -607,7 +607,7 @@ Trap: for \`−\` the second pushed operand is the subtrahend: \`a b −\` is a 
 
 **Time:** CISC $300/10^{9}$ = 300 ns; RISC $200/1.2\\times10^{9}$ ≈ 166.7 ns. RISC is about 1.8× faster despite 1.6× more instructions, because its CPI and frequency are better.
 
-Trap: comparing instruction counts alone (CISC has fewer) or bytes alone (CISC is smaller). Performance is cycles × cycle time, and the ISA affects both instructions and CPI.
+Comparing instruction counts alone (CISC has fewer) or bytes alone (CISC is smaller). Performance is cycles × cycle time, and the ISA affects both instructions and CPI.
 `,
       },
     ],
@@ -631,7 +631,7 @@ Trap: comparing instruction counts alone (CISC has fewer) or bytes alone (CISC i
       `Memory accesses per instruction = instruction fetch + operand reads/writes; indirect adds one read.`,
       `Cycles = Σ CPIᵢ × countᵢ; time = cycles / clock. The ISA shapes instruction count and encoding size; the microarchitecture shapes CPI and clock rate.`,
       `Load-store ISA: only LOAD/STORE touch memory. Register-memory ISA: arithmetic can name memory operands.`,
-      `Trap list: EA ≠ operand; indirect costs two accesses; PC-relative uses the updated PC; endianness does not change the value; unaligned accesses may fault; 2-address destroys a source; MOV/LOAD/STORE are real instructions.`,
+      `EA ≠ operand; indirect costs two accesses; PC-relative uses the updated PC; endianness does not change the value; unaligned accesses may fault; 2-address destroys a source; MOV/LOAD/STORE are real instructions.`,
       `Exam strategy: write the fields, compute the EA, count the accesses, evaluate the operand; for encoding add the widths; for endianness write bytes in address order; for stacks evaluate step by step.`,
     ],
     recap: `An ISA is the stable contract between software and hardware, and this chapter is its vocabulary. The machine state (registers, PC, stack pointer, flags) plus memory is what a program can see and change; everything else is implementation. Instruction formats decide how many operands are named explicitly: three-address is compact in instructions but wide in bits, while stack machines are the other extreme, with short instructions and a lot of them.
@@ -822,9 +822,9 @@ The design flow is therefore:
 
 **Example.** \`ADD R1,R2,R3\` needs: read R2, R3; ALU add; write R1. So \`RegWrite = 1\`, \`RegDst = 1\` (destination is rd), \`ALUSrc = 0\` (second ALU operand from the register file), \`MemRead = MemWrite = Branch = 0\`, \`MemToReg = 0\` (write the ALU result), \`ALUOp = ADD\`. Every bit of that list is a statement about the path, not about the data.
 
-> **Common trap.** Thinking the control unit computes the sum or knows the register values: it only asserts signals; the ALU does the arithmetic.
+> **Common mistake.** Thinking the control unit computes the sum or knows the register values: it only asserts signals; the ALU does the arithmetic.
 
-**Quick self-check.** Which control signals does \`STORE\` assert? \`MemWrite = 1\`, \`ALUSrc = 1\` (address = rs + imm), \`RegWrite = 0\`, \`Branch = 0\`, \`ALUOp = ADD\`.`,
+**Check.** Which control signals does \`STORE\` assert? \`MemWrite = 1\`, \`ALUSrc = 1\` (address = rs + imm), \`RegWrite = 0\`, \`Branch = 0\`, \`ALUOp = ADD\`.`,
       },
       {
         title: "The single-cycle datapath",
@@ -846,9 +846,9 @@ The design flow is therefore:
 
 **One clock, one instruction.** There are no registers between the stages, so the whole path must settle within one clock period. That is generous for an ADD and expensive for a LOAD, and the clock must accommodate the worst case. This is exactly why multi-cycle and pipelined designs exist.
 
-> **Common traps.** Thinking every instruction uses every block (BEQ skips data memory and writeback); forgetting that the register write happens at the edge while reads are combinational; and mixing up which MUX selects what (\`RegDst\` picks the destination register, \`MemToReg\` picks the write data).
+> **Common mistakes.** Thinking every instruction uses every block (BEQ skips data memory and writeback); forgetting that the register write happens at the edge while reads are combinational; and mixing up which MUX selects what (\`RegDst\` picks the destination register, \`MemToReg\` picks the write data).
 
-**Quick self-check.** For \`ADDI R1,R2,8\`, \`ALUSrc = 1\` and \`RegDst = 0\`; for \`ADD R1,R2,R3\`, both are 1/0 the other way (\`RegDst = 1\`, \`ALUSrc = 0\`).`,
+**Check.** For \`ADDI R1,R2,8\`, \`ALUSrc = 1\` and \`RegDst = 0\`; for \`ADD R1,R2,R3\`, both are 1/0 the other way (\`RegDst = 1\`, \`ALUSrc = 0\`).`,
       },
       {
         title: "Register file and timing",
@@ -863,9 +863,9 @@ The register file is built from an array of flip-flops or latches plus two large
 
 \`RegWrite\` is the single write-enable; \`RegDst\` chooses whether the destination index comes from \`rt\` or \`rd\`. A write with \`RegWrite = 0\` does nothing, which is why instructions like STORE and BEQ leave the register file unchanged.
 
-> **Common traps.** Treating a read as a clocked operation; expecting a same-cycle write to be visible to that cycle's read; and forgetting that R0 is often hard-wired to zero in some ISAs (MIPS), which the datapath must enforce.
+> **Common mistakes.** Treating a read as a clocked operation; expecting a same-cycle write to be visible to that cycle's read; and forgetting that R0 is often hard-wired to zero in some ISAs (MIPS), which the datapath must enforce.
 
-**Quick self-check.** If R2 = 7 and \`ADD R2,R1,R3\` is in the execute stage, the register file still returns 7 for R2 until the next edge; only then does the write become visible.`,
+**Check.** If R2 = 7 and \`ADD R2,R1,R3\` is in the execute stage, the register file still returns 7 for R2 until the next edge; only then does the write become visible.`,
       },
       {
         title: "The ALU: operations and flags",
@@ -885,9 +885,9 @@ The register file is built from an array of flip-flops or latches plus two large
 
 **Example.** $A = 0110$ (6), $B = 0011$ (3): ADD gives 1001 (9), SUB gives 0011 (3) with $Z = 0$, AND gives 0010, SLT (signed) gives 0 because $6 > 3$; with $A = 0011, B = 0110$, SLT gives 1.
 
-> **Common traps.** Confusing carry with overflow (unsigned versus signed), and forgetting that the zero flag is the result of the ALU operation, not of the operand comparison unless the ALU is subtracting.
+> **Common mistakes.** Confusing carry with overflow (unsigned versus signed), and forgetting that the zero flag is the result of the ALU operation, not of the operand comparison unless the ALU is subtracting.
 
-**Quick self-check.** To implement \`BEQ R1,R2\`, the ALU must subtract and test $Z$; \`Branch = 1\`, and \`PCSrc = Branch AND Z\`.`,
+**Check.** To implement \`BEQ R1,R2\`, the ALU must subtract and test $Z$; \`Branch = 1\`, and \`PCSrc = Branch AND Z\`.`,
       },
       {
         title: "ALU control: two-level decoding",
@@ -907,9 +907,9 @@ For R-type, funct \`100000\` → ADD, \`100010\` → SUB, \`100100\` → AND, \`
 
 **Why two levels?** It separates "what class of instruction" (decode once, shared) from "which variant" (only for R-type), and it keeps the main control table small.
 
-> **Common traps.** Giving \`lw\`/\`sw\` a SUB (the address needs ADD), and giving \`beq\` an ADD (the comparison needs SUB to set the zero flag). Also, SLT must be signed for \`slt\` and unsigned for \`sltu\`, using different bits of the subtraction result.
+> **Common mistakes.** Giving \`lw\`/\`sw\` a SUB (the address needs ADD), and giving \`beq\` an ADD (the comparison needs SUB to set the zero flag). Also, SLT must be signed for \`slt\` and unsigned for \`sltu\`, using different bits of the subtraction result.
 
-**Quick self-check.** For \`BEQ\`, \`ALUOp = 01\`, so the ALU subtracts and \`Z\` reports whether the registers were equal.`,
+**Check.** For \`BEQ\`, \`ALUOp = 01\`, so the ALU subtracts and \`Z\` reports whether the registers were equal.`,
       },
       {
         title: "Main control and the control-signal table",
@@ -934,9 +934,9 @@ For R-type, funct \`100000\` → ADD, \`100010\` → SUB, \`100100\` → AND, \`
 
 **Don't-cares.** For SW, \`RegDst\` and \`MemToReg\` do not matter because \`RegWrite = 0\`. Writing x lets the minimiser choose either value, which can simplify the equations; a careless x can also create a wrong signal if another instruction shares the term.
 
-> **Common traps.** Setting \`MemRead\` and \`MemWrite\` together (a real conflict in a single-ported memory), and forgetting \`RegWrite = 0\` for STORE.
+> **Common mistakes.** Setting \`MemRead\` and \`MemWrite\` together (a real conflict in a single-ported memory), and forgetting \`RegWrite = 0\` for STORE.
 
-**Quick self-check.** Which row has \`MemToReg = 1\`? Only LW, because only it writes memory data into a register.`,
+**Check.** Which row has \`MemToReg = 1\`? Only LW, because only it writes memory data into a register.`,
       },
       {
         title: "Multiplexers as routing",
@@ -951,9 +951,9 @@ Each MUX adds a small delay to its path, and each select line is one more bit of
 
 **A routing mistake in words:** if \`RegDst\` were 0 for an R-type ADD, the sum would be written into the register named by \`rt\` instead of \`rd\`, silently corrupting a different register. The arithmetic would be right and the destination wrong: the classic datapath bug.
 
-> **Common traps.** Reversing a select convention (0 = first input, always); forgetting \`PCSrc\` is a *function* of \`Branch\` and \`Z\`, not an independent control bit; and ignoring MUX delay in the critical path.
+> **Common mistakes.** Reversing a select convention (0 = first input, always); forgetting \`PCSrc\` is a *function* of \`Branch\` and \`Z\`, not an independent control bit; and ignoring MUX delay in the critical path.
 
-**Quick self-check.** For \`LW R1, 8(R2)\`: \`RegDst = 0\` (write R1 = rt), \`ALUSrc = 1\` (address), \`MemToReg = 1\` (write the loaded word).`,
+**Check.** For \`LW R1, 8(R2)\`: \`RegDst = 0\` (write R1 = rt), \`ALUSrc = 1\` (address), \`MemToReg = 1\` (write the loaded word).`,
       },
       {
         title: "Instruction traces: ADD, ADDI, LOAD, STORE, BEQ",
@@ -974,9 +974,9 @@ Each MUX adds a small delay to its path, and each select line is one more bit of
 
 **What stays the same.** Fetch and decode are identical for all five: PC → instruction memory, read two registers, sign-extend. That regularity is what makes a pipeline possible later.
 
-> **Common traps.** Assuming the memory stage always accesses memory (it does not for R-type or BEQ), and assuming the writeback register is always \`rt\` (it is \`rd\` for R-type).
+> **Common mistakes.** Assuming the memory stage always accesses memory (it does not for R-type or BEQ), and assuming the writeback register is always \`rt\` (it is \`rd\` for R-type).
 
-**Quick self-check.** After \`SW R1,8(R2)\`, M[15] = 5 and no register changed. After \`LW R1,8(R2)\` on a fresh state, R1 = 42 and M is unchanged.`,
+**Check.** After \`SW R1,8(R2)\`, M[15] = 5 and no register changed. After \`LW R1,8(R2)\` on a fresh state, R1 = 42 and M is unchanged.`,
       },
       {
         title: "Branches and PC update",
@@ -990,9 +990,9 @@ Each MUX adds a small delay to its path, and each select line is one more bit of
 
 **Study the numbers.** PC = 100, offset = 2 words: target = $100 + 4 + 8 = 112$. With $Z = 0$ the next PC is 104; with $Z = 1$ it is 112.
 
-> **Common traps.** Forgetting the \`<< 2\` (word offset to byte address); adding the offset to PC instead of PC + 4 (the offset is relative to the next instruction); and treating \`PCSrc\` as a direct control bit when it is a function of \`Branch\` and \`Z\`.
+> **Common mistakes.** Forgetting the \`<< 2\` (word offset to byte address); adding the offset to PC instead of PC + 4 (the offset is relative to the next instruction); and treating \`PCSrc\` as a direct control bit when it is a function of \`Branch\` and \`Z\`.
 
-**Quick self-check.** \`BNE\` is the same datapath with \`PCSrc = Branch AND NOT Z\`; the only change is inverting the condition in the control.`,
+**Check.** \`BNE\` is the same datapath with \`PCSrc = Branch AND NOT Z\`; the only change is inverting the condition in the control.`,
       },
       {
         title: "Single-cycle timing and the critical path",
@@ -1010,9 +1010,9 @@ Each MUX adds a small delay to its path, and each select line is one more bit of
 
 **The critique.** Every instruction pays for the load's memory path, even ADD (which waits 250 ps for nothing). CPI is 1, but the period is set by the worst case. This is the single-cycle trade-off: simple control, wasteful time.
 
-> **Common traps.** Using the average instruction path instead of the maximum, and forgetting the register setup and clock-to-Q overhead around the combinational path.
+> **Common mistakes.** Using the average instruction path instead of the maximum, and forgetting the register setup and clock-to-Q overhead around the combinational path.
 
-**Quick self-check.** If the data memory were removed (a register-only machine), the period would drop to the ADD path, 530 ps, and the frequency would rise to about 1.89 GHz.`,
+**Check.** If the data memory were removed (a register-only machine), the period would drop to the ADD path, 530 ps, and the frequency would rise to about 1.89 GHz.`,
       },
       {
         title: "Multi-cycle: reuse and shorter clocks",
@@ -1032,9 +1032,9 @@ So CPI > 1, and the average depends on the instruction mix: e.g., 50% ADD, 25% L
 
 **Is it faster?** Time per instruction $\\approx$ CPI $\\times T$. Multi-cycle: $4.6 \\times 270 \\approx 1242$ ps. Single-cycle: $1 \\times 780 = 780$ ps. **Single-cycle wins here**, because the overhead of extra cycles outweighs the shorter clock when the stages are unbalanced and the average CPI is high. Multi-cycle helps when instruction paths vary a lot and the clock is much shorter; pipelining is what actually delivers both short clock and CPI near 1.
 
-> **Common traps.** Assuming "more cycles but shorter clock" is automatically faster, and forgetting that the control unit is now a state machine that decides which stage runs next.
+> **Common mistakes.** Assuming "more cycles but shorter clock" is automatically faster, and forgetting that the control unit is now a state machine that decides which stage runs next.
 
-**Quick self-check.** With $T = 270$ ps and average CPI 4.6, the multi-cycle machine executes about $1/1242\\text{ ps} \\approx 0.81$ billion instructions per second; the single-cycle machine about $1/780 \\approx 1.28$ billion.`,
+**Check.** With $T = 270$ ps and average CPI 4.6, the multi-cycle machine executes about $1/1242\\text{ ps} \\approx 0.81$ billion instructions per second; the single-cycle machine about $1/780 \\approx 1.28$ billion.`,
       },
       {
         title: "Hardwired versus microprogrammed control",
@@ -1050,9 +1050,9 @@ So CPI > 1, and the average depends on the instruction mix: e.g., 50% ADD, 25% L
 
 Example: 8 signals and 5 microinstructions. Horizontal: $8 \\times 5 = 40$ bits. Vertical with a 3-bit micro-op plus a 2-bit next-state: $5 \\times 5 = 25$ bits, but if each micro-op sets only one signal you need up to 8 words per original step, so total bits depend on the encoding scheme.
 
-> **Common traps.** Counting only the control field and forgetting the sequencing/condition fields, and assuming microprogrammed always means slower (it adds a control-store access, but hardwired logic can also be deep).
+> **Common mistakes.** Counting only the control field and forgetting the sequencing/condition fields, and assuming microprogrammed always means slower (it adds a control-store access, but hardwired logic can also be deep).
 
-**Quick self-check.** With 10 signals and 6 states, a horizontal control store is 60 bits; a vertical encoding with a 4-bit micro-op field and 3-bit sequencing is $6 \\times 7 = 42$ bits.`,
+**Check.** With 10 signals and 6 states, a horizontal control store is 60 bits; a vertical encoding with a 4-bit micro-op field and 3-bit sequencing is $6 \\times 7 = 42$ bits.`,
       },
       {
         title: "Pipelining preview and exam traps",
@@ -1069,9 +1069,9 @@ Example: 8 signals and 5 microinstructions. Horizontal: $8 \\times 5 = 40$ bits.
 
 **This chapter's part.** The single-cycle datapath is the base that pipelining slices; the control signals stay the same, but they now travel with each instruction through pipeline registers.
 
-> **Common traps.** Thinking pipelining reduces instruction latency (it increases it: $k$ cycles each, though throughput improves), and thinking more stages always help (diminishing returns plus more hazard overhead).
+> **Common mistakes.** Thinking pipelining reduces instruction latency (it increases it: $k$ cycles each, though throughput improves), and thinking more stages always help (diminishing returns plus more hazard overhead).
 
-**Quick self-check.** A 5-stage pipeline with 20% branch instructions that cost 2 cycles each when mispredicted and no data stalls has CPI $= 1 + 0.2\\cdot2 = 1.4$, speedup $\\approx 5/1.4 \\approx 3.6$ over single-cycle at the same total path delay.`,
+**Check.** A 5-stage pipeline with 20% branch instructions that cost 2 cycles each when mispredicted and no data stalls has CPI $= 1 + 0.2\\cdot2 = 1.4$, speedup $\\approx 5/1.4 \\approx 3.6$ over single-cycle at the same total path delay.`,
       },
     ],
     worked: [
@@ -1098,7 +1098,7 @@ Example: 8 signals and 5 microinstructions. Horizontal: $8 \\times 5 = 40$ bits.
 
 **What would break it.** Setting \`RegDst = 0\` writes 12 into R2 instead of R3; setting \`MemToReg = 1\` writes memory data instead of 12. The arithmetic is right in both cases; the routing is wrong.
 
-**Lesson.** For R-type instructions the control is uniform except for the ALU operation, which comes from the funct field.`,
+For R-type instructions the control is uniform except for the ALU operation, which comes from the funct field.`,
       },
       {
         title: "LOAD and STORE: shared address, different data",
@@ -1114,7 +1114,7 @@ Example: 8 signals and 5 microinstructions. Horizontal: $8 \\times 5 = 40$ bits.
 - LW: R1 = 42, M[15] = 42 unchanged.
 - SW: M[15] = 5, R1 = 5 unchanged.
 
-**Lesson.** Address arithmetic is shared, but the *direction* of the data flow and the write enables differ: \`MemToReg\` chooses the writeback source for loads, while stores write the register value to memory. \`RegWrite\` is the switch that decides whether the register file is touched at all.`,
+Address arithmetic is shared, but the *direction* of the data flow and the write enables differ: \`MemToReg\` chooses the writeback source for loads, while stores write the register value to memory. \`RegWrite\` is the switch that decides whether the register file is touched at all.`,
       },
       {
         title: "Bounding the single-cycle clock",
@@ -1133,7 +1133,7 @@ $30 + 200 + 100 + 150 + 15 + 30 + 20 = 545$ ps.
 
 **Cost:** the load's data-memory path is paid by every instruction. If the memory were pipelined into its own cycle (multi-cycle), the clock could shrink, at the price of more cycles per instruction.
 
-**Lesson.** The single-cycle period is set by the worst instruction, not the average, and the memory path dominates.`,
+The single-cycle period is set by the worst instruction, not the average, and the memory path dominates.`,
       },
       {
         title: "A load through five cycles",
@@ -1152,7 +1152,7 @@ $30 + 200 + 100 + 150 + 15 + 30 + 20 = 545$ ps.
 
 **Pipelining** is what recovers speed: keep the 270 ps clock but overlap instructions so the throughput approaches one instruction per cycle.
 
-**Lesson.** Shorter clock is not the same as faster program: compare CPI × T.`,
+Shorter clock is not the same as faster program: compare CPI × T.`,
       },
       {
         title: "Sizing horizontal and vertical control stores",
@@ -1166,9 +1166,9 @@ $30 + 200 + 100 + 150 + 15 + 30 + 20 = 545$ ps.
 
 **Trade-offs.** Horizontal: wide store, few words, maximum parallelism per word. Vertical: narrow store, more words, needs decoding logic. Real designs use a hybrid (fields for groups of signals that are set together).
 
-> **Common traps.** Forgetting the sequencing bits, and comparing widths without comparing depths.
+> **Common mistakes.** Forgetting the sequencing bits, and comparing widths without comparing depths.
 
-**Quick self-check.** 8 signals, 5 states: horizontal 40 bits; vertical with 3-bit micro-op + 2-bit next-state = 25 bits, but if each state needs 3 words, 15 × 5 = 75 bits.`,
+**Check.** 8 signals, 5 states: horizontal 40 bits; vertical with 3-bit micro-op + 2-bit next-state = 25 bits, but if each state needs 3 words, 15 × 5 = 75 bits.`,
       },
       {
         title: "ALU cases: logic, shifts and overflow",
@@ -1190,7 +1190,7 @@ $30 + 200 + 100 + 150 + 15 + 30 + 20 = 545$ ps.
 
 **Shifts:** logical left of 1011 is 0110 (the top bit is lost); arithmetic right of 1010 gives 1101 (−6 → −3) while a logical right gives 0101 (10 → 5).
 
-**Lesson.** Every ALU operation produces one bit vector plus flags, and the *interpretation* (signed vs unsigned) decides which flags are meaningful.`,
+Every ALU operation produces one bit vector plus flags, and the *interpretation* (signed vs unsigned) decides which flags are meaningful.`,
       },
       {
         title: "Taken and not-taken branches",
@@ -1206,7 +1206,7 @@ $30 + 200 + 100 + 150 + 15 + 30 + 20 = 545$ ps.
 
 **Note the PC arithmetic.** The offset is relative to $PC + 4$ (the next instruction), because the PC has already advanced during the fetch. This is the same convention as PC-relative addressing in the previous chapter.
 
-**Lesson.** The branch datapath is small: one adder for the target, one gate combining \`Branch\` and \`Z\`, one MUX for the PC. The expensive part is the delay of computing \`Z\` before the PC can be updated.`,
+The branch datapath is small: one adder for the target, one gate combining \`Branch\` and \`Z\`, one MUX for the PC. The expensive part is the delay of computing \`Z\` before the PC can be updated.`,
       },
       {
         title: "ADDI versus LW control words",
@@ -1229,7 +1229,7 @@ $30 + 200 + 100 + 150 + 15 + 30 + 20 = 545$ ps.
 
 **Implication.** The two instructions differ in exactly two control bits; a control unit bug in either silently turns one into the other (or into a corrupt hybrid). This is why the control table deserves a careful K-map.
 
-**Quick check.** If \`MemToReg\` were stuck at 1, ADDI would write memory data at address 15 into R1 instead of 15 itself.`,
+**Check.** If \`MemToReg\` were stuck at 1, ADDI would write memory data at address 15 into R1 instead of 15 itself.`,
       },
     ],
     exam: [
@@ -1242,7 +1242,7 @@ $30 + 200 + 100 + 150 + 15 + 30 + 20 = 545$ ps.
 (D) holds the program counter`,
         answer: `The correct choice is **(B)**.
 
-Control decodes the instruction and sets enables and MUX selects (\`RegWrite\`, \`ALUSrc\`, \`MemRead\`, …). (A) is the register file/memory, (C) the ALU, (D) the PC, all datapath state. Trap: control carries no data; it only decides routes and operations.
+Control decodes the instruction and sets enables and MUX selects (\`RegWrite\`, \`ALUSrc\`, \`MemRead\`, …). (A) is the register file/memory, (C) the ALU, (D) the PC, all datapath state. Control carries no data; it only decides routes and operations.
 `,
       },
       {
@@ -1254,7 +1254,7 @@ Control decodes the instruction and sets enables and MUX selects (\`RegWrite\`, 
 (D) undefined`,
         answer: `The correct choice is **(B): 1**.
 
-R-type instructions write \`rd\` (R1), so \`RegDst = 1\` selects rd over rt. (A) would write rt (R3), the classic silent destination bug. Trap: \`RegDst\` matters only when \`RegWrite = 1\`; for STORE it is a don't-care.
+R-type instructions write \`rd\` (R1), so \`RegDst = 1\` selects rd over rt. (A) would write rt (R3), the classic silent destination bug. \`RegDst\` matters only when \`RegWrite = 1\`; for STORE it is a don't-care.
 `,
       },
       {
@@ -1268,7 +1268,7 @@ R-type instructions write \`rd\` (R1), so \`RegDst = 1\` selects rd over rt. (A)
 
 Only a load writes memory data into the register file. ADD writes the ALU result (0), SW writes no register at all (don't care), BEQ writes nothing (don't care).
 
-Trap: \`MemToReg\` selects the writeback source; it is irrelevant when \`RegWrite = 0\`.
+\`MemToReg\` selects the writeback source; it is irrelevant when \`RegWrite = 0\`.
 `,
       },
       {
@@ -1282,7 +1282,7 @@ Trap: \`MemToReg\` selects the writeback source; it is irrelevant when \`RegWrit
 
 All instructions take one cycle, so the period must accommodate the slowest (typically LW). (A) would be optimistic and fail the load; (C) is the contamination delay, the opposite concern; (D) is one component, not the whole path.
 
-Trap: single-cycle has CPI = 1 but a large period; multi-cycle has a smaller period and CPI > 1.
+Single-cycle has CPI = 1 but a large period; multi-cycle has a smaller period and CPI > 1.
 `,
       },
       {
@@ -1296,7 +1296,7 @@ Trap: single-cycle has CPI = 1 but a large period; multi-cycle has a smaller per
 
 Read ports are asynchronous (address in → data out), while the write happens at the clock edge gated by \`RegWrite\`. That is what lets one cycle read old values, compute, and commit the new value at the edge.
 
-(A) is the reverse; (C) ignores the storage; (D) would waste the whole cycle waiting for reads. Trap: a same-cycle read of a written register returns the old value.
+(A) is the reverse; (C) ignores the storage; (D) would waste the whole cycle waiting for reads. A same-cycle read of a written register returns the old value.
 `,
       },
       {
@@ -1310,7 +1310,7 @@ Read ports are asynchronous (address in → data out), while the write happens a
 
 Splitting execution into stages makes the clock fit the longest stage (shorter) but each instruction uses several cycles (CPI > 1). Whether it is faster overall depends on CPI × T.
 
-(C) describes a re-implementation; (D) would be pipelining, where both improve through overlap (CPI near 1 with a short clock). Trap: shorter clock is not automatically faster.
+(C) describes a re-implementation; (D) would be pipelining, where both improve through overlap (CPI near 1 with a short clock). Shorter clock is not automatically faster.
 `,
       },
       {
@@ -1322,7 +1322,7 @@ Splitting execution into stages makes the clock fit the longest stage (shorter) 
 (D) 6 bits`,
         answer: `The correct choice is **(B): 60 bits**.
 
-Horizontal encoding gives one bit per signal: $10 \\times 6 = 60$. (C) 42 would be a vertical encoding with a 4-bit micro-op and 3-bit sequencing. (A) and (D) ignore the dimensions. Trap: horizontal is width-heavy, vertical is depth-heavy.
+Horizontal encoding gives one bit per signal: $10 \\times 6 = 60$. (C) 42 would be a vertical encoding with a 4-bit micro-op and 3-bit sequencing. (A) and (D) ignore the dimensions. Horizontal is width-heavy, vertical is depth-heavy.
 `,
       },
       {
@@ -1340,7 +1340,7 @@ Horizontal encoding gives one bit per signal: $10 \\times 6 = 60$. (C) 42 would 
 | Branch | 0 | not a branch |
 | ALUOp | 00 | address arithmetic: ADD |
 
-Trap: STORE computes an address with the ALU but never writes the register file, and the data written to memory is the register value, not the ALU output.
+STORE computes an address with the ALU but never writes the register file, and the data written to memory is the register value, not the ALU output.
 `,
       },
       {
@@ -1351,7 +1351,7 @@ Trap: STORE computes an address with the ALU but never writes the register file,
 - \`RegDst = 1\` selects rd = R3; \`MemToReg = 0\` selects the ALU result; \`RegWrite = 1\`.
 - At the clock edge: R3 ← 12.
 
-Final: R3 = 12 (R1, R2 unchanged). Trap: the write is edge-triggered, so within the cycle R3 still holds its old value.
+Final: R3 = 12 (R1, R2 unchanged). The write is edge-triggered, so within the cycle R3 still holds its old value.
 `,
       },
       {
@@ -1364,7 +1364,7 @@ ADD path: PC → IM → RF → ALU → MUX → RF
 
 The clock must accommodate the worst instruction: T = 780 ps, f = 1/T ≈ 1.28 GHz.
 
-Trap: using the ADD path would give 1.89 GHz and a circuit that fails on loads. If the design must hit a higher frequency, the load path (data memory) has to be pipelined or split.
+Using the ADD path would give 1.89 GHz and a circuit that fails on loads. If the design must hit a higher frequency, the load path (data memory) has to be pipelined or split.
 `,
       },
       {
@@ -1375,7 +1375,7 @@ The ALU subtracts: 9 − 9 = 0, so Z = 1.
 
 If R2 = 10: the ALU gives −1, Z = 0, \`PCSrc = 0\`, and the next PC is 204.
 
-Trap: the offset is relative to PC + 4, and it is in words while addresses are in bytes (hence ×4). A negative offset gives a backward branch, typical of loops.
+The offset is relative to PC + 4, and it is in words while addresses are in bytes (hence ×4). A negative offset gives a backward branch, typical of loops.
 `,
       },
     ],
@@ -1399,7 +1399,7 @@ Trap: the offset is relative to PC + 4, and it is in words while addresses are i
       `Critical path: list the blocks between two registers, sum their delays, add clock-to-Q and setup. The maximum over all instruction types is the clock bound.`,
       `Don't-cares in the control table are legal only when the signal cannot affect the result (e.g. RegDst when RegWrite = 0); careless x's can simplify into wrong logic.`,
       `Active-low signals and select polarities flip the meaning of 0 and 1; always read the MUX select convention before deciding which input is chosen.`,
-      `Trap list: control computes nothing; carry ≠ overflow; read old / write new; PCSrc is a function of Branch and Z; a load path fixes the clock; multi-cycle is not automatically faster.`,
+      `control computes nothing; carry ≠ overflow; read old / write new; PCSrc is a function of Branch and Z; a load path fixes the clock; multi-cycle is not automatically faster.`,
       `Exam approach: write the instruction's fields, derive each control signal from the path, trace the values stage by stage, and if timing is asked, sum the worst path.`,
     ],
     recap: `A processor separates what moves data from what decides: the datapath holds the register file, ALU, memories, adders and multiplexers, and the control unit asserts the signals that configure them. Reading any instruction becomes a path question, and the control table is just all the paths written down at once. The R-type, load, store, immediate and branch rows differ in a handful of bits, which is why a single datapath serves the whole instruction set and why a wrong bit silently breaks one instruction while leaving the arithmetic correct.
@@ -1579,9 +1579,9 @@ One warm-up in the chapter's language: every cache question starts by cutting an
 
 **How data moves.** Transfers happen in blocks (a cache line, a page), not words, and the hardware manages the movement transparently. A hit is served by the level; a miss fetches from the next level and may evict something.
 
-> **Common traps.** Treating registers as part of "main memory"; forgetting that a miss fetches the whole block (spatial locality is the payoff); and assuming a lower level is always slower *for every access* (banking and interleaving can overlap).
+> **Common mistakes.** Treating registers as part of "main memory"; forgetting that a miss fetches the whole block (spatial locality is the payoff); and assuming a lower level is always slower *for every access* (banking and interleaving can overlap).
 
-**Quick self-check.** If L1 takes 1 ns and DRAM 100 ns and 95% of accesses hit L1, the average is $0.95\\cdot1 + 0.05\\cdot100 = 5.95$ ns, dominated by the 5% misses.`,
+**Check.** If L1 takes 1 ns and DRAM 100 ns and 95% of accesses hit L1, the average is $0.95\\cdot1 + 0.05\\cdot100 = 5.95$ ns, dominated by the 5% misses.`,
       },
       {
         title: "Locality and the working set",
@@ -1597,9 +1597,9 @@ One warm-up in the chapter's language: every cache question starts by cutting an
 
 **Measuring.** Hit rate, miss rate and average memory access time quantify locality for a given trace and a given cache geometry.
 
-> **Common traps.** Assuming locality is a property of the language (it is a property of the access pattern), and forgetting that the block fetch rewards spatial locality only when the neighbours are actually used.
+> **Common mistakes.** Assuming locality is a property of the language (it is a property of the access pattern), and forgetting that the block fetch rewards spatial locality only when the neighbours are actually used.
 
-**Quick self-check.** A 4 KiB working set in a 32 KiB L1 stays resident; the same loop over a 1 GiB array will miss on almost every new line no matter how often it loops.`,
+**Check.** A 4 KiB working set in a 32 KiB L1 stays resident; the same loop over a 1 GiB array will miss on almost every new line no matter how often it loops.`,
       },
       {
         title: "Address decomposition: tag, index, offset",
@@ -1623,9 +1623,9 @@ For address 0x2F4C: offset $= 0x2F4C \\bmod 64 = 12$; block address $= 0x2F4C \\
 
 **Try it.** Load "Conflict demo" with the 64 B cache, 16 B block, direct-mapped: 0x00 and 0x40 share a set and evict each other. Switch to 2-way: both tags now fit and the misses become hits. Then shrink the cache or lengthen the trace to create capacity misses.
 
-> **Common traps.** Computing the index from the raw address's low bits instead of from the block address; forgetting that the tag is everything above index + offset; and mixing bytes with blocks.
+> **Common mistakes.** Computing the index from the raw address's low bits instead of from the block address; forgetting that the tag is everything above index + offset; and mixing bytes with blocks.
 
-**Quick self-check.** With 8 sets and 32 B blocks, the index is 3 bits and the offset 5; address 0x1234 has offset 0x14 and index $(0x1234 \\gg 5) \\bmod 8 = 0x91 \\bmod 8 = 1$.`,
+**Check.** With 8 sets and 32 B blocks, the index is 3 bits and the offset 5; address 0x1234 has offset 0x14 and index $(0x1234 \\gg 5) \\bmod 8 = 0x91 \\bmod 8 = 1$.`,
       },
       {
         title: "Direct-mapped caches",
@@ -1639,9 +1639,9 @@ For address 0x2F4C: offset $= 0x2F4C \\bmod 64 = 12$; block address $= 0x2F4C \\
 
 **Set index arithmetic.** With 8 sets, blocks 0 and 8 collide (8 mod 8 = 0), as do 0 and 16, etc. The tag distinguishes them, but only one can be resident.
 
-> **Common traps.** Thinking a bigger cache removes conflicts (it only spreads them; two addresses can still collide), and reading the set number from the byte offset bits instead of the block address.
+> **Common mistakes.** Thinking a bigger cache removes conflicts (it only spreads them; two addresses can still collide), and reading the set number from the byte offset bits instead of the block address.
 
-**Quick self-check.** In a 1 KiB direct-mapped cache with 32 B blocks (32 sets), address 0x000 and 0x400 both map to set 0, since their block addresses 0 and 32 differ by 32.`,
+**Check.** In a 1 KiB direct-mapped cache with 32 B blocks (32 sets), address 0x000 and 0x400 both map to set 0, since their block addresses 0 and 32 differ by 32.`,
       },
       {
         title: "Set-associative and fully associative caches",
@@ -1657,9 +1657,9 @@ For address 0x2F4C: offset $= 0x2F4C \\bmod 64 = 12$; block address $= 0x2F4C \\
 
 **Fully associative** is reserved for small structures (TLBs, victim caches, small L1s) because comparing every tag costs area and energy.
 
-> **Common traps.** Recomputing the index bits with the wrong associativity (the same capacity has fewer sets when $E$ is larger), and assuming more associativity is always faster (hit time rises even as misses fall).
+> **Common mistakes.** Recomputing the index bits with the wrong associativity (the same capacity has fewer sets when $E$ is larger), and assuming more associativity is always faster (hit time rises even as misses fall).
 
-**Quick self-check.** A 16 KiB cache with 32 B blocks and 8 ways has $512/8 = 64$ sets: 6 index bits, 5 offset bits.`,
+**Check.** A 16 KiB cache with 32 B blocks and 8 ways has $512/8 = 64$ sets: 6 index bits, 5 offset bits.`,
       },
       {
         title: "Replacement policies and the 3C miss types",
@@ -1680,9 +1680,9 @@ Algorithm: mark compulsory by unique block; for the others, simulate a fully ass
 
 **Example trace** 0x00, 0x40, 0x00, 0x40 with 4 sets, 16 B blocks, direct-mapped: first 0x00 compulsory, 0x40 compulsory, then both alternate misses of the same blocks. In the fully associative version both blocks fit, so the later misses are conflict. Raising the associativity removes them; if the working set exceeded the capacity, they would be capacity misses instead.
 
-> **Common traps.** Counting distinct blocks versus distinct block *addresses* for compulsory misses, and calling a miss conflict merely because it is not compulsory (capacity must be ruled out).
+> **Common mistakes.** Counting distinct blocks versus distinct block *addresses* for compulsory misses, and calling a miss conflict merely because it is not compulsory (capacity must be ruled out).
 
-**Quick self-check.** A loop over 8 blocks in a 4-block cache misses on every block every iteration after the first pass: capacity, not conflict.`,
+**Check.** A loop over 8 blocks in a 4-block cache misses on every block every iteration after the first pass: capacity, not conflict.`,
       },
       {
         title: "Write policies and write traffic",
@@ -1700,9 +1700,9 @@ Algorithm: mark compulsory by unique block; for the others, simulate a fully ass
 
 Example: 10 stores to the same block, then one eviction, 4-byte words and 16-byte blocks: write-through sends 40 bytes; write-back sends 16 (one dirty block). If each store were to a different block with no reuse, write-back could be worse because each eviction writes a whole block.
 
-> **Common traps.** Forgetting that write-allocate also performs a read on a write miss, and assuming write-back is always better (it is better with reuse, worse for streaming one-shot writes).
+> **Common mistakes.** Forgetting that write-allocate also performs a read on a write miss, and assuming write-back is always better (it is better with reuse, worse for streaming one-shot writes).
 
-**Quick self-check.** With write-through, no-write-allocate, 8 stores of 4 bytes: 32 bytes written to memory and no block fetched. With write-back + write-allocate, the first store misses and fetches 16 bytes, then all 8 stores are in-cache and one eviction later writes 16.`,
+**Check.** With write-through, no-write-allocate, 8 stores of 4 bytes: 32 bytes written to memory and no block fetched. With write-back + write-allocate, the first store misses and fetches 16 bytes, then all 8 stores are in-cache and one eviction later writes 16.`,
       },
       {
         title: "AMAT and multi-level hierarchies",
@@ -1723,9 +1723,9 @@ $AMAT = 1 + 0.05(10 + 0.2\\cdot100) = 1 + 0.05\\cdot30 = 2.5$ cycles.
 
 **Improving AMAT.** Lower hit time (smaller/faster cache), lower miss rate (more capacity/associativity, prefetching), or lower miss penalty (multilevel, critical-word-first, wider buses).
 
-> **Common traps.** Multiplying the global instead of the local rate in the formula, and adding penalties instead of nesting them.
+> **Common mistakes.** Multiplying the global instead of the local rate in the formula, and adding penalties instead of nesting them.
 
-**Quick self-check.** If $m_1$ halves to 2.5%, AMAT becomes $1 + 0.025\\cdot30 = 1.75$ cycles: a 30% improvement from halving the L1 miss rate.`,
+**Check.** If $m_1$ halves to 2.5%, AMAT becomes $1 + 0.025\\cdot30 = 1.75$ cycles: a 30% improvement from halving the L1 miss rate.`,
       },
       {
         title: "Memory interfacing: chip expansion and interleaving",
@@ -1743,9 +1743,9 @@ To build 16K × 32 from 4K × 8: rows $= 16K/4K = 4$, columns $= 32/8 = 4$, so *
 
 **Address decoding** is the chip-select logic: which chip (or bank) responds to this address. Getting it wrong means aliasing: two addresses hitting the same cell.
 
-> **Common traps.** Counting only chips for the width (or only for capacity), mixing address-line counts with data widths, and assuming interleaving always helps (it does for sequential streams; random accesses may not benefit).
+> **Common mistakes.** Counting only chips for the width (or only for capacity), mixing address-line counts with data widths, and assuming interleaving always helps (it does for sequential streams; random accesses may not benefit).
 
-**Quick self-check.** 32K × 16 from 8K × 8 chips: rows $32/8 = 4$, columns $16/8 = 2$: 8 chips and 15 address lines (32K).`,
+**Check.** 32K × 16 from 8K × 8 chips: rows $32/8 = 4$, columns $16/8 = 2$: 8 chips and 15 address lines (32K).`,
       },
       {
         title: "Virtual memory, the TLB and the paged path",
@@ -1762,9 +1762,9 @@ $EAT \\approx 1 + 0.02\\cdot20 + 0.02\\cdot100$? Careful: TLB miss and cache mis
 
 **Virtually indexed, physically tagged** caches can start the index before translation finishes, since the offset (and low index bits) are unchanged by translation; the tag comparison waits for the TLB.
 
-> **Common traps.** Equating a TLB miss with a page fault (a TLB miss is usually just a walk), and forgetting that the page offset is not translated.
+> **Common mistakes.** Equating a TLB miss with a page fault (a TLB miss is usually just a walk), and forgetting that the page offset is not translated.
 
-**Quick self-check.** 4 KiB pages and 32-bit virtual addresses give 20 VPN bits and 12 offset bits; a 4-byte PTE page table has $2^{20}$ entries.
+**Check.** 4 KiB pages and 32-bit virtual addresses give 20 VPN bits and 12 offset bits; a 4-byte PTE page table has $2^{20}$ entries.
 
 \`\`\`widget
 {"kind":"tlb"}
@@ -1790,9 +1790,9 @@ Two cores read X: both go S. Core 1 writes: it gets M and sends invalidations, l
 
 **Why it is hard.** Coherence needs snooping or a directory, network messages, and careful ordering; the exam usually asks for the state transitions or the number of invalidations, not the protocol's wire details.
 
-> **Common traps.** Thinking coherence makes a read-modify-write atomic across addresses (it does not; locks are needed), and confusing coherence with consistency.
+> **Common mistakes.** Thinking coherence makes a read-modify-write atomic across addresses (it does not; locks are needed), and confusing coherence with consistency.
 
-**Quick self-check.** Two cores both have X in S, then core 1 writes X: core 1 becomes M, core 2 becomes I, and the next read by core 2 must fetch the modified value.`,
+**Check.** Two cores both have X in S, then core 1 writes X: core 1 becomes M, core 2 becomes I, and the next read by core 2 must fetch the modified value.`,
       },
       {
         title: "Exam traps and a checklist",
@@ -1811,7 +1811,7 @@ Two cores read X: both go S. Core 1 writes: it gets M and sends invalidations, l
 
 **Exam strategy.** Write tag/index/offset with bit counts, simulate the trace on paper (or in the interactive lab), and derive formulas before plugging in numbers.
 
-**Quick self-check.** 64 KiB, 4-way, 32 B blocks: blocks $= 2048$, sets $= 512$, offset 5, index 9, tag $= 32 - 14 = 18$.`,
+**Check.** 64 KiB, 4-way, 32 B blocks: blocks $= 2048$, sets $= 512$, offset 5, index 9, tag $= 32 - 14 = 18$.`,
       },
     ],
     worked: [
@@ -1831,7 +1831,7 @@ So the address is \`tag(19) | index(7) | offset(6)\`, and the cache holds $128 \
 
 **Sanity check.** The tag is everything above bit 13, so tag = $0x2F4C \\gg 13 = 1$, index = $(0x2F4C \\gg 6) \\& 127 = 61$, offset = $0x2F4C \\& 63 = 12$ ✓.
 
-**Lesson.** The bit counts follow from the three parameters, and the fields are just successive slices of the address: offset first, then index, then tag.`,
+The bit counts follow from the three parameters, and the fields are just successive slices of the address: offset first, then index, then tag.`,
       },
       {
         title: "Tracing a direct-mapped stream",
@@ -1851,7 +1851,7 @@ Hits: 1 of 7. The first four misses are compulsory (new blocks), the last is a c
 
 If the cache were 2-way, 0x00 and 0x40 could coexist in set 0 and both later accesses would hit. If the cache were 64 B but fully associative with the same trace, all four distinct blocks fit (4 blocks) and only the compulsory misses remain.
 
-**Lesson.** A miss after the first touch is either conflict (fixable by associativity) or capacity (fixable only by more space).`,
+A miss after the first touch is either conflict (fixable by associativity) or capacity (fixable only by more space).`,
       },
       {
         title: "Attributing misses to the 3Cs",
@@ -1871,7 +1871,7 @@ Counts: 2 compulsory, 2 conflict, 0 capacity.
 
 **Contrast more associativity:** with 2-way (2 sets) the later accesses hit, so the conflict misses vanish.
 
-**Lesson.** The classification depends on the capacity, not only on the trace: the same access pattern has conflict misses in one geometry and capacity misses in another.`,
+The classification depends on the capacity, not only on the trace: the same access pattern has conflict misses in one geometry and capacity misses in another.`,
       },
       {
         title: "Two-level AMAT and local vs global miss rates",
@@ -1890,7 +1890,7 @@ $AMAT = 1 + 0.05 \\cdot 30 = 2.5$ cycles.
 
 **Improvement check.** If the L1 miss rate halved to 2.5%: $AMAT = 1 + 0.025 \\cdot 30 = 1.75$. If instead the L2 hit time halved to 5 cycles: $1 + 0.05(5 + 20) = 2.25$. The first change helps more here, because L1 misses dominate the product.
 
-**Lesson.** Nest the levels, always multiply the miss rates downward, and report whether a rate is local or global.`,
+Nest the levels, always multiply the miss rates downward, and report whether a rate is local or global.`,
       },
       {
         title: "Write traffic under two policies",
@@ -1906,9 +1906,9 @@ $AMAT = 1 + 0.05 \\cdot 30 = 2.5$ cycles.
 
 **Conclusion.** Write-back wins with reuse (Case A) and loses for streaming one-shot writes (Case B). That is why compilers and ISAs provide non-temporal/streaming stores for the latter.
 
-> **Common trap.** Counting only the data written and forgetting the block fetch that write-allocate performs.
+> **Common mistake.** Counting only the data written and forgetting the block fetch that write-allocate performs.
 
-**Quick self-check.** Case A write-back sends 16 B, Case B sends 320 B; write-through is 40 B in both.`,
+**Check.** Case A write-back sends 16 B, Case B sends 320 B; write-through is 40 B in both.`,
       },
       {
         title: "Building memory from chips",
@@ -1926,9 +1926,9 @@ $AMAT = 1 + 0.05 \\cdot 30 = 2.5$ cycles.
 
 **Interleaving contrast.** If the four rows are banks with low-order interleaving, consecutive words land in different banks and accesses overlap; with high-order interleaving, consecutive words stay in one bank, which acts like plain capacity expansion.
 
-> **Common traps.** Swapping rows and columns (4 chips would give 16K×8, not 16K×32), and forgetting the decoder that turns the top address bits into chip selects.
+> **Common mistakes.** Swapping rows and columns (4 chips would give 16K×8, not 16K×32), and forgetting the decoder that turns the top address bits into chip selects.
 
-**Quick self-check.** 32K × 16 from 8K × 8: rows 4, columns 2, 8 chips, 15 address bits.`,
+**Check.** 32K × 16 from 8K × 8: rows 4, columns 2, 8 chips, 15 address bits.`,
       },
       {
         title: "Changing only the associativity",
@@ -1947,9 +1947,9 @@ $AMAT = 1 + 0.05 \\cdot 30 = 2.5$ cycles.
 
 **Observations.** The index bits changed with associativity, so even the set number of a given address differs between the two designs. Associativity absorbs collisions up to E blocks; beyond that, conflict misses return.
 
-> **Common trap.** Assuming the set of an address is a property of the address alone. It depends on the cache geometry.
+> **Common mistake.** Assuming the set of an address is a property of the address alone. It depends on the cache geometry.
 
-**Quick self-check.** With 8-way (64 sets), blocks 0, 128, 256, …, 896 all share set 0: eight blocks fit; a ninth collides.`,
+**Check.** With 8-way (64 sets), blocks 0, 128, 256, …, 896 all share set 0: eight blocks fit; a ninth collides.`,
       },
       {
         title: "From virtual address to cache set",
@@ -1967,9 +1967,9 @@ $AMAT = 1 + 0.05 \\cdot 30 = 2.5$ cycles.
 
 **Notes.** The offset bits are shared between the page offset and the cache offset (both derive from the address's low bits), which is why virtually indexed caches can begin indexing before the TLB answers. A TLB miss would instead trigger a page-table walk, not necessarily a page fault.
 
-> **Common trap.** Using the virtual address for the tag: with physical tagging the tag comes from the physical address.
+> **Common mistake.** Using the virtual address for the tag: with physical tagging the tag comes from the physical address.
 
-**Quick self-check.** If the page offset were 0x850 instead, the cache offset would be $0x850 \\& 0x3F = 0x10$ again (same low 6 bits), while the index would change with the physical page number.`,
+**Check.** If the page offset were 0x850 instead, the cache offset would be $0x850 \\& 0x3F = 0x10$ again (same low 6 bits), while the index would change with the physical page number.`,
       },
     ],
     exam: [
@@ -1982,7 +1982,7 @@ $AMAT = 1 + 0.05 \\cdot 30 = 2.5$ cycles.
 (D) 32`,
         answer: `The correct choice is **(B): 128**.
 
-Blocks = 32768/64 = 512; sets = blocks/ways = 512/4 = 128. (A) forgets the associativity; (C) would be 8-way; (D) 16-way. Trap: sets, blocks and ways are three different counts: sets × ways = blocks.
+Blocks = 32768/64 = 512; sets = blocks/ways = 512/4 = 128. (A) forgets the associativity; (C) would be 8-way; (D) 16-way. Sets, blocks and ways are three different counts: sets × ways = blocks.
 `,
       },
       {
@@ -1994,7 +1994,7 @@ Blocks = 32768/64 = 512; sets = blocks/ways = 512/4 = 128. (A) forgets the assoc
 (D) the hit time`,
         answer: `The correct choice is **(B)**: conflict misses, the ones caused by two blocks fighting for one set.
 
-(A) compulsory misses are the first touch and cannot be reduced by any cache change. (C) capacity misses would occur even fully associative, so associativity cannot remove them. (D) is wrong: associativity usually *increases* hit time (more comparators and a MUX). Trap: more ways helps only until the set is effectively fully associative.
+(A) compulsory misses are the first touch and cannot be reduced by any cache change. (C) capacity misses would occur even fully associative, so associativity cannot remove them. (D) is wrong: associativity usually *increases* hit time (more comparators and a MUX). More ways helps only until the set is effectively fully associative.
 `,
       },
       {
@@ -2008,7 +2008,7 @@ Blocks = 32768/64 = 512; sets = blocks/ways = 512/4 = 128. (A) forgets the assoc
 
 AMAT weights the two outcomes: hit time on a hit, hit time plus miss penalty on a miss, giving hit time + miss rate × miss penalty.
 
-(B) multiplies instead of weighting, (C) ignores the hit fraction, (D) omits the hit time. Trap: in a multi-level hierarchy the miss penalty is itself an AMAT, so the formula nests.
+(B) multiplies instead of weighting, (C) ignores the hit fraction, (D) omits the hit time. In a multi-level hierarchy the miss penalty is itself an AMAT, so the formula nests.
 `,
       },
       {
@@ -2022,7 +2022,7 @@ AMAT weights the two outcomes: hit time on a hit, hit time plus miss penalty on 
 
 Write-back marks the block dirty and defers the memory write until eviction. (A) describes write-through; (C) is irrelevant; (D) is false.
 
-Trap: a dirty block must also be written back when the cache is flushed, and write allocation may fetch the block on a write miss first.
+A dirty block must also be written back when the cache is flushed, and write allocation may fetch the block on a write miss first.
 `,
       },
       {
@@ -2036,7 +2036,7 @@ Trap: a dirty block must also be written back when the cache is flushed, and wri
 
 The TLB caches PTEs; a miss only says the PTE is not cached, so the hardware (or OS) walks the page table. (A) and (C) describe a page fault, which happens only if the PTE is invalid or protected. (D) is a different structure entirely.
 
-Trap: TLB miss ≠ page fault, though a TLB miss may end in one.
+TLB miss ≠ page fault, though a TLB miss may end in one.
 `,
       },
       {
@@ -2050,7 +2050,7 @@ Trap: TLB miss ≠ page fault, though a TLB miss may end in one.
 
 Two reads give S in both. A write must guarantee no other copy: core 1 obtains ownership (M) and invalidates core 2 (I).
 
-(A) is the state before the write; (C) would be one reader only; (D) swaps the cores. Trap: the invalidation is what makes the next read by core 2 fetch the new value.
+(A) is the state before the write; (C) would be one reader only; (D) swaps the cores. The invalidation is what makes the next read by core 2 fetch the new value.
 `,
       },
       {
@@ -2064,7 +2064,7 @@ Two reads give S in both. A write must guarantee no other copy: core 1 obtains o
 
 Rows for capacity: 16K/4K = 4; columns for width: 32/8 = 4; total 16.
 
-(A) would give 16K × 8, (B) 8K × 32 or 16K × 16 depending on the layout. Trap: both directions of expansion must be counted.
+(A) would give 16K × 8, (B) 8K × 32 or 16K × 16 depending on the layout. Both directions of expansion must be counted.
 `,
       },
       {
@@ -2076,7 +2076,7 @@ Rows for capacity: 16K/4K = 4; columns for width: 32/8 = 4; total 16.
 (D) the page-table size`,
         answer: `The correct choice is **(B)**.
 
-Consecutive words land in different banks, so their accesses overlap and the effective bandwidth rises. (A) is unchanged (same total memory); (C) is a cache property; (D) is unrelated. Trap: high-order interleaving behaves like plain capacity, not bandwidth.
+Consecutive words land in different banks, so their accesses overlap and the effective bandwidth rises. (A) is unchanged (same total memory); (C) is a cache property; (D) is unrelated. High-order interleaving behaves like plain capacity, not bandwidth.
 `,
       },
       {
@@ -2087,7 +2087,7 @@ Consecutive words land in different banks, so their accesses overlap and the eff
 
 Check: 0x1234 = 4660; 4660 >> 5 = 145 (index) ✓; 145 >> 8 = 0 (tag) ✓; 4660 & 31 = 20 ✓.
 
-Trap: the index comes from the block address (after the offset), and the widths must add to 32.
+The index comes from the block address (after the offset), and the widths must add to 32.
 `,
       },
       {
@@ -2105,7 +2105,7 @@ Classification: two compulsory, one hit, one conflict (a fully associative 4-blo
 
 At 2-way (2 sets): 0x00 → set 0, 0x40 → set 0 but a second way, so the 0x40 access misses only the first time (compulsory) and the cache holds both. The conflict disappears; the count becomes two compulsory misses.
 
-Trap: the last access is not capacity because the working set (two blocks) is smaller than the cache (four blocks).
+The last access is not capacity because the working set (two blocks) is smaller than the cache (four blocks).
 `,
       },
       {
@@ -2116,7 +2116,7 @@ Global L2 miss rate = 0.08 × 0.25 = 2% of all accesses reach DRAM.
 
 Halving L1 miss to 4%: AMAT = 2 + 0.04 × 42 = 3.68 cycles (a 31% improvement).
 
-Trap: do not use the global rate as the L2 local rate, and do not add the levels linearly (the DRAM penalty is multiplied by both miss rates).
+Do not use the global rate as the L2 local rate, and do not add the levels linearly (the DRAM penalty is multiplied by both miss rates).
 `,
       },
       {
@@ -2127,7 +2127,7 @@ Address lines: 64K words need 16 bits. Each chip has 14 bits (16K), so the low 1
 
 Data lines: 16, four per row (one chip per 4-bit lane).
 
-Trap: using 4 chips only would give 64K × 4; the decoder for the top address bits is as necessary as the chips themselves.
+Using 4 chips only would give 64K × 4; the decoder for the top address bits is as necessary as the chips themselves.
 `,
       },
     ],
@@ -2151,7 +2151,7 @@ Trap: using 4 chips only would give 64K × 4; the decoder for the top address bi
       `Coherence is per address: a read sees the latest write, and all writes to one address are seen in the same order. MESI states M, E, S, I; a write invalidates other copies.`,
       `False sharing: independent variables in one cache line ping-pong between cores. Coherence does not make multi-address operations atomic; locks do.`,
       `Sanity checks: hits + misses = accesses; sets × ways × block = capacity; AMAT between hit time and hit time + penalty.`,
-      `Trap list: index from the raw address low bits instead of the block address; local vs global miss rate; forget the write-allocate fetch; count chips in one direction only; TLB miss ≠ page fault; coherence ≠ consistency.`,
+      `index from the raw address low bits instead of the block address; local vs global miss rate; forget the write-allocate fetch; count chips in one direction only; TLB miss ≠ page fault; coherence ≠ consistency.`,
       `Exam strategy: write tag/index/offset with bit counts, simulate the trace, derive the formula symbolically, then substitute numbers.`,
     ],
     recap: `The memory hierarchy exists because no technology is both fast and large, and it works because programs are local. Temporal and spatial locality let a small, fast level serve most accesses, and the working set decides whether a level is effective. Every cache question starts from the same arithmetic: capacity, block size and associativity determine the number of sets, and the address splits into tag, index and offset.
@@ -2355,9 +2355,9 @@ The CPU never touches the device directly; it reads and writes these registers, 
 
 **Synchronisation.** The CPU and device must agree on when data is valid: a ready bit (polling), an interrupt, or a DMA completion. The handshake is the contract.
 
-> **Common traps.** Treating device registers as ordinary memory (they can change behind the program's back, and reads may have side effects), and forgetting that the controller, not the CPU, does the actual device timing.
+> **Common mistakes.** Treating device registers as ordinary memory (they can change behind the program's back, and reads may have side effects), and forgetting that the controller, not the CPU, does the actual device timing.
 
-**Quick self-check.** If a device takes 2 ms per transfer and the CPU runs at 1 GHz, that is about 2 million CPU cycles: enough to make any per-word CPU involvement expensive.`,
+**Check.** If a device takes 2 ms per transfer and the CPU runs at 1 GHz, that is about 2 million CPU cycles: enough to make any per-word CPU involvement expensive.`,
       },
       {
         title: "Memory-mapped versus isolated I/O",
@@ -2373,9 +2373,9 @@ The CPU never touches the device directly; it reads and writes these registers, 
 
 Most RISC machines use only MMIO; x86 provides both. ARM uses MMIO; x86 devices often appear as MMIO (PCIe BARs) even though the CPU has \`IN\`/\`OUT\` for legacy devices.
 
-> **Common traps.** Caching a device register (the CPU may never see the device's update), reordering MMIO accesses (needs memory barriers or volatile), and assuming \`IN\`/\`OUT\` are available on every ISA.
+> **Common mistakes.** Caching a device register (the CPU may never see the device's update), reordering MMIO accesses (needs memory barriers or volatile), and assuming \`IN\`/\`OUT\` are available on every ISA.
 
-**Quick self-check.** A UART data register at 0x40000000 can be written with \`store [0x40000000], 'A'\` under MMIO, but would need \`OUT\` under port-mapped I/O.`,
+**Check.** A UART data register at 0x40000000 can be written with \`store [0x40000000], 'A'\` under MMIO, but would need \`OUT\` under port-mapped I/O.`,
       },
       {
         title: "Programmed I/O and polling",
@@ -2394,9 +2394,9 @@ Most RISC machines use only MMIO; x86 provides both. ARM uses MMIO; x86 devices 
 
 **Busy-wait versus sleep.** A polling loop can be replaced by a "wait" instruction that halts the CPU until an interrupt, which is why even polling systems often use interrupts to wake up.
 
-> **Common traps.** Counting only the data transfer and not the wait, and polling in a tight loop while other processes could run (the OS would rather block the process).
+> **Common mistakes.** Counting only the data transfer and not the wait, and polling in a tight loop while other processes could run (the OS would rather block the process).
 
-**Quick self-check.** A device ready every 500 ns, CPU transfer cost 20 ns: the polling fraction of the CPU is $500/(500+20) \\approx 96\\%$ wasted.`,
+**Check.** A device ready every 500 ns, CPU transfer cost 20 ns: the polling fraction of the CPU is $500/(500+20) \\approx 96\\%$ wasted.`,
       },
       {
         title: "Interrupts: mechanism and priorities",
@@ -2412,9 +2412,9 @@ Most RISC machines use only MMIO; x86 provides both. ARM uses MMIO; x86 devices 
 
 **Priorities and nesting.** A higher-priority request can preempt a lower-priority ISR if interrupts are re-enabled inside it; otherwise handlers run to completion (non-nesting). Keep ISRs short: they run with the world paused, so defer heavy work.
 
-> **Common traps.** Treating an interrupt like a subroutine call (it is asynchronous and saves/restores different state), forgetting to clear the device's request (it fires again forever), and assuming interrupts are instant (latency is the next concept).
+> **Common mistakes.** Treating an interrupt like a subroutine call (it is asynchronous and saves/restores different state), forgetting to clear the device's request (it fires again forever), and assuming interrupts are instant (latency is the next concept).
 
-**Quick self-check.** If the ISR takes 100 cycles and the interrupt overhead is 20, a device interrupting every 1000 cycles consumes about 12% of the CPU; every 100 cycles it would saturate it.
+**Check.** If the ISR takes 100 cycles and the interrupt overhead is 20, a device interrupting every 1000 cycles consumes about 12% of the CPU; every 100 cycles it would saturate it.
 
 \`\`\`widget
 {"kind":"irqtimeline"}
@@ -2436,11 +2436,11 @@ Most RISC machines use only MMIO; x86 provides both. ARM uses MMIO; x86 devices 
 
 Example: 2 cycles to detect, 3 to acknowledge, 6 to save state, 4 to fetch the vector: latency 15 cycles. At 1 GHz that is 15 ns; if the device has a 200 ns deadline, the handler has all the rest of the budget.
 
-**Why it matters.** Latency bounds the acceptable interrupt overhead and decides whether a device can be served in time. Nested interrupts complicate it: a handler's own execution is delayed by higher-priority ones. Masking (briefly disabling interrupts) increases latency for everyone.
+Latency bounds the acceptable interrupt overhead and decides whether a device can be served in time. Nested interrupts complicate it: a handler's own execution is delayed by higher-priority ones. Masking (briefly disabling interrupts) increases latency for everyone.
 
-> **Common traps.** Measuring latency only as the handler execution time (the handler starts after the latency), and forgetting that the CPU must first finish the current instruction (which can itself be long).
+> **Common mistakes.** Measuring latency only as the handler execution time (the handler starts after the latency), and forgetting that the CPU must first finish the current instruction (which can itself be long).
 
-**Quick self-check.** A 100-cycle device deadline with 20 cycles of latency leaves 80 cycles for the handler; a handler needing 120 cycles fails even though its "average" cost is fine.`,
+**Check.** A 100-cycle device deadline with 20 cycles of latency leaves 80 cycles for the handler; a handler needing 120 cycles fails even though its "average" cost is fine.`,
       },
       {
         title: "DMA: principle and modes",
@@ -2461,9 +2461,9 @@ Example: 2 cycles to detect, 3 to acknowledge, 6 to save state, 4 to fetch the v
 $T_{DMA} = T_s + N T_d + T_i$ (plus contention), versus polling $N(T_d + T_c)$.
 DMA wins when $T_s + T_i < N \\cdot T_c$: the setup amortises over the block.
 
-> **Common traps.** Forgetting the setup cost for small blocks, ignoring that the CPU may still be slowed by cycle stealing, and forgetting cache coherence: the DMA writes memory, not the cache, so the CPU may read stale cached data unless it flushes or invalidates.
+> **Common mistakes.** Forgetting the setup cost for small blocks, ignoring that the CPU may still be slowed by cycle stealing, and forgetting cache coherence: the DMA writes memory, not the cache, so the CPU may read stale cached data unless it flushes or invalidates.
 
-**Quick self-check.** 4096 words, $T_d$ = 1 cycle, setup 20, completion 5: DMA ≈ 4121 cycles versus polling 4096(1 + 2) = 12288 (if the CPU waits each word), a 3× saving.`,
+**Check.** 4096 words, $T_d$ = 1 cycle, setup 20, completion 5: DMA ≈ 4121 cycles versus polling 4096(1 + 2) = 12288 (if the CPU waits each word), a 3× saving.`,
       },
       {
         title: "Bus structure, arbitration and handshaking",
@@ -2482,9 +2482,9 @@ DMA wins when $T_s + T_i < N \\cdot T_c$: the setup amortises over the block.
 - **Synchronous:** everything follows a clock; simple and fast for short buses, but the clock must accommodate the slowest device.
 - **Asynchronous:** handshake with request/acknowledge (or ready), letting fast and slow devices interoperate at their own speeds, at the cost of more control logic and latency.
 
-> **Common traps.** Ignoring arbitration time when computing bus bandwidth, and assuming a wider data bus always doubles throughput (the address/control overhead may dominate).
+> **Common mistakes.** Ignoring arbitration time when computing bus bandwidth, and assuming a wider data bus always doubles throughput (the address/control overhead may dominate).
 
-**Quick self-check.** A 32-bit bus at 200 MHz with one transfer per cycle has a peak of 800 MB/s; if each transaction costs 2 cycles of overhead plus the data cycle, the effective rate for single-word transactions is about 267 MB/s.`,
+**Check.** A 32-bit bus at 200 MHz with one transfer per cycle has a peak of 800 MB/s; if each transaction costs 2 cycles of overhead plus the data cycle, the effective rate for single-word transactions is about 267 MB/s.`,
       },
       {
         title: "Bus bandwidth and interleaving",
@@ -2498,9 +2498,9 @@ Example: 32-bit (4-byte) data and a 100 MHz bus with one transfer per cycle: $4 
 
 **Contention.** When DMA steals cycles, CPU-visible bandwidth drops by the stolen fraction. If DMA takes 30% of bus cycles, the CPU sees 70%.
 
-> **Common traps.** Mixing bits and bytes (a 32-bit bus carries 4 bytes per transfer), ignoring overhead cycles, and assuming the peak bandwidth is the achieved one.
+> **Common mistakes.** Mixing bits and bytes (a 32-bit bus carries 4 bytes per transfer), ignoring overhead cycles, and assuming the peak bandwidth is the achieved one.
 
-**Quick self-check.** 16-bit data, 50 MHz, 1 transfer per cycle: 2 × 50M = 100 MB/s. Bursting 4 words with one address cycle: 8 bytes per 5 cycles = 80 MB/s? No: 4 words = 8 bytes over 5 cycles at 50 MHz = 8/5 × 50M = 80 MB/s, less than the peak because the overhead is large relative to a short burst.`,
+**Check.** 16-bit data, 50 MHz, 1 transfer per cycle: 2 × 50M = 100 MB/s. Bursting 4 words with one address cycle: 8 bytes per 5 cycles = 80 MB/s? No: 4 words = 8 bytes over 5 cycles at 50 MHz = 8/5 × 50M = 80 MB/s, less than the peak because the overhead is large relative to a short burst.`,
       },
       {
         title: "Buffering, scatter-gather and DMA coherence",
@@ -2518,9 +2518,9 @@ Example: 32-bit (4-byte) data and a 100 MHz bus with one transfer per cycle: $4 
 - Before the device reads memory, dirty cache lines may not have reached memory → flush/write-back.
 Modern systems use coherent DMA (hardware maintains consistency) or explicit cache maintenance on non-coherent mappings.
 
-> **Common traps.** Forgetting the cache maintenance steps (data silently wrong), and using a single buffer when the device can outrun the CPU.
+> **Common mistakes.** Forgetting the cache maintenance steps (data silently wrong), and using a single buffer when the device can outrun the CPU.
 
-**Quick self-check.** The CPU writes a block, then starts a DMA read of it: the block must be written back from the cache first, or the device reads stale memory.`,
+**Check.** The CPU writes a block, then starts a DMA read of it: the block must be written back from the cache first, or the device reads stale memory.`,
       },
       {
         title: "Choosing the method and an exam checklist",
@@ -2546,7 +2546,7 @@ Modern systems use coherent DMA (hardware maintains consistency) or explicit cac
 - For DMA, include setup, completion, contention and cache maintenance.
 - For buses, count arbitration and address cycles, not just data.
 
-> **Common trap.** Choosing from intuition rather than arithmetic: the crossover between the strategies is a calculation, and the exam usually gives exactly the numbers needed to do it.`,
+> **Common mistake.** Choosing from intuition rather than arithmetic: the crossover between the strategies is a calculation, and the exam usually gives exactly the numbers needed to do it.`,
       },
     ],
     worked: [
@@ -2562,7 +2562,7 @@ Modern systems use coherent DMA (hardware maintains consistency) or explicit cac
 
 **With DMA:** the CPU sets up once (say 100 cycles) and is interrupted once at the end.
 
-**Lesson.** The wait dominates, not the transfer. Any mechanism that lets the CPU do something else during the wait wins by the ratio of wait to overhead, which is why polling survives only when the wait is tiny or there is nothing else to run.`,
+The wait dominates, not the transfer. Any mechanism that lets the CPU do something else during the wait wins by the ratio of wait to overhead, which is why polling survives only when the wait is tiny or there is nothing else to run.`,
       },
       {
         title: "Programmed I/O versus interrupts versus DMA",
@@ -2574,7 +2574,7 @@ Modern systems use coherent DMA (hardware maintains consistency) or explicit cac
 
 **DMA:** CPU cost $50 + 10 = 60$ cycles; the device needs about 40960 bus cycles, during which the CPU may be slowed if the DMA steals cycles. Total time $\\approx 50 + 40960 + 10$ cycles, CPU busy under 1%.
 
-**Lesson.** DMA barely changes the transfer time (the device is the bottleneck) but collapses the CPU involvement from tens of thousands of cycles to dozens. Interrupts sit in between. The right metric depends on whether you care about completion time or CPU availability.`,
+DMA barely changes the transfer time (the device is the bottleneck) but collapses the CPU involvement from tens of thousands of cycles to dozens. Interrupts sit in between. The right metric depends on whether you care about completion time or CPU availability.`,
       },
       {
         title: "Pricing one interrupt and nesting",
@@ -2586,7 +2586,7 @@ At 1 GHz and 10000 events/s: $10000 \\times 40 = 4\\times10^{5}$ cycles/s = 40% 
 
 **Nesting:** a high-priority interrupt arrives while a low-priority handler is running. Its latency adds to the low-priority response time: the low handler is paused for the high handler's latency plus execution (say 40 cycles), so a low-priority device with a 60-cycle deadline may miss it even though its own handler is fast.
 
-**Lesson.** Interrupt cost has two faces: throughput (fraction of CPU consumed) and latency (worst-case delay under nesting). Real-time systems budget both.`,
+Interrupt cost has two faces: throughput (fraction of CPU consumed) and latency (worst-case delay under nesting). Real-time systems budget both.`,
       },
       {
         title: "Three DMA modes on one transfer",
@@ -2598,7 +2598,7 @@ At 1 GHz and 10000 events/s: $10000 \\times 40 = 4\\times10^{5}$ cycles/s = 40% 
 
 **Transparent:** the DMA uses cycles when the CPU does not need the bus (during ALU-only work, say 40% of cycles), so it takes $256/0.4 = 640$ units but slows the CPU not at all.
 
-**Lesson.** Burst is best for DMA throughput, cycle stealing balances, transparent is best for CPU performance. The choice depends on whether the CPU has other work with a deadline.`,
+Burst is best for DMA throughput, cycle stealing balances, transparent is best for CPU performance. The choice depends on whether the CPU has other work with a deadline.`,
       },
       {
         title: "Effective bus bandwidth",
@@ -2612,7 +2612,7 @@ Bandwidth $= 32 \\times 100\\text{M}/11 \\approx 291$ MB/s.
 
 **With DMA stealing 25% of cycles:** the CPU-visible bandwidth drops to 75% of the above.
 
-**Lesson.** Overhead cycles and burst length dominate the achieved bandwidth. The peak is only reached with long bursts and no arbitration cost.`,
+Overhead cycles and burst length dominate the achieved bandwidth. The peak is only reached with long bursts and no arbitration cost.`,
       },
       {
         title: "The DMA crossover block size",
@@ -2625,7 +2625,7 @@ With $T_s = 50$, $T_i = 10$, $T_c = 4$: $N > 15$. So from 16 words on, DMA spend
 
 If cycle stealing slows the CPU by 10% during the transfer, add that cost: for small $N$ the fixed setup still dominates, and the crossover moves a little higher. If the device is very slow, the transfer time is long and the percentage slowdown is over a long window, making DMA even more attractive.
 
-**Lesson.** The crossover is a simple inequality. Below it, polling or interrupts; above it, DMA. The exam numbers usually make the crossover an integer.`,
+The crossover is a simple inequality. Below it, polling or interrupts; above it, DMA. The exam numbers usually make the crossover an integer.`,
       },
     ],
     exam: [
@@ -2640,7 +2640,7 @@ If cycle stealing slows the CPU by 10% during the transfer, add that cost: for s
 
 The CPU drives the loop: read status, test ready, transfer. (A) is interrupt-driven I/O, (C) is DMA, (D) is nonsense (the registers are the interface).
 
-Trap: polling keeps the CPU busy the whole time, most of it wasted waiting.
+Polling keeps the CPU busy the whole time, most of it wasted waiting.
 `,
       },
       {
@@ -2654,7 +2654,7 @@ Trap: polling keeps the CPU busy the whole time, most of it wasted waiting.
 
 Latency is request → handler start: detection, priority resolution, acknowledge, context save and vector fetch. (B) is one component of it, (D) is response time (latency plus handler execution), and (A) is the start point.
 
-Trap: latency and response time are different figures.
+Latency and response time are different figures.
 `,
       },
       {
@@ -2668,7 +2668,7 @@ Trap: latency and response time are different figures.
 
 The device still sets the pace (A is impossible), but the CPU only sets up and completes instead of handling every word. (C) is wrong: DMA uses the bus more heavily. (D) is wrong: completion is still an interrupt.
 
-Trap: DMA improves CPU availability more than it improves transfer time.
+DMA improves CPU availability more than it improves transfer time.
 `,
       },
       {
@@ -2682,7 +2682,7 @@ Trap: DMA improves CPU availability more than it improves transfer time.
 
 The DMA controller takes one cycle at a time, interleaving with the CPU. (A) describes burst mode, (C) describes transparent mode, (D) is backwards.
 
-Trap: the transfer still takes the device's time; the difference is who loses the bus during it.
+The transfer still takes the device's time; the difference is who loses the bus during it.
 `,
       },
       {
@@ -2696,7 +2696,7 @@ Trap: the transfer still takes the device's time; the difference is who loses th
 
 MMIO maps registers into memory, so every addressing mode and load/store instruction applies, and page-table permissions can protect them. (A) is port-mapped I/O. (C) is false: that is a main advantage. (D) is false: the opposite, registers must be marked uncached/volatile.
 
-Trap: with MMIO, ordinary memory instructions now have device side effects.
+With MMIO, ordinary memory instructions now have device side effects.
 `,
       },
       {
@@ -2710,7 +2710,7 @@ Trap: with MMIO, ordinary memory instructions now have device side effects.
 
 4 bytes per transfer over 2 cycles (1 data + 1 overhead) at 100 MHz: $4 \\times 100\\text{M}/2 = 200$ MB/s. (A) ignores the overhead, (C) uses 4 cycles, (D) doubles the data width.
 
-Trap: the peak is $4 \\times 100\\text{M} = 400$ MB/s, reached only with no overhead or with long bursts.
+The peak is $4 \\times 100\\text{M} = 400$ MB/s, reached only with no overhead or with long bursts.
 `,
       },
       {
@@ -2719,7 +2719,7 @@ Trap: the peak is $4 \\times 100\\text{M} = 400$ MB/s, reached only with no over
 
 For 100 words: 40,000 cycles wasted (40 µs at 1 GHz) and 2,000 cycles transferring; the polling fraction is 400/420 ≈ 95.2%.
 
-Trap: the transfer is only 4.8% of the CPU's busy-wait time, which is exactly the argument for interrupts or DMA.
+The transfer is only 4.8% of the CPU's busy-wait time, which is exactly the argument for interrupts or DMA.
 `,
       },
       {
@@ -2730,7 +2730,7 @@ DMA: $40 + 10 = 50$ CPU cycles (plus contention during the 1600 cycles of transf
 
 Ratio: 2600/50 = 52× less CPU involvement. Transfer time is 1600 cycles either way (device-limited), roughly plus DMA setup.
 
-Trap: counting the whole transfer as CPU time in the DMA case.
+Counting the whole transfer as CPU time in the DMA case.
 `,
       },
       {
@@ -2739,7 +2739,7 @@ Trap: counting the whole transfer as CPU time in the DMA case.
 
 CPU fraction = 20,000 × 47 cycles/s = 940,000 cycles/s ⇒ 0.094% at 1 GHz. (At 100 MHz it would be 0.94%.)
 
-Trap: using the handler alone (30) understates the per-event cost, and latency ≠ response time.
+Using the handler alone (30) understates the per-event cost, and latency ≠ response time.
 `,
       },
       {
@@ -2748,7 +2748,7 @@ Trap: using the handler alone (30) understates the per-event cost, and latency �
 
 8-word burst: 2 arbitration + 1 address + 8 data = 11 cycles for 64 bytes ⇒ $64 \\times 200\\text{M}/11 \\approx 1164$ MB/s.
 
-Trap: using the data width times clock (peak) without the arbitration and address cycles.
+Using the data width times clock (peak) without the arbitration and address cycles.
 `,
       },
     ],
@@ -2772,7 +2772,7 @@ Trap: using the data width times clock (peak) without the arbitration and addres
       `DMA and caches: the device bypasses the cache. After a device write, invalidate; before a device read, flush dirty lines. Coherent DMA hardware does it for you.`,
       `Interrupt cost has two faces: throughput (CPU fraction = events/s × cycles/event) and latency (worst case under nesting).`,
       `Choosing: tiny or dedicated → polling; moderate and many devices → interrupts; large blocks → DMA. Compute the crossover instead of guessing.`,
-      `Trap list: caching device registers; forgetting to clear the IRQ; latency ≠ handler time; DMA setup ignored for small blocks; bandwidth computed from peak; bits vs bytes.`,
+      `caching device registers; forgetting to clear the IRQ; latency ≠ handler time; DMA setup ignored for small blocks; bandwidth computed from peak; bits vs bytes.`,
       `Exam strategy: write the timeline (wait, transfer, setup, completion), convert everything to cycles, then compare totals and CPU busy time separately.`,
     ],
     recap: `I/O is a coordination problem: devices are slow and independent, the CPU is fast, and the bus is shared. The controller and its registers are the interface, exposed either as memory-mapped addresses (normal load/store, protected by page tables, needing cached-register care) or as a separate port space with special instructions.
@@ -2931,9 +2931,9 @@ One warm-up in the chapter's language: if one instruction takes 5 cycles alone a
 
 The gap has three causes: the fill and drain (overhead $\\propto k$ relative to $n$), the fact that the clock is set by the slowest stage plus register overhead, and stalls from hazards.
 
-> **Common traps.** Confusing latency with throughput (a pipelined instruction is not faster, many are), and claiming a speedup of exactly $k$ for finite $n$.
+> **Common mistakes.** Confusing latency with throughput (a pipelined instruction is not faster, many are), and claiming a speedup of exactly $k$ for finite $n$.
 
-**Quick self-check.** $k = 4$, $n = 12$: ideal cycles $4 + 11 = 15$, speedup $48/15 = 3.2$.`,
+**Check.** $k = 4$, $n = 12$: ideal cycles $4 + 11 = 15$, speedup $48/15 = 3.2$.`,
       },
       {
         title: "The five stages and pipeline registers",
@@ -2949,9 +2949,9 @@ Pipeline registers between stages carry both data and control information: IF/ID
 
 **The clock period** is set by the slowest stage plus register overhead: $T = \\max(\\text{stage delays}) + t_{setup} + t_{cq}$. Splitting into more stages shortens each stage and raises the clock, but adds register overhead and more hazards.
 
-> **Common traps.** Forgetting that even an idle stage consumes a cycle, and ignoring the pipeline-register overhead when comparing a 5-stage with a 10-stage design.
+> **Common mistakes.** Forgetting that even an idle stage consumes a cycle, and ignoring the pipeline-register overhead when comparing a 5-stage with a 10-stage design.
 
-**Quick self-check.** In a store instruction, MEM writes memory and WB does nothing; the instruction still occupies all five slots (the idle WB is a wasted opportunity that a superscalar machine might fill).`,
+**Check.** In a store instruction, MEM writes memory and WB does nothing; the instruction still occupies all five slots (the idle WB is a wasted opportunity that a superscalar machine might fill).`,
       },
       {
         title: "Structural hazards",
@@ -2963,9 +2963,9 @@ Pipeline registers between stages carry both data and control information: IF/ID
 
 **Cost.** A stall wastes a cycle; if the structure is contended frequently (a load/store-heavy mix with one memory), the pipeline degrades toward the non-pipelined rate. Duplicating the resource costs area but removes the conflict.
 
-> **Common traps.** Forgetting that instruction fetch also uses memory (only data accesses are usually considered), and assuming the pipeline is hazard-free because the datapath is "fully pipelined" when a resource is not.
+> **Common mistakes.** Forgetting that instruction fetch also uses memory (only data accesses are usually considered), and assuming the pipeline is hazard-free because the datapath is "fully pipelined" when a resource is not.
 
-**Quick self-check.** A program with 30% load/store instructions in a single-memory 5-stage machine can collide on roughly 30% of cycles without separate caches; with I-cache and D-cache, zero structural stalls.`,
+**Check.** A program with 30% load/store instructions in a single-memory 5-stage machine can collide on roughly 30% of cycles without separate caches; with I-cache and D-cache, zero structural stalls.`,
       },
       {
         title: "Data hazards: RAW, WAR and WAW",
@@ -2980,9 +2980,9 @@ In a simple in-order 5-stage pipeline, instructions pass stages in order, so WAR
 
 **RAW example.** \`I1: ADD R1, R2, R3\` then \`I2: SUB R4, R1, R5\`. I1 writes R1 in WB (cycle 5), I2 reads R1 in ID (cycle 3), so without help I2 would read the old value. The fix is either a stall until the write is visible or forwarding the value from the EX/MEM register.
 
-> **Common traps.** Calling every dependency a hazard (only dependencies that would actually cause a wrong result in the given schedule are hazards), and mislabeling WAR/WAW as needing stalls in an in-order pipeline.
+> **Common mistakes.** Calling every dependency a hazard (only dependencies that would actually cause a wrong result in the given schedule are hazards), and mislabeling WAR/WAW as needing stalls in an in-order pipeline.
 
-**Quick self-check.** \`I1: LW R1, 0(R2); I2: ADD R3, R1, R4\` is RAW; \`I1: ADD R1, ...; I2: ...; I3: ADD R1, ...\` contains a WAW between I1 and I3.`,
+**Check.** \`I1: LW R1, 0(R2); I2: ADD R3, R1, R4\` is RAW; \`I1: ADD R1, ...; I2: ...; I3: ADD R1, ...\` contains a WAW between I1 and I3.`,
       },
       {
         title: "Forwarding and load-use stalls",
@@ -2994,9 +2994,9 @@ In a simple in-order 5-stage pipeline, instructions pass stages in order, so WAR
 
 **Numbers.** With forwarding, an ALU-dependent pair costs 0 extra cycles; a load-use pair costs 1. Without forwarding, an ALU-dependent pair costs 2 (ID waits for WB) and a load-use pair 3.
 
-> **Common traps.** Forwarding into the wrong MUX input, forget newest-producer priority, and assuming forwarding removes load-use stalls.
+> **Common mistakes.** Forwarding into the wrong MUX input, forget newest-producer priority, and assuming forwarding removes load-use stalls.
 
-**Quick self-check.** \`LW R1, 0(R2); ADD R3, R1, R4; OR R5, R3, R6\`: the load-use pair costs 1 bubble; the ADD→OR pair costs 0 with forwarding. Total 1 stall.
+**Check.** \`LW R1, 0(R2); ADD R3, R1, R4; OR R5, R3, R6\`: the load-use pair costs 1 bubble; the ADD→OR pair costs 0 with forwarding. Total 1 stall.
 
 \`\`\`widget
 {"kind":"pipelinediagram"}
@@ -3021,9 +3021,9 @@ In a simple in-order 5-stage pipeline, instructions pass stages in order, so WAR
 - **Dynamic prediction:** use history (the next concept).
 - **Early resolution:** compute the target and condition in ID.
 
-> **Common traps.** Forgetting that flushed instructions still occupy cycles, and counting the penalty once per branch instead of once per misprediction.
+> **Common mistakes.** Forgetting that flushed instructions still occupy cycles, and counting the penalty once per branch instead of once per misprediction.
 
-**Quick self-check.** 1000 instructions, 15% branches, 40% of branches taken, predict-not-taken, penalty 2: misses = 60 branches, extra cycles 120, CPI = $(1000 + 120)/1000 = 1.12$.`,
+**Check.** 1000 instructions, 15% branches, 40% of branches taken, predict-not-taken, penalty 2: misses = 60 branches, extra cycles 120, CPI = $(1000 + 120)/1000 = 1.12$.`,
       },
       {
         title: "Branch prediction",
@@ -3046,9 +3046,9 @@ In a simple in-order 5-stage pipeline, instructions pass stages in order, so WAR
 
 **Cost model.** Extra CPI = misprediction rate × penalty. A predictor with 90% accuracy and a 2-cycle penalty adds 0.2 to CPI.
 
-> **Common traps.** Judging predictors by one pattern (each wins on some), and forgetting that a misprediction flushes *all* instructions fetched after the branch.
+> **Common mistakes.** Judging predictors by one pattern (each wins on some), and forgetting that a misprediction flushes *all* instructions fetched after the branch.
 
-**Quick self-check.** For T N T N repeated, the 1-bit predictor misses every branch after the first, giving near-zero accuracy; the 2-bit predictor is no better on that pattern.`,
+**Check.** For T N T N repeated, the 1-bit predictor misses every branch after the first, giving near-zero accuracy; the 2-bit predictor is no better on that pattern.`,
       },
       {
         title: "CPI and execution time",
@@ -3066,9 +3066,9 @@ $\\text{Execution time} = \\text{instruction count} \\times \\text{CPI} \\times 
 
 **Where the losses are.** Fill/drain, stalls, and the stage-limited clock. Improving forwarding, scheduling, prediction or stage balance each attacks one of them.
 
-> **Common traps.** Using the ideal CPI of 1 in an execution-time problem with hazards, and adding stall *rates* to *cycles* without multiplying by the right base.
+> **Common mistakes.** Using the ideal CPI of 1 in an execution-time problem with hazards, and adding stall *rates* to *cycles* without multiplying by the right base.
 
-**Quick self-check.** 10⁹ instructions, CPI 1.375, 2 GHz: time $= 1.375 \\times 10^{9} / 2\\times10^{9} = 0.6875$ s.`,
+**Check.** 10⁹ instructions, CPI 1.375, 2 GHz: time $= 1.375 \\times 10^{9} / 2\\times10^{9} = 0.6875$ s.`,
       },
       {
         title: "Amdahl, benchmarks, latency and power",
@@ -3084,9 +3084,9 @@ and as $s \\to \\infty$ it saturates at $1/(1-f)$. Example: $f = 0.2$, $s = 5$: 
 
 **Power and energy.** Dynamic power $P \\approx \\alpha C V^{2} f$ (activity × capacitance × voltage² × frequency), plus leakage. Energy $= P \\times t$. Raising frequency requires voltage, so the power grows faster than linearly: doubling $f$ with $V$ up by 20% multiplies dynamic power by $1.2^{2} \\times 2 = 2.88$. This is why clock scaling hit a wall and architects went wide and parallel.
 
-> **Common traps.** Adding speedups, applying Amdahl with the fraction of *instructions* instead of time, and forgetting that energy per task can improve while power worsens.
+> **Common mistakes.** Adding speedups, applying Amdahl with the fraction of *instructions* instead of time, and forgetting that energy per task can improve while power worsens.
 
-**Quick self-check.** If 40% of the time is improved 3×, the speedup is $1/(0.6 + 0.133) = 1.36$ and the ceiling is 1.67.`,
+**Check.** If 40% of the time is improved 3×, the speedup is $1/(0.6 + 0.133) = 1.36$ and the ceiling is 1.67.`,
       },
       {
         title: "Exam traps and a pipeline checklist",
@@ -3103,7 +3103,7 @@ and as $s \\to \\infty$ it saturates at $1/(1-f)$. Example: $f = 0.2$, $s = 5$: 
 9. **Definitions.** Latency per instruction versus throughput; structural versus data versus control hazard; true (RAW) versus false (WAR/WAW) dependencies; stall versus flush.
 10. **Sanity checks.** CPI ≥ 1; speedup ≤ number of stages (ideal); pipelined cycles for $n$ instructions $\\ge k + n - 1$.
 
-**Trap list.**
+**Mistakes to avoid.**
 - Claiming speedup equals the number of stages for finite $n$.
 - Forgetting fill and drain.
 - Confusing latency with throughput.
@@ -3112,7 +3112,7 @@ and as $s \\to \\infty$ it saturates at $1/(1-f)$. Example: $f = 0.2$, $s = 5$: 
 - Forgetting that forwarding does not fix load-use.
 - Assuming WAR/WAW stall an in-order pipeline.
 
-**Quick self-check.** $k = 5$, $n = 20$, one load-use stall and one 2-cycle branch flush: cycles $= 5 + 19 + 1 + 2 = 27$, CPI $= 27/20 = 1.35$.`,
+**Check.** $k = 5$, $n = 20$, one load-use stall and one 2-cycle branch flush: cycles $= 5 + 19 + 1 + 2 = 27$, CPI $= 27/20 = 1.35$.`,
       },
     ],
     worked: [
@@ -3126,9 +3126,9 @@ and as $s \\to \\infty$ it saturates at $1/(1-f)$. Example: $f = 0.2$, $s = 5$: 
 
 **Speedup:** $250/54 \\approx 4.63$, below the ideal 5 because the fill/drain overhead ($k-1 = 4$ cycles) is 7% of the total for $n = 50$ and shrinks as $n$ grows ($n = 500$: $500/504 \\approx 4.96$).
 
-**Lesson.** The ideal speedup is asymptotic. For finite programs, count $k + n - 1$ and compare with $kn$.
+The ideal speedup is asymptotic. For finite programs, count $k + n - 1$ and compare with $kn$.
 
-**Quick check.** For $n = 1$ the pipeline gives 5 cycles, identical to non-pipelined: no overlap with a single instruction.`,
+**Check.** For $n = 1$ the pipeline gives 5 cycles, identical to non-pipelined: no overlap with a single instruction.`,
       },
       {
         title: "Scheduling a load-use pair",
@@ -3145,7 +3145,7 @@ One bubble: 7 cycles for 2 instructions, CPI 3.5 in this tiny window.
 LW: 1-5; OR: IF2 ID3 EX4 MEM5 WB6; ADD: IF3 ID4 EX5 MEM6 WB7.
 No stall: 7 cycles for 3 instructions, CPI 2.33, and the same 7 cycles now complete three instructions instead of two.
 
-**Lesson.** Compiler scheduling can fill load-use bubbles with independent work. If no independent instruction exists, the bubble is unavoidable.`,
+Compiler scheduling can fill load-use bubbles with independent work. If no independent instruction exists, the bubble is unavoidable.`,
       },
       {
         title: "Forwarding with newest-producer priority",
@@ -3164,7 +3164,7 @@ I4: \`ADD R8, R1, R9\`
 
 **If priority were reversed,** I4 would compute with I1's stale R1, a wrong answer that no stall would fix: the value would be old but "ready".
 
-**Lesson.** Forwarding needs both the correct source matching and the newest producer among matches. WAW does not stall an in-order pipeline but is exactly why priority matters.`,
+Forwarding needs both the correct source matching and the newest producer among matches. WAW does not stall an in-order pipeline but is exactly why priority matters.`,
       },
       {
         title: "CPI from stall frequencies",
@@ -3181,7 +3181,7 @@ Given: base CPI 1; 25% loads, half followed immediately by a consumer (one load-
 
 **Execution time** for $10^{9}$ instructions at 2 GHz: $1.375 \\times 10^{9} / 2\\times10^{9} = 0.6875$ s, versus 0.5 s for an ideal CPI of 1: the hazards cost 37.5%.
 
-**Lesson.** CPI decomposes into independent contributions; each fix (better scheduling, prediction, more resources) attacks one term.`,
+CPI decomposes into independent contributions; each fix (better scheduling, prediction, more resources) attacks one term.`,
       },
       {
         title: "Counting a load-use bubble plus a branch flush",
@@ -3197,7 +3197,7 @@ Given: base CPI 1; 25% loads, half followed immediately by a consumer (one load-
 
 **If the branch were predicted correctly:** the 2 flush cycles disappear, CPI falls to $10/5 = 2.0$. If it were resolved in ID, only one instruction would be flushed (penalty 1).
 
-**Lesson.** Every hazard adds a specific number of cycles; list them and add, do not guess.`,
+Every hazard adds a specific number of cycles; list them and add, do not guess.`,
       },
       {
         title: "Tracing TTTTN on both predictors",
@@ -3229,7 +3229,7 @@ Given: base CPI 1; 25% loads, half followed immediately by a consumer (one load-
 
 **On T T T N T T T T:** 1-bit misses 3 (first T, the N, and the following T); 2-bit misses 2 (first T and the N), because it stays weakly taken after one N and predicts the next T correctly. That is the inertia argument for more bits.
 
-**Lesson.** No predictor dominates every pattern; compare on realistic mixes, and convert accuracy to CPI with the penalty.`,
+No predictor dominates every pattern; compare on realistic mixes, and convert accuracy to CPI with the penalty.`,
       },
       {
         title: "Amdahl on a 20% slice",
@@ -3242,7 +3242,7 @@ $\\text{speedup} = \\frac{1}{(1-0.2) + 0.2/5} = \\frac{1}{0.8 + 0.04} = 1.19$.
 
 **Contrast:** speeding the same slice by 2 gives $1/(0.8+0.1) = 1.11$; the first improvements matter much more than later ones.
 
-**Lesson.** Amdahl bounds any local optimisation by the untouched fraction. Pipelining the whole datapath is powerful precisely because it attacks almost everything, while optimising one instruction class has a ceiling.`,
+Amdahl bounds any local optimisation by the untouched fraction. Pipelining the whole datapath is powerful precisely because it attacks almost everything, while optimising one instruction class has a ceiling.`,
       },
       {
         title: "Power and energy when frequency doubles",
@@ -3255,7 +3255,7 @@ $P' / P = (1.2)^{2} \\times 2 = 2.88$.
 
 **If power is the constraint,** doubling frequency is impossible without major cooling; architectures instead go wide, add cores, or improve instructions per cycle, which raise throughput at lower voltage.
 
-**Lesson.** Frequency scaling costs superlinearly in power because voltage must rise. That is the physical reason the era of easy clock scaling ended.`,
+Frequency scaling costs superlinearly in power because voltage must rise. That is the physical reason the era of easy clock scaling ended.`,
       },
     ],
     exam: [
@@ -3270,7 +3270,7 @@ $P' / P = (1.2)^{2} \\times 2 = 2.88$.
 
 Ideal cycles $= k + n - 1 = 5 + 99 = 104$: the first instruction needs the 5 fill cycles, then one finishes per cycle. (A) is the full-pipeline steady state only, (C) adds an extra drain cycle, (D) is non-pipelined.
 
-Trap: fill and drain are $k-1$ cycles of overhead, not $k$.
+Fill and drain are $k-1$ cycles of overhead, not $k$.
 `,
       },
       {
@@ -3284,7 +3284,7 @@ Trap: fill and drain are $k-1$ cycles of overhead, not $k$.
 
 The load's data is ready at the end of MEM, one stage after an ALU result, so the consumer's EX must wait one cycle. (A) is the case for ALU-produced operands with forwarding; (C) and (D) are the no-forwarding counts (2 for ALU, 3 for load).
 
-Trap: forwarding removes most stalls, not the load-use one.
+Forwarding removes most stalls, not the load-use one.
 `,
       },
       {
@@ -3298,7 +3298,7 @@ Trap: forwarding removes most stalls, not the load-use one.
 
 WAR (write after read) and WAW (write after write) arise because instructions reuse register names; the data itself does not flow that way. Register renaming (or in-order stage passing) eliminates them. (A) is false (they exist), (C) is false for in-order pipelines, and (D) is backwards: out-of-order machines are exactly where renaming is needed.
 
-Trap: only RAW is a true dependency that cannot be removed.
+Only RAW is a true dependency that cannot be removed.
 `,
       },
       {
@@ -3312,7 +3312,7 @@ Trap: only RAW is a true dependency that cannot be removed.
 
 When the branch is in EX, the two instructions fetched after it (in IF and ID) are wrong and must be flushed. Resolving in ID would give 1; resolving in MEM would give 3.
 
-Trap: the penalty is the number of wrongly fetched instructions, not the branch instruction's own latency.
+The penalty is the number of wrongly fetched instructions, not the branch instruction's own latency.
 `,
       },
       {
@@ -3326,7 +3326,7 @@ Trap: the penalty is the number of wrongly fetched instructions, not the branch 
 
 Both adapt only after a miss, and every outcome flips, so each prediction is always the opposite of the actual outcome after the first: both miss essentially every branch. (A) and (B) each win on other patterns (the 2-bit on mostly-taken loops, the 1-bit on some fast-changing ones).
 
-Trap: judging a predictor on one pattern; compare on realistic mixes.
+Judging a predictor on one pattern; compare on realistic mixes.
 `,
       },
       {
@@ -3340,7 +3340,7 @@ Trap: judging a predictor on one pattern; compare on realistic mixes.
 
 $1/(0.8 + 0.2/5) = 1/0.84 = 1.19$. (B) is the ceiling $1/0.8$ for infinite improvement, (C) would be for 50%, (D) ignores the untouched 80%.
 
-Trap: multiplying the local speedup by the fraction.
+Multiplying the local speedup by the fraction.
 `,
       },
       {
@@ -3354,7 +3354,7 @@ Trap: multiplying the local speedup by the fraction.
 
 For ratios, $\\sqrt{2 \\cdot 8} = 4$ is the consistent mean (it treats 2× faster and 2× slower symmetrically). (A) overstates, (C) applies to rates, (D) is not an average.
 
-Trap: averaging speedups arithmetically flatters the result.
+Averaging speedups arithmetically flatters the result.
 `,
       },
       {
@@ -3363,7 +3363,7 @@ Trap: averaging speedups arithmetically flatters the result.
 
 Time $= IC \\times CPI / f = 2\\times10^{9} \\times 1.26 / 3\\times10^{9} = 0.84$ s.
 
-Trap: multiplying the branch percentage by the penalty without the misprediction rate (that would give 0.5 instead of 0.2).
+Multiplying the branch percentage by the penalty without the misprediction rate (that would give 0.5 instead of 0.2).
 `,
       },
       {
@@ -3378,7 +3378,7 @@ Reordered LW; OR; ADD:
 LW 1–5; OR IF2 ID3 EX4 MEM5 WB6; ADD IF3 ID4 EX5 MEM6 WB7.
 Total 7 cycles for 3 instructions, no bubble.
 
-Trap: the bubble occupies EX, and the instruction behind it is held in ID, so both rows shift by the same cycle.
+The bubble occupies EX, and the instruction behind it is held in ID, so both rows shift by the same cycle.
 `,
       },
       {
@@ -3401,7 +3401,7 @@ T: predict N, miss → WT(2)
 
 Here the 1-bit predictor wins: the pattern changes often enough that the 2-bit inertia hurts. On long runs of taken branches the 2-bit wins instead.
 
-Trap: the state updates even on a correct prediction (a hit still moves the counter).
+The state updates even on a correct prediction (a hit still moves the counter).
 `,
       },
       {
@@ -3410,7 +3410,7 @@ Trap: the state updates even on a correct prediction (a hit still moves the coun
 
 Energy per task: time scales as $1/f$, so energy ratio $= 1.815/1.5 = 1.21$ per task: 21% more energy for the same work, though it finishes sooner.
 
-Trap: scaling power only with frequency (would give 15 W) and forgetting that voltage must rise to support the higher frequency.
+Scaling power only with frequency (would give 15 W) and forgetting that voltage must rise to support the higher frequency.
 `,
       },
     ],
@@ -3434,7 +3434,7 @@ Trap: scaling power only with frequency (would give 15 W) and forgetting that vo
       `Shifts: logical vs arithmetic; the pipeline uses arithmetic shifts for signed values.`,
       `Scheduling: move independent instructions into load-use bubbles; compiler and hardware both do it.`,
       `Superscalar issues several per cycle; out-of-order adds renaming and scoreboarding; both need the same hazard reasoning plus more bookkeeping.`,
-      `Trap list: speedup = k for finite n; forgetting fill/drain; latency vs throughput; penalty per branch instead of per misprediction; forwarding does not fix load-use; WAR/WAW do not stall in order.`,
+      `speedup = k for finite n; forgetting fill/drain; latency vs throughput; penalty per branch instead of per misprediction; forwarding does not fix load-use; WAR/WAW do not stall in order.`,
       `Exam strategy: draw the space-time diagram, count cycles, decompose CPI, and only then substitute into time = IC × CPI × T.`,
     ],
     recap: `Pipelining turns one expensive instruction path into a throughput machine by overlapping stages. The ideal arithmetic is simple: k stages and n instructions take k + n - 1 cycles, so the speedup approaches k for large n. The real machine falls short for three reasons: fill and drain, a clock set by the slowest stage plus register overhead, and hazards.

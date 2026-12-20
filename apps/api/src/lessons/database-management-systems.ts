@@ -13,6 +13,18 @@ export const databaseManagementSystems: Record<string, TopicLesson> = {
     foundations: `Schema is logical structure; instance is data at a moment. ER: rectangle entity, ellipse attribute, underline key, double ellipse multivalued, dashed derived, diamond relationship, double line total participation. A relation is a set of tuples over attributes with domains; order is irrelevant and duplicates are absent. Sigma selection keeps tuples by predicate; pi projection keeps attributes and classically removes duplicates. Union, difference, intersection and product need union-compatible schemas. Rho renames for self-joins or name collisions. SQL logical order is FROM/JOIN, WHERE, GROUP BY, HAVING, SELECT, DISTINCT, ORDER BY, LIMIT; optimisers need not follow it physically. WHERE and HAVING keep only TRUE; UNKNOWN is retained by neither. Plain-language glossary used throughout: a tuple is one row, an attribute is one column heading, a domain is the allowed set of values for that column, and an instance is the filled-in rows at one moment. A schema is the blank form with its headings and rules. A search key is the value being looked up, and a pointer is the stored address of a matching row. Three-valued logic means every comparison has exactly three possible outcomes, TRUE, FALSE or UNKNOWN, and UNKNOWN arises whenever NULL participates.`,
     concepts: [
       {
+        title: "Model the world as tables, then query with set operations",
+        body: `A relational database stores data in tables (relations) with named columns (attributes) and rows (tuples). Before building tables, an entity-relationship diagram identifies objects, their attributes, and the relationships between them; the relational model then turns each entity into a table and each relationship into a foreign key or a separate table.
+
+Integrity constraints such as primary keys, foreign keys, and NOT NULL keep the data meaningful. Once data is in tables, relational algebra gives a precise language for queries. Select (σ) keeps rows that satisfy a condition. Project (π) keeps chosen columns and removes duplicates. Join (⋈) combines related rows. Set difference (−) keeps rows in one table that are missing from another. SQL is a practical syntax built on these operations.
+
+\`\`\`widget
+{"kind":"ra"}
+\`\`\`
+
+**Try it.** Apply select, project, join, and difference to the same two small tables. Before each click, write the result's columns and row count; then check how join uses the shared sid column.`,
+      },
+      {
         title: "Start with the library record book: people before symbols.",
         body: `Imagine a library record book before any software exists. Each kind of card is an entity: one card per student, one per course. The headings printed at the top of each card are attributes, such as Name and Dept on a student card. A loan slip linking a student card to a book card is a relationship instance. Now look at one tiny filled-in page: Student rows (1, Ana, CS) and (2, Ben, EE), plus enrolment slips pairing (1, DB) and (1, OS). Three formal words name what you just saw. The blank card with its headings is the schema, the filled cards on this date are the instance, and one filled card is a tuple. An ER diagram is a sketch of the blank cards and the slips that may link them, drawn before any rows exist. The rectangle is a card type, the ellipse is a heading, and the diamond is a slip type. Reading the sketch this way explains the symbols: a double ellipse warns that one card may need several slips for one heading, as with several phone numbers, which a single cell cannot hold honestly. The analogy has a limit, and knowing the limit matters. Real cards cannot enforce that every loan slip points to an existing book, whereas the database must, and that enforcement is exactly what keys and foreign keys add later.`,
       },
@@ -125,39 +137,39 @@ export const databaseManagementSystems: Record<string, TopicLesson> = {
     ],
     exam: [
       {
-        question: "Practice: AB and A are superkeys, B alone is not. Correct statement? (A) AB is a candidate key. (B) A is a candidate key. (C) Neither is a superkey. (D) B is a candidate key.",
+        question: "AB and A are superkeys, B alone is not. Correct statement? (A) AB is a candidate key. (B) A is a candidate key. (C) Neither is a superkey. (D) B is a candidate key.",
         answer: "Correct (B): A is a superkey with no smaller superkey subset. (A) fails minimality because A already works. (C) contradicts the premise. (D) contradicts B not being a superkey. This tests minimality, not mere uniqueness.",
       },
       {
-        question: "Practice: Two CS students named Ana give one Ana in classical pi Name but two in plain SQL SELECT. Why? (A) SQL always removes duplicates. (B) SQL bags retain duplicates without DISTINCT. (C) WHERE deduplicates names. (D) Name must be a key.",
+        question: "Two CS students named Ana give one Ana in classical pi Name but two in plain SQL SELECT. Why? (A) SQL always removes duplicates. (B) SQL bags retain duplicates without DISTINCT. (C) WHERE deduplicates names. (D) Name must be a key.",
         answer: "Correct (B): sets collapse identical projected tuples; SQL bags do not. (A) reverses the semantics. (C) WHERE filters predicates, not output duplicates. (D) is irrelevant and would forbid two Anas as distinct identified students. Add DISTINCT for set-like projection.",
       },
       {
-        question: "Practice: Enrolment(SID,CID) divided by Required(CID) returns SIDs that are: (A) in at least one required course. (B) in no required course. (C) paired with every required CID. (D) required CIDs lacking enrolments.",
+        question: "Enrolment(SID,CID) divided by Required(CID) returns SIDs that are: (A) in at least one required course. (B) in no required course. (C) paired with every required CID. (D) required CIDs lacking enrolments.",
         answer: "Correct (C): division is universal over the divisor. (A) needs only one match. (B) is the opposite enrolment pattern. (D) swaps dividend and result roles. No-counterexample form: no required CID is missing for the SID.",
       },
       {
-        question: "Practice: Grade is NULL. WHERE Grade not equal A does what? (A) Keeps the row. (B) Keeps it because missing differs from A. (C) Is unpredictable. (D) Drops it: comparison is UNKNOWN, WHERE keeps only TRUE.",
+        question: "Grade is NULL. WHERE Grade not equal A does what? (A) Keeps the row. (B) Keeps it because missing differs from A. (C) Is unpredictable. (D) Drops it: comparison is UNKNOWN, WHERE keeps only TRUE.",
         answer: "Correct (D). (A) assumes two-valued negation. (B) treats NULL as an ordinary distinct value in comparisons. (C) is wrong because SQL logic is deterministic. Include NULLs only with OR Grade IS NULL.",
       },
       {
-        question: "Practice: Dependent has partial key DependentName and an identifying relationship to Employee. Its relational key is: (A) DependentName alone. (B) EmployeeID plus DependentName. (C) Relation alone. (D) EmployeeID alone.",
+        question: "Dependent has partial key DependentName and an identifying relationship to Employee. Its relational key is: (A) DependentName alone. (B) EmployeeID plus DependentName. (C) Relation alone. (D) EmployeeID alone.",
         answer: "Correct (B): the identifying relationship supplies the owner key and the partial key supplies distinction within that owner. (A) fails when two employees each have a dependent with the same name, as in two dependents both named Sam belonging to different employees. (C) Relation is an ordinary descriptive attribute and repeats freely. (D) fails when one employee has several dependents. This is also why deleting an owner needs a stated policy for its weak rows.",
       },
       {
-        question: "Practice: Which formula is unsafe? (A) { t | t in Student and t.Dept equals CS }. (B) { t | NOT (t in Student) }. (C) { n | exists sid, dept ((sid, n, dept) in Student and dept equals CS) }. (D) { t | t in Student and t.SID not equal 2 }.",
+        question: "Which formula is unsafe? (A) { t | t in Student and t.Dept equals CS }. (B) { t | NOT (t in Student) }. (C) { n | exists sid, dept ((sid, n, dept) in Student and dept equals CS) }. (D) { t | t in Student and t.SID not equal 2 }.",
         answer: "Correct (B): t is bound only by a negation, so every non-student tuple of any shape qualifies, an infinite complement. (A) is safe because membership in Student range-restricts t before the filter. (C) is safe because n comes from a positive Student atom. (D) is safe for the same positive-membership reason; the negation there filters an already finite relation. Safety is about bounding variables positively, not about avoiding NOT entirely.",
       },
       {
-        question: "Practice: Enrolment contains a row with NULL SID. Students with no enrolment are asked for by SID NOT IN (SELECT SID FROM Enrolment). What returns? (A) The unenrolled students. (B) Nothing, because comparison with NULL is UNKNOWN and WHERE keeps only TRUE. (C) All students. (D) An error is raised.",
+        question: "Enrolment contains a row with NULL SID. Students with no enrolment are asked for by SID NOT IN (SELECT SID FROM Enrolment). What returns? (A) The unenrolled students. (B) Nothing, because comparison with NULL is UNKNOWN and WHERE keeps only TRUE. (C) All students. (D) An error is raised.",
         answer: "Correct (B). For an unenrolled student every ordinary comparison is false and the NULL comparison is UNKNOWN, so NOT IN is UNKNOWN and the row is dropped. (A) describes the NOT EXISTS answer, which here correctly returns the unenrolled students because the NULL row matches nobody. (C) reverses the predicate. (D) is wrong because SQL evaluates three-valued logic deterministically without error. Rewrite NOT IN anti-joins as NOT EXISTS when the subquery column can be NULL.",
       },
       {
-        question: "Practice: Vehicle specialises into disjoint, total Car and Truck. Which mapping alone lets one VIN appear as both Car and Truck undetected? (A) Single-table with a Kind check. (B) Class-table with added disjoint and total checks. (C) Concrete-table mapping, which has no superclass table to detect the duplicate identity. (D) None, keys always detect it.",
+        question: "Vehicle specialises into disjoint, total Car and Truck. Which mapping alone lets one VIN appear as both Car and Truck undetected? (A) Single-table with a Kind check. (B) Class-table with added disjoint and total checks. (C) Concrete-table mapping, which has no superclass table to detect the duplicate identity. (D) None, keys always detect it.",
         answer: "Correct (C): separate leaf tables with repeated superclass attributes share no table where the duplicate VIN would collide, and concrete mapping is only faithful because this split is disjoint and total. (A) stores Kind and subclass columns in one row per VIN, so one row cannot be both kinds under its check. (B) states disjointness as its own constraint over the subclass keys. (D) overclaims: primary keys are per-table, so they never compare identities across tables.",
       },
       {
-        question: "Practice: |R| is 1000, |S| is 500, V(R,a) is 100 and V(S,a) is 50. Equality-join estimate? (A) 5000. (B) 50000. (C) 10000. (D) 500.",
+        question: "|R| is 1000, |S| is 500, V(R,a) is 100 and V(S,a) is 50. Equality-join estimate? (A) 5000. (B) 50000. (C) 10000. (D) 500.",
         answer: "Correct (A): 1000 times 500 divided by max(100, 50) which is 100 gives 5000. (B) divides by 10, inventing a distinct count. (C) divides by 50, using the smaller distinct count instead of the maximum. (D) returns max distinct logic as if it were a row count. The denominator is the larger V because containment bounds pairing by the richer value set.",
       },
     ],
@@ -192,6 +204,18 @@ export const databaseManagementSystems: Record<string, TopicLesson> = {
     intro: `Picture one tiny record-book page with three student cards that repeat the same department and advisor. If two cards agree on department yet showed different advisors, the clerk's promise would be broken, and every rule in this chapter tests such promises before they waste space. A functional dependency X to Y means any two tuples agreeing on X must agree on Y. Normalisation uses dependencies to find keys, expose redundancy, and decompose relations without losing information or local checkability. This chapter covers Armstrong axioms, attribute closure, candidate keys and prime attributes, minimal covers, 1NF through BCNF, and lossless versus dependency-preserving decomposition. Closures are computed explicitly: a normal-form verdict is unreliable until every candidate key is known. Read an arrow first as a promise about cards in a record book: whenever two cards agree on the left side, the clerk who maintains the book guarantees they also agree on the right side. Every closure, key test and normal-form verdict in this chapter is only a disciplined way of checking what those promises, taken together, force to be true.`,
     foundations: `X to Y is trivial when Y is a subset of X. Armstrong: reflexivity (supersets determine subsets), augmentation (X to Y gives XZ to YZ), transitivity (X to Y and Y to Z give X to Z); derived rules include union, decomposition and pseudotransitivity. Closure X+ under F: start with X, repeatedly add RHS of every FD whose LHS is contained, until stable. X is a superkey iff X+ contains all attributes; candidate key means minimal superkey. Prime attributes belong to some candidate key. 2NF forbids non-prime dependence on part of a key. 3NF: each non-trivial X to A has X a superkey or A prime. BCNF: every non-trivial determinant is a superkey. Plain-language glossary: the determinant is the left side, the thing doing the deciding, and the right side is what gets decided. An attribute set written X+ (read: the closure of X) is everything X forces to be equal. A trivial dependency decides only attributes already present on the left, so it promises nothing new. Sound means every derived dependency really follows, and complete means every following dependency can be derived, which is why Armstrong axioms are trusted for implication tests. One cost fact governs everything below: testing subsets one by one is exponential in the number of attributes, so disciplined pruning is not decoration but necessity on wide relations.`,
     concepts: [
+      {
+        title: "Keys and normal forms come from one question — what determines what?",
+        body: `A functional dependency X → Y says that whenever two rows agree on the attributes in X, they must also agree on Y. For example, student_id → name means one id maps to one name. From a set of dependencies we can compute the closure of any attribute set: start with those attributes, then repeatedly add every attribute that some dependency determines.
+
+If the closure contains every attribute of the relation, the set is a superkey. It is a candidate key when it is a superkey and no proper subset is. Normal forms ask whether the design stores each fact once. A dependency X → Y violates BCNF when X is not a superkey. It violates 3NF only when X is not a superkey and some attribute in Y is not prime (not part of any candidate key).
+
+\`\`\`widget
+{"kind":"fdclosure"}
+\`\`\`
+
+**Try it.** Find all candidate keys of R(A, B, C, D, E). Check that {C, D} and {D, E} are minimal superkeys, then see which dependencies block BCNF and 3NF.`,
+      },
       {
         title: "Start with the record book: one card decides the rest of its card.",
         body: `Picture a departmental record book with one card per student. The tiny filled page reads: (101, Ana, CS, Lee), (102, Ben, EE, Park), (103, Chen, CS, Lee), where the four headings are StudentID, Name, Dept and Advisor. Now state three promises about every legal page of this book, present or future. StudentID decides everything on the card, because the same ID with two different names would be chaos. Dept decides Advisor, because both CS rows show Lee. Name decides nothing on its own. Those promises are functional dependencies: StudentID to Name, Dept, Advisor, and Dept to Advisor. Notice what the tiny page proves and what it does not. The page is consistent with Dept to Advisor, but consistency in three rows is not a proof, because a fourth CS row with Advisor Park would break the promise while the first three rows stay untouched. Dependencies are rules about all legal instances, inferred from meaning, never from a fortunate sample. In this vocabulary the determinant is the deciding heading, StudentID or Dept, and a dependency is violated by a pair of rows that agree on the determinant yet disagree on the decided heading. Every definition that follows, closure, key, prime attribute and normal form, is bookkeeping for checking such pairs without writing down infinitely many future pages.`,
@@ -257,27 +281,27 @@ export const databaseManagementSystems: Record<string, TopicLesson> = {
     ],
     exam: [
       {
-        question: "Practice: F={A to BC, C to D, D to E}. What is C+? (A) ABCDE. (B) CDE. (C) CD. (D) ABC.",
+        question: "F={A to BC, C to D, D to E}. What is C+? (A) ABCDE. (B) CDE. (C) CD. (D) ABC.",
         answer: "Correct (B): C gains D from C to D, then E from D to E. (A) wrongly uses A to BC without A. (C) stops before a fixed point. (D) is unreachable. C lacks A and B, so it is not a superkey.",
       },
       {
-        question: "Practice: Instructor is not a superkey, CourseID is prime, Instructor to CourseID. Verdict? (A) Violates 3NF and BCNF. (B) Passes 3NF, violates BCNF. (C) Passes BCNF. (D) Violates 2NF automatically.",
+        question: "Instructor is not a superkey, CourseID is prime, Instructor to CourseID. Verdict? (A) Violates 3NF and BCNF. (B) Passes 3NF, violates BCNF. (C) Passes BCNF. (D) Violates 2NF automatically.",
         answer: "Correct (B): 3NF permits a prime RHS; BCNF requires a superkey determinant. (A) misses the prime clause. (C) ignores the determinant test. (D) invents a 2NF claim; 2NF tests non-prime dependence on part of a key.",
       },
       {
-        question: "Practice: Common attributes X determine one whole piece in a binary split. What follows? (A) Lossless. (B) Dependency-preserving. (C) Automatically BCNF. (D) Spurious tuples must occur.",
+        question: "Common attributes X determine one whole piece in a binary split. What follows? (A) Lossless. (B) Dependency-preserving. (C) Automatically BCNF. (D) Spurious tuples must occur.",
         answer: "Correct (A): that is the binary lossless test. (B) needs a separate projection-and-implication test. (C) needs normal-form tests inside pieces. (D) describes failure of the test, not its success here.",
       },
       {
-        question: "Practice: A minimal cover has which properties? (A) Set RHS and kept redundancies. (B) Singleton RHS, no extraneous LHS, no redundant FDs, same implications. (C) One FD per attribute. (D) Only candidate-key LHS values.",
+        question: "A minimal cover has which properties? (A) Set RHS and kept redundancies. (B) Singleton RHS, no extraneous LHS, no redundant FDs, same implications. (C) One FD per attribute. (D) Only candidate-key LHS values.",
         answer: "Correct (B). (A) keeps removable redundancy. (C) counts attributes, not equivalence-minimality. (D) is too narrow; cover FDs need not have key LHS values. Closure equivalence decides each deletion.",
       },
       {
-        question: "Practice: In Emp(EmpID, EmpName, Zip, City, State) with EmpID to Zip, Zip to City, the sole candidate key is EmpID and City is non-prime. Zip to City verdict? (A) Passes 3NF because it is transitive. (B) Violates 3NF and BCNF. (C) Passes BCNF since Zip decides City. (D) Violates 2NF only.",
+        question: "In Emp(EmpID, EmpName, Zip, City, State) with EmpID to Zip, Zip to City, the sole candidate key is EmpID and City is non-prime. Zip to City verdict? (A) Passes 3NF because it is transitive. (B) Violates 3NF and BCNF. (C) Passes BCNF since Zip decides City. (D) Violates 2NF only.",
         answer: "Correct (B): Zip is not a superkey and City is non-prime, so both 3NF clauses fail, and BCNF fails on the determinant alone. (A) reverses the lesson: transitivity through a non-key determinant is the problem, not an excuse. (C) checks only that the FD holds, not that its determinant is a key. (D) mislabels the test; 2NF concerns non-prime attributes depending on part of a composite key, and this key is a singleton.",
       },
       {
-        question: "Practice: Teach(Teacher, Course, Book) has Teacher to>> Course nontrivial, and Teacher is not a superkey. Verdict and fix? (A) Passes 4NF because no FD is violated. (B) Violates 4NF; decompose into (Teacher, Course) and (Teacher, Book), lossless by the MVD chase. (C) Violates BCNF only. (D) Decompose into three binary relations.",
+        question: "Teach(Teacher, Course, Book) has Teacher to>> Course nontrivial, and Teacher is not a superkey. Verdict and fix? (A) Passes 4NF because no FD is violated. (B) Violates 4NF; decompose into (Teacher, Course) and (Teacher, Book), lossless by the MVD chase. (C) Violates BCNF only. (D) Decompose into three binary relations.",
         answer: "Correct (B). 4NF tests multivalued dependencies as well as functional ones: a nontrivial MVD whose left side is not a superkey is exactly its violation, and the all-distinguished row in the chase proves this binary split lossless. (A) stops at FDs and misses combination redundancy. (C) mislabels the test; BCNF never examines MVDs. (D) over-splits and would reintroduce spurious recombination of the kind ternary decomposition suffers.",
       },
     ],
@@ -312,6 +336,18 @@ export const databaseManagementSystems: Record<string, TopicLesson> = {
     intro: `Picture a library where a catalogue card gives the shelf address, so a reader checks the catalogue first and touches only one shelf range. This chapter is about building that catalogue in pages: when it saves shelf trips, when scattered shelves eat the saving, and how the catalogue grows without collapsing. An index stores search keys with pointers to records so queries need not scan every data page. This chapter covers page arithmetic, heap and sorted files, dense and sparse indexes, clustered and unclustered placement, B-tree and B+ tree conventions, fanout and height, static hashing, and extendible hashing. Indexes trade space and update work for fewer reads on suitable queries, but scattered matching records can erase the gain. Tree traces state capacity conventions first because order may mean maximum children or maximum keys. Read every structure first as a way of avoiding page reads: a page scan reads everything, an index reads a guided path, and a hash reads a computed address, so the real question is always how many pages each choice touches for this query shape.`,
     foundations: `Pages are the transfer unit. Unspanned records per page are floor(B/R), ignoring headers unless stated. A search key need not be unique. Dense indexes index every occurrence; sparse indexes index some records, usually one per ordered page. Primary indexing uses the ordering key of a sorted file, clustering uses an ordering non-key, and secondary indexes add access paths without defining physical order. Minimum-degree t B-tree: non-root nodes have at least t-1, at most 2t-1 keys; leaves share depth; root has special minimums. B+ internal nodes hold separators; leaves hold entries and are usually linked. Fanout is child pointers per internal node; ideal height is about log base fanout of entries. Conventions that must be stated before any trace: leaf capacity is counted in entries, internal capacity in separators and child pointers, and the two fanouts need not be equal. Minimum occupancy, often about half full for non-root nodes, is what guarantees height bounds after deletions. Separator convention also matters: this chapter uses the rule that a search key greater than or equal to a separator follows the right-hand child, and other texts choose the mirror rule, which flips separator copying during splits. A block access means one page read from disk, and cached internal pages are normally not recounted on every search. Fill factor is the average occupancy aimed for at build time, and it trades initial height against split frequency later.`,
     concepts: [
+      {
+        title: "Indexes trade extra space for fewer disk reads",
+        body: `Databases store rows in blocks, and reading a block is far slower than comparing two values in memory. An index is a sorted search structure mapping key values to block locations. A B-tree keeps keys and data in all nodes; a B+ tree keeps all keys in leaves and uses internal nodes only as a directory.
+
+Every B+ tree leaf is at the same depth, so every lookup costs the same number of block reads, and leaves are linked so a range query scans them in order without going back to the root. A node with order m has at most m children and m − 1 keys; when an insertion overflows a node, it splits and promotes a separator. Search starts at the root: compare the key with separators to choose a child until a leaf contains the key. Hash indexes are faster for equality but cannot answer range queries.
+
+\`\`\`widget
+{"kind":"btree"}
+\`\`\`
+
+**Try it.** Search for 11, then 4, then 18. Count how many nodes each lookup visits and notice that all three paths have the same depth. Keys 10–12 all land in the same leaf L4.`,
+      },
       {
         title: "Start with the library: card catalogue before shelf order.",
         body: `Picture a library where books sit on trays, and one tray holds a fixed number of books, say 32. That tray is a page, and moving a tray is the expensive act, while glancing at a label is cheap. A dense index is a card catalogue with one card per book, even when two books share a title: each card carries the title and a call slip giving a tray address. A sparse index is only a marker at the end of each tray saying this tray begins near call number 20, so the librarian jumps to one marker, then walks that single tray. The marker trick works only when books are shelved in call-number order, because the marker promise is that everything after it, up to the next marker, lives on this tray. A tiny page makes it concrete: tray one holds keys 1 to 32, tray two holds 33 to 64, and the sparse markers are just 1 and 33. Searching for 40 means reading marker 33, then tray two, never tray one. Three formal terms name the parts: the search key is the heading you look under, the pointer is the call slip address, and fanout is how many tray doors one directory page can label at once. The analogy also shows the limit of shallow-directory thinking: a perfect catalogue still sends the librarian tray to tray when matching books are scattered across the building, and that scattering, not catalogue depth, is usually the real cost.`,
@@ -385,31 +421,31 @@ export const databaseManagementSystems: Record<string, TopicLesson> = {
     ],
     exam: [
       {
-        question: "Practice: 4096-byte page, 8-byte keys and pointers, headers ignored. Fanout and max separators? (A) 512, 511. (B) 256, 255. (C) 256, 256. (D) 128, 127.",
+        question: "4096-byte page, 8-byte keys and pointers, headers ignored. Fanout and max separators? (A) 512, 511. (B) 256, 255. (C) 256, 256. (D) 128, 127.",
         answer: "Correct (B): pairs are 16 bytes, 4096/16=256 children, hence 255 separators. (A) assumes 8-byte pairs. (C) equates children with separators. (D) assumes 32-byte pairs. Headers were explicitly ignored.",
       },
       {
-        question: "Practice: In a B+ tree, where are entries and why are leaves linked? (A) Internal; point search. (B) Root; balancing. (C) Leaves; sequential range scans. (D) Directory; hashing.",
+        question: "In a B+ tree, where are entries and why are leaves linked? (A) Internal; point search. (B) Root; balancing. (C) Leaves; sequential range scans. (D) Directory; hashing.",
         answer: "Correct (C). Internal separators guide descent. (A) puts records in the wrong nodes. (B) destroys fanout logic. (D) imports extendible-hash directories into tree terminology. Leaf links avoid root restarts during ranges.",
       },
       {
-        question: "Practice: Extendible directory doubles when: (A) every bucket splits. (B) needed local depth exceeds global depth. (C) any collision occurs. (D) a range query arrives.",
+        question: "Extendible directory doubles when: (A) every bucket splits. (B) needed local depth exceeds global depth. (C) any collision occurs. (D) a range query arrives.",
         answer: "Correct (B). Splits can raise local depth within existing global bits. (A) is the common overstatement. (C) collisions may fit or split locally. (D) is unrelated; hashing lacks natural ordering for ranges.",
       },
       {
-        question: "Practice: Why can a scattered secondary index lose to a scan? (A) Trees are always tall. (B) Entries need hashing. (C) Pointers cause many random data-page reads. (D) Secondary indexes cannot do equality.",
+        question: "Why can a scattered secondary index lose to a scan? (A) Trees are always tall. (B) Entries need hashing. (C) Pointers cause many random data-page reads. (D) Secondary indexes cannot do equality.",
         answer: "Correct (C): pointer locality dominates after index descent. (A) ignores high fanout. (B) confuses index families. (D) is false; secondary indexes support equality, but high selectivity may make scan I/O cheaper.",
       },
       {
-        question: "Practice: A non-root B+ leaf with entries 10 and 20 (minimum occupancy 2) loses entry 20. Its left sibling holds exactly 2 entries and the maximum is 3. What happens? (A) Nothing, leaves have no minimum. (B) Borrow one entry from the sibling. (C) Merge the underfull leaf with the sibling and remove a separator. (D) Split the underfull leaf.",
+        question: "A non-root B+ leaf with entries 10 and 20 (minimum occupancy 2) loses entry 20. Its left sibling holds exactly 2 entries and the maximum is 3. What happens? (A) Nothing, leaves have no minimum. (B) Borrow one entry from the sibling. (C) Merge the underfull leaf with the sibling and remove a separator. (D) Split the underfull leaf.",
         answer: "Correct (C): the leaf drops to one entry, below minimum occupancy. (B) fails because the sibling is already at minimum and lending would underflow it. (A) ignores the minimum-occupancy guarantee that bounds height. (D) treats underflow as overflow. Merging fits here because 1 plus 2 entries respect the maximum of 3, and the separator copied from the merged-away leaf is removed.",
       },
       {
-        question: "Practice: Index on (Dept, Salary). Which predicate can seek? (A) Salary alone greater than 100000. (B) Dept equals CS and Salary greater than 100000. (C) Salary equals 90000 and Dept equals CS in either order. (D) Name equals Ana.",
+        question: "Index on (Dept, Salary). Which predicate can seek? (A) Salary alone greater than 100000. (B) Dept equals CS and Salary greater than 100000. (C) Salary equals 90000 and Dept equals CS in either order. (D) Name equals Ana.",
         answer: "Correct (B): Dept equality fixes the first key, then the Salary bound seeks inside that department block. (A) has no leftmost key to seek on, so it scans. (C) misstates the rule: textual order in WHERE does not matter, but index declaration order does, and here (Dept, Salary) still seeks because both equalities supply the full prefix. (D) names a column the index does not contain unless it is a covering index including Name.",
       },
       {
-        question: "Practice: Outer side has 10 rows, inner key is indexed, equality join. Best algorithm and why? (A) Hash join always. (B) Nested-loop probing, 10 index descents. (C) Sort-merge. (D) Sequential scan join.",
+        question: "Outer side has 10 rows, inner key is indexed, equality join. Best algorithm and why? (A) Hash join always. (B) Nested-loop probing, 10 index descents. (C) Sort-merge. (D) Sequential scan join.",
         answer: "Correct (B): a tiny outer side makes per-row probing cheap, and the inner index turns each probe into a descent instead of a scan. (A) would build a hash table over the large side to serve only 10 probes, wasted work. (C) pays sorting both sides for no benefit at this size. (D) is not a join algorithm and would scan repeatedly. Shape first: tiny outer plus indexed inner is the nested-loop case.",
       },
     ],
@@ -444,6 +480,18 @@ export const databaseManagementSystems: Record<string, TopicLesson> = {
     intro: `Picture two clerks sharing one ledger book and one account balance, taking turns writing entries on the same page. Whether their entries can be replayed one clerk at a time, and whether a half-finished entry must vanish, is the whole story behind schedules, locks and recovery. A transaction must act as one reliable unit: all effects or none, valid invariants preserved, a stated isolation guarantee honoured, and committed work durable after failure. This chapter covers ACID, schedules and conflicts, precedence graphs, conflict versus view serializability, S/X locking and two-phase locking, timestamp ordering, wait-for deadlock graphs, WAL, undo/redo, checkpoints and steal/force buffer policies. The method is mechanical: order operations, find same-item conflicts, draw edges, test cycles, then name a serial order. Read every schedule first as a story about who touched which account page in what order: the formal graph is only a compact summary of that story, drawn so that impossibility becomes visible at a glance.`,
     foundations: `r_i(X), w_i(X), c_i, a_i denote read, write, commit, abort by Ti. Atomicity: all or none. Consistency: committed work preserves constraints, assuming transaction logic is correct. Isolation: execution matches the stated serializability guarantee, not necessarily literal serial execution. Durability: committed effects survive failures under system guarantees. Operations conflict iff different transactions, same item, at least one write; read-read does not conflict. Precedence edge goes from earlier conflicting transaction to later. Acyclicity gives conflict serializability and a topological serial order. S locks allow S; X allows neither. 2PL grows then shrinks; strict 2PL holds X locks to commit/abort. WAL persists log before the corresponding data page. Plain-language glossary: a schedule is one interleaved ordering of operations from several transactions, a serial schedule runs whole transactions one after another with no interleaving, and a precedence graph compresses a schedule into pairwise ordering demands between transactions. A topological order is a line-up of transactions consistent with every demand edge. A blind write is a write whose transaction never read that item, so it overwrites without looking. One cost fact shapes practice: deciding view serializability in general is NP-complete, because it searches over serial orders and read relationships, whereas the conflict test is a polynomial graph check, which is why real systems enforce conflict-style rules through locking instead of testing views directly.`,
     concepts: [
+      {
+        title: "Schedules must be equivalent to some serial order",
+        body: `A transaction is a unit of work that must satisfy ACID: atomicity, consistency, isolation, durability. When transactions run together, the scheduler interleaves their read and write operations. A schedule is conflict-serializable if it has the same effect as some serial schedule on every conflicting pair of operations.
+
+Two operations conflict when they belong to different transactions, touch the same data item, and at least one is a write. Build a precedence graph: add an edge Ti → Tj when a conflicting operation of Ti happens before one of Tj. If the graph has no cycle, the schedule is conflict-serializable and a topological order gives an equivalent serial order. If there is a cycle, no serial order can match it. Basic two-phase locking (2PL) guarantees conflict serializability.
+
+\`\`\`widget
+{"kind":"serialize","preset":"cycle"}
+\`\`\`
+
+**Try it.** Step through the interleaved schedule and find the two opposite edges T1 → T2 and T2 → T1. Then switch to the serial schedule and see the cycle disappear.`,
+      },
       {
         title: "Start with two clerks and one ledger book.",
         body: `Imagine two clerks sharing one accounts ledger, with account X holding 500 and account Y holding 500. A transaction is one complete errand: clerk one moves 100 from X to Y, reading X, writing X down to 400, reading Y, and writing Y up to 600. A schedule is the order in which the two clerks actually touch pages when their errands overlap in time. One tiny interleaving shows the shape: r1(X), w1(X), r2(X), w2(Y), r3(Y), w3(X). Read it as page visits. The first two entries are clerk one at page X, the next entry is clerk two looking at the same page X, and later entries visit page Y. A conflict is two clerks touching the same page where at least one of them writes, because the order of those visits changes what a reader sees. Two clerks merely reading the same page never disturb each other. Three formal promises now name the clerk rules. Atomicity says an errand is never half-entered in the book: either both halves survive or neither does. Isolation says overlapping errands must behave as if they ran in some single file order, even though the page visits interleaved. Durability says a finished errand is written in ink that survives a lost page cache. The analogy has one limit worth naming: clerks can see each other hesitate, while isolation specifically hides uncommitted page visits from other errands until the outcome is decided.`,
@@ -541,39 +589,39 @@ export const databaseManagementSystems: Record<string, TopicLesson> = {
     ],
     exam: [
       {
-        question: "Practice: r1(X), r2(X), w1(X), w2(Y), r1(Y). Precedence edges? (A) T1 to T2 twice. (B) T2 to T1 twice. (C) None, all reads. (D) Both directions, necessarily cyclic.",
+        question: "R1(X), r2(X), w1(X), w2(Y), r1(Y). Precedence edges? (A) T1 to T2 twice. (B) T2 to T1 twice. (C) None, all reads. (D) Both directions, necessarily cyclic.",
         answer: "Correct (B): r2 before w1 and w2 before r1 are cross-transaction conflicts in that direction. (A) reverses them. (C) ignores writes. (D) invents a T1 to T2 edge; duplicate same-direction edges do not make a cycle.",
       },
       {
-        question: "Practice: Strict 2PL adds what to 2PL? (A) Deadlock prevention. (B) X locks held to commit/abort. (C) Acquire after release. (D) No log needed.",
+        question: "Strict 2PL adds what to 2PL? (A) Deadlock prevention. (B) X locks held to commit/abort. (C) Acquire after release. (D) No log needed.",
         answer: "Correct (B). Strictness prevents uncommitted reads and cascading aborts. (A) is false: strict schedules deadlock. (C) violates shrinking. (D) ignores WAL-based crash recovery. Ordinary 2PL already supplies conflict serializability.",
       },
       {
-        question: "Practice: STEAL plus NO-FORCE commonly needs recovery: (A) neither. (B) undo only. (C) redo only. (D) undo and redo.",
+        question: "STEAL plus NO-FORCE commonly needs recovery: (A) neither. (B) undo only. (C) redo only. (D) undo and redo.",
         answer: "Correct (D): STEAL can place uncommitted effects on disk; NO-FORCE can leave committed effects only in log/memory. (A) fits neither policy. (B) assumes FORCE. (C) assumes NO-STEAL. WAL identifies both action sets.",
       },
       {
-        question: "Practice: A cyclic precedence graph proves: (A) not conflict-serializable. (B) not view-serializable. (C) deadlock occurred. (D) reverse order works.",
+        question: "A cyclic precedence graph proves: (A) not conflict-serializable. (B) not view-serializable. (C) deadlock occurred. (D) reverse order works.",
         answer: "Correct (A). (B) overclaims without reads-from/final-write analysis. (C) confuses precedence edges with wait-for lock edges. (D) reversing a directed cycle still leaves a cycle; no topological order exists.",
       },
       {
-        question: "Practice: A precedence graph has a cycle caused only by blind writes to Y that were overwritten before any read of Y. The schedule still matches one serial order on initial reads, reads-from relations and final writes. What follows? (A) Not conflict-serializable, but view-serializable. (B) Neither conflict- nor view-serializable. (C) Conflict-serializable via reverse order. (D) Deadlocked.",
+        question: "A precedence graph has a cycle caused only by blind writes to Y that were overwritten before any read of Y. The schedule still matches one serial order on initial reads, reads-from relations and final writes. What follows? (A) Not conflict-serializable, but view-serializable. (B) Neither conflict- nor view-serializable. (C) Conflict-serializable via reverse order. (D) Deadlocked.",
         answer: "Correct (A): the cycle defeats conflict equivalence, while the matching view signature establishes view equivalence to that serial order. (B) overclaims, because a cycle alone never compares reads-from or final writes. (C) fails since reversing one directed cycle still leaves a cycle with no topological order. (D) confuses precedence edges between operations with wait-for edges between lock requests, which describe different graphs.",
       },
       {
-        question: "Practice: T1 reads balance 100 twice; between the reads T2 commits a change to 40. T1 is under READ COMMITTED in a locking engine. Phenomenon and level verdict? (A) Dirty read; allowed at all levels. (B) Non-repeatable read; allowed here, forbidden at REPEATABLE READ. (C) Phantom; forbidden only at SERIALIZABLE. (D) Serializable behaviour.",
+        question: "T1 reads balance 100 twice; between the reads T2 commits a change to 40. T1 is under READ COMMITTED in a locking engine. Phenomenon and level verdict? (A) Dirty read; allowed at all levels. (B) Non-repeatable read; allowed here, forbidden at REPEATABLE READ. (C) Phantom; forbidden only at SERIALIZABLE. (D) Serializable behaviour.",
         answer: "Correct (B): the same row changed between committed re-reads inside one transaction, which is the definition of non-repeatable read, and READ COMMITTED permits it while REPEATABLE READ pins or snapshots the row value. (A) misnames it because T2 committed; a dirty read consumes uncommitted data. (C) misnames it because no predicate gained new rows; phantoms concern ranges. (D) fails because a serializable execution could not show T1 both values for one row.",
       },
       {
-        question: "Practice: T10 (older) requests a lock held by T20 (younger) under wound-wait. What happens? (A) T10 waits. (B) T20 is wounded: aborted and forced to release, T10 proceeds. (C) T10 dies. (D) Both wait forever.",
+        question: "T10 (older) requests a lock held by T20 (younger) under wound-wait. What happens? (A) T10 waits. (B) T20 is wounded: aborted and forced to release, T10 proceeds. (C) T10 dies. (D) Both wait forever.",
         answer: "Correct (B): wound-wait lets the older requester wound the younger holder. (A) describes wound-wait for a younger requester, and wait-die for an older requester. (C) is wait-die behaviour for a younger requester, not this case. (D) describes deadlock, which timestamp prevention rules out by construction. Reversing the ages flips the outcome, which is exactly the contrast with wait-die.",
       },
       {
-        question: "Practice: N is 3, W is 2, R is 1. Is read-your-latest-write guaranteed? (A) Yes, W is a majority. (B) No: R plus W equals 3, not greater than N, so a read quorum can miss the write quorum. (C) Yes, if replicas are synchronous. (D) No, because W must equal N.",
+        question: "N is 3, W is 2, R is 1. Is read-your-latest-write guaranteed? (A) Yes, W is a majority. (B) No: R plus W equals 3, not greater than N, so a read quorum can miss the write quorum. (C) Yes, if replicas are synchronous. (D) No, because W must equal N.",
         answer: "Correct (B): the guarantee needs R plus W strictly greater than N, here 1 plus 2 equals 3 which only meets N, so disjoint read and write sets of those sizes exist on three replicas. (A) mistakes write-write majority overlap for read-write overlap. (C) confuses replication timing with quorum intersection. (D) overstates: W equal to 2 of 3 already gives write majorities; the failing side here is R.",
       },
       {
-        question: "Practice: Under MVCC, T1 snapshot reads X as 100, then T2 commits X as 40, then T1 re-reads X. Result at repeatable snapshot? (A) 40, because commits are immediately visible. (B) 100, because the snapshot reads the version committed at snapshot start. (C) T1 blocks until T2 ends. (D) An abort is forced.",
+        question: "Under MVCC, T1 snapshot reads X as 100, then T2 commits X as 40, then T1 re-reads X. Result at repeatable snapshot? (A) 40, because commits are immediately visible. (B) 100, because the snapshot reads the version committed at snapshot start. (C) T1 blocks until T2 ends. (D) An abort is forced.",
         answer: "Correct (B): MVCC readers see the newest version committed before their snapshot, so T2 commit after snapshot start stays invisible to T1 and v1 must be retained while T1 lives. (A) describes READ COMMITTED statement-level visibility, not a fixed snapshot. (C) describes locking readers, which MVCC exists to avoid. (D) confuses reader-writer distance with writer-writer conflict, the only MVCC update conflict.",
       },
     ],

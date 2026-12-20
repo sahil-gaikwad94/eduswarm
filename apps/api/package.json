@@ -12,7 +12,8 @@
     "craft:feeds": "tsx src/craft/workerCli.ts feeds",
     "craft:jobs": "tsx src/craft/workerCli.ts jobs",
     "craft:notes": "tsx src/craft/workerCli.ts notes",
-    "craft:ingest": "tsx src/craft/workerCli.ts all"
+    "craft:ingest": "tsx src/craft/workerCli.ts all",
+    "check:gate": "tsx scripts/check-gate-content.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

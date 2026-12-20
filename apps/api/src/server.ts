@@ -1136,7 +1136,7 @@ app.get('/api/recommendations/videos', (req: Request, res: Response) => {
   // Honest attribution (item 14): these are YouTube SEARCH links, not vouched
   // videos from named publishers — say so instead of fabricating attribution.
   const recs: Array<{ title: string; publisher: string; kind: string; url: string }> = [
-    { title: `${title} — full course for beginners to advanced`, publisher: 'YouTube search', kind: 'Course', url: q(`${title} full course`) },
+    { title: `${title} — full course`, publisher: 'YouTube search', kind: 'Course', url: q(`${title} full course`) },
     { title: `${title} — worked examples and traps`, publisher: 'YouTube search', kind: 'Worked examples', url: q(`${title} explained examples`) },
     { title: `${title} — previous-year questions, solved`, publisher: 'YouTube search', kind: 'Exam practice', url: q(`${title} GATE PYQ solved`) },
   ];

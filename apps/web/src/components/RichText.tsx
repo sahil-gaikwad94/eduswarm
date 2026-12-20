@@ -4,7 +4,7 @@
  * article extractor produce — headings, paragraphs, lists, quotes, tables,
  * fenced code and rules.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy, Play, Zap } from 'lucide-react';
 import { MODEL_TIMEOUT_MS, apiPost } from '../lib/api';
 import { isRunnableLanguage, runCode, type SandboxResult } from '../lib/sandbox';
@@ -85,7 +85,7 @@ export function PlainText({ text }: { text: string }) {
   return SCRIPT.test(text) ? <MathText text={text} /> : <>{text}</>;
 }
 
-const INLINE_TOKEN = /(\*\*[^*]+\*\*|~~[^~]+~~|`[^`]+`|!\[[^\]]*\]\([^)]*\)|\[[^\]]*\]\([^)]*\)|<https?:\/\/[^>\s]+>)/g;
+const INLINE_TOKEN = /(\*\*[^*]+\*\*|~~[^~]+~~|\*[A-Za-z\uE000-\uE001][A-Za-z0-9 '’\-,.;:!?\t\uE000\uE001]*[A-Za-z\uE000-\uE001]\*(?!\*)|`[^`]+`|!\[[^\]]*\]\([^)]*\)|\[[^\]]*\]\([^)]*\)|<https?:\/\/[^>\s]+>)/g;
 
 let katexLoader: Promise<any> | null = null;
 function loadKatex(): Promise<any> {
@@ -111,31 +111,58 @@ export function MathTex({ tex, display = false }: { tex: string; display?: boole
   return <span className={display ? 'math-display-inline' : 'math-inline'} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+const PH_OPEN = '\uE000';
+const PH_CLOSE = '\uE001';
+const PH_SPLIT = /\uE000(\d+)\uE001/g;
+
+/** Render a text run, restoring math nodes that were swapped for placeholders. */
+function NodeText({ text, mathNodes, keyBase }: { text: string; mathNodes?: ReactNode[]; keyBase: string }) {
+  if (!mathNodes || !text.includes(PH_OPEN)) return <PlainText text={text} />;
+  const pieces: ReactNode[] = [];
+  let last = 0;
+  PH_SPLIT.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PH_SPLIT.exec(text))) {
+    if (match.index > last) pieces.push(<PlainText key={`${keyBase}t${last}`} text={text.slice(last, match.index)} />);
+    const node = mathNodes[Number(match[1])];
+    if (node) pieces.push(<Fragment key={`${keyBase}m${match.index}`}>{node}</Fragment>);
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) pieces.push(<PlainText key={`${keyBase}t${last}`} text={text.slice(last)} />);
+  return <>{pieces}</>;
+}
+
 function Inline({ text }: { text: string }) {
   const segments = splitMath(String(text || ''));
   if (segments.length === 1 && segments[0].type === 'text') return <InlinePlain text={text} />;
-  return (
-    <>
-      {segments.map((segment, i) => {
-        if (segment.type === 'text') return <InlinePlain key={i} text={segment.value} />;
-        return <MathTex key={i} tex={segment.value} display={segment.type === 'display'} />;
-      })}
-    </>
-  );
+  // Markdown emphasis may wrap math (`*if $p$ holds*`). Replace each math
+  // segment with a placeholder so bold, italic and code spans still pair
+  // across the formula, then restore the rendered math inside those spans.
+  const mathNodes: ReactNode[] = [];
+  let combined = '';
+  for (const segment of segments) {
+    if (segment.type === 'text') combined += segment.value;
+    else {
+      combined += `${PH_OPEN}${mathNodes.length}${PH_CLOSE}`;
+      mathNodes.push(<MathTex key={`math${mathNodes.length}`} tex={segment.value} display={segment.type === 'display'} />);
+    }
+  }
+  return <InlinePlain text={combined} mathNodes={mathNodes} />;
 }
 
-function InlinePlain({ text }: { text: string }) {
+function InlinePlain({ text, mathNodes }: { text: string; mathNodes?: ReactNode[] }) {
   const parts = String(text).split(INLINE_TOKEN);
   return (
     <>
       {parts.map((part, i) => {
-        if (part.startsWith('**') && part.endsWith('**')) return <strong key={i}><PlainText text={part.slice(2, -2)} /></strong>;
-        if (part.startsWith('~~') && part.endsWith('~~')) return <del key={i}><PlainText text={part.slice(2, -2)} /></del>;
+        if (part.startsWith('**') && part.endsWith('**')) return <strong key={i}><InlinePlain text={part.slice(2, -2)} mathNodes={mathNodes} /></strong>;
+        if (part.startsWith('~~') && part.endsWith('~~')) return <del key={i}><InlinePlain text={part.slice(2, -2)} mathNodes={mathNodes} /></del>;
+        if (part.length > 2 && part.startsWith('*') && part.endsWith('*') && !part.startsWith('**')) return <em key={i}><InlinePlain text={part.slice(1, -1)} mathNodes={mathNodes} /></em>;
         if (part.startsWith('`') && part.endsWith('`')) return <code key={i} className="inline-code">{part.slice(1, -1)}</code>;
         const image = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
         if (image) {
           const src = safeRichImageSrc(image[2]);
-          return src ? <img key={i} className="rich-inline-img" src={src} alt={image[1]} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <PlainText key={i} text={image[1]} />;
+          return src ? <img key={i} className="rich-inline-img" src={src} alt={image[1]} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <NodeText text={image[1]} mathNodes={mathNodes} keyBase={`${i}img`} />;
         }
         const link = part.match(/^\[([^\]]*)\]\(([^)]+)\)$/);
         if (link) {
@@ -145,7 +172,7 @@ function InlinePlain({ text }: { text: string }) {
           const safe = !href.startsWith('//') && !href.startsWith('/\\') && /^(https?:\/\/|mailto:|#|\/(?![/\\]))/i.test(href);
           return (
             <a key={i} href={safe ? href : undefined} target={/^https?:\/\//i.test(href) ? '_blank' : undefined} rel="noopener noreferrer">
-              <Inline text={link[1]} />
+              <InlinePlain text={link[1]} mathNodes={mathNodes} />
             </a>
           );
         }
@@ -153,7 +180,7 @@ function InlinePlain({ text }: { text: string }) {
         if (autolink) {
           return <a key={i} href={autolink[1]} target="_blank" rel="noopener noreferrer">{autolink[1]}</a>;
         }
-        return <PlainText key={i} text={part} />;
+        return <NodeText key={`${i}n`} text={part} mathNodes={mathNodes} keyBase={String(i)} />;
       })}
     </>
   );
