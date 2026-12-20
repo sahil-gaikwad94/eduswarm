@@ -33,6 +33,15 @@ import { RecursionTreeLab } from './RecursionTreeWidgets';
 import { OperationArena } from './StructureWidgets';
 import { CircularQueueLab } from './QueueWidgets';
 import { AvlLab, TreeLab } from './TreeWidgets';
+import { CssLayoutLab, DesignTokensLab, GitGraphLab, HttpCacheLab, HttpLifecycleLab, ShellPipeLab } from './FsCoreWidgets';
+import { EventLoopLab, PwaOfflineLab, ReactRenderLab, TsNarrowingLab } from './FsJsReactWidgets';
+import { AuthFlowLab, MiddlewarePipeLab, SqlExplainLab, TxIsolationLab } from './FsBackendDataWidgets';
+import { DeployPipelineLab, DistributedSimLab, ObservabilityLab, RateLimiterLab } from './FsProdSystemWidgets';
+import { AiEngLab, InterviewLab, TestingLab } from './FsDeliveryAiCareerWidgets';
+import { DataPipelineLab, LinearAlgLab, ProbOptLab, TensorOpsLab } from './AiMathDataWidgets';
+import { BackpropLab, ConvVisionLab, DiffusionLab, MlMetricsLab, TreesEnsembleLab } from './AiMlDlWidgets';
+import { AttentionLab, FineTuneLab, RagPipelineLab, SamplingLab, TokenizationLab } from './AiLlmGenAiWidgets';
+import { AgentsLoopLab, AiSafetyLab, MlOpsServeLab, RlLab } from './AiProdSafetyWidgets';
 
 /**
  * Renders an authored ```widget fence. The fence carries one JSON object with
@@ -103,6 +112,47 @@ export function LessonWidget({ spec }: { spec: WidgetSpec }) {
     case 'circular': return <CircularQueueLab spec={spec} />;
     case 'treelab': return <TreeLab spec={spec} />;
     case 'avl': return <AvlLab spec={spec} />;
+    /* Fullstack Universe interactive widgets */
+    case 'gitgraph': return <GitGraphLab spec={spec} />;
+    case 'shellpipe': return <ShellPipeLab spec={spec} />;
+    case 'httplifecycle': return <HttpLifecycleLab spec={spec} />;
+    case 'httpcache': return <HttpCacheLab spec={spec} />;
+    case 'csslayout': return <CssLayoutLab spec={spec} />;
+    case 'designtokens': return <DesignTokensLab spec={spec} />;
+    case 'eventloop': return <EventLoopLab spec={spec} />;
+    case 'tsnarrowing': return <TsNarrowingLab spec={spec} />;
+    case 'reactrender': return <ReactRenderLab spec={spec} />;
+    case 'pwaoffline': return <PwaOfflineLab spec={spec} />;
+    case 'middlewarepipe': return <MiddlewarePipeLab spec={spec} />;
+    case 'authflow': return <AuthFlowLab spec={spec} />;
+    case 'sqlexplain': return <SqlExplainLab spec={spec} />;
+    case 'txisolation': return <TxIsolationLab spec={spec} />;
+    case 'deploypipeline': return <DeployPipelineLab spec={spec} />;
+    case 'observability': return <ObservabilityLab spec={spec} />;
+    case 'ratelimiter': return <RateLimiterLab spec={spec} />;
+    case 'distributedsim': return <DistributedSimLab spec={spec} />;
+    case 'testinglab': return <TestingLab spec={spec} />;
+    case 'aienglab': return <AiEngLab spec={spec} />;
+    case 'interviewlab': return <InterviewLab spec={spec} />;
+    /* AI/ML Universe interactive widgets */
+    case 'tensorops': return <TensorOpsLab spec={spec} />;
+    case 'datapipeline': return <DataPipelineLab spec={spec} />;
+    case 'linearalg': return <LinearAlgLab spec={spec} />;
+    case 'probopt': return <ProbOptLab spec={spec} />;
+    case 'mlmetrics': return <MlMetricsLab spec={spec} />;
+    case 'treesensemble': return <TreesEnsembleLab spec={spec} />;
+    case 'backprop': return <BackpropLab spec={spec} />;
+    case 'convvision': return <ConvVisionLab spec={spec} />;
+    case 'diffusion': return <DiffusionLab spec={spec} />;
+    case 'attention': return <AttentionLab spec={spec} />;
+    case 'tokenization': return <TokenizationLab spec={spec} />;
+    case 'sampling': return <SamplingLab spec={spec} />;
+    case 'ragpipeline': return <RagPipelineLab spec={spec} />;
+    case 'finetune': return <FineTuneLab spec={spec} />;
+    case 'rllab': return <RlLab spec={spec} />;
+    case 'agentsloop': return <AgentsLoopLab spec={spec} />;
+    case 'mlopsserve': return <MlOpsServeLab spec={spec} />;
+    case 'aisafety': return <AiSafetyLab spec={spec} />;
     default:
       return (
         <div className="lw lw-unknown" role="note">

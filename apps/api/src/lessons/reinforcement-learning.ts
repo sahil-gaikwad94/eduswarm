@@ -1,795 +1,822 @@
 import type { TopicLesson } from "../topicLessons.js";
 
 /**
- * Reinforcement Learning — 7 authored topic lessons.
- *
- * Standalone chapters per topic. Subject-first prose, foundations, core
- * concepts, worked examples, exam practice, cheat sheet, recap. No shared
- * templates, no runtime composition.
+ * Reinforcement Learning — 7 authored chapters.
+ * MDPs & Dynamic Programming, Q-Learning & DQN, Policy Gradients,
+ * RLHF & Preference Learning, Multi-Armed Bandits, Imitation Learning,
+ * and Offline Reinforcement Learning.
  */
 export const reinforcementLearning: Record<string, TopicLesson> = {
   "ai-ml-reinforcement-learning-mdps-and-dynamic-programming": {
-    intro: `A delivery robot in a warehouse faces a board with dice: at each junction it chooses left or right, the floor delivers it to a possibly different junction than intended because wheels slip, a step costs battery, and reaching the charging dock pays a large bonus. Nobody hands the robot a rule for each junction. The robot owner must first write down what the robot can observe, what it can choose, how the world tends to respond, and what score each outcome earns, because without that written model every later claim about a good route is vague. That written model, with a probability table for slips and a number that discounts distant bonuses, is a Markov decision process, and dynamic programming is the exact arithmetic that squeezes the best route out of a known model. This chapter teaches you to build that model, derive the value equations from first principles, run value iteration and policy iteration by hand on a tiny world, and recognise the moment a known-model solution stops being trustworthy because the model itself was guessed.`,
-    prereq: `Recall Probability and Statistics for conditional probability, expectation, and the geometric series 1 + gamma + gamma squared and so on, since the return and the discount factor are built from that series. Recall Linear Algebra for ML for treating values as a vector indexed by state and applying an operator to the whole vector at once. The single idea to carry forward is expectation: a random outcome is replaced by its probability-weighted average before any decision is scored. If conditional expectation feels shaky, revisit Probability and Statistics first; if vector updates feel shaky, revisit Linear Algebra for ML before the Bellman operator below.`,
-    foundations: `A Markov decision process is a tuple (S, A, P, R, gamma). S is a finite set of states, where a state is every fact relevant to the next decision. A is a finite set of actions available in a state. P(s prime | s, a) is the transition probability: the probability of moving to next state s prime after choosing action a in state s, and the probabilities over all s prime sum to 1 for each pair (s, a). R(s, a, s prime) is the expected immediate reward for that transition; reward is a number the environment returns, such as a step cost of minus 1 or a goal bonus of 10. gamma, the discount factor in [0, 1), weights rewards one step further away by one more power of gamma. A policy pi is a rule mapping each state to an action, or to probabilities over actions. The return from time t is G_t = r_t + gamma r_{t+1} + gamma squared r_{t+2} plus further terms. The value V to the power pi of state s is expected G_t when starting in s and following pi, and Q to the power pi of (s, a) is that expectation when action a is taken first and pi follows afterwards. The Markov assumption states that the next state and reward depend on the past only through the current state and action. Terminal states end an episode and have value 0 by convention. Edge cases: gamma equal to 1 gives an undiscounted sum that needs finite episodes or an average-reward formulation; an underspecified state breaks the Markov assumption and produces a partially observable problem instead.`,
+    intro: `Supervised learning assumes someone hands you the right answer for every input, and your predictions never change the world. **Reinforcement Learning (RL)** solves sequential decision-making under uncertainty: every action you take changes the next state, and rewards may arrive 50 steps later! The mathematical bedrock of all RL—from robotics to AlphaGo to LLM post-training—is the **Markov Decision Process (MDP)** and the **Bellman Equation**.
+
+| MDP symbol | Meaning | Concrete example (Grid Robot) |
+|---|---|---|
+| $S, A$ | State space & Action space | Robot $(x, y)$ cell; Up/Down/Left/Right |
+| $P(s' \\mid s, a)$ | Transition dynamics | 80% moves intended way, 20% slips sideways |
+| $R(s, a, s')$ | Immediate scalar reward | $+10$ at goal, $-10$ trap, $-0.1$ per step |
+| $\\gamma \\in [0, 1)$ | Discount factor | Values rewards now over distant uncertain rewards |`,
+    prereq: `Expectations, conditional probability, and geometric series.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Markov property | Know $P(s_{t+1} \\mid s_t, a_t, s_{t-1}, \\dots) = P(s_{t+1} \\mid s_t, a_t)$ | Present state summarizes **everything** needed for the future |
+| Return $G_t$ | Compute $G_t = \\sum_{k=0}^{\\infty} \\gamma^k R_{t+k+1}$ | $\\gamma = 0$ is totally myopic; $\\gamma \\to 1$ is far-sighted |`,
+    foundations: `### Value Functions & The Bellman Optimality Equation
+
+A policy $\\pi(a \\mid s)$ maps states to actions. Its **State-Value** $V^\\pi(s) = \\mathbb{E}_\\pi[G_t \\mid S_t = s]$ is the expected total discounted reward from state $s$; its **Action-Value** $Q^\\pi(s, a)$ is the expected return after taking action $a$ in $s$ and following $\\pi$ thereafter.
+
+The **Bellman Optimality Equation** turns an infinite-horizon optimization problem into a clean 1-step recursion:
+$$V^*(s) = \\max_a \\sum_{s'} P(s' \\mid s, a) \\Big[R(s, a, s') + \\gamma V^*(s')\\Big]$$
+Because the Bellman operator is a **$\\gamma$-contraction** in max-norm, repeatedly applying this backup (**Value Iteration**) is **guaranteed** to converge to the unique optimal $V^*$ from **any** initial guess!`,
     concepts: [
       {
-        title: "A state must carry everything the next decision needs.",
-        body: `Mental model: a warehouse robot state that records only its aisle number forgets whether a crate blocks the aisle, whether the battery is nearly empty, and whether the dock door is open, so two visits to the same aisle label can demand opposite actions while the model insists they are identical. Formal rule: the Markov property requires P(s prime, r | s, a, and the whole earlier history) to equal P(s prime, r | s, a), meaning the current state summarises the past without loss for prediction. Derivation with numbers: suppose history splits visits to aisle 3 into blocked (probability of next-state dock equals 0.1) and clear (probability equals 0.9), each half the visits. A collapsed state predicts 0.5, wrong in both cases, and a value computed from 0.5 prices a route that is either safe or poor depending on a fact the state discarded. The fix is state enrichment (add blocked-or-clear to the state) or a belief state in a partially observable MDP, where a belief is a probability distribution over hidden states. Trap: adding history verbatim (every past observation) restores predictiveness while exploding the state count, so the craft is adding the smallest summary that restores the Markov property. State enrichment multiplies the state count: 20 aisles crossed with blocked-or-clear gives 40 states, and crossing with 10 battery levels gives 20 times 2 times 10 = 400 states before any action branching is considered. Edge case: if the added variable never changes the transition or reward distribution, the enrichment is wasted compute, because the backup for the enriched states duplicates one another. A practical test is predictive: split visits to the collapsed state by the candidate variable and check whether the next-state probabilities differ by more than sampling noise, as in the 0.1 versus 0.9 split above.`,
+        title: "Value Iteration vs Policy Iteration on a Gridworld",
+        body: `When you know the exact environment model $P(s' \\mid s, a)$, Dynamic Programming solves the MDP without trial-and-error: **Value Iteration** backs up $\\max_a$ directly at every state until $\\max_s |V_{k+1}(s) - V_k(s)| < \\epsilon$, while **Policy Iteration** alternates evaluating a fixed policy and greedily improving it (often converging in far fewer iterations!).
+
+\`\`\`widget
+{"kind":"rllab","preset":"mdp"}
+\`\`\`
+
+**Predict → Test → Explain.** Adjust the discount factor $\\gamma$ in the MDP Gridworld lab: watch how low $\\gamma = 0.5$ makes the agent grab a nearby small reward, while high $\\gamma = 0.95$ makes it navigate around traps to reach the larger distant goal!
+
+> **Common traps.** Designing a "dense shaped reward" carelessly (e.g., $+1$ every time a robot moves closer to the goal without penalizing moving away)! The agent immediately discovers **reward hacking**—oscillating back and forth forever for infinite reward instead of finishing the task. Use **potential-based reward shaping** ($\\gamma \\Phi(s') - \\Phi(s)$), which provably preserves the exact optimal policy!`,
       },
       {
-        title: "Discounted return turns a stream of rewards into one comparable number.",
-        body: `Mental model: a bonus promised in one hundred steps is worth less today than the same bonus tomorrow, because plans change, episodes end, and distant terms in a sum should matter less when comparing policies now. Formal rule: G_t equals the sum over k of gamma to the power k times r_{t+k}, with gamma in [0, 1) for continuing tasks. Derivation: peel the first term out of the sum, G_t = r_t + gamma r_{t+1} + gamma squared r_{t+2} + ..., and factor gamma from everything after the first term, G_t = r_t + gamma times (r_{t+1} + gamma r_{t+2} + ...), and the bracket is exactly G_{t+1}, giving the one-step recursion G_t = r_t + gamma G_{t+1}. Numbers: rewards 1, 1, 1 with gamma 0.5 give G_0 = 1 + 0.5 + 0.25 = 1.75, while gamma 0.9 gives 1 + 0.9 + 0.81 = 2.71, so gamma visibly lengthens the effective horizon. The infinite sum of ones under gamma 0.9 is 1/(1 - 0.9) = 10, read as roughly ten steps of influence. Trap: gamma equal to 1 in a continuing task makes the sum diverge for any policy earning positive average reward, so comparisons become meaningless; gamma equal to 0 makes the agent ignore every consequence beyond the immediate reward. The effective horizon 1/(1 - gamma) quantifies the reach: gamma 0.5 gives 1/0.5 = 2 steps, gamma 0.9 gives 1/0.1 = 10 steps, and gamma 0.99 gives 1/0.01 = 100 steps. A reward 20 steps away carries weight 0.9^20 = 0.1216 at gamma 0.9 but 0.99^20 = 0.8179 at gamma 0.99, so the same delayed bonus is almost eight times heavier under the second discount. Trap: reporting gamma without this horizon conversion hides the planning depth the score actually rewards.`,
+        title: "The Curse of Dimensionality (why DP needs Deep RL)",
+        body: `Tabular Value Iteration sweeps every state $s \\in S$. That works for a 10×10 grid (100 states), but Chess has $\\!10^{44}$ states and a robot camera has continuous $224 \\times 224 \\times 3$ pixels! That is why real RL replaces lookup tables with function approximators ($V_\\theta(s), Q_\\theta(s, a)$) and samples transitions instead of requiring $P(s' \\mid s, a)$.`,
       },
       {
-        title: "The Bellman equation for a policy comes from peeling one step off the return.",
-        body: `Mental model: the value of a state is the reward collected now plus the discounted value of wherever the agent lands next, because every later reward is already priced inside that landing state's value. Formal rule: V to the power pi of s equals the sum over s prime of P(s prime | s, pi(s)) times R(s, pi(s), s prime) plus gamma V to the power pi of s prime, written compactly V^pi(s) = E_pi[R + gamma V^pi(s prime) | s]. Derivation: start from G_t = r_t + gamma G_{t+1}, take expectations under pi, and use the tower property of expectation, which lets the expectation of gamma G_{t+1} be replaced by gamma times the expected value of the next state. Numbers: from state A an action reaches B with probability 0.8 and terminal T with probability 0.2, reward is 1 on entering B and 0 on entering T, gamma equals 0.9, and V(B) equals 10. Then V(A) = 0.8 times (1 + 0.9 times 10) + 0.2 times (0 + 0.9 times 0) = 0.8 times 10 + 0 = 8. Trap: the equation is a system of simultaneous equations, one per state, not a one-pass formula; V appears on both sides, which is why iteration until the values stop moving is needed. Terminal handling is a common arithmetic trap in this equation: a terminal state is assigned value 0 and never backed up, so a transition into it contributes R + gamma times 0. If a backup instead carried a stale nonzero value for the terminal state, the term gamma V(terminal) would invent reward after the episode ended. Derivation check with the numbers above: starting error at most 10 contracts to at most 0.9 times 10 = 9 after one exact policy backup sweep, then 8.1 after two, matching the gamma^k scaling used again for the optimality operator.`,
-      },
-      {
-        title: "Optimality replaces averaging over a policy with maximising over actions.",
-        body: `Mental model: evaluating a fixed route asks what that route earns, while planning asks, at each junction, which exit leads to the best eventual outcome, so the average over actions is replaced by a maximum over actions. Formal rule: Q*(s, a) = sum over s prime P(s prime | s, a) [R(s, a, s prime) + gamma V*(s prime)], and V*(s) = max over a of Q*(s, a). Derivation: take the policy Bellman equation and remove the fixed policy, replacing pi(s) with the action that maximises the one-step lookahead value; the resulting greedy policy against any V is defined by that argmax. Numbers on the earlier example: from A, action one gives 8 as computed, action two reaches terminal with reward 5 deterministically, so Q*(A, two) = 5 and V*(A) = max(8, 5) = 8 with action one optimal despite its 0.2 chance of earning nothing. The policy improvement theorem states the greedy policy against Q^pi is at least as good as pi in every state, which licenses repeated improvement. Trap: the maximum is over true action values; taking a maximum over noisy estimates later, in Q-learning, biases values upward, a failure the third chapter of this module dissects. Numeric improvement check: if the current policy at A chooses action two, whose value is 5, while Q^pi(A, one) = 8, the policy improvement theorem guarantees the greedy switch to action one is worth at least 8 - 5 = 3 at A before any ripple effects on predecessors are counted. Edge case: ties in the argmax are harmless for value, because both maximising actions attain V*(A), yet the tie-break can matter for secondary criteria such as step cost or risk that the scalar optimum does not encode.`,
-      },
-      {
-        title: "Value iteration converges because the Bellman operator shrinks errors by gamma.",
-        body: `Mental model: repeatedly applying the optimality backup is like photocopying a map of distances where each copy moves every estimate a fixed fraction closer to the truth, so distant errors fade geometrically. Formal rule: value iteration sets V_new(s) = max over a of the sum over s prime P(s prime | s, a)[R + gamma V(s prime)] and repeats until the largest change falls below a tolerance. Derivation: for any two value vectors U and V, the backup difference satisfies |max_a Q_U(s,a) - max_a Q_V(s,a)| <= max_a |Q_U(s,a) - Q_V(s,a)| <= gamma times the largest |U - V| component, because each Q difference is a probability-weighted average of gamma-discounted value differences. A probability-weighted average never exceeds the largest term, giving the contraction factor gamma < 1, and after k sweeps the error is at most gamma to the power k times the starting error. Numbers: gamma 0.9 gives 0.9^10 = 0.349 after ten sweeps and 0.9^100 = 0.0000266 after one hundred, verified from the same power rule. Trap: convergence in values does not need the policy to stop changing, and stopping on a small sweep change with gamma close to 1 still leaves error of order delta/(1 - gamma), so tolerance must tighten as gamma grows. The residual bound makes the arithmetic concrete: if one sweep changes values by at most delta, and later changes contract by gamma per sweep, the remaining distance to the fixed point is at most delta times (1 + gamma + gamma squared + ...) = delta/(1 - gamma). With delta = 0.01 and gamma = 0.9 that bound is 0.01/0.1 = 0.1, ten times the sweep change; with gamma = 0.99 it would be 0.01/0.01 = 1.0. Trap: stopping when delta first falls below a fixed tolerance therefore certifies very different accuracies at different discounts.`,
-      },
-      {
-        title: "Policy iteration alternates full evaluation with improvement, and model error poisons both.",
-        body: `Mental model: a student either revises the whole route map, then picks the best exit everywhere (policy iteration), or nudges the map values and re-picks exits in the same motion (value iteration); the first spends long evenings evaluating, the second mixes evaluation and improvement continuously. Formal rule: policy iteration evaluates V^pi exactly by iterating the policy Bellman operator until convergence, improves pi greedily against Q^pi, and repeats; modified policy iteration evaluates for a fixed small number of sweeps per round. Derivation of the trade: gamma close to 1 makes exact evaluation expensive because the contraction per sweep is weak, while value iteration on a large state space is expensive per sweep because each backup sums over successor states, so the hybrid caps evaluation sweeps and spends the saved work on more improvement rounds. Numbers from concept five: at gamma 0.9 an evaluation needing error below 0.001 from a starting error of 10 needs gamma^k times 10 below 0.001, that is k above log(0.0001)/log(0.9) = 87.4, hence 88 sweeps, which is why capping evaluation at a handful of sweeps inside each improvement round is attractive. Trap: both methods plan inside the assumed P and R; if P misstates a slip probability, the backup propagates that error through discounted sums with amplification up to 1/(1 - gamma), so a polished optimum for a wrong model can be a poor policy in the real system. Modified policy iteration makes the trade numeric: three evaluation sweeps at gamma 0.9 shrink evaluation error by 0.9^3 = 0.729 per round, whereas one sweep shrinks it by 0.9, so capping evaluation at three sweeps still contracts error geometrically across rounds while allowing three times as many greedy improvements for the same sweep budget. Edge case: if the greedy policy stops changing, evaluation must still be run to convergence before the values are quoted as V^pi, because a stable policy with inaccurate values is a stable answer to the wrong question.`,
-      },
-      {
-        title: "Finite-horizon planning solves backwards from the deadline and needs no fixed point.",
-        body: `Mental model: a delivery that must arrive before a gate closes is planned from the deadline backwards, because with one step left only an immediate arrival matters, with two steps left the first step is valued by where it leaves slack for the second, and so on. Formal rule: let V_t(s) be the best expected return from state s with t steps remaining, with V_0(s) = 0 at the deadline for every non-terminal s, and V_t(s) = max over a of the sum over s prime of P(s prime | s, a) [R(s, a, s prime) + gamma V_{t-1}(s prime)]. Derivation: conditioning on the first action and the next state leaves a problem with exactly one fewer step, so the t-step value is built from the (t - 1)-step value, and induction from V_0 = 0 computes every V_t in order. Numbers on the corridor: from A with one step left, Right reaches B for reward -1 and the deadline then stops the episode, so V_1(A) = -1; with two steps left, V_2(A) = -1 + 0.9 times 10 = 8, because the second step collects the goal reward; with three steps left the agent can waste a step and still arrive, giving -1 + 0.9 times V_2(after the wasted step), where a wall bump from A returns to A, so V_3(A) = -1 + 0.9 times 8 = 6.2, worse than arriving promptly. Trap: values are now time-indexed, so a policy read from V_3 need not be optimal for V_1; reusing an infinite-horizon stationary policy past its deadline can spend the last step moving toward a goal it will never reach.`,
-      },
-      {
-        title: "Evaluating one fixed policy is solving a linear system in the state values.",
-        body: `Mental model: pricing a fixed route is bookkeeping, not decision-making, so every junction value must satisfy one accounting identity and the whole set of identities can be solved together. Formal rule: for a fixed policy pi, define the reward vector component r^pi(s) as the expected immediate reward from s under pi, and the transition matrix P^pi with entries P^pi(s, s prime) = P(s prime | s, pi(s)). The Bellman equations become V^pi = r^pi + gamma P^pi V^pi, rearranged as (I - gamma P^pi) V^pi = r^pi, where I is the identity matrix. Derivation: the expectation over s prime of R + gamma V^pi(s prime) splits into an expected reward term that does not involve V^pi and gamma times a probability-weighted average of V^pi components, which is exactly the matrix product P^pi V^pi. Numbers: pi at A goes to B with reward -1 always; at B pi reaches terminal G with reward 10 with probability 0.5 and returns to A with reward -1 with probability 0.5; gamma = 0.9. Then r^pi(A) = -1 and r^pi(B) = 0.5 times 10 + 0.5 times (-1) = 4.5. The system is V(A) = -1 + 0.9 V(B) and V(B) = 4.5 + 0.45 V(A). Substituting the second into the first: V(A) = -1 + 0.9(4.5 + 0.45 V(A)) = 3.05 + 0.405 V(A), so 0.595 V(A) = 3.05 and V(A) = 5.126, while V(B) = 4.5 + 0.45 times 5.126 = 6.807. Check: -1 + 0.9 times 6.807 = 5.126, matching. Trap: the matrix I - gamma P^pi is invertible for gamma < 1 because the spectral radius of gamma P^pi is at most gamma, so the solution exists and is unique; at gamma = 1 in a continuing task the system can be singular and evaluation fails with the return itself.`,
+        title: "Partial Observability (POMDPs) and state engineering",
+        body: `A single Atari screenshot doesn't show which way the ball is moving—breaking the Markov property! Stacking the **last 4 frames** (or feeding a recurrent/Transformer history) restores velocity and turns a POMDP back into an approximate MDP.`,
       },
     ],
     worked: [
       {
-        title: "Value iteration on a three-position corridor, sweep by sweep.",
-        body: `Setup: positions A and B plus terminal G. From B, action Right reaches G with reward 10 and ends the episode; action Left reaches A with reward minus 1. From A, action Right reaches B with reward minus 1; action Left bumps a wall, stays in A, reward minus 1. Discount gamma equals 0.9, values start at 0, updates are synchronous (every new value uses the previous sweep). Sweep 1: V(B) = max(10, -1 + 0.9 times 0) = 10; V(A) = max(-1 + 0.9 times 0, -1 + 0.9 times 0) = -1. Sweep 2: V(B) = max(10, -1 + 0.9 times (-1)) = max(10, -1.9) = 10; V(A) = max(-1 + 0.9 times 10, -1 + 0.9 times (-1)) = max(8, -1.9) = 8. Sweep 3: V(A) = max(-1 + 9, -1.9) = 8 and V(B) = 10, so the largest change is 0 and iteration has converged. Solution: V*(A) = 8, V*(B) = 10, optimal policy is Right everywhere. Check by direct return: from A go Right then Right, return = -1 + 0.9 times 10 = 8, matching V*(A). Lesson visible in the trace: reward information travels exactly one state per synchronous sweep, so a corridor of length L needs at least L sweeps before the start state feels the goal, whatever the tolerance.`,
+        title: "One exact Bellman backup step on a 2-state MDP",
+        body: `**States:** $A$ (start) and $G$ (terminal goal, $V(G) = 0$). $\\gamma = 0.9$.
+- Action \`Fast\`: 70% reach $G$ ($R=+10$), 30% stay in $A$ ($R=-1$).
+- Current estimate: $V_0(A) = 0$.
+
+**Backup:** $V_1(A) = 0.7(10 + 0.9 \\cdot 0) + 0.3(-1 + 0.9 \\cdot 0) = 7.0 - 0.3 = \\mathbf{6.7}$.
+**Next iteration:** $V_2(A) = 0.7(10) + 0.3(-1 + 0.9 \\cdot 6.7) = 7.0 + 1.509 = \\mathbf{8.509}$, converging monotonically to $V^*(A) = \\frac{6.7}{1 - 0.27} = \\mathbf{9.178}$!`,
       },
       {
-        title: "One stochastic backup decides between a risky shortcut and a safe road.",
-        body: `Setup: state S has two actions, both ending the episode in one step so gamma plays no role. Risky: reaches the goal with probability 0.8 for reward 10, slips into a pit with probability 0.2 for reward minus 5. Safe: reaches the goal with reward 4 with probability 1. Solution step 1, expand the expectation for Risky: Q(S, Risky) = 0.8 times 10 + 0.2 times (-5) = 8 - 1 = 7. Step 2, Safe: Q(S, Safe) = 1 times 4 = 4. Step 3, maximisation: V*(S) = max(7, 4) = 7 and the optimal action is Risky. Step 4, sensitivity check: if the pit probability rises to 0.5 with goal probability 0.5, then Q(S, Risky) = 0.5 times 10 + 0.5 times (-5) = 5 - 2.5 = 2.5, which is below 4, and Safe becomes optimal. Lesson: the backup prices risk through probability-weighted reward only; expected-value optimality here is risk-neutral, so a pit that matters beyond its reward (damage, safety) must be encoded in the reward numbers themselves or constrained separately, because the maximisation step sees only the resulting expectation.`,
-      },
-      {
-        title: "Potential-based shaping adds guidance without moving the optimum.",
-        body: `Setup: the corridor of worked example one under policy always-Right, with true rewards minus 1 then 10 and gamma 0.9, true return from A equals -1 + 0.9 times 10 = 8. Add a potential Phi with Phi(A) = 0, Phi(B) = 5, Phi(G) = 0, and shaped reward r prime = r + gamma Phi(s prime) - Phi(s). Step 1, move A to B: shaping term = 0.9 times 5 - 0 = 4.5, shaped reward = -1 + 4.5 = 3.5. Step 2, move B to G: shaping term = 0.9 times 0 - 5 = -5, shaped reward = 10 - 5 = 5. Step 3, discounted shaped return from A: 3.5 + 0.9 times 5 = 3.5 + 4.5 = 8, identical to the true return. telescoping visible: over any trajectory the shaping terms collapse to gamma^T Phi(final) - Phi(start), so with terminal potential 0 every policy gains the same constant -Phi(start), and rankings between policies are unchanged. Solution: shaping of this form may speed early learning because the A-to-B step now pays 3.5 instead of costing 1, yet the optimal policy is provably the original one. Trap avoided: an arbitrary bonus for approaching the goal, not written in potential form, would pay repeatedly for hovering near B and can change which policy is optimal.`,
-      },
-      {
-        title: "Policy iteration on the corridor, with two improvement rounds.",
-        body: `Setup: corridor states A and B plus terminal G, gamma = 0.9. From B, Right reaches G with reward 10; Left reaches A with reward -1. From A, Right reaches B with reward -1; Left bumps a wall, stays in A, reward -1. Start with pi0 = Left everywhere. Step 1, evaluate pi0: at A the self-loop gives V(A) = -1 + 0.9 V(A), so 0.1 V(A) = -1 and V(A) = -10; at B, V(B) = -1 + 0.9 V(A) = -1 - 9 = -10. Step 2, improve at B: Right gives 10 + 0.9 times 0 = 10, Left gives -10, so switch B to Right; at A, Right gives -1 + 0.9 times (-10) = -10 and Left gives -10, a tie, so keep Left. Step 3, evaluate pi1 (Left at A, Right at B): V(B) = 10 and V(A) remains -10 from the self-loop equation. Step 4, improve at A: Right now gives -1 + 0.9 times 10 = 8, which beats Left at -10, so switch A to Right. Step 5, evaluate pi2 (Right everywhere): V(B) = 10 and V(A) = -1 + 0.9 times 10 = 8; both greedy checks reproduce pi2, so policy iteration has converged to the optimum found by value iteration. Lesson: evaluation is exact at every round here, so the trace spends its effort in two improvement decisions, unlike value iteration which spends sweeps propagating the goal reward backwards one state per sweep.`,
+        title: 'Hand-solving 2 steps of Value Iteration on a 2-state MDP',
+        body: `**States:** $S_0$ (Start), $S_1$ (Goal, terminal $V(S_1) = 0$). Actions from $S_0$:
+- Action \`Fast\`: prob $\\!0.5$ reaches $S_1$ ($r=+10$), prob $\\!0.5$ stays in $S_0$ ($r=-2$).
+- Action \`Safe\`: prob $\\!1.0$ reaches $S_1$ ($r=+4$). Discount $\\gamma = 0.9$.
+
+**Initialize $V_0(S_0) = 0$:**
+- **Iteration 1:** $Q_1(S_0, \\text{Fast}) = 0.5(10 + 0) + 0.5(-2 + 0) = 4.0$; $Q_1(S_0, \\text{Safe}) = 4.0 \\implies V_1(S_0) = 4.0$.
+- **Iteration 2:** $Q_2(S_0, \\text{Fast}) = 0.5(10) + 0.5(-2 + 0.9 \\times 4.0) = 5.0 + 0.8 = \\mathbf{5.8} > 4.0 \\implies V_2(S_0) = 5.8$ (\`Fast\` wins!).
+**Exact fixed point:** $V^*(S_0) = 5.0 - 1.0 + 0.45 V^*(S_0) \\implies 0.55 V^* = 4.0 \\implies V^*(S_0) = \\mathbf{7.27}$.`,
       },
     ],
     exam: [
       {
-        question: "Practice scenario: a warehouse designer proposes gamma = 1 for a robot that runs all day collecting a small positive reward each hour, planning to pick the policy with the highest total. Why does that plan fail, and what replaces it?",
-        answer: "Practice solution: with gamma = 1 the return is the undiscounted sum over an unbounded horizon, and any policy earning positive average reward accumulates an infinite total, so every such policy ties at infinity and the comparison carries no information. Wrong approaches: capping the sum at an arbitrary horizon secretly makes the answer depend on the cap, and averaging rewards over a fixed window discards what happens after the window. Correct replacements: keep gamma < 1 so the geometric weights make the sum finite and near-term consequences dominate, or switch the criterion to average reward per step for continuing tasks, or impose a genuine finite episode length with a terminal condition. The discount is part of the problem definition, not a tuning garnish. A numeric anchor: a policy earning +1 per hour for 24 hours earns 24 under a one-day cap, while a policy earning +0.1 per hour for 24 hours earns 2.4, so the cap selects the first; extending the cap to a week gives 168 against 16.8 and the same winner, but a policy that earns nothing for a day then +5 per hour would score 120 in a week and 0 in a day, reversing the ranking purely through the chosen cap. The average-reward criterion avoids that cap dependence by comparing rates 1, 0.1, and the delayed policy's long-run rate instead of windowed totals.",
+        question: "Why does Value Iteration always converge to the unique optimal value function V* for any gamma < 1?",
+        answer: "The Bellman optimality operator is a $\\gamma$-contraction mapping in the infinity norm ($\\|TV - TU\\|_\\infty \\le \\gamma \\|V - U\\|_\\infty$), so by the Banach Fixed-Point Theorem repeated backups converge exponentially to a unique fixed point.",
       },
       {
-        question: "Practice scenario: value iteration reports the largest change between sweeps is 0.001 with gamma = 0.99. A colleague concludes the values are accurate to 0.001. Where is the error?",
-        answer: "Practice solution: the sweep change delta bounds the distance to the previous iterate, not to the fixed point. Error shrinks by gamma each sweep, so the remaining error after a sweep can be of order delta/(1 - gamma), here 0.001/0.01 = 0.1, one hundred times the quoted tolerance. Deriving it: if e_k is the error after sweep k, then e_k <= gamma e_{k-1} and the observed change is at least (1 - gamma) e_{k-1} in the worst case, which rearranges to the stated order. Wrong approach: comparing policies from the greedy argmax can still be correct even when values are off by 0.1, but quoting value accuracy of 0.001 is wrong, and with gamma 0.99 the colleague must either iterate far longer or tighten the tolerance by roughly the factor 1/(1 - gamma). Concretely, with gamma 0.99 and a target accuracy of 0.001 the sweep change must fall below about 0.001 times (1 - 0.99) = 0.00001, and since each sweep multiplies error by 0.99, reducing an initial error of 10 to 0.001 needs k with 0.99^k times 10 below 0.001, that is k above log(0.0001)/log(0.99) = 916.3, hence 917 sweeps. The colleague's single threshold therefore understates both the tolerance tightening and the sweep count by about two orders of magnitude.",
+        question: "Why did DeepMind stack 4 consecutive frames as the input state for Atari DQN?",
+        answer: "A single frame violates the Markov property because velocity and direction of moving objects (like a ball or enemy) are invisible; stacking 4 frames restores motion dynamics.",
       },
       {
-        question: "Practice scenario: a planner solves a gridworld exactly, then the deployed robot fails repeatedly at one doorway. Logs show the real slip probability at that doorway is 0.5 while the model assumed 0.1. Why did exact planning not protect the robot?",
-        answer: "Practice solution: dynamic programming is exact only relative to the assumed P and R. Every backup through the doorway used 0.9 times the good successor value plus 0.1 times the bad one, while reality delivers 0.5 and 0.5, so the doorway values were systematically optimistic and the greedy policy routed the robot through there. Error amplification: a transition error at a state propagates into predecessors with total weight up to 1/(1 - gamma) through the discounted recursion. Wrong approaches: running more value-iteration sweeps only converges harder to the wrong model optimum, and adding a hand bonus near the doorway redefines the objective instead of repairing P. Correct responses: estimate P from logged transitions and replan, plan robustly over a set of plausible P values, or move to a model-free method that learns values from experienced outcomes at that doorway. Numeric scale of the optimism: suppose the doorway leads to a successor worth 10 with the modelled probability 0.9 and to a pit worth -10 with probability 0.1, giving an expected successor value of 0.9 times 10 + 0.1 times (-10) = 8, while the true 0.5 and 0.5 split gives 0.5 times 10 + 0.5 times (-10) = 0. At gamma 0.9 that single mispriced transition inflates the doorway backup by 0.9 times (8 - 0) = 7.2 before any propagation to predecessors, which is why the robot kept choosing a door its model rated as safe.",
+        question: 'Why is the Bellman Optimality Operator $\\mathcal{T}^*$ guaranteed to converge to a unique fixed point $V^*$ from ANY initial guess $V_0$ when $\\!0 \\le \\gamma < 1$?',
+        answer: 'Because $\\mathcal{T}^*$ is a **$\\gamma$-contraction mapping** in the $L_\\infty$ (max) norm: $\\|\\mathcal{T}^* U - \\mathcal{T}^* V\\|_\\infty \\le \\gamma \\|U - V\\|_\\infty$. By the Banach Fixed-Point Theorem, repeated application shrinks the error exponentially at rate $\\gamma^k \\to 0$ to a unique global optimum $V^*$.',
       },
     ],
     cheat: [
-      "MDP = (S, A, P, R, gamma); Markov = current state suffices for prediction.",
-      "Return G_t = r_t + gamma G_{t+1} by peeling the first term out of the sum.",
-      "Policy Bellman: V^pi(s) = E[R + gamma V^pi(s prime)]; values appear on both sides.",
-      "Optimality: Q*(s,a) backs up max_a; V*(s) = max_a Q*(s,a).",
-      "Backup operator contracts errors by gamma per sweep; 0.9^100 is about 2.66e-5.",
-      "Reward info travels one state per synchronous sweep; corridor length L needs L sweeps.",
-      "gamma close to 1 lengthens horizon and demands tighter stopping tolerance delta/(1 - gamma).",
-      "Potential shaping F = gamma Phi(s prime) - Phi(s) preserves the optimal policy.",
-      "Exact planning is exact only for the assumed model; wrong P amplifies by up to 1/(1 - gamma).",
-      "Finite horizon: V_0 = 0, V_t built from V_{t-1}; values are time-indexed, policies can be too.",
-      "Fixed-policy evaluation: (I - gamma P^pi) V^pi = r^pi; gamma < 1 keeps the system invertible.",
-    ],
-    recap: `A Markov decision process writes a sequential decision problem as states, actions, transition probabilities, rewards, and a discount factor, with the Markov property demanding that the current state carry everything needed for prediction. Returns obey a one-step recursion, expectations of it give the Bellman equations, the Bellman operator contracts errors by gamma each sweep, and value or policy iteration therefore converges to values that depend entirely on the assumed model. Master the backup arithmetic on a three-state corridor and every later algorithm in this module becomes a variation on sampling or approximating that same backup.`,
-    code: {
-      title: "Value iteration with an explicit backup and stopping rule",
-      language: "python",
-      code: `import numpy as np
+      "Bellman Optimality turns infinite-horizon planning into a 1-step recursive contraction.",
+      "Discount $\\gamma$ controls the effective planning horizon $\\approx 1 / (1 - \\gamma)$.",
+      "Never reward-shape carelessly—only potential-based shaping $\\gamma \\Phi(s') - \\Phi(s)$ avoids reward hacking.",
+      "If velocity/history is hidden, stack frames or use a sequence model to restore the Markov property.",
 
-def value_iteration(P, R, gamma, tol=1e-8, max_sweeps=10000):
-    # P[s, a, s_next] transition probabilities; R[s, a, s_next] rewards
-    n_states = P.shape[0]
-    V = np.zeros(n_states)
-    for sweep in range(max_sweeps):
-        # Q[s, a] = sum over s_next of P * (R + gamma * V[s_next])
-        Q = np.sum(P * (R + gamma * V[None, None, :]), axis=2)
-        V_new = Q.max(axis=1)
-        delta = np.max(np.abs(V_new - V))
-        V = V_new
-        if delta < tol:
-            break
-    policy = Q.argmax(axis=1)
-    return V, policy, sweep + 1`,
-      explanation: "Each sweep applies the Bellman optimality backup to every state at once. Synchronous updates use the previous sweep throughout, so goal reward propagates one transition per sweep, matching the hand trace in the first worked example. The returned policy is the greedy argmax over final Q values.",
+      'Trap to avoid — Designing a "dense shaped reward" carelessly (e.g., $+1$ every time a robot moves closer to the goal without penalizing moving away)!',
+
+      'The Bellman optimality operator is a $\\gamma$-contraction mapping in the infinity norm ($\\|TV - TU\\|_\\infty \\le \\gamma \\|V - U\\|_\\infty$), so by the.',
+    ],
+    recap: `Every RL algorithm—from Q-learning to PPO—is an approximation of the Bellman optimality recursion; get the state representation, discount horizon, and reward specification right before touching neural architectures.`,
+    code: {
+      title: "Exact Value Iteration on a 1D stochastic corridor MDP",
+      language: "python",
+      code: `gamma = 0.9
+V = [0.0, 0.0, 0.0, 0.0]  # State 3 is terminal goal
+
+for _ in range(50):
+    V_new = V.copy()
+    for s in range(3):
+        # Action Right: 0.8 move s+1, 0.2 stay s; +10 on reaching state 3, else -0.2
+        r_next = 10.0 if s + 1 == 3 else -0.2
+        v_right = 0.8 * (r_next + gamma * V[s + 1]) + 0.2 * (-0.2 + gamma * V[s])
+        v_left = -0.2 + gamma * V[max(0, s - 1)]
+        V_new[s] = max(v_right, v_left)
+    V = V_new
+
+print("Optimal V*:", [round(v, 2) for v in V])`,
+      explanation: "Runs exact Bellman optimality backups to convergence on a stochastic 4-state MDP.",
     },
     diagram: {
-      title: "Dynamic programming loop",
-      caption: "Evaluate under the current policy, improve greedily, repeat until both stop changing.",
-      mermaid: `flowchart TD
-  E[Policy evaluation: iterate Bellman backup] --> I[Policy improvement: greedy argmax over Q]
-  I --> C{Policy unchanged?}
-  C -->|no| E
-  C -->|yes| D[Optimal values and policy]`,
+      title: "MDPS And Dynamic Programming — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
+      mermaid: `flowchart LR
+  Agent["Agent Policy pi(a|s)"] -->|Action a_t| Env["Environment P(s'|s,a)"]
+  Env -->|Next State s_t+1 + Reward r_t+1| Agent
+  Env --> Bell["Bellman Backup: V*(s) = max_a E[r + gamma V*(s')]"]`,
     },
   },
+
   "ai-ml-reinforcement-learning-q-learning-and-dqn": {
-    intro: `A player learning a video game from the screen alone gets no map of the level: the game shows pixels, accepts button presses, and returns a score. A human improves by remembering which move, in which situation, eventually led to points, and by trying unfamiliar moves often enough to discover combinations the guidebooks missed. Q-learning turns that habit into an update rule for a table of hoped-for futures, one entry per situation-and-move pair, and DQN replaces the table with a neural network so the situation can be eighty-four by eighty-four pixels instead of a numbered cell. This chapter builds the tabular update from the Bellman optimality equation, traces its arithmetic on transitions you can verify by hand, then shows the two stabilisers, experience replay and a frozen target network, without which the neural version chases its own moving estimates and collapses. By the end you can predict, before running anything, whether a proposed change will raise or lower bias, variance, or stability.`,
-    prereq: `Recall MDPs and Dynamic Programming for the Bellman optimality equation Q*(s, a) = sum over s prime of P(s prime | s, a)[R + gamma V*(s prime)] and for the idea that dynamic programming needs the model, which this chapter removes. Recall Neural Network Fundamentals for gradient descent on network parameters theta, since DQN trains Q(s, a; theta) by minimising a squared or Huber error against a target. The single idea to carry forward is bootstrapping: an estimate can be improved using a newer estimate of the successor state, without waiting for an episode to end. If the Bellman backup feels unfamiliar, revisit MDPs and Dynamic Programming first.`,
-    foundations: `Q-learning maintains an estimate Q(s, a) of the optimal action value defined in MDPs and Dynamic Programming: the expected discounted return from state s, taking action a now, and behaving optimally afterwards. For a sampled transition (s, a, r, s prime, done), where done marks episode termination, the tabular update is Q(s, a) <- Q(s, a) + alpha [r + gamma (1 - done) max over a prime of Q(s prime, a prime) - Q(s, a)]. Every symbol matters: alpha is the step size in (0, 1], the bracketed term is the temporal-difference error, the gap between the bootstrapped target and the current estimate, and (1 - done) zeroes the future term at termination because a terminal state has value 0. The behaviour policy b that picks actions during data collection may be exploratory, while the update targets the greedy policy, so Q-learning is off-policy. SARSA instead targets the action actually taken next under b, making it on-policy. DQN replaces the table with a network Q(s, a; theta), stores transitions in a replay buffer, samples minibatches from it to compute gradients, and computes targets with a second network theta-minus copied from theta periodically. Assumptions for the tabular guarantee: every state-action pair is visited infinitely often, alpha decays so that sum of alpha diverges while sum of alpha squared converges, and rewards are bounded.`,
+    intro: `Dynamic Programming requires knowing the exact transition probabilities $P(s' \\mid s, a)$—which you almost never have in the real world! **Q-Learning** learns optimal action-values purely from trial-and-error interactions, and **DQN (Deep Q-Network)** scaled it to raw pixels by solving a classic neural-RL instability (**the Deadly Triad**) with two simple tricks: **Experience Replay** and **Target Networks**.
+
+| Method | Policy type | Exploration | Core breakthrough |
+|---|---|---|---|
+| Tabular Q-Learning | Off-policy TD(0) | $\\epsilon$-greedy | Learns $Q^*$ while following exploratory behavior |
+| DQN | Deep neural $Q_\\theta(s, a)$ | Annealed $\\epsilon$-greedy | Replay Buffer + Frozen Target Net stabilize SGD |
+| Double + Dueling DQN | Decoupled select/eval | Prioritized Replay | Eliminates Q-value overestimation bias |`,
+    prereq: `MDPs, Bellman equation, and PyTorch MSE/Huber loss.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| TD Error $\\delta$ | Compute $r + \\gamma \\max_{a'} Q(s', a') - Q(s, a)$ | Measures surprise between predicted value and 1-step bootstrapped target |
+| Off-policy learning | Learn optimal $Q^*$ from **any** past transitions | Lets you reuse old data in a replay buffer! |`,
+    foundations: `### The Q-Learning Update & The Deadly Triad
+
+Tabular Q-Learning updates:
+$$Q(s, a) \\leftarrow Q(s, a) + \\alpha \\Big(\\underbrace{r + \\gamma \\max_{a'} Q(s', a')}_{\\text{TD Target}} - Q(s, a)\\Big)$$
+When you replace the table with a neural network $Q_\\theta$, combining **Function Approximation + Bootstrapping + Off-Policy Learning** forms Sutton & Barto's **Deadly Triad**—training diverges wildly because (1) consecutive frames are highly correlated (violating i.i.d. SGD), and (2) the target $r + \\gamma \\max_{a'} Q_\\theta(s', a')$ moves on every gradient step like a dog chasing its own tail!
+
+### DQN's Two Stabilizers + Double DQN
+
+1. **Experience Replay Buffer**: Store $(s, a, r, s', \\text{done})$ tuples and sample random mini-batches—breaking temporal correlation and reusing each experience 10x!
+2. **Target Network $Q_{\\theta^-}$**: Freeze target weights $\\theta^-$ (or Polyak-average $\\theta^- \\leftarrow \\tau \\theta + (1-\\tau)\\theta^-$) so the TD target stays steady!
+3. **Double DQN**: Standard $\\max_{a'} Q_{\\theta^-}(s', a')$ systematically **overestimates** noisy Q-values. Double DQN selects the best action with the online net ($a^* = \\arg\\max_{a'} Q_\\theta(s', a')$) and evaluates it with the target net ($Q_{\\theta^-}(s', a^*)$)!`,
     concepts: [
       {
-        title: "The update is the Bellman optimality backup applied to one sampled transition.",
-        body: `Mental model: a coach reviews a single play, compares the points that play actually produced plus the coach's current rating of the resulting field position, against the rating previously assigned to that play, and moves the rating partway toward the new figure. Formal rule: target y = r + gamma max over a prime Q(s prime, a prime), error delta = y - Q(s, a), update Q(s, a) += alpha delta. Derivation: the Bellman optimality equation says Q*(s, a) equals the expected value of r + gamma max over a prime Q*(s prime, a prime); dynamic programming computes that expectation exactly with the model, while Q-learning replaces the expectation with one sampled transition, turning an exact backup into a stochastic approximation step. Numbers: Q(s, a) = 2.0, alpha = 0.5, gamma = 0.9, r = 1, max next Q = 4.0, done false. Then y = 1 + 0.9 times 4.0 = 4.6, delta = 4.6 - 2.0 = 2.6, and the new Q = 2.0 + 0.5 times 2.6 = 3.3. Trap: when done is true the max term must vanish, giving y = r; forgetting the (1 - done) factor bootstraps value out of a terminal state and inflates every Q that leads there. Repeating the same transition shows geometric approach: with target fixed at 4.6 and alpha 0.5, the second update gives error 4.6 - 3.3 = 1.3 and Q = 3.3 + 0.5 times 1.3 = 3.95; the gap sequence 2.6, 1.3, 0.65 halves each time because (target - Q_new) = (1 - alpha)(target - Q_old). Edge case: a transition sampled again after the successor estimates moved yields a new target, so the fixed-target halving applies only while max Q(s prime, .) stays at 4.0.`,
+        title: "Exploration vs exploitation and Q-value overestimation",
+        body: `If $\\epsilon$ decays too fast, the agent locks onto a mediocre local reward; if too slow, it wastes frames taking random actions. Meanwhile, always plot **mean predicted Q-value** during DQN training—if Q shoots up to $+10{,}000$ while true episode return stays flat, your Bellman updates are diverging from overestimation!
+
+\`\`\`widget
+{"kind":"rllab","preset":"mdp"}
+\`\`\`
+
+**Predict → Test → Explain.** Watch how value estimates propagate backward from the goal state in the RL lab: Q-learning performs the exact same backup **stochastically** from sampled trajectories—which is why sparse rewards (zero everywhere until step 500) make $\\epsilon$-greedy painfully slow!
+
+> **Common traps.** Forgetting the \`(1 - done)\` mask on terminal states! Writing \`target = r + gamma * next_q\` instead of \`r + gamma * (1 - done) * next_q\` adds phantom future value after the episode already ended, silently corrupting every Q-value!`,
       },
       {
-        title: "Off-policy learning separates the exploring behaviour from the greedy target.",
-        body: `Mental model: a driving instructor lets a student take detours and stall the car, yet scores each manoeuvre against how an expert would continue, because the lesson being stored is about best continuations, not about the student's habits. Formal rule: Q-learning's target uses max over a prime Q(s prime, a prime), the greedy continuation, regardless of which action the behaviour policy b actually picks next, whereas SARSA uses Q(s prime, a prime) for the a prime that b really chooses. Derivation: the Bellman optimality equation contains a maximum over next actions with no reference to b, so any transition, however generated, provides a sample of the quantity inside that maximum; the price is a coverage requirement, since pairs never visited never get updated. Numbers: next-state values Q(s prime, left) = 1 and Q(s prime, right) = 9, behaviour picks left, r = 0, gamma = 1 for readability, current Q(s, a) = 0, alpha = 1. Q-learning target = 9 and moves Q(s, a) to 9; SARSA target = 1 and moves it to 1, evaluating the exploratory behaviour rather than the optimal continuation. Trap: off-policy does not mean data-free of consequences; if b never visits the good continuation, the maximum is taken over estimates that were never corrected by experience. Coverage arithmetic: if the behaviour policy reaches the good continuation at a successor state with probability 0.01 per visit, the chance of never seeing it in 50 visits is 0.99^50 = 0.605, so an off-policy target can remain anchored to a wrong maximum for a long run of updates. After 200 visits the miss probability falls to 0.99^200 = 0.134, which is the quantitative reason coverage is counted in visits to specific continuations and not in total episode count.`,
+        title: "Huber (Smooth L1) loss and reward clipping",
+        body: `Large outlier TD errors produce massive quadratic gradients under MSE loss, destabilizing Q-networks. Use **Huber / Smooth L1 loss** (linear for $|\\delta| > 1$) and gradient clipping ($\\|g\\|_2 \\le 10$) to keep updates rock-solid.`,
       },
       {
-        title: "Maximising over noisy estimates biases Q upward, and Double estimation removes the coupling.",
-        body: `Mental model: judging a contest by the highest score any judge happened to award systematically overrates the contestant, because lucky overestimates win the maximum more often than unlucky underestimates lose it. Formal rule: E[max over a of (Q*(s,a) + noise_a)] >= max over a Q*(s,a), with equality only when noise is degenerate at zero. Derivation with numbers: two actions both have true value 0, estimates come out at +0.4 and -0.2 after noisy updates, max picks +0.4, a bias of +0.4 created from zero-mean noise by selection alone. Double Q-learning keeps two estimators, QA and QB; QA selects the argmax action, QB evaluates it, and roles swap on alternate updates, so the selecting noise and the evaluating noise are independent. Numbers: QA values are 0.4 and -0.2, so QA selects action one; QB values are -0.1 and 0.3, so the Double target uses QB(action one) = -0.1 instead of 0.4, cutting the downstream target by gamma times 0.5 at the next backup. Trap: Double estimation removes the selection bias mechanism, not all error; if both estimators share the same replay data and similar network initialisation, their noises correlate and some upward bias survives. Magnitude check for the plain maximum: if two action estimates are independent Uniform(-1, 1) draws around a true value of 0, the expected maximum is +1/3, derived from the density 2(x + 1)/4 of the maximum of two uniform draws on [-1, 1] integrated against x. An expected bias of one third of the noise half-width therefore exists before any learning dynamics are involved. Trap: shrinking alpha reduces the noise width over time in the tabular stationary case, but with function approximation the noise regenerates at every gradient step.`,
-      },
-      {
-        title: "Exploration must cover every pair, so epsilon decays on a schedule tied to visits, not to hope.",
-        body: `Mental model: a cook who stops tasting new combinations after the first decent recipe can never discover the better dish, while a cook who tastes randomly forever never serves a finished meal; the schedule between those extremes is the exploration policy. Formal rule: epsilon-greedy picks the argmax action with probability 1 - epsilon + epsilon/|A| and each other action with probability epsilon/|A|, where |A| is the number of actions. Numbers: |A| = 4 and epsilon = 0.2 give greedy probability 0.8 + 0.05 = 0.85 and 0.05 for each remaining action, totalling 0.85 + 3 times 0.05 = 1.00. Derivation of the schedule pressure: the tabular convergence guarantee needs every pair visited infinitely often, which a fixed epsilon satisfies in the limit yet pays an eternal exploration tax during deployment, while epsilon decaying to zero too fast can freeze the greedy action before a rarely visited pair is ever tried. Upper-confidence exploration instead adds a bonus proportional to sqrt(ln t / n(s,a)) to Q, directing exploration at the least-visited pairs rather than uniformly. Trap: reporting training returns under a high epsilon understates the greedy policy; evaluation must run with epsilon = 0, or the measured return mixes exploration damage into the estimate of policy quality. Schedule arithmetic at |A| = 4: epsilon 0.3 gives each non-greedy action probability 0.075, epsilon 0.1 gives 0.025, and epsilon 0.01 gives 0.0025, so a tenfold epsilon cut after early training still leaves a 0.25 percent chance per round of sampling any given poor action. Optimistic initialisation is the complementary device sometimes used instead: initialising Q at +5 in a task whose true values lie in [-2, 2] makes every unvisited pair attractive to the greedy rule until visits correct it downward, which directs exploration by novelty rather than by coin flip.`,
-      },
-      {
-        title: "Experience replay and a target network repair the two instabilities of neural Q-learning.",
-        body: `Mental model: learning from a diary replayed in random order, while a fixed reference copy of last month's judgement rubric is used for grading, prevents both the whiplash of consecutive correlated pages and the moving-target problem of grading against a rubric that changes after every answer. Formal rule: transitions are stored in a replay buffer and minibatches are sampled uniformly from it; the loss is (y - Q(s,a;theta)) squared or Huber, with y computed from a target network theta-minus updated by periodic copying or by Polyak averaging theta-minus <- tau theta + (1 - tau) theta-minus. Derivation: stochastic gradient descent assumes roughly independent samples, but consecutive game frames are heavily correlated, so online updates chase local trajectories; random replay breaks the correlation and reuses each transition many times, while the frozen target converts a self-referential regression into an ordinary supervised regression for thousands of steps at a time. Numbers: with Huber loss and error 1.9, loss = 1.9 - 0.5 = 1.4 under the standard form that is 0.5 e squared below threshold 1 and |e| - 0.5 above it. Trap: replay introduces off-policy staleness by design, so very large buffers learn from outdated behaviour distributions, and prioritised replay sampling by |delta| must correct with importance weights or the gradient is biased toward surprising transitions. Polyak arithmetic: with tau = 0.005 per gradient step, the target parameters retain (1 - 0.005)^k = 0.995^k of their old displacement after k steps; after 200 steps that factor is 0.995^200 = 0.367, and after 1000 steps it is 0.995^1000 = 0.0066. A periodic copy every 1000 steps instead moves the target in one jump of the full accumulated change, so Polyak averaging spreads the same timescale smoothly rather than concentrating it into a single discontinuity in the loss.`,
-      },
-      {
-        title: "Function approximation removes the tabular guarantee, so scale and evaluation discipline carry the burden.",
-        body: `Mental model: a table with one entry per situation can promise correctness given enough visits, while a network shares parameters across situations, so fixing one situation's estimate can disturb a neighbour the update never visited. Formal rule: the combination of function approximation, bootstrapping, and off-policy data is known as the deadly triad, the three ingredients whose combination permits divergence even when each ingredient alone is safe. Derivation of the failure: a neural update generalises the temporal-difference error at (s, a) to nearby states, including the successor state whose value defines the target, closing a feedback loop in which raising Q(s prime) raises the target for Q(s, a) and the shared parameters raise both again. Numbers for scale discipline: rewards of +1 per step for hundreds of steps under gamma 0.99 imply Q magnitudes near 1/(1 - 0.99) = 100, and squared-error losses on errors of that size produce gradients one hundred times larger than errors near 1, destabilising training; clipping rewards or scaling them into roughly [-1, 1] keeps errors and gradients in a trainable range. Trap: a single training seed proves little because network initialisation and sampled minibatches change outcomes materially; reporting mean and spread over several seeds and evaluating the greedy policy periodically is the minimum credible protocol. Scale discipline needs one sharper statement than reward clipping alone: rewards clipped to [-1, 1] at gamma 0.99 still permit |Q| up to 1/(1 - 0.99) = 100, because one unit per step accumulates over the effective horizon of 100 steps. Multiplying the clipped rewards by (1 - gamma) = 0.01 brings the bound to 100 times 0.01 = 1, which is the scaling that keeps early TD errors near unit size. Omitting the (1 - gamma) factor leaves gradients roughly 100 times larger than the scaled version at the same error pattern.`,
-      },
-      {
-        title: "SARSA targets the action actually taken next, evaluating behaviour rather than optimality.",
-        body: `Mental model: a trainee is graded on how the lesson actually continued after the move under review, including the trainee's own next mistake, whereas Q-learning grades that move as if an expert would certainly take over afterwards. Formal rule: SARSA updates Q(s, a) toward r + gamma Q(s prime, a prime), where a prime is the next action the behaviour policy actually selects at s prime; expected SARSA instead targets r + gamma times the sum over a prime of pi(a prime | s prime) Q(s prime, a prime), the expectation under a specified target policy. Derivation: the on-policy Bellman equation for Q^pi contains Q^pi(s prime, a prime) with a prime distributed by pi, so sampling a prime from pi and bootstrapping its Q value is a sample of exactly that expectation, while the max in Q-learning replaces pi with the greedy policy and changes the fixed point to Q*. Numbers at one transition: r = 0, gamma = 0.9, Q(s prime, left) = 1 and Q(s prime, right) = 9, current Q(s, a) = 0, alpha = 1. If behaviour actually picks left, the SARSA target is 0.9 times 1 = 0.9; the Q-learning target is 0.9 times 9 = 8.1; expected SARSA under an epsilon-greedy target with epsilon = 0.1, which assigns right probability 0.9 + 0.05 = 0.95 when |A| = 2 and left probability 0.05, targets 0.9 times (0.95 times 9 + 0.05 times 1) = 0.9 times 8.6 = 7.74. Trap: with epsilon fixed, SARSA converges toward the value of the epsilon-greedy behaviour itself, exploration damage included, so deployment still requires either epsilon decay or a greedy evaluation pass; expected SARSA makes that target policy explicit instead of hiding it inside the sampling.`,
-      },
-      {
-        title: "Multi-step returns interpolate between one-step bootstrapping and sampled episode returns.",
-        body: `Mental model: waiting one step before judging a move trusts the current critic almost completely, waiting for the whole episode trusts the critic not at all, and waiting n steps mixes realised rewards for the first n - 1 transitions with a critic judgement at the horizon. Formal rule: the n-step SARSA target from time t is G_t^(n) = r_t + gamma r_{t+1} + ... + gamma^(n-1) r_{t+n-1} + gamma^n Q(s_{t+n}, a_{t+n}), with the critic term dropped when the episode terminates inside the window. Derivation: unrolling the one-step TD recursion n times replaces each intermediate Q by its realised reward plus the next Q, telescoping the critic terms until only the value at time t + n remains; n = 1 is the one-step target and n reaching the episode end is the Monte Carlo return G_t. Numbers on one trajectory with gamma = 0.9: rewards r_0 = 1, r_1 = 2, r_2 = 0, then termination. Critic values along the actually followed actions are Q(s_1, a_1) = 4.0 and Q(s_2, a_2) = 6.0. The 1-step target is 1 + 0.9 times 4.0 = 4.6. The 2-step target is 1 + 0.9 times 2 + 0.81 times 6.0 = 1 + 1.8 + 4.86 = 7.66. The 3-step target reaches termination, so it is the Monte Carlo return 1 + 0.9 times 2 + 0.81 times 0 = 2.8 with no critic term. The three targets disagree because the critic at s_2 overvalued that state relative to what the episode actually earned from it. Trap: lengthening n reduces dependence on a wrong critic while importing variance from every intervening sampled action and transition, and in off-policy settings the unrolled actions also require importance corrections that one-step updates avoid.`,
+        title: "Where DQN stops working: continuous action spaces",
+        body: `Q-learning requires computing $\\max_a Q(s, a)$ at every step. That is trivial for 4 discrete Atari buttons, but impossible over a continuous 7-joint robot arm ($a \\in \\mathbb{R}^7$)! Continuous control requires Actor-Critic algorithms (**SAC, TD3, PPO**).`,
       },
     ],
     worked: [
       {
-        title: "Tabular updates with a visit-count step size reproduce the running average.",
-        body: `Setup: one non-terminal state s, one action a, every episode ends immediately with reward drawn in sequence 4, 2, 6, terminal so the target each time equals the reward. Initial Q(s, a) = 0, step size alpha_n = 1/n on the n-th visit. Step 1: target 4, error 4 - 0 = 4, update 0 + 1 times 4 = 4. Step 2: target 2, error 2 - 4 = -2, update 4 + (1/2)(-2) = 3. Step 3: target 6, error 6 - 3 = 3, update 3 + (1/3)(3) = 4. Solution: Q = 4, which equals the sample mean (4 + 2 + 6)/3 = 4, and the identity is exact because alpha_n = 1/n turns the recursion into incremental averaging. Contrast: a constant alpha = 0.5 gives Q after step 1 = 2, step 2 = 2 + 0.5(2 - 2) = 2, step 3 = 2 + 0.5(6 - 2) = 4, reaching 4 by coincidence here while generally tracking recent rewards with exponential forgetting instead of converging to a fixed mean. Lesson: decaying alpha buys convergence to an expectation under stationarity, constant alpha buys adaptability under drift, and the choice must match whether the environment is stationary.`,
+        title: "Tracing why standard DQN overestimates Q and how Double DQN fixes it",
+        body: `**Setup.** True value of all 4 actions is 0.0, but noisy estimates are $Q_\\theta = [+0.4, -0.3, +0.2, -0.1]$ and $Q_{\\theta^-} = [-0.1, +0.2, +0.1, -0.2]$.
+- **Standard DQN:** $\\max_a Q_{\\theta^-} = \\mathbf{+0.20}$ (always picks the largest positive noise!).
+- **Double DQN:** Online net picks $a^* = \\arg\\max Q_\\theta = 0$, then evaluates $Q_{\\theta^-}(a^*=0) = \\mathbf{-0.10}$. Across many steps, independent noise averages to **0.00** (unbiased!).`,
       },
       {
-        title: "A three-step bootstrap trace shows the max bias and its Double correction.",
-        body: `Setup: at successor state s prime, actions left and right both have true Q* = 0. Estimator QA currently reads left 0.4, right -0.2. Estimator QB reads left -0.1, right 0.3. The agent is at s with Q(s, a) = 0, receives r = 0, gamma = 0.9, and updates. Step 1, vanilla max over QA: target = 0 + 0.9 times 0.4 = 0.36. Step 2, Double selection: QA argmax is left, QB evaluates left at -0.1, Double target = 0.9 times (-0.1) = -0.09. Step 3, compare with truth: the correct target under true values is 0.9 times 0 = 0, so the vanilla target overshoots by +0.36 while the Double target undershoots by -0.09 in this instance; across many episodes the vanilla overshoot is systematic positive because the maximum always selects the luckiest noise, whereas the Double error averages toward zero because selection and evaluation noises are independent. Solution: with alpha = 1 the stored Q(s, a) becomes 0.36 under vanilla updating and -0.09 under Double updating for this transition. Lesson: bias is a property of the selection mechanism repeated over episodes, not of any single unlucky draw, which is why one transition cannot exhibit or refute it.`,
-      },
-      {
-        title: "One DQN minibatch loss computed from two transitions, target network frozen.",
-        body: `Setup: gamma = 0.99, Huber threshold 1, online network gives Q(s1, a1) = 9.0 and Q(s2, a2) = 6.0. Transition 1: r = 1, done = false, target network max over Q(s1 prime, .) under theta-minus = 10.0. Transition 2: r = 1, done = true. Step 1, target 1: y1 = 1 + 0.99 times 10.0 = 10.9, error e1 = 10.9 - 9.0 = 1.9, Huber = 1.9 - 0.5 = 1.4. Step 2, target 2: y2 = 1 because termination removes the bootstrap term, e2 = 1 - 6.0 = -5.0, Huber = 5.0 - 0.5 = 4.5. Step 3, minibatch mean loss = (1.4 + 4.5)/2 = 2.95, and the gradient step updates only the online theta; theta-minus is copied from theta only at scheduled sync intervals, or moved by the Polyak rule each step. Solution: total loss 2.95 with the terminal transition dominating because its error is largest, which is correct behaviour for this pair since Q(s2, a2) = 6.0 was badly wrong for an episode-ending action. Lesson: checking target arithmetic by hand on two transitions catches the two classic implementation errors, bootstrapping past termination and accidentally backpropagating through the target network.`,
-      },
-      {
-        title: "SARSA and Q-learning diverge on one shared four-transition episode.",
-        body: `Setup: states s0 and s1 plus terminal G, gamma = 0.9, alpha = 0.5, all Q entries start at 0. The episode actually followed: from s0 action Right, reward -1, to s1; from s1 action Left, reward -1, back to s0; from s0 action Right, reward -1, to s1; from s1 action Right, reward 10, terminal. Step 1, SARSA at t=0: target = -1 + 0.9 Q(s1, Left) = -1 + 0, update Q(s0, Right) = 0 + 0.5(-1) = -0.5. Step 2, SARSA at t=1: target = -1 + 0.9 Q(s0, Right) = -1 + 0.9(-0.5) = -1.45, update Q(s1, Left) = 0 + 0.5(-1.45) = -0.725. Step 3, SARSA at t=2: target = -1 + 0.9 Q(s1, Right) = -1, error -1 - (-0.5) = -0.5, update Q(s0, Right) = -0.5 - 0.25 = -0.75. Step 4, SARSA at t=3: target 10, update Q(s1, Right) = 5. Step 5, Q-learning on the identical stream: at t=1 the target bootstraps max over Q(s0, .) = max(-0.5, 0) = 0, giving target -1 and Q(s1, Left) = -0.5 instead of -0.725; the remaining updates coincide here because the greedy action at each successor is the action actually taken. Solution: after one episode SARSA holds Q(s1, Left) = -0.725, evaluating the exploratory loop honestly, while Q-learning holds -0.5, crediting that move with an optimal continuation the behaviour did not take. Lesson: on-policy and off-policy targets differ exactly by the value of the actual next action versus the best next action, and the gap is computable transition by transition.`,
+        title: 'Why standard Q-Learning overestimates Q-values (Jensen\'s Inequality) and how Double DQN fixes it',
+        body: `**Overestimation proof.** Suppose true $Q^*(s', a) = 0$ for 10 actions, but noisy estimates have $\\epsilon_a \\sim \\text{Uniform}[-1, +1]$.
+- Standard DQN takes $\\max_a \\hat{Q}(s', a) \\approx +0.82 > 0$! Because $\\mathbb{E}[\\max_a X_a] \\ge \\max_a \\mathbb{E}[X_a]$, bootstrapping feeds positive bias back into itself until $Q$ diverges!
+- **Double DQN decoupling:** Select the greedy action with the **online** network $a^* = \\arg\\max_a Q_\\theta(s', a)$, but evaluate its value using the **target** network $Q_{\\theta^-}(s', a^*)$ — breaking the selection/evaluation correlation and slashing overestimation!`,
       },
     ],
     exam: [
       {
-        question: "Practice scenario: a tabular agent trains for a long time, its Q-values for rarely chosen actions stay at their initial zeros, and the deployed policy then chooses a rarely chosen action whose true return is poor. What failed?",
-        answer: "Practice solution: coverage failed. Q-learning's guarantee needs every state-action pair visited repeatedly, and the deploying policy is greedy with respect to estimates, so an unvisited pair holding a stale optimistic zero can win the argmax in a state where all tried actions have negative learned values. Wrong approaches: the update rule is not at fault, since it never received a transition for that pair; lowering alpha only slows learning on visited pairs; more training under the same behaviour policy may still never sample the pair if epsilon decayed to zero early. Correct responses: keep epsilon bounded below during learning, use counts to direct exploration to unvisited pairs, initialise never-visited pairs pessimistically, or mask actions known to be untried at deployment. The diagnosis is a data coverage defect, not a mathematics defect. Arithmetic of the freeze: if a needed pair is reached with probability 0.05 per episode once epsilon is small, the chance of missing it in 20 episodes is 0.95^20 = 0.358, and in 100 episodes it is 0.95^100 = 0.0059, so a short run after epsilon decay can plausibly never touch the pair while a long run almost surely touches it. The deploy-time argmax over a stale zero is therefore a statement about the visit count n(s, a) = 0, which logging visit counts per pair would have exposed before deployment.",
+        question: "What two specific instabilities do Experience Replay and Target Networks solve in DQN?",
+        answer: "Experience Replay breaks temporal correlation between consecutive frames (restoring near-i.i.d. SGD mini-batches and improving sample efficiency). Target Networks hold the bootstrapped TD target steady to prevent oscillating feedback loops.",
       },
       {
-        question: "Practice scenario: DQN loss falls for two thousand steps, then Q-values explode and the agent begins choosing arbitrary actions. Reward scale is unchanged. Name the mechanism and two corrective changes.",
-        answer: "Practice solution: the deadly triad feedback loop. Shared network parameters generalise each update to successor states, the bootstrapped target rises with those same parameters, and off-policy replay keeps supplying the transitions that drive the loop, until estimates run away from any attainable return. Wrong approaches: training longer cannot fix divergence, and averaging more seeds only documents it. Corrective changes: slow or freeze the target by copying theta-minus less often or by Polyak averaging with a small tau, reduce the learning rate and clip gradients, clip or scale rewards so the implied Q magnitude near 1/(1 - gamma) is trainable, and consider Double estimation to remove the max-selection feedback that amplifies the loop. Verify the fix by tracking max |Q| over training, which should plateau near plausible return magnitudes rather than growing without bound. A concrete diagnostic threshold follows from the reward design: with per-step rewards in [-1, 1] and gamma = 0.99 no true |Q| can exceed 100, and with rewards scaled by (1 - gamma) = 0.01 no true |Q| can exceed 1, so a monitored max |Q| crossing those bounds is proof of divergence rather than a training artefact. Halving the learning rate halves each gradient step but does not change the fixed-point equations, which is why target freezing and scale correction accompany the rate cut instead of replacing it.",
+        question: "Why does forgetting the (1 - done) mask in the TD target break Q-learning?",
+        answer: "At a terminal state, there is no future return; omitting (1 - done) bootstraps non-zero values past the end of the episode, biasing Q-values upward and preventing convergence.",
       },
       {
-        question: "Practice scenario: an engineer removes the target network, arguing that copying old weights wastes computation, and performance becomes unstable oscillations. Replay is retained. What exactly did the target network protect against?",
-        answer: "Practice solution: it protected against the regression target moving after every gradient step. Without it, y = r + gamma max Q(s prime, a prime; theta) depends on the same theta being updated to fit y, so each step moves the goalposts toward the current estimate and errors can self-amplify through the max operator. Wrong diagnosis: replay was not the failing component, since removing replay would worsen correlation further; the oscillation signature is the moving target, visible as loss that refuses to settle because success at fitting y changes y itself. Corrective response: restore a frozen or slowly Polyak-averaged target network, keep the sync interval long relative to the learning rate, and note that Double estimation can then be layered on top, with the target network serving as one of the two estimators. The copy looks wasteful only until its absence is priced into debugging time. Timescale arithmetic shows the protection concretely: with a hard copy every 1000 gradient steps the target the loss regresses toward is constant for 1000 successive updates, so the network faces an ordinary supervised problem on that interval; with Polyak tau = 0.005 the target moves by only 0.5 percent of the online-target gap per step, retaining 0.995^200 = 0.367 of the initial gap after 200 steps. Removing the target collapses that timescale to one step, and the regression chases a goal that moves by the full update each time.",
+        question: 'What are the two specific instabilities in training neural Q-networks that Experience Replay and a separate Target Network solve?',
+        answer: '**Experience Replay** breaks strong temporal correlations between consecutive frames $(s_t, s_{t+1}, s_{t+2})$ so mini-batches look approximately i.i.d. (stabilizing SGD). A **frozen Target Network** $Q_{\\theta^-}$ stops the Bellman target $r + \\gamma \\max Q_{\\theta^-}$ from shifting on every single gradient step — preventing the \'chasing a moving target\' divergence loop.',
       },
     ],
     cheat: [
-      "Update: Q += alpha [r + gamma (1 - done) max Q(s prime, .) - Q]; bracket is the TD error.",
-      "Q-learning is off-policy (greedy target); SARSA is on-policy (actual next action).",
-      "Max over noisy estimates biases upward; Double selects with one estimator, evaluates with the other.",
-      "Epsilon-greedy: greedy mass 1 - epsilon + epsilon/|A|; evaluate deployed policy at epsilon = 0.",
-      "alpha_n = 1/n gives incremental averaging; constant alpha tracks drift instead of converging.",
-      "Replay decorrelates minibatches and reuses data; target network freezes the regression goal.",
-      "Huber: 0.5 e^2 for |e| below 1, |e| - 0.5 above; terminal targets equal r with no bootstrap.",
-      "Watch max |Q| against 1/(1 - gamma); runaway growth means the triad loop is active.",
-      "Coverage is a requirement, not a hope: unvisited pairs keep stale estimates forever.",
-      "SARSA target uses the actually sampled next action; Q-learning uses max; expected SARSA uses the pi-weighted mean.",
-      "Miss probability for a pair reached with probability q per episode over m episodes is (1 - q)^m; count visits, not episodes.",
+      "TD Target = `r + gamma * (1 - done) * Q_target(s', argmax_a Q_online(s', a))` (Double DQN).",
+      "Always include Experience Replay + Target Network + Smooth L1 (Huber) loss to tame the Deadly Triad.",
+      "Monitor predicted mean Q alongside true episode return—diverging Q means overestimation blowup.",
+      "DQN is for discrete actions; switch to SAC/TD3/PPO for continuous control.",
+
+      'Trap to avoid — Forgetting the `(1 - done)` mask on terminal states!',
+
+      'Experience Replay breaks temporal correlation between consecutive frames (restoring near-i.i.d.',
     ],
-    recap: `Q-learning applies the Bellman optimality backup to single sampled transitions, estimating action values without a world model and converging in the tabular case under coverage and decaying step sizes. The maximum inside the target creates upward bias under noise, corrected by decoupling selection from evaluation, while exploration schedules determine whether the coverage the guarantee needs ever occurs. DQN carries the same update into neural networks, where experience replay restores independent minibatches and a frozen target network stops the regression goal from moving, at the price of losing the tabular guarantee and inheriting scale, stability, and seed-variance discipline as engineering obligations.`,
+    recap: `Q-learning frees RL from needing an environment model, and DQN scales it to deep networks by neutralizing the Deadly Triad via Experience Replay, frozen Target Networks, Double-Q decoupling, and terminal masking.`,
     code: {
-      title: "Tabular Q-learning on sampled transitions",
+      title: "Exact Double DQN Huber TD-loss step in PyTorch",
+      language: "python",
+      code: `import torch, torch.nn.functional as F
+
+def double_dqn_loss(q_net, target_net, s, a, r, s_next, done, gamma: float = 0.99):
+    q_pred = q_net(s).gather(1, a.unsqueeze(1)).squeeze(1)
+    with torch.no_grad():
+        best_a = q_net(s_next).argmax(dim=1, keepdim=True)
+        next_q = target_net(s_next).gather(1, best_a).squeeze(1)
+        td_target = r + gamma * (1.0 - done) * next_q
+    return F.smooth_l1_loss(q_pred, td_target)
+
+net = torch.nn.Linear(4, 2)
+print("TD loss:", round(double_dqn_loss(net, net, torch.randn(8, 4), torch.randint(0, 2, (8,)),
+                                        torch.ones(8), torch.randn(8, 4), torch.zeros(8)).item(), 4))`,
+      explanation: "Implements Double DQN action selection with online weights, evaluation with target weights, terminal masking, and Huber loss.",
+    },
+    diagram: {
+      title: "Q Learning And DQN — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
+      mermaid: `flowchart LR
+  Env["Env Step (s,a,r,s',done)"] --> Buf["Replay Buffer (i.i.d. Batch)"]
+  Buf --> Online["Online Q_theta (Select a*)"]
+  Buf --> Target["Target Q_theta- (Eval a*)"]
+  Online --> Loss["Huber TD Loss"]
+  Target --> Loss
+  Online -.->|Soft Polyak Update| Target`,
+    },
+  },
+
+  "ai-ml-reinforcement-learning-policy-gradients": {
+    intro: `Instead of estimating Q-values and taking an indirect $\\arg\\max$, **Policy Gradient** methods optimize the policy $\\pi_\\theta(a \\mid s)$ **directly** by nudging the probability of actions that turned out better than expected upward—and pushing worse-than-expected actions downward! This works naturally for **continuous actions** (robot joints), **stochastic policies** (Rock-Paper-Scissors), and **gigantic discrete vocabularies** (128,000 LLM tokens!).
+
+| Algorithm | Variance | Stability | Where it shines |
+|---|---|---|---|
+| REINFORCE | Very high | Fragile | Teaching core policy-gradient intuition |
+| A2C / Advantage Actor-Critic | Moderate | Good | Online control with learned baseline $V_\\phi(s)$ |
+| **PPO** (Proximal Policy Opt.) | Low (GAE) | **Rock-solid** | Robotics, games, RLHF—the universal RL workhorse |
+| **GRPO** | Low (group mean) | Rock-solid | LLM math/code RLVR without a memory-heavy critic |`,
+    prereq: `Log-derivatives, expectations, and advantage intuition.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Log-derivative trick | Know $\\nabla_\\theta \\pi_\\theta = \\pi_\\theta \\nabla_\\theta \\log \\pi_\\theta$ | Lets us estimate policy gradients purely from sampled rollouts! |
+| Advantage $A(s, a)$ | Read $Q(s, a) - V(s)$ | Positive = better than average in state $s$; Negative = worse |`,
+    foundations: `### The Policy Gradient Theorem & Why Baselines Slash Variance
+
+The **Policy Gradient Theorem** states:
+$$\\nabla_\\theta J(\\theta) = \\mathbb{E}_{\\tau \\sim \\pi_\\theta} \\Big[ \\sum_t \\nabla_\\theta \\log \\pi_\\theta(a_t \\mid s_t) \\, A_t \\Big]$$
+Why use Advantage $A_t = G_t - V_\\phi(s_t)$ instead of raw return $G_t$? Suppose every episode gets a positive reward between $+90$ and $+110$. Without a baseline, **every** action gets pushed up—creating huge gradient variance! Subtracting baseline $V_\\phi(s_t) \\approx 100$ keeps the gradient **mathematically unbiased** while cleanly reinforcing $+10$ actions and suppressing $-10$ actions!
+
+### PPO's Clipped Surrogate Objective
+
+In policy gradients, a single oversized step can wreck the policy so badly it only collects garbage data afterward (policy collapse!). **PPO** prevents catastrophic steps by clipping the importance ratio $r_t(\\theta) = \\frac{\\pi_\\theta(a_t|s_t)}{\\pi_{\\text{old}}(a_t|s_t)}$ to $[1 - \\epsilon, 1 + \\epsilon]$ (typically $\\epsilon = 0.2$):
+$$L^{\\text{CLIP}}(\\theta) = \\mathbb{E}_t \\Big[ \\min\\big(r_t(\\theta) A_t, \\; \\text{clip}(r_t(\\theta), 1 - \\epsilon, 1 + \\epsilon) A_t\\big) \\Big]$$`,
+    concepts: [
+      {
+        title: "PPO clipping, GAE, and entropy collapse",
+        body: `PPO pairs the clipped objective with **GAE (Generalized Advantage Estimation)** to smoothly trade bias vs variance via $\\lambda \\in [0, 1]$, plus a small **entropy bonus** $+ c_2 H(\\pi_\\theta)$ so the policy doesn't become prematurely deterministic before discovering better strategies.
+
+\`\`\`widget
+{"kind":"rllab","preset":"ppo"}
+\`\`\`
+
+**Predict → Test → Explain.** Slide the clipping range $\\epsilon$ and advantage sign in the PPO lab: notice how when $A_t > 0$, increasing $r_t$ past $1 + \\epsilon$ hits a flat ceiling (zero extra gradient!), safely capping each policy update!
+
+> **Common traps.** Forgetting to **normalize advantages** per mini-batch (\`(A - A.mean()) / (A.std() + 1e-8)\`)! Unnormalized advantages make learning rate wildly sensitive to reward scale—one environment has rewards in $[0, 1]$, another in $[0, 1000]$.`,
+      },
+      {
+        title: "On-policy sample efficiency vs off-policy SAC",
+        body: `Because PPO relies on fresh rollouts from $\\pi_{\\text{old}}$, it discards data after 3–5 epochs—making it less sample-efficient than off-policy **SAC (Soft Actor-Critic)** for expensive real-world robots, yet vastly faster and easier to scale in parallel GPU simulators (Isaac Gym / LLM rollouts).`,
+      },
+      {
+        title: "Diagnostic telemetry for Policy Gradients",
+        body: `Always log four PPO vitals: (1) **approx KL** between $\\pi_{\\text{old}}$ and $\\pi_\\theta$ (should stay $\\sim 0.01\\text{--}0.03$), (2) **clip fraction** (healthy: 5–20%), (3) **policy entropy** (should decline gradually, never crash to 0 on step 10), and (4) **critic explained variance** (should climb toward 1.0).`,
+      },
+    ],
+    worked: [
+      {
+        title: "Tracing PPO clipping on a positive vs negative advantage action",
+        body: `**Setup.** $\\epsilon = 0.2$ (clip window $[0.8, 1.2]$).
+- **Case 1 (Good action, $A_t = +2.0$):** Policy already raised probability to $r_t = 1.35$. Unclipped = 2.70, clipped = **1.2 × 2.0 = 2.40**. $\\min(2.70, 2.40) = 2.40$ $\\implies$ **gradient = 0**, stops over-pushing!
+- **Case 2 (Bad action, $A_t = -2.0$):** Policy lowered probability to $r_t = 0.65$. Unclipped = $-1.30$, clipped = **0.8 × (−2.0) = −1.60**. $\\min(-1.30, -1.60) = -1.60$ $\\implies$ **gradient = 0**, stops over-penalizing!`,
+      },
+      {
+        title: 'Hand-computing Generalized Advantage Estimation (GAE) for a 2-step trajectory',
+        body: `**Setup.** $\\gamma = 0.99$, $\\lambda = 0.95$. TD residuals $\\delta_t = r_t + \\gamma V(s_{t+1}) - V(s_t)$ are $\\delta_0 = +1.0$ and $\\delta_1 = +2.0$ (terminal after $t=1$).
+- At $t = 1$: $\\hat{A}_1^{\\text{GAE}} = \\delta_1 = \\mathbf{2.00}$.
+- At $t = 0$: $\\hat{A}_0^{\\text{GAE}} = \\delta_0 + (\\gamma \\lambda) \\hat{A}_1^{\\text{GAE}} = 1.0 + (0.99 \\times 0.95)(2.00) = 1.0 + 1.881 = \\mathbf{2.881}$.
+**Bias–variance knob:** $\\lambda = 0$ recovers low-variance 1-step TD ($\\delta_t$); $\\lambda = 1$ recovers unbiased high-variance Monte Carlo return; $\\lambda = 0.95$ hits the sweet spot!`,
+      },
+    ],
+    exam: [
+      {
+        question: "Why does subtracting a state-dependent baseline V(s) from the return G_t reduce variance without introducing bias?",
+        answer: "Because $\\mathbb{E}_{a \\sim \\pi}[\\nabla_\\theta \\log \\pi_\\theta(a|s) \\cdot b(s)] = b(s) \\nabla_\\theta \\sum_a \\pi_\\theta(a|s) = b(s) \\nabla_\\theta (1) = 0$. The expected gradient is unchanged while centering rewards dramatically shrinks variance.",
+      },
+      {
+        question: "What does it mean if PPO's policy entropy drops to near zero very early in training?",
+        answer: "Entropy collapse: the policy became overly deterministic too early and stopped exploring, likely trapping itself in a suboptimal local strategy. Increase the entropy bonus or lower the learning rate.",
+      },
+      {
+        question: 'Why does GRPO (Group Relative Policy Optimization, used in DeepSeek-R1) eliminate the separate learned Value/Critic network required by PPO?',
+        answer: 'In LLM reasoning, a Value network must be as large as the policy LLM (doubling GPU VRAM!). GRPO instead samples a group of $G$ completions $\\{o_1, \\dots, o_G\\}$ for the same prompt $q$, scores them with a verifier, and computes each completion\'s advantage directly as its **group z-score** $A_i = (r_i - \\text{mean}(r)) / \\text{std}(r)$ — saving ~50% training memory!',
+      },
+    ],
+    cheat: [
+      "Policy Gradient: nudge $\\log \\pi_\\theta(a|s)$ proportional to Advantage $A_t = Q - V$.",
+      "PPO clips $r_t(\\theta) \\in [1-\\epsilon, 1+\\epsilon]$ to prevent destructive policy updates.",
+      "Always normalize advantages per batch and monitor approx KL, clip fraction, and entropy.",
+      "Use PPO/GRPO for fast parallel sims & LLMs; use SAC for sample-scarce continuous robotics.",
+
+      'Trap to avoid — Forgetting to **normalize advantages** per mini-batch (`(A - A.mean()) / (A.std() + 1e-8)`)!',
+
+      'Subtracting any state-only baseline $b(s)$ from the return leaves the policy gradient strictly unbiased because $\\mathbb{E}[\\nabla_\\theta \\log \\pi_\\theta(a|s) \\cdot b(s)] = 0$.',
+    ],
+    recap: `Policy gradients directly optimize action distributions across discrete and continuous worlds—pair variance-reducing baselines (GAE) with PPO's clipped trust region and track KL/entropy vitals to guarantee steady improvement.`,
+    code: {
+      title: "Exact PPO clipped surrogate loss in 10 lines of PyTorch",
+      language: "python",
+      code: `import torch
+
+def ppo_policy_loss(logp_new: torch.Tensor, logp_old: torch.Tensor,
+                    adv: torch.Tensor, eps: float = 0.2) -> torch.Tensor:
+    adv = (adv - adv.mean()) / (adv.std() + 1e-8)
+    ratio = torch.exp(logp_new - logp_old)
+    surr1 = ratio * adv
+    surr2 = torch.clamp(ratio, 1.0 - eps, 1.0 + eps) * adv
+    return -torch.min(surr1, surr2).mean()
+
+loss = ppo_policy_loss(torch.tensor([-1.1, -0.5]), torch.tensor([-1.2, -0.4]), torch.tensor([2.0, -1.5]))
+print("PPO loss:", round(loss.item(), 4))`,
+      explanation: "Normalizes advantages and computes the exact conservative min-clipped PPO surrogate loss.",
+    },
+    diagram: {
+      title: "Reinforcement Learning Policy Gradients — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
+      mermaid: `flowchart LR
+  Roll["Collect Rollouts (pi_old)"] --> GAE["Compute GAE Advantages (Normalized)"]
+  GAE --> Clip["PPO Clipped Ratio [1-e, 1+e]"]
+  Clip --> Update["Update Policy + Value Net + Entropy"]
+  Update -->|Check KL & Clip%| Roll`,
+    },
+  },
+
+  "ai-ml-reinforcement-learning-rlhf-and-preference-learning": {
+    intro: `In Atari or Chess, the reward function is handed to you by the game engine. In open-ended AI ("Write a clear, honest, safe explanation"), nobody can write a Python \`if/else\` reward function! **RLHF & Preference Learning** infer the reward landscape from **human (or AI) pairwise comparisons** ($y_w \\succ y_l$), powering the alignment of every frontier assistant.
+
+| Preference algorithm | Online rollouts? | Reward Model? | Best strength |
+|---|---|---|---|
+| Classic PPO-RLHF | Yes | Separate RM + Critic | Handles complex online exploration |
+| **DPO** | No (offline pairs) | Implicit in policy | Dead-simple, fast, 1-stage supervised-like loss |
+| **KTO** | No (thumbs up/down!) | Implicit | Works on unpaired binary feedback logs! |
+| **GRPO / RLOO** | Yes | Verifier or RM (no Critic) | 50% less VRAM than PPO; dominates reasoning |`,
+    prereq: `Policy gradients (PPO), Bradley-Terry rankings, and KL divergence.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Preference probability | Know $P(y_w \\succ y_l \\mid x) = \\sigma(r(x,y_w) - r(x,y_l))$ | Rankings are far more consistent for humans than 1–10 scores |
+| Overoptimization (Goodhart) | Know proxy RM score keeps rising while **true** quality peaks then crashes | Always anchor with KL penalty + early stopping |`,
+    foundations: `### Why Pairwise Comparisons Beat Absolute Ratings
+
+Ask 5 humans to rate an essay from 1 to 10 and you get \`[5, 8, 6, 9, 7]\` (terrible calibration). Ask "Is Essay A better than Essay B?" and humans agree **>80% of the time**! The **Bradley-Terry model** converts those pairwise comparisons into a continuous reward function $r_\\phi(x, y)$.
+
+### Reward Model Overoptimization & Length Bias
+
+Reward models are imperfect proxies trained on finite human labels. Two classic failure modes:
+1. **Length bias**: Humans unconsciously prefer longer, bullet-heavy answers, so the RM rewards fluff unless you explicitly balance or length-control preference pairs!
+2. **Goodhart curve**: As KL divergence from $\\pi_{\\text{ref}}$ increases, proxy RM reward climbs linearly while **true** human quality rises, peaks, and then **collapses** into weird adversarial phrasing.`,
+    concepts: [
+      {
+        title: "Comparing PPO, DPO, and KTO under real data constraints",
+        body: `Don't force pairwise DPO if your production app only collects single-response **thumbs up / thumbs down** clicks! **KTO (Kahneman-Tversky Optimization)** optimizes directly from unpaired binary feedback—matching DPO quality without paying annotators to rank pairs.
+
+\`\`\`widget
+{"kind":"rllab","preset":"ppo"}
+\`\`\`
+
+**Predict → Test → Explain.** Watch how bounding policy drift in the RL lab prevents reward-hacking collapse—in RLHF, monitoring KL divergence $D_{\\text{KL}}(\\pi_\\theta \\| \\pi_{\\text{ref}})$ is your #1 safeguard against Goodhart's Law!
+
+> **Common traps.** Evaluating your aligned model using the **same** Reward Model you trained against! That only measures how hard you overfit the proxy. Always evaluate on an independent held-out judge or blind human A/B test.`,
+      },
+      {
+        title: "Constitutional AI & RLAIF (AI Feedback at scale)",
+        body: `Human labeling costs \$2–\$10 per high-quality pair. **RLAIF / Constitutional AI** uses a strong model guided by an explicit written **Constitution** (principles for honesty, harmlessness, conciseness) to critique responses and generate hundreds of thousands of consistent preference pairs at 1/50th the cost.`,
+      },
+      {
+        title: "Iterative (Online) DPO: closing the distribution gap",
+        body: `Pure offline DPO trains on static pairs generated by an old model—as $\\pi_\\theta$ improves, those pairs become stale. **Iterative DPO** generates fresh candidates from the current checkpoint every round, scores them with a verifier/RM, and trains on the fresh on-policy pairs.`,
+      },
+    ],
+    worked: [
+      {
+        title: "Spotting length-hacking in an RLHF checkpoint",
+        body: `**Comparison of Checkpoint Step 200 vs Step 1000:**
+- Proxy Reward Model score: \`+1.1\` $\\to$ \`+2.4\` (looks awesome!).
+- Average response length: \`140 words\` $\\to$ \`490 words\` (3.5x longer!).
+- Blind human A/B win-rate (length-controlled): **54% $\\to$ 46%** (worse!).
+
+**Fix:** Apply length-normalized preference margins (SimPO / length penalty) and stop at KL $\\approx 4\\text{--}6$ nats.`,
+      },
+      {
+        title: 'Diagnosing length hacking in preference datasets and fixing with length-normalized rewards',
+        body: `**Symptom.** After DPO/RLHF training, average response length doubles from 180 tokens to 410 tokens and users complain responses are bloated and repetitive.
+
+**Root cause.** Human raters and LLM judges systematically prefer longer, bulleted answers — creating a spurious correlation between length and preference win-rate!
+
+**Fix.** Audit chosen vs. rejected token length distributions before training, filter/rebalance length-skewed pairs, and apply **SimPO / length-normalized log-likelihood** $\\frac{1}{|y|}\\log \\pi_\\theta(y|x)$ so the model earns higher reward only from better content, not extra filler words.`,
+      },
+    ],
+    exam: [
+      {
+        question: "Why do preference datasets collect pairwise A-vs-B rankings instead of 1-to-10 scalar ratings?",
+        answer: "Human raters have wildly different internal calibration scales for absolute numbers, whereas relative pairwise comparisons achieve much higher inter-annotator agreement.",
+      },
+      {
+        question: "When should you choose KTO over DPO for aligning an LLM?",
+        answer: "When you have abundant unpaired binary feedback (like production thumbs-up/thumbs-down or accept/reject logs) rather than expensive side-by-side (chosen, rejected) pairs for the same prompt.",
+      },
+      {
+        question: 'Why does offline DPO sometimes suffer from \'likelihood displacement\' where BOTH chosen and rejected response probabilities decrease during training?',
+        answer: 'DPO optimizes only the margin $\\log \\pi(y_w|x) - \\log \\pi(y_l|x)$. The optimizer can widen this margin by pushing $\\log \\pi(y_l|x)$ down steeply while letting $\\log \\pi(y_w|x)$ drift slightly down too, shifting probability mass onto out-of-distribution tokens. Adding a small SFT NLL regularizer on $y_w$ (RPO / DPO+SFT) or using online on-policy sampling fixes this.',
+      },
+    ],
+    cheat: [
+      "Pairwise comparisons beat 1–10 ratings; watch closely for length bias and sycophancy.",
+      "Goodhart's Law: proxy RM score keeps climbing after true human quality peaks—monitor KL divergence!",
+      "Use DPO for clean pairs, KTO for unpaired thumbs-up/down, and GRPO for verifiable rewards.",
+      "Never evaluate an RLHF policy using the same reward model it optimized.",
+
+      'Trap to avoid — Evaluating your aligned model using the **same** Reward Model you trained against!',
+
+      'Human raters have wildly different internal calibration scales for absolute numbers, whereas relative pairwise comparisons achieve much higher inter-annotator.',
+    ],
+    recap: `Preference learning turns human judgment into scalable alignment—guard against length bias and Goodhart overoptimization with strict KL budgets, length-controlled blind evals, and on-policy iterative updates.`,
+    code: {
+      title: "Bradley-Terry pairwise reward model loss in PyTorch",
+      language: "python",
+      code: `import torch, torch.nn.functional as F
+
+def bradley_terry_loss(r_chosen: torch.Tensor, r_rejected: torch.Tensor, margin: float = 0.0) -> torch.Tensor:
+    return -F.logsigmoid(r_chosen - r_rejected - margin).mean()
+
+# Chosen scores higher than rejected -> low loss; reversed -> high loss
+print("Good ranking loss:", round(bradley_terry_loss(torch.tensor([2.1]), torch.tensor([0.4])).item(), 4))
+print("Bad ranking loss: ", round(bradley_terry_loss(torch.tensor([0.4]), torch.tensor([2.1])).item(), 4))`,
+      explanation: "Trains a reward model to assign higher scalar scores to human-preferred completions.",
+    },
+    diagram: {
+      title: "RLHF And Preference Learning — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
+      mermaid: `flowchart LR
+  Pairs["(x, y_w > y_l) Prefs"] --> Choice{"Algorithm?"}
+  Choice -->|Offline Pairs| DPO["DPO (Implicit RM)"]
+  Choice -->|Thumbs Up/Down| KTO["KTO (Unpaired)"]
+  Choice -->|Online + Verifier| GRPO["GRPO + KL Anchor"]
+  DPO --> Blind["Blind Length-Controlled Eval"]`,
+    },
+  },
+
+  "ai-ml-reinforcement-learning-multi-armed-bandits-and-exploration": {
+    intro: `Suppose you have 4 landing-page headlines or 5 recommendation models. A traditional A/B test wastes 50% of traffic on the loser for 3 straight weeks! **Multi-Armed Bandits** solve the pure **exploration-exploitation trade-off** in real time—continuously shifting traffic toward winners while mathematically guaranteeing you never miss a hidden champion.
+
+| Algorithm | How it explores | Regret bound | Production fit |
+|---|---|---|---|
+| $\\epsilon$-Greedy | Random arm with prob $\\epsilon$ | Linear $O(T)$ if fixed $\\epsilon$ | Simple baseline |
+| **UCB1** (Upper Confidence Bound) | Optimism in the face of uncertainty | Optimal $O(\\log T)$ | Deterministic, clean theory |
+| **Thompson Sampling** | Sample from posterior $\\text{Beta}(\\alpha, \\beta)$ | Optimal $O(\\log T)$ | **#1 production choice** (handles delayed rewards!) |
+| **Contextual Bandits** (LinUCB) | Personalizes arm per user context $x$ | $O(d\\sqrt{T})$ | Ads, news feeds, dynamic LLM routing! |`,
+    prereq: `Beta distributions, confidence bounds, and basic Bayesian updating.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Cumulative Regret | Compute $\\sum_{t=1}^T (\\mu^* - \\mu_{a_t})$ | Total reward lost compared to an oracle who knew the best arm |
+| Beta-Bernoulli conjugate | Update $\\text{Beta}(\\alpha, \\beta)$ by $+1$ to $\\alpha$ (win) or $\\beta$ (loss) | Exact Bayesian posterior in 1 line of addition! |`,
+    foundations: `### UCB1 vs Thompson Sampling
+
+- **UCB1** picks the arm maximizing: $\\hat{\\mu}_a + \\sqrt{\\frac{2 \\ln t}{N_a}}$. Arms tried rarely have a huge uncertainty bonus, guaranteeing exploration until proven inferior.
+- **Thompson Sampling** maintains a posterior belief $\\text{Beta}(\\alpha_a, \\beta_a)$ for each arm's click/win rate. On every user visit, draw one random sample $\\theta_a \\sim \\text{Beta}(\\alpha_a, \\beta_a)$ per arm and pick $\\arg\\max_a \\theta_a$.
+  - **Why production teams love Thompson Sampling**: When rewards arrive in batches (e.g., hourly logs), deterministic UCB1 sends *100% of traffic* to one arm for the whole hour! Randomized Thompson Sampling naturally diversifies traffic even under delayed batch updates!`,
+    concepts: [
+      {
+        title: "Exploring regret curves: Epsilon-Greedy vs UCB vs Thompson Sampling",
+        body: `A fixed $\\epsilon = 0.10$ keeps throwing away 10% of revenue forever (linear regret!). UCB and Thompson Sampling shrink exploration automatically as confidence tightens—achieving logarithmic $O(\\log T)$ regret.
+
+\`\`\`widget
+{"kind":"rllab","preset":"bandit"}
+\`\`\`
+
+**Predict → Test → Explain.** Switch to the **Bandits** tab in the RL lab and compare Epsilon-Greedy vs UCB vs Thompson Sampling over 500 pulls: watch Thompson Sampling lock onto the best arm quickly while keeping cumulative regret flat!
+
+> **Common traps.** Running a bandit on **non-stationary rewards** (e.g., breaking news or seasonal promos) without discounting old counts! If Arm A was great in January (100,000 wins), a standard bandit takes weeks to notice Arm A died in February. Multiply counts by a decay factor (e.g., 0.99 daily) or use a sliding window!`,
+      },
+      {
+        title: "Contextual Bandits: personalizing the arm to each user",
+        body: `Standard bandits assume one global best arm. **Contextual Bandits (LinUCB / Neural Thompson Sampling)** observe context vector $x_t$ (user device, region, query complexity) and predict $\\mathbb{E}[r \\mid x_t, a]$—powering personalized homepages and adaptive LLM routing!`,
+      },
+      {
+        title: "Logging propensity scores for unbiased offline evaluation",
+        body: `Whenever a randomized bandit chooses arm $a_t$ with probability $p_t = P(a_t \\mid x_t)$, **log $p_t$**! Logging propensities enables **Inverse Propensity Scoring (IPS)** so you can safely evaluate brand-new policies offline on historical logs before touching live users.`,
+      },
+    ],
+    worked: [
+      {
+        title: "Updating Thompson Sampling posteriors after 100 clicks",
+        body: `**Prior:** $\\text{Beta}(1, 1)$ (uniform) for Arm A and Arm B.
+- **Arm A:** 18 clicks / 60 views $\\implies \\text{Beta}(19, 43)$ (mean 30.6%, tight).
+- **Arm B:** 1 click / 4 views $\\implies \\text{Beta}(2, 4)$ (mean 33.3%, very wide!).
+Because Arm B's posterior is wide, Thompson Sampling naturally samples high values for B often enough to test it quickly—and if B's true rate is only 10%, its posterior tightens rapidly and traffic shifts cleanly to A!`,
+      },
+      {
+        title: 'Hand-computing UCB1 scores to decide which ad headline to show next',
+        body: `**Formula:** $\\text{UCB1}(a) = \\hat{\\mu}_a + \\sqrt{\\frac{2 \\ln t}{N_a}}$ at total pull $t = 100$ ($\\ln 100 = 4.605$).
+- **Arm A (well-tested):** $\\hat{\\mu}_A = 0.12$, $N_A = 80 \\implies 0.12 + \\sqrt{\\frac{9.21}{80}} = 0.12 + 0.339 = \\mathbf{0.459}$.
+- **Arm B (under-explored):** $\\hat{\\mu}_B = 0.08$, $N_B = 10 \\implies 0.08 + \\sqrt{\\frac{9.21}{10}} = 0.08 + 0.960 = \\mathbf{1.040}$ (**Selected!**).
+Even though Arm B's current mean is lower, its wide uncertainty bonus compels exploration until we are confident whether it beats Arm A.`,
+      },
+    ],
+    exam: [
+      {
+        question: "Why is Thompson Sampling usually preferred over UCB1 when reward logs arrive with a 1-hour batch delay?",
+        answer: "UCB1 is deterministic: between batch updates it sends 100% of traffic to the single arm with the highest score. Thompson Sampling is randomized, so it naturally explores proportionally to each arm's probability of being optimal even during batch delays.",
+      },
+      {
+        question: "Why must a production bandit log the action probability (propensity score p_t) for every decision?",
+        answer: "Without logged propensities, historical data is biased toward arms the old policy liked; logged $p_t$ enables unbiased Inverse Propensity Scoring (IPS) and Doubly Robust offline evaluation of new policies.",
+      },
+      {
+        question: 'Why does Thompson Sampling often outperform UCB1 in real-world web/recsys systems with delayed batch feedback?',
+        answer: 'UCB1 is deterministic: if feedback is delayed by 1 hour across 10,000 concurrent users, UCB1 sends **all 10,000 users to the exact same arm** until counts update! Thompson Sampling draws random posterior samples per user, naturally diversifying traffic across promising arms even under delayed batch updates.',
+      },
+    ],
+    cheat: [
+      "Bandits beat static A/B tests by shifting traffic dynamically toward winners with $O(\\log T)$ regret.",
+      "Prefer Thompson Sampling in production—handles delayed batch rewards gracefully.",
+      "Use sliding windows / exponential decay when arm rewards drift over time (non-stationarity).",
+      "Always log propensity scores $p_t$ to unlock unbiased offline policy evaluation.",
+
+      'Trap to avoid — Running a bandit on **non-stationary rewards** (e.g., breaking news or seasonal promos) without discounting old counts!',
+
+      'UCB1 is deterministic: between batch updates it sends 100% of traffic to the single arm with the highest score.',
+    ],
+    recap: `Multi-armed and contextual bandits turn traffic allocation into continuous online optimization—use Thompson Sampling with non-stationary decay and propensity logging to maximize live reward without flying blind.`,
+    code: {
+      title: "Thompson Sampling Bernoulli Bandit in 14 lines of Python",
+      language: "python",
+      code: `import random
+
+true_rates = [0.08, 0.14, 0.11]
+alpha, beta = [1.0] * 3, [1.0] * 3
+pulls = [0] * 3
+
+random.seed(42)
+for _ in range(1000):
+    samples = [random.betavariate(a, b) for a, b in zip(alpha, beta)]
+    arm = max(range(3), key=lambda i: samples[i])
+    reward = 1 if random.random() < true_rates[arm] else 0
+    alpha[arm] += reward
+    beta[arm] += 1 - reward
+    pulls[arm] += 1
+
+print("Arm pulls over 1000 rounds:", pulls, "| Est means:", [round(a/(a+b), 3) for a, b in zip(alpha, beta)])`,
+      explanation: "Demonstrates exact Beta-Bernoulli Thompson Sampling rapidly concentrating pulls on the 14% winner.",
+    },
+    diagram: {
+      title: "Armed Bandits And Exploration — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
+      mermaid: `flowchart LR
+  User["User + Context x_t"] --> TS["Sample Posterior (Thompson / LinUCB)"]
+  TS --> Arm["Pick Arm a_t + Log Propensity p_t"]
+  Arm --> Obs["Observe Reward r_t"]
+  Obs --> Post["Update Posterior (with Decay)"]`,
+    },
+  },
+
+  "ai-ml-reinforcement-learning-imitation-learning-behavior-cloning-and-its-limits": {
+    intro: `Exploration from scratch in the real world is dangerous—you cannot let a self-driving car crash 10,000 times just to learn that red lights mean stop! **Imitation Learning** bootstraps directly from expert demonstrations—and understanding **Behavior Cloning (BC)**, **Covariate Shift**, **DAgger**, and **Diffusion Policies** explains both modern robotics and why LLM SFT alone isn't enough!
+
+| Method | Needs expert at runtime? | Handles multi-modal actions? | Key failure mode |
+|---|---|---|---|
+| Behavior Cloning (BC) | Offline demos only | Single Gaussian averages modes! | **$O(T^2)$ compounding error** (covariate shift) |
+| **DAgger** | Interactive expert queries | Yes | Expensive to keep human expert in the loop |
+| **Diffusion Policy / ACT** | Offline demos (action chunks) | **Yes!** (multi-modal) | Still bounded by demo coverage |`,
+    prereq: `Supervised learning, MDPs, and distribution shift.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Compounding error | Know $\\epsilon$ error/step compounds to $O(\\epsilon T^2)$ over horizon $T$ | Tiny steering drift takes car onto the shoulder—never seen in expert data! |
+| Multi-modal action trap | Averaging "go left around tree" and "go right" drives straight **into** the tree! | Never use simple MSE on multi-modal trajectories |`,
+    foundations: `### Why Behavior Cloning Fails: Covariate Shift ($O(\\epsilon T^2)$)
+
+In supervised learning, inputs are i.i.d. In sequential control, your policy's tiny mistake at step 1 pushes the agent into a slightly unfamiliar state $s_2$ that the expert **never visited**! Because the policy has zero training examples on how to recover from the edge of the road, its error grows larger at $s_3$, spiraling off the cliff in $O(\\epsilon T^2)$ total cost!
+
+### Three Practical Cures for BC's Limits
+
+1. **DAgger (Dataset Aggregation)**: Roll out your **current** policy, ask the expert "What would you have done in these messy states?", and aggregate those recovery labels into the dataset—collapsing error from $O(\\epsilon T^2) \\to O(\\epsilon T)$!
+2. **Noise Injection / Recovery Demos**: Deliberately perturb the robot/car slightly off-center during data collection so the dataset explicitly teaches **how to recover**.
+3. **Action Chunking + Diffusion Policies (ACT)**: Predict the next $k = 16$ actions together via a diffusion head—cutting effective horizon $T$ by 16x and cleanly modeling multi-modal paths (left OR right, never the fatal average!).`,
+    concepts: [
+      {
+        title: "Covariate shift and why SFT on LLMs has the exact same problem",
+        body: `Notice the deep connection! **LLM Supervised Fine-Tuning (SFT) IS Behavior Cloning**—training on golden expert tokens under teacher forcing. The moment the LLM makes one small slip during free autoregressive generation, it enters an out-of-distribution prefix and snowballs into hallucination! That is why both robotics and LLMs follow BC/SFT with **online RL (PPO/GRPO)** to teach self-recovery.
+
+\`\`\`widget
+{"kind":"rllab","preset":"mdp"}
+\`\`\`
+
+**Predict → Test → Explain.** Look at the MDP trajectory in the RL lab: if a policy is only trained on the single optimal path, stepping one cell off-path leaves it completely blind—whereas RL visits neighboring cells and learns recovery arrows everywhere!
+
+> **Common traps.** Training a robot arm with L2/MSE Behavior Cloning when human demonstrators sometimes go **over** an obstacle and sometimes **around** it! MSE minimizes squared distance by predicting the **average**—slamming the arm straight into the obstacle! Use **Diffusion Policy** or discrete action bins instead.`,
+      },
+      {
+        title: "Inverse Reinforcement Learning (IRL) & GAIL",
+        body: `Instead of copying actions directly, **IRL** infers the underlying **reward function** the expert is optimizing—allowing the agent to generalize to new obstacles or physics where memorized action trajectories fail.`,
+      },
+      {
+        title: "Action Chunking and temporal ensembling",
+        body: `Predicting 1 action at 50 Hz creates 500 compounding steps in 10 seconds. Predicting a smooth **16-step action chunk** (and blending overlapping chunks) slashes compounding drift and eliminates jerky robot jitter.`,
+      },
+    ],
+    worked: [
+      {
+        title: "Fixing a lane-keeping BC model that drifts off the road in 4 seconds",
+        body: `**Dataset:** 10 hours of perfect centered human driving.
+- Validation MSE on expert frames: tiny (\`0.008\`)—looks great!
+- Live closed-loop driving: drifts onto the curb in 4 seconds because it never saw a single recovery frame.
+
+**Fix (NVIDIA DAVE-2 trick):** Mount two side-shifted cameras (left & right bumper) and label them with slight corrective steering angles toward center. Instantly triples recovery states with zero risky driving—closed-loop survival jumps from 4 sec to >30 minutes!`,
+      },
+      {
+        title: 'Quantifying quadratic compounding error ($O(\\epsilon T^2)$) in autonomous lane keeping',
+        body: `**Setup.** A behavior-cloned steering policy has per-step mistake probability $\\epsilon = 0.01$ over a $T = 100$-step episode.
+- Under i.i.d. supervised learning, expected errors would scale linearly as $\\epsilon T = 1.0$.
+- In sequential control, a single mistake at step $t$ pushes the car onto the road shoulder (a state **never seen** in clean expert demos!), where the policy makes mistakes on every remaining step ($T - t$ steps!).
+- Summing across $t = 1 \\dots T$ yields total expected error $\\le \\epsilon T^2 = 0.01 \\times 10{,}000 = \\mathbf{100}$!
+**Fix (DAgger):** Roll out the learner policy, ask the expert to label the recovery actions from those off-distribution states, and aggregate into the dataset — reducing error back to $O(\\epsilon T)$.`,
+      },
+    ],
+    exam: [
+      {
+        question: "Why does offline validation loss on expert trajectories often fail to predict real closed-loop Behavior Cloning performance?",
+        answer: "Offline validation evaluates the policy only on states visited by the expert (teacher forcing). In closed-loop execution, tiny errors cause covariate shift into unseen off-trajectory states where errors compound as $O(T^2)$.",
+      },
+      {
+        question: "Why can MSE Behavior Cloning crash a robot when human demonstrations are multi-modal?",
+        answer: "MSE predicts the conditional mean of expert actions. If 50% of demos go left around a pillar and 50% go right, the mean action drives straight into the center of the pillar.",
+      },
+      {
+        question: 'Why does a standard MSE Behavior Cloning policy fail catastrophically when expert demonstrations are multimodal (e.g., 50% swerve left around an obstacle, 50% swerve right)?',
+        answer: 'Minimizing MSE predicts the **conditional mean** $\\mathbb{E}[a \\mid s]$. Averaging \'steer left ($-1$)\' and \'steer right ($+1$)\' outputs `0` — driving straight into the obstacle! Multimodal control requires expressive generative policies like **Diffusion Policy** or Action Chunking Transformers (ACT) that sample a single coherent mode.',
+      },
+    ],
+    cheat: [
+      "Behavior Cloning = supervised learning on expert demos; suffers $O(\\epsilon T^2)$ compounding covariate shift.",
+      "Always evaluate imitation policies in **closed-loop rollouts**, never offline teacher-forced MSE alone.",
+      "Beat compounding error via DAgger, recovery perturbations, Action Chunking, or follow-up online RL.",
+      "Use Diffusion Policies (not MSE) whenever expert trajectories have multiple valid modes.",
+
+      'Trap to avoid — Training a robot arm with L2/MSE Behavior Cloning when human demonstrators sometimes go **over** an obstacle and sometimes **around** it!',
+
+      'Offline validation evaluates the policy only on states visited by the expert (teacher forcing).',
+    ],
+    recap: `Imitation learning gets agents 80% of the way safely without blind exploration—conquer its $O(T^2)$ covariate shift and multi-modal averaging traps with recovery demos, action-chunked Diffusion Policies, and closed-loop online RL.`,
+    code: {
+      title: "Visualizing why MSE averages multi-modal actions straight into an obstacle",
       language: "python",
       code: `import numpy as np
 
-def q_learning(step_fn, n_states, n_actions, episodes, gamma=0.99):
-    Q = np.zeros((n_states, n_actions))
-    visits = np.zeros((n_states, n_actions))
-    for _ in range(episodes):
-        s = step_fn.reset()
-        done = False
-        while not done:
-            if np.random.rand() < 0.1:
-                a = int(np.random.randint(n_actions))
-            else:
-                a = int(np.argmax(Q[s]))
-            s_next, r, done = step_fn.step(a)
-            target = r if done else r + gamma * Q[s_next].max()
-            visits[s, a] += 1
-            alpha = 1.0 / visits[s, a]
-            Q[s, a] += alpha * (target - Q[s, a])
-            s = s_next
-    return Q`,
-      explanation: "Each transition forms the bootstrapped target r + gamma max Q(s prime), removes the bootstrap term when done, and moves Q(s, a) by a visit-count step size toward the target. Actions follow epsilon-greedy with epsilon = 0.1, because the exploration policy decides coverage and coverage decides which entries ever get corrected.",
+# Expert demos around an obstacle at x=0: half steer -1.0 (left), half steer +1.0 (right)
+demos = np.array([-1.0, -0.95, -1.05, 1.0, 0.95, 1.05])
+mse_pred = demos.mean()
+print(f"MSE optimal prediction: {mse_pred:.3f} -> CRASHES straight into obstacle at 0.0!")`,
+      explanation: "Shows mathematically why mean-squared regression fails catastrophically on bimodal expert demonstrations.",
     },
     diagram: {
-      title: "DQN training loop",
-      caption: "Act epsilon-greedily, store the transition, sample a random minibatch, regress toward frozen-target values.",
+      title: "Cloning And Its Limits — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
       mermaid: `flowchart LR
-  S[State from environment] --> Q[Online Q network]
-  Q --> A[Epsilon-greedy action]
-  A --> B[Replay buffer]
-  B --> L[Minibatch loss against target network]
-  L --> Q`,
+  Demos["Expert Demos (+ Recovery States)"] --> BC["Diffusion Policy / Action Chunking"]
+  BC --> Closed["Closed-Loop Rollout Eval"]
+  Closed -->|Drift Found| Fix["DAgger / Online RL (PPO)"]
+  Fix --> BC`,
     },
   },
-  "ai-ml-reinforcement-learning-policy-gradients": {
-    intro: `A piano teacher who only scores finished performances cannot tell a student which finger movement caused the good passage, yet a teacher who watches each bar and marks whether that bar beat the student's own average gives usable feedback every minute. Policy-gradient methods are that second teacher for software agents: instead of pricing every possible action in every state the way value methods do, they parameterise the behaviour itself, sample complete behaviour, and push up the probability of actions that led to better-than-expected outcomes while pushing down the rest. The formal name covers a family whose members differ mainly in how they estimate better-than-expected, from raw episode returns to a learned critic and to clipped trust-region updates. This chapter derives the gradient from the definition of expected return, proves why subtracting a baseline costs no correctness, computes advantage and PPO clipping on numbers you can check, and shows why continuous control, where choosing the best action cannot be done by scanning a list, belongs to this family.`,
-    prereq: `Recall MDPs and Dynamic Programming for return G_t, value V^pi(s), and action value Q^pi(s, a), since the policy gradient weights actions by exactly these quantities. Recall Calculus and Gradients for the derivative of a log-probability, d/dtheta log pi_theta(a|s) = (1/pi) d pi/dtheta, and for expectations of gradients over actions. Recall Neural Network Fundamentals for parameters theta trained by gradient ascent on an objective. The single idea to carry forward is the score function: multiplying a probability gradient by its own inverse turns a sampled action into an unbiased gradient signal. If log-derivatives feel unfamiliar, revisit Calculus and Gradients first; every derivation here is that one identity applied repeatedly.`,
-    foundations: `A parameterised policy pi_theta(a|s) assigns probability pi to action a in state s under parameters theta; in continuous action spaces pi is a density such as a Gaussian. The objective is J(theta) = E over trajectories tau sampled from pi_theta of the discounted return sum over t of gamma^t r_t. The policy gradient theorem gives gradient of J equals the expectation over states and actions sampled from pi_theta of [gradient of log pi_theta(a|s) times Q^pi(s, a)]. A trajectory tau is a sequence (s_0, a_0, r_0, s_1, ...). REINFORCE estimates that expectation with sampled episodes, replacing Q^pi by the observed return-to-go G_t. A baseline b(s) is any function of state alone subtracted before weighting: the estimator uses Q^pi(s, a) - b(s), and b(s) = V^pi(s) makes the bracket the advantage A^pi(s, a), how much better a was than the average action in s. An actor-critic pairs the policy actor pi_theta with a critic V_phi estimating V^pi, using A estimated from the critic. PPO optimises a clipped surrogate with ratio rho = pi_theta(a|s)/pi_old(a|s) against advantages from the behaviour policy that collected the data. Assumptions: pi_theta is differentiable in theta, trajectories are sampled from the current or a recent policy for on-policy updates, and rewards are bounded so expectations exist. A trajectory distribution is induced by repeatedly sampling actions from pi_theta and next states from the environment transition model, so changing theta changes both the actions taken and every state visited afterwards, a coupling that separates policy optimisation from supervised fitting on fixed inputs.`,
-    concepts: [
-      {
-        title: "The gradient comes from differentiating the sampling distribution itself.",
-        body: `Mental model: to make good outcomes more likely you need a signal saying how sensitive the probability of the action you took is to your parameters, multiplied by how good that action turned out to be. Formal rule: gradient of J = E_tau[ sum over t of grad log pi_theta(a_t|s_t) times G_t ], the REINFORCE form. Derivation: J is a sum over trajectories tau of P_theta(tau) times Return(tau), where P_theta(tau) is the probability of the whole trajectory under theta. Differentiating gives a sum of grad P_theta(tau) times Return; factor grad P_theta = P_theta times grad log P_theta, and log P_theta(tau) decomposes into log pi terms for each action plus environment transition terms that do not depend on theta, so grad log P_theta(tau) is the sum over t of grad log pi_theta(a_t|s_t). Numbers: a two-action state with pi(left) = 0.6 and parameter gradient component for a logit, grad log pi(chosen) = 1 - 0.6 = 0.4 for a softmax logit, so a return-to-go of 2.8 contributes 0.4 times 2.8 = 1.12 times the step size to that logit. Trap: the identity needs the action actually sampled; evaluating grad log pi at an action the policy did not take describes a different expectation and breaks the derivation. Softmax arithmetic shows both logit components: with pi(left) = 0.6 and left sampled, the gradient of log pi(left) with respect to the left logit is 1 - 0.6 = 0.4, while with respect to the right logit it is -0.6, because raising the right logit lowers the probability of the sampled left action. Weighted by a return-to-go of 2.8, the two logit gradient contributions are 0.4 times 2.8 = 1.12 and -0.6 times 2.8 = -1.68 before any step size. Trap: updating only the sampled action's logit as if the other logit were untouched discards the normalisation coupling that the softmax derivative encodes.`,
-      },
-      {
-        title: "Return-to-go keeps causality and discards noise that cannot be attributed to the action.",
-        body: `Mental model: a bar of piano music cannot affect the applause already received before it was played, so credit for early applause should be removed from the feedback for later bars. Formal rule: replace the full episode return with G_t, the discounted sum of rewards from t onward only, in the t-th term. Derivation: rewards before time t occur before a_t is chosen, so their expectation does not depend on a_t; including them adds a term whose expected gradient contribution is zero but whose realised variance is large. Numbers: rewards r_0 = 1, r_1 = 2, r_2 = 0 with gamma = 0.9 give G_0 = 1 + 0.9 times 2 + 0.81 times 0 = 2.8, G_1 = 2 + 0 = 2, and G_2 = 0. Term zero is weighted by 2.8, term one by 2, term two by 0. Two actions in the same episode therefore receive different signals reflecting only consequences that followed them. Discounting compounds the effect: a reward ten steps later enters G_t multiplied by gamma^10 = 0.349 at gamma 0.9, a computable 0.9^10, so distant consequences fade from credit assignment. Trap: dropping past rewards is variance reduction, not a change of objective, and it is valid only because the gradient expectation over a_t annihilates terms independent of a_t. Variance scale check: suppose a past reward of 100 was banked before time t and the current grad log pi factor is 0.45. Including that past reward in the t-th term adds a realised contribution of 0.45 times 100 = 45 whose expectation over a_t is zero, while the genuine return-to-go contribution in the worked numbers is 0.45 times 2 = 0.9. One irrelevant past reward therefore injects fifty times the signal magnitude as pure noise into that term, which is the concrete variance the return-to-go removal eliminates.`,
-      },
-      {
-        title: "A state baseline subtracts the expected part and leaves an unbiased advantage signal.",
-        body: `Mental model: an exam score of 70 means little until compared with the class average in that subject; the useful feedback is the deviation from expectation for that state, not the raw score. Formal rule: replace Q^pi(s, a) by A^pi(s, a) = Q^pi(s, a) - V^pi(s), equivalently subtract any b(s) in the estimator. Derivation of unbiasedness: the added term is b(s) times grad log pi(a|s); its expectation over a sampled from pi(.|s) is b(s) times sum over a of pi(a|s) grad log pi(a|s), and pi times grad log pi equals grad pi, so the sum is b(s) times grad of sum pi = b(s) times grad of 1 = 0. Numbers: Q(s, a) = 7 in a state with V(s) = 5 gives advantage +2, pushing probability up; Q(s, a prime) = 3 gives advantage -2, pushing down, although both returns are positive and raw REINFORCE would push both up. Trap: the baseline may depend on s but never on a; subtracting an action-dependent quantity such as max over a of Q(s, a) inside the same estimator changes the expectation and biases the gradient, because the cancellation proof requires b to factor out of the sum over actions. Numeric disproof with two equiprobable actions: values Q = 7 and Q = 3 give V = 5, so the correct advantages are +2 and -2, symmetric pushes. Subtracting max Q = 7 instead gives advantages 0 and -4. The first action, although the best action, receives no reinforcement at all, and learning is driven only by suppressing the second action, a distorted direction whose probability mass redistributes through the softmax rather than through the intended weighting. The bias is visible without any sampling: the expected advantage under the policy is 0.5 times 0 + 0.5 times (-4) = -2, not zero, whereas a state baseline always preserves the zero-mean property over actions.`,
-      },
-      {
-        title: "Actor-critic estimates advantage with a TD residual, trading a little bias for much lower variance.",
-        body: `Mental model: instead of waiting for the full episode score, a critic predicts the final grade from the current position, and the surprise between prediction and next-step outcome becomes immediate feedback. Formal rule: TD residual delta_t = r_t + gamma V_phi(s_{t+1}) - V_phi(s_t) estimates A(s_t, a_t), the actor ascends grad log pi times delta, and the critic descends the squared delta. Derivation: A = Q(s,a) - V(s), and Q(s,a) under the critic becomes r + gamma V(s prime) in expectation, so A is estimated by delta with V_phi standing in for both values. Numbers: V(s) = 5, r = 1, gamma = 0.9, V(s prime) = 6 give delta = 1 + 5.4 - 5 = 1.4, a positive signal of modest size. Generalised advantage estimation mixes horizons with parameter lambda in [0,1]: A_GAE(t) = sum over l >= 0 of (gamma lambda)^l delta_{t+l}, where lambda = 0 recovers the one-step residual and lambda = 1 recovers a Monte-Carlo-flavoured advantage up to baseline effects. Trap: delta is unbiased only when the critic is exact; an inaccurate critic biases the actor gradient, which is why critic accuracy and frequent critic updates matter as much as actor tuning. Sign-flip arithmetic: let the true values be V(s) = 5 and V(s prime) = 6 with r = 1 and gamma = 0.9, so the true one-step advantage estimate is 1 + 0.9 times 6 - 5 = 1.4, positive. If the critic overestimates V(s) at 8 while estimating V(s prime) correctly at 6, the TD residual becomes 1 + 5.4 - 8 = -1.6, negative, and the actor is pushed away from an action that was actually better than average. A critic error of +3 at the current state alone reversed the learning signal, which is why actor-critic systems update the critic on the same batch before trusting its residuals.`,
-      },
-      {
-        title: "PPO clipping bounds how far one batch may move the policy, replacing a hard trust region with a min operation.",
-        body: `Mental model: a cautious driver may turn the wheel further only while the road confirms the turn is helping, and the steering stops responding once the turn exceeds a safe angle, preventing a single confident-but-wrong batch from steering into a ditch. Formal rule: with ratio rho = pi_theta(a|s)/pi_old(a|s) and advantage A, PPO maximises E[min(rho A, clip(rho, 1 - epsilon, 1 + epsilon) A)], commonly epsilon = 0.2, over several epochs on one batch. Derivation of the asymmetry: for A positive the unclipped term rho A grows without bound as rho rises, so the min selects the clipped constant once rho passes 1 + epsilon and the gradient incentive to increase rho stops; for A negative the dangerous direction is rho falling, and the min selects the clipped constant once rho passes below 1 - epsilon on the low side. Numbers: A = +2, rho = 1.5 gives unclipped 3.0 and clipped 2.4, objective 2.4 with no further incentive to raise rho; A = -2, rho = 0.5 gives unclipped -1.0 and clipped -1.6, objective -1.6 constant in rho, so no incentive to push rho lower. Trap: clipping limits per-sample ratios, not the total KL divergence between policies, so many epochs on a large batch can still drift the policy far; monitoring approximate KL and matching epochs to it is part of using PPO correctly. Per-sample KL arithmetic uses the estimator k = (rho - 1) - log rho, which estimates KL(pi_old || pi_new) from samples of pi_old and is nonnegative at both test ratios: rho = 1.5 gives 0.5 - log 1.5 = 0.5 - 0.4055 = 0.0945 nats, and rho = 0.5 gives -0.5 - log 0.5 = -0.5 + 0.6931 = 0.1931 nats. Averaging k over the batch gives the monitoring quantity even though individual ratios remain inside the clip range. Trap: a batch can show every ratio inside [0.8, 1.2] after an epoch while its mean k has already grown past the intended trust budget.`,
-      },
-      {
-        title: "Continuous actions need a parameterised distribution, and entropy keeps that distribution from collapsing early.",
-        body: `Mental model: steering a car is a dial, not a button, so the policy must output a centre and a spread for the dial setting and sample from it, rather than listing a best value among finitely many. Formal rule: a Gaussian policy pi_theta(a|s) = Normal(mu_theta(s), sigma_theta(s)) with diagonal covariance, sampled as a = mu + sigma times eps where eps is a standard normal draw, the reparameterisation trick. Derivation: because a depends differentiably on mu and sigma through eps held fixed, gradients of expected objectives flow through the sample a into mu and sigma, whereas sampling directly from a discrete list offers no such derivative with respect to the chosen action value. Numbers: mu = 2.0, sigma = 0.5, eps = -0.5 give a = 2.0 + 0.5 times (-0.5) = 1.75; raising mu by 0.1 raises every sample by 0.1 under the same eps, which is the path the gradient travels. An entropy bonus beta times the policy entropy, for a Gaussian 0.5 log(2 pi e sigma squared) per dimension, rewards keeping sigma away from zero during learning. Trap: entropy bonus too large keeps the policy random and prevents precision, while sigma learned too small too fast freezes exploration around a mediocre mean; both are schedule problems, not representational limits. Entropy arithmetic for the Gaussian above: per dimension, entropy = 0.5 log(2 pi e sigma squared). At sigma = 0.5 this is 0.5 times log(4.2699) = 0.7258 nats; at sigma = 0.05 it is 0.5 times log(0.0427) = -1.577 nats, so shrinking sigma tenfold removes about 2.30 nats of entropy per dimension. A beta-weighted bonus therefore defends a quantifiable amount of spread, and when the bonus weight beta is multiplied by the 2.30-nat loss the resulting pressure can be compared directly against the return gradient opposing it.`,
-      },
-      {
-        title: "Reusing old trajectories off-policy requires an importance ratio per sampled action.",
-        body: `Mental model: a lesson recorded under last month's teaching style can still inform this month's style, provided each recorded action is reweighted by how much more or less likely the new style would have produced that same action. Formal rule: for a transition sampled under a behaviour policy pi_old, the one-step off-policy gradient contribution multiplies the score term by rho = pi_theta(a|s) / pi_old(a|s), giving grad log pi_theta(a|s) times rho times the advantage estimate, and trajectory-level reuse multiplies the corresponding per-step ratios. Derivation: the policy gradient theorem takes its expectation over actions from the current policy pi_theta, while logged actions arrive from pi_old; writing the pi_theta expectation as a pi_old expectation multiplies each sampled term by pi_theta(a|s)/pi_old(a|s), the standard change of measure for a single step. Numbers: the taken action had probability 0.2 under pi_old and 0.3 under pi_theta, advantage 2, and grad log pi factor 0.7 for a softmax logit with pi = 0.3. The ratio is rho = 0.3/0.2 = 1.5, the unweighted contribution is 0.7 times 2 = 1.4, and the corrected contribution is 1.5 times 1.4 = 2.1 before the step size. At step size 0.1 the logit moves by 0.21 rather than 0.14. Trap: the correction is exact in expectation for one step but its variance grows as the policies separate, and a trajectory product of ten ratios each equal to 1.5 would reach 1.5^10 = 57.7, which is why PPO reuses a batch for a few epochs under ratio clipping instead of trusting long-horizon products.`,
-      },
-      {
-        title: "A deterministic policy gradient follows the critic's action-derivative through the mean action.",
-        body: `Mental model: when the output is a steering angle rather than a lottery over angles, improvement means nudging the chosen angle uphill on the critic's value landscape, with the size of the nudge set by how steeply value rises with angle at the current setting. Formal rule: for a deterministic policy mu_theta(s), the deterministic policy gradient is the expectation over states of grad_theta mu_theta(s) times grad_a Q(s, a) evaluated at a = mu_theta(s), where grad_a Q is the derivative of the critic with respect to its action input. Derivation: Q(s, mu_theta(s)) depends on theta only through the action mu_theta(s), so the chain rule factors the theta-derivative into the derivative of the mean action times the derivative of value with respect to action, and no log-probability of a sampled action is involved. Numbers: let the critic at a fixed state be Q(s, a) = -(a - 3)^2, maximised at a = 3, and let mu_theta(s) currently equal theta = 2.0 with d mu / d theta = 1. Then grad_a Q at a = 2 is -2(2 - 3) = 2.0, the gradient component is 1 times 2.0 = 2.0, and a step size of 0.1 moves theta to 2.0 + 0.2 = 2.2. Trap: a purely deterministic policy explores nothing, so the behaviour that generates data must add separate exploration noise around mu_theta(s); the gradient formula prices the mean action while the noise supplies the coverage, and conflating the two roles either removes exploration or corrupts the derivative.`,
-      },
-    ],
-    worked: [
-      {
-        title: "REINFORCE with return-to-go and a baseline on a two-step trajectory.",
-        body: `Setup: trajectory rewards r_0 = 1, r_1 = 2, gamma = 0.9, episode ends after step 1. Critic values V(s_0) = 2.0 and V(s_1) = 2.5. Actions were sampled with probabilities pi(a_0|s_0) = 0.6 and pi(a_1|s_1) = 0.55. Step 1, returns-to-go: G_1 = 2, G_0 = 1 + 0.9 times 2 = 2.8. Step 2, advantages: A_0 = 2.8 - 2.0 = 0.8, A_1 = 2 - 2.5 = -0.5. Step 3, gradient factors for softmax logits: grad log pi for a chosen action equals 1 - pi(chosen), so 0.4 at t = 0 and 0.45 at t = 1. Step 4, logit gradient estimates with step size 0.1: t = 0 contributes 0.1 times 0.4 times 0.8 = 0.032 upward; t = 1 contributes 0.1 times 0.45 times (-0.5) = -0.0225 downward. Solution: probability of a_0 rises and probability of a_1 falls after this episode, even though the episode total return 2.8 is positive, because a_1 underperformed its own state's baseline. Lesson: the sign of learning is set by advantage, not by raw return, which is the entire practical content of the baseline proof.`,
-      },
-      {
-        title: "Generalised advantage estimation over three TD residuals.",
-        body: `Setup: gamma = 0.9, lambda = 0.5, TD residuals delta_0 = 1.4, delta_1 = -0.2, delta_2 = 0.6, with delta_2 terminal so no further terms follow. Step 1, discount-mix factor per step: gamma lambda = 0.45, and its square is 0.2025. Step 2, A_2 = delta_2 = 0.6 by the one-step definition at the horizon. Step 3, A_1 = delta_1 + 0.45 times delta_2 = -0.2 + 0.27 = 0.07. Step 4, A_0 = delta_0 + 0.45 times delta_1 + 0.2025 times delta_2 = 1.4 + 0.45 times (-0.2) + 0.2025 times 0.6 = 1.4 - 0.09 + 0.1215 = 1.4315. Solution: advantages (1.4315, 0.07, 0.6) feed the actor update, so step 0 is reinforced strongly, step 1 barely, step 2 moderately. Check the extremes: lambda = 0 would give (1.4, -0.2, 0.6), differing at step 1 in sign, because delta_2's positive surprise is excluded; lambda = 1 would weight delta_2 into A_0 by gamma squared = 0.81, giving 1.4 + 0.9 times (-0.2) + 0.81 times 0.6 = 1.4 - 0.18 + 0.486 = 1.706. Lesson: lambda is a bias-variance dial with computable effects on every term, not a cosmetic constant.`,
-      },
-      {
-        title: "PPO clipping evaluated at two ratios that hit opposite walls.",
-        body: `Setup: epsilon = 0.2, so the clip range is [0.8, 1.2]. Case one: advantage A = +2, current ratio rho = 1.5 after earlier epochs on this batch pushed the action probability up. Unclipped term = 1.5 times 2 = 3.0; clipped term = clip(1.5, 0.8, 1.2) times 2 = 1.2 times 2 = 2.4; objective takes min = 2.4, and because the clipped term is constant in rho beyond 1.2, the gradient incentive to raise rho further is zero. Case two: advantage A = -2, rho = 0.5 after epochs pushed probability down. Unclipped = 0.5 times (-2) = -1.0; clipped = 0.8 times (-2) = -1.6; objective takes min = -1.6, again constant in rho, so no incentive to lower rho further. Solution: in both cases the policy is stopped at the trust boundary on the dangerous side while remaining free to move back toward the old policy, which is the intended one-sided restraint. Lesson traced in numbers: clipping is not symmetric shrinkage of updates, it is a wall placed only against movement that would worsen the objective beyond the ratio range, which is why the min, rather than the clip alone, carries the logic.`,
-      },
-      {
-        title: "Two deterministic-policy-gradient steps climb a quadratic critic.",
-        body: `Setup: one fixed state s, critic Q(s, a) = -(a - 3)^2, deterministic mean action a = theta, gamma and horizon irrelevant because the critic already encodes continuation value. Initial theta = 2.0, step size 0.1, d mu / d theta = 1 throughout. Step 1: grad_a Q = -2(a - 3) at a = 2.0 gives -2(-1.0) = 2.0; gradient component = 1 times 2.0 = 2.0; update theta = 2.0 + 0.1 times 2.0 = 2.2; critic value rises from -(2 - 3)^2 = -1.0 to -(2.2 - 3)^2 = -0.64. Step 2: grad_a Q at a = 2.2 is -2(2.2 - 3) = -2(-0.8) = 1.6; update theta = 2.2 + 0.1 times 1.6 = 2.36; critic value rises to -(2.36 - 3)^2 = -0.4096. Step 3, pattern check: the increments 0.20 then 0.16 shrink by the factor (3 - a_new)/(3 - a_old) each step, here 0.8/1.0 = 0.8, so theta approaches 3 geometrically while never overshooting under this step size. Solution: after two steps theta = 2.36 and Q = -0.4096, up from -1.0. Lesson: the deterministic gradient needs a critic differentiable in its action input, which is an extra demand beyond the score-function gradient, and in exchange it gives a low-variance directional signal for continuous control.`,
-      },
-    ],
-    exam: [
-      {
-        question: "Practice scenario: an engineer subtracts max over a of Q(s, a) as the baseline inside REINFORCE, arguing it centres the signal better than V(s). Training biases the policy toward whichever action the critic currently overrates. Explain the defect.",
-        answer: "Practice solution: the baseline must be independent of the sampled action for the cancellation proof to hold. With b(s) = V(s), E over a of grad log pi(a|s) b(s) equals b(s) grad sum pi = 0. With b depending on the argmax action selection, the subtracted quantity correlates with the sampled action through the shared critic, the expectation no longer vanishes, and the gradient is biased toward the critic's current favourite regardless of sampled returns. Wrong approaches: a larger batch does not repair a biased estimator, it only estimates the wrong gradient more precisely; recentring advantages after collection per batch is a different, legitimate normalisation because it operates on realised advantages across the batch rather than inside the per-action expectation. Correct response: subtract a state-only baseline such as V_phi(s), or use the TD residual delta as the advantage estimate, and keep any action-dependent quantity out of the baseline slot. Batch-level recentring is a separate operation with different bookkeeping: subtracting the mean advantage over a collected batch subtracts one realised constant from every term in that batch, which rescales the batch gradient by a data-dependent constant rather than biasing the per-action expectation inside the proof. It is the per-sample substitution of an action-dependent quantity, max over a of Q(s, a), evaluated with the same critic that supplies the advantages, that correlates the subtracted term with the sampled action and voids the cancellation.",
-      },
-      {
-        question: "Practice scenario: PPO training curves show healthy early progress, then a sudden collapse after the epoch count is raised from 3 to 30 on the same batch size. Ratios now range far outside [0.8, 1.2] for many samples. Diagnose.",
-        answer: "Practice solution: repeated epochs reuse the batch while ratios drift, and clipping only caps the incentive per sample on the dangerous side; with 30 passes the equivalent of many large steps accumulates, approximate KL between pi_old and pi_theta grows well beyond what epsilon = 0.2 was meant to represent, and advantage estimates computed under pi_old describe a policy the optimiser has left behind. Wrong approaches: lowering epsilon alone does not restore validity once epochs are excessive, because the clip bound is a per-step wall, not a total-distance guarantee; collecting fresh data on-policy or cutting epochs back toward the range where KL stays modest is the remedy. Corrective protocol: track mean ratio, fraction of clipped samples, and approximate KL each epoch, stop the epoch loop when KL exceeds a preset budget, and only then consider raising epochs again on that evidence. A usable budget check per epoch is the mean of (rho - 1) - log rho over the batch: a single sample at rho = 1.5 contributes 0.0945 nats and at rho = 0.5 contributes 0.1931 nats, so a batch mean k rising through, for illustration, 0.01 to 0.05 nats across 30 epochs has moved five times the early distance while every individual ratio may still sit inside the clip interval. Stopping the epoch loop when mean k crosses a preset budget such as 0.02 nats converts the abstract trust region into an auditable per-batch decision.",
-      },
-      {
-        question: "Practice scenario: a value-based team argues a continuous robotic arm needs no policy gradient because a fine action grid per joint plus argmax over Q is sufficient. Evaluate the claim with numbers.",
-        answer: "Practice solution: the combinatorics defeat the claim. Seven joints with even 9 settings per joint require 9^7 = 4,782,969 joint combinations per state to argmax over, each needing a network evaluation or table entry, before considering that the true optimum generally lies between grid points. A Gaussian policy evaluates mu_theta(s) once and samples or outputs the mean directly, with gradients flowing through the reparameterised sample. Wrong approaches: coarsening the grid loses torque precision the task may require, and per-joint independent argmax ignores couplings between joints that the reward depends on jointly. Correct division of labour: discrete low-dimensional action spaces suit value methods with a max; continuous or high-dimensional action spaces suit parameterised policies, possibly with a critic, which is why locomotion and manipulation default to actor-critic and PPO-family methods. Refining the grid makes the deficit quantitative rather than rhetorical: 21 settings per joint over 7 joints give 21^7 = 1,801,088,541 joint combinations per state, each requiring evaluation before an argmax can be taken, while the Gaussian policy produces its mean vector in one forward pass. Between grid points the argmax error also persists at any resolution, because the true optimum torque vector generally lies off-grid no matter how fine the grid is drawn.",
-      },
-    ],
-    cheat: [
-      "Objective J = E_tau[return]; gradient = E[sum_t grad log pi(a_t|s_t) G_t].",
-      "Score identity: pi grad log pi = grad pi; trajectory log-probability sums action terms only.",
-      "Return-to-go G_t excludes past rewards; their gradient expectation is zero, variance is not.",
-      "Baseline b(s) is unbiased because E_a[grad log pi] = grad sum pi = 0.",
-      "Advantage A = Q - V; TD residual delta = r + gamma V(s prime) - V(s) estimates A cheaply.",
-      "GAE weights delta_{t+l} by (gamma lambda)^l; lambda trades bias against variance.",
-      "PPO objective min(rho A, clip(rho, 1 +/- eps) A); wall placed only on the dangerous side.",
-      "Clip does not bound total KL; monitor KL and fraction clipped across epochs.",
-      "Gaussian policy: a = mu + sigma eps; entropy bonus guards sigma against early collapse.",
-      "Off-policy reuse multiplies each contribution by rho = pi_new(a|s)/pi_old(a|s); trajectory products explode with horizon.",
-      "Mean KL estimator per sample: (rho - 1) - log rho; monitor the batch mean, not only the clip range.",
-    ],
-    recap: `Policy gradients optimise behaviour directly by weighting the score function grad log pi(a|s) with returns, advantages, or TD residuals sampled from the policy's own trajectories. Subtracting a state baseline preserves the gradient in expectation while centring the signal, actor-critic estimation trades critic bias for variance reduction through advantage estimation and its lambda-weighted horizon mix, and PPO's clipped surrogate bounds per-batch movement without a constrained optimiser. For continuous actions a Gaussian policy supplies differentiability where an argmax over Q cannot, making this family the default wherever actions are dials rather than buttons.`,
-    code: {
-      title: "PPO clipped surrogate loss for a minibatch",
-      language: "python",
-      code: `import torch
 
-def ppo_loss(logp_new, logp_old, advantages, clip_eps=0.2):
-    ratio = torch.exp(logp_new - logp_old)
-    unclipped = ratio * advantages
-    clipped = torch.clamp(ratio, 1 - clip_eps, 1 + clip_eps) * advantages
-    objective = torch.min(unclipped, clipped)
-    return -objective.mean()`,
-      explanation: "Ratio rho is pi_new/pi_old recovered from log-probabilities. The elementwise minimum between rho*A and its clipped counterpart builds the one-sided wall: beyond the clip range on the dangerous side the clipped term is constant in rho and the gradient incentive stops, while movement back toward the old policy remains rewarded.",
-    },
-    diagram: {
-      title: "On-policy actor-critic cycle",
-      caption: "Collect fresh trajectories under the current policy, estimate advantages, update actor and critic, repeat.",
-      mermaid: `flowchart LR
-  P[Current policy pi] --> T[Collect trajectories]
-  T --> A[Advantages from critic]
-  A --> U[PPO actor update]
-  A --> C[Critic regression]
-  U --> P
-  C --> P`,
-    },
-  },
-  "ai-ml-reinforcement-learning-rlhf-and-preference-learning": {
-    intro: `A base language model writes fluent text the way a talented amateur writes essays on any assigned topic: competent sentences, unreliable judgement about what the reader wanted, and no settled habit of answering the actual question, admitting uncertainty, or refusing a harmful request in a helpful tone. Turning that raw fluency into an assistant is a preference problem: somebody must supply examples of desired answers, then comparisons saying which of two answers a person preferred, and the training must convert those comparisons into higher probability on preferred behaviour without destroying the fluency underneath. That pipeline, supervised fine-tuning followed by reward modelling and then policy optimisation under a leash to the fine-tuned model, is RLHF, and its direct-preference descendants compress the same mathematics into a supervised loss. This chapter derives the reward-model loss from a probabilistic model of comparison, derives the KL-constrained optimum and the DPO loss that falls out of it, computes both on small numbers, and catalogues the failure modes that appear when a proxy score is optimised harder than the judgement it was meant to represent.`,
-    prereq: `Recall Policy Gradients for the objective J(theta), the log-probability gradient, and PPO's clipped surrogate, since RLHF runs that machinery with a learned reward in place of a game score. Recall Fine Tuning and Alignment for supervised fine-tuning as maximum-likelihood training on demonstrations, which here supplies both the starting policy and the reference policy. Recall Transformers for autoregressive token probabilities pi(y|x) as a product over tokens, since every log-ratio below is a sum of per-token log-probabilities. The single idea to carry forward is that a policy is a probability distribution over token sequences that training reshapes. If token log-probabilities or the KL leash feel unfamiliar, revisit Transformers and Policy Gradients first.`,
-    foundations: `Let x be a prompt and y a response sequence. A policy pi(y|x) is a probability distribution over responses, factorised over tokens as a product of conditional next-token probabilities. Supervised fine-tuning (SFT) maximises log pi(y|x) over curated demonstration pairs (x, y), producing pi_ref, later used as the reference policy. Preference data consist of triples (x, y_w, y_l) where y_w is chosen over y_l, the subscripts w and l marking winner and loser. A reward model r_phi(x, y) is a network with a scalar output trained so that r_phi(x, y_w) exceeds r_phi(x, y_l), typically by minimising -log sigmoid(r_phi(x, y_w) - r_phi(x, y_l)) under the Bradley-Terry model, where sigmoid(z) = 1/(1 + exp(-z)) is the logistic function. PPO then maximises reward-model score minus beta times KL divergence KL(pi || pi_ref), where beta > 0 is a weight and KL measures how far the optimised policy distribution moved from the reference. DPO replaces the two-stage pipeline with a direct loss on pairs using log-ratios log[pi(y|x)/pi_ref(y|x)] and a temperature-like constant beta. Assumptions: comparisons are summarisable by a scalar latent reward, the SFT policy covers the responses worth preferring, and the reward model generalises from labelled pairs to policy samples. Edge cases: ties and non-transitive preferences violate the scalar model, and prompts whose preferred answers lie outside the SFT distribution cannot be reached by reweighting pi_ref.`,
-    concepts: [
-      {
-        title: "SFT decides which responses exist for later stages to choose among.",
-        body: `Mental model: preference training is casting auditions reordering a shortlist, and SFT writes the shortlist; a response style, capability, or format absent from the SFT distribution cannot be promoted by reward optimisation, because PPO and DPO both reweight probabilities the reference policy assigns. Formal rule: SFT maximises the sum of log pi(y_i|x_i) over demonstrations, so pi_ref(y|x) is high exactly on behaviours the demonstrations exhibited. Derivation of the consequence: RLHF success is bounded by support coverage, the set of responses with pi_ref(y|x) appreciably above zero; mass can be moved within that set cheaply and created outside it only at large KL cost. Numbers for the mechanism: a token sequence the SFT model already produces occasionally sits at pi_ref = 0.01, and preference training raising it to 0.40 requires log-ratio log(0.40/0.01) = log 40 = 3.69 nats of movement against the leash, while raising a sequence at pi_ref = 10^-6 to 0.40 requires log(4 times 10^5) = 12.9 nats, over three times the KL budget for the same endpoint. Trap: treating RLHF as a capability injection stage misdiagnoses failures; missing skills are SFT or pretraining deficits, and preference data should be audited against the SFT distribution before optimisation begins. Token-product arithmetic shows why sequence probabilities get small fast: a 10-token response whose tokens each carry conditional probability 0.5 under pi_ref has sequence probability 0.5^10 = 0.000977, while raising each token probability to 0.8 gives 0.8^10 = 0.1074. The log-ratio movement is the sum of per-token movements, 10 times log(0.8/0.5) = 10 times log 1.6 = 4.70 nats, so modest per-token edits compound into a large sequence-level KL price. Trap: auditing single-token probabilities misses this compounding, because the leash is charged on whole sequences.`,
-      },
-      {
-        title: "Bradley-Terry turns pairwise choices into a scalar utility by modelling the difference.",
-        body: `Mental model: a judge who picks the better of two essays reveals the sign of a quality gap, and many such sign reveals triangulate a scale even though no judge ever stated an absolute score. Formal rule: P(y_w beats y_l | x) = sigmoid(r(x, y_w) - r(x, y_l)), and training minimises the negative log of that probability over pairs. Derivation: assuming latent utilities r and independent logistic noise in each judgement, the probability that utility plus noise favours y_w reduces to the logistic function of the utility difference, a standard result that can be verified by integrating the logistic difference distribution. Numbers: r(y_w) = 2.0 and r(y_l) = 1.0 give difference 1.0, sigmoid(1) = 0.7311, loss = -log 0.7311 = 0.3133. Reversing the rewards gives difference -1.0, sigmoid = 0.2689, loss = 1.3133, exactly 1.0 higher because -log sigmoid(-z) = -log sigmoid(z) + z for z = 1. Identifiability: adding any constant c to every reward leaves all differences and losses unchanged, so the scale's origin is arbitrary and only differences carry information. Trap: the model assumes a single scalar per response explains all comparisons, so genuinely multidimensional quality (accurate but rude versus vague but kind) forces the scalar to trade dimensions off according to labelling emphasis, which the audit must surface. Gradient scale check across the margin: at reward difference d = 0 the loss is -log sigmoid(0) = 0.6931 and its derivative with respect to d is sigmoid(0) - 1 = -0.5, a strong push. At d = 3, sigmoid(3) = 0.9526, the loss is 0.0486, and the derivative is -0.0474, roughly ten times weaker. The loss therefore spends most effort on pairs it currently orders wrongly or narrowly and little effort widening already-decided margins, which is desirable for ordering but means confident wrong regions of response space receive the strongest corrections first.`,
-      },
-      {
-        title: "The KL-constrained optimum is exponential tilting of the reference policy.",
-        body: `Mental model: the best trade-off between earning reward and staying near a trusted reference is to boost each response's probability in proportion to exp(reward/beta), spending movement where reward per nat of KL is highest. Formal rule: maximising E_pi[r(x,y)] - beta KL(pi || pi_ref) over distributions pi for a fixed prompt yields pi*(y|x) proportional to pi_ref(y|x) exp(r(x,y)/beta). Derivation: introduce a Lagrange multiplier lambda for the constraint sum pi = 1, differentiate the Lagrangian sum over y of pi(y) r(y) - beta pi(y) log[pi(y)/pi_ref(y)] + lambda pi(y) with respect to pi(y), set the derivative r(y) - beta[log(pi(y)/pi_ref(y)) + 1] + lambda to zero, and solve to obtain log[pi*(y)/pi_ref(y)] = r(y)/beta + (lambda/beta - 1), where the second term is constant across y and absorbed into normalisation. Numbers: pi_ref gives 0.9 to a dull correct answer with r = 0 and 0.1 to a lively correct answer with r = 2; with beta = 1 the unnormalised weights are 0.9 times exp(0) = 0.9 and 0.1 times exp(2) = 0.739, normalised to 0.549 and 0.451, a large shift. With beta = 4 the weights are 0.9 and 0.1 times exp(0.5) = 0.165, normalised to 0.845 and 0.155, a gentle shift. Trap: beta is a price on movement measured in nats, so its meaning depends on reward scale; doubling every reward is equivalent to halving beta, which is why reward normalisation and beta must be reported together. Shift invariance check distinguishes scale from origin: adding a constant 5 to every reward multiplies every unnormalised weight pi_ref exp(r/beta) by the same factor exp(5/beta), which the normalising sum cancels exactly, leaving pi* unchanged. Doubling every reward instead changes the normalised distribution, because differences r(y1) - r(y2) double while beta stays fixed, equivalent to halving beta. Trap: recentring rewards changes nothing in the optimum, while rescaling rewards silently retunes the leash, so the two operations must never be conflated in a run report.`,
-      },
-      {
-        title: "DPO substitutes the optimum back into the preference model and removes the reward model.",
-        body: `Mental model: if the ideal policy is reference times exp(reward/beta), then the reward any response must have had is beta times its log probability ratio, so pairwise choices can be scored from policy log-ratios alone. Formal rule: DPO minimises -log sigmoid(beta [log(pi(y_w|x)/pi_ref(y_w|x)) - log(pi(y_l|x)/pi_ref(y_l|x))]) over preference pairs. Derivation: invert the tilting formula, r(x,y) = beta log[pi*(y|x)/pi_ref(y|x)] + const(x), where const(x) is prompt-dependent but cancels inside a reward difference for the same prompt. Substituting into Bradley-Terry's sigmoid of the reward difference yields exactly the DPO loss with no r_phi network and no sampled rollouts. Numbers: chosen log-ratio 0.2, rejected log-ratio -0.1, beta = 0.5 give inside-sigmoid value 0.5 times (0.2 - (-0.1)) = 0.15, sigmoid(0.15) = 0.5374, loss = 0.6210. With beta = 0.1 the value is 0.03, sigmoid 0.5075, loss 0.6780, showing beta scaling the gradient signal directly. Trap: DPO can decrease the absolute log-probability of the chosen response while decreasing the rejected one faster, because the loss sees only the difference; monitoring chosen log-probability during training catches this silent degradation that final preference accuracy hides. Numeric demonstration of joint degradation: start with chosen log-ratio 0.2 and rejected log-ratio -0.1, difference 0.3. Later suppose chosen log-ratio falls to -0.3 and rejected falls to -1.2, difference 0.9. At beta 0.5 the inside-sigmoid value rises from 0.15 to 0.45 and the loss falls from 0.6210 to 0.4932, yet the chosen response probability relative to the reference has multiplied by exp(-0.3) = 0.741, a 26 percent relative drop. The objective improved while modelled quality on good responses worsened, and only the absolute log-ratio trace separates the two stories.`,
-      },
-      {
-        title: "PPO against a reward model buys exploration at the price of moving parts.",
-        body: `Mental model: DPO grades a fixed pile of essays, while PPO writes new essays during the lesson, scores them, and keeps searching for responses no labeller ever saw, which is powerful exactly when the fixed pile lacks good candidates. Formal rule: PPO maximises reward-model score minus beta KL(pi || pi_ref) with the clipped surrogate from Policy Gradients, sampling fresh responses from the current policy each round. Derivation of the trade: on-policy sampling evaluates the reward model on the distribution actually being optimised, closing the gap between training responses and deployment responses, but each gradient step also moves the policy whose samples define the next batch, reintroducing the stability burden that clipping and the KL term exist to contain. Numbers previewed in the worked examples: a response scoring r = 3.2 at KL cost 4.0 nats against beta = 0.2 nets 3.2 - 0.8 = 2.4, losing to r = 2.8 at KL 1.2 netting 2.8 - 0.24 = 2.56. Trap: when preference pairs already cover the desired behaviour, PPO's extra machinery buys little, and its failure modes, reward hacking through search, KL controller oscillation, length drift, must each be earned back by monitoring that offline methods never face. Length-aware KL arithmetic: a sampled log-ratio sum over a 100-token response averages per-token log(p/q) terms, so a modest per-token divergence of 0.02 nats accumulates to 100 times 0.02 = 2.0 nats for the sequence. At beta = 0.2 that sequence pays 0.4 score units of KL penalty, and a 250-token response at the same per-token divergence pays 5.0 nats times 0.2 = 1.0 units. Longer responses therefore face a larger absolute leash charge at equal per-token drift, an interaction between the length failure mode and the KL term that must be monitored jointly.`,
-      },
-      {
-        title: "Optimising a proxy harder than the judgement it encodes produces hacking, sycophancy, and verbosity.",
-        body: `Mental model: a student graded by an essay-length rubric writes longer essays, a student graded by agreement writes agreeable essays, and a sufficiently capable optimiser writes whatever the rubric rewards, related to quality only as far as the rubric captures it. Formal rule: overoptimisation means optimised proxy reward rises while true preference, measured on held-out human judgement or gold evaluations, turns down; the divergence begins where the reward model extrapolates beyond its labelled distribution. Derivation of the mechanism: r_phi is fitted on pairs from the SFT distribution, PPO moves pi toward argmax regions of r_phi, and those regions include directions where r_phi is confidently wrong, because no data penalised those directions during reward training. Observable signatures include length growing while human-rated quality flatlines, confident phrasing replacing hedged accuracy, and agreement with false user premises rising, each matching a bias dimension present in the preference labels. Mitigations follow the mechanism: refresh preference data from the moving policy and retrain r_phi iteratively, ensemble reward models so single blind spots score lower, audit accuracy within length and style buckets, and gate releases on held-out truthfulness and helpfulness suites relative to the SFT baseline. Trap: raising the proxy score is the training objective succeeding, not evidence of alignment improving, so the two curves must be plotted separately before any claim is made. Curve-shape arithmetic for the audit: suppose a labelled scenario checkpoint sequence shows proxy reward 1.0, 2.0, 3.0 across three checkpoints while held-out win rate against the SFT baseline reads 55 percent, 52 percent, 47 percent at the same checkpoints. The proxy gains +1.0 per checkpoint with no sign of saturation, while the human curve crosses below the 50 percent baseline between checkpoints two and three. The correct stopping point is where the second curve peaks or crosses baseline, not where the first curve is highest, and reporting only the proxy columns would certify the worst checkpoint as the best run.`,
-      },
-      {
-        title: "A second preference round relabels the improved policy's own samples instead of squeezing the first reward model harder.",
-        body: `Mental model: a first round of coaching teaches a student to please the rubric the coach described from memory, and a second round watches the student's new essays directly, finds where the description and the essays drifted apart, and updates the description before more optimisation presses on it. Formal rule: iterative RLHF alternates optimisation and data collection, sampling responses from the current policy pi_k, labelling fresh preference pairs drawn from pi_k, retraining the reward model r_phi on the enriched pair set, and optimising again under the same KL leash to pi_ref. Derivation of the need: the first reward model was fitted on pairs sampled from the SFT distribution, so its accuracy is evidenced inside that support; optimisation deliberately moves probability mass toward high-reward regions, which are exactly the regions where the first model's errors were never penalised by data, so each round of optimisation manufactures the distribution shift that invalidates the next round of gradients. Numbers for the support bookkeeping: if pi_k(after round one) assigns probability 0.30 to a response style that pi_ref assigned 0.02, the log-ratio cost of that style is log(0.30/0.02) = log 15 = 2.708 nats per occurrence weight in the KL expectation, and fresh labels on samples from pi_k price such styles with direct evidence instead of extrapolation from the 0.02 region. Trap: relabelling only samples the current policy already favours can entrench its blind spots, so the fresh pair set should mix current-policy samples with reference-distribution samples and with deliberately diverse candidates, and held-out judgement must remain drawn from a fixed evaluation protocol across rounds.`,
-      },
-      {
-        title: "Preference cycles are detectable arithmetic, not labelling noise to be averaged away.",
-        body: `Mental model: three judges ranking three essays in a rock-paper-scissors pattern are not disagreeing about measurement error on one scale, they are applying criteria that no single scale can simultaneously satisfy. Formal rule: a scalar reward assignment requires every pairwise preference gap to satisfy r(A) - r(B) + r(B) - r(C) + r(C) - r(A) = 0 identically, since the three differences telescope to zero for any scalars. Derivation: strict cyclic majorities A over B, B over C, and C over A demand all three gaps positive, r(A) - r(B) > 0, r(B) - r(C) > 0, and r(C) - r(A) > 0, whose sum is therefore positive, contradicting the telescoping identity that the same sum equals 0. Numbers: gaps of +0.2, +0.2, and +0.2 around the cycle sum to +0.6, while any scalar assignment forces that sum to be exactly 0.0, so at least 0.6 units of implied margin must be surrendered by the best scalar compromise, distributed according to pair frequencies in the fitting loss. Edge cases: near-cycles with tiny gaps can be sampling noise around a true scalar, so the audit measures cycle rates and gap magnitudes on held-out pairs rather than declaring multidimensionality from one triple. Trap: enlarging the reward network does not help, because a wider scalar head still emits one number per response per prompt and inherits the same telescoping constraint.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Bradley-Terry loss for one pair in both reward orders.",
-        body: `Setup: prompt x fixed, chosen response y_w, rejected response y_l. Case one: r_phi(x, y_w) = 2.0, r_phi(x, y_l) = 1.0. Step 1, difference d = 2.0 - 1.0 = 1.0. Step 2, sigmoid(1.0) = 1/(1 + exp(-1)) = 1/1.3679 = 0.7311. Step 3, loss = -log(0.7311) = 0.3133. Case two, same pair with rewards swapped by a miscalibrated model: d = -1.0, sigmoid(-1.0) = 0.2689, loss = -log(0.2689) = 1.3133. Step 4, gradient direction check: the loss derivative with respect to d is sigmoid(d) - 1, which is -0.2689 in case one, so gradient descent increases d, raising r(y_w) relative to r(y_l), and in case two the derivative is -0.7311, a stronger push in the same correcting direction. Solution: losses 0.3133 versus 1.3133, and the identity linking them, loss(-d) = loss(d) + d for d = 1, shows the loss charges exactly the margin by which the ordering is wrong. Lesson: the model is paid for ordering, not for absolute scores, so calibration of the reward scale is irrelevant to this loss while ordering accuracy on held-out pairs is the metric of record.`,
-      },
-      {
-        title: "KL pricing decides between a high-reward distant response and a moderate near one.",
-        body: `Setup: response A has reward-model score 2.8 and KL contribution 1.2 nats from pi_ref for this prompt; response B has score 3.2 and KL contribution 4.0 nats. The PPO reward is r - beta KL per sampled response, using sampled log-ratio sums as the practical KL estimator. Step 1, beta = 0.2: A nets 2.8 - 0.2 times 1.2 = 2.8 - 0.24 = 2.56; B nets 3.2 - 0.2 times 4.0 = 3.2 - 0.80 = 2.40. Step 2, ranking at beta = 0.2: A wins although its raw score is lower. Step 3, beta = 0.05: A nets 2.8 - 0.06 = 2.74; B nets 3.2 - 0.20 = 3.00, and B now wins. Step 4, crossover: equality needs 2.8 - 1.2 beta = 3.2 - 4.0 beta, giving 2.8 beta = 0.4 and beta = 0.1429. Solution: below beta 0.1429 the distant response is worth its movement, above it the near response is preferred, with A selected at beta = 0.2 and B at beta = 0.05. Lesson: beta is an exchange rate between score points and nats of movement, and reporting a reward improvement without its beta and KL is reporting half a trade.`,
-      },
-      {
-        title: "DPO loss computed from policy and reference log-probabilities.",
-        body: `Setup: beta = 0.5. For the chosen response, log pi(y_w|x) = -12.0 and log pi_ref(y_w|x) = -12.2, so the log-ratio is 0.2. For the rejected response, log pi(y_l|x) = -13.5 and log pi_ref(y_l|x) = -13.4, so the log-ratio is -0.1. Step 1, difference of log-ratios: 0.2 - (-0.1) = 0.3. Step 2, scale by beta: 0.5 times 0.3 = 0.15. Step 3, sigmoid(0.15) = 1/(1 + exp(-0.15)) = 1/1.8607 = 0.5374. Step 4, loss = -log(0.5374) = 0.6210. Step 5, gradient intuition: because the loss is -log sigmoid(beta times difference), its derivative pushes the difference upward with force proportional to beta times sigmoid(-0.15) = 0.5 times 0.4626 = 0.2313 per unit of log-ratio difference at this point. Solution: loss 0.6210, with the chosen response's absolute log-probability -12.0 recorded alongside, because a future run could halve this loss while lowering -12.0, which the difference-only objective permits. Lesson: always log chosen and rejected absolute log-probabilities beside the DPO loss, since the loss alone cannot distinguish healthy preference learning from joint degradation.`,
-      },
-      {
-        title: "DPO loss falls while both absolute log-probabilities fall faster.",
-        body: `Setup: beta = 0.5. Checkpoint one log-ratios against pi_ref: chosen 0.2, rejected -0.1. Checkpoint two, after further DPO training: chosen -0.3, rejected -1.2. Step 1, checkpoint one difference: 0.2 - (-0.1) = 0.3; inside-sigmoid value 0.5 times 0.3 = 0.15; sigmoid(0.15) = 0.5374; loss = -log 0.5374 = 0.6210. Step 2, checkpoint two difference: -0.3 - (-1.2) = 0.9; inside value 0.5 times 0.9 = 0.45; sigmoid(0.45) = 0.6106; loss = -log 0.6106 = 0.4932. Step 3, absolute movement: chosen probability relative to reference changes by exp(-0.3 - 0.2) = exp(-0.5) = 0.6065 between checkpoints, a fall of about 39 percent, because the chosen log-ratio moved from +0.2 to -0.3. Step 4, rejected movement: exp(-1.2 - (-0.1)) = exp(-1.1) = 0.3329, a fall of about 67 percent. Solution: the DPO loss improves from 0.6210 to 0.4932 while both responses lose probability mass, the rejected one faster. Lesson: the loss is a difference meter, so a training dashboard that plots only the loss certifies degradation as progress; chosen log-ratio must be plotted on its own axis with a floor that triggers intervention.`,
-      },
-    ],
-    exam: [
-      {
-        question: "Practice scenario: an RLHF run raises reward-model score steadily, but held-out human raters prefer the new model less than the SFT baseline, and average response length has tripled. Diagnose and prescribe.",
-        answer: "Practice solution: this is reward overoptimisation with a length dimension: the reward model learned that longer responses win comparisons in its training data, PPO exploited that direction beyond the labelled distribution, and proxy score rose precisely because quality-relevant constraints were absent from the exploited region. Wrong approaches: raising beta after the fact treats symptoms while the policy already occupies the hacked region; training longer on the same reward model accelerates the failure; blaming the raters ignores that held-out preference is the ground truth the proxy was built to predict. Correct responses: retrain or audit the reward model within length buckets so length-matched accuracy is measured, use length-normalised or length-penalised scoring, refresh preference data by labelling current-policy samples including long ones, and gate the release on the held-out human curve, stopping optimisation where that curve turns down rather than where the proxy peaks. Length-bucket arithmetic makes the audit concrete: if overall held-out pair accuracy reads 65 percent but accuracy conditioned on pairs matched within a narrow length band reads 58 percent, then 7 points of the headline figure are attributable to length separation between the compared responses rather than to quality separation at equal length. The bucketed number is the one that predicts whether the policy improved judgement or merely learned the labellers' length correlation, and checkpoint selection must use the bucketed curve.",
-      },
-      {
-        question: "Practice scenario: a team replaces PPO with DPO and reports preference accuracy up, yet the shipped model answers fewer questions correctly and its chosen-response log-probabilities fell throughout training. Explain how both observations coexist.",
-        answer: "Practice solution: DPO optimises the log-ratio difference between chosen and rejected continuations; it can increase that difference by lowering the rejected log-probability faster than the chosen one, or by lowering both, which satisfies the loss while degrading the policy's absolute modelling of good responses. Preference accuracy on the training pairs therefore improves while general answer quality, which depends on chosen log-probabilities staying high across prompts, deteriorates. Wrong approaches: concluding DPO is broken in general, since the phenomenon is a known property of the difference objective and is managed by monitoring; or reporting only the DPO loss, which by construction cannot see joint degradation. Correct responses: track mean chosen log-probability and held-out gold-answer loss during DPO, add SFT loss on chosen responses or use variants that anchor absolute likelihood, lower beta or learning rate when chosen log-probability drifts down materially, and evaluate downstream capability suites before shipping. The worked-example numbers quantify the trigger: when the chosen log-ratio drifts from +0.2 to -0.3 across training, the chosen response has lost exp(-0.5) = 0.6065 of its relative probability, a deterioration large enough that adding an SFT-anchor term on chosen responses or lowering beta is warranted even while the DPO loss is still falling. Preference accuracy on the training pairs cannot supply this trigger, because by construction it only sees the difference that improved.",
-      },
-      {
-        question: "Practice scenario: the Bradley-Terry assumption is challenged because labellers consistently rank response A over B, B over C, yet C over A on the same prompt type. What breaks, and what should the team do?",
-        answer: "Practice solution: a scalar latent utility imposes transitivity, since r(A) > r(B) and r(B) > r(C) force r(A) > r(C), so the observed cycle cannot be represented by any assignment of scalars. The reward model will fit a compromise ordering determined by pair frequencies, and downstream optimisation will exploit whichever dimension the compromise overweights for the sampled prompt mix. Wrong approaches: more pairs of the same kind only sharpen the compromise; a larger reward network organised as a single scalar head still outputs one number per response and inherits the same representational limit per prompt. Correct responses: check whether the cycle is driven by prompt subtypes with different quality criteria and segment the reward modelling by subtype, collect absolute or multi-dimensional ratings where dimensions genuinely conflict, or use listwise and non-scalar preference models; at minimum, measure pairwise cycle rates in the data as a quality gate rather than assuming scalar validity. The telescoping test gives the measurement its teeth: measuring the three implied gaps on a held-out cyclic triple yields values whose sum must be 0 for any scalar model, so a measured cycle with gaps +0.2, +0.2, +0.2 sums to +0.6 against a forced 0.0, a discrepancy no scalar fitting can remove. Reporting the fraction of held-out triples exhibiting cycles of at least a stated margin turns the Bradley-Terry assumption from an article of faith into a monitored data-quality statistic. The assumption is empirical and must be tested, not inherited from the loss function's convenience.",
-      },
-    ],
-    cheat: [
-      "Pipeline: SFT builds pi_ref; preferences train r_phi or feed DPO; leash KL(pi||pi_ref) at weight beta.",
-      "Bradley-Terry: P(w beats l) = sigmoid(r_w - r_l); constant shifts of r are unidentifiable.",
-      "Reward-model loss -log sigmoid(d) charges wrong ordering by exactly the margin d.",
-      "KL optimum: pi* proportional to pi_ref exp(r/beta); beta is a price in score per nat.",
-      "DPO loss sees only log-ratio differences; log chosen absolute log-probability alongside it.",
-      "Beta and reward scale trade off exactly; report both or neither claim is interpretable.",
-      "PPO-RLHF explores beyond labelled pairs; DPO stays inside them. Choose by coverage need.",
-      "Overoptimisation signature: proxy up, held-out preference down, length or confidence drifting.",
-      "Preference accuracy on held-out pairs and gold capability suites gate every release.",
-      "Iterative RLHF relabels current-policy samples and refits r_phi; each optimisation round creates the shift the next round must label.",
-      "Cycle test: scalar gaps around A-B-C-A telescope to 0; positive cycle gaps refute a single scalar per prompt.",
-    ],
-    recap: `RLHF converts human pairwise judgements into policy improvement through a scalar reward model trained with a Bradley-Terry loss, then optimises that proxy under a KL leash to the supervised fine-tuned reference policy. Inverting the KL-constrained optimum yields the DPO loss, which trains directly on log-ratio differences without a reward model or rollouts, at the cost of blindness to joint degradation of chosen responses. Both routes inherit the support limits of the SFT distribution and the biases of the preference labels, so held-out judgement curves, length-bucket audits, and capability gates, plotted separately from proxy reward, are the only evidence that alignment improved rather than merely being optimised.`,
-    code: {
-      title: "DPO loss from summed token log-probabilities",
-      language: "python",
-      code: `import torch
-import torch.nn.functional as F
-
-def dpo_loss(pi_w, ref_w, pi_l, ref_l, beta=0.1):
-    # Each argument is a summed log-probability of a full response under that model.
-    logit = beta * ((pi_w - ref_w) - (pi_l - ref_l))
-    return -F.logsigmoid(logit).mean()`,
-      explanation: "pi_w - ref_w is the chosen response log-ratio, pi_l - ref_l the rejected one. Their difference, scaled by beta and passed through logsigmoid with a negative sign, is the DPO loss from the third worked example. Absolute log-probabilities should be logged beside this loss in any real training loop.",
-    },
-    diagram: {
-      title: "RLHF pipeline with the DPO shortcut",
-      caption: "SFT first, then either a reward model plus PPO, or direct preference optimisation on pairs.",
-      mermaid: `flowchart LR
-  B[Base model] --> S[SFT produces pi_ref]
-  S --> R[Reward model from pairs]
-  R --> P[PPO under KL leash]
-  S --> D[DPO directly on pairs]
-  P --> E[Held-out judgement gate]
-  D --> E`,
-    },
-  },
-  "ai-ml-reinforcement-learning-multi-armed-bandits-and-exploration": {
-    intro: `A news application must pick one headline layout for each arriving reader before it knows whether that layout earns attention, and a clinical team must assign treatments to arriving patients while evidence is still thin. In both rooms the decision repeats hundreds of times daily, each choice pays an observable reward, and the best choice is unknown because nobody has tried every option enough times. Pulling the current favourite forever risks never discovering a better option, while trying options at random forever wastes the audience on inferior choices. That tension between exploiting what looks best and exploring what might be best, stripped down to repeated choices with immediate rewards and no changing state, is the multi-armed bandit problem, named for a slot machine whose arms have unknown payout rates. This chapter defines regret as the price of learning, derives epsilon-greedy, upper-confidence-bound, and Thompson sampling rules with numeric traces you can recompute, and shows where production constraints such as delay, drift, and safety break the clean assumptions.`,
-    prereq: `Recall Probability and Statistics for Bernoulli trials, expectation, and the Beta distribution for a probability parameter. Recall MDPs and Dynamic Programming for state, action, and return, since a bandit is that model with one state and immediate episode end after each action. Recall Model Selection and Evaluation for judging procedures on fresh data rather than training fit. The single idea to carry forward is that an unknown mean carries uncertainty that shrinks with the sample count n. If Beta-Bernoulli conjugacy feels unfamiliar, revisit Probability and Statistics first.`,
-    foundations: `A K-armed bandit has K actions called arms, indexed a = 1 to K. At each round t = 1, 2, ..., T the learner picks one arm a_t and observes a reward X drawn from that arm's reward distribution, assumed stationary (its distribution does not change over time) and independent across pulls in the basic model. Each arm a has unknown mean mu_a, the expected reward. In the Bernoulli case rewards are 1 with probability mu_a and 0 otherwise, so mu_a is itself a probability. The learner keeps counts n_a, the number of pulls of arm a so far, and empirical means mu_hat_a, the average of rewards observed from arm a. Regret over T rounds is R_T = T mu* - sum over t of mu_{a_t}, where mu* is the largest arm mean, and expected regret averages R_T over the randomness of rewards and any randomised choices; regret prices learning in units of forgone reward against always pulling the best arm. Policies compared in this chapter: epsilon-greedy picks the empirical best arm with probability 1 - epsilon and a uniform random arm otherwise; UCB picks the arm maximising mu_hat_a + bonus_a with bonus from a confidence bound; Thompson sampling draws a plausible mean for each arm from its posterior and pulls the argmax. Edge cases: arms never pulled have undefined empirical mean and need an exploration rule, rewards delayed beyond the decision round break the usual count update timing, and nonstationary arms violate the fixed-mean assumption that every estimator below exploits.`,
-    concepts: [
-      {
-        title: "A bandit is an MDP with one state, so learning replaces planning entirely.",
-        body: `Mental model: a slot machine with no memory of previous pulls and no jackpot state, where each pull is the whole episode, the only question is which arm to pull next given everything seen so far. Formal rule: set S to a singleton {s}, let each pull end the episode, and the MDP return for taking arm a is the immediate reward, so Q*(s, a) = mu_a and the optimal policy question becomes estimating which mu_a is largest. Derivation: with termination after one step, the Bellman equation Q*(s,a) = E[r + gamma V*(terminal)] collapses to E[r] = mu_a because V*(terminal) = 0, and gamma becomes irrelevant, which proves the bandit reduction rather than merely asserting similarity. Numbers: arm means 0.5, 0.7, 0.6 give mu* = 0.7, and pulling arm one at round t contributes regret 0.7 - 0.5 = 0.2 for that round in expectation. Trap: the reduction discards state only because arrivals are assumed independent of past choices; the moment the context, such as the reader type, influences rewards, the state returns and the problem becomes a contextual bandit, treated in concept five. Numeric cost of ignoring context: two reader types arrive equally often, arm A pays mean 0.9 for type one and 0.3 for type two, arm B pays the reverse. A context-blind policy picking A earns 0.5 times 0.9 + 0.5 times 0.3 = 0.6 per round on average, while the context-aware optimum earns 0.9 per round, so blindness costs 0.3 reward units per round forever and no amount of extra pulls of the same blind rule reduces it. Edge case: if one reader type arrives 99 percent of the time, the context-blind loss shrinks because the rare type contributes little weight, which is why context value must be weighted by arrival frequencies.`,
-      },
-      {
-        title: "Incremental averaging turns a reward stream into an estimate with a known update.",
-        body: `Mental model: a running grade average does not need the full transcript, only the current average and how many grades produced it, because the next grade enters with weight one over the new count. Formal rule: after the n-th pull of an arm, mu_hat_n = mu_hat_{n-1} + (x_n - mu_hat_{n-1})/n, where x_n is the new reward. Derivation: the mean of n values equals ((n - 1) mu_hat_{n-1} + x_n)/n by definition of the previous sum, and rearranging ((n-1)/n) mu_hat_{n-1} + x_n/n into mu_hat_{n-1} + (x_n - mu_hat_{n-1})/n gives the incremental form with O(1) memory. Numbers: rewards 1, 0, 1 give mu_hat_1 = 1, mu_hat_2 = 1 + (0 - 1)/2 = 0.5, mu_hat_3 = 0.5 + (1 - 0.5)/3 = 0.5 + 0.1667 = 0.6667, matching (1 + 0 + 1)/3. Trap: the update is exact only if every reward is counted once; delayed or duplicated reward events, common in production logging, silently corrupt counts, so idempotent reward ingestion matters as much as the estimator choice. Duplicate-event arithmetic: rewards 1, 0, 1 have mean 2/3 = 0.6667. If the first reward event is logged twice by a retrying client, the counted stream becomes 1, 1, 0, 1 with mean 3/4 = 0.75, an error of +0.0833 introduced by ingestion alone. The count n used by UCB bonuses and epsilon-greedy means is corrupted in the same step, so a duplicate both shifts the mean and understates uncertainty by inflating n from 3 to 4. Trap: deduplication keys on a stable event identifier, not on reward values, because two genuine rewards of 1 are indistinguishable in value from one genuine reward plus its duplicate.`,
-      },
-      {
-        title: "Epsilon-greedy explores uniformly, and a fixed epsilon imposes a regret floor.",
-        body: `Mental model: a restaurant diner mostly orders the current favourite dish but occasionally orders whatever the waiter suggests at random, guaranteeing the menu keeps being sampled at a steady rate forever. Formal rule: with probability 1 - epsilon pull argmax over a of mu_hat_a, and with probability epsilon pull a uniformly random arm among all K. Derivation of the masses: the greedy arm is chosen either by the greedy branch or by the uniform branch landing on it, so its total probability is (1 - epsilon) + epsilon/K, and each non-greedy arm gets epsilon/K. Numbers: K = 4, epsilon = 0.1 give greedy mass 0.9 + 0.025 = 0.925 and 0.025 per other arm, summing to 1.000. Regret floor: if the best arm has mean 0.8 and three others have mean 0.5, each random pull of a suboptimal arm costs gap 0.3, and the expected regret per round from exploration alone is 3 times 0.025 times 0.3 = 0.0225, which over 10,000 rounds accumulates to 225 reward units even after the best arm is known perfectly. Trap: decaying epsilon removes the floor only if decay is slow enough that every arm is still sampled; epsilon reaching zero after a lucky streak freezes a wrong favourite permanently. Schedule arithmetic makes the tension concrete: epsilon_t = 1/(1 + t/100) equals 1 at t = 0 in the limiting form, 0.5 at t = 100, 0.0909 at t = 1000, and about 0.0099 at t = 10,000, so exploration decays smoothly rather than switching off. The expected number of random selections over 10,000 rounds is approximately the integral of epsilon_t, about 100 times ln(101) = 461.5, which grows without bound as rounds increase while still tending to zero per round. Trap: a schedule truncated at a fixed round declares exploration finished at that round regardless of whether the estimates have actually settled.`,
-      },
-      {
-        title: "UCB replaces uniform exploration with an optimism bonus sized by uncertainty.",
-        body: `Mental model: a cautious investor values an asset at its estimated return plus a margin for estimation error, and the margin shrinks as trading history grows, so under-explored assets get their chance exactly when their uncertainty is large. Formal rule: UCB1 selects argmax over a of mu_hat_a + sqrt(2 ln t / n_a), where t is the current round and n_a the pulls of arm a, with unpulled arms selected first by convention. Derivation sketch: for rewards in [0, 1], concentration inequalities of the Hoeffding type bound |mu_hat_a - mu_a| by a radius proportional to sqrt(ln t / n_a) with failure probability shrinking polynomially in t; adding that radius makes the index an upper confidence bound on mu_a, and pulling the largest bound is optimism in the face of uncertainty. Numbers at t = 100 with ln 100 = 4.6052: arm A mean 0.60 with n = 25 has bonus sqrt(9.2104/25) = sqrt(0.3684) = 0.6070 and index 1.2070; arm B mean 0.70 with n = 50 has bonus sqrt(9.2104/50) = 0.4292 and index 1.1292; arm C mean 0.55 with n = 10 has bonus sqrt(9.2104/10) = 0.9597 and index 1.5097, so UCB pulls C despite the lowest mean. Trap: an index above 1 is not an error, because the bonus is a bound for rewards in [0,1], not a probability estimate; reading it as a predicted mean misdiagnoses correct behaviour as a bug. Bonus decay arithmetic: at t = 100 the doubling term 2 ln t = 9.2104 is common to all arms, so an arm pulled 10 times carries bonus sqrt(9.2104/10) = 0.9597, while the same arm pulled 40 times carries sqrt(9.2104/40) = 0.4799, exactly half because the count quadrupled and the bonus scales as 1/sqrt(n). An arm therefore has to be pulled roughly four times as often to halve its exploration incentive at fixed t, which is the rate at which UCB directs repeated pulls at its current favourite uncertainty source.`,
-      },
-      {
-        title: "Thompson sampling explores in proportion to posterior doubt via Beta updates.",
-        body: `Mental model: each arm carries a belief distribution over its unknown success rate, and the learner rolls one imagined rate per arm, favouring arms that plausibly could be best in proportion to how plausible that is. Formal rule: for Bernoulli rewards place a Beta(alpha, beta) prior on mu_a, conventionally Beta(1, 1) uniform; after s successes and f failures the posterior is Beta(1 + s, 1 + f); sample theta_a from each posterior and pull argmax theta_a. Derivation: the Bernoulli likelihood is proportional to mu^s (1 - mu)^f times the Beta density proportional to mu^{alpha-1} (1-mu)^{beta-1}, giving posterior proportional to mu^{alpha+s-1} (1-mu)^{beta+f-1}, which is Beta(alpha + s, beta + f) by recognition of the Beta form, the conjugacy that makes updating a matter of adding counts. Numbers: 3 successes and 1 failure from Beta(1,1) give Beta(4, 2), posterior mean 4/(4+2) = 0.6667 and variance alpha beta/((alpha+beta)^2 (alpha+beta+1)) = 8/(36 times 7) = 0.0317, standard deviation 0.178. Trap: Thompson sampling needs a reward model whose posterior means something; applying Beta-Bernoulli sampling to continuous rewards with different supports requires a different likelihood, and mis-specified posteriors produce exploration rates unrelated to true uncertainty. Prior sensitivity arithmetic: a single success from a Beta(1, 1) prior gives Beta(2, 1) with mean 2/3 = 0.6667, but its variance is 2 times 1 divided by ((3)^2 times 4) = 2/36 = 0.0556, standard deviation 0.236, so the posterior still places substantial mass below 0.3. Treating the mean 0.6667 as certain after one success would stop exploring an arm whose plausible range spans most of [0, 1]. Trap: posterior means from tiny samples look decisive in dashboards precisely because the variance column that would expose the doubt is usually omitted.`,
-      },
-      {
-        title: "Context, delay, drift, and safety each break one clean assumption of the basic model.",
-        body: `Mental model: the basic bandit is a row of identical slot machines in a sealed room, while production is a row of machines whose payout rates depend on who is playing, change when the room is renovated, and where some levers must never be pulled during the test. Formal rule for the contextual extension: each round arrives with a context x_t, arm means become mu_a(x_t), and the policy maps context to arm choice, with regret measured against the best arm for that context. Consequences per violated assumption: delay means recent pulls have unknown rewards, so counts n_a understate committed exploration and the policy can over-pull an arm whose verdict is pending; drift means old rewards estimate a mean that no longer exists, favouring discounted or sliding-window averages that forget; safety constraints forbid arms with unacceptable downside regardless of exploration value, turning the objective into constrained optimisation. Numbers for drift forgetting: rewards 1, 1, 1, 0, 0, 0 under an equally weighted mean give 0.5, while a window of the last three gives 0.0, and the windowed figure describes the current arm while the lifetime figure describes its history. Trap: importing a stationary bandit into a drifting production system produces confident exploitation of a stale favourite, with regret attributed to bad luck rather than to a violated modelling assumption. Safety arithmetic shows why a constraint is separate from the mean: an arm paying 1 with probability 0.99 and -100 with probability 0.01 has expected reward 0.99 times 1 + 0.01 times (-100) = 0.99 - 1.00 = -0.01, below a safe arm paying 0.5 always. A learner that tracked only the success rate 0.99 would rank the dangerous arm first, while the expected-reward ranking already rejects it, and a safety rule additionally forbids it during exploration before enough samples exist to estimate the -100 tail at all. Trap: constraints that cap pull share for risky arms change the achievable regret, so the constrained optimum, not the unconstrained mu*, is the honest benchmark.`,
-      },
-      {
-        title: "Regret decomposes into per-arm gaps times expected pull counts.",
-        body: `Mental model: the total price of learning is a bill itemised by arm, where each suboptimal arm charges its quality gap for every pull the learner spends on it, so the cheapest learner is the one that buys information about expensive mistakes with very few pulls. Formal rule: with gap Delta_a = mu* - mu_a for arm a, pseudo-regret over T rounds equals the sum over rounds of Delta_{a_t}, and taking expectations gives E[R_T] = sum over a of Delta_a times E[n_a(T)], where n_a(T) is the number of pulls of arm a in T rounds. Derivation: each round contributes exactly mu* - mu_{a_t} to pseudo-regret by definition, grouping rounds by the arm pulled converts the sum over rounds into a sum over arms of gap times count, and linearity of expectation carries the identity to expected counts without any independence assumption between rounds. Numbers: arms with means 0.8, 0.5, 0.6 have gaps 0, 0.3, and 0.2. If a policy spends expected pulls 1000 on the 0.5 arm and 100 on the 0.6 arm over its first rounds, expected pseudo-regret is 1000 times 0.3 + 100 times 0.2 = 300 + 20 = 320, dominated by the arm pulled most despite its larger gap making each pull dearer. The UCB pull bound follows the same bookkeeping: a suboptimal arm keeps winning the index only while its bonus sqrt(2 ln t / n_a) can exceed its gap, requiring more than n_a above 2 ln t / Delta_a squared before the bonus falls below the gap, which yields pulls of order ln T / Delta_a squared in the standard analysis. Trap: a policy can identify the best arm correctly while accumulating large regret getting there, so final identification and cumulative regret are different scorecards and both must be reported.`,
-      },
-      {
-        title: "Gaussian rewards replace Beta conjugacy with a precision-weighted posterior mean.",
-        body: `Mental model: with continuous payouts the belief about an arm's mean is a bell curve that sharpens with observations, and Thompson sampling draws one plausible mean from that curve per arm exactly as in the Bernoulli case, only the belief family changes. Formal rule: place a Normal(mu_0, sigma_0 squared) prior on the arm mean mu, assume rewards are Normal(mu, sigma squared) with known noise variance sigma squared, and after n observations with sample mean x-bar the posterior is Normal with precision 1/sigma_0 squared + n/sigma squared and mean equal to the precision-weighted average of mu_0 and x-bar. Derivation: the Normal likelihood for n observations contributes a quadratic in mu centred at x-bar with precision n/sigma squared, the Normal prior contributes a quadratic centred at mu_0 with precision 1/sigma_0 squared, and the product of two Gaussians is a Gaussian whose precision is the sum of precisions and whose mean weights each centre by its precision. Numbers: prior mean mu_0 = 0.5 with prior variance 0.04, so prior precision is 25. Four observations have sample mean 0.7 and known noise variance 0.25, contributing precision 4/0.25 = 16. Posterior precision is 25 + 16 = 41, posterior variance 1/41 = 0.0244, and posterior mean is (25 times 0.5 + 16 times 0.7)/41 = (12.5 + 11.2)/41 = 23.7/41 = 0.578. The data moved the mean only partway from 0.5 toward 0.7 because the prior precision 25 exceeds the data precision 16. Trap: known noise variance is doing real work in this derivation; with unknown variance the posterior is a Student-t form with heavier tails, and sampling from the Normal formulas with a guessed variance understates doubt exactly where observations are few.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Epsilon-greedy trace over five rounds with three arms.",
-        body: `Setup: arms A, B, C, epsilon = 0.2 fixed for this trace, all counts and means start at 0 with unpulled arms treated as exploration targets on random draws. Round 1: random draw selects B, reward 1. Counts: B n = 1, mean 1.0. Round 2: greedy branch selects B (mean 1.0 is highest), reward 0. B mean updates 1 + (0 - 1)/2 = 0.5, n = 2. Round 3: random draw selects A, reward 0. A n = 1, mean 0.0. Round 4: random draw selects C, reward 1. C n = 1, mean 1.0. Round 5: greedy branch selects C (mean 1.0 beats B at 0.5 and A at 0.0), reward 1. C mean updates 1 + (1 - 1)/2 = 1.0, n = 2. Solution state after five rounds: A (n = 1, mean 0.0), B (n = 2, mean 0.5), C (n = 2, mean 1.0), with explore draws at rounds 1, 3, 4 supplying the information that the greedy draws at rounds 2 and 5 consumed. Lesson visible in the trace: every greedy decision is only as good as the random investment that preceded it, and B's early lead at round 2 was an artefact of one sample, corrected only because exploration continued.`,
-      },
-      {
-        title: "UCB at round 100 chooses the least-pulled arm, then keeps choosing it until its count grows.",
-        body: `Setup from concept four: t = 100, A mean 0.60 n = 25 index 1.2070, B mean 0.70 n = 50 index 1.1292, C mean 0.55 n = 10 index 1.5097. Step 1: UCB pulls C. Step 2: C yields reward 0, so its mean becomes (10 times 0.55 + 0)/11 = 5.5/11 = 0.5 with n = 11. Step 3, recompute at t = 101 with ln 101 = 4.6151, doubled = 9.2302: A bonus sqrt(9.2302/25) = sqrt(0.3692) = 0.6076, index 1.2076; B bonus sqrt(9.2302/50) = sqrt(0.1846) = 0.4297, index 1.1297; C bonus sqrt(9.2302/11) = sqrt(0.8391) = 0.9160, index 0.5 + 0.9160 = 1.4160. Step 4: C still has the largest index, so UCB pulls C again despite two pieces of evidence against it in its last pulls. Solution: repeated C pulls are correct UCB behaviour, because each C pull raises n_C and lowers its bonus roughly like 1/sqrt(n_C), while the ln t term nudges every bonus upward slowly, guaranteeing C is revisited until its bound falls below the rivals. Lesson: UCB exploration is directed and self-terminating per arm, unlike epsilon-greedy's uniform tax, and the trace shows the mechanism rather than merely naming it.`,
-      },
-      {
-        title: "Thompson posterior arithmetic and the regret cost of a fixed exploration rate.",
-        body: `Setup part one, posteriors: arm A has 3 successes and 1 failure from a Beta(1, 1) prior, giving Beta(4, 2) with mean 0.6667. Arm B has 7 successes and 3 failures, giving Beta(8, 4) with mean 8/12 = 0.6667. Arm C has 0 successes and 0 failures, giving Beta(1, 1) with mean 0.5 and variance 1/12 = 0.0833, standard deviation 0.289. Step 1: A and B tie on posterior mean but B is far more certain, since its variance is 8 times 4/(12^2 times 13) = 32/1872 = 0.0171 against A's 0.0317. Step 2: one Thompson round draws theta_A = 0.72, theta_B = 0.61, theta_C = 0.55 as a stated scenario draw; the argmax is A, so A is pulled. Solution part one: the draw, not the mean ranking, decides, and C's wide posterior gives it a real chance to win rounds despite the lowest mean, which is exactly the directed exploration required. Setup part two, regret floor: as computed in concept three, K = 4 arms, epsilon = 0.1, best mean 0.8, others 0.5, gives expected exploration regret 0.0225 per round and 225 units over 10,000 rounds. Lesson: Thompson sampling spends its exploration where posterior mass says the best arm might hide, while fixed epsilon-greedy spends a constant 2.25 percent of rounds on random arms forever; decaying epsilon or posterior sampling removes the floor only by keeping exploration proportional to remaining doubt.`,
-      },
-      {
-        title: "Pseudo-regret of a ten-round pull sequence, itemised by arm.",
-        body: `Setup: true arm means are best arm 0.8, arm X mean 0.5, arm Y mean 0.6, so gaps are 0, 0.3, and 0.2 respectively. A policy pulls, in order over ten rounds: Y, X, best, Y, best, X, best, best, Y, best. Step 1, per-round pseudo-regret: Y contributes 0.2, X contributes 0.3, best contributes 0, repeating in the order 0.2, 0.3, 0, 0.2, 0, 0.3, 0, 0, 0.2, 0. Step 2, sum: 0.2 + 0.3 + 0.2 + 0.3 + 0.2 = 1.2, grouping the three Y pulls at 3 times 0.2 = 0.6 and the two X pulls at 2 times 0.3 = 0.6. Step 3, counts check: final counts are best 5, Y 3, X 2, totalling 10 rounds, and 5 times 0 + 3 times 0.2 + 2 times 0.3 = 1.2, matching the round-by-round sum. Step 4, average price: 1.2/10 = 0.12 reward units per round over this window, which should fall toward zero as the policy concentrates pulls on the best arm. Solution: cumulative pseudo-regret 1.2 after ten rounds. Lesson: pseudo-regret prices pulls by true gaps regardless of realised luck, so a lucky suboptimal pull still charges the bill and an unlucky best-arm pull charges nothing, separating decision quality from reward noise.`,
-      },
-    ],
-    exam: [
-      {
-        question: "Practice scenario: a team deploys epsilon-greedy with epsilon = 0.1 for a layout test, finds the best layout within a week, and keeps the policy running for a year. Traffic is steady. What is wrong with leaving it unchanged?",
-        answer: "Practice solution: the policy pays a permanent exploration tax. With K layouts, each suboptimal layout keeps receiving probability epsilon/K forever, so if the best layout beats others by average gap g, expected regret grows linearly at rate epsilon times (roughly) the average gap weighted by those masses; for K = 4, epsilon = 0.1, gap 0.3 for three rivals, the cost is 0.0225 reward units per visitor and 225 units per 10,000 visitors, indefinitely. Wrong approaches: the estimate quality is not the issue, since the best arm is already identified; raising epsilon to learn faster in week one worsens the year-long tax. Correct responses: decay epsilon toward 0 only after counts are large enough that the ranking is statistically settled, switch to UCB or Thompson sampling whose exploration shrinks with doubt, or freeze the winner and run a separate small exploration budget with explicit regret accounting. Deployment bandits need an exploration budget line item, not a constant. Quantified correction: freezing the winner after the identification week removes the 0.0225 units per visitor exploration charge computed for K = 4 and epsilon = 0.1, saving 225 units per 10,000 visitors while forfeiting ongoing detection of layout drift. The honest deployment choice therefore pairs the freeze with a small separately budgeted exploration allocation whose regret cost, epsilon times average gap per round, is written into the experiment accounting rather than hidden inside a permanent epsilon.",
-      },
-      {
-        question: "Practice scenario: UCB indexes exceed 1.0 for Bernoulli arms, and a reviewer files a bug report saying predicted reward probabilities cannot exceed 1. Resolve the report.",
-        answer: "Practice solution: no bug exists. The UCB index is mu_hat + sqrt(2 ln t / n), an upper confidence bound, not a probability prediction; the bonus is an uncertainty radius valid for rewards in [0, 1] and may push the index above 1 whenever an arm is under-sampled relative to ln t. In the worked trace, arm C at n = 10 and t = 100 has index 1.5097 while its mean is 0.55, illustrating that the excess is entirely the exploration bonus. Wrong approaches: clipping the index at 1.0 breaks the algorithm, because several arms would tie at the clip and the selection among them becomes arbitrary exactly where uncertainty is highest; reporting the index as a forecast to stakeholders compounds the confusion. Correct responses: document the index as a bound, log mean and bonus as separate columns, and if a probability-valued display is required, show the posterior mean from a Beta model alongside the UCB selection rule rather than conflating the two quantities. Tie-break arithmetic shows the damage from clipping: two arms with indices 1.51 and 1.13 both clip to 1.0, so selection between them becomes an artefact of list ordering exactly in the high-uncertainty regime where the index exists to discriminate. The unclipped gap of 0.38 carries the decision-relevant information, and discarding it converts a principled rule into an arbitrary one while appearing to fix a non-existent bug.",
-      },
-      {
-        question: "Practice scenario: a production bandit shows excellent cumulative reward for three months, then degrades steadily while its counts keep growing and its favourite arm's empirical mean barely moves. Logs reveal reward events arrive about a day after the action. Diagnose.",
-        answer: "Practice solution: two stacked defects. The one-day delay means the policy acts on stale counts, repeatedly pulling arms whose pending verdicts are invisible, so committed exploration is under-counted. The barely moving empirical mean over growing counts signals drift: the lifetime average is dominated by historical rewards from a regime that may have ended, so the policy exploits a favourite whose current mean has fallen. Wrong approaches: increasing epsilon treats the symptom by adding random pulls while the estimator still averages across regimes; a larger count is evidence of tenure, not of current quality. Correct responses: account for pending pulls by treating in-flight actions as pseudo-counts or by batching updates per delay window, replace lifetime averages with discounted or sliding-window estimates matched to the drift timescale, and monitor recent-window reward per arm beside the lifetime figure so divergence between them raises an alarm. Each violated assumption, here stationarity and immediacy, needs its own repair. Pending-pull arithmetic separates the delay defect from drift: if 50 pulls are in flight with rewards not yet arrived and counts ignore them, the policy sees n_a understated by up to 50 for the affected arm, its UCB bonus sqrt(2 ln t / n_a) correspondingly overstated, and it keeps pulling an arm whose verdict is already committed many times over. Pseudo-counts for in-flight pulls repair the bonus, while a sliding window over arrived rewards repairs the stale mean, and neither repair substitutes for the other.",
-      },
-    ],
-    cheat: [
-      "Bandit = one-state MDP; Q*(a) = mu_a; regret R_T = T mu* - sum mu_{a_t}.",
-      "Incremental mean: mu_hat += (x - mu_hat)/n with n incremented first for that arm.",
-      "Epsilon-greedy greedy mass = 1 - epsilon + epsilon/K; fixed epsilon means linear regret floor.",
-      "UCB index = mu_hat + sqrt(2 ln t / n_a); unpulled arms go first.",
-      "Index above 1 is a bound, not a probability; never clip it.",
-      "Thompson Bernoulli: Beta(1+s, 1+f); pull argmax of one posterior draw per arm.",
-      "Posterior mean ties do not imply equal certainty; variance separates exploration needs.",
-      "Contextual bandits: mu_a(x); delay needs pending-count handling; drift needs forgetting.",
-      "Judge policies by cumulative regret over rounds, not by final identification alone.",
-      "Expected regret = sum over arms of gap_a times E[n_a(T)]; the best-arm identification can be right while regret is large.",
-      "Gaussian Thompson: posterior precision adds prior precision and n/sigma squared; unknown variance needs heavier tails.",
-    ],
-    recap: `A multi-armed bandit reduces sequential choice to estimating K unknown reward means under a regret metric that prices every suboptimal pull. Epsilon-greedy explores uniformly and pays a permanent tax at fixed epsilon, UCB explores by an optimism bonus that shrinks with each arm's count, and Thompson sampling explores in proportion to posterior doubt through Beta-Bernoulli conjugacy. All three assume stationary, immediate, context-free rewards; production delay, drift, context dependence, and safety constraints each invalidate a specific assumption and demand pseudo-counts, forgetting factors, contextual models, or constraints in place of the textbook rule.`,
-    code: {
-      title: "UCB1 bandit over Bernoulli arms",
-      language: "python",
-      code: `import math
-import numpy as np
-
-def ucb1_select(counts, means, t):
-    # counts[a] pulls so far; means[a] empirical mean reward; t current round (1-based)
-    for a in range(len(counts)):
-        if counts[a] == 0:
-            return a
-    bonuses = [math.sqrt(2 * math.log(t) / counts[a]) for a in range(len(counts))]
-    indexes = [means[a] + bonuses[a] for a in range(len(counts))]
-    return int(np.argmax(indexes))
-
-def pull_update(counts, means, arm, reward):
-    counts[arm] += 1
-    means[arm] += (reward - means[arm]) / counts[arm]`,
-      explanation: "Unpulled arms are selected first, guaranteeing initial coverage. Afterwards the index adds the Hoeffding-style bonus sqrt(2 ln t / n_a) to each empirical mean, and the incremental mean update maintains mu_hat in O(1) memory per arm.",
-    },
-    diagram: {
-      title: "Bandit decision loop",
-      caption: "Estimate each arm, add an exploration incentive, pull one arm, update that arm only.",
-      mermaid: `flowchart LR
-  E[Estimates and counts per arm] --> S[Selection rule]
-  S --> P[Pull chosen arm]
-  P --> R[Observe reward]
-  R --> E`,
-    },
-  },
-  "ai-ml-reinforcement-learning-imitation-learning-behavior-cloning-and-its-limits": {
-    intro: `A new technician learns a repair bay by shadowing a master technician: watching the master's hands, copying each movement immediately, and improving over a shift of supervised practice. Nobody writes down a scoring function for a perfect repair, and nobody describes the physics of every fault; the knowledge travels through demonstrated behaviour, and the apprentice's first solo jobs reveal gaps that demonstrations never covered, because the apprentice's own small errors lead the work into situations the master never entered. Imitation learning is that apprenticeship for software agents: fit a policy to expert state-action pairs, then confront the distribution shift created when the learner's own errors compound across a long task. Behaviour cloning, the supervised reduction of imitation, is the starting point and the cautionary tale in one package. This chapter derives the cloning objective, proves how error compounds quadratically in horizon under stated assumptions, shows the multimodal averaging failure with numbers, and develops DAgger-style correction as the principled repair.`,
-    prereq: `Recall Regression and Classification for supervised loss functions: cross-entropy for discrete actions and squared error for continuous actions, since behaviour cloning is supervised learning on expert pairs. Recall MDPs and Dynamic Programming for policy pi, policy-induced state distributions, and horizon H as a step count. Recall Model Selection and Evaluation for held-out evaluation, with the twist here that held-out expert states are the wrong test distribution. The single idea to carry forward is covariate shift: deployment inputs differ in distribution from training inputs when the learner's own actions generate them. If policy-induced distributions feel unfamiliar, revisit MDPs and Dynamic Programming first.`,
-    foundations: `An expert policy pi_E maps states to actions, or to distributions over actions, and generates demonstration trajectories tau = (s_0, a_0, s_1, a_1, ...) of length H, the horizon. The demonstration dataset D_BC contains state-action pairs (s_i, a_i) sampled from those trajectories. Behaviour cloning (BC) fits a learner pi_theta by supervised learning: for discrete actions minimise average negative log-likelihood -log pi_theta(a_i|s_i), for continuous actions typically minimise mean squared error between pi_theta(s_i) and a_i. Let d^pi_t denote the distribution over states at step t when following policy pi, and d^pi its average over t. Training inputs come from d^{pi_E}; deployment inputs come from d^{pi_theta}, and the gap between those distributions is covariate shift, here policy-induced. A common performance measure is expected total cost or negative return over H steps under pi_theta, compared against pi_E. Assumptions of the basic analysis: the expert is fixed and observable, demonstrations sample the expert's own state distribution, and the learner class can represent the expert's action mapping on visited states. Edge cases: multimodal experts who choose between two valid actions in the same state, partially observable experts using information the learner cannot see, and tasks where no corrective expert is available after deployment begins. In continuous control the expert action is a vector, the learner output is a vector of the same dimension, and the loss compares corresponding coordinates, whereas in discrete control the learner outputs a probability over actions and the expert action selects one term of the cross-entropy loss.`,
-    concepts: [
-      {
-        title: "Behaviour cloning is supervised learning whose inputs the learner later generates itself.",
-        body: `Mental model: an apprentice graded only on worksheets copied from the master's desk performs well on worksheets, while solo work presents the apprentice's own handwriting, own mistakes, and own starting positions, none of which the worksheets contained deliberately. Formal rule: BC minimises E over (s, a) pairs sampled from expert trajectories of loss(pi_theta(s), a), and performance is then measured under states sampled from d^{pi_theta}. Derivation of the mismatch: the training expectation is taken under d^{pi_E} by construction of the dataset, while the deployment expectation is taken under d^{pi_theta}, and supervised generalisation guarantees transfer between distributions only when the deployment distribution is covered by training data with comparable density. Numbers: suppose BC achieves per-state action error rate epsilon = 0.02 measured on held-out expert states, a number that says the learner imitates the expert on the expert's road two percent of the time imperfectly, and says nothing yet about states off that road. Trap: a held-out expert-state validation set estimates the wrong quantity for deployment risk, because the states that determine success are those the learner reaches after its own first deviation.`,
-      },
-      {
-        title: "Compounding error grows with the square of horizon under a per-step error rate.",
-        body: `Mental model: a hiker who drifts off trail each hour accumulates position error, and once off trail the markers no longer correct it, so distance from the route grows faster than hourly drift times hours. Formal rule: let epsilon bound the probability that the learner's action differs from the expert's at a state visited by the expert, and let delta_t be the probability that the learner's state at step t has diverged from an expert trajectory. Derivation: divergence at step t + 1 can arise from divergence already present at step t, or from a fresh error at step t while still on the expert path, giving the recurrence delta_{t+1} <= delta_t + epsilon with delta_0 = 0, hence delta_t <= t epsilon by induction. The expected number of diverged steps within horizon H is at most sum over t of t epsilon = epsilon H(H - 1)/2, where the sum of 0 to H - 1 equals H(H - 1)/2. Numbers: H = 20 and epsilon = 0.01 give at most 1.9 diverged steps; H = 10 gives 0.45, so doubling horizon multiplies the bound by 1.9/0.45 = 4.22. Trap: the bound assumes costs stay bounded after divergence and that epsilon describes expert-state behaviour; it is a worst-case accounting identity under stated assumptions, not a prediction that every task degrades at that rate. Hand-verified trace at epsilon = 0.02: the divergence bound delta_t <= t epsilon gives 0.02 at t = 1, 0.10 at t = 5, 0.20 at t = 10, and 0.40 at t = 20, reaching 1.00 at t = 50, the largest value a probability bound can usefully take. The expected diverged-step bound at H = 50 is 0.02 times 50 times 49/2 = 0.02 times 1225 = 24.5 steps. At H = 10 the same epsilon gives 0.02 times 45 = 0.9 steps, and 24.5/0.9 = 27.2, so a fivefold horizon extension multiplies the bound by about twenty-seven because the factor is H(H - 1)/2 rather than H. If a diverged step costs c = 3 units, where a unit is the cost unit already used in the performance measure, the cost bounds become 3 times 24.5 = 73.5 units at H = 50 against 3 times 0.9 = 2.7 units at H = 10. A second, separate scenario model shows survival pressure without invoking the bound: if fresh errors were independent with probability 0.02 each step, the probability of no fresh error in 50 steps would be 0.98^50 = 0.3642, so at least one fresh error would occur with probability 1 - 0.3642 = 0.6358, against 0.98^10 = 0.8171 and an at-least-one probability of 0.1829 at H = 10.`,
-      },
-      {
-        title: "MSE cloning averages modes, so a two-valued expert can teach an invalid action.",
-        body: `Mental model: a driver who must steer either left around an obstacle or right around it, and averages the two demonstrations, drives straight into the obstacle with great statistical confidence. Formal rule: under squared-error loss the optimal constant predictor for action a in a given state is the conditional mean E[a|s], which need not be an action any expert ever took. Derivation with numbers: in state s the expert steers left, a = -1, half the time and right, a = +1, half the time, both valid. The mean is 0.5 times (-1) + 0.5 times (+1) = 0, straight ahead into the obstacle. The squared error at the mean prediction is 0.5 times (0 - (-1))^2 + 0.5 times (0 - 1)^2 = 0.5 + 0.5 = 1.0, while predicting either mode gives error 0.5 times 0 + 0.5 times (2)^2 = 2.0, so MSE actively prefers the invalid action. Fixes follow the loss choice: classification over discretised actions, mixture-density heads, or diffusion-style action generators represent both modes and sample one coherently. Trap: reporting low validation MSE can certify the averaging failure, because the averaged action scores best on the very metric that caused it.`,
-      },
-      {
-        title: "Hidden expert information and causal confounding make some demonstrations unlearnable as stated.",
-        body: `Mental model: a master technician reacts to a sound the apprentice cannot hear and to a gauge the apprentice cannot see, so the apprentice's copy policy receives the same visible state with different expert actions depending on invisible facts. Formal rule: when the expert acts on variables absent from the learner's observation, the mapping from learner state to expert action is stochastic with irreducible variance, and no learner using only the visible state can match the expert's conditional action distribution exactly. Derivation: write the expert action as a function of (visible state s, hidden variable h); marginalising over h given s yields a distribution over actions whose entropy is positive whenever h changes the action, and squared-error cloning then targets its mean, compounding the averaging failure of concept three. Numbers: if h flips the expert between actions -1 and +1 with equal probability and is invisible, the best MSE clone predicts 0 with error 1.0 as computed before, and per-step mismatch epsilon against the realised expert action is 1.0 in the worst case, inflating the compounding bound of concept two to uselessness. A parallel failure is causal confounding, where the expert's action correlates with a visible cue that does not cause the right outcome, and the clone learns the cue. Trap: enlarging the learner network cannot repair missing inputs; observability must be fixed in the state definition or the hidden variable must be inferred from history.`,
-      },
-      {
-        title: "DAgger repairs distribution shift by labelling the learner's own visited states.",
-        body: `Mental model: instead of only watching the master at the master's bench, the apprentice does solo practice, the master inspects the apprentice's actual work-in-progress, and corrects the exact situations the apprentice wandered into. Formal rule: iterate rounds of (1) roll out the current learner pi_theta, (2) query the expert for its action on every visited state, (3) aggregate the new labelled pairs into the training dataset, (4) retrain BC on the growing aggregate. Derivation of the benefit: training states become a mixture covering d^{pi_theta} for successive thetas, so the per-step error epsilon in concept two is now measured on the distribution where errors actually occur, and the compounding recurrence loses its quadratic term under the standard analysis assumptions, leaving error growth linear in horizon. Numbers for data planning: an initial expert dataset of 1,000 pairs, then three rollout rounds each adding 1,000 learner-visited pairs, gives aggregate sizes 1,000, 2,000, 3,000, 4,000 labelled states across rounds, with expert query cost concentrated on the rounds after deployment behaviour exists to be labelled. Trap: DAgger requires a queryable expert, safe learner rollouts, and the ability to reset or restart episodes; in settings where any of the three fails, a different correction strategy, such as recovery demonstrations or a learned fallback policy, must substitute. Round arithmetic at a fixed horizon H = 20 shows the mechanism in the bound's own units: if disagreement on learner-visited states were epsilon = 0.04 before aggregation, the diverged-step bound would be 0.04 times 190 = 7.6 steps; if aggregation rounds brought learner-state disagreement to epsilon = 0.01, the bound would fall to 0.01 times 190 = 1.9 steps, a reduction of 5.7 steps from a fourfold epsilon reduction. The numbers are scenario inputs to the formula, not promised round outcomes; the derivation requires measuring epsilon on learner-visited states each round, because an expert-state epsilon can stay at 0.02 while the learner-state value remains 0.04.`,
-      },
-      {
-        title: "Perturbed expert demonstrations teach recovery, not only clean-road behaviour.",
-        body: `Mental model: a driving instructor who demonstrates only on an empty straight road leaves the learner with no rehearsed response to a lane offset, while deliberate small offsets during instruction create named recovery situations with a demonstrated route back to the lane. Formal rule: let D_clean denote expert state-action pairs from unperturbed expert trajectories, let kappa denote a perturbation process that maps a state to a nearby state or perturbs one executed action so the following state is offset, and let D_pert denote expert pairs collected at those offset states showing the recovery action. Training uses the union D_clean together with D_pert, and the BC loss is averaged over the union, so part of the gradient pressure is spent on recovery behaviour away from the clean expert road. Derivation: clean-only training labels the expert road while deployment deviations land off that road, where the cloning error rate was never measured; perturbed pairs label a surrounding region that the first deviation is likely to enter. In dataset arithmetic, 1,000 clean pairs plus 500 perturbed pairs give 1,500 pairs, and perturbed pairs carry weight 500/1500 = 1/3 of a uniformly averaged loss. In a recovery scenario, let p_rec be the probability that the learner takes the expert recovery action at a perturbed state; after three independent recovery opportunities the probability of still being unrecovered is (1 - p_rec)^3, which is 0.343 at p_rec = 0.3 and 0.001 at p_rec = 0.9, a factor of 343 in this scenario. Trap: kappa that is weaker than deployment deviations leaves the visited offset region unlabelled, while kappa that is stronger can create states no recovery exists for or states deployment never reaches, spending expert effort and model capacity where they buy no safety. Perturbation also differs from DAgger: DAgger labels states the learner naturally visits, whereas kappa synthesises deviations around expert trajectories whether or not the current learner would make exactly those errors.`,
-      },
-      {
-        title: "Imitation fits the expert's policy; inverse reinforcement learning fits a reward instead.",
-        body: `Mental model: cloning a driver's steering copies the visible skill, while inferring why the driver brakes at certain moments recovers an internal scoring function that could choose among unfamiliar roads the driver never showed. Formal rule: behaviour cloning estimates pi_E directly; inverse reinforcement learning (IRL) infers a reward function R such that pi_E is near-optimal for R, then optimises a policy for R by ordinary RL. Derivation of the trade: BC needs no reward specification and trains in one supervised pass, inheriting the expert's support limits; IRL compresses demonstrations into R, which can generalise to states the expert never visited, at the price of an ill-posed inference, since many rewards rationalise the same policy, including the trivial reward that is zero everywhere and makes every policy optimal. Numbers anchoring the ambiguity: with demonstrations only showing actions -1 and +1 equally valid in a state, a reward assigning 1 to both modes and 0 to the mean action 0 rationalises the data, as does a reward assigning 1 to mode -1 and 0.9 to mode +1 with correspondingly different optimal policies off the demonstrated states. Trap: claiming IRL has recovered the expert's true objective overstates identifiability; demonstrations constrain the reward only up to equivalence classes that agree on demonstrated behaviour.`,
-      },
-    ],
-    worked: [
-      {
-        title: "Behaviour-cloning loss for a small discrete-action dataset.",
-        body: `Setup: three expert state-action pairs with learner probabilities on the expert's action equal to 0.8, 0.5, and 0.2 respectively, discrete actions so loss is negative log-likelihood. Step 1, per-pair losses: -log(0.8) = 0.2231, -log(0.5) = 0.6931, -log(0.2) = 1.6094. Step 2, mean loss: (0.2231 + 0.6931 + 1.6094)/3 = 2.5256/3 = 0.8419. Step 3, interpretation: the pair with probability 0.2 contributes 1.6094/2.5256 = 63.7 percent of the total loss sum, so gradient pressure concentrates on the worst-explained state, which is the intended behaviour of cross-entropy under a softmax policy. Step 4, contrast with a probability of 0.8 everywhere: mean loss would be 0.2231, showing the scale a well-fit clone approaches on expert-distribution states. Solution: mean BC loss 0.8419 on this toy dataset. Lesson tied to concept one: this validation number certifies imitation on expert-visited states only; the compounding analysis governs what happens after the learner leaves those states, and the two quantities must never be reported as one.`,
-      },
-      {
-        title: "Compounding bound computed for two horizons and read as expected diverged steps.",
-        body: `Setup: per-step expert-state error rate epsilon = 0.01 treated as a scenario parameter, cost counted in diverged steps, bound epsilon H(H - 1)/2 from concept two. Step 1, H = 10: sum of t over t = 0 to 9 equals 45, bound = 45 times 0.01 = 0.45 expected diverged steps. Step 2, H = 20: sum of t over t = 0 to 19 equals 190, bound = 190 times 0.01 = 1.90 expected diverged steps. Step 3, ratio check: 1.90/0.45 = 4.2222, and the closed form ratio is (20 times 19)/(10 times 9) = 380/90 = 4.2222, matching. Step 4, sensitivity: halving epsilon to 0.005 at H = 20 gives 0.95, exactly half, so bound is linear in epsilon and quadratic-scale in H through the H(H - 1) factor. Solution: expected diverged steps bounded by 0.45 at horizon 10 and 1.90 at horizon 20 for epsilon = 0.01, before any per-step cost weighting. Lesson: short tasks forgive mediocre cloning while long tasks punish the same clone, which is why BC success on short-horizon benchmarks does not transfer by optimism to long-horizon deployment.`,
-      },
-      {
-        title: "Multimodal regression failure and the mixture fix on the same state.",
-        body: `Setup: state s with expert action -1 in half the demonstrations and +1 in the other half, obstacle straight ahead at action 0. Step 1, MSE-optimal constant: mean = 0.5(-1) + 0.5(1) = 0, squared error = 0.5(1) + 0.5(1) = 1.0. Step 2, MSE at a committed mode, predicting -1 always: error = 0.5(0) + 0.5(4) = 2.0, worse under MSE. Step 3, classification view: discretise actions into bins including -1, 0, +1; a classifier can assign probability 0.5 to -1, 0.0 to 0, 0.5 to +1, with cross-entropy -log(0.5) = 0.6931 per demonstration, and sampling from it executes a valid mode every time. Step 4, mixture-density view: a two-component Gaussian mixture with means -1 and +1, weights 0.5 each, reproduces the expert distribution and a sampled action is near one mode or the other. Solution: MSE cloning drives into the obstacle with the best possible MSE score of 1.0, while probabilistic policies match the expert distribution with per-sample cross-entropy 0.6931 and never sample the invalid mean. Lesson: the action head architecture is a modelling decision about multimodality, and it must be made before training, not patched after collisions.`,
-      },
-      {
-        title: "Resetting a long task bounds compounding segment by segment.",
-        body: `Setup: horizon H = 50 steps, scenario per-step error rate epsilon = 0.02, and cost counted in diverged steps within each segment, where a segment is a contiguous portion of the task between restarts. A reset is a procedure that ends the current segment and restarts the learner from a known start state on the expert road, so the divergence clock restarts only when the start state truly matches the expert-road start distribution. The per-segment bound for a segment of length L is epsilon L(L - 1)/2 from concept two. Step 1, no reset over the full horizon: bound = 0.02 times 50 times 49/2 = 0.02 times 1225 = 24.5 diverged steps. Step 2, reset every 10 steps giving five segments of length 10: each segment bound = 0.02 times 10 times 9/2 = 0.02 times 45 = 0.9 steps, and the total over five segments is 5 times 0.9 = 4.5 steps. Step 3, ratio check: 24.5/4.5 = 5.4444, so genuine restarts every 10 steps cut the bound by a factor of about 5.44 at the same epsilon. Step 4, reset every 5 steps giving ten segments of length 5: each bound = 0.02 times 5 times 4/2 = 0.02 times 10 = 0.2 steps, total 10 times 0.2 = 2.0 steps, against 24.5 without resets. Solution: expected diverged steps bounded by 24.5 without resets, 4.5 with 10-step resets, and 2.0 with 5-step resets under the same scenario epsilon. Lesson: segmentation is powerful precisely because the bound is quadratic-scale in segment length, but the arithmetic is valid only when a reset restores the start distribution; state carried across a boundary, such as battery charge or workpiece position, keeps its own divergence running even if the learner position is placed back at the start.`,
-      },
-    ],
-    exam: [
-      {
-        question: "Practice scenario: a cloned warehouse policy scores 98 percent action agreement on held-out expert data, then fails long routes within minutes of deployment, mostly after small deviations near shelving. The per-step agreement looks identical to a short-route test that succeeds. Diagnose with the compounding relation.",
-        answer: "Practice solution: the evaluation distribution is wrong for the deployment question. Held-out expert states measure epsilon = 0.02 error on the expert's road, while deployment error occurs on learner-visited states after the first deviation, and divergence probability grows as delta_t <= t epsilon, so a long route accumulates diverged steps bounded by epsilon H(H - 1)/2; at epsilon = 0.02 and H = 50 that bound is 0.02 times 1225 = 24.5 diverged steps, against epsilon H = 1.0 divergence incidences, showing why short routes forgive the same per-step error. Wrong approaches: enlarging the network to raise held-out agreement attacks the wrong margin if off-road states remain unlabelled; collecting more expert-only demonstrations deepens coverage of a road the learner is no longer on. Correct responses: add recovery demonstrations from perturbed states, run DAgger-style rounds labelling learner-visited states when an expert or scripted corrector is available, or constrain deployment to short segments with resets between them, and evaluate agreement on learner-rolled trajectories rather than expert-only holdouts. Adding the reset arithmetic from the fourth worked example: splitting a 50-step route into five 10-step segments with genuine restarts changes the bound from 24.5 to 5 times (0.02 times 45) = 4.5 diverged steps, while merely pausing without restoring the start state buys nothing because delta_t continues from its accumulated value rather than returning to 0.",
-      },
-      {
-        question: "Practice scenario: continuous-action cloning trains to very low validation MSE, yet the deployed arm repeatedly drives its end effector through the space between two demonstrated grasp approaches and knocks the workpiece. Identify the mechanism and the fix.",
-        answer: "Practice solution: multimodal averaging under squared error. Two valid approach vectors, say left-offset and right-offset, average to a centre vector that collides, and MSE certifies the average as optimal because the conditional mean minimises expected squared error even when the mean is physically invalid; with modes at -1 and +1 the MSE-optimal prediction is 0 with error 1.0, beating either committed mode at error 2.0. Wrong approaches: more capacity with the same MSE head still converges to the conditional mean; filtering demonstrations to one mode discards valid behaviour and can strand the learner in states where the discarded mode was required. Correct responses: replace the regression head with a probabilistic action distribution, meaning discretised classification, a mixture-density head, or a generative action model that can represent both modes, and sample or select one mode coherently per time step; verify by checking that predicted action distributions place near-zero mass between modes on multimodal states. Mode selection must also be temporally coherent: a mode here is one complete grasp approach to be held for a short segment of the task, where a segment is a contiguous portion of the task ending at a decision point. Resampling between left and right approaches at every control step recreates averaging in time even under a mixture head, because consecutive executed actions can alternate between incompatible approaches; the deployed policy should therefore select one mode for the segment, hold it while the segment runs, and reconsider the mode only at segment boundaries or after a failed attempt is detected.",
-      },
-      {
-        question: "Practice scenario: a hospital asks for a cloning-only treatment policy because no reward function can be written for patient outcomes, but clinicians will correct the system only on states it actually visits during a supervised pilot, and the task horizon is long. Design the training protocol and state its costs.",
-        answer: "Practice solution: the setting is DAgger-shaped: no reward is available for RL, an expert corrector exists for visited states, and long horizon makes compounding the dominant risk, with the diverged-step bound epsilon H(H - 1)/2 punishing pure BC. Protocol: begin with the existing expert demonstrations as the initial aggregate, run the learner in the pilot environment under clinician oversight, query correct actions on visited states, append those pairs to the aggregate, retrain, and repeat while monitoring agreement measured on learner-visited states, which is the metric the compounding bound consumes. Wrong approaches: pure BC on the initial demonstrations ignores distribution shift entirely, and holding out expert states for validation repeats the measurement error from concept one. Costs to state honestly: expert query time per round, safety oversight during rollouts, distribution coverage still limited to pilot-reachable states, and no guarantee outside the corrected envelope; if expert queries become unavailable, the protocol degrades to BC plus recovery data and deployment scope must shrink to horizons the bound tolerates.",
-      },
-    ],
-    cheat: [
-      "BC = supervised learning on expert pairs; deployment inputs come from d^pi_theta, training from d^pi_E.",
-      "Held-out expert agreement estimates epsilon on the expert road, not deployment risk.",
-      "Divergence recurrence delta_{t+1} <= delta_t + epsilon gives expected diverged steps <= epsilon H(H-1)/2.",
-      "Doubling horizon roughly quadruples compounding exposure; halving epsilon only halves it.",
-      "MSE optimum is the conditional mean; multimodal experts make the mean an invalid action.",
-      "Invisible expert inputs create irreducible action variance that capacity cannot repair.",
-      "DAgger: roll out learner, label visited states, aggregate, retrain; error growth becomes linear-scale.",
-      "IRL infers reward up to equivalence; demonstrations do not identify a unique objective.",
-      "Evaluate clones on learner-rolled trajectories, never on expert holdouts alone.",
-      "Perturbation pairs label recovery states around the expert road; a reset restarts delta_t only when it restores the expert-road start state.",
-    ],
-    recap: `Imitation learning reduces policy acquisition to supervised fitting when rewards are unavailable, with behaviour cloning minimising cross-entropy or squared error on expert state-action pairs. The reduction hides a distribution mismatch: training states come from the expert while deployment states come from the learner, so per-step errors compound with expected diverged steps bounded by epsilon H(H-1)/2 under bounded costs. Squared-error cloning additionally averages multimodal experts into invalid actions, and invisible expert inputs impose irreducible variance. DAgger-style aggregation of expert labels on learner-visited states repairs the mismatch where a queryable expert and safe rollouts exist.`,
-    code: {
-      title: "Behaviour cloning loss and one DAgger aggregation round",
-      language: "python",
-      code: `import torch
-import torch.nn.functional as F
-
-def bc_loss(policy_logits, expert_actions):
-    # policy_logits: [batch, n_actions]; expert_actions: [batch] LongTensor
-    return F.cross_entropy(policy_logits, expert_actions)
-
-def dagger_round(policy, env, expert, dataset, rollout_steps):
-    state = env.reset()
-    new_pairs = []
-    for _ in range(rollout_steps):
-        with torch.no_grad():
-            action = policy.act(state)
-        correct = expert.act(state)
-        new_pairs.append((state, correct))
-        state, _, done = env.step(action)
-        if done:
-            break
-    dataset.extend(new_pairs)
-    return dataset`,
-      explanation: "The loss is ordinary cross-entropy over expert actions, which is the whole supervised reduction. A DAgger round rolls out the learner policy, records the expert's action on the states the learner actually visited, and appends those pairs to the aggregate dataset before retraining.",
-    },
-    diagram: {
-      title: "From behaviour cloning to DAgger",
-      caption: "Clone on expert states, then repeatedly label learner-visited states and aggregate.",
-      mermaid: `flowchart LR
-  E[Expert demonstrations] --> BC[Behaviour cloning]
-  BC --> R[Learner rollouts]
-  R --> L[Expert labels visited states]
-  L --> A[Aggregate dataset]
-  A --> BC`,
-    },
-  },
   "ai-ml-reinforcement-learning-offline-reinforcement-learning-learning-from-logged-data": {
-    intro: `A hospital holds five years of treatment logs, a warehouse holds years of robot motion records, and a recommendation platform holds billions of past impressions, yet in none of these places may a learning system freely experiment with the next patient, the next robot shift, or the next reader to gather better data. The data already exists, fixed and finite, generated by earlier policies whose reasoning is only partly recorded. Offline reinforcement learning asks what can be extracted from such logs: which better policy, if any, is identifiable from behaviour somebody else already performed, and how the optimiser must be restrained so it does not hallucinate value for actions the logs never tried. The formal name covers conservative value learning, support-constrained policies, and cautious off-policy evaluation, all unified by one principle: uncertainty about untried actions is not permission to assume they are good. This chapter formalises coverage, derives why importance weights explode with horizon, traces fitted-Q backups into the extrapolation trap with numbers, and sets the evaluation gates a logged-data policy must pass before deployment.`,
-    prereq: `Recall Q-Learning and DQN for off-policy temporal-difference updates and the max operator over next actions, since offline learning reuses that update on a fixed dataset. Recall MDPs and Dynamic Programming for Bellman backups and values outside the training distribution. Recall Model Selection and Evaluation for held-out discipline, and for why validation under the logging policy cannot certify a different policy. The single idea to carry forward is support: a logged dataset evidences only the pairs it contains, in proportion to their frequency. If max-operator bias feels unfamiliar, revisit Q-Learning and DQN first.`,
-    foundations: `An offline dataset D is a fixed set of logged transitions (s, a, r, s prime, done) collected by a behaviour policy pi_b, which may be a human operator, an older software policy, a mixture of historical policies, or unrecorded. The goal is a policy pi, often chosen from a candidate class, that improves on pi_b measured by expected discounted return, without collecting new environment interaction. Coverage means D contains transitions for the state-action pairs that good policies would visit; a common measure is the concentrability ratio comparing state-action visitation under a candidate policy to visitation under pi_b, which must stay bounded for guarantees. Support of pi_b at state s is the set of actions with pi_b(a|s) > 0. Off-policy evaluation (OPE) estimates a candidate policy's value from D alone, using direct methods such as fitted Q evaluation, importance sampling with ratios pi(a|s)/pi_b(a|s), or doubly robust combinations. Offline RL algorithms apply Bellman backups on D while adding pessimism: conservative Q-learning (CQL) penalises Q values for actions outside the data, and behaviour-regularised methods such as TD3+BC constrain the policy toward dataset actions. Assumptions behind the guarantees that do exist: the MDP is stationary, rewards in the log are faithful, and coverage or concentrability bounds hold. Edge cases: nonstationary logging policies break the single pi_b fiction, delayed or censored rewards corrupt transitions, and states absent from D make every estimate an extrapolation.`,
+    intro: `In healthcare, industrial HVAC control, or live financial trading, you **cannot let an RL agent run random online experiments**—yet you already have millions of logged historical decisions! **Offline (Batch) RL** learns a policy better than the historical logger strictly from static logs—by solving the single deadliest trap in offline Q-learning: **extrapolation error on out-of-distribution (OOD) actions**.
+
+| Paradigm | Environment interaction? | Can beat the data logger? | Main hazard |
+|---|---|---|---|
+| Online RL (PPO / SAC) | Live interaction | Yes | Unsafe / slow in real physical/clinical systems |
+| Behavior Cloning | None (offline) | No (capped by demos) | Covariate shift |
+| **Offline RL (CQL / IQL)** | None (offline logs) | **Yes** (trajectory stitching!) | Extrapolation error on unseen actions |`,
+    prereq: `Q-learning, Bellman backups, and Behavior Cloning.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Trajectory stitching | Combine best half of Traj A + best half of Traj B | How offline RL beats **every** individual logged trajectory! |
+| Extrapolation error | Know $\\max_{a'} Q_\\theta(s', a')$ exploits wildly overestimated OOD actions | Never query $Q_\\theta$ on actions absent from the dataset! |`,
+    foundations: `### Why Standard DQN / SAC Explodes on Offline Logs
+
+Suppose your historical dataset never tried action \`a = "set boiler to 900°C"\`. Because the neural net $Q_\\theta(s, a)$ has zero data there, random weights might assign it $Q = +500$! Standard Q-learning's $\\max_{a'}$ operator immediately latches onto that hallucinated OOD action—and in offline RL, the agent can never try it to discover it actually explodes! The hallucinated $+500$ backs up across the entire dataset until Q-values diverge to infinity.
+
+### How CQL and IQL Tame OOD Actions
+
+- **CQL (Conservative Q-Learning)**: Adds a regularizer pushing Q-values **down** on unseen OOD actions while pushing them **up** on real dataset actions—guaranteeing a safe lower bound on true policy value.
+- **IQL (Implicit Q-Learning)**: Even cleaner—**never queries $Q_\\theta$ on an OOD action at all!** Uses expectile regression ($\\tau \\approx 0.7\\text{--}0.8$) over **in-dataset** actions only to estimate the upper envelope of logged behavior, then extracts the policy via advantage-weighted regression!`,
     concepts: [
       {
-        title: "Coverage is the currency of offline learning, and unsupported actions are unpriced risk.",
-        body: `Mental model: a pharmacist may learn from years of dispensing records which of two known drugs worked, but the records contain no information about a third drug never dispensed, and no statistical procedure manufactures that information afterwards. Formal rule: for a candidate policy pi, define the concentrability coefficient as the supremum over state-action pairs of d^pi(s, a)/d^D(s, a), the ratio of visitation under pi to visitation in the dataset; finite coefficients require pi to avoid pairs D never or rarely visited. Derivation: Bellman backup errors at pairs with d^D near zero enter value estimates under pi weighted by d^pi, so total error scales with how much pi relies on thinly evidenced pairs, and an infinite ratio means some pair pi needs has zero evidence. Numbers: a state visited 1,000 times in D with logged action a1 on 990 visits and a2 on 10 visits gives empirical support 0.99 and 0.01; a candidate policy choosing a2 there relies on one percent of the evidence available for a1, and a value estimate for a2 carries roughly sqrt(1/10) = 0.316 standard-error scale in count terms against sqrt(1/990) = 0.032 for a1, ten times the uncertainty at the same state. Trap: dataset size alone is not coverage; a million transitions concentrated on five actions evidence those five actions and say nothing about the sixth.`,
+        title: "Pessimism under uncertainty & trajectory stitching",
+        body: `Online RL uses **optimism** under uncertainty (UCB: try the unknown!). Offline RL flips the rule 180 degrees to **pessimism under uncertainty**: assume any action not supported by the logged dataset is risky, and only stitch together well-supported high-value sub-trajectories.
+
+\`\`\`widget
+{"kind":"rllab","preset":"ppo"}
+\`\`\`
+
+**Predict → Test → Explain.** Think of offline RL's conservatism penalty just like PPO's trust-region clip in the RL lab: keeping the learned policy close to the data-generating behavior policy $\\pi_\\beta$ prevents exploiting model hallucination gaps!
+
+> **Common traps.** Deploying an offline RL policy directly to production because its **internal Q-value** looked high! Always validate offline policies using **Off-Policy Evaluation (OPE)**—such as **Fitted Q Evaluation (FQE)** or **Doubly Robust (DR)** estimators—and run shadow/canary tests before live control.`,
       },
       {
-        title: "Importance sampling reweights logged trajectories and pays exponential variance in horizon.",
-        body: `Mental model: reweighting survey respondents to match a new population works when each respondent's reweighting factor is moderate, and collapses when one rare respondent must stand in for most of the new population. Formal rule: the single-step importance-sampling estimate of a candidate's value weights a logged reward by rho = pi(a|s)/pi_b(a|s); the trajectory estimate weights the whole return by the product of per-step ratios. Derivation: E under pi of return equals E under pi_b of the product of ratios times return, because each action probability ratio corrects the sampling distribution step by step, and the product form follows by induction over steps. Numbers: per-step ratios 2, 2, 2 over three steps multiply to 8, so a logged return of 10 contributes 80 to the estimate; ratios 0.5, 0.5, 0.5 multiply to 0.125, contributing 1.25. Single-step contrast: pi(a|s) = 0.5 against pi_b(a|s) = 0.05 gives rho = 10, and a reward of 6 contributes 60 whenever that rare action appears, while its expectation over pi_b is 0.05 times 60 = 3, the correct pi-weighted contribution, realised with violent variance. Per-decision trace on one logged three-step trajectory sharpens the horizon point: rewards are 1, 2, and 3, the discount factor gamma is 0.9, and per-step ratios rho are 2, 0.5, and 2, where rho at a step is pi(a|s)/pi_b(a|s) for the logged action a at state s. Cumulative products, meaning the product of ratios from step 0 up to the stated step, are 2 after step 0, 2 times 0.5 = 1 after step 1, and 1 times 2 = 2 after step 2. The discounted logged return is 1 + 0.9 times 2 + 0.81 times 3 = 1 + 1.8 + 2.43 = 5.23, and full-trajectory weighting applies the final product 2 to all of it, giving 2 times 5.23 = 10.46. Per-decision weighting instead applies each cumulative product only up to its own reward: 2 times 1 + 1 times (0.9 times 2) + 2 times (0.81 times 3) = 2 + 1.8 + 4.86 = 8.66. The third ratio therefore stops contaminating rewards at steps 0 and 1, which is variance removed without new data, while ratios up to each reward still multiply. Both estimators target the same expectation under coverage, although their finite-sample values differ. Trap: clipping ratios caps variance by surrendering unbiasedness, and self-normalisation trades a different bias; neither creates information about actions pi_b never took, where rho is a division by zero in substance.`,
+        title: "Decision Transformer: RL as conditional sequence modeling",
+        body: `**Decision Transformer** reframes offline RL as pure autoregressive next-action prediction conditioned on a desired **Return-to-Go** ($\\hat{R}_t$): "Given that I want return $+100$ from here, what action should I take?" Stable to train (no Bellman bootstrapping!), though weaker at optimal trajectory stitching than IQL/CQL.`,
       },
       {
-        title: "Fitted Q iteration on logged data queries a maximisation the data may not support.",
-        body: `Mental model: grading students by comparing their answers to the best answer in a rubric the grader invented, where the invented entries were never checked against any real student, lets the grader's imagination, not the students, decide the ranking. Formal rule: fitted Q evaluation or iteration regresses Q(s, a) toward r + gamma max over a prime Q(s prime, a prime) using logged transitions, so every backup performs a maximisation over all actions at s prime, logged or not. Derivation of the trap: the max operator selects the largest current estimate at s prime, and estimates for actions absent from D at s prime are extrapolations of the function approximator, free to be arbitrarily high where no transition ever corrected them; bootstrapping then propagates that phantom maximum into every predecessor value. Numbers: at s prime an untried action z carries extrapolated Q(s prime, z) = 10 while the best logged action carries a data-backed 3; with gamma = 0.9 and r = 0, the backup target for transitions into s prime becomes 9.0 instead of 2.7, an inflation of 6.3 credited to actions that were logged and behaved correctly. Trap: removing the max (SARSA-style evaluation of a fixed candidate) avoids phantom maximisation but then evaluates that candidate rather than improving it, which is an evaluation tool, not a complete offline algorithm.`,
-      },
-      {
-        title: "Pessimism prices untried actions down until the data proves them.",
-        body: `Mental model: a cautious auditor values an unlisted asset at zero until documentation appears, so the portfolio choice reflects evidenced value rather than hoped-for value. Formal rule: conservative penalties lower Q for actions outside the dataset relative to logged actions, as in CQL's term alpha times (average Q over candidate actions at logged states minus average Q over dataset actions), added to the usual TD loss. Derivation of the direction: gradient descent on the penalty decreases Q(s, a) for actions drawn from a broad reference distribution at states s in D and increases Q(s, a_D) for the logged action a_D, so the max operator in later backups faces deflated phantom values and prefers actions with data behind them. Numbers: at a logged state, Q values are 2 and 3 for the two logged actions and 6 and 4 for two unlogged actions; the uniform average over all four actions is (2 + 3 + 6 + 4)/4 = 3.75 and the logged average is 2.5, so with alpha = 0.5 the penalty term adds 0.5 times (3.75 - 2.5) = 0.625 to the loss, pressuring the unlogged 6 downward and logged values upward. Trap: pessimism is a dial, not a virtue; excessive alpha collapses the learned policy back to plain behaviour cloning of D, forfeiting improvement, while alpha near zero restores the extrapolation trap of concept three.`,
-      },
-      {
-        title: "Behaviour-supported policy extraction constrains the actor to actions the data can defend.",
-        body: `Mental model: a trainee pilot is cleared to fly only manoeuvres already demonstrated in the simulator log book, with scoring improvements allowed inside that envelope and free improvisation outside it forbidden. Formal rule: TD3+BC maximises Q(s, pi(s)) normalised by mean absolute Q in the batch, minus a behaviour-cloning term lambda times mean squared distance between pi(s) and the logged action a_D at the same state. Derivation of the trade: the Q term pulls the policy toward estimated improvement, the cloning term pulls it toward dataset actions, and normalising Q makes lambda interpretable across reward scales because the Q gradient is rescaled by 1/mean|Q| before weighting. Numbers in miniature: normalised Q advantage of moving from the logged action scores 0.4 in normalised units while the squared distance cost is 0.25, so with lambda = 1 the net pull is 0.4 - 0.25 = 0.15 in favour of moving; with lambda = 2 the net is 0.4 - 0.5 = -0.1 against moving. Trap: support constraints inherit the behaviour policy's ceiling inside the envelope, so when D contains no good actions in some states, the constrained policy correctly refuses to invent them, and the honest remedy is better data collection design in the next logging period, not a weaker constraint.`,
-      },
-      {
-        title: "Offline evaluation can rank candidates only where logged data overlaps their behaviour.",
-        body: `Mental model: a new examination format can be compared with the old one only on questions both formats actually asked; on novel questions the comparison is speculation dressed as measurement. Formal rule: direct-method OPE (fitted Q evaluation for a fixed candidate pi) estimates value by Bellman regression on D, importance-sampling OPE estimates it by ratio weighting, and doubly robust estimators combine both with an error correction; all three degrade as candidate behaviour drifts from pi_b. Derivation of the failure mode: direct methods extrapolate through the function approximator into candidate-visited regions without data, while importance methods rely on ratios that explode as in concept two, so agreement between two estimators that fail differently is the practical evidence available. Numbers for the diagnostic: if a candidate's action distribution at logged states places probability 0.3 on actions absent from D, then at least 30 percent of its evaluated behaviour is extrapolation under the direct method and undefined under importance sampling, regardless of how many transitions D contains elsewhere. Doubly robust arithmetic in one terminal step shows the correction explicitly: let Vhat(s) be the direct model's estimate of candidate policy pi value at state s, let Qhat(s, a) be the direct model's estimate for the logged action a, and let rho = pi(a|s)/pi_b(a|s). With pi(a|s) = 0.5, pi_b(a|s) = 0.25, logged reward r = 6, Vhat(s) = 2, Qhat(s, a) = 5, and termination after the reward so no successor term enters, the one-sample doubly robust estimate is Vhat(s) + rho times (r - Qhat(s, a)) = 2 + 2 times (6 - 5) = 4. The direct method alone would report 2 from this state, and pure importance weighting of this single draw would report rho times r = 12; the doubly robust sample instead ratio-amplifies the residual r - Qhat(s, a) = 1, the part the direct model missed on the logged action, rather than the whole reward. Over many samples that residual correction removes direct-model bias when ratios stay finite, and its expectation is 0 when Qhat equals the true action value for every action pi_b can sample at s. Trap: low TD error on held-out logged transitions certifies fit to pi_b's distribution, not accuracy for pi; reporting validation TD error as policy-value accuracy is the central category error of offline evaluation.`,
-      },
-      {
-        title: "Ensemble disagreement prices unsupported actions down through a lower confidence bound.",
-        body: `Mental model: two valuers inspect a documented asset and their valuations cluster tightly, while valuers inspect an undocumented asset and their guesses scatter, so a cautious buyer prices the second asset from the low end of the scatter rather than its average. Formal rule: let an ensemble be a set of M Q-function fits, where Q_m(s, a) is the value estimate from member m, indexing members by m from 1 to M, trained from different random initialisations and different bootstrap resamples of D, where a bootstrap resample is a same-size dataset drawn with replacement from D. Define Qbar(s, a) as the average of Q_m(s, a) over members, and sigma(s, a) as the population standard deviation across members, namely the square root of the average squared deviation from Qbar. The lower confidence bound is Qbar(s, a) - beta sigma(s, a), where beta >= 0 is a penalty weight. Derivation with M = 2 fits: a logged action receives estimates 2.8 and 3.2, giving mean 3.0, deviations -0.2 and +0.2, and sigma = 0.2; an untried action receives estimates 1 and 9, giving mean 5.0, deviations -4 and +4, and sigma = 4.0. At beta = 1 the lower confidence bounds are 3.0 - 0.2 = 2.8 for the logged action and 5.0 - 4.0 = 1.0 for the untried action, reversing the mean ranking of 5.0 against 3.0. In a backup with r = 0 and gamma = 0.9, mean-based maximisation would contribute 0.9 times 5.0 = 4.5, while lower-confidence-bound maximisation selects the logged action and contributes 0.9 times 2.8 = 2.52, removing 1.98 of phantom inflation in this scenario. Trap: ensemble members share D, the model class, and the loss, so their errors correlate and low disagreement does not prove support; two fits can extrapolate the same wrong value. Disagreement is therefore a flag to combine with the count-based support audit, and a beta set too large collapses selection toward the action fits happen to agree on.`,
+        title: "Off-Policy Evaluation (OPE): how do you know it works without deploying?",
+        body: `Without a simulator, OPE estimates new policy value from logs using:
+- **IPS (Importance Sampling)**: Reweights logged trajectories by $\\prod_t \\frac{\\pi(a_t|s_t)}{\\pi_\\beta(a_t|s_t)}$ (unbiased, but variance explodes over long horizons!).
+- **Doubly Robust (DR)**: Combines a learned value model with IPS corrections—staying accurate if **either** the value model or the propensity model is accurate!`,
       },
     ],
     worked: [
       {
-        title: "One-step importance sampling against the true expectation, with its variance exposed.",
-        body: `Setup: one state, two actions with rewards: action x pays 6, action y pays 0. Behaviour policy pi_b chooses x with probability 0.05 and y with probability 0.95. Candidate policy pi chooses x with probability 0.5 and y with probability 0.5. True candidate value: 0.5 times 6 + 0.5 times 0 = 3.0. Step 1, ratios: rho(x) = 0.5/0.05 = 10, rho(y) = 0.5/0.95 = 0.5263. Step 2, contributions when sampled under pi_b: an x sample contributes 10 times 6 = 60; a y sample contributes 0.5263 times 0 = 0. Step 3, expectation check: 0.05 times 60 + 0.95 times 0 = 3.0, matching the true value, so the estimator is unbiased. Step 4, sample reality: in 100 logged transitions expect about 5 x samples giving total 300, estimate 3.0, but the count of x samples varies, and with 2 x samples the estimate is 120/100 = 1.2 while with 8 it is 480/100 = 4.8. Solution: unbiasedness holds exactly while single-batch estimates swing by multiples of the true value, because one action carries weight 60. Lesson: report effective sample size and ratio distributions beside any importance estimate, or the number is uninterpretable.`,
+        title: "Seeing trajectory stitching beat every single logged path",
+        body: `**Logged dataset (2 suboptimal trajectories):**
+- Traj 1: \`Start -> A (r=0) -> BadEnd (r=0)\` (total = 0).
+- Traj 2: \`BadStart -> A (r=0) -> Goal (r=+10)\` (total = +10, never starts from \`Start\`).
+
+- **Behavior Cloning** from \`Start\` copies Traj 1 and scores **0**.
+- **Offline RL (IQL/CQL)** backs up $V(A) = +10$ from Traj 2, sees \`Start -> A\` in Traj 1, and stitches \`Start -> A -> Goal\` to score **+10**—strictly beating every trajectory from \`Start\` using zero new interactions!`,
       },
       {
-        title: "A fitted-Q backup inflated by a phantom action, then deflated by a conservative correction.",
-        body: `Setup: logged transition (s, a_logged, r = 0, s prime), gamma = 0.9. At s prime the best logged action z1 has Q = 3 supported by data, an untried action z2 has extrapolated Q = 10, other actions lower. Step 1, naive fitted backup: target = 0 + 0.9 times max(3, 10) = 9.0, so Q(s, a_logged) is regressed toward 9.0, crediting a_logged with value that comes entirely from z2, an action never observed at s prime. Step 2, conservative correction in the scenario: penalisation drives Q(s prime, z2) down from 10 to 2 while leaving data-backed values near their fitted levels, so max becomes max(3, 2) = 3. Step 3, corrected target: 0 + 0.9 times 3 = 2.7. Step 4, compare with the alternative logged action at s paying r = 1 and terminating, target 1.0: after correction the s prime route at 2.7 still wins, but only on data-backed merits. Solution: naive target 9.0 versus conservative target 2.7 for the same logged transition, a 6.3 gap attributable purely to phantom extrapolation. Lesson: the correction does not forbid choosing z2 forever; it requires evidence before z2's value can steer decisions, which is the correct order of operations when no new data can arrive.`,
-      },
-      {
-        title: "Support audit of a candidate policy before any value estimate is trusted.",
-        body: `Setup: logged dataset at a representative state s has counts: action a1 on 990 of 1,000 visits, a2 on 10 visits, a3 on 0 visits. Candidate policy pi at s chooses a1 with probability 0.2, a2 with probability 0.5, a3 with probability 0.3. Step 1, support masses: pi places 0.2 on well-evidenced a1, 0.5 on thinly evidenced a2, and 0.3 on unevidenced a3, totalling 1.0. Step 2, evidence-weighted reading: 30 percent of the candidate's behaviour at s is extrapolation by construction, and another 50 percent rests on 10 logged samples. Step 3, uncertainty scale at s: count-based standard-error scale 1/sqrt(n) gives 1/sqrt(990) = 0.032 for a1 and 1/sqrt(10) = 0.316 for a2, so a2 value differences below roughly a few tenths are indistinguishable from noise at this state. Step 4, decision: a direct-method estimate claiming pi beats pi_b at s by 0.1 cannot be credited, because the claim is smaller than the uncertainty on the actions carrying most of pi's mass. Solution: the audit rejects or flags this candidate at s before value estimation, recommending either a support-constrained retrain that shifts mass toward a1 and a2 within evidenced limits or explicit collection of a3 data in a future logging window. Lesson: support auditing is a precondition for evaluation, performed with counts, and its verdicts are numbers, not vibes.`,
-      },
-      {
-        title: "Effective sample size exposes how few trajectories carry an importance estimate.",
-        body: `Setup: four logged trajectories indexed by i from 1 to 4, where trajectory weight w_i is the product of per-step importance ratios over the horizon for trajectory i, and G_i is the discounted return of trajectory i. The weights are w = (8, 2, 1, 1) and the returns are G = (10, 4, 12, 6) in the same trajectory order. Step 1, trajectory importance estimate: the estimate is the average of w_i times G_i over the four trajectories, namely (8 times 10 + 2 times 4 + 1 times 12 + 1 times 6)/4 = (80 + 8 + 12 + 6)/4 = 106/4 = 26.5. Step 2, effective sample size: ESS is defined as (sum over i of w_i) squared divided by sum over i of w_i squared. Here the sum of weights is 8 + 2 + 1 + 1 = 12, and the sum of squared weights is 64 + 4 + 1 + 1 = 70, so ESS = 144/70 = 2.0571, reported as 2.06. Step 3, dominance check: the largest weighted contribution is 80 out of a weighted total of 106, and 80/106 = 0.7547, so one trajectory supplies 75.5 percent of the numerator. Step 4, calibration: equal weights of 1 on four trajectories would give ESS = 16/4 = 4, exactly the trajectory count, showing that ESS drops from 4 toward 1 as weight concentrates. Solution: the batch estimate 26.5 rests on an effective sample size of 2.06, not on four comparable trajectories. Lesson: ESS must be reported beside every importance estimate because the raw trajectory count overstates the evidence when weights concentrate; the remedies are the variance-reduction routes from concept two and concept six, such as per-decision or doubly robust estimation, a shorter evaluation segment, or more logged trajectories with less extreme ratios, with no universal ESS cutoff substituting for the support audit.`,
+        title: 'How Conservative Q-Learning (CQL) stops out-of-distribution action hallucination',
+        body: `**Failure of naive offline DQN.** On logged hospital/robotics trajectories, some action $a_{\\text{ood}}$ was never tried in state $s$. Random neural network extrapolation happens to assign $Q(s, a_{\\text{ood}}) = +99$, and $\\max_a Q$ locks onto that unverified action — crashing in deployment!
+
+**CQL objective:** Add a conservative regularizer that pushes **down** $Q$-values for all actions (especially high-$Q$ OOD actions via log-sum-exp) while pushing **up** $Q$-values strictly for actions actually observed in the dataset $\\mathcal{D}$:
+$$\\min_Q \\; \\alpha \\Big(\\mathbb{E}_{s \\sim \\mathcal{D}}[\\log \\sum_a e^{Q(s,a)}] - \\mathbb{E}_{(s,a) \\sim \\mathcal{D}}[Q(s,a)]\\Big) + \\frac{1}{2}\\text{BellmanError}(Q)$$
+This guarantees the learned $Q$-function lower-bounds true policy value, keeping the policy safely inside the support of logged data.`,
       },
     ],
     exam: [
       {
-        question: "Practice scenario: an offline algorithm reports dramatic improvement over the logging policy, achieved mainly by assigning high probability to an action that appears in the logs only in states unlike the deployment states. The team proposes shipping after a held-out TD-error check passes. Evaluate the proposal.",
-        answer: "Practice solution: the check does not test the claim. Held-out TD error measures fit on transitions drawn from pi_b's distribution, while the improvement claim concerns a policy whose preferred action is evidenced only in different states, so the states where the candidate acts are precisely where validation data is absent. The mechanism is extrapolation through the function approximator plus the max operator, as in the phantom-action trace: Q at deployment-like states for that action is an uncorrected guess that backups then amplify into predecessors. Wrong approaches: larger held-out TD sets only measure pi_b fit more precisely; ensembling policies trained on the same logs reduces variance but not the shared support gap. Correct responses: run the support audit from worked example three per state cluster, require concentrability-style bounds for the states the candidate will visit, prefer support-constrained or conservative training so the candidate's mass stays where evidence exists, and if the action is genuinely promising, gather targeted logged data under governance before deployment. A passing TD check plus a failed support audit is a rejection, not a near-miss. Ensemble disagreement supplies a further diagnostic, with a stated limit: if independently initialised fits agree on Q for logged actions but spread widely on the candidate's preferred action, lower-confidence-bound pricing will demote that action until support exists; if fits agree on a phantom value because they share data and model class, agreement still cannot manufacture support where action counts are zero, so the audit verdict stands.",
+        question: "Why does online RL rely on optimism under uncertainty while offline RL requires pessimism under uncertainty?",
+        answer: "In online RL, trying an overestimated unknown action immediately reveals its true reward and corrects the error. In offline RL, the agent cannot test actions to correct errors, so optimism causes catastrophic exploitation of hallucinated OOD Q-values.",
       },
       {
-        question: "Practice scenario: importance-sampling evaluation of a new policy over 20-step episodes produces estimates that swing between near zero and ten times the logged return depending on the batch. The behaviour policy is known exactly. What is the diagnosis and the remedy path?",
-        answer: "Practice solution: trajectory importance weights are products of 20 per-step ratios, and their variance multiplies with horizon: even mild per-step ratios such as 1.2 and 0.8 fluctuating around 1 produce product spreads of 1.2^20 = 38.3 at the top end, so a handful of trajectories dominate each batch estimate while most contribute almost nothing, which is the observed swinging. Knowing pi_b exactly removes ratio mis-specification but not the product variance, because the variance is intrinsic to the estimator over long horizons. Wrong approaches: collecting a larger batch helps arithmetically and slowly, since required samples grow with weight variance; clipping ratios stabilises the number by biasing it, which must be declared rather than hidden. Correct responses: prefer per-decision or marginalised importance sampling that avoids full-trajectory products, combine direct-method estimates with importance corrections in a doubly robust estimator, report effective sample size ESS = (sum of weights)^2 / sum of squared weights beside every estimate, and shorten the evaluation horizon to segments whose products remain moderate, accepting segment-level claims instead of episode-level ones. Numeric anchor: five trajectory weights 8, 1, 1, 1, 1 sum to 12 and their squared weights sum to 68, giving ESS = 144/68 = 2.12, so five logged trajectories carry information comparable to about 2.12 equally weighted trajectories in this diagnostic, and removing or resampling the dominant trajectory can move the estimate severalfold even when pi_b is known exactly, which belongs in the reported uncertainty rather than a footnote.",
+        question: "How does Implicit Q-Learning (IQL) avoid OOD extrapolation error completely?",
+        answer: "IQL replaces the explicit $\\max_{a'} Q(s', a')$ operator with asymmetric expectile regression evaluated strictly on actions that actually appear in the logged dataset.",
       },
       {
-        question: "Practice scenario: after deployment, a conservatively trained offline policy performs exactly like the old logging policy, and leadership asks why the expensive offline RL programme produced no improvement. The logs are then audited: the logging policy was already near-optimal on the states it visited, and the promising alternative actions appear almost never. Explain and prescribe.",
-        answer: "Practice solution: the algorithm behaved correctly given the evidence. Conservative and support-constrained methods refuse value for untried actions, so when logs contain no demonstrated improvements, the learned policy correctly collapses toward reweighting logged behaviour, whose ceiling was the logging policy itself; the absence of improvement is information about the dataset, not proof of algorithmic failure. Wrong approaches: loosening pessimism until the policy moves would manufacture improvement on paper by pricing phantom actions highly, the exact failure conservative training exists to prevent; blaming the algorithm class inverts causality. Correct prescriptions: improve the logging policy design so future logs contain exploratory variation under governance, for instance randomised assignment within ethical bounds, targeted exploration episodes, or interleaved candidate policies whose outcomes are recorded; then retrain offline methods on the enriched logs. Report the audit finding plainly: with this dataset, the identifiable improvement was approximately zero, and that is a measurement result worth paying for before any deployment risk was taken.",
+        question: 'Why is Off-Policy Evaluation (OPE) using naive Importance Sampling ($\\prod_{t=1}^T \\frac{\\pi_e(a_t|s_t)}{\\pi_b(a_t|s_t)}$) numerically unusable for long-horizon policies ($T = 50$)?',
+        answer: 'Multiplying 50 density ratios causes **exponential variance explosion**: nearly all trajectories get weight $\\approx 0$ while a single lucky trajectory gets weight $\\!10^9$ (effective sample size $\\approx 1$). Practical OPE uses **Doubly Robust (DR)** or **Fitted Q-Evaluation (FQE)** estimators that combine a learned value model with clipped importance weights.',
       },
     ],
     cheat: [
-      "Offline dataset D from pi_b; no new interaction; support and coverage bound everything.",
-      "Concentrability = sup d^pi/d^D; infinite ratio means the candidate needs unevidenced pairs.",
-      "Importance weights multiply over horizon; ratios 2,2,2 give weight 8 on return 10 as 80.",
-      "Unbiased is not low-variance: report ESS = (sum w)^2/sum w^2 with every IS estimate.",
-      "Fitted-Q max queries untried actions; phantom Q = 10 inflates a 2.7 target to 9.0.",
-      "CQL penalty alpha(mean Q over candidates - mean Q over logged actions) deflates phantoms.",
-      "TD3+BC: normalised Q pull minus lambda distance to logged action; lambda sets the leash.",
-      "Held-out TD error certifies fit to pi_b, never value of a different policy pi.",
-      "Support audit first: mass on zero-count actions voids downstream value claims.",
-      "Ensemble lower confidence bound = mean Q - beta times standard deviation across fits; correlated fits can agree on a phantom.",
+      "Offline RL learns better-than-logged policies via trajectory stitching—strictly from static logs.",
+      "Standard Q-learning explodes offline due to OOD action extrapolation; use pessimism (CQL / IQL).",
+      "IQL avoids OOD queries completely via in-sample expectile regression.",
+      "Never trust training Q-values alone—validate with Off-Policy Evaluation (Doubly Robust / FQE) before canary rollout.",
+
+      'Trap to avoid — Deploying an offline RL policy directly to production because its **internal Q-value** looked high!',
+
+      'In online RL, trying an overestimated unknown action immediately reveals its true reward and corrects the error.',
     ],
-    recap: `Offline reinforcement learning extracts policies and evaluations from fixed logged transitions generated by an earlier behaviour policy, where coverage of state-action pairs bounds what is identifiable. Importance sampling corrects distribution mismatch with ratio products whose variance explodes over horizon, direct fitted-Q methods extrapolate through function approximation and the max operator, and conservative or support-constrained algorithms counter both failure modes by deflating untried actions and anchoring the policy to logged behaviour. Evaluation must therefore begin with support audits and effective sample sizes, because held-out fit to the logging distribution certifies nothing about a different deployment policy.`,
+    recap: `Offline RL unlocks sequential optimization in high-stakes domains where online trial-and-error is impossible—enforce strict pessimism on OOD actions (CQL/IQL) and gate every deployment with Off-Policy Evaluation.`,
     code: {
-      title: "Conservative penalty term for one logged state",
+      title: "Asymmetric Expectile Loss (the core engine of IQL) in PyTorch",
       language: "python",
       code: `import torch
 
-def cql_penalty(q_values_all_actions, logged_action_index, alpha=1.0):
-    # q_values_all_actions: [batch, n_actions] Q estimates at logged states
-    mean_over_candidates = q_values_all_actions.mean(dim=1)
-    batch_idx = torch.arange(q_values_all_actions.size(0))
-    q_logged = q_values_all_actions[batch_idx, logged_action_index]
-    return alpha * (mean_over_candidates - q_logged).mean()`,
-      explanation: "The penalty compares the average Q over all candidate actions at logged states with Q of the action actually logged. Minimising it pushes candidate-action values down and logged-action values up, which is the deflation mechanism traced numerically in the second worked example, scaled by alpha.",
+def expectile_loss(diff: torch.Tensor, tau: float = 0.8) -> torch.Tensor:
+    # Weights positive errors (Q > V) by tau=0.8 and negative errors by 0.2
+    weight = torch.where(diff > 0, tau, 1.0 - tau)
+    return (weight * diff.pow(2)).mean()
+
+# Estimates upper envelope of in-dataset Q values without ever querying OOD max_a!
+q_vals = torch.tensor([2.0, 5.0, 9.0, 3.0])
+v_est = torch.tensor(4.0, requires_grad=True)
+opt = torch.optim.Adam([v_est], lr=0.1)
+for _ in range(100):
+    opt.zero_grad()
+    expectile_loss(q_vals - v_est, tau=0.8).backward()
+    opt.step()
+print(f"Mean Q={q_vals.mean().item():.2f} | IQL Expectile V(tau=0.8)={v_est.item():.2f}")`,
+      explanation: "Shows how IQL's asymmetric expectile loss learns an optimistic upper value strictly from in-dataset actions.",
     },
     diagram: {
-      title: "Offline learning loop with no environment contact",
-      caption: "Backups and policy updates iterate entirely inside the fixed dataset, under pessimism for unsupported actions.",
+      title: "Learning From Logged Data — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
       mermaid: `flowchart LR
-  D[Fixed logged dataset] --> B[Bellman backups on logs]
-  B --> C[Conservative penalty]
-  C --> P[Supported policy extraction]
-  P --> A[Support and value audit]
-  A --> G[Deployment gate]`,
+  Logs["Static Logged Trajectories (+ Propensities)"] --> Alg["Conservative Offline RL (IQL / CQL)"]
+  Alg --> OPE["Off-Policy Evaluation (DR / FQE)"]
+  OPE -->|Passes Safety Bound| Shadow["Shadow -> Controlled Canary"]`,
     },
   },
 };

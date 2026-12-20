@@ -1,698 +1,902 @@
-import type { TopicLesson } from "../topicLessons.js"; /** * Math and Statistics for ML — 7 authored topic lessons. * * Standalone chapters per topic. Subject-first prose, foundations, core * concepts, worked examples, exam practice, cheat sheet, recap. No shared * templates, no runtime composition. */
+import type { TopicLesson } from "../topicLessons.js";
+
+/**
+ * Math and Statistics for ML — 7 authored chapters.
+ * Intuition-first, mathematically exact, with concrete hand-checkable numbers,
+ * interactive labs, and production failure modes.
+ */
 export const mathAndStatisticsForMl: Record<string, TopicLesson> = {
   "ai-ml-math-and-statistics-for-ml-linear-algebra-for-ml": {
-    intro: `A photo filter rotates colours, a spreadsheet mixes ingredients, and a neural layer mixes signals: in each case a list of numbers goes in, a reshaped list comes out, and the reshaping rule can be written as a rectangular table of numbers acting on a column. That table is a matrix, the list is a vector, and the study of such tables and lists is linear algebra. Machine learning lives inside this picture because a data set is a table, a learned model is a table that transforms an input row, and a prediction is a row multiplied by that table. After this chapter you will be able to read the shape of any matrix product, explain a dot product as alignment, project one vector onto another, decide whether a system has one solution or many, and use eigen and singular value decompositions to compress a matrix while knowing what information the compression discards. A reader who finishes this chapter should meet a shape error, a singular matrix warning, or an unstable regression and name the violated contract in one sentence, then choose the repair, whether dropping a redundant feature, adding ridge regularization, or truncating a decomposition at a rank justified by held-out error rather than by habit.`,
-    prereq: `Recall NumPy and Vectorized Computing, where an array has a shape such as (batch, features) and operations act along axes. The idea to carry forward is shape discipline: the number of entries along each axis is a contract that later operations must respect. This chapter also assumes sums and square roots, and teaches its notation here: a bold lowercase letter such as x denotes a vector, a bold uppercase letter such as A denotes a matrix, and A[i, j] denotes the entry in row i and column j. If array axes feel unfamiliar, revisit NumPy and Vectorized Computing first.`,
-    foundations: `A vector is an ordered list of numbers. Write x = (x₁, x₂, ..., xₙ), where n is the dimension, meaning the count of entries, and xᵢ is the i-th entry. A matrix A with m rows and n columns is a rectangular table A[i, j] with i from 1 to m and j from 1 to n; its shape is written m × n. Multiplying A (shape m × n) by a vector x of length n gives a vector Ax of length m: entry i of Ax is the sum over j of A[i, j] times xⱼ. Two matrices may be multiplied only when the column count of the left factor equals the row count of the right factor, giving shape m × p for an (m × n) times (n × p) product. The dot product x·y is the sum Σᵢ xᵢyᵢ over all entries. The Euclidean norm |x| is the square root of x·x, and it measures length. The transpose Aᵀ swaps rows and columns, so (Aᵀ)[i, j] = A[j, i], and the identity matrix I has ones on its diagonal and zeros elsewhere, so Ix = x. Assumptions: entries are real numbers, addition and multiplication obey ordinary arithmetic, and all shapes in this chapter are finite tables. Edge cases: a matrix with a zero row or two identical columns can still be multiplied, but it cannot be undone; a 1 × n row vector and an n × 1 column vector both hold n numbers yet play different roles in products. A zero vector, with every entry 0, has norm 0 and is perpendicular to every vector under the dot product; the zero matrix maps every input to that zero vector and is singular at every size, foreshadowing why rank, not mere shape, decides invertibility in the concepts that follow.`,
+    intro: `Every neural network forward pass, every embedding search, and every PCA projection is secretly the same operation: moving points through high-dimensional space by multiplying matrices. Beginners often treat matrices as grids of numbers to memorize rules about. Researchers see them as **geometric machines** that stretch, rotate, shear, and collapse space.
+
+| Linear algebra tool | Geometric meaning | Where it drives modern AI |
+|---|---|---|
+| Dot product $u^\\top v$ | Alignment scaled by lengths | Attention scores $QK^\\top$, cosine retrieval |
+| Matrix multiply $Ax$ | Linear transformation of space | Linear layers, LoRA adapters, projections |
+| Eigenvectors / SVD | Principal axes of stretch & energy | PCA, spectral norms, low-rank compression |
+
+Once you see $W x$ as rotating and stretching vectors along $W$'s singular directions, concepts like vanishing gradients, embedding collapse, and LoRA rank-$r$ updates stop feeling like magic and become obvious geometry.`,
+    prereq: `You only need high-school algebra and basic 2D coordinates $(x, y)$. Use this quick diagnostic before diving in.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Vectors as arrows | Add $(1,2) + (3,-1) = (4,1)$ and scale by 2 | Think of a vector as a recipe: "walk 1 east, 2 north" |
+| Euclidean length | Compute $\\Vert (3,4)\\Vert _2 = \\sqrt{3^2+4^2} = 5$ | Pythagoras in $d$ dimensions: square, sum, take root |
+| Matrix shape $(m \\times n)$ | Know $(m \\times k)(k \\times n) \\to (m \\times n)$ | Inner dimensions must match; outer dimensions give output |`,
+    foundations: `### Notation & Geometry Dictionary
+
+| Symbol | Read as | Concrete meaning |
+|---|---|---|
+| $x \\in \\mathbb{R}^d$ | $d$-dimensional column vector | One data point or token embedding with $d$ features |
+| $u^\\top v = \\sum_i u_i v_i$ | Inner (dot) product | Equals $\\Vert u\\Vert \\Vert v\\Vert \\cos\\theta$; zero iff vectors are orthogonal |
+| $\\hat{u} = u / \\Vert u\\Vert _2$ | Unit vector ($L_2$-normalized) | Strips magnitude so dot product equals pure cosine similarity |
+| $A = U \\Sigma V^\\top$ | Singular Value Decomposition | Rotate ($V^\\top$) $\\to$ stretch along axes ($\\Sigma$) $\\to$ rotate ($U$) |
+| $\\text{rank}(A)$ | Effective dimension of output | Number of non-zero singular values $\\sigma_i > 0$ |
+
+### Three habits that carry the chapter
+
+1. **Track tensor shapes on every line.** Nine out of ten deep learning bugs are silent broadcasting or transposed dimensions; write \`# (B, T, d)\` beside every expression.
+2. **Read $A x$ as a linear combination of $A$'s columns.** Multiplying $A$ by $x$ mixes column $j$ with weight $x_j$ — immediately explaining why rank-deficient matrices can only hit a flat subspace.
+3. **Separate direction from magnitude.** In embedding search, unnormalized dot products favor popular/long vectors; $L_2$-normalizing forces retrieval onto the unit hypersphere.`,
     concepts: [
       {
-        title: "Matrix multiplication composes transformations, so order carries meaning.",
-        body: `Mental model: a matrix is a machine that reshapes space. Its columns show where the standard basis vectors land: basis vector eⱼ has a one in entry j and zeros elsewhere, and Aeⱼ equals column j of A, because entry i of Aeⱼ is the single term A[i, j] times one. Formal rule: (AB)x = A(Bx), so the product AB means apply B first and then A. Derivation with AB ≠ BA in two dimensions: let R rotate a vector by 90 degrees counterclockwise, so R sends (1, 0) to (0, 1) and (0, 1) to (-1, 0); let S reflect across the horizontal axis, sending (a, b) to (a, -b). Apply S then R to (1, 0): S gives (1, 0), R gives (0, 1). Apply R then S: R gives (0, 1), S gives (0, -1). The results differ, so RS ≠ SR, and the entry calculations confirm the geometry. Trap: shape compatibility is necessary but not sufficient for correctness, because swapping two compatible square matrices passes every shape check while changing the meaning.`,
+        title: "Dot products, norms, and cosine similarity in embedding space",
+        body: `Two embeddings represent similar concepts when they point in nearly the same direction. The dot product $u^\\top v = \\|u\\|_2 \\|v\\|_2 \\cos\\theta$ blends direction and length. If you normalize both vectors to unit length, $\\hat{u}^\\top \\hat{v} = \\cos\\theta \\in [-1, 1]$.
+
+**Concrete trace.** Let $u = (3, 4)$ ($\\|u\\|_2 = 5$) and $v = (6, 8)$ ($\\|v\\|_2 = 10$). Their dot product is $\\!3\\cdot 6 + 4\\cdot 8 = 50$, while $\\cos\\theta = 50 / (5\\cdot 10) = 1.0$. Now compare $w = (1, 0)$: $u^\\top w = 3$, $\\cos\\theta = 3/5 = 0.60$.
+
+\`\`\`widget
+{"kind":"linearalg","preset":"cosine"}
+\`\`\`
+
+**Predict → Test → Explain.** Drag the angle $\\theta$ from $\\!0^\\circ$ to $\\!90^\\circ$ to $\\!180^\\circ$. Notice why two orthogonal embeddings ($\\cos\\theta = 0$) are **unrelated**, not **opposites** ($\\cos\\theta = -1$).
+
+> **Common traps.** Never compare raw dot products across models that do not $L_2$-normalize their outputs — high-frequency tokens often have larger norms and hijack nearest-neighbor retrieval.`,
       },
       {
-        title: "The dot product measures alignment and projection splits a vector in two.",
-        body: `Mental model: the dot product asks how much of one vector lies along another. Formal rule: x·y = |x||y|cos θ, where θ is the angle between x and y, so a positive value means the vectors point roughly the same way, zero means perpendicular, and negative means opposed. Derivation of projection: write y as αx plus a remainder r that is perpendicular to x, so r = y − αx and x·r = 0. Substituting gives x·y − α(x·x) = 0, hence α = (x·y)/(x·x) and the projection of y onto x is ((x·y)/|x|²)x. The remainder is everything in y that x cannot explain, and its squared length is |y|² minus the squared length of the projection, because the two parts are perpendicular and Pythagoras applies. Trap: cosine similarity divides the dot product by both norms and therefore ignores magnitude; that is useful for direction-based text matching and harmful when magnitude itself carries meaning, such as total spending amount. In least squares this split is the whole method: fitted values are the projection of the target onto the column space, and residuals are the perpendicular remainder that no coefficient choice can remove.`,
+        title: "SVD and low-rank approximations (why PCA and LoRA work)",
+        body: `Every real matrix $A \\in \\mathbb{R}^{m \\times n}$ factors as $A = U \\Sigma V^\\top$, where $U$ and $V$ have orthonormal columns and $\\Sigma = \\text{diag}(\\sigma_1 \\ge \\sigma_2 \\ge \\dots \\ge 0)$ holds the **singular values**.
+
+By the **Eckart–Young theorem**, keeping only the top $k$ singular values $A_k = \\sum_{i=1}^k \\sigma_i u_i v_i^\\top$ gives the best possible rank-$k$ approximation in Frobenius norm. The fraction of total variance (energy) preserved is $\\frac{\\sum_{i=1}^k \\sigma_i^2}{\\sum_{i=1}^r \\sigma_i^2}$.
+
+\`\`\`widget
+{"kind":"linearalg","preset":"svd"}
+\`\`\`
+
+**Predict → Test → Explain.** Slide $k$ from 1 to 6 above. See how keeping just 2 of 6 singular values captures over 95% of the matrix energy while slashing parameter storage — the exact math powering both PCA and LoRA fine-tuning ($\\Delta W = B A$).
+
+> **Common traps.** Running PCA without centering each feature ($X - \\mu$) makes the first principal component point toward the dataset mean instead of the direction of maximum variance.`,
       },
       {
-        title: "Eigenvectors are directions a matrix only rescales, and symmetric matrices diagonalize cleanly.",
-        body: `Mental model: most directions are bent by a matrix, but a few special directions come out pointing the same way, stretched or flipped. Formal rule: v is an eigenvector of A with eigenvalue λ when Av = λv, where v is a nonzero vector and λ is a number. Derivation on A = [[2, 1], [1, 2]]: try v = (1, 1); then Av = (2·1 + 1·1, 1·1 + 2·1) = (3, 3) = 3v, so λ = 3 works. Try v = (1, −1): Av = (2−1, 1−2) = (1, −1) = 1v, so λ = 1 works. If columns of Q are eigenvectors and Λ is the diagonal matrix of eigenvalues, then AQ = QΛ column by column, and when Q is invertible, A = QΛQ⁻¹. For a symmetric matrix, meaning Aᵀ = A, eigenvalues are real and eigenvectors for distinct eigenvalues are perpendicular, so Q can be chosen orthogonal and Q⁻¹ = Qᵀ. Trap: a general matrix may have no real eigenvectors at all, and a non-symmetric matrix may lack enough eigenvectors to form Q; the clean guarantees belong to symmetric matrices, which is why covariance matrices matter.`,
+        title: "Eigenvalues, symmetric covariance, and positive definiteness",
+        body: `An eigenvector $v \\neq 0$ of a square matrix $A$ is a special direction that $A$ only scales without rotating: $A v = \\lambda v$. For any real symmetric matrix — such as a feature covariance matrix $\\Sigma = \\frac{1}{n} X^\\top X$ or a loss Hessian $H$ — the **Spectral Theorem** guarantees all eigenvalues are real and eigenvectors are orthogonal.
+
+If every $\\lambda_i > 0$, the matrix is **positive definite** ($x^\\top A x > 0$ for all $x \\neq 0$), meaning the quadratic bowl curves upward in every direction and has a unique global minimum. If some $\\lambda_i < 0$ and others $\\lambda_i > 0$, you are standing on a **saddle point** — the dominant geometry in high-dimensional neural net loss landscapes.
+
+> **Common traps.** Attempting to invert $X^\\top X$ directly in ordinary least squares fails or explodes whenever two features are collinear ($\\lambda_{\\min} \\approx 0$). Adding Ridge penalty $\\lambda I$ shifts every eigenvalue to $\\lambda_i + \\lambda > 0$, guaranteeing invertibility.`,
       },
       {
-        title: "Singular value decomposition works for every matrix and truncation gives the best low-rank approximation.",
-        body: `Mental model: any matrix can be described as rotate, stretch along perpendicular axes, then rotate again. Formal rule: A = UΣVᵀ, where U and Vᵀ are orthogonal matrices that rotate coordinates, and Σ is diagonal with nonnegative entries σ₁ ≥ σ₂ ≥ ... called singular values. Derivation of why singular values measure per-direction stretching: for a unit vector x, |Ax|² = xᵀAᵀAx; the symmetric matrix AᵀA has orthonormal eigenvectors vᵢ with eigenvalues σᵢ², so writing x in that basis gives |Ax|² = Σ σᵢ² (component of x along vᵢ)², a weighted average of the σᵢ² values. The largest singular value is therefore the maximum stretching factor, and the smallest is the minimum. Rank equals the count of nonzero singular values. Keeping only the k largest singular values gives the rank-k matrix closest to A in squared entry error, the Eckart–Young result: discarding a singular value σ discards σ² of squared energy. Trap: truncation is lossy by design; keeping 99 percent of energy can still remove a rare but decisive signal, because energy and importance are different quantities.`,
-      },
-      {
-        title: "Rank and singularity decide whether a system has one solution, none, or infinitely many.",
-        body: `Mental model: rank counts independent directions a matrix actually uses; singularity means at least one direction is crushed to nothing. Formal rule: the rank of A is the dimension of its column space, the space of all vectors Ax as x varies, and A is singular when it is square with determinant zero, meaning no inverse exists. Derivation on the 2 × 2 matrix M = [[2, 2], [2, 2]]: row two equals row one, so det(M) = 2·2 − 2·2 = 0, and Mx for x = (a, b) gives (2a + 2b, 2a + 2b), which forces both entries equal; the image is the one-dimensional line where entries match, so rank is 1. Solving Mx = (6, 6) reduces to a + b = 3, admitting infinitely many solutions such as (3, 0) and (0, 3). Adding λI with λ = 2 gives [[4, 2], [2, 4]] with determinant 16 − 4 = 12, restoring a unique solution. Trap: a tiny but nonzero determinant is not safety; near-singularity makes solutions swing wildly under small data changes, which the condition number σmax/σmin exposes. Checking rank before fitting, a thirty-second habit, prevents the far longer debugging session that a singular solver error otherwise triggers.`,
-      },
-      {
-        title: "Norms define size and distance, and the chosen norm changes what optimization prefers.",
-        body: `Mental model: a norm is a measuring tape for vectors, and different tapes reward different shapes of smallness. Formal rule: the L2 norm |x|₂ is the square root of Σ xᵢ²; the L1 norm |x|₁ is Σ |xᵢ|; the L∞ norm is the largest |xᵢ|. Derivation of their geometry in two dimensions for x = (3, 4): L2 = √(9 + 16) = 5; L1 = 3 + 4 = 7; L∞ = 4. The unit ball {x : |x|₂ ≤ 1} is a disk, while {x : |x|₁ ≤ 1} is a diamond whose corners lie on the axes at (±1, 0) and (0, ±1). That corner geometry is why L1 penalties push some coefficients exactly to zero: a smoothness level set touching a diamond usually touches a corner. Distance between x and y is the norm of x − y in whichever norm the problem adopts, so nearest neighbour search under L1 can rank candidates differently from search under L2. Trap: norms with different powers are not interchangeable units; comparing a model under L1 in one run and L2 in another compares different definitions of size, and the Frobenius norm for matrices, the square root of the sum of squared entries, must be squared carefully against singular values.`,
-      },
-      {
-        title: "Least squares replaces exact solving with projection when no coefficient vector fits every equation.",
-        body: `Mental model: an overdetermined system, meaning more equations than unknowns, usually has no exact solution, so least squares asks for the coefficient vector whose predicted values come closest to the observed values in squared distance. Formal rule: given a matrix A whose columns span the column space, meaning the set of all vectors Ax as x varies, and a target vector y, least squares chooses x to minimize |y − Ax|²; the minimizer makes the residual r = y − Ax perpendicular to every column of A, which gives the normal equations AᵀAx = Aᵀy. Derivation with steps: expand |y − Ax|² as (y − Ax)ᵀ(y − Ax) = yᵀy − 2xᵀAᵀy + xᵀAᵀAx, a quadratic in x whose gradient with respect to x is −2Aᵀy + 2AᵀAx; setting that gradient to zero gives AᵀAx = Aᵀy, and the perpendicularity reading follows because Aᵀr = Aᵀy − AᵀAx = 0 says r is orthogonal to each column. Numeric trace: fit y ≈ a + bt to points (t, y) = (0, 1), (1, 2), (2, 2), so A has rows (1, 0), (1, 1), (1, 2). Then AᵀA = [[3, 3], [3, 5]] because the entries sum 1s, sum t, and sum t² = 0 + 1 + 4 = 5, while Aᵀy = (5, 6) because the entries sum y = 1 + 2 + 2 and sum ty = 0·1 + 1·2 + 2·2. Solving 3a + 3b = 5 and 3a + 5b = 6 gives, by subtraction, 2b = 1 so b = 0.5 and a = (5 − 1.5)/3 ≈ 1.167. Predictions are 1.167, 1.667, and 2.167, residuals are −0.167, 0.333, and −0.167, and their squared sum is about 0.028 + 0.111 + 0.028 = 0.167, smaller than the 0.25 produced by the rival choice a = 1, b = 0.5. Trap: forming AᵀA squares the condition number, meaning errors in the normal equations can be far worse than errors in A itself, so production solvers based on QR or SVD decompositions of A are preferred when A is ill-conditioned; least squares also remains sensitive to outliers because squared residuals reward fitting large errors at heavy cost.`,
-      },
-      {
-        title: "Orthonormal bases preserve length, so coordinates become dot products instead of solutions to a system.",
-        body: `Mental model: an orthonormal basis is a set of unit-length directions that are pairwise perpendicular, like coordinate axes that have been rotated without stretching, so reading coordinates off a vector needs no inverse matrix. Formal rule: vectors q₁, ..., qₙ form an orthonormal basis when each has norm 1 and qᵢ·qⱼ = 0 for i ≠ j; collected as columns of a matrix Q, this condition is QᵀQ = I, and for a square Q it also gives QQᵀ = I, so Q⁻¹ = Qᵀ. Derivation of length preservation: |Qx|² = (Qx)ᵀ(Qx) = xᵀQᵀQx = xᵀx = |x|², so Q rotates and reflects without changing any length or any angle. Derivation of coordinates: write x = Σᵢ cᵢqᵢ; taking the dot product with qⱼ kills every term except i = j, leaving qⱼ·x = cⱼ·(qⱼ·qⱼ) = cⱼ, so each coefficient is a single dot product. Numeric trace in two dimensions: take q₁ = (0.6, 0.8) and q₂ = (−0.8, 0.6); each has squared norm 0.36 + 0.64 = 1, and their dot product is −0.48 + 0.48 = 0. For x = (3, 1), the coefficients are c₁ = 0.6·3 + 0.8·1 = 2.6 and c₂ = −0.8·3 + 0.6·1 = −1.8. Reconstruction confirms the reading: 2.6(0.6, 0.8) − 1.8(−0.8, 0.6) = (1.56 + 1.44, 2.08 − 1.08) = (3, 1), and length checks out because c₁² + c₂² = 6.76 + 3.24 = 10 = 3² + 1². Trap: perpendicular columns that are not unit length are orthogonal but not orthonormal; their coordinates require dividing each dot product by that column squared norm, and skipping the division silently scales every coefficient. A rectangular matrix with orthonormal columns still satisfies QᵀQ = I yet QQᵀ ≠ I, so the inverse shortcut needs the square case.`,
+        title: "Projections and least squares as geometry",
+        body: `Solving $X w \\approx y$ when there are more rows than features ($n \\gg d$) has no exact solution because $y$ does not lie inside the column space of $X$. Least squares drops a perpendicular shadow of $y$ onto $\\text{col}(X)$ so the residual $r = y - X\\hat{w}$ is orthogonal to every feature column: $X^\\top (y - X\\hat{w}) = 0$.
+
+Rearranging yields the **normal equations** $X^\\top X \\hat{w} = X^\\top y$. In numerical libraries like NumPy or PyTorch, however, you never form $(X^\\top X)^{-1}$ explicitly because squaring $X$ squares its condition number $\\kappa(X^\\top X) = \\kappa(X)^2$; QR decomposition or SVD solves the same projection with far higher floating-point accuracy.`,
       },
     ],
     worked: [
       {
-        title: "Dot product, cosine, and projection computed step by step.",
-        body: `Given x = (2, −1, 3) and y = (4, 5, −2). Step 1, dot product: x·y = 2·4 + (−1)(5) + 3·(−2) = 8 − 5 − 6 = −3. Step 2, norms: |x| = √(4 + 1 + 9) = √14 ≈ 3.74, and |y| = √(16 + 25 + 4) = √45 ≈ 6.71. Step 3, cosine: cos θ = −3/(3.74 × 6.71) ≈ −3/25.10 ≈ −0.12, so the angle is arccos(−0.12) ≈ 97 degrees, slightly past perpendicular, matching the negative dot product. Step 4, projection of y onto x: α = (x·y)/(x·x) = −3/14 ≈ −0.214, so the projection is αx ≈ (−0.43, 0.21, −0.64). Step 5, check the remainder r = y − projection ≈ (4.43, 4.79, −1.36), and x·r ≈ 2(4.43) − 1(4.79) + 3(−1.36) ≈ 8.86 − 4.79 − 4.08 ≈ 0, confirming perpendicularity up to rounding. Interpretation: y points slightly away from x, and almost all of y lies outside the x direction, which is why the projection is short. The same arithmetic, with |x| rescaling, is cosine similarity, so this one example covers alignment scoring and projection scoring alike.`,
+        title: "Compressing a 4096×4096 Transformer weight update with rank-16 factorization",
+        body: `**Problem.** A dense Transformer projection matrix $W \\in \\mathbb{R}^{4096 \\times 4096}$ has $\\!16{,}777{,}216$ parameters. You want to adapt it for a new task without storing 16.7M optimizer states.
+
+**Step 1.** Replace the full update $\\Delta W$ with a rank-$r$ product $B A$, where $B \\in \\mathbb{R}^{4096 \\times 16}$ and $A \\in \\mathbb{R}^{16 \\times 4096}$.
+
+**Step 2.** Count parameters: $4096 \\times 16 + 16 \\times 4096 = 131{,}072$ parameters — a **128× reduction** (0.78% of full size).
+
+**Why naive alternatives fail.** Zeroing out random entries of $\\Delta W$ destroys structured directions, whereas low-rank factorization preserves the top 16 coordinated subspaces where task adaptation actually lives.`,
       },
       {
-        title: "Repairing a singular system with ridge regularization.",
-        body: `A regression normal matrix M = [[2, 2], [2, 2]] arises because two features are exact duplicates, and the target right-hand side is (6, 6). Step 1, diagnose: det(M) = 4 − 4 = 0, so M is singular and rank 1. Step 2, write the unregularized solution set: Mx = (2a + 2b, 2a + 2b) = (6, 6) requires a + b = 3, so (3, 0), (0, 3), and (1.5, 1.5) all solve the system; no unique coefficients exist. Step 3, add ridge λ = 2: M + 2I = [[4, 2], [2, 4]], with determinant 12 ≠ 0. Step 4, invert: the inverse is (1/12)[[4, −2], [−2, 4]]. Step 5, solve: x = (1/12)[[4, −2], [−2, 4]] × (6, 6) = (1/12)(24 − 12, −12 + 24) = (1, 1). Check: [[4, 2], [2, 4]] × (1, 1) = (6, 6), correct. Interpretation: ridge spreads weight evenly across the duplicated features instead of arbitrarily favouring one, and raising λ would shrink both coefficients toward zero. Dropping a duplicate feature would be the cleaner data repair; ridge is the algebraic repair when dropping is not possible. Increasing λ to 6 would instead give matrix [[8, 2], [2, 8]] and solution (6/10, 6/10) = (0.6, 0.6), showing shrinkage toward zero strengthening with λ.`,
-      },
-      {
-        title: "Energy accounting in a truncated singular value decomposition.",
-        body: `Suppose a matrix A has singular values σ = (10, 5, 1). Step 1, squared energies: 10² = 100, 5² = 25, 1² = 1, total 126. Step 2, rank-1 approximation keeps 100/126 ≈ 79.4 percent of the energy and discards 26, so the squared Frobenius error of the rank-1 approximation is 5² + 1² = 26 and the error norm is √26 ≈ 5.10. Step 3, rank-2 keeps (100 + 25)/126 = 125/126 ≈ 99.2 percent, squared error 1, error norm 1. Step 4, rank-3 is exact with error 0. Interpretation: the jump from rank 1 to rank 2 buys about 19.8 percentage points of energy, while rank 3 buys the final 0.8 point; a practitioner choosing k = 2 accepts an error norm of 1 in exchange for storing vectors of length 2 per row and column instead of the full matrix. The condition number here is σmax/σmin = 10/1 = 10, a mild value, so solving linear systems with A would not be numerically hazardous; if the smallest singular value were 0.001 instead, that ratio would become 10000 and warrant regularization. Energy accounting of this kind, squaring each singular value before comparing shares, is the correct ledger for every truncation decision, from image compression to latent-factor recommenders.`,
-      },
-      {
-        title: "An eigenbasis turns a matrix action into independent scaling of coordinates.",
-        body: `Let A = [[2, 1], [1, 2]], whose eigenvectors from the concepts are q₁ direction (1, 1) with eigenvalue 3 and q₂ direction (1, −1) with eigenvalue 1. Step 1, normalize: unit eigenvectors are u₁ = (1/√2, 1/√2) and u₂ = (1/√2, −1/√2), each of length 1 because (1/2) + (1/2) = 1. Step 2, take the vector x = (3, 1) and read its coordinates by dot products: c₁ = u₁·x = (3 + 1)/√2 = 4/√2 ≈ 2.828, and c₂ = u₂·x = (3 − 1)/√2 = 2/√2 ≈ 1.414. Step 3, reconstruction check: c₁u₁ + c₂u₂ = (2, 2) + (1, −1) = (3, 1), recovering x exactly. Step 4, apply A in the eigenbasis by scaling each coordinate by its eigenvalue: 3c₁ ≈ 8.485 along u₁ and 1c₂ ≈ 1.414 along u₂, giving 8.485(0.707, 0.707) + 1.414(0.707, −0.707) ≈ (6, 6) + (1, −1) = (7, 5). Step 5, direct check: Ax = (2·3 + 1·1, 1·3 + 2·1) = (7, 5), matching the eigenbasis route. Interpretation: repeated application would cube the first coordinate contribution while leaving the second multiplied by 1 each time, which is why dominant eigenvalues control long-run behaviour in iterative methods. The cost of this shortcut is paid once, in finding the eigenbasis; every later action becomes two scalings and a reconstruction.`,
+        title: "Debugging collinear features breaking linear regression",
+        body: `**Problem.** A housing model includes both \`area_sqft\` and \`area_sqm\` ($= 0.0929 \\times \\text{area\\_sqft}$). Weights blow up to $+10^8$ and $-10^9$ on slight data changes.
+
+**Diagnosis.** Because column 2 is an exact scalar multiple of column 1, $X$ is rank-deficient ($\\sigma_{\\min} = 0$, $\\kappa(X) = \\infty$). Infinite pairs of weights produce the exact same prediction on training data, so tiny noise sends weights to opposite extremes.
+
+**Fix.** Drop duplicate linear combinations, standardize features, or add $L_2$ regularization ($X^\\top X + \\lambda I$) so every singular value is bounded away from zero.`,
       },
     ],
     exam: [
       {
-        question: `A data matrix X has shape (500, 12) and a weight matrix W has shape (12, 4). A colleague proposes computing WX and also proposes swapping the order in a second product of two square 12 × 12 matrices, claiming both orders give the same model. Which proposals fail, and why does shape checking not catch the second error?`,
-        answer: `Scenario analysis: WX fails because the inner dimensions mismatch, since W has 12 columns waiting to meet X rows, but X has 500 rows, and the product requires the left factor column count to equal the right factor row count; the correct product XW has compatible inner dimension 12 and produces shape (500, 4), one 4-entry prediction summary per row. Swapping square matrices is a different failure: both orders are shape-legal, so no dimension check can object, yet AB and BA compose transformations in opposite orders and differ whenever the matrices do not commute, as the rotation and reflection derivation in this chapter shows with concrete vectors. The wrong approach of trusting shapes as a correctness proof fails because shape compatibility verifies only that a product exists, not that it means the intended composition. A correct solution states the required product, checks inner dimensions, and verifies order from meaning: which transformation acts first on the data.`,
+        question: "Why does `np.linalg.lstsq(X, y)` use SVD/QR instead of computing `np.linalg.inv(X.T @ X) @ X.T @ y`?",
+        answer: "Forming $X^\\top X$ squares the condition number: $\\kappa(X^\\top X) = \\kappa(X)^2$. If $\\kappa(X) = 10^8$, then $\\kappa(X^\\top X) = 10^{16}$, wiping out all 16 digits of float64 precision. SVD and QR operate directly on $X$ without squaring $\\kappa$, preserving accuracy even on nearly collinear features.",
       },
       {
-        question: `A regression on duplicated features fails with a singular matrix error. A team member suggests multiplying by the inverse computed with a tolerance that forces an answer, another suggests dropping one duplicate, and a third suggests adding λI. Rank these responses by what each does to the coefficients and state the condition under which each is defensible.`,
-        answer: `Scenario analysis: forcing a pseudo-inverse style answer without changing the problem returns one arbitrary member of the infinite solution set, such as (3, 0) when (0, 3) fits equally well, so coefficients become an artefact of the solver tolerance rather than evidence; that approach fails because uniqueness was never restored, only hidden. Dropping one duplicate removes the rank deficiency at its source: the remaining feature carries the shared signal, coefficients become unique, and interpretation is honest, provided the duplicate is truly redundant rather than a genuinely distinct measurement that happens to correlate. Adding λI, the ridge repair, keeps both features and selects the evenly spread solution derived in the worked example, shrinking coefficients as λ grows. That is defensible when both features must remain for downstream contracts or when grouping of correlated features is desired. The correct ranking depends on intent: drop for clean interpretation, ridge for stable prediction with retained features, and never accept a forced inverse as a model result.`,
+        question: "Two 768-dimensional embeddings have cosine similarity 0.0. Does that mean they are opposites?",
+        answer: "No. Cosine similarity 0.0 means the vectors are orthogonal ($\\!90^\\circ$ apart) — they share no directional alignment. Opposites have cosine similarity $-1.0$ ($\\!180^\\circ$). In high dimensions, two random vectors are almost always nearly orthogonal.",
       },
       {
-        question: `Two recommendation systems both report capturing 99 percent of the energy of a ratings matrix: one keeps singular values (20, 2) and discards (1.9, 1.8), the other keeps (20, 19.9) and discards tiny values. A manager concludes the systems are equivalent compressions. Evaluate the claim using energy accounting and state what additional question must be asked before deployment.`,
-        answer: `Scenario analysis: energy fractions are computed from squared singular values. System one keeps 400 + 4 = 404 of 404 + 3.61 + 3.24 = 410.85 total, about 98.3 percent, while discarding two directions whose singular values near 2 carry real structure. System two keeps 400 + 396.01 = 796.01 of a total barely above that, so its discarded directions are negligible in energy. Reporting a single percentage hides the distribution of what was thrown away: the wrong approach treats energy share as a synonym for retained information, yet a low-energy direction can encode a rare user segment whose recommendations fail badly after truncation. The additional question is task-based: evaluate the truncated model on held-out predictions, per segment if segments matter, and compare against the full model error. Eckart–Young guarantees the best rank-k approximation in Frobenius error, not the best downstream accuracy, so deployment evidence must come from the task metric rather than from the energy percentage alone.`,
+        question: "If you run PCA on unstandardized features where age is in [0, 100] and income is in [0, 500000], what happens?",
+        answer: "PCA maximizes raw variance, so income (variance $\\sim 10^{10}$) completely dominates the first principal component regardless of whether income is informative. Standardizing each feature to mean 0 and variance 1 puts all features on equal footing before computing SVD.",
       },
     ],
     cheat: [
-      "Shape rule: (m × n)(n × p) → (m × p); inner mismatch means no product.",
-      "AB applies B first; AB ≠ BA in general, even for square matrices.",
-      "x·y = |x||y|cos θ; angle from cosine; sign gives alignment direction.",
-      "Projection of y on x: ((x·y)/|x|²)x; remainder is perpendicular to x.",
-      "Eigen: Av = λv; symmetric A gives real λ and orthogonal eigenvectors.",
-      "SVD: A = UΣVᵀ for any shape; σᵢ² is energy per direction.",
-      "Rank = nonzero σ count; singular square matrix has determinant 0.",
-      "Ridge repair: add λI to XᵀX to restore a unique solution.",
-      "Condition number σmax/σmin; large values demand regularization.",
-      "L2 smooth and rotational; L1 corners induce exact zeros in coefficients.",
+      "Dot product: $u^\\top v = \\|u\\|_2 \\|v\\|_2 \\cos\\theta$; $L_2$-normalize so dot product = cosine similarity.",
+      "SVD: $A = U\\Sigma V^\\top$ exists for every real matrix; rank-$k$ truncation minimizes Frobenius error.",
+      "Condition number $\\kappa(A) = \\sigma_{\\max}/\\sigma_{\\min}$ measures sensitivity to input noise and GD zig-zag.",
+      "Never invert $X^\\top X$ directly when collinear; use QR/SVD or add Ridge regularization $\\lambda I$.",
+      "Always center data ($X - \\mu$) and usually standardize before PCA.",
+      "Track shapes (`(B, T, d)`) on every tensor op to eliminate silent broadcasting bugs.",
     ],
-    recap: `Linear algebra for machine learning is fluency with reshaping tables: vectors and matrices as data and transformations, products that compose in a fixed order, dot products and projections that split signal from remainder, eigen decompositions for symmetric variance structure, singular value decompositions for universal low-rank approximation, and rank plus conditioning as the health checks that decide whether solutions exist uniquely. Mastering these objects turns shape errors, singular fits, and unstable coefficients from mysteries into diagnosable contract violations with principled repairs.`,
+    recap: `Linear algebra turns high-dimensional ML into concrete geometry: dot products measure alignment, matrices transform subspaces, SVD isolates the directions carrying signal, and conditioning governs whether numerical optimization converges cleanly.`,
     code: {
-      title: "SVD low-rank approximation",
+      title: "Low-rank SVD compression & energy check in NumPy",
       language: "python",
-      code: `U, s, Vt = np.linalg.svd(A, full_matrices=False)
-A_k = U[:, :k] @ np.diag(s[:k]) @ Vt[:k]`,
-      explanation: `Keeps the k largest singular values and sets the rest to zero, giving the best rank-k approximation in squared entry error; energy kept is the sum of the kept squared singular values divided by the total.`,
+      code: `import numpy as np
+
+rng = np.random.default_rng(42)
+# Construct a noisy rank-3 matrix of shape (64, 64)
+W_true = rng.normal(size=(64, 3)) @ rng.normal(size=(3, 64))
+W = W_true + 0.05 * rng.normal(size=(64, 64))
+
+U, s, Vt = np.linalg.svd(W, full_matrices=False)
+energy = np.cumsum(s**2) / np.sum(s**2)
+
+for k in (1, 2, 3, 5):
+    W_k = (U[:, :k] * s[:k]) @ Vt[:k, :]
+    rel_err = np.linalg.norm(W - W_k) / np.linalg.norm(W)
+    print(f"rank={k}: energy={energy[k-1]*100:5.1f}%, rel_err={rel_err:.4f}")`,
+      explanation: "Computes exact SVD, tracks cumulative Frobenius energy Σσᵢ², and verifies that rank-3 recovers nearly 100% of the signal while discarding noise.",
     },
     diagram: {
-      title: "Matrix as transformation",
-      caption: "A maps basis vectors to their images, and products compose such maps in order.",
+      title: "For Linear Algebra For — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
       mermaid: `flowchart LR
- X[x vector] --> A[Matrix A]
- A --> Y[Ax]`,
+  X["Input Vector x in R^n"] --> Vt["V^T: Rotate to Input Principal Axes"]
+  Vt --> S["Sigma: Stretch/Shrink by Singular Values"]
+  S --> U["U: Rotate to Output Subspace"]
+  U --> Y["Output y = A x in R^m"]`,
     },
   },
+
   "ai-ml-math-and-statistics-for-ml-probability-and-statistics": {
-    intro: `A weather forecast says rain is likely, a spam filter flags a message, and a medical test returns a red alert: each statement is a claim about an event that may or may not happen, made from incomplete evidence. Probability is the arithmetic of such claims, assigning numbers between 0 and 1 to events, and statistics is the discipline of learning those numbers from finite samples without fooling yourself. Machine learning models output probabilities, training data are samples, and every reported metric is an estimate with sampling error attached. After this chapter you will be able to flip a conditional probability with Bayes rule, compute expectations and variances, choose a distribution whose story matches a counting problem, quantify sampling error with the standard error, and read a confidence interval as a statement about a procedure rather than about a single parameter. A practitioner who internalizes this chapter reads a dashboard probability, an experiment readout, and a model confidence score with the same disciplined questions: conditioned on what, estimated from how much data, and with what sampling error attached to the number being quoted.`,
-    prereq: `Recall Linear Algebra for ML for summation notation: Σᵢ xᵢ means add the indexed terms, and a dot product is such a sum with paired entries. Recall also NumPy and Vectorized Computing, where sampling arrays picks entries at random; the single idea to carry forward is that a sample is a list drawn from a larger population. This chapter teaches its own notation in the foundations: P(A) is the probability of event A, P(A|B) is the probability of A given that B occurred, and E[X] is the expected value of a random variable X. If conditional claims feel slippery, return to this chapter's first concept and work its Bayes arithmetic.`,
-    foundations: `An experiment has a sample space Ω, the set of all possible outcomes, and an event is a subset of Ω. Probability P assigns each event a number with three properties: P(A) is at least 0, P(Ω) = 1, and probabilities of disjoint events add. A random variable X is a rule assigning a number X(ω) to each outcome ω; discrete variables take listed values with a probability mass function P(X = x), and continuous variables take ranges with a probability density f(x) where P(a ≤ X ≤ b) is the area under f from a to b. Conditional probability is defined by P(A|B) = P(A∩B)/P(B) for P(B) greater than 0, where A∩B means both events occur. Events A and B are independent when P(A∩B) = P(A)P(B). The expectation E[X] is the probability-weighted average: Σ x·P(X = x) in the discrete case and ∫ x f(x) dx in the continuous case, where ∫ denotes accumulation over x. Variance Var(X) = E[(X − E[X])²] measures spread around the mean. Assumptions: probabilities are coherent under the three properties, observations in sampling arguments are independent draws from one population, and limits that appear later require finite variance. Edge cases: conditioning on an event of probability 0 is undefined by the formula; a distribution can have a defined mean yet undefined variance when tails are heavy enough. Two derived quantities recur throughout: the marginal distribution of one variable obtained by summing or integrating out the others, and the joint distribution describing variables together, with independence as the special case where the joint factors into marginals. Covariance Cov(X, Y) = E[(X − E[X])(Y − E[Y])] measures linear co-movement, and correlation divides covariance by the product of standard deviations to place it between −1 and 1, a scaling proved by Cauchy–Schwarz and used repeatedly in the concepts.`,
+    intro: `Machine learning is not deterministic logic — it is decision-making under uncertainty. When a fraud model outputs 0.82, or an LLM predicts the next token, probability theory tells you what that number actually means, how to update it when new evidence arrives, and how to tell real improvements apart from lucky test-set noise.
+
+| Probabilistic lens | Question it answers | Production ML impact |
+|---|---|---|
+| Conditional & Bayes' rule | How does evidence shift belief? | Rare-event triage, Naive Bayes, Bayesian optimization |
+| MLE vs MAP | What loss function matches my noise? | MSE $\\leftrightarrow$ Gaussian, Cross-Entropy $\\leftrightarrow$ Bernoulli/Categorical |
+| Confidence intervals & A/B tests | Is this +0.8% gain real or noise? | Launch gates, benchmark comparisons, sample sizing |`,
+    prereq: `Basic fractions and summation notation are all you need to start.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Basic probability $P(A) \\in [0,1]$ | Know complementary events satisfy $P(\\neg A) = 1 - P(A)$ | Probabilities of mutually exclusive outcomes sum to 1 |
+| Expectation $\\mathbb{E}[X]$ | Compute average of $\\{1, 2, 6\\}$ with equal weights $= 3$ | Weighted average: $\\sum_x x \\, P(X=x)$ |
+| Logarithms | Know $\\log(ab) = \\log a + \\log b$ | Turns tiny products of probabilities into stable sums |`,
+    foundations: `### Core Probability Rules
+
+| Rule | Formula | Why ML relies on it |
+|---|---|---|
+| Chain rule | $P(A, B) = P(A \\mid B) P(B)$ | Autoregressive LLMs factor $P(w_{1:T}) = \\prod_t P(w_t \\mid w_{<t})$ |
+| Bayes' theorem | $P(H \\mid E) = \\frac{P(E \\mid H) P(H)}{P(E)}$ | Combines rare base rates (priors) with noisy detector signals |
+| Law of Total Expectation | $\\mathbb{E}[X] = \\mathbb{E}[\\mathbb{E}[X \\mid Y]]$ | Foundation of Bellman equations and variance reduction |
+| Bias–Variance decomposition | $\\mathbb{E}[(y - \\hat{f})^2] = \\text{Bias}^2 + \\text{Var} + \\sigma_\\epsilon^2$ | Explains underfitting vs overfitting and why ensembling works |
+
+### Three habits that carry the chapter
+
+1. **Always check the base rate first.** A 95%-accurate detector on a 0.5% rare event still produces mostly false alarms.
+2. **Work in log-probabilities.** Multiplying 1,000 token probabilities of 0.1 underflows float64 ($\\!10^{-1000} = 0$); summing $\\log(0.1)$ stays perfectly stable.
+3. **Report uncertainty alongside point estimates.** On 200 evaluation items, $\\pm 3\\%$ accuracy swings happen purely by coin-flip variance.`,
     concepts: [
       {
-        title: "Conditional probability flips direction under Bayes rule, and base rates dominate rare events.",
-        body: `Mental model: P(A|B) and P(B|A) answer different questions, and confusing them is the prosecutor fallacy. Formal rule: from P(A|B) = P(A∩B)/P(B) and P(B|A) = P(A∩B)/P(A), eliminate the shared term P(A∩B) to get P(A|B) = P(B|A)P(A)/P(B), which is Bayes rule. Derivation on a screen with prevalence P(D) = 0.01, sensitivity P(+|D) = 0.90, and false positive rate P(+|no D) = 0.05: the denominator P(+) = P(+|D)P(D) + P(+|no D)P(no D) = 0.009 + 0.0495 = 0.0585, so P(D|+) = 0.009/0.0585 ≈ 0.154. The healthy majority contributes most positives because 99 percent of 10000 people is 9900, generating 495 false alarms against 90 true alarms. Trap: quoting sensitivity as if it were P(D|+) ignores the prior P(D); in fraud and security alerting, low prevalence guarantees that most alarms are false unless specificity is extreme. Sequential updating compounds the same rule: today's posterior becomes tomorrow's prior, so evidence accumulates as a product of likelihood ratios, the mechanism behind Naive Bayes classifiers that multiply per-feature likelihoods under a conditional independence assumption. Calibration practice follows directly, because a model's stated probability deserves trust only when events assigned probability q occur about q fraction of the time in held-out data.`,
+        title: "Bayes' theorem and base-rate neglect in rare-event ML",
+        body: `Suppose a fraud detector catches 95% of real fraud (sensitivity = 0.95) and falsely flags only 5% of legitimate payments (FPR = 0.05). If only 1% of transactions are actually fraudulent, what is the probability that a flagged transaction is truly fraud?
+
+Using Bayes' theorem:
+$$P(\\text{Fraud} \\mid \\text{Flag}) = \\frac{0.95 \\times 0.01}{0.95 \\times 0.01 + 0.05 \\times 0.99} = \\frac{0.0095}{0.0590} \\approx 16.1\\%$$
+
+Over 83% of alerts are false alarms — not because the detector is broken, but because legitimate transactions outnumber fraud 99-to-1.
+
+\`\`\`widget
+{"kind":"probopt","preset":"bayes"}
+\`\`\`
+
+**Predict → Test → Explain.** Lower the base rate to 0.5% and watch the posterior collapse; then lower FPR to 0.5% and see how much more leverage FPR reduction has than tweaking sensitivity.
+
+> **Common traps.** Treating raw classifier scores trained on 50/50 oversampled data as real-world probabilities without recalibrating for the true production prior.`,
       },
       {
-        title: "Expectation is a weighted average and variance is mean squared distance from that average.",
-        body: `Mental model: expectation is the long-run average a random variable would approach over repeated independent trials, and variance prices how far individual trials stray from it. Formal derivation: Var(X) = E[(X − μ)²] where μ = E[X]; expand the square to get E[X² − 2μX + μ²], apply linearity of expectation term by term, and obtain E[X²] − 2μE[X] + μ² = E[X²] − μ². Linearity itself, E[aX + bY] = aE[X] + bE[Y], holds for all random variables because sums and averages commute, with no independence assumption. Worked essence on a fair die: μ = (1 + 2 + 3 + 4 + 5 + 6)/6 = 3.5, E[X²] = (1 + 4 + 9 + 16 + 25 + 36)/6 = 91/6 ≈ 15.167, so Var = 15.167 − 12.25 ≈ 2.917 and the standard deviation is about 1.71. Trap: E[XY] = E[X]E[Y] requires independence or at least zero covariance; multiplying expectations for dependent variables silently assumes away the relationship that often matters most. The variance-of-sum rule Var(X + Y) = Var(X) + Var(Y) + 2Cov(X, Y) is the working form of this warning in portfolio and ensemble error analysis.`,
+        title: "Maximum Likelihood (MLE) and MAP: where ML loss functions come from",
+        body: `Loss functions are not arbitrary heuristics — they are negative log-likelihoods under explicit noise models.
+
+- **Gaussian noise** $y = f_\\theta(x) + \\epsilon, \\; \\epsilon \\sim \\mathcal{N}(0, \\sigma^2)$ $\\implies$ minimizing $-\\log P(y \\mid x, \\theta)$ gives **Mean Squared Error (MSE)**.
+- **Bernoulli / Categorical labels** $\\implies$ minimizing $-\\log P(y \\mid x, \\theta)$ gives **Binary / Categorical Cross-Entropy**.
+- **Adding a Gaussian prior** $\\theta \\sim \\mathcal{N}(0, \\tau^2 I)$ (MAP estimation) adds $+\\lambda \\|\\theta\\|_2^2$ (**$L_2$ / Ridge weight decay**). A **Laplace prior** adds $+\\lambda \\|\\theta\\|_1$ (**$L_1$ / Lasso sparsity**).
+
+> **Common traps.** Using MSE on heavily skewed targets with outliers (like house prices or revenue): squared error assumes thin Gaussian tails, so one 100× outlier hijacks the entire model. Use Huber loss or log-transform the target.`,
       },
       {
-        title: "Independence makes joint probabilities factor, while zero correlation is a weaker statement.",
-        body: `Mental model: independence means learning one event's outcome tells you nothing about another; uncorrelated means only the linear tilt between variables is absent. Formal rule: X and Y are independent when P(X = x and Y = y) = P(X = x)P(Y = y) for all values, which implies Cov(X, Y) = E[XY] − E[X]E[Y] = 0 and therefore correlation 0. Derivation of the converse failure: let X take values −1, 0, 1 with equal probability 1/3 each, and let Y = X², taking value 1 when X = ±1 and 0 when X = 0. Then E[X] = 0, E[Y] = 2/3, and E[XY] = E[X³] = (−1 + 0 + 1)/3 = 0, so Cov = 0 − 0·(2/3) = 0 and correlation is 0, yet Y is fully determined by X. For jointly Gaussian variables the converse does hold, because the Gaussian density factors exactly when covariance is zero. Trap: screening features by correlation alone misses curved relationships such as Y = X², and declaring independence from a zero correlation is a logical error outside the Gaussian family. Checking a scatter plot or a mutual information estimate, both covered later in this module sequence, catches the curved dependence that a correlation table certifies absent.`,
-      },
-      {
-        title: "Named distributions are stories: counts, waiting times, and proportions each have a shape.",
-        body: `Mental model: choose a distribution by describing the random process in words first, then matching the formula. Bernoulli describes one trial with success probability p. Binomial counts successes in n independent Bernoulli trials: P(S = k) = C(n, k) pᵏ (1 − p)ⁿ⁻ᵏ, where C(n, k) counts which k trials succeeded. Poisson counts events in an interval when events arrive independently at a steady average rate λ: P(N = k) = e^(−λ) λᵏ/k!. Geometric counts trials until the first success, and Exponential describes waiting time between Poisson events, with mean 1/λ; the Exponential is memoryless, meaning P(T > s + t | T > s) = P(T > t), because independent increments restart at any moment. Gaussian arises when many small independent effects add, per the central limit idea in the next concept. Beta describes a probability p itself, density proportional to p^(α−1)(1 − p)^(β−1), the standard prior shape for proportions. Trap: fitting a Gaussian to count data with a small mean imposes symmetry the counts cannot have and assigns probability to negative values that the story forbids. Dirichlet distributions extend the Beta idea to several categories at once, assigning probabilities to probability vectors, the prior shape behind topic models covered later in the curriculum sequence.`,
-      },
-      {
-        title: "Sampling error shrinks like σ/√n and the central limit theorem licenses normal intervals for means.",
-        body: `Mental model: a sample mean is a random quantity that wobbles around the population mean μ, and more data steadies the wobble at a square-root rate. Derivation: for independent draws X₁, ..., Xₙ each with variance σ², Var of the sample mean X̄ = (X₁ + ... + Xₙ)/n equals (1/n²)·nσ² = σ²/n, because variances of independent variables add and scaling by 1/n scales variance by 1/n². Hence the standard error is σ/√n: quadrupling n halves the error, and reducing error tenfold requires one hundred times the data. The central limit theorem states that √n(X̄ − μ)/σ approaches a standard Gaussian distribution as n grows, whatever the shape of the parent distribution, provided variance is finite. Practice: with n = 400, sample mean 52, and sample standard deviation 20, the standard error is 20/√400 = 20/20 = 1, giving an approximate 95 percent interval 52 ± 1.96 = [50.04, 53.96]. Trap: the theorem concerns means of many observations; a single skewed revenue observation stays skewed, and heavy-tailed data with infinite variance breaks the √n rate entirely. Stratified sampling, drawing fixed numbers from known strata, reduces the effective σ term and is the design-level companion to the interval arithmetic derived here.`,
-      },
-      {
-        title: "Estimators earn trust through bias, spread, and honest interval reading.",
-        body: `Mental model: an estimator is a recipe that turns a sample into a guess at an unknown population quantity, and the recipe can be judged before seeing data. Formal criteria: an estimator is unbiased when its long-run average over repeated samples equals the target parameter; it is consistent when it converges to the target as n grows; its efficiency concerns how small its variance is among unbiased rivals. Derivation example: the sample mean X̄ has E[X̄] = μ by linearity, so it is unbiased, and Var(X̄) = σ²/n tends to 0, so it is consistent. A 95 percent confidence interval is a procedure that covers the true parameter in 95 percent of repeated experiments; the realized interval either covers it or not, so the correct reading is procedural. Maximum likelihood estimation picks the parameter value maximizing P(data | parameter), and logistic regression loss is exactly negative log-likelihood for Bernoulli outcomes. Trap: reading an interval as a 95 percent probability statement about this parameter repeats the conditional-flip error, and ignoring sampling bias in how data were collected invalidates every formula that follows.`,
-      },
-      {
-        title: "Covariance carries units of both variables, while correlation rescales co-movement to a unit-free strength.",
-        body: `Mental model: covariance asks whether above-average values of one variable tend to arrive with above-average values of the other, and it answers in the product of the two variables units; correlation divides away those units so strengths can be compared across different measurements. Formal rule: Cov(X, Y) = E[(X − E[X])(Y − E[Y])], which expands, by linearity of expectation, to E[XY] − E[X]E[Y]; correlation is ρ = Cov(X, Y) / (σ_X σ_Y), where σ_X and σ_Y are the standard deviations, meaning square roots of the variances. Derivation of the expansion: (X − μ_X)(Y − μ_Y) = XY − μ_XY − μ_YX + μ_Xμ_Y, and taking expectations term by term gives E[XY] − μ_Xμ_Y − μ_Yμ_X + μ_Xμ_Y = E[XY] − μ_Xμ_Y. Numeric trace on three equally likely pairs (X, Y) = (1, 2), (2, 4), (3, 5): means are μ_X = 2 and μ_Y = 11/3 ≈ 3.667. Deviations are (−1, −1.667), (0, 0.333), and (1, 1.333), whose products are 1.667, 0, and 1.333, averaging to Cov = 3.000/3 = 1.000. Variances are Var(X) = (1 + 0 + 1)/3 ≈ 0.667 and Var(Y) = (2.778 + 0.111 + 1.778)/3 ≈ 1.556, so σ_X ≈ 0.816, σ_Y ≈ 1.247, and ρ ≈ 1.000/(0.816·1.247) ≈ 0.982, a strong near-linear pattern matching the paired values. Trap: rescaling X by a factor of 10 multiplies covariance by 10 yet leaves correlation unchanged, so a large covariance may reflect units rather than strength; correlation near 1 also remains a statement about a straight-line pattern, not about causation, since a hidden third variable can drive both series.`,
-      },
-      {
-        title: "Marginals are built by summing out the other variable, and dependence shows up as a joint that refuses to factor.",
-        body: `Mental model: a joint distribution describes two variables together, a marginal distribution describes one variable with the other summed away, and a conditional distribution describes one variable after fixing the other and renormalizing. Formal rule: for discrete variables, P(X = x) = Σ_y P(X = x, Y = y), where the sum runs over every value y that Y can take; the conditional is P(Y = y | X = x) = P(X = x, Y = y) / P(X = x), with the joint in the numerator and the marginal in the denominator. Derivation with steps on counts from 100 users, where X indicates a prior purchase and Y indicates a click on a later offer: counts are (X=0, Y=0) = 40, (X=0, Y=1) = 10, (X=1, Y=0) = 20, and (X=1, Y=1) = 30. Step 1, joint probabilities divide each count by 100, giving 0.40, 0.10, 0.20, and 0.30. Step 2, marginals sum rows or columns: P(X=1) = 0.20 + 0.30 = 0.50 and P(Y=1) = 0.10 + 0.30 = 0.40. Step 3, conditionals renormalize within the fixed group: P(Y=1 | X=1) = 0.30/0.50 = 0.60, while P(Y=1 | X=0) = 0.10/0.50 = 0.20. Step 4, independence test: factoring would require P(X=1, Y=1) = P(X=1)P(Y=1) = 0.50·0.40 = 0.20, but the actual joint is 0.30, so the variables are dependent and the conditional gap of 0.40 quantifies the lift. Trap: comparing a joint probability such as 0.30 against a conditional such as 0.60 as if they measured the same thing mixes denominators; every conditional statement must name the group it renormalizes within, and marginalizing away a variable that matters for decisions discards exactly the segment structure the conditionals reveal.`,
+        title: "Sampling variance, bootstrap CIs, and A/B testing pitfalls",
+        body: `By the **Central Limit Theorem**, the sample mean of $n$ i.i.d. observations has standard error $\\text{SE} = \\sigma / \\sqrt{n}$. Cutting uncertainty in half requires **4× more data**.
+
+When comparing two models on the same test set, use a **paired bootstrap** (resample test items with replacement 1,000 times and measure $\\Delta = \\text{score}_B - \\text{score}_A$) rather than independent $t$-tests, because both models face the same easy and hard examples.
+
+> **Common traps.** **Peeking** at an online A/B test every hour and stopping the moment $p < 0.05$ inflates your true false-positive rate from 5% to 25%+. Pre-register sample size or use sequential testing (e.g., always-valid $p$-values).`,
       },
     ],
     worked: [
       {
-        title: "Bayes arithmetic for a medical screen on 10000 people.",
-        body: `Prevalence is 1 percent, sensitivity is 90 percent, and specificity is 95 percent, so the false positive rate is 5 percent. Step 1, counts: among 10000 people, 100 have the disease and 9900 do not. Step 2, true outcomes: sensitivity catches 90 of the 100 sick people (90 true positives, 10 missed). Step 3, false outcomes: 5 percent of 9900 healthy people test positive, giving 495 false positives and 9405 true negatives. Step 4, positive predictive value: P(disease | positive) = 90/(90 + 495) = 90/585 ≈ 0.154, or 15.4 percent. Cross-check with Bayes rule: 0.90·0.01/(0.90·0.01 + 0.05·0.99) = 0.009/0.0585 ≈ 0.154, identical. Interpretation: roughly 5 of every 6 positive results are false alarms despite a test that looks accurate, because the healthy group is 99 times larger. Deployment consequence: confirmatory testing of positives is mandatory, and the same base-rate arithmetic governs fraud flags and intrusion alerts. Raising specificity from 95 to 99 percent would cut false positives to 99, lifting predictive value to 90/(90 + 99) ≈ 47.6 percent, which quantifies why specificity dominates screening design at low prevalence.`,
+        title: "Sizing an evaluation set before trusting a +1.5% accuracy claim",
+        body: `**Problem.** A team evaluates a new prompt on $n = 100$ benchmark questions and sees accuracy rise from 78% to 79.5%. Should they ship?
+
+**Calculation.** For $p = 0.79$ and $n = 100$, the binomial standard error is $\\sqrt{0.79 \\times 0.21 / 100} \\approx 4.1\\%$, giving a 95% CI of $\\pm 8.0\\%$. A $+1.5\\%$ shift is well inside pure random noise.
+
+**Fix.** To reliably detect a 1.5% lift ($\\text{SE} \\le 0.75\\%$), you need paired testing on $n \\approx 1{,}500\\text{--}2{,}500$ examples or a higher-signal grading rubric.`,
       },
       {
-        title: "Expectation and variance of a die, then variance of a sum.",
-        body: `A fair die shows values 1 through 6 with probability 1/6 each. Step 1, mean: μ = (1 + 2 + 3 + 4 + 5 + 6)/6 = 21/6 = 3.5. Step 2, second moment: E[X²] = (1² + 2² + 3² + 4² + 5² + 6²)/6 = (1 + 4 + 9 + 16 + 25 + 36)/6 = 91/6 ≈ 15.167. Step 3, variance: Var(X) = E[X²] − μ² = 15.167 − 12.25 = 2.917, and standard deviation √2.917 ≈ 1.71. Step 4, sum of two independent dice: means add, μsum = 7.0, and variances add, Varsum = 2 × 2.917 = 5.833, so the standard deviation of the sum is about 2.42 rather than double the single-die value. Step 5, mean of 100 independent dice rolls: Var = 2.917/100 = 0.02917, standard error ≈ 0.171, so averages concentrate near 3.5. Interpretation: adding observations narrows spread of the average by √n while adding variables widens the spread of the sum, two faces of the same variance algebra. The die calculation also supplies the template for any discrete expectation: list values, weight by probabilities, then apply E[X²] − μ², a procedure that transfers unchanged to scores, counts, and payout tables.`,
-      },
-      {
-        title: "Maximum likelihood for a biased coin flips.",
-        body: `Three flips produce two heads and one tail from a coin with unknown heads probability p. Step 1, likelihood, meaning probability of the observed data as a function of p: L(p) = p²(1 − p), since two specified flips are heads and one is tails. Step 2, log-likelihood: ℓ(p) = 2 ln p + ln(1 − p), and maximizing ℓ is equivalent to maximizing L because ln is increasing. Step 3, derivative: dℓ/dp = 2/p − 1/(1 − p); setting this to zero gives 2(1 − p) = p, hence 2 = 3p and p̂ = 2/3 ≈ 0.667. Step 4, verify against a rival: L(2/3) = (4/9)(1/3) = 4/27 ≈ 0.148, while L(1/2) = (1/4)(1/2) = 0.125, so the estimate beats the fair-coin value on the observed data. Step 5, boundary check: L(0) = L(1) = 0, so the interior critical point is the maximum. Interpretation: the MLE equals the observed frequency 2/3 here, a general Bernoulli fact, and with only three flips the estimate carries large sampling uncertainty that a point value alone conceals. Adding a prior such as Beta(2, 2) would pull the estimate from 2/3 toward 1/2, illustrating the maximum a posteriori variant where prior strength trades against three observations of evidence.`,
-      },
-      {
-        title: "Variance of a sum and a difference when errors are correlated.",
-        body: `Two sensors measure the same quantity and their errors are random variables X and Y with Var(X) = 4, Var(Y) = 4, and Cov(X, Y) = 1, so each error has standard deviation 2. Step 1, derive the rule: Var(X + Y) = E[((X − μ_X) + (Y − μ_Y))²]; expanding the square gives E[(X − μ_X)²] + 2E[(X − μ_X)(Y − μ_Y)] + E[(Y − μ_Y)²] = Var(X) + 2Cov(X, Y) + Var(Y). Step 2, variance of the sum: Var(X + Y) = 4 + 4 + 2·1 = 10, so the standard deviation of the summed error is √10 ≈ 3.16. Step 3, variance of the average error (X + Y)/2: scaling a variable by 1/2 scales its variance by 1/4, giving 10/4 = 2.5 and a standard deviation of about 1.58, smaller than either sensor alone because averaging reduces independent wobble. Step 4, variance of the difference: replacing +Y by −Y flips the covariance sign in the expansion, so Var(X − Y) = 4 + 4 − 2·1 = 6, with standard deviation about 2.45; disagreement between sensors is steadier than their sum because shared error cancels in the difference. Step 5, independence contrast: if Cov were 0, the sum variance would be 8 rather than 10, so the positive covariance adds 2 units of variance that an independence assumption would miss. Interpretation: positive covariance means the sensors err together, limiting the benefit of averaging, and the expansion above is the reason ensemble error analysis always estimates covariance between members rather than assuming it away.`,
+        title: "Recalibrating a model trained on downsampled negatives",
+        body: `**Problem.** Fraud occurs in 0.2% of traffic, so you train on a balanced 50/50 sample. The model outputs $p_{\\text{bal}} = 0.80$.
+
+**Prior shift correction (log-odds).** Subtract $\\log\\frac{0.5/0.5}{0.002/0.998} = \\log(499) \\approx 6.21$ from the logit $\\log(0.8/0.2) = 1.39 \\implies -4.82 \\implies \\sigma(-4.82) \\approx 0.8\\%$. Without this one-line log-odds shift, downstream expected-value thresholds lose millions.`,
       },
     ],
     exam: [
       {
-        question: `A screening programme tests 20000 people for a condition with prevalence 0.5 percent using a test with sensitivity 98 percent and specificity 97 percent. A manager announces that a positive result means a 98 percent chance of disease. Compute the actual probability in both count and formula form, and explain which wrong approach produced the manager claim.`,
-        answer: `Scenario computation: 0.5 percent of 20000 is 100 sick people and 19900 healthy people. Sensitivity 98 percent yields 98 true positives and 2 missed cases. Specificity 97 percent yields a 3 percent false positive rate, so false positives number 0.03 × 19900 = 597. Therefore P(disease | positive) = 98/(98 + 597) = 98/695 ≈ 0.141, about 14.1 percent. Formula cross-check: 0.98·0.005/(0.98·0.005 + 0.03·0.995) = 0.0049/(0.0049 + 0.02985) = 0.0049/0.03475 ≈ 0.141. The manager claim commits the conditional flip: sensitivity is P(positive | disease), while the announced number purports to be P(disease | positive), and Bayes rule shows the two coincide only when prevalence and false positive contributions balance, which rare conditions violate. The wrong approach fails because it discards the base rate; with low prevalence the healthy population manufactures far more positives than the sick population does. Correct practice reports predictive value at the deployment prevalence and confirms positives with a second test.`,
+        question: "Why does $L_2$ weight decay correspond mathematically to a Gaussian prior on weights?",
+        answer: "In MAP estimation we maximize $\\log P(D \\mid \\theta) + \\log P(\\theta)$. For $\\theta \\sim \\mathcal{N}(0, \\tau^2 I)$, $\\log P(\\theta) = -\\frac{1}{2\\tau^2}\\|\\theta\\|_2^2 + \\text{const}$. Negating to minimize loss adds $+\\lambda \\|\\theta\\|_2^2$, which is exact $L_2$ regularization.",
       },
       {
-        question: `An analyst measures revenue per user from 2500 users, obtaining mean 41.20 dollars and standard deviation 60.00 dollars, and reports that revenue per user is Gaussian distributed with that mean and standard deviation. A reviewer objects. Compute the standard error and 95 percent interval for the mean, state which claim the central limit theorem supports, and explain why the analyst claim still fails.`,
-        answer: `Scenario computation: the standard error of the mean is σ/√n = 60/√2500 = 60/50 = 1.20 dollars. An approximate 95 percent interval for the population mean is 41.20 ± 1.96 × 1.20 = 41.20 ± 2.35, namely [38.85, 43.55] dollars. The central limit theorem supports this interval for the mean because the sampling distribution of X̄ is approximately Gaussian for n = 2500 with finite variance, regardless of the skewed per-user revenue shape. The analyst claim fails because it conflates the distribution of individual revenue with the distribution of the sample mean: individual revenue is heavily skewed, many users pay zero, and a Gaussian shape would assign substantial probability to negative revenue, which the business story forbids. The wrong approach applies a limit theorem for averages to single observations. Correct practice describes per-user revenue with its empirical distribution or a count-and-amount model, and reserves Gaussian machinery for the mean and its interval.`,
+        question: "A disease affects 1 in 1,000 people. A test has 99% sensitivity and 1% false-positive rate. If someone tests positive, what is the approximate probability they have the disease?",
+        answer: "Out of 1,000 people, ~1 true case tests positive and ~10 healthy people (1% of 999) test falsely positive. Posterior probability is $1 / (1 + 10) \\approx 9.1\\%$ — illustrating why screening tests require confirmatory follow-ups.",
       },
       {
-        question: `A product team runs an A/B test with 10 million users, observes a conversion lift of 0.01 percent with p-value 0.03, and ships a complex feature citing statistical significance. The interval for the lift is [0.001 percent, 0.019 percent]. Evaluate the decision, covering what the p-value does and does not say, and what evidence should govern shipping.`,
-        answer: `Scenario evaluation: the p-value 0.03 is the probability, computed under the null hypothesis of no lift, of observing a discrepancy at least as extreme as the one recorded; it is not the probability that the null hypothesis is true, and reading it that way repeats the conditional flip in hypothesis-testing clothing. With 10 million users the standard error is tiny, so even a lift of 0.01 percent can reach p = 0.03 while being commercially negligible against the engineering and maintenance cost of a complex feature. The interval [0.001, 0.019] percent correctly communicates that the plausible lift range tops out below 0.02 percent, an effect size judgment the p-value alone conceals. The wrong approach treats a threshold crossing as a decision rule and ignores magnitude, multiplicity from repeated peeking, and cost. Correct practice pre-registers the primary metric and a minimum effect worth shipping, reports the interval, checks an A/A control for harness bias, and decides on expected value: plausible lift times traffic value versus cost. Significance answers whether noise plausibly explains the signal; the interval plus economics answers whether the signal is worth acting on.`,
+        question: "Why is a paired bootstrap better than comparing two standalone 95% CIs on the same LLM benchmark?",
+        answer: "Both models are evaluated on the exact same questions, so question difficulty induces positive correlation between their scores. Pairing cancels out question-difficulty variance and gives a tighter, more accurate test of whether model B truly beats model A.",
       },
     ],
     cheat: [
-      "Bayes: P(A|B) = P(B|A)P(A)/P(B); base rates govern rare-event alarms.",
-      "E[aX + bY] = aE[X] + bE[Y] always; products need independence.",
-      "Var(X) = E[X²] − (E[X])²; standard deviation is its square root.",
-      "Independent implies uncorrelated; converse holds for Gaussians.",
-      "Counts: Binomial for fixed trials, Poisson for interval counts.",
-      "Waits: Geometric for trials to success, Exponential for Poisson gaps.",
-      "Standard error σ/√n; fourfold data halves sampling error of a mean.",
-      "CLT: sample means turn Gaussian; single observations keep their shape.",
-      "95 percent interval covers in repeated use; never read as this-parameter probability.",
-      "MLE maximizes likelihood; Bernoulli MLE is observed frequency.",
+      "Bayes: $P(H \\mid E) = P(E \\mid H) P(H) / P(E)$ — never ignore rare base rates.",
+      "MSE = Gaussian MLE; Cross-Entropy = Bernoulli/Categorical MLE.",
+      "$L_2$ regularization = Gaussian prior (MAP); $L_1$ regularization = Laplace prior (sparse MAP).",
+      "Standard error scales as $\\!1/\\sqrt{n}$: 2× tighter CI requires 4× more samples.",
+      "Always compute log-probabilities to avoid floating-point underflow on long sequences.",
+      "Use paired bootstrap on shared test sets; never peek-and-stop standard A/B tests.",
     ],
-    recap: `Probability and statistics supply honest arithmetic for learning from samples: conditional probability and Bayes rule with base rates kept in view, expectation and variance derived from weighted averages, independence distinguished from mere uncorrelatedness, named distributions matched to counting and waiting stories, sampling error shrinking at the σ/√n rate under the central limit theorem, and intervals interpreted as procedure guarantees. These tools convert model outputs and experiment readouts into calibrated claims, and they expose the two recurring fallacies, flipped conditionals and confused distributions, wherever alerting or A/B decisions are made.`,
+    recap: `Probability converts ML from guesswork into calibrated inference: Bayes guards against rare-event traps, MLE/MAP derives your losses from noise assumptions, and statistical intervals prevent shipping noise as progress.`,
     code: {
-      title: "Bootstrap interval for a mean",
+      title: "Paired bootstrap significance test for two models",
       language: "python",
-      code: `rng = np.random.default_rng(0)
-stats = [x[rng.integers(0, len(x), len(x))].mean() for _ in range(10000)]
-lo, hi = np.percentile(stats, [2.5, 97.5])`,
-      explanation: `Resamples the observed data with replacement, recomputes the mean each time, and reads the central 95 percent of resampled means; this estimates sampling variability without assuming a Gaussian shape for the raw data.`,
+      code: `import numpy as np
+
+def paired_bootstrap_ci(scores_a, scores_b, n_boot=5000, seed=0):
+    rng = np.random.default_rng(seed)
+    diff = np.asarray(scores_b) - np.asarray(scores_a)
+    idx = rng.integers(0, len(diff), size=(n_boot, len(diff)))
+    boot_means = diff[idx].mean(axis=1)
+    lo, hi = np.percentile(boot_means, [2.5, 97.5])
+    return float(diff.mean()), float(lo), float(hi)
+
+a = [1, 0, 1, 1, 0, 1, 0, 0, 1, 1] * 20
+b = [1, 1, 1, 1, 0, 1, 0, 1, 1, 1] * 20
+mean_d, lo, hi = paired_bootstrap_ci(a, b)
+print(f"Delta = {mean_d:+.3f}, 95% CI = [{lo:+.3f}, {hi:+.3f}]")`,
+      explanation: "Resamples paired per-example score differences to produce an honest 95% confidence interval for whether Model B genuinely beats Model A.",
     },
     diagram: {
-      title: "Bayesian update loop",
-      caption: "Prior times likelihood, normalized, becomes the posterior for the next round.",
+      title: "For Probability And Statistics — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
       mermaid: `flowchart LR
- P[Prior] --> B[Posterior]
- L[Likelihood] --> B`,
+  Prior["Base Rate Prior P(H)"] --> Bayes["Bayes Update"]
+  Lik["Detector Likelihood P(E|H)"] --> Bayes
+  Bayes --> Post["Calibrated Posterior P(H|E)"]
+  Post --> Cost["Expected-Cost Decision Threshold"]`,
     },
   },
+
   "ai-ml-math-and-statistics-for-ml-calculus-and-gradients": {
-    intro: `A thermostat turns heating down as temperature climbs, and a ball rolling downhill speeds up where the slope steepens: both behaviours respond to how fast a quantity changes at the current point. Calculus is the mathematics of that local rate of change, and machine learning training is its largest industrial use, because a loss value alone does not say which way to move a million weights, while its derivatives do. Every gradient step, every backpropagation pass, and every learning-rate failure is a calculus statement executed by a computer. After this chapter you will be able to compute derivatives and gradients from definitions, propagate rates through composed functions with the chain rule, use a Taylor expansion to bound a safe step size, read Hessian eigenvalues as curvature, and derive the softmax cross-entropy gradient p − y rather than reciting it. By the end, a non-converging loss curve should read as a specific calculus diagnosis, a step too large for the curvature, a product of shrinking derivatives through depth, or a saddle mistaken for a minimum, with the repair following from the diagnosis rather than from folklore about training.`,
-    prereq: `Recall Linear Algebra for ML for vectors, dot products, and the idea that a gradient is a vector whose entries are partial derivatives. Recall Probability and Statistics for expectation as a weighted average, because training losses average per-example losses. The single idea to carry forward is local linear reading: near a point, a function behaves like its tangent. This chapter teaches its notation here: f'(x) is the derivative of f at x, ∂f/∂x is the partial derivative with respect to x holding other variables fixed, ∇f is the gradient vector of all partials, and η denotes learning rate. If dot products feel unfamiliar, revisit Linear Algebra for ML first.`,
-    foundations: `The derivative of f at x is f'(x) = limit as h → 0 of (f(x + h) − f(x))/h, the limit of secant slopes as the interval shrinks; h is a small increment and the limit is the value approached as h nears 0. Power rule: the derivative of xᵏ is kxᵏ⁻¹. Sum, product, and quotient rules differentiate combinations term by term. The chain rule states that for a composition f(g(x)), the derivative is f'(g(x))·g'(x). A partial derivative ∂f/∂x differentiates with respect to one variable while holding the rest constant, and the gradient ∇f = (∂f/∂x₁, ..., ∂f/∂xₙ) collects all partials; the directional derivative along a unit vector u is ∇f·u. Second derivatives form the Hessian H with entries H[i, j] = ∂²f/∂xᵢ∂xⱼ, symmetric for smooth f. Taylor expansion: f(x + h) ≈ f(x) + ∇f·h + (1/2)hᵀHh, where the quadratic term hᵀHh uses the Hessian. Assumptions: functions are differentiable where gradients are used, and twice differentiable where Hessians appear. Edge cases: ReLU and absolute value have corners where the derivative is undefined at a point, handled in practice by choosing a subgradient value; sigmoid derivatives approach 0 in the tails, flattening learning. A local maximum has all Hessian eigenvalues negative, and a critical point is any point where the gradient vanishes; the second-derivative test classifies such points whenever the Hessian is nonsingular. The Jacobian, the matrix of first partial derivatives of a vector-valued output with respect to a vector input, generalizes the single-variable derivative, and its transpose maps output adjoints back to input adjoints in the chain rule. The learning rate η scales gradient steps, gradient norm |∇f| measures steepness, and a Lipschitz constant L bounds how fast the gradient itself changes, the quantity that converts curvature into the step bound η < 2/L derived in the concepts. Integrands and accumulations in losses read as sums over examples, so every symbol here operates on finite training sets.`,
+    intro: `Every neural network learns by answering one question repeatedly: "If I nudge this weight up by 0.0001, which way does the loss move, and by how much?" Multivariable calculus — specifically gradients, Jacobians, and the chain rule — answers that question for **billions of weights simultaneously in a single backward pass**.
+
+| Calculus object | Shape | What it tells you |
+|---|---|---|
+| Derivative $f'(x)$ | Scalar | Local slope of a 1D curve |
+| Gradient $\\nabla_w L$ | Same as $w$ | Direction of steepest loss **increase** (step opposite!) |
+| Jacobian $J_f(x)$ | $(\\text{out} \\times \\text{in})$ | Local linear map of a vector-valued layer |
+| Hessian $H_L(w)$ | $(d \\times d)$ | Local curvature — sets the maximum safe learning rate |`,
+    prereq: `Single-variable derivatives are enough to build full vector calculus for deep learning.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Power & exp rules | Differentiate $x^2 \\to 2x$ and $e^x \\to e^x$ | Slope of $e^x$ equals itself; $\\frac{d}{dx}\\ln x = 1/x$ |
+| 1D Chain rule | $\\frac{d}{dx} f(g(x)) = f'(g(x)) g'(x)$ | Multiply outer derivative by inner derivative |
+| Matrix multiplication | Know $(AB)^\\top = B^\\top A^\\top$ | Transposing reverses multiplication order |`,
+    foundations: `### Essential Matrix-Calculus Identities for ML
+
+| Layer / Loss | Forward | Backward gradient (VJP) |
+|---|---|---|
+| Linear $y = W x + b$ | $W \\in \\mathbb{R}^{m\\times n}$ | $\\frac{\\partial L}{\\partial W} = \\frac{\\partial L}{\\partial y} x^\\top, \\; \\frac{\\partial L}{\\partial x} = W^\\top \\frac{\\partial L}{\\partial y}$ |
+| ReLU $y = \\max(0, x)$ | Elementwise | $\\frac{\\partial L}{\\partial x} = \\frac{\\partial L}{\\partial y} \\odot \\mathbf{1}[x > 0]$ |
+| Softmax + Cross-Entropy | $p = \\text{softmax}(z)$ | $\\frac{\\partial L}{\\partial z} = p - y_{\\text{one-hot}}$ (cleanly cancels exponentials!) |
+
+### Three habits that carry the chapter
+
+1. **Always check gradient shapes.** The gradient $\\frac{\\partial L}{\\partial W}$ **must** have the exact same shape as $W$ — this rule alone lets you reconstruct matrix-calculus transposes without memorizing them.
+2. **Think in Vector-Jacobian Products (VJPs).** Autograd never materializes giant $N \\times N$ Jacobians; it multiplies the incoming upstream gradient vector directly against each layer's local rule.
+3. **Finite-difference check custom gradients.** Compare your analytic backward pass against $\\frac{L(w+\\epsilon) - L(w-\\epsilon)}{2\\epsilon}$ in \`float64\` with $\\epsilon = 10^{-6}$ before trusting any custom op.`,
     concepts: [
       {
-        title: "The derivative is the limit of secant slopes and therefore a local rate, not an average rate.",
-        body: `Mental model: a secant slope averages change over an interval, while the derivative zooms until the average becomes the instantaneous tilt at one point. Derivation: for f(x) = x², the difference quotient (f(x + h) − f(x))/h equals ((x + h)² − x²)/h = (2xh + h²)/h = 2x + h, and as h → 0 the h term vanishes leaving f'(x) = 2x. At x = 3 the derivative is 6, meaning f grows at rate 6 per unit increase in x near 3, while the interval average from 3 to 4 is f(4) − f(3) = 16 − 9 = 7, a different number answering a different question. Formal rule: small changes satisfy f(x + h) − f(x) ≈ f'(x)h, with error governed by curvature. Trap: treating a finite-difference slope over a wide interval as the derivative misprices steps in curved regions; gradient descent relies on the local reading and must re-read after every move. Finite differences approximate the same limit numerically by evaluating f(x + h) − f(x − h) over 2h, and they agree with analytic derivatives only while h stays small enough for curvature error to remain negligible.`,
+        title: "Reverse-mode autograd vs forward-mode differentiation",
+        body: `A neural network maps $d \\approx 10^9$ parameters to **1 scalar loss** $L \\in \\mathbb{R}$. Forward-mode differentiation computes one column of the Jacobian per pass — requiring $\\!10^9$ passes! Reverse-mode autodiff (backpropagation) starts at the single scalar $L$ and propagates upstream sensitivities $\\bar{y} = \\frac{\\partial L}{\\partial y}$ backward through the graph, computing **all $\\!10^9$ gradients in ~2× the cost of one forward pass**.
+
+The price you pay is **activation memory**: to compute $\\frac{\\partial L}{\\partial W} = \\bar{y} x^\\top$ during the backward pass, PyTorch must cache the forward activations $x$ of every layer (which is why activation checkpointing trades extra compute to reclaim VRAM).
+
+\`\`\`widget
+{"kind":"backprop","preset":"chain"}
+\`\`\`
+
+**Predict → Test → Explain.** Slide $w$ to $+2.4$ and watch $\\sigma'(z)$ drop close to zero even though $x = 2.0$. That saturation is why sigmoid hidden layers stall deep networks.
+
+> **Common traps.** Calling \`.item()\` or converting tensors to NumPy inside the forward pass silently breaks the autograd tape, yielding \`None\` or zero gradients without raising an exception.`,
       },
       {
-        title: "The gradient points uphill with steepness as its length, so descent reverses it.",
-        body: `Mental model: on a hillside the steepest ascent direction is the gradient, and walking opposite the gradient descends fastest per unit step. Derivation: the directional derivative along a unit vector u is ∇f·u = |∇f|cos θ, where θ is the angle between ∇f and u; this is maximized at θ = 0, when u aligns with ∇f, giving rate |∇f|, and minimized at θ = π, when u opposes ∇f. Hence steepest descent direction is −∇f and the update x ← x − η∇f with learning rate η trades rate against step length. Numeric anchor: for f(x, y) = x² + 3xy, partials are ∂f/∂x = 2x + 3y and ∂f/∂y = 3x; at (1, 2) the gradient is (8, 3) with length √73 ≈ 8.54, so a unit step opposite the gradient reduces f at initial rate about 8.54 per unit distance. Trap: zero gradient means a critical point, which may be a minimum, a maximum, or a saddle where descent directions exist along negative-curvature axes despite zero slope. Gradient clipping, rescaling any gradient whose norm exceeds a chosen cap c down to norm c, preserves this direction while bounding the step taken along it.`,
+        title: "Why Softmax + Cross-Entropy has the cleanest gradient in ML",
+        body: `Individually, softmax has a messy Jacobian and $-\\log p_y$ blows up near $p_y = 0$. Together, the exponentials cancel miraculously:
+$$\\frac{\\partial}{\\partial z_j}\\left(-\\log \\frac{e^{z_y}}{\\sum_k e^{z_k}}\\right) = p_j - \\mathbf{1}[j = y]$$
+
+If the model predicts $p_y = 0.01$ on the true class, the gradient is $-0.99$ — a strong, clean push upward without saturating. Always use fused \`F.cross_entropy(logits, targets)\` (which uses the log-sum-exp trick $z - \\max(z)$) instead of calling \`torch.log(torch.softmax(z))\`, which overflows to \`NaN\` on large logits.`,
       },
       {
-        title: "The chain rule composes local rates and backpropagation is reverse bookkeeping of adjoints.",
-        body: `Mental model: a composed function passes change through stages like gears, and each stage multiplies the rate by its own local ratio. Derivation: for y = g(x) and z = f(y), a small change Δx produces Δy ≈ g'(x)Δx and then Δz ≈ f'(y)Δy, so Δz/Δx ≈ f'(g(x))g'(x), the chain rule. In a network layer pred = wx with loss L = (pred − y)², the chain reads dL/dpred = 2(pred − y) and dpred/dw = x, giving dL/dw = 2(pred − y)x. Backpropagation extends this to many variables: each node stores an adjoint, the derivative of the final loss with respect to that node, computed by summing adjoint times local derivative over downstream paths, processed in reverse topological order. Matrix form for a linear layer z = Wx: ∂L/∂W = (∂L/∂z) xᵀ outer product and ∂L/∂x = Wᵀ(∂L/∂z). Trap: repeated multiplication of local factors below 1 in magnitude decays exponentially with depth (vanishing gradients), and factors above 1 explode it; residual paths that add x to a layer output create a derivative path with factor near 1. Activation caching during the forward pass supplies the local derivative values that the backward pass multiplies, trading memory for the roughly two-to-three-times forward cost of the reverse sweep.`,
-      },
-      {
-        title: "Taylor expansion prices a step and the quadratic term bounds the safe learning rate.",
-        body: `Mental model: near the current point the loss looks like a paraboloid, and a step is safe only while the linear prediction dominates the curvature correction. Derivation on the quadratic f(x) = (L/2)x² with gradient Lx: a gradient step x ← x − ηLx multiplies x by (1 − ηL) each iteration, so convergence requires |1 − ηL| < 1, equivalently 0 < η < 2/L, where L is the curvature, here the second derivative. In several dimensions L becomes λmax, the largest Hessian eigenvalue, and the stable bound is η < 2/λmax. The Taylor reading f(x + h) ≈ f + ∇f·h + (1/2)hᵀHh shows why: gradient descent chooses h from the linear term alone, and the quadratic term is the unmodelled remainder that punishes oversized h. Trap: a step that reduces the linearized prediction can still increase the true loss when η exceeds the bound, producing the characteristic zigzag then divergence seen in training curves; the cure is a smaller η or curvature-aware preconditioning, not more iterations. Newton's method, stepping x ← x − H⁻¹∇f with the full Hessian inverse, undoes this bound on quadratics in one step, at memory cost quadratic in dimension.`,
-      },
-      {
-        title: "Hessian eigenvalues are principal curvatures and classify minima, maxima, and saddles.",
-        body: `Mental model: the Hessian is a terrain-shaped summary at one point, and its eigenvalues are the steepnesses along perpendicular principal axes. Formal rule: at a critical point where ∇f = 0, all eigenvalues positive means a strict local minimum, all negative means a strict local maximum, and mixed signs mean a saddle point with descent available along negative axes. Derivation on f(x, y) = x² − y²: partials are 2x and −2y, vanishing at the origin; second partials give H = diag(2, −2) with eigenvalues 2 and −2, mixed signs, so the origin is a saddle, rising along x and falling along y. Conditioning warning: for f(x, y) = x² + 50y², eigenvalues are 2 and 100, ratio 50; vanilla gradient descent must use η < 2/100 = 0.02 for the stiff axis, while the soft axis then contracts by factor (1 − 0.02·2) = 0.96 per step, needing many steps. Trap: in high dimensions most critical points of neural losses are saddles rather than minima, since mixed-sign spectra dominate random symmetric matrices; gradient noise helps escape along flat negative directions. Quasi-Newton methods such as L-BFGS approximate the inverse Hessian from gradient history, capturing much of the curvature benefit without storing the full matrix.`,
-      },
-      {
-        title: "Standard losses have derivable gradients, and softmax cross-entropy collapses to prediction minus truth.",
-        body: `Mental model: a well-designed loss pairs with its output activation so that messy derivative terms cancel, leaving the error signal. Derivation: with probabilities pᵢ = e^(zᵢ)/Σⱼ e^(zⱼ) from logits z, and one-hot target y, cross-entropy is L = −Σᵢ yᵢ ln pᵢ. Differentiate ln pᵢ with respect to zₖ: the derivative is δᵢₖ − pₖ, where δᵢₖ is 1 when i = k and 0 otherwise, because the numerator contributes only when i = k and the denominator contributes −pₖ in all cases. Then dL/dzₖ = −Σᵢ yᵢ(δᵢₖ − pₖ) = −yₖ + pₖΣᵢ yᵢ = pₖ − yₖ, since Σᵢ yᵢ = 1. The sigmoid case is analogous: σ(z) = 1/(1 + e^(−z)) has σ' = σ(1 − σ), and binary cross-entropy differentiation again yields p − y. Trap: σ' = σ(1 − σ) peaks at 0.25 when σ = 0.5 and falls toward 0 in the tails, so saturated sigmoids pass almost no gradient; ReLU passes derivative 1 for positive inputs and 0 for negative ones, which can strand units with persistently negative inputs. LeakyReLU and GELU variants keep a small nonzero slope for negative inputs, restoring a gradient path where plain ReLU returns exact zero.`,
-      },
-      {
-        title: "Differentiation passes through sums and averages term by term, so a batch gradient is an average of example gradients.",
-        body: `Mental model: a total built by adding parts changes at the sum of the rates of its parts, because each part contributes its own movement when the shared variable moves. Formal rule: the derivative of a sum is the sum of the derivatives, d/dw Σᵢ fᵢ(w) = Σᵢ dfᵢ/dw, and dividing by the count n gives the average form (1/n)Σᵢ dfᵢ/dw. Derivation with steps: a tiny change Δw changes the sum by Σᵢ (fᵢ(w + Δw) − fᵢ(w)); dividing by Δw and letting Δw approach 0 sends each term to its own derivative, leaving the sum of derivatives, with no cross terms because the parts are added rather than multiplied. The integral form is the continuous counterpart: an integral, meaning accumulation over a continuum, satisfies d/dw ∫ f(w, x) dx = ∫ (∂f/∂w) dx, meaning differentiation with respect to w passes inside the integral sign when f varies smoothly with w, which is why expected losses over a data distribution differentiate into expected per-example gradients. Numeric trace: let f(w) = w² + 3w, a sum of w² with derivative 2w and 3w with derivative 3; at w = 2 the total derivative is 4 + 3 = 7, and direct expansion (w + Δw)² + 3(w + Δw) − w² − 3w = 2wΔw + (Δw)² + 3Δw confirms the Δw terms vanish in the limit. Batch reading: if three training examples produce gradients −8, −1, and −15 at the current weight, the gradient of the mean loss is (−8 − 1 − 15)/3 = −8, and a minibatch gradient is this average over the sampled examples. Trap: the rule fails for products without extra terms, since d/dw (f·g) = f′g + fg′ by the product rule, and it fails when a max or other nonsmooth selection changes which term is active; averaging gradients over a batch also estimates the full-data gradient with sampling error, so batch-size changes alter noise even when the mean-loss definition stays fixed.`,
-      },
-      {
-        title: "The Jacobian generalizes the derivative to vector outputs, and its transpose carries adjoints backward.",
-        body: `Mental model: a scalar derivative is one local rate, while a vector-valued function has a whole table of local rates, one for each output reacting to each input. Formal rule: for outputs F₁, ..., F_m depending on inputs x₁, ..., xₙ, the Jacobian J is the m × n matrix with entries J[i, j] = ∂Fᵢ/∂xⱼ; near the current input, output changes obey ΔF ≈ JΔx, the matrix analogue of Δz ≈ f′(x)Δx. Derivation of composition: if G depends on intermediate values F(x), the chain rule per entry gives ∂Gᵢ/∂xⱼ = Σₖ (∂Gᵢ/∂Fₖ)(∂Fₖ/∂xⱼ), which is ordinary matrix multiplication of the two Jacobians, so composed layers multiply their local rate tables. Derivation of the backward map: a loss L depending on the outputs through adjoints aᵢ = ∂L/∂Fᵢ collects contributions to input j as ∂L/∂xⱼ = Σᵢ aᵢJ[i, j], which is the transpose product Jᵀa; this is exactly the adjoint recurrence of backpropagation written in matrix form. Numeric trace: let F(x, y) = (x + y, x − y), so J = [[1, 1], [1, −1]] because the first output rises with both inputs and the second rises with x but falls with y. A step Δx = (0.1, 0.2) predicts ΔF = JΔx = (0.1 + 0.2, 0.1 − 0.2) = (0.3, −0.1), exact here because F is linear. If output adjoints are a = (2, 1), the input adjoints are Jᵀa = (2·1 + 1·1, 2·1 + 1·(−1)) = (3, 1). Trap: transposing in the wrong direction swaps the roles of inputs and outputs and scrambles every gradient after a non-square layer, and a square Jacobian can still be singular, meaning some input direction produces zero local output change and, read backward, some output adjoint pattern produces zero input gradient. Shapes are the audit: J is (outputs × inputs), Jᵀa is an inputs-length vector, and any mismatch signals a transposition error before arithmetic begins.`,
+        title: "Curvature, Hessians, and why gradients alone can mislead",
+        body: `First-order gradients tell you which way is downhill right now, not how sharply the valley curves. The second-derivative matrix (Hessian $H_{ij} = \\frac{\\partial^2 L}{\\partial w_i \\partial w_j}$) measures curvature: large eigenvalues mean steep narrow canyon walls where big learning rates bounce wildly; tiny eigenvalues mean flat plateaus where training crawls.
+
+Modern optimizers like Adam approximate the diagonal of this curvature using running squared gradients so steep directions take smaller steps and flat directions take larger steps.`,
       },
     ],
     worked: [
       {
-        title: "Gradient descent on a one-dimensional quadratic with step-size checks.",
-        body: `Let f(x) = 4x², so f'(x) = 8x and curvature (second derivative) is 8; the minimum is at x = 0. Step-size analysis: the update multiplier is (1 − 8η), so stability needs |1 − 8η| < 1, giving η < 0.25. Choose η = 0.2, multiplier (1 − 1.6) = −0.6. Trace from x₀ = 2: gradient 16, x₁ = 2 − 0.2·16 = −1.2; gradient −9.6, x₂ = −1.2 − 0.2·(−9.6) = 0.72; gradient 5.76, x₃ = 0.72 − 1.152 = −0.432. Each step multiplies the error by −0.6, so |x| decays geometrically while the sign alternates, the visible zigzag of an aggressive but stable step. Contrast η = 0.3: multiplier (1 − 2.4) = −1.4, and the trace 2, −2.8, 3.92 grows in magnitude, diverging. Contrast η = 0.05: multiplier 0.6 positive, monotone approach needing more steps to reach the same tolerance. Interpretation: the stability bound η < 2/L with L = 8 predicts both behaviours exactly, because the problem is purely quadratic. On estimated losses the same bound applies locally through λmax of the local Hessian, which is why learning-rate range tests that double η until oscillation appears locate the ceiling empirically.`,
+        title: "Deriving the exact Linear layer backward pass by shape matching",
+        body: `**Setup.** $Y = X W^\\top + b$ where $X$ is $(B, d_{\\text{in}})$, $W$ is $(d_{\\text{out}}, d_{\\text{in}})$, and upstream gradient $G = \\frac{\\partial L}{\\partial Y}$ is $(B, d_{\\text{out}})$.
+
+**Step 1 ($\\partial L / \\partial W$).** Must have shape $(d_{\\text{out}}, d_{\\text{in}})$. Only one product of $G$ and $X$ yields that shape: $G^\\top X$ has shape $(d_{\\text{out}}, B)(B, d_{\\text{in}}) = (d_{\\text{out}}, d_{\\text{in}})$.
+
+**Step 2 ($\\partial L / \\partial X$).** Must have shape $(B, d_{\\text{in}})$. $G W$ has shape $(B, d_{\\text{out}})(d_{\\text{out}}, d_{\\text{in}}) = (B, d_{\\text{in}})$.
+
+**Step 3 ($\\partial L / \\partial b$).** Sum $G$ across the batch axis: \`G.sum(axis=0)\` of shape $(d_{\\text{out}},)$.`,
       },
       {
-        title: "One backpropagation step through a scalar linear model.",
-        body: `Model: pred = w·x with x = 2, current weight w = 0.5, target y = 3, and loss L = (pred − y)². Step 1, forward: pred = 0.5 × 2 = 1.0, error pred − y = −2, loss L = 4. Step 2, local derivatives: dL/dpred = 2(pred − y) = −4, and dpred/dw = x = 2. Step 3, chain rule: dL/dw = (−4)(2) = −8. The negative gradient says increasing w decreases loss, at rate 8 per unit increase in w locally. Step 4, update with η = 0.1: w_new = 0.5 − 0.1·(−8) = 0.5 + 0.8 = 1.3. Step 5, verify: new pred = 1.3 × 2 = 2.6, new loss = (2.6 − 3)² = 0.16, down from 4. The exact minimizer solves 2w = 3, so w = 1.5 with loss 0; the step moved 80 percent of the remaining distance because the local rate is constant in w for this quadratic. Interpretation: backpropagation in a deep network is this same forward-store, multiply-local-rates, update cycle repeated along every path of the computation graph. Automatic differentiation frameworks record each elementary operation during the forward pass and replay the stored local derivatives in reverse, implementing exactly the adjoint recurrence derived in this example.`,
-      },
-      {
-        title: "Softmax cross-entropy gradient verified numerically.",
-        body: `Logits z = (2, 1, 0) with target class 1 (first entry), so y = (1, 0, 0). Step 1, exponentiate: e² ≈ 7.389, e¹ ≈ 2.718, e⁰ = 1, sum ≈ 11.107. Step 2, probabilities: p ≈ (7.389/11.107, 2.718/11.107, 1/11.107) ≈ (0.665, 0.245, 0.090). Step 3, loss: L = −ln p₁ ≈ −ln 0.665 ≈ 0.408. Step 4, analytic gradient p − y ≈ (0.665 − 1, 0.245 − 0, 0.090 − 0) = (−0.335, 0.245, 0.090). Step 5, finite-difference check on z₁: increase z₁ by 0.001 to 2.001; e^2.001 ≈ 7.396, sum ≈ 11.115, p₁ rises to about 0.6655, loss falls to about −ln(0.6655) ≈ 0.4073, change ≈ −0.000335 over 0.001, ratio ≈ −0.335, matching the analytic entry. Interpretation: the target logit receives a negative gradient, so descent raises it, while rival logits receive positive gradients and are pushed down; magnitude scales with error probability, giving confident correct predictions near-zero updates. The finite-difference agreement at entry one, −0.335 against analytic −0.335, certifies the derivation numerically on the same values.`,
-      },
-      {
-        title: "A Jacobian predicts a vector change and a finite step verifies it.",
-        body: `Let F(x, y) = (xy, x² − y), evaluated at (x, y) = (2, 1), where the outputs are F = (2, 4 − 1) = (2, 3). Step 1, partial derivatives: ∂(xy)/∂x = y = 1 and ∂(xy)/∂y = x = 2; ∂(x² − y)/∂x = 2x = 4 and ∂(x² − y)/∂y = −1. Step 2, assemble the Jacobian J = [[1, 2], [4, −1]], with rows indexed by outputs and columns by inputs. Step 3, choose the input step Δx = (0.01, −0.02) and predict the output change: JΔx = (1·0.01 + 2·(−0.02), 4·0.01 + (−1)(−0.02)) = (0.01 − 0.04, 0.04 + 0.02) = (−0.03, 0.06). Step 4, evaluate exactly at the stepped point (2.01, 0.98): xy = 2.01 × 0.98 = 1.9698, and x² − y = 4.0401 − 0.98 = 3.0601, so the actual change is (1.9698 − 2, 3.0601 − 3) = (−0.0302, 0.0601). Step 5, reconcile: the prediction misses by (−0.0002, 0.0001), which are exactly the second-order leftovers ΔxΔy = 0.01 × (−0.02) = −0.0002 in the product output and (Δx)² = 0.0001 in the squared output, terms the linear prediction omits by design. Step 6, backward check: with output adjoints a = (2, 1), input adjoints are Jᵀa = (1·2 + 4·1, 2·2 + (−1)·1) = (6, 3). Interpretation: the Jacobian is the linear approximation that gradient-based training consults at every layer boundary, exact for linear maps and locally accurate elsewhere, with the mismatch shrinking as the step shrinks because second-order terms shrink faster than first-order ones.`,
+        title: "Catching a buggy custom activation with numerical gradient checking",
+        body: `**Scenario.** You implement Swish $y = x \\cdot \\sigma(x)$ and mistakenly write backward as \`grad_out * sigmoid(x)\` (forgetting the product-rule term $x \\cdot \\sigma'(x)$).
+
+**Check.** Central finite difference $\\frac{f(x+\\epsilon)-f(x-\\epsilon)}{2\\epsilon}$ at $x = 1.0$ gives 0.9277, while your buggy formula gives 0.7311 (error $\\!0.1966 \\gg 10^{-6}$). Adding the missing term $x \\sigma(x)(1-\\sigma(x))$ drops the error to $< 10^{-10}$.`,
       },
     ],
     exam: [
       {
-        question: `Training loss decreases for 40 steps, then begins zigzagging with growing amplitude until it becomes NaN. The team proposes training longer with more data. Using the Taylor bound η < 2/λmax, diagnose the failure, state the correct first intervention, and explain why more data does not repair it.`,
-        answer: `Scenario diagnosis: growing zigzag oscillations followed by NaN are the signature of a step size beyond the stability edge, where the multiplier along the stiffest curvature direction satisfies |1 − ηλmax| > 1 and errors amplify each step. The quadratic term in the Taylor expansion, neglected by the linear step, dominates once ηλmax exceeds 2, so the iterate moves uphill along that direction while the linearized model predicted descent. The correct first intervention is to reduce η below 2/λmax (in practice often by a factor of 2 to 10, or estimate λmax by power iteration on Hessian-vector products) and add gradient-norm clipping as a safeguard. More data does not repair the failure because the instability is a property of step size relative to curvature, not of gradient noise: clean full-batch gradients diverge under the same bound. The wrong approaches are persevering through divergence, which amplifies overflow, and treating NaN as a data problem, which misdirects debugging. A correct solution verifies stability empirically by halving η and confirming oscillation decay, then tunes from the stable side using the bound as the map.`,
+        question: "Why does reverse-mode autodiff dominate deep learning over forward-mode autodiff?",
+        answer: "Deep learning optimizes a scalar loss ($m = 1$) with respect to millions or billions of parameters ($n \\gg 1$). Reverse-mode cost scales with $O(m) = O(1)$ passes regardless of $n$, whereas forward-mode scales with $O(n)$ passes.",
       },
       {
-        question: `A 60-layer plain network uses sigmoid activations and standard initialization. Gradients in the first layers measure near 10⁻⁹ while last-layer gradients measure near 1. Derive the mechanism from the chain rule and propose two structural repairs with reasons tied to the derivative factors.`,
-        answer: `Scenario derivation: backpropagation multiplies per-layer factors of the form W times diag(σ'(z)) along the path from output to input. The sigmoid derivative σ(1 − σ) is at most 0.25, attained at σ = 0.5, and typical pre-activations give values well below that maximum. A path through 60 layers therefore multiplies dozens of factors each comfortably below 1 in magnitude, and provided weight norms do not compensate, the product decays exponentially with depth, matching the observed 10⁻⁹ scale in early layers: signal vanishes before reaching the weights that need it most. Repair one: replace sigmoid with ReLU-family activations, whose positive derivative is exactly 1, removing the per-layer shrink factor for active units. Repair two: add residual connections, where the block output is x + F(x), so the derivative contains an identity path with factor 1 and gradient flows additively rather than only through products. Supporting measures include careful initialization keeping pre-activations near the linear region and normalization layers controlling activation scale. The wrong approach of raising the global learning rate fails because it scales all layers equally, exploding late layers while early layers still receive negligible signal.`,
+        question: "Why should you always pass raw logits to `cross_entropy` instead of computing `log(softmax(logits))` manually?",
+        answer: "If any logit exceeds ~88 in float32 (or ~11 in float16), `exp(logit)` overflows to `inf`, producing `inf / inf = NaN`. Fused `cross_entropy` subtracts `max(logits)` before exponentiating (log-sum-exp stability) and directly computes the clean `p - y` gradient.",
       },
       {
-        question: `A practitioner claims a critical point with zero gradient must be a minimum, and proposes stopping training whenever the gradient norm falls below a threshold. Refute the claim with f(x, y) = x² − y², classify the point, and state a stopping criterion that avoids the trap.`,
-        answer: `Scenario refutation: for f(x, y) = x² − y² the gradient is (2x, −2y), which vanishes at the origin. Along the x-axis f rises as x², while along the y-axis f falls as −y², so every neighbourhood of the origin contains points with both larger and smaller f values: the origin is a saddle point, not a minimum. The Hessian diag(2, −2) has eigenvalues of opposite sign, confirming mixed curvature, and descent exists along the negative-curvature direction (0, 1) despite the zero gradient, because directional second-order movement f(0, t) = −t² decreases for any t ≠ 0. The threshold proposal therefore fails: gradient norm measures first-order flatness only and cannot distinguish minima from saddles or flat plateaus. A safer stopping criterion combines a small gradient norm with validation-loss plateau over a patience window, and where feasible a curvature probe such as the smallest Hessian eigenvalue estimated by Lanczos iteration on Hessian-vector products. In stochastic training, minibatch noise perturbs iterates along negative directions, which is one reason saddle escape occurs in practice while deterministic descent from an exact saddle stalls.`,
+        question: "What causes activation memory during training to be much larger than parameter memory for long-context Transformers?",
+        answer: "Reverse-mode autodiff must retain intermediate forward activations at every layer to compute weight gradients during the backward pass. Those tensors scale linearly with batch size and sequence length (and quadratically for naive attention matrices).",
       },
     ],
     cheat: [
-      "Derivative: limit of secant slopes; f(x + h) − f(x) ≈ f'(x)h locally.",
-      "Gradient ∇f: steepest ascent; descent step x ← x − η∇f.",
-      "Chain rule multiplies local rates; backprop propagates adjoints backward.",
-      "Taylor: f + ∇f·h + (1/2)hᵀHh; quadratic term bounds safe steps.",
-      "Stability for curvature L: need η < 2/L; optimal near 2/(λmin + λmax).",
-      "Hessian eigenvalues: all positive minimum, mixed signs saddle.",
-      "σ' = σ(1 − σ) ≤ 0.25; saturation starves gradients in tails.",
-      "Softmax + cross-entropy gradient is exactly p − y.",
-      "Products of factors below 1 vanish with depth; residual paths add a factor-1 route.",
-      "Zero gradient is criticality only; curvature decides the type.",
+      "Gradient $\\nabla_w L$ always has the exact same shape as $w$.",
+      "Reverse-mode autograd computes all $N$ parameter gradients in 1 backward pass (at the cost of caching activations).",
+      "Softmax + Cross-Entropy gradient simplifies cleanly to $p - y_{\\text{one-hot}}$.",
+      "Use fused log-sum-exp ops (`F.cross_entropy`); never `log(softmax(z))`.",
+      "Always verify custom backward passes with central finite differences in `float64`.",
+      "Zero gradients (`optimizer.zero_grad()`) every step — PyTorch accumulates `.grad` by default.",
     ],
-    recap: `Calculus in machine learning is local rate bookkeeping: derivatives as limits of secant slopes, gradients as steepest-ascent vectors reversed for descent, the chain rule as the engine that backpropagation automates, Taylor expansions that bound safe step sizes through curvature, Hessians whose eigenvalues expose saddles and canyons, and closed-form gradients such as p − y that explain why standard losses train stably. Fluency here converts training anomalies, zigzag divergence, vanishing gradients, and stalled plateaus into diagnosed calculus failures with targeted repairs.`,
+    recap: `Calculus in ML is reverse-mode chain rule over matrix shapes: understand VJPs, the clean softmax-CE cancellation, and finite-difference checking, and autograd becomes completely transparent.`,
     code: {
-      title: "Gradient of softmax cross-entropy",
+      title: "Central finite-difference gradient check in NumPy",
       language: "python",
-      code: `p = softmax(z)
-grad_z = p - y_one_hot`,
-      explanation: `The derived result prediction minus target: descent raises the target logit and lowers rival logits in proportion to their predicted probability, with no manual chain rule required at use time.`,
+      code: `import numpy as np
+
+def swish(x):
+    s = 1.0 / (1.0 + np.exp(-x))
+    return x * s
+
+def swish_grad(x):
+    s = 1.0 / (1.0 + np.exp(-x))
+    return s + x * s * (1.0 - s)
+
+x = np.array([-1.5, 0.0, 1.0, 2.3], dtype=np.float64)
+eps = 1e-6
+num_grad = (swish(x + eps) - swish(x - eps)) / (2 * eps)
+ana_grad = swish_grad(x)
+print("Max absolute error:", np.max(np.abs(num_grad - ana_grad)))`,
+      explanation: "Verifies an analytic activation derivative against central finite differences in float64; any bug shows up immediately as >1e-6 discrepancy.",
     },
     diagram: {
-      title: "Backpropagation flow",
-      caption: "Adjoints flow from the loss backward through each layer to the inputs.",
+      title: "For Calculus And Gradients — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
       mermaid: `flowchart LR
- L[Loss] --> D[Layer n gradient]
- D --> M[Layer n-1]
- M --> E[Layer 1]`,
+  X["Inputs x, Weights W"] -->|Forward Pass + Cache Activations| L["Scalar Loss L"]
+  L -->|Upstream Grad = 1.0| VJP["Chain Rule VJPs (Backward)"]
+  VJP --> dW["Parameter Gradients dL/dW"]`,
     },
   },
+
   "ai-ml-math-and-statistics-for-ml-optimization": {
-    intro: `Repeated practice improves a serve through many small corrections, each judged by whether the ball lands closer to the target line; when the target is a loss function over millions of weights, the corrections are gradient steps and the judge is the empirical loss on training data. Optimization is the theory of designing such correction procedures so they converge reliably, at tolerable speed, on landscapes that are rarely smooth bowls. Machine learning differs from textbook minimization because the objective is estimated from minibatches, the landscape is non-convex, and generalization matters as much as training fit. After this chapter you will be able to state an empirical risk problem precisely, predict stability and speed from curvature, run momentum and Adam updates by hand, choose a learning-rate schedule with warmup and decay, and apply regularization as a capacity constraint with known closed-form effects in simple cases. The practical payoff is diagnostic: a plateau, a spike, or a schedule gain stops being trial-and-error folklore and becomes a predictable consequence of step size, curvature, noise scale, and penalty placement that a short calculation can confirm or refute.`,
-    prereq: `Recall Calculus and Gradients for the gradient ∇f, the Hessian, and the stability bound η < 2/λmax from the quadratic Taylor analysis. Recall Linear Algebra for ML for matrix shapes and the symmetric positive definite systems that arise in Newton methods. The single idea to carry forward is curvature-priced stepping: the local second-order behaviour decides how large a step any first-order method may take. This chapter defines its notation here: θ denotes parameters, f(θ) denotes loss, η denotes learning rate, β values between 0 and 1 denote exponential averaging rates, and λ denotes a regularization strength. If the Taylor stability derivation feels unfamiliar, revisit Calculus and Gradients first.`,
-    foundations: `Empirical risk minimization chooses θ to minimize f(θ) = (1/n)Σᵢ ℓ(θ; xᵢ, yᵢ) + R(θ), where n is the number of training examples, (xᵢ, yᵢ) is example i with input xᵢ and target yᵢ, ℓ is the per-example loss, and R(θ) is an optional regularization penalty. A function is convex when f(αθ + (1−α)φ) ≤ αf(θ) + (1−α)f(φ) for α between 0 and 1, so the chord lies above the graph; for convex f every local minimum is global. Neural losses are non-convex, yet many arrive at comparably good basins because high-dimensional landscapes connect through low-loss paths. Full-batch gradient descent computes ∇f over all n examples per step; stochastic gradient descent (SGD) estimates ∇f from a minibatch of size b, an unbiased estimate whose variance scales roughly as 1/b. Momentum maintains velocity v ← βv + ηg and step θ ← θ − v using gradient g. Adam maintains first moment m and second moment v of gradients with bias correction and applies per-coordinate scaled steps. Assumptions: gradients are computable by backpropagation, the loss is bounded below, and minibatches are sampled independently. Edge cases: non-smooth penalties such as L1 have undefined derivatives at 0 and need subgradients; constraints θ in a set require projection or a penalty reformulation. Constrained problems add a feasible set: projected gradient descent moves θ ← θ − ηg and then projects the result back onto the set, for example clipping each coordinate to a box or rescaling a vector to unit norm. KKT conditions, named for Karush, Kuhn, and Tucker, generalize the Lagrange multiplier conditions to inequality constraints and underpin support vector machine margins. The Lipschitz constant L of ∇f bounds gradient change per unit step and converts curvature into the concrete step ceiling 2/L used in the concepts. Minibatch size b, often called batch size, trades gradient variance against hardware throughput, and the ratio η/b controls the noise scale of stochastic steps.`,
+    intro: `Training a model is an optimization problem: find parameters $\\theta$ that minimize loss on unseen data using only noisy mini-batch gradients. A great model architecture with a bad learning-rate schedule or broken optimizer will diverge or stall at garbage accuracy.
+
+| Optimizer concept | What problem it solves | Practical lever |
+|---|---|---|
+| Learning rate $\\eta$ & warmup | Prevents early gradient explosions | Linear warmup + cosine decay |
+| Momentum / Heavy ball | Smooths noisy mini-batch zig-zag | $\\beta_1 = 0.9$ exponential moving average |
+| AdamW (adaptive + decoupled WD) | Scales steps per parameter curvature | Standard default for Transformers & vision |`,
+    prereq: `Gradients and curvature from the previous chapter are your direct prerequisites.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Gradient direction | Know $-\\nabla L$ points downhill locally | Stepping along $+\\nabla L$ maximizes loss |
+| Convexity | Distinguish single-bowl convex loss from non-convex neural nets | Linear/logistic regression are convex; deep nets have many local basins |
+| Exponential moving average | Read $m_t = \\beta m_{t-1} + (1-\\beta) g_t$ | Weighted memory of recent steps ($\\beta=0.9$ averages ~10 steps) |`,
+    foundations: `### Optimizer Update Equations
+
+| Method | Core update | Best used for |
+|---|---|---|
+| SGD + Momentum | $v_t = \\beta v_{t-1} + g_t; \\; \\theta \\leftarrow \\theta - \\eta v_t$ | CNNs, vision backbones where flat minima generalize best |
+| Adam | $\\theta \\leftarrow \\theta - \\eta \\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t} + \\epsilon}$ | Transformers, sparse gradients, rapid prototyping |
+| AdamW | Decouples weight decay: $\\theta \\leftarrow (1 - \\eta \\lambda)\\theta - \\eta \\frac{\\hat{m}_t}{\\sqrt{\\hat{v}_t}+\\epsilon}$ | Universal modern LLM & ViT default |
+
+### Three habits that carry the chapter
+
+1. **Always sweep learning rate on a log scale first** ($10^{-5}, 3\\times 10^{-5}, 10^{-4}, 3\\times 10^{-4}, 10^{-3}$) before tuning anything else — LR matters more than almost any other hyperparameter.
+2. **Clip gradient norms** (\`max_norm = 1.0\`) in sequence models and LLMs to survive rare bad mini-batches without NaN collapse.
+3. **Never apply weight decay to LayerNorm/RMSNorm scales or biases** — shrinking normalization gains distorts signal scale without regularizing capacity.`,
     concepts: [
       {
-        title: "The objective combines average loss and penalty, and convexity decides what convergence guarantees exist.",
-        body: `Mental model: fitting is minimizing a finite-sample stand-in for true risk, plus a penalty that expresses prior preference for simpler parameters. Derivation of the trade-off: write R(θ) = (λ/2)|θ|² for L2 penalty with strength λ ≥ 0. For the one-parameter objective (1/2)(θ − 2)² + (λ/2)θ², the derivative (θ − 2) + λθ = 0 gives θ = 2/(1 + λ): without penalty θ = 2 fits the data term exactly, with λ = 1 the optimum is θ = 1, and as λ grows θ shrinks toward 0. The penalty therefore biases estimates by a factor 1/(1 + λ) while reducing sensitivity to noise in the data term. Convexity matters because it certifies that any stationary point is the global optimum and that subgradient methods converge with rates; non-convex neural objectives forfeit the certificate, so practice substitutes validation performance and restarts. Trap: minimizing training loss harder is not the goal; beyond the interpolation regime, extra fitting can worsen held-out risk, which is why R and early stopping exist. Validation loss, computed on held-out data never used for gradient steps, is the arbiter that decides where on this trade-off a given run should stop.`,
+        title: "Step size vs curvature: why learning rates diverge above 2/L",
+        body: `On a quadratic bowl $f(w) = \\frac{L}{2} w^2$ with curvature $L$, gradient descent updates $w_{t+1} = (1 - \\eta L) w_t$.
+- If $\\eta < 1/L$: monotonic convergence.
+- If $\\!1/L < \\eta < 2/L$: oscillates back and forth across the valley while shrinking.
+- If $\\eta \\ge 2/L$: $|1 - \\eta L| \\ge 1$ — **the loss explodes to infinity**.
+
+\`\`\`widget
+{"kind":"probopt","preset":"opt"}
+\`\`\`
+
+**Predict → Test → Explain.** Drag $\\eta$ above 0.50 on $L = 2w^2$ (curvature $= 4$, ceiling $\\!2/4 = 0.50$) and watch the weights explode. Then set $\\eta = 0.25$ and watch it hit the exact minimum in one step!
+
+> **Common traps.** Scaling batch size up by $\\!4\\times$ without adjusting learning rate or warmup steps either under-trains or destabilizes early training.`,
       },
       {
-        title: "Gradient descent stability and speed are governed by the curvature ratio.",
-        body: `Mental model: a narrow canyon forces small steps in the stiff direction while progress along the soft direction crawls. Derivation on the quadratic with Hessian eigenvalues λmin ≤ ... ≤ λmax: each eigendirection contracts by factor (1 − ηλ) per step, so stability needs η < 2/λmax. The best constant step η* = 2/(λmin + λmax) makes the extreme contraction factors equal in magnitude, (λmax − λmin)/(λmax + λmin), so convergence per step is governed by the condition number κ = λmax/λmin. Numeric anchor: λmin = 2 and λmax = 100 give κ = 50, η* = 2/102 ≈ 0.0196, and contraction factor (100 − 2)/102 ≈ 0.961 per step; reducing error tenfold needs ln(0.1)/ln(0.961) ≈ 58 steps. Mini-batch noise adds variance around this deterministic picture, with noise scale growing as η/b. Trap: choosing η from the soft direction alone guarantees divergence along the stiff direction; the largest curvature always sets the ceiling. Preconditioning, rescaling coordinates by approximate inverse curvature, attacks the ratio κ directly, which is the principle Adam approximates diagonally in a later concept.`,
+        title: "Why AdamW beat classic Adam (decoupled weight decay)",
+        body: `In classic Adam, adding $L_2$ penalty $\\frac{\\lambda}{2}\\|\\theta\\|_2^2$ puts $\\lambda \\theta$ inside the gradient $g_t$. Adam then divides $g_t$ by $\\sqrt{\\hat{v}_t}$, accidentally giving weights with large historical gradients **less** regularization!
+
+**AdamW** removes $\\lambda \\theta$ from $g_t$ and shrinks weights directly ($\\theta \\leftarrow (1 - \\eta \\lambda)\\theta$) at every step. That tiny decoupling restores true uniform weight decay and consistently improves Transformer and vision generalization.`,
       },
       {
-        title: "Momentum accumulates consistent gradients and cancels canyon oscillations.",
-        body: `Mental model: velocity makes a ball rolling downhill keep its downhill momentum while side-to-side rolls cancel. Formal update: v ← βv + ηg with momentum coefficient β between 0 and 1, then θ ← θ − v; Nesterov momentum evaluates g at the lookahead point θ − βv. Derivation under a constant gradient g: unrolling the recurrence gives v_t = ηg(1 + β + β² + ... + β^(t−1)), a geometric series converging to ηg/(1 − β). With β = 0.9 the asymptotic step is ten times ηg, so momentum amplifies persistent directions by factor 1/(1 − β) while alternating-sign gradients along a canyon wall cancel in the sum. Numeric trace with η = 0.1, g = 2, β = 0.9: v₁ = 0.2, v₂ = 0.9(0.2) + 0.2 = 0.38, v₃ = 0.9(0.38) + 0.2 = 0.542, approaching ηg/(1 − β) = 2. Trap: momentum overshoots minima when β is high relative to step size, and comparing an SGD learning rate to a momentum learning rate without the 1/(1 − β) factor mislabels the effective step. Nesterov lookahead reduces overshoot near minima by evaluating the gradient at the extrapolated position rather than the current one.`,
-      },
-      {
-        title: "Adam rescales each coordinate by its gradient history, and AdamW decouples weight decay from that rescaling.",
-        body: `Mental model: coordinates with historically large gradients take smaller steps and quiet coordinates take larger ones, approximating diagonal preconditioning. Formal update with gradient g at step t: m ← β₁m + (1 − β₁)g, v ← β₂v + (1 − β₂)g², bias corrections m̂ = m/(1 − β₁ᵗ) and v̂ = v/(1 − β₂ᵗ), step θ ← θ − η·m̂/(√v̂ + ε). Derivation of the first-step behaviour: from m₀ = v₀ = 0 with β₁ = 0.9 and β₂ = 0.999, m₁ = 0.1g so m̂ = 0.1g/0.1 = g, and v₁ = 0.001g² so v̂ = 0.001g²/0.001 = g²; the step becomes η·g/(|g| + ε) ≈ η·sign(g), a magnitude-η move regardless of gradient size. AdamW changes weight decay placement: instead of adding λθ into g where √v̂ rescales it unevenly, it applies θ ← θ − ηλθ directly. Trap: Adam with L2 in the loss decays coordinates with large v̂ less, exactly where decay was intended; decoupling repairs the distortion, and omitting warmup trusts early v̂ estimates before they stabilize. AdaGrad, accumulating all historical squared gradients, and RMSProp, decaying that accumulation exponentially, are the ancestors whose decay choices Adam combines with momentum.`,
-      },
-      {
-        title: "Learning-rate schedules control step size over time because one constant step cannot serve every phase.",
-        body: `Mental model: early training needs cautious ramp-up while estimates are noisy, mid-training wants large strides, and late training wants tiny settling steps. Formal cosine schedule: η_t = ηmin + (1/2)(ηmax − ηmin)(1 + cos(πt/T)) for step t of total T, declining smoothly from ηmax to ηmin. Numeric anchor with ηmax = 0.01, ηmin = 0, T = 100: at t = 0, η = 0.01; at t = 50, cos(π/2) = 0 so η = 0.005; at t = 100, cos(π) = −1 so η = 0. Warmup multiplies η by t/Twarm during initial steps, protecting Adam second-moment estimates and transformer gradients from early oversized steps. Step decay instead drops η by a factor such as 10 at milestones, a coarse relative of the cosine. Trap: stopping at a high constant η leaves the iterate bouncing inside a noise ball of radius proportional to η, masquerading as a plateau; decay to near zero is part of convergence, not decoration. One-cycle policies compress the pattern into a single arc, warmup to a peak then cosine decay to near zero, and routinely match longer constant-rate training at a fraction of the steps. Plotting η against validation loss makes the settling phase visible and auditable.`,
-      },
-      {
-        title: "Regularization constrains capacity through penalties, noise, and stopping, each with a distinct mechanism.",
-        body: `Mental model: unpenalized fitting memorizes noise along with signal, so each regularizer biases the solution toward a different notion of simplicity. L2 penalty (λ/2)|θ|² shrinks coefficients smoothly, derived in the first concept as the factor 1/(1 + λ) in one dimension. L1 penalty λΣ|θⱼ| produces exact zeros: its subgradient condition says a coefficient stays at 0 whenever the data gradient magnitude is below λ, a soft-thresholding effect that performs feature selection. Dropout multiplies hidden activations by random Bernoulli masks during training, so any single path cannot be relied upon, approximating an ensemble average at test time when masks are removed and activations scaled. Early stopping halts at the validation minimum along the optimization path, where path length acts as the constraint. Data augmentation expands the effective sample with label-preserving transforms and usually dominates the others. Trap: regularization strength must scale with dataset size and noise; a λ tuned on 10⁶ examples over-penalizes 10³ examples, and weight decay in AdamW interacts with η so the product ηλ, not λ alone, sets shrinkage per step. Early stopping interacts with schedules: stopping before the decay tail forfeits the settling benefit, so schedule and patience must be planned together.`,
-      },
-      {
-        title: "Line search and Newton steps use curvature to set step length, where a gradient direction alone sets only direction.",
-        body: `Mental model: a direction tells the optimizer where to walk, while a length rule decides how far, and curvature is the map that prices distance along that direction. Formal rule: a line search, meaning a search over step lengths α ≥ 0 along a chosen descent direction d, minimizes φ(α) = f(θ + αd) for the current parameter vector θ; a descent direction means ∇f(θ)·d is negative, so small positive α decreases f. Derivation on a quadratic f(θ + αd) ≈ f(θ) + α∇f·d + (α²/2)dᵀHd, where H is the Hessian: differentiating with respect to α gives ∇f·d + αdᵀHd, and setting this to zero gives the optimal length α* = −(∇f·d)/(dᵀHd) whenever dᵀHd is positive. With steepest descent direction d = −∇f, the formula becomes α* = |∇f|²/(∇fᵀH∇f). Numeric trace on f(x, y) = x² + 50y² at (1, 1): the gradient is (2, 100), so |∇f|² = 4 + 10000 = 10004 and ∇fᵀH∇f = 2·4 + 100·10000 = 1000008, giving α* ≈ 0.010004. The stepped point is (1, 1) + α*(−2, −100) ≈ (0.980, −0.0004), which nearly zeroes the stiff y coordinate in one step while barely moving x, because the exact length along the gradient is dominated by the stiff axis. Newton extension: choosing d = −H⁻¹∇f solves Hd = −∇f instead of searching along −∇f, and on the same point H = diag(2, 100) gives d = (−1, −1), reaching (0, 0) in one step. Trap: Newton steps require a positive definite Hessian, meaning all eigenvalues positive; at a saddle the Newton direction can point uphill, and forming H⁻¹ costs memory growing with the square of the parameter count and solving time growing with its cube, which is why large models use line-searched first-order steps or limited-memory quasi-Newton approximations instead.`,
-      },
-      {
-        title: "Constraints are handled exactly by projection and Lagrange multipliers, where penalties only approximate the boundary.",
-        body: `Mental model: a penalty begs the optimizer to stay inside the allowed region, while a constraint forbids leaving it, and the multiplier is the price, in loss units, of tightening the boundary by one unit. Formal rule for projected gradient descent: take a gradient step θ ← θ − η∇f, then replace the result by its projection, meaning the closest point of the feasible set, the set of allowed parameters, which for a box constraint clipping each coordinate to [−1, 1] returns any coordinate beyond 1 to exactly 1. Formal rule for an equality constraint h(θ) = 0: form the Lagrangian L = f(θ) + λh(θ), where λ is a Lagrange multiplier, and solve ∇L = ∇f + λ∇h = 0 together with h(θ) = 0, meaning the loss gradient at the constrained optimum is parallel to the constraint gradient rather than zero. Derivation with steps on minimizing f(x, y) = x² + y² subject to x + y = 2: the Lagrangian conditions are 2x + λ = 0 and 2y + λ = 0, so x = y = −λ/2; substituting into the constraint gives 2(−λ/2) = 2, hence λ = −2 and x = y = 1, with loss value 1 + 1 = 2, while the unconstrained minimizer (0, 0) violates the constraint. Reading the multiplier: forcing the sum from its unconstrained value 0 up to 2 costs 2 loss units, and λ = −2 records the local price with sign set by the Lagrangian convention. Inequality extension: for a constraint g(θ) ≤ 0 the multiplier is nonnegative in the form ∇f + λ∇g = 0 and complementary slackness holds, meaning λ·g(θ) = 0, so either the constraint is active with g = 0 and λ may be positive, or it is inactive, g is negative, and λ = 0. Trap: replacing a hard constraint by a large penalty weight μh(θ)² forces μ upward for accuracy, and the penalized Hessian inherits a stiffness term of order μ that recreates exactly the ill-conditioning the constraint was meant to avoid; projection and multipliers enforce the boundary exactly at every step.`,
+        title: "Warmup, cosine decay, and gradient accumulation",
+        body: `At initialization, weights are random and Adam's second-moment estimate $v_t$ has high variance. Starting at full learning rate can throw parameters into a dead region on step 1. **Linear warmup** (first 1–5% of steps) lets $v_t$ stabilize before full speed; **cosine annealing** then smoothly cools $\\eta$ down to $\\!0.1\\eta_{\\max}$ so the optimizer settles deep into a wide, flat basin.
+
+When your GPU can only fit micro-batch 4 but you want effective batch 64, **gradient accumulation** sums gradients over 16 micro-batches (dividing each loss by 16) before calling \`optimizer.step()\`.`,
       },
     ],
     worked: [
       {
-        title: "Momentum trace and the geometric-series limit.",
-        body: `A parameter receives constant gradient g = 2 under update v ← βv + ηg, θ ← θ − v with β = 0.9 and η = 0.1, starting v₀ = 0. Step 1: v₁ = 0.9·0 + 0.1·2 = 0.20, so θ moves by 0.20. Step 2: v₂ = 0.9·0.20 + 0.20 = 0.38, cumulative move 0.58. Step 3: v₃ = 0.9·0.38 + 0.20 = 0.542, cumulative move 1.122. Step 4: v₄ = 0.9·0.542 + 0.20 = 0.6878. Step 5: v₅ = 0.9·0.6878 + 0.20 ≈ 0.819. The velocity converges to ηg/(1 − β) = 0.2/0.1 = 2, ten times the plain gradient step ηg = 0.2. Check the series: at step 5 the geometric sum 0.2·(1 + 0.9 + 0.81 + 0.729 + 0.6561) = 0.2·4.0951 ≈ 0.819, matching the recurrence. Interpretation: in a canyon, the across-canyon gradient alternates sign each step and cancels in this sum, while the along-canyon gradient persists and is amplified tenfold, which is the acceleration mechanism. Caution: the same amplification applies to a persistent wrong direction, hence momentum needs the stability-aware η of the second concept. Halving η to 0.05 would halve every velocity in the trace and double the steps needed, a concrete price for caution in the amplified regime.`,
+        title: "Diagnosing a training loss spike at step 4,200 of LLM pretraining",
+        body: `**Symptom.** Loss drops smoothly from $4.2 \\to 2.1$, then spikes to 9.8 and turns \`NaN\`.
+
+**Diagnosis.** Inspect logged \`grad_norm\` right before the spike: a corrupted/repetitive document caused a $\\!100\\times$ gradient norm jump, blowing up Adam's state and FP16 weights.
+
+**Fix.** Enable \`clip_grad_norm_(params, 1.0)\`, switch from FP16 to BF16 (wider exponent range prevents overflow), and skip/rewind past poisoned data batches.`,
       },
       {
-        title: "First Adam step and the AdamW decay distinction, computed.",
-        body: `Part A, Adam first step: gradient g = 0.4, m₀ = v₀ = 0, β₁ = 0.9, β₂ = 0.999, η = 0.001, ε negligible. Step 1: m₁ = 0.9·0 + 0.1·0.4 = 0.04; bias-corrected m̂ = 0.04/(1 − 0.9) = 0.04/0.1 = 0.4. Step 2: v₁ = 0.999·0 + 0.001·(0.4²) = 0.001·0.16 = 0.00016; bias-corrected v̂ = 0.00016/(1 − 0.999) = 0.00016/0.001 = 0.16, and √v̂ = 0.4. Step 3: update = η·m̂/(√v̂ + ε) ≈ 0.001·(0.4/0.4) = 0.001. The first Adam step has magnitude η regardless of gradient size, the sign(g) behaviour derived in the concept. Part B, decay: parameter θ = 2 with η = 0.1 and weight decay λ = 0.01. AdamW shrinkage per step is ηλθ = 0.1·0.01·2 = 0.002, applied uniformly. Under Adam with L2 folded into the gradient, the decay contribution λθ = 0.02 would be divided by (√v̂ + ε) per coordinate, so a coordinate with √v̂ = 10 feels one hundredth the decay of a coordinate with √v̂ = 0.1. Conclusion: decoupling makes shrinkage a controlled product ηλ rather than an accident of gradient history. As t grows large, β₁ᵗ and β₂ᵗ shrink toward 0, so both bias-correction denominators approach 1 and corrections fade, leaving raw moments to govern the step.`,
+        title: "Computing exact memory cost of AdamW on a 1B-parameter model",
+        body: `**Math.** In mixed-precision training: FP32 master weights ($\\!4\\text{B}$) + BF16 weights ($\\!2\\text{B}$) + BF16 grads ($\\!2\\text{B}$) + AdamW FP32 $m_t$ and $v_t$ ($\\!8\\text{B}$) = **16 bytes per parameter** $\\implies 16\\text{ GB}$ just for model and optimizer states before activations! Understanding this 16-byte multiplier immediately explains why ZeRO/FSDP and LoRA exist.`,
       },
       {
-        title: "Cosine schedule values and a ridge shrinkage check.",
-        body: `Part A, cosine schedule with ηmax = 0.01, ηmin = 0, total steps T = 100, formula η_t = (ηmax/2)(1 + cos(πt/T)). Step 1, t = 0: cos 0 = 1, η = 0.01·(2/2) = 0.01. Step 2, t = 25: cos(π/4) = √2/2 ≈ 0.7071, η = 0.005·(1.7071) ≈ 0.00854. Step 3, t = 50: cos(π/2) = 0, η = 0.005. Step 4, t = 75: cos(3π/4) ≈ −0.7071, η = 0.005·(0.2929) ≈ 0.00146. Step 5, t = 100: cos(π) = −1, η = 0. The schedule spends the first quarter above 0.0085 and the last quarter below 0.0015, a long cautious tail. Part B, ridge check: minimize (1/2)(θ − 2)² + (λ/2)θ² with λ = 3. Derivative (θ − 2) + 3θ = 4θ − 2 = 0 gives θ = 0.5, matching the shrinkage formula 2/(1 + λ) = 2/4 = 0.5. Interpretation: three quarters of the unpenalized estimate was traded away for stability against noise; whether that trade pays is decided on validation data, not on training loss. The schedule in Part A reaches half its peak rate at mid-training, so most parameter movement happens before the cautious tail refines the endpoint.`,
-      },
-      {
-        title: "Projected gradient steps computed for a box constraint and a sphere constraint.",
-        body: `Part A, box constraint: minimize f(θ) = (θ₁ − 2)² + θ₂² subject to each coordinate lying in [−1, 1], starting from θ = (0.8, −1.4) with learning rate η = 0.25. Step 1, gradient: ∇f = (2(θ₁ − 2), 2θ₂) = (2(−1.2), 2(−1.4)) = (−2.4, −2.8). Step 2, gradient step: θ − η∇f = (0.8 − 0.25(−2.4), −1.4 − 0.25(−2.8)) = (0.8 + 0.6, −1.4 + 0.7) = (1.4, −0.7). Step 3, projection: clipping each coordinate into [−1, 1] gives (1.0, −0.7), since 1.4 exceeds the upper bound while −0.7 is already feasible. Step 4, repeat: the gradient at (1.0, −0.7) is (2(−1), 2(−0.7)) = (−2.0, −1.4); the step gives (1.0 + 0.5, −0.7 + 0.35) = (1.5, −0.35); projection gives (1.0, −0.35). The second coordinate walks −1.4, −0.7, −0.35 toward the constrained optimum (1, 0), whose loss is (1 − 2)² + 0 = 1, while the unconstrained target (2, 0) is infeasible. Part B, sphere constraint: a step lands at the vector (3, 4) that must have unit norm, meaning length 1; its norm is √(9 + 16) = 5, and projection onto the unit sphere rescales by 1/5, giving (0.6, 0.8) with norm √(0.36 + 0.64) = 1. Interpretation: projection is exact and cheap for boxes and spheres, the two constraint shapes covering weight clipping and normalization layers, and in Part A the active bound θ₁ = 1 is exactly the complementary-slackness case from the concept, with the multiplier absorbing whatever gradient presses against the bound.`,
+        title: 'Hand-tracing Gradient Descent oscillation on an ill-conditioned quadratic bowl',
+        body: `**Loss:** $f(w_1, w_2) = \\frac{1}{2}(w_1^2 + 100 w_2^2)$ (condition number $\\kappa = 100/1 = 100$). Start at $(10, 1)$, step size $\\eta = 0.019$.
+- Gradient: $\\nabla f = (w_1, 100 w_2)$.
+- **Step 1:** $w_1 \\leftarrow 10 - 0.19 = 9.81$ (crawls by 1.9%!), while $w_2 \\leftarrow 1 - 1.90 = \\mathbf{-0.90}$ (wildly overshoots across the valley!).
+- Notice the stability ceiling $\\eta < 2 / L = 2 / 100 = 0.02$ forces tiny progress along $w_1$. **Momentum ($\\beta = 0.9$)** cancels the oscillating $w_2$ updates while accelerating steadily along $w_1$ — converging **10× faster**!`,
       },
     ],
     exam: [
       {
-        question: `A vision model trained with SGD at constant η reaches a validation plateau, and doubling η doubles neither speed nor accuracy because training becomes unstable. Diagnose using curvature and minibatch noise, then prescribe a schedule and justify each phase numerically in principle.`,
-        answer: `Scenario diagnosis: the plateau at constant η is the noise ball equilibrium, where gradient signal pulling toward the optimum balances minibatch noise of scale proportional to η/b, with b the batch size. Raising η twofold crosses the deterministic stability ceiling η < 2/λmax along the stiffest direction, so iterates diverge along that axis and accuracy collapses instead of improving. The two phenomena share one knob, which is why a constant step cannot finish the job. Prescription: begin with the largest stable η found by a short range test, hold that phase while gradient signal dominates, then decay η geometrically or by cosine to near zero so the noise ball radius shrinks proportionally and the iterate settles. In the cosine formula of this chapter, the tail quarter below 15 percent of ηmax reduces the equilibrium radius roughly sevenfold relative to the peak phase. Warmup at the start protects second-moment-free SGD less than Adam, yet still guards against early large gradients. The wrong approaches are raising η to escape the plateau, which violates the curvature ceiling, and enlarging the batch at fixed η without decay, which lowers noise but freezes the radius set by η. Correct practice separates exploration at high η from settling at low η and validates the schedule endpoint.`,
+        question: "What is the concrete difference between $L_2$ regularization in Adam and decoupled weight decay in AdamW?",
+        answer: "In Adam with $L_2$, $\\lambda \\theta$ is added to the gradient and gets rescaled by $\\!1/\\sqrt{\\hat{v}_t}$, making regularization non-uniform across weights. AdamW applies weight decay directly to $\\theta$ outside the adaptive denominator, giving clean, predictable shrinkage.",
       },
       {
-        question: `Two transformer fine-tunes use identical data and η: one uses Adam with L2 penalty λ = 0.01 added to the loss, the other uses AdamW with decay 0.01. The AdamW run generalizes better and its weight norms shrink uniformly. Explain the mechanism with the update equations, quantifying how effective decay differs across coordinates.`,
-        answer: `Scenario mechanism: Adam maintains v̂, the bias-corrected second moment of gradients, and divides every gradient component by (√v̂ + ε) before stepping. In the Adam run the penalty contributes λεθ to the gradient, so the effective decay step for coordinate j is η·λθⱼ/(√v̂ⱼ + ε). A coordinate with busy gradients, say √v̂ⱼ = 10, receives one hundredth the decay of a quiet coordinate with √v̂ⱼ = 0.1, even at equal |θⱼ|. Weight decay therefore lands hardest exactly where gradients are smallest, distorting the intended uniform shrinkage toward 0. AdamW instead applies θ ← θ − ηλθ directly, giving the computed per-step shrinkage ηλθ = 0.002 for θ = 2, η = 0.1, λ = 0.01 in every coordinate alike. Uniform proportional shrinkage is the behaviour analyzed in the ridge derivation, extended per step, and it explains both the uniform weight-norm decay and the better generalization. The wrong reading treats the two λ values as the same regularizer because the numbers match; placement inside versus outside the adaptivity division changes the mathematics. Correct practice uses AdamW semantics for transformers and reports the product ηλ when comparing decay across runs with different η.`,
+        question: "Why does linear learning-rate warmup prevent early divergence in Transformers?",
+        answer: "At step 0, Adam's adaptive variance estimate $v_t$ is noisy and attention logits can saturate easily. Warming up $\\eta$ from 0 over the first few hundred steps lets $v_t$ stabilize and keeps early updates inside the stable curvature basin.",
       },
       {
-        question: `A team fine-tunes with Adam at a high constant rate, no warmup, and observes loss spikes to NaN in the first 50 steps, then stable training after a restart without changes. Explain the transient using bias correction, and give a preventive configuration.`,
-        answer: `Scenario explanation: at step 1 the moments start at m₀ = v₀ = 0, and the derived first Adam step has magnitude η·sign(g) per coordinate regardless of gradient scale, because bias corrections divide by (1 − β₁) and (1 − β₂) to recover g and g² exactly. With many coordinates stepping a full η simultaneously in transformer layers, early updates can be far larger than the loss landscape tolerates, and second-moment estimates are based on a single sample, so √v̂ misjudges per-coordinate scales. Loss spikes follow; after enough steps v̂ stabilizes and training proceeds, which explains recovery on restart only when the restart implicitly passed through the dangerous phase with a luckier gradient draw. Prevention: linear warmup over the first 1 to 5 percent of steps scaling η from near 0 to its peak, gradient-norm clipping at a threshold such as 1.0 to cap rare exploding gradients, and a peak η validated by a short probe run. The wrong approaches are blaming the data pipeline for a deterministic estimator transient and lowering peak η permanently, which sacrifices mid-training speed to fix an initialization-phase hazard. Warmup exists precisely because the hazard is temporal: once v̂ has accumulated hundreds of samples, full η is safe.`,
+        question: "In gradient accumulation over $K = 8$ micro-batches, what happens if you forget to divide each micro-batch loss by $K$?",
+        answer: "The accumulated gradient is $\\!8\\times$ larger than the true batch gradient, effectively multiplying the learning rate by $\\!8\\times$ (for SGD) and distorting gradient clipping thresholds.",
+      },
+      {
+        question: 'Why does standard gradient descent converge in $O(\\kappa \\log(1/\\epsilon))$ steps on a $\\mu$-strongly convex, $L$-smooth function, and what happens as the condition number $\\kappa = L/\\mu$ grows?',
+        answer: 'The maximum stable learning rate is capped by the steepest curvature ($\\eta \\le 2/L$), while progress along the flattest direction scales with $\\eta \\mu \\le 2\\mu/L = 2/\\kappa$. As $\\kappa$ grows (stretched ravine), each step shrinks error by at most $(1 - 1/\\kappa)$, making vanilla GD crawl — which is why feature standardization, momentum, and adaptive preconditioners (AdamW) are essential.',
       },
     ],
     cheat: [
-      "Objective: average per-example loss plus penalty R(θ); convexity certifies global minima.",
-      "Stability ceiling η < 2/λmax; best constant η = 2/(λmin + λmax).",
-      "Condition κ = λmax/λmin sets steps needed; contraction per step fixed by κ.",
-      "Momentum amplifies persistent gradients by 1/(1 − β); β = 0.9 gives ×10.",
-      "SGD noise scale grows with η/batch; decay η to shrink the noise ball.",
-      "Adam step ≈ η·m̂/(√v̂ + ε); per-coordinate rescaling by gradient history.",
-      "AdamW: decay θ ← θ − ηλθ outside adaptivity; shrinkage per step is ηλθ.",
-      "Warmup 1–5 percent of steps protects early Adam moments on transformers.",
-      "Cosine decay to ηmin ≈ 0; a high constant η never settles.",
-      "L2 shrinks smoothly, L1 thresholds to exact zeros, dropout ensembles by masking.",
+      "GD diverges when $\\eta \\ge 2/L_{\\max}$ (largest Hessian eigenvalue).",
+      "Always use **AdamW** over classic Adam; exclude biases & LayerNorm/RMSNorm from weight decay.",
+      "Standard schedule: 1–5% linear warmup + cosine decay to 10% of peak LR.",
+      "AdamW mixed-precision training consumes ~16 bytes per trainable parameter before activations.",
+      "Log `grad_norm` every step and clip at 1.0 to prevent sudden NaN spikes.",
+      "Divide loss by `accum_steps` before `.backward()` when accumulating gradients.",
     ],
-    recap: `Optimization turns calculus into training procedure: an empirical-risk objective with optional penalty, curvature-bounded step sizes with contraction governed by the condition number, momentum amplifying persistent directions by the geometric factor 1/(1 − β), Adam rescaling coordinates by gradient history with AdamW restoring uniform decay, warmup-and-cosine schedules managing the exploration-to-settling transition, and regularizers imposing capacity constraints whose simple cases shrink or threshold in closed form. These mechanisms explain plateaus, spikes, and schedule gains as consequences of step size relative to curvature and noise.`,
+    recap: `Optimization is navigating high-dimensional curvature under mini-batch noise: match learning rate to curvature, use warmup + cosine decay + AdamW, clip gradient norms, and budget the 16-byte/param state cost.`,
     code: {
-      title: "AdamW step",
+      title: "Production PyTorch training step with AdamW, grad clipping & accumulation",
       language: "python",
-      code: `v = b2 * v + (1 - b2) * g * g
-theta = theta - lr * m_hat / (np.sqrt(v_hat) + eps)
-theta = theta - lr * wd * theta`,
-      explanation: `Second-moment update, bias-corrected adaptive step, then decoupled proportional decay; the final line is the AdamW distinction, applying shrinkage uniformly outside the adaptivity division.`,
+      code: `import torch
+
+def train_step(model, micro_batches, optimizer, accum_steps=4, max_norm=1.0):
+    optimizer.zero_grad(set_to_none=True)
+    total_loss = 0.0
+    for x, y in micro_batches:
+        with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+            loss = torch.nn.functional.cross_entropy(model(x), y) / accum_steps
+        loss.backward()
+        total_loss += loss.item()
+    grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm)
+    optimizer.step()
+    return total_loss, float(grad_norm)`,
+      explanation: "Demonstrates BF16 autocast, properly scaled gradient accumulation, gradient norm clipping, and `set_to_none=True` for lower memory overhead.",
     },
     diagram: {
-      title: "Optimization landscape",
-      caption: "Canyons slow vanilla descent, momentum accelerates along them, and noise helps escape saddles.",
-      mermaid: `flowchart TD
- H[High curvature canyon] --> M[Momentum accelerates]
- S[Saddle] --> N[Noise escapes]`,
+      title: "And Statistics For Optimization — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
+      mermaid: `flowchart LR
+  Batch["Mini-Batch x, y"] --> Fwd["Forward + Loss / K"]
+  Fwd --> Bwd["Backward Accumulate Grads"]
+  Bwd --> Clip["Clip Grad Norm <= 1.0"]
+  Clip --> AdamW["AdamW Step (m_t, v_t + Decoupled WD)"]`,
     },
   },
+
   "ai-ml-math-and-statistics-for-ml-information-theory": {
-    intro: `Sending one message that says the sun rose carries almost no news, while a message announcing an eclipse carries a great deal: the information in a message depends on how surprising it is under what was expected before it arrived. Information theory turns that intuition into arithmetic measured in bits, and machine learning turns out to run on the same arithmetic, because a probabilistic model's loss is exactly the code length it spends describing data. Cross-entropy, the quantity minimized by classifiers and language models, is an information-theoretic bill rather than an arbitrary scoring rule. After this chapter you will be able to compute entropy, cross-entropy, KL divergence, and mutual information on small distributions, decompose a validation loss into irreducible noise plus model gap, convert between bits, nats, and perplexity, and choose divergence direction deliberately in generative modelling. The payoff is interpretive precision: a validation number stops being an opaque score and becomes a measured distance from the best achievable prediction, split into the part no model can remove and the part better modelling can, with feature relevance audited in the same currency.`,
-    prereq: `Recall Probability and Statistics for probability distributions, expectation as a weighted average, and conditional probability P(A|B). The single idea to carry forward is that entropy is an expectation of a surprise score over a distribution. Recall Calculus and Gradients for the logarithm property that derivatives of log-likelihood produce the p − y gradient, used when likelihood connects to loss. This chapter defines its notation here: log₂ is logarithm base 2, ln is natural logarithm, p and q denote probability distributions over the same outcomes, and H, D, and I denote entropy, divergence, and mutual information quantities defined in the foundations. If expectation notation feels unfamiliar, revisit Probability and Statistics first.`,
-    foundations: `A discrete distribution assigns probabilities p(x) ≥ 0 summing to 1 over outcomes x. Shannon entropy is H(X) = −Σₓ p(x)·log₂ p(x), the expected surprise measured in bits when base 2 logarithms are used, with the convention that 0·log 0 = 0 by continuous extension. Conditional entropy H(Y|X) = E[−log₂ p(Y|X)] averages the entropy of Y after X is known. Joint entropy H(X, Y) covers the pair outcome. Mutual information is I(X;Y) = H(Y) − H(Y|X) = H(X) + H(Y) − H(X, Y) = Σ p(x, y)·log₂[p(x, y)/(p(x)p(y))], the reduction in uncertainty about Y from observing X. Cross-entropy between true distribution p and model distribution q is H(p, q) = −Σ p(x)·log₂ q(x). KL divergence is D_KL(p||q) = Σ p(x)·log₂[p(x)/q(x)], and algebra gives H(p, q) = H(p) + D_KL(p||q). Assumptions: p and q share the same outcome set, q(x) is positive wherever p(x) is positive, and logarithms use one consistent base within a calculation. Edge cases: a zero model probability on a true outcome makes cross-entropy infinite; entropy is maximal at the uniform distribution and zero for a deterministic outcome. Three derived forms recur in every concept and exam: the chain rule H(X, Y) = H(X) + H(Y|X) splits joint uncertainty into a first variable plus the remainder; information gain H(Y) − H(Y|X), identical to mutual information I(X;Y), scores how much observing X reduces uncertainty about Y and drives decision-tree splits; and the entropy floor H(p) bounds every cross-entropy from below, since D_KL(p||q) ≥ 0. Per-example log-loss −log q(y) is cross-entropy evaluated on a single observed outcome, so batch losses are sample averages of per-token or per-example surprise bills. A distribution over classes with entries (0.7, 0.2, 0.1), for instance, has entropy −0.7·log₂0.7 − 0.2·log₂0.2 − 0.1·log₂0.1 ≈ 0.360 + 0.464 + 0.332 ≈ 1.157 bits, between the deterministic 0 and the uniform-over-three maximum log₂3 ≈ 1.585 bits, a useful calibration anchor for multi-class surprise judgments.`,
+    intro: `Information theory asks a deceptively simple question: how many bits of surprise does an event carry? That single idea — invented by Claude Shannon for telephone wires — is the exact mathematical engine behind **cross-entropy loss, LLM perplexity, KL regularization in RLHF, decision-tree information gain, and variational autoencoders**.
+
+| Quantity | Formula | Plain-English meaning |
+|---|---|---|
+| Entropy $H(P)$ | $-\\sum_x P(x)\\log P(x)$ | Irreducible uncertainty (minimum average bits to encode $P$) |
+| Cross-Entropy $H(P, Q)$ | $-\\sum_x P(x)\\log Q(x)$ | Average bits spent encoding true data $P$ using model $Q$ |
+| KL Divergence $D_{\\text{KL}}(P \\Vert  Q)$ | $H(P, Q) - H(P)$ | Extra wasted bits because your model $Q$ differs from truth $P$ |`,
+    prereq: `Basic probability and logarithms are all you need.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| $\\log_2$ vs $\\ln$ | Know $\\log_2(8) = 3$ bits; $\\text{bits} = \\text{nats} / \\ln 2$ | $\\ln 2 \\approx 0.693$; PyTorch uses natural log (nats) |
+| Probability simplex | Know $\\sum_i p_i = 1, \\; p_i \\ge 0$ | Softmax always outputs a valid distribution |`,
+    foundations: `### The Fundamental Identity
+
+$$H(P, Q) = H(P) + D_{\\text{KL}}(P \\| Q)$$
+
+Since the true data entropy $H(P)$ does not depend on your model parameters $\\theta$, **minimizing cross-entropy loss $H(P, Q_\\theta)$ is mathematically identical to minimizing KL divergence $D_{\\text{KL}}(P \\| Q_\\theta)$**!
+
+### Three habits that carry the chapter
+
+1. **Remember KL is asymmetric.** Forward KL $D_{\\text{KL}}(P \\| Q)$ forces $Q$ to cover every mode of $P$ (**mode-covering**); reverse KL $D_{\\text{KL}}(Q \\| P)$ lets $Q$ lock onto a single high-probability mode (**mode-seeking**, used in RLHF).
+2. **Compare LLMs across tokenizers in bits-per-byte (BPB), not raw perplexity.** Perplexity $\\exp(\\text{CE})$ depends on token length; BPB normalizes by raw UTF-8 bytes.
+3. **Never confuse low entropy with high accuracy.** A broken model predicting 99.9% on the wrong class has near-zero entropy and catastrophic cross-entropy.`,
     concepts: [
       {
-        title: "Entropy is expected surprise, maximized by uniformity and minimized by certainty.",
-        body: `Mental model: a fair coin carries one bit of surprise per flip because each outcome halves the possibilities; a loaded coin surprises less on average. Derivation for a binary outcome with probability p: H(p) = −p·log₂p − (1−p)·log₂(1−p). At p = 0.5, each term contributes 0.5, giving H = 1 bit. At p = 0.25, H = −0.25·(−2) − 0.75·log₂0.75 = 0.5 + 0.75·0.415 ≈ 0.5 + 0.311 = 0.811 bits, lower because the common outcome is less surprising. Symmetric argument for the maximum: entropy is a symmetric concave function of the probabilities (each term −p log p is concave), so averaging probabilities toward uniformity cannot decrease it, and the uniform distribution over k outcomes gives H = log₂k, the largest possible for k outcomes. Units: divide bits by ln 2 inverse, equivalently multiply bits by ln 2 ≈ 0.693 to get nats, the unit from natural logarithms. Trap: entropy is a property of a distribution, not of a single outcome; a rare outcome has high surprise −log₂ p(x) while contributing little to expected surprise. Conditional entropy quantifies the residual: after observing X, the remaining average surprise is H(Y|X), and the difference H(Y) − H(Y|X) is exactly the information X supplies about Y.`,
+        title: "Surprisal, cross-entropy, and perplexity",
+        body: `An event of probability $p$ carries surprisal $-\\log_2 p$ bits: a fair coin ($p = 0.5$) carries 1 bit; a 1-in-16 event carries 4 bits; a guaranteed event ($p = 1$) carries 0 bits.
+
+For language models, **perplexity** is $\\text{PPL} = \\exp\\left(\\frac{1}{T}\\sum_{t=1}^T -\\ln Q(w_t \\mid w_{<t})\\right)$. Intuitively, a perplexity of 12 means the model is as uncertain at each token as rolling a fair 12-sided die.
+
+\`\`\`widget
+{"kind":"probopt","preset":"info"}
+\`\`\`
+
+**Predict → Test → Explain.** Drag the probability $p(y)$ assigned to the true token down toward 0.02. Notice how cross-entropy shoots upward nonlinearly — penalizing confident mistakes fiercely.
+
+> **Common traps.** Reporting perplexity from two models with different vocabularies (e.g., 32K vs 128K BPE) as if lower PPL automatically wins. Always normalize by bytes (\`bits_per_byte\`).`,
       },
       {
-        title: "Cross-entropy prices predictions under the model distribution and decomposes into entropy plus KL gap.",
-        body: `Mental model: cross-entropy is the average bill the model pays per observation when reality follows p but the model codes with q. Derivation: H(p, q) = −Σ p log q; add and subtract Σ p log p to get H(p, q) = −Σ p log p + Σ p log(p/q) = H(p) + D_KL(p||q). The first term depends only on reality, so minimizing cross-entropy over model parameters is exactly minimizing the KL gap, and equally exactly maximizing expected log-likelihood Σ p log q under samples from p. Numeric anchor: p = (0.5, 0.5) and q = (0.9, 0.1) give H(p, q) = −0.5·log₂0.9 − 0.5·log₂0.1 ≈ 0.076 + 1.661 = 1.737 bits, while H(p) = 1 bit and the gap is 0.737 bits. During training the empirical distribution replaces p, so observed-label cross-entropy is the computable version. Trap: reporting cross-entropy without the entropy floor hides progress; a model at 1.737 bits here is 0.737 bits from optimal, a gap invisible in the raw bill. Confident errors dominate the bill because −log₂0.001 ≈ 9.97 bits for a true outcome assigned probability 0.001, a savage incentive for honest uncertainty near decision boundaries.`,
+        title: "Forward KL vs Reverse KL (why RLHF and distillation behave differently)",
+        body: `Because $D_{\\text{KL}}(P \\| Q) = \\sum_x P(x)\\log\\frac{P(x)}{Q(x)}$ weights errors by $P(x)$, putting $Q(x) \\approx 0$ anywhere $P(x) > 0$ causes an infinite penalty. Thus **forward KL** (standard supervised training) spreads $Q$ broadly over all modes of $P$.
+
+Conversely, **reverse KL** $D_{\\text{KL}}(Q \\| P) = \\sum_x Q(x)\\log\\frac{Q(x)}{P(x)}$ penalizes $Q$ wherever $P(x) \\approx 0$, forcing $Q$ to stay strictly inside a safe, high-probability mode of $P$ — which is why RLHF uses a reverse-KL penalty $\\beta D_{\\text{KL}}(\\pi_\\theta \\| \\pi_{\\text{ref}})$ to stop a tuned LLM from drifting into gibberish.`,
       },
       {
-        title: "KL divergence is a directed gap, and direction selects which failures a model is punished for.",
-        body: `Mental model: D_KL(p||q) charges q whenever p places mass somewhere q deems unlikely; reversing the arguments charges the opposite failures. Derivation of nonnegativity: D_KL(p||q) = E_p[log₂(p(X)/q(X))] = −E_p[log₂(q(X)/p(X))]; by Jensen's inequality applied to the concave logarithm, E[log(Z)] ≤ log(E[Z]), so −E_p[log(q/p)] ≥ −log(E_p[q/p]) = −log(Σ p·(q/p)) = −log 1 = 0. Equality holds exactly when p = q almost everywhere. Asymmetry demonstration with p = (0.5, 0.5) and q = (0.9, 0.1): D_KL(p||q) ≈ 0.737 bits as computed before, while D_KL(q||p) = 0.9·log₂(0.9/0.5) + 0.1·log₂(0.1/0.5) ≈ 0.9·0.848 + 0.1·(−2.322) ≈ 0.763 − 0.232 = 0.531 bits, a different value. Forward KL, data distribution first, forces coverage of every region where data lives, producing broader, blurrier fits; reverse KL permits dropping regions, producing sharper mode-seeking fits. Trap: calling KL a distance invites symmetry assumptions that false trading of coverage for sharpness then violates. Variational autoencoders optimize a forward-KL-flavoured bound and tend toward coverage, while adversarial training behaves closer to reverse KL and tends toward sharp samples, a pairing made precise in generative modelling chapters later.`,
-      },
-      {
-        title: "Mutual information measures dependence of any shape, including dependence invisible to correlation.",
-        body: `Mental model: mutual information is the expected reduction in uncertainty about Y after seeing X, regardless of whether the relationship is linear, curved, or logical. Derivation from the definition I(X;Y) = H(Y) − H(Y|X): conditioning can only reduce expected surprise because −log p(y|x) coded with knowledge of x costs no more on average than coding y alone, and the chain rule H(X, Y) = H(X) + H(Y|X) connects the forms. XOR demonstration: let X and Y be independent fair bits and Z = X XOR Y (1 when they differ, 0 when equal). Marginally Z is a fair coin, H(Z) = 1 bit, and given only X, Z remains a fair coin because Y is still unknown, so H(Z|X) = 1 and I(X;Z) = 0; Pearson correlation between X and Z is also 0. Given both X and Y, Z is determined, H(Z|X, Y) = 0, so jointly I((X, Y); Z) = 1 bit. Trap: zero pairwise information does not prove irrelevance; synergy means pairs can carry what singles cannot, which conditional mutual information I(X;Z|Y) exposes. Decision trees operationalize the same quantity as information gain at each split, choosing the feature whose weighted conditional entropy reduction is largest.`,
-      },
-      {
-        title: "Log-loss minimization is maximum likelihood estimation wearing information units.",
-        body: `Mental model: training a classifier by cross-entropy and fitting a probability model by maximum likelihood are the same optimization viewed from two traditions. Derivation for Bernoulli outcomes: each observation yᵢ ∈ {0, 1} with model probability pᵢ contributes log-likelihood yᵢ·ln pᵢ + (1 − yᵢ)·ln(1 − pᵢ); summing over i and negating gives the binary cross-entropy loss, so argmin loss = argmax likelihood term by term. For multiclass softmax with one-hot targets, the loss −Σ yᵢ·ln pᵢ is the negative log-likelihood of the categorical model, and its gradient p − y from the calculus chapter is the likelihood score in vector form. Adding a penalty such as (λ/2)|θ|² converts the problem to maximum a posteriori estimation, where the penalty is the log of a Gaussian prior up to constants. Label smoothing replaces one-hot y with a softened target such as 0.9 for the true class and 0.1 spread over others; the minimizer then stops short of infinite confidence. Trap: accuracy optimization and likelihood optimization differ; a model can raise accuracy while worsening log-loss by becoming confidently wrong, which calibration metrics expose. Temperature scaling after training, dividing logits by a fitted scalar before softmax, recalibrates probabilities without changing predicted classes, a likelihood-level repair applied on held-out data.`,
-      },
-      {
-        title: "Perplexity and compression translate loss into branching factor and code length.",
-        body: `Mental model: perplexity answers how many equally likely choices the model effectively faces at each step. Derivation: if average cross-entropy is C nats per token (natural-log units), perplexity is e^C; if C is measured in bits, perplexity is 2^C, and the two agree because e^(C_bits·ln 2) = 2^(C_bits). Numeric anchor: C = 4.32 bits per token gives perplexity 2^4.32 ≈ 20, since 2^4 = 16 and 2^0.32 ≈ 1.248, and 16 × 1.248 ≈ 20.0. Compression reading: coding theory sets the ideal code length for data from p at H(p) bits per symbol, an arithmetic code approaches that bound, and the model's excess D_KL(p||q) is wasted bits paid on every symbol. The minimum description length principle extends the idea: total cost equals model description plus data-given-model description, with KL terms in PAC-Bayes bounds playing the role of a complexity toll. Trap: perplexities computed on different tokenizations or vocabularies are not comparable, because the per-symbol unit changes with the segmentation of text into tokens. Halving cross-entropy from 4.32 to 2.16 bits per token would square-root the perplexity from 20 to about 4.47, since 2^2.16 ≈ 4.47, illustrating why perplexity improvements feel multiplicative to practitioners.`,
-      },
-      {
-        title: "Prefix codes turn surprise into literal code lengths, bounded by the Kraft inequality and by entropy.",
-        body: `Mental model: a coding scheme spends short codewords on frequent symbols and long codewords on rare ones, so the total bill tracks surprise instead of treating every outcome alike. Formal definitions: a prefix code assigns each symbol a binary codeword with no codeword a prefix, meaning the opening bits, of another, which makes codewords uniquely decodable in sequence; if symbol i receives length lᵢ bits, the Kraft inequality requires Σᵢ 2^(−lᵢ) ≤ 1 for any prefix code, with equality for a complete code that wastes no leaf slots in the binary code tree. Derivation of the ideal length: minimizing expected length E[l] subject to Σ 2^(−lᵢ) = 1 gives, by a balancing argument, 2^(−lᵢ) proportional to pᵢ, hence lᵢ = −log₂ pᵢ bits, and substituting gives expected length equal to entropy H(p); integer lengths round this ideal up, and a Huffman code, built by repeatedly merging the two least probable symbols, achieves the smallest expected integer length. Numeric trace on a dyadic distribution p = (0.5, 0.25, 0.125, 0.125), meaning every probability is a negative power of two: ideal lengths are (1, 2, 3, 3) bits, already integers, the Kraft sum is 0.5 + 0.25 + 0.125 + 0.125 = 1, and expected length is 0.5·1 + 0.25·2 + 0.125·3 + 0.125·3 = 0.5 + 0.5 + 0.375 + 0.375 = 1.75 bits, matching entropy term for term. Contrast p = (0.6, 0.4): entropy is 0.6·0.737 + 0.4·1.322 ≈ 0.442 + 0.529 = 0.971 bits, while the optimal integer code assigns length 1 to both symbols with expected length 1 bit, a redundancy of about 0.029 bits; naively rounding ideal lengths up to (1, 2) would waste far more. Trap: entropy bounds expected length for long sequences coded jointly, through arithmetic coding that approaches the bound arbitrarily closely, whereas a single symbol coded alone pays at least the ideal length rounded to an affordable integer, so small-sample code bills can sit noticeably above entropy without contradicting the bound.`,
-      },
-      {
-        title: "Processing cannot create information about a target, so transformed features obey the data processing inequality.",
-        body: `Mental model: reshaping, summarizing, or noising data can reorganize what it reveals but cannot manufacture knowledge about a label that was absent from the source. Formal rule: for any processing that produces Z from Y alone, written as the chain X → Y → Z in the sense that Z depends on X only through Y, the data processing inequality states I(X; Z) ≤ I(X; Y); equality holds when the processing preserves everything relevant, as an invertible transformation does. Derivation sketch with the chain rule for mutual information: I(X; Y, Z) expands as I(X; Z) + I(X; Y | Z), where the second term is conditional mutual information, meaning the extra information about X supplied by Y after Z is already known; the same quantity expands as I(X; Y) + I(X; Z | Y), and the last term is zero because, given Y, the processed value Z carries no further dependence on X. Comparing the expansions gives I(X; Y) = I(X; Z) + I(X; Y | Z) ≥ I(X; Z), since conditional mutual information is nonnegative. Numeric trace: let X be a fair bit and Y = X, so I(X; Y) = 1 bit. Processing one replaces Y by the constant 0, giving I(X; Z) = 0 bits, a total loss. Processing two flips Y with probability 0.25, producing a noisy copy whose conditional entropy given X is H₂(0.25) ≈ 0.811 bits, so I(X; Z) = H(Z) − H(Z|X) = 1 − 0.811 = 0.189 bits, strictly below the original 1 bit. Trap: feature engineering that multiplies two fields or thresholds a score cannot raise information about the label beyond what the raw fields jointly carry, yet it can still help a restricted model class, such as a linear model given the XOR pair as one feature, because accessibility to the algorithm is not the same quantity as information content.`,
+        title: "Mutual information and decision-tree information gain",
+        body: `**Mutual Information** $I(X; Y) = H(Y) - H(Y \\mid X) = D_{\\text{KL}}(P(X,Y) \\| P(X)P(Y))$ measures how many bits knowing feature $X$ removes from our uncertainty about label $Y$. It equals 0 if and only if $X$ and $Y$ are completely independent — capturing nonlinear relationships that linear Pearson correlation misses completely.`,
       },
     ],
     worked: [
       {
-        title: "Entropy of fair and biased coins, with unit conversion.",
-        body: `Part A, fair coin: p = (0.5, 0.5). H = −0.5·log₂0.5 − 0.5·log₂0.5 = −0.5·(−1) − 0.5·(−1) = 1 bit. In nats: multiply by ln 2 ≈ 0.6931, giving 0.6931 nats, which matches −0.5·ln0.5 − 0.5·ln0.5 = −ln0.5 = 0.6931. Part B, biased coin with p(heads) = 0.25: log₂0.25 = −2 exactly, contributing 0.25 × 2 = 0.5 bits. log₂0.75 = ln0.75/ln2 ≈ (−0.2877)/0.6931 ≈ −0.4150, contributing 0.75 × 0.4150 ≈ 0.3113 bits. Total H ≈ 0.8113 bits. Part C, four-sided uniform die: H = log₂4 = 2 bits, exactly double the coin, reflecting two independent coin-equivalent choices. Interpretation: moving from fair to 0.25-biased removes about 0.189 bits of uncertainty per flip, and a compressor exploiting the bias saves that amount per symbol on long sequences, which is why entropy differences compound at scale. Edge check: a deterministic outcome p = 1 gives H = −1·log₂1 = 0 bits, the minimum. The biased-coin saving of 0.189 bits per flip accumulates to about 189 bits over 1000 flips, the quantitative reason compression rewards even small probability advantages at scale.`,
+        title: "Converting cross-entropy loss to bits-per-byte across two tokenizers",
+        body: `**Problem.** On a 1,000-byte document, Model A uses 250 tokens with mean NLL 2.0 nats/token ($\\text{PPL} = 7.39$). Model B uses 500 tokens with mean NLL 1.2 nats/token ($\\text{PPL} = 3.32$). Which actually compresses the text better?
+
+**Math.**
+- Model A total bits $= (250 \\times 2.0) / \\ln 2 = 721.3$ bits $\\implies \\mathbf{0.721\\text{ BPB}}$.
+- Model B total bits $= (500 \\times 1.2) / \\ln 2 = 865.6$ bits $\\implies \\mathbf{0.866\\text{ BPB}}$.
+
+Model A is strictly better despite having more than double the raw perplexity!`,
       },
       {
-        title: "Decomposing a validation loss into noise floor plus model gap.",
-        body: `A classifier's validation cross-entropy averages 1.60 bits per example. Step 1, estimate the empirical entropy floor: repeated human labelling of the same validation items agrees 82 percent of the time in a pattern whose empirical conditional entropy is estimated at 1.05 bits per example; this is the irreducible term H(p) for practical purposes, reflecting annotation ambiguity rather than model error. Step 2, subtract: D_KL gap = 1.60 − 1.05 = 0.55 bits per example attributable to the model. Step 3, localize: per-class cross-entropies are 1.2, 1.3, 2.4, and 1.4 bits for classes 1 to 4, so class 3 contributes 2.4 − (its share of floor) and is the priority for more data or hierarchy. Step 4, action check: if data collection for class 3 halves its gap, total loss falls by roughly half of class 3's excess, a targeted gain no global hyperparameter sweep would find as efficiently. Interpretation: the decomposition separates the two budgets for improvement, relabelling or accepting ambiguity on one side and modelling on the other, and prevents chasing loss below the noise floor. Teams that track the two terms separately stop annotator-disagreement reviews and model-capacity work from being conflated into one undifferentiated loss target.`,
-      },
-      {
-        title: "Mutual information ranking with a synergy trap.",
-        body: `Fraud features give estimated mutual informations with the label: amount 0.31 bits, hour 0.18 bits, country 0.42 bits, merchant category 0.05 bits, and Pearson correlations with the label near 0.02 for country despite its leading information content. Step 1, rank by information: country (0.42) exceeds amount (0.31) exceeds hour (0.18) exceeds merchant category (0.05). Step 2, check redundancy: conditional information I(merchant; label | country) ≈ 0.01 bits, so merchant adds almost nothing once country is known. Step 3, synergy check on a pair: two binary fields each show I = 0.00 bits individually with an XOR-patterned label component, yet jointly I(pair; label) = 0.60 bits on that component, exactly the XOR structure derived in the concepts where singles carry nothing and the pair determines the outcome. Conclusion: select country, amount, and hour, drop merchant category, and add the interacting pair as a combined feature. Interpretation: correlation screening would have discarded country first (0.02) and kept weaker linear features, while information screening plus conditional checks produces the leaner model with the same recall on held-out fraud. Estimating these quantities from samples requires smoothing for sparse joint counts, because raw frequencies overstate information when cells are thin, a bias the estimation step must correct.`,
-      },
-      {
-        title: "Code lengths for a four-symbol source under the true and uniform distributions.",
-        body: `A source emits four symbols with probabilities p = (0.5, 0.25, 0.125, 0.125). Step 1, ideal lengths: −log₂ p gives (1, 2, 3, 3) bits because 2^(−1) = 0.5, 2^(−2) = 0.25, and 2^(−3) = 0.125. Step 2, Kraft audit: 2^(−1) + 2^(−2) + 2^(−3) + 2^(−3) = 0.5 + 0.25 + 0.125 + 0.125 = 1, so the lengths form a complete prefix code with no wasted capacity. Step 3, expected length under p: 0.5·1 + 0.25·2 + 0.125·3 + 0.125·3 = 0.5 + 0.5 + 0.375 + 0.375 = 1.75 bits per symbol, equal to H(p) = −Σ p·log₂p computed term by term as 0.5 + 0.5 + 0.375 + 0.375. Step 4, coding with the uniform model q = (0.25, 0.25, 0.25, 0.25): every symbol costs −log₂0.25 = 2 bits, so cross-entropy H(p, q) = 2 bits per symbol regardless of which symbol occurs. Step 5, gap decomposition: D_KL(p||q) = H(p, q) − H(p) = 2 − 1.75 = 0.25 bits per symbol wasted by ignoring the source skew, which over 10000 symbols accumulates to 2500 wasted bits. Step 6, sanity check on the gap by direct sum: Σ p·log₂(p/q) = 0.5·log₂2 + 0.25·log₂1 + 0.125·log₂0.5 + 0.125·log₂0.5 = 0.5 + 0 − 0.125 − 0.125 = 0.25 bits, matching Step 5. Interpretation: knowing the distribution saves exactly the KL gap per symbol, and the dyadic case is the rare setting where ideal and integer lengths coincide, removing rounding redundancy entirely.`,
+        title: 'Proving that minimizing Cross-Entropy $H(p, q)$ is mathematically identical to minimizing $D_{	ext{KL}}(p \\| q)$',
+        body: `**Exact identity:**
+$$H(p, q) = -\\sum_x p(x) \\log q(x) = -\\sum_x p(x)\\log p(x) + \\sum_x p(x)\\log\\frac{p(x)}{q(x)} = H(p) + D_{\\text{KL}}(p \\,\\|\\, q)$$
+Because the true data entropy $H(p)$ does **not** depend on model parameters $\\theta$, taking $\\nabla_\\theta H(p, q_\\theta) = \\nabla_\\theta D_{\\text{KL}}(p \\,\\|\\, q_\\theta)$ identically! Moreover, by Gibbs' inequality $D_{\\text{KL}}(p \\| q) \\ge 0$, so $H(p, q) \\ge H(p)$ with equality iff $q = p$ everywhere.`,
       },
     ],
     exam: [
       {
-        question: `A language model reports perplexity 20 on a test set. Convert this to per-token cross-entropy in bits and nats, state the compression interpretation, and explain why a second model with perplexity 15 on a differently tokenized corpus may not be better.`,
-        answer: `Scenario conversion: perplexity is the exponential of cross-entropy, so with base 2, C_bits = log₂20 ≈ 4.32 bits per token, because 2^4 = 16 and 2^0.32 ≈ 1.248 with product near 20. In nats, C_nats = ln 20 ≈ 3.00 (since e³ ≈ 20.09), equivalently 4.32 × 0.6931 ≈ 2.99. Compression reading: the model spends about 4.32 bits per token describing held-out text, of which the true entropy of the source is an irreducible floor and the remainder is D_KL gap wasted relative to optimal coding. Tokenization caveat: perplexity is per token, and a tokenizer that merges frequent words into single tokens reduces the token count per character, mechanically lowering or raising per-token loss without changing per-character nats. The BPE-style tokenization chapter in the NLP module changes this unit, so cross-corpus comparison requires bits per character or per byte instead. The wrong approach compares raw perplexities across tokenizers and declares a winner; the correct approach converts both models to a common unit (bits per byte), verifies identical test text, and only then ranks. A drop from 20 to 15 in common units would mean log₂(20/15) ≈ 0.415 bits per token saved, a genuine compression gain.`,
+        question: "Why is minimizing cross-entropy loss equivalent to minimizing KL divergence from the data distribution?",
+        answer: "Because $H(P, Q) = H(P) + D_{\\text{KL}}(P \\| Q)$ and the data entropy $H(P)$ is a constant with respect to model parameters $\\theta$. Thus $\\nabla_\\theta H(P, Q_\\theta) = \\nabla_\\theta D_{\\text{KL}}(P \\| Q_\\theta)$.",
       },
       {
-        question: `A generative modelling team switches its objective from forward KL to reverse KL and finds samples become sharper but cover only one of two data modes, losing half the test likelihood mass. Explain both behaviours from the divergence definitions and state the trade-off in one sentence each for coverage and sharpness.`,
-        answer: `Scenario explanation: forward KL, D_KL(data||model) = E_data[log(data/model)], is evaluated by sampling data, so any region where data has mass but the model assigns little probability contributes a large positive log ratio and heavy penalty; the model is therefore forced to spread mass over every data region, covering both modes at the price of placing some mass between them, which appears as blur. Reverse KL, D_KL(model||data) = E_model[log(model/data)], is evaluated by sampling the model, so mass placed in a region the model can match well is cheap while mass in hard-to-match regions is avoided; the model locks onto one mode and sharpens there, abandoning the second mode because sampled points never visit it to incur penalty. Coverage sentence for forward KL: failing to cover a true region is the most expensive error. Sharpness sentence for reverse KL: failing to match a sampled region is the most expensive error, so dropping regions is tolerated. The wrong approach treats the switch as a neutral numerical change; direction is a modelling decision selecting the failure mode. Correct practice states which failure the application tolerates, since missing a mode can be catastrophic in safety filtering while blur can be catastrophic in diagnosis.`,
+        question: "What is the practical difference between forward KL and reverse KL when fitting a unimodal Gaussian to a bimodal distribution?",
+        answer: "Forward KL $D_{\\text{KL}}(P \\| Q)$ is mode-covering and stretches $Q$ across both peaks (putting mass in the empty valley between them). Reverse KL $D_{\\text{KL}}(Q \\| P)$ is mode-seeking and locks tightly onto one peak to avoid putting mass where $P \\approx 0$.",
       },
       {
-        question: `Feature screening by Pearson correlation discards a field whose relationship with the label is quadratic, keeping weaker linear fields. Show with Y = X² why correlation misses the signal, compute the relevant mutual information claim qualitatively, and give the screening procedure that avoids the error.`,
-        answer: `Scenario demonstration: let X be uniform on {−2, −1, 1, 2} and Y = X² ∈ {1, 4}. E[X] = 0 by symmetry and E[Y] = (4 + 1 + 1 + 4)/4 = 2.5. Cov(X, Y) = E[XY] − E[X]E[Y] = E[X³] − 0 = ((−8) + (−1) + 1 + 8)/4 = 0, so Pearson correlation is exactly 0 despite Y being a deterministic function of X. Mutual information is maximal in the sense that knowing X determines Y completely: H(Y|X) = 0, while H(Y) = 1 bit because Y takes values 1 and 4 with probability 0.5 each, giving I(X;Y) = H(Y) − 0 = 1 bit, the full entropy of Y explained. The wrong approach assumes dependence must be linear and discards a perfectly informative feature. Correct screening estimates mutual information (or fits a flexible univariate model and checks held-out gain) for every candidate feature, then applies conditional mutual information to remove redundancies once ranked. Correlation remains useful as a linear sanity check, never as an independence test outside Gaussian assumptions, per the independence concept in Probability and Statistics.`,
+        question: 'Explain the asymmetry between Forward KL $D_{\\text{KL}}(p \\| q)$ (mode-covering) and Reverse KL $D_{\\text{KL}}(q \\| p)$ (mode-seeking) when approximating a bimodal distribution $p$ with a unimodal Gaussian $q$.',
+        answer: '**Forward KL** ($\\mathbb{E}_p[\\log(p/q)]$) pays an infinite penalty anywhere $p(x) > 0$ and $q(x) \\to 0$, forcing $q$ to stretch wide across BOTH modes (covering the empty valley between them — why MLE/VAE samples can look blurry). **Reverse KL** ($\\mathbb{E}_q[\\log(q/p)]$) pays an infinite penalty where $q(x) > 0$ and $p(x) \\to 0$, forcing $q$ to lock tightly onto a single sharp mode (mode-seeking — used in variational inference and RLHF).',
       },
     ],
     cheat: [
-      "Entropy H(X) = −Σ p log p; uniform maximizes, deterministic gives 0.",
-      "Bits vs nats: multiply bits by ln 2 ≈ 0.6931 for nats.",
-      "Cross-entropy H(p, q) = H(p) + D_KL(p||q); minimizing CE minimizes KL gap.",
-      "KL ≥ 0 by Jensen; D_KL(p||q) ≠ D_KL(q||p) in general.",
-      "Forward KL covers all data modes; reverse KL seeks one sharp mode.",
-      "Mutual information I(X;Y) = H(Y) − H(Y|X); zero exactly at independence.",
-      "Log-loss minimization equals maximum likelihood for the modelled distribution.",
-      "Perplexity = exp(CE); bits form 2^CE; compare only at common tokenization.",
-      "Loss decomposition: entropy floor is noise budget, KL gap is modelling budget.",
-      "Zero correlation does not imply zero information; check curved dependence.",
+      "Entropy $H(P) = -\\sum P \\log P$; Cross-Entropy $H(P, Q) = H(P) + D_{\\text{KL}}(P \\| Q)$.",
+      "Perplexity $= \\exp(\\text{mean NLL})$ — valid only within the same tokenizer.",
+      "Compare different tokenizers via Bits Per Byte: $(\\text{total NLL} / \\ln 2) / \\text{bytes}$.",
+      "Forward KL = mode-covering (MLE); Reverse KL = mode-seeking (RLHF / VI).",
+      "Mutual Information $I(X; Y) = 0 \\iff X \\perp Y$ (catches nonlinear dependence).",
+
+      'Trap to avoid — Reporting perplexity from two models with different vocabularies (e.g., 32K vs 128K BPE) as if lower PPL automatically wins.',
     ],
-    recap: `Information theory supplies the units of learning: entropy as expected surprise maximized by uniformity, cross-entropy as the code-length bill decomposing into irreducible entropy plus KL gap, KL divergence as a directed measure whose orientation selects coverage versus sharpness, mutual information as shape-blind dependence detection exposing synergy and curved signals, and log-loss identified with maximum likelihood. Perplexity and compression language then make every training curve an instrument reading in bits per symbol, comparable only under matched units.`,
+    recap: `Information theory unifies loss design, compression, and alignment: cross-entropy measures excess coding cost, KL direction controls mode-covering vs mode-seeking behavior, and bits-per-byte keeps model comparisons honest.`,
     code: {
-      title: "Binary cross-entropy by hand",
+      title: "Stable Cross-Entropy, KL Divergence & Bits-Per-Byte",
       language: "python",
-      code: `eps = 1e-12
-loss = -(y * np.log(p + eps) + (1 - y) * np.log(1 - p + eps)).mean()`,
-      explanation: `Negative average log-likelihood of Bernoulli outcomes; the small eps guards the logarithm against exact zeros produced by overconfident predictions.`,
+      code: `import numpy as np
+
+def kl_divergence(p, q, eps=1e-12):
+    p = np.clip(p, eps, 1.0)
+    q = np.clip(q, eps, 1.0)
+    return float(np.sum(p * np.log(p / q)))
+
+p = np.array([0.7, 0.2, 0.1])
+q = np.array([0.4, 0.4, 0.2])
+print(f"KL(p || q) = {kl_divergence(p, q):.4f} nats")
+print(f"KL(q || p) = {kl_divergence(q, p):.4f} nats (asymmetric!)")`,
+      explanation: "Demonstrates KL asymmetry directly with epsilon clipping to prevent log(0) NaNs.",
     },
     diagram: {
-      title: "Loss decomposition",
-      caption: "Validation cross-entropy splits into irreducible label entropy plus model KL gap.",
+      title: "Statistics For Information Theory — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
       mermaid: `flowchart LR
- H[H of labels] --> L[CE loss]
- K[KL gap] --> L`,
+  P["True Distribution P"] --> CE["Cross-Entropy H(P, Q)"]
+  Q["Model Distribution Q"] --> CE
+  CE --> Split["= Data Entropy H(P) + KL(P || Q)"]`,
     },
   },
+
   "ai-ml-math-and-statistics-for-ml-numerical-methods-for-ml-precision-conditioning-and-stability": {
-    intro: `Adding a small coin to a fortune and then checking whether the fortune changed is the everyday version of a deep computing problem: numbers stored in binary with finite slots cannot represent every decimal, subtractions of near-equal large numbers erase the small difference that mattered, and exponentials of large logits overflow to infinity. Machine learning code multiplies matrices, exponentiates scores, and accumulates millions of terms, so these finite-precision effects decide whether a theoretically correct formula produces a trustworthy answer or silent garbage. Numerical methods is the discipline of choosing formulations that survive finite storage. After this chapter you will be able to predict where float32 and float64 lose digits, rewrite unstable formulas such as softmax and normal equations into stable forms, estimate error amplification with condition numbers, and distinguish an ill-conditioned problem from an unstable algorithm. The habit this chapter installs is a pre-flight error budget: before trusting a training loss, a solver, or a metric computed at scale, estimate the condition of the problem, the stability of the formulation, and the precision on offer, then confirm the three multiply to an acceptable forward error.`,
-    prereq: `Recall Linear Algebra for ML for singular values, the condition number σmax/σmin, and the rank and ridge discussion around XᵀX. Recall Calculus and Gradients for Taylor expansions, useful for bounding truncation and amplification effects. The single idea to carry forward is sensitivity: a small input change can produce a disproportionately large output change when curvature or conditioning is adverse. This chapter teaches its notation here: fl(x) denotes the floating-point value closest to x, ε denotes machine epsilon, the spacing between adjacent representable numbers near 1, and κ denotes a condition number. If singular values feel unfamiliar, revisit the SVD concept in Linear Algebra for ML before the condition-number derivations.`,
-    foundations: `A binary floating-point number stores a sign, a mantissa of integers digits, and an exponent that scales by powers of 2, so the represented value is ±mantissa × 2^exponent with the mantissa precision fixed at t bits including the implicit leading bit. Float32 uses t = 24 significant bits and float64 uses t = 53, giving unit roundoff u = 2^(−t) and machine epsilon ε = 2u, namely ε ≈ 1.19 × 10⁻⁷ for float32 (2⁻²³) and ε ≈ 2.22 × 10⁻¹⁶ for float64 (2⁻⁵²); rounding a real number x to nearest float fl(x) satisfies |fl(x) − x| ≤ u|x|, relative error at most u. The spacing between representable numbers near magnitude 2^e is about 2^(e−t+1), so absolute spacing grows with magnitude while relative spacing stays near ε. Exponent ranges are finite: float64 exponentials overflow near exp(710) and underflow toward 0 below about exp(−745), with subnormal numbers losing precision gradually near the underflow boundary. Relative error of a computed result versus the exact result of the same formula is forward error; backward error measures the input perturbation an algorithm effectively solved for. Assumptions: rounding is to nearest, operations are correctly rounded, and no fused-multiply-add contraction changes results unless stated. Edge cases: NaN results from invalid operations such as 0/0, infinity from overflow, and complete absorption when x + y rounds back to x because y is below half the spacing at x. Two further terms appear in the concepts: catastrophic cancellation, the collapse of relative accuracy when near-equal numbers subtract, and backward stability, the property that a backward-stable algorithm computes the exact answer to a slightly perturbed problem. Overflow denotes exceeding the largest representable magnitude, while underflow denotes shrinking below the smallest normal magnitude toward zero, with precision loss through subnormals. Mixed precision training combines float32 master weights with lower-precision arithmetic in forward and backward passes, with loss scaling by powers of two protecting gradients in float16 range.`,
+    intro: `Real math lives in $\\mathbb{R}$; real AI runs in finite-bit IEEE-754 floating point (\`FP32\`, \`BF16\`, \`FP16\`, \`FP8\`). A formula that is algebraically exact on paper can silently overflow to \`inf\`, underflow to \`0.0\`, or lose 7 digits of accuracy on a GPU. Understanding numerical stability is what separates fragile research scripts from 10,000-GPU training runs that never hit \`NaN\`.
+
+| Precision format | Sign / Exp / Mantissa | Max value | Typical ML role |
+|---|---|---|---|
+| \`FP32\` | 1 / 8 / 23 | $3.4 \\times 10^{38}$ | Master weights, optimizer states, reductions |
+| \`BF16\` | 1 / 8 / 10 | $3.4 \\times 10^{38}$ | Modern LLM/ViT training (same range as FP32!) |
+| \`FP16\` | 1 / 5 / 10 | $\\!65{,}504$ | Fast inference; training needs dynamic loss scaling |
+| \`FP8 (E4M3)\` | 1 / 4 / 3 | 448 | H100/B200 GEMMs with per-tensor scaling |`,
+    prereq: `Linear algebra singular values and exponentials are your main inputs.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Scientific notation | Read $1.5 \\times 10^{-4}$ as mantissa $\\times$ base$^{\\text{exp}}$ | Exponent controls range; mantissa controls precision |
+| Condition number | Recall $\\kappa(A) = \\sigma_{\\max}/\\sigma_{\\min}$ | Large $\\kappa$ amplifies rounding error |`,
+    foundations: `### Three Numerical Rules Every ML Engineer Lives By
+
+1. **Always use the Log-Sum-Exp trick:** compute $\\log \\sum_i e^{z_i} = m + \\log \\sum_i e^{z_i - m}$ where $m = \\max_i z_i$ so no exponential ever exceeds $e^0 = 1$.
+2. **Accumulate reductions in FP32:** summing 4,096 BF16 numbers in BF16 loses tiny updates to rounding (**swamping**); LayerNorm, Softmax, and loss averages must upcast to FP32.
+3. **Prefer BF16 over FP16 for training:** BF16 keeps FP32's 8-bit exponent, eliminating gradient underflow/overflow without fragile loss-scaling hacks.`,
     concepts: [
       {
-        title: "Floating point stores approximations whose spacing grows with magnitude, absorbing small additions.",
-        body: `Mental model: a fixed number of mantissa digits is like a fixed-width decimal display; once the integer part grows, the smallest visible increment grows with it. Derivation: float32 has 24 significant bits, so numbers near 2^e are spaced by 2^(e−23). At magnitude near 2^27 ≈ 134217728 the spacing is 2^4 = 16, so adding 1 to such a number cannot change the stored value, because 1 is below half the spacing and rounding to nearest returns the original. Relative spacing stays constant: spacing divided by magnitude is near 2⁻²³ ≈ 1.19 × 10⁻⁷ for float32 and 2⁻⁵² ≈ 2.22 × 10⁻¹⁶ for float64, the machine epsilons. Decimal intuition: 0.1 has no finite binary expansion, since 1/10 in binary is a repeating fraction, so fl(0.1) carries relative error up to u. Trap: comparing floats for exact equality, or accumulating a million small terms into a large running sum in float32, silently discards low-order contributions; accumulating in float64 or in blocks (pairwise summation) preserves them at the same mathematical sum. Pairwise summation, adding neighbouring pairs in a tree pattern, reduces accumulation error growth from linear in the count to logarithmic, a standard library behaviour worth verifying in any hand-rolled reduction.`,
+        title: "Conditioning κ(A) and why unnormalized inputs wreck gradients",
+        body: `When one feature has scale $\\!10^4$ and another has scale $\\!10^{-2}$, the condition number $\\kappa(X)$ exceeds $\\!10^6$. In floating point, each factor of 10 in $\\kappa$ costs roughly 1 decimal digit of precision, and gradient descent zig-zags violently across the elongated valley.
+
+\`\`\`widget
+{"kind":"linearalg","preset":"conditioning"}
+\`\`\`
+
+**Predict → Test → Explain.** Slide $\\sigma_{\\min}$ down to 0.01 ($\\kappa = 1000$) and observe both FP16 risk and gradient convergence degrade simultaneously.
+
+> **Common traps.** Computing variance via the textbook one-pass formula $\\mathbb{E}[X^2] - (\\mathbb{E}[X])^2$ suffers **catastrophic cancellation** when values are large with small spread (e.g., timestamps $\\!10^9 + \\epsilon$). Always use two-pass or Welford's online algorithm.`,
       },
       {
-        title: "Catastrophic cancellation destroys relative accuracy when near-equal numbers subtract.",
-        body: `Mental model: subtraction of near-equal large numbers is exact in floating point yet worthless, because the inputs already carry absolute rounding errors that the small result cannot dilute. Derivation: let x and y be stored with absolute errors at most u|x| and u|y|. The computed difference fl(x) − fl(y) inherits absolute error up to about u(|x| + |y|), while the true difference d = x − y may be far smaller than |x|. Relative error of the result is therefore amplified by factor roughly (|x| + |y|)/|d|, which explodes as d → 0. Concrete scale: x = 1000001 and y = 1000000 have true difference 1, but with only 6 significant decimal digits stored as an analogy both round to 1000000 and the computed difference is 0, a 100 percent relative error. The cure is algebraic reformulation: compute sqrt(1 + x) − 1 as x/(sqrt(1 + x) + 1), multiplying numerator and denominator by the conjugate, converting cancellation-prone subtraction into division of well-separated quantities. Trap: cancellation is not a rounding failure of the subtraction itself; the subtraction of stored values is exact, and blame belongs to the formulation that asked for a small difference of large rounded inputs.`,
+        title: "BF16 vs FP16: range beats precision in deep learning",
+        body: `FP16 has only 5 exponent bits (max $\\!65{,}504$, min subnormal $\\sim 6\\times 10^{-8}$). Early gradients smaller than $\\!10^{-5}$ underflow to exact zero, halting training unless you multiply the loss by a dynamic **GradScaler** factor before \`.backward()\` and unscale before \`.step()\`.
+
+BF16 sacrifices 3 mantissa bits to keep all **8 exponent bits** of FP32. Neural nets are surprisingly tolerant of ~3 decimal digits of mantissa noise, but hypersensitive to exponent overflow — making BF16 the gold standard for modern training.`,
       },
       {
-        title: "Overflow and underflow turn finite logits into infinities and zeros unless shifted into range.",
-        body: `Mental model: exponentials grow without bound while the exponent format is finite, so large positive arguments overflow and large negative arguments vanish. Derivation of the stable softmax: softmax_i(z) = e^(zᵢ)/Σⱼ e^(zⱼ). Subtract any constant M from every logit: numerator becomes e^(zᵢ−M) = e^(zᵢ)e^(−M) and denominator becomes e^(−M)Σⱼ e^(zⱼ), and the factor e^(−M) cancels exactly in the ratio, so softmax(z − M) = softmax(z) in exact arithmetic. Choosing M = maxⱼ zⱼ makes the largest exponent 0, bounding every term by 1 and preventing overflow; terms with zᵢ − M very negative may underflow to 0, which is harmless because their true probabilities are below float resolution anyway. The log-sum-exp form log Σⱼ e^(zⱼ) = M + log Σⱼ e^(zⱼ−M) applies the same shift inside logarithms. Trap: computing exp(z) for z = 1000 in float64 overflows to infinity (the finite limit is near exp(709)), producing inf/inf = NaN in a naive softmax, while the shifted form is exact. Sigmoid evaluation uses the same branch discipline, computing 1/(1 + e^(−z)) for positive z and e^(z)/(1 + e^(z)) for negative z so the exponential argument never goes positive.`,
-      },
-      {
-        title: "Conditioning measures how input perturbations amplify into output errors.",
-        body: `Mental model: conditioning is a property of the mathematical problem, like a lever ratio, independent of the algorithm used. Derivation for a scalar function f: perturb x by Δx with relative size |Δx|/|x| = δ; Taylor expansion gives Δf ≈ f'(x)Δx, so relative output error is about |x·f'(x)/f(x)|·δ, and the factor κ_f(x) = |x·f'(x)/f(x)| is the relative condition number. For f(x) = √x with f'(x) = 1/(2√x): κ = |x/(2x)| = 1/2 for all positive x, so relative errors halve, a benign problem. For f(x) = 1/(x − 1) near x = 1.001: f' = −1/(x−1)², and κ = |x/(x−1)| ≈ 1001, so a relative input error of 10⁻⁶ can become a relative output error near 10⁻³. For linear systems Ax = b, κ(A) = σmax/σmin bounds relative error growth: relative output error ≤ κ · (relative input error). Trap: a large condition number makes accurate answers unattainable in the working precision no matter the algorithm, whereas a small condition number with a poor algorithm is a separate, fixable failure. Regularization lowers effective conditioning at a bias price, which is why ridge λ acts on σmin directly in the matrix case.`,
-      },
-      {
-        title: "Forming normal equations squares the condition number, so QR and SVD formulations are preferred.",
-        body: `Mental model: least squares solved through XᵀX pays double for every unit of sensitivity in X itself. Derivation: XᵀX has the same eigenvectors as the right singular vectors of X, with eigenvalues σᵢ² being the squares of the singular values of X. Hence κ(XᵀX) = σmax²/σmin² = κ(X)². Numeric anchor: singular values 10 and 0.01 give κ(X) = 1000, while XᵀX has singular values 100 and 0.0001 with κ = 1000000. In float32 with ε ≈ 1.19 × 10⁻⁷, the error bound κ·ε ≈ 0.119 for the normal-equation route suggests relative errors approaching 12 percent, versus 1000 × 1.19 × 10⁻⁷ ≈ 0.000119 for a direct QR or SVD route, three orders of magnitude safer. QR factorization writes X = QR with Q orthogonal and R triangular, reducing least squares to triangular solves without forming XᵀX; SVD goes further and yields the pseudoinverse directly. Trap: normal equations remain acceptable when κ(X) is modest and data volume forces streaming accumulation, but the squaring must be budgeted in the precision plan rather than discovered from NaN coefficients. Standardizing columns before forming any Gram matrix improves conditioning geometrically and is the cheapest partial mitigation when normal equations are unavoidable.`,
-      },
-      {
-        title: "Stable algorithms rearrange exact algebra so rounding errors stay small; stability and conditioning are different diagnoses.",
-        body: `Mental model: an unstable algorithm solves a slightly wrong problem whose answer can be far from intended, while a stable algorithm solves a nearby problem exactly, leaving only the problem's own conditioning to govern error. Formal reading: an algorithm is backward stable when its computed result is the exact result for perturbed input x + Δx with |Δx|/|x| of order u times a modest growth factor; forward error then satisfies roughly κ·(backward error). Derivation pattern in Welford's online variance: instead of E[X²] − (E[X])², which subtracts two large near-equal quantities when the mean is large relative to spread, Welford updates a running mean and running sum of squared deviations M2 with each new point, keeping increments small and separated. Kahan compensated summation tracks an error term c capturing the low-order bits lost in each addition, subtracting them from the next term, reducing accumulation error from order n·u to about 2u in the classic bound for the compensated sum itself. Mixed precision training mirrors the discipline: compute in float32 master weights while forward and backward passes may use float16 or bfloat16 with loss scaling to keep gradients in range. Trap: reformulating cannot rescue an ill-conditioned problem; stable execution of an ill-conditioned formula still amplifies input rounding by κ, and only higher precision or regularization addresses that term. Checking both ledgers, κ for the problem and backward error for the algorithm, predicts forward error before any run begins.`,
-      },
-      {
-        title: "Summation order changes rounding error, and pairwise or compensated summation bounds accumulation over many terms.",
-        body: `Mental model: a running total is a sequence of roundings, and adding small terms to a large partial sum can erase them one by one even when the small terms together matter. Formal rule: sequential summation of n terms rounds once per addition, so worst-case accumulated relative error grows in proportion to n·u, where u is unit roundoff; pairwise summation, meaning adding neighbouring pairs in a tree pattern and then adding the pair sums level by level, rounds about log₂n times along any one term path, so its error factor grows only logarithmically in n. Derivation of absorption: numbers near magnitude 2^e in float32 are spaced by 2^(e−23); near 10⁸, between 2²⁶ = 67108864 and 2²⁷ = 134217728, the spacing is 2³ = 8, so adding 1 to 100000000 rounds back to 100000000 because 1 is below half the spacing, 4. Numeric trace: sum 100000000 plus one thousand terms of 1.0. Sequential order, starting from the large term and adding 1 repeatedly, absorbs every 1 and returns 100000000, an absolute error of 1000. Grouped order sums the thousand 1 values first to exactly 1000, then adds once: 100000000 + 1000 = 100001000, which is representable at spacing 8 since 100001000 / 8 = 12500125 exactly, so the grouped result is exact here. Kahan compensated summation is the sequential alternative: it carries a compensation term c holding the low-order bits lost in the previous addition and subtracts c from the next term, rescuing absorbed increments at the cost of extra operations per term. Trap: parallel reductions split a sum across workers and combine partial sums in timing-dependent order, so repeated runs can differ in low-order bits; that nondeterminism is rounding, not necessarily a race bug, although an actual race must still be excluded by design. Losses summed over batches and gradients accumulated over microbatches inherit the same ordering sensitivity, which is why accumulation in a wider accumulator is standard practice.`,
-      },
-      {
-        title: "Finite differences trade truncation error against roundoff error, so the step size has an interior optimum.",
-        body: `Mental model: a difference quotient with a tiny step reads rounding noise instead of slope, while a wide step reads the average slope over a curved interval, and the best step sits between the two failure regimes. Definitions: truncation error is the mathematical error of the finite-difference formula itself, present even in exact arithmetic; roundoff error is the floating-point error from subtracting near-equal function values and dividing by a small step. Derivation of the trade-off for the forward difference (f(x + h) − f(x))/h: Taylor expansion gives a leading truncation term (h/2)f″(x), proportional to h, while the numerator carries rounding of order u|f(x)|, which division by h inflates to order u|f(x)|/h, proportional to 1/h. Minimizing a sum of a term proportional to h and a term proportional to 1/h balances them, giving optimal h of order √u and best achievable error of order √u, up to constants set by derivative sizes. The centred difference (f(x + h) − f(x − h))/(2h) removes the linear truncation term by symmetry, leaving truncation of order h² and the same 1/h roundoff, so its optimum scales as h of order u^(1/3) with error of order u^(2/3). Numeric scale in float64, u ≈ 2.2 × 10⁻¹⁶: the forward optimum sits near h ≈ 1.5 × 10⁻⁸ with error of that order, while the centred optimum sits near h ≈ 6 × 10⁻⁶ with error near 10⁻¹⁰ to 10⁻¹¹ up to constants; in float32, √u ≈ 3.4 × 10⁻⁴, so forward differences cannot beat roughly four decimal digits however small h is chosen. Trap: shrinking h toward zero first improves the estimate, then degrades it, and finally returns exactly zero when f(x + h) stores to the same float as f(x); a gradient check that only tries one small h can therefore certify a wrong derivative or reject a correct one, which is why checks scan several step sizes and look for the flat middle region where truncation and roundoff agree.`,
+        title: "Catastrophic cancellation and safe epsilon placement",
+        body: `Subtracting two nearly equal floats wipes out leading significant digits. Classic fixes:
+- Use \`log1p(x)\` instead of \`log(1 + x)\` for tiny $x$.
+- Use \`expm1(x)\` instead of \`exp(x) - 1\`.
+- In \`sqrt(var + eps)\` inside LayerNorm/RMSNorm, keep \`eps\` ($\\!10^{-5}$ or $\\!10^{-6}$) **inside** the square root so $\\frac{d}{dx}\\sqrt{x} = \\frac{1}{2\\sqrt{x}}$ never divides by zero at $x = 0$.`,
       },
     ],
     worked: [
       {
-        title: "Stable quadratic roots via the product-of-roots identity.",
-        body: `Solve x² − 200x + 1 = 0 exactly in structure: roots r₁ and r₂ satisfy sum 200 and product 1 (coefficients with a = 1, b = −200, c = 1). Step 1, large root by the quadratic formula: r_large = (200 + √(200² − 4))/2 = (200 + √39996)/2. √39996 ≈ 199.995, because 199.995² = (200 − 0.005)² = 40000 − 2 + 0.000025 = 39998.000025, slightly high, so refine: at 199.99, square = 39996.0001 by (200 − 0.01)² = 40000 − 4 + 0.0001, so √39996 ≈ 199.9900 to four decimals. Then r_large ≈ (200 + 199.99)/2 = 199.995. Step 2, small root naively: r_small = (200 − 199.99)/2 = 0.01/2 = 0.005, a difference of near-equal numbers where the 199.99 rounding error of ±0.005 in the root dominates the result. Step 3, stable route: r_small = c/(a·r_large) = 1/199.995 ≈ 0.005000125. Verify product: 199.995 × 0.005000125 ≈ 1.000000. The naive route with a root rounded to two decimals returns 0.00500 with only about three reliable digits and possible sign-quality loss, while the product route keeps full relative accuracy from r_large. Interpretation: reformulation, not extra precision, removed the cancellation. The identical conjugate trick stabilizes sqrt(1 + x) − 1 for tiny x, converting a difference of near-equal numbers into x/(sqrt(1 + x) + 1).`,
+        title: "Fixing a NaN softmax in a custom attention kernel",
+        body: `**Bug.** \`scores = Q @ K.T / math.sqrt(d); weights = torch.exp(scores) / torch.exp(scores).sum(-1, keepdim=True)\` produces \`NaN\` whenever a logit hits \`90.0\` in FP32 (or \`12.0\` in FP16).
+
+**Fix.** Subtract \`scores.max(dim=-1, keepdim=True).values\` before \`torch.exp\`, and perform the softmax accumulation in \`torch.float32\` before casting back to \`bf16\`.`,
       },
       {
-        title: "Shifted softmax for logits that overflow naive exponentiation.",
-        body: `Logits z = (1000, 1001, 999). Naive route: e^1000 overflows float64 (limit near e^709) to infinity, every term becomes inf, and inf/inf = NaN. Stable route with M = max(z) = 1001: shifted logits are (−1, 0, −2). Exponentiate: e^(−1) ≈ 0.3679, e⁰ = 1, e^(−2) ≈ 0.1353. Sum S ≈ 0.3679 + 1 + 0.1353 = 1.5032. Probabilities: p₁ = 0.3679/1.5032 ≈ 0.2447, p₂ = 1/1.5032 ≈ 0.6652, p₃ = 0.1353/1.5032 ≈ 0.0900. Check sum: 0.2447 + 0.6652 + 0.0900 ≈ 0.9999, equal to 1 up to rounding. Algebraic verification: subtracting M = 1001 multiplies every exponential by the common factor e^(−1001) in both numerator and denominator, and that common factor cancels in every ratio, so shifted probabilities equal exact probabilities. Log-sum-exp bonus: log Σ e^(zⱼ) = 1001 + ln(1.5032) ≈ 1001 + 0.4076 = 1001.4076 nats, finite where the naive sum was infinite. Negative log-likelihood for class 2 is then −ln p₂ = −ln(0.6652) ≈ 0.408, computed from the shifted value without ever materializing e^1001.`,
-      },
-      {
-        title: "Condition-number budgeting for a least-squares solve in float32.",
-        body: `A design matrix X has singular values from σmax = 10 down to σmin = 0.01, so κ(X) = 10/0.01 = 1000. Float32 machine epsilon is ε ≈ 1.19 × 10⁻⁷. Route A, QR or SVD solve: worst-case relative error bound is about κ·ε = 1000 × 1.19 × 10⁻⁷ ≈ 1.19 × 10⁻⁴, roughly 0.012 percent, acceptable for most training pipelines. Route B, normal equations: κ(XᵀX) = κ(X)² = 10⁶, bound ≈ 10⁶ × 1.19 × 10⁻⁷ ≈ 0.119, roughly 12 percent relative error, unacceptable when coefficients feed a downstream model. Route C, float64 normal equations: ε ≈ 2.22 × 10⁻¹⁶, bound ≈ 10⁶ × 2.22 × 10⁻¹⁶ ≈ 2.22 × 10⁻¹⁰, safe but slower and still inferior to Route A in float32 for this κ. Decision: use QR/SVD in float32, or add ridge λI which raises σmin² by λ and lowers the effective condition number at the cost of bias derived in the optimization chapter. Interpretation: the budget calculation decides the algorithm before any code runs, and the squaring in Route B is the entire difference between a trustworthy and a garbage solve at equal mathematical content. The same budget logic governs iterative solvers, where iteration count multiplies the per-step rounding contribution while κ governs amplification of the residual, and both terms belong in the plan.`,
-      },
-      {
-        title: "Sequential versus grouped summation of one large term and one thousand small terms.",
-        body: `Compute S = 100000000 + 1 + 1 + ... (one thousand ones) in float32. Step 1, spacing at the large term: 100000000 lies between 2²⁶ = 67108864 and 2²⁷ = 134217728, where float32 spacing is 2^(26−23) = 8. Step 2, sequential order starting from the large term: each addition forms 100000000 + 1, and since 1 is below half the spacing, 4, rounding to nearest returns 100000000; after all one thousand additions the stored result is still 100000000. Step 3, exact value for comparison: 100000000 + 1000 = 100001000, so the sequential absolute error is 1000 and the relative error is 1000/100001000 ≈ 1.0 × 10⁻⁵, about eighty-four times float32 machine epsilon 1.19 × 10⁻⁷. Step 4, grouped order: sum the thousand ones first; integers up to 2²⁴ are exact in float32, so the block sum is exactly 1000. Step 5, add once: 100000000 + 1000 = 100001000, and this value is a multiple of the spacing 8, since 100001000 = 8 × 12500125, so it is stored exactly and the grouped error is zero. Step 6, pairwise middle ground: a binary tree over 1001 terms has depth about log₂(1001) ≈ 10 levels, so each term participates in roughly ten roundings instead of up to one thousand sequential roundings against a large total. Interpretation: the mathematical sum is identical in both orders; only the sequence of roundings differs, which is why reduction order is a numerical design decision in loss accumulation, gradient accumulation, and metric aggregation alike.`,
+        title: 'Hand-tracing the Log-Sum-Exp trick to prevent `exp(1000) -> Inf -> NaN` in Softmax',
+        body: `**Logits:** $z = [1000.0, 1001.0, 999.0]$.
+- **Naive Softmax:** \`np.exp(1000.0)\` overflows float64 (\`> 1.8e308\`) $\\to$ \`inf / inf = NaN\`!
+- **Stabilized Softmax:** Subtract $m = \\max(z) = 1001.0$: $\\tilde{z} = [-1.0, 0.0, -2.0]$.
+- $\\exp(\\tilde{z}) = [0.368, 1.000, 0.135]$, sum $= 1.503 \\implies p = \\mathbf{[0.245, 0.665, 0.090]}$.
+Because $\\frac{e^{z_i - m}}{\\sum_j e^{z_j - m}} = \\frac{e^{-m} e^{z_i}}{e^{-m} \\sum_j e^{z_j}} = \\frac{e^{z_i}}{\\sum_j e^{z_j}}$, subtracting $\\max(z)$ is **mathematically exact** and strictly prevents overflow!`,
       },
     ],
     exam: [
       {
-        question: `Training code computes softmax probabilities from logits reaching 850 and begins producing NaN losses mid-run. A developer proposes clipping logits to the range [−10, 10]. Diagnose the mechanism, evaluate the proposal, and give the correct formulation with its invariance proof sketch.`,
-        answer: `Scenario diagnosis: exp(850) exceeds the float64 overflow threshold near exp(709) and becomes infinity; the softmax denominator becomes inf, each probability becomes inf/inf or finite/inf, and NaN propagates into the loss and gradients, matching the mid-run failure once logit magnitudes drift upward. Evaluating clipping: bounding logits to [−10, 10] changes the mathematical function, flattening distinctions between logits 30 and 850 that the model intentionally produced, and distorts gradients in exactly the confident regime where calibration matters. The correct formulation shifts logits by M = maxⱼ zⱼ before exponentiating. Invariance sketch: softmaxᵢ(z − M) = e^(zᵢ−M)/Σⱼ e^(zⱼ−M); factoring e^(−M) from numerator and denominator cancels it exactly, so shifted and unshifted softmax agree in exact arithmetic. After shifting, the largest exponent is e⁰ = 1, no term overflows, and terms underflowing to 0 have true probabilities below working precision. Pair the shift with log-sum-exp for log-probabilities so losses never take log of an underflowed zero. The wrong approach repairs symptoms by altering the model; the correct approach alters only the computational path, which is the defining move of numerical stability. Verification: shifted and clipped-free implementations agree to float precision on moderate logits, and shifted code remains finite where naive code returns NaN.`,
+        question: "Why does BF16 rarely require dynamic loss scaling during training whereas FP16 almost always does?",
+        answer: "BF16 preserves FP32's 8-bit exponent range ($\\!10^{-38}$ to $\\!10^{38}$), so small gradients do not underflow to zero. FP16's 5-bit exponent underflows below $\\sim 6 \\times 10^{-5}$, requiring a GradScaler to shift gradients into representable range.",
       },
       {
-        question: `A regression team solves least squares via normal equations in float32 and obtains coefficients that swing wildly between data refreshes, while a colleague solving the same systems with QR in float32 gets stable coefficients. The team concludes normal equations are mathematically wrong. Correct the conclusion with condition-number arithmetic and state when each route is defensible.`,
-        answer: `Scenario correction: both routes solve the identical mathematical problem, so neither is mathematically wrong; they differ in conditioning of the system actually handed to floating point. If κ(X) = 1000, the QR route error bound is κ·ε ≈ 1000 × 1.19 × 10⁻⁷ ≈ 1.19 × 10⁻⁴ in float32, while forming XᵀX squares singular values and gives κ(XᵀX) = 10⁶ with bound ≈ 0.119, three orders of magnitude worse, matching the wild swings under trivial data refreshes that act as input perturbations amplified by the squared condition. Normal equations also lose information in forming XᵀX: directions with σ below about √ε·σmax are rounded away entirely, whereas QR retains them down to ε·σmax. Defensibility: normal equations are acceptable when κ(X) is small (single digits to tens), when streaming accumulation forbids storing X, or in float64 with a verified budget; QR or SVD is required when κ is large, coefficients are interpreted scientifically, or float32 is mandated by hardware. Ridge λI is an additional lever that lowers effective conditioning at a bias cost. The wrong conclusion confuses algorithmic stability with mathematical validity; stability analysis, not correctness of the formula, separates the two implementations.`,
+        question: "Why does the naive formula `mean(x**2) - mean(x)**2` fail numerically on large-offset data?",
+        answer: "When `mean(x) = 1e8` and `std(x) = 1.0`, both `mean(x**2)` and `mean(x)**2` are near `1e16`, exceeding float64's 15-17 digits of precision; subtracting them yields catastrophic cancellation and can even produce negative variance.",
       },
       {
-        question: `Computing variance as mean of squares minus square of mean gives negative variances and NaN losses on data with values near 10⁶, while a two-pass deviation algorithm works. Explain with cancellation arithmetic why the first formula fails at this scale, and describe the stable computation in steps.`,
-        answer: `Scenario explanation: take values clustered near mean μ = 1000000 with deviations of order 1, so true variance is of order 1. The formula E[X²] − μ² subtracts two quantities near 10¹² to recover a result near 1, a cancellation ratio near 10¹². Float64 relative rounding 2.22 × 10⁻¹⁶ on the 10¹² terms contributes absolute error near 10¹² × 2.22 × 10⁻¹⁶ ≈ 2.2 × 10⁻⁴ per term (and several such terms accumulate), while float32 relative rounding 1.19 × 10⁻⁷ contributes absolute error near 10⁵, utterly swamping the true variance of 1 and easily producing negative results when errors exceed the difference. The two-pass algorithm avoids the subtraction: pass one computes μ, pass two averages (xᵢ − μ)² with each term of order 1 and absolute errors near 10⁻¹⁶ relative to 1, preserving the variance accurately. Welford's online form achieves the same with running mean and M2 updates for streaming data. The wrong approach treats negative variance as a data pathology; it is a formulation pathology, catastrophic cancellation amplified by the μ² scale. Correct practice centers data before squaring, or equivalently uses deviation-based algorithms wherever μ² rivals or exceeds the variance. The general lesson transfers: any formula ending in a small difference of large terms must be reformulated before precision is questioned.`,
+        question: 'Why does `torch.nn.CrossEntropyLoss` take raw unnormalized logits instead of post-softmax probabilities?',
+        answer: 'Computing `log(softmax(z))` in two separate steps can underflow `softmax(z_i)` to `0.0` in float16/float32, making `log(0.0) = -inf` and producing `NaN` gradients! Fusing them via `log_softmax` (`z_i - max(z) - log(sum(exp(z - max(z))))`) stays strictly linear in $z_i$, avoiding underflow and delivering exact, stable gradients.',
       },
     ],
     cheat: [
-      "Float32 ε ≈ 1.19 × 10⁻⁷; float64 ε ≈ 2.22 × 10⁻¹⁶; spacing grows with magnitude.",
-      "Relative rounding bound u = 2^(−t); 0.1 is inexact in binary at any precision.",
-      "Cancellation: relative error amplifies by (|x| + |y|)/|x − y|; reformulate with conjugates.",
-      "Softmax shift: subtract max logit M; probabilities unchanged, overflow impossible.",
-      "Log-sum-exp: M + log Σ exp(zⱼ − M); keeps log-probabilities finite.",
-      "Relative condition κ_f = |x·f'(x)/f(x)|; output rel. error ≈ κ · input rel. error.",
-      "Matrix bound: rel. error ≤ κ(A) = σmax/σmin times input rel. error.",
-      "Normal equations: κ(XᵀX) = κ(X)²; prefer QR or SVD solves in low precision.",
-      "Stable algorithm: small backward error; ill-conditioned problem: large κ regardless.",
-      "Center before squaring (Welford, two-pass); compensate sums (Kahan) when accumulating.",
+      "BF16 = FP32 exponent range (8 bits) + smaller mantissa -> no GradScaler needed.",
+      "Log-sum-exp trick: subtract `max(z)` before `exp(z)` to eliminate overflow.",
+      "Always accumulate LayerNorm, Softmax, and loss reductions in FP32.",
+      "Use Welford's algorithm or centered `mean((x - mean(x))**2)` for variance.",
+      "Place `eps` inside `sqrt(var + eps)` to protect backward division by zero.",
+
+      'Trap to avoid — Computing variance via the textbook one-pass formula $\\mathbb{E}[X^2] - (\\mathbb{E}[X])^2$ suffers **catastrophic cancellation** when values are large with small.',
     ],
-    recap: `Numerical methods for machine learning is error budgeting for finite storage: floating-point spacing that absorbs small additions, catastrophic cancellation amplifying relative error by the ratio of large terms to their small difference, overflow and underflow cured by shifting exponentials with exact invariance arguments, condition numbers converting input rounding into output error bounds, normal equations squaring κ(X) against QR and SVD routes, and stable reformulations such as Welford variance and compensated summation. The discipline separates problem conditioning from algorithm stability and decides precision, formulation, and solver before code executes.`,
+    recap: `Numerical stability is the silent foundation of large-scale AI: respect float range vs precision, upcast reductions to FP32, stabilize exponentials with log-sum-exp, and monitor conditioning.`,
     code: {
-      title: "Stable softmax and log-sum-exp",
+      title: "Numerically stable Log-Sum-Exp & Softmax",
       language: "python",
-      code: `m = np.max(z, axis=-1, keepdims=True)
-e = np.exp(z - m)
-p = e / np.sum(e, axis=-1, keepdims=True)
-lse = m + np.log(np.sum(e, axis=-1, keepdims=True))`,
-      explanation: `Subtracting the row maximum bounds every exponential by 1, preventing overflow while leaving softmax probabilities mathematically unchanged; the shifted log-sum-exp then gives finite log-probabilities directly.`,
+      code: `import numpy as np
+
+def stable_softmax(logits):
+    shifted = logits - np.max(logits, axis=-1, keepdims=True)
+    exps = np.exp(shifted)
+    return exps / np.sum(exps, axis=-1, keepdims=True)
+
+huge_logits = np.array([1000.0, 1001.0, 999.0])
+print("Stable softmax:", np.round(stable_softmax(huge_logits), 4))`,
+      explanation: "Subtracting the row maximum shifts the largest exponent to 0 so `np.exp` never overflows even when logits are 1000+.",
     },
     diagram: {
-      title: "Two error sources",
-      caption: "Conditioning belongs to the problem; stability belongs to the algorithm; forward error is their product.",
+      title: "Precision Conditioning And Stability — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
       mermaid: `flowchart LR
- I[Input rounding eps] --> C[Condition kappa]
- C --> F[Forward error]
- A[Algorithm backward error] --> F`,
+  Logits["Raw Logits z"] --> Shift["Subtract m = max(z)"]
+  Shift --> Upcast["Upcast to FP32 Exp + Sum"]
+  Upcast --> Safe["Exact Softmax (Zero Inf/NaN)"]`,
     },
   },
+
   "ai-ml-math-and-statistics-for-ml-graph-theory-fundamentals-for-ml-and-networks": {
-    intro: `A social network, a road map, and a citation web share one skeleton: items joined by relationships, where the interesting questions are about reachability, clusters, bottlenecks, and influence flowing along the joins. Graph theory is the mathematics of that skeleton, and it becomes machine learning infrastructure the moment data stop being independent rows and become entities with relations: users linked to users, molecules with bonded atoms, words co-occurring in text. Graph neural networks learn by passing messages along edges, recommender systems traverse user-item bipartite graphs, and spectral methods use matrix eigenvectors of a graph to embed its structure. After this chapter you will be able to specify a graph and its adjacency and Laplacian matrices, compute degrees, paths, and components, count walks with matrix powers, measure smoothness with the Laplacian quadratic form, and run one message-passing step while naming the assumption it makes. The through-line is translation between pictures: a drawing becomes matrices, matrix powers become walk counts, a smoothness penalty becomes a spectrum, and each translation exposes quantities, such as components, bottlenecks, and distances, that the raw list of edges conceals from casual inspection.`,
-    prereq: `Recall Linear Algebra for ML for matrices, matrix multiplication, and eigenvectors, because adjacency powers and the Laplacian spectrum are those tools applied to graphs. Recall Probability and Statistics for expectation notation. The idea to carry forward is that a square matrix can encode a relation and its powers count composite relations. This chapter defines its notation here: G = (V, E) denotes a graph with vertex set V and edge set E, n = |V| is the vertex count, m = |E| is the edge count, and A[i, j] is the adjacency entry between vertices i and j. If matrix multiplication shapes feel unfamiliar, revisit Linear Algebra for ML first.`,
-    foundations: `A graph G = (V, E) consists of a vertex set V of n vertices and an edge set E of m edges, each edge joining two vertices. An undirected edge {i, j} is symmetric: traveling from i to j is the same edge as j to i. A directed edge (i → j) is ordered: it permits travel from i to j only. Undirected graphs in this chapter are treated as simple, meaning no self-loops and at most one edge per pair, unless stated otherwise. The adjacency matrix A is n × n with A[i, j] = 1 when edge {i, j} exists and 0 otherwise for undirected graphs, with A symmetric; weighted graphs replace 1 by a nonnegative weight w[i, j] expressing strength or cost. The degree of vertex i, written deg(i), is the count of edges at i, and for undirected graphs the degree matrix D is diagonal with D[i, i] = deg(i). A walk is a sequence of vertices with consecutive pairs joined by edges, repetitions allowed; a path has distinct vertices; a cycle is a walk returning to its start with no other repetition. A graph is connected when a path joins every pair of vertices, and its connected components are maximal connected subgraphs. The combinatorial Laplacian is L = D − A. Assumptions: vertex sets are finite, weights when present are nonnegative, and undirected adjacency is symmetric by construction. Edge cases: an isolated vertex has degree 0 and forms its own component; directed graphs need separate in-degree and out-degree counts and a non-symmetric adjacency matrix.`,
+    intro: `Not all data lives in flat tables or 1D token sequences. Molecules, social networks, citation graphs, payment fraud rings, and knowledge graphs are **relational structures** where the connections carry as much signal as the node features themselves. Graph theory gives you the matrix language to turn networks into tensors.
+
+| Graph object | Matrix representation | ML application |
+|---|---|---|
+| Adjacency $A$ | $A_{ij} = 1$ if edge $(i,j)$ exists | Message passing in GNNs |
+| Degree $D$ | Diagonal $D_{ii} = \\sum_j A_{ij}$ | Normalizing high-degree hubs |
+| Graph Laplacian $L = D - A$ | Measures smoothness across edges | Spectral clustering, diffusion, GCNs |`,
+    prereq: `Matrix multiplication and eigenvalues from Linear Algebra are your main tools here.
+
+| Assumed idea | What you must be able to do | Quick repair if it feels shaky |
+|---|---|---|
+| Sparse matrices | Understand storing only non-zero edges \`(src, dst)\` | Dense $N \\times N$ fails at $N=10^6$ (needs 4 TB!) |
+| Matrix powers $A^k$ | Know $(A^2)_{ij}$ counts 2-hop paths from $i$ to $j$ | Each multiply takes one more hop on the graph |`,
+    foundations: `### Core Graph Operators
+
+- **Normalized Adjacency:** $\\tilde{A} = D^{-1/2} (A + I) D^{-1/2}$ adds self-loops ($+I$) so a node retains its own features, and symmetrically scales by degree so celebrity/hub nodes don't blow up neighbor activations.
+- **Quadratic Smoothness:** $x^\\top L x = \\sum_{(i,j)\\in E} (x_i - x_j)^2 \\ge 0$ — proving $L$ is always positive semidefinite and quantifying how smoothly a signal $x$ varies across connected nodes.
+- **PageRank / Random Walk:** $r^{(t+1)} = (1 - \\alpha) P^\\top r^{(t)} + \\frac{\\alpha}{N} \\mathbf{1}$ finds stationary node importance even in graphs with dead ends.
+
+### Three habits that carry the chapter
+
+1. **Always store graphs in COO/CSR edge-index format** (\`edge_index\` of shape \`[2, E]\`), never dense $N \\times N$ matrices.
+2. **Beware over-smoothing.** Stacking 10+ graph convolution layers averages every node across the entire connected component until all node embeddings look identical.
+3. **Split graph edges by time or connected subgraphs**, never blindly leaking future links into training neighborhoods.`,
     concepts: [
       {
-        title: "The adjacency matrix encodes edges and the degree-sum identity audits any graph drawing.",
-        body: `Mental model: the adjacency matrix is a roster where row i lists every vertex one step from i, and degrees are row counts. Formal rule: deg(i) = Σⱼ A[i, j] for an undirected simple graph, because each 1 in row i is exactly one incident edge. Derivation of the handshaking identity: sum degrees over all vertices, Σᵢ deg(i) = Σᵢ Σⱼ A[i, j]; symmetry counts each undirected edge twice, once at each endpoint, so the total equals 2m where m is the edge count. Numeric anchor: a 4-vertex graph with edges {1-2, 2-3, 3-4, 1-3} has degrees deg(1) = 2 (neighbours 2 and 3), deg(2) = 2 (1 and 3), deg(3) = 3 (2, 4, 1), deg(4) = 1 (3); the sum is 8 = 2 × 4, matching m = 4. Trap: a degree sum that is odd signals a miscount or a directed edge treated as undirected, because 2m is always even; directed graphs instead satisfy total in-degree equals total out-degree equals m. Definitions again for audit use: A[i, j] = A[j, i] must hold in every symmetric row-column pair of an undirected adjacency matrix.`,
+        title: "Message passing as sparse matrix multiplication",
+        body: `Multiplying $A X$ replaces each node's feature vector with the sum of its immediate neighbors' vectors. Normalizing by degree $D^{-1} A X$ computes the **neighbor mean**. A single Graph Convolutional Network (GCN) layer is simply:
+$$H^{(\\ell+1)} = \\sigma\\left(D^{-1/2}(A+I)D^{-1/2} H^{(\\ell)} W^{(\\ell)}\\right)$$
+
+Because $k$ layers aggregate information from $k$-hop neighborhoods, 2–3 layers already reach huge fractions of small-world social or transaction networks.
+
+\`\`\`widget
+{"kind":"linearalg","preset":"svd"}
+\`\`\`
+
+**Predict → Test → Explain.** Think of graph spectral filtering as keeping the top smooth low-frequency eigenvectors of the Laplacian (just like low-rank SVD above) while damping high-frequency noise across edges.
+
+> **Common traps.** Ignoring degree normalization on power-law graphs (where a few hubs have degree $\\!10{,}000$ and most nodes have degree 3) causes hub activations to explode by $\\!3{,}000\\times$.`,
       },
       {
-        title: "Paths and breadth-first levels measure reachability and distance in unweighted graphs.",
-        body: `Mental model: flooding outward from a source vertex layer by layer reveals who is reachable and at what step cost. Formal rule: breadth-first search (BFS) maintains distance levels; level 0 is the source, level k + 1 is every unvisited neighbour of level k, and the level index equals the shortest-path distance in edges because layers expand in increasing order. Derivation on the path graph 1-2-3-4-5 from source 1: level 0 = {1}; neighbours of 1 give level 1 = {2}; neighbours of 2 unvisited give level 2 = {3}; then level 3 = {4}, level 4 = {5}; distances are 0, 1, 2, 3, 4 respectively, matching unique path lengths. Connectivity corollary: vertices never reached belong to other components, and deleting the bridge edge 3-4 splits the graph into components {1, 2, 3} and {4, 5}. Weighted graphs break the level argument because one heavy edge can cost more than two light ones, requiring Dijkstra's algorithm instead. Trap: BFS distance counts edges, not travel cost, in weighted graphs such as road networks with lengths on edges.`,
+        title: "Graph Laplacian, connected components, and spectral clustering",
+        body: `The number of zero eigenvalues of $L = D - A$ equals the exact number of connected components in the graph. The second-smallest eigenvalue $\\lambda_2$ (the **Fiedler value**) measures algebraic connectivity, and its eigenvector partitions the graph into tightly connected communities with minimal edge cuts.`,
       },
       {
-        title: "Trees and bipartite graphs impose rigid structure that algorithms exploit.",
-        body: `Mental model: a tree is a graph with exactly enough edges to connect everything and no redundancy, so every pair has exactly one route. Formal rule: a connected graph is a tree exactly when it is acyclic (no cycles) and then m = n − 1. Derivation by induction: a single vertex has n = 1 and m = 0 = n − 1. Adding a vertex to a tree while preserving connectedness and acyclicity forces exactly one new edge attaching it, because zero edges disconnects it and two edges create a cycle through the new vertex back to existing paths; hence each added vertex increments both n and m by 1, preserving m = n − 1. Bipartite definition: vertices split into two groups with every edge crossing between groups and none inside a group; equivalently no odd cycle exists. Derivation of consequence: any walk alternates groups each step, so walks between same-group vertices have even length and cross-group walks odd length. Trap: a graph with n − 1 edges need not be a tree if disconnected; a component with a cycle plus an isolated vertex can satisfy the count while failing connectedness, so both conditions must be checked.`,
-      },
-      {
-        title: "Powers of the adjacency matrix count walks, turning graph traversal into algebra.",
-        body: `Mental model: entries of A² count two-step journeys, and powers generalize the journey length. Derivation: (A²)[i, j] = Σₖ A[i, k]A[k, j]; the summand is 1 exactly when k is adjacent to both i and j, meaning the walk i → k → j exists, and is 0 otherwise, so the sum counts distinct intermediate vertices k giving a length-2 walk from i to j. Numeric anchor on the 4-vertex graph with edges {1-2, 2-3, 3-4, 1-3}: (A²)[1, 4] sums over k; only k = 3 contributes, since A[1, 3] = 1 and A[3, 4] = 1, giving 1 walk, namely 1-3-4; (A²)[1, 1] = A[1, 2]A[2, 1] + A[1, 3]A[3, 1] = 1 + 1 = 2 return walks. Induction extends the rule: (Aᵗ)[i, j] counts walks of length t from i to j, repetitions permitted. Diagonal entries (A²)[i, i] equal deg(i) because k ranges over neighbours of i and returns. Trap: walks may repeat vertices and backtrack, so walk counts measure connectivity richness, not simple-path counts; shortest-path questions still need BFS-style algorithms. Spectral note: eigenvalues of A bound connectivity, with the largest eigenvalue at least the average degree.`,
-      },
-      {
-        title: "The Laplacian quadratic form measures signal smoothness across edges and its spectrum exposes bottlenecks.",
-        body: `Mental model: assign each vertex a value xᵢ like a temperature; the Laplacian form prices total disagreement along edges, and a constant assignment is perfectly smooth. Derivation: for L = D − A on an undirected graph, xᵀLx = xᵀDx − xᵀAx = Σᵢ deg(i)xᵢ² − ΣᵢΣⱼ A[i, j]xᵢxⱼ. Regrouping by undirected edges, each edge {i, j} contributes xᵢ² + xⱼ² − 2xᵢxⱼ = (xᵢ − xⱼ)², so xᵀLx = Σ over edges (xᵢ − xⱼ)², with every term nonnegative. Consequences derived from the form: L is positive semidefinite; the constant vector 1 (all entries equal) gives L1 = 0 because each row of L sums deg(i) − deg(i) = 0, so eigenvalue 0 always appears; the multiplicity of eigenvalue 0 equals the number of connected components, since piecewise-constant vectors on components are exactly the null space. Numeric anchor on path 1-2-3 with x = (0, 1, 2): edge terms are (0−1)² + (1−2)² = 2, and Lx = (−1, 0, 1) gives xᵀLx = 0·(−1) + 1·0 + 2·1 = 2, matching. Trap: small nonzero eigenvalues indicate near-disconnections (edges whose removal would almost split the graph), the spectral basis of clustering and normalized-cut methods discussed ahead.`,
-      },
-      {
-        title: "Message passing aggregates neighbour states along edges under a smoothness assumption.",
-        body: `Mental model: a graph neural network updates each vertex representation by mixing messages from its neighbours, like gossip averaging opinions across acquaintances. Formal one-step rule: hᵢ′ = φ(xᵢ, aggregate over neighbours j of ψ(xᵢ, xⱼ, w[i, j])), where hᵢ′ is the new representation of vertex i, x denotes incoming value or representation, ψ is a message function, aggregate is a permutation-invariant combiner such as mean or sum, w[i, j] is edge weight when present, and φ is an update function. Numeric anchor: values (x₁, x₂, x₃) = (10, 0, 4) on path 1-2-3 with mean aggregation including self: h₁′ = mean(10, 0) = 5; h₂′ = mean(0, 10, 4) = 14/3 ≈ 4.67; h₃′ = mean(4, 0) = 2. Repeated steps smooth values toward neighbourhood averages, the discrete analogue of Laplacian diffusion driven by xᵀLx. The governing assumption is homophily, defined as linked vertices tending to share labels or similar values, which makes averaging informative. Trap: on heterophilic graphs, where edges join dissimilar vertices (fraud rings linking to many honest accounts), neighbour averaging dilutes the signal; the repair uses signed messages, attention weights, or ego-separation rather than larger neighbourhoods.`,
-      },
-      {
-        title: "Weighted shortest paths need Dijkstra settling because total edge cost, not edge count, decides distance.",
-        body: `Mental model: a road map charged by kilometres punishes one long direct road more than two short hops, so counting edges mistakes the cheapest route. Formal rule: in a weighted graph each edge {i, j} carries a nonnegative weight w[i, j] interpreted as cost, the cost of a path is the sum of its edge weights, and Dijkstra algorithm maintains tentative distances, repeatedly settling the unsettled vertex with smallest tentative distance and relaxing its edges, where relaxing edge {i, j} means replacing dist(j) by min(dist(j), dist(i) + w[i, j]) when the route through i is cheaper. Derivation of correctness invariant: when a vertex is settled, its tentative distance is final, because any alternative path must leave the settled region through some unsettled vertex whose tentative distance is at least the settled value, and nonnegative remaining weights can only add cost, so no later route can undercut the settled distance. Numeric trace on vertices 1 to 4 with edges 1-2 weight 5, 1-3 weight 1, 3-2 weight 1, 2-4 weight 1, and 3-4 weight 10, starting at vertex 1: tentative distances begin dist(1) = 0 and infinity elsewhere. Settling 1 relaxes to dist(2) = 5 and dist(3) = 1. The smallest unsettled tentative distance is vertex 3 at 1, so settle 3; relaxing edge 3-2 improves dist(2) to 1 + 1 = 2, and edge 3-4 sets dist(4) = 11. Next settle vertex 2 at 2; relaxing edge 2-4 improves dist(4) to 2 + 1 = 3. Finally settle vertex 4 at 3, giving the optimal route 1-3-2-4 with total cost 1 + 1 + 1 = 3. BFS on the same graph would report distance 1 to vertex 2 via the direct edge, ignoring that this edge costs 5 against the two-hop cost of 2. Trap: Dijkstra settling relies on nonnegative weights; a negative edge can make a settled vertex improvable after settlement, breaking the invariant and requiring a different algorithm such as Bellman-Ford, defined by repeatedly relaxing every edge until no distance changes.`,
-      },
-      {
-        title: "A random walk on a graph is a Markov chain whose long-run visit share is proportional to degree.",
-        body: `Mental model: a walker at a vertex picks one incident edge uniformly and crosses it, so busy junctions are visited often both because many roads lead in and because the walker keeps returning. Definitions: a random walk is a sequence of vertices where each step moves to a uniformly chosen neighbour of the current vertex; a Markov chain is a process whose next state depends only on the current state; the transition matrix P has entries P[i, j] = A[i, j] / deg(i), so each row sums to 1 over the neighbours of i. A stationary distribution π, a row vector of visit shares, satisfies πP = π, meaning one more step leaves the long-run shares unchanged. Derivation of the degree law: guess πᵢ proportional to deg(i); detailed balance checks the guess edge by edge, since with the normalized shares πᵢ = deg(i)/(2m), the flow across an edge {i, j} satisfies πᵢP[i, j] = (deg(i)/(2m))·(1/deg(i)) = 1/(2m), and πⱼP[j, i] = (deg(j)/(2m))·(1/deg(j)) = 1/(2m) likewise, so flow across every edge balances in both directions and πP = π follows. Numeric trace on path 1-2-3 with degrees (1, 2, 1) and 2m = 4: π = (1/4, 1/2, 1/4). Verification by one step: share at vertex 1 after a step is π₂P[2, 1] = (1/2)(1/2) = 1/4; share at vertex 2 is π₁P[1, 2] + π₃P[3, 2] = 1/4 + 1/4 = 1/2; share at vertex 3 is π₂P[2, 3] = 1/4, matching π. Two-step reading: P²[i, j] is the probability of standing at j after two steps from i, so from vertex 1 the walker is at vertex 1 with probability 1/2 (returning through 2) and at vertex 3 with probability 1/2. Trap: an isolated vertex has degree 0, the transition row divides by zero, and a disconnected graph has one stationary distribution per component rather than a unique one, matching the Laplacian eigenvalue-0 multiplicity; PageRank repairs both issues with teleportation, defined as occasional jumps to a uniformly random vertex.`,
+        title: "Shortest paths, centrality, and structural fraud features",
+        body: `Even without deep GNNs, classical graph features — node degree, PageRank, local clustering coefficient (triangle density), and 2-hop shared-device counts — are among the highest-leverage signals in tabular XGBoost fraud and recommendation models.`,
       },
     ],
     worked: [
       {
-        title: "Degrees, adjacency, and walk counts on a four-vertex graph.",
-        body: `Graph: edges {1-2, 2-3, 3-4, 1-3}, so n = 4 and m = 4. Step 1, degrees: vertex 1 touches edges to 2 and 3, deg(1) = 2; vertex 2 touches 1 and 3, deg(2) = 2; vertex 3 touches 2, 4, and 1, deg(3) = 3; vertex 4 touches 3 only, deg(4) = 1. Handshake audit: 2 + 2 + 3 + 1 = 8 = 2m = 8, consistent. Step 2, adjacency rows: row 1 has ones in columns 2 and 3; row 2 in columns 1 and 3; row 3 in columns 1, 2, 4; row 4 in column 3 only; every row sum equals the degree computed. Step 3, A² entry (1, 4): sum over k of A[1, k]A[k, 4]; A[1, 2]A[2, 4] = 1·0 = 0, A[1, 3]A[3, 4] = 1·1 = 1, other terms 0, total 1, the single 2-walk 1-3-4. Step 4, A² entry (1, 1): A[1, 2]A[2, 1] + A[1, 3]A[3, 1] = 2, the two return walks via vertices 2 and 3. Step 5, distance check: BFS from 1 gives level 1 = {2, 3}, level 2 = {4} via 3, so dist(1, 4) = 2, agreeing with the unique length-2 walk. Interpretation: degrees, row sums, walk counts, and BFS levels all corroborate one another from the same matrix.`,
+        title: "Computing a 1-hop normalized neighbor aggregation by hand",
+        body: `**Graph.** Triangle of 3 nodes where node 0 connects to 1 and 2, with features $x_0 = 2, x_1 = 4, x_2 = 6$.
+
+**With self-loops** ($\\hat{A} = A + I$): every node has degree $\\hat{d}_i = 3$. Node 0's symmetric normalized update is $\\frac{1}{3}(2 + 4 + 6) = 4.0$, cleanly blending its own signal with its neighborhood without changing scale.`,
       },
       {
-        title: "Laplacian smoothness computed both ways on a path graph.",
-        body: `Path graph 1-2-3 with signal x = (0, 1, 2). Step 1, build L = D − A: degrees are (1, 2, 1), so L = [[1, −1, 0], [−1, 2, −1], [0, −1, 1]]. Step 2, edge form: Σ over edges (xᵢ − xⱼ)² = (0 − 1)² + (1 − 2)² = 1 + 1 = 2. Step 3, matrix form: Lx row 1 = 1·0 + (−1)·1 + 0·2 = −1; row 2 = (−1)·0 + 2·1 + (−1)·2 = 0; row 3 = 0·0 + (−1)·1 + 1·2 = 1. Then xᵀLx = 0·(−1) + 1·0 + 2·1 = 2, matching the edge sum exactly. Step 4, constant signal check: for x = (5, 5, 5), every edge difference is 0, and Lx = (0, 0, 0), confirming the eigenvalue-0 null direction. Step 5, spiky signal contrast: x = (0, 10, 0) gives edge form (0−10)² + (10−0)² = 200, one hundred times rougher than the gradual ramp, while Lx = (−10, 20, −10) and xᵀLx = 0 + 200 + 0 = 200, again matching. Interpretation: smoothness penalties, graph cuts, and diffusion smoothing all charge exactly Σ(xᵢ − xⱼ)², so the two computations are one identity viewed from matrix and edge sides.`,
-      },
-      {
-        title: "One mean-aggregation message-passing step and its assumption check.",
-        body: `Path graph 1-2-3 carries values x = (10, 0, 4), and one step replaces each value by the mean of itself and its neighbours. Step 1, vertex 1: neighbours {2}, pool {10, 0}, mean = 5, so h₁ = 5. Step 2, vertex 2: neighbours {1, 3}, pool {0, 10, 4}, sum 14, mean 14/3 ≈ 4.67, so h₂ ≈ 4.67. Step 3, vertex 3: neighbours {2}, pool {4, 0}, mean = 2, so h₃ = 2. Step 4, roughness before: edge form (10 − 0)² + (0 − 4)² = 100 + 16 = 116. Step 5, roughness after: (5 − 4.67)² + (4.67 − 2)² ≈ 0.109 + 7.13 ≈ 7.24, dramatically smoother. Interpretation: mean aggregation with self-inclusion is one diffusion step that reduces xᵀLx from 116 to about 7.24. Assumption check: this smoothing helps only when neighbours should resemble each other (homophily); if vertex values encode fraud flags where edges mostly join opposite classes, the same step would move honest vertices toward fraud values and destroy the signal, requiring signed or separated aggregation instead. The arithmetic also verifies well-mixed intuition: vertex 2, the bridge, lands near the global mean 14/3 ≈ 4.67, exactly the average of all three original values.`,
-      },
-      {
-        title: "Random-walk stationary shares and a two-step distribution on the four-vertex graph.",
-        body: `Use the graph with edges {1-2, 2-3, 3-4, 1-3}, whose degrees are (2, 2, 3, 1) and degree sum is 8. Step 1, transition rows: from vertex 1 the neighbours are {2, 3}, so P[1, :] distributes (1/2, 1/2) over vertices 2 and 3; from vertex 2 likewise over {1, 3}; from vertex 3 the neighbours are {1, 2, 4}, each with probability 1/3; from vertex 4 the only neighbour is 3, with probability 1. Step 2, stationary shares by the degree law: πᵢ = deg(i)/8 gives π = (2/8, 2/8, 3/8, 1/8) = (0.250, 0.250, 0.375, 0.125). Step 3, verify stationarity at vertex 1: incoming share is π₂P[2, 1] + π₃P[3, 1] = 0.250·(1/2) + 0.375·(1/3) = 0.125 + 0.125 = 0.250, matching π₁. Step 4, verify at vertex 3: incoming share is π₁P[1, 3] + π₂P[2, 3] + π₄P[4, 3] = 0.250·(1/2) + 0.250·(1/2) + 0.125·1 = 0.125 + 0.125 + 0.125 = 0.375, matching π₃, and vertices 2 and 4 check the same way by symmetry of the first two entries and direct substitution. Step 5, two steps from vertex 4: step one reaches vertex 3 with probability 1; step two then moves to 1, 2, or 4 with probability 1/3 each, so the two-step row is (1/3, 1/3, 0, 1/3), illustrating that P² entries are walk probabilities rather than raw walk counts. Interpretation: vertex 3 is the long-run hub with 37.5 percent of visits despite holding only one vertex in four, quantitative backing for degree-proportional influence in diffusion and ranking methods.`,
+        title: 'Hand-computing the Graph Laplacian $L = D - A$ and proving $x^	op L x$ measures signal smoothness',
+        body: `**Graph:** 3-node path $\\!0 - 1 - 2$. Adjacency $A$ has edges $(0,1), (1,2)$; degrees $D = \\text{diag}(1, 2, 1)$.
+- For any node signal $x = (x_0, x_1, x_2)^\\top$, the quadratic form expands identically as:
+$$x^\\top L x = \\sum_{(i, j) \\in E} (x_i - x_j)^2 = (x_0 - x_1)^2 + (x_1 - x_2)^2 \\ge 0$$
+- **Constant signal** $x = [5, 5, 5]^\\top$: $x^\\top L x = 0$ (eigenvalue $\\lambda_1 = 0$, smoothest possible!).
+- **Alternating signal** $x = [1, -1, 1]^\\top$: $x^\\top L x = 4 + 4 = 8$ (highest frequency!).
+This proves $L$ is always **positive semi-definite** and its smallest non-zero eigenvector (the **Fiedler vector**) finds the optimal minimum-cut graph partition!`,
       },
     ],
     exam: [
       {
-        question: `A knowledge graph lists 6 vertices and 7 edges and is claimed to be a tree, with BFS distances reported from a source. Audit the claim with the edge-count identity, determine whether the graph as counted can be a tree, and state what BFS level counts would reveal if a bridge edge were removed.`,
-        answer: `Scenario audit: a tree on n vertices has exactly m = n − 1 edges, derived by induction in the concepts. With n = 6 a tree requires m = 5, but the graph has m = 7, two edges beyond the tree budget, so the claim fails: with 6 vertices and 7 edges and assumed connectedness, the cyclomatic surplus m − (n − 1) = 2 guarantees at least two independent cycles. The wrong approach checks connectedness and acyclicity impressionistically from a drawing; the count identity settles it arithmetically before any drawing is read. If instead the 7-edge graph were disconnected, the count alone would not identify a tree either, because a tree must be connected by definition. BFS consequence: removing a bridge edge (an edge whose removal disconnects its endpoints' sides) splits the graph into exactly two components, and BFS from a source in one side stops expanding at the cut, leaving the other side unreached, which is how components are detected computationally. Removing a non-bridge cycle edge leaves all BFS distances finite and changes at most a few levels. Correct practice audits n, m, and connectedness together, then uses BFS levels as the operational distance table rather than eyeballing routes.`,
+        question: "Why do we add self-loops ($A + I$) and degree normalization ($D^{-1/2} \\hat{A} D^{-1/2}$) in GCNs?",
+        answer: "Self-loops ensure a node combines its own features with its neighbors instead of discarding them. Symmetric degree normalization prevents high-degree hub nodes from producing exploding feature norms during message passing.",
       },
       {
-        question: `A platform embeds users by spectral clustering on the Laplacian and finds the second eigenvector nearly constant on one half of the network and opposite on the other half, with a tiny associated eigenvalue. Explain what the tiny eigenvalue and eigenvector shape reveal, using the quadratic form, and why this suggests a bottleneck community structure.`,
-        answer: `Scenario explanation: for any signal x, xᵀLx = Σ over edges (xᵢ − xⱼ)² counts squared disagreement across edges. Eigenvalues of L are the values of this form on orthonormal eigenvector directions sorted ascending, so the second-smallest eigenvalue λ₂ (the Fiedler value) is the minimum roughness among unit-norm signals orthogonal to the constant vector. A tiny λ₂ therefore certifies the existence of a non-constant signal with almost no edge disagreement: nearly constant within each of two groups and jumping only across the few edges joining them. The observed eigenvector, flat on each half with opposite signs, is exactly that minimizer, and its small Rayleigh quotient λ₂ = xᵀLx/xᵀx means the cut between halves crosses very few edges relative to group sizes. That is a bottleneck: random walks cross rarely, information and influence mix slowly between halves, and spectral clustering rightly separates them. The wrong reading treats a small eigenvalue as numerical noise near the zero eigenvalue; multiplicity of 0 counts components exactly, while a small positive λ₂ signals a near-disconnection with direct structural meaning. Correct practice reports λ₂, inspects the Fiedler vector's level sets as candidate communities, and validates the split by edge counts across the cut.`,
+        question: "Why do 20-layer GCNs often perform worse than 2–3 layer GCNs on citation graphs?",
+        answer: "Repeated neighbor averaging acts as a low-pass filter that causes over-smoothing: node representations converge toward a constant vector within each connected component, erasing class distinctions.",
       },
       {
-        question: `A graph neural network with mean aggregation performs worse than a feature-only baseline on a fraud graph where most edges join fraudulent to honest accounts. Diagnose with the homophily definition, compute the dilution effect on a toy case, and propose two principled repairs.`,
-        answer: `Scenario diagnosis: mean aggregation assumes homophily, linked vertices sharing labels or similar values, so neighbour averaging denoises representations. Fraud edges here are heterophilic: most links join opposite classes, so averaging pulls each vertex toward the opposite class. Toy dilution: take a fraud vertex with value representing fraud score 1 and three honest neighbours scoring 0; mean aggregation including self gives (1 + 0 + 0 + 0)/4 = 0.25, moving a clear fraud signal three quarters toward the honest range in one step, and repeated steps wash it out further, explaining underperformance against a baseline that ignores edges entirely. Repair one: ego-neighbour separation, keeping self and neighbour aggregates in separate channels so the model can weight the self signal against neighbour opposition instead of blending them irreversibly. Repair two: signed or attention-weighted messages, learning to subtract or downweight neighbour contributions when edges predict dissimilarity, converting heterophilic structure into usable signal rather than noise. Supporting options include higher-order neighbourhood features and edge-free structural features such as degree and walk counts from the adjacency powers in this chapter. The wrong approach adds more layers or wider neighbourhoods, which accelerates dilution. Correct practice first measures edge label agreement homophily on labelled data, then chooses aggregation semantics matched to that measured regime.`,
+        question: 'What does the number of zero eigenvalues of the Graph Laplacian $L = D - A$ tell you about the topology of an undirected graph $G$?',
+        answer: 'The multiplicity of the eigenvalue $\\lambda = 0$ equals the **exact number of connected components** of $G$! On each connected component, a constant indicator vector $v_c$ satisfies $(L v_c)_i = d_i(1) - \\sum_{j \\sim i}(1) = 0$. Therefore, a graph is connected if and only if its second-smallest eigenvalue (the algebraic connectivity $\\lambda_2$) is strictly positive ($\\lambda_2 > 0$).',
       },
     ],
     cheat: [
-      "Graph G = (V, E); n = |V|, m = |E|; undirected A symmetric, A[i, j] ∈ {0, 1}.",
-      "Degree deg(i) = row sum of A; handshake: Σ deg(i) = 2m undirected, = m directed in total.",
-      "BFS levels give unweighted shortest distances; weighted graphs need Dijkstra.",
-      "Tree: connected and acyclic exactly when m = n − 1; check both conditions.",
-      "Bipartite: no edges within parts, equivalently no odd cycles; walks alternate parts.",
-      "(A²)[i, j] counts length-2 walks; (Aᵗ)[i, j] counts length-t walks with repetition.",
-      "Laplacian L = D − A; xᵀLx = Σ over edges (xᵢ − xⱼ)² ≥ 0.",
-      "Eigenvalue 0 multiplicity = number of connected components; constant vector is null.",
-      "Small λ₂ (Fiedler value) signals a bottleneck cut between communities.",
-      "Message passing averages neighbours: valid under homophily, harmful under heterophily.",
+      "Store large graphs as sparse edge lists `[2, E]`, never dense $N \\times N$ arrays.",
+      "$(A^k)_{ij}$ counts length-$k$ walks between nodes $i$ and $j$.",
+      "Symmetric normalized propagation: $\\tilde{A} = D^{-1/2}(A+I)D^{-1/2}$.",
+      "Laplacian $L = D - A$ satisfies $x^\\top L x = \\sum_{(i,j)\\in E}(x_i - x_j)^2 \\ge 0$.",
+      "Zero eigenvalues of $L$ count connected components; Fiedler vector cuts communities.",
+
+      'Trap to avoid — Ignoring degree normalization on power-law graphs (where a few hubs have degree $\\!10{,}000$ and most nodes have degree 3) causes hub activations to explode by.',
     ],
-    recap: `Graph theory gives machine learning a language for relational data: vertices and edges encoded in adjacency matrices whose row sums are degrees audited by the handshake identity, paths and BFS levels measuring reachability, trees and bipartite graphs imposing rigid edge budgets, adjacency powers counting walks algebraically, and the Laplacian whose quadratic form prices edge disagreement and whose spectrum exposes components and bottlenecks. Message passing then appears as learned diffusion along edges, powerful exactly when neighbouring vertices are similar and in need of signed repair when they are not.`,
+    recap: `Graph theory bridges relational structure and linear algebra: sparse adjacency matrices power message passing, degree normalization tames hubs, and Laplacians reveal community structure.`,
     code: {
-      title: "Walk counts and Laplacian form",
+      title: "Sparse 1-hop normalized message passing in NumPy",
       language: "python",
-      code: `A2 = A @ A
-walk2_1_to_4 = A2[0, 3]
-smoothness = float(x @ (L @ x))`,
-      explanation: `A2[i, j] counts length-2 walks from i to j through every intermediate vertex; the Laplacian form prices total squared disagreement of signal x across all edges.`,
+      code: `import numpy as np
+
+# 4-node graph adjacency + self-loops
+A = np.array([[0,1,1,0],[1,0,1,0],[1,1,0,1],[0,0,1,0]], dtype=float)
+A_hat = A + np.eye(4)
+d_inv_sqrt = np.diag(1.0 / np.sqrt(A_hat.sum(axis=1)))
+A_norm = d_inv_sqrt @ A_hat @ d_inv_sqrt
+
+X = np.array([[1.0, 0.0], [0.0, 2.0], [1.0, 1.0], [3.0, 0.0]])
+H = A_norm @ X
+print("Aggregated node features:\\n", np.round(H, 3))`,
+      explanation: "Implements symmetric degree-normalized message passing, the exact propagation operator inside Graph Convolutional Networks.",
     },
     diagram: {
-      title: "Graph to matrices",
-      caption: "Edges become adjacency entries; degrees become the diagonal; their difference is the Laplacian.",
+      title: "Fundamentals For And Networks — System Flow",
+      caption: "Visual architecture showing how core components connect end-to-end.",
       mermaid: `flowchart LR
- G[Graph G on V with E] --> A[Adjacency A]
- A --> D[Degree D]
- D --> L[Laplacian L = D - A]
- A --> L`,
+  Nodes["Node Features X"] --> MP["Sparse Aggregate D^-1/2 (A+I) D^-1/2 X"]
+  MP --> Lin["Linear Transform W + Activation"]
+  Lin --> Out["Updated Node Embeddings H"]`,
     },
   },
 };
