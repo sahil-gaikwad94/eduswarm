@@ -94,10 +94,10 @@
     },
     {
       "topicId": "gate-cs-databases-transactions-serializability-concurrency-control-recovery",
-      "sectionCount": 22,
-      "objectiveCount": 22,
-      "sourceWordCount": 5853,
-      "wordFloor": 5853,
+      "sectionCount": 23,
+      "objectiveCount": 23,
+      "sourceWordCount": 6004,
+      "wordFloor": 6004,
       "requiredSections": [
         "intro",
         "recap",
@@ -109,10 +109,10 @@
     },
     {
       "topicId": "gate-cs-theory-of-computation-context-free-grammars-pushdown-automata-cfl-pumping",
-      "sectionCount": 18,
-      "objectiveCount": 18,
-      "sourceWordCount": 6026,
-      "wordFloor": 6026,
+      "sectionCount": 19,
+      "objectiveCount": 19,
+      "sourceWordCount": 6183,
+      "wordFloor": 6183,
       "requiredSections": [
         "intro",
         "recap",
@@ -126,8 +126,8 @@
       "topicId": "web-dev-backend-with-node-js-node-streams-and-buffers-in-depth",
       "sectionCount": 16,
       "objectiveCount": 16,
-      "sourceWordCount": 3307,
-      "wordFloor": 3307,
+      "sourceWordCount": 3452,
+      "wordFloor": 3452,
       "requiredSections": [
         "intro",
         "recap",
@@ -141,8 +141,8 @@
       "topicId": "web-dev-design-for-engineers-visual-hierarchy-and-layout",
       "sectionCount": 18,
       "objectiveCount": 18,
-      "sourceWordCount": 4558,
-      "wordFloor": 4558,
+      "sourceWordCount": 4702,
+      "wordFloor": 4702,
       "requiredSections": [
         "intro",
         "recap",
@@ -156,8 +156,8 @@
       "topicId": "web-dev-javascript-and-typescript-testing-javascript-applications",
       "sectionCount": 18,
       "objectiveCount": 18,
-      "sourceWordCount": 4818,
-      "wordFloor": 4818,
+      "sourceWordCount": 4965,
+      "wordFloor": 4965,
       "requiredSections": [
         "intro",
         "recap",
@@ -171,8 +171,8 @@
       "topicId": "web-dev-system-design-caching-at-scale",
       "sectionCount": 17,
       "objectiveCount": 17,
-      "sourceWordCount": 3972,
-      "wordFloor": 3972,
+      "sourceWordCount": 4128,
+      "wordFloor": 4128,
       "requiredSections": [
         "intro",
         "recap",
