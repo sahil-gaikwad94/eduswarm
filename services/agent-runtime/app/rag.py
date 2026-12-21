@@ -24,7 +24,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 # Qdrant is an optional acceleration tier. Importing its client eagerly costs
@@ -41,13 +41,21 @@ def _load_qdrant():
     return _QDRANT
 
 from app.llm_gateway import (
+    LlmProvider,
+    acquire_provider_circuit,
     api_key as gateway_api_key,
     base_url as gateway_base_url,
     byo_mode,
+    configured_providers,
     fast_model as gateway_fast_model,
     is_openrouter,
     mark_unsupported,
     prefer_tier,
+    provider_configured_models,
+    provider_pool_configured,
+    record_provider_failure,
+    record_provider_success,
+    release_provider_probe,
     strong_model,
     supports,
 )
@@ -123,9 +131,11 @@ class Settings:
     model: str
     base_url: str
     fast_model: str = ""
+    provider_id: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
+        pool = configured_providers() if provider_pool_configured() else []
         return cls(
             gateway_api_key(),
             os.getenv("QDRANT_URL", "http://localhost:6333"),
@@ -134,6 +144,7 @@ class Settings:
             strong_model(),  # an optional hint, not a requirement
             gateway_base_url(),
             gateway_fast_model(),
+            pool[0].id if pool else "",
         )
 
 
@@ -178,8 +189,11 @@ class OpenRouterRag:
         self._qdrant = value
 
     def _require_key(self) -> None:
-        if not self.settings.api_key:
-            raise RuntimeError("LLM_API_KEY (or OPENROUTER_API_KEY) is required for the intelligent agent runtime")
+        if self.settings.api_key:
+            return
+        if provider_pool_configured() and any(provider.api_key for provider in configured_providers()):
+            return
+        raise RuntimeError("LLM_API_KEY (or OPENROUTER_API_KEY) is required for the intelligent agent runtime")
 
     @staticmethod
     def _tokens(text: str) -> list[str]:
@@ -465,12 +479,100 @@ class OpenRouterRag:
             raise ModelAttemptError(model, ROUTER.classify(status, detail), f"HTTP {status}: {detail}" if status else detail, status)
         raise ModelAttemptError(model, "unusable", detail or "no usable reply")
 
+    # ------------------------------------------------------ provider targets --
+    def _provider_targets(self) -> list[tuple["OpenRouterRag", LlmProvider | None]]:
+        """(rag client, provider config) pairs in configured fallback order.
+
+        Without a provider pool this is exactly the legacy single client.
+        With a pool, the client whose settings already match a provider is
+        reused (so tests can monkeypatch ``_post`` on the primary) and each
+        other provider gets a lightweight child client carrying its own base
+        URL, key and models.
+        """
+        if not provider_pool_configured():
+            return [(self, None)]
+        targets: list[tuple["OpenRouterRag", LlmProvider | None]] = []
+        for provider in configured_providers():
+            matches = (
+                (self.settings.provider_id == provider.id)
+                or (
+                    not self.settings.provider_id
+                    and self.settings.base_url.rstrip("/") == provider.base_url
+                )
+            )
+            if matches:
+                targets.append((self, provider))
+                continue
+            child = OpenRouterRag(
+                replace(
+                    self.settings,
+                    api_key=provider.api_key,
+                    base_url=provider.base_url,
+                    model=provider.strong_model,
+                    fast_model=provider.fast_model,
+                    provider_id=provider.id,
+                )
+            )
+            targets.append((child, provider))
+        return targets
+
+    def _attempts_for_target(
+        self,
+        rag: "OpenRouterRag",
+        provider: LlmProvider | None,
+        *,
+        tier: str,
+        fetch: bool,
+        max_attempts: int,
+    ) -> list[str]:
+        if provider is None:
+            chain = ROUTER.model_chain(
+                rag.settings.base_url,
+                rag.settings.api_key,
+                fetch=fetch,
+                include_paid=True,
+            )
+            chain = prefer_tier(
+                chain,
+                tier,
+                is_cooling=lambda model: ROUTER.cooldown_remaining(model) > 0,
+            )
+            paid = paid_fallback_model()
+        else:
+            paid = provider.paid_fallback_model
+            preferred = provider.fast_model if tier == "fast" else provider.strong_model
+            chain = ROUTER.model_chain(
+                provider.base_url,
+                provider.api_key,
+                fetch=fetch,
+                include_paid=True,
+                hints=provider_configured_models(provider, "strong"),
+                provider_id=provider.id,
+                openrouter=provider.openrouter,
+                paid=paid,
+            )
+            chain = prefer_tier(
+                chain,
+                tier,
+                is_cooling=lambda model: ROUTER.cooldown_remaining(model, provider.id) > 0,
+                preferred=preferred,
+            )
+        free_chain = [model for model in chain if model != paid][:max_attempts]
+        return free_chain + ([paid] if paid and paid not in free_chain else [])
+
+    @staticmethod
+    def _provider_ref(rag: "OpenRouterRag", provider: LlmProvider | None) -> str:
+        if provider is not None:
+            return provider.id
+        return rag.settings.provider_id or "legacy"
+
     def _run_chain(self, *, messages: list[dict[str, str]], max_tokens: int, temperature: float, json_mode: bool, attempt_timeout: float, total_budget: float, max_attempts: int, handle: Callable[[str, str], Any], tier: str = "strong", corrective: bool = False) -> tuple[Any, str]:
-        """Walk the router's chain until `handle` accepts a reply.
+        """Walk the provider pool and each provider's model chain until one answers.
 
         `handle(text, model)` returns the caller's value, or raises ValueError
-        to reject this model's output and move on. Only a 401 aborts early —
-        every other failure is model-specific and recorded as a cool-down.
+        to reject this model's output and move on. Every provider has its own
+        circuit breaker: while open (3 consecutive failures) it is skipped
+        until the 60s cooldown elapses, then one half-open probe is allowed.
 
         With `corrective`, a validation rejection earns the *same* model one
         retry carrying the exact rejection reason: free models routinely
@@ -479,13 +581,6 @@ class OpenRouterRag:
         discarding the model outright.
         """
         self._require_key()
-        chain = ROUTER.model_chain(self.settings.base_url, self.settings.api_key, include_paid=True)
-        chain = prefer_tier(chain, tier, is_cooling=lambda model: ROUTER.cooldown_remaining(model) > 0)
-        paid = paid_fallback_model()
-        free_chain = [model for model in chain if model != paid][:max_attempts]
-        models_to_try = free_chain + ([paid] if paid and paid not in free_chain else [])
-        if not models_to_try:
-            raise RuntimeError("No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.")
         started = time.monotonic()
         failures: list[str] = []
         attempts_log: list[dict[str, Any]] = []
@@ -496,74 +591,139 @@ class OpenRouterRag:
             "json_mode": json_mode,
             "attempts": attempts_log,
         }
-        for model in models_to_try:
-            attempt_messages = list(messages)
-            for attempt in range(2 if corrective else 1):
-                remaining = total_budget - (time.monotonic() - started)
-                if remaining <= 5:
-                    failures.append("the time budget for this step was exhausted")
-                    break
-                try:
-                    text, finish = self._attempt_model(
-                        model, attempt_messages,
-                        max_tokens=max_tokens, temperature=temperature, json_mode=json_mode,
-                        deadline=time.monotonic() + min(attempt_timeout, remaining),
-                    )
-                except ModelAttemptError as exc:
-                    if exc.status == 401:
-                        # Only a rejected key is global; 402/403 are usually tier- or
-                        # model-specific, so they must not abort the whole chain.
-                        raise RuntimeError(f"The AI provider rejected the API key — {_clean_detail(exc.detail)}") from exc
-                    ROUTER.penalise(model, exc.kind, exc.detail)
-                    failures.append(f"{model} {_clean_detail(exc.detail)}")
-                    attempts_log.append({"model": model, "finish_reason": "error", "error": _clean_detail(exc.detail)})
-                    break
-                attempt_meta = dict(getattr(self, "_last_attempt_meta", {}) or {})
-                attempt_meta.update({"model": model, "finish_reason": finish or "unknown", "retry": attempt})
-                attempt_meta["output_hash"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
-                attempts_log.append(attempt_meta)
-                try:
-                    if json_mode and finish == "length":
-                        # Audit P1: truncation is a failed generation, not a
-                        # salvaged chapter. Surface the exact cause so the
-                        # corrective retry continues with the full schema.
-                        raise ValueError(
-                            f"provider stopped at finish_reason=length (truncated JSON); continue the full required output"
-                        )
-                    value = handle(text, model)
-                except ValueError as exc:
+        tried = 0
+        had_models = False
+        auth_error: ModelAttemptError | None = None
+
+        for target_rag, provider in self._provider_targets():
+            models_to_try = self._attempts_for_target(
+                target_rag,
+                provider,
+                tier=tier,
+                fetch=True,
+                max_attempts=max_attempts,
+            )
+            if not models_to_try:
+                continue
+            had_models = True
+            provider_ref = self._provider_ref(target_rag, provider)
+            provider_label = provider.id if provider is not None else ""
+            provider_id = provider.id if provider is not None else None
+            if not acquire_provider_circuit(provider_ref):
+                failures.append(f"{provider_label or provider_ref} → provider circuit open (retrying after cooldown)")
+                continue
+            provider_auth_failed = False
+            budget_exhausted = False
+            for model in models_to_try:
+                attempt_messages = list(messages)
+                for attempt in range(2 if corrective else 1):
                     remaining = total_budget - (time.monotonic() - started)
-                    if corrective and attempt == 0 and remaining > 90:
-                        attempt_messages = [
-                            *messages,
-                            {"role": "user", "content": (
-                                f"Your previous reply was rejected: {_clean_detail(str(exc))}. "
-                                "Continue from the last complete item and return a corrected complete JSON object that fixes exactly that — "
-                                "same shape, complete content, no commentary, no Markdown fences."
-                            )},
-                        ]
-                        continue
-                    ROUTER.penalise(model, "unusable", str(exc))
-                    failures.append(f"{model} returned unusable output: {_clean_detail(str(exc))}")
-                    attempt_meta["validation_error"] = _clean_detail(str(exc))
+                    if remaining <= 5:
+                        failures.append("the time budget for this step was exhausted")
+                        budget_exhausted = True
+                        break
+                    try:
+                        text, finish = target_rag._attempt_model(
+                            model, attempt_messages,
+                            max_tokens=max_tokens, temperature=temperature, json_mode=json_mode,
+                            deadline=time.monotonic() + min(attempt_timeout, remaining),
+                        )
+                    except ModelAttemptError as exc:
+                        if exc.status == 401:
+                            # A rejected key is a provider-level failure. In a
+                            # pool the next provider still gets a chance; the
+                            # legacy single-provider path fails fast as before.
+                            record_provider_failure(provider_ref, f"{model}: HTTP 401: {exc.detail}")
+                            attempts_log.append({
+                                "model": model,
+                                "provider": target_rag.settings.provider_id or provider_ref,
+                                "finish_reason": "error",
+                                "error": _clean_detail(exc.detail),
+                            })
+                            if provider is None:
+                                raise RuntimeError(f"The AI provider rejected the API key — {_clean_detail(exc.detail)}") from exc
+                            auth_error = exc
+                            provider_auth_failed = True
+                            break
+                        ROUTER.penalise(model, exc.kind, exc.detail, provider_id=provider_id)
+                        record_provider_failure(provider_ref, f"{model}: {exc.detail}")
+                        prefix = f"{provider_label}/" if provider_label else ""
+                        failures.append(f"{prefix}{model} {_clean_detail(exc.detail)}")
+                        attempts_log.append({
+                            "model": model,
+                            "provider": target_rag.settings.provider_id or provider_ref,
+                            "finish_reason": "error",
+                            "error": _clean_detail(exc.detail),
+                        })
+                        break
+                    tried += 1
+                    attempt_meta = dict(getattr(target_rag, "_last_attempt_meta", {}) or {})
+                    attempt_meta.update({
+                        "model": model,
+                        "provider": target_rag.settings.provider_id or attempt_meta.get("provider", provider_ref),
+                        "finish_reason": finish or "unknown",
+                        "retry": attempt,
+                    })
+                    attempt_meta["output_hash"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
+                    attempts_log.append(attempt_meta)
+                    try:
+                        if json_mode and finish == "length":
+                            # Audit P1: truncation is a failed generation, not a
+                            # salvaged chapter. Surface the exact cause so the
+                            # corrective retry continues with the full schema.
+                            raise ValueError(
+                                "provider stopped at finish_reason=length (truncated JSON); continue the full required output"
+                            )
+                        value = handle(text, model)
+                    except ValueError as exc:
+                        remaining = total_budget - (time.monotonic() - started)
+                        if corrective and attempt == 0 and remaining > 90:
+                            attempt_messages = [
+                                *messages,
+                                {"role": "user", "content": (
+                                    f"Your previous reply was rejected: {_clean_detail(str(exc))}. "
+                                    "Continue from the last complete item and return a corrected complete JSON object that fixes exactly that — "
+                                    "same shape, complete content, no commentary, no Markdown fences."
+                                )},
+                            ]
+                            continue
+                        ROUTER.penalise(model, "unusable", str(exc), provider_id=provider_id)
+                        record_provider_failure(provider_ref, f"{model}: {exc}")
+                        prefix = f"{provider_label}/" if provider_label else ""
+                        failures.append(f"{prefix}{model} returned unusable output: {_clean_detail(str(exc))}")
+                        attempt_meta["validation_error"] = _clean_detail(str(exc))
+                        break
+                    ROUTER.mark_ok(model, provider_id=provider_id)
+                    record_provider_success(provider_ref)
+                    self.last_meta.update({
+                        "model": model,
+                        "provider": attempt_meta.get(
+                            "provider",
+                            "openai-compatible" if byo_mode(target_rag.settings.base_url) else "openrouter",
+                        ),
+                        "providerId": target_rag.settings.provider_id or "",
+                        "finish_reason": finish or "unknown",
+                        "usage": attempt_meta.get("usage", {}),
+                        "retries": max(0, len(attempts_log) - 1),
+                        "validation_passed": True,
+                        "output_hash": attempt_meta.get("output_hash"),
+                        "input_hash": input_hash,
+                        "requested_max_tokens": max_tokens,
+                        "attempts": attempts_log,
+                    })
+                    return value, model
+                if budget_exhausted or provider_auth_failed:
                     break
-                ROUTER.mark_ok(model)
-                self.last_meta.update({
-                    "model": model,
-                    "provider": attempt_meta.get("provider", "openrouter" if not byo_mode(self.settings.base_url) else "openai-compatible"),
-                    "finish_reason": finish or "unknown",
-                    "usage": attempt_meta.get("usage", {}),
-                    "retries": max(0, len(attempts_log) - 1),
-                    "validation_passed": True,
-                    "output_hash": attempt_meta.get("output_hash"),
-                    "input_hash": input_hash,
-                    "requested_max_tokens": max_tokens,
-                    "attempts": attempts_log,
-                })
-                return value, model
-            if failures and failures[-1] == "the time budget for this step was exhausted":
+            if budget_exhausted:
                 break
-        label = "configured" if byo_mode(self.settings.base_url) else "free"
+            if provider_auth_failed:
+                continue
+
+        if not had_models:
+            raise RuntimeError("No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.")
+        if auth_error is not None:
+            raise RuntimeError(f"The AI provider rejected the API key — {_clean_detail(auth_error.detail)}") from auth_error
+        label = "configured" if (provider_pool_configured() or byo_mode(self.settings.base_url)) else "free"
         self.last_meta.update({
             "finish_reason": attempts_log[-1].get("finish_reason", "error") if attempts_log else "error",
             "retries": max(0, len(attempts_log) - 1),
@@ -572,7 +732,7 @@ class OpenRouterRag:
             "input_hash": input_hash,
         })
         raise RuntimeError(
-            f"Every {label} AI model was busy, unavailable or returned unusable output (tried {len(models_to_try)}). "
+            f"Every {label} AI model was busy, unavailable or returned unusable output (tried {tried}). "
             "Please retry in a minute. — " + " | ".join(failures[:4])
         )
 
@@ -619,9 +779,9 @@ class OpenRouterRag:
     def stream_chat(self, messages: list[dict[str, str]], system: str, tier: str = "strong"):
         """Stream a chat answer, yielding ('delta', text) then ('model', id).
 
-        Falls back across models only before the first delta: once a learner has
-        seen part of an answer, switching models mid-stream would splice two
-        different voices together.
+        Falls back across models and providers only before the first delta:
+        once a learner has seen part of an answer, switching models mid-stream
+        would splice two different voices together.
         """
         self._require_key()
         normalized = [
@@ -632,66 +792,115 @@ class OpenRouterRag:
         latest = normalized[-1]["content"] if normalized else ""
         reinforced = system + f"\n\nThe latest learner message is exactly: <learner_message>{latest}</learner_message>\nAnswer it directly."
         full_messages = [{"role": "system", "content": reinforced}, *normalized]
-        chain = prefer_tier(
-            ROUTER.model_chain(self.settings.base_url, self.settings.api_key, include_paid=True),
-            tier,
-            is_cooling=lambda model: ROUTER.cooldown_remaining(model) > 0,
-        )
-        paid = paid_fallback_model()
-        attempts = [model for model in chain if model != paid][:STRUCTURED_MAX_ATTEMPTS - 1]
-        if paid and paid not in attempts:
-            attempts.append(paid)
-        if not attempts:
-            raise RuntimeError("No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.")
         started = time.monotonic()
         total_budget = chat_total_budget_seconds()
         failures: list[str] = []
-        for model in attempts:
-            remaining = total_budget - (time.monotonic() - started)
-            if remaining <= 5:
-                break
-            base_payload: dict[str, Any] = {
-                "model": model, "messages": full_messages, "temperature": 0.35,
-                "max_tokens": CHAT_MAX_TOKENS, "stream": True,
-            }
-            payloads = [base_payload]
-            if not byo_mode(self.settings.base_url) and supports(model, "reasoning", self.settings.base_url):
-                payloads = [{**base_payload, "reasoning": {"enabled": False}}]
-            produced = False
-            index = 0
-            while index < len(payloads):
-                payload = payloads[index]
-                index += 1
-                remaining = total_budget - (time.monotonic() - started)
-                if remaining <= 5:
-                    break
-                try:
-                    # urllib timeout = per-socket-operation (connect / first byte /
-                    # each next chunk read), bounded by min(per-call, remaining).
-                    for delta in self._post_stream(payload, min(call_timeout_seconds(), remaining)):
-                        produced = True
-                        yield "delta", delta
-                    if not produced:
-                        raise ModelAttemptError(model, "unusable", "the stream produced no content")
-                    ROUTER.mark_ok(model)
-                    yield "model", model
-                    return
-                except ModelAttemptError as exc:
-                    if exc.status == 401:
-                        raise RuntimeError(f"The AI provider rejected the API key — {_clean_detail(exc.detail)}") from exc
-                    if not produced and exc.status in (400, 422) and payload.get("reasoning") and len(payloads) == 1:
-                        mark_unsupported(model, "reasoning", self.settings.base_url)
-                        payloads.append(base_payload)
-                        continue
-                    ROUTER.penalise(model, exc.kind, exc.detail)
-                    failures.append(f"{model} {_clean_detail(exc.detail)}")
-                    if produced:
-                        # The learner already saw partial text; never splice.
-                        raise RuntimeError(f"The stream failed after it started: {exc.detail}") from exc
-                    break
-        label = "configured" if byo_mode(self.settings.base_url) else "free"
+        tried = 0
+        had_models = False
+        auth_error: ModelAttemptError | None = None
+        pending_probe: str | None = None
+        try:
+            for target_rag, provider in self._provider_targets():
+                attempts = self._attempts_for_target(
+                    target_rag,
+                    provider,
+                    tier=tier,
+                    fetch=True,
+                    max_attempts=STRUCTURED_MAX_ATTEMPTS - 1,
+                )
+                if not attempts:
+                    continue
+                had_models = True
+                provider_ref = self._provider_ref(target_rag, provider)
+                provider_label = provider.id if provider is not None else ""
+                provider_id = provider.id if provider is not None else None
+                if not acquire_provider_circuit(provider_ref):
+                    failures.append(f"{provider_label or provider_ref} → provider circuit open (retrying after cooldown)")
+                    continue
+                pending_probe = provider_ref
+                provider_auth_failed = False
+                for model in attempts:
+                    remaining = total_budget - (time.monotonic() - started)
+                    if remaining <= 5:
+                        failures.append("the time budget for this step was exhausted")
+                        break
+                    tried += 1
+                    base_payload: dict[str, Any] = {
+                        "model": model, "messages": full_messages, "temperature": 0.35,
+                        "max_tokens": CHAT_MAX_TOKENS, "stream": True,
+                    }
+                    payloads = [base_payload]
+                    provider_openrouter = (
+                        provider.openrouter if provider is not None
+                        else not byo_mode(target_rag.settings.base_url)
+                    )
+                    if provider_openrouter and supports(model, "reasoning", target_rag.settings.base_url):
+                        payloads = [{**base_payload, "reasoning": {"enabled": False}}]
+                    produced = False
+                    index = 0
+                    while index < len(payloads):
+                        payload = payloads[index]
+                        index += 1
+                        remaining = total_budget - (time.monotonic() - started)
+                        if remaining <= 5:
+                            break
+                        try:
+                            # urllib timeout = per-socket-operation (connect / first byte /
+                            # each next chunk read), bounded by min(per-call, remaining).
+                            for delta in target_rag._post_stream(payload, min(call_timeout_seconds(), remaining)):
+                                produced = True
+                                yield "delta", delta
+                            if not produced:
+                                raise ModelAttemptError(model, "unusable", "the stream produced no content")
+                            ROUTER.mark_ok(model, provider_id=provider_id)
+                            record_provider_success(provider_ref)
+                            pending_probe = None
+                            self.last_meta = {
+                                **getattr(self, "last_meta", {}),
+                                "model": model,
+                                "provider": "openai-compatible" if byo_mode(target_rag.settings.base_url) else "openrouter",
+                                "providerId": target_rag.settings.provider_id or "",
+                                "validation_passed": True,
+                            }
+                            yield "model", model
+                            return
+                        except ModelAttemptError as exc:
+                            if exc.status == 401:
+                                record_provider_failure(provider_ref, f"{model}: HTTP 401: {exc.detail}")
+                                pending_probe = None
+                                if provider is None:
+                                    raise RuntimeError(f"The AI provider rejected the API key — {_clean_detail(exc.detail)}") from exc
+                                auth_error = exc
+                                provider_auth_failed = True
+                                break
+                            if not produced and exc.status in (400, 422) and payload.get("reasoning") and len(payloads) == 1:
+                                mark_unsupported(model, "reasoning", target_rag.settings.base_url)
+                                payloads.append(base_payload)
+                                continue
+                            ROUTER.penalise(model, exc.kind, exc.detail, provider_id=provider_id)
+                            record_provider_failure(provider_ref, f"{model}: {exc.detail}")
+                            pending_probe = None
+                            prefix = f"{provider_label}/" if provider_label else ""
+                            failures.append(f"{prefix}{model} {_clean_detail(exc.detail)}")
+                            if produced:
+                                # The learner already saw partial text; never splice.
+                                raise RuntimeError(f"The stream failed after it started — {exc.detail}") from exc
+                            break
+                    if provider_auth_failed:
+                        break
+                if provider_auth_failed:
+                    continue
+        finally:
+            if pending_probe is not None:
+                release_provider_probe(pending_probe)
+
+        if not had_models:
+            raise RuntimeError("No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.")
+        if auth_error is not None:
+            raise RuntimeError(f"The AI provider rejected the API key — {_clean_detail(auth_error.detail)}") from auth_error
+        label = "configured" if (provider_pool_configured() or byo_mode(self.settings.base_url)) else "free"
         raise RuntimeError(
-            f"Every {label} AI model was busy, unavailable or returned unusable output (tried {len(attempts)}). "
+            f"Every {label} AI model was busy, unavailable or returned unusable output (tried {tried}). "
             "Please retry in a minute. — " + " | ".join(failures[:4])
         )
 
@@ -742,7 +951,24 @@ class OpenRouterRag:
 
     def model_chain(self, fetch: bool = True) -> list[str]:
         """Ordered model ids to try. `fetch=False` uses the cached catalogue."""
-        return ROUTER.model_chain(self.settings.base_url, self.settings.api_key, fetch=fetch)
+        if not provider_pool_configured():
+            return ROUTER.model_chain(self.settings.base_url, self.settings.api_key, fetch=fetch)
+        merged: list[str] = []
+        for provider in configured_providers():
+            chain = ROUTER.model_chain(
+                provider.base_url,
+                provider.api_key,
+                fetch=fetch,
+                include_paid=False,
+                hints=provider_configured_models(provider, "strong"),
+                provider_id=provider.id,
+                openrouter=provider.openrouter,
+                paid=provider.paid_fallback_model,
+            )
+            for model in chain:
+                if model not in merged:
+                    merged.append(model)
+        return merged
 
     def chat_with_model(self, messages: list[dict[str, str]], system: str, tier: str = "strong") -> tuple[str, str]:
         """Complete a chat, falling back across models. Returns (text, model)."""

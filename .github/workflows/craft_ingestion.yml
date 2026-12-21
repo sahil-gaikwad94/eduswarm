@@ -1,0 +1,111 @@
+name: Craft ingestion
+
+# Zero-cost Craft background work on the platform's public data:
+#   - feeds every 8 hours (RSS/Atom/JSON engineering sources)
+#   - job boards once a day
+#   - monthly field notes nightly (idempotent: one note per learner/goal/month)
+# Run leases in `craft_runs` make overlapping invocations a no-op, and the
+# concurrency group serialises them anyway. Manual dispatch runs any mode.
+on:
+  schedule:
+    - cron: '0 */8 * * *'
+    - cron: '30 4 * * *'
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to ingest
+        type: choice
+        options:
+          - all
+          - feeds
+          - jobs
+          - notes
+        default: all
+
+concurrency:
+  group: craft-ingestion
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017/eduswarm
+      REDIS_URL: redis://127.0.0.1:6379
+      AGENT_RUNTIME_URL: ${{ vars.AGENT_RUNTIME_URL }}
+      AGENT_RUNTIME_SECRET: ${{ secrets.AGENT_RUNTIME_SECRET }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+      LLM_STRONG_MODEL: ${{ vars.LLM_STRONG_MODEL }}
+      LLM_FAST_MODEL: ${{ vars.LLM_FAST_MODEL }}
+      LLM_FALLBACK_MODELS: ${{ vars.LLM_FALLBACK_MODELS }}
+      LLM_PROVIDERS: ${{ secrets.LLM_PROVIDERS }}
+      CRAFT_FEED_SOURCES: ${{ vars.CRAFT_FEED_SOURCES }}
+      CRAFT_JOB_COMPANIES: ${{ vars.CRAFT_JOB_COMPANIES }}
+      CRAFT_SEED_DEFAULTS: ${{ vars.CRAFT_SEED_DEFAULTS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install
+      - name: Resolve mode
+        id: mode
+        env:
+          REQUESTED_MODE: ${{ github.event.inputs.mode }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          mode="$REQUESTED_MODE"
+          if [ -z "$mode" ]; then
+            case "$SCHEDULE" in
+              "0 */8 * * *") mode=feeds ;;
+              "30 4 * * *") mode=jobs ;;
+              "30 5 * * *") mode=notes ;;
+              *) mode=all ;;
+            esac
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Craft mode: $mode"
+      - name: Run Craft worker
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          if [ "$MODE" = "all" ]; then
+            npm --workspace apps/api run craft:ingest
+          else
+            npm --workspace apps/api run "craft:$MODE"
+          fi
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Craft ingestion"
+            echo ""
+            echo "- mode: \`${{ steps.mode.outputs.mode }}\`"
+            echo "- job status: \`${{ job.status }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

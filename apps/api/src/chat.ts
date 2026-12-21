@@ -30,7 +30,7 @@ import {
 } from './learnerState.js';
 import type {
   Store, StoredChatAttachment, StoredChatAttachmentKind, StoredChatMessage,
-  StoredChatSession, StoredLearnerProfile, StoredUser,
+  StoredChatSession, StoredLearnerProfile, StoredSandboxDemo, StoredUser,
 } from './store.js';
 
 const MODES = new Set(['coach', 'solve', 'quiz']);
@@ -49,6 +49,65 @@ const TUTORIAL_PER_CAP = 1500;
 const TUTORIAL_TOTAL_CAP = 4500;
 const ATTACHMENT_TTL_MS = 24 * 60 * 60 * 1000;
 const TURN_MARKER = '…truncated';
+const MAX_WORKSPACE_CONTEXT_CHARS = 8000;
+
+/** Craft hands the Dean a card, never markup. Bound and flatten it here so a
+ *  hostile client cannot inflate the turn; the runtime re-redacts it. */
+function sanitizeWorkspaceContext(raw: unknown): Record<string, unknown> {
+  const cleanValue = (value: unknown, depth: number): unknown => {
+    if (depth > 3) return undefined;
+    if (typeof value === 'string') {
+      const text = value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, 2000);
+      return text || undefined;
+    }
+    if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+    if (typeof value === 'boolean') return value;
+    if (Array.isArray(value)) {
+      const list = value.slice(0, 12).map((entry) => cleanValue(entry, depth + 1)).filter((entry) => entry !== undefined);
+      return list.length ? list : undefined;
+    }
+    if (value && typeof value === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [key, entry] of Object.entries(value as Record<string, unknown>).slice(0, 24)) {
+        if (!/^[A-Za-z0-9_.-]{1,60}$/.test(key)) continue;
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+        const clean = cleanValue(entry, depth + 1);
+        if (clean !== undefined) out[key] = clean;
+      }
+      return Object.keys(out).length ? out : undefined;
+    }
+    return undefined;
+  };
+  const clean = cleanValue(raw, 0);
+  if (!clean || typeof clean !== 'object' || Array.isArray(clean)) return {};
+  if (JSON.stringify(clean).length > MAX_WORKSPACE_CONTEXT_CHARS) return {};
+  return clean as Record<string, unknown>;
+}
+/** Normalise a runtime demo before it is relayed or stored: strings only,
+ *  bounded, and never marked sanitised unless the runtime said so. The client
+ *  additionally renders html only inside a fully sandboxed iframe. */
+function sanitizeSandboxDemo(raw: unknown): StoredSandboxDemo | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const demo = raw as Record<string, unknown>;
+  const id = String(demo.id ?? '').replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 80);
+  const html = typeof demo.html === 'string' ? demo.html.slice(0, 60_000) : '';
+  if (!id || !html) return null;
+  const text = (value: unknown, max: number) => String(value ?? '')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')
+    .trim()
+    .slice(0, max) || undefined;
+  return {
+    id,
+    kind: text(demo.kind, 40) || 'sandbox_demo',
+    title: text(demo.title, 200),
+    language: text(demo.language, 40) || 'html',
+    html,
+    sanitized: demo.sanitized === true,
+    bytes: typeof demo.bytes === 'number' && Number.isFinite(demo.bytes)
+      ? Math.max(0, Math.min(120_000, Math.round(demo.bytes)))
+      : html.length,
+  };
+}
 // Turn serialization is DB-backed (item 5): store.tryAcquireTurn leases the
 // session row (180s TTL) so concurrent turns serialize across instances,
 // not just within one process. The old in-process Set only worked per-node.
@@ -971,6 +1030,9 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     const mode = modeOf(req.body?.mode, session.mode);
     const hintLevel = Math.max(1, Math.min(4, Number(req.body?.hintLevel || 1)));
     const passage = String(req.body?.passage || '').slice(0, 3000);
+    // Craft card context rides with the turn (and is stored on the user
+    // message so a later regenerate keeps the same grounding).
+    const requestedWorkspace = sanitizeWorkspaceContext(req.body?.workspace_context ?? req.body?.craftContext);
 
     // One streaming turn per session at a time (item 5): DB-backed lease
     // (store.tryAcquireTurn, 180s TTL) so the serialize holds across
@@ -1017,6 +1079,9 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
       }
       if (last?.role === 'assistant') baseMessages.pop();
       targetUser = candidate;
+      if (!Object.keys(requestedWorkspace).length && candidate.workspaceContext) {
+        Object.assign(requestedWorkspace, sanitizeWorkspaceContext(candidate.workspaceContext));
+      }
       session.messages = baseMessages;
       session.mode = mode;
       await store.patchChatSession(user.id, session.id, { messages: baseMessages, mode, updatedAt: now() });
@@ -1039,6 +1104,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     } else {
       targetUser = {
         id: randomUUID(), role: 'user', content, mode, createdAt: now(),
+        ...(Object.keys(requestedWorkspace).length ? { workspaceContext: requestedWorkspace } : {}),
         ...(resolvedAttachments.length ? {
           // Item 6/N7: refs only — bytes/text live in chat_attachments and
           // are resolved at read time (enrichedMessages).
@@ -1168,6 +1234,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
 
     let answer = '';
     const widgets: any[] = [];
+    const sandboxDemos: StoredSandboxDemo[] = [];
     const toolTrail: any[] = [];
     let runtimeAnswered = false;
     let runtimeErrorReason = '';
@@ -1196,6 +1263,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
           learner_context: learner,
           pyq_pool: pyqPool,
           hint_level: hintLevel,
+          workspace_context: requestedWorkspace,
         }),
         signal: turnController.signal,
       });
@@ -1232,6 +1300,14 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
             }
             widgets.push(widget);
           }
+          if (event === 'sandbox_demo' && data?.demo) {
+            const demo = sanitizeSandboxDemo(data.demo);
+            if (demo && !sandboxDemos.some((entry) => entry.id === demo.id) && sandboxDemos.length < 4) {
+              sandboxDemos.push(demo);
+              send(event, { ...data, demo });
+            }
+            return;
+          }
           if (event === 'tool_result') toolTrail.push({ tool: data.tool, ok: data.ok, summary: data.summary });
           if (event === 'error' && data?.message) {
             runtimeErrorReason = String(data.message);
@@ -1244,7 +1320,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
             return;
           }
           if (event === 'done') {
-            if (answer.trim()) send(event, data);
+            if (answer.trim() || sandboxDemos.length) send(event, data);
             return;
           }
           if (event === 'text_delta' || event === 'ui_widget' || event === 'tool_start' || event === 'tool_result' || event === 'consultant' || event === 'thinking' || event === 'start') send(event, data);
@@ -1262,7 +1338,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
       console.error({ kind: 'chat_runtime_fetch_failed', ownerId: user.id, sessionId: session.id, error: runtimeErrorReason });
     }
 
-    if (!stopped && (!runtimeAnswered || !answer.trim())) {
+    if (!stopped && (!runtimeAnswered || (!answer.trim() && !sandboxDemos.length))) {
       if (turnController.signal.aborted) {
         send('error', { type: 'error', message: 'The model took too long — try again.' });
         send('done', { type: 'done', model: '', mode, fallback: true });
@@ -1335,10 +1411,11 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     clearInterval(heartbeat);
     stopLeaseRenew();
     let assistantMessage: StoredChatMessage | null = null;
-    if (answer.trim()) {
+    if (answer.trim() || sandboxDemos.length) {
       assistantMessage = {
         id: randomUUID(), role: 'assistant', content: answer.trim(), mode,
         widgets: widgets.slice(0, 6), createdAt: now(),
+        ...(sandboxDemos.length ? { sandboxDemos: sandboxDemos.slice(0, 4) } : {}),
         ...(stopped ? { stopped: true } : {}),
       };
       session.messages.push(assistantMessage);

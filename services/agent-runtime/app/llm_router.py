@@ -42,6 +42,7 @@ from app.llm_gateway import (
     configured_models,
     is_openrouter,
     paid_fallback_model as _gateway_paid_fallback,
+    reset_provider_circuits,
 )
 
 # --------------------------------------------------------------------------- #
@@ -283,9 +284,9 @@ class ModelRouter:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
-        self._cache = _CatalogueCache()
+        self._caches: dict[str, _CatalogueCache] = {}
         self._cooldowns: dict[str, tuple[float, str]] = {}
-        self._last_good: str | None = None
+        self._last_good_by: dict[str | None, str] = {}
 
     # ----------------------------------------------------------- catalogue --
     def _fetch_catalogue(self, base_url: str, api_key: str) -> dict[str, dict[str, Any]] | None:
@@ -313,58 +314,74 @@ class ModelRouter:
         return entries or None
 
     def catalogue(self, base_url: str, api_key: str = "", fetch: bool = True) -> dict[str, dict[str, Any]] | None:
-        """Cached catalogue. Returns None when it has never been fetched."""
+        """Cached catalogue for one base URL. Returns None when never fetched."""
         normalized_base = base_url.rstrip("/")
+        now = time.monotonic()
         with self._lock:
-            cache = self._cache
-            if cache.base_url and cache.base_url != normalized_base:
-                self._cache = _CatalogueCache()
-                cache = self._cache
-            now = time.monotonic()
-            fresh = cache.entries is not None and cache.base_url == normalized_base and (now - cache.fetched_at) < CATALOGUE_TTL_SECONDS
-            retry_ok = (now - cache.failed_at) >= CATALOGUE_RETRY_SECONDS
-            if not fetch or fresh or not retry_ok:
-                return cache.entries
+            cached = self._caches.get(normalized_base)
+            if cached is not None:
+                fresh = (
+                    cached.entries is not None
+                    and (now - cached.fetched_at) < CATALOGUE_TTL_SECONDS
+                )
+                retry_ok = (now - cached.failed_at) >= CATALOGUE_RETRY_SECONDS
+                if not fetch or fresh or not retry_ok:
+                    return cached.entries
+            elif not fetch:
+                return None
         entries = self._fetch_catalogue(normalized_base, api_key)
         with self._lock:
+            cache = self._caches.setdefault(
+                normalized_base, _CatalogueCache(base_url=normalized_base)
+            )
             if entries:
-                self._cache = _CatalogueCache(entries=entries, base_url=normalized_base, fetched_at=time.monotonic())
+                cache.entries = entries
+                cache.base_url = normalized_base
+                cache.fetched_at = time.monotonic()
             else:
                 # Keep serving the previous catalogue; just remember the failure.
-                if not self._cache.base_url or self._cache.base_url == normalized_base:
-                    self._cache.failed_at = time.monotonic()
-            return self._cache.entries
+                cache.base_url = normalized_base
+                cache.failed_at = time.monotonic()
+            return cache.entries
 
     # ------------------------------------------------------------- ledger ---
-    def cooldown_remaining(self, model: str) -> float:
+    @staticmethod
+    def _ledger_key(model: str, provider_id: str | None = None) -> str:
+        return f"{provider_id}\0{model}" if provider_id else model
+
+    def cooldown_remaining(self, model: str, provider_id: str | None = None) -> float:
+        key = self._ledger_key(model, provider_id)
         with self._lock:
-            until, _reason = self._cooldowns.get(model, (0.0, ""))
+            until, _reason = self._cooldowns.get(key, (0.0, ""))
         return max(0.0, until - time.monotonic())
 
-    def penalise(self, model: str, kind: str, detail: str = "") -> None:
+    def penalise(self, model: str, kind: str, detail: str = "", provider_id: str | None = None) -> None:
         seconds = COOLDOWN_SECONDS.get(kind, COOLDOWN_SECONDS["transient"])
+        key = self._ledger_key(model, provider_id)
         with self._lock:
             until = time.monotonic() + seconds
-            existing, _ = self._cooldowns.get(model, (0.0, ""))
-            self._cooldowns[model] = (max(existing, until), detail or kind)
-            if self._last_good == model:
-                self._last_good = None
+            existing, _ = self._cooldowns.get(key, (0.0, ""))
+            self._cooldowns[key] = (max(existing, until), detail or kind)
+            if self._last_good_by.get(provider_id) == model:
+                self._last_good_by.pop(provider_id, None)
 
-    def mark_ok(self, model: str) -> None:
+    def mark_ok(self, model: str, provider_id: str | None = None) -> None:
+        key = self._ledger_key(model, provider_id)
         with self._lock:
-            self._last_good = model
-            self._cooldowns.pop(model, None)
+            self._last_good_by[provider_id] = model
+            self._cooldowns.pop(key, None)
 
-    def last_good(self) -> str | None:
+    def last_good(self, provider_id: str | None = None) -> str | None:
         with self._lock:
-            return self._last_good
+            return self._last_good_by.get(provider_id)
 
     def reset(self) -> None:
-        """Test helper: forget the catalogue, cool-downs and last-good model."""
+        """Test helper: forget catalogues, cool-downs, last-good and circuits."""
         with self._lock:
-            self._cache = _CatalogueCache()
+            self._caches.clear()
             self._cooldowns.clear()
-            self._last_good = None
+            self._last_good_by.clear()
+        reset_provider_circuits()
 
     @staticmethod
     def classify(status: int | None, message: str = "") -> str:
@@ -410,7 +427,18 @@ class ModelRouter:
         candidates.sort(key=rank)
         return [str(entry["id"]) for entry in candidates[:MAX_DISCOVERED]]
 
-    def model_chain(self, base_url: str, api_key: str = "", fetch: bool = True, include_paid: bool = False) -> list[str]:
+    def model_chain(
+        self,
+        base_url: str,
+        api_key: str = "",
+        fetch: bool = True,
+        include_paid: bool = False,
+        *,
+        hints: list[str] | None = None,
+        provider_id: str | None = None,
+        openrouter: bool | None = None,
+        paid: str | None = None,
+    ) -> list[str]:
         """Ordered model ids to try for one request.
 
         BYO provider: configured strong/fast/fallback ids, then whatever the
@@ -423,9 +451,10 @@ class ModelRouter:
         total outage still has something to try.
         """
         entries = self.catalogue(base_url, api_key, fetch=fetch)
-        # BYO mode only when LLM_BASE_URL was explicitly set to a non-OpenRouter
-        # endpoint; otherwise the legacy discovery chain (see llm_gateway).
-        openrouter = not byo_mode(base_url)
+        if openrouter is None:
+            # BYO mode only when explicitly selected; legacy deployments and
+            # tests without LLM_BASE_URL keep the OpenRouter discovery chain.
+            openrouter = not byo_mode(base_url)
         known = set(entries) if entries else None  # None => assume everything exists
 
         def exists(model_id: str) -> bool:
@@ -441,11 +470,11 @@ class ModelRouter:
         # Explicit configuration wins. An operator who sets LLM_STRONG_MODEL is
         # making a deliberate choice and must see it take effect on the very
         # next request.
-        hints = configured_hints()
-        for model_id in hints:
+        configured = configured_hints() if hints is None else list(hints)
+        for model_id in configured:
             add(model_id)
-        last_good = self.last_good()
-        if last_good and last_good not in hints:
+        last_good = self.last_good(provider_id)
+        if last_good and last_good not in configured:
             add(last_good)
         if openrouter:
             for model_id in CURATED_MODELS:
@@ -460,14 +489,14 @@ class ModelRouter:
             else:
                 chain.append(chain.pop(chain.index(LAST_RESORT_MODEL)))
 
-        ready = [model for model in chain if not self.cooldown_remaining(model)]
-        cooling = [model for model in chain if self.cooldown_remaining(model)]
-        cooling.sort(key=self.cooldown_remaining)
+        ready = [model for model in chain if not self.cooldown_remaining(model, provider_id)]
+        cooling = [model for model in chain if self.cooldown_remaining(model, provider_id)]
+        cooling.sort(key=lambda model: self.cooldown_remaining(model, provider_id))
         ordered = ready + cooling
         if include_paid:
-            paid = paid_fallback_model()
-            if paid and paid not in ordered:
-                ordered.append(paid)
+            paid_model = paid if paid is not None else paid_fallback_model()
+            if paid_model and paid_model not in ordered:
+                ordered.append(paid_model)
         return ordered
 
 

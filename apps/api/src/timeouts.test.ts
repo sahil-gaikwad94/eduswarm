@@ -16,7 +16,8 @@ import http from 'node:http';
 // ---------------------------------------------------------------- fake runtime
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-let chatMode: 'delayed' | '503-unconfigured' | '401-mismatch' | 'sse-error' | 'sse-error-empty-recover' = 'delayed';
+let chatMode: 'delayed' | '503-unconfigured' | '401-mismatch' | 'sse-error' | 'sse-error-empty-recover' | 'sandbox-demo' = 'delayed';
+let lastChatBody: any = null;
 
 const runtime = http.createServer((req, res) => {
   const sendJson = (status: number, body: unknown) => {
@@ -27,7 +28,7 @@ const runtime = http.createServer((req, res) => {
   let raw = '';
   req.on('data', (chunk) => { raw += chunk; });
   req.on('end', async () => {
-    try { JSON.parse(raw || '{}'); } catch { /* delay behavior is body-independent */ }
+    try { lastChatBody = JSON.parse(raw || '{}'); } catch { lastChatBody = null; }
     if (req.url === '/v1/doubt-solve') {
       await delay(2_500);
       return sendJson(200, { reply: 'Delayed answer: each step halves the search range.', provider: 'fake' });
@@ -45,6 +46,13 @@ const runtime = http.createServer((req, res) => {
       }
       if (chatMode === '401-mismatch') {
         return sendJson(401, { detail: 'runtime secret required' });
+      }
+      if (chatMode === 'sandbox-demo') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+        res.write('event: text_delta\ndata: {"type":"text_delta","text":"Here is a runnable demo."}\n\n');
+        res.write('event: sandbox_demo\ndata: {"type":"sandbox_demo","demo":{"id":"demo_counter1","kind":"sandbox_demo","title":"Counter","language":"html","html":"<button>Go</button>","sanitized":true,"bytes":17}}\n\n');
+        res.write('event: done\ndata: {"type":"done","model":"fake"}\n\n');
+        return res.end();
       }
       if (chatMode === 'sse-error' || chatMode === 'sse-error-empty-recover') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
@@ -248,5 +256,40 @@ test('chat surfaces runtime 503/401/SSE errors accurately instead of masking the
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+  }
+});
+
+test('chat relays inert sandbox demos and carries Craft context to the runtime', async () => {
+  chatMode = 'sandbox-demo';
+  try {
+    const session = await call('/api/chat/sessions', {
+      method: 'POST', headers: demo, body: { title: 'Craft demo', mode: 'coach' },
+    });
+    assert.equal(session.status, 201);
+    const turn = await streamCall(
+      `/api/chat/sessions/${session.body.id}/messages`,
+      {
+        content: 'Show me a counter demo',
+        craftContext: { source: 'craft', itemId: 'feed_demo1', kind: 'case_study', title: 'Scaling a queue', summary: 'A short case study.', tags: ['systems'] },
+      },
+      demo,
+    );
+    assert.equal(turn.status, 200);
+    assert.match(turn.raw, /event: sandbox_demo/);
+    assert.match(turn.raw, /"title":"Counter"/);
+    assert.equal(lastChatBody?.workspace_context?.title, 'Scaling a queue');
+    assert.equal(lastChatBody?.workspace_context?.source, 'craft');
+
+    const reloaded = await call(`/api/chat/sessions/${session.body.id}`, { headers: demo });
+    const user = reloaded.body.messages.find((message: any) => message.role === 'user');
+    const assistant = reloaded.body.messages.find((message: any) => message.role === 'assistant');
+    assert.equal(user.workspaceContext.title, 'Scaling a queue', 'context persists with the turn');
+    assert.equal(assistant.sandboxDemos[0].title, 'Counter', 'demo persists with the answer');
+
+    // Regenerate without resending context: it is recovered from the turn.
+    await streamCall(`/api/chat/sessions/${session.body.id}/messages`, { regenerate: true }, demo);
+    assert.equal(lastChatBody?.workspace_context?.title, 'Scaling a queue');
+  } finally {
+    chatMode = 'delayed';
   }
 });

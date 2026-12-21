@@ -81,16 +81,90 @@ let lastGood: string | null = null;
 /** Per-model request capabilities learned from provider responses (keyed by provider + model). */
 const capabilities = new Map<string, { json?: boolean; reasoning?: boolean }>();
 
-function capabilityKey(model: string): string {
-  return `${llmBaseUrl()}\0${model}`;
+function capabilityKey(model: string, baseUrl: string = llmBaseUrl()): string {
+  return `${baseUrl}\0${model}`;
+}
+
+// ------------------------------------------------------- provider pool state
+
+export type ProviderCircuitState = 'closed' | 'open' | 'half_open';
+
+export type ProviderHealthSnapshot = {
+  id: string;
+  name: string;
+  baseHost: string;
+  openrouter: boolean;
+  state: ProviderCircuitState;
+  consecutiveFailures: number;
+  openedAt: number | null;
+  openUntil: number | null;
+  cooldownRemainingMs: number;
+  totalSuccesses: number;
+  totalFailures: number;
+  lastError: string | null;
+};
+
+export type LlmProviderConfig = {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  strongModel: string;
+  fastModel: string;
+  fallbackModels: string[];
+  paidFallbackModel: string;
+  openrouter: boolean;
+  /** True for the implicit single provider built from legacy LLM_* variables. */
+  legacy: boolean;
+};
+
+type ProviderHealth = {
+  state: ProviderCircuitState;
+  consecutiveFailures: number;
+  openedAt: number | null;
+  openUntil: number | null;
+  totalSuccesses: number;
+  totalFailures: number;
+  lastError: string | null;
+  halfOpenInFlight: boolean;
+};
+
+export const PROVIDER_FAILURE_THRESHOLD = 3;
+export const PROVIDER_CIRCUIT_COOLDOWN_MS = 60_000;
+
+const providerHealth = new Map<string, ProviderHealth>();
+/** Known-good model per pooled provider (legacy single-provider keeps `lastGood`). */
+const providerLastGood = new Map<string, string>();
+
+function emptyHealth(): ProviderHealth {
+  return {
+    state: 'closed',
+    consecutiveFailures: 0,
+    openedAt: null,
+    openUntil: null,
+    totalSuccesses: 0,
+    totalFailures: 0,
+    lastError: null,
+    halfOpenInFlight: false,
+  };
+}
+
+function healthFor(id: string): ProviderHealth {
+  let health = providerHealth.get(id);
+  if (!health) {
+    health = emptyHealth();
+    providerHealth.set(id, health);
+  }
+  return health;
 }
 
 export function isNonRetryableLlmError(message: string): boolean {
   return /No LLM API key is configured|No AI model is configured|rejected the API key|HTTP 401/i.test(String(message || ''));
 }
 
-function splitList(value: string | undefined): string[] {
-  return String(value || '').split(',').map((part) => part.trim()).filter(Boolean);
+function splitList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((item) => String(item ?? '').trim()).filter(Boolean);
+  return String(value ?? '').split(',').map((part) => part.trim()).filter(Boolean);
 }
 
 function firstEnv(...names: string[]): string {
@@ -142,21 +216,13 @@ export function attemptBudgetMs(remainingMs: number, callTimeoutMs: number = llm
 
 // ------------------------------------------------------------------ config
 
-export function llmBaseUrl(): string {
-  const raw = (firstEnv('LLM_BASE_URL', 'OPENROUTER_BASE_URL') || DEFAULT_OPENROUTER_BASE).trim();
+function normalizeBaseUrl(raw: string): string {
   // Tolerate a base URL pasted with the endpoint already appended, or with a
   // trailing slash — both would otherwise produce /chat/completions twice.
-  return raw.replace(/\/chat\/completions\/?$/, '').replace(/\/$/, '');
+  return raw.trim().replace(/\/chat\/completions\/?$/, '').replace(/\/$/, '');
 }
 
-/** Non-secret provider diagnostics for health/status surfaces. */
-export function llmProviderInfo(): { baseHost: string; strongModel: string; fastModel: string } {
-  let baseHost = '';
-  try { baseHost = new URL(llmBaseUrl()).hostname; } catch { baseHost = 'invalid-url'; }
-  return { baseHost, strongModel: strongModel(), fastModel: fastModel() };
-}
-
-/** True only when the configured endpoint is actually OpenRouter. */
+/** True only when the given endpoint is actually OpenRouter. */
 export function isOpenRouterUrl(value: string = llmBaseUrl()): boolean {
   try {
     return /(^|\.)openrouter\.ai$/i.test(new URL(value).hostname);
@@ -165,39 +231,205 @@ export function isOpenRouterUrl(value: string = llmBaseUrl()): boolean {
   }
 }
 
+function sanitizeProviderId(value: unknown, fallback: string): string {
+  const cleaned = String(value ?? '').trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+  return cleaned || fallback;
+}
+
+function providerFromRaw(raw: unknown, fallbackId: string, seenIds: Set<string>): LlmProviderConfig | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const entry = raw as Record<string, any>;
+  const baseRaw = String(entry.baseUrl ?? entry.base_url ?? entry.url ?? entry.endpoint ?? '').trim();
+  if (!baseRaw) return null;
+  const baseUrl = normalizeBaseUrl(baseRaw);
+  if (!/^https?:\/\//i.test(baseUrl)) return null;
+
+  const modelsRaw = entry.models ?? entry.model_list ?? entry.modelList;
+  const models = splitList(Array.isArray(modelsRaw) ? modelsRaw : []);
+  const strong = String(entry.strongModel ?? entry.strong_model ?? entry.strong ?? entry.model ?? models[0] ?? '').trim();
+  const fast = String(entry.fastModel ?? entry.fast_model ?? entry.fast ?? '').trim();
+  const fallbackRaw = entry.fallbackModels ?? entry.fallback_models ?? entry.fallbacks;
+  const fallbacks = fallbackRaw !== undefined ? splitList(fallbackRaw) : models.slice(1);
+  const paid = String(entry.paidFallbackModel ?? entry.paid_fallback_model ?? entry.paidFallback ?? '').trim();
+  const apiKeyValue = String(entry.apiKey ?? entry.api_key ?? entry.key ?? entry.token ?? '').trim();
+
+  let id = sanitizeProviderId(entry.id ?? entry.name, fallbackId);
+  if (seenIds.has(id)) {
+    let suffix = 2;
+    while (seenIds.has(`${id}-${suffix}`)) suffix += 1;
+    id = `${id}-${suffix}`;
+  }
+  seenIds.add(id);
+
+  return {
+    id,
+    name: String(entry.name || entry.label || id).trim().slice(0, 120) || id,
+    baseUrl,
+    apiKey: apiKeyValue,
+    strongModel: strong,
+    fastModel: fast,
+    fallbackModels: fallbacks.filter((model) => model && model !== strong && model !== fast),
+    paidFallbackModel: paid,
+    openrouter: isOpenRouterUrl(baseUrl),
+    legacy: false,
+  };
+}
+
+/**
+ * Provider pool parsed from:
+ *   1. `LLM_PROVIDERS` — a JSON array of provider objects, or
+ *   2. numbered variables `LLM_PROVIDER_1_BASE_URL`, `_API_KEY`,
+ *      `_STRONG_MODEL`, `_FAST_MODEL`, `_FALLBACK_MODELS`, ...
+ *
+ * Returns [] when neither form is configured, which keeps the legacy single
+ * `LLM_BASE_URL` / `OPENROUTER_BASE_URL` provider path byte-for-byte intact.
+ */
+function poolProviders(): LlmProviderConfig[] {
+  const seen = new Set<string>();
+  const rawJson = String(process.env.LLM_PROVIDERS || '').trim();
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.providers) ? parsed.providers : [];
+      const providers = list
+        .map((entry: unknown, index: number) => providerFromRaw(entry, `provider-${index + 1}`, seen))
+        .filter((provider: LlmProviderConfig | null): provider is LlmProviderConfig => Boolean(provider));
+      if (providers.length) return providers;
+    } catch {
+      // Invalid JSON falls through to numbered vars / legacy config.
+    }
+  }
+
+  const numbered: LlmProviderConfig[] = [];
+  for (let index = 1; index <= 16; index += 1) {
+    const prefix = `LLM_PROVIDER_${index}_`;
+    const baseUrl = process.env[`${prefix}BASE_URL`] || process.env[`${prefix}URL`] || process.env[`${prefix}ENDPOINT`] || '';
+    if (!baseUrl.trim()) continue;
+    const built = providerFromRaw({
+      id: process.env[`${prefix}ID`] || process.env[`${prefix}NAME`] || `provider-${index}`,
+      name: process.env[`${prefix}NAME`] || process.env[`${prefix}ID`] || `provider-${index}`,
+      baseUrl,
+      apiKey: process.env[`${prefix}API_KEY`],
+      strongModel: process.env[`${prefix}STRONG_MODEL`] || process.env[`${prefix}MODEL`],
+      fastModel: process.env[`${prefix}FAST_MODEL`],
+      fallbackModels: process.env[`${prefix}FALLBACK_MODELS`],
+      paidFallbackModel: process.env[`${prefix}PAID_FALLBACK_MODEL`],
+    }, `provider-${index}`, seen);
+    if (built) numbered.push(built);
+  }
+  return numbered;
+}
+
+function legacyProvider(): LlmProviderConfig {
+  return {
+    id: 'legacy',
+    name: 'legacy',
+    baseUrl: normalizeBaseUrl(firstEnv('LLM_BASE_URL', 'OPENROUTER_BASE_URL') || DEFAULT_OPENROUTER_BASE),
+    apiKey: firstEnv('LLM_API_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY'),
+    strongModel: firstEnv('LLM_STRONG_MODEL', 'OPENROUTER_MODEL'),
+    fastModel: firstEnv('LLM_FAST_MODEL'),
+    fallbackModels: splitList(firstEnv('LLM_FALLBACK_MODELS', 'OPENROUTER_FALLBACK_MODELS')),
+    paidFallbackModel: firstEnv('LLM_PAID_FALLBACK_MODEL', 'OPENROUTER_PAID_FALLBACK_MODEL'),
+    openrouter: isOpenRouterUrl(firstEnv('LLM_BASE_URL', 'OPENROUTER_BASE_URL') || DEFAULT_OPENROUTER_BASE),
+    legacy: true,
+  };
+}
+
+/** Ordered provider pool (or the single legacy provider when no pool is set). */
+export function configuredProviders(): LlmProviderConfig[] {
+  const pool = poolProviders();
+  return pool.length ? pool : [legacyProvider()];
+}
+
+/** True when a multi/multi-entry provider pool is configured via env. */
+export function providerPoolConfigured(): boolean {
+  return poolProviders().length > 0;
+}
+
+export function llmBaseUrl(): string {
+  const explicit = firstEnv('LLM_BASE_URL', 'OPENROUTER_BASE_URL');
+  if (explicit) return normalizeBaseUrl(explicit);
+  const pool = poolProviders();
+  if (pool.length) return pool[0].baseUrl;
+  return normalizeBaseUrl(DEFAULT_OPENROUTER_BASE);
+}
+
+/** Non-secret provider diagnostics for health/status surfaces. */
+export function llmProviderInfo(): { baseHost: string; strongModel: string; fastModel: string; providerCount: number } {
+  const pool = poolProviders();
+  const base = pool.length ? pool[0].baseUrl : llmBaseUrl();
+  let baseHost = '';
+  try { baseHost = new URL(base).hostname; } catch { baseHost = 'invalid-url'; }
+  return {
+    baseHost,
+    strongModel: pool.length ? pool[0].strongModel : strongModel(),
+    fastModel: pool.length ? pool[0].fastModel : fastModel(),
+    providerCount: pool.length || 1,
+  };
+}
+
 export function llmConfigured(): boolean {
-  return Boolean(firstEnv('LLM_API_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY'));
+  return configuredProviders().some((provider) => Boolean(provider.apiKey));
 }
 
 function apiKey(): string {
+  const pool = poolProviders();
+  if (pool.length) return pool[0].apiKey;
   return firstEnv('LLM_API_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY');
 }
 
 export function strongModel(): string {
+  const pool = poolProviders();
+  if (pool.length) return pool[0].strongModel;
   return firstEnv('LLM_STRONG_MODEL', 'OPENROUTER_MODEL');
 }
 
 export function fastModel(): string {
+  const pool = poolProviders();
+  if (pool.length) return pool[0].fastModel;
   return firstEnv('LLM_FAST_MODEL');
 }
 
 export function fallbackModels(): string[] {
+  const pool = poolProviders();
+  if (pool.length) return [...pool[0].fallbackModels];
   return splitList(firstEnv('LLM_FALLBACK_MODELS', 'OPENROUTER_FALLBACK_MODELS'));
 }
 
 function paidFallbackModel(): string {
+  const pool = poolProviders();
+  if (pool.length) return pool[0].paidFallbackModel;
   return firstEnv('LLM_PAID_FALLBACK_MODEL', 'OPENROUTER_PAID_FALLBACK_MODEL');
 }
 
 /** Configured ids in preference order, deduplicated. */
 export function configuredModels(tier: ModelTier = 'strong'): string[] {
+  const pool = poolProviders();
+  if (pool.length) {
+    const out: string[] = [];
+    for (const provider of pool) {
+      const ordered = tier === 'fast'
+        ? [provider.fastModel, provider.strongModel]
+        : [provider.strongModel, provider.fastModel];
+      for (const model of [...ordered, ...provider.fallbackModels]) {
+        if (model && !out.includes(model)) out.push(model);
+      }
+    }
+    return out;
+  }
   const strong = strongModel();
   const fast = fastModel();
   const ordered = tier === 'fast' ? [fast, strong] : [strong, fast];
   return [...new Set([...ordered, ...fallbackModels()].filter(Boolean))];
 }
 
+function providerNameFor(provider: LlmProviderConfig = configuredProviders()[0]): string {
+  return provider.openrouter ? 'openrouter' : 'openai-compatible';
+}
+
 function providerName(): string {
+  const pool = poolProviders();
+  if (pool.length) return pool.every((provider) => provider.openrouter) ? 'openrouter' : 'openai-compatible';
   return isOpenRouterUrl() ? 'openrouter' : 'openai-compatible';
 }
 
@@ -341,6 +573,129 @@ function cooldownRemaining(model: string): number {
   return Math.max(0, (cooldowns.get(model) || 0) - Date.now());
 }
 
+function providerCooldownKey(provider: LlmProviderConfig, model: string): string {
+  return provider.legacy ? model : `${provider.id}\0${model}`;
+}
+
+function modelCooldownRemaining(provider: LlmProviderConfig, model: string): number {
+  return Math.max(0, (cooldowns.get(providerCooldownKey(provider, model)) || 0) - Date.now());
+}
+
+function penaliseModel(provider: LlmProviderConfig, model: string, kind: string): void {
+  if (provider.legacy) { penalise(model, kind); return; }
+  const key = providerCooldownKey(provider, model);
+  const until = Date.now() + (COOLDOWN_MS[kind] ?? COOLDOWN_MS.transient);
+  cooldowns.set(key, Math.max(cooldowns.get(key) || 0, until));
+  if (providerLastGood.get(provider.id) === model) providerLastGood.delete(provider.id);
+}
+
+function markOkModel(provider: LlmProviderConfig, model: string): void {
+  if (provider.legacy) { markOk(model); return; }
+  providerLastGood.set(provider.id, model);
+  cooldowns.delete(providerCooldownKey(provider, model));
+}
+
+/**
+ * Claim the right to call a provider. Closed circuits allow every request;
+ * an open circuit blocks until its 60s cooldown elapses, then allows exactly
+ * one half-open probe so recovery is detected without stampeding.
+ */
+function acquireProviderCircuit(provider: LlmProviderConfig): boolean {
+  const health = healthFor(provider.id);
+  const now = Date.now();
+  if (health.state === 'open') {
+    if (health.openUntil !== null && now >= health.openUntil) {
+      health.state = 'half_open';
+      health.halfOpenInFlight = true;
+      return true;
+    }
+    return false;
+  }
+  if (health.state === 'half_open') {
+    if (health.halfOpenInFlight) return false;
+    health.halfOpenInFlight = true;
+    return true;
+  }
+  return true;
+}
+
+function recordProviderSuccess(provider: LlmProviderConfig): void {
+  const health = healthFor(provider.id);
+  health.state = 'closed';
+  health.consecutiveFailures = 0;
+  health.openedAt = null;
+  health.openUntil = null;
+  health.halfOpenInFlight = false;
+  health.totalSuccesses += 1;
+  health.lastError = null;
+}
+
+function recordProviderFailure(provider: LlmProviderConfig, detail: string): void {
+  const health = healthFor(provider.id);
+  const now = Date.now();
+  health.consecutiveFailures += 1;
+  health.totalFailures += 1;
+  health.lastError = String(detail || 'provider failure').slice(0, 240);
+  if (health.state === 'half_open' || health.consecutiveFailures >= PROVIDER_FAILURE_THRESHOLD) {
+    health.state = 'open';
+    health.openedAt = now;
+    health.openUntil = now + PROVIDER_CIRCUIT_COOLDOWN_MS;
+    health.halfOpenInFlight = false;
+  }
+}
+
+/** Release a half-open claim without recording either success or failure. */
+function releaseProviderProbe(provider: LlmProviderConfig): void {
+  const health = healthFor(provider.id);
+  if (health.state === 'half_open') health.halfOpenInFlight = false;
+}
+
+/** Snapshot of every provider's circuit breaker and counters (no secrets). */
+export function providerCircuitSnapshot(): ProviderHealthSnapshot[] {
+  const now = Date.now();
+  return configuredProviders().map((provider) => {
+    const health = healthFor(provider.id);
+    let state = health.state;
+    let cooldownRemainingMs = health.openUntil !== null ? Math.max(0, health.openUntil - now) : 0;
+    if (state === 'open' && cooldownRemainingMs === 0) {
+      // Open window elapsed: the next request may probe (half_open).
+      cooldownRemainingMs = 0;
+    }
+    let baseHost = '';
+    try { baseHost = new URL(provider.baseUrl).hostname; } catch { baseHost = 'invalid-url'; }
+    return {
+      id: provider.id,
+      name: provider.name,
+      baseHost,
+      openrouter: provider.openrouter,
+      state,
+      consecutiveFailures: health.consecutiveFailures,
+      openedAt: health.openedAt,
+      openUntil: health.openUntil,
+      cooldownRemainingMs,
+      totalSuccesses: health.totalSuccesses,
+      totalFailures: health.totalFailures,
+      lastError: health.lastError,
+    };
+  });
+}
+
+/** Structured router telemetry for health endpoints and observability tests. */
+export function llmRouterTelemetry() {
+  return {
+    generatedAt: new Date().toISOString(),
+    poolConfigured: providerPoolConfigured(),
+    failureThreshold: PROVIDER_FAILURE_THRESHOLD,
+    cooldownMs: PROVIDER_CIRCUIT_COOLDOWN_MS,
+    providers: providerCircuitSnapshot(),
+  };
+}
+
+/** Test helper: clear only circuit-breaker state (health/counters). */
+export function resetProviderCircuits(): void {
+  providerHealth.clear();
+}
+
 /** Test helper: clear the catalogue cache, cool-downs, capabilities and last-good model. */
 export function resetRouter(): void {
   catalogue.entries = null;
@@ -350,6 +705,54 @@ export function resetRouter(): void {
   cooldowns.clear();
   capabilities.clear();
   lastGood = null;
+  providerLastGood.clear();
+  providerHealth.clear();
+}
+
+/**
+ * Ordered models for one configured provider (pool path). OpenRouter
+ * providers also receive the curated free hints and the aggregator alias as
+ * a final post-paid-free fallback; BYO providers never receive that alias.
+ */
+function providerModelChain(
+  provider: LlmProviderConfig,
+  tier: ModelTier = 'strong',
+  options: { includePaid?: boolean } = {},
+): string[] {
+  if (provider.legacy) return modelChain({ includePaid: options.includePaid, tier });
+
+  const chain: string[] = [];
+  const add = (id: string) => {
+    if (id && !chain.includes(id)) chain.push(id);
+  };
+  const hints = tier === 'fast'
+    ? [provider.fastModel, provider.strongModel]
+    : [provider.strongModel, provider.fastModel];
+  for (const id of [...hints, ...provider.fallbackModels]) add(id);
+  const good = providerLastGood.get(provider.id);
+  if (good && !hints.includes(good)) add(good);
+
+  if (provider.openrouter) {
+    for (const id of CURATED_MODELS) add(id);
+    const withoutAlias = chain.filter((id) => id !== LAST_RESORT_MODEL);
+    const ready = withoutAlias.filter((id) => !modelCooldownRemaining(provider, id));
+    const cooling = withoutAlias
+      .filter((id) => modelCooldownRemaining(provider, id))
+      .sort((a, b) => modelCooldownRemaining(provider, a) - modelCooldownRemaining(provider, b));
+    const ordered = [...ready, ...cooling, LAST_RESORT_MODEL];
+    const paid = provider.paidFallbackModel;
+    if (options.includePaid && paid && !ordered.includes(paid)) ordered.push(paid);
+    return ordered;
+  }
+
+  const ready = chain.filter((id) => !modelCooldownRemaining(provider, id));
+  const cooling = chain
+    .filter((id) => modelCooldownRemaining(provider, id))
+    .sort((a, b) => modelCooldownRemaining(provider, a) - modelCooldownRemaining(provider, b));
+  const ordered = [...ready, ...cooling];
+  const paid = provider.paidFallbackModel;
+  if (options.includePaid && paid && !ordered.includes(paid)) ordered.push(paid);
+  return ordered;
 }
 
 // ---------------------------------------------------------------------- chain
@@ -365,6 +768,16 @@ export function resetRouter(): void {
  * as the genuine last resort and the optional paid tier at the very end.
  */
 export function modelChain(options: { includePaid?: boolean; tier?: ModelTier } = {}): string[] {
+  const pool = poolProviders();
+  if (pool.length) {
+    const out: string[] = [];
+    for (const provider of pool) {
+      for (const id of providerModelChain(provider, options.tier ?? 'strong', { includePaid: options.includePaid })) {
+        if (id && !out.includes(id)) out.push(id);
+      }
+    }
+    return out;
+  }
   refreshCatalogue();
   const entries = catalogue.entries;
   const openrouter = isOpenRouterUrl();
@@ -497,14 +910,14 @@ export function summarizeFailure(reason: string): string {
   return 'the AI team hit a provider problem';
 }
 
-async function post(payload: Record<string, unknown>, budgetMs: number): Promise<any> {
-  const openrouter = isOpenRouterUrl();
+async function post(payload: Record<string, unknown>, budgetMs: number, provider: LlmProviderConfig): Promise<any> {
+  const openrouter = provider.openrouter;
   let response: Response;
   try {
-    response = await fetch(`${llmBaseUrl()}/chat/completions`, {
+    response = await fetch(`${provider.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${apiKey()}`,
+        authorization: `Bearer ${provider.apiKey}`,
         'content-type': 'application/json',
         // Attribution headers are an OpenRouter convention; other providers
         // can reject unknown headers, so they are sent only there.
@@ -538,9 +951,16 @@ async function post(payload: Record<string, unknown>, budgetMs: number): Promise
  * capability off and the request is retried bare. An empty reply gets one
  * plain retry (no reasoning field outside OpenRouter).
  */
-async function callModel(model: string, messages: ChatMessage[], temperature: number, budgetMs: number, jsonMode = false): Promise<string> {
-  const openrouter = isOpenRouterUrl();
-  const capKey = capabilityKey(model);
+async function callModel(
+  model: string,
+  messages: ChatMessage[],
+  temperature: number,
+  budgetMs: number,
+  jsonMode: boolean,
+  provider: LlmProviderConfig,
+): Promise<string> {
+  const openrouter = provider.openrouter;
+  const capKey = capabilityKey(model, provider.baseUrl);
   const capability = capabilities.get(capKey) || {};
   const base: Record<string, unknown> = { model, messages, temperature, max_tokens: CHAT_MAX_TOKENS, stream: false };
   const variants: Record<string, unknown>[] = [];
@@ -558,7 +978,7 @@ async function callModel(model: string, messages: ChatMessage[], temperature: nu
     const remaining = deadline - Date.now();
     if (remaining <= 1_000) throw new ModelError('the time budget for this model was exhausted', null, 'transient');
     try {
-      const { text, finish } = extractText(await post(variants[index], remaining));
+      const { text, finish } = extractText(await post(variants[index], remaining, provider));
       if (text) return text;
       lastDetail = `empty content (finish_reason=${finish || 'unknown'})`;
       if (openrouter && !variants.some((variant) => (variant as any).reasoning?.effort)) {
@@ -591,13 +1011,17 @@ async function callModel(model: string, messages: ChatMessage[], temperature: nu
   throw new ModelError(lastDetail || 'no usable reply', null, 'unusable');
 }
 
-function selectAttempts(chain: string[], maxModels: number): string[] {
-  const paid = paidFallbackModel();
+function selectAttempts(chain: string[], maxModels: number, paid: string): string[] {
   const limit = Math.max(1, maxModels);
   const nonPaid = paid ? chain.filter((id) => id !== paid) : chain;
   const attempts = nonPaid.slice(0, limit);
   if (paid && chain.includes(paid) && !attempts.includes(paid)) attempts.push(paid);
   return attempts;
+}
+
+function providerAttempts(provider: LlmProviderConfig, options: { maxModels?: number; tier?: ModelTier }): string[] {
+  const chain = providerModelChain(provider, options.tier ?? 'strong', { includePaid: true });
+  return selectAttempts(chain, options.maxModels ?? MAX_ATTEMPTS, provider.paidFallbackModel);
 }
 
 function extractDeltaText(delta: any): string {
@@ -610,9 +1034,11 @@ function extractDeltaText(delta: any): string {
 }
 
 /**
- * Complete a chat, walking the discovered model chain until one answers.
- * Throws a learner-readable summary (with per-model detail appended) when the
- * whole chain fails, so callers can surface the reason or degrade locally.
+ * Complete a chat, walking each configured provider's model chain until one
+ * answers. Providers whose circuit breaker is open are skipped until their
+ * 60s cooldown elapses. Throws a learner-readable summary (with per-model
+ * detail appended) when every provider fails, so callers can surface the
+ * reason or degrade locally.
  */
 export async function completeChat(
   messages: ChatMessage[],
@@ -621,42 +1047,70 @@ export async function completeChat(
   if (!llmConfigured()) {
     throw new Error('No LLM API key is configured on the API service. Set LLM_API_KEY (or OPENROUTER_API_KEY).');
   }
-  await ensureCatalogue();
-  const chain = modelChain({ includePaid: true, tier: options.tier });
-  if (!chain.length) {
-    throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
-  }
-  const attempts = selectAttempts(chain, options.maxModels ?? MAX_ATTEMPTS);
+  const providers = configuredProviders();
+  if (!providerPoolConfigured()) await ensureCatalogue();
   const { totalBudgetMs } = llmBudgets();
   const budgetMs = options.budgetMs && Number.isFinite(options.budgetMs) && options.budgetMs > 0
     ? Math.min(Math.floor(options.budgetMs), totalBudgetMs)
     : totalBudgetMs;
   const deadline = Date.now() + budgetMs;
   const failures: string[] = [];
+  let tried = 0;
+  let hadModels = false;
+  let authError: any = null;
 
-  for (const model of attempts) {
+  providerLoop: for (const provider of providers) {
+    const attempts = providerAttempts(provider, options);
+    if (!attempts.length) continue;
+    hadModels = true;
     const remaining = deadline - Date.now();
-    if (remaining <= 2000) {
+    if (remaining <= 0) {
       failures.push('the time budget for this reply was exhausted');
       break;
     }
-    try {
-      const text = await callModel(model, messages, options.temperature ?? 0.35, remaining, options.json);
-      if (isUsableReply(text) || options.json) {
-        markOk(model);
-        return { text, model, provider: providerName() };
+    if (!acquireProviderCircuit(provider)) {
+      failures.push(`${provider.id} → provider circuit open (retrying after cooldown)`);
+      continue;
+    }
+    for (const model of attempts) {
+      const attemptRemaining = deadline - Date.now();
+      if (attemptRemaining <= 0) {
+        failures.push('the time budget for this reply was exhausted');
+        break providerLoop;
       }
-      penalise(model, 'unusable');
-      failures.push(`${model} → empty or refused reply`);
-    } catch (error: any) {
-      // Only a rejected key is global; 402/403/404/429 are model-specific.
-      if (error?.status === 401) throw new Error(`The AI provider rejected the API key — ${error.message}`);
-      penalise(model, error?.kind || 'transient');
-      failures.push(`${model} → ${String(error?.message || error)}`);
+      tried += 1;
+      try {
+        const text = await callModel(model, messages, options.temperature ?? 0.35, attemptRemaining, Boolean(options.json), provider);
+        if (isUsableReply(text) || options.json) {
+          markOkModel(provider, model);
+          recordProviderSuccess(provider);
+          return { text, model, provider: providerNameFor(provider) };
+        }
+        penaliseModel(provider, model, 'unusable');
+        recordProviderFailure(provider, `${model}: empty or refused reply`);
+        failures.push(`${model} → empty or refused reply`);
+      } catch (error: any) {
+        // Only a rejected key is global to the provider; 402/403/404/429 are
+        // model-specific and let the chain continue.
+        if (error?.status === 401) {
+          penaliseModel(provider, model, error?.kind || 'denied');
+          recordProviderFailure(provider, `${model}: HTTP 401: ${error.message}`);
+          failures.push(`${model} → ${String(error?.message || error)}`);
+          authError = error;
+          break;
+        }
+        penaliseModel(provider, model, error?.kind || 'transient');
+        recordProviderFailure(provider, `${model}: ${String(error?.message || error)}`);
+        failures.push(`${model} → ${String(error?.message || error)}`);
+      }
     }
   }
+  if (!hadModels) {
+    throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
+  }
+  if (authError) throw new Error(`The AI provider rejected the API key — ${authError.message}`);
   throw new Error(
-    `Every configured AI model was busy, unavailable or returned unusable output (tried ${attempts.length}). ` +
+    `Every configured AI model was busy, unavailable or returned unusable output (tried ${tried}). ` +
     `Please retry in a minute. — ${failures.slice(0, 4).join(' | ')}`,
   );
 }
@@ -666,10 +1120,10 @@ export type StreamChunk = { type: 'delta'; text: string } | { type: 'model'; mod
 /**
  * Stream a chat completion token by token.
  *
- * Falls back across models only before the first delta: once the learner has
- * seen part of an answer, switching models mid-stream would splice two
- * different voices together. Throws before yielding anything when every model
- * fails, so callers can safely fall back to a non-streaming completion.
+ * Falls back across models and providers only before the first delta: once
+ * the learner has seen part of an answer, switching models mid-stream would
+ * splice two different voices together. Throws before yielding anything when
+ * every provider fails, so callers can safely fall back to non-streaming.
  */
 export async function* streamChat(
   messages: ChatMessage[],
@@ -678,164 +1132,197 @@ export async function* streamChat(
   if (!llmConfigured()) {
     throw new Error('No LLM API key is configured on the API service. Set LLM_API_KEY (or OPENROUTER_API_KEY).');
   }
-  await ensureCatalogue();
-  const chain = modelChain({ includePaid: true, tier: options.tier });
-  const attempts = selectAttempts(chain, MAX_ATTEMPTS);
-  if (!attempts.length) {
-    throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
-  }
-  const openrouter = isOpenRouterUrl();
+  const providers = configuredProviders();
+  if (!providerPoolConfigured()) await ensureCatalogue();
   const { callTimeoutMs, totalBudgetMs } = llmBudgets();
   const deadline = Date.now() + totalBudgetMs;
   const failures: string[] = [];
+  let tried = 0;
+  let hadModels = false;
+  let authError: any = null;
 
-  for (const model of attempts) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 2000) {
+  providerLoop: for (const provider of providers) {
+    const attempts = providerAttempts(provider, options);
+    if (!attempts.length) continue;
+    hadModels = true;
+    const providerRemaining = deadline - Date.now();
+    if (providerRemaining <= 0) {
       failures.push('the time budget for this reply was exhausted');
       break;
     }
-    const capKey = capabilityKey(model);
-    const capability = capabilities.get(capKey) || {};
-    const sendReasoning = openrouter && capability.reasoning !== false;
-    const payloads: Record<string, unknown>[] = [
-      {
-        model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true,
-        ...(sendReasoning ? { reasoning: { enabled: false } } : {}),
-      },
-    ];
-    let produced = false;
-    let shouldBreak = false;
-    for (let variantIndex = 0; variantIndex < payloads.length; variantIndex += 1) {
-      const payload = payloads[variantIndex];
-      const variantRemaining = deadline - Date.now();
-      if (variantRemaining <= 2000) {
+    if (!acquireProviderCircuit(provider)) {
+      failures.push(`${provider.id} → provider circuit open (retrying after cooldown)`);
+      continue;
+    }
+    const openrouter = provider.openrouter;
+
+    for (const model of attempts) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
         failures.push('the time budget for this reply was exhausted');
-        shouldBreak = true;
-        break;
+        break providerLoop;
       }
-      // One controller per model attempt: the caller's signal (client disconnect
-      // / turn deadline) plus a per-call first-delta deadline. The first-delta
-      // timer is cleared once this model produces text; after that, each read
-      // races an idle timeout (reset per chunk, bounded by the remaining total
-      // budget), so a stalled stream fails over instead of hanging forever.
-      const controller = new AbortController();
-      const onCallerAbort = () => controller.abort();
-      if (options.signal?.aborted) controller.abort();
-      else options.signal?.addEventListener('abort', onCallerAbort, { once: true });
-      const firstDeltaTimer = setTimeout(() => controller.abort(), attemptBudgetMs(variantRemaining, callTimeoutMs));
-      const stopFirstDeltaTimer = () => clearTimeout(firstDeltaTimer);
-      let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-      try {
-        const response = await fetch(`${llmBaseUrl()}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${apiKey()}`,
-            'content-type': 'application/json',
-            ...(openrouter ? { 'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com', 'X-Title': 'EduSwarm' } : {}),
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-        if (!response.ok || !response.body) {
-          const detail = response.ok ? 'empty streaming body' : providerDetail(await response.text().catch(() => ''));
-          throw new ModelError(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`, response.status, classifyFailure(response.status, detail));
+      tried += 1;
+      const capKey = capabilityKey(model, provider.baseUrl);
+      const capability = capabilities.get(capKey) || {};
+      const sendReasoning = openrouter && capability.reasoning !== false;
+      const payloads: Record<string, unknown>[] = [
+        {
+          model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true,
+          ...(sendReasoning ? { reasoning: { enabled: false } } : {}),
+        },
+      ];
+      let produced = false;
+      let shouldBreak = false;
+      let stopProvider = false;
+      for (let variantIndex = 0; variantIndex < payloads.length; variantIndex += 1) {
+        const payload = payloads[variantIndex];
+        const variantRemaining = deadline - Date.now();
+        if (variantRemaining <= 0) {
+          failures.push('the time budget for this reply was exhausted');
+          shouldBreak = true;
+          break;
         }
-        reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        let sawDone = false;
-        const parseBlock = (block: string): { texts: string[]; done: boolean } => {
-          const texts: string[] = [];
-          let done = false;
-          for (const rawLine of block.split('\n')) {
-            const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
-            if (!line.startsWith('data:')) continue;
-            const data = line.slice(5).trim();
-            if (!data) continue;
-            if (data === '[DONE]') { done = true; break; }
-            let body: any;
-            try { body = JSON.parse(data); } catch { continue; }
-            if (body?.error) {
-              const status = typeof body.error.code === 'number' ? body.error.code : 502;
-              const em = providerDetail(body.error.message || 'provider error');
-              throw new ModelError(`HTTP ${status}: ${em}`, status, classifyFailure(status, em));
-            }
-            const text = extractDeltaText(body?.choices?.[0]?.delta);
-            if (text) texts.push(text);
-          }
-          return { texts, done };
-        };
-        while (!sawDone) {
-          const idleMs = attemptBudgetMs(deadline - Date.now(), callTimeoutMs);
-          if (idleMs <= 0) throw new ModelError('the time budget for this reply was exhausted', null, 'transient');
-          let idleTimer: ReturnType<typeof setTimeout> | undefined;
-          const idle = new Promise<never>((_resolve, reject) => {
-            idleTimer = setTimeout(() => reject(new ModelError('the model stream went idle', null, 'transient')), idleMs);
+        // One controller per model attempt: the caller's signal (client disconnect
+        // / turn deadline) plus a per-call first-delta deadline. The first-delta
+        // timer is cleared once this model produces text; after that, each read
+        // races an idle timeout (reset per chunk, bounded by the remaining total
+        // budget), so a stalled stream fails over instead of hanging forever.
+        const controller = new AbortController();
+        const onCallerAbort = () => controller.abort();
+        if (options.signal?.aborted) controller.abort();
+        else options.signal?.addEventListener('abort', onCallerAbort, { once: true });
+        const firstDeltaTimer = setTimeout(() => controller.abort(), attemptBudgetMs(variantRemaining, callTimeoutMs));
+        const stopFirstDeltaTimer = () => clearTimeout(firstDeltaTimer);
+        let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+        try {
+          const response = await fetch(`${provider.baseUrl}/chat/completions`, {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${provider.apiKey}`,
+              'content-type': 'application/json',
+              ...(openrouter ? { 'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com', 'X-Title': 'EduSwarm' } : {}),
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
           });
-          let step: ReadableStreamReadResult<Uint8Array>;
-          try {
-            step = await Promise.race([reader.read(), idle]);
-          } finally {
-            if (idleTimer) clearTimeout(idleTimer);
+          if (!response.ok || !response.body) {
+            const detail = response.ok ? 'empty streaming body' : providerDetail(await response.text().catch(() => ''));
+            throw new ModelError(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`, response.status, classifyFailure(response.status, detail));
           }
-          const { done, value } = step;
-          if (done) {
-            buffer += decoder.decode();
-            break;
+          reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let sawDone = false;
+          const parseBlock = (block: string): { texts: string[]; done: boolean } => {
+            const texts: string[] = [];
+            let done = false;
+            for (const rawLine of block.split('\n')) {
+              const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+              if (!line.startsWith('data:')) continue;
+              const data = line.slice(5).trim();
+              if (!data) continue;
+              if (data === '[DONE]') { done = true; break; }
+              let body: any;
+              try { body = JSON.parse(data); } catch { continue; }
+              if (body?.error) {
+                const status = typeof body.error.code === 'number' ? body.error.code : 502;
+                const em = providerDetail(body.error.message || 'provider error');
+                throw new ModelError(`HTTP ${status}: ${em}`, status, classifyFailure(status, em));
+              }
+              const text = extractDeltaText(body?.choices?.[0]?.delta);
+              if (text) texts.push(text);
+            }
+            return { texts, done };
+          };
+          while (!sawDone) {
+            const idleMs = attemptBudgetMs(deadline - Date.now(), callTimeoutMs);
+            if (idleMs <= 0) throw new ModelError('the time budget for this reply was exhausted', null, 'transient');
+            let idleTimer: ReturnType<typeof setTimeout> | undefined;
+            const idle = new Promise<never>((_resolve, reject) => {
+              idleTimer = setTimeout(() => reject(new ModelError('the model stream went idle', null, 'transient')), idleMs);
+            });
+            let step: ReadableStreamReadResult<Uint8Array>;
+            try {
+              step = await Promise.race([reader.read(), idle]);
+            } finally {
+              if (idleTimer) clearTimeout(idleTimer);
+            }
+            const { done, value } = step;
+            if (done) {
+              buffer += decoder.decode();
+              break;
+            }
+            buffer += decoder.decode(value, { stream: true });
+            buffer = buffer.replace(/\r\n/g, '\n');
+            let cut = buffer.indexOf('\n\n');
+            while (cut >= 0) {
+              const block = buffer.slice(0, cut);
+              buffer = buffer.slice(cut + 2);
+              const parsed = parseBlock(block);
+              for (const text of parsed.texts) {
+                produced = true;
+                stopFirstDeltaTimer();
+                yield { type: 'delta', text };
+              }
+              if (parsed.done) { sawDone = true; break; }
+              cut = buffer.indexOf('\n\n');
+            }
           }
-          buffer += decoder.decode(value, { stream: true });
-          buffer = buffer.replace(/\r\n/g, '\n');
-          let cut = buffer.indexOf('\n\n');
-          while (cut >= 0) {
-            const block = buffer.slice(0, cut);
-            buffer = buffer.slice(cut + 2);
-            const parsed = parseBlock(block);
+          if (!sawDone && buffer.trim()) {
+            const parsed = parseBlock(buffer.replace(/\r\n/g, '\n'));
             for (const text of parsed.texts) {
               produced = true;
               stopFirstDeltaTimer();
               yield { type: 'delta', text };
             }
-            if (parsed.done) { sawDone = true; break; }
-            cut = buffer.indexOf('\n\n');
           }
-        }
-        if (!sawDone && buffer.trim()) {
-          const parsed = parseBlock(buffer.replace(/\r\n/g, '\n'));
-          for (const text of parsed.texts) {
-            produced = true;
-            stopFirstDeltaTimer();
-            yield { type: 'delta', text };
+          if (sawDone) {
+            try { void reader.cancel(); } catch { /* already closed */ }
           }
+          if (!produced) throw new ModelError('the stream produced no content', null, 'unusable');
+          markOkModel(provider, model);
+          recordProviderSuccess(provider);
+          yield { type: 'model', model, provider: providerNameFor(provider) };
+          return;
+        } catch (error: any) {
+          if (options.signal?.aborted) {
+            releaseProviderProbe(provider);
+            throw error;
+          }
+          try { void reader?.cancel(); } catch { /* already closed */ }
+          if (error?.status === 401) {
+            penaliseModel(provider, model, error?.kind || 'denied');
+            recordProviderFailure(provider, `${model}: HTTP 401: ${error.message}`);
+            failures.push(`${model} → ${String(error?.message || error)}`);
+            authError = error;
+            stopProvider = true;
+            break;
+          }
+          if (!produced && error?.kind === 'bad_request' && (payload as any).reasoning && variantIndex === 0) {
+            capabilities.set(capKey, { ...capability, reasoning: false });
+            payloads.push({ model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true });
+            continue;
+          }
+          penaliseModel(provider, model, error?.kind || 'transient');
+          recordProviderFailure(provider, `${model}: ${String(error?.message || error)}`);
+          failures.push(`${model} → ${String(error?.message || error)}`);
+          if (produced) throw new Error(`The stream failed after it started — ${String(error?.message || error)}`);
+        } finally {
+          stopFirstDeltaTimer();
+          options.signal?.removeEventListener('abort', onCallerAbort);
         }
-        if (sawDone) {
-          try { void reader.cancel(); } catch { /* already closed */ }
-        }
-        if (!produced) throw new ModelError('the stream produced no content', null, 'unusable');
-        markOk(model);
-        yield { type: 'model', model, provider: providerName() };
-        return;
-      } catch (error: any) {
-        if (options.signal?.aborted) throw error;
-        if (error?.status === 401) throw new Error(`The AI provider rejected the API key — ${error.message}`);
-        try { void reader?.cancel(); } catch { /* already closed */ }
-        if (!produced && error?.kind === 'bad_request' && (payload as any).reasoning && variantIndex === 0) {
-          capabilities.set(capKey, { ...capability, reasoning: false });
-          payloads.push({ model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true });
-          continue;
-        }
-        penalise(model, error?.kind || 'transient');
-        failures.push(`${model} → ${String(error?.message || error)}`);
-        if (produced) throw new Error(`The stream failed after it started — ${String(error?.message || error)}`);
-      } finally {
-        stopFirstDeltaTimer();
-        options.signal?.removeEventListener('abort', onCallerAbort);
       }
+      if (stopProvider) break providerLoop;
+      if (shouldBreak) break providerLoop;
     }
-    if (shouldBreak) break;
   }
+  if (!hadModels) {
+    throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
+  }
+  if (authError) throw new Error(`The AI provider rejected the API key — ${authError.message}`);
   throw new Error(
-    `Every configured AI model was busy, unavailable or returned unusable output (tried ${attempts.length}). ` +
+    `Every configured AI model was busy, unavailable or returned unusable output (tried ${tried}). ` +
     `Please retry in a minute. — ${failures.slice(0, 4).join(' | ')}`,
   );
 }

@@ -59,13 +59,15 @@ import { resourcesFor } from './resources.js';
 import { canonicalReaderUrl, fetchReaderImage, readArticle } from './reader.js';
 import { issueToken, verifyToken, verifyBearerToken, issueLoginCode, redeemLoginCode, bearerFromHeader, issueRefreshToken, verifyRefreshToken, refreshExpiry, ACCESS_TOKEN_TTL_MS } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
-import { completeChat, configuredModels, isOpenRouterUrl, llmConfigured, llmProviderInfo, modelChain, summarizeFailure } from './llm.js';
+import { completeChat, configuredModels, configuredProviders, isOpenRouterUrl, llmConfigured, llmProviderInfo, llmRouterTelemetry, modelChain, providerCircuitSnapshot, providerPoolConfigured, summarizeFailure } from './llm.js';
 import { registerChatRoutes } from './chat.js';
 import { registerAgoraRoutes } from './agora.js';
 import { registerDiscoveryRoutes } from './discovery/routes.js';
 import { registerSourcesRoutes } from './sources/routes.js';
 import { registerSpacesRoutes } from './spaces/routes.js';
 import { registerMissionsRoutes } from './missions/routes.js';
+import { MemoryCraftRepository, MongoCraftRepository, type CraftRepository } from './craft/repository.js';
+import { craftArticleView, normalizeCraftProfile, registerCraftRoutes } from './craft/routes.js';
 
 // ------------------------------------------------------------------ setup
 
@@ -519,6 +521,40 @@ async function requireUser(req: Request, res: Response) {
 }
 
 /**
+ * Optional auth for guest-open reads (Craft feed). Unlike userFor in demo
+ * mode, a request with no credential at all stays a guest instead of
+ * auto-creating demo-user. Invalid presented credentials also resolve as
+ * guest (null), never falling through to a different identity.
+ */
+async function optionalUser(req: Request): Promise<StoredUser | null> {
+  const hasBearer = Boolean(bearerFromHeader(req.headers.authorization));
+  const demoHeader = currentAuthMode() === 'demo' && Boolean(req.headers['x-demo-user']);
+  const hasCookie = Boolean(cookies(req)[sessionCookie]);
+  if (!hasBearer && !demoHeader && !hasCookie) return null;
+  return userFor(req).catch(() => null);
+}
+
+/** Lazy Craft repository: Mongo when the store is Mongo-backed, else memory. */
+let craftRepositoryPromise: Promise<CraftRepository> | null = null;
+async function getCraftRepository(): Promise<CraftRepository> {
+  if (craftRepositoryPromise) return craftRepositoryPromise;
+  craftRepositoryPromise = (async () => {
+    let db = store.getDatabase?.() as any;
+    if (!db) {
+      await store.connect();
+      db = store.getDatabase?.() as any;
+    }
+    const repo: CraftRepository = db ? new MongoCraftRepository(db) : new MemoryCraftRepository();
+    await repo.init();
+    return repo;
+  })().catch((error) => {
+    craftRepositoryPromise = null;
+    throw error;
+  });
+  return craftRepositoryPromise;
+}
+
+/**
  * CSRF guard for cookie-authenticated mutations (audit M3).
  *
  * Applied globally here (before every route below, including chat/discovery/
@@ -635,6 +671,9 @@ app.get('/health', (_req: Request, res: Response) =>
       byoMode: !isOpenRouterUrl(),
       runtimeSecretConfigured: Boolean(readRuntimeSecret()),
       providerHost: llmProviderInfo().baseHost,
+      providerPoolConfigured: providerPoolConfigured(),
+      providerCount: configuredProviders().length,
+      openCircuits: providerCircuitSnapshot().filter((provider) => provider.state === 'open').length,
     },
   }));
 
@@ -697,6 +736,8 @@ app.get('/api/config/effective', async (req: Request, res: Response) => {
       strongModel: provider.strongModel || null,
       fastModel: provider.fastModel || null,
       chainLength: modelChain().length,
+      providerPoolConfigured: providerPoolConfigured(),
+      telemetry: llmRouterTelemetry(),
     },
     runtime: { url: runtime, secretConfigured: Boolean((process.env.AGENT_RUNTIME_SECRET || '').trim()) },
     curriculum: { topics: curriculumTopics, universes: Object.keys(catalogs) },
@@ -1805,6 +1846,16 @@ const sourcesService = registerSourcesRoutes(app, { store, requireUser, param, n
 const sourcesRepoAccess = { repository: () => sourcesService.init() };
 const spacesService = registerSpacesRoutes(app, { store, requireUser, param, now, runtime, serviceDeps: { discoveryService, sourcesService: sourcesRepoAccess } });
 const missionsService = registerMissionsRoutes(app, { store, requireUser, param, now, runtime, serviceDeps: { discoveryService, sourcesService: sourcesRepoAccess, spacesService } });
+registerCraftRoutes(app, {
+  store,
+  getRepo: getCraftRepository,
+  requireUser,
+  optionalUser,
+  param,
+  now,
+  runtime,
+  runtimeFetch,
+});
 
 // ------------------------------------------- privacy lifecycle (audit M5)
 
@@ -1858,6 +1909,30 @@ app.get('/api/me/export', async (req: Request, res: Response) => {
   const sources = await sourcesService.exportData(user.id).catch(() => ({ error: 'Sources export unavailable.' }));
   const spaces = await spacesService.exportData(user.id).catch(() => ({ error: 'Spaces export unavailable.' }));
   const missions = await missionsService.exportData(user.id).catch(() => ({ error: 'Missions export unavailable.' }));
+  let craft: Record<string, unknown>;
+  try {
+    const craftRepo = await getCraftRepository();
+    const stamp = now();
+    const [craftArticles, craftProfilesAll, craftSessions, craftBlueprintsAll] = await Promise.all([
+      craftRepo.listUserArticles(user.id, { limit: 100 }),
+      craftRepo.listFeedProfiles(),
+      craftRepo.listBuildSessions(user.id, 100),
+      craftRepo.listBuildBlueprints({ limit: 100 }),
+    ]);
+    const craftProfiles = craftProfilesAll.filter((profile) => profile.ownerId === user.id);
+    const craftBlueprints = craftBlueprintsAll.filter((blueprint) => blueprint.ownerId === user.id);
+    if (craftArticles.length >= 100) truncated.push('craft.articles');
+    if (craftSessions.length >= 100) truncated.push('craft.buildSessions');
+    if (craftBlueprints.length >= 100) truncated.push('craft.buildBlueprints');
+    craft = {
+      articles: craftArticles.slice(0, 100).map(craftArticleView),
+      feedProfiles: craftProfiles.slice(0, 100).map((profile) => normalizeCraftProfile(profile, profile.ownerId, profile.goal, stamp)),
+      buildSessions: craftSessions.slice(0, 100),
+      buildBlueprints: craftBlueprints.slice(0, 100),
+    };
+  } catch {
+    craft = { error: 'Craft export unavailable.' };
+  }
   const payload: Record<string, unknown> = {
     exportedAt: now(),
     truncated,
@@ -1888,6 +1963,7 @@ app.get('/api/me/export', async (req: Request, res: Response) => {
     sources,
     spaces,
     missions,
+    craft,
   };
   // Hard 10 MB bound: shed the bulkiest optional lists first, flagging each cut.
   const MAX_EXPORT_BYTES = 10 * 1024 * 1024;
@@ -1895,6 +1971,10 @@ app.get('/api/me/export', async (req: Request, res: Response) => {
     if (Buffer.byteLength(JSON.stringify(payload), 'utf8') <= MAX_EXPORT_BYTES) break;
     payload[key] = key === 'progress' ? [] : [];
     if (!truncated.includes(key)) truncated.push(key);
+  }
+  if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > MAX_EXPORT_BYTES && payload.craft) {
+    payload.craft = { error: 'Craft export omitted for size.' };
+    if (!truncated.includes('craft')) truncated.push('craft');
   }
   res.json(payload);
 });
@@ -1915,6 +1995,8 @@ app.delete('/api/account', async (req: Request, res: Response) => {
   }
   try {
     await discoveryService.deleteAccountData(user.id);
+    const craftRepo = await getCraftRepository();
+    await craftRepo.deleteByOwner(user.id);
   } catch {
     return res.status(500).json({ error: 'Account data could not be deleted — please retry.' });
   }
@@ -3437,7 +3519,7 @@ app.use((error: any, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: 'Something went wrong on our side — please retry.', correlationId: res.locals.correlationId });
 });
 
-export { app, store, discoveryService, sourcesService, spacesService, missionsService };
+export { app, store, discoveryService, sourcesService, spacesService, missionsService, getCraftRepository };
 
 const serverPort = Number(process.env.PORT || 4000);
 if (process.env.NODE_ENV !== 'test') {

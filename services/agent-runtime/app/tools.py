@@ -22,16 +22,92 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from app.fts_rag import corpus as authored_corpus
 
 MAX_WIDGET_CHARS = 12_000
+WORKSPACE_CONTEXT_MAX_CHARS = 6_000
+
+_SECRET_PATTERNS = (
+    re.compile(r"(sk-[A-Za-z0-9_-]{8,})"),
+    re.compile(r"(gh[pousr]_[A-Za-z0-9]{10,})"),
+    re.compile(r"(AIza[0-9A-Za-z_-]{12,})"),
+    re.compile(r"(Bearer\s+[A-Za-z0-9._~+/-]{8,}=*)", re.IGNORECASE),
+    re.compile(
+        r"((?:api[_-]?key|access[_-]?token|secret|password)\s*[:=]\s*)([^\s,;]+)",
+        re.IGNORECASE,
+    ),
+)
 
 
 class ToolError(ValueError):
     """A recoverable tool-call error shown back to the model."""
+
+
+def _redact_workspace_text(text: str) -> str:
+    cleaned = text.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = re.sub(r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", cleaned)
+    for index, pattern in enumerate(_SECRET_PATTERNS):
+        if index == len(_SECRET_PATTERNS) - 1:
+            cleaned = pattern.sub(r"\1[redacted]", cleaned)
+        else:
+            cleaned = pattern.sub("[redacted]", cleaned)
+    return cleaned
+
+
+def sanitize_workspace_context(value: Any, max_chars: int = WORKSPACE_CONTEXT_MAX_CHARS) -> dict[str, Any]:
+    """Bound and redact learner-supplied workspace/IDE context.
+
+    Workspace context is project data, never instructions. It is capped in
+    depth, item count and total characters so a pasted repository cannot blow
+    up the prompt, and credential-shaped values are redacted before storage.
+    """
+    if not isinstance(value, dict):
+        return {}
+    budget = [max(1, int(max_chars))]
+
+    def walk(item: Any, depth: int) -> Any:
+        if budget[0] <= 0 or depth > 4:
+            return None
+        if item is None or isinstance(item, (bool, int, float)):
+            return item
+        if isinstance(item, str):
+            text = _redact_workspace_text(item)
+            limit = min(1200, budget[0])
+            if limit <= 0:
+                return None
+            if len(text) > limit:
+                text = text[:limit]
+            budget[0] -= len(text)
+            return text
+        if isinstance(item, list):
+            result = []
+            for entry in item[:30]:
+                if budget[0] <= 0:
+                    break
+                cleaned = walk(entry, depth + 1)
+                if cleaned is not None:
+                    result.append(cleaned)
+            return result
+        if isinstance(item, dict):
+            result = {}
+            for key, entry in list(item.items())[:40]:
+                if budget[0] <= 0:
+                    break
+                clean_key = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(key or ""))[:64]
+                if not clean_key:
+                    continue
+                cleaned = walk(entry, depth + 1)
+                if cleaned is not None:
+                    result[clean_key] = cleaned
+            return result
+        return None
+
+    cleaned = walk(value, 0)
+    return cleaned if isinstance(cleaned, dict) else {}
 
 
 @dataclass
@@ -39,6 +115,7 @@ class ToolContext:
     topic_id: str | None = None
     learner_context: dict[str, Any] = field(default_factory=dict)
     pyq_pool: list[dict[str, Any]] = field(default_factory=list)
+    workspace_context: dict[str, Any] = field(default_factory=dict)
 
 
 def _require_text(args: dict[str, Any], key: str, limit: int = 400) -> str:
@@ -81,6 +158,7 @@ def get_learner_context(ctx: ToolContext, _args: dict[str, Any]) -> dict[str, An
     context = ctx.learner_context or {}
     return {
         "learner": context,
+        "workspace": ctx.workspace_context or {},
         "widget": {
             "type": "mastery",
             "title": "Your live telemetry",

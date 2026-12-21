@@ -169,6 +169,16 @@ export type StoredChatMessageAttachment = {
   extractedChars: number; extractedText?: string;
   imageDataUrl?: string; width?: number; height?: number;
 };
+/** Inert demo payload relayed from the runtime (html is already sanitised there). */
+export type StoredSandboxDemo = {
+  id: string;
+  kind?: string;
+  title?: string;
+  language?: string;
+  html?: string;
+  sanitized?: boolean;
+  bytes?: number;
+};
 export type StoredChatMessage = {
   id: string; role: 'user' | 'assistant'; content: string; mode?: string;
   widgets?: any[]; createdAt: string;
@@ -178,6 +188,10 @@ export type StoredChatMessage = {
   tutorials?: Array<{ topicId: string; title: string }>;
   /** True when the learner stopped generation mid-answer (partial text kept). */
   stopped?: boolean;
+  /** Sanitised Craft/workspace context the learner sent with this turn. */
+  workspaceContext?: Record<string, unknown>;
+  /** Inert, server-sanitised sandbox demos the runtime returned for this answer. */
+  sandboxDemos?: StoredSandboxDemo[];
 };
 export type StoredChatSession = {
   id: string; ownerId: string; title: string; mode: string; topicId?: string | null;
@@ -283,6 +297,8 @@ export interface Store {
   /** Underlying Mongo Db when backed by Mongo (null in-memory). Discovery uses it for its own collections. */
   getDatabase?(): unknown;
   getUser(id: string): Promise<StoredUser | null>;
+  /** Bounded user list for background workers (field notes, digests). */
+  listUsers(limit?: number): Promise<StoredUser[]>;
   upsertUser(user: StoredUser): Promise<StoredUser>;
   getUserByProvider(provider: string, subject: string): Promise<StoredUser | null>;
   getJob(id: string): Promise<StoredJob | null>;
@@ -477,6 +493,7 @@ class MemoryStore implements Store {
   async close() {}
   getDatabase() { return null; }
   async getUser(id: string) { return this.users.get(id) || null; }
+  async listUsers(limit = 1000) { return [...this.users.values()].slice(0, Math.max(1, Math.min(limit, 5000))); }
   async upsertUser(user: StoredUser) { this.users.set(user.id, user); return user; }
   async getUserByProvider(provider: string, subject: string) {
     return [...this.users.values()].find((u) => u.provider === provider && u.providerSubject === subject) || null;
@@ -1173,6 +1190,7 @@ class MongoRedisStore implements Store {
     await safeCreateIndex(this.database.collection(name), keys, options, name);
   }
   async getUser(id: string) { return await this.database.collection<StoredUser>('users').findOne({ id }, { projection: { _id: 0 } }); }
+  async listUsers(limit = 1000) { return await this.database.collection<StoredUser>('users').find({}, { projection: { _id: 0 } }).limit(Math.max(1, Math.min(limit, 5000))).toArray(); }
   async upsertUser(u: StoredUser) { await this.database.collection<StoredUser>('users').replaceOne({ id: u.id }, u, { upsert: true }); return u; }
   async getUserByProvider(provider: string, providerSubject: string) {
     return await this.database.collection<StoredUser>('users').findOne({ provider, providerSubject }, { projection: { _id: 0 } });
