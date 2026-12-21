@@ -15,7 +15,10 @@ import { makeGuardedFetch } from '../discovery/fetchGuard.js';
 import type { DnsLookupFn } from '../reader.js';
 
 export const CRAFT_FETCH_TIMEOUT_MS = 45_000;
-export const CRAFT_FETCH_MAX_BYTES = 2_000_000;
+/** Absolute ceiling for any Craft fetch (guarded, counted in memory). */
+export const CRAFT_FETCH_MAX_BYTES = 16_000_000;
+/** Default per-request cap: feeds and pages stay small; ATS boards opt up. */
+export const CRAFT_FETCH_DEFAULT_MAX_BYTES = 2_000_000;
 
 export type CraftFetchResult = {
   status: number;
@@ -40,7 +43,7 @@ export type CraftFetchDeps = {
 
 export function makeCraftFetch(deps: CraftFetchDeps = {}): CraftFetch {
   const defaultTimeout = deps.timeoutMs ?? CRAFT_FETCH_TIMEOUT_MS;
-  const defaultMaxBytes = deps.maxBytes ?? CRAFT_FETCH_MAX_BYTES;
+  const defaultMaxBytes = deps.maxBytes ?? CRAFT_FETCH_DEFAULT_MAX_BYTES;
   return async function craftFetch(url, opts = {}) {
     const timeoutMs = Math.max(1_000, Math.min(opts.timeoutMs ?? defaultTimeout, CRAFT_FETCH_TIMEOUT_MS));
     const maxBytes = Math.max(1_024, Math.min(opts.maxBytes ?? defaultMaxBytes, CRAFT_FETCH_MAX_BYTES));

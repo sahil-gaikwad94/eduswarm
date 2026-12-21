@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import type { CraftRepository } from './repository.js';
 import { syncCraftRegistry } from './config.js';
-import { makeCraftFetch, type CraftFetch } from './http.js';
+import { CRAFT_FETCH_MAX_BYTES, makeCraftFetch, type CraftFetch } from './http.js';
 import {
   CRAFT_MAX_TEXT,
   JOB_TTL_DAYS,
@@ -591,7 +591,12 @@ export async function runJobIngestion(repo: CraftRepository, options: JobWorkerO
           let ok = false;
           for (const url of endpoints) {
             try {
-              const response = await fetchFn(url, { headers: { accept: 'application/json' } });
+              // ATS boards ship every posting with its description; Stripe
+              // (~5.8 MB) and OpenAI (~15 MB) exceed the default page cap.
+              const response = await fetchFn(url, {
+                headers: { accept: 'application/json' },
+                maxBytes: CRAFT_FETCH_MAX_BYTES,
+              });
               if (response.status < 200 || response.status >= 300) {
                 lastError = `HTTP ${response.status}`;
                 continue;

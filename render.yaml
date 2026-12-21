@@ -233,3 +233,31 @@ services:
     envVars:
       - key: VITE_API_URL
         value: https://eduswarm-api.onrender.com
+
+  # ---------------------------------------------------------------- Craft
+  # Craft Read shows what these workers put into the SAME Mongo the API reads.
+  # Nothing else populates it in production: the GitHub ingestion workflow only
+  # writes to a throwaway Mongo inside its own runner. Without a cron (or one
+  # manual worker run) the edition stays empty. Set MONGODB_URI on each cron to
+  # the API's database URI; CRAFT_FEED_SOURCES / CRAFT_JOB_COMPANIES are
+  # optional (the defaults seed themselves when the registry is empty).
+  - type: cron
+    name: eduswarm-craft-feeds
+    runtime: node
+    schedule: "0 */8 * * *"
+    rootDir: apps/api
+    buildCommand: npm install && npm run build
+    command: sh -c 'test -n "$MONGODB_URI" || { echo "MONGODB_URI is required"; exit 1; }; node dist/craft/workerCli.js feeds'
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+  - type: cron
+    name: eduswarm-craft-jobs
+    runtime: node
+    schedule: "30 4 * * *"
+    rootDir: apps/api
+    buildCommand: npm install && npm run build
+    command: sh -c 'test -n "$MONGODB_URI" || { echo "MONGODB_URI is required"; exit 1; }; node dist/craft/workerCli.js jobs'
+    envVars:
+      - key: MONGODB_URI
+        sync: false

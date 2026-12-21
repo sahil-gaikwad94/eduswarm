@@ -52,7 +52,6 @@ export function defaultFeedSourceSpecs(): FeedSourceSpec[] {
     { id: 'netflix-tech', name: 'Netflix Tech Blog', kind: 'rss', url: 'https://netflixtechblog.com/feed', tags: ['systems', 'engineering'], weight: 1.0 },
     { id: 'cloudflare-blog', name: 'Cloudflare Blog', kind: 'rss', url: 'https://blog.cloudflare.com/rss/', tags: ['networking', 'security'], weight: 1.0 },
     { id: 'github-blog', name: 'GitHub Engineering', kind: 'atom', url: 'https://github.blog/engineering/feed/', tags: ['engineering', 'developer-tools'], weight: 1.0 },
-    { id: 'uber-eng', name: 'Uber Engineering', kind: 'rss', url: 'https://www.uber.com/blog/engineering/rss/', tags: ['systems', 'data'], weight: 0.95 },
     { id: 'google-research', name: 'Google Research Blog', kind: 'rss', url: 'https://research.google/blog/rss/', tags: ['research', 'ml'], weight: 0.95 },
   ];
 }
@@ -63,7 +62,6 @@ export function defaultJobCompanySpecs(): JobSourceSpec[] {
     { id: 'greenhouse:stripe', name: 'Stripe', provider: 'greenhouse', token: 'stripe', tags: ['fintech', 'backend'] },
     { id: 'ashby:openai', name: 'OpenAI', provider: 'ashby', token: 'openai', tags: ['ai', 'research'] },
     { id: 'ashby:ramp', name: 'Ramp', provider: 'ashby', token: 'ramp', tags: ['fintech'] },
-    { id: 'lever:netflix', name: 'Netflix', provider: 'lever', token: 'netflix', tags: ['media', 'distributed'] },
     { id: 'workable:eduswarm', name: 'Workable example board', provider: 'workable', token: 'eduswarm', tags: ['example'], enabled: false },
     { id: 'smartrecruiters:visa', name: 'SmartRecruiters example board', provider: 'smartrecruiters', token: 'Visa', tags: ['example'], enabled: false },
     { id: 'remotive', name: 'Remotive remote jobs', provider: 'remotive', token: 'all', tags: ['remote'] },

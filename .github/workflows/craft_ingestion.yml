@@ -1,11 +1,16 @@
 name: Craft ingestion
 
-# Zero-cost Craft background work on the platform's public data:
-#   - feeds every 8 hours (RSS/Atom/JSON engineering sources)
-#   - job boards once a day
-#   - monthly field notes nightly (idempotent: one note per learner/goal/month)
-# Run leases in `craft_runs` make overlapping invocations a no-op, and the
-# concurrency group serialises them anyway. Manual dispatch runs any mode.
+# Craft ingestion SMOKE TEST against a runner-local Mongo.
+#
+# This does NOT populate the deployed app's database: the service containers
+# below are throwaway, so the ingested rows vanish with the runner. Production
+# content comes from the Render cron jobs in render.yaml (eduswarm-craft-feeds
+# / eduswarm-craft-jobs), which point at the API's real Mongo.
+#
+# What this workflow does verify, for free:
+#   - every configured feed source / ATS board still answers and parses;
+#   - run leases in `craft_runs` make overlapping invocations a no-op;
+#   - the worker CLI exits cleanly in feeds / jobs / notes / all modes.
 on:
   schedule:
     - cron: '0 */8 * * *'
