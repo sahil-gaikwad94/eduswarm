@@ -68,6 +68,7 @@ import { registerSpacesRoutes } from './spaces/routes.js';
 import { registerMissionsRoutes } from './missions/routes.js';
 import { MemoryCraftRepository, MongoCraftRepository, type CraftRepository } from './craft/repository.js';
 import { craftArticleView, normalizeCraftProfile, registerCraftRoutes } from './craft/routes.js';
+import { ensureCraftContent } from './craft/bootstrap.js';
 
 // ------------------------------------------------------------------ setup
 
@@ -3540,6 +3541,22 @@ if (process.env.NODE_ENV !== 'test') {
     .then(() => app.listen(serverPort, () => {
       const info = llmProviderInfo();
       console.log(`EduSwarm API listening on ${serverPort} | llm=${info.baseHost} strong=${info.strongModel || '(discover)'} fast=${info.fastModel || '(none)'}`);
+      // Self-healing Craft content: a fresh deployment has no editorial pool
+      // and no worker, so Read would be empty for every learner. Runs in the
+      // background only (boot never waits on the network); the run lease in
+      // `craft_runs` makes it a no-op on every other instance.
+      const autoIngest = process.env.CRAFT_AUTO_INGEST === '1'
+        || (process.env.CRAFT_AUTO_INGEST !== '0' && process.env.NODE_ENV === 'production');
+      if (!autoIngest) return;
+      void getCraftRepository()
+        .then((repo) => ensureCraftContent(repo))
+        .then(({ feeds, jobs }) => {
+          if (feeds || jobs) console.log(JSON.stringify({ kind: 'craft_bootstrap_ingested', feeds, jobs }));
+        })
+        .catch((error) => console.error(JSON.stringify({
+          kind: 'craft_bootstrap_failed',
+          error: String((error as Error)?.message || error).slice(0, 300),
+        })));
     }))
     .catch((error) => { console.error('API startup failed', error); process.exit(1); });
 }

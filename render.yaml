@@ -238,9 +238,9 @@ services:
   # Craft Read shows what these workers put into the SAME Mongo the API reads.
   # Nothing else populates it in production: the GitHub ingestion workflow only
   # writes to a throwaway Mongo inside its own runner. Without a cron (or one
-  # manual worker run) the edition stays empty. Set MONGODB_URI on each cron to
-  # the API's database URI; CRAFT_FEED_SOURCES / CRAFT_JOB_COMPANIES are
-  # optional (the defaults seed themselves when the registry is empty).
+  # manual worker run) the edition stays empty. The crons inherit the API's
+  # MONGODB_URI, so syncing the blueprint is enough; CRAFT_FEED_SOURCES /
+  # CRAFT_JOB_COMPANIES are optional (defaults seed when the registry is empty).
   - type: cron
     name: eduswarm-craft-feeds
     runtime: node
@@ -249,8 +249,12 @@ services:
     buildCommand: npm install && npm run build
     command: sh -c 'test -n "$MONGODB_URI" || { echo "MONGODB_URI is required"; exit 1; }; node dist/craft/workerCli.js feeds'
     envVars:
+      # Same database as the API: inherited, so there is nothing to retype.
       - key: MONGODB_URI
-        sync: false
+        fromService:
+          name: eduswarm-api
+          type: web
+          envVarKey: MONGODB_URI
   - type: cron
     name: eduswarm-craft-jobs
     runtime: node
@@ -260,4 +264,7 @@ services:
     command: sh -c 'test -n "$MONGODB_URI" || { echo "MONGODB_URI is required"; exit 1; }; node dist/craft/workerCli.js jobs'
     envVars:
       - key: MONGODB_URI
-        sync: false
+        fromService:
+          name: eduswarm-api
+          type: web
+          envVarKey: MONGODB_URI
