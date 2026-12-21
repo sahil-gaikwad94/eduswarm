@@ -1,12 +1,13 @@
 /**
  * Mobile dock (5.0 Tide IA): four destinations + the centre Ask action.
- * Home · Practice · (Ask orb) · Reads · Profile. The Ask orb is an ACTION,
+ * Home · Practice · (Ask orb) · Craft · Profile. The Ask orb is an ACTION,
  * not a fifth destination: raised, filled coral, never selected, no shared
  * pill — it opens the Dean drawer over the current tab (REDESIGN-5.0 §3).
  * Signed-out, Profile reads "Log in" (Airbnb rule); Ask stays visible and
  * prompts sign-in inside the sheet. Hidden on the full-screen chat page,
  * which owns the bottom composer edge.
  */
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Compass, Home, User, Zap } from 'lucide-react';
 import { useApp } from '../store';
@@ -22,6 +23,38 @@ const ITEMS: Array<{ page: Page; label: string; icon: React.ReactNode; active: (
 
 export function Dock() {
   const { page, navigate, dashboard, guest } = useApp();
+  const [hidden, setHidden] = useState(false);
+
+  // Smart dock: reading down hides the bar after 120px; any upward scroll
+  // brings it straight back, and a page change resets it.
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let down = 0;
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const y = window.scrollY;
+      const delta = y - lastY;
+      lastY = y;
+      if (y < 48) { down = 0; setHidden(false); return; }
+      if (delta > 0) {
+        down += delta;
+        if (down > 120) setHidden(true);
+      } else if (delta < 0) {
+        down = 0;
+        setHidden(false);
+      }
+    };
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(update);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  useEffect(() => { setHidden(false); }, [page]);
+
   if (page === 'chat') return null;
   const readsActive = page === 'discover' || page === 'library' || page === 'sources';
   const profileActive = page === 'profile' || page === 'progress';
@@ -51,11 +84,19 @@ export function Dock() {
   );
 
   return (
-    <nav className="dock" aria-label="Primary">
+    <motion.nav
+      className="dock"
+      aria-label="Primary"
+      aria-hidden={hidden || undefined}
+      inert={hidden || undefined}
+      style={{ x: '-50%' }}
+      animate={{ y: hidden ? '110%' : '0%' }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+    >
       {ITEMS.map((item) => tab(item.page, item.label, item.icon, item.active(page), item.page === 'practice' && dueBadge))}
       <AskOrb variant="dock" />
-      {tab('discover', 'Reads', <Compass />, readsActive)}
+      {tab('discover', 'Craft', <Compass />, readsActive)}
       {tab('profile', guest ? 'Log in' : 'Profile', <User />, profileActive && !guest)}
-    </nav>
+    </motion.nav>
   );
 }

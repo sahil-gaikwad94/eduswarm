@@ -7,18 +7,19 @@
  * the drawer never loses the thread.
  */
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUp, ArrowUpRight, BookOpen, Brain, BrainCircuit, Check, ChevronDown, GraduationCap, Mic, Paperclip, RotateCcw, Square, Wrench, X, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowUp, ArrowUpRight, BookOpen, Brain, BrainCircuit, Check, ChevronDown, GraduationCap, Hammer, Mic, Paperclip, RotateCcw, Square, Wrench, X, Zap } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
 import { postSse } from '../lib/sse';
 import { useDictation } from '../lib/speech';
 import { cx } from '../lib/format';
-import { useApp } from '../app/store';
+import { useApp, type CraftChatContext } from '../app/store';
 import { RichText } from './RichText';
 import { ChatWidgetCard, type ChatWidget } from './ChatWidgets';
 import { ChatDropOverlay, MessageAttachments, StagedFileChips, StagedTutorialChips } from './ChatAttachments';
 import { TutorialPicker } from './TutorialPicker';
 import { AgentBadge } from './AgentBadge';
 import { CopyButton } from './primitives';
+import { SandboxDemoCard, type SandboxDemoData } from '../features/ask/InlineSandboxBlock';
 import {
   ATTACH_ACCEPT, MAX_ATTACHMENTS_PER_MESSAGE, attachmentErrorMessage, classifyFile,
   dragCarriesFiles, filesFromDataTransfer, uploadAttachment,
@@ -46,6 +47,7 @@ export type DeanMessage = {
   regenerating?: boolean;
   attachments?: DeanAttachmentRef[];
   tutorials?: DeanTutorialRef[];
+  sandboxDemos?: SandboxDemoData[];
 };
 
 const MODES: Array<{ id: ChatMode; label: string; hint: string; icon: React.ReactNode }> = [
@@ -90,6 +92,9 @@ function errorHeading(message?: string): string {
 
 let localId = 0;
 const nextId = () => `m-${Date.now()}-${(localId += 1)}`;
+
+/** An answer can be text, an inert sandbox demo, or both. */
+const hasAnswer = (message: DeanMessage) => Boolean(message.content) || Boolean(message.sandboxDemos?.length);
 
 /**
  * The Dean's reasoning trace, AI-app style: an expandable block above the
@@ -146,6 +151,7 @@ type StreamState = { sawEvent: boolean; firstDelta: boolean; errorEvent: boolean
 export function DeanChat({
   topicId, passage, sessionId, onSession, onClearPassage, className, autoFocus,
   topicTitle: topicTitleProp, initialTutorialIds, onClearContext, onTutorialsChange,
+  craftContext, onClearCraft,
 }: {
   topicId?: string;
   passage?: string;
@@ -158,6 +164,8 @@ export function DeanChat({
   initialTutorialIds?: string[];
   onClearContext?: () => void;
   onTutorialsChange?: (ids: string[]) => void;
+  craftContext?: CraftChatContext;
+  onClearCraft?: () => void;
 }) {
   const { topics } = useApp();
   const [messages, setMessages] = useState<DeanMessage[]>([]);
@@ -237,6 +245,7 @@ export function DeanChat({
           tutorials: (message.tutorials || []).map((tutorial: any) => ({
             topicId: tutorial.topicId, title: tutorial.title, module: tutorial.module,
           })),
+          sandboxDemos: Array.isArray(message.sandboxDemos) ? message.sandboxDemos : [],
         })));
       })
       .catch(() => { if (alive) setError('That chat could not be loaded.'); });
@@ -444,6 +453,16 @@ export function DeanChat({
         case 'ui_widget':
           if (data?.widget) patchAssistant((message) => ({ ...message, widgets: [...(message.widgets || []), data.widget] }));
           break;
+        case 'sandbox_demo': {
+          const demo = data?.demo as SandboxDemoData | undefined;
+          if (!demo?.id) break;
+          patchAssistant((message) => (
+            (message.sandboxDemos || []).some((entry) => entry.id === demo.id)
+              ? message
+              : { ...message, sandboxDemos: [...(message.sandboxDemos || []), demo].slice(0, 4) }
+          ));
+          break;
+        }
         case 'text_delta':
           if (data?.text) {
             state.firstDelta = true;
@@ -465,7 +484,7 @@ export function DeanChat({
           break;
         }
         case 'done':
-          patchAssistant((message) => ({ ...message, streaming: false, error: !message.content }));
+          patchAssistant((message) => ({ ...message, streaming: false, error: !hasAnswer(message) }));
           break;
         default:
           break;
@@ -517,7 +536,7 @@ export function DeanChat({
         updateStagedFiles((prev) => prev.filter((file) => file.status === 'error'));
         setStagedTutorials([]);
         if (onClearContext) onClearContext();
-        else { onClearPassage?.(); onTutorialsChange?.([]); }
+        else { onClearPassage?.(); onTutorialsChange?.([]); onClearCraft?.(); }
       }
       await streamInto(
         assistantId,
@@ -526,10 +545,11 @@ export function DeanChat({
           content, mode, hintLevel, passage: passage || undefined,
           ...(ready.length ? { attachmentIds: ready.map((file) => file.attachmentId) } : {}),
           ...(tuts.length ? { tutorialIds: tuts.map((tutorial) => tutorial.topicId) } : {}),
+          ...(craftContext ? { craftContext } : {}),
         },
         streamState, false, controller.signal,
       );
-      patchById((message) => ({ ...message, streaming: false, error: !message.content }));
+      patchById((message) => ({ ...message, streaming: false, error: !hasAnswer(message) }));
       setAnnounce(streamState.errorEvent && !streamState.text ? 'Dean’s reply failed — Retry available' : 'Reply complete');
     } catch (caught: any) {
       if (caught?.name === 'AbortError') {
@@ -584,7 +604,7 @@ export function DeanChat({
     setAnnounce('Dean is answering…');
     if (ghost) {
       setMessages((prev) => prev.map((message) => (message.id === ghost.id
-        ? { ...message, regenerating: true, streaming: true, stopped: false, error: false, errorText: undefined }
+        ? { ...message, regenerating: true, streaming: true, stopped: false, error: false, errorText: undefined, sandboxDemos: [] }
         : message)));
     } else {
       setMessages((prev) => [...prev, { id: assistantId, role: 'assistant', content: '', streaming: true, widgets: [] }]);
@@ -600,7 +620,7 @@ export function DeanChat({
       await streamInto(
         assistantId,
         `/api/chat/sessions/${encodeURIComponent(session.current)}/messages`,
-        { regenerate: true, mode, hintLevel, passage: passage || undefined },
+        { regenerate: true, mode, hintLevel, passage: passage || undefined, ...(craftContext ? { craftContext } : {}) },
         streamState, Boolean(ghost), controller.signal,
       );
       if (ghost && !streamState.firstDelta) {
@@ -615,7 +635,7 @@ export function DeanChat({
         }));
         setAnnounce('Dean’s reply failed — Retry available');
       } else {
-        patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !message.content }));
+        patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !hasAnswer(message) }));
         setAnnounce(streamState.errorEvent && !streamState.text ? 'Dean’s reply failed — Retry available' : 'Reply complete');
       }
     } catch (caught: any) {
@@ -779,6 +799,21 @@ export function DeanChat({
         </div>
       )}
 
+      {craftContext && (
+        <div className="dean-passage dean-craft-context">
+          <span className="dean-passage-tag"><Hammer size={12} aria-hidden /> Craft</span>
+          <span className="dean-passage-text">
+            <b>{craftContext.title || 'Craft card'}</b>
+            {craftContext.kind ? ` · ${craftContext.kind.replace(/_/g, ' ')}` : ''}
+          </span>
+          {onClearCraft && (
+            <button type="button" className="icon-btn dean-passage-clear" onClick={onClearCraft} aria-label="Remove Craft context">
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      )}
+
       {passage && (
         <div className="dean-passage">
           <span className="dean-passage-tag"><Paperclip size={12} aria-hidden /> Passage</span>
@@ -869,6 +904,9 @@ export function DeanChat({
                 )}
                 {(message.widgets || []).map((widget, widgetIndex) => (
                   <ChatWidgetCard key={`${message.id}-w-${widgetIndex}`} widget={widget} topicId={topicId} />
+                ))}
+                {(message.sandboxDemos || []).map((demo) => (
+                  <SandboxDemoCard key={`${message.id}-demo-${demo.id}`} demo={demo} />
                 ))}
               </div>
               {(message.content || message.error || message.stopped || message.errorText) && (

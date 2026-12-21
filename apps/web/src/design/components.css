@@ -319,6 +319,16 @@
   .toast-close:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
   .toast-close:focus-visible { outline: none; opacity: 1; box-shadow: 0 0 0 2px currentColor inset; }
   .toast-close svg { width: 12px; height: 12px; }
+  .toast-action {
+    position: relative; z-index: 1; flex: none;
+    height: 26px; padding: 0 11px; margin-left: 2px;
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, currentColor 16%, transparent);
+    color: inherit; font-size: var(--text-xs); font-weight: 800;
+    transition: background-color 120ms var(--ease-out);
+  }
+  .toast-action:hover { background: color-mix(in srgb, currentColor 26%, transparent); }
+  .toast-action:focus-visible { outline: none; box-shadow: 0 0 0 2px currentColor inset; }
   .toast-bar {
     position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
     background: currentColor; opacity: 0.3; transform-origin: left center;

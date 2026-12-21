@@ -17,7 +17,7 @@ const Mistakes = lazy(() => import('./Mistakes').then((m) => ({ default: m.Mista
 const Practice = lazy(() => import('./Practice').then((m) => ({ default: m.Practice })));
 const Profile = lazy(() => import('./Profile').then((m) => ({ default: m.Profile })));
 const Progress = lazy(() => import('./Progress').then((m) => ({ default: m.Progress })));
-const Discover = lazy(() => import('./Discover').then((m) => ({ default: m.Discover })));
+const Craft = lazy(() => import('./Craft').then((m) => ({ default: m.Craft })));
 const Sources = lazy(() => import('./Sources').then((m) => ({ default: m.Sources })));
 const Agora = lazy(() => import('./Agora').then((m) => ({ default: m.Agora })));
 const MissionsPage = lazy(() => import('./Missions').then((m) => ({ default: m.MissionsPage })));
@@ -85,7 +85,7 @@ function RoutedPage({ page }: { page: ReturnType<typeof useApp>['page'] }) {
     case 'kit-practice': return <Practice />;
     case 'mistakes': return <Mistakes />;
     case 'discover':
-    case 'library': return <Discover />;
+    case 'library': return <Craft />;
     case 'sources': return <Sources />;
     case 'chat': return <SwarmChatPage />;
     case 'progress': return <Progress />;

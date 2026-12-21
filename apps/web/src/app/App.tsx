@@ -1,6 +1,5 @@
 /** Root: boot → landing / onboarding / app shell, with overlays on top. */
 import { useEffect, useRef } from 'react';
-import { AnimatePresence } from 'framer-motion';
 import { AppProvider, useApp } from './store';
 import { PageTransition } from '../motion/primitives';
 import { ToastProvider } from '../components/primitives';
@@ -36,14 +35,14 @@ function Root() {
       {view === 'onboarding' && <Onboarding />}
       {view === 'app' && (
         <Shell>
-          {/* mode="sync" (5.0): "wait" could strand an entering lazy page at
-              its exit values (opacity 0) when the chunk resolved after the
-              exit completed. Sync crossfades and mounts immediately. */}
-          <AnimatePresence mode="sync" initial={false}>
-            <PageTransition key={page === 'lesson' ? `lesson:${selected?.id || ''}` : page}>
-              <Pages />
-            </PageTransition>
-          </AnimatePresence>
+          {/* Entrance-only page transition: AnimatePresence kept completed
+              exits mounted (the exiting wrapper re-rendered the NEW page and
+              never unmounted), so every navigation left an invisible duplicate
+              page with live effects. The keyed remount still plays the spring
+              entrance; the outgoing page unmounts synchronously. */}
+          <PageTransition key={page === 'lesson' ? `lesson:${selected?.id || ''}` : page}>
+            <Pages />
+          </PageTransition>
         </Shell>
       )}
       <SignInSheet />

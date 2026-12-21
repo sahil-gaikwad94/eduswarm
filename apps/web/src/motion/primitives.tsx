@@ -61,7 +61,6 @@ export function PageTransition({ children, className }: { children: React.ReactN
       className={cx('page', className)}
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8, transition: { duration: 0.16, ease: EASE_OUT } }}
       transition={reduced ? { duration: 0.12 } : SPRING.settle}
     >
       {children}

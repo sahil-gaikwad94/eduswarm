@@ -517,8 +517,10 @@ export function Avatar({ name, src, size = '', hue, className }: { name?: string
 /* ----------------------------------------------------------------- toast */
 
 type ToastTone = 'default' | 'success' | 'error' | 'flame';
-type ToastInput = { text: string; tone?: ToastTone; icon?: React.ReactNode };
+type ToastAction = { label: string; onClick: () => void };
+type ToastInput = { text: string; tone?: ToastTone; icon?: React.ReactNode; action?: ToastAction; durationMs?: number };
 type ToastItem = ToastInput & { id: number };
+const TOAST_DEFAULT_MS = 3400;
 
 const ToastContext = createContext<{ toast: (input: ToastInput) => void }>({ toast: () => {} });
 export const useToast = () => useContext(ToastContext);
@@ -537,14 +539,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const toast = useCallback((input: ToastInput) => {
     const id = nextId.current++;
+    const duration = Math.max(1200, input.durationMs ?? TOAST_DEFAULT_MS);
     setItems((prev) => [...prev.slice(-3), { ...input, id }]);
     timers.current.set(id, window.setTimeout(() => {
       timers.current.delete(id);
       setItems((prev) => prev.filter((item) => item.id !== id));
-    }, 3400));
+    }, duration));
   }, []);
 
-  useEffect(() => () => { timers.current.forEach((timer) => window.clearTimeout(timer)); }, []);
+  useEffect(() => () => {
+    timers.current.forEach((timer) => window.clearTimeout(timer));
+    timers.current.clear();
+  }, []);
 
   const value = useMemo(() => ({ toast }), [toast]);
 
@@ -565,10 +571,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             >
               {item.icon}
               <span>{item.text}</span>
+              {item.action && (
+                <button
+                  type="button"
+                  className="toast-action"
+                  onClick={() => { dismiss(item.id); item.action?.onClick(); }}
+                >
+                  {item.action.label}
+                </button>
+              )}
               <button type="button" className="toast-close" onClick={() => dismiss(item.id)} aria-label="Dismiss">
                 <X size={12} aria-hidden />
               </button>
-              {!reduced && <motion.span className="toast-bar" aria-hidden initial={{ scaleX: 1 }} animate={{ scaleX: 0 }} transition={{ duration: 3.4, ease: 'linear' }} />}
+              {!reduced && <motion.span className="toast-bar" aria-hidden initial={{ scaleX: 1 }} animate={{ scaleX: 0 }} transition={{ duration: Math.max(1.2, (item.durationMs ?? TOAST_DEFAULT_MS) / 1000), ease: 'linear' }} />}
             </motion.div>
           ))}
         </AnimatePresence>

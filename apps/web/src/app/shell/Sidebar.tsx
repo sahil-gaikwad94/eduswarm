@@ -108,7 +108,7 @@ export function Sidebar() {
       <nav className="nav-group" aria-label="Primary">
         <NavItem page="dashboard" icon={<Home />} label="Home" active={(c) => c === 'dashboard' || c === 'lesson'} />
         <NavItem page="practice" icon={<Zap />} label="Practice" badge={practiceBadge} active={(c) => c === 'practice' || c === 'mistakes'} />
-        <NavItem page="discover" icon={<Compass />} label="Reads" active={(c) => c === 'discover' || c === 'library' || c === 'sources'} />
+        <NavItem page="discover" icon={<Compass />} label="Craft" active={(c) => c === 'discover' || c === 'library' || c === 'sources'} />
         <NavItem page="profile" icon={<User />} label={guest ? 'Log in' : 'Profile'} active={(c) => c === 'profile' || c === 'progress'} />
       </nav>
 

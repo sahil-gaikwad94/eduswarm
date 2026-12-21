@@ -122,7 +122,7 @@ export function SearchPalette() {
       nav('practice', 'Practice', 'Quests, drills, challenges and community', 'practice', <Zap />, 'practice arena agora quest drills quiz kit-practice skirmish mock'),
       nav('plan', 'Study plan', 'Today’s time-boxed mission', 'plan', <Target />, 'plan mission today'),
       nav('mistakes', 'Mistakes', 'Rematches for missed questions', 'mistakes', <Wrench />, 'mistakes rematch weak'),
-      nav('discover', 'Discover', 'Your personalized edition', 'discover', <Compass />, 'discover feed explore'),
+      nav('discover', 'Craft', 'Your editorial Read | Build workspace', 'discover', <Compass />, 'craft discover feed explore read build'),
       nav('sources', 'Source Library', 'Import a source and learn from it', 'sources', <Library />, 'sources library import upload'),
       nav('missions', 'Missions', 'Outcome journeys with evidence steps', 'missions', <Target />, 'missions outcome plan steps evidence'),
       nav('chat', 'Ask the Dean', 'Chat with files and tutorials', 'chat', <Sparkles />, 'dean chat ask tutor',),

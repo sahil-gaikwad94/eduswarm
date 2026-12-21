@@ -61,7 +61,64 @@ export function clearPracticePreselect(): void {
   } catch { /* private mode */ }
 }
 
-export type ChatContext = { topicId?: string; passage?: string; tutorialIds?: string[] };
+/** A Craft card handed to Ask the Dean: bounded, text-only, never markup. */
+export type CraftChatContext = {
+  source: 'craft';
+  itemId?: string;
+  kind?: string;
+  title?: string;
+  summary?: string;
+  url?: string;
+  tags?: string[];
+};
+export type ChatContext = { topicId?: string; passage?: string; tutorialIds?: string[]; craft?: CraftChatContext };
+
+const PENDING_CHAT_KEY = 'eduswarm.chat.pending';
+
+/** Handoff survives a Google round-trip: the redirect reloads the app, so the
+ *  pending context rides in sessionStorage until a signed-in boot resumes it. */
+function readPendingChat(): ChatContext | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_CHAT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    // Storage is untrusted input: normalise before it reaches React state.
+    const passage = typeof parsed.passage === 'string' ? parsed.passage.slice(0, 3000) : undefined;
+    const tutorialIds = Array.isArray(parsed.tutorialIds)
+      ? parsed.tutorialIds.filter((id: unknown): id is string => typeof id === 'string').slice(0, 3)
+      : undefined;
+    const topicId = typeof parsed.topicId === 'string' ? parsed.topicId.slice(0, 200) : undefined;
+    const craft = cleanCraftContext(parsed.craft);
+    if (!passage && !tutorialIds?.length && !topicId && !craft) return null;
+    return { passage, tutorialIds, topicId, craft };
+  } catch { return null; }
+}
+function rememberPendingChat(context: ChatContext | null): void {
+  try {
+    if (context) sessionStorage.setItem(PENDING_CHAT_KEY, JSON.stringify(context));
+    else sessionStorage.removeItem(PENDING_CHAT_KEY);
+  } catch { /* private mode: the in-memory handoff still works */ }
+}
+function cleanChatText(value: unknown, max: number): string | undefined {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+  return text ? text.slice(0, max) : undefined;
+}
+function cleanCraftContext(input?: CraftChatContext): CraftChatContext | undefined {
+  if (!input || input.source !== 'craft') return undefined;
+  const tags = Array.isArray(input.tags)
+    ? input.tags.map((tag) => cleanChatText(tag, 40)).filter((tag): tag is string => Boolean(tag)).slice(0, 8)
+    : [];
+  return {
+    source: 'craft',
+    itemId: cleanChatText(input.itemId, 120),
+    kind: cleanChatText(input.kind, 32),
+    title: cleanChatText(input.title, 300),
+    summary: cleanChatText(input.summary, 800),
+    url: cleanChatText(input.url, 2048),
+    ...(tags.length ? { tags } : {}),
+  };
+}
 
 function stored(key: string, fallback = ''): string {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
@@ -136,6 +193,7 @@ export type AppState = {
   backFromChat: () => void;
   clearChatPassage: () => void;
   clearChatContext: () => void;
+  clearChatCraft: () => void;
   setChatTutorials: (ids: string[]) => void;
   setChatSession: (id: string) => void;
   dismissGuestNote: () => void;
@@ -406,10 +464,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // passage (or the open lesson) as context.
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') {
         event.preventDefault();
-        if (guestRef.current) { setSignInOpen(true); return; }
+        const selection = String(window.getSelection()?.toString() || '').trim().slice(0, 3000);
+        if (guestRef.current) {
+          // Park the context through sign-in rather than dropping it.
+          rememberPendingChat({ passage: selection || undefined, topicId: selectedRef.current?.id });
+          setSignInOpen(true);
+          return;
+        }
         if (pageRef.current === 'chat') { setPage(chatBackRef.current === 'chat' ? 'dashboard' : chatBackRef.current); return; }
         if (!CHAT_PAGES.has(pageRef.current)) return;
-        const selection = String(window.getSelection()?.toString() || '').trim().slice(0, 3000);
         setChatContext({ passage: selection || undefined, topicId: selectedRef.current?.id });
         chatBackRef.current = pageRef.current;
         setChatOpen(false);
@@ -418,6 +481,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // A Craft card (or passage) parked before sign-in resumes here once the
+  // learner is really signed in — including after a Google round-trip reload.
+  useEffect(() => {
+    // Wait for a real signed-in app surface: a parked handoff must not jump
+    // ahead of onboarding or a landing screen.
+    if (guest || !user || view !== 'app') return;
+    const pending = readPendingChat();
+    if (!pending) return;
+    rememberPendingChat(null);
+    setChatContext(pending);
+    if (pageRef.current !== 'chat') chatBackRef.current = pageRef.current;
+    setPage('chat');
+  }, [guest, user, view, setPage]);
+
+  /** Closing the sign-in sheet without signing in drops a parked handoff. */
+  const openSignIn = useCallback((open: boolean) => {
+    setSignInOpen(open);
+    if (!open) rememberPendingChat(null);
   }, []);
 
   const retry = useCallback(() => { void boot(goalRef.current); }, [boot]);
@@ -618,14 +701,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [requireAccount]);
 
   /** Signed-in learners go straight in; first-timers meet the onboarding stepper. */
-  const proceed = useCallback(() => {
+  const proceed = useCallback((nextUser?: User | null) => {
     setSignInOpen(false);
-    const ready = Boolean(user?.goals?.length) || stored(ONBOARDED_KEY) === '1';
+    const person = nextUser ?? userRef.current;
+    const ready = Boolean(person?.goals?.length) || stored(ONBOARDED_KEY) === '1';
     setView(ready ? 'app' : 'onboarding');
-  }, [user]);
+  }, []);
 
   const signIn = useCallback(() => {
-    if ((auth?.mode || auth?.authMode) === 'demo') { proceed(); return; }
+    const mode = auth?.mode || auth?.authMode;
+    if (mode === 'demo') {
+      if (guestRef.current) {
+        // A guest is a local reading shell; "sign in" swaps in the real demo
+        // session before continuing so gated writes (and a parked chat
+        // handoff) work afterwards.
+        setGuest(false);
+        remember(GUEST_KEY, null);
+        apiGet('/api/session')
+          .then((session) => {
+            const me = (session?.user as User) || null;
+            if (me) setUser(me);
+            proceed(me);
+          })
+          .catch(() => proceed());
+        return;
+      }
+      proceed();
+      return;
+    }
     remember('eduswarm.auth.attemptedAt', String(Date.now()));
     window.location.assign(`${API}/auth/google`);
   }, [auth, proceed]);
@@ -636,6 +739,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try { await apiPost('/auth/logout', { refreshToken }); } catch { /* cookie clearing is best-effort */ }
     await clearSignOutCaches().catch(() => undefined);
     clearTokens();
+    // A shared browser must not hand the next account the previous one's
+    // parked Dean context or chat session.
+    rememberPendingChat(null);
+    setChatContext(null);
+    setChatSessionIdState(null);
+    remember(CHAT_SESSION_KEY, null);
     setUser(null);
     setDashboard(null);
     setPlan(null);
@@ -700,16 +809,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hydrate, setPage]);
 
-  /** Summon the Dean (Ctrl+J drawer). Guests are offered sign-in first. */
+  /** Summon the Dean (Ctrl+J drawer). Guests are offered sign-in first, but
+   *  the context they brought is parked and resumed after sign-in instead of
+   *  being dropped. */
   const openChat = useCallback((context?: ChatContext) => {
-    if (guestRef.current) { setSignInOpen(true); return; }
     const passage = context?.passage ? context.passage.slice(0, 3000) : undefined;
     // Tutorial ids are deduped and capped client-side as UX only; the server
     // re-validates count and existence on the message POST.
     const tutorialIds = context?.tutorialIds?.length
       ? [...new Set(context.tutorialIds)].slice(0, 3)
       : undefined;
-    setChatContext({ passage, tutorialIds, topicId: context?.topicId || selectedRef.current?.id });
+    const next: ChatContext = {
+      passage,
+      tutorialIds,
+      topicId: context?.topicId || selectedRef.current?.id,
+      craft: cleanCraftContext(context?.craft),
+    };
+    if (guestRef.current) {
+      rememberPendingChat(next);
+      setSignInOpen(true);
+      return;
+    }
+    rememberPendingChat(null);
+    setChatContext(next);
     if (pageRef.current !== 'chat') chatBackRef.current = pageRef.current;
     setChatOpen(false);
     setPage('chat');
@@ -724,7 +846,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   /** Staged passage + tutorials clear together on send (the chip lifecycle). */
   const clearChatContext = useCallback(() => {
-    setChatContext((prev) => (prev ? { ...prev, passage: undefined, tutorialIds: undefined } : prev));
+    setChatContext((prev) => (prev ? { ...prev, passage: undefined, tutorialIds: undefined, craft: undefined } : prev));
+  }, []);
+
+  const clearChatCraft = useCallback(() => {
+    setChatContext((prev) => (prev ? { ...prev, craft: undefined } : prev));
   }, []);
 
   const setChatTutorials = useCallback((ids: string[]) => {
@@ -748,7 +874,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
     spaces, activeSpaceId, setActiveSpace, refreshSpaces,
     retry, navigate, choose, start, activateEdition, complete, switchUniverse, preferUniverse, refresh, requireAccount,
-    openPalette: setPalette, openSignIn: setSignInOpen, openChat, closeChat, backFromChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
+    openPalette: setPalette, openSignIn, openChat, closeChat, backFromChat, clearChatPassage, clearChatContext, clearChatCraft, setChatTutorials, setChatSession,
     dismissGuestNote: () => setGuestNote(false),
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding, setUser,
     clearJobError: () => setJobError(''),
@@ -757,7 +883,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
     spaces, activeSpaceId, setActiveSpace, refreshSpaces,
     retry, navigate, choose, start, activateEdition, complete, switchUniverse, preferUniverse, refresh, requireAccount,
-    openChat, closeChat, backFromChat, clearChatPassage, clearChatContext, setChatTutorials, setChatSession,
+    openChat, openSignIn, closeChat, backFromChat, clearChatPassage, clearChatContext, clearChatCraft, setChatTutorials, setChatSession,
     signIn, proceed, signOut, enterGuest, enterApp, beginOnboarding, finishOnboarding,
   ]);
 

@@ -94,6 +94,7 @@ class Sandbox {
   private worker: Worker | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private seq = 0;
+  private active = new Map<number, (result: SandboxResult) => void>();
 
   private spawn(): Worker | null {
     try {
@@ -120,10 +121,12 @@ class Sandbox {
       const finish = (result: SandboxResult) => {
         if (settled) return;
         settled = true;
+        this.active.delete(id);
         worker.removeEventListener('message', onMessage);
         window.clearTimeout(timer);
         resolve(result);
       };
+      this.active.set(id, finish);
       const onMessage = (event: MessageEvent) => {
         const data = event.data || {};
         if (data.id !== id) return;
@@ -151,6 +154,18 @@ class Sandbox {
     this.queue = task.catch(() => undefined);
     return task;
   }
+
+  /** Tear down the worker and settle any in-flight run (used by the
+   *  ExecutionAdapter when a blueprint session is terminated). */
+  reset(): void {
+    try { this.worker?.terminate(); } catch { /* already gone */ }
+    this.worker = null;
+    for (const finish of [...this.active.values()]) {
+      finish({ status: 'unavailable', stdout: '', error: 'Execution terminated.', durationMs: 0 });
+    }
+    this.active.clear();
+    this.queue = Promise.resolve();
+  }
 }
 
 const sandbox = new Sandbox();
@@ -161,6 +176,11 @@ export function runCode(language: string, code: string, stdin = '', timeoutMs?: 
     return Promise.resolve({ status: 'unavailable', stdout: '', error: `The lab runs Python and JavaScript only (not ${language}).`, durationMs: 0 });
   }
   return sandbox.run(lang === 'js' ? 'javascript' : (lang as SandboxLanguage), code, stdin, timeoutMs);
+}
+
+/** Terminate the singleton worker; the next run boots a fresh one. */
+export function resetSandbox(): void {
+  sandbox.reset();
 }
 
 export function isRunnableLanguage(language?: string): boolean {

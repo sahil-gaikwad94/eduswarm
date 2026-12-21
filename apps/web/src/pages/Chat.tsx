@@ -24,7 +24,7 @@ const MODE_LABEL: Record<string, string> = { coach: 'Coach', solve: 'Solve', qui
 export function SwarmChatPage() {
   const {
     guest, requireAccount, selected, topics, chatSessionId, setChatSession,
-    chatContext, clearChatPassage, clearChatContext, setChatTutorials, backFromChat,
+    chatContext, clearChatPassage, clearChatContext, clearChatCraft, setChatTutorials, backFromChat,
   } = useApp();
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [query, setQuery] = useState('');
@@ -365,6 +365,8 @@ export function SwarmChatPage() {
             onClearPassage={clearChatPassage}
             onClearContext={clearChatContext}
             onTutorialsChange={setChatTutorials}
+            craftContext={chatContext?.craft}
+            onClearCraft={clearChatCraft}
             className="chat-page-body"
           />
         </section>
