@@ -176,6 +176,19 @@ class _LiteralParser:
             if char == "}":
                 self.index += 1
                 return out
+            if self.text.startswith("...", self.index):
+                # Aggregator barrels spread imported lesson maps. The parser
+                # cannot resolve imports, so the spread is skipped here; the
+                # nested module files are indexed as overrides instead.
+                self.skip_spread()
+                char = self.peek()
+                if char == ",":
+                    self.index += 1
+                    continue
+                if char == "}":
+                    self.index += 1
+                    return out
+                raise self.error("expected ',' or '}' after spread")
             if char in "\"'`":
                 key = self.parse_string()
             else:
@@ -192,6 +205,25 @@ class _LiteralParser:
                 self.index += 1
                 return out
             raise self.error("expected ',' or '}'")
+
+    def skip_spread(self) -> None:
+        """Advance past a `...expression` without evaluating it."""
+        self.index += 3
+        depth = 0
+        while self.index < len(self.text):
+            char = self.text[self.index]
+            if char in "\"'`":
+                self.parse_string()
+                continue
+            if char in "([{":
+                depth += 1
+            elif char in ")]}":
+                if depth == 0:
+                    return
+                depth -= 1
+            elif char == "," and depth == 0:
+                return
+            self.index += 1
 
     def parse_array(self) -> list:
         assert self.peek() == "["
@@ -242,7 +274,11 @@ class CorpusSource:
 def _load_corpus() -> CorpusSource:
     repo = Path(__file__).resolve().parents[3]
     directory = repo / "apps" / "api" / "src" / "lessons"
+    # Top-level modules first, then nested modules as overrides: the app's
+    # registry spreads nested rewrites last, and the corpus must agree with
+    # what learners are actually served.
     files = sorted(directory.glob("*.ts"))
+    files += sorted(path for path in directory.rglob("*.ts") if path.parent != directory)
     if not files:
         raise RuntimeError(f"No authored lessons found in {directory}")
     digest = hashlib.sha256()

@@ -13,6 +13,26 @@ from app.rag import EvidenceChunk
 client = TestClient(app)
 
 
+def _authored_section_count() -> int:
+    """Sections in the authored algo-complexity chapter.
+
+    Derived from the live manifest instead of pinned to a number: authored
+    content changes often, and a content edit must not fail the pipeline tests.
+    """
+    from app.chapter import build_authored_manifest
+    from app.fts_rag import lesson_record
+
+    manifest = build_authored_manifest(
+        'algo-complexity', resolve_topic('algo-complexity'), lesson_record('algo-complexity'),
+        mode='complete_chapter', reading_level='beginner',
+    )
+    return len([section for section in (manifest.get('sections') or []) if isinstance(section, dict)])
+
+
+AUTHORED_SECTIONS = _authored_section_count()
+DEEP_SECTIONS = AUTHORED_SECTIONS + 3
+
+
 def _parse_prompt_sections(prompt: str) -> list[dict]:
     """Read the section contracts the production prompt asks the model to write."""
     if "SECTION CONTRACTS:" not in prompt:
@@ -220,9 +240,9 @@ def test_topic_job_runs_agents_and_publishes_verified_package():
     # Complete Chapter is the default: it follows the authored chapter, not
     # the old 6-section / 900-word compact contract.
     assert result['generation_mode'] == 'complete_chapter'
-    assert result['context']['section_target'] == 20
+    assert result['context']['section_target'] == AUTHORED_SECTIONS
     assert result['context']['word_budget'] >= result['context']['word_floor'] >= 4000
-    assert len(result['package']['notes']['sections']) == 20
+    assert len(result['package']['notes']['sections']) == AUTHORED_SECTIONS
     assert result['package']['videos'] == []
     for item in result['package']['pyqs']:
         assert item['sourceType'] == 'generated_practice'
@@ -472,8 +492,8 @@ def test_every_legacy_depth_publishes_and_maps_to_generation_modes():
 
     assert modes == {'eli5': 'quick_revision', 'standard': 'complete_chapter', 'deep': 'deep_mastery'}
     assert counts['eli5'] == 4, counts
-    assert counts['standard'] == 20, counts
-    assert counts['deep'] == 23, 'deep mastery extends the complete chapter rather than shrinking it'
+    assert counts['standard'] == AUTHORED_SECTIONS, counts
+    assert counts['deep'] == DEEP_SECTIONS, 'deep mastery extends the complete chapter rather than shrinking it'
     assert counts['deep'] > counts['standard'] > counts['eli5']
 
 
@@ -534,9 +554,9 @@ def test_deep_splits_notes_and_practice_into_bounded_calls():
     assert calls[-1] == 'practice' and calls.count('notes') >= 5, calls
     assert all(2 <= size <= 4 for size in seen_batches), seen_batches
     package = result['package']
-    assert len(package['notes']['sections']) == 23
+    assert len(package['notes']['sections']) == DEEP_SECTIONS
     assert result['context']['word_budget'] >= result['context']['word_floor'] > 5136
-    assert result['context']['section_target'] == 23
+    assert result['context']['section_target'] == DEEP_SECTIONS
     claim_count = len(package.get('claims') or [])
     assert claim_count >= 20, claim_count
     for section in package['notes']['sections']:
@@ -567,7 +587,7 @@ def test_deep_keeps_its_notes_when_the_practice_call_fails():
         main_module.OpenRouterRag = original
 
     assert result['status'] == 'completed', result.get('error')
-    assert len(result['package']['notes']['sections']) == 23, 'the long-form notes survived'
+    assert len(result['package']['notes']['sections']) == DEEP_SECTIONS, 'the long-form notes survived'
     assert result['package']['flashcards'], 'the local curator filled practice from the claims'
     assert all(item['sourceType'] == 'generated_practice' and 'year' not in item for item in result['package']['pyqs'])
     (STATE_DIR / f'{job_id}.json').unlink(missing_ok=True)
