@@ -616,6 +616,8 @@ export class MongoCraftRepository implements CraftRepository {
         fetchedAt: item.fetchedAt,
         score: item.score ?? existing.score,
         language: item.language ?? existing.language,
+        fullText: item.fullText ?? existing.fullText,
+        fullTextAt: item.fullTextAt ?? existing.fullTextAt,
         updatedAt: item.updatedAt,
         expiresAt: item.expiresAt ? new Date(item.expiresAt) : existing.expiresAt,
       };

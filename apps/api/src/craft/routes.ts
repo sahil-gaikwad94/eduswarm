@@ -17,9 +17,13 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Express, Request, Response } from 'express';
+import { readArticle } from '../reader.js';
 import type { Store, StoredUser } from '../store.js';
 import type { CraftRepository } from './repository.js';
 import { generateFieldNote } from './fieldNotes.js';
+import {
+  buildSourceFromArticle, buildSourceFromFeed, findBuildPlan, generateBuildPlan, updateBuildSession,
+} from './buildPlans.js';
 import {
   CRAFT_FEED_SOURCE_KINDS,
   canonicalUrl,
@@ -76,7 +80,21 @@ export type CraftRouteDeps = {
   rateLimits?: Partial<Record<CraftRateLimitAction, number>>;
   rateWindowMs?: number;
   heartbeatMs?: number;
+  /** Full-article extractor (tests inject one; production uses the reader). */
+  readFullText?: (url: string) => Promise<{ title?: string; text: string; wordCount?: number; sourceTier?: string } | null>;
 };
+
+/** Reader extraction for a URL the server already owns (a feed row). */
+async function defaultReadFullText(url: string): Promise<{ title?: string; text: string; wordCount?: number; sourceTier?: string } | null> {
+  const article = await readArticle(url, {}, { allowAnyHost: true });
+  const text = String(article.markdown || article.excerpt || '').trim();
+  if (!text) return null;
+  return { title: article.title, text, wordCount: article.wordCount, sourceTier: article.sourceTier };
+}
+
+function countWords(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length;
+}
 
 type JsonResult = { status: number; body: unknown; headers?: Record<string, string> };
 
@@ -789,6 +807,52 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
     }
   });
 
+  // ------------------------------------------------ GET full article text
+
+  // Guest-open like the feed itself: the URL comes from a server-owned pool
+  // row, never from the request, so the Reading Room host allowlist does not
+  // apply (the SSRF guard still does). Extracted text is cached on the row.
+  app.get('/api/craft/read/items/:id/full', async (req: Request, res: Response) => {
+    try {
+      let user: StoredUser | null = null;
+      if (deps.optionalUser) {
+        try { user = await deps.optionalUser(req); } catch { user = null; }
+      }
+      if (rateLimited('feed', user?.id || `ip:${clientIp(req)}`)) return rateFail(res);
+
+      const itemId = param(req.params.id);
+      if (!isValidCraftId(itemId)) return fail(res, 400, 'Invalid item id.', 'BAD_ITEM_ID');
+      const repo = await resolveRepo();
+      const item = await repo.getFeedItem(itemId);
+      if (!item) return fail(res, 404, 'Item not found.', 'NOT_FOUND');
+
+      if (item.fullText && item.fullText.length > 200) {
+        return res.json({
+          ok: true, id: item.id, title: item.title, text: item.fullText,
+          wordCount: countWords(item.fullText), sourceTier: 'cached',
+          url: item.canonicalUrl || item.url, fetchedAt: item.fullTextAt,
+        });
+      }
+
+      const target = item.canonicalUrl || item.url;
+      const extract = deps.readFullText || defaultReadFullText;
+      const extracted = await extract(target).catch(() => null);
+      if (!extracted?.text) {
+        return fail(res, 502, 'The full article could not be read right now — showing the source summary.', 'FULL_TEXT_UNAVAILABLE', { retryable: true });
+      }
+      const text = extracted.text.slice(0, 60_000);
+      const fetchedAt = currentNow(deps);
+      await repo.upsertFeedItem({ ...item, fullText: text, fullTextAt: fetchedAt }).catch(() => null);
+      return res.json({
+        ok: true, id: item.id, title: extracted.title || item.title, text,
+        wordCount: extracted.wordCount ?? countWords(text),
+        sourceTier: extracted.sourceTier || 'defuddle', url: target, fetchedAt,
+      });
+    } catch (error) {
+      handleRouteError(res, error, 'The full article could not be read — please retry.', 'CRAFT_FULL_TEXT_ERROR');
+    }
+  });
+
   // ------------------------------------------------ GET jobs (guest/personal)
 
   app.get('/api/craft/read/jobs', async (req: Request, res: Response) => {
@@ -1418,6 +1482,70 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
       if (res.headersSent && !res.writableEnded) {
         try { res.end(); } catch { /* already closed */ }
       }
+    }
+  });
+
+  // ------------------------------------------------ POST build plan (owner)
+
+  // Turns any Read item into a short hands-on project. The fast path replays a
+  // stored blueprint + session without spending a rate-limit token or a model
+  // call; only a first-time plan hits the runtime (local outline if offline).
+  app.post('/api/craft/build/plan', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      if (req.body !== undefined && (typeof req.body !== 'object' || req.body === null || Array.isArray(req.body))) {
+        return fail(res, 400, 'Send a JSON object.', 'BAD_REQUEST');
+      }
+      const body = (req.body || {}) as Record<string, unknown>;
+      if (body.itemId !== undefined && typeof body.itemId !== 'string') return fail(res, 400, 'itemId must be a string.', 'BAD_ITEM_ID');
+      const itemId = param(typeof body.itemId === 'string' ? body.itemId : undefined);
+      if (!isValidCraftId(itemId)) return fail(res, 400, 'Invalid item id.', 'BAD_ITEM_ID');
+      if (body.goal !== undefined && typeof body.goal !== 'string') return fail(res, 400, 'goal must be a string.', 'BAD_GOAL');
+
+      const repo = await resolveRepo();
+      const nowIso = currentNow(deps);
+      const cached = await findBuildPlan(repo, user.id, itemId, nowIso);
+      if (cached) return res.json({ ok: true, plan: cached });
+      if (rateLimited('generate', user.id)) return rateFail(res);
+
+      const feedItem = await repo.getFeedItem(itemId);
+      const userArticle = feedItem ? null : await repo.getUserArticle(user.id, itemId);
+      if (!feedItem && !userArticle) return fail(res, 404, 'Item not found.', 'NOT_FOUND');
+      const source = feedItem ? buildSourceFromFeed(feedItem) : buildSourceFromArticle(userArticle as NonNullable<typeof userArticle>);
+      const goal = resolveCraftGoal(user, typeof body.goal === 'string' ? body.goal : undefined);
+      const plan = await generateBuildPlan(repo, user.id, source, {
+        goal,
+        nowIso,
+        runtimeUrl: deps.runtime,
+        runtimeFetch: deps.runtimeFetch,
+        runtimeSecret: deps.runtimeSecret,
+      });
+      res.json({ ok: true, plan });
+    } catch (error) {
+      handleRouteError(res, error, 'Your build plan could not be prepared — please retry.', 'CRAFT_BUILD_PLAN_ERROR');
+    }
+  });
+
+  // ---------------------------------------------- PATCH build session step
+
+  app.patch('/api/craft/build/sessions/:id', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+        return fail(res, 400, 'Send a JSON object.', 'BAD_REQUEST');
+      }
+      const step = Number((req.body as Record<string, unknown>).currentStep);
+      if (!Number.isFinite(step)) return fail(res, 400, 'currentStep must be a number.', 'BAD_STEP');
+      const sessionId = param(req.params.id);
+      if (!isValidCraftId(sessionId)) return fail(res, 400, 'Invalid session id.', 'BAD_SESSION_ID');
+      const repo = await resolveRepo();
+      const saved = await updateBuildSession(repo, user.id, sessionId, step, currentNow(deps));
+      if (!saved) return fail(res, 404, 'Build session not found.', 'NOT_FOUND');
+      res.json({ ok: true, session: saved });
+    } catch (error) {
+      handleRouteError(res, error, 'Your build progress could not be saved.', 'CRAFT_BUILD_SESSION_ERROR');
     }
   });
 }

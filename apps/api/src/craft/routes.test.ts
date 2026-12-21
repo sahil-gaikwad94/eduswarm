@@ -23,6 +23,7 @@ type HarnessOpts = {
   heartbeatMs?: number;
   runtimeFetch?: RuntimeFetch;
   runtime?: string;
+  readFullText?: (url: string) => Promise<{ title?: string; text: string; wordCount?: number; sourceTier?: string } | null>;
 };
 
 type Harness = Awaited<ReturnType<typeof makeHarness>>;
@@ -64,6 +65,7 @@ async function makeHarness(opts: HarnessOpts = {}) {
     runtimeFetch: opts.runtimeFetch,
     heartbeatMs: opts.heartbeatMs,
     rateLimits: opts.rateLimits as any,
+    readFullText: opts.readFullText,
   });
   return { app, store, repo, users };
 }
@@ -435,6 +437,108 @@ test('jobs are guest-open, filterable and honour signed-in hides/saves', async (
   assert.equal(personal.body.personalized, true);
   assert.deepEqual(personal.body.items.map((item: any) => item.id), ['job_old']);
   assert.equal(personal.body.items[0].saved, true);
+});
+
+// ------------------------------------------------------------ build plans
+
+test('build plans generate once, replay from storage and persist the step', async () => {
+  let runtimeCalls = 0;
+  const h = await makeHarness({
+    runtimeFetch: async (input, init) => {
+      if (String(input).endsWith('/v1/craft/build-plan')) {
+        runtimeCalls += 1;
+        const body = JSON.parse(String(init?.body || '{}'));
+        assert.equal(body.title, 'A post');
+        return new Response(JSON.stringify({
+          title: 'Build a tiny cache', pitch: 'Hands-on.', minutes: 30,
+          steps: [
+            { title: 'One', task: 'Run it.', code: 'print(1)', language: 'python', checkpoint: 'Prints 1.' },
+            { title: 'Two', task: 'Change it.', code: 'print(2)', language: 'py' },
+            { title: 'Three', task: 'Break it.', code: 'print(3)', language: 'text' },
+          ],
+          stretch: ['Add tests'],
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('{}', { status: 200 });
+    },
+  });
+  await h.repo.upsertFeedItem(feedItem({ id: 'feed_build' }));
+  const headers = { 'x-test-user': 'builder' };
+
+  const first = await request(h.app, '/api/craft/build/plan', { method: 'POST', headers, body: { itemId: 'feed_build' } });
+  assert.equal(first.status, 200, first.raw);
+  assert.equal(first.body.plan.title, 'Build a tiny cache');
+  assert.equal(first.body.plan.steps.length, 3);
+  assert.equal(first.body.plan.steps[1].language, 'python');
+  assert.equal(first.body.plan.generatedBy, 'runtime');
+  assert.equal(first.body.plan.currentStep, 0);
+  const sessionId = first.body.plan.sessionId;
+  assert.ok(sessionId);
+
+  const second = await request(h.app, '/api/craft/build/plan', { method: 'POST', headers, body: { itemId: 'feed_build' } });
+  assert.equal(second.body.plan.title, 'Build a tiny cache');
+  assert.equal(runtimeCalls, 1, 'reopening reuses the stored plan');
+
+  const moved = await request(h.app, `/api/craft/build/sessions/${sessionId}`, { method: 'PATCH', headers, body: { currentStep: 2 } });
+  assert.equal(moved.status, 200);
+  assert.equal(moved.body.session.currentStep, 2);
+  const clamped = await request(h.app, `/api/craft/build/sessions/${sessionId}`, { method: 'PATCH', headers, body: { currentStep: 99 } });
+  assert.equal(clamped.body.session.currentStep, 2, 'clamped to the last step');
+  const resumed = await request(h.app, '/api/craft/build/plan', { method: 'POST', headers, body: { itemId: 'feed_build' } });
+  assert.equal(resumed.body.plan.currentStep, 2, 'reopening resumes the learner step');
+  const foreign = await request(h.app, `/api/craft/build/sessions/${sessionId}`, { method: 'PATCH', headers: { 'x-test-user': 'someone-else' }, body: { currentStep: 0 } });
+  assert.equal(foreign.status, 404);
+});
+
+test('build plans fall back to an offline outline when the runtime is down', async () => {
+  const h = await makeHarness({ runtimeFetch: async () => { throw new Error('offline'); } });
+  await h.repo.upsertFeedItem(feedItem({ id: 'feed_offline', content: 'Body\n\n```python\nprint(7)\n```' }));
+  const reply = await request(h.app, '/api/craft/build/plan', {
+    method: 'POST', headers: { 'x-test-user': 'offline-builder' }, body: { itemId: 'feed_offline' },
+  });
+  assert.equal(reply.status, 200, reply.raw);
+  assert.equal(reply.body.plan.generatedBy, 'local');
+  assert.ok(reply.body.plan.steps.length >= 3);
+  assert.ok(reply.body.plan.steps.some((step: any) => String(step.code).includes('print(7)')), 'the article code is reused offline');
+});
+
+// ---------------------------------------------------------- full text
+
+test('full article text is extracted once and cached on the row', async () => {
+  let calls = 0;
+  const h = await makeHarness({
+    readFullText: async (url) => {
+      calls += 1;
+      assert.equal(url, 'https://example.com/post');
+      return { title: 'Full title', text: 'The complete article body. '.repeat(30), wordCount: 120, sourceTier: 'defuddle' };
+    },
+  });
+  await h.repo.upsertFeedItem(feedItem({ id: 'feed_full' }));
+
+  const first = await request(h.app, '/api/craft/read/items/feed_full/full');
+  assert.equal(first.status, 200);
+  assert.equal(first.body.ok, true);
+  assert.equal(first.body.title, 'Full title');
+  assert.equal(first.body.sourceTier, 'defuddle');
+
+  const second = await request(h.app, '/api/craft/read/items/feed_full/full');
+  assert.equal(second.status, 200);
+  assert.equal(second.body.sourceTier, 'cached');
+  assert.equal(calls, 1, 'the second read comes from the cached row');
+
+  const missing = await request(h.app, '/api/craft/read/items/feed_nope/full');
+  assert.equal(missing.status, 404);
+  const badId = await request(h.app, '/api/craft/read/items/bad%20id/full');
+  assert.equal(badId.status, 400);
+});
+
+test('a blocked publisher keeps the source summary usable', async () => {
+  const h = await makeHarness({ readFullText: async () => { throw new Error('publisher blocked'); } });
+  await h.repo.upsertFeedItem(feedItem({ id: 'feed_blocked' }));
+  const reply = await request(h.app, '/api/craft/read/items/feed_blocked/full');
+  assert.equal(reply.status, 502);
+  assert.equal(reply.body.code, 'FULL_TEXT_UNAVAILABLE');
+  assert.equal(reply.body.retryable, true);
 });
 
 // ------------------------------------------------------------- field notes

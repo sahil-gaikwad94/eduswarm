@@ -20,10 +20,10 @@ import { CraftHeader, type CraftMode } from '../components/CraftHeader';
 import { FeedCard } from '../features/craft/read/FeedCard';
 import { FeedInstructionsModal } from '../features/craft/read/FeedInstructionsModal';
 import { ArticleReaderSheet } from '../features/craft/read/ArticleReaderSheet';
-import { BuildPreview } from '../features/craft/build/BuildPreview';
+import { BuildStudio, type BuildPlanStep } from '../features/craft/build/BuildStudio';
 import { usePullToRefresh } from '../features/craft/read/usePullToRefresh';
 import {
-  articleCard, buildableScore, feedCard, groupByBucket, jobCard, matchesFilter, savedCard, sortCards,
+  articleCard, feedCard, groupByBucket, jobCard, matchesFilter, savedCard, sortCards,
   type CraftCard, type CraftFilterId,
 } from '../features/craft/read/model';
 
@@ -37,6 +37,23 @@ type StreamCache = {
 };
 
 const CACHE_TTL_MS = 5 * 60_000;
+const BUILD_KEY = 'eduswarm.craft.build';
+
+/** The open project survives hopping to the Dean and back (or a reload). */
+function readBuildCard(): CraftCard | null {
+  try {
+    const raw = sessionStorage.getItem(BUILD_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && typeof parsed.id === 'string' ? parsed as CraftCard : null;
+  } catch { return null; }
+}
+function rememberBuildCard(card: CraftCard | null): void {
+  try {
+    if (card) sessionStorage.setItem(BUILD_KEY, JSON.stringify(card));
+    else sessionStorage.removeItem(BUILD_KEY);
+  } catch { /* private mode */ }
+}
 const STREAMS = new Map<string, StreamCache>();
 // Owner-scoped: a shared browser must never paint one account's Field Notes or
 // instructions for another. Guests get their own throwaway namespace.
@@ -66,7 +83,7 @@ export function Craft() {
   const { toast } = useToast();
   const universe = universeById(goal);
 
-  const [mode, setMode] = useState<CraftMode>('read');
+  const [mode, setMode] = useState<CraftMode>(() => (readBuildCard() ? 'build' : 'read'));
   const [filter, setFilter] = useState<CraftFilterId>('all');
   const [feed, setFeed] = useState<CraftCard[]>([]);
   const [jobs, setJobs] = useState<CraftCard[]>([]);
@@ -86,7 +103,7 @@ export function Craft() {
   const [instructions, setInstructions] = useState(() => cachedInstructions(goal, ownerKey));
   const [savingInstructions, setSavingInstructions] = useState(false);
   const [instructionsError, setInstructionsError] = useState('');
-  const [buildCard, setBuildCard] = useState<CraftCard | null>(null);
+  const [buildCard, setBuildCard] = useState<CraftCard | null>(() => readBuildCard());
   const [generating, setGenerating] = useState(false);
 
   const requestSeq = useRef(0);
@@ -102,6 +119,7 @@ export function Craft() {
     collapseTimers.current.forEach((timer) => window.clearTimeout(timer));
     loadAbort.current?.abort();
   }, []);
+  useEffect(() => { rememberBuildCard(buildCard); }, [buildCard]);
   useEffect(() => { setInstructions(cachedInstructions(goal, ownerKey)); }, [goal, ownerKey]);
 
   /* ------------------------------------------------------------- loading */
@@ -375,6 +393,29 @@ export function Craft() {
     window.scrollTo({ top: 0, behavior: 'smooth' as ScrollBehavior });
   };
 
+  /** A build step as Dean context: the step, its code and its checkpoint. */
+  const askBuildStep = (card: CraftCard, step: BuildPlanStep, index: number) => {
+    const passage = [
+      `Build step ${index + 1}: ${step.title}`,
+      step.why ? `Why: ${step.why}` : '',
+      `Task: ${step.task}`,
+      step.code ? `Code:\n${step.code.slice(0, 900)}` : '',
+      step.checkpoint ? `Checkpoint: ${step.checkpoint}` : '',
+    ].filter(Boolean).join('\n').slice(0, 1800);
+    openChat({
+      passage,
+      craft: {
+        source: 'craft',
+        itemId: card.id,
+        kind: 'build',
+        title: `Build: ${card.title}`,
+        summary: step.title.slice(0, 600),
+        url: card.url,
+        tags: card.tags.slice(0, 8),
+      },
+    });
+  };
+
   /* -------------------------------------------------------------- render */
 
   const cards = useMemo(() => {
@@ -385,14 +426,6 @@ export function Craft() {
   }, [feed, fieldNotes, jobs, savedCards, filter, hidden]);
 
   const groups = useMemo(() => groupByBucket(cards), [cards]);
-  const buildCandidates = useMemo(
-    () => [...feed, ...fieldNotes]
-      .map((card) => ({ card, score: buildableScore(card) }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 6)
-      .map((entry) => entry.card),
-    [feed, fieldNotes],
-  );
   const gated = guest && (filter === 'field_notes' || filter === 'saved');
   const showGenerateStrip = !guest && filter === 'field_notes';
 
@@ -518,13 +551,16 @@ export function Craft() {
           )}
         </>
       ) : (
-        <BuildPreview
+        <BuildStudio
+          cards={[...feed, ...fieldNotes]}
           card={buildCard}
-          candidates={buildCandidates}
-          onPick={(card) => setBuildCard(card)}
-          onBack={() => setBuildCard(null)}
-          onOpen={(card) => { setMode('read'); setReader(card); }}
-          onDiscuss={discuss}
+          goal={goal}
+          guest={guest}
+          onSelect={setBuildCard}
+          onClear={() => setBuildCard(null)}
+          onOpenRead={(target) => { setMode('read'); setReader(target); }}
+          onAskStep={askBuildStep}
+          onSignIn={signIn}
         />
       )}
 

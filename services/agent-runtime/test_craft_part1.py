@@ -437,3 +437,34 @@ def test_chat_stream_strips_demo_markup_and_emits_demo_events(monkeypatch):
     assert "event: sandbox_demo" in raw
     assert '"title": "Split"' in raw
     assert "Hello " in raw and "world" in raw
+
+
+def test_craft_build_plan_normalizes_steps(monkeypatch):
+    monkeypatch.setattr("app.main.OpenRouterRag.structured_generate", _fake_structured({
+        "title": "Build a token bucket",
+        "pitch": "A rate limiter you can test.",
+        "minutes": 40,
+        "steps": [
+            {"title": "Run the bucket", "task": "Run it and print the tokens left.", "code": "tokens = 10", "language": "python", "checkpoint": "Tokens decrease."},
+            {"title": "Add refill", "task": "Refill one token per second.", "code": "tokens += 1", "language": "py"},
+            {"title": "Test the burst", "task": "Send 20 requests at once and check the cap.", "code": "console.log(20)", "language": "js"},
+        ],
+        "stretch": ["Move the bucket to Redis"],
+    }))
+    response = client.post("/v1/craft/build-plan", json={"title": "Rate limiting", "content": "A token bucket article."})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["title"] == "Build a token bucket"
+    assert body["minutes"] == 40
+    assert len(body["steps"]) == 3
+    assert body["steps"][1]["language"] == "python"
+    assert body["steps"][2]["language"] == "javascript"
+    assert body["stretch"] == ["Move the bucket to Redis"]
+
+
+def test_craft_build_plan_rejects_a_thin_plan(monkeypatch):
+    monkeypatch.setattr("app.main.OpenRouterRag.structured_generate", _fake_structured({
+        "title": "Too small", "steps": [{"title": "One", "task": "Do a thing"}],
+    }))
+    response = client.post("/v1/craft/build-plan", json={"title": "T"})
+    assert response.status_code == 502

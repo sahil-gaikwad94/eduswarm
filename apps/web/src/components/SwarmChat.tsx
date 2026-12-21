@@ -248,7 +248,19 @@ export function DeanChat({
           sandboxDemos: Array.isArray(message.sandboxDemos) ? message.sandboxDemos : [],
         })));
       })
-      .catch(() => { if (alive) setError('That chat could not be loaded.'); });
+      .catch((caught: any) => {
+        if (!alive) return;
+        // A remembered id from an older server/store is not an error the
+        // learner should see: forget it and start a clean thread.
+        if (caught?.status === 404 || caught?.status === 401) {
+          session.current = null;
+          loadedFor.current = null;
+          setMessages([]);
+          onSession?.('');
+          return;
+        }
+        setError('That chat could not be loaded.');
+      });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);

@@ -15,7 +15,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, Bookmark, BookmarkCheck, ChevronRight, Hammer, MessageCircle, RefreshCw, Sparkles, X } from 'lucide-react';
 import { streamGet } from '../../../lib/sse';
-import { apiPost, MODEL_TIMEOUT_MS } from '../../../lib/api';
+import { apiGet, apiPost, MODEL_TIMEOUT_MS } from '../../../lib/api';
 import { cx, newIdempotencyKey, safeExternalHref, timeAgo } from '../../../lib/format';
 import { useMediaQuery } from '../../../motion/primitives';
 import { RichText } from '../../../components/RichText';
@@ -50,6 +50,10 @@ export function ArticleReaderSheet({ card, saved, onClose, onSave, onDiscuss, on
   const [expanding, setExpanding] = useState<string | null>(null);
   const [expandError, setExpandError] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // Feed rows carry only the source blurb; the full article is extracted on
+  // first open and cached server-side.
+  const [fullText, setFullText] = useState<{ status: 'idle' | 'loading' | 'ready' | 'failed'; text?: string; error?: string }>({ status: 'idle' });
+  const fullTextRef = useRef<AbortController | null>(null);
   // Manual drag (grip only): framer's drag applies touch-action to the whole
   // panel, which would kill scrolling inside the article. Pointer events on
   // the grip keep the body free to scroll.
@@ -120,6 +124,29 @@ export function ArticleReaderSheet({ card, saved, onClose, onSave, onDiscuss, on
       streamRef.current = null;
     };
     // Streaming is keyed to the article identity only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card?.id]);
+
+  useEffect(() => {
+    fullTextRef.current?.abort();
+    setFullText({ status: 'idle' });
+    if (!card || card.kind === 'field_note' || card.kind === 'job') return undefined;
+    if ((card.content || '').length >= 2500) return undefined;
+    const controller = new AbortController();
+    fullTextRef.current = controller;
+    setFullText({ status: 'loading' });
+    apiGet(`/api/craft/read/items/${encodeURIComponent(card.id)}/full`, { signal: controller.signal, timeoutMs: 90_000 })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        const text = String(data?.text || '').trim();
+        setFullText(text ? { status: 'ready', text } : { status: 'failed', error: 'The full article came back empty.' });
+      })
+      .catch((error: any) => {
+        if (controller.signal.aborted) return;
+        setFullText({ status: 'failed', error: String(error?.message || 'The full article could not be read.') });
+      });
+    return () => controller.abort();
+    // Only the item identity drives extraction; the cached text lives on the row.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card?.id]);
 
@@ -298,11 +325,24 @@ export function ArticleReaderSheet({ card, saved, onClose, onSave, onDiscuss, on
                 </div>
               ) : (
                 <div className="craft-reader-article">
-                  {card.content ? (
-                    <RichText text={card.content} headingBase={2} />
-                  ) : (
-                    <p className="craft-reader-empty">This item carries only a summary. Open the source to read the rest.</p>
+                  {fullText.status === 'loading' && (
+                    <div className="craft-reader-fetching" role="status">
+                      <span className="craft-reader-fetching-line" aria-hidden />
+                      <span>Fetching the full article…</span>
+                    </div>
                   )}
+                  {fullText.status === 'failed' && (
+                    <p className="craft-reader-extract-note">
+                      Full text unavailable — showing the source summary. {fullText.error}
+                    </p>
+                  )}
+                  {fullText.status === 'ready' ? (
+                    <RichText text={fullText.text || ''} headingBase={2} />
+                  ) : card.content ? (
+                    <RichText text={card.content} headingBase={2} />
+                  ) : fullText.status !== 'loading' ? (
+                    <p className="craft-reader-empty">This item carries only a summary. Open the source to read the rest.</p>
+                  ) : null}
                   {card.insights.length > 0 && (
                     <aside className="craft-reader-insights">
                       <h2><Sparkles size={13} aria-hidden /> Takeaways</h2>

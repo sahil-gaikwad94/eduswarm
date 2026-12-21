@@ -237,6 +237,9 @@ export type StoredFeedItem = {
   fetchedAt: string;
   score: number;
   language?: string;
+  /** Lazily extracted full article text (reader), cached until the row expires. */
+  fullText?: string;
+  fullTextAt?: string;
   createdAt: string;
   updatedAt: string;
   expiresAt: string;

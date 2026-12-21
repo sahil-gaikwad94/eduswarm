@@ -510,11 +510,19 @@ export function isReaderHostAllowed(rawUrl: string): boolean {
   return false;
 }
 
-export function assertReaderHostAllowed(rawUrl: string): URL {
+/** URL-shape validation only (no host allowlist). Internal callers use this
+ *  for URLs the server already owns (Craft feed rows vetted by the ingestion
+ *  guard); arbitrary client input always goes through the allowlist. */
+export function assertReaderUrl(rawUrl: string): URL {
   let url: URL;
   try { url = new URL(rawUrl); } catch { throw new Error('That reading link is not a valid URL.'); }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Only public http(s) reading links are supported.');
   if (url.username || url.password) throw new Error('Links with embedded credentials are not supported.');
+  return url;
+}
+
+export function assertReaderHostAllowed(rawUrl: string): URL {
+  const url = assertReaderUrl(rawUrl);
   if (!isReaderHostAllowed(url.toString())) {
     throw new Error('That site is outside the Reading Room. Open it from the curated shelves, or ask for it to be added.');
   }
@@ -1142,7 +1150,11 @@ async function trafilaturaArticle(html: string, finalUrl: string, runtimeUrl?: s
   }
 }
 
-export async function readArticle(rawUrl: string, deps: ReaderDeps = {}): Promise<ReaderArticle> {
+export async function readArticle(
+  rawUrl: string,
+  deps: ReaderDeps = {},
+  opts: { allowAnyHost?: boolean } = {},
+): Promise<ReaderArticle> {
   const cached = cache.get(rawUrl);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.article;
 
@@ -1157,7 +1169,7 @@ export async function readArticle(rawUrl: string, deps: ReaderDeps = {}): Promis
     }
   }
 
-  const requested = assertReaderHostAllowed(rawUrl);
+  const requested = opts.allowAnyHost ? assertReaderUrl(rawUrl) : assertReaderHostAllowed(rawUrl);
   await assertRobotsAllowed(requested);
 
   const { response, finalUrl } = await guardedFetch(rawUrl);
@@ -1171,7 +1183,8 @@ export async function readArticle(rawUrl: string, deps: ReaderDeps = {}): Promis
   // Redirects can land on a different origin/path than the one robots-checked.
   const finalParsed = new URL(finalUrl);
   if (finalParsed.origin !== requested.origin || finalParsed.pathname !== requested.pathname) {
-    assertReaderHostAllowed(finalUrl);
+    if (opts.allowAnyHost) assertReaderUrl(finalUrl);
+    else assertReaderHostAllowed(finalUrl);
     await assertRobotsAllowed(finalParsed);
   }
   const buffer = await readBodyCapped(response, MAX_HTML_BYTES);
