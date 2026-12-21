@@ -16,7 +16,7 @@ from urllib.parse import quote_plus
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 from langgraph.graph import END, StateGraph
 from typing_extensions import TypedDict
 from app.rag import EvidenceChunk, OpenRouterRag
@@ -26,6 +26,7 @@ from app.fts_rag import corpus as authored_corpus, lesson_record
 from app import llm_gateway
 from app.chat_agent import ChatTurn, run_chat
 from app.agent_runtime import AgentRuntime, SandboxDemoStream
+from app import build_compiler
 from app.llm_router import loads_object
 from app.tools import (
     validate_citation_integrity,
@@ -2357,6 +2358,54 @@ class CraftBuildPlanRequest(BaseModel):
     level: str = Field(default="beginner", max_length=30)
 
 
+class CraftBuildCompileRequest(BaseModel):
+    """Compile any technical brief into a browser-verifiable build blueprint."""
+
+    source_context: str = Field(
+        default="", max_length=16000,
+        validation_alias=AliasChoices("source_context", "sourceContext"),
+    )
+    runtime: str = Field(default="webworker_js", max_length=40)
+    title: str = Field(default="", max_length=200)
+    subtitle: str = Field(default="", max_length=240)
+    track: str = Field(default="read_practical", max_length=40)
+    difficulty: str = Field(default="intermediate", max_length=20)
+    source_card_id: str | None = Field(
+        default=None, max_length=128,
+        validation_alias=AliasChoices("source_card_id", "sourceCardId"),
+    )
+
+
+class CraftBuildRepairRequest(BaseModel):
+    blueprint: dict[str, Any]
+    failure_trace: list[Any] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("failure_trace", "failureTrace"),
+    )
+
+
+class CraftBuildHintRequest(BaseModel):
+    commit_index: int = Field(
+        default=0, ge=0, le=64,
+        validation_alias=AliasChoices("commit_index", "commitIndex"),
+    )
+    level: int = Field(default=1, ge=1, le=3)
+    runtime: str = Field(default="webworker_js", max_length=40)
+    language: str = Field(default="", max_length=30)
+    title: str = Field(default="", max_length=200)
+    contract_spec: str = Field(
+        default="", max_length=4000,
+        validation_alias=AliasChoices("contract_spec", "contractSpec"),
+    )
+    mental_model: str = Field(
+        default="", max_length=4000,
+        validation_alias=AliasChoices("mental_model", "mentalModel"),
+    )
+    diff: str = Field(default="", max_length=12000)
+    failure: str = Field(default="", max_length=3000)
+    chaos: bool = False
+
+
 class FeynmanRequest(BaseModel):
     topic_id: str = Field(min_length=1, max_length=200)
     topic_title: str = Field(default="this topic", max_length=300)
@@ -2508,6 +2557,76 @@ def craft_build_plan(request: CraftBuildPlanRequest):
     plan = _normalize_build_plan(generated, request.title)
     plan["provider"] = llm_gateway.provider_name()
     return plan
+
+
+@app.post("/v1/craft/build/compile")
+def craft_build_compile(request: CraftBuildCompileRequest):
+    """Compile a brief through architect -> scaffold -> verify, streaming SSE."""
+    payload = request.model_dump()
+    if not (payload.get("source_context") or "").strip() and not (payload.get("title") or "").strip():
+        raise HTTPException(422, "A source context or title is required")
+    import queue as _queue
+    import threading as _threading
+
+    events: "_queue.Queue[dict[str, Any]]" = _queue.Queue()
+
+    def emit(event: dict[str, Any]) -> None:
+        events.put(event)
+
+    def worker() -> None:
+        ok = False
+        try:
+            blueprint = build_compiler.compile_blueprint(payload, on_event=emit)
+            events.put({"type": "blueprint", "blueprint": blueprint})
+            ok = True
+        except ValueError as exc:
+            events.put({"type": "error", "code": "INVALID_BLUEPRINT", "error": str(exc)[:300], "correction": True})
+        except Exception as exc:
+            events.put({"type": "error", "code": "BUILD_COMPILE_FAILED", "error": str(exc)[:300]})
+        finally:
+            events.put({"type": "done", "ok": ok})
+
+    _threading.Thread(target=worker, daemon=True).start()
+
+    def stream():
+        while True:
+            try:
+                event = events.get(timeout=15)
+            except _queue.Empty:
+                yield ": heartbeat\n\n"
+                continue
+            kind = str(event.get("type") or "status")
+            yield f"event: {kind}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+            if kind == "done":
+                break
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.post("/v1/craft/build/repair")
+def craft_build_repair(request: CraftBuildRepairRequest):
+    """Re-scaffold a blueprint from the learner's exact browser failure trace."""
+    try:
+        return build_compiler.repair_blueprint(request.blueprint, request.failure_trace)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)[:300])
+    except Exception as exc:
+        raise HTTPException(503, f"Build repair unavailable: {str(exc)[:300]}")
+
+
+@app.post("/v1/craft/build/hint")
+def craft_build_hint(request: CraftBuildHintRequest):
+    """Diff-aware, tiered Socratic co-pilot hint (never a full solution)."""
+    try:
+        return build_compiler.generate_hint(request.model_dump())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)[:300])
+    except Exception as exc:
+        raise HTTPException(503, f"Co-pilot unavailable: {str(exc)[:300]}")
 
 
 @app.post("/v1/feynman")

@@ -305,6 +305,24 @@ export type StoredUserArticle = {
   updatedAt: string;
 };
 
+export type BuildRuntime = 'webworker_js' | 'pyodide' | 'sqljs' | 'cloud_sandbox';
+export type BuildVerificationStatus = 'pending_client_verify' | 'verified' | 'failed';
+export type BuildStarterFile = { path: string; content: string; locked: boolean };
+export type BuildCommit = {
+  index: number;
+  hash: string;
+  title: string;
+  mentalModel: string;
+  diagramSvg: string;
+  productionReality: string;
+  contractSpec: string;
+  focusFile: string;
+  seedCode: string;
+  testCode: string;
+  chaosTestCode: string;
+  referenceSolution: string;
+};
+
 export type StoredBuildBlueprint = {
   id: string;
   slug: string;
@@ -318,6 +336,23 @@ export type StoredBuildBlueprint = {
   ownerId?: string | null;
   createdAt: string;
   updatedAt: string;
+  // Part 3: compiled, browser-verifiable blueprints (legacy plan rows omit these).
+  kind?: 'plan' | 'compiled';
+  track?: string;
+  runtime?: BuildRuntime;
+  language?: string;
+  subtitle?: string;
+  difficulty?: 'beginner' | 'intermediate' | 'advanced';
+  estimatedMins?: number;
+  conceptTags?: string[];
+  sourceCardId?: string | null;
+  verificationStatus?: BuildVerificationStatus;
+  verificationErrors?: string[];
+  repairAttempts?: number;
+  verifiedAt?: string | null;
+  starterFiles?: BuildStarterFile[];
+  commits?: BuildCommit[];
+  generatedBy?: string;
 };
 
 export type StoredBuildSession = {
@@ -330,6 +365,12 @@ export type StoredBuildSession = {
   state: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
+  currentCommitIndex?: number;
+  workspaceFiles?: Array<{ path: string; content: string }>;
+  passedCommits?: number[];
+  chaosPassed?: boolean;
+  hintLevelByCommit?: Record<string, number>;
+  githubRepoUrl?: string | null;
 };
 
 export type StoredFeedProfile = {

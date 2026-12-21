@@ -57,11 +57,12 @@ export async function postSse(
   onEvent: SseHandler,
   signal?: AbortSignal,
   idleTimeoutMs: number = SSE_IDLE_TIMEOUT_MS,
+  extraHeaders?: Record<string, string>,
 ): Promise<void> {
   const response = await authorizedFetch(`${API}${path}`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...(extraHeaders || {}) },
     body: JSON.stringify(body),
     signal,
   });

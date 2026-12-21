@@ -1,24 +1,33 @@
 /**
- * Craft Build: agent-guided, step-by-step projects from any Read item.
+ * Craft Build home + compile flow (Part 3).
  *
- * Home lists 3-4 starter blueprints (ranked, never "everything is a build")
- * plus the rest of the edition. Picking one asks the Dean for a 3-5 step plan
- * with runnable code, a checkpoint per step and a resumable session. Steps are
- * real work, not pre-written commit prose: run the code, change it, verify the
- * checkpoint, ask the Dean for help at any step.
+ * Any Read card OR any typed topic can be compiled into a progressive,
+ * browser-verifiable build blueprint. Compilation streams over SSE from
+ * `/api/craft/build/compile` (runtime architect/scaffold/verify LangGraph with
+ * a deterministic offline fallback). The workspace then runs every test in a
+ * Web Worker, verifies reference solutions client-side, and repairs up to two
+ * times using the browser failure trace.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Hammer, Loader2, MessageCircle, RotateCcw, Sparkles, WifiOff,
+  ArrowRight, ChevronRight, Hammer, Loader2, RotateCcw, Sparkles, WifiOff,
 } from 'lucide-react';
-import { apiPatch, apiPost, MODEL_TIMEOUT_MS } from '../../../lib/api';
-import { cx, newIdempotencyKey, safeExternalHref } from '../../../lib/format';
+import { cx, newIdempotencyKey } from '../../../lib/format';
+import { postSse } from '../../../lib/sse';
 import { SPRING } from '../../../motion/primitives';
 import { Button, Empty } from '../../../components/primitives';
-import { InlineSandboxBlock } from '../../ask/InlineSandboxBlock';
 import { buildableScore, kindLabel, type CraftCard } from '../read/model';
+import { BuildWorkspace } from './BuildWorkspace';
+import {
+  RUNTIME_OPTIONS,
+  runtimeShortLabel,
+  type BuildBlueprint,
+  type BuildRuntimeId,
+  type BuildSession,
+} from './model';
 
+/** Legacy plan step shape kept for callers that still import the type. */
 export type BuildPlanStep = {
   title: string;
   why: string;
@@ -28,46 +37,48 @@ export type BuildPlanStep = {
   checkpoint: string;
 };
 
-export type BuildPlanView = {
-  id: string;
-  sessionId: string;
-  currentStep: number;
-  status: string;
-  title: string;
-  pitch: string;
-  minutes: number;
-  steps: BuildPlanStep[];
-  stretch: string[];
-  source: { itemId: string; kind: string; title: string; url?: string };
-  generatedBy: string;
-  savedAt: string;
-};
-
 export type BuildStudioProps = {
   /** Every non-job card in the current edition. */
   cards: CraftCard[];
-  /** The card whose plan is open (null = the Build home). */
+  /** The card whose build is open (null = the Build home). */
   card: CraftCard | null;
   goal: string;
   guest: boolean;
   onSelect: (card: CraftCard) => void;
   onClear: () => void;
   onOpenRead: (card: CraftCard) => void;
-  onAskStep: (card: CraftCard, step: BuildPlanStep, index: number) => void;
   onSignIn: () => void;
+  onAskPassage?: (passage: string, title: string, itemId: string) => void;
 };
 
 const STARTERS = 4;
+const COMPILE_IDLE_TIMEOUT_MS = 180_000;
+const RUNTIMES = RUNTIME_OPTIONS.filter((entry) => entry.id !== 'cloud_sandbox');
 
-export function BuildStudio({ cards, card, goal, guest, onSelect, onClear, onOpenRead, onAskStep, onSignIn }: BuildStudioProps) {
-  const [plan, setPlan] = useState<BuildPlanView | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [activeStep, setActiveStep] = useState(0);
-  const [finished, setFinished] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  const [reloadTick, setReloadTick] = useState(0);
+type PromptSource = { title: string; brief: string; runtime: BuildRuntimeId };
+type CompileSource = { card: CraftCard } | { prompt: PromptSource };
+type Compiled = { blueprint: BuildBlueprint; session: BuildSession };
+
+export function BuildStudio({
+  cards, card, goal, guest, onSelect, onClear, onOpenRead, onSignIn, onAskPassage,
+}: BuildStudioProps) {
+  const [runtimeChoice, setRuntimeChoice] = useState<BuildRuntimeId>('webworker_js');
+  const [source, setSource] = useState<CompileSource | null>(null);
+  const [promptTitle, setPromptTitle] = useState('');
+  const [promptBrief, setPromptBrief] = useState('');
+  const [promptRuntime, setPromptRuntime] = useState<BuildRuntimeId>('webworker_js');
+  const [promptError, setPromptError] = useState('');
+  const [phase, setPhase] = useState<'idle' | 'compiling' | 'ready' | 'error'>('idle');
+  const [statusMessage, setStatusMessage] = useState('');
+  const [statusLines, setStatusLines] = useState<string[]>([]);
+  const [compileError, setCompileError] = useState('');
+  const [compiled, setCompiled] = useState<Compiled | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const runtimeChoiceRef = useRef(runtimeChoice);
+  runtimeChoiceRef.current = runtimeChoice;
+  const goalRef = useRef(goal);
+  goalRef.current = goal;
 
   const ranked = useMemo(
     () => cards
@@ -79,46 +90,100 @@ export function BuildStudio({ cards, card, goal, guest, onSelect, onClear, onOpe
   const starters = ranked.slice(0, STARTERS);
   const rest = ranked.slice(STARTERS);
 
+  // Selecting a card starts a compile; clearing it returns to the Build home.
   useEffect(() => {
-    if (!card || guest) { setPlan(null); setError(''); setLoading(false); return undefined; }
+    if (guest) {
+      setSource(null);
+      setCompiled(null);
+      setPhase('idle');
+      return;
+    }
+    if (card) {
+      setSource((previous) => (previous && 'card' in previous && previous.card.id === card.id ? previous : { card }));
+      setCompiled(null);
+      setPhase('compiling');
+      setCompileError('');
+      setStatusLines([]);
+      setAttempt(0);
+    } else {
+      setSource((previous) => (previous && 'card' in previous ? null : previous));
+      setCompiled((previous) => {
+        if (previous && phase !== 'ready') return null;
+        return previous;
+      });
+    }
+    // Card identity drives compilation; the object changes on every save.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card?.id, guest]);
+
+  // Stream the compile result for the current source + attempt.
+  useEffect(() => {
+    if (!source || guest) return undefined;
     const controller = new AbortController();
-    setLoading(true);
-    setError('');
-    setFinished(false);
-    setSaveError('');
-    setPlan(null);
-    apiPost('/api/craft/build/plan', { itemId: card.id, goal }, {
-      headers: { 'Idempotency-Key': newIdempotencyKey('craft-build') },
-      timeoutMs: MODEL_TIMEOUT_MS,
-      signal: controller.signal,
-    })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        setPlan(data?.plan || null);
-        setActiveStep(Math.max(0, Number(data?.plan?.currentStep) || 0));
-        if (!data?.plan) setError('The Dean returned an empty build plan.');
+    setPhase('compiling');
+    setCompiled(null);
+    setCompileError('');
+    setStatusLines([]);
+    setStatusMessage('Sending the brief to the build compiler…');
+    const runtime = 'prompt' in source ? source.prompt.runtime : runtimeChoiceRef.current;
+    const body = 'prompt' in source
+      ? {
+        title: source.prompt.title,
+        sourceContext: source.prompt.brief || source.prompt.title,
+        runtime,
+        track: goalRef.current || 'read_practical',
+      }
+      : {
+        itemId: source.card.id,
+        runtime,
+        track: goalRef.current || 'read_practical',
+      };
+    let gotBlueprint = false;
+    const idempotencyKey = newIdempotencyKey('craft-build');
+    postSse('/api/craft/build/compile', body, (event) => {
+      if (controller.signal.aborted) return;
+      if (event.event === 'status') {
+        const message = String(event.data?.message || event.data?.stage || 'Compiling…');
+        if (message) {
+          setStatusMessage(message);
+          setStatusLines((previous) => (previous[previous.length - 1] === message ? previous : [...previous.slice(-4), message]));
+        }
+      } else if (event.event === 'blueprint') {
+        const blueprint = event.data?.blueprint as BuildBlueprint | undefined;
+        const session = event.data?.session as BuildSession | undefined;
+        if (blueprint && session) {
+          gotBlueprint = true;
+          setCompiled({ blueprint, session });
+          setPhase('ready');
+        }
+      } else if (event.event === 'error') {
+        setCompileError(String(event.data?.error || 'Your build could not be compiled.'));
+      }
+    }, controller.signal, COMPILE_IDLE_TIMEOUT_MS, { 'Idempotency-Key': idempotencyKey })
+      .then(() => {
+        if (controller.signal.aborted || gotBlueprint) return;
+        setCompileError((previous) => previous || 'The compiler returned no blueprint.');
+        setPhase('error');
       })
       .catch((caught: any) => {
-        if (controller.signal.aborted) return;
-        setError(String(caught?.message || 'The build plan could not be prepared.'));
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+        if (caught?.name === 'AbortError' || controller.signal.aborted) return;
+        setCompileError(String(caught?.message || 'Your build could not be compiled — please retry.'));
+        setPhase('error');
+      });
     return () => controller.abort();
-    // The item identity drives the plan; the card object changes on every save.
+    // Attempt + source identity drive one compile each; runtime/goal are read via refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [card?.id, guest, goal, reloadTick]);
+  }, [source, attempt, guest]);
 
-  const moveTo = (next: number) => {
-    if (!plan) return;
-    const clamped = Math.max(0, Math.min(plan.steps.length - 1, next));
-    setActiveStep(clamped);
-    setFinished(false);
-    if (!plan.sessionId) return;
-    setSaving(true);
-    apiPatch(`/api/craft/build/sessions/${encodeURIComponent(plan.sessionId)}`, { currentStep: clamped })
-      .then(() => setSaveError(''))
-      .catch(() => setSaveError('Progress will be saved with the next step.'))
-      .finally(() => setSaving(false));
+  const backToHome = () => {
+    setSource(null);
+    setCompiled(null);
+    setPhase('idle');
+    setStatusLines([]);
+    setStatusMessage('');
+    setCompileError('');
+    if (card) onClear();
+    window.scrollTo({ top: 0, behavior: 'smooth' as ScrollBehavior });
   };
 
   const choose = (target: CraftCard) => {
@@ -126,7 +191,101 @@ export function BuildStudio({ cards, card, goal, guest, onSelect, onClear, onOpe
     onSelect(target);
   };
 
-  /* ------------------------------------------------------------------ home */
+  const submitPrompt = () => {
+    if (guest) { onSignIn(); return; }
+    const title = promptTitle.trim();
+    if (!title) {
+      setPromptError('Add a topic or title to compile.');
+      return;
+    }
+    setPromptError('');
+    setCompiled(null);
+    setPhase('compiling');
+    setAttempt(0);
+    setSource({ prompt: { title: title.slice(0, 200), brief: promptBrief.trim().slice(0, 8000), runtime: promptRuntime } });
+    window.scrollTo({ top: 0, behavior: 'smooth' as ScrollBehavior });
+  };
+
+  const compiledCard = card || (compiled?.blueprint.sourceCardId
+    ? cards.find((entry) => entry.id === compiled.blueprint.sourceCardId) || null
+    : null);
+
+  /* ---------------------------------------------------------- workspace */
+
+  if (compiled && phase === 'ready') {
+    return (
+      <BuildWorkspace
+        blueprint={compiled.blueprint}
+        session={compiled.session}
+        onBlueprintChange={(blueprint) => setCompiled((previous) => (previous ? { ...previous, blueprint } : previous))}
+        onSessionChange={(session) => setCompiled((previous) => (previous ? { ...previous, session } : previous))}
+        onBack={backToHome}
+        onOpenRead={compiledCard ? () => onOpenRead(compiledCard) : undefined}
+        onAskPassage={onAskPassage}
+      />
+    );
+  }
+
+  /* ------------------------------------------------------ compiling/error */
+
+  if (source && (phase === 'compiling' || phase === 'error')) {
+    const isPrompt = 'prompt' in source;
+    const title = isPrompt ? source.prompt.title : source.card.title;
+    const activeRuntime = isPrompt ? source.prompt.runtime : runtimeChoice;
+    return (
+      <section className="craft-build-panel">
+        <button type="button" className="craft-action quiet craft-build-back" onClick={backToHome}>
+          ← All projects
+        </button>
+        {phase === 'compiling' ? (
+          <>
+            <div className="craft-build-loading" role="status" aria-live="polite">
+              <Loader2 size={18} className="craft-build-spin" aria-hidden />
+              <div>
+                <b>Compiling “{title}” into a browser-verified build…</b>
+                <p>{statusMessage || 'The architect, scaffolder and syntax gate are running.'}</p>
+              </div>
+            </div>
+            {(statusLines.length > 0 || activeRuntime) && (
+              <div className="craft-compile-progress">
+                <span className="craft-compile-runtime">{runtimeShortLabel(activeRuntime)} · runs in your browser</span>
+                <ol>
+                  {statusLines.map((line, index) => (
+                    <li key={`${index}-${line}`}>{line}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
+            <div className="craft-skeleton-list" aria-hidden>
+              {[0, 1, 2].map((index) => (
+                <div className="craft-skeleton-card" key={index}>
+                  <div className="sk-line sk-w-40" />
+                  <div className="sk-line sk-w-90" />
+                  <div className="sk-line sk-w-70" />
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <Empty
+            icon={<WifiOff size={26} />}
+            title="The build compiler didn’t come back"
+            text={compileError || 'The blueprint could not be compiled right now.'}
+            action={(
+              <div className="craft-compile-error-actions">
+                <Button size="sm" onClick={() => setAttempt((value) => value + 1)}>
+                  <RotateCcw size={13} /> Retry
+                </Button>
+                <Button size="sm" variant="secondary" onClick={backToHome}>Back to projects</Button>
+              </div>
+            )}
+          />
+        )}
+      </section>
+    );
+  }
+
+  /* ----------------------------------------------------------------- home */
 
   if (!card) {
     return (
@@ -134,13 +293,63 @@ export function BuildStudio({ cards, card, goal, guest, onSelect, onClear, onOpe
         <header className="craft-build-intro">
           <span className="craft-build-mark" aria-hidden><Hammer size={18} /></span>
           <div>
-            <h2>Build from what you read</h2>
+            <h2>Build from anything you read</h2>
             <p>
-              Pick a reading and the Dean turns it into a short project: a few steps,
-              runnable code, and a checkpoint you verify yourself. Progress is saved.
+              Pick a reading or type any topic. The compiler turns it into a progressive project with
+              browser-verified tests, an editable focus zone, a 3-card brief and a Socratic co-pilot.
             </p>
           </div>
         </header>
+
+        <div className="craft-compile-box">
+          <div className="craft-compile-box-head">
+            <b><Sparkles size={14} aria-hidden /> Compile from any topic</b>
+            <small>JavaScript/TypeScript, Python or SQL — tests run in your browser, never on the server.</small>
+          </div>
+          <form
+            className="craft-compile-form"
+            onSubmit={(event) => { event.preventDefault(); submitPrompt(); }}
+          >
+            <label className="craft-compile-field">
+              <span>Topic or project title</span>
+              <input
+                type="text"
+                value={promptTitle}
+                onChange={(event) => setPromptTitle(event.target.value)}
+                placeholder="e.g. Build a tiny bounded cache"
+                maxLength={200}
+                autoComplete="off"
+              />
+            </label>
+            <label className="craft-compile-field">
+              <span>Source material or brief (optional)</span>
+              <textarea
+                value={promptBrief}
+                onChange={(event) => setPromptBrief(event.target.value)}
+                placeholder="Paste an article URL/text or describe what to build and what it must handle…"
+                rows={3}
+                maxLength={8000}
+              />
+            </label>
+            <div className="craft-compile-controls">
+              <label className="craft-compile-runtime-select">
+                <span>Runtime</span>
+                <select
+                  value={promptRuntime}
+                  onChange={(event) => setPromptRuntime(event.target.value as BuildRuntimeId)}
+                >
+                  {RUNTIMES.map((entry) => (
+                    <option key={entry.id} value={entry.id}>{entry.label}</option>
+                  ))}
+                </select>
+              </label>
+              <Button size="sm" type="submit">
+                {guest ? 'Sign in to compile' : 'Compile build'} <ArrowRight size={13} />
+              </Button>
+            </div>
+            {promptError && <p className="bwe-error" role="alert">{promptError}</p>}
+          </form>
+        </div>
 
         {guest && (
           <div className="craft-build-guest">
@@ -151,7 +360,7 @@ export function BuildStudio({ cards, card, goal, guest, onSelect, onClear, onOpe
 
         {starters.length ? (
           <>
-            <h3 className="craft-build-section-title"><Sparkles size={13} aria-hidden /> Start here</h3>
+            <h3 className="craft-build-section-title"><Sparkles size={13} aria-hidden /> Start from your edition</h3>
             <div className="craft-build-starters">
               {starters.map((entry) => {
                 const score = Math.round(buildableScore(entry) * 100);
@@ -172,7 +381,7 @@ export function BuildStudio({ cards, card, goal, guest, onSelect, onClear, onOpe
                     <span className="craft-starter-foot">
                       <span className="craft-build-meter" aria-hidden><i style={{ width: `${score}%` }} /></span>
                       <span className="craft-starter-tags">{entry.tags.slice(0, 3).join(' · ') || `${score}% buildable`}</span>
-                      <span className="craft-starter-go">Start <ArrowRight size={12} aria-hidden /></span>
+                      <span className="craft-starter-go">Build <ArrowRight size={12} aria-hidden /></span>
                     </span>
                   </motion.button>
                 );
@@ -182,8 +391,8 @@ export function BuildStudio({ cards, card, goal, guest, onSelect, onClear, onOpe
         ) : (
           <Empty
             icon={<Hammer size={26} />}
-            title="Nothing to build from yet"
-            text="Read fills first. Once the edition has cards, any of them can become a project."
+            title="No cards in your edition yet"
+            text="Read fills first — or compile straight from the topic box above."
           />
         )}
 
@@ -209,193 +418,52 @@ export function BuildStudio({ cards, card, goal, guest, onSelect, onClear, onOpe
     );
   }
 
-  /* ------------------------------------------------------------------ plan */
-
-  const back = (
-    <button type="button" className="craft-action quiet craft-build-back" onClick={onClear}>
-      <ArrowLeft size={13} aria-hidden /> All projects
-    </button>
-  );
+  /* --------------------------------------------------- selected card states */
 
   if (guest) {
     return (
       <section className="craft-build-panel">
-        {back}
+        <button type="button" className="craft-action quiet craft-build-back" onClick={backToHome}>
+          ← All projects
+        </button>
         <Empty
           icon={<Hammer size={26} />}
           title="Sign in to open this build"
-          text="The Dean writes the steps for you and keeps your progress. Reading the card stays free."
+          text="The compiler writes the commits for you and keeps your progress. Reading the card stays free."
           action={<Button size="sm" onClick={onSignIn}>Sign in free</Button>}
         />
       </section>
     );
   }
 
-  if (loading) {
-    return (
-      <section className="craft-build-panel" aria-busy="true">
-        {back}
-        <div className="craft-build-loading" role="status">
-          <Loader2 size={18} className="craft-build-spin" aria-hidden />
-          <div>
-            <b>The Dean is shaping your build…</b>
-            <p>Reading the card, choosing a small project and writing runnable steps. This can take a moment.</p>
-          </div>
-        </div>
-        <div className="craft-skeleton-list" aria-hidden>
-          {[0, 1, 2].map((index) => (
-            <div className="craft-skeleton-card" key={index}>
-              <div className="sk-line sk-w-40" />
-              <div className="sk-line sk-w-90" />
-              <div className="sk-line sk-w-70" />
-            </div>
-          ))}
-        </div>
-      </section>
-    );
-  }
-
-  if (error || !plan) {
-    return (
-      <section className="craft-build-panel">
-        {back}
-        <Empty
-          icon={<WifiOff size={26} />}
-          title="The build plan didn’t come back"
-          text={error || 'The Dean could not prepare this project right now.'}
-          action={<Button size="sm" onClick={() => setReloadTick((value) => value + 1)}><RotateCcw size={13} /> Retry</Button>}
-        />
-      </section>
-    );
-  }
-
-  const total = plan.steps.length;
-  const step = plan.steps[Math.min(activeStep, total - 1)];
-  const sourceUrl = safeExternalHref(plan.source.url);
-  const isLast = activeStep >= total - 1;
-  const progress = (activeStep + 1) / total;
-
-  if (finished) {
-    return (
-      <section className="craft-build-panel">
-        {back}
-        <motion.div className="craft-build-done" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.soft}>
-          <span className="craft-build-done-mark" aria-hidden><CheckCircle2 size={26} /></span>
-          <h2>Blueprint complete</h2>
-          <p>You worked through all {total} steps of “{plan.title}”. Repetition is where it sticks: rebuild it once from memory.</p>
-          {plan.stretch.length > 0 && (
-            <div className="craft-build-stretch">
-              <h3>Take it further</h3>
-              <ul>{plan.stretch.map((entry, index) => <li key={index}>{entry}</li>)}</ul>
-            </div>
-          )}
-          <div className="craft-build-actions">
-            <Button variant="secondary" size="sm" onClick={() => { setFinished(false); moveTo(0); }}>Run it again</Button>
-            <Button size="sm" onClick={() => onAskStep(card, step, total - 1)}><MessageCircle size={13} /> Ask the Dean to review</Button>
-          </div>
-        </motion.div>
-      </section>
-    );
-  }
-
   return (
-    <section className="craft-build-panel">
-      {back}
-
-      <header className="craft-build-plan-head">
-        <span className="craft-build-badge">{plan.generatedBy === 'runtime' ? 'Dean-built project' : 'Offline outline'}</span>
-        <h2>{plan.title}</h2>
-        {plan.pitch && <p>{plan.pitch}</p>}
-        <div className="craft-build-plan-meta">
-          <span>{total} steps · ~{plan.minutes} min</span>
-          <span>from “{plan.source.title}”</span>
-          {sourceUrl && <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Source</a>}
-          {saving && <span className="craft-build-saving">Saving…</span>}
-          {saveError && <span className="craft-build-save-error">{saveError}</span>}
+    <section className="craft-build-panel" aria-busy="true">
+      <button type="button" className="craft-action quiet craft-build-back" onClick={backToHome}>
+        ← All projects
+      </button>
+      <div className="craft-build-loading" role="status">
+        <Loader2 size={18} className="craft-build-spin" aria-hidden />
+        <div>
+          <b>Preparing “{card.title}”…</b>
+          <p>The build compiler is starting. Choose a runtime if you want a different language.</p>
         </div>
-      </header>
-
-      {plan.generatedBy !== 'runtime' && (
-        <p className="craft-build-offline-note">
-          The Dean is offline, so this outline is built from the article itself. Steps still run real code.
-        </p>
-      )}
-
-      <nav className="craft-build-progress" aria-label="Build steps">
-        <div className="craft-build-progress-track" aria-hidden><i style={{ width: `${progress * 100}%` }} /></div>
-        <ol>
-          {plan.steps.map((entry, index) => (
-            <li key={index}>
-              <button
-                type="button"
-                className={cx('craft-build-dot', index === activeStep && 'active', index < activeStep && 'done')}
-                aria-current={index === activeStep ? 'step' : undefined}
-                aria-label={`Step ${index + 1}: ${entry.title}`}
-                onClick={() => moveTo(index)}
-              >
-                {index < activeStep ? <CheckCircle2 size={12} aria-hidden /> : index + 1}
-              </button>
-            </li>
-          ))}
-        </ol>
-        <span className="craft-build-step-count">Step {activeStep + 1} of {total}</span>
-      </nav>
-
-      <motion.article
-        key={activeStep}
-        className="craft-step"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={SPRING.soft}
-      >
-        <header className="craft-step-head">
-          <span className="craft-step-index" aria-hidden>{String(activeStep + 1).padStart(2, '0')}</span>
-          <h3>{step.title}</h3>
-        </header>
-        {step.why && <p className="craft-step-why">{step.why}</p>}
-        <div className="craft-step-task">
-          <b>Your task</b>
-          <p>{step.task}</p>
-        </div>
-        {step.code && (
-          <InlineSandboxBlock
-            language={step.language}
-            code={step.code}
-            title={`Step ${activeStep + 1} · ${step.language}`}
-          />
-        )}
-        {step.checkpoint && (
-          <p className="craft-step-checkpoint"><CheckCircle2 size={14} aria-hidden /> <span><b>Checkpoint:</b> {step.checkpoint}</span></p>
-        )}
-        <div className="craft-step-ask">
-          <button type="button" className="craft-action quiet" onClick={() => onAskStep(card, step, activeStep)}>
-            <MessageCircle size={13} aria-hidden /> Ask the Dean about this step
-          </button>
-        </div>
-      </motion.article>
-
-      <footer className="craft-build-nav">
-        <Button variant="secondary" size="sm" onClick={() => moveTo(activeStep - 1)} disabled={activeStep === 0}>
-          <ArrowLeft size={13} /> Previous
-        </Button>
-        <Button
-          size="sm"
-          onClick={() => {
-            if (isLast) {
-              moveTo(total - 1);
-              setFinished(true);
-              window.scrollTo({ top: 0, behavior: 'smooth' as ScrollBehavior });
-            } else {
-              moveTo(activeStep + 1);
-            }
-          }}
-        >
-          {isLast ? 'Finish' : 'Next step'} <ArrowRight size={13} />
-        </Button>
-      </footer>
-
-      <div className="craft-build-readnote">
-        <button type="button" className="craft-action quiet" onClick={() => onOpenRead(card)}>Open the original reading</button>
+      </div>
+      <div className="craft-compile-controls">
+        <label className="craft-compile-runtime-select">
+          <span>Runtime</span>
+          <select
+            value={runtimeChoice}
+            onChange={(event) => {
+              setRuntimeChoice(event.target.value as BuildRuntimeId);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            {RUNTIMES.map((entry) => (
+              <option key={entry.id} value={entry.id}>{entry.label}</option>
+            ))}
+          </select>
+        </label>
+        {statusMessage && <span className={cx('craft-compile-runtime')}>{statusMessage}</span>}
       </div>
     </section>
   );

@@ -68,6 +68,8 @@ import { registerSpacesRoutes } from './spaces/routes.js';
 import { registerMissionsRoutes } from './missions/routes.js';
 import { MemoryCraftRepository, MongoCraftRepository, type CraftRepository } from './craft/repository.js';
 import { craftArticleView, normalizeCraftProfile, registerCraftRoutes } from './craft/routes.js';
+import { registerCraftBuildRoutes } from './craft/buildRoutes.js';
+import { zeroCoopCoep } from './zeroCoopCoep.js';
 import { ensureCraftContent } from './craft/bootstrap.js';
 
 // ------------------------------------------------------------------ setup
@@ -119,6 +121,8 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
   }
   next();
 });
+// Craft Part 3: keep COOP/COEP absent so workers, CDN sandboxes and OAuth popups work.
+app.use(zeroCoopCoep);
 const store = createStore();
 const bootAt = Date.now();
 const metrics = { jobsCreated: 0, attemptsLogged: 0 };
@@ -1852,6 +1856,15 @@ registerCraftRoutes(app, {
   getRepo: getCraftRepository,
   requireUser,
   optionalUser,
+  param,
+  now,
+  runtime,
+  runtimeFetch,
+});
+registerCraftBuildRoutes(app, {
+  store,
+  getRepo: getCraftRepository,
+  requireUser,
   param,
   now,
   runtime,

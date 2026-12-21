@@ -85,6 +85,7 @@ export interface CraftRepository {
 
   // build blueprints + sessions
   saveBuildBlueprint(blueprint: StoredBuildBlueprint): Promise<StoredBuildBlueprint>;
+  getBuildBlueprint(id: string): Promise<StoredBuildBlueprint | null>;
   getBuildBlueprintBySlug(slug: string): Promise<StoredBuildBlueprint | null>;
   listBuildBlueprints(opts?: { goal?: string; limit?: number }): Promise<StoredBuildBlueprint[]>;
   saveBuildSession(session: StoredBuildSession): Promise<StoredBuildSession>;
@@ -359,6 +360,11 @@ export class MemoryCraftRepository implements CraftRepository {
     this.blueprints.set(stored.id, stored);
     this.blueprintSlugs.set(stored.slug, stored.id);
     return clone(stored);
+  }
+
+  async getBuildBlueprint(id: string) {
+    const row = this.blueprints.get(id);
+    return row ? clone(row) : null;
   }
 
   async getBuildBlueprintBySlug(slug: string) {
@@ -837,6 +843,10 @@ export class MongoCraftRepository implements CraftRepository {
       if (existing) return clone(existing as StoredBuildBlueprint);
       throw error;
     }
+  }
+
+  async getBuildBlueprint(id: string) {
+    return await this.col('build_blueprints').findOne({ id }, { projection: { _id: 0 } }) || null;
   }
 
   async getBuildBlueprintBySlug(slug: string) {

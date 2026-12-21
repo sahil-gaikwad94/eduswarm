@@ -20,7 +20,7 @@ import { CraftHeader, type CraftMode } from '../components/CraftHeader';
 import { FeedCard } from '../features/craft/read/FeedCard';
 import { FeedInstructionsModal } from '../features/craft/read/FeedInstructionsModal';
 import { ArticleReaderSheet } from '../features/craft/read/ArticleReaderSheet';
-import { BuildStudio, type BuildPlanStep } from '../features/craft/build/BuildStudio';
+import { BuildStudio } from '../features/craft/build/BuildStudio';
 import { usePullToRefresh } from '../features/craft/read/usePullToRefresh';
 import {
   articleCard, feedCard, groupByBucket, jobCard, matchesFilter, savedCard, sortCards,
@@ -393,25 +393,19 @@ export function Craft() {
     window.scrollTo({ top: 0, behavior: 'smooth' as ScrollBehavior });
   };
 
-  /** A build step as Dean context: the step, its code and its checkpoint. */
-  const askBuildStep = (card: CraftCard, step: BuildPlanStep, index: number) => {
-    const passage = [
-      `Build step ${index + 1}: ${step.title}`,
-      step.why ? `Why: ${step.why}` : '',
-      `Task: ${step.task}`,
-      step.code ? `Code:\n${step.code.slice(0, 900)}` : '',
-      step.checkpoint ? `Checkpoint: ${step.checkpoint}` : '',
-    ].filter(Boolean).join('\n').slice(0, 1800);
+  /** A build commit's context for the Dean (same chat handoff as reading). */
+  const askBuildPassage = (passage: string, title: string, itemId: string) => {
+    const matched = buildCard && buildCard.id === itemId ? buildCard : undefined;
     openChat({
-      passage,
+      passage: passage.slice(0, 1800),
       craft: {
         source: 'craft',
-        itemId: card.id,
+        itemId,
         kind: 'build',
-        title: `Build: ${card.title}`,
-        summary: step.title.slice(0, 600),
-        url: card.url,
-        tags: card.tags.slice(0, 8),
+        title: `Build: ${title}`.slice(0, 120),
+        summary: passage.slice(0, 600),
+        ...(matched?.url ? { url: matched.url } : {}),
+        tags: matched?.tags?.slice(0, 8) || [],
       },
     });
   };
@@ -559,7 +553,7 @@ export function Craft() {
           onSelect={setBuildCard}
           onClear={() => setBuildCard(null)}
           onOpenRead={(target) => { setMode('read'); setReader(target); }}
-          onAskStep={askBuildStep}
+          onAskPassage={askBuildPassage}
           onSignIn={signIn}
         />
       )}
