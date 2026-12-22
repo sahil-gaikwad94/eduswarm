@@ -27,7 +27,9 @@ function haystackOf(topic: TopicRef): string {
 export function relatedQuestions(topic: TopicRef, limit = 6): Question[] {
   const haystack = haystackOf(topic);
   const words = new Set(haystack.split(/[^a-z0-9+]+/).filter((w) => w.length > 2));
-  const scored = QUESTION_BANK.map((q) => {
+  // Chapter quizzes are single-choice (selectedIndex grading); MSQ items belong
+  // to Arena Concept Check / Surge and never enter an authored pack quiz.
+  const scored = QUESTION_BANK.filter((q) => q.kind !== 'msq').map((q) => {
     const text = `${q.question} ${q.subject} ${q.topic}`.toLowerCase();
     let score = 0;
     for (const word of words) if (text.includes(word)) score += word.length > 5 ? 2 : 1;

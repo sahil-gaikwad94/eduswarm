@@ -22,6 +22,13 @@ export type Question = {
   options: [string, string, string, string];
   answer: number;
   explanation: string;
+  /** 'mcq' (default) or 'msq' (select all that apply). MSQ items grade by exact set
+   *  equality against `answers`; `answer` mirrors the first correct index for legacy readers. */
+  kind?: 'mcq' | 'msq';
+  /** Sorted 0-based correct indices, used only when kind === 'msq'. Stripped by stripAnswers()! */
+  answers?: number[];
+  /** Optional per-option counterexample: why a wrong distractor fails. Stripped by stripAnswers()! */
+  distractorNotes?: Partial<Record<number, string>>;
   /** Optional PYQ provenance. A practice item is only labelled `verified_pyq`
    *  when every one of these is present; otherwise it stays generated practice. */
   paper?: string;
@@ -203,6 +210,303 @@ export const QUESTION_BANK: Question[] = [
   { id: 'ai-ml-time-split', course: 'ai-ml', source: 'practice', year: 2025, subject: 'Machine Learning', topic: 'Evaluation', difficulty: 'medium', marks: 1, question: 'When deployment is temporal (predict tomorrow), evaluation must use:', options: ['Random shuffles', 'Time-based holdout splits', 'Stratified sampling on labels only', 'Cross-validation on sorted data'], answer: 1, explanation: 'Shuffle leaks future into training; time-based splits simulate deployment faithfully.' },
   { id: 'ai-ml-f1', course: 'ai-ml', source: 'practice', year: 2025, subject: 'Machine Learning', topic: 'Evaluation', difficulty: 'easy', marks: 1, question: 'The F1 score is:', options: ['Arithmetic mean of precision and recall', 'Harmonic mean of precision and recall', 'Accuracy adjusted for class weight', 'Recall divided by precision'], answer: 1, explanation: 'Harmonic mean punishes imbalance; F1 is high only when both precision and recall are high.' },
   { id: 'ai-ml-roc-vs-pr', course: 'ai-ml', source: 'practice', year: 2025, subject: 'Machine Learning', topic: 'Evaluation', difficulty: 'hard', marks: 2, question: 'For severely imbalanced classification, which curve is more informative?', options: ['ROC curve', 'Precision-Recall curve', 'Calibration curve', 'Lift chart only'], answer: 1, explanation: 'ROC inflates with easy negatives; PR-AUC exposes poor positive-class ranking on imbalanced data.' },
+
+  // ------------------------------------------- MSQ trap pack · GATE CS (12)
+  // Select-all-that-apply items: kind 'msq' grades by exact set equality against `answers`.
+  // `answer` mirrors the first correct index for legacy single-key readers; stripAnswers()
+  // removes `answer`, `answers`, `explanation`, and `distractorNotes` before delivery (audit M2).
+  {
+    id: 'gate-cs-msq-os-paging', course: 'gate-cs', source: 'practice', year: 2026, subject: 'Operating Systems', topic: 'Virtual Memory', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'For a demand-paged system using FIFO page replacement, which statements are TRUE?',
+    options: ["FIFO can exhibit Belady's anomaly.", 'Increasing the number of frames can never increase the page-fault count under FIFO.', 'LRU is a stack algorithm, so it never exhibits Belady\'s anomaly.', 'FIFO always gives fewer page faults than OPT.'],
+    answer: 0, answers: [0, 2],
+    explanation: 'FIFO is not a stack algorithm: adding frames can raise the page-fault count (Belady\'s anomaly). LRU IS a stack algorithm, so its fault count is monotone in frame count, and OPT is optimal, so FIFO cannot reliably beat it.',
+    distractorNotes: { 1: 'FIFO is not a stack algorithm — the inclusion property fails when frames are added, which is exactly why Belady\'s anomaly exists.', 3: 'OPT evicts the page needed furthest in the future, so no online policy such as FIFO can reliably beat OPT.' },
+  },
+  {
+    id: 'gate-cs-msq-db-decomp', course: 'gate-cs', source: 'practice', year: 2026, subject: 'DBMS', topic: 'Normalization', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Consider R(A, B, C, D) with FDs {A → B, BC → D}. Which statements are TRUE?',
+    options: ['AC is a candidate key of R.', 'R is in 2NF.', 'The FD A → B is a partial dependency on the key AC.', 'R is in 3NF.'],
+    answer: 0, answers: [0, 2],
+    explanation: 'Closure(AC) = {A, B, C, D}, and neither A+ nor C+ is everything, so AC is the only candidate key. B and D are non-prime; A → B derives a non-prime attribute from a proper subset of the key, a 2NF violation that also rules out 3NF.',
+    distractorNotes: { 1: 'A → B gives the non-prime B from only A, a proper subset of the key AC — so R is not even in 2NF.', 3: '3NF requires 2NF; since the partial dependency A → B already breaks 2NF, R cannot be in 3NF.' },
+  },
+  {
+    id: 'gate-cs-msq-cn-tcp', course: 'gate-cs', source: 'practice', year: 2026, subject: 'Computer Networks', topic: 'Transport Layer', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about TCP congestion control are TRUE?',
+    options: ['Slow start doubles cwnd each RTT until it reaches ssthresh.', 'Fast retransmit triggers on three duplicate ACKs.', 'After a timeout, TCP halves cwnd and restarts in congestion avoidance.', 'TCP congestion control is end-to-end and needs no router support.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'Slow start grows cwnd exponentially; three duplicate ACKs trigger fast retransmit; and TCP computes its window at the endpoints, so routers need not cooperate. A timeout resets cwnd to 1 MSS and re-enters slow start.',
+    distractorNotes: { 2: 'After a timeout, TCP resets cwnd to 1 MSS and re-enters slow start. Only the fast-retransmit path (three duplicate ACKs) halves ssthresh and continues in congestion avoidance.' },
+  },
+  {
+    id: 'gate-cs-msq-toc-closure', course: 'gate-cs', source: 'practice', year: 2026, subject: 'Theory of Computation', topic: 'Regular Languages', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about formal-language closure and decidability are TRUE?',
+    options: ['The regular languages are closed under complementation.', 'The context-free languages are closed under intersection.', 'Equivalence of two context-free grammars is decidable.', 'The intersection of a regular language and a context-free language is context-free.'],
+    answer: 0, answers: [0, 3],
+    explanation: 'Regular languages are closed under complement, and intersecting a CFL with a regular language keeps it context-free (product with a DFA). CFLs are NOT closed under intersection, and CFG equivalence is undecidable.',
+    distractorNotes: { 1: 'CFLs are closed under union, concatenation and star, but NOT intersection: {aⁿbⁿcⁿ} splits into two CFLs whose intersection is not context-free.', 2: 'Equivalence of CFGs (and PDAs) is undecidable; only equivalence of DFA/regular-language representations is decidable.' },
+  },
+  {
+    id: 'gate-cs-msq-coa-cache', course: 'gate-cs', source: 'practice', year: 2026, subject: 'Computer Organization', topic: 'Cache Memory', difficulty: 'hard', marks: 2, kind: 'msq',
+    question: 'For an N-way set-associative cache, which statements are TRUE?',
+    options: ['Increasing associativity generally decreases conflict misses.', 'Increasing block size always reduces the miss rate.', 'Write-back caches need a dirty bit per block.', 'A direct-mapped cache is the special case N = 1.'],
+    answer: 0, answers: [0, 2, 3],
+    explanation: 'More ways let conflicting blocks coexist; write-back needs a dirty bit to know which blocks must be written out; and direct mapping is one-way set associative. Block size has a sweet spot: beyond it, fewer blocks fit and conflicts grow.',
+    distractorNotes: { 1: 'Larger blocks help only up to a point: they reduce compulsory misses but leave fewer blocks in the cache, so conflicts and cache pollution rise and the miss rate can increase.' },
+  },
+  {
+    id: 'gate-cs-msq-algo-dp', course: 'gate-cs', source: 'practice', year: 2026, subject: 'Algorithms', topic: 'Dynamic Programming', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which properties are required for dynamic programming to apply?',
+    options: ['Optimal substructure', 'Overlapping subproblems', 'The greedy-choice property', 'A cyclic dependency graph between subproblems that memoization resolves.'],
+    answer: 0, answers: [0, 1],
+    explanation: 'DP needs optimal substructure (an optimal solution contains optimal subsolutions) and overlapping subproblems (so caching pays). It considers all choices, so it does not need the greedy-choice property.',
+    distractorNotes: { 2: 'The greedy-choice property is what greedy algorithms require instead: at each step one locally best choice suffices. DP explores every transition.', 3: 'Memoized recurrences must be well-founded: a cyclic dependency means a state depends on itself, so recursion never bottoms out.' },
+  },
+  {
+    id: 'gate-cs-msq-c-pointer', course: 'gate-cs', source: 'practice', year: 2026, subject: 'Programming', topic: 'Pointers', difficulty: 'hard', marks: 2, kind: 'msq',
+    question: 'Consider `int a[5] = {1, 2, 3, 4, 5}; int *p = a + 1;`. Which statements are TRUE in standard C?',
+    options: ['p[2] == 4', '*(p - 1) == 1', 'a[5] refers to the value 5.', 'sizeof(a) / sizeof(a[0]) evaluates to 5.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'p points at a[1], so p[2] is a[3] = 4 and *(p - 1) is a[0] = 1. The array has five ints, so sizeof(a)/sizeof(a[0]) is 5. Valid indices are 0..4; a[5] is out of bounds.',
+    distractorNotes: { 2: 'Valid indices are 0..4, so a[5] is one past the end — evaluating it is undefined behavior. The value 5 lives at a[4].' },
+  },
+  {
+    id: 'gate-cs-msq-os-sync', course: 'gate-cs', source: 'practice', year: 2026, subject: 'Operating Systems', topic: 'Synchronization', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about semaphores are TRUE?',
+    options: ['A binary semaphore can implement mutual exclusion.', 'A counting semaphore initialized to 0 can block a consumer until a producer signals.', 'wait() and signal() must be atomic to preserve correctness.', 'Busy-waiting on a semaphore is required for it to be correct.'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'A binary semaphore is a lock; initializing a counting semaphore to 0 makes wait() block until signal() releases a unit; and the P/V operations must be atomic or two waiters can both pass. Blocking is handled by a queue, not by spinning.',
+    distractorNotes: { 3: 'Correctness needs atomic wait/signal and a blocked queue. Busy-waiting wastes CPU and is optional (as in spinlocks), never required.' },
+  },
+  {
+    id: 'gate-cs-msq-cd-parsing', course: 'gate-cs', source: 'practice', year: 2026, subject: 'Compiler Design', topic: 'Parsing', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about parser classes are TRUE?',
+    options: ['Every LL(1) grammar is also LR(1).', 'LALR(1) merges states and can create reduce-reduce conflicts that canonical LR(1) avoids.', 'Operator-precedence parsers handle arbitrary context-free grammars.', 'A left-recursive production can be parsed top-down by recursive descent without rewriting.'],
+    answer: 0, answers: [0, 1],
+    explanation: 'LL(1) is a strict subset of LR(1). LALR(1) merges cores with identical LR(0) items, which can introduce conflicts canonical LR(1) keeps separate.',
+    distractorNotes: { 2: 'Operator-precedence parsing is restricted to operator grammars; general CFGs need LR/LALR tables or backtracking.', 3: 'LL parsers need non-left-recursive, left-factored grammars: a left-recursive rule makes recursive descent loop forever.' },
+  },
+  {
+    id: 'gate-cs-msq-dl-boolean', course: 'gate-cs', source: 'practice', year: 2026, subject: 'Digital Logic', topic: 'Boolean Algebra', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about Boolean functions are TRUE?',
+    options: ['De Morgan: ¬(x ∧ y) = ¬x ∨ ¬y.', 'XOR is associative and commutative.', 'A NAND-only implementation cannot realize every Boolean function.', 'x ⊕ x = 0 and x ⊕ 1 = ¬x.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'De Morgan\'s law, XOR associativity/commutativity, and the XOR identities all hold. NAND is functionally complete, so it CAN realize every Boolean function.',
+    distractorNotes: { 2: 'NAND (like NOR) is functionally complete: any Boolean function can be built from NAND gates alone.' },
+  },
+  {
+    id: 'gate-cs-msq-math-prob', course: 'gate-cs', source: 'practice', year: 2026, subject: 'Engineering Mathematics', topic: 'Probability', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'For events A and B with P(A) > 0 and P(B) > 0, which statements are TRUE?',
+    options: ['If A and B are mutually exclusive, they are independent.', 'If A and B are independent, P(A ∩ B) = P(A) · P(B).', 'P(A | B) = P(A ∩ B) / P(B).', 'If A ⊂ B then P(A) ≤ P(B).'],
+    answer: 1, answers: [1, 2, 3],
+    explanation: 'Independence multiplies probabilities, conditional probability divides by P(B), and monotonicity of probability gives P(A) ≤ P(B) for A ⊂ B. Mutually exclusive positive-probability events cannot be independent.',
+    distractorNotes: { 0: 'Mutually exclusive events with positive probability cannot be independent: P(A ∩ B) = 0, while independence would need P(A)P(B) > 0.' },
+  },
+  {
+    id: 'gate-cs-msq-ds-heap', course: 'gate-cs', source: 'practice', year: 2026, subject: 'Data Structures', topic: 'Heaps', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements are TRUE about a binary min-heap stored in an array?',
+    options: ['The parent of index i (i > 0) is at (i − 1) / 2 using integer division.', 'The second smallest element is always at index 1 or 2.', 'Searching for an arbitrary key is O(log n) in the worst case.', 'Building a heap from n arbitrary keys takes O(n).'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'The array parent formula is (i − 1) / 2; the second smallest must be a child of the root (index 1 or 2); and bottom-up build-heap runs in O(n). A heap does not order unrelated nodes, so arbitrary search is linear.',
+    distractorNotes: { 2: 'A heap only orders each node against its children; the searched key can sit in any leaf, so search is O(n).' },
+  },
+
+  // ------------------------------------------ MSQ trap pack · WEB DEV (12)
+  {
+    id: 'web-dev-msq-http-idempotent', course: 'web-dev', source: 'practice', year: 2026, subject: 'Backend', topic: 'API Design', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which HTTP methods are defined as idempotent (repeating them has the same intended effect as applying them once)?',
+    options: ['GET', 'PUT', 'DELETE', 'POST'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'GET, PUT, and DELETE are idempotent: repeating them leaves the server in the same intended state. POST is neither safe nor idempotent.',
+    distractorNotes: { 3: 'POST is neither safe nor idempotent: replaying it creates duplicate side effects, which is why retries need an idempotency key.' },
+  },
+  {
+    id: 'web-dev-msq-react-state', course: 'web-dev', source: 'practice', year: 2026, subject: 'Frontend', topic: 'React', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about React state updates are TRUE?',
+    options: ['Mutating an object in state in place can skip a re-render because React compares references.', 'The functional updater setCount(c => c + 1) avoids stale reads inside batched updates.', 'Multiple state setters called in one event handler are batched into one render in React 18+.', 'useEffect cleanup runs after the new effect setup on re-render.'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'Reference equality means in-place mutation can bail out; updater functions read the latest queued state; and React 18 batches updates inside event handlers. Cleanup runs before the next setup.',
+    distractorNotes: { 3: 'React runs the previous effect\'s cleanup BEFORE the next setup (and once more on unmount), so subscriptions never overlap.' },
+  },
+  {
+    id: 'web-dev-msq-sql-null', course: 'web-dev', source: 'practice', year: 2026, subject: 'Backend', topic: 'Databases', difficulty: 'hard', marks: 2, kind: 'msq',
+    question: 'When col IS NULL, which SQL WHERE conditions evaluate to UNKNOWN and therefore filter the row out?',
+    options: ['col = 5', 'col <> 5', 'NOT (col = 5)', 'col IS NULL'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'SQL uses three-valued logic: any comparison with NULL yields UNKNOWN, and NOT UNKNOWN is still UNKNOWN, so all three comparisons drop the NULL row. IS NULL is the two-valued test designed for this.',
+    distractorNotes: { 3: 'IS NULL is the two-valued test designed for this: it evaluates to TRUE for NULL rows and never to UNKNOWN.' },
+  },
+  {
+    id: 'web-dev-msq-js-eventloop', course: 'web-dev', source: 'practice', year: 2026, subject: 'Frontend', topic: 'JavaScript', difficulty: 'hard', marks: 2, kind: 'msq',
+    question: 'Which statements about the JavaScript event loop are TRUE?',
+    options: ['Promise.then callbacks run before a setTimeout(..., 0) callback queued in the same task.', 'queueMicrotask and promise reactions share the microtask queue.', 'Microtasks queued while draining the microtask queue wait for the next macrotask.', 'A long synchronous loop blocks rendering and timer callbacks.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'The microtask queue drains completely before the next macrotask (so promises beat timers), queueMicrotask shares that queue, and long synchronous work occupies the single thread, stalling paint and timers.',
+    distractorNotes: { 2: 'The microtask queue drains to empty — microtasks enqueued during draining run before the loop moves on to the next macrotask.' },
+  },
+  {
+    id: 'web-dev-msq-jwt', course: 'web-dev', source: 'practice', year: 2026, subject: 'Backend', topic: 'Auth', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about signed JSON Web Tokens (JWS) are TRUE?',
+    options: ['The payload is base64url-encoded and readable by anyone holding the token.', 'The signature detects tampering but does not hide the payload.', 'Revoking a signed JWT before expiry requires server-side state such as a deny-list or token version.', 'Anyone can forge a valid token by base64url-encoding a different payload.'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'JWS payloads are readable, the signature is an integrity check only, and stateless tokens stay valid until expiry unless the server tracks revocation. Changing the payload breaks signature verification.',
+    distractorNotes: { 3: 'Re-encoding the payload leaves the old signature attached, so verification fails. Forging a valid token requires the signing key.' },
+  },
+  {
+    id: 'web-dev-msq-composite-index', course: 'web-dev', source: 'practice', year: 2026, subject: 'Backend', topic: 'Databases', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about a B-tree index on (a, b) are TRUE?',
+    options: ['It can serve a query filtering on a alone.', 'It can efficiently serve a query filtering only on b.', 'Indexes make writes faster because each insert is checked once.', 'A partial index can reduce size by indexing only rows that match a predicate.'],
+    answer: 0, answers: [0, 3],
+    explanation: 'A composite B-tree is ordered by its leading column, so predicates on a alone use it (leftmost prefix). Partial indexes cover only matching rows, saving size and write cost.',
+    distractorNotes: { 1: 'Composite B-tree indexes are ordered by the leading column, so a predicate on b alone cannot use the (a, b) index efficiently.', 2: 'Every INSERT, UPDATE, and DELETE must maintain index entries, so indexes add write cost and storage rather than removing it.' },
+  },
+  {
+    id: 'web-dev-msq-react-effect', course: 'web-dev', source: 'practice', year: 2026, subject: 'Frontend', topic: 'React', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about useEffect dependencies are TRUE?',
+    options: ['Omitting a dependency used inside the effect can capture stale values.', 'An empty dependency array runs the effect once after mount and cleans up on unmount.', 'An object literal created on every render in the deps array triggers the effect every render.', 'The effect callback may be async directly without a wrapper.'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'Stale closures come from missing deps; [] means mount/unmount only; and fresh object identities re-run the effect. useEffect must return a cleanup or undefined, never a Promise.',
+    distractorNotes: { 3: 'useEffect must return a cleanup function or undefined, never a Promise: define an async function inside and call it.' },
+  },
+  {
+    id: 'web-dev-msq-css-grid', course: 'web-dev', source: 'practice', year: 2026, subject: 'Frontend', topic: 'CSS', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about CSS Grid sizing are TRUE?',
+    options: ['minmax(0, 1fr) tracks can shrink below their min-content width.', 'grid-template-columns: 1fr is shorthand for minmax(auto, 1fr).', 'A grid item\'s default min-width: auto can make a 1fr track overflow.', 'fr units distribute remaining space after fixed tracks but before gaps are subtracted.'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'minmax(0, 1fr) removes the auto minimum; 1fr equals minmax(auto, 1fr); and the implicit auto minimum lets long content widen a track unless min-width is 0. Gaps are resolved first.',
+    distractorNotes: { 3: 'Gutters (gaps) are resolved before flexible tracks share the free space, so fr sizes leave room for gaps instead of ignoring them.' },
+  },
+  {
+    id: 'web-dev-msq-node-async', course: 'web-dev', source: 'practice', year: 2026, subject: 'Backend', topic: 'Node.js', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about async/await in Node.js are TRUE?',
+    options: ['An unhandled rejection in an async Express 4 handler can hang the request.', 'Promise.all rejects on the first rejection and drops pending results.', 'await inside a for…of loop runs iterations sequentially.', 'Promise.allSettled rejects if one input promise rejects.'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'Express 4 does not catch rejected promises, so a throw can leave the response open; Promise.all fails fast; and awaiting inside for…of serializes iterations.',
+    distractorNotes: { 3: 'Promise.allSettled never short-circuits: it resolves with a { status, value | reason } record for every input, which is why it waits for all of them.' },
+  },
+  {
+    id: 'web-dev-msq-cors', course: 'web-dev', source: 'practice', year: 2026, subject: 'Frontend', topic: 'HTTP & Browser', difficulty: 'hard', marks: 2, kind: 'msq',
+    question: 'Which statements about CORS are TRUE?',
+    options: ['CORS is enforced by the browser, not by the server.', 'A POST with Content-Type: application/json triggers a preflight OPTIONS request.', 'Access-Control-Allow-Origin: * works with credentialed requests (cookies).', 'Simple requests like GET with no custom headers are sent without a preflight.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'The browser enforces CORS and sends a preflight for non-simple requests such as JSON POSTs; simple GETs go straight through. Credentialed requests cannot use the * wildcard origin.',
+    distractorNotes: { 2: 'With credentials, Access-Control-Allow-Origin cannot be *: the server must echo an exact allowed origin and send Access-Control-Allow-Credentials: true.' },
+  },
+  {
+    id: 'web-dev-msq-auth-cookie', course: 'web-dev', source: 'practice', year: 2026, subject: 'Security', topic: 'API Security', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which cookie attributes reduce session-theft and CSRF risk?',
+    options: ['HttpOnly prevents JavaScript from reading the cookie.', 'Secure sends the cookie only over HTTPS.', 'SameSite=Lax blocks the cookie on most cross-site POST navigations.', 'Path=/admin prevents XSS from stealing the cookie.'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'HttpOnly blocks document.cookie access, Secure keeps the cookie on HTTPS, and SameSite=Lax withholds it from cross-site POSTs. Path only scopes which URLs receive the cookie.',
+    distractorNotes: { 3: 'Path only scopes which request URLs receive the cookie; it is not a security boundary and does nothing against XSS.' },
+  },
+  {
+    id: 'web-dev-msq-pagination', course: 'web-dev', source: 'practice', year: 2026, subject: 'Backend', topic: 'Databases', difficulty: 'hard', marks: 2, kind: 'msq',
+    question: 'Which statements comparing OFFSET pagination and keyset (cursor) pagination are TRUE?',
+    options: ['OFFSET N gets slower as N grows because the database still walks the skipped rows.', 'Keyset pagination needs a stable, unique sort key (or tiebreaker) to avoid duplicates and gaps.', 'Keyset pagination can jump directly to page 437 cheaply.', 'Concurrent inserts can shift OFFSET pages, repeating or skipping rows.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'OFFSET scans and discards N rows, shifts when rows are inserted concurrently, and keyset pagination needs a deterministic order key so boundaries stay exact.',
+    distractorNotes: { 2: 'Keyset pagination walks from a cursor value, so random-access page jumps are not cheap. OFFSET supports random access, at the cost of scanning skipped rows.' },
+  },
+
+  // ------------------------------------------- MSQ trap pack · AI / ML (12)
+  {
+    id: 'ai-ml-msq-leakage', course: 'ai-ml', source: 'practice', year: 2026, subject: 'Machine Learning', topic: 'Evaluation', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which practices cause data leakage between train and test?',
+    options: ['Fitting a StandardScaler on the full dataset before the split.', 'Choosing features by checking correlation with the test labels.', 'Splitting before any preprocessing and fitting transforms only on train.', 'Imputing missing values with the mean of the test split.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'Fitting transforms on the test data, selecting features with test labels, and imputing from test statistics all leak test information into training. Splitting first and fitting only on train is the correct pattern.',
+    distractorNotes: { 2: 'That is the fix, not leakage: split first, fit transforms on train only, then apply them to validation and test.' },
+  },
+  {
+    id: 'ai-ml-msq-metrics', course: 'ai-ml', source: 'practice', year: 2026, subject: 'Machine Learning', topic: 'Evaluation', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'On a dataset with 95% negatives, which statements are TRUE?',
+    options: ['Predicting all-negative already reaches 95% accuracy.', 'Precision and recall stay high for the all-negative predictor.', 'PR-AUC is usually more informative than ROC-AUC here.', 'A model with high recall can have low precision.'],
+    answer: 0, answers: [0, 2, 3],
+    explanation: 'Accuracy is misleading under imbalance because the majority class alone scores 95%. PR-AUC focuses on the positive class, and high recall (catching most positives) can come with many false positives, lowering precision.',
+    distractorNotes: { 1: 'The all-negative predictor has zero true positives, so recall is 0 despite 95% accuracy.' },
+  },
+  {
+    id: 'ai-ml-msq-pytorch', course: 'ai-ml', source: 'practice', year: 2026, subject: 'Deep Learning', topic: 'Training', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about PyTorch training loops are TRUE?',
+    options: ['Gradients accumulate until optimizer.zero_grad() is called.', 'Calling loss.backward() twice without zeroing doubles the gradients.', 'model.eval() stops gradient tracking automatically.', 'optimizer.step() updates parameters using their .grad tensors.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'PyTorch accumulates gradients in .grad by default, so repeated backward() calls add up until zeroed; optimizer.step() applies the update from .grad. eval() only toggles dropout and batchnorm behavior.',
+    distractorNotes: { 2: 'eval() only switches modules like dropout and batchnorm into inference mode; gradients still track unless you wrap inference in torch.no_grad().' },
+  },
+  {
+    id: 'ai-ml-msq-attention', course: 'ai-ml', source: 'practice', year: 2026, subject: 'Deep Learning', topic: 'Transformers', difficulty: 'hard', marks: 2, kind: 'msq',
+    question: 'Which statements about Transformer self-attention are TRUE?',
+    options: ['Scaling logits by 1/√d_k keeps softmax gradients well-conditioned as d_k grows.', 'Causal masking sets attention scores to −∞ for future positions before softmax.', 'Multi-head attention concatenates head outputs and projects them through W_O.', 'Removing positional encodings still lets a causal Transformer recover token order from position alone.'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'The 1/√d_k scale keeps dot products from growing with dimension; causal masks zero out future positions via −∞ scores; and heads are concatenated then mixed by W_O. Without positional information, attention is permutation equivariant.',
+    distractorNotes: { 3: 'Without positional information, attention treats tokens as a set: shuffling the input permutes outputs the same way, so order is lost.' },
+  },
+  {
+    id: 'ai-ml-msq-rag', course: 'ai-ml', source: 'practice', year: 2026, subject: 'Generative AI', topic: 'Chunking & Retrieval', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which retrieval mistakes hurt a RAG system?',
+    options: ['Chunks so large they mix unrelated topics.', 'Embedding queries and documents with different incompatible models.', 'Re-ranking retrieved candidates by relevance before generation.', 'Ignoring metadata filters like tenant or date when they are required.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'Oversized chunks dilute context, mismatched embedding spaces make similarity meaningless, and skipped metadata filters retrieve wrong-tenant or stale evidence. Re-ranking improves grounding.',
+    distractorNotes: { 2: 'Re-ranking narrows a noisy candidate set to the most relevant passages; it improves grounding, it does not hurt it.' },
+  },
+  {
+    id: 'ai-ml-msq-sklearn', course: 'ai-ml', source: 'practice', year: 2026, subject: 'Machine Learning', topic: 'Validation', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about cross-validation are TRUE?',
+    options: ['Plain K-fold CV on time-series data can leak the future into training folds.', 'Stratified K-fold preserves class proportions per fold.', 'Fitting preprocessing inside each fold prevents validation leakage.', 'Leave-one-out CV is always faster than 5-fold CV.'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'Random folds on time series mix future and past; stratified K-fold preserves class balance; and per-fold preprocessing keeps validation data unseen by the scaler or imputer.',
+    distractorNotes: { 3: 'Leave-one-out trains n models, one per sample — far slower than 5-fold for normal datasets.' },
+  },
+  {
+    id: 'ai-ml-msq-optimization', course: 'ai-ml', source: 'practice', year: 2026, subject: 'Deep Learning', topic: 'Optimization', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about gradient-based optimization are TRUE?',
+    options: ['Adam keeps exponential moving averages of first and second gradient moments.', 'A learning rate that is too high can make the loss diverge or oscillate.', 'Gradient clipping caps the update magnitude to stabilize exploding gradients.', 'Batch size has no effect on the variance of the gradient estimate.'],
+    answer: 0, answers: [0, 1, 2],
+    explanation: 'Adam tracks moment estimates, oversized steps overshoot minima, and clipping bounds norms when gradients explode. Larger batches average more samples and lower gradient-estimate variance.',
+    distractorNotes: { 3: 'Larger batches average more samples, lowering gradient-estimate variance — which is also why they often allow larger learning rates.' },
+  },
+  {
+    id: 'ai-ml-msq-overfit', course: 'ai-ml', source: 'practice', year: 2026, subject: 'Machine Learning', topic: 'Generalization', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which techniques reduce overfitting in a neural network?',
+    options: ['Dropout during training.', 'Weight decay (L2 regularization).', 'Training more epochs with no regularization.', 'Label-preserving data augmentation.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'Dropout, weight decay, and label-preserving augmentation all constrain the model or expand effective data. Training longer without regularization widens the train-validation gap.',
+    distractorNotes: { 2: 'Training longer on the same data widens the train-validation gap and typically worsens overfitting.' },
+  },
+  {
+    id: 'ai-ml-msq-embedding', course: 'ai-ml', source: 'practice', year: 2026, subject: 'Generative AI', topic: 'Embeddings', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about cosine similarity in embedding search are TRUE?',
+    options: ['It measures angular closeness and ignores vector magnitude.', 'Normalizing vectors to unit length makes the dot product equal cosine similarity.', 'The cosine similarity of a non-zero vector with itself is 0.', 'Its value ranges from −1 to 1.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'Cosine divides the dot product by both norms, so only direction matters, ranging from −1 (opposite) to 1 (identical); normalized vectors reduce it to a dot product.',
+    distractorNotes: { 2: 'cos(v, v) = (v · v) / (|v| |v|) = 1 for any non-zero vector; 0 means orthogonal.' },
+  },
+  {
+    id: 'ai-ml-msq-softmax', course: 'ai-ml', source: 'practice', year: 2026, subject: 'Deep Learning', topic: 'Training', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which statements about softmax and cross-entropy are TRUE?',
+    options: ['Subtracting max(z) before exp leaves softmax unchanged.', 'PyTorch CrossEntropyLoss accepts raw logits, so a separate softmax is not needed.', 'Softmax outputs are independent per class and need not sum to 1.', 'With one-hot targets, cross-entropy equals −log p(correct class).'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'Softmax is shift-invariant, which is why subtracting the max is safe; CrossEntropyLoss combines log-softmax and NLL on logits; and one-hot cross-entropy reduces to the negative log-probability of the true class.',
+    distractorNotes: { 2: 'Softmax exponentiates and normalizes by the sum of exponentials, so outputs lie in [0, 1] and always sum to 1 across classes.' },
+  },
+  {
+    id: 'ai-ml-msq-mlops-skew', course: 'ai-ml', source: 'practice', year: 2026, subject: 'MLOps', topic: 'Production AI', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which production practices reduce training–serving skew?',
+    options: ['Sharing one feature-transform definition between training and serving.', 'Logging serving feature distributions and comparing them with training.', 'Re-implementing preprocessing separately in the serving codebase.', 'Versioning datasets, features, and model artifacts together.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'One shared transform, distribution monitoring, and co-versioned artifacts keep online features aligned with training. Duplicated preprocessing code in another language is a classic source of skew.',
+    distractorNotes: { 2: 'Duplicating preprocessing in two languages or codebases is a classic source of skew; share or generate it from one definition.' },
+  },
+  {
+    id: 'ai-ml-msq-nan', course: 'ai-ml', source: 'practice', year: 2026, subject: 'Deep Learning', topic: 'Training', difficulty: 'medium', marks: 2, kind: 'msq',
+    question: 'Which issues commonly produce NaN loss during training?',
+    options: ['Calling log(0) in a loss without clamping or epsilon.', 'Exploding gradients from a learning rate that is too high.', 'Adding a torch.isnan() check before the backward pass.', 'Softmax probabilities underflowing to exactly 0 in float32 before log.'],
+    answer: 0, answers: [0, 1, 3],
+    explanation: 'log(0) gives −∞ (and NaN once multiplied by 0), exploding gradients overflow weights and activations, and underflowed probabilities reach log(0). Checking for NaNs is diagnosis, not a cause.',
+    distractorNotes: { 2: 'Detecting NaNs is diagnosis, not a cause; NaN arises from log(0), overflow, division by zero, or exploding gradients.' },
+  },
 ];
 
 export type BankFilter = {
@@ -252,7 +556,168 @@ export function difficultyOf(id: string): Question['difficulty'] {
   return questionById(id)?.difficulty || 'medium';
 }
 
-/** Strip answers + explanations for pre-attempt delivery (diagnostics, mocks). */
-export function stripAnswers(questions: Question[]): Array<Omit<Question, 'answer' | 'explanation'>> {
-  return questions.map(({ answer: _a, explanation: _e, ...rest }) => rest);
+/** Strip answer keys for pre-attempt delivery (catalog, diagnostics, mocks, blitz).
+ *  Audit M2: every key-bearing field must leave here — `answer`, `answers` (MSQ),
+ *  `explanation`, and `distractorNotes`. */
+export type PublicQuestion = Omit<Question, 'answer' | 'answers' | 'explanation' | 'distractorNotes'>;
+export function stripAnswers(questions: Question[]): PublicQuestion[] {
+  return questions.map(({ answer: _a, answers: _as, explanation: _e, distractorNotes: _d, ...rest }) => rest);
+}
+
+/** True when the item is a select-all-that-apply question. */
+export function isMsq(question: Pick<Question, 'kind' | 'answers'>): boolean {
+  return question.kind === 'msq' && Array.isArray(question.answers) && question.answers.length > 0;
+}
+
+/** Sorted, de-duplicated copy of an MSQ key. */
+export function msqKey(question: Pick<Question, 'answers'>): number[] {
+  return [...new Set(question.answers || [])].sort((a, b) => a - b);
+}
+
+/** Validate + normalize a client submission for server grading.
+ *  - MSQ: requires non-empty unique integer `selectedIndices` in 0..options-1 and no
+ *    single-answer field, then grades by exact set equality.  - MCQ: requires exactly one of `selectedIndex` (integer 0..3) or a non-empty
+ *    `selectedAnswer` text.  - `confidence` is optional ('guess' | 'sure'); blindSpot = sure + wrong. */
+export type GradeSubmission = {
+  selectedIndex?: unknown;
+  selectedIndices?: unknown;
+  selectedAnswer?: unknown;
+  confidence?: unknown;
+};
+export type BankGrade =
+  | { ok: false; error: string; code: string }
+  | {
+    ok: true;
+    correct: boolean;
+    correctIndex: number;
+    correctIndices: number[];
+    correctAnswer: string;
+    explanation: string;
+    distractorNote?: string;
+    blindSpot: boolean;
+    confidence: 'guess' | 'sure' | null;
+    selectedIndex: number | null;
+    selectedIndices: number[] | null;
+    selectedText: string;
+  };
+
+function present(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== '';
+}
+
+function optionIndex(value: unknown, max: number): number | null {
+  // Strict: numbers or canonical integer strings only. Arrays, booleans and
+  // objects must never coerce (e.g. Number([1]) === 1) into a valid option.
+  let n: number;
+  if (typeof value === 'number') {
+    n = value;
+  } else if (typeof value === 'string' && /^(0|[1-9]\d{0,2})$/.test(value.trim())) {
+    n = Number(value.trim());
+  } else {
+    return null;
+  }
+  return Number.isInteger(n) && n >= 0 && n < max ? n : null;
+}
+
+export function gradeBankQuestion(
+  question: Question,
+  input: GradeSubmission,
+  matchText: (a: unknown, b: unknown) => boolean,
+): BankGrade {
+  const confidenceRaw = input.confidence;
+  if (present(confidenceRaw) && confidenceRaw !== 'guess' && confidenceRaw !== 'sure') {
+    return { ok: false, error: "confidence must be 'guess' or 'sure'.", code: 'CONFIDENCE_INVALID' };
+  }
+  const confidence = confidenceRaw === 'guess' || confidenceRaw === 'sure' ? confidenceRaw : null;
+  const max = question.options.length;
+  const msq = isMsq(question);
+
+  if (msq) {
+    if (present(input.selectedIndex) || present(input.selectedAnswer)) {
+      return { ok: false, error: 'MSQ questions grade selectedIndices only.', code: 'SELECTION_INVALID' };
+    }
+    if (!Array.isArray(input.selectedIndices) || input.selectedIndices.length === 0) {
+      return { ok: false, error: 'Select at least one option to grade.', code: 'SELECTION_REQUIRED' };
+    }
+    const indices: number[] = [];
+    for (const raw of input.selectedIndices) {
+      const idx = optionIndex(raw, max);
+      if (idx === null) {
+        return { ok: false, error: 'selectedIndices must contain integers between 0 and 3.', code: 'SELECTION_INVALID' };
+      }
+      if (indices.includes(idx)) {
+        return { ok: false, error: 'selectedIndices must not repeat an option.', code: 'SELECTION_INVALID' };
+      }
+      indices.push(idx);
+    }
+    indices.sort((a, b) => a - b);
+    const key = msqKey(question);
+    const correct = indices.length === key.length && indices.every((value, i) => value === key[i]);
+    const correctAnswer = key.map((i) => question.options[i]).join(' · ');
+    let distractorNote: string | undefined;
+    if (!correct) {
+      // Explain every wrong option the learner picked (not just the first).
+      const notes = indices
+        .filter((i) => !key.includes(i))
+        .map((i) => question.distractorNotes?.[i])
+        .filter((note): note is string => Boolean(note));
+      if (notes.length) distractorNote = [...new Set(notes)].join(' ');
+    }
+    return {
+      ok: true,
+      correct,
+      correctIndex: key[0] ?? 0,
+      correctIndices: key,
+      correctAnswer,
+      explanation: question.explanation,
+      ...(distractorNote ? { distractorNote } : {}),
+      blindSpot: confidence === 'sure' && !correct,
+      confidence,
+      selectedIndex: null,
+      selectedIndices: indices,
+      selectedText: indices.map((i) => question.options[i]).join(' · '),
+    };
+  }
+
+  if (Array.isArray(input.selectedIndices) && input.selectedIndices.length > 0) {
+    return { ok: false, error: 'This question takes a single answer.', code: 'SELECTION_INVALID' };
+  }
+  const hasIndex = present(input.selectedIndex);
+  const hasText = typeof input.selectedAnswer === 'string' && input.selectedAnswer.trim().length > 0;
+  if (hasIndex === hasText) {
+    return { ok: false, error: 'Select exactly one answer to grade.', code: 'SELECTION_REQUIRED' };
+  }
+  let chosenIndex: number | null = null;
+  let selectedText = '';
+  let correct: boolean;
+  if (hasIndex) {
+    chosenIndex = optionIndex(input.selectedIndex, max);
+    if (chosenIndex === null) {
+      return { ok: false, error: 'selectedIndex must be an integer between 0 and 3.', code: 'SELECTION_INVALID' };
+    }
+    selectedText = question.options[chosenIndex];
+    correct = chosenIndex === question.answer;
+  } else {
+    selectedText = String(input.selectedAnswer);
+    correct = matchText(input.selectedAnswer, question.options[question.answer]);
+  }
+  const distractorNote = !correct
+    ? (chosenIndex !== null
+      ? question.distractorNotes?.[chosenIndex]
+      : (question.distractorNotes && Object.entries(question.distractorNotes).find(([, note]) => note && matchText(input.selectedAnswer, note))?.[1]))
+    : undefined;
+  return {
+    ok: true,
+    correct,
+    correctIndex: question.answer,
+    correctIndices: [question.answer],
+    correctAnswer: question.options[question.answer],
+    explanation: question.explanation,
+    ...(distractorNote ? { distractorNote } : {}),
+    blindSpot: confidence === 'sure' && !correct,
+    confidence,
+    selectedIndex: chosenIndex,
+    selectedIndices: null,
+    selectedText,
+  };
 }

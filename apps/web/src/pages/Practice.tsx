@@ -142,7 +142,9 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
     try {
       const params = new URLSearchParams({ course: goal, source: 'all', subject: next.subject, topic: next.topic, year: next.year, difficulty: next.difficulty });
       const data = await apiGet(`/api/quiz/catalog?${params}`);
-      setQuestions(data.questions || []);
+      // Multi-select (MSQ) items need the Concept Check / Arena surfaces; the
+      // single-answer Sprint runner keeps MCQ items only until MSQ lands here.
+      setQuestions((data.questions || []).filter((item: CatalogQuestion) => item.kind !== 'msq'));
       setFilters(data.filters || { subjects: [], topics: [], years: [], difficulties: [] });
       setIndex(0);
       setAnswers({});

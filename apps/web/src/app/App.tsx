@@ -1,5 +1,5 @@
 /** Root: boot → landing / onboarding / app shell, with overlays on top. */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppProvider, useApp } from './store';
 import { PageTransition } from '../motion/primitives';
 import { ToastProvider } from '../components/primitives';
@@ -13,6 +13,8 @@ import { Onboarding } from '../pages/Onboarding';
 import { KitGallery } from '../pages/KitGallery';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useVisualViewport } from '../lib/useVisualViewport';
+import { DuelArena } from '../features/arena/DuelArena';
+import { parseDuelParams, stripDuelParam } from '../features/arena/duelParams';
 
 function Root() {
   useVisualViewport();
@@ -25,8 +27,26 @@ function Root() {
       navigate('practice');
     }
   }, [view, navigate]);
+  // Incoming Friendly Duel links land on the full-bleed duel shell BEFORE
+  // boot or Landing. useState (never useMemo): stripping the query with
+  // history.replaceState does not re-render, so the exit must set state.
+  const [duelParam, setDuelParam] = useState(() => parseDuelParams(window.location.search));
   // Dev-only living style guide: /?kit
   if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('kit')) return <KitGallery />;
+  if (duelParam) {
+    return (
+      <>
+        <DuelArena
+          params={duelParam}
+          onExitToApp={() => {
+            stripDuelParam();
+            setDuelParam(null);
+          }}
+        />
+        <SignInSheet />
+      </>
+    );
+  }
   if (status === 'booting') return <BootScreen />;
   if (status === 'error') return <ErrorScreen />;
   return (

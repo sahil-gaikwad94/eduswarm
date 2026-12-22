@@ -212,7 +212,8 @@ export function pickQuizQuestions(input: {
   const count = Math.min(Math.max(Math.floor(input.questionCount || 5), 1), 20);
   const topics = input.conceptIds.map((id) => getTopic(id)).filter(Boolean) as Array<ReturnType<typeof getTopic> & object>;
   const course = topics.length ? goalForTopic(topics[0].id) : null;
-  const pool = QUESTION_BANK.filter((q) => !course || q.course === course);
+  // Mission checkpoints grade a single chosen option; MSQ items stay in Arena.
+  const pool = QUESTION_BANK.filter((q) => (!course || q.course === course) && q.kind !== 'msq');
   if (!pool.length) return [];
   const titleWords = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !STOP.has(w));
   const wanted = new Set(topics.flatMap((t: any) => titleWords(`${t.title} ${t.module}`)));

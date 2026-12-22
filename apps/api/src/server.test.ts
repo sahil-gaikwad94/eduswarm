@@ -1731,6 +1731,152 @@ test('quiz secrecy: stateless grade endpoint reveals the key only for a committe
   assert.equal(unknown.status, 404);
 });
 
+test('phase2b: MSQ grading is strict, grades sets, notes mistakes, and strips all key fields', async () => {
+  const catalog = await request('/api/quiz/catalog?course=gate-cs&source=all');
+  const msq = catalog.body.questions.find((q: any) => q.id === 'gate-cs-msq-os-paging');
+  assert.ok(msq, 'MSQ seeded in catalog');
+  assert.equal(msq.kind, 'msq');
+  for (const key of ['answer', 'answers', 'explanation', 'distractorNotes']) {
+    assert.equal(key in msq, false, `catalog leaked ${key}`);
+  }
+  assert.ok(!JSON.stringify(catalog.body).includes('FIFO is not a stack algorithm'), 'catalog leaked MSQ explanation text');
+
+  const none = await request('/api/quiz/grade', { method: 'POST', body: { questionId: msq.id } });
+  assert.equal(none.status, 400);
+  assert.equal(none.body.code, 'SELECTION_REQUIRED');
+  const single = await request('/api/quiz/grade', { method: 'POST', body: { questionId: msq.id, selectedIndex: 0 } });
+  assert.equal(single.status, 400);
+  assert.equal(single.body.code, 'SELECTION_INVALID');
+  const nested = await request('/api/quiz/grade', { method: 'POST', body: { questionId: msq.id, selectedIndices: [[0], [2]] } });
+  assert.equal(nested.status, 400, 'nested arrays must not coerce to indices');
+  assert.equal(nested.body.code, 'SELECTION_INVALID');
+  const repeated = await request('/api/quiz/grade', { method: 'POST', body: { questionId: msq.id, selectedIndices: [0, 0] } });
+  assert.equal(repeated.status, 400);
+  const arrayAsIndex = await request('/api/quiz/grade', { method: 'POST', body: { questionId: msq.id, selectedIndex: [0] } });
+  assert.equal(arrayAsIndex.status, 400);
+  const boolAsIndex = await request('/api/quiz/grade', { method: 'POST', body: { questionId: 'gate-cse-2021-algo-complexity', selectedIndex: false } });
+  assert.equal(boolAsIndex.status, 400);
+
+  const right = await request('/api/quiz/grade', { method: 'POST', body: { questionId: msq.id, selectedIndices: [2, 0] } });
+  assert.equal(right.status, 200, JSON.stringify(right.body));
+  assert.equal(right.body.correct, true);
+  assert.deepEqual(right.body.correctIndices, [0, 2]);
+  assert.equal(right.body.correctAnswer, `${msq.options[0]} · ${msq.options[2]}`);
+  const wrong = await request('/api/quiz/grade', { method: 'POST', body: { questionId: msq.id, selectedIndices: [1], confidence: 'sure' } });
+  assert.equal(wrong.status, 200);
+  assert.equal(wrong.body.correct, false);
+  assert.equal(wrong.body.blindSpot, true);
+  assert.match(String(wrong.body.distractorNote || ''), /inclusion property fails/);
+  const numericString = await request('/api/quiz/grade', { method: 'POST', body: { questionId: msq.id, selectedIndices: ['0', '2'] } });
+  assert.equal(numericString.body.correct, true, 'canonical integer strings still accepted');
+
+  const headers = { 'x-demo-user': 'msq-learner' };
+  const wrongAttempt = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: msq.id, selectedIndices: [1], confidence: 'sure' } });
+  assert.equal(wrongAttempt.status, 201, JSON.stringify(wrongAttempt.body));
+  assert.equal(wrongAttempt.body.correct, false);
+  assert.equal(wrongAttempt.body.blindSpot, true);
+  assert.match(String(wrongAttempt.body.distractorNote || ''), /inclusion property fails/);
+  assert.deepEqual(wrongAttempt.body.correctIndices, [0, 2]);
+  assert.equal(wrongAttempt.body.confidence, 'sure');
+  const goodAttempt = await request('/api/practice/attempts', { method: 'POST', headers, body: { topicId: 'algo-complexity', questionId: msq.id, selectedIndices: [0, 2], confidence: 'guess' } });
+  assert.equal(goodAttempt.status, 201, JSON.stringify(goodAttempt.body));
+  assert.equal(goodAttempt.body.correct, true);
+  assert.equal(goodAttempt.body.blindSpot, false);
+  assert.deepEqual(goodAttempt.body.correctIndices, [0, 2]);
+
+  // Search and doubt fallbacks must not leak MSQ key fields either.
+  const search = await request(`/api/search?q=${encodeURIComponent(msq.topic)}&goal=gate-cs`, { headers: { 'x-demo-user': 'msq-searcher' } });
+  assert.equal(search.status, 200);
+  assert.ok(search.body.questions.length > 0);
+  for (const row of search.body.questions) {
+    for (const key of ['answer', 'answers', 'explanation', 'distractorNotes']) assert.equal(key in row, false, `search leaked ${key}`);
+  }
+
+  // Single-answer pools exclude MSQ rows.
+  const webCatalog = await request('/api/quiz/catalog?course=web-dev&source=all');
+  const msqIds = new Set(webCatalog.body.questions.filter((q: any) => q.kind === 'msq').map((q: any) => q.id));
+  assert.ok(msqIds.size >= 12);
+  const daily = await request('/api/challenge/daily?goal=web-dev');
+  assert.equal(daily.status, 200);
+  assert.equal(msqIds.has(daily.body.question.id), false, 'daily challenge must not pick an MSQ');
+  const blitz = await request('/api/agora/blitz?goal=web-dev', { headers: { 'x-demo-user': 'blitz-msq-checker' } });
+  assert.equal(blitz.status, 200, JSON.stringify(blitz.body));
+  for (const q of blitz.body.questions) {
+    if (q.kind === 'pyq') assert.equal(msqIds.has(q.id), false, 'daily blitz must not pick an MSQ');
+  }
+});
+
+test('phase2b: guest Bug Autopsy and Trace routes are stateless, answer-free before commit, and strict', async () => {
+  const guestList = await request('/api/agora/flaws?goal=web-dev');
+  assert.equal(guestList.status, 200);
+  assert.equal(guestList.body.guest, true);
+  assert.ok(guestList.body.flaws.length >= 10);
+  for (const flaw of guestList.body.flaws) {
+    assert.equal(flaw.kind, 'seed');
+    for (const key of ['buggyLine', 'explanation', 'fixSpec']) assert.equal(key in flaw, false, `guest flaw list leaked ${key}`);
+    assert.equal(Array.isArray(flaw.diagnoses) && flaw.diagnoses.length === 4, true);
+    for (const diagnosis of flaw.diagnoses) {
+      assert.equal('correct' in diagnosis, false, 'guest diagnoses leaked correct');
+      assert.equal('reason' in diagnosis, false, 'guest diagnoses leaked reason');
+    }
+  }
+  const target = guestList.body.flaws[0];
+  const guestAttempt = await request(`/api/agora/flaws/${target.id}/attempt`, { method: 'POST', body: { line: 1, diagnosisId: target.diagnoses[0].id } });
+  assert.equal(guestAttempt.status, 200, JSON.stringify(guestAttempt.body));
+  assert.equal(guestAttempt.body.alreadyAttempted, false);
+  assert.equal(typeof guestAttempt.body.buggyLine, 'number');
+  assert.equal(typeof guestAttempt.body.explanation, 'string');
+  assert.equal(typeof guestAttempt.body.diagnosisCorrect, 'boolean');
+  const badLine = await request(`/api/agora/flaws/${target.id}/attempt`, { method: 'POST', body: { line: [1] } });
+  assert.equal(badLine.status, 400, 'array line must not coerce');
+
+  const rawStore = store as any;
+  const originalGetFlaw = rawStore.getAgoraFlaw;
+  const originalRecord = rawStore.recordFlawAttempt;
+  let flawReads = 0;
+  let attemptWrites = 0;
+  rawStore.getAgoraFlaw = async (...args: any[]) => { flawReads += 1; return originalGetFlaw.apply(rawStore, args); };
+  rawStore.recordFlawAttempt = async (...args: any[]) => { attemptWrites += 1; return originalRecord.apply(rawStore, args); };
+  try {
+    const missing = await request('/api/agora/flaws/no-such-flaw/attempt', { method: 'POST', body: { line: 1 } });
+    assert.equal(missing.status, 404);
+    assert.equal(flawReads, 0, 'guest unknown-id attempt must not read the store');
+    assert.equal(attemptWrites, 0);
+    const seedAgain = await request(`/api/agora/flaws/${target.id}/attempt`, { method: 'POST', body: { line: 1 } });
+    assert.equal(seedAgain.status, 200);
+    assert.equal(flawReads, 0, 'guest seed attempt must not read the store');
+    assert.equal(attemptWrites, 0, 'guest seed attempt must not write the store');
+  } finally {
+    rawStore.getAgoraFlaw = originalGetFlaw;
+    rawStore.recordFlawAttempt = originalRecord;
+  }
+
+  const traces = await request('/api/arena/traces?goal=ai-ml');
+  assert.equal(traces.status, 200);
+  assert.ok(traces.body.traces.length >= 8);
+  for (const trace of traces.body.traces) {
+    for (const key of ['answerIndex', 'explanation', 'steps']) assert.equal(key in trace, false, `trace list leaked ${key}`);
+    assert.equal(trace.options.length, 4);
+  }
+  const trace = traces.body.traces[0];
+  const missingGrade = await request(`/api/arena/traces/${trace.id}/grade`, { method: 'POST', body: {} });
+  assert.equal(missingGrade.status, 400);
+  assert.equal(missingGrade.body.code, 'SELECTION_REQUIRED');
+  for (const bad of [[0], [1], true, { 0: 0 }, 'x', 9, -1]) {
+    const res = await request(`/api/arena/traces/${trace.id}/grade`, { method: 'POST', body: { selectedIndex: bad } });
+    assert.equal(res.status, 400, `trace grade must reject ${JSON.stringify(bad)}`);
+    assert.equal(res.body.code, 'SELECTION_INVALID');
+  }
+  const graded = await request(`/api/arena/traces/${trace.id}/grade`, { method: 'POST', body: { selectedIndex: 0 } });
+  assert.equal(graded.status, 200);
+  assert.equal(typeof graded.body.correct, 'boolean');
+  assert.equal(graded.body.correctIndex, 0);
+  assert.equal(typeof graded.body.explanation, 'string');
+  assert.ok(Array.isArray(graded.body.steps) && graded.body.steps.length > 0);
+  const stringGrade = await request(`/api/arena/traces/${trace.id}/grade`, { method: 'POST', body: { selectedIndex: '0' } });
+  assert.equal(stringGrade.status, 200, 'canonical integer strings still accepted');
+});
+
 test('NaN progress counters are rejected, never persisted', async () => {
   const headers = { 'x-demo-user': 'nan-learner' };
   const bad = await request('/api/learning/progress', { method: 'POST', headers, body: { topicId: 'algo-complexity', solvedQuestions: 'lots' } });

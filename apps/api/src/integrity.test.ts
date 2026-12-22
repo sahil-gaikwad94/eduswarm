@@ -318,12 +318,14 @@ test('item10: quiz grade requires a selection and rate-limits the oracle', async
 
   const headers = { 'x-demo-user': 'integrity-oracle' };
   let lastStatus = 0;
-  for (let i = 0; i < 31; i += 1) {
+  // Phase 2B raised the oracle budget from 30 → 90/min so a fast 3-Min Surge
+  // run never hits 429 mid-streak; the 91st request in a minute is still cut.
+  for (let i = 0; i < 91; i += 1) {
     const res = await request('/api/quiz/grade', { method: 'POST', headers, body: { questionId: qid, selectedIndex: 1 } });
     lastStatus = res.status;
-    if (i < 30) assert.equal(res.status, 200, `request ${i + 1} within budget`);
+    if (i < 90) assert.equal(res.status, 200, `request ${i + 1} within budget`);
   }
-  assert.equal(lastStatus, 429, '31st grade within a minute is rate-limited');
+  assert.equal(lastStatus, 429, '91st grade within a minute is rate-limited');
 });
 
 // ------------------------------------------------------------- item 5: chat

@@ -18,7 +18,7 @@ import { AskOrb } from '../../components/AskOrb';
 
 const ITEMS: Array<{ page: Page; label: string; icon: React.ReactNode; active: (current: Page) => boolean }> = [
   { page: 'dashboard', label: 'Home', icon: <Home />, active: (c) => c === 'dashboard' || c === 'lesson' },
-  { page: 'practice', label: 'Practice', icon: <Zap />, active: (c) => c === 'practice' || c === 'mistakes' || c === 'kit-practice' },
+  { page: 'practice', label: 'Arena', icon: <Zap />, active: (c) => c === 'practice' || c === 'mistakes' || c === 'kit-practice' },
 ] as const;
 
 export function Dock() {
