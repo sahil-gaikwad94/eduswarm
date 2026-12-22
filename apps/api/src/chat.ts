@@ -19,7 +19,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import { getTopic, catalogs } from './curriculum.js';
 import { completeChat, isNonRetryableLlmError, llmConfigured, streamChat, summarizeFailure } from './llm.js';
-import { filterQuestions, stripAnswers } from './questionBank.js';
+import { filterQuestions, isMsq, stripAnswers } from './questionBank.js';
 import { searchScore } from './intelligence.js';
 import { buildLocalPack } from './localPack.js';
 import {
@@ -1175,6 +1175,7 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     const poolQuery = `${topic?.title || ''} ${topic?.module || ''} ${lessonQuery}`;
     const pyqPool = stripAnswers(
       filterQuestions({ course: goal })
+        .filter((question) => !isMsq(question))
         .map((question) => ({ question, score: searchScore(poolQuery, `${question.subject} ${question.topic} ${question.question}`) }))
         .sort((a, b) => b.score - a.score)
         .slice(0, PYQ_POOL_SIZE)

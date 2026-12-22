@@ -21,6 +21,8 @@ import {
   questionById,
   difficultyOf,
   stripAnswers,
+  gradeBankQuestion,
+  isMsq,
 } from './questionBank.js';
 import {
   masteryForTopic,
@@ -62,6 +64,7 @@ import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './do
 import { completeChat, configuredModels, configuredProviders, hydrateLlmRouter, isOpenRouterUrl, llmConfigured, llmProviderInfo, llmRouterHealth, llmRouterTelemetry, modelChain, providerPoolConfigured, setLlmRouterPersistenceClient, summarizeFailure } from './llm.js';
 import { registerChatRoutes } from './chat.js';
 import { registerAgoraRoutes } from './agora.js';
+import { registerArenaRoutes } from './arenaSeeds.js';
 import { registerDiscoveryRoutes } from './discovery/routes.js';
 import { registerSourcesRoutes } from './sources/routes.js';
 import { registerSpacesRoutes } from './spaces/routes.js';
@@ -273,7 +276,10 @@ const WALLET_LIMITS: Array<{ pattern: RegExp; perMinute: number; label: string; 
   { pattern: /^\/api\/study-plan$/, perMinute: 10, label: 'wallet:study-plan', method: 'POST' },
   { pattern: /^\/api\/chat\/sessions\/[^/]+\/messages$/, perMinute: 60, label: 'wallet:chat-message', method: 'POST' },
   // Item 10: the grade oracle reveals answer keys — dedicated bucket.
-  { pattern: /^\/api\/quiz\/grade$/, perMinute: 30, label: 'wallet:quiz-grade', method: 'POST' },
+  // Raised 30 → 90/min (Phase 2B): fast 3-Min Surge runs and 45s duels tap this
+  // oracle per question and must never hit 429 mid-streak; still far too slow
+  // to enumerate the 400+ key bank in any useful window.
+  { pattern: /^\/api\/quiz\/grade$/, perMinute: 90, label: 'wallet:quiz-grade', method: 'POST' },
   { pattern: /^\/api\/auth\/refresh$/, perMinute: 30, label: 'wallet:auth-refresh', method: 'POST' },
 ];
 /** Consume one token from `key`'s 1-minute window; false when over budget. */
@@ -1118,28 +1124,33 @@ app.post('/api/quiz/grade', (req: Request, res: Response) => {
   const questionId = String(req.body?.questionId || '');
   const canonical = questionById(questionId);
   if (!canonical) return res.status(404).json({ error: 'Unknown question' });
-  // Item 10/N2: this endpoint reveals the answer key, so a selection is
-  // mandatory — exactly one of selectedIndex (int 0..3) XOR a non-empty
-  // selectedAnswer. No selection (or both/ambiguous/out-of-range) is a 400
-  // and NEVER leaks correctIndex/correctAnswer. Rate-limited (30/min/ip+user
-  // wallet bucket) so the key cannot be harvested by enumeration.
-  const hasIndex = req.body?.selectedIndex !== undefined && req.body?.selectedIndex !== null && req.body?.selectedIndex !== '';
-  const hasText = typeof req.body?.selectedAnswer === 'string' && String(req.body.selectedAnswer).trim().length > 0;
-  if (hasIndex === hasText) {
-    return res.status(400).json({ error: 'Select exactly one answer to grade.', code: 'SELECTION_REQUIRED' });
-  }
-  if (hasIndex && (!Number.isInteger(Number(req.body.selectedIndex)) || Number(req.body.selectedIndex) < 0 || Number(req.body.selectedIndex) > 3)) {
-    return res.status(400).json({ error: 'selectedIndex must be an integer between 0 and 3.', code: 'SELECTION_INVALID' });
-  }
-  const correct = hasIndex
-    ? Number(req.body.selectedIndex) === canonical.answer
-    : answersMatch(req.body.selectedAnswer, canonical.options[canonical.answer]);
+  // Item 10/N2: this endpoint reveals the answer key, so a committed selection
+  // is mandatory. MCQ: exactly one of selectedIndex (int 0..3) XOR non-empty
+  // selectedAnswer. MSQ: non-empty unique selectedIndices (ints 0..3), graded
+  // by exact set equality. Optional confidence ('guess' | 'sure') turns a
+  // confident miss into a blindSpot. Ambiguous/out-of-range input is a 400
+  // and NEVER leaks correctIndex/correctIndices/correctAnswer.
+  // Rate-limited (90/min/ip+user wallet bucket) so Surge never 429s mid-run
+  // while keys still cannot be harvested by enumeration.
+  const graded = gradeBankQuestion(canonical, {
+    selectedIndex: req.body?.selectedIndex,
+    selectedIndices: req.body?.selectedIndices,
+    selectedAnswer: req.body?.selectedAnswer,
+    confidence: req.body?.confidence,
+  }, answersMatch);
+  if (!graded.ok) return res.status(400).json({ error: graded.error, code: graded.code });
+  const msq = isMsq(canonical);
   res.json({
     questionId,
-    correct,
-    correctIndex: canonical.answer,
-    correctAnswer: canonical.options[canonical.answer],
-    explanation: canonical.explanation,
+    kind: msq ? 'msq' : 'mcq',
+    correct: graded.correct,
+    correctIndex: graded.correctIndex,
+    ...(msq ? { correctIndices: graded.correctIndices } : {}),
+    correctAnswer: graded.correctAnswer,
+    explanation: graded.explanation,
+    ...(graded.distractorNote ? { distractorNote: graded.distractorNote } : {}),
+    blindSpot: graded.blindSpot,
+    ...(graded.confidence ? { confidence: graded.confidence } : {}),
   });
 });
 
@@ -1683,12 +1694,12 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
   const current = await store.getProgress(user.id, topicId);
   // Canonical correctness: for bank questions the server is the source of
   // truth — client-supplied correct/correctAnswer/solution are ignored.
-  const selectedAnswer = String(req.body?.selectedAnswer || '');
   const verified = Boolean(canonical) && !isKit;
-  const correctAnswerText = canonical ? canonical.options[canonical.answer] : String(req.body?.correctAnswer || '');
-  const isCorrect = verified
-    ? answersMatch(selectedAnswer, correctAnswerText)
-    : (req.body?.correct !== undefined ? Boolean(req.body.correct) : (selectedAnswer !== '' && answersMatch(selectedAnswer, correctAnswerText)));
+  const confidenceRaw = req.body?.confidence;
+  if (confidenceRaw !== undefined && confidenceRaw !== null && confidenceRaw !== 'guess' && confidenceRaw !== 'sure') {
+    return res.status(400).json({ error: "confidence must be 'guess' or 'sure'.", code: 'CONFIDENCE_INVALID' });
+  }
+  const confidence: 'guess' | 'sure' | null = confidenceRaw === 'guess' || confidenceRaw === 'sure' ? confidenceRaw : null;
   const genericSolution = {
     approach: 'Identify the governing concept and its invariant.',
     stepByStep: [
@@ -1700,8 +1711,43 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
     whyItWorks: String(req.body?.explanation || 'The selected answer follows from the definition and its stated constraints.'),
     commonMistake: 'Choosing a familiar-looking option without checking the assumptions.',
   };
+  let selectedAnswer = String(req.body?.selectedAnswer || '');
+  let correctAnswerText = canonical ? canonical.options[canonical.answer] : String(req.body?.correctAnswer || '');
+  let isCorrect: boolean;
+  let gradedMeta: Record<string, unknown> = {};
+  let distractorNote: string | undefined;
+  if (verified && canonical) {
+    const graded = gradeBankQuestion(canonical, {
+      selectedIndex: req.body?.selectedIndex,
+      selectedIndices: req.body?.selectedIndices,
+      selectedAnswer: req.body?.selectedAnswer,
+      confidence: confidenceRaw,
+    }, answersMatch);
+    if (!graded.ok) return res.status(400).json({ error: graded.error, code: graded.code });
+    selectedAnswer = graded.selectedText;
+    correctAnswerText = graded.correctAnswer;
+    isCorrect = graded.correct;
+    distractorNote = graded.distractorNote;
+    gradedMeta = {
+      ...(isMsq(canonical) ? { kind: 'msq' as const, selectedIndices: graded.selectedIndices, correctIndices: graded.correctIndices } : {}),
+      ...(graded.confidence ? { confidence: graded.confidence } : {}),
+      blindSpot: graded.blindSpot,
+      ...(graded.distractorNote ? { distractorNote: graded.distractorNote } : {}),
+    };
+  } else {
+    const blindSpot = confidence === 'sure' && !(req.body?.correct !== undefined ? Boolean(req.body.correct) : (selectedAnswer !== '' && answersMatch(selectedAnswer, correctAnswerText)));
+    isCorrect = req.body?.correct !== undefined ? Boolean(req.body.correct) : (selectedAnswer !== '' && answersMatch(selectedAnswer, correctAnswerText));
+    gradedMeta = { ...(confidence ? { confidence } : {}), blindSpot };
+  }
   const priorAttempts = current?.attempts || [];
   const priorSame = priorAttempts.find((item: any) => item.questionId === questionId);
+  const solution = canonical
+    ? {
+      ...genericSolution,
+      whyItWorks: canonical.explanation,
+      commonMistake: distractorNote || genericSolution.commonMistake,
+    }
+    : (req.body?.solution || genericSolution);
   const attempt = {
     id: randomUUID(),
     questionId,
@@ -1715,7 +1761,8 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
     verified,
     source: isKit ? 'kit' : 'bank',
     attemptOrdinal: priorSame ? (Number(priorSame.attemptOrdinal) || 1) + 1 : 1,
-    solution: canonical ? { ...genericSolution, whyItWorks: canonical.explanation } : (req.body?.solution || genericSolution),
+    solution,
+    ...gradedMeta,
     answeredAt: now(),
   };
   // One latest attempt per question (anti XP-farming), capped at the last
@@ -1757,6 +1804,9 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
       subject: attempt.subject, topic: attempt.topic, question: attempt.question,
       learnerAnswer: attempt.selectedAnswer, correctAnswer: attempt.correctAnswer,
       explanation: attempt.solution.whyItWorks, misconception: attempt.solution.commonMistake,
+      ...(distractorNote ? { distractorNote } : {}),
+      blindSpot: (attempt as any).blindSpot === true,
+      ...((attempt as any).confidence ? { confidence: (attempt as any).confidence } : {}),
       createdAt: attempt.answeredAt,
     });
     proposedCard = repairCardForMistake({
@@ -1783,7 +1833,13 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
       await store.deleteMistake(user.id, mistake.id).catch(() => {});
     }
   }
-  res.status(201).json({ attempt, progress, proposedCard, correct: attempt.correct, correctAnswer: attempt.correctAnswer, explanation: attempt.solution.whyItWorks, verified });
+  res.status(201).json({
+    attempt, progress, proposedCard, correct: attempt.correct, correctAnswer: attempt.correctAnswer,
+    correctIndex: attempt.correctIndex, ...(canonical && isMsq(canonical) ? { correctIndices: (attempt as any).correctIndices } : {}),
+    explanation: attempt.solution.whyItWorks, verified,
+    distractorNote: (attempt as any).distractorNote, blindSpot: (attempt as any).blindSpot === true,
+    confidence: (attempt as any).confidence ?? null,
+  });
 });
 
 app.get('/api/practice/attempts', async (req: Request, res: Response) => {
@@ -1801,7 +1857,9 @@ app.get('/api/practice/adaptive', async (req: Request, res: Response) => {
   const subject = String(req.query.subject || 'all');
   const topic = String(req.query.topic || 'all');
   const attempts = (await store.listProgress(user.id)).flatMap((item: any) => item.attempts || []);
-  let candidates = filterQuestions({ course, source: 'all', subject, topic });
+  // MSQ items are graded by the Arena Concept Check / grade oracle; the adaptive
+  // endpoint and legacy single-answer sprints deal only single-choice items.
+  let candidates = filterQuestions({ course, source: 'all', subject, topic }).filter((q) => q.kind !== 'msq');
   if (!candidates.length) return res.json({ question: null, reason: 'No questions match these filters.' });
   // Questions the learner just saw in this sitting are skipped so the next
   // best question is always a new one; the full pool returns when all are spent.
@@ -1856,7 +1914,8 @@ app.post('/api/mistakes/:id/repair', async (req: Request, res: Response) => {
 });
 
 registerChatRoutes(app, { store, requireUser, param, runtime, now, runtimeFetch, actionSecret: sessionSecret, goalFor });
-registerAgoraRoutes(app, { store, requireUser, param, now, goalFor });
+registerAgoraRoutes(app, { store, requireUser, optionalUser, param, now, goalFor });
+registerArenaRoutes(app);
 const discoveryService = registerDiscoveryRoutes(app, { store, requireUser, param, now, runtime });
 const sourcesService = registerSourcesRoutes(app, { store, requireUser, param, now, runtime, discoveryService });
 const sourcesRepoAccess = { repository: () => sourcesService.init() };
@@ -2256,7 +2315,8 @@ app.get('/api/search', async (req: Request, res: Response) => {
     .filter((item) => item._score > 0)
     .sort((a, b) => b._score - a._score)
     .slice(0, 8)
-    .map(({ answer: _a, explanation: _e, _score: _s, ...rest }) => rest);
+    // Audit M2: every key-bearing field (including MSQ answers + notes) is stripped.
+    .map(({ answer: _a, answers: _as, explanation: _e, distractorNotes: _d, _score: _s, ...rest }) => rest);
   const content = await store.listContent(user.id);
   const lessons = content
     .map((item) => ({ topicId: item.topicId, title: item.package?.title || item.topicId, savedAt: item.savedAt, _score: searchScore(q, `${item.package?.title || ''} ${item.topicId}`) }))
@@ -2452,8 +2512,10 @@ app.post('/api/mock-exams', async (req: Request, res: Response) => {
   const course = goalFor(user, rawCourse);
   const subject = String(req.body?.subject || 'all');
   const topic = String(req.body?.topic || 'all');
-  let pool = filterQuestions({ course, source: 'all', subject, topic });
-  if (pool.length < 3) pool = filterQuestions({ course, source: 'all' });
+  // Single-answer mock papers: MSQ items join the paper engine once submit()
+  // accepts number[] answers and gradeMock() applies zero negative marking.
+  let pool = filterQuestions({ course, source: 'all', subject, topic }).filter((q) => q.kind !== 'msq');
+  if (pool.length < 3) pool = filterQuestions({ course, source: 'all' }).filter((q) => q.kind !== 'msq');
   const count = Math.max(3, Math.min(30, Number(req.body?.count || 10)));
   const id = randomUUID();
   const questions = seededShuffle(pool, id).slice(0, Math.min(count, pool.length));
@@ -2875,7 +2937,8 @@ app.post('/api/doubt', async (req: Request, res: Response) => {
     .filter((item) => item._score > 0)
     .sort((a, b) => b._score - a._score)
     .slice(0, 3)
-    .map(({ answer: _a, _score: _s, ...rest }) => rest);
+    // Audit M2: pre-attempt review rows never carry answer keys or notes.
+    .map(({ answer: _a, answers: _as, explanation: _e, distractorNotes: _d, _score: _s, ...rest }) => rest);
   const doubtFallback = localDoubtReply({
     learnerName: user.name, skillLevel: user.skillLevel,
     goal: goalFor(user),
@@ -2897,7 +2960,7 @@ const DIAGNOSTIC_IDS = [
 
 app.get('/api/diagnostic', async (req: Request, res: Response) => {
   const questions = DIAGNOSTIC_IDS.map((id) => questionById(id)).filter(Boolean) as any[];
-  const pool = questions.length === 5 ? questions : filterQuestions({ course: 'gate-cs', source: 'all' }).slice(0, 5);
+  const pool = questions.length === 5 ? questions : filterQuestions({ course: 'gate-cs', source: 'all' }).filter((q) => !isMsq(q)).slice(0, 5);
   res.json({ questions: stripAnswers(pool), total: pool.length });
 });
 
@@ -3030,7 +3093,8 @@ function topicIdForQuestion(goal: string, topicTitle: string): string {
 app.get('/api/challenge/daily', (req: Request, res: Response) => {
   const goal = String(req.query.goal || 'gate-cs');
   const seed = `${goal}:${dateKey()}`;
-  const pool = filterQuestions({ course: goal });
+  // Daily challenge grades one selectedAnswer, so MSQ rows are excluded.
+  const pool = filterQuestions({ course: goal }).filter((q) => !isMsq(q));
   const question = seededShuffle(pool, `${seed}:question`)[0];
   if (!question) return res.status(404).json({ error: 'No daily challenge available for this goal.' });
   res.json({

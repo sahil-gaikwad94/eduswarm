@@ -10,7 +10,7 @@
  * that was actually asked, with the open lesson's own scope when one exists.
  */
 
-import { QUESTION_BANK, type Question } from './questionBank.js';
+import { QUESTION_BANK, isMsq, type Question } from './questionBank.js';
 import { getCatalog, getTopic, type CurriculumTopic } from './curriculum.js';
 import { localKnowledgeFor, referencesFor } from './localKnowledge.js';
 
@@ -52,8 +52,9 @@ export function extractOptions(text: string): string[] {
 export function matchBankQuestion(text: string, goal: string): { question: Question; score: number } | null {
   const tokens = keywords(text);
   if (tokens.length < 2) return null;
-  const scoped = QUESTION_BANK.filter((q) => q.course === goal);
-  const pool = scoped.length ? scoped : QUESTION_BANK;
+  // Offline replies state one answer, so MSQ rows are never candidates here.
+  const scoped = QUESTION_BANK.filter((q) => q.course === goal && !isMsq(q));
+  const pool = scoped.length ? scoped : QUESTION_BANK.filter((q) => !isMsq(q));
   let best: { question: Question; score: number } | null = null;
   for (const question of pool) {
     const haystack = `${question.question} ${question.topic} ${question.subject} ${question.options.join(' ')}`.toLowerCase();

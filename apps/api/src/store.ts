@@ -90,14 +90,28 @@ export type StoredReadingState = {
 
 // ------------------------------------------------------------- The Agora (Sprint 3)
 
+export type StoredFlawDiagnosis = {
+  id: string; label: string; correct: boolean; reason: string;
+};
+export type StoredFlawFixSpec = {
+  language: 'javascript' | 'python' | 'sql';
+  files: Record<string, string>;
+  testCode: string;
+};
 export type StoredAgoraFlaw = {
   id: string; authorId: string; authorName: string;
   goal: string; title: string; lines: string[]; buggyLine: number;
   explanation: string; topicId: string;
   kind: 'seed' | 'user'; createdAt: string;
+  /** Phase 2B Bug Autopsy: four root-cause failure modes. Before an attempt only
+   *  { id, label } may be projected; `correct` and `reason` stay server-side. */
+  diagnoses?: StoredFlawDiagnosis[];
+  /** Optional runnable repair (edited in the sandbox to flip red → green). */
+  fixSpec?: StoredFlawFixSpec;
 };
 export type StoredFlawAttempt = {
   id: string; flawId: string; userId: string; pickedLine: number; correct: boolean; createdAt: string;
+  diagnosisId?: string | null; diagnosisCorrect?: boolean | null;
 };
 export type StoredBlitz = {
   id: string; ownerId: string; goal: string; date: string;

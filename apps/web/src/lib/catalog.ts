@@ -9,6 +9,8 @@ export type CatalogQuestion = {
   id: string; course: string; source: string; year?: number;
   subject: string; topic: string; difficulty: string; marks: number;
   question: string; options: string[];
+  /** 'msq' = multiple-select (answers: number[]); absent or 'mcq' = single answer. */
+  kind?: 'mcq' | 'msq';
   /** Catalog payloads are answer-free (audit M2): grading is server-side. Present only on post-attempt review rows. */
   answer?: number; explanation?: string;
 };

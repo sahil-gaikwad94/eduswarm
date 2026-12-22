@@ -821,7 +821,20 @@
 
   /* --------------------------------------------------------------- build */
   .craft-build-home,
-  .craft-build-panel { display: grid; gap: var(--s-4); max-width: 840px; }
+  .craft-build-panel {
+    display: grid;
+    /* minmax(0, 1fr) stops long code editors from widening the track past
+       a phone viewport; without it the whole build card slides off-screen. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-4);
+    width: 100%;
+    max-width: 840px;
+    min-width: 0;
+  }
+  .craft-build-home > *,
+  .craft-build-panel > * { min-width: 0; max-width: 100%; }
+  .craft-build-intro > :not(.craft-build-mark) { min-width: 0; }
+  .craft-build-intro p { overflow-wrap: anywhere; }
 
   .craft-build-intro {
     display: flex;
@@ -860,11 +873,14 @@
 
   .craft-build-starters {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
     gap: var(--s-3);
+    min-width: 0;
   }
   .craft-starter {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: 6px;
     text-align: left;
     padding: 16px;
@@ -1016,7 +1032,7 @@
   .craft-build-progress { display: grid; gap: 8px; }
   .craft-build-progress-track { height: 4px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
   .craft-build-progress-track i { display: block; height: 100%; border-radius: inherit; background: var(--accent-strong); transition: width var(--dur-2) var(--ease-out); }
-  .craft-build-progress ol { display: flex; align-items: center; gap: 6px; }
+  .craft-build-progress ol { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .craft-build-dot {
     display: grid;
     place-items: center;
@@ -1039,6 +1055,8 @@
 
   .craft-step {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: var(--s-3);
     padding: var(--card-pad);
     border: 1px solid var(--line);
@@ -1107,6 +1125,8 @@
   .craft-instant {
     position: relative;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: 10px;
     padding: 18px;
     border: 1px solid var(--line);
@@ -1122,7 +1142,7 @@
     width: 3px;
     background: var(--sky-gold);
   }
-  .craft-instant-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .craft-instant-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .craft-instant-badge {
     display: inline-flex; align-items: center; gap: 5px;
     font-family: var(--font-mono);
@@ -1325,8 +1345,8 @@
   .craft-file-pill:focus-visible { outline: none; box-shadow: var(--focus); }
   .craft-wb-tools { flex: none; display: flex; gap: 2px; }
   .craft-wb-editor { flex: 1; min-height: 140px; overflow: hidden; }
-  .craft-focus-editor { height: 100%; }
-  .craft-focus-editor .cm-editor { height: 100%; }
+  .craft-focus-editor { height: 100%; width: 100%; max-width: 100%; min-width: 0; }
+  .craft-focus-editor .cm-editor { height: 100%; width: 100%; max-width: 100%; }
   .craft-focus-editor .cm-scroller { overscroll-behavior: contain; }
   .cm-craft-editable { box-shadow: inset 2px 0 0 #d9a62e; }
 
@@ -1499,7 +1519,7 @@
     .craft-reader-head { padding: 4px 16px 8px; }
     .craft-reader-foot { padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)); }
     .craft-instructions { padding: 18px; border-radius: var(--r-lg); }
-    .craft-build-starters { grid-template-columns: 1fr; }
+    .craft-build-starters { grid-template-columns: minmax(0, 1fr); }
     .craft-build-intro { padding: var(--s-4); }
     .craft-step { padding: var(--s-4); }
     .craft-build-plan-head h2 { font-size: var(--text-lg); }
@@ -1521,6 +1541,9 @@
   /* --------------------------------- inline sandbox (chat + craft build) */
   .csb {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    max-width: 100%;
     gap: 0;
     margin: var(--s-3) 0 0;
     border: 1px solid var(--line);
@@ -1626,8 +1649,9 @@
     letter-spacing: 0.03em;
   }
   .csb-empty { padding: 10px 12px; color: var(--ink-3); font-size: var(--text-xs); }
-  .csb-editor { border-bottom: 1px solid var(--line); background: var(--bg-2); }
-  .csb-editor .craft-focus-editor { min-height: 120px; }
+  .csb-editor { min-width: 0; max-width: 100%; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--bg-2); }
+  .csb-editor .craft-focus-editor { min-height: 120px; width: 100%; max-width: 100%; min-width: 0; }
+  .csb-editor .cm-editor { width: 100%; max-width: 100%; }
   .csb-editor .cm-scroller { max-height: 260px; }
   .csb-table { padding: 6px 12px 10px; }
 
