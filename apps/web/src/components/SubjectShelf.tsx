@@ -428,8 +428,47 @@ function CoverPlate({ variant, seed, module }: { variant: number; seed: number; 
  * The cover itself. `size` only changes type scale and ornament density —
  * the composition is identical, which is what makes a shelf read as a set.
  */
+/** Resolve a distinct (motif, paper stock) pair for every sibling on one shelf.
+ *  The module keeps its stable base identity unless another book on the same
+ *  shelf would otherwise share its plate, palette or exact cover face. */
+export function shelfCoverIdentities(subjects: Array<{ module: string }>): Array<{ motif: number; edition: number }> {
+  const usedMotifs = new Set<number>();
+  const usedEditions = new Set<number>();
+  const usedPairs = new Set<string>();
+  return subjects.map((subject) => {
+    const baseMotif = artFor(subject.module);
+    const baseEdition = editionFor(subject.module);
+    let motif = baseMotif;
+    for (let step = 0; step < 12; step += 1) {
+      const candidate = (baseMotif + step) % 12;
+      if (!usedMotifs.has(candidate)) { motif = candidate; break; }
+    }
+    if (usedMotifs.has(motif)) {
+      for (let step = 0; step < 12; step += 1) {
+        const candidate = (baseMotif + step) % 12;
+        if (!usedPairs.has(`${candidate}:${baseEdition}`)) { motif = candidate; break; }
+      }
+    }
+    let edition = baseEdition;
+    for (let step = 0; step < 12; step += 1) {
+      const candidate = (baseEdition + step) % 12;
+      if (!usedEditions.has(candidate)) { edition = candidate; break; }
+    }
+    if (usedPairs.has(`${motif}:${edition}`)) {
+      for (let step = 0; step < 12; step += 1) {
+        const candidate = (baseEdition + step) % 12;
+        if (!usedPairs.has(`${motif}:${candidate}`)) { edition = candidate; break; }
+      }
+    }
+    usedMotifs.add(motif);
+    usedEditions.add(edition);
+    usedPairs.add(`${motif}:${edition}`);
+    return { motif, edition };
+  });
+}
+
 export function BookCover({
-  module, index, glyph: _glyph, universe, total, done = 0, size = 'md',
+  module, index, glyph: _glyph, universe, total, done = 0, size = 'md', motif, edition,
 }: {
   module: string;
   index: number;
@@ -438,12 +477,16 @@ export function BookCover({
   total?: number;
   done?: number;
   size?: 'xs' | 'sm' | 'md' | 'lg';
+  motif?: number;
+  edition?: number;
 }) {
   const chapters = Math.max(1, Math.min(12, total ?? 9));
   const lit = Math.max(0, Math.min(chapters, done));
+  const resolvedMotif = motif ?? artFor(module);
+  const resolvedEdition = edition ?? editionFor(module);
   return (
-    <span className={cx('cover', size !== 'md' && `cover-${size}`)} data-ed={editionFor(module)} data-mt={artFor(module)} data-art={artFor(module)}>
-      <CoverPlate variant={artFor(module)} seed={hashOf(module)} module={module} />
+    <span className={cx('cover', size !== 'md' && `cover-${size}`)} data-ed={resolvedEdition} data-mt={resolvedMotif} data-art={resolvedMotif}>
+      <CoverPlate variant={resolvedMotif} seed={hashOf(module)} module={module} />
       <span className="cover-frame" aria-hidden />
       <span className="cover-kicker">
         <SubjectIcon module={module} className="cover-glyph" />
@@ -469,9 +512,9 @@ export function BookCover({
 }
 
 export function Book({
-  subject, index, glyph, universe, open, onOpen,
+  subject, index, glyph, universe, open, onOpen, motif, edition,
 }: {
-  subject: ShelfSubject; index: number; glyph: string; universe: string; open?: boolean; onOpen: () => void;
+  subject: ShelfSubject; index: number; glyph: string; universe: string; open?: boolean; onOpen: () => void; motif?: number; edition?: number;
 }) {
   const pct = Math.round((subject.done / Math.max(1, subject.total)) * 100);
   return (
@@ -483,7 +526,7 @@ export function Book({
       aria-pressed={Boolean(open)}
     >
       <span className="book-cover">
-        <BookCover module={subject.module} index={index} glyph={glyph} universe={universe} total={subject.total} done={subject.done} />
+        <BookCover module={subject.module} index={index} glyph={glyph} universe={universe} total={subject.total} done={subject.done} motif={motif} edition={edition} />
         {open && <span className="book-ribbon" aria-hidden>Open</span>}
       </span>
       <span className="book-meta">
@@ -501,6 +544,7 @@ export function SubjectShelf({
 }: {
   subjects: ShelfSubject[]; active?: string; glyph: string; universe: string; onSelect: (module: string) => void;
 }) {
+  const identities = shelfCoverIdentities(subjects);
   return (
     <div className="shelf" role="list">
       {subjects.map((subject, i) => (
@@ -511,6 +555,8 @@ export function SubjectShelf({
             glyph={glyph}
             universe={universe}
             open={active === subject.module}
+            motif={identities[i]?.motif}
+            edition={identities[i]?.edition}
             onOpen={() => onSelect(subject.module)}
           />
         </div>

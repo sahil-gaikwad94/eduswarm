@@ -296,6 +296,8 @@ export interface Store {
   close(): Promise<void>;
   /** Underlying Mongo Db when backed by Mongo (null in-memory). Discovery uses it for its own collections. */
   getDatabase?(): unknown;
+  /** Raw key/value Redis client for transition-only LLM breaker state (absent in-memory). */
+  breakerPersistenceClient?(): { get(key: string): Promise<string | null>; set(key: string, value: string): Promise<unknown> } | null;
   getUser(id: string): Promise<StoredUser | null>;
   /** Bounded user list for background workers (field notes, digests). */
   listUsers(limit?: number): Promise<StoredUser[]>;
@@ -492,6 +494,7 @@ class MemoryStore implements Store {
   }
   async close() {}
   getDatabase() { return null; }
+  breakerPersistenceClient() { return null; }
   async getUser(id: string) { return this.users.get(id) || null; }
   async listUsers(limit = 1000) { return [...this.users.values()].slice(0, Math.max(1, Math.min(limit, 5000))); }
   async upsertUser(user: StoredUser) { this.users.set(user.id, user); return user; }
@@ -1185,6 +1188,17 @@ class MongoRedisStore implements Store {
     }
   }
   getDatabase() { return this.database as unknown; }
+  breakerPersistenceClient() {
+    if (!this.publisher || !this.publisher.isReady) return null;
+    return {
+      get: async (key: string) => {
+        try { return await this.publisher.get(key); } catch { return null; }
+      },
+      set: async (key: string, value: string) => {
+        try { return await this.publisher.set(key, value); } catch { return null; }
+      },
+    };
+  }
   /** C2: tolerant createIndex — failure logs `index_failed` and boot continues. */
   private async safeIdx(name: string, keys: Record<string, unknown>, options?: Record<string, unknown>): Promise<void> {
     await safeCreateIndex(this.database.collection(name), keys, options, name);

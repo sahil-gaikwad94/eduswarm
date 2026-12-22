@@ -20,10 +20,10 @@ import { CraftHeader, type CraftMode } from '../components/CraftHeader';
 import { FeedCard } from '../features/craft/read/FeedCard';
 import { FeedInstructionsModal } from '../features/craft/read/FeedInstructionsModal';
 import { ArticleReaderSheet } from '../features/craft/read/ArticleReaderSheet';
-import { BuildStudio, type BuildPlanStep } from '../features/craft/build/BuildStudio';
+import { BuildStudio, type BuildPlanStep, type StarterAskContext } from '../features/craft/build/BuildStudio';
 import { usePullToRefresh } from '../features/craft/read/usePullToRefresh';
 import {
-  articleCard, feedCard, groupByBucket, jobCard, matchesFilter, savedCard, sortCards,
+  articleCard, feedCard, groupByBucket, isRenderableCard, jobCard, matchesFilter, savedCard, sortCards,
   type CraftCard, type CraftFilterId,
 } from '../features/craft/read/model';
 
@@ -78,7 +78,7 @@ function applySavedTo(items: CraftCard[], id: string, saved: boolean): CraftCard
 
 export function Craft() {
   const {
-    guest, guestNote, goal, topics, requireAccount, openChat, signIn, user,
+    guest, guestNote, goal, topics, requireAccount, openChat, openSignIn, user,
   } = useApp();
   const { toast } = useToast();
   const universe = universeById(goal);
@@ -388,6 +388,8 @@ export function Craft() {
   };
 
   const openBuild = (card: CraftCard) => {
+    setReader(null);
+    if (guest) { openSignIn(true); return; }
     setBuildCard(card);
     setMode('build');
     window.scrollTo({ top: 0, behavior: 'smooth' as ScrollBehavior });
@@ -416,13 +418,35 @@ export function Craft() {
     });
   };
 
+  /** Starter workbench handoff: active file, code and the last failure. */
+  const askStarterBuild = (context: StarterAskContext) => {
+    const passage = [
+      `Starter build: ${context.title}`,
+      `Active file: ${context.file}`,
+      context.code ? `Code:\n${context.code.slice(0, 1200)}` : '',
+      context.error ? `Error traceback:\n${context.error.slice(0, 800)}` : '',
+      context.output ? `Last output:\n${context.output.slice(0, 600)}` : '',
+    ].filter(Boolean).join('\n').slice(0, 2000);
+    openChat({
+      passage,
+      craft: {
+        source: 'craft',
+        itemId: context.id,
+        kind: 'build',
+        title: `Build: ${context.title}`,
+        summary: `Starter help · ${context.file}`.slice(0, 600),
+        tags: ['starter', 'build'],
+      },
+    });
+  };
+
   /* -------------------------------------------------------------- render */
 
   const cards = useMemo(() => {
     const source = filter === 'saved'
       ? savedCards
       : [...fieldNotes, ...feed, ...jobs].filter((card) => matchesFilter(card, filter));
-    return sortCards(source).filter((card) => !hidden.has(card.id));
+    return sortCards(source).filter((card) => !hidden.has(card.id) && isRenderableCard(card));
   }, [feed, fieldNotes, jobs, savedCards, filter, hidden]);
 
   const groups = useMemo(() => groupByBucket(cards), [cards]);
@@ -458,7 +482,7 @@ export function Craft() {
             <div className="craft-guest-strip">
               <Compass size={15} aria-hidden />
               <p><b>Reading is free.</b> Sign in to save cards, tune the edition and take a card to the Dean.</p>
-              <Button size="sm" variant="secondary" onClick={signIn}>Sign in</Button>
+              <Button size="sm" variant="secondary" onClick={() => openSignIn(true)}>Sign in</Button>
             </div>
           )}
 
@@ -488,7 +512,7 @@ export function Craft() {
               text={filter === 'saved'
                 ? 'Saves stay with your account across devices. The public edition stays open without one.'
                 : 'Field Notes turn your progress, mistakes and world into a short briefing. Reading the public edition is free without an account.'}
-              action={<Button size="sm" onClick={signIn}>Sign in free</Button>}
+              action={<Button size="sm" onClick={() => openSignIn(true)}>Sign in free</Button>}
             />
           ) : loading && !cards.length ? (
             <div className="craft-skeleton-list" role="status" aria-label="Loading the edition">
@@ -560,7 +584,9 @@ export function Craft() {
           onClear={() => setBuildCard(null)}
           onOpenRead={(target) => { setMode('read'); setReader(target); }}
           onAskStep={askBuildStep}
-          onSignIn={signIn}
+          onAskStarter={askStarterBuild}
+          ownerKey={user?.id || 'guest'}
+          onSignIn={() => openSignIn(true)}
         />
       )}
 

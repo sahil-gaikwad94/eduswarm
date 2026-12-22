@@ -297,6 +297,10 @@ function feedItemView(item: StoredFeedItem, opts: { saved?: boolean; rank?: numb
   };
   if (item.author) view.author = sanitizeText(item.author, 120);
   if (item.language) view.language = sanitizeText(item.language, 24);
+  if (item.matchedSubject) view.matchedSubject = sanitizeText(item.matchedSubject, 80);
+  if (typeof item.readingMinutes === 'number' && Number.isFinite(item.readingMinutes)) {
+    view.readingMinutes = Math.max(1, Math.round(item.readingMinutes));
+  }
   if (typeof opts.rank === 'number' && Number.isFinite(opts.rank)) view.rank = Math.round(opts.rank * 1000) / 1000;
   return view;
 }
@@ -313,7 +317,6 @@ function jobItemView(item: StoredJobItem, opts: { saved?: boolean } = {}) {
     sourceName: sanitizeText(item.company || item.source, 120),
     location: sanitizeText(item.location, 160),
     remote: Boolean(item.remote),
-    employmentType: sanitizeText(item.employmentType, 80),
     seniority: sanitizeText(item.seniority, 80),
     description: sanitizeNarrative(item.description || '', 6000),
     tags: sanitizeTagList(item.tags, 24),
@@ -321,6 +324,9 @@ function jobItemView(item: StoredJobItem, opts: { saved?: boolean } = {}) {
     fetchedAt: item.fetchedAt,
     saved: Boolean(opts.saved),
   };
+  if (item.workplaceType) view.workplaceType = item.workplaceType;
+  const employmentType = sanitizeText(item.employmentType || '', 80);
+  if (employmentType && employmentType.toLowerCase() !== 'unspecified') view.employmentType = employmentType;
   if (item.salary) view.salary = sanitizeText(item.salary, 120);
   return view;
 }

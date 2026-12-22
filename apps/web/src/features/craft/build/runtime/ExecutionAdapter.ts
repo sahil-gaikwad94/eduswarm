@@ -1,18 +1,27 @@
 /**
  * Craft Build execution adapters (client-side only).
  *
- * Part 2 wires the minimal adapter surface that Ask the Dean and the inline
- * sandbox need. The full multi-language Part 3 build runtime can grow behind
- * this same interface without touching the chat/feed surfaces.
+ * Everything runs in the shared Web Worker sandbox from `lib/sandbox.ts`:
+ * JavaScript in the worker with a VFS module shim, Python through Pyodide
+ * WASM, SQL through sql.js. No server CPU, no `new Function` on the page
+ * thread.
  *
- * Everything runs in the existing Web Worker sandbox from `lib/sandbox.ts`:
- * JavaScript executes directly in the worker and Python boots Pyodide WASM
- * from the pinned CDN once per worker. No server CPU, no `new Function` on the
- * page thread.
+ * `TestResult` is the normalized shape every language returns:
+ * `{ id, name, passed, error?, durationMs }`.
  */
-import { resetSandbox, runCode as runInWorker } from '../../../../lib/sandbox';
+import {
+  mountSandboxFiles,
+  resetSandbox,
+  runCode as runInWorker,
+  runTests as runTestsInWorker,
+  type SandboxFileMap,
+  type SandboxTestResult,
+  type SqlTableResult,
+} from '../../../../lib/sandbox';
+import { testsOwnStudentCode } from './testSource';
 
 export interface TestResult {
+  id: string;
   passed: boolean;
   name: string;
   error?: string;
@@ -22,7 +31,7 @@ export interface TestResult {
 export interface ExecutionAdapter {
   boot(onProgress?: (msg: string) => void): Promise<void>;
   mountFiles(files: Record<string, string>): Promise<void>;
-  runTests(testCode: string): Promise<TestResult[]>;
+  runTests(testCode: string, opts?: { code?: string; language?: string; files?: Record<string, string>; replaceFiles?: boolean }): Promise<TestResult[]>;
   terminate(): Promise<void>;
 }
 
@@ -31,61 +40,59 @@ export type AdapterRunResult = {
   output: string;
   error?: string;
   durationMs: number;
+  table?: SqlTableResult;
+  tests?: TestResult[];
 };
 
 const BOOT_BUDGET_MS = 90_000;
 const PYTHON_RUN_BUDGET_MS = 60_000;
 const JS_RUN_BUDGET_MS = 35_000;
+const SQL_RUN_BUDGET_MS = 20_000;
 
-/** Minimal JS assertion harness executed inside the worker (never the page). */
-const JS_TEST_PRELUDE = `
-const __craftResults = [];
-function __craftFmt(value) {
-  if (typeof value === 'string') return value;
-  try { return JSON.stringify(value); } catch { return String(value); }
+function inferLanguage(files: SandboxFileMap, explicit?: string): string {
+  if (explicit) return explicit;
+  const names = Object.keys(files).map((name) => name.toLowerCase());
+  if (names.some((name) => name.endsWith('.sql'))) return 'sql';
+  if (names.some((name) => name.endsWith('.py'))) return 'python';
+  return 'javascript';
 }
-function __craftAssert(condition, message) {
-  if (!condition) throw new Error(message || 'Assertion failed');
-  return true;
-}
-function __craftDeepEqual(a, b) {
-  try { return JSON.stringify(a) === JSON.stringify(b); } catch { return a === b; }
-}
-function assert(condition, message) { return __craftAssert(condition, message); }
-function assertEqual(actual, expected, message) {
-  if (!__craftDeepEqual(actual, expected)) {
-    throw new Error(message || ('Expected ' + __craftFmt(expected) + ' but received ' + __craftFmt(actual)));
-  }
-  return true;
-}
-function expect(actual) {
-  return {
-    toBe(expected) { return assertEqual(actual, expected); },
-    toEqual(expected) { return assertEqual(actual, expected); },
-    toBeTruthy() { return __craftAssert(Boolean(actual), 'Expected a truthy value'); },
-    toBeFalsy() { return __craftAssert(!actual, 'Expected a falsy value'); },
-    toContain(part) { return __craftAssert(String(actual).includes(String(part)), 'Expected output to contain ' + __craftFmt(part)); },
+
+function defaultCode(files: SandboxFileMap, language: string): string {
+  const entries = Object.entries(files);
+  const pick = (...names: string[]) => {
+    for (const name of names) {
+      const found = entries.find(([path]) => path.toLowerCase().endsWith(name));
+      if (found) return found[1];
+    }
+    return '';
   };
+  if (language === 'sql') return pick('query.sql', 'solution.sql', 'main.sql');
+  if (language === 'python') return pick('solution.py', 'main.py', 'utils.py');
+  return pick('solution.js', 'main.js', 'index.js', 'solution.ts');
 }
-function test(name, fn) {
-  try {
-    fn();
-    __craftResults.push({ passed: true, name: String(name || 'test') });
-  } catch (error) {
-    __craftResults.push({ passed: false, name: String(name || 'test'), error: error && error.message ? String(error.message) : String(error) });
-  }
-}
-`;
 
-const JS_TEST_EPILOGUE = `
-if (!__craftResults.length) __craftResults.push({ passed: true, name: 'snippet' });
-console.log('__CRAFT_TEST_RESULTS__' + JSON.stringify(__craftResults));
-`;
+function normalizeTests(tests: SandboxTestResult[] | undefined, fallback: { passed: boolean; error?: string; durationMs: number }): TestResult[] {
+  if (tests && tests.length) {
+    return tests.map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      passed: entry.passed,
+      error: entry.error,
+      durationMs: entry.durationMs,
+    }));
+  }
+  return [{
+    id: 'execution',
+    name: 'execution',
+    passed: fallback.passed,
+    error: fallback.error,
+    durationMs: fallback.durationMs,
+  }];
+}
 
 /**
- * Tier 0B: Pyodide WASM Web Worker singleton, backed by `lib/sandbox.ts`.
- * Reserves a 90 s initial boot budget (Python + Pyodide load), then a 60 s
- * Python execution watchdog (35 s for JavaScript runs).
+ * Unified WASM Worker adapter: JS + Python + sql.js behind one singleton.
+ * Reserves a 90 s initial boot budget for Python, then per-language watchdogs.
  */
 export class PyodideWorkerAdapter implements ExecutionAdapter {
   private static instance: PyodideWorkerAdapter | null = null;
@@ -93,6 +100,8 @@ export class PyodideWorkerAdapter implements ExecutionAdapter {
   private isBooted = false;
   private bootSeq = 0;
   private files: Record<string, string> = {};
+  private warmScheduled = false;
+  private warmSeq = 0;
 
   static getInstance(): PyodideWorkerAdapter {
     if (!this.instance) this.instance = new PyodideWorkerAdapter();
@@ -135,7 +144,7 @@ export class PyodideWorkerAdapter implements ExecutionAdapter {
       }, BOOT_BUDGET_MS);
       // Booting by executing an empty Python snippet warms the exact worker
       // that subsequent runs reuse, so Pyodide only downloads once.
-      runInWorker('python', 'pass', '', BOOT_BUDGET_MS).then((result) => {
+      runInWorker('python', 'pass', '', BOOT_BUDGET_MS, this.files).then((result) => {
         if (result.status === 'completed') {
           onProgress?.('Python runtime ready.');
           finish();
@@ -147,71 +156,92 @@ export class PyodideWorkerAdapter implements ExecutionAdapter {
     return this.booting;
   }
 
-  /** Part 2 stages files only: the shared worker has no virtual FS yet, so
-   *  `mountedFiles` is exposed for the Build engine without pretending the
-   *  running snippet can import them. */
+  /** Stage files in the worker VFS: multi-file imports resolve for real. */
   async mountFiles(files: Record<string, string>): Promise<void> {
     this.files = { ...this.files, ...files };
+    mountSandboxFiles(files);
   }
 
   async runCode(
     code: string,
     language: string = 'python',
     onProgress?: (msg: string) => void,
+    files?: Record<string, string>,
+    replaceFiles = false,
   ): Promise<AdapterRunResult> {
     const lang = String(language || 'python').toLowerCase();
     const normalized = lang === 'js' ? 'javascript' : lang;
     if (normalized === 'python') {
       await this.boot(onProgress);
     }
-    const budget = normalized === 'python' ? PYTHON_RUN_BUDGET_MS : JS_RUN_BUDGET_MS;
-    const result = await runInWorker(normalized, code, '', budget);
+    const budget = normalized === 'python'
+      ? PYTHON_RUN_BUDGET_MS
+      : normalized === 'sql' ? SQL_RUN_BUDGET_MS : JS_RUN_BUDGET_MS;
+    const result = await runInWorker(normalized, code, '', budget, files ?? this.files, { replaceFiles });
     return {
       passed: result.status === 'completed',
       output: result.stdout,
       error: result.error,
       durationMs: result.durationMs,
+      table: result.table,
+      tests: result.tests ? normalizeTests(result.tests, { passed: result.status === 'completed', error: result.error, durationMs: result.durationMs }) : undefined,
     };
   }
 
-  /** JS assertion harness in the worker (Python test code is not run here;
-   *  the Build engine will route per-language suites). */
-  async runTests(testCode: string): Promise<TestResult[]> {
-    const started = Date.now();
-    const wrapped = `${JS_TEST_PRELUDE}\n${testCode}\n${JS_TEST_EPILOGUE}`;
-    const result = await runInWorker('javascript', wrapped, '', JS_RUN_BUDGET_MS);
-    const elapsed = Date.now() - started;
-    const output = result.status === 'completed' ? result.stdout : `${result.stdout || ''}\n${result.error || ''}`;
-    const marker = '__CRAFT_TEST_RESULTS__';
-    const line = output.split('\n').reverse().find((entry) => entry.startsWith(marker));
-    if (line) {
-      try {
-        const parsed = JSON.parse(line.slice(marker.length));
-        if (Array.isArray(parsed)) {
-          return parsed.map((entry: any, index: number) => ({
-            passed: Boolean(entry?.passed),
-            name: String(entry?.name || `test ${index + 1}`),
-            error: entry?.error ? String(entry.error) : undefined,
-            durationMs: elapsed,
-          }));
-        }
-      } catch {
-        // Fall through to the single-result shape below.
-      }
-    }
-    return [{
-      passed: result.status === 'completed',
-      name: 'snippet',
-      error: result.status === 'completed' ? undefined : (result.error || 'Execution failed'),
-      durationMs: elapsed,
-    }];
+  /**
+   * Typed assertion runner for JS, Python and SQL. `opts.code` overrides the
+   * student source; otherwise the mounted solution file is used. The language
+   * is inferred from mounted extensions when not given.
+   */
+  async runTests(testCode: string, opts: { code?: string; language?: string; files?: Record<string, string>; replaceFiles?: boolean } = {}): Promise<TestResult[]> {
+    const language = inferLanguage(this.files, opts.language);
+    const code = opts.code ?? defaultCode(this.files, language);
+    if (language === 'python') await this.boot();
+    const budget = language === 'python'
+      ? PYTHON_RUN_BUDGET_MS
+      : language === 'sql' ? SQL_RUN_BUDGET_MS : JS_RUN_BUDGET_MS;
+    const files = opts.files ?? this.files;
+    // A JS test that imports the solution must not also receive it inline.
+    const source = language === 'javascript' && testsOwnStudentCode(code, testCode, files) ? '' : code;
+    const result = await runTestsInWorker(language, source, testCode, { files, timeoutMs: budget, replaceFiles: opts.replaceFiles });
+    return normalizeTests(result.tests, {
+      passed: result.status === 'completed' && !result.error,
+      error: result.error,
+      durationMs: result.durationMs,
+    });
+  }
+
+  /** Warm sql.js when a SQL starter opens so the first Run is near-instant. */
+  async warmSql(): Promise<void> {
+    await runInWorker('sql', 'SELECT 1;', '', SQL_RUN_BUDGET_MS);
+  }
+
+  /**
+   * Idle pre-warm for Python only. Step 5 call sites invoke this when a user
+   * opens a Python Build project; Read/JS/SQL sessions never pay for it.
+   */
+  warmIdle(): void {
+    if (this.isBooted || this.booting || this.warmScheduled) return;
+    this.warmScheduled = true;
+    const seq = this.warmSeq;
+    const run = () => {
+      this.warmScheduled = false;
+      // A terminate() (or a newer warm) wins over this idle callback.
+      if (seq !== this.warmSeq || this.isBooted || this.booting) return;
+      void this.boot().catch(() => undefined);
+    };
+    const idle = (window as any).requestIdleCallback as ((callback: () => void, opts?: { timeout?: number }) => number) | undefined;
+    if (typeof idle === 'function') idle(run, { timeout: 4_000 });
+    else window.setTimeout(run, 1_500);
   }
 
   async terminate(): Promise<void> {
     this.bootSeq += 1;
+    this.warmSeq += 1;
     resetSandbox();
     this.isBooted = false;
     this.booting = null;
     this.files = {};
+    this.warmScheduled = false;
   }
 }

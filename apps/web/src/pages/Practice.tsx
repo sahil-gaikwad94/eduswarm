@@ -281,7 +281,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
             title="Guest preview — the question bank is open."
             action={<Button size="sm" onClick={() => openSignIn(true)}>Sign in free</Button>}
           >
-            Sign in to save strikes, earn XP, keep a streak and build your rematch list.
+            Sign in to save streaks, earn XP and build your rematch list.
           </Banner>
         )}
 
@@ -825,7 +825,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
             <Empty
               icon={<Lock size={26} />}
               title="Crossings need an account"
-              text="Timed papers write strikes, XP and rematches. Sign in to take one."
+              text="Timed papers save attempts, XP and rematches. Sign in to take one."
               action={<Button onClick={() => openSignIn(true)}>Sign in free</Button>}
             />
           </Card>

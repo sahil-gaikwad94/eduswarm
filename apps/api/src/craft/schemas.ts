@@ -237,6 +237,10 @@ export type StoredFeedItem = {
   fetchedAt: string;
   score: number;
   language?: string;
+  /** Canonical syllabus subject slug when a taxonomy rule cleared threshold. */
+  matchedSubject?: string | null;
+  /** Estimated reading time from extracted text (220 wpm, min 1). */
+  readingMinutes?: number;
   /** Lazily extracted full article text (reader), cached until the row expires. */
   fullText?: string;
   fullTextAt?: string;
@@ -244,6 +248,8 @@ export type StoredFeedItem = {
   updatedAt: string;
   expiresAt: string;
 };
+
+export type JobWorkplaceType = 'remote' | 'hybrid' | 'onsite' | 'unknown';
 
 export type StoredJobItem = {
   id: string;
@@ -255,7 +261,8 @@ export type StoredJobItem = {
   url: string;
   location: string;
   remote: boolean;
-  employmentType: string;
+  workplaceType?: JobWorkplaceType;
+  employmentType?: string;
   seniority: string;
   description: string;
   tags: string[];

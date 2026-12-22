@@ -253,6 +253,7 @@
 
   /* --------------------------------------------- shortcut gates */
   .tide-gates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tide-gates:has(> :only-child) { grid-template-columns: 1fr; }
   @media (max-width: 560px) { .tide-gates { grid-template-columns: 1fr; } }
   .tide-gate {
     display: flex; align-items: center; gap: 14px; text-align: left; width: 100%;
@@ -388,9 +389,12 @@
   .h6-now:focus-visible { outline: none; box-shadow: var(--focus); }
   .h6-now .lbl { color: color-mix(in srgb, var(--chalk) 55%, transparent); }
   .h6-now-title { display: block; font-family: var(--font-display); font-size: 1.45rem; font-weight: 650; letter-spacing: -0.03em; margin-top: 7px; color: var(--chalk); }
-  .h6-now-meta { display: block; font-size: 0.72rem; color: color-mix(in srgb, var(--chalk) 60%, transparent); margin-top: 8px; }
+  .h6-now-meta { display: block; font-size: 0.72rem; color: color-mix(in srgb, var(--chalk) 60%, transparent); margin-top: 8px; line-height: 1.5; }
   .h6-bar { display: block; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--chalk) 18%, transparent); margin-top: 14px; overflow: hidden; }
   .h6-bar > i { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
+  .h6-level { margin-top: 14px; line-height: 1.5; font-size: 0.85rem; color: var(--ink-3); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .h6-level-main { color: var(--ink-2); font-weight: 700; }
+  .h6-level-delta { color: var(--ink-3); }
 
   .prof6-cover { position: relative; height: 168px; border-radius: 24px; overflow: hidden; background: #0c0c0b; color: #f5f4ee; }
   .prof6-since { position: absolute; left: 14px; bottom: 14px; padding: 5px 8px 4px; border-radius: 5px; background: color-mix(in srgb, var(--chalk) 80%, transparent); color: var(--ink); font-family: var(--font-mono); font-size: 8px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; backdrop-filter: blur(6px); }
@@ -453,7 +457,7 @@
   .chapter-spine { background: transparent; }
   .stage-bg { display: none; }
 
-  /* Covers → printed jackets (6.1). Eight paper stocks, twelve subject-aware
+  /* Covers → printed jackets (6.1). Twelve paper stocks, twelve subject-aware
      art plates, two spot inks with a misregistered overprint pass, halftone
      and grain. Type-led band, built to read at 60 px and at 176 px. A real
      book cover keeps its face in both themes. */
@@ -465,6 +469,10 @@
   .cover[data-ed='5'] { --c-bg: #bfd0c4; --c-accent: #146b55; }
   .cover[data-ed='6'] { --c-bg: #e0c3c7; --c-accent: #96354d; }
   .cover[data-ed='7'] { --c-bg: #d8d0bc; --c-accent: #6e5410; }
+  .cover[data-ed='8'] { --c-bg: #d3d6e8; --c-accent: #353a75; }
+  .cover[data-ed='9'] { --c-bg: #c6dcd6; --c-accent: #1b6b63; }
+  .cover[data-ed='10'] { --c-bg: #ecd4b4; --c-accent: #8a4b10; }
+  .cover[data-ed='11'] { --c-bg: #dccbdc; --c-accent: #6d3d6f; }
 
   .cover {
     --c-ink: #171512;

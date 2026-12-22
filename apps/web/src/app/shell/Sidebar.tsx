@@ -5,10 +5,10 @@
  * secondary routes stay discoverable on desktop without becoming peers.
  * Collapsible to icon-only, persisted.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  BookMarked, ChevronsLeft, ChevronsRight, Compass, FolderOpen, Home, Library, Target, Trophy, User, Zap,
+  BookMarked, ChevronsLeft, ChevronsRight, Compass, Home, Library, Target, Trophy, User, Zap,
 } from 'lucide-react';
 import { useApp } from '../store';
 import type { Page } from '../types';
@@ -18,12 +18,12 @@ import { SPRING, Bar } from '../../motion/primitives';
 import { Brand } from '../../components/Brand';
 import { AskOrb } from '../../components/AskOrb';
 import { Menu, MenuItem } from '../../components/overlays';
-import { Button } from '../../components/primitives';
 
 const COLLAPSED_KEY = 'eduswarm.sidebar.collapsed';
 
-function NavItem({ page, icon, label, badge, active }: {
+function NavItem({ page, icon, label, badge, active, collapsed, collapsedAnimating, onActivate }: {
   page: Page; icon: React.ReactNode; label: string; badge?: number; active: (current: Page) => boolean;
+  collapsed: boolean; collapsedAnimating: boolean; onActivate?: () => void;
 }) {
   const { page: current, navigate } = useApp();
   const isActive = active(current);
@@ -31,12 +31,18 @@ function NavItem({ page, icon, label, badge, active }: {
     <button
       type="button"
       className={cx('nav-item', isActive && 'active')}
-      onClick={() => navigate(page)}
+      onClick={onActivate || (() => navigate(page))}
       aria-label={label}
       title={label}
       aria-current={isActive ? 'page' : undefined}
     >
-      {isActive && <motion.span layoutId="side-nav" className="nav-active-bg" transition={SPRING.snappy} />}
+      {isActive && (
+        <motion.span
+          layoutId={collapsed ? 'side-nav-col' : 'side-nav-exp'}
+          className="nav-active-bg"
+          transition={collapsedAnimating ? { duration: 0 } : SPRING.snappy}
+        />
+      )}
       {icon}
       <span>{label}</span>
       {badge ? <span className="nav-badge">{badge}</span> : null}
@@ -84,11 +90,22 @@ function UniverseSwitcher() {
 }
 
 export function Sidebar() {
-  const { dashboard, guest, signIn, navigate } = useApp();
+  const { dashboard, guest, openSignIn, navigate } = useApp();
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; }
   });
+  const [collapsedAnimating, setCollapsedAnimating] = useState(false);
+  const collapseTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (collapseTimer.current !== null) window.clearTimeout(collapseTimer.current);
+  }, []);
   const toggleCollapsed = () => {
+    setCollapsedAnimating(true);
+    if (collapseTimer.current !== null) window.clearTimeout(collapseTimer.current);
+    collapseTimer.current = window.setTimeout(() => {
+      collapseTimer.current = null;
+      setCollapsedAnimating(false);
+    }, 240);
     setCollapsed((prev) => {
       const next = !prev;
       try { localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0'); } catch { /* private mode */ }
@@ -96,6 +113,7 @@ export function Sidebar() {
     });
   };
   const practiceBadge = (dashboard?.dueReviews || 0) + (dashboard?.mistakes || 0) || undefined;
+  const navProps = { collapsed, collapsedAnimating };
 
   return (
     <aside className={cx('sidebar', collapsed && 'collapsed')} aria-label="Primary navigation">
@@ -106,28 +124,33 @@ export function Sidebar() {
       <UniverseSwitcher />
 
       <nav className="nav-group" aria-label="Primary">
-        <NavItem page="dashboard" icon={<Home />} label="Home" active={(c) => c === 'dashboard' || c === 'lesson'} />
-        <NavItem page="practice" icon={<Zap />} label="Practice" badge={practiceBadge} active={(c) => c === 'practice' || c === 'mistakes'} />
-        <NavItem page="discover" icon={<Compass />} label="Craft" active={(c) => c === 'discover' || c === 'library' || c === 'sources'} />
-        <NavItem page="profile" icon={<User />} label={guest ? 'Log in' : 'Profile'} active={(c) => c === 'profile' || c === 'progress'} />
+        <NavItem {...navProps} page="dashboard" icon={<Home />} label="Home" active={(c) => c === 'dashboard' || c === 'lesson'} />
+        <NavItem {...navProps} page="practice" icon={<Zap />} label="Practice" badge={practiceBadge} active={(c) => c === 'practice' || c === 'mistakes'} />
+        <NavItem {...navProps} page="discover" icon={<Compass />} label="Craft" active={(c) => c === 'discover' || c === 'library' || c === 'sources'} />
+        <NavItem
+          {...navProps}
+          page="profile"
+          icon={<User />}
+          label="Profile"
+          active={(c) => c === 'profile' || c === 'progress'}
+          onActivate={guest ? () => openSignIn(true) : undefined}
+        />
       </nav>
 
       <AskOrb variant="rail" />
 
       <nav className="nav-group" aria-label="Collections">
         <p className="nav-group-label">Collections</p>
-        <NavItem page="progress" icon={<Trophy />} label="Progress" active={(c) => c === 'progress'} />
-        <NavItem page="sources" icon={<Library />} label="Source Library" active={(c) => c === 'sources'} />
-        <NavItem page="missions" icon={<Target />} label="Missions" active={(c) => c === 'missions'} />
-        <NavItem page="plan" icon={<BookMarked />} label="Today's plan" active={(c) => c === 'plan'} />
+        <NavItem {...navProps} page="progress" icon={<Trophy />} label="Progress" active={(c) => c === 'progress'} />
+        <NavItem {...navProps} page="sources" icon={<Library />} label="Source Library" active={(c) => c === 'sources'} />
+        <NavItem {...navProps} page="missions" icon={<Target />} label="Missions" active={(c) => c === 'missions'} />
+        <NavItem {...navProps} page="plan" icon={<BookMarked />} label="Today's plan" active={(c) => c === 'plan'} />
       </nav>
 
       <div className="sidebar-foot">
         {guest && (
           <div className="swarm-mini">
-            <b>Reading is free</b>
-            <small>Sign in to save your shoreline, streak and rockpools.</small>
-            <Button size="sm" onClick={signIn}>Sign in</Button>
+            <small>Reading &amp; starter builds are free.</small>
           </div>
         )}
         <button

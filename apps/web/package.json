@@ -9,6 +9,14 @@
     "test": "node --test --import tsx \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/lang-sql": "^6.10.0",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.4",
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@fontsource-variable/instrument-sans": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
@@ -22,12 +30,14 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "shiki": "^4.6.1",
+    "sql.js": "^1.17.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/canvas-confetti": "^1.9.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/sql.js": "^1.16.1",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^5.2.0",
     "typescript": "^5.7.2",

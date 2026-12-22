@@ -303,9 +303,9 @@
     transition: transform 560ms var(--ease-spring);
     will-change: transform;
   }
-  .lh-book-1 { left: 3%; top: 18%; width: 31%; z-index: 1; --r: -11deg; transform: rotate(var(--r)); }
-  .lh-book-2 { left: 33%; top: 6%; width: 36%; z-index: 3; --r: -2.5deg; transform: rotate(var(--r)); }
-  .lh-book-3 { left: 65%; top: 21%; width: 30%; z-index: 2; --r: 9deg; transform: rotate(var(--r)); }
+  .lh-book-1 { left: 2%; top: 18%; width: 31%; z-index: 1; --r: -11deg; transform: rotate(var(--r)); }
+  .lh-book-2 { left: 32%; top: 6%; width: 36%; z-index: 3; --r: -2.5deg; transform: rotate(var(--r)); }
+  .lh-book-3 { left: 67%; top: 21%; width: 30%; z-index: 2; --r: 9deg; transform: rotate(var(--r)); }
   .lh-book:hover { z-index: 6; transform: rotate(calc(var(--r) * 0.35)) translateY(-10px); }
   .lh-book-1 .cover { transform: rotateY(-16deg) rotateZ(-1deg); }
   .lh-book-2 .cover { transform: rotateY(-8deg) rotateX(2deg); }
@@ -422,7 +422,7 @@
     border-radius: 99px; overflow: hidden;
     background: var(--surface-3);
   }
-  .lh-today-bar i { display: block; width: 66%; height: 100%; background: var(--lh-gold); }
+  .lh-today-bar i { display: block; width: 33%; height: 100%; background: var(--lh-gold); }
 
   .lh-scroll-cue {
     position: absolute; left: 50%; bottom: 18px;
@@ -430,12 +430,12 @@
     transform: translateX(-50%);
     font-family: var(--font-mono);
     font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase;
-    color: var(--ink-3);
+    color: var(--ink-2);
     pointer-events: none;
   }
   .lh-scroll-line {
     position: relative; width: 36px; height: 1px;
-    background: var(--line-2); overflow: hidden;
+    background: var(--ink-3); overflow: hidden;
   }
   .lh-scroll-line::after {
     content: '';
@@ -1880,9 +1880,9 @@
     .lh-actions .btn-lg { flex: 1 1 180px; min-height: 50px; }
     .lh-stats { gap: 18px; }
     .lh-stage { min-height: 430px; }
-    .lh-book-1 { left: 1%; width: 32%; }
-    .lh-book-2 { left: 32%; width: 37%; }
-    .lh-book-3 { left: 65%; width: 32%; }
+    .lh-book-1 { left: 0; width: 31%; }
+    .lh-book-2 { left: 31%; width: 36%; }
+    .lh-book-3 { left: 67%; width: 31%; }
     .lh-agent { padding: 7px 10px; font-size: 9.5px; }
     .lh-agent-b { right: 0; bottom: 22%; }
     .lh-today { width: 244px; padding: 12px; }
@@ -1977,9 +1977,9 @@
     .lh-footer > span:nth-child(2) { display: none; }
   }
   @media (max-width: 400px) {
-    .lh-book-1 { left: 0; width: 33%; }
-    .lh-book-2 { left: 31%; width: 38%; }
-    .lh-book-3 { left: 64%; width: 34%; }
+    .lh-book-1 { left: 0; width: 31%; }
+    .lh-book-2 { left: 30.5%; width: 36%; }
+    .lh-book-3 { left: 66.5%; width: 32%; }
     .lh-today { width: 210px; }
   }
 

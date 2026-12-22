@@ -27,6 +27,25 @@
  *    the first 400/422 so a picky model costs one retry, not every request.
  */
 
+import {
+  BREAKER_HALF_OPEN_AFTER_MS,
+  ROUTE_BUDGETS,
+  RouterSkippedError,
+  RouteAbortedError,
+  RouteMissError,
+  RouteTransientError,
+  createBreakerPersistence,
+  createLlmRouter,
+  modelClassFor,
+  validateResponseText,
+  type BreakerPersistence,
+  type LlmRouter,
+  type ProviderConfig as RouterProviderConfig,
+  type ProviderRole,
+  type RedisLikePersistence,
+  type RouterHealthSnapshot,
+} from './llmRouter.js';
+
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 export type LlmResult = { text: string; model: string; provider: string };
 export type ModelTier = 'strong' | 'fast';
@@ -114,6 +133,8 @@ export type LlmProviderConfig = {
   fallbackModels: string[];
   paidFallbackModel: string;
   openrouter: boolean;
+  role: ProviderRole;
+  maxTimeoutMs: number;
   /** True for the implicit single provider built from legacy LLM_* variables. */
   legacy: boolean;
 };
@@ -135,6 +156,85 @@ export const PROVIDER_CIRCUIT_COOLDOWN_MS = 60_000;
 const providerHealth = new Map<string, ProviderHealth>();
 /** Known-good model per pooled provider (legacy single-provider keeps `lastGood`). */
 const providerLastGood = new Map<string, string>();
+
+// ------------------------------------------------------- resilient router
+
+let routerInstance: LlmRouter | null = null;
+let routerSignature = '';
+let routerPersistence: BreakerPersistence | null = null;
+
+function toRouterProviderConfig(provider: LlmProviderConfig): RouterProviderConfig {
+  return {
+    id: provider.id,
+    baseUrl: provider.baseUrl,
+    apiKey: provider.apiKey,
+    fastModel: provider.fastModel,
+    strongModel: provider.strongModel,
+    role: provider.role,
+    maxTimeoutMs: provider.maxTimeoutMs,
+  };
+}
+
+function routerConfigSignature(providers: RouterProviderConfig[]): string {
+  return providers.map((provider) => [
+    provider.id,
+    provider.baseUrl,
+    provider.apiKey ? 'keyed' : 'anonymous',
+    // Model IDs are deliberately excluded: catalogue discovery would
+    // otherwise rebuild the router and discard hydrated breaker state.
+    provider.role,
+    String(provider.maxTimeoutMs),
+  ].join('\u0000')).join('\u0001');
+}
+
+/**
+ * Current cockatiel router for the configured provider pool. Rebuilt only
+ * when provider configuration changes (tests mutate env; production is
+ * static for the lifetime of the process).
+ */
+function currentRouter(): LlmRouter {
+  const providers = configuredProviders().map(toRouterProviderConfig);
+  const signature = routerConfigSignature(providers);
+  if (!routerInstance || signature !== routerSignature) {
+    routerInstance = createLlmRouter({ providers, persistence: routerPersistence });
+    routerSignature = signature;
+  }
+  return routerInstance;
+}
+
+/** Inject/clear the breaker persistence adapter (Redis in production, fake in tests). */
+export function setLlmRouterPersistence(persistence: BreakerPersistence | null): void {
+  routerPersistence = persistence;
+  routerInstance = null;
+  routerSignature = '';
+}
+
+/** Wire a node-redis / Upstash-like client as the breaker persistence backend. */
+export function setLlmRouterPersistenceClient(client: RedisLikePersistence | null): void {
+  setLlmRouterPersistence(client ? createBreakerPersistence(client) : null);
+}
+
+/** Hydrate breakers from persistence so a cold wake starts with known open routes. */
+export async function hydrateLlmRouter(): Promise<void> {
+  await currentRouter().ready();
+}
+
+/** Blueprint-shaped router health snapshot (no keys, URLs or query params). */
+export function llmRouterHealth(): RouterHealthSnapshot {
+  const snapshot = currentRouter().health();
+  return { ...snapshot, providerPoolConfigured: providerPoolConfigured() };
+}
+
+function isProviderTransientError(error: unknown): boolean {
+  if (error instanceof RouteTransientError) return true;
+  const status = Number((error as any)?.status);
+  if (Number.isFinite(status) && status >= 500) return true;
+  const kind = String((error as any)?.kind || '').toLowerCase();
+  if (!Number.isFinite(status) && kind === 'transient') return true;
+  const name = String((error as any)?.name || '');
+  if (!Number.isFinite(status) && (name === 'AbortError' || name === 'TimeoutError')) return true;
+  return false;
+}
 
 function emptyHealth(): ProviderHealth {
   return {
@@ -236,6 +336,22 @@ function sanitizeProviderId(value: unknown, fallback: string): string {
   return cleaned || fallback;
 }
 
+const PROVIDER_ROLES: readonly ProviderRole[] = ['interactive_fast', 'workhorse', 'overflow'];
+
+/** Parse a provider role from env/JSON; unknown values safely default to workhorse. */
+export function parseProviderRole(value: unknown): ProviderRole {
+  const raw = String(value ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (raw === 'interactive_fast' || raw === 'interactivefast' || raw === 'fast') return 'interactive_fast';
+  if (raw === 'overflow' || raw === 'fallback' || raw === 'backup') return 'overflow';
+  if (PROVIDER_ROLES.includes(raw as ProviderRole)) return raw as ProviderRole;
+  return 'workhorse';
+}
+
+function parseMaxTimeoutMs(value: unknown): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+}
+
 function providerFromRaw(raw: unknown, fallbackId: string, seenIds: Set<string>): LlmProviderConfig | null {
   if (!raw || typeof raw !== 'object') return null;
   const entry = raw as Record<string, any>;
@@ -271,6 +387,8 @@ function providerFromRaw(raw: unknown, fallbackId: string, seenIds: Set<string>)
     fallbackModels: fallbacks.filter((model) => model && model !== strong && model !== fast),
     paidFallbackModel: paid,
     openrouter: isOpenRouterUrl(baseUrl),
+    role: parseProviderRole(entry.role ?? entry.provider_role ?? entry.providerRole),
+    maxTimeoutMs: parseMaxTimeoutMs(entry.maxTimeoutMs ?? entry.max_timeout_ms ?? entry.maxTimeout ?? entry.max_timeout),
     legacy: false,
   };
 }
@@ -314,6 +432,8 @@ function poolProviders(): LlmProviderConfig[] {
       fastModel: process.env[`${prefix}FAST_MODEL`],
       fallbackModels: process.env[`${prefix}FALLBACK_MODELS`],
       paidFallbackModel: process.env[`${prefix}PAID_FALLBACK_MODEL`],
+      role: process.env[`${prefix}ROLE`] || process.env[`${prefix}PROVIDER_ROLE`],
+      maxTimeoutMs: process.env[`${prefix}MAX_TIMEOUT_MS`],
     }, `provider-${index}`, seen);
     if (built) numbered.push(built);
   }
@@ -331,6 +451,8 @@ function legacyProvider(): LlmProviderConfig {
     fallbackModels: splitList(firstEnv('LLM_FALLBACK_MODELS', 'OPENROUTER_FALLBACK_MODELS')),
     paidFallbackModel: firstEnv('LLM_PAID_FALLBACK_MODEL', 'OPENROUTER_PAID_FALLBACK_MODEL'),
     openrouter: isOpenRouterUrl(firstEnv('LLM_BASE_URL', 'OPENROUTER_BASE_URL') || DEFAULT_OPENROUTER_BASE),
+    role: parseProviderRole(firstEnv('LLM_PROVIDER_ROLE')),
+    maxTimeoutMs: parseMaxTimeoutMs(firstEnv('LLM_PROVIDER_MAX_TIMEOUT_MS')),
     legacy: true,
   };
 }
@@ -604,8 +726,12 @@ function acquireProviderCircuit(provider: LlmProviderConfig): boolean {
   const health = healthFor(provider.id);
   const now = Date.now();
   if (health.state === 'open') {
-    if (health.openUntil !== null && now >= health.openUntil) {
+    // Probe as soon as the cockatiel breaker's halfOpenAfter (45s) elapses,
+    // even though the legacy snapshot retains its 60s telemetry cooldown.
+    const probeAt = health.openedAt !== null ? health.openedAt + BREAKER_HALF_OPEN_AFTER_MS : health.openUntil;
+    if (health.openUntil !== null && (now >= health.openUntil || (probeAt !== null && now >= probeAt))) {
       health.state = 'half_open';
+      health.openUntil = null;
       health.halfOpenInFlight = true;
       return true;
     }
@@ -694,6 +820,8 @@ export function llmRouterTelemetry() {
 /** Test helper: clear only circuit-breaker state (health/counters). */
 export function resetProviderCircuits(): void {
   providerHealth.clear();
+  routerInstance = null;
+  routerSignature = '';
 }
 
 /** Test helper: clear the catalogue cache, cool-downs, capabilities and last-good model. */
@@ -707,6 +835,8 @@ export function resetRouter(): void {
   lastGood = null;
   providerLastGood.clear();
   providerHealth.clear();
+  routerInstance = null;
+  routerSignature = '';
 }
 
 /**
@@ -855,9 +985,22 @@ export function isUsableReply(text: string): boolean {
 }
 
 class ModelError extends Error {
-  constructor(message: string, readonly status: number | null, readonly kind: string) {
+  constructor(
+    message: string,
+    readonly status: number | null,
+    readonly kind: string,
+    readonly retryAfter: string | null = null,
+  ) {
     super(message);
   }
+}
+
+/** Parse a provider rate-limit quota header value, or null when absent/invalid. */
+function parseRemainingRequests(value: string | null): number | null {
+  if (value === null) return null;
+  const parsed = Number(String(value).trim());
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return Math.floor(parsed);
 }
 
 /**
@@ -910,8 +1053,17 @@ export function summarizeFailure(reason: string): string {
   return 'the AI team hit a provider problem';
 }
 
-async function post(payload: Record<string, unknown>, budgetMs: number, provider: LlmProviderConfig): Promise<any> {
+async function post(
+  payload: Record<string, unknown>,
+  budgetMs: number,
+  provider: LlmProviderConfig,
+  signal?: AbortSignal,
+  onRemainingRequests?: (remaining: number | null) => void,
+): Promise<any> {
   const openrouter = provider.openrouter;
+  const timeoutMs = Math.max(1, attemptBudgetMs(budgetMs));
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
   let response: Response;
   try {
     response = await fetch(`${provider.baseUrl}/chat/completions`, {
@@ -924,21 +1076,29 @@ async function post(payload: Record<string, unknown>, budgetMs: number, provider
         ...(openrouter ? { 'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com', 'X-Title': 'EduSwarm' } : {}),
       },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(attemptBudgetMs(budgetMs)),
+      signal: requestSignal,
     });
   } catch (error: any) {
     throw new ModelError(String(error?.message || error), null, 'transient');
   }
+  const remainingHeader = parseRemainingRequests(response.headers.get('x-ratelimit-remaining-requests'));
+  if (remainingHeader !== null) onRemainingRequests?.(remainingHeader);
+  const retryAfter = response.headers.get('retry-after');
   if (!response.ok) {
     const detail = providerDetail(await response.text().catch(() => ''));
-    throw new ModelError(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`, response.status, classifyFailure(response.status, detail));
+    throw new ModelError(
+      `HTTP ${response.status}${detail ? `: ${detail}` : ''}`,
+      response.status,
+      classifyFailure(response.status, detail),
+      retryAfter,
+    );
   }
   const body: any = await response.json().catch(() => ({}));
   // Some aggregators return upstream provider failures as HTTP 200 with an error body.
   if (body?.error) {
     const status = typeof body.error.code === 'number' ? body.error.code : 502;
     const message = providerDetail(body.error?.message || 'provider error');
-    throw new ModelError(`HTTP ${status}: ${message}`, status, classifyFailure(status, message));
+    throw new ModelError(`HTTP ${status}: ${message}`, status, classifyFailure(status, message), retryAfter);
   }
   return body;
 }
@@ -958,6 +1118,8 @@ async function callModel(
   budgetMs: number,
   jsonMode: boolean,
   provider: LlmProviderConfig,
+  signal?: AbortSignal,
+  onRemainingRequests?: (remaining: number | null) => void,
 ): Promise<string> {
   const openrouter = provider.openrouter;
   const capKey = capabilityKey(model, provider.baseUrl);
@@ -978,7 +1140,7 @@ async function callModel(
     const remaining = deadline - Date.now();
     if (remaining <= 1_000) throw new ModelError('the time budget for this model was exhausted', null, 'transient');
     try {
-      const { text, finish } = extractText(await post(variants[index], remaining, provider));
+      const { text, finish } = extractText(await post(variants[index], remaining, provider, signal, onRemainingRequests));
       if (text) return text;
       lastDetail = `empty content (finish_reason=${finish || 'unknown'})`;
       if (openrouter && !variants.some((variant) => (variant as any).reasoning?.effort)) {
@@ -1035,84 +1197,237 @@ function extractDeltaText(delta: any): string {
 
 /**
  * Complete a chat, walking each configured provider's model chain until one
- * answers. Providers whose circuit breaker is open are skipped until their
- * 60s cooldown elapses. Throws a learner-readable summary (with per-model
- * detail appended) when every provider fails, so callers can surface the
- * reason or degrade locally.
+ * answers. Each provider route is wrapped in the cockatiel router (per
+ * provider + modelClass breaker, rate-limit/quota gating and wall-clock
+ * provider budget) while the model loop keeps the existing per-model
+ * cooldown, capability cache and provider-circuit telemetry semantics.
+ * Throws a learner-readable summary (with per-model detail appended) when
+ * every provider fails, so callers can surface the reason or degrade locally.
  */
 export async function completeChat(
   messages: ChatMessage[],
-  options: { temperature?: number; maxModels?: number; tier?: ModelTier; json?: boolean; budgetMs?: number } = {},
+  options: { temperature?: number; maxModels?: number; tier?: ModelTier; json?: boolean; budgetMs?: number; signal?: AbortSignal } = {},
 ): Promise<LlmResult> {
   if (!llmConfigured()) {
     throw new Error('No LLM API key is configured on the API service. Set LLM_API_KEY (or OPENROUTER_API_KEY).');
   }
   const providers = configuredProviders();
   if (!providerPoolConfigured()) await ensureCatalogue();
-  const { totalBudgetMs } = llmBudgets();
-  const budgetMs = options.budgetMs && Number.isFinite(options.budgetMs) && options.budgetMs > 0
-    ? Math.min(Math.floor(options.budgetMs), totalBudgetMs)
-    : totalBudgetMs;
-  const deadline = Date.now() + budgetMs;
+  const router = currentRouter();
+  const modelClass = modelClassFor(options);
+  const routeBudget = ROUTE_BUDGETS[modelClass];
+  const envBudgets = llmBudgets();
+  const requestedBudgetMs = options.budgetMs && Number.isFinite(options.budgetMs) && options.budgetMs > 0
+    ? Math.floor(options.budgetMs)
+    : envBudgets.totalBudgetMs;
+  const chainBudgetMs = Math.max(1, Math.min(routeBudget.chainMs, envBudgets.totalBudgetMs, requestedBudgetMs));
+  const deadline = Date.now() + chainBudgetMs;
+  const chainController = new AbortController();
+  const chainTimer = setTimeout(() => chainController.abort(), chainBudgetMs);
+  chainTimer.unref?.();
   const failures: string[] = [];
   let tried = 0;
   let hadModels = false;
   let authError: any = null;
 
-  providerLoop: for (const provider of providers) {
-    const attempts = providerAttempts(provider, options);
-    if (!attempts.length) continue;
-    hadModels = true;
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      failures.push('the time budget for this reply was exhausted');
-      break;
-    }
-    if (!acquireProviderCircuit(provider)) {
-      failures.push(`${provider.id} → provider circuit open (retrying after cooldown)`);
-      continue;
-    }
-    for (const model of attempts) {
-      const attemptRemaining = deadline - Date.now();
-      if (attemptRemaining <= 0) {
+  try {
+    providerLoop: for (const provider of providers) {
+      const attempts = providerAttempts(provider, options);
+      if (!attempts.length) continue;
+      hadModels = true;
+      const remainingChain = deadline - Date.now();
+      if (remainingChain <= 0) {
         failures.push('the time budget for this reply was exhausted');
-        break providerLoop;
+        break;
       }
-      tried += 1;
+      const routeProvider = toRouterProviderConfig(provider);
+      const preSkip = router.checkAvailability(routeProvider, modelClass);
+      if (preSkip) {
+        failures.push(`${provider.id} → ${preSkip.message}`);
+        continue;
+      }
+      if (!acquireProviderCircuit(provider)) {
+        failures.push(`${provider.id} → provider circuit open (retrying after cooldown)`);
+        continue;
+      }
+      const providerSliceMs = Math.max(1, Math.min(
+        routeBudget.providerMs,
+        provider.maxTimeoutMs > 0 ? provider.maxTimeoutMs : routeBudget.providerMs,
+        remainingChain,
+      ));
+      const providerDeadline = Math.min(deadline, Date.now() + providerSliceMs);
+
+      let routeTransient = false;
+      let routeTransientDetail = '';
+      let routeTransientStatus: number | null = null;
+      let routeTransientCause: unknown = null;
+      let routeRateLimited = false;
+      let routeAuth: any = null;
+      let routeSkipped: RouterSkippedError | null = null;
+      let routeBudgetExhausted = false;
+      let routeMissDetail = '';
+      let routeLastError: unknown = null;
+
       try {
-        const text = await callModel(model, messages, options.temperature ?? 0.35, attemptRemaining, Boolean(options.json), provider);
-        if (isUsableReply(text) || options.json) {
-          markOkModel(provider, model);
+        const completed = await router.runProvider<{ text: string; model: string }>(routeProvider, modelClass, {
+          signal: options.signal,
+          chainSignal: chainController.signal,
+          timeoutMs: providerSliceMs,
+          json: Boolean(options.json),
+        }, async (ctx) => {
+          for (const model of attempts) {
+            if (ctx.signal.aborted) {
+              if (options.signal?.aborted) throw new RouteAbortedError('request aborted');
+              if (chainController.signal.aborted) throw new RouterSkippedError('budget', 'the time budget for this reply was exhausted');
+              throw new RouteTransientError(`provider ${provider.id} timed out`, null);
+            }
+            const sliceRemaining = Math.min(deadline - Date.now(), providerDeadline - Date.now());
+            if (sliceRemaining <= 0) {
+              failures.push('the time budget for this reply was exhausted');
+              routeBudgetExhausted = true;
+              break;
+            }
+            const availability = router.checkAvailability(routeProvider, modelClass);
+            if (availability) {
+              failures.push(`${provider.id} → ${availability.message}`);
+              routeSkipped = availability;
+              break;
+            }
+            tried += 1;
+            try {
+              const text = await callModel(
+                model,
+                messages,
+                options.temperature ?? 0.35,
+                sliceRemaining,
+                Boolean(options.json),
+                provider,
+                ctx.signal,
+                (remainingRequests) => ctx.reportResponseMeta({ remainingRequests }),
+              );
+              const usable = isUsableReply(text) || Boolean(options.json);
+              if (usable && validateResponseText(text, { json: Boolean(options.json) })) {
+                markOkModel(provider, model);
+                return { text, model };
+              }
+              if (usable) {
+                routeMissDetail = `${model}: unusable reply`;
+                routeLastError = new RouteMissError(`${model}: unusable reply`);
+                failures.push(`${model} → unusable reply`);
+                penaliseModel(provider, model, 'unusable');
+              } else {
+                routeMissDetail = `${model}: empty or refused reply`;
+                routeLastError = new ModelError('empty or refused reply', null, 'unusable');
+                failures.push(`${model} → empty or refused reply`);
+                penaliseModel(provider, model, 'unusable');
+              }
+            } catch (error: any) {
+              // Only a rejected key stops this provider's model walk early;
+              // 429 rate limits must skip the rest of the provider entirely
+              // and advance to the next provider.
+              if (error?.status === 401) {
+                penaliseModel(provider, model, error?.kind || 'denied');
+                routeAuth = error;
+                routeMissDetail = `${model}: ${String(error?.message || error)}`;
+                routeLastError = error;
+                failures.push(`${model} → ${String(error?.message || error)}`);
+                throw error;
+              }
+              if (error?.status === 429 || error?.kind === 'rate_limited' || error?.kind === 'rate_limited_day') {
+                penaliseModel(provider, model, error?.kind || 'rate_limited');
+                routeRateLimited = true;
+                routeMissDetail = `${model}: ${String(error?.message || error)}`;
+                routeLastError = error;
+                failures.push(`${model} → ${String(error?.message || error)}`);
+                throw error;
+              }
+              penaliseModel(provider, model, error?.kind || 'transient');
+              routeMissDetail = `${model}: ${String(error?.message || error)}`;
+              routeLastError = error;
+              failures.push(`${model} → ${String(error?.message || error)}`);
+              if (isProviderTransientError(error)) {
+                routeTransient = true;
+                routeTransientDetail = routeMissDetail;
+                routeTransientStatus = Number.isFinite(Number(error?.status)) ? Number(error.status) : null;
+                routeTransientCause = error;
+              }
+            }
+          }
+          if (routeBudgetExhausted) throw new RouterSkippedError('budget', 'the time budget for this reply was exhausted');
+          if (routeTransient) throw new RouteTransientError(routeTransientDetail || `${provider.id} failed`, routeTransientStatus, routeTransientCause);
+          if (routeSkipped) throw routeSkipped;
+          if (routeLastError instanceof Error) throw routeLastError;
+          throw new RouteMissError(`${provider.id}: no usable model reply`);
+        });
+        if (completed) {
           recordProviderSuccess(provider);
-          return { text, model, provider: providerNameFor(provider) };
+          return { text: completed.text, model: completed.model, provider: providerNameFor(provider) };
         }
-        penaliseModel(provider, model, 'unusable');
-        recordProviderFailure(provider, `${model}: empty or refused reply`);
-        failures.push(`${model} → empty or refused reply`);
+        throw new RouteMissError(`${provider.id}: no usable model reply`);
       } catch (error: any) {
-        // Only a rejected key is global to the provider; 402/403/404/429 are
-        // model-specific and let the chain continue.
-        if (error?.status === 401) {
-          penaliseModel(provider, model, error?.kind || 'denied');
-          recordProviderFailure(provider, `${model}: HTTP 401: ${error.message}`);
-          failures.push(`${model} → ${String(error?.message || error)}`);
-          authError = error;
-          break;
+        if (error instanceof RouteAbortedError || options.signal?.aborted) {
+          releaseProviderProbe(provider);
+          throw error instanceof RouteAbortedError ? error : new RouteAbortedError('request aborted', error);
         }
-        penaliseModel(provider, model, error?.kind || 'transient');
-        recordProviderFailure(provider, `${model}: ${String(error?.message || error)}`);
-        failures.push(`${model} → ${String(error?.message || error)}`);
+        if (error instanceof RouterSkippedError) {
+          if (error.reason === 'budget' || routeBudgetExhausted || chainController.signal.aborted) {
+            failures.push('the time budget for this reply was exhausted');
+            releaseProviderProbe(provider);
+            break providerLoop;
+          }
+          if (error.reason === 'rate_limited') {
+            if (!routeRateLimited) failures.push(`${provider.id} → ${error.message}`);
+            releaseProviderProbe(provider);
+            continue;
+          }
+          if (error.reason === 'low_quota' || error.reason === 'structured_disabled') {
+            if (!routeSkipped) failures.push(`${provider.id} → ${error.message}`);
+            releaseProviderProbe(provider);
+            continue;
+          }
+          failures.push(`${provider.id} → ${modelClass} circuit open`);
+          releaseProviderProbe(provider);
+          continue;
+        }
+        const authReason = routeAuth ?? (error?.status === 401 ? error : null);
+        if (authReason) {
+          recordProviderFailure(provider, routeMissDetail || `${provider.id}: ${String(authReason?.message || authReason)}`);
+          authError = authReason;
+          releaseProviderProbe(provider);
+          continue;
+        }
+        if (routeTransient || error instanceof RouteTransientError) {
+          recordProviderFailure(provider, routeTransientDetail || `${provider.id}: ${String(error?.message || error)}`);
+          releaseProviderProbe(provider);
+          continue;
+        }
+        if (routeMissDetail || error instanceof RouteMissError || error instanceof ModelError) {
+          // 400/404/422 and unusable 200 replies are route misses: advance to
+          // the next provider without poisoning any circuit breaker.
+          if (!routeMissDetail) failures.push(`${provider.id} → ${String(error?.message || error)}`);
+          releaseProviderProbe(provider);
+          continue;
+        }
+        recordProviderFailure(provider, `${provider.id}: ${String(error?.message || error)}`);
+        failures.push(`${provider.id} → ${String(error?.message || error)}`);
+        releaseProviderProbe(provider);
+      } finally {
+        // Idempotent: success closes the circuit, failure opens it, and an
+        // abandoned route never leaves a half-open probe stuck.
+        releaseProviderProbe(provider);
       }
     }
+    if (!hadModels) {
+      throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
+    }
+    if (authError) throw new Error(`The AI provider rejected the API key — ${authError.message}`);
+    throw new Error(
+      `Every configured AI model was busy, unavailable or returned unusable output (tried ${tried}). ` +
+      `Please retry in a minute. — ${failures.slice(0, 4).join(' | ')}`,
+    );
+  } finally {
+    clearTimeout(chainTimer);
   }
-  if (!hadModels) {
-    throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
-  }
-  if (authError) throw new Error(`The AI provider rejected the API key — ${authError.message}`);
-  throw new Error(
-    `Every configured AI model was busy, unavailable or returned unusable output (tried ${tried}). ` +
-    `Please retry in a minute. — ${failures.slice(0, 4).join(' | ')}`,
-  );
 }
 
 export type StreamChunk = { type: 'delta'; text: string } | { type: 'model'; model: string; provider: string };
@@ -1124,6 +1439,8 @@ export type StreamChunk = { type: 'delta'; text: string } | { type: 'model'; mod
  * the learner has seen part of an answer, switching models mid-stream would
  * splice two different voices together. Throws before yielding anything when
  * every provider fails, so callers can safely fall back to non-streaming.
+ * Each provider route runs inside the cockatiel router (breaker, quota and
+ * wall-clock budgets) so a stalled/rate-limited provider degrades cleanly.
  */
 export async function* streamChat(
   messages: ChatMessage[],
@@ -1134,195 +1451,354 @@ export async function* streamChat(
   }
   const providers = configuredProviders();
   if (!providerPoolConfigured()) await ensureCatalogue();
-  const { callTimeoutMs, totalBudgetMs } = llmBudgets();
-  const deadline = Date.now() + totalBudgetMs;
+  const router = currentRouter();
+  const modelClass = modelClassFor({ tier: options.tier });
+  const routeBudget = ROUTE_BUDGETS[modelClass];
+  const envBudgets = llmBudgets();
+  const chainBudgetMs = Math.max(1, Math.min(routeBudget.chainMs, envBudgets.totalBudgetMs));
+  const deadline = Date.now() + chainBudgetMs;
+  const chainController = new AbortController();
+  const chainTimer = setTimeout(() => chainController.abort(), chainBudgetMs);
+  chainTimer.unref?.();
   const failures: string[] = [];
   let tried = 0;
   let hadModels = false;
   let authError: any = null;
+  let committed = false;
 
-  providerLoop: for (const provider of providers) {
-    const attempts = providerAttempts(provider, options);
-    if (!attempts.length) continue;
-    hadModels = true;
-    const providerRemaining = deadline - Date.now();
-    if (providerRemaining <= 0) {
-      failures.push('the time budget for this reply was exhausted');
-      break;
-    }
-    if (!acquireProviderCircuit(provider)) {
-      failures.push(`${provider.id} → provider circuit open (retrying after cooldown)`);
-      continue;
-    }
-    const openrouter = provider.openrouter;
-
-    for (const model of attempts) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
+  try {
+    providerLoop: for (const provider of providers) {
+      const attempts = providerAttempts(provider, options);
+      if (!attempts.length) continue;
+      hadModels = true;
+      const providerRemaining = deadline - Date.now();
+      if (providerRemaining <= 0) {
         failures.push('the time budget for this reply was exhausted');
-        break providerLoop;
+        break;
       }
-      tried += 1;
-      const capKey = capabilityKey(model, provider.baseUrl);
-      const capability = capabilities.get(capKey) || {};
-      const sendReasoning = openrouter && capability.reasoning !== false;
-      const payloads: Record<string, unknown>[] = [
-        {
-          model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true,
-          ...(sendReasoning ? { reasoning: { enabled: false } } : {}),
-        },
-      ];
-      let produced = false;
-      let shouldBreak = false;
-      let stopProvider = false;
-      for (let variantIndex = 0; variantIndex < payloads.length; variantIndex += 1) {
-        const payload = payloads[variantIndex];
-        const variantRemaining = deadline - Date.now();
-        if (variantRemaining <= 0) {
-          failures.push('the time budget for this reply was exhausted');
-          shouldBreak = true;
-          break;
-        }
-        // One controller per model attempt: the caller's signal (client disconnect
-        // / turn deadline) plus a per-call first-delta deadline. The first-delta
-        // timer is cleared once this model produces text; after that, each read
-        // races an idle timeout (reset per chunk, bounded by the remaining total
-        // budget), so a stalled stream fails over instead of hanging forever.
-        const controller = new AbortController();
-        const onCallerAbort = () => controller.abort();
-        if (options.signal?.aborted) controller.abort();
-        else options.signal?.addEventListener('abort', onCallerAbort, { once: true });
-        const firstDeltaTimer = setTimeout(() => controller.abort(), attemptBudgetMs(variantRemaining, callTimeoutMs));
-        const stopFirstDeltaTimer = () => clearTimeout(firstDeltaTimer);
-        let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-        try {
-          const response = await fetch(`${provider.baseUrl}/chat/completions`, {
-            method: 'POST',
-            headers: {
-              authorization: `Bearer ${provider.apiKey}`,
-              'content-type': 'application/json',
-              ...(openrouter ? { 'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com', 'X-Title': 'EduSwarm' } : {}),
-            },
-            body: JSON.stringify(payload),
-            signal: controller.signal,
-          });
-          if (!response.ok || !response.body) {
-            const detail = response.ok ? 'empty streaming body' : providerDetail(await response.text().catch(() => ''));
-            throw new ModelError(`HTTP ${response.status}${detail ? `: ${detail}` : ''}`, response.status, classifyFailure(response.status, detail));
-          }
-          reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-          let sawDone = false;
-          const parseBlock = (block: string): { texts: string[]; done: boolean } => {
-            const texts: string[] = [];
-            let done = false;
-            for (const rawLine of block.split('\n')) {
-              const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
-              if (!line.startsWith('data:')) continue;
-              const data = line.slice(5).trim();
-              if (!data) continue;
-              if (data === '[DONE]') { done = true; break; }
-              let body: any;
-              try { body = JSON.parse(data); } catch { continue; }
-              if (body?.error) {
-                const status = typeof body.error.code === 'number' ? body.error.code : 502;
-                const em = providerDetail(body.error.message || 'provider error');
-                throw new ModelError(`HTTP ${status}: ${em}`, status, classifyFailure(status, em));
-              }
-              const text = extractDeltaText(body?.choices?.[0]?.delta);
-              if (text) texts.push(text);
+      const routeProvider = toRouterProviderConfig(provider);
+      const preSkip = router.checkAvailability(routeProvider, modelClass);
+      if (preSkip) {
+        failures.push(`${provider.id} → ${preSkip.message}`);
+        continue;
+      }
+      if (!acquireProviderCircuit(provider)) {
+        failures.push(`${provider.id} → provider circuit open (retrying after cooldown)`);
+        continue;
+      }
+      const providerSliceMs = Math.max(1, Math.min(
+        routeBudget.providerMs,
+        provider.maxTimeoutMs > 0 ? provider.maxTimeoutMs : routeBudget.providerMs,
+        providerRemaining,
+      ));
+      const providerDeadline = Math.min(deadline, Date.now() + providerSliceMs);
+
+      let routeTransient = false;
+      let routeTransientDetail = '';
+      let routeTransientStatus: number | null = null;
+      let routeTransientCause: unknown = null;
+      let routeRateLimited = false;
+      let routeAuth: any = null;
+      let routeSkipped: RouterSkippedError | null = null;
+      let routeBudgetExhausted = false;
+      let routeMissDetail = '';
+      let routeLastError: unknown = null;
+
+      try {
+        const stream = router.streamProvider(routeProvider, modelClass, {
+          signal: options.signal,
+          chainSignal: chainController.signal,
+          timeoutMs: providerSliceMs,
+        }, async function* (ctx): AsyncGenerator<StreamChunk> {
+          const openrouter = provider.openrouter;
+          for (const model of attempts) {
+            if (ctx.signal.aborted) {
+              if (options.signal?.aborted) throw new RouteAbortedError('request aborted');
+              if (chainController.signal.aborted) throw new RouterSkippedError('budget', 'the time budget for this reply was exhausted');
+              throw new RouteTransientError(`provider ${provider.id} timed out`, null);
             }
-            return { texts, done };
-          };
-          while (!sawDone) {
-            const idleMs = attemptBudgetMs(deadline - Date.now(), callTimeoutMs);
-            if (idleMs <= 0) throw new ModelError('the time budget for this reply was exhausted', null, 'transient');
-            let idleTimer: ReturnType<typeof setTimeout> | undefined;
-            const idle = new Promise<never>((_resolve, reject) => {
-              idleTimer = setTimeout(() => reject(new ModelError('the model stream went idle', null, 'transient')), idleMs);
-            });
-            let step: ReadableStreamReadResult<Uint8Array>;
-            try {
-              step = await Promise.race([reader.read(), idle]);
-            } finally {
-              if (idleTimer) clearTimeout(idleTimer);
-            }
-            const { done, value } = step;
-            if (done) {
-              buffer += decoder.decode();
+            const sliceRemaining = Math.min(deadline - Date.now(), providerDeadline - Date.now());
+            if (sliceRemaining <= 0) {
+              failures.push('the time budget for this reply was exhausted');
+              routeBudgetExhausted = true;
               break;
             }
-            buffer += decoder.decode(value, { stream: true });
-            buffer = buffer.replace(/\r\n/g, '\n');
-            let cut = buffer.indexOf('\n\n');
-            while (cut >= 0) {
-              const block = buffer.slice(0, cut);
-              buffer = buffer.slice(cut + 2);
-              const parsed = parseBlock(block);
-              for (const text of parsed.texts) {
-                produced = true;
-                stopFirstDeltaTimer();
-                yield { type: 'delta', text };
+            const capability = capabilities.get(capabilityKey(model, provider.baseUrl)) || {};
+            const availability = router.checkAvailability(routeProvider, modelClass);
+            if (availability) {
+              failures.push(`${provider.id} → ${availability.message}`);
+              routeSkipped = availability;
+              break;
+            }
+            tried += 1;
+            const capKey = capabilityKey(model, provider.baseUrl);
+            const sendReasoning = openrouter && capability.reasoning !== false;
+            const payloads: Record<string, unknown>[] = [
+              {
+                model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true,
+                ...(sendReasoning ? { reasoning: { enabled: false } } : {}),
+              },
+            ];
+            let produced = false;
+            for (let variantIndex = 0; variantIndex < payloads.length; variantIndex += 1) {
+              const payload = payloads[variantIndex];
+              const variantRemaining = Math.min(deadline - Date.now(), providerDeadline - Date.now());
+              if (variantRemaining <= 0) {
+                failures.push('the time budget for this reply was exhausted');
+                routeBudgetExhausted = true;
+                break;
               }
-              if (parsed.done) { sawDone = true; break; }
-              cut = buffer.indexOf('\n\n');
+              const controller = new AbortController();
+              const onCallerAbort = () => controller.abort();
+              const onContextAbort = () => controller.abort();
+              if (options.signal?.aborted) controller.abort();
+              else options.signal?.addEventListener('abort', onCallerAbort, { once: true });
+              if (ctx.signal.aborted) controller.abort();
+              else ctx.signal.addEventListener('abort', onContextAbort, { once: true });
+              const firstDeltaMs = Math.max(1, attemptBudgetMs(variantRemaining, envBudgets.callTimeoutMs));
+              const firstDeltaTimer = setTimeout(() => controller.abort(), firstDeltaMs);
+              const stopFirstDeltaTimer = () => clearTimeout(firstDeltaTimer);
+              let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+              try {
+                const response = await fetch(`${provider.baseUrl}/chat/completions`, {
+                  method: 'POST',
+                  headers: {
+                    authorization: `Bearer ${provider.apiKey}`,
+                    'content-type': 'application/json',
+                    ...(openrouter ? { 'HTTP-Referer': process.env.WEB_URL || 'https://eduswarm-web.onrender.com', 'X-Title': 'EduSwarm' } : {}),
+                  },
+                  body: JSON.stringify(payload),
+                  signal: controller.signal,
+                });
+                const remainingHeader = parseRemainingRequests(response.headers.get('x-ratelimit-remaining-requests'));
+                if (remainingHeader !== null) ctx.reportResponseMeta({ remainingRequests: remainingHeader });
+                if (!response.ok || !response.body) {
+                  const retryAfter = response.headers.get('retry-after');
+                  const detail = response.ok ? 'empty streaming body' : providerDetail(await response.text().catch(() => ''));
+                  throw new ModelError(
+                    `HTTP ${response.status}${detail ? `: ${detail}` : ''}`,
+                    response.status,
+                    classifyFailure(response.status, detail),
+                    retryAfter,
+                  );
+                }
+                reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                let sawDone = false;
+                const parseBlock = (block: string): { texts: string[]; done: boolean } => {
+                  const texts: string[] = [];
+                  let done = false;
+                  for (const rawLine of block.split('\n')) {
+                    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+                    if (!line.startsWith('data:')) continue;
+                    const data = line.slice(5).trim();
+                    if (!data) continue;
+                    if (data === '[DONE]') { done = true; break; }
+                    let body: any;
+                    try { body = JSON.parse(data); } catch { continue; }
+                    if (body?.error) {
+                      const status = typeof body.error.code === 'number' ? body.error.code : 502;
+                      const em = providerDetail(body.error.message || 'provider error');
+                      throw new ModelError(`HTTP ${status}: ${em}`, status, classifyFailure(status, em));
+                    }
+                    const text = extractDeltaText(body?.choices?.[0]?.delta);
+                    if (text) texts.push(text);
+                  }
+                  return { texts, done };
+                };
+                while (!sawDone) {
+                  const idleBudget = Math.min(deadline - Date.now(), providerDeadline - Date.now());
+                  const idleMs = Math.min(attemptBudgetMs(idleBudget, envBudgets.callTimeoutMs), idleBudget);
+                  if (idleMs <= 0) throw new ModelError('the time budget for this reply was exhausted', null, 'transient');
+                  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+                  const idle = new Promise<never>((_resolve, reject) => {
+                    idleTimer = setTimeout(() => reject(new ModelError('the model stream went idle', null, 'transient')), Math.max(1, idleMs));
+                  });
+                  let step: ReadableStreamReadResult<Uint8Array>;
+                  try {
+                    step = await Promise.race([reader.read(), idle]);
+                  } finally {
+                    if (idleTimer) clearTimeout(idleTimer);
+                  }
+                  const { done, value } = step;
+                  if (done) {
+                    buffer += decoder.decode();
+                    break;
+                  }
+                  buffer += decoder.decode(value, { stream: true });
+                  buffer = buffer.replace(/\r\n/g, '\n');
+                  let cut = buffer.indexOf('\n\n');
+                  while (cut >= 0) {
+                    const block = buffer.slice(0, cut);
+                    buffer = buffer.slice(cut + 2);
+                    const parsed = parseBlock(block);
+                    for (const text of parsed.texts) {
+                      produced = true;
+                      committed = true;
+                      stopFirstDeltaTimer();
+                      yield { type: 'delta', text };
+                    }
+                    if (parsed.done) { sawDone = true; break; }
+                    cut = buffer.indexOf('\n\n');
+                  }
+                }
+                if (!sawDone && buffer.trim()) {
+                  const parsed = parseBlock(buffer.replace(/\r\n/g, '\n'));
+                  for (const text of parsed.texts) {
+                    produced = true;
+                    committed = true;
+                    stopFirstDeltaTimer();
+                    yield { type: 'delta', text };
+                  }
+                }
+                if (sawDone) {
+                  try { void reader.cancel(); } catch { /* already closed */ }
+                }
+                if (!produced) throw new ModelError('the stream produced no content', null, 'unusable');
+                markOkModel(provider, model);
+                recordProviderSuccess(provider);
+                yield { type: 'model', model, provider: providerNameFor(provider) };
+                return;
+              } catch (error: any) {
+                try { void reader?.cancel(); } catch { /* already closed */ }
+                if (options.signal?.aborted) throw error;
+                if (produced) {
+                  penaliseModel(provider, model, error?.kind || 'transient');
+                  throw new Error(`The stream failed after it started — ${String(error?.message || error)}`);
+                }
+                if (error?.status === 401) {
+                  penaliseModel(provider, model, error?.kind || 'denied');
+                  routeAuth = error;
+                  routeMissDetail = `${model}: ${String(error?.message || error)}`;
+                  routeLastError = error;
+                  failures.push(`${model} → ${String(error?.message || error)}`);
+                  throw error;
+                }
+                if (error?.status === 429 || error?.kind === 'rate_limited' || error?.kind === 'rate_limited_day') {
+                  penaliseModel(provider, model, error?.kind || 'rate_limited');
+                  routeRateLimited = true;
+                  routeMissDetail = `${model}: ${String(error?.message || error)}`;
+                  routeLastError = error;
+                  failures.push(`${model} → ${String(error?.message || error)}`);
+                  throw error;
+                }
+                if (error?.kind === 'bad_request' && (payload as any).reasoning && variantIndex === 0) {
+                  capabilities.set(capKey, { ...capability, reasoning: false });
+                  payloads.push({ model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true });
+                  continue;
+                }
+                penaliseModel(provider, model, error?.kind || 'transient');
+                routeMissDetail = `${model}: ${String(error?.message || error)}`;
+                routeLastError = error;
+                failures.push(`${model} → ${String(error?.message || error)}`);
+                if (isProviderTransientError(error)) {
+                  routeTransient = true;
+                  routeTransientDetail = routeMissDetail;
+                  routeTransientStatus = Number.isFinite(Number(error?.status)) ? Number(error.status) : null;
+                  routeTransientCause = error;
+                }
+                if (chainController.signal.aborted) throw new RouterSkippedError('budget', 'the time budget for this reply was exhausted');
+                if (ctx.signal.aborted) {
+                  routeTransient = true;
+                  routeTransientDetail = routeMissDetail;
+                  routeTransientCause = error;
+                  throw new RouteTransientError(`provider ${provider.id} timed out`, null, error);
+                }
+                break;
+              } finally {
+                stopFirstDeltaTimer();
+                options.signal?.removeEventListener('abort', onCallerAbort);
+                ctx.signal.removeEventListener('abort', onContextAbort);
+              }
             }
+            if (routeBudgetExhausted) break;
           }
-          if (!sawDone && buffer.trim()) {
-            const parsed = parseBlock(buffer.replace(/\r\n/g, '\n'));
-            for (const text of parsed.texts) {
-              produced = true;
-              stopFirstDeltaTimer();
-              yield { type: 'delta', text };
-            }
+          if (routeBudgetExhausted) throw new RouterSkippedError('budget', 'the time budget for this reply was exhausted');
+          if (routeTransient) throw new RouteTransientError(routeTransientDetail || `${provider.id} failed`, routeTransientStatus, routeTransientCause);
+          if (routeSkipped) throw routeSkipped;
+          if (routeLastError instanceof Error) throw routeLastError;
+          throw new RouteMissError(`${provider.id}: no usable model reply`);
+        });
+        for await (const chunk of stream) {
+          yield chunk;
+        }
+        // streamProvider only completes normally after the model chunk was
+        // yielded (a model answered), so the provider route succeeded.
+        return;
+      } catch (error: any) {
+        if (options.signal?.aborted) {
+          releaseProviderProbe(provider);
+          throw error instanceof RouteAbortedError && error.cause instanceof Error ? error.cause : error;
+        }
+        if (committed) {
+          releaseProviderProbe(provider);
+          if (error instanceof Error && /stream failed after it started/i.test(error.message)) {
+            recordProviderFailure(provider, error.message);
           }
-          if (sawDone) {
-            try { void reader.cancel(); } catch { /* already closed */ }
-          }
-          if (!produced) throw new ModelError('the stream produced no content', null, 'unusable');
-          markOkModel(provider, model);
-          recordProviderSuccess(provider);
-          yield { type: 'model', model, provider: providerNameFor(provider) };
-          return;
-        } catch (error: any) {
-          if (options.signal?.aborted) {
+          throw error;
+        }
+        if (error instanceof RouteAbortedError) {
+          releaseProviderProbe(provider);
+          throw error.cause instanceof Error ? error.cause : error;
+        }
+        if (error instanceof RouterSkippedError) {
+          if (error.reason === 'budget' || routeBudgetExhausted || chainController.signal.aborted) {
+            failures.push('the time budget for this reply was exhausted');
             releaseProviderProbe(provider);
-            throw error;
+            break providerLoop;
           }
-          try { void reader?.cancel(); } catch { /* already closed */ }
-          if (error?.status === 401) {
-            penaliseModel(provider, model, error?.kind || 'denied');
-            recordProviderFailure(provider, `${model}: HTTP 401: ${error.message}`);
-            failures.push(`${model} → ${String(error?.message || error)}`);
-            authError = error;
-            stopProvider = true;
-            break;
-          }
-          if (!produced && error?.kind === 'bad_request' && (payload as any).reasoning && variantIndex === 0) {
-            capabilities.set(capKey, { ...capability, reasoning: false });
-            payloads.push({ model, messages, temperature: options.temperature ?? 0.35, max_tokens: CHAT_MAX_TOKENS, stream: true });
+          if (error.reason === 'rate_limited') {
+            if (!routeRateLimited) failures.push(`${provider.id} → ${error.message}`);
+            releaseProviderProbe(provider);
             continue;
           }
-          penaliseModel(provider, model, error?.kind || 'transient');
-          recordProviderFailure(provider, `${model}: ${String(error?.message || error)}`);
-          failures.push(`${model} → ${String(error?.message || error)}`);
-          if (produced) throw new Error(`The stream failed after it started — ${String(error?.message || error)}`);
-        } finally {
-          stopFirstDeltaTimer();
-          options.signal?.removeEventListener('abort', onCallerAbort);
+          if (error.reason === 'low_quota' || error.reason === 'structured_disabled') {
+            if (!routeSkipped) failures.push(`${provider.id} → ${error.message}`);
+            releaseProviderProbe(provider);
+            continue;
+          }
+          failures.push(`${provider.id} → ${modelClass} circuit open`);
+          releaseProviderProbe(provider);
+          continue;
         }
+        const authReason = routeAuth ?? (error?.status === 401 ? error : null);
+        if (authReason) {
+          recordProviderFailure(provider, routeMissDetail || `${provider.id}: ${String(authReason?.message || authReason)}`);
+          authError = authReason;
+          releaseProviderProbe(provider);
+          break providerLoop;
+        }
+        if (routeTransient || error instanceof RouteTransientError) {
+          recordProviderFailure(provider, routeTransientDetail || `${provider.id}: ${String(error?.message || error)}`);
+          releaseProviderProbe(provider);
+          continue;
+        }
+        if (routeMissDetail || error instanceof RouteMissError || error instanceof ModelError) {
+          // 400/404/422 and unusable 200 replies are route misses: advance to
+          // the next provider without poisoning any circuit breaker.
+          if (!routeMissDetail) failures.push(`${provider.id} → ${String(error?.message || error)}`);
+          releaseProviderProbe(provider);
+          continue;
+        }
+        recordProviderFailure(provider, `${provider.id}: ${String(error?.message || error)}`);
+        failures.push(`${provider.id} → ${String(error?.message || error)}`);
+        releaseProviderProbe(provider);
+      } finally {
+        // Idempotent: success closes the circuit, failure opens it, and an
+        // abandoned route never leaves a half-open probe stuck.
+        releaseProviderProbe(provider);
       }
-      if (stopProvider) break providerLoop;
-      if (shouldBreak) break providerLoop;
     }
+    if (!hadModels) {
+      throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
+    }
+    if (authError) throw new Error(`The AI provider rejected the API key — ${authError.message}`);
+    throw new Error(
+      `Every configured AI model was busy, unavailable or returned unusable output (tried ${tried}). ` +
+      `Please retry in a minute. — ${failures.slice(0, 4).join(' | ')}`,
+    );
+  } finally {
+    clearTimeout(chainTimer);
   }
-  if (!hadModels) {
-    throw new Error('No AI model is configured. Set LLM_STRONG_MODEL (and optionally LLM_FAST_MODEL) for your provider.');
-  }
-  if (authError) throw new Error(`The AI provider rejected the API key — ${authError.message}`);
-  throw new Error(
-    `Every configured AI model was busy, unavailable or returned unusable output (tried ${tried}). ` +
-    `Please retry in a minute. — ${failures.slice(0, 4).join(' | ')}`,
-  );
 }

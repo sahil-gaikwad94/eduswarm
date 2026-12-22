@@ -105,6 +105,7 @@ function feedItem(overrides: Partial<StoredFeedItem> = {}): StoredFeedItem {
     id, dedupeKey: `dedupe-${id}`, canonicalUrl: 'https://example.com/post', url: 'https://example.com/post',
     title: 'A post', sourceId: 'source-1', sourceName: 'Source one', sourceKind: 'rss',
     summary: 'Summary', insights: ['Insight'], content: 'Body', tags: ['typescript'], domain: 'example.com',
+    matchedSubject: 'engineering-mathematics', readingMinutes: 4,
     publishedAt: '2026-06-10T00:00:00.000Z', fetchedAt: NOW, score: 1, createdAt: NOW, updatedAt: NOW,
     expiresAt: '2026-12-31T00:00:00.000Z', ...overrides,
   };
@@ -115,7 +116,7 @@ function jobItem(overrides: Partial<StoredJobItem> = {}): StoredJobItem {
   return {
     id, dedupeKey: `job-dedupe-${id}`, companyId: 'greenhouse:acme', company: 'Acme', source: 'greenhouse',
     title: 'Backend Engineer', url: 'https://jobs.example.com/acme/backend', location: 'Remote',
-    remote: true, employmentType: 'full_time', seniority: 'mid', description: 'Build reliable distributed services.',
+    remote: true, workplaceType: 'remote', employmentType: 'full_time', seniority: 'mid', description: 'Build reliable distributed services.',
     tags: ['backend', 'typescript'], salary: '$140k-$170k', publishedAt: '2026-06-12T00:00:00.000Z',
     fetchedAt: NOW, createdAt: NOW, updatedAt: NOW, expiresAt: '2026-12-31T00:00:00.000Z', ...overrides,
   };
@@ -162,6 +163,8 @@ test('the feed is guest-open and never creates a demo identity', async () => {
   assert.equal(reply.body.goal, null);
   assert.deepEqual(reply.body.items.map((item: any) => item.id), ['feed_1', 'feed_2']);
   assert.equal('rank' in reply.body.items[0], false, 'guests get the objective order, no personal rank');
+  assert.equal(reply.body.items[0].matchedSubject, 'engineering-mathematics');
+  assert.equal(reply.body.items[0].readingMinutes, 4);
   assert.equal(h.users.size, 0);
   assert.equal(await h.store.getUser('demo-user'), null);
   assert.ok(reply.headers['x-correlation-id']);
@@ -408,6 +411,16 @@ test('expand hides foreign articles, rejects unready ones and honours live locks
 
 // -------------------------------------------------------------------- jobs
 
+test('job views omit unspecified employment types and keep workplaceType', async () => {
+  const h = await makeHarness();
+  await h.repo.upsertJobItem(jobItem({ id: 'job_unspec', workplaceType: 'hybrid', remote: false, employmentType: 'unspecified' }));
+  const reply = await request(h.app, '/api/craft/read/jobs');
+  assert.equal(reply.status, 200);
+  assert.equal(reply.body.items[0].workplaceType, 'hybrid');
+  assert.equal('employmentType' in reply.body.items[0], false);
+  assert.equal(reply.body.items[0].remote, false);
+});
+
 test('jobs are guest-open, filterable and honour signed-in hides/saves', async () => {
   const h = await makeHarness();
   await h.repo.upsertJobItem(jobItem({ id: 'job_old', url: 'https://jobs.example.com/acme/old', publishedAt: '2026-06-10T00:00:00.000Z', remote: false }));
@@ -418,6 +431,7 @@ test('jobs are guest-open, filterable and honour signed-in hides/saves', async (
   assert.equal(guest.body.personalized, false);
   assert.deepEqual(guest.body.items.map((item: any) => item.id), ['job_new', 'job_old']);
   assert.equal(guest.body.items[0].company, 'Acme');
+  assert.equal(guest.body.items[0].workplaceType, 'remote');
   assert.equal(guest.body.items[0].saved, false);
   assert.equal(h.users.size, 0);
 

@@ -59,7 +59,7 @@ import { resourcesFor } from './resources.js';
 import { canonicalReaderUrl, fetchReaderImage, readArticle } from './reader.js';
 import { issueToken, verifyToken, verifyBearerToken, issueLoginCode, redeemLoginCode, bearerFromHeader, issueRefreshToken, verifyRefreshToken, refreshExpiry, ACCESS_TOKEN_TTL_MS } from './auth.js';
 import { buildDoubtSystemPrompt, localDoubtReply, type DoubtContext } from './doubtBrain.js';
-import { completeChat, configuredModels, configuredProviders, isOpenRouterUrl, llmConfigured, llmProviderInfo, llmRouterTelemetry, modelChain, providerCircuitSnapshot, providerPoolConfigured, summarizeFailure } from './llm.js';
+import { completeChat, configuredModels, configuredProviders, hydrateLlmRouter, isOpenRouterUrl, llmConfigured, llmProviderInfo, llmRouterHealth, llmRouterTelemetry, modelChain, providerPoolConfigured, setLlmRouterPersistenceClient, summarizeFailure } from './llm.js';
 import { registerChatRoutes } from './chat.js';
 import { registerAgoraRoutes } from './agora.js';
 import { registerDiscoveryRoutes } from './discovery/routes.js';
@@ -120,6 +120,17 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
   next();
 });
 const store = createStore();
+let llmPersistenceWired = false;
+/** Wire Redis breaker persistence after the store connects; never blocks boot. */
+function wireLlmRouterPersistence(): void {
+  if (llmPersistenceWired) return;
+  llmPersistenceWired = true;
+  try {
+    const client = store.breakerPersistenceClient?.() ?? null;
+    setLlmRouterPersistenceClient(client);
+    void hydrateLlmRouter().catch(() => undefined);
+  } catch { /* breaker persistence is best-effort */ }
+}
 const bootAt = Date.now();
 const metrics = { jobsCreated: 0, attemptsLogged: 0 };
 
@@ -477,7 +488,7 @@ function defaultUser(id: string, overrides: Partial<StoredUser> = {}): StoredUse
   };
 }
 
-async function ready() { await store.connect(); }
+async function ready() { await store.connect(); wireLlmRouterPersistence(); }
 
 /**
  * Resolve the learner for a request.
@@ -660,8 +671,9 @@ async function awardXp(ownerId: string, delta: number, opts: { dedupeKey?: strin
 
 // ------------------------------------------------------- health + sessions
 
-app.get('/health', (_req: Request, res: Response) =>
-  res.json({
+app.get('/health', (_req: Request, res: Response) => {
+  const routerHealth = llmRouterHealth();
+  return res.json({
     ok: true, service: 'eduswarm-api',
     version: process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || 'local',
     // Non-secret AI wiring booleans: a missing key/secret must be visible from
@@ -674,9 +686,12 @@ app.get('/health', (_req: Request, res: Response) =>
       providerHost: llmProviderInfo().baseHost,
       providerPoolConfigured: providerPoolConfigured(),
       providerCount: configuredProviders().length,
-      openCircuits: providerCircuitSnapshot().filter((provider) => provider.state === 'open').length,
+      healthyCount: routerHealth.healthyCount,
+      openCircuits: routerHealth.openCircuits,
+      providers: routerHealth.providers,
     },
-  }));
+  });
+});
 
 app.get('/ready', async (_req: Request, res: Response) => {
   try {
@@ -3538,7 +3553,9 @@ if (process.env.NODE_ENV !== 'test') {
   }, 30_000);
   sweepTimer.unref?.();
   void store.connect()
-    .then(() => app.listen(serverPort, () => {
+    .then(() => {
+      wireLlmRouterPersistence();
+      return app.listen(serverPort, () => {
       const info = llmProviderInfo();
       console.log(`EduSwarm API listening on ${serverPort} | llm=${info.baseHost} strong=${info.strongModel || '(discover)'} fast=${info.fastModel || '(none)'}`);
       // Self-healing Craft content: a fresh deployment has no editorial pool
@@ -3557,6 +3574,7 @@ if (process.env.NODE_ENV !== 'test') {
           kind: 'craft_bootstrap_failed',
           error: String((error as Error)?.message || error).slice(0, 300),
         })));
-    }))
+      });
+    })
     .catch((error) => { console.error('API startup failed', error); process.exit(1); });
 }

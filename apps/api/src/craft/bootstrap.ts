@@ -40,7 +40,12 @@ export async function ensureCraftContent(
 ): Promise<CraftBootstrapResult> {
   const nowMs = (opts.now || Date.now)();
   const thin = opts.thinPool ?? CRAFT_THIN_POOL;
-  const ingestors: CraftIngestors = opts.ingestors || { feeds: runFeedIngestion, jobs: runJobIngestion };
+  // API-boot bootstrap never runs cron-only excerpt extraction (linkedom /
+  // defuddle stay in workerCli.ts feeds on GitHub Actions).
+  const ingestors: CraftIngestors = opts.ingestors || {
+    feeds: (repo) => runFeedIngestion(repo, { maxExcerptExtractionsPerSource: 0 }),
+    jobs: runJobIngestion,
+  };
   const done: CraftBootstrapResult = { feeds: false, jobs: false };
 
   const [counts, feedRun, jobRun] = await Promise.all([

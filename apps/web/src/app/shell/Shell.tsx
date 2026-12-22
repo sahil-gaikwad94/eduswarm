@@ -7,12 +7,11 @@ import { Topbar } from './Topbar';
 import { Dock } from './Dock';
 
 function GuestBar() {
-  const { dismissGuestNote, signIn } = useApp();
+  const { dismissGuestNote } = useApp();
   return (
     <div className="guest-bar" role="status">
       <p>
-        <b>Guest mode</b> — reading is free, progress isn’t saved.{' '}
-        <button type="button" onClick={signIn}>Sign in free</button>
+        <b>Guest mode</b> — reading is free, progress isn’t saved.
       </p>
       <button type="button" className="icon-btn" onClick={dismissGuestNote} aria-label="Dismiss guest notice">
         <X size={16} />
@@ -22,7 +21,7 @@ function GuestBar() {
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { guest, guestNote, page, selected, dismissGuestNote, signIn } = useApp();
+  const { guest, guestNote, page, selected, dismissGuestNote } = useApp();
 
   // Scroll-to-top on page change stays here. Focus + heading announce moved
   // to PageMount (pages/Pages.tsx): the routed page must be mounted first,

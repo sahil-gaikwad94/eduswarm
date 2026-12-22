@@ -19,8 +19,7 @@ export function BootScreen() {
   return (
     <div className="loader" role="status" aria-live="polite">
       <div className="loader-inner">
-        <img className="loader-hero" src={`${import.meta.env.BASE_URL}art/campfire.webp`} width={552} height={466} alt="" />
-        <h1>eduSwarm</h1>
+        <Brand className="loader-brand" />
         <p>{LINES[step]}</p>
         <div className="loader-track" aria-hidden><i /></div>
       </div>

@@ -85,7 +85,7 @@
   .universe-orb.sm { width: 30px; height: 30px; font-size: 0.85rem; }
   .universe-menu .menu-panel { min-width: 280px; }
 
-  .nav-group { display: grid; gap: 2px; }
+  .nav-group { position: relative; overflow: hidden; z-index: 1; display: grid; gap: 2px; }
   .nav-group-label {
     display: flex; align-items: center; gap: 8px;
     padding: 9px 12px 3px;
@@ -129,15 +129,13 @@
 
   .sidebar-foot { margin-top: auto; }
   .swarm-mini {
-    display: grid; gap: 8px;
-    padding: 12px; border-radius: var(--r-md);
-    background: var(--surface-2); color: var(--ink);
+    display: flex; align-items: center;
+    padding: 10px 12px; border-radius: var(--r-md);
+    background: var(--surface-2); color: var(--ink-2);
     border: 1px solid var(--line);
     box-shadow: none;
   }
-  .swarm-mini b { font-family: var(--font-display); font-size: 1.02rem; font-weight: 700; letter-spacing: -0.015em; }
-  .swarm-mini small { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.45; }
-  .swarm-mini .btn { justify-self: start; }
+  .swarm-mini small { color: var(--ink-2); font-size: var(--text-xs); font-weight: 600; line-height: 1.45; }
   .swarm-dots { display: flex; }
   .swarm-dots > i {
     width: 34px; height: 34px; flex: none;
@@ -167,18 +165,15 @@
   .sidebar.collapsed .universe-switcher .grow,
   .sidebar.collapsed .universe-switcher .bar,
   .sidebar.collapsed .universe-switcher-top > svg,
-  .sidebar.collapsed .swarm-mini b,
-  .sidebar.collapsed .swarm-mini small,
+  .sidebar.collapsed .swarm-mini,
   .sidebar.collapsed .swarm-dots,
   .sidebar.collapsed .sidebar-collapse > span { display: none; }
   .sidebar.collapsed .brand-button, .sidebar.collapsed .brand { align-self: center; }
   .sidebar.collapsed .nav-item { justify-content: center; padding: 6px 0; }
   .sidebar.collapsed .universe-switcher { justify-items: center; padding: 8px; }
   .sidebar.collapsed .universe-switcher-top { justify-content: center; }
-  .sidebar.collapsed .swarm-mini { display: none; }
-  /* Short laptop screens: the party card drops its blurb so the rail never clips. */
+  /* Short laptop screens: keep the one-line free note, just tighten the dots. */
   @media (max-height: 940px) {
-    .swarm-mini small { display: none; }
     .swarm-dots > i { width: 30px; height: 30px; }
   }
 
@@ -200,8 +195,10 @@
     transition: background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
   }
   .topbar.scrolled {
-    background: color-mix(in srgb, var(--bg) 94%, transparent);
-    box-shadow: 0 1px 0 var(--line), var(--shadow-sm);
+    background: var(--chrome-bg);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
   }
   .topbar-mobile-brand { display: none; }
   .topbar-spacer { flex: 1; }
@@ -336,15 +333,22 @@
     background: var(--bg);
   }
   [data-theme='dark'] .loader { background: var(--bg); }
-  .loader-inner { display: grid; justify-items: center; gap: 14px; text-align: center; }
-  .loader-inner h1 { font-size: 2.75rem; font-weight: 700; color: var(--card-ink); }
-  [data-theme='dark'] .loader-inner h1 { color: var(--ink); }
-  .loader-inner p { color: var(--card-ink-2); font-weight: 700; min-height: 1.6em; }
+  .loader-inner { display: grid; justify-items: center; gap: 16px; text-align: center; }
+  .loader-brand { gap: 12px; }
+  .loader-brand .brand-mark { width: 56px; height: 56px; border-radius: 17px; }
+  .loader-brand .logo-mark { width: 34px; height: 35px; }
+  .loader-brand .brand-word { font-size: 1.75rem; }
+  .loader-brand { animation: loader-pulse 1.8s ease-in-out infinite; }
+  .loader-inner p { color: var(--ink-2); font-family: var(--font-display); font-weight: 700; min-height: 1.6em; }
   [data-theme='dark'] .loader-inner p { color: var(--ink-2); }
-  .loader-hero { width: min(260px, 60vw); height: auto; animation: float 3.6s ease-in-out infinite; }
-  .loader-track { width: 220px; height: 10px; border-radius: var(--r-pill); background: rgba(255, 255, 255, 0.6); overflow: hidden; }
-  .loader-track > i { display: block; width: 40%; height: 100%; border-radius: inherit; background: var(--card-ink); animation: loader-run 1.3s var(--ease-out) infinite; }
+  .loader-track { width: 220px; height: 10px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+  .loader-track > i { display: block; width: 40%; height: 100%; border-radius: inherit; background: var(--ink); animation: loader-run 1.3s var(--ease-out) infinite; }
   @keyframes loader-run { from { transform: translateX(-110%); } to { transform: translateX(270%); } }
+  @keyframes loader-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .loader-brand, .loader-track > i { animation: none; }
+    .loader-track > i { width: 100%; }
+  }
   @keyframes float { 50% { transform: translateY(-8px) rotate(-1.5deg); } }
 
   .screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; }

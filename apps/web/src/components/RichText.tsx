@@ -15,8 +15,11 @@ import { FlowDiagram, parseFlowchart } from './FlowDiagram';
 import { LessonWidget } from './widgets/LessonWidget';
 import type { WidgetSpec } from './widgets/types';
 import { splitMath } from '../lib/math';
+import { cleanRichMarkdown, figureCaption } from '../lib/richText';
 import { highlightCode, shikiLanguage } from '../lib/highlight';
 import 'katex/dist/katex.min.css';
+
+export { cleanRichMarkdown, figureCaption } from '../lib/richText';
 
 /** Item 22: markdown image sources are payload-controlled. Allow http(s),
  *  data:image and same-origin paths; protocol-relative //host is rejected. */
@@ -246,7 +249,9 @@ export function RichText({ text, className, headingBase }: { text: string; class
   return (
     <div className={cx('rich', className)}>
       {blocks.map((block, i) => {
-        const trimmed = block.trim();
+        const raw = block.trim();
+        // Fenced code is authored content: never run markdown cleanup on it.
+        const trimmed = /^```/.test(raw) ? raw : cleanRichMarkdown(raw);
         if (!trimmed) return null;
         if (/^```/.test(trimmed)) {
           const widgetFence = trimmed.match(/^```widget[ \t]*\n([\s\S]*?)\n?```[ \t]*$/);
@@ -274,10 +279,12 @@ export function RichText({ text, className, headingBase }: { text: string; class
         const figure = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
         if (figure) {
           const src = safeRichImageSrc(figure[2]);
+          const caption = figureCaption(figure[1]);
+          if (!src && !caption) return null;
           return (
-            <figure key={i} className="rich-figure">
-              {src ? <img src={src} alt={figure[1]} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : null}
-              {figure[1] && <figcaption>{figure[1]}</figcaption>}
+            <figure key={i} className="rich-figure craft-figure-plate">
+              {src ? <img src={src} alt={caption || ''} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : null}
+              {caption && <figcaption>{caption}</figcaption>}
             </figure>
           );
         }
@@ -461,7 +468,19 @@ export function CodeBlock({ title, language, code, explanation }: { title?: stri
           </span>
           {output.stdout && <pre>{output.stdout}</pre>}
           {output.error && <pre className="code-output-error">{output.error}</pre>}
-          {!output.stdout && !output.error && <span className="muted">(no output)</span>}
+          {output.table && output.table.columns.length > 0 && (
+            <div className="rich-table-wrap">
+              <table>
+                <thead><tr>{output.table.columns.map((column, index) => <th key={index}>{column}</th>)}</tr></thead>
+                <tbody>
+                  {output.table.rows.map((row, rowIndex) => (
+                    <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell === null ? 'NULL' : String(cell)}</td>)}</tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!output.stdout && !output.error && !(output.table && output.table.columns.length) && <span className="muted">(no output)</span>}
         </div>
       )}
       {(advResults || advFindings.length > 0 || advNote) && (

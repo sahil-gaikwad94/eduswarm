@@ -26,6 +26,8 @@ export type CraftCard = {
   publishedAt?: string;
   fetchedAt?: string;
   saved: boolean;
+  /** Canonical subject slug from the backend taxonomy (null = no link). */
+  matchedSubject?: string;
   score?: number;
   rank?: number;
   /** Optional preview media the API may attach later (image/thumbnail fields). */
@@ -34,6 +36,7 @@ export type CraftCard = {
   company?: string;
   location?: string;
   remote?: boolean;
+  workplaceType?: string;
   employmentType?: string;
   seniority?: string;
   salary?: string;
@@ -69,13 +72,13 @@ export type RawFeedItem = {
   id: string; title: string; url?: string; canonicalUrl?: string; sourceId?: string; sourceName?: string;
   sourceKind?: string; summary?: string; insights?: string[]; content?: string; tags?: string[];
   domain?: string; publishedAt?: string; fetchedAt?: string; score?: number; saved?: boolean;
-  rank?: number; author?: string; language?: string;
+  rank?: number; author?: string; language?: string; matchedSubject?: string | null; readingMinutes?: number;
   image?: string; thumbnail?: string; ogImage?: string; previewMedia?: string[];
 };
 
 export type RawJobItem = {
   id: string; title: string; url?: string; canonicalUrl?: string; companyId?: string; company?: string;
-  source?: string; sourceName?: string; location?: string; remote?: boolean; employmentType?: string;
+  source?: string; sourceName?: string; location?: string; remote?: boolean; workplaceType?: string; employmentType?: string;
   seniority?: string; description?: string; tags?: string[]; publishedAt?: string; fetchedAt?: string;
   saved?: boolean; salary?: string;
 };
@@ -128,6 +131,8 @@ export function feedCard(item: RawFeedItem): CraftCard {
     url: item.url || item.canonicalUrl,
     domain: item.domain,
     author: item.author,
+    matchedSubject: item.matchedSubject || undefined,
+    readingMinutes: typeof item.readingMinutes === 'number' ? item.readingMinutes : undefined,
     publishedAt: item.publishedAt,
     fetchedAt: item.fetchedAt,
     saved: Boolean(item.saved),
@@ -156,6 +161,7 @@ export function jobCard(item: RawJobItem): CraftCard {
     company: item.company,
     location: item.location,
     remote: Boolean(item.remote),
+    workplaceType: item.workplaceType,
     employmentType: item.employmentType,
     seniority: item.seniority,
     salary: item.salary,
@@ -320,22 +326,54 @@ export function extractCodeBlocks(card: CraftCard): Array<{ language: string; co
   return out;
 }
 
-/** Short mono kicker for the reader meta row. */
+/** Estimated minutes for a card: backend value first, then content length. */
+export function readingMinutesOf(card: CraftCard): number | undefined {
+  if (typeof card.readingMinutes === 'number' && card.readingMinutes > 0) return card.readingMinutes;
+  const words = `${card.content || ''} ${card.summary || ''}`.trim().split(/\s+/).filter(Boolean).length;
+  return words > 0 ? Math.max(1, Math.round(words / 220)) : undefined;
+}
+
+/** Human label for a taxonomy subject slug (`engineering-mathematics` -> `Engineering Mathematics`). */
+export function subjectLabel(slug?: string): string | undefined {
+  const clean = String(slug || '').trim();
+  if (!clean) return undefined;
+  return clean.split(/[-_]+/).filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
+}
+
+/**
+ * The reader eyebrow already names the source; this meta row must not repeat
+ * it. For jobs the company is the source, so only location/type/salary stay.
+ */
 export function cardMeta(card: CraftCard): string[] {
   const out: string[] = [];
   if (card.kind === 'job') {
-    if (card.company) out.push(card.company);
-    if (card.location) out.push(card.location);
+    if (card.location && card.location !== 'Unspecified') out.push(card.location);
     else if (card.remote) out.push('Remote');
-    if (card.employmentType) out.push(card.employmentType);
+    if (card.workplaceType && card.workplaceType !== 'unknown' && !(card.remote && card.workplaceType === 'remote')) {
+      out.push(card.workplaceType === 'onsite' ? 'On-site' : `${card.workplaceType[0].toUpperCase()}${card.workplaceType.slice(1)}`);
+    }
+    if (card.employmentType && card.employmentType.toLowerCase() !== 'unspecified') out.push(card.employmentType);
     if (card.salary) out.push(card.salary);
   } else if (card.kind === 'field_note') {
     if (card.readingMinutes) out.push(`${card.readingMinutes} min read`);
     if (card.depth) out.push(`${card.depth} depth`);
   } else {
-    if (card.sourceName) out.push(card.sourceName);
-    if (card.readingMinutes) out.push(`${card.readingMinutes} min read`);
-    else if (card.content) out.push(`${Math.max(1, Math.round(card.content.split(/\s+/).length / 220))} min read`);
+    const minutes = readingMinutesOf(card);
+    if (minutes) out.push(`${minutes} min read`);
   }
   return out;
+}
+
+/** A card with neither a real headline nor any body is dead air: never render it. */
+export function isRenderableCard(card: CraftCard): boolean {
+  const title = String(card.title || '').trim();
+  const placeholder = !title || /^(untitled|open role|field note)$/i.test(title);
+  const hasBody = Boolean(
+    String(card.summary || '').trim()
+    || String(card.content || '').trim()
+    || (card.sections && card.sections.some((section) => String(section.body || '').trim()))
+    || (card.insights && card.insights.length),
+  );
+  if (card.kind === 'job') return !placeholder;
+  return !placeholder || hasBody;
 }

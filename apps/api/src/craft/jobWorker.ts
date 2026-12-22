@@ -23,6 +23,7 @@ import {
   sha256,
   stripHtml,
   type CraftAtsProvider,
+  type JobWorkplaceType,
   type StoredCraftCompany,
   type StoredJobItem,
 } from './schemas.js';
@@ -34,6 +35,7 @@ export type JobCandidate = {
   company?: string;
   location?: string;
   remote?: boolean;
+  workplaceType?: JobWorkplaceType;
   employmentType?: string;
   description?: string;
   tags?: string[];
@@ -108,9 +110,113 @@ function joinLocation(parts: unknown): string {
   return '';
 }
 
+/** ATS booleans arrive as true/1/"true"; treat only those as true. */
+function isTrueFlag(value: unknown): boolean {
+  return value === true || value === 1 || value === 'true' || value === '1';
+}
+
 function isRemoteText(...values: unknown[]): boolean {
   const joined = values.map((value) => String(value ?? '')).join(' ');
   return /\b(remote|anywhere|worldwide|distributed|work from home|wfh)\b/i.test(joined);
+}
+
+/** Canonical workplace type shared by every ATS provider. */
+export function normalizeWorkplaceType(...values: unknown[]): JobWorkplaceType {
+  for (const value of values) {
+    const text = String(value ?? '').trim().toLowerCase();
+    if (!text) continue;
+    if (/\bhybrid\b/.test(text)) return 'hybrid';
+    if (/^remote$/i.test(text) || /\b(fully remote|remote[- ]first|remote only|work from anywhere)\b/.test(text)) return 'remote';
+    if (/\b(remote|anywhere|worldwide|distributed|work from home|wfh)\b/.test(text)) return 'remote';
+    if (/\b(on[- ]?site|office|in[- ]person)\b/.test(text)) return 'onsite';
+  }
+  return 'unknown';
+}
+
+/** Ashby's `isRemote` is true for Hybrid too: only an exact Remote workplace counts. */
+export function ashbyWorkplaceType(workplace: unknown, location: unknown): JobWorkplaceType {
+  const raw = String(workplace ?? '').trim();
+  if (raw) {
+    if (/^remote$/i.test(raw)) return 'remote';
+    if (/hybrid/i.test(raw)) return 'hybrid';
+    if (/on[- ]?site|office/i.test(raw)) return 'onsite';
+    return 'unknown';
+  }
+  return normalizeWorkplaceType(location);
+}
+
+// ------------------------------------------------------------ eligibility
+
+const ENGINEERING_ROLE = /\b(software|backend|back-end|frontend|front-end|full[- ]?stack|systems|platform|infrastructure|sre|devops|ml|machine learning|ai engineer|data engineer|compiler|security engineer|developer|intern|engineer)\b/i;
+const NON_ENGINEERING_ROLE = /\b(robotics technician|mechatronics|soldering|wire harness|mechanical|electrical|civil|account executive|sales|recruiter|talent|legal|counsel|finance|accountant|hr |human resources|facilities|warehouse|customer support|m\/f\/d)\b/i;
+const INDIA_HUB = /\b(india|bengaluru|bangalore|hyderabad|pune|mumbai|noida|gurgaon|gurugram|delhi|chennai|kolkata|ahmedabad)\b/i;
+/** A region named on a remote role is a restriction unless it is global. */
+const REGION_MENTION = /\b(us|u\.s\.|usa|united states|eu|europe|uk|united kingdom|canada|emea|latam)\b/i;
+const GLOBAL_REMOTE = /\b(worldwide|anywhere|global|international|asia|apac|india)\b/i;
+const REGION_HARD_LIMIT = /\b(only|residents?|citizens?|authorized|work permit|time ?zones?|based)\b/i;
+
+/** Gate 1: software/systems/ML/data/web role, with hard rejects for unrelated work. */
+export function isEngineeringRole(title: string, description = ''): boolean {
+  const text = String(title || '').trim();
+  if (!text) return false;
+  if (NON_ENGINEERING_ROLE.test(text)) {
+    // A mechanical-sounding word only passes when the role is explicitly software.
+    return /\b(software|backend|frontend|full[- ]?stack|data|ml|machine learning|platform|devops|sre)\b/i.test(text)
+      && !/\b(technician|mechanical|electrical|civil|sales|recruiter|accountant)\b/i.test(text);
+  }
+  if (ENGINEERING_ROLE.test(text)) return true;
+  // Fall back to the description only for clear engineering phrases.
+  return /\b(software engineer|backend engineer|frontend engineer|machine learning|data engineer|platform engineer)\b/i.test(String(description || '').slice(0, 2000));
+}
+
+/** Gate 2: India tech hub OR unrestricted remote (not US/EU/UK/Canada/EMEA-only). */
+export function isEligibleLocation(location: string, workplaceType: JobWorkplaceType): boolean {
+  const text = String(location || '');
+  if (INDIA_HUB.test(text)) return true;
+  if (workplaceType !== 'remote') return false;
+  if (!REGION_MENTION.test(text)) return true;
+  // "Remote - Worldwide/Asia" stays open; "Remote - US" or "US only" does not.
+  if (GLOBAL_REMOTE.test(text) && !REGION_HARD_LIMIT.test(text)) return true;
+  return false;
+}
+
+const DESCRIPTION_BOILERPLATE = /^(?:about (?:the|this) (?:role|position|job)|job description|who we are|about us|the role|role overview|what you(?:'|’)ll do)\s*[:.\-–—]?\s*/i;
+
+/** Strip leading ATS boilerplate and collapse the display text. */
+export function cleanJobDescription(raw: unknown): string {
+  let text = stripHtml(String(raw ?? ''), 2).replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 3; i += 1) {
+    const next = text.replace(DESCRIPTION_BOILERPLATE, '').trim();
+    if (next === text) break;
+    text = next;
+  }
+  return text;
+}
+
+/**
+ * One canonical job shape for every provider, then the two gates. Returns
+ * null when the role is not engineering work or not reachable from India.
+ */
+export function normalizeJobCandidate(candidate: JobCandidate): (JobCandidate & { workplaceType: JobWorkplaceType }) | null {
+  const title = String(candidate.title || '').trim();
+  if (!title) return null;
+  const location = String(candidate.location || '').trim();
+  const workplaceType = candidate.workplaceType && candidate.workplaceType !== 'unknown'
+    ? candidate.workplaceType
+    : normalizeWorkplaceType(location, candidate.remote ? 'remote' : '');
+  const description = cleanJobDescription(candidate.description || '');
+  if (!isEngineeringRole(title, description)) return null;
+  if (!isEligibleLocation(location, workplaceType)) return null;
+  const employmentType = String(candidate.employmentType || '').trim();
+  return {
+    ...candidate,
+    title,
+    location,
+    workplaceType,
+    remote: workplaceType === 'remote',
+    description,
+    employmentType: employmentType && !/^unspecified$/i.test(employmentType) ? employmentType : '',
+  };
 }
 
 function inferSeniority(title: string): string {
@@ -137,12 +243,14 @@ export function parseGreenhouse(json: any): JobCandidate[] {
     // Greenhouse with `content=true` returns HTML that is itself entity-encoded.
     const description = htmlToText(raw.content, 2).slice(0, CRAFT_MAX_TEXT);
     const location = joinLocation(raw.location) || textOf(raw.location);
+    const workplaceType = normalizeWorkplaceType(raw.workplace_type, raw.workplaceType, isTrueFlag(raw.remote) ? 'remote' : '', location);
     out.push({
       externalId: id || undefined,
       title,
       url,
       location,
-      remote: isRemoteText(location, raw.workplace_type, raw.remote),
+      workplaceType,
+      remote: workplaceType === 'remote',
       employmentType: textOf(raw.metadata?.find?.((m: any) => /employment|type/i.test(String(m?.name || '')))?.value) || '',
       description,
       tags: Array.isArray(raw.departments) ? raw.departments.map((d: any) => textOf(d?.name || d)).filter(Boolean) : [],
@@ -173,12 +281,15 @@ export function parseAshby(json: any): JobCandidate[] {
       salary = comp.summaryComponents.map((part: any) => textOf(part)).filter(Boolean).join(' · ').slice(0, 200);
     }
     const workplace = String(raw.workplaceType || raw.workplace_type || '');
+    // Never trust raw.isRemote: Ashby marks Hybrid as remote too.
+    const workplaceType = ashbyWorkplaceType(workplace, location);
     out.push({
       externalId: id || undefined,
       title,
       url,
       location,
-      remote: raw.isRemote === true || /remote/i.test(workplace) || isRemoteText(location),
+      workplaceType,
+      remote: workplaceType === 'remote',
       employmentType: String(raw.employmentType || raw.employment_type || ''),
       description,
       tags: [textOf(raw.department), textOf(raw.team), workplace].filter(Boolean),
@@ -219,12 +330,14 @@ export function parseLever(json: any): JobCandidate[] {
       ? [raw.salaryRange.min, raw.salaryRange.max, raw.salaryRange.currency, raw.salaryRange.interval]
         .filter((v) => v !== undefined && v !== null && v !== '').join(' ')
       : '';
+    const workplaceType = normalizeWorkplaceType(raw.workplaceType, raw.workplace_type, location);
     out.push({
       externalId: id || undefined,
       title,
       url,
       location,
-      remote: /remote/i.test(String(raw.workplaceType || '')) || isRemoteText(location),
+      workplaceType,
+      remote: workplaceType === 'remote',
       employmentType: String(categories.commitment || ''),
       description,
       tags: [textOf(categories.team), textOf(categories.department)].filter(Boolean),
@@ -252,12 +365,14 @@ export function parseWorkable(json: any): JobCandidate[] {
       htmlToText(raw.benefits, 2),
     ].filter(Boolean);
     const description = descriptionParts.join('\n\n').trim().slice(0, CRAFT_MAX_TEXT);
+    const workplaceType = normalizeWorkplaceType(raw.workplace, location, isTrueFlag(raw.remote) ? 'remote' : '');
     out.push({
       externalId: shortcode || undefined,
       title,
       url,
       location,
-      remote: raw.remote === true || /remote/i.test(String(raw.workplace || '')) || isRemoteText(location),
+      workplaceType,
+      remote: workplaceType === 'remote',
       employmentType: String(raw.employment_type || raw.employmentType || ''),
       description,
       tags: [String(raw.department || ''), String(raw.function || '')].filter(Boolean),
@@ -285,12 +400,14 @@ export function parseSmartRecruiters(json: any, token = ''): JobCandidate[] {
       htmlToText(raw.jobAd?.sections?.qualifications?.text, 2),
       htmlToText(raw.jobAd?.sections?.additionalInformation?.text, 2),
     ].filter(Boolean);
+    const workplaceType = normalizeWorkplaceType(isTrueFlag(raw.location?.remote) ? 'remote' : '', location);
     out.push({
       externalId: id || undefined,
       title,
       url,
       location,
-      remote: isRemoteText(location, raw.releasedDate ? raw.location?.remote : ''),
+      workplaceType,
+      remote: workplaceType === 'remote',
       employmentType: String(raw.typeOfEmployment?.label || raw.typeOfEmployment || ''),
       description: descriptionParts.join('\n\n').trim().slice(0, CRAFT_MAX_TEXT),
       tags: [textOf(raw.department), textOf(raw.function), textOf(raw.industry)].filter(Boolean),
@@ -315,13 +432,15 @@ export function parseHnHiringComments(json: any, storyId: string): JobCandidate[
     const role = parts[1] || parts[0] || 'Software role';
     const location = parts.slice(2).join(' | ').slice(0, 160);
     const title = parts.length > 1 ? `${role} — ${company}`.slice(0, 300) : firstLine.slice(0, 300);
+    const workplaceType = normalizeWorkplaceType(location, isRemoteText(text.slice(0, 1000)) ? 'remote' : '');
     out.push({
       externalId: raw.objectID ? String(raw.objectID) : undefined,
       title,
       url: `https://news.ycombinator.com/item?id=${raw.objectID}`,
       company,
       location,
-      remote: isRemoteText(location, text.slice(0, 1000)),
+      workplaceType,
+      remote: workplaceType === 'remote',
       description: text.slice(0, CRAFT_MAX_TEXT),
       tags: ['hn-whos-hiring'],
       publishedAt: raw.created_at ? String(raw.created_at) : undefined,
@@ -346,6 +465,7 @@ export function parseRemotive(json: any): JobCandidate[] {
       url,
       company: String(raw.company_name || raw.company || '').trim() || undefined,
       location,
+      workplaceType: 'remote',
       remote: true,
       employmentType: String(raw.job_type || raw.jobType || ''),
       description,
@@ -373,7 +493,8 @@ export function parseArbeitnow(json: any): JobCandidate[] {
       url,
       company: String(raw.company_name || raw.company || '').trim() || undefined,
       location,
-      remote: raw.remote === true || raw.remote === 'true' || raw.remote === 1 || isRemoteText(location),
+      workplaceType: normalizeWorkplaceType(raw.remote === true || raw.remote === 'true' || raw.remote === 1 ? 'remote' : '', location),
+      remote: normalizeWorkplaceType(raw.remote === true || raw.remote === 'true' || raw.remote === 1 ? 'remote' : '', location) === 'remote',
       employmentType: Array.isArray(raw.job_types) ? raw.job_types.map(String).join(', ') : String(raw.job_types || ''),
       description: htmlToText(raw.description, 2).slice(0, CRAFT_MAX_TEXT),
       tags: Array.isArray(raw.tags) ? raw.tags.map((tag: unknown) => String(tag)) : [],
@@ -408,7 +529,8 @@ export function parseCustomJobs(json: any, company: Pick<StoredCraftCompany, 'na
       url,
       company: String(raw.company || raw.companyName || company.name || '').trim() || undefined,
       location,
-      remote: raw.remote === true || raw.isRemote === true || isRemoteText(location),
+      workplaceType: normalizeWorkplaceType(raw.workplaceType, raw.workplace_type, isTrueFlag(raw.remote) || isTrueFlag(raw.isRemote) ? 'remote' : '', location),
+      remote: normalizeWorkplaceType(raw.workplaceType, raw.workplace_type, isTrueFlag(raw.remote) || isTrueFlag(raw.isRemote) ? 'remote' : '', location) === 'remote',
       employmentType: String(raw.employmentType || raw.employment_type || raw.type || ''),
       description: htmlToText(raw.description || raw.descriptionPlain || raw.descriptionHtml || '', 2).slice(0, CRAFT_MAX_TEXT),
       tags: Array.isArray(raw.tags) ? raw.tags.map(String) : [],
@@ -490,26 +612,32 @@ function normalizeIso(raw: unknown, fallbackIso: string, nowMs: number): string 
 export function buildJobItem(candidate: JobCandidate, company: StoredCraftCompany, opts: { nowIso: string; nowMs: number }): StoredJobItem | null {
   const url = candidate.url ? sanitizeUrl(candidate.url, { maxLength: 2000 }) : null;
   if (!url) return null;
-  const title = sanitizeText(candidate.title, 300);
+  // One canonical shape, then Gate 1 (engineering role) and Gate 2 (India /
+  // unrestricted remote) before anything reaches the job pool.
+  const normalized = normalizeJobCandidate(candidate);
+  if (!normalized) return null;
+  const title = sanitizeText(normalized.title, 300);
   if (!title) return null;
   const canonical = canonicalUrl(url);
-  const external = candidate.externalId || canonical;
+  const external = normalized.externalId || canonical;
   const dedupeKey = sha256(`${company.provider}:${company.id}:${external}`);
-  const companyName = sanitizeText(candidate.company || company.name, 160) || sanitizeText(company.name, 160);
-  const location = sanitizeText(candidate.location || '', 200) || (candidate.remote ? 'Remote' : 'Unspecified');
-  const description = stripHtml(candidate.description || '', 2).slice(0, CRAFT_MAX_TEXT);
-  const remote = Boolean(candidate.remote) || /\bremote\b/i.test(`${location} ${title}`);
-  const employmentType = sanitizeText(candidate.employmentType || '', 80) || 'unspecified';
+  const companyName = sanitizeText(normalized.company || company.name, 160) || sanitizeText(company.name, 160);
+  const workplaceType = normalized.workplaceType;
+  const location = sanitizeText(normalized.location || '', 200) || (workplaceType === 'remote' ? 'Remote' : 'Unspecified');
+  const description = cleanJobDescription(normalized.description || '').slice(0, CRAFT_MAX_TEXT);
+  const remote = workplaceType === 'remote';
+  const employmentType = sanitizeText(normalized.employmentType || '', 80);
   const seniority = inferSeniority(title);
-  const salary = candidate.salary ? sanitizeText(candidate.salary, 200) || undefined : undefined;
+  const salary = normalized.salary ? sanitizeText(normalized.salary, 200) || undefined : undefined;
   const tags = sanitizeTagList([
     ...company.tags,
-    ...(candidate.tags || []),
+    ...(normalized.tags || []),
     seniority !== 'unspecified' ? seniority : '',
     remote ? 'remote' : '',
-    employmentType !== 'unspecified' ? employmentType : '',
+    workplaceType !== 'unknown' ? workplaceType : '',
+    employmentType,
   ]);
-  const publishedAt = normalizeIso(candidate.publishedAt, opts.nowIso, opts.nowMs);
+  const publishedAt = normalizeIso(normalized.publishedAt, opts.nowIso, opts.nowMs);
   return {
     id: `job_${dedupeKey.slice(0, 32)}`,
     dedupeKey,
@@ -520,6 +648,7 @@ export function buildJobItem(candidate: JobCandidate, company: StoredCraftCompan
     url,
     location,
     remote,
+    workplaceType,
     employmentType,
     seniority,
     description,

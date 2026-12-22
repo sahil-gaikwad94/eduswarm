@@ -64,19 +64,37 @@
       html[data-theme='dark'] body { background: #121110; }
       #boot { min-height: 100vh; display: grid; place-items: center; background: #f1f0ea; color: #0a0a09; font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
       html[data-theme='dark'] #boot { background: #121110; color: #f1f0ea; }
-      #boot > div { padding: 32px; text-align: center; max-width: 360px; }
-      #boot img { border-radius: 16px; display: block; margin: 0 auto; }
-      #boot p { margin: 18px 0 4px; font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
-      #boot p + p { margin: 0; font-size: 13.5px; font-weight: 400; color: #55707e; }
+      #boot > div { padding: 32px; max-width: 360px; display: grid; justify-items: center; gap: 16px; text-align: center; }
+      #boot .boot-brand {
+        display: inline-flex; align-items: center; gap: 12px;
+        font-family: 'Bricolage Grotesque Variable', 'Instrument Sans Variable', system-ui, sans-serif;
+        font-size: 28px; font-weight: 600; letter-spacing: -0.01em;
+        animation: boot-pulse 1.8s ease-in-out infinite;
+      }
+      #boot .boot-tile {
+        width: 56px; height: 56px; display: grid; place-items: center;
+        border-radius: 17px; background: #0a0a09; box-shadow: 0 1px 2px rgba(10, 10, 9, 0.08);
+      }
+      #boot .boot-mark {
+        width: 34px; height: 35px; background: #fbfaf6;
+        -webkit-mask: url('%BASE_URL%brand/logo-mark.png') center / contain no-repeat;
+        mask: url('%BASE_URL%brand/logo-mark.png') center / contain no-repeat;
+      }
+      #boot .boot-status { margin: 0; font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif; font-size: 13.5px; font-weight: 600; color: #55707e; }
+      html[data-theme='dark'] #boot .boot-status { color: #c9c6bc; }
+      @keyframes boot-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { #boot .boot-brand { animation: none; } }
     </style>
   </head>
   <body>
     <div id="root">
       <div id="boot">
         <div>
-          <img src="/brand/icon-192.png" width="64" height="64" alt="" />
-          <p>EduSwarm</p>
-          <p>Loading your learning workspace…</p>
+          <span class="boot-brand">
+            <span class="boot-tile" aria-hidden="true"><span class="boot-mark"></span></span>
+            <span>eduSwarm</span>
+          </span>
+          <p class="boot-status">Waking the party…</p>
           <noscript>Please enable JavaScript to use EduSwarm.</noscript>
         </div>
       </div>

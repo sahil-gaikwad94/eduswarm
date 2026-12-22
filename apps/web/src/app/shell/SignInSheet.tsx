@@ -31,6 +31,7 @@ export function SignInSheet() {
       eyebrow="Sign in"
       title={demo ? 'You are in demo mode' : 'Save your progress'}
       footer={!demo ? <p className="fine-print">Free forever. No card, no trial clock.</p> : undefined}
+      className="signin-sheet"
     >
       <div className="signin">
         {demo ? (

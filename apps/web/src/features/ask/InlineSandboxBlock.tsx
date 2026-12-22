@@ -9,45 +9,53 @@
  *    even a future sanitizer regression cannot run script or reach the app.
  *    Any `<pre>/<code>` snippet in the payload can be executed on demand.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ExternalLink, Play, RotateCcw, SquareTerminal } from 'lucide-react';
 import { cx } from '../../lib/format';
 import { SPRING } from '../../motion/primitives';
 import { PyodideWorkerAdapter } from '../craft/build/runtime/ExecutionAdapter';
+import { FocusCodeEditor, type FocusCodeEditorHandle } from '../craft/build/FocusCodeEditor';
+import { MobileSymbolBar } from '../craft/build/MobileSymbolBar';
+import { useMediaQuery } from '../../motion/primitives';
+import type { SqlTableResult } from '../../lib/sandbox';
 
 export interface InlineSandboxProps {
   language: string;
   code: string;
   title?: string;
   defaultOpen?: boolean;
+  /** Editable CodeMirror canvas (Build steps); chat demos stay read-only. */
+  editable?: boolean;
 }
 
 type RunState =
   | { kind: 'idle' }
   | { kind: 'boot'; message: string }
   | { kind: 'running' }
-  | { kind: 'done'; output: string; passed: boolean; error?: string; durationMs?: number };
+  | { kind: 'done'; output: string; passed: boolean; error?: string; durationMs?: number; table?: SqlTableResult };
 
 const IDLE: RunState = { kind: 'idle' };
 
-function normalizeLanguage(language?: string): 'python' | 'javascript' | null {
+function normalizeLanguage(language?: string): 'python' | 'javascript' | 'sql' | null {
   const lang = String(language || '').toLowerCase();
   if (lang === 'python' || lang === 'py') return 'python';
   if (lang === 'javascript' || lang === 'js') return 'javascript';
+  if (lang === 'sql' || lang === 'sqlite' || lang === 'sqlite3') return 'sql';
   return null;
 }
 
-function formatOutput(output: string, passed: boolean, error?: string): string {
+function formatOutput(output: string, passed: boolean, error?: string, table?: SqlTableResult): string {
   if (output && error) return `${output}\n${error}`;
   if (output) return output;
   if (error) return `Error: ${error}`;
+  if (table) return `[${table.rowCount} row${table.rowCount === 1 ? '' : 's'}]`;
   return passed ? '[Finished with 0 output]' : '';
 }
 
 /** Run a snippet through the singleton adapter (Python warms Pyodide once). */
 async function executeSnippet(
-  language: 'python' | 'javascript',
+  language: 'python' | 'javascript' | 'sql',
   code: string,
   setState: (state: RunState) => void,
 ): Promise<void> {
@@ -61,19 +69,47 @@ async function executeSnippet(
     const result = await adapter.runCode(code, language);
     setState({
       kind: 'done',
-      output: formatOutput(result.output, result.passed, result.error),
+      output: formatOutput(result.output, result.passed, result.error, result.table),
       passed: result.passed,
       error: result.error,
       durationMs: result.durationMs,
+      table: result.table,
     });
   } catch (error: any) {
     setState({ kind: 'done', output: `Error: ${error?.message || String(error)}`, passed: false, error: String(error?.message || error) });
   }
 }
 
-export function InlineSandboxBlock({ language, code, title, defaultOpen = true }: InlineSandboxProps) {
+function InlineSymbolBar({ language, focused, busy, editorRef, onRun }: {
+  language: string;
+  focused: boolean;
+  busy: boolean;
+  editorRef: React.RefObject<FocusCodeEditorHandle | null>;
+  onRun: () => void;
+}) {
+  // Only editable blocks pay for a matchMedia listener.
+  const desktop = useMediaQuery('(min-width: 768px)');
+  return (
+    <MobileSymbolBar
+      language={language}
+      visible={!desktop && focused}
+      running={busy}
+      onInsert={(token) => editorRef.current?.insert(token)}
+      onUndo={() => editorRef.current?.undo()}
+      onRedo={() => editorRef.current?.redo()}
+      onRun={onRun}
+    />
+  );
+}
+
+export function InlineSandboxBlock({ language, code, title, defaultOpen = true, editable = false }: InlineSandboxProps) {
   const [state, setState] = useState<RunState>(IDLE);
-  const runnable = Boolean(normalizeLanguage(language));
+  const [source, setSource] = useState(code);
+  const [focused, setFocused] = useState(false);
+  const editorRef = useRef<FocusCodeEditorHandle>(null);
+  const normalized = normalizeLanguage(language);
+  const runnable = Boolean(normalized);
+  useEffect(() => { setSource(code); }, [code]);
   const busy = state.kind === 'boot' || state.kind === 'running';
   const statusLabel = state.kind === 'boot'
     ? (state.message || 'Starting…')
@@ -83,13 +119,12 @@ export function InlineSandboxBlock({ language, code, title, defaultOpen = true }
 
   const handleRun = () => {
     if (busy) return;
-    const normalized = normalizeLanguage(language);
     if (!normalized) {
-      setState({ kind: 'done', output: `The inline sandbox runs Python and JavaScript only (not ${language}).`, passed: false });
+      setState({ kind: 'done', output: `The inline sandbox runs JavaScript, Python and SQL only (not ${language}).`, passed: false });
       return;
     }
     setState(IDLE);
-    void executeSnippet(normalized, code, setState);
+    void executeSnippet(normalized, source, setState);
   };
 
   return (
@@ -110,9 +145,22 @@ export function InlineSandboxBlock({ language, code, title, defaultOpen = true }
           {statusLabel}
         </button>
       </div>
-      {defaultOpen && (
+      {defaultOpen && (editable ? (
+        <div className="csb-editor">
+          <FocusCodeEditor
+            ref={editorRef}
+            fileKey={`inline-${title || language}`}
+            language={normalized || language}
+            value={source}
+            onChange={setSource}
+            onRun={handleRun}
+            onFocusChange={setFocused}
+            ariaLabel={`Editable ${language} snippet`}
+          />
+        </div>
+      ) : (
         <pre className="csb-code"><code>{code}</code></pre>
-      )}
+      ))}
       {state.kind === 'done' && (
         <div className={cx('csb-out', state.passed ? 'ok' : 'bad')} role="status">
           <span className="csb-out-label">
@@ -120,7 +168,28 @@ export function InlineSandboxBlock({ language, code, title, defaultOpen = true }
             {typeof state.durationMs === 'number' ? ` · ${(state.durationMs / 1000).toFixed(2)}s` : ''}
           </span>
           <pre>{state.output}</pre>
+          {state.table && state.table.columns.length > 0 && (
+            <div className="rich-table-wrap csb-table">
+              <table>
+                <thead><tr>{state.table.columns.map((column, index) => <th key={index}>{column}</th>)}</tr></thead>
+                <tbody>
+                  {state.table.rows.map((row, rowIndex) => (
+                    <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell === null ? 'NULL' : String(cell)}</td>)}</tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
+      )}
+      {editable && (
+        <InlineSymbolBar
+          language={normalized || 'javascript'}
+          focused={focused}
+          busy={busy}
+          editorRef={editorRef}
+          onRun={handleRun}
+        />
       )}
     </div>
   );
@@ -139,7 +208,7 @@ export type SandboxDemoData = {
   code?: string;
 };
 
-type ExtractedSnippet = { language: 'python' | 'javascript'; code: string };
+type ExtractedSnippet = { language: 'python' | 'javascript' | 'sql'; code: string };
 
 /** Pull an executable snippet out of sanitized demo markup without ever
  *  executing it. DOMParser builds an inert document (no scripts, no loads). */
@@ -154,11 +223,13 @@ function extractSnippet(html: string, declaredLanguage?: string): ExtractedSnipp
       const className = node.getAttribute('class') || node.parentElement?.getAttribute('class') || '';
       const dataLang = node.getAttribute('data-language') || node.getAttribute('data-lang') || node.parentElement?.getAttribute('data-language') || '';
       const hint = `${dataLang} ${className} ${declaredLanguage || ''}`.toLowerCase();
-      const language: 'python' | 'javascript' | null = /\bpython\b|\bpy\b|language-py/.test(hint)
+      const language: 'python' | 'javascript' | 'sql' | null = /\bpython\b|\bpy\b|language-py/.test(hint)
         ? 'python'
-        : /\bjavascript\b|\bjs\b|language-js/.test(hint)
-          ? 'javascript'
-          : null;
+        : /\bsql\b|sqlite|language-sql/.test(hint)
+          ? 'sql'
+          : /\bjavascript\b|\bjs\b|language-js/.test(hint)
+            ? 'javascript'
+            : null;
       if (language) return { language, code: text.trim() };
     }
     const declared = normalizeLanguage(declaredLanguage);
@@ -185,7 +256,7 @@ export function SandboxDemoCard({ demo }: { demo: SandboxDemoData }) {
     // A payload the server did not vouch for is never parsed or executed.
     if (demo.sanitized === false) return null;
     if (demo.code && normalizeLanguage(language)) {
-      return { language: normalizeLanguage(language) as 'python' | 'javascript', code: demo.code };
+      return { language: normalizeLanguage(language) as 'python' | 'javascript' | 'sql', code: demo.code };
     }
     // Even an HTML demo can embed a runnable <pre class="language-python">.
     return extractSnippet(html, language);
@@ -209,8 +280,9 @@ export function SandboxDemoCard({ demo }: { demo: SandboxDemoData }) {
   };
 
   const height = expanded ? 420 : 300;
-  const hasPreview = Boolean(safeHtml && language !== 'python' && language !== 'javascript' && language !== 'js' && language !== 'code');
-  const codeText = snippet?.code || (demo.sanitized !== false && (language === 'python' || language === 'javascript' || language === 'js' || language === 'code') ? html : '');
+  const codeOnly = ['python', 'javascript', 'js', 'sql', 'sqlite', 'code'].includes(language);
+  const hasPreview = Boolean(safeHtml && !codeOnly);
+  const codeText = snippet?.code || (demo.sanitized !== false && codeOnly ? html : '');
 
   return (
     <motion.section

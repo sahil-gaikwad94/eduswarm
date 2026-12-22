@@ -12,6 +12,7 @@ import { XMLParser } from 'fast-xml-parser';
 import type { CraftRepository } from './repository.js';
 import { parseFeedSourceSpec, syncCraftRegistry } from './config.js';
 import { makeCraftFetch, type CraftFetch } from './http.js';
+import { matchSubject } from './taxonomy.js';
 import {
   CRAFT_MAX_TEXT,
   FEED_TTL_DAYS,
@@ -49,6 +50,8 @@ export type FeedWorkerOptions = {
   syncRegistry?: boolean;
   hnStoryMinPoints?: number;
   hnShowMinPoints?: number;
+  /** Bound page/HN fetches per source during cron excerpt extraction. */
+  maxExcerptExtractionsPerSource?: number;
 };
 
 export type FeedWorkerStats = {
@@ -405,6 +408,210 @@ export function parseGenericJson(json: unknown): FeedCandidate[] {
   return out;
 }
 
+
+// ------------------------------------------------------ excerpt extraction
+
+const EXCERPT_MIN_TRIGGER = 40;
+const EXCERPT_MIN_BOUNDARY = 240;
+const EXCERPT_MAX_CHARS = 360;
+const EXCERPT_FETCH_TIMEOUT_MS = 8_000;
+const EXCERPT_META_MAX_BYTES = 32_768;
+const EXCERPT_HTML_MAX_BYTES = 512_000;
+const NON_HTML_EXTENSION = /\.(?:pdf|zip|png|jpe?g|gif|webp|svg|ico|bmp|avif|mp3|mp4|m4a|webm|mov|wav|ogg|flac|gz|tgz|bz2|xz|tar|rar|7z|exe|dmg|iso|apk|woff2?|ttf|otf|eot|docx?|xlsx?|pptx?|csv)(?:$|\?)/i;
+
+/** Strip newsletter/footer boilerplate and normalize punctuation spacing. */
+export function cleanExcerpt(raw: unknown): string {
+  let text = stripHtml(String(raw ?? ''), 2);
+  if (!text) return '';
+  // "The post X appeared first on Y." is feed-footer noise, not an excerpt.
+  text = text.replace(/^The post .+? appeared first on .+?(?:\.|\s*$)/i, '').trim();
+  text = text
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .replace(/\s*,\s*,+/g, ',')
+    .replace(/([.!?]){2,}/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // "By: Name , Name" style lists clean up to "By: Name, Name".
+  text = text.replace(/\bBy:\s*/g, 'By: ');
+  if (text.length <= EXCERPT_MAX_CHARS) return text;
+  const min = Math.min(EXCERPT_MIN_BOUNDARY, EXCERPT_MAX_CHARS - 20);
+  const window = text.slice(0, EXCERPT_MAX_CHARS + 1);
+  let cut = -1;
+  // Prefer the last complete sentence inside the 240..360 window.
+  for (let i = window.length - 1; i >= min; i -= 1) {
+    const ch = window[i];
+    if ((ch === '.' || ch === '!' || ch === '?') && (i + 1 === window.length || /\s/.test(window[i + 1]))) {
+      cut = i + 1;
+      break;
+    }
+  }
+  // Otherwise clamp at the last word boundary without cutting a word in half.
+  if (cut < 0) {
+    for (let i = EXCERPT_MAX_CHARS; i >= min; i -= 1) {
+      if (/\s/.test(window[i])) { cut = i; break; }
+    }
+  }
+  if (cut < 0) cut = EXCERPT_MAX_CHARS;
+  return window.slice(0, cut).trim();
+}
+
+/** 220 wpm, never zero for a stored item. */
+export function readingMinutesFor(text: string): number {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 220));
+}
+
+export function isExtractableHtmlUrl(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+    return !NON_HTML_EXTENSION.test(`${url.pathname}${url.search}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseMetaTagAttributes(tag: string): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  const attrRe = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+  let match: RegExpExecArray | null;
+  while ((match = attrRe.exec(tag))) {
+    attrs[match[1].toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? '';
+  }
+  return attrs;
+}
+
+/** Extract <meta name="description"> / og:description from a partial or full page. */
+export function extractMetaDescription(html: string): string {
+  const source = String(html || '');
+  let og = '';
+  const metaRe = /<meta\b[^>]*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = metaRe.exec(source))) {
+    const attrs = parseMetaTagAttributes(match[0]);
+    const key = (attrs.name || attrs.property || '').trim().toLowerCase();
+    const content = attrs.content || attrs.value || '';
+    if (!content) continue;
+    if (key === 'description') return cleanExcerpt(content);
+    if ((key === 'og:description' || key === 'twitter:description') && !og) og = cleanExcerpt(content);
+  }
+  return og;
+}
+
+function looksLikeHtml(text: string): boolean {
+  return /<(?:!doctype\s+html|html|head|body|article|main|p|div|meta)\b/i.test(String(text || ''));
+}
+
+function collectHnText(node: unknown, depth = 0): string {
+  if (!node || typeof node !== 'object' || depth > 3) return '';
+  const item = node as Record<string, unknown>;
+  const own = [item.text, item.story_text, item.comment_text]
+    .map((value) => stripHtml(String(value ?? ''), 2))
+    .filter(Boolean)
+    .join(' ');
+  if (own.length >= EXCERPT_MIN_TRIGGER) return own;
+  const children = Array.isArray(item.children) ? item.children : [];
+  const childText = children.map((child) => collectHnText(child, depth + 1)).filter(Boolean).join(' ');
+  return `${own} ${childText}`.trim();
+}
+
+async function fetchHnItemExcerpt(externalId: string, fetchFn: CraftFetch): Promise<string> {
+  if (!externalId) return '';
+  const response = await fetchFn(`https://hn.algolia.com/api/v1/items/${encodeURIComponent(externalId)}`, {
+    headers: { accept: 'application/json' },
+    timeoutMs: EXCERPT_FETCH_TIMEOUT_MS,
+    maxBytes: 128_000,
+  });
+  if (response.status < 200 || response.status >= 300) return '';
+  const json = parseJsonSafe(response.text) as any;
+  if (!json) return '';
+  const text = collectHnText(json);
+  return text ? cleanExcerpt(text) : '';
+}
+
+async function defuddleExcerpt(html: string, url: string): Promise<string> {
+  try {
+    // Dynamic imports: the API compiles to CJS while defuddle/node is ESM.
+    // useAsync: false keeps extraction pure (no third-party SPA fallback calls).
+    const { parseHTML } = await import('linkedom');
+    const { Defuddle } = await import('defuddle/node');
+    const { document } = parseHTML(String(html).slice(0, EXCERPT_HTML_MAX_BYTES));
+    const extracted = await Defuddle(document as any, url, { markdown: false, useAsync: false });
+    const contentText = stripHtml(String(extracted?.content || ''), 2);
+    const descriptionText = stripHtml(String(extracted?.description || ''), 2);
+    return cleanExcerpt(contentText || descriptionText);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Cron-side excerpt extraction for a feed candidate. Runs only when the feed
+ * summary/content is empty or under 40 chars. Network failures are swallowed
+ * so one slow publisher can never fail a feed run.
+ */
+export async function extractCandidateExcerpt(
+  candidate: Pick<FeedCandidate, 'summary' | 'content' | 'url' | 'externalId'>,
+  source: Pick<StoredCraftSource, 'kind'>,
+  fetchFn: CraftFetch,
+): Promise<string> {
+  // 1. content:encoded / content from the feed itself (after cleaning, so
+  //    boilerplate-only bodies fall through to the next tier).
+  const feedSummary = cleanExcerpt(candidate.summary || '');
+  const feedContent = cleanExcerpt(candidate.content || '');
+  if (feedContent.length >= EXCERPT_MIN_TRIGGER) return feedContent;
+  if (feedSummary.length >= EXCERPT_MIN_TRIGGER) return feedSummary;
+  let best = feedSummary || feedContent;
+
+  // 2. HN Algolia item metadata.
+  if (source.kind === 'hn' && candidate.externalId) {
+    try {
+      const hnText = await fetchHnItemExcerpt(candidate.externalId, fetchFn);
+      if (hnText && hnText.length > best.length) best = hnText;
+      if (best.length >= EXCERPT_MIN_TRIGGER) return best;
+    } catch { /* continue down the chain */ }
+  }
+
+  const url = String(candidate.url || '').trim();
+  if (!url || !isExtractableHtmlUrl(url)) return best;
+
+  // 3. First 32 KB of the page for <meta name="description"> / og:description.
+  let html = '';
+  try {
+    const response = await fetchFn(url, {
+      headers: { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5' },
+      timeoutMs: EXCERPT_FETCH_TIMEOUT_MS,
+      maxBytes: EXCERPT_META_MAX_BYTES,
+    });
+    if (response.status >= 200 && response.status < 300) {
+      html = response.text || '';
+      const meta = extractMetaDescription(html);
+      if (meta && meta.length > best.length) best = meta;
+      if (best.length >= EXCERPT_MIN_TRIGGER) return cleanExcerpt(best);
+    }
+  } catch { /* try defuddle only if we already have HTML; else return best */ }
+
+  // 4. linkedom + defuddle for HTML pages (skip binary/non-HTML URLs above).
+  if (!html) return best;
+  if (!looksLikeHtml(html)) return best;
+  let fullHtml = html;
+  // A response at/near the 32 KB cap may be truncated mid-article; fetch a
+  // larger capped slice for parsing. Short pages are already complete.
+  if (html.length >= EXCERPT_META_MAX_BYTES - 2_000) {
+    try {
+      const response = await fetchFn(url, {
+        headers: { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5' },
+        timeoutMs: EXCERPT_FETCH_TIMEOUT_MS,
+        maxBytes: EXCERPT_HTML_MAX_BYTES,
+      });
+      if (response.status >= 200 && response.status < 300 && response.text) fullHtml = response.text;
+    } catch { /* parse the 32 KB slice we already have */ }
+  }
+  const extracted = await defuddleExcerpt(fullHtml, url);
+  if (extracted && extracted.length > best.length) best = extracted;
+  return cleanExcerpt(best);
+}
+
 // --------------------------------------------------------- normalization
 
 function normalizeIso(raw: unknown, fallbackIso: string, nowMs: number): string {
@@ -465,8 +672,12 @@ export function buildFeedItem(candidate: FeedCandidate, source: StoredCraftSourc
   const canonical = canonicalUrl(rawUrl);
   const dedupeKey = sha256(canonical || `${source.id}:${candidate.externalId || title}`);
   const canonicalSafe = sanitizeUrl(canonical, { maxLength: 2000 }) || rawUrl;
-  const summary = sanitizeText(candidate.summary || candidate.content || '', 600);
   const content = stripHtml(String(candidate.content || candidate.summary || ''), 2).slice(0, CRAFT_MAX_TEXT);
+  const cleanSummary = cleanExcerpt(candidate.summary || '');
+  const cleanContent = cleanExcerpt(candidate.content || '');
+  const summary = cleanSummary.length >= EXCERPT_MIN_TRIGGER
+    ? cleanSummary
+    : (cleanContent.length >= EXCERPT_MIN_TRIGGER ? cleanContent : (cleanSummary || cleanContent));
   const insights = extractInsights(`${summary} ${content}`, 4);
   if (!insights.length && summary) insights.push(summary.slice(0, 220));
   const publishedAt = normalizeIso(candidate.publishedAt, opts.nowIso, opts.nowMs);
@@ -479,6 +690,8 @@ export function buildFeedItem(candidate: FeedCandidate, source: StoredCraftSourc
   const score = Math.round(weight * recencyFactor(publishedAt, opts.nowMs) * engagementFactor(candidate.engagement) * 10_000) / 10_000;
   const author = candidate.author ? sanitizeText(candidate.author, 120) || undefined : undefined;
   const language = candidate.language ? sanitizeText(candidate.language, 24).toLowerCase() || undefined : undefined;
+  const matchedSubject = matchSubject({ title, tags, summary });
+  const readingMinutes = readingMinutesFor(content.length >= summary.length ? content : summary);
   return {
     id: `feed_${dedupeKey.slice(0, 32)}`,
     dedupeKey,
@@ -498,6 +711,8 @@ export function buildFeedItem(candidate: FeedCandidate, source: StoredCraftSourc
     fetchedAt: opts.nowIso,
     score,
     language,
+    matchedSubject,
+    readingMinutes,
     createdAt: opts.nowIso,
     updatedAt: opts.nowIso,
     expiresAt: feedExpiry(opts.nowIso, FEED_TTL_DAYS),
@@ -596,8 +811,20 @@ export async function runFeedIngestion(repo: CraftRepository, options: FeedWorke
         }).slice(0, maxItems);
         let sourceInserted = 0;
         let sourceUpdated = 0;
-        for (const candidate of candidates) {
+        const maxExtractions = Math.max(0, Math.min(options.maxExcerptExtractionsPerSource ?? 12, maxItems));
+        let extractions = 0;
+        for (const rawCandidate of candidates) {
           stats.fetched += 1;
+          let candidate = rawCandidate;
+          const summaryLength = stripHtml(String(candidate.summary || ''), 2).length;
+          const contentLength = stripHtml(String(candidate.content || ''), 2).length;
+          if (summaryLength < EXCERPT_MIN_TRIGGER && contentLength < EXCERPT_MIN_TRIGGER && extractions < maxExtractions) {
+            extractions += 1;
+            try {
+              const excerpt = await extractCandidateExcerpt(candidate, source, fetchFn);
+              if (excerpt) candidate = { ...candidate, summary: excerpt };
+            } catch { /* extraction failure never drops the feed item */ }
+          }
           const item = buildFeedItem(candidate, source, { nowIso, nowMs });
           if (!item) continue;
           const result = await repo.upsertFeedItem(item);

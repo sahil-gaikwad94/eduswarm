@@ -42,6 +42,10 @@ export function Home() {
     const touched = progress.length ? topics.find((topic) => topic.id === progress[progress.length - 1].topicId) : null;
     return touched || topics.find((topic) => !completed.has(topic.id)) || topics[0] || null;
   }, [progress, topics, completed]);
+  const nextTopic = useMemo(
+    () => (resume ? topics.find((topic) => topic.id !== resume.id && !completed.has(topic.id)) || null : null),
+    [topics, resume, completed],
+  );
 
   const level = dashboard?.level;
   const xp = dashboard?.xp || 0;
@@ -112,8 +116,12 @@ export function Home() {
             <span className="h6-bar" aria-hidden="true"><i style={{ width: `${Math.round((level?.progress ?? 0) * 100)}%` }} /></span>
           </button>
         )}
-        <p className="muted" style={{ marginTop: 10, fontSize: '0.85rem' }}>
-          Level {level?.level ?? 1} · <Odometer value={xp} /> XP{level ? ` · ${Math.max(0, level.needed - level.into)} XP to level ${level.level + 1}` : ''} · {weekXp.toLocaleString('en-IN')} XP this week
+        <p className="h6-level">
+          <span className="h6-level-main">Level {level?.level ?? 1} · <Odometer value={xp} /> XP</span>
+          <span className="h6-level-delta">
+            {level ? `${Math.max(0, level.needed - level.into)} XP to level ${level.level + 1} · ` : ''}
+            {weekXp.toLocaleString('en-IN')} XP this week
+          </span>
         </p>
         <button type="button" className="h6-cmd" onClick={() => openPalette(true)} aria-label="Open command palette">
           <Search size={15} aria-hidden /> <span>Ask the swarm, or jump anywhere…</span> <kbd className="kbd">Ctrl K</kbd>
@@ -207,17 +215,32 @@ export function Home() {
         </Card>
       )}
 
-      {resume && (
+      {completed.size === 0 && resume && (
+        <Card className="continue-card animate-rise" style={{ marginTop: 18 }}>
+          <span className="continue-icon"><Clock size={22} /></span>
+          <div className="grow">
+            <p className="eyebrow">Next move</p>
+            <h2>Quick 3-min check or a Craft starter build</h2>
+            <p className="muted">No streak yet. Try a short check, or open a hands-on starter in Craft.</p>
+          </div>
+          <div className="continue-actions">
+            <Button variant="secondary" onClick={() => navigate('discover')}>Craft starter build</Button>
+            <Button iconRight={<ArrowRight size={17} />} onClick={() => navigate('practice')}>Quick 3-min check</Button>
+          </div>
+        </Card>
+      )}
+
+      {completed.size > 0 && nextTopic && (
         <Card className="continue-card animate-rise" style={{ marginTop: 18 }}>
           <span className="continue-icon"><BookOpen size={22} /></span>
           <div className="grow">
-            <p className="eyebrow">{completed.size ? 'Continue' : 'Start here'}</p>
-            <h2>{resume.title}</h2>
-            <p className="muted">{resume.module} · {resume.minutes} min · {BAND_LABEL[masteryBand(mastery.get(resume.id)?.score ?? 0)]}</p>
+            <p className="eyebrow">Up next</p>
+            <h2>{nextTopic.title}</h2>
+            <p className="muted">{nextTopic.module} · {nextTopic.minutes} min · {BAND_LABEL[masteryBand(mastery.get(nextTopic.id)?.score ?? 0)]}</p>
           </div>
           <div className="continue-actions">
             <Button variant="secondary" onClick={() => navigate('plan')}>Today&rsquo;s plan</Button>
-            <Button iconRight={<ArrowRight size={17} />} onClick={() => choose(resume)}>Start lesson</Button>
+            <Button iconRight={<ArrowRight size={17} />} onClick={() => choose(nextTopic)}>Start lesson</Button>
           </div>
         </Card>
       )}

@@ -419,8 +419,9 @@
   .backdrop {
     position: fixed; inset: 0; z-index: var(--z-backdrop);
     display: grid; place-items: end center;
-    background: color-mix(in srgb, var(--ink) 52%, transparent);
-    -webkit-backdrop-filter: blur(7px) saturate(0.9); backdrop-filter: blur(7px) saturate(0.9);
+    background: rgba(10, 10, 9, 0.62);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
   @media (min-width: 720px) {
     .backdrop { place-items: center; padding: var(--s-6); }
@@ -435,6 +436,17 @@
     box-shadow: var(--shadow-lg), 0 44px 90px -36px rgba(10, 10, 9, 0.5);
   }
   @media (min-width: 720px) { .sheet { border-radius: var(--r-2xl); } }
+  /* Modal panels are never translucent: page headings must not bleed through. */
+  .sheet.signin-sheet {
+    background: #ffffff;
+    color: #0a0a09;
+    border: 1px solid rgba(10, 10, 9, 0.10);
+  }
+  [data-theme='dark'] .sheet.signin-sheet {
+    background: #161614;
+    color: #f1f0ea;
+    border-color: rgba(255, 255, 255, 0.10);
+  }
   .sheet-handle { width: 42px; height: 4px; margin: 11px auto 1px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 22%, transparent); flex: none; touch-action: none; transition: width 180ms var(--ease-spring), background-color 180ms var(--ease-out); }
   .sheet-handle:active { width: 62px; background: var(--ink-3); }
   @media (min-width: 720px) { .sheet-handle { display: none; } }

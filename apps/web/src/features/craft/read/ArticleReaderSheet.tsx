@@ -2,9 +2,9 @@
  * Responsive Craft reader.
  *
  * Phone (<768px): a draggable bottom sheet with a pill grip, 22px top radii,
- * safe-area padding, and dismiss on >500px/s downward velocity or >35%
- * (capped at 180px) displacement.
- * Desktop: a 580px right slide-over over a blurred backdrop.
+ * safe-area padding, and dismiss on >500px/s downward velocity or >180px
+ * displacement.
+ * Desktop: a 620px right slide-over over a blurred backdrop.
  *
  * Field Notes stream from GET /articles/:id/stream while generating: the
  * headline and summary paint immediately and sections slot into skeletons
@@ -176,6 +176,8 @@ export function ArticleReaderSheet({ card, saved, onClose, onSave, onDiscuss, on
   if (typeof document === 'undefined') return null;
 
   const sourceUrl = safeExternalHref(card?.url);
+  // Field Notes are not an external source; the kind already says it once.
+  const kickerSource = card && card.kind !== 'field_note' ? card.sourceName : undefined;
   const meta = card ? cardMeta(card) : [];
   const generating = status === 'connecting' || status === 'generating';
 
@@ -224,9 +226,8 @@ export function ArticleReaderSheet({ card, saved, onClose, onSave, onDiscuss, on
                   if (!origin) return;
                   const dy = Math.max(0, event.clientY - origin.y);
                   const velocity = (dy / Math.max(1, performance.now() - origin.time)) * 1000;
-                  const height = panelRef.current?.offsetHeight || 1;
                   setDragY(0);
-                  if (velocity > 500 || dy > Math.min(180, height * 0.35)) onClose();
+                  if (velocity > 500 || dy > 180) onClose();
                 }}
                 onPointerCancel={() => { dragOrigin.current = null; setDragging(false); setDragY(0); }}
                 onLostPointerCapture={() => { dragOrigin.current = null; setDragging(false); setDragY(0); }}
@@ -237,7 +238,7 @@ export function ArticleReaderSheet({ card, saved, onClose, onSave, onDiscuss, on
 
             <header className="craft-reader-head">
               <div className="craft-reader-kicker">
-                <span>{kindLabel(card.kind)}{card.sourceName ? ` · ${card.sourceName}` : ''}</span>
+                <span>{kindLabel(card.kind)}{kickerSource ? ` · ${kickerSource}` : ''}</span>
                 {card.publishedAt && <span>{timeAgo(card.publishedAt)}</span>}
               </div>
               <button type="button" className="icon-btn craft-reader-close" onClick={onClose} aria-label="Close reader">
@@ -247,22 +248,17 @@ export function ArticleReaderSheet({ card, saved, onClose, onSave, onDiscuss, on
 
             <div className="craft-reader-body" ref={bodyRef}>
               <h1 id="craft-reader-title" className="craft-reader-title">{card.title}</h1>
-              {card.summary && <p className="craft-reader-summary">{card.summary}</p>}
+              {card.summary && card.summary !== card.content && <p className="craft-reader-summary">{card.summary}</p>}
               {meta.length > 0 && (
                 <p className="craft-reader-meta">{meta.map((entry, index) => <span key={`${entry}-${index}`}>{entry}</span>)}</p>
               )}
 
-              {card.kind === 'job' && (
+              {card.kind === 'job' && sourceUrl && (
                 <div className="craft-reader-job">
-                  {card.location && <span>{card.location}</span>}
-                  {card.remote && <span>Remote</span>}
-                  {card.employmentType && <span>{card.employmentType}</span>}
-                  {card.salary && <span>{card.salary}</span>}
-                  {sourceUrl && (
-                    <a className="craft-action good" href={sourceUrl} target="_blank" rel="noopener noreferrer">
-                      Apply <ArrowUpRight size={12} aria-hidden />
-                    </a>
-                  )}
+                  {/* Metadata lives once in the meta row above; this block only acts. */}
+                  <a className="craft-action good" href={sourceUrl} target="_blank" rel="noopener noreferrer">
+                    Apply <ArrowUpRight size={12} aria-hidden />
+                  </a>
                 </div>
               )}
 

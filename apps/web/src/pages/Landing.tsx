@@ -173,7 +173,7 @@ function HeroStage() {
           <li className="now"><span className="lh-now-dot" /> Read · Page replacement <small>22m</small></li>
           <li><span className="lh-todo" /> Drill · 12 PYQs <small>12m</small></li>
         </ul>
-        <div className="lh-today-foot"><span>2 of 3</span><span className="lh-today-bar"><i /></span></div>
+        <div className="lh-today-foot"><span>1 of 3</span><span className="lh-today-bar"><i /></span></div>
       </div>
     </div>
   );
@@ -434,7 +434,7 @@ function ProductTour() {
     <section className="lh-tour" id="desk">
       <div className="lh-tour-inner">
         <Reveal className="lh-tour-head">
-          <p className="lh-kicker light"><span>02</span> The desk</p>
+          <p className="lh-kicker light"><span>03</span> The desk</p>
           <div className="lh-tour-head-row">
             <h2>One desk.<br /><em>Every move.</em></h2>
             <p>Read a chapter, ask about the exact paragraph, sit a mock, then watch the plan rebuild itself. This is the real surface, not a video.</p>
@@ -643,7 +643,7 @@ export function Landing() {
       {/* --------------------------------------------------------- act II */}
       <section className="lh-section lh-swarm" id="swarm">
         <Reveal className="lh-section-head">
-          <p className="lh-kicker"><span>01.5</span> The swarm</p>
+          <p className="lh-kicker"><span>02</span> The swarm</p>
           <div className="lh-head-row">
             <h2>Four specialists.<br /><em>One plan.</em></h2>
             <p>Each one does a single job, and each one hands the next a clean brief. That is why the plan survives a bad week.</p>
@@ -652,18 +652,16 @@ export function Landing() {
 
         <div className="lh-swarm-grid">
           {SWARM.map((agent, index) => (
-            <Reveal key={agent.name} delay={index * 0.06}>
-              <article className="lh-agent-card" style={{ '--i': index } as React.CSSProperties}>
-                <div className="lh-agent-top">
-                  <span className="lh-agent-icon"><agent.icon size={20} /></span>
-                  <span className="lh-agent-index">0{index + 1}</span>
-                </div>
-                <span className="lh-agent-mark">{agent.mark}</span>
-                <h3>{agent.name}</h3>
-                <p>{agent.copy}</p>
-                <span className="lh-agent-role">{agent.role}</span>
-              </article>
-            </Reveal>
+            <article className="lh-agent-card" style={{ '--i': index } as React.CSSProperties}>
+              <div className="lh-agent-top">
+                <span className="lh-agent-icon"><agent.icon size={20} /></span>
+                <span className="lh-agent-index">0{index + 1}</span>
+              </div>
+              <span className="lh-agent-mark">{agent.mark}</span>
+              <h3>{agent.name}</h3>
+              <p>{agent.copy}</p>
+              <span className="lh-agent-role">{agent.role}</span>
+            </article>
           ))}
         </div>
 
@@ -684,10 +682,10 @@ export function Landing() {
       {/* --------------------------------------------------------- act IV */}
       <section className="lh-section lh-shelf" id="shelf">
         <Reveal className="lh-section-head">
-          <p className="lh-kicker"><span>03</span> The shelf</p>
+          <p className="lh-kicker"><span>04</span> The shelf</p>
           <div className="lh-head-row">
             <h2>Every subject is<br /><em>a printed edition.</em></h2>
-            <p>Twelve plate families, two spot inks, eight paper stocks. The same face on the shelf, the opened book and the chapter spine.</p>
+            <p>Twelve plate families, two spot inks, twelve paper stocks. The same face on the shelf, the opened book and the chapter spine.</p>
           </div>
         </Reveal>
         <div className="lh-parade">
@@ -720,7 +718,7 @@ export function Landing() {
       {/* --------------------------------------------------------- worlds */}
       <section className="lh-section lh-worlds" id="worlds">
         <Reveal className="lh-section-head">
-          <p className="lh-kicker"><span>04</span> Three coasts</p>
+          <p className="lh-kicker"><span>05</span> Three coasts</p>
           <div className="lh-head-row">
             <h2>Choose your coast.<br /><em>Change it any time.</em></h2>
             <p>Every world has a complete syllabus, its own shelf and its own exam rhythm. Progress carries across.</p>
@@ -759,7 +757,7 @@ export function Landing() {
       <section className="lh-finale lh-dark">
         <div className="lh-finale-inner">
           <Reveal className="lh-finale-copy">
-            <p className="lh-kicker light"><span>05</span> The invitation</p>
+            <p className="lh-kicker light"><span>06</span> The invitation</p>
             <h2>Your next chapter<br /><em>is already planned.</em></h2>
             <p>Start with today. The shelf, the drills and the Dean are waiting on the other side.</p>
             <div className="lh-actions">

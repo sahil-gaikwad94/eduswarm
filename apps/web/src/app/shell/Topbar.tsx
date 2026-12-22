@@ -10,7 +10,7 @@ import { AvatarMenu } from './AvatarMenu';
 import { ThemeToggle } from './ThemeToggle';
 
 export function Topbar() {
-  const { guest, dashboard, openPalette, navigate, signIn } = useApp();
+  const { guest, dashboard, openPalette, navigate, openSignIn } = useApp();
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -30,13 +30,11 @@ export function Topbar() {
       </button>
 
       {/* The label repeats the visible copy so it still names the button on phones, where the copy is hidden. */}
-      {!guest && (
-        <button type="button" className="search-trigger" onClick={() => openPalette(true)} aria-label="Search places, questions, saved lessons… ⌘K">
-          <Search size={17} />
-          <span>Search places, questions, saved lessons…</span>
-          <kbd className="kbd" aria-hidden>⌘K</kbd>
-        </button>
-      )}
+      <button type="button" className="search-trigger" onClick={() => openPalette(true)} aria-label="Search places, questions, saved lessons… ⌘K">
+        <Search size={17} />
+        <span>Search places, questions, saved lessons…</span>
+        <kbd className="kbd" aria-hidden>⌘K</kbd>
+      </button>
 
       <div className="topbar-spacer" />
 
@@ -58,7 +56,7 @@ export function Topbar() {
       )}
 
       <ThemeToggle />
-      {guest ? <Button size="sm" onClick={signIn}>Sign in</Button> : <AvatarMenu />}
+      {guest ? <Button size="sm" onClick={() => openSignIn(true)}>Sign in</Button> : <AvatarMenu />}
     </header>
   );
 }

@@ -7,7 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BUILDABLE_THRESHOLD, articleCard, bucketFor, buildableScore, extractCodeBlocks,
-  feedCard, groupByBucket, jobCard, matchesFilter, savedCard, sortCards, whyForYou,
+  cardMeta, feedCard, groupByBucket, isRenderableCard, jobCard, matchesFilter, readingMinutesOf,
+  savedCard, sortCards, subjectLabel, whyForYou,
   type CraftCard, type RawFeedItem,
 } from './model';
 
@@ -125,4 +126,23 @@ test('code extraction keeps runnable fences only, capped at three', () => {
   const snippets = extractCodeBlocks({ ...feedCard(baseFeed), content });
   assert.equal(snippets.length, 3);
   assert.deepEqual(snippets.map((snippet) => snippet.language), ['python', 'javascript', 'python']);
+});
+
+
+test('curation fields flow into the card and the reader meta stays deduped', () => {
+  const card = feedCard({ ...baseFeed, sourceName: 'Lobsters', matchedSubject: 'engineering-mathematics', readingMinutes: 5 });
+  assert.equal(card.matchedSubject, 'engineering-mathematics');
+  assert.equal(card.readingMinutes, 5);
+  assert.equal(subjectLabel('engineering-mathematics'), 'Engineering Mathematics');
+  assert.equal(readingMinutesOf(card), 5);
+  assert.deepEqual(cardMeta(card), ['5 min read'], 'the eyebrow owns the source name');
+  const job = jobCard({ id: 'j1', title: 'Backend Engineer', company: 'Acme', location: 'Bengaluru', remote: false, workplaceType: 'hybrid', employmentType: 'unspecified' });
+  assert.deepEqual(cardMeta(job), ['Bengaluru', 'Hybrid'], 'company is the eyebrow, unspecified type is omitted');
+});
+
+test('empty cards are never rendered', () => {
+  assert.equal(isRenderableCard(feedCard({ id: 'empty', title: '', summary: '', content: '' })), false);
+  assert.equal(isRenderableCard(feedCard({ id: 'body', title: '', summary: 'A real excerpt', content: '' })), true);
+  assert.equal(isRenderableCard(jobCard({ id: 'job', title: '' })), false);
+  assert.equal(isRenderableCard(articleCard({ id: 'note', title: '', sections: [{ heading: 'A', body: 'B' }] })), true);
 });

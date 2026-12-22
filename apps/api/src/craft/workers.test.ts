@@ -7,6 +7,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryCraftRepository } from './repository.js';
 import {
+  buildFeedItem,
+  cleanExcerpt,
+  extractCandidateExcerpt,
+  extractMetaDescription,
   parseDevto,
   parseGithubRepos,
   parseHfPapers,
@@ -14,6 +18,7 @@ import {
   parseLobsters,
   parseSourcePayload,
   parseSyndicationXml,
+  readingMinutesFor,
   runFeedIngestion,
 } from './feedWorker.js';
 import {
@@ -29,6 +34,7 @@ import {
   parseWorkable,
   runJobIngestion,
 } from './jobWorker.js';
+import { matchSubject } from './taxonomy.js';
 import type { CraftFetch } from './http.js';
 import type { StoredCraftCompany, StoredCraftSource } from './schemas.js';
 
@@ -158,7 +164,7 @@ test('feed ingestion upserts, dedupes on the next run and prunes expired rows', 
   });
 
   const calls: string[] = [];
-  const first = await runFeedIngestion(repo, { fetch: okFetch(RSS, (url) => calls.push(url)), now: () => T0, syncRegistry: false, log: () => {} });
+  const first = await runFeedIngestion(repo, { fetch: okFetch(RSS, (url) => calls.push(url)), now: () => T0, syncRegistry: false, log: () => {}, maxExcerptExtractionsPerSource: 0 });
   assert.equal(first.claimed, true);
   assert.equal(first.sources, 1);
   assert.equal(first.okSources, 1);
@@ -166,7 +172,7 @@ test('feed ingestion upserts, dedupes on the next run and prunes expired rows', 
   assert.equal(first.expiredRemoved, 1);
   assert.deepEqual(calls, ['https://blog.example.com/rss']);
 
-  const second = await runFeedIngestion(repo, { fetch: okFetch(RSS), now: () => T0, syncRegistry: false, log: () => {} });
+  const second = await runFeedIngestion(repo, { fetch: okFetch(RSS), now: () => T0, syncRegistry: false, log: () => {}, maxExcerptExtractionsPerSource: 0 });
   assert.equal(second.inserted, 0);
   assert.equal(second.updated, 2, 'canonical-URL dedupe updates instead of duplicating');
   assert.equal((await repo.listFeedItems({ now: T0 })).items.length, 2);
@@ -180,7 +186,7 @@ test('a broken source never takes the whole feed run down', async () => {
     if (url.includes('bad')) throw new Error('connection reset');
     return { status: 200, text: RSS, headers: {}, finalUrl: url };
   };
-  const stats = await runFeedIngestion(repo, { fetch, now: () => T0, syncRegistry: false, log: () => {} });
+  const stats = await runFeedIngestion(repo, { fetch, now: () => T0, syncRegistry: false, log: () => {}, maxExcerptExtractionsPerSource: 0 });
   assert.equal(stats.okSources, 1);
   assert.equal(stats.failedSources, 1);
   assert.equal(stats.inserted, 2);
@@ -213,6 +219,7 @@ test('Greenhouse HTML is double-decoded and stripped before storage', () => {
   assert.equal(parsed[0].description, 'Hello & welcome');
   assert.equal(parsed[0].location, 'Remote');
   assert.equal(parsed[0].remote, true);
+  assert.equal(parsed[0].workplaceType, 'remote');
   assert.deepEqual(parsed[0].tags, ['Eng']);
 });
 
@@ -222,10 +229,13 @@ test('Ashby skips unlisted postings and reads compensation summaries', () => {
       { id: '1', title: 'Listed', jobUrl: 'https://jobs.ashbyhq.com/acme/1', isListed: true, location: { name: 'Remote' }, descriptionPlain: 'Do the work', compensation: { compensationTierSummary: '$120k – $160k' } },
       { id: '2', title: 'Hidden', jobUrl: 'https://jobs.ashbyhq.com/acme/2', isListed: false },
       { id: '3', title: 'Draft-ish', jobUrl: 'https://jobs.ashbyhq.com/acme/3' },
+      { id: '4', title: 'Hybrid', jobUrl: 'https://jobs.ashbyhq.com/acme/4', isRemote: true, workplaceType: 'Hybrid', location: { name: 'Bengaluru, India' } },
     ],
   });
-  assert.deepEqual(parsed.map((job) => job.title), ['Listed', 'Draft-ish']);
+  assert.deepEqual(parsed.map((job) => job.title), ['Listed', 'Draft-ish', 'Hybrid']);
   assert.equal(parsed[0].salary, '$120k – $160k');
+  assert.equal(parsed[2].workplaceType, 'hybrid');
+  assert.equal(parsed[2].remote, false, 'Ashby marks Hybrid as isRemote too; never trust it');
 });
 
 test('Lever, Workable, SmartRecruiters, Remotive and Arbeitnow parse their public shapes', () => {
@@ -276,6 +286,8 @@ test('job items are normalized, scored and reject unsafe URLs', () => {
   assert.equal(built?.seniority, 'senior');
   assert.ok(built?.tags.includes('remote'));
   assert.ok(built?.tags.includes('senior'));
+  assert.equal(built?.workplaceType, 'remote');
+  assert.equal(built?.employmentType, '');
   assert.equal(buildJobItem({ title: 'Evil', url: 'javascript:alert(1)' }, company(), { nowIso: T0, nowMs: Date.parse(T0) }), null);
 });
 
@@ -290,7 +302,7 @@ test('job ingestion walks endpoints (Lever EU fallback), dedupes and leases', as
   const fetch: CraftFetch = async (url) => {
     calls.push(url);
     if (url.includes('api.eu.lever.co')) {
-      return { status: 200, text: JSON.stringify([{ id: 'eu1', text: 'EU Engineer', hostedUrl: 'https://jobs.lever.co/acme/eu1', categories: { location: 'Remote' } }]), headers: {}, finalUrl: url };
+      return { status: 200, text: JSON.stringify([{ id: 'eu1', text: 'Platform Engineer', hostedUrl: 'https://jobs.lever.co/acme/eu1', categories: { location: 'Remote' } }]), headers: {}, finalUrl: url };
     }
     return { status: 404, text: 'not found', headers: {}, finalUrl: url };
   };
@@ -313,7 +325,7 @@ test('job ingestion isolates a failing board', async () => {
     if (url.includes('/bad/')) throw new Error('ATS down');
     return {
       status: 200,
-      text: JSON.stringify({ jobs: [{ id: 1, title: 'Engineer', absolute_url: 'https://boards.greenhouse.io/good/jobs/1', location: { name: 'NYC' }, content: 'Build' }] }),
+      text: JSON.stringify({ jobs: [{ id: 1, title: 'Backend Engineer', absolute_url: 'https://boards.greenhouse.io/good/jobs/1', location: { name: 'Bengaluru, India' }, content: 'Build' }] }),
       headers: {},
       finalUrl: url,
     };
@@ -323,4 +335,95 @@ test('job ingestion isolates a failing board', async () => {
   assert.equal(stats.failedCompanies, 1);
   assert.equal(stats.inserted, 1);
   assert.equal(stats.failures[0].companyId, 'greenhouse:bad');
+});
+
+
+// ---------------------------------------------------- taxonomy + curation
+
+test('feed items carry the taxonomy subject and a 220 wpm reading time', () => {
+  const item = buildFeedItem(
+    { title: 'BFS on a bipartite graph', url: 'https://blog.example.com/bfs', summary: 'Short note.', content: 'word '.repeat(440) },
+    source(),
+    { nowIso: T0, nowMs: Date.parse(T0) },
+  );
+  assert.ok(item);
+  assert.equal(item?.matchedSubject, 'discrete-mathematics');
+  assert.equal(item?.readingMinutes, 2);
+  const unclear = buildFeedItem(
+    { title: 'Curl 2026 unwrapped with graphs', url: 'https://blog.example.com/curl', summary: 'A CLI release.' },
+    source(),
+    { nowIso: T0, nowMs: Date.parse(T0) },
+  );
+  assert.equal(unclear?.matchedSubject, null);
+});
+
+test('taxonomy never invents a subject below threshold or on excluded words', () => {
+  assert.equal(matchSubject({ title: 'Curl 2026 unwrapped with graphs' }), null, 'a CLI release is not vector calculus');
+  assert.equal(matchSubject({ title: 'Charting graphs with SVG and a dashboard' }), null, 'charting is not graph theory');
+  assert.equal(matchSubject({ summary: 'we used curl in the field' }), null, 'weight 2 in the summary alone is below threshold');
+  assert.equal(matchSubject({ title: 'Vector calculus: curl and divergence' }), 'engineering-mathematics');
+  assert.equal(matchSubject({ title: 'BFS on a bipartite graph' }), 'discrete-mathematics');
+  assert.equal(matchSubject({ summary: 'tcp multiplexer' }), 'computer-networks');
+  assert.equal(matchSubject({ summary: 'attention mask' }), 'deep-learning');
+  assert.equal(matchSubject({ title: 'Scaling a rate limiter' }), 'system-design');
+});
+
+test('excerpts are cleaned, clamped and counted at 220 wpm', () => {
+  assert.equal(cleanExcerpt('The post Hello appeared first on Example.'), '');
+  assert.equal(cleanExcerpt('By: Ada , Grace'), 'By: Ada, Grace');
+  assert.equal(cleanExcerpt('  A  sentence ,  with   spaces.  '), 'A sentence, with spaces.');
+  const long = `${'word '.repeat(80)}END`;
+  const clamped = cleanExcerpt(long);
+  assert.ok(clamped.length >= 240 && clamped.length <= 360, `clamped to ${clamped.length}`);
+  assert.equal(readingMinutesFor(''), 1);
+  assert.equal(readingMinutesFor('word '.repeat(440)), 2);
+  assert.equal(extractMetaDescription('<meta name="description" content="A page about caches.">'), 'A page about caches.');
+  assert.equal(extractMetaDescription('<meta property="og:description" content="OG text">'), 'OG text');
+});
+
+test('cron excerpt extraction follows the chain and skips non-HTML URLs', async () => {
+  const calls: string[] = [];
+  const fetch: CraftFetch = async (url) => {
+    calls.push(url);
+    if (url.startsWith('https://hn.algolia.com/api/v1/items/')) {
+      return { status: 200, text: JSON.stringify({ text: 'An HN comment body that is long enough to be a useful excerpt for the card.' }), headers: {}, finalUrl: url };
+    }
+    if (url.includes('meta.example.com')) {
+      return { status: 200, text: '<html><head><meta name="description" content="Meta description from the publisher."></head><body></body></html>', headers: {}, finalUrl: url };
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  const hn = await extractCandidateExcerpt({ summary: '', content: '', url: 'https://news.ycombinator.com/item?id=1', externalId: '1' }, { kind: 'hn' }, fetch);
+  assert.match(hn, /HN comment body/);
+  const meta = await extractCandidateExcerpt({ summary: '', content: '', url: 'https://meta.example.com/post' }, { kind: 'rss' }, fetch);
+  assert.equal(meta, 'Meta description from the publisher.');
+  calls.length = 0;
+  const pdf = await extractCandidateExcerpt({ summary: '', content: '', url: 'https://files.example.com/paper.pdf' }, { kind: 'rss' }, fetch);
+  assert.equal(pdf, '');
+  assert.deepEqual(calls, [], 'never fetch a PDF through the excerpt chain');
+});
+
+test('excerpt extraction falls back to linkedom + defuddle with async extractors off', async () => {
+  const article = `<html><head><title>Cache invalidation</title></head><body><article><h1>Cache invalidation</h1><p>${'A cache key must change when the data behind it changes, or readers see stale rows. '.repeat(8)}</p></article></body></html>`;
+  const fetch: CraftFetch = async (url) => ({ status: 200, text: article, headers: {}, finalUrl: url });
+  const excerpt = await extractCandidateExcerpt(
+    { summary: '', content: '', url: 'https://blog.example.com/cache-invalidation' },
+    { kind: 'rss' },
+    fetch,
+  );
+  assert.ok(excerpt.length > 0, 'defuddle extracted a usable excerpt');
+  assert.ok(excerpt.length <= 360, `clamped to ${excerpt.length}`);
+});
+
+test('two-gate job filter keeps India/remote engineering roles only', () => {
+  const opts = { nowIso: T0, nowMs: Date.parse(T0) };
+  const acme = company();
+  assert.equal(buildJobItem({ title: 'Robotics Technician', url: 'https://jobs.example.com/r1', location: 'Munich, Germany' }, acme, opts), null);
+  assert.equal(buildJobItem({ title: 'Backend Engineer', url: 'https://jobs.example.com/r2', location: 'Remote (US only)' }, acme, opts), null);
+  assert.equal(buildJobItem({ title: 'Backend Engineer', url: 'https://jobs.example.com/r2b', location: 'Remote - US' }, acme, opts), null, 'a named region restricts remote work even without "only"');
+  assert.ok(buildJobItem({ title: 'Backend Engineer', url: 'https://jobs.example.com/r2c', location: 'Remote - Worldwide' }, acme, opts));
+  assert.equal(buildJobItem({ title: 'Backend Engineer', url: 'https://jobs.example.com/r3', location: 'Bengaluru, India' }, acme, opts)?.location, 'Bengaluru, India');
+  const remote = buildJobItem({ title: 'Backend Engineer', url: 'https://jobs.example.com/r4', location: 'Remote', remote: true }, acme, opts);
+  assert.equal(remote?.remote, true);
+  assert.equal(remote?.workplaceType, 'remote');
 });

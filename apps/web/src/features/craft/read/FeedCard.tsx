@@ -1,15 +1,18 @@
 /**
- * One editorial card in the Craft Read stream.
+ * One editorial row in the Craft Read stream.
  *
- * Presentational: it owns no decisions. Classification, ranking copy and the
- * buildable heuristic come from `model.ts`; the page owns save/less/undo so a
- * card can collapse and come back without losing its place in the edition.
+ * The archival broadsheet: flat rows separated by a 1px ledger line, a single
+ * mono eyebrow (kind · domain · author · read time), a crisp headline, a
+ * two-line excerpt and a quiet action footer. Presentational only: the page
+ * owns save/less/undo so a row can collapse and come back in place.
  */
 import { motion } from 'framer-motion';
-import { ArrowUpRight, Bookmark, BookmarkCheck, Briefcase, Hammer, MapPin, MessageCircle } from 'lucide-react';
+import { ArrowUpRight, Bookmark, BookmarkCheck, Briefcase, EyeOff, Hammer, MapPin, MessageCircle } from 'lucide-react';
 import { cx, safeExternalHref, timeAgo } from '../../../lib/format';
 import type { Topic } from '../../../lib/api';
-import { BUILDABLE_THRESHOLD, buildableScore, kindLabel, whyForYou, type CraftCard } from './model';
+import {
+  BUILDABLE_THRESHOLD, buildableScore, kindLabel, readingMinutesOf, subjectLabel, whyForYou, type CraftCard,
+} from './model';
 
 export type FeedCardProps = {
   card: CraftCard;
@@ -26,14 +29,23 @@ export type FeedCardProps = {
 };
 
 export function FeedCard({ card, topics, universeTitle, collapsing, onOpen, onSave, onLess, onDiscuss, onBuild }: FeedCardProps) {
-  const why = whyForYou(card, { universeTitle, topics });
+  // Jobs already show company/location below: a second "Remote role" line is dead air.
+  const why = card.kind === 'job' ? undefined : whyForYou(card, { universeTitle, topics });
   const buildable = buildableScore(card);
   const applyUrl = card.kind === 'job' ? safeExternalHref(card.url) : undefined;
+  const minutes = card.kind === 'job' ? undefined : readingMinutesOf(card);
+  const domain = card.kind === 'job' ? card.company : subjectLabel(card.matchedSubject) || card.domain;
+  const eyebrow = [
+    kindLabel(card.kind),
+    domain,
+    card.author,
+    minutes ? `${minutes} min read` : undefined,
+  ].filter(Boolean) as string[];
 
   return (
     <motion.article
       layout
-      whileTap={{ scale: 0.985 }}
+      whileTap={{ scale: 0.99 }}
       transition={{ duration: 0.09 }}
       className={cx('craft-card', `craft-card-${card.kind}`, collapsing && 'is-leaving')}
       onClick={() => {
@@ -46,10 +58,15 @@ export function FeedCard({ card, topics, universeTitle, collapsing, onOpen, onSa
         <div className="craft-card-eyebrow">
           <span className="craft-card-kind">
             {card.kind === 'job' ? <Briefcase size={11} aria-hidden /> : null}
-            {kindLabel(card.kind)}
+            {eyebrow.map((part, index) => (
+              <span key={`${part}-${index}`} className={index === 0 ? 'craft-eyebrow-main' : 'craft-eyebrow-part'}>
+                {index > 0 ? <i aria-hidden>·</i> : null}
+                {part}
+              </span>
+            ))}
             {card.status && card.status !== 'ready' ? <i className="craft-card-status">{card.status === 'pending' ? 'writing' : card.status}</i> : null}
           </span>
-          {why && <span className="craft-card-why">{why}</span>}
+          {why && <span className="craft-card-why" title={why}>{why}</span>}
         </div>
 
         <h3 className="craft-card-title">
@@ -60,21 +77,24 @@ export function FeedCard({ card, topics, universeTitle, collapsing, onOpen, onSa
 
         {card.summary && <p className="craft-card-summary">{card.summary}</p>}
 
-      {card.previewMedia && card.previewMedia.length > 0 && (
-        <div className="craft-media-strip" aria-label="Preview media">
-          {card.previewMedia.map((src, index) => (
-            <img key={`${src}-${index}`} src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
-          ))}
-        </div>
-      )}
+        {card.previewMedia && card.previewMedia.length > 0 && (
+          <div className="craft-media-strip" aria-label="Preview media">
+            {card.previewMedia.map((src, index) => (
+              <img key={`${src}-${index}`} src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+            ))}
+          </div>
+        )}
 
         {(card.kind === 'job' || card.kind === 'field_note') && (
           <div className="craft-card-meta">
             {card.kind === 'job' ? (
               <>
-                {card.location && <span><MapPin size={11} aria-hidden /> {card.location}</span>}
+                {card.location && card.location !== 'Unspecified' && <span><MapPin size={11} aria-hidden /> {card.location}</span>}
                 {card.remote && <span>Remote</span>}
-                {card.employmentType && <span>{card.employmentType}</span>}
+                {card.workplaceType && card.workplaceType !== 'unknown' && !(card.remote && card.workplaceType === 'remote') && (
+                  <span>{card.workplaceType === 'onsite' ? 'On-site' : card.workplaceType[0].toUpperCase() + card.workplaceType.slice(1)}</span>
+                )}
+                {card.employmentType && card.employmentType.toLowerCase() !== 'unspecified' && <span>{card.employmentType}</span>}
                 {card.salary && <span>{card.salary}</span>}
               </>
             ) : (
@@ -99,11 +119,16 @@ export function FeedCard({ card, topics, universeTitle, collapsing, onOpen, onSa
                   Apply <ArrowUpRight size={12} aria-hidden />
                 </a>
               ) : null
-            ) : buildable >= BUILDABLE_THRESHOLD ? (
-              <button type="button" className="craft-action good-soft" onClick={(event) => { event.stopPropagation(); onBuild(card); }}>
+            ) : (
+              <button type="button" className="craft-action quiet" onClick={(event) => { event.stopPropagation(); onOpen(card); }}>
+                Read
+              </button>
+            )}
+            {card.kind !== 'job' && buildable >= BUILDABLE_THRESHOLD && (
+              <button type="button" className="craft-action gold-outline" onClick={(event) => { event.stopPropagation(); onBuild(card); }}>
                 <Hammer size={12} aria-hidden /> Build this
               </button>
-            ) : null}
+            )}
             <button type="button" className="craft-action quiet" onClick={(event) => { event.stopPropagation(); onDiscuss(card); }}>
               <MessageCircle size={12} aria-hidden /> Ask the Dean
             </button>
@@ -123,10 +148,11 @@ export function FeedCard({ card, topics, universeTitle, collapsing, onOpen, onSa
             <button
               type="button"
               className="craft-tool quiet"
-              title="Show fewer cards like this"
+              aria-label="Show fewer like this"
+              title="Show fewer like this"
               onClick={(event) => { event.stopPropagation(); onLess(card); }}
             >
-              Less like this
+              <EyeOff size={14} aria-hidden />
             </button>
           </div>
         </div>
