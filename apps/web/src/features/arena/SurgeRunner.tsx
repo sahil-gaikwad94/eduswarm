@@ -14,6 +14,8 @@ import { loadCatalog, type CatalogQuestion } from '../../lib/catalog';
 import { cx, formatClock } from '../../lib/format';
 import { Button, useToast } from '../../components/primitives';
 import { playMiss, playPass, playSelect, playTick } from '../../lib/arenaSound';
+import { useApp } from '../../app/store';
+import { tzOffsetMinutes } from '../profile/types';
 
 const SURGE_SECONDS = 180;
 const WARMUP_ITEMS = 3;
@@ -56,6 +58,7 @@ function pickQuestion(all: CatalogQuestion[], level: Level, used: Set<string>): 
 
 export function SurgeRunner({ goal, onClose }: { goal: string; onClose: () => void }) {
   const { toast } = useToast();
+  const { guest } = useApp();
   const [pool, setPool] = useState<CatalogQuestion[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -88,10 +91,16 @@ export function SurgeRunner({ goal, onClose }: { goal: string; onClose: () => vo
   const questionRef = useRef<CatalogQuestion | null>(null);
   const answerRef = useRef<(optionIndex: number) => void>(() => {});
   const loadSeqRef = useRef(0);
+  const answeredRef = useRef(0);
+  const correctRef = useRef(0);
+  const startedAtRef = useRef(0);
+  const submittedRef = useRef(false);
 
   phaseRef.current = phase;
   poolRef.current = pool;
   questionRef.current = question;
+  answeredRef.current = answered;
+  correctRef.current = correctCount;
 
   const clearAdvance = () => {
     if (advanceTimerRef.current !== null) {
@@ -143,7 +152,23 @@ export function SurgeRunner({ goal, onClose }: { goal: string; onClose: () => vo
     setFeedback(null);
     setTimeLeft(0);
     setPhase('summary');
-  }, []);
+    // One server summary per run: the API owns the qualification, caps and
+    // streak bonus. Guests are skipped (the endpoint requires an account).
+    if (!guest && !submittedRef.current && answeredRef.current > 0) {
+      submittedRef.current = true;
+      const elapsedMs = startedAtRef.current
+        ? Math.max(0, Math.min(SURGE_SECONDS * 1000, Date.now() - startedAtRef.current))
+        : SURGE_SECONDS * 1000;
+      void apiPost('/api/quiz/grade', {
+        sessionComplete: true,
+        activity: 'surge',
+        answered: answeredRef.current,
+        correct: correctRef.current,
+        elapsedMs,
+        tzOffsetMinutes: tzOffsetMinutes(),
+      }).catch(() => undefined);
+    }
+  }, [guest]);
 
   const finishRef = useRef(finish);
   finishRef.current = finish;
@@ -238,6 +263,10 @@ export function SurgeRunner({ goal, onClose }: { goal: string; onClose: () => vo
     lastTickRef.current = -1;
     busyRef.current = false;
     deadlineRef.current = Date.now() + SURGE_SECONDS * 1000;
+    startedAtRef.current = Date.now();
+    submittedRef.current = false;
+    answeredRef.current = 0;
+    correctRef.current = 0;
     const first = pickQuestion(all, 'easy', usedRef.current);
     if (first) usedRef.current.add(first.id);
     servedRef.current = 1;

@@ -12,6 +12,8 @@
  * learner commits to a prediction.
  */
 import type { Express, Request, Response } from 'express';
+import type { Store, StoredUser } from './store.js';
+import { recordTraceRun, resolveTzOffsetMinutes } from './economy.js';
 
 export type ArenaGoal = 'gate-cs' | 'web-dev' | 'ai-ml';
 
@@ -771,7 +773,12 @@ export function publicTrace(seed: TraceSeed) {
   };
 }
 
-export function registerArenaRoutes(app: Express): void {
+export type ArenaRouteDeps = {
+  store?: Store;
+  optionalUser?: (req: Request) => Promise<StoredUser | null>;
+};
+
+export function registerArenaRoutes(app: Express, deps: ArenaRouteDeps = {}): void {
   app.get('/api/arena/traces', (req: Request, res: Response) => {
     const goal = canonicalArenaGoal(req.query.goal);
     const traces = TRACE_SEEDS
@@ -781,7 +788,7 @@ export function registerArenaRoutes(app: Express): void {
     res.json({ goal, traces });
   });
 
-  app.post('/api/arena/traces/:id/grade', (req: Request, res: Response) => {
+  app.post('/api/arena/traces/:id/grade', async (req: Request, res: Response) => {
     const id = String(req.params.id || '');
     const seed = TRACE_BY_ID.get(id);
     if (!seed) return res.status(404).json({ error: 'Trace not found' });
@@ -796,12 +803,32 @@ export function registerArenaRoutes(app: Express): void {
     if (!Number.isInteger(selectedIndex) || selectedIndex < 0 || selectedIndex >= seed.options.length) {
       return res.status(400).json({ error: 'Choose one of the four predicted outputs to commit.', code: 'SELECTION_INVALID' });
     }
+    const correct = selectedIndex === seed.answerIndex;
+    let economy: unknown = null;
+    if (deps.store && deps.optionalUser) {
+      const user = await deps.optionalUser(req).catch(() => null);
+      if (user) {
+        try {
+          economy = await recordTraceRun(deps.store, user.id, {
+            traceId: seed.id,
+            ref: typeof req.body?.ref === 'string' ? req.body.ref : undefined,
+            correct,
+            attemptOrdinal: Number(req.body?.attemptOrdinal ?? req.body?.attempt ?? 1) || 1,
+            elapsedMs: Number(req.body?.elapsedMs ?? req.body?.ms ?? 0) || 0,
+            tzOffsetMinutes: resolveTzOffsetMinutes(req.body?.tzOffsetMinutes),
+          });
+        } catch (error) {
+          console.error({ kind: 'trace_economy_failed', userId: user.id, error: String((error as Error)?.message || error).slice(0, 240) });
+        }
+      }
+    }
     res.json({
       traceId: seed.id,
-      correct: selectedIndex === seed.answerIndex,
+      correct,
       correctIndex: seed.answerIndex,
       explanation: seed.explanation,
       steps: seed.steps,
+      ...(economy ? { economy } : {}),
     });
   });
 }

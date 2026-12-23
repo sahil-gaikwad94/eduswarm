@@ -16,6 +16,7 @@ import { runTests, type SandboxResult } from '../../lib/sandbox';
 import { playMiss, playPass, playSelect } from '../../lib/arenaSound';
 import { Sheet } from '../../motion/primitives';
 import { Button, Card, Empty, Skeleton, useToast } from '../../components/primitives';
+import { tzOffsetMinutes } from '../profile/types';
 
 type MasteryBadge = { title: string; score: number } | null;
 type Diagnosis = { id: string; label: string };
@@ -276,6 +277,7 @@ export function BugAutopsy({ goal }: { goal: string }) {
       const data: FlawQuestionResult = await apiPost(`/api/agora/flaws/${encodeURIComponent(flaw.id)}/attempt`, {
         line,
         ...(diagnosisId ? { diagnosisId } : {}),
+        tzOffsetMinutes: tzOffsetMinutes(),
       });
       const verdict: Verdict = {
         correct: Boolean(data.correct),

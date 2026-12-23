@@ -6,7 +6,7 @@
  * Saved-reads logic is unchanged from the pre-5.0 page.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, BookOpen, Check, ChevronRight, ExternalLink, Flame, FolderOpen, ImagePlus, ListChecks, LogOut, Menu, Pencil, Sparkles, Star, Target, Trophy, User as UserIcon, Wrench } from 'lucide-react';
+import { BookOpen, Check, ChevronRight, ExternalLink, ImagePlus, ListChecks, LogOut, Palette, Share2, Sparkles, Star, Target, Trophy, User as UserIcon, Wrench, Zap } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api';
 import { migrateLegacySaves, readLegacySaveIds, removeLegacySaveId } from '../lib/discoverMigration';
@@ -20,6 +20,15 @@ import { FACES, FaceArt, faceById } from '../components/AvatarFaces';
 import { universeById } from '../lib/theme';
 import type { SkillLevel } from '../app/types';
 import type { SavedItem } from '../components/discover/types';
+import { customizeCosmetics, useCosmetics } from '../features/profile/cosmeticsStore';
+import { FramedAvatar, StreakTotemIcon } from '../features/profile/FramedAvatar';
+import { LivingCover } from '../features/profile/LivingCover';
+import { TitlePlaque, TITLE_META } from '../features/profile/TitlePlaque';
+import { EvolvingMedal } from '../features/profile/EvolvingMedal';
+import { AtelierSheet, type AtelierTab } from '../features/profile/AtelierSheet';
+import { CornerBadgeEditor } from '../features/profile/CornerBadge';
+import { shareProfileCard } from '../features/profile/ExportProfileCard';
+import { formatStat, metricLabel, statValue, STAT_METRICS, type CatalogItem } from '../features/profile/types';
 
 type Resource = { id: string; title: string; publisher: string; url: string; kind: string };
 type Achievement = { id: string; title: string; desc: string; current: number; target: number; unlocked: boolean };
@@ -30,6 +39,8 @@ const LEVELS: Array<{ id: SkillLevel; label: string }> = [
   { id: 'advanced', label: 'Advanced' },
 ];
 const READLIST_KEY = 'eduswarm.readingList';
+/** The ten metrics the server accepts in a 2×2 grid. */
+const STAT_OPTIONS = STAT_METRICS.filter((metric) => metric.id !== 'sparks_lifetime');
 
 export function Profile() {
   const { user, setUser, dashboard, goal, signOut, navigate } = useApp();
@@ -53,6 +64,14 @@ export function Profile() {
   const [faceDraft, setFaceDraft] = useState('rook');
   const [faceTab, setFaceTab] = useState<'faces' | 'mono' | 'photo'>('faces');
   const [error, setError] = useState('');
+  const [atelierOpen, setAtelierOpen] = useState(false);
+  const [atelierTab, setAtelierTab] = useState<AtelierTab>('avatar');
+  const [cornerOpen, setCornerOpen] = useState(false);
+  const [cornerStamps, setCornerStamps] = useState<CatalogItem[]>([]);
+  const [statOpen, setStatOpen] = useState(false);
+  const [statDraft, setStatDraft] = useState<string[]>([]);
+  const [sharingCard, setSharingCard] = useState(false);
+  const cosmetics = useCosmetics(Boolean(user && user.id !== 'guest'), user?.id);
   const [form, setForm] = useState({
     name: user?.name || '',
     handle: (user?.handle || '').replace(/^@/, ''),
@@ -232,6 +251,99 @@ export function Profile() {
     }
   };
 
+  const openAtelier = (tab: AtelierTab = 'avatar') => {
+    setAtelierTab(tab);
+    setAtelierOpen(true);
+  };
+
+  const openStatEditor = () => {
+    setStatDraft(cosmetics?.statGrid?.length ? [...cosmetics.statGrid] : ['chapters_lit', 'attempts', 'accuracy', 'total_xp']);
+    setStatOpen(true);
+  };
+
+  const saveStatGrid = async () => {
+    if (statDraft.length !== 4) return;
+    try {
+      await customizeCosmetics({ statGrid: statDraft });
+      setStatOpen(false);
+      toast({ text: 'Stat grid updated.', icon: <Check size={15} /> });
+    } catch (e) {
+      toast({ text: (e as Error)?.message || 'That grid did not save.', tone: 'error' });
+    }
+  };
+
+  const pickStat = (slot: number, id: string) => {
+    setStatDraft((prev) => {
+      const next = [...prev];
+      const existing = next.indexOf(id);
+      if (existing >= 0 && existing !== slot) next[existing] = prev[slot];
+      next[slot] = id;
+      return next;
+    });
+  };
+
+  const saveVibe = async (text: string) => {
+    try {
+      await customizeCosmetics({ equipped: { vibeText: text } });
+    } catch (e) {
+      toast({ text: (e as Error)?.message || 'That vibe did not save.', tone: 'error' });
+    }
+  };
+
+  const equipStamp = async (id: string | null) => {
+    try {
+      await customizeCosmetics({ equipped: { cornerStamp: id } });
+    } catch (e) {
+      toast({ text: (e as Error)?.message || 'That stamp did not save.', tone: 'error' });
+    }
+  };
+
+  useEffect(() => {
+    if (!cornerOpen) return undefined;
+    let alive = true;
+    apiGet('/api/atelier/catalog')
+      .then((data) => { if (alive) setCornerStamps((data.items || []).filter((item: CatalogItem) => item.kind === 'stamp')); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [cornerOpen]);
+
+  const shareCard = async () => {
+    if (!user || sharingCard) return;
+    setSharingCard(true);
+    try {
+      const stats = cosmetics
+        ? cosmetics.statGrid.map((id) => ({ label: metricLabel(id), value: formatStat(id, statValue(cosmetics.stats, id)) }))
+        : [
+          { label: 'Chapters lit', value: String(dashboard?.completedTopics ?? 0) },
+          { label: 'Attempts', value: String(dashboard?.totalAttempts ?? 0) },
+          { label: 'Accuracy', value: `${dashboard?.accuracy ?? 0}%` },
+          { label: 'Total XP', value: String(dashboard?.xp ?? 0) },
+        ];
+      const outcome = await shareProfileCard({
+        name: user.name,
+        handle: user.handle || 'learner',
+        titleLabel: cosmetics?.equipped.titlePlaque
+          ? TITLE_META[cosmetics.equipped.titlePlaque]?.label || cosmetics.equipped.titlePlaque
+          : null,
+        titleId: cosmetics?.equipped.titlePlaque || null,
+        titleSilhouette: cosmetics?.equipped.titlePlaque
+          ? TITLE_META[cosmetics.equipped.titlePlaque]?.silhouette || null
+          : null,
+        frameId: cosmetics?.equipped.pfpFrame,
+        coverId: cosmetics?.equipped.cover,
+        streak: dashboard?.streak.current ?? cosmetics?.streak.count ?? 0,
+        sparks: cosmetics?.sparks,
+        stats,
+        avatarUrl: user.avatar.photo || null,
+        theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
+      });
+      if (outcome === 'downloaded') toast({ text: 'Share card downloaded.', icon: <Share2 size={15} /> });
+      if (outcome === 'failed') toast({ text: 'The card could not be rendered here.', tone: 'error' });
+    } finally {
+      setSharingCard(false);
+    }
+  };
+
   const week = dashboard?.week || [];
   const maxWeek = Math.max(1, ...week.map((day) => day.xp));
   const today = new Date().toISOString().slice(0, 10);
@@ -276,44 +388,96 @@ export function Profile() {
 
   return (
     <>
-      <div className="prof6 animate-rise">
-        <div className="prof6-cover">
-          <ProfileCoverArt value={parseProfileCover(user.profileCover)} name={user.name} />
-          <span className="prof6-since">Member since {joined || '2026'}</span>
-          <button type="button" className="prof6-edit" onClick={openCover}>
-            <Pencil size={11} aria-hidden /> Edit cover
-          </button>
-          <button type="button" className="icon-btn prof6-menu" onClick={() => setEditOpen(true)} aria-label="Edit profile">
-            <Menu size={18} />
-          </button>
+      <div className="pf-hero animate-rise">
+        <div className="pf-hero-cover">
+          {cosmetics
+            ? <LivingCover id={cosmetics.equipped.cover} frameId={cosmetics.equipped.coverFrame} name={user.name} handle={user.handle} stats={cosmetics.stats} />
+            : <ProfileCoverArt value={parseProfileCover(user.profileCover)} name={user.name} />}
+          <span className="pf-since">SINCE {joined ? joined.toUpperCase() : '2026'}</span>
+          <div className="pf-cover-actions">
+            <button type="button" className="pf-cover-pill" onClick={() => void shareCard()} disabled={sharingCard}>
+              <Share2 size={12} aria-hidden /> {sharingCard ? 'Rendering…' : 'Share card'}
+            </button>
+            <button type="button" className="pf-cover-pill icon" onClick={() => openAtelier('cover')} aria-label="Customize cover">
+              <Palette size={14} aria-hidden />
+            </button>
+          </div>
         </div>
-        <div className="prof6-body">
-          <button type="button" className="prof6-tile prof6-avatar-btn" onClick={openFace} aria-label="Change character and photo">
-            <UserAvatar avatar={user.avatar} name={user.name} size={84} className="profile-avatar" />
-            <span className="prof6-bubble" aria-hidden="true"><svg viewBox="0 0 200 200" style={{ width: 19, height: 19 }}><path d="M100 14C138 16 176 50 179 94C182 140 143 173 100 175C57 177 22 142 21 96C20 50 62 12 100 14Z" fill="#FBFAF6" /><ellipse cx="78" cy="88" rx="8" ry="15" fill="#0A0A09" /><ellipse cx="122" cy="88" rx="8" ry="15" fill="#0A0A09" /></svg></span>
-          </button>
-          <h1 className="prof6-name">{user.name}</h1>
-          <p className="prof6-bio">{user.bio || `Learning ${universe.title}${joined ? ` · since ${joined}` : ''}`}</p>
-          <div className="prof6-chips">
-            <span className="prof6-chip"><UserIcon size={13} aria-hidden /> @{user.handle || 'learner'}</span>
-            <button type="button" className="prof6-chip" onClick={() => navigate('progress')} aria-label={`${dashboard?.streak.current ?? 0} day streak. Open progress.`}>
-              <Flame size={13} aria-hidden /> {dashboard?.streak.current ?? 0}-day streak
+        <div className="pf-hero-avatar-row">
+          {cosmetics ? (
+            <FramedAvatar
+              size={92}
+              frameId={cosmetics.equipped.pfpFrame}
+              streakTotem={cosmetics.streakTotem}
+              streakDays={cosmetics.streak.count}
+              peakStreak={cosmetics.streak.peakStreak}
+              streakFrozen={cosmetics.streak.frozen}
+              cornerStampId={cosmetics.equipped.cornerStamp}
+              vibeText={cosmetics.equipped.vibeText}
+              interactiveCorner
+              onCornerClick={() => { haptic('light'); setCornerOpen(true); }}
+              onAvatarClick={() => openAtelier('avatar')}
+              label={user.name}
+              src={user.avatar.photo || null}
+              fallback={currentFaceId
+                ? <FaceArt id={currentFaceId} crop style={{ width: '100%', height: '100%' }} />
+                : <span className="pf-mono">{monogram(user.name)}</span>}
+            />
+          ) : (
+            <button type="button" className="pf-avatar pf-avatar-btn" style={{ width: 92, height: 92 }} onClick={openFace} aria-label="Change character and photo">
+              <UserAvatar avatar={user.avatar} name={user.name} size={92} className="profile-avatar" />
             </button>
-            <button type="button" className="prof6-chip" onClick={() => navigate('progress')} aria-label={`${unlocked.length} medals unlocked. Open progress.`}>
-              <Award size={13} aria-hidden /> {unlocked.length} medals
+          )}
+        </div>
+        <div className="pf-hero-identity">
+          <div className="pf-name-row">
+            <h1 className="pf-name">{user.name}</h1>
+            {cosmetics && <TitlePlaque titleId={cosmetics.equipped.titlePlaque} onAdd={() => openAtelier('titles')} />}
+          </div>
+          <p className="pf-handle">@{user.handle || 'learner'} · {levelLabel}</p>
+          <p className="pf-bio">{user.bio || `Learning ${universe.title}${joined ? ` · since ${joined}` : ''}`}</p>
+          <div className="pf-chips">
+            <button type="button" className="pf-chip pf-chip-spark" onClick={() => openAtelier('drops')}>
+              <Zap size={13} aria-hidden /> {cosmetics ? cosmetics.sparks : dashboard?.xp ?? 0} {cosmetics ? 'Sparks' : 'XP'}
             </button>
+            <button type="button" className="pf-chip" onClick={() => navigate('progress')} aria-label={`${cosmetics?.streak.count ?? dashboard?.streak.current ?? 0} day streak. Open progress.`}>
+              <StreakTotemIcon totem={cosmetics?.streakTotem} days={cosmetics?.streak.count ?? dashboard?.streak.current ?? 0} frozen={cosmetics?.streak.frozen} size={18} />
+              {cosmetics?.streak.count ?? dashboard?.streak.current ?? 0}-day streak
+            </button>
+            {cosmetics && cosmetics.medals.filter((medal) => cosmetics.pinnedMedals.includes(medal.id)).map((medal) => (
+              <button key={medal.id} type="button" className="pf-chip pf-chip-medal" onClick={() => openAtelier('medals')} aria-label={`Pinned medal: ${medal.name}, ${medal.tierName || 'unearned'}`} title={`${medal.name} · ${medal.tierName || 'Unearned'}`}>
+                <EvolvingMedal medal={medal} size={30} />
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
-      <div className="proof-strip animate-rise" style={{ marginTop: 16 }} role="group" aria-label="Proof of work">
-        {proof.map((cell) => (
-          <button key={cell.label} type="button" className="proof-cell" onClick={cell.action} aria-label={`${cell.label}: ${cell.value}. Open progress.`}>
-            <b>{cell.value}</b>
-            <small>{cell.label}</small>
-          </button>
-        ))}
-      </div>
+      {cosmetics ? (
+        <section className="pf-stat-section animate-rise" aria-label="Proof of work">
+          <div className="pf-stat-head">
+            <p className="pf-atelier-label">Proof of work</p>
+            <button type="button" className="pf-stat-customize" onClick={openStatEditor}>Customize <ChevronRight size={12} aria-hidden /></button>
+          </div>
+          <div className="pf-stat-grid">
+            {cosmetics.statGrid.map((id) => (
+              <button key={id} type="button" className="pf-stat-cell" onClick={openStatEditor} aria-label={`${metricLabel(id)}: ${statValue(cosmetics.stats, id)}. Customize stats.`}>
+                <b>{formatStat(id, statValue(cosmetics.stats, id))}</b>
+                <small>{metricLabel(id)}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <div className="proof-strip animate-rise" style={{ marginTop: 16 }} role="group" aria-label="Proof of work">
+          {proof.map((cell) => (
+            <button key={cell.label} type="button" className="proof-cell" onClick={cell.action} aria-label={`${cell.label}: ${cell.value}. Open progress.`}>
+              <b>{cell.value}</b>
+              <small>{cell.label}</small>
+            </button>
+          ))}
+        </div>
+      )}
 
       <Card className="profile-level-row animate-rise">
         <Ring value={dashboard?.level.progress ?? 0} size={64} stroke={7} tone="lime" label={`Level ${dashboard?.level.level ?? 1}`}>
@@ -345,9 +509,14 @@ export function Profile() {
           <span className="prof-nav-copy"><b>Character &amp; photo</b><small>{characterSub}</small></span>
           <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
         </button>
+        <button type="button" className="prof-nav-row" onClick={() => openAtelier('avatar')}>
+          <span className="prof-nav-icon" aria-hidden><Palette size={17} /></span>
+          <span className="prof-nav-copy"><b>Atelier</b><small>Frames · titles · covers · medals · drops</small></span>
+          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
+        </button>
         <button type="button" className="prof-nav-row" onClick={openCover}>
           <span className="prof-nav-icon" aria-hidden><ImagePlus size={17} /></span>
-          <span className="prof-nav-copy"><b>Cover</b><small>{user.profileCover?.startsWith('photo:') ? 'Your photo' : 'Printed edition'}</small></span>
+          <span className="prof-nav-copy"><b>Photo cover</b><small>{user.profileCover?.startsWith('photo:') ? 'Your photo' : 'Printed edition (classic)'}</small></span>
           <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
         </button>
         <button type="button" className="prof-nav-row" onClick={() => setSavedOpen(true)}>
@@ -401,18 +570,29 @@ export function Profile() {
             <p className="eyebrow">Achievements</p>
             <h3>Medals</h3>
           </div>
-          <button type="button" className="link" onClick={() => navigate('progress')}>See all</button>
+          <button type="button" className="link" onClick={() => (cosmetics ? openAtelier('medals') : navigate('progress'))}>See all</button>
         </div>
-        <div className="profile-badges">
-          {unlocked.slice(0, 4).map((item) => (
-            <div key={item.id} className="badge unlocked">
-              <span className="badge-icon"><Star size={18} /></span>
-              <b>{item.title}</b>
-              <small>{item.desc}</small>
-            </div>
-          ))}
-          {unlocked.length === 0 && <p className="muted">Chart a place or land a few attempts — the first medal is close.</p>}
-        </div>
+        {cosmetics ? (
+          <div className="pf-medal-strip">
+            {cosmetics.medals.map((medal) => (
+              <button key={medal.id} type="button" className="pf-medal-chip" onClick={() => openAtelier('medals')} title={`${medal.name} · ${medal.tierName || 'Unearned'}`}>
+                <EvolvingMedal medal={medal} size={46} />
+                <small>{medal.name}</small>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="profile-badges">
+            {unlocked.slice(0, 4).map((item) => (
+              <div key={item.id} className="badge unlocked">
+                <span className="badge-icon"><Star size={18} /></span>
+                <b>{item.title}</b>
+                <small>{item.desc}</small>
+              </div>
+            ))}
+            {unlocked.length === 0 && <p className="muted">Chart a place or land a few attempts — the first medal is close.</p>}
+          </div>
+        )}
       </Card>
 
       <Sheet open={editOpen} onClose={() => setEditOpen(false)} title="Edit profile" eyebrow="Profile">
@@ -671,6 +851,57 @@ export function Profile() {
             onChange={(event) => { void uploadCover(event.target.files?.[0]); event.target.value = ''; }}
           />
           <p className="fine-print">Eight printed editions, or a photograph of your own. The cover is cropped wide and kept with your profile.</p>
+        </div>
+      </Sheet>
+
+      <AtelierSheet
+        open={atelierOpen}
+        onClose={() => setAtelierOpen(false)}
+        initialTab={atelierTab}
+        payload={cosmetics}
+        onChanged={() => undefined}
+        onOpenCorner={() => { setAtelierOpen(false); setCornerOpen(true); }}
+      />
+
+      {cosmetics && (
+        <Sheet open={cornerOpen} onClose={() => setCornerOpen(false)} title="Corner badge" eyebrow="Profile">
+          <CornerBadgeEditor
+            stampId={cosmetics.equipped.cornerStamp}
+            vibeText={cosmetics.equipped.vibeText}
+            stamps={cornerStamps}
+            onSaveVibe={saveVibe}
+            onEquipStamp={equipStamp}
+          />
+        </Sheet>
+      )}
+
+      <Sheet
+        open={statOpen}
+        onClose={() => setStatOpen(false)}
+        title="Arrange your stats."
+        eyebrow="Proof of work"
+        footer={(
+          <>
+            <Button onClick={() => void saveStatGrid()}>Save grid</Button>
+            <Button variant="ghost" onClick={() => setStatOpen(false)}>Cancel</Button>
+          </>
+        )}
+      >
+        <div className="pf-stat-editor">
+          <p className="muted">Four slots, no duplicates. Pick the proof you want on your profile and share card.</p>
+          {statDraft.map((id, slot) => (
+            <label key={slot} className="pf-stat-slot">
+              <span className="pf-atelier-label">Slot {slot + 1}</span>
+              <select className="input" value={id} onChange={(event) => pickStat(slot, event.target.value)}>
+                {STAT_OPTIONS.map((metric) => (
+                  <option key={metric.id} value={metric.id} disabled={statDraft.includes(metric.id) && metric.id !== id}>
+                    {metric.label}
+                  </option>
+                ))}
+              </select>
+              <small>{formatStat(id, statValue(cosmetics?.stats, id))} now</small>
+            </label>
+          ))}
         </div>
       </Sheet>
     </>

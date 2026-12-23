@@ -825,6 +825,20 @@
   }
   .stage-chip svg { width: 15px; height: 15px; }
 
+  /* The stage paper flips to near-black in dark mode, but --card-ink is the
+     fixed ink used on light cards. Flip the stage's own text with the theme. */
+  [data-theme='dark'] .stage-eyebrow,
+  [data-theme='dark'] .stage-sub,
+  [data-theme='dark'] .stage-num span:not(.num) { color: var(--ink-2); }
+  [data-theme='dark'] .stage-title,
+  [data-theme='dark'] .stage-num { color: var(--ink); }
+  [data-theme='dark'] .stage-chip {
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+    color: var(--ink);
+    box-shadow: none;
+    border: 1px solid var(--line-2);
+  }
+
   /* A card that rides up over the bottom edge of the stage, like the top of a deck. */
   .stage-overlap { position: relative; z-index: 2; margin: -76px clamp(0px, 2vw, 28px) 0; }
 

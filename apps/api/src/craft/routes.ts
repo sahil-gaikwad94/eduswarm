@@ -82,6 +82,21 @@ export type CraftRouteDeps = {
   heartbeatMs?: number;
   /** Full-article extractor (tests inject one; production uses the reader). */
   readFullText?: (url: string) => Promise<{ title?: string; text: string; wordCount?: number; sourceTier?: string } | null>;
+  /** Phase 3 economy hook: record a Build Studio commit (non-empty diff + passing checks). */
+  onBuildCommit?: (user: StoredUser, input: {
+    sessionId: string;
+    viewportWidth?: number;
+    cleanFirstPush?: boolean;
+    checksPassed?: boolean;
+    diffNonEmpty?: boolean;
+    tzOffsetMinutes?: number;
+  }) => Promise<unknown>;
+  /** Phase 3 economy hook: record a Craft article read (Paper Eater unlock rule). */
+  onArticleRead?: (user: StoredUser, input: {
+    itemId: string;
+    title?: string;
+    tzOffsetMinutes?: number;
+  }) => Promise<unknown>;
 };
 
 /** Reader extraction for a URL the server already owns (a feed row). */
@@ -832,11 +847,30 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
       const item = await repo.getFeedItem(itemId);
       if (!item) return fail(res, 404, 'Item not found.', 'NOT_FOUND');
 
+      const recordRead = async (title: string): Promise<Record<string, unknown>> => {
+        if (!user || !deps.onArticleRead) return {};
+        try {
+          const outcome = await deps.onArticleRead(user, {
+            itemId: item.id,
+            title,
+            tzOffsetMinutes: typeof req.query.tzOffsetMinutes === 'string' && req.query.tzOffsetMinutes
+              ? Number(req.query.tzOffsetMinutes)
+              : undefined,
+          });
+          return outcome && typeof outcome === 'object' ? { read: outcome } : {};
+        } catch (error) {
+          console.error({ kind: 'craft_read_economy_failed', userId: user.id, error: String((error as Error)?.message || error).slice(0, 240) });
+          return {};
+        }
+      };
+
       if (item.fullText && item.fullText.length > 200) {
+        const readMeta = await recordRead(item.title);
         return res.json({
           ok: true, id: item.id, title: item.title, text: item.fullText,
           wordCount: countWords(item.fullText), sourceTier: 'cached',
           url: item.canonicalUrl || item.url, fetchedAt: item.fullTextAt,
+          ...readMeta,
         });
       }
 
@@ -849,10 +883,12 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
       const text = extracted.text.slice(0, 60_000);
       const fetchedAt = currentNow(deps);
       await repo.upsertFeedItem({ ...item, fullText: text, fullTextAt: fetchedAt }).catch(() => null);
+      const readMeta = await recordRead(extracted.title || item.title);
       return res.json({
         ok: true, id: item.id, title: extracted.title || item.title, text,
         wordCount: extracted.wordCount ?? countWords(text),
         sourceTier: extracted.sourceTier || 'defuddle', url: target, fetchedAt,
+        ...readMeta,
       });
     } catch (error) {
       handleRouteError(res, error, 'The full article could not be read — please retry.', 'CRAFT_FULL_TEXT_ERROR');
@@ -1549,7 +1585,23 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
       const repo = await resolveRepo();
       const saved = await updateBuildSession(repo, user.id, sessionId, step, currentNow(deps));
       if (!saved) return fail(res, 404, 'Build session not found.', 'NOT_FOUND');
-      res.json({ ok: true, session: saved });
+      const body = req.body as Record<string, unknown>;
+      let economy: unknown = null;
+      if (body.commit === true && deps.onBuildCommit) {
+        try {
+          economy = await deps.onBuildCommit(user, {
+            sessionId,
+            viewportWidth: body.viewportWidth !== undefined ? Number(body.viewportWidth) : undefined,
+            cleanFirstPush: body.cleanFirstPush === true,
+            checksPassed: body.checksPassed !== false,
+            diffNonEmpty: body.diffNonEmpty !== false,
+            tzOffsetMinutes: body.tzOffsetMinutes !== undefined ? Number(body.tzOffsetMinutes) : undefined,
+          });
+        } catch (error) {
+          console.error({ kind: 'build_commit_economy_failed', userId: user.id, sessionId, error: String((error as Error)?.message || error).slice(0, 240) });
+        }
+      }
+      res.json({ ok: true, session: saved, ...(economy ? { economy } : {}) });
     } catch (error) {
       handleRouteError(res, error, 'Your build progress could not be saved.', 'CRAFT_BUILD_SESSION_ERROR');
     }

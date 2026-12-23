@@ -19,6 +19,11 @@ import { cx, formatClock } from '../../lib/format';
 import { playMiss, playPass, playSelect, playTicketTear, playTick } from '../../lib/arenaSound';
 import { useToast } from '../../components/primitives';
 import { haptic } from '../../lib/haptics';
+import { tzOffsetMinutes } from '../profile/types';
+import { useApp } from '../../app/store';
+import { useUnlockToasts } from '../profile/UnlockToast';
+import { DUEL_ITEM_LABELS, WaxSealCard, rememberPendingClaim } from '../profile/DuelClaimGate';
+import type { DuelClaimPreview, DuelClaimResult } from '../profile/types';
 import type { DuelParams } from './duelParams';
 import { loadDuelRounds, type DuelRound } from './duelRounds';
 import { DuelArrivalTicket, type DuelBenchmark } from './DuelTicket';
@@ -41,6 +46,8 @@ type RoundOutcome = {
   correctIndex?: number;
   correctIndices?: number[];
   timedOut?: boolean;
+  /** The committed selection, exactly as the server's canonical grader reads it. */
+  answer?: unknown;
 };
 
 function readStoredName(): string {
@@ -67,6 +74,8 @@ function RoundPips({ index, outcomes, total = 5 }: { index: number; outcomes: Ro
 
 export function DuelArena({ params, onExitToApp }: { params: DuelParams; onExitToApp: () => void }) {
   const { toast } = useToast();
+  const { openSignIn } = useApp();
+  const { pushUnlocks } = useUnlockToasts();
   const reducedMotion = useReducedMotion();
   const [link, setLink] = useState<DuelParams>(params);
   const universe = universeById(link.w);
@@ -128,6 +137,13 @@ export function DuelArena({ params, onExitToApp }: { params: DuelParams; onExitT
   const [runId, setRunId] = useState<string | null>(null);
   const [submittingRun, setSubmittingRun] = useState(false);
   const [openRound, setOpenRound] = useState<number | null>(null);
+  // Server-signed claim loop: the start token is minted on accept, and the
+  // finish posts answers (never the client's score) back for grading.
+  const [startToken, setStartToken] = useState<string | null>(null);
+  const [claimPreview, setClaimPreview] = useState<DuelClaimPreview | null>(null);
+  const [claimToken, setClaimToken] = useState<string | null>(null);
+  const [claimResult, setClaimResult] = useState<DuelClaimResult | null>(null);
+  const [claimDismissed, setClaimDismissed] = useState(false);
 
   const current = rounds?.[index] || null;
   const revealRef = useRef<RoundOutcome | null>(null);
@@ -152,6 +168,16 @@ export function DuelArena({ params, onExitToApp }: { params: DuelParams; onExitT
     setSecondsLeft(BLITZ_SECONDS);
     setMyRun(null);
     setRunId(null);
+    setStartToken(null);
+    setClaimPreview(null);
+    setClaimToken(null);
+    setClaimResult(null);
+    setClaimDismissed(false);
+    // Signed start timestamp: no DB write, and the server later measures the
+    // real elapsed time from it. A failed request simply skips the claim card.
+    void apiPost('/api/arena/duels/start', { seed: link.seed, w: link.w, f: link.f })
+      .then((data) => setStartToken(String(data?.startToken || '') || null))
+      .catch(() => setStartToken(null));
   };
 
   // Active clock (reveal reading time never counts) + blitz countdown.
@@ -204,15 +230,17 @@ export function DuelArena({ params, onExitToApp }: { params: DuelParams; onExitT
         payload = await apiPost('/api/quiz/grade', {
           questionId: current.id,
           ...(current.kind === 'msq' ? { selectedIndices: picks } : { selectedIndex: picks[0] }),
+          tzOffsetMinutes: tzOffsetMinutes(),
         });
       } else if (current.type === 'flaw') {
         if (linePick === null) { setBusy(false); return; }
         payload = await apiPost(`/api/agora/flaws/${encodeURIComponent(current.id)}/attempt`, {
           line: linePick,
           ...(diagnosisId ? { diagnosisId } : {}),
+          tzOffsetMinutes: tzOffsetMinutes(),
         });
       } else {
-        payload = await apiPost(`/api/arena/traces/${encodeURIComponent(current.id)}/grade`, { selectedIndex: picks[0] });
+        payload = await apiPost(`/api/arena/traces/${encodeURIComponent(current.id)}/grade`, { selectedIndex: picks[0], tzOffsetMinutes: tzOffsetMinutes() });
       }
       const correctIndex = typeof payload.correctIndex === 'number'
         ? payload.correctIndex
@@ -233,6 +261,11 @@ export function DuelArena({ params, onExitToApp }: { params: DuelParams; onExitT
         note: String(payload.distractorNote || payload.diagnosisReason || '') || undefined,
         correctIndex,
         correctIndices,
+        answer: current.type === 'concept'
+          ? (current.kind === 'msq' ? picks : picks[0])
+          : current.type === 'flaw'
+            ? { line: linePick, ...(diagnosisId ? { diagnosisId } : {}) }
+            : picks[0],
       };
       setReveal(outcome);
       setOutcomes((prev) => [...prev, outcome]);
@@ -253,18 +286,49 @@ export function DuelArena({ params, onExitToApp }: { params: DuelParams; onExitT
     setMyRun({ score, ms: sum, t, ok });
     setPhase('showdown');
     setSubmittingRun(true);
+    let savedId = '';
     try {
       const saved = await apiPost('/api/arena/duels/runs', {
         seed: link.seed, w: link.w, f: link.f, p: link.p,
         name: displayName, score, ms: sum, t, ok,
       });
-      setRunId(String(saved.id || ''));
+      savedId = String(saved.id || '');
+      setRunId(savedId);
     } catch {
       // The card is still complete locally; only the shared benchmark is missing.
-    } finally {
-      setSubmittingRun(false);
     }
-  }, [displayName, link]);
+    if (startToken) {
+      try {
+        const claim = await apiPost('/api/arena/duels/claim-token', {
+          duelSeed: link.seed,
+          w: link.w,
+          f: link.f,
+          answers: final.map((outcome) => outcome.answer ?? null),
+          startToken,
+          ...(link.b ? { benchmarkRunId: link.b } : {}),
+        }) as DuelClaimResult;
+        if (claim?.preview) setClaimPreview(claim.preview);
+        if (claim?.claimToken) {
+          setClaimToken(claim.claimToken);
+          rememberPendingClaim(claim.claimToken);
+        }
+        if (claim?.immediate) {
+          setClaimResult(claim);
+          if (Array.isArray(claim.unlocks) && claim.unlocks.length) pushUnlocks(claim.unlocks);
+          else if (Array.isArray(claim.items)) {
+            pushUnlocks(claim.items.map((id) => ({
+              id,
+              name: DUEL_ITEM_LABELS[id] || id,
+              kind: id.startsWith('frame') ? 'frame' : id.startsWith('title') ? 'title' : undefined,
+            })));
+          }
+        }
+      } catch {
+        // Claim can fail on a too-fast run or a cold start; the scorecard stays.
+      }
+    }
+    setSubmittingRun(false);
+  }, [displayName, link, pushUnlocks, startToken]);
 
   const nextRound = useCallback(() => {
     if (!reveal) return;
@@ -335,6 +399,11 @@ export function DuelArena({ params, onExitToApp }: { params: DuelParams; onExitT
     setReveal(null);
     setMyRun(null);
     setRunId(null);
+    setStartToken(null);
+    setClaimPreview(null);
+    setClaimToken(null);
+    setClaimResult(null);
+    setClaimDismissed(false);
     try {
       const url = new URL(window.location.href);
       url.searchParams.set('duel', nextSeed);
@@ -491,6 +560,15 @@ export function DuelArena({ params, onExitToApp }: { params: DuelParams; onExitT
               </div>
             </article>
           </div>
+          {claimPreview && !claimDismissed && !claimResult?.alreadyClaimed && (
+            <WaxSealCard
+              preview={claimPreview}
+              claimToken={claimToken}
+              onSignIn={claimToken ? () => openSignIn(true) : undefined}
+              onRematch={() => { try { window.open(whatsappHref, '_blank', 'noopener'); } catch { /* popup blocked */ } }}
+              onDismiss={() => setClaimDismissed(true)}
+            />
+          )}
         </div>
       </div>
     );

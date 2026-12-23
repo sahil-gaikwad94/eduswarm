@@ -22,6 +22,7 @@ import { Bar, Odometer, Ring, Stagger, StaggerItem } from '../motion/primitives'
 import { Button, Card, Skeleton, useToast } from '../components/primitives';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
+import { tzOffsetMinutes } from '../features/profile/types';
 
 const DONE_KEY = 'eduswarm.mission';
 
@@ -424,6 +425,7 @@ function DailyChallenge({ goal }: { goal: string }) {
       const explanation = bank?.find((item) => item.id === daily.question.id)?.explanation;
       const saved = await apiPost('/api/practice/attempts', {
         topicId: daily.topicId, questionId: daily.question.id, selectedAnswer: daily.question.options[index], explanation,
+        tzOffsetMinutes: tzOffsetMinutes(),
       });
       const correct = Boolean(saved.attempt?.correct);
       setResult({ correct, why: saved.attempt?.solution?.whyItWorks });

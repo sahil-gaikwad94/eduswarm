@@ -93,7 +93,14 @@ export function FriendlyDuelStudio({ goal }: { goal: string }) {
   const shareUrl = `${shareOrigin}/d/${seed}?w=${world}&f=${format}&p=${pace}`;
   const shareText = `Friendly Duel on EduSwarm · ${universe.title} · ${FORMATS.find((entry) => entry.id === format)?.label || format} · ${pace === 'blitz' ? 'Blitz 45s' : 'Untimed'}. Beat my run: ${shareUrl}`;
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
-  const appHref = `${window.location.origin}${window.location.pathname}?duel=${seed}&w=${world}&f=${format}&p=${pace}`;
+
+  // Stay inside the SPA: App.tsx listens for this event and mounts the duel
+  // shell. A `target="_blank"` anchor used to spawn a second tab (and on iOS,
+  // a second browser scope) just to preview the invite.
+  const openDuel = () => {
+    const search = new URLSearchParams({ duel: seed, w: world, f: format, p: pace });
+    window.dispatchEvent(new CustomEvent('eduswarm:open-duel', { detail: search.toString() }));
+  };
 
   const copyLink = async () => {
     try {
@@ -161,9 +168,9 @@ export function FriendlyDuelStudio({ goal }: { goal: string }) {
         <button type="button" className="btn btn-secondary" onClick={() => void copyLink()}>
           <Copy size={15} aria-hidden /> Copy link
         </button>
-        <a className="btn btn-ghost" href={appHref} target="_blank" rel="noreferrer">
+        <button type="button" className="btn btn-ghost" onClick={openDuel}>
           <Swords size={15} aria-hidden /> Open duel
-        </a>
+        </button>
       </div>
       <p className="duel-studio-fine">
         The WhatsApp preview is rendered by the API link, so it shows your score even before your friend taps it.

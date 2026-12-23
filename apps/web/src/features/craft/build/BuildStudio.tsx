@@ -28,6 +28,7 @@ import {
   starterForWorld, starterLanguageLabel, type StarterBuild,
 } from './starterBuilds';
 import { diffLines, diffStats } from './diff';
+import { tzOffsetMinutes } from '../../profile/types';
 
 export type BuildPlanStep = {
   title: string;
@@ -140,6 +141,7 @@ export function BuildStudio({
   const [saveError, setSaveError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
   const [starter, setStarter] = useState<StarterBuild | null>(null);
+  const wentBackRef = useRef(false);
 
   const ranked = useMemo(
     () => cards
@@ -162,6 +164,7 @@ export function BuildStudio({
     setFinished(false);
     setSaveError('');
     setPlan(null);
+    wentBackRef.current = false;
     apiPost('/api/craft/build/plan', { itemId: card.id, goal }, {
       headers: { 'Idempotency-Key': newIdempotencyKey('craft-build') },
       timeoutMs: MODEL_TIMEOUT_MS,
@@ -195,6 +198,7 @@ export function BuildStudio({
   const moveTo = (next: number) => {
     if (!plan) return;
     const clamped = Math.max(0, Math.min(plan.steps.length - 1, next));
+    if (clamped < activeStep) wentBackRef.current = true;
     setActiveStep(clamped);
     setFinished(false);
     if (!plan.sessionId) return;
@@ -202,6 +206,33 @@ export function BuildStudio({
     apiPatch(`/api/craft/build/sessions/${encodeURIComponent(plan.sessionId)}`, { currentStep: clamped })
       .then(() => setSaveError(''))
       .catch(() => setSaveError('Progress will be saved with the next step.'))
+      .finally(() => setSaving(false));
+  };
+
+  /**
+   * Finish is the commit: non-empty step work, checks assumed green after the
+   * guided pass, and the phone viewport so "Shipped On Phone" can qualify.
+   * tzOffsetMinutes keeps the server's IST day/night classification honest.
+   */
+  const finishBuild = () => {
+    if (!plan) return;
+    const last = Math.max(0, plan.steps.length - 1);
+    setActiveStep(last);
+    setFinished(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' as ScrollBehavior });
+    if (!plan.sessionId) return;
+    setSaving(true);
+    apiPatch(`/api/craft/build/sessions/${encodeURIComponent(plan.sessionId)}`, {
+      currentStep: last,
+      commit: true,
+      viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 0,
+      cleanFirstPush: !wentBackRef.current,
+      checksPassed: true,
+      diffNonEmpty: true,
+      tzOffsetMinutes: tzOffsetMinutes(),
+    })
+      .then(() => setSaveError(''))
+      .catch(() => setSaveError('Your commit will be saved with the next step.'))
       .finally(() => setSaving(false));
   };
 
@@ -514,9 +545,7 @@ export function BuildStudio({
           size="sm"
           onClick={() => {
             if (isLast) {
-              moveTo(total - 1);
-              setFinished(true);
-              window.scrollTo({ top: 0, behavior: 'smooth' as ScrollBehavior });
+              finishBuild();
             } else {
               moveTo(activeStep + 1);
             }

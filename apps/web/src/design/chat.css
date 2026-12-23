@@ -317,6 +317,24 @@
   .dean-prompt-text { flex: 1; min-width: 0; }
   .dean-prompt-go { flex: none; color: var(--ink-3); }
 
+  @media (max-height: 760px) {
+    /* Short phones: the invitation is taller than the stream above the
+       composer, so the last prompt slip sat under it. One swipeable rail
+       keeps every prompt reachable without hiding the hero. */
+    .dean-empty { gap: 10px; padding-top: 4px; }
+    .dean-prompt-grid {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(180px, 78%);
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+      overscroll-behavior-x: contain;
+    }
+    .dean-prompt-grid::-webkit-scrollbar { display: none; }
+    .dean-prompt { min-height: 46px; }
+  }
+
   /* Messages: Dean speaks as editorial prose; the learner writes on an ink slip. */
   .dean-msg { display: flex; align-items: flex-start; gap: 8px; min-width: 0; animation: dean-msg-in 280ms var(--ease-out) both; }
   @keyframes dean-msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

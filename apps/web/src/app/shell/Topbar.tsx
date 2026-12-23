@@ -6,12 +6,15 @@ import { cx } from '../../lib/format';
 import { NumberTicker } from '../../motion/primitives';
 import { Brand } from '../../components/Brand';
 import { Button } from '../../components/primitives';
+import { useCosmetics } from '../../features/profile/cosmeticsStore';
+import { StreakTotemIcon } from '../../features/profile/FramedAvatar';
 import { AvatarMenu } from './AvatarMenu';
 import { ThemeToggle } from './ThemeToggle';
 
 export function Topbar() {
-  const { guest, dashboard, openPalette, navigate, openSignIn } = useApp();
+  const { guest, user, dashboard, openPalette, navigate, openSignIn } = useApp();
   const [scrolled, setScrolled] = useState(false);
+  const cosmetics = useCosmetics(!guest, user?.id);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 6);
@@ -41,8 +44,10 @@ export function Topbar() {
       {!guest && (
         <>
           <button type="button" className="metric-chip flame" onClick={() => navigate('profile')}>
-            <Flame size={16} />
-            {streak}
+            {cosmetics
+              ? <StreakTotemIcon totem={cosmetics.streakTotem} days={cosmetics.streak.count} frozen={cosmetics.streak.frozen} size={18} />
+              : <Flame size={16} />}
+            {cosmetics?.streak.count ?? streak}
             <span className="metric-label">{streak === 1 ? 'day' : 'days'}</span>
             <span className="sr-only"> streak</span>
           </button>

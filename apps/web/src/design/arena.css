@@ -1794,7 +1794,7 @@
 
   /* studio */
   .duel-studio {
-    display: grid; gap: 14px;
+    display: grid; gap: 14px; min-width: 0;
     padding: clamp(16px, 3vw, 22px);
     background: var(--surface);
     border: 1px solid var(--line);
@@ -1823,7 +1823,7 @@
   .duel-studio-chip.active { background: var(--ink); border-color: var(--ink); color: var(--bg); }
   .duel-studio-chip.active small { color: color-mix(in srgb, var(--bg) 65%, transparent); }
   .duel-studio-chip:focus-visible { outline: none; box-shadow: var(--focus); }
-  .duel-studio-seed-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .duel-studio-seed-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
   .duel-studio-seed { display: inline-flex; align-items: baseline; gap: 6px; }
   .duel-studio-seed b { font-family: var(--font-mono); font-size: 15px; letter-spacing: 0.06em; }
   .duel-studio-reroll {
@@ -1835,11 +1835,16 @@
   .duel-studio-reroll:hover { color: var(--ink); border-color: var(--ink-3); }
   .duel-studio-reroll:focus-visible { outline: none; box-shadow: var(--focus); }
   .duel-studio-link {
-    min-width: 0; flex: 1;
+    /* Always its own full-width line: a 100-character deployed URL can never
+       squeeze the seed/reroll or spill past the card's padding. */
+    flex: 1 1 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding-top: 2px;
     font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .duel-studio-preview { display: grid; gap: 6px; }
+  .duel-studio-preview { display: grid; gap: 6px; min-width: 0; }
   .duel-studio-loading { display: flex; gap: 6px; flex-wrap: wrap; }
   .duel-studio-skel { width: 92px; height: 26px; border-radius: 8px; background: var(--surface-2); animation: duel-shimmer 1.4s ease-in-out infinite; }
   .duel-studio-error { margin: 0; font-size: 12.5px; color: var(--error); }
@@ -1855,7 +1860,7 @@
     border-radius: 50%; background: var(--ink); color: var(--bg);
     font-family: var(--font-mono); font-size: 9px; font-weight: 700;
   }
-  .duel-studio-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .duel-studio-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
   .duel-studio-fine { margin: 0; font-size: 11px; color: var(--ink-3); }
 
   @media (max-width: 640px) {

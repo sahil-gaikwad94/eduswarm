@@ -18,6 +18,7 @@ import { seededShuffle, dateKey } from './intelligence.js';
 import { buildLocalPack } from './localPack.js';
 import { masteryMapFor, mintFlashcard } from './learnerState.js';
 import { filterQuestions, isMsq, questionById, stripAnswers } from './questionBank.js';
+import { recordBugAutopsy, resolveTzOffsetMinutes } from './economy.js';
 import type {
   Store, StoredAgoraFlaw, StoredBlitz, StoredUser,
 } from './store.js';
@@ -1358,17 +1359,39 @@ export function registerAgoraRoutes(app: Express, deps: AgoraDeps) {
         peersCaughtPct: stats.attempts ? Math.round((stats.correct / stats.attempts) * 100) : null,
       });
     }
+    const hintsUsed = Math.max(0, Math.min(50, Math.round(Number(req.body?.hintsUsed ?? 0) || 0)));
+    const elapsedMs = Math.max(0, Math.round(Number(req.body?.elapsedMs ?? req.body?.ms ?? 0) || 0));
+    const fixPassed = req.body?.fixPassed !== false;
     const { created } = await store.recordFlawAttempt({
       id: randomUUID(), flawId: flaw.id, userId: user.id, pickedLine: line, correct, createdAt: now(),
       ...(diagnosisId ? { diagnosisId } : {}),
       ...(diagnosisCorrect !== undefined ? { diagnosisCorrect } : {}),
+      hintsUsed, elapsedMs, fixPassed,
     });
     if (created && correct) logXp(user.id, 'flaw-correct', 15, { flawId: flaw.id }, `xp:flaw:${flaw.id}:${user.id}`);
+    let economy: unknown = null;
+    if (created) {
+      try {
+        economy = await recordBugAutopsy(store, user.id, {
+          ref: `flaw:${flaw.id}`,
+          flawId: flaw.id,
+          correct,
+          diagnosisCorrect: diagnosisCorrect === undefined ? null : diagnosisCorrect,
+          fixPassed,
+          hintsUsed,
+          elapsedMs,
+          tzOffsetMinutes: resolveTzOffsetMinutes(req.body?.tzOffsetMinutes),
+        });
+      } catch (error) {
+        console.error({ kind: 'flaw_economy_failed', userId: user.id, error: String((error as Error)?.message || error).slice(0, 240) });
+      }
+    }
     const stats = await store.flawStats(flaw.id);
     res.json({
       correct, ...reveal, pickedLine: line,
       alreadyAttempted: false,
       peersCaughtPct: stats.attempts ? Math.round((stats.correct / stats.attempts) * 100) : null,
+      ...(economy ? { economy } : {}),
     });
   });
 

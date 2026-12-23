@@ -20,6 +20,7 @@ import { Banner, Button, Card, Empty, RadioGroup, Skeleton, useToast } from '../
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
 import { TideStage } from '../components/TideStage';
+import { tzOffsetMinutes } from '../features/profile/types';
 
 type Session = { answered: number; correct: number; streak: number; best: number };
 const EMPTY_SESSION: Session = { answered: 0, correct: 0, streak: 0, best: 0 };
@@ -139,6 +140,25 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
 
   useEffect(() => { onSession(session); }, [session, onSession]);
 
+  // One Sparks summary per completed sprint. The API qualifies, caps and
+  // credits the streak; the browser only reports what it observed.
+  const sessionStartRef = useRef(Date.now());
+  const sessionDoneRef = useRef(false);
+  const sessionIdRef = useRef(`sprint-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  useEffect(() => {
+    if (guest || sessionDoneRef.current || !questions.length || session.answered < questions.length) return;
+    sessionDoneRef.current = true;
+    void apiPost('/api/practice/attempts', {
+      sessionComplete: true,
+      activity: 'practice',
+      sessionId: sessionIdRef.current,
+      answered: session.answered,
+      correct: session.correct,
+      elapsedMs: Date.now() - sessionStartRef.current,
+      tzOffsetMinutes: tzOffsetMinutes(),
+    }).then(() => refresh()).catch(() => undefined);
+  }, [guest, questions.length, refresh, session]);
+
   const load = useCallback(async (next: { subject: string; topic: string; year: string; difficulty: string }) => {
     setLoading(true);
     setError('');
@@ -153,6 +173,10 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
       setAnswers({});
       setVerdicts({});
       setAdaptive(null);
+      setSession(EMPTY_SESSION);
+      sessionDoneRef.current = false;
+      sessionStartRef.current = Date.now();
+      sessionIdRef.current = `sprint-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     } catch (e) {
       setError((e as Error).message || 'Unable to load questions.');
     } finally {
@@ -192,6 +216,7 @@ function Sprint({ onSession }: { onSession: (session: Session) => void }) {
           topicId: topicForQuestion(q, topics, selected?.id),
           questionId: q.id,
           selectedAnswer: q.options[option],
+          tzOffsetMinutes: tzOffsetMinutes(),
         });
         const attempt = saved.attempt || {};
         result = {
@@ -1041,6 +1066,7 @@ export function KitPractice({ onOpenDrills }: { onOpenDrills?: () => void } = {}
             topicId: selected.id,
             questionId: q.id,
             selectedAnswer: q.options[option],
+            tzOffsetMinutes: tzOffsetMinutes(),
           });
           const attempt = saved.attempt || {};
           verdict = {

@@ -66,6 +66,17 @@ import { registerChatRoutes } from './chat.js';
 import { registerAgoraRoutes } from './agora.js';
 import { registerArenaRoutes } from './arenaSeeds.js';
 import { registerDuelRoutes } from './duels.js';
+import { registerDuelClaimRoutes } from './duelClaims.js';
+import { registerProfileRoutes } from './profileRoutes.js';
+import {
+  recordArticleRead,
+  recordBuildCommit,
+  recordConceptCheck,
+  recordPracticeSession,
+  recordSurgeRun,
+  resolveTzOffsetMinutes,
+  grantEligibleUnlocks,
+} from './economy.js';
 import { registerDiscoveryRoutes } from './discovery/routes.js';
 import { registerSourcesRoutes } from './sources/routes.js';
 import { registerSpacesRoutes } from './spaces/routes.js';
@@ -1122,7 +1133,42 @@ app.get('/api/quiz/catalog', (req: Request, res: Response) => {
  * stores anything and only reveals the key after the caller commits to an
  * answer for a known bank question.
  */
-app.post('/api/quiz/grade', (req: Request, res: Response) => {
+app.post('/api/quiz/grade', async (req: Request, res: Response) => {
+  const phase3Body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
+  if (!phase3Body.questionId && (
+    phase3Body.sessionComplete === true
+    || phase3Body.activity === 'surge'
+    || phase3Body.activity === 'concept_check'
+    || (typeof phase3Body.conceptId === 'string' && phase3Body.conceptId.length > 0)
+  )) {
+    const user = await optionalUser(req);
+    if (!user) return res.status(401).json({ error: 'Authentication required' });
+    const activity = String(phase3Body.activity || (phase3Body.conceptId ? 'concept_check' : 'surge'));
+    const tz = resolveTzOffsetMinutes(phase3Body.tzOffsetMinutes);
+    if (activity === 'concept_check') {
+      const result = await recordConceptCheck(store, user.id, {
+        sessionId: typeof phase3Body.sessionId === 'string' ? phase3Body.sessionId : undefined,
+        ref: typeof phase3Body.ref === 'string' ? phase3Body.ref : undefined,
+        conceptId: String(phase3Body.conceptId || ''),
+        answered: Number(phase3Body.answered ?? phase3Body.total),
+        correct: Number(phase3Body.correct),
+        firstTryClean: phase3Body.firstTryClean === true || phase3Body.cleanSweep === true,
+        elapsedMs: Number(phase3Body.elapsedMs ?? phase3Body.ms ?? 0),
+        tzOffsetMinutes: tz,
+      });
+      return res.json({ ok: true, ...result });
+    }
+    const result = await recordSurgeRun(store, user.id, {
+      sessionId: typeof phase3Body.sessionId === 'string' ? phase3Body.sessionId : undefined,
+      ref: typeof phase3Body.ref === 'string' ? phase3Body.ref : undefined,
+      answered: Number(phase3Body.answered ?? phase3Body.total),
+      correct: Number(phase3Body.correct),
+      elapsedMs: Number(phase3Body.elapsedMs ?? phase3Body.ms ?? 0),
+      speedBonus: phase3Body.speedBonus !== undefined ? Boolean(phase3Body.speedBonus) : undefined,
+      tzOffsetMinutes: tz,
+    });
+    return res.json({ ok: true, ...result });
+  }
   const questionId = String(req.body?.questionId || '');
   const canonical = questionById(questionId);
   if (!canonical) return res.status(404).json({ error: 'Unknown question' });
@@ -1674,6 +1720,46 @@ app.post('/api/learning/progress', async (req: Request, res: Response) => {
 app.post('/api/practice/attempts', async (req: Request, res: Response) => {
   const user = await requireUser(req, res);
   if (!user) return;
+  const phase3Body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
+  if ((phase3Body.sessionComplete === true || phase3Body.activitySession === true) && !phase3Body.questionId) {
+    const activity = String(phase3Body.activity || 'practice');
+    const tz = resolveTzOffsetMinutes(phase3Body.tzOffsetMinutes);
+    const base = {
+      sessionId: typeof phase3Body.sessionId === 'string' ? phase3Body.sessionId : undefined,
+      ref: typeof phase3Body.ref === 'string' ? phase3Body.ref : undefined,
+      tzOffsetMinutes: tz,
+    };
+    if (activity === 'concept_check') {
+      const result = await recordConceptCheck(store, user.id, {
+        ...base,
+        conceptId: String(phase3Body.conceptId || ''),
+        answered: Number(phase3Body.answered ?? phase3Body.total),
+        correct: Number(phase3Body.correct),
+        firstTryClean: phase3Body.firstTryClean === true || phase3Body.cleanSweep === true,
+        elapsedMs: Number(phase3Body.elapsedMs ?? phase3Body.ms ?? 0),
+      });
+      return res.json({ ok: true, ...result });
+    }
+    if (activity === 'surge') {
+      const result = await recordSurgeRun(store, user.id, {
+        ...base,
+        answered: Number(phase3Body.answered ?? phase3Body.total),
+        correct: Number(phase3Body.correct),
+        elapsedMs: Number(phase3Body.elapsedMs ?? phase3Body.ms ?? 0),
+        speedBonus: phase3Body.speedBonus !== undefined ? Boolean(phase3Body.speedBonus) : undefined,
+      });
+      return res.json({ ok: true, ...result });
+    }
+    const result = await recordPracticeSession(store, user.id, {
+      ...base,
+      answered: Number(phase3Body.answered ?? phase3Body.total),
+      correct: Number(phase3Body.correct),
+      elapsedMs: Number(phase3Body.elapsedMs ?? phase3Body.ms ?? 0),
+      medianMs: phase3Body.medianMs !== undefined ? Number(phase3Body.medianMs) : undefined,
+      answers: Array.isArray(phase3Body.answers) ? phase3Body.answers : undefined,
+    });
+    return res.json({ ok: true, ...result });
+  }
   const topicId = String(req.body?.topicId || '');
   if (!getTopic(topicId)) return res.status(400).json({ error: 'Unknown topic' });
   if (req.body?.reviewedFlashcards !== undefined && !Number.isFinite(Number(req.body.reviewedFlashcards))) {
@@ -1835,12 +1921,30 @@ app.post('/api/practice/attempts', async (req: Request, res: Response) => {
       await store.deleteMistake(user.id, mistake.id).catch(() => {});
     }
   }
+  let practiceEconomy: unknown = null;
+  if (phase3Body.sessionComplete === true) {
+    try {
+      practiceEconomy = await recordPracticeSession(store, user.id, {
+        sessionId: typeof phase3Body.sessionId === 'string' ? phase3Body.sessionId : undefined,
+        ref: typeof phase3Body.ref === 'string' ? phase3Body.ref : undefined,
+        answered: Number(phase3Body.answered ?? phase3Body.total ?? 0),
+        correct: Number(phase3Body.correct ?? 0),
+        elapsedMs: Number(phase3Body.elapsedMs ?? phase3Body.ms ?? 0),
+        medianMs: phase3Body.medianMs !== undefined ? Number(phase3Body.medianMs) : undefined,
+        answers: Array.isArray(phase3Body.answers) ? phase3Body.answers : undefined,
+        tzOffsetMinutes: resolveTzOffsetMinutes(phase3Body.tzOffsetMinutes),
+      });
+    } catch (error) {
+      console.error({ kind: 'practice_economy_failed', userId: user.id, error: String((error as Error)?.message || error).slice(0, 240) });
+    }
+  }
   res.status(201).json({
     attempt, progress, proposedCard, correct: attempt.correct, correctAnswer: attempt.correctAnswer,
     correctIndex: attempt.correctIndex, ...(canonical && isMsq(canonical) ? { correctIndices: (attempt as any).correctIndices } : {}),
     explanation: attempt.solution.whyItWorks, verified,
     distractorNote: (attempt as any).distractorNote, blindSpot: (attempt as any).blindSpot === true,
     confidence: (attempt as any).confidence ?? null,
+    ...(practiceEconomy ? { economy: practiceEconomy } : {}),
   });
 });
 
@@ -1917,8 +2021,10 @@ app.post('/api/mistakes/:id/repair', async (req: Request, res: Response) => {
 
 registerChatRoutes(app, { store, requireUser, param, runtime, now, runtimeFetch, actionSecret: sessionSecret, goalFor });
 registerAgoraRoutes(app, { store, requireUser, optionalUser, param, now, goalFor });
-registerArenaRoutes(app);
+registerArenaRoutes(app, { store, optionalUser });
 registerDuelRoutes(app, { store, webOrigin: publicWebUrl, clientIp: resolveClientIp });
+registerDuelClaimRoutes(app, { store, sessionSecret, optionalUser, requireUser, clientIp: resolveClientIp });
+registerProfileRoutes(app, { store, requireUser, optionalUser, clientIp: resolveClientIp, publicWebUrl });
 const discoveryService = registerDiscoveryRoutes(app, { store, requireUser, param, now, runtime });
 const sourcesService = registerSourcesRoutes(app, { store, requireUser, param, now, runtime, discoveryService });
 const sourcesRepoAccess = { repository: () => sourcesService.init() };
@@ -1933,6 +2039,24 @@ registerCraftRoutes(app, {
   now,
   runtime,
   runtimeFetch,
+  onBuildCommit: async (user, input) => recordBuildCommit(store, user.id, {
+    sessionId: input.sessionId,
+    ref: `build:${input.sessionId}`,
+    viewportWidth: input.viewportWidth,
+    cleanFirstPush: input.cleanFirstPush,
+    checksPassed: input.checksPassed,
+    diffNonEmpty: input.diffNonEmpty,
+    tzOffsetMinutes: resolveTzOffsetMinutes(input.tzOffsetMinutes),
+  }),
+  onArticleRead: async (user, input) => {
+    const logged = await recordArticleRead(store, user.id, {
+      itemId: input.itemId,
+      title: input.title,
+      tzOffsetMinutes: resolveTzOffsetMinutes(input.tzOffsetMinutes),
+    });
+    const synced = await grantEligibleUnlocks(store, user.id, 'earned');
+    return { ...logged, unlocks: synced?.events || [], newUnlockedIds: synced?.newIds || [] };
+  },
 });
 
 // ------------------------------------------- privacy lifecycle (audit M5)
@@ -3640,7 +3764,7 @@ app.use((error: any, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: 'Something went wrong on our side — please retry.', correlationId: res.locals.correlationId });
 });
 
-export { app, store, discoveryService, sourcesService, spacesService, missionsService, getCraftRepository };
+export { app, store, discoveryService, sourcesService, spacesService, missionsService, getCraftRepository, sessionSecret };
 
 const serverPort = Number(process.env.PORT || 4000);
 if (process.env.NODE_ENV !== 'test') {

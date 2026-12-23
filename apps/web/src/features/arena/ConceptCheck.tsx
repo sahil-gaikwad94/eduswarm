@@ -15,6 +15,7 @@ import { loadCatalog, topicForQuestion, type CatalogQuestion } from '../../lib/c
 import { cx, formatClock } from '../../lib/format';
 import { Button, Card, Empty, Skeleton, useToast } from '../../components/primitives';
 import { playMiss, playPass, playSelect } from '../../lib/arenaSound';
+import { tzOffsetMinutes } from '../profile/types';
 
 const ROUND_SIZE = 12;
 const KEYS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -136,6 +137,7 @@ export function ConceptCheck({ goal, onStartSurge }: { goal: string; onStartSurg
         questionId: question.id,
         ...(isMsq ? { selectedIndices: mine } : { selectedIndex: mine[0] }),
         ...(chosenConfidence ? { confidence: chosenConfidence } : {}),
+        tzOffsetMinutes: tzOffsetMinutes(),
       };
       const raw = guest
         ? await apiPost('/api/quiz/grade', payload)

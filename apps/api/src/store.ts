@@ -19,6 +19,123 @@ export type StoredUser = {
    *  on first read/adjust so a retention-windowed activity list can never
    *  shrink a learner's balance. */
   xpBalance?: number;
+  // ---- Phase 3: Profile Customization, Sparks, streak totems (all additive) ----
+  /** Soft currency balance. Lazily initialized + beta-backfilled once. */
+  sparks?: number;
+  /** Owned cosmetic ids (starter + earned/shop). */
+  unlockedIds?: string[];
+  equipped?: Partial<UserEquippedCosmetics>;
+  streakTotem?: StreakTotemId;
+  streakCount?: number;
+  peakStreak?: number;
+  streakFreezesHeld?: number;
+  streakFreezeActive?: boolean;
+  lastActiveIstDay?: string;
+  cosmeticsInitialized?: boolean;
+  dropNotify?: boolean;
+  pinnedMedals?: string[];
+  statGrid?: string[];
+  respectCount?: number;
+  /** Daily Spark ledger (server IST day): caps + mode run/applied counts. */
+  sparkDaily?: SparkDailyState;
+  claimedDrops?: string[];
+  economyRev?: number;
+};
+
+export type StreakTotemId = 'bonsai' | 'alchemy' | 'orrery';
+
+export type UserEquippedCosmetics = {
+  pfpFrame: string;
+  cover: string;
+  coverFrame: string;
+  titlePlaque: string | null;
+  cornerStamp: string | null;
+  vibeText: string;
+};
+
+export type SparkDailyState = {
+  day: string;
+  total: number;
+  capTotal: number;
+  modeApplied: Record<string, number>;
+  /** Number of award calls per mode (including 0-amount capped runs). */
+  modeRuns?: Record<string, number>;
+};
+
+export type SparkTransaction = {
+  u: string;
+  src: string;
+  ref: string;
+  amount: number;
+  /** Blueprint shorthand mirror of amount. */
+  d: number;
+  mode?: string;
+  dayKey?: string;
+  createdAt: string;
+  expiresAt: string;
+  meta?: Record<string, unknown>;
+};
+
+export type SparkAwardInput = {
+  src: string;
+  ref: string;
+  dayKey: string;
+  mode?: string;
+  requested: number;
+  modeCap?: number;
+  countsTowardCap?: boolean;
+  /** Per-IST-day diminishing schedule: first `fullRuns` at 100%, next `halfRuns` at 50%, then 0. */
+  diminishing?: { fullRuns: number; halfRuns: number };
+  /** Hard cap on how many qualifying runs of this mode may pay out per IST day. */
+  maxRunsPerDay?: number;
+  meta?: Record<string, unknown>;
+};
+
+export type SparkAwardResult = {
+  duplicate: boolean;
+  applied: number;
+  sparks: number;
+  capTotal: number;
+  tx: SparkTransaction | null;
+};
+
+export type StoredDropCode = {
+  dropId: string;
+  code: string;
+  status: 'avail' | 'claimed';
+  claimedBy?: string | null;
+  claimedAt?: string | null;
+  createdAt: string;
+};
+
+export type DuelClaimRecord = {
+  u: string;
+  seed: string;
+  jti?: string;
+  items: string[];
+  sparks: number;
+  autoEquipped?: Record<string, string | null>;
+  processed?: boolean;
+  won?: boolean;
+  tie?: boolean;
+  score?: number;
+  elapsedMs?: number;
+  createdAt: string;
+};
+
+export type RespectRecord = {
+  handle: string;
+  visitorKey: string;
+  targetUserId: string;
+  expiresAt: string;
+};
+
+export type ProfileAggregateData = {
+  progress: Array<{ topicId: string; completed: boolean; attempts: any[] }>;
+  activities: StoredActivity[];
+  flawAttempts: StoredFlawAttempt[];
+  sparkTransactions: SparkTransaction[];
+  duelClaims: DuelClaimRecord[];
 };
 export type StoredJob = Record<string, any> & { id: string };
 export type StoredContent = Record<string, any> & { id: string; ownerId: string; topicId: string };
@@ -139,6 +256,7 @@ export type StoredAgoraFlaw = {
 export type StoredFlawAttempt = {
   id: string; flawId: string; userId: string; pickedLine: number; correct: boolean; createdAt: string;
   diagnosisId?: string | null; diagnosisCorrect?: boolean | null;
+  hintsUsed?: number; elapsedMs?: number; fixPassed?: boolean;
 };
 export type StoredBlitz = {
   id: string; ownerId: string; goal: string; date: string;
@@ -332,6 +450,160 @@ export function duplicateContentIds(rows: Array<Record<string, any>>): unknown[]
 const cloneStamp = <T,>(value: T): T =>
   (value === null || value === undefined ? value : structuredClone(value));
 
+const SPARK_HARD_DAY_CAP = 150;
+const SPARK_DRIP_AFTER = 120;
+const SPARK_DRIP_MULTIPLIER = 0.25;
+const SPARK_TX_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const DROP_LOCK_TTL_MS = 10_000;
+const DEFAULT_EQUIPPED_STORE: UserEquippedCosmetics = {
+  pfpFrame: 'frame_ink_brush',
+  cover: 'cover_living_constellation',
+  coverFrame: 'cframe_blueprint',
+  titlePlaque: null,
+  cornerStamp: null,
+  vibeText: '',
+};
+
+function sparkDailyFor(day: string): SparkDailyState {
+  return { day, total: 0, capTotal: 0, modeApplied: {}, modeRuns: {} };
+}
+
+/** Pure Spark award calculation shared by MemoryStore and MongoRedisStore. */
+export function computeSparkAward(
+  user: StoredUser,
+  input: SparkAwardInput,
+  nowMs = Date.now(),
+): { applied: number; capTotal: number; daily: SparkDailyState; tx: SparkTransaction } {
+  const prior = user.sparkDaily && user.sparkDaily.day === input.dayKey
+    ? user.sparkDaily
+    : sparkDailyFor(input.dayKey);
+  const daily: SparkDailyState = {
+    day: input.dayKey,
+    total: Number(prior.total) || 0,
+    capTotal: Number(prior.capTotal) || 0,
+    modeApplied: { ...(prior.modeApplied || {}) },
+    modeRuns: { ...(prior.modeRuns || {}) },
+  };
+  const requested = Math.max(0, Math.round(Number(input.requested) || 0));
+  const mode = input.mode || input.src;
+  const countsTowardCap = input.countsTowardCap !== false;
+  const runIndex = Number(daily.modeRuns?.[mode]) || 0;
+  let scaled = requested;
+  if (input.maxRunsPerDay !== undefined && runIndex >= Math.max(0, Number(input.maxRunsPerDay) || 0)) {
+    scaled = 0;
+  }
+  if (input.diminishing && scaled > 0) {
+    const fullRuns = Math.max(0, Number(input.diminishing.fullRuns) || 0);
+    const halfRuns = Math.max(0, Number(input.diminishing.halfRuns) || 0);
+    if (runIndex >= fullRuns + halfRuns) scaled = 0;
+    else if (runIndex >= fullRuns) scaled = Math.floor(scaled * 0.5);
+  }
+  let applied = scaled;
+  if (countsTowardCap) {
+    const modeCap = input.modeCap === undefined ? Number.POSITIVE_INFINITY : Math.max(0, Number(input.modeCap) || 0);
+    const modeUsed = Number(daily.modeApplied[mode]) || 0;
+    const modeEligible = Math.max(0, Math.min(scaled, modeCap - modeUsed));
+    const room = Math.max(0, SPARK_HARD_DAY_CAP - daily.capTotal);
+    const eligible = Math.min(modeEligible, room);
+    const fullRoom = Math.max(0, SPARK_DRIP_AFTER - daily.capTotal);
+    const normal = Math.min(eligible, fullRoom);
+    const over = Math.max(0, eligible - normal);
+    const drip = Math.floor(over * SPARK_DRIP_MULTIPLIER);
+    applied = Math.max(0, Math.min(eligible, normal + drip, room));
+    daily.capTotal += applied;
+    daily.modeApplied[mode] = modeUsed + applied;
+  } else {
+    daily.modeApplied[mode] = (Number(daily.modeApplied[mode]) || 0) + applied;
+  }
+  daily.total += applied;
+  daily.modeRuns = { ...(daily.modeRuns || {}), [mode]: (Number(daily.modeRuns?.[mode]) || 0) + 1 };
+  const nowIso = new Date(nowMs).toISOString();
+  const tx: SparkTransaction = {
+    u: user.id,
+    src: input.src,
+    ref: input.ref,
+    amount: applied,
+    d: applied,
+    mode,
+    dayKey: input.dayKey,
+    createdAt: nowIso,
+    expiresAt: new Date(nowMs + SPARK_TX_TTL_MS).toISOString(),
+    ...(input.meta ? { meta: input.meta } : {}),
+  };
+  return { applied, capTotal: daily.capTotal, daily, tx };
+}
+
+function mergeEquipped(existing: Partial<UserEquippedCosmetics> | undefined, patch: Partial<UserEquippedCosmetics> | undefined): UserEquippedCosmetics {
+  const out: UserEquippedCosmetics = { ...DEFAULT_EQUIPPED_STORE, ...(existing || {}) } as UserEquippedCosmetics;
+  for (const key of Object.keys(patch || {}) as Array<keyof UserEquippedCosmetics>) {
+    const value = patch?.[key];
+    if (value !== undefined) (out as any)[key] = value;
+  }
+  return out;
+}
+
+function addUniqueIds(existing: string[] | undefined, ids: string[]): string[] {
+  const set = new Set(existing || []);
+  for (const id of ids) if (id) set.add(id);
+  return [...set];
+}
+
+function dayNumber(day: string): number {
+  if (!/^\d{8}$/.test(String(day || ''))) return NaN;
+  return Date.UTC(Number(day.slice(0, 4)), Number(day.slice(4, 6)) - 1, Number(day.slice(6, 8))) / 86_400_000;
+}
+
+function streakPatchFor(user: StoredUser, currentDay: string): {
+  patch: Partial<StoredUser>;
+  changed: boolean;
+  freezeConsumed: boolean;
+  gapDays: number;
+  streakCount: number;
+  peakStreak: number;
+} {
+  const prior = String(user.lastActiveIstDay || '');
+  const currentCount = Math.max(0, Number(user.streakCount) || 0);
+  const peak = Math.max(0, Number(user.peakStreak) || 0);
+  const freezes = Math.max(0, Number(user.streakFreezesHeld) || 0);
+  if (prior === currentDay) {
+    return { patch: {}, changed: false, freezeConsumed: false, gapDays: 0, streakCount: currentCount, peakStreak: Math.max(peak, currentCount) };
+  }
+  if (!prior) {
+    const streakCount = Math.max(1, currentCount);
+    return {
+      patch: { streakCount, peakStreak: Math.max(peak, streakCount), streakFreezeActive: false, lastActiveIstDay: currentDay },
+      changed: true, freezeConsumed: false, gapDays: 0, streakCount, peakStreak: Math.max(peak, streakCount),
+    };
+  }
+  const gapDays = Math.round(dayNumber(currentDay) - dayNumber(prior));
+  if (!Number.isFinite(gapDays) || gapDays <= 0) {
+    return { patch: {}, changed: false, freezeConsumed: false, gapDays: 0, streakCount: currentCount, peakStreak: peak };
+  }
+  if (gapDays === 1) {
+    const streakCount = currentCount + 1;
+    const nextPeak = Math.max(peak, streakCount);
+    return {
+      patch: { streakCount, peakStreak: nextPeak, streakFreezeActive: false, lastActiveIstDay: currentDay },
+      changed: true, freezeConsumed: false, gapDays, streakCount, peakStreak: nextPeak,
+    };
+  }
+  if (gapDays === 2 && freezes > 0) {
+    const streakCount = currentCount + 1;
+    const nextPeak = Math.max(peak, streakCount);
+    return {
+      patch: {
+        streakCount, peakStreak: nextPeak, streakFreezesHeld: freezes - 1,
+        streakFreezeActive: true, lastActiveIstDay: currentDay,
+      },
+      changed: true, freezeConsumed: true, gapDays, streakCount, peakStreak: nextPeak,
+    };
+  }
+  return {
+    patch: { streakCount: 1, peakStreak: peak, streakFreezeActive: false, lastActiveIstDay: currentDay },
+    changed: true, freezeConsumed: false, gapDays, streakCount: 1, peakStreak: peak,
+  };
+}
+
 export interface Store {
   connect(): Promise<void>;
   close(): Promise<void>;
@@ -344,6 +616,8 @@ export interface Store {
   listUsers(limit?: number): Promise<StoredUser[]>;
   upsertUser(user: StoredUser): Promise<StoredUser>;
   getUserByProvider(provider: string, subject: string): Promise<StoredUser | null>;
+  /** Public profile lookup by normalized @handle. */
+  getUserByHandle(handle: string): Promise<StoredUser | null>;
   getJob(id: string): Promise<StoredJob | null>;
   saveJob(job: StoredJob): Promise<StoredJob>;
   updateJob(id: string, patch: Partial<StoredJob>, expected?: { status?: string; dispatchAttempts?: number }): Promise<StoredJob | null>;
@@ -465,6 +739,73 @@ export interface Store {
   listFlawComments(flawId: string): Promise<StoredFlawComment[]>;
   publish(jobId: string, event: unknown): Promise<void>;
   subscribe(jobId: string, handler: (event: any) => void): Promise<() => Promise<void>>;
+  // ---- Phase 3: cosmetics, Sparks economy, respect, drops, duel claims ----
+  /** Idempotent first-load backfill. Returns initialized=false when already done. */
+  initializeCosmetics(userId: string, init: {
+    equipped: Partial<UserEquippedCosmetics>;
+    streakTotem?: StreakTotemId;
+    unlockedIds: string[];
+    sparksBonus: number;
+  }): Promise<{ user: StoredUser | null; initialized: boolean }>;
+  /** Atomically add earned/unlocked item ids (idempotent). */
+  addUnlockedIds(userId: string, ids: string[]): Promise<StoredUser | null>;
+  /** Atomic unique Spark award with per-mode/daily cap + 120⚡ drip + 150⚡ ceiling. */
+  applySparkAward(userId: string, input: SparkAwardInput): Promise<SparkAwardResult>;
+  /** Atomic cosmetic purchase: `$gte` balance + `$ne` ownership guard. */
+  buyCosmetic(userId: string, itemId: string, cost: number): Promise<{ ok: boolean; reason: 'ok' | 'owned' | 'insufficient' | 'not_found'; user: StoredUser | null }>;
+  /** Atomic Streak Freeze purchase (250⚡, max 2 held). */
+  buyStreakFreeze(userId: string, cost: number, max: number): Promise<{ ok: boolean; reason: 'ok' | 'max' | 'insufficient' | 'not_found'; user: StoredUser | null }>;
+  patchCosmetics(userId: string, patch: {
+    equipped?: Partial<UserEquippedCosmetics>;
+    streakTotem?: StreakTotemId;
+    dropNotify?: boolean;
+    pinnedMedals?: string[];
+    statGrid?: string[];
+  }): Promise<StoredUser | null>;
+  /** Exact streak state machine with freeze auto-consumption (gapDays===2). */
+  updateStreakActivity(userId: string, currentDay: string): Promise<{
+    user: StoredUser | null;
+    changed: boolean;
+    freezeConsumed: boolean;
+    gapDays: number;
+    streakCount: number;
+    peakStreak: number;
+  }>;
+  /** 24h visitor respect guard; returns alreadyTapped without incrementing. */
+  respectProfile(targetUserId: string, handle: string, visitorKey: string, nowMs?: number): Promise<{ alreadyTapped: boolean; respectCount: number }>;
+  /** One-shot claim jti guard (90s). True when this call consumed it. */
+  consumeClaimJti(jti: string, ttlMs: number): Promise<boolean>;
+  getDuelClaim(userId: string, seed: string): Promise<DuelClaimRecord | null>;
+  /** Record a duel claim and atomically add items + sparks + auto-equip. */
+  claimDuelReward(userId: string, input: {
+    seed: string;
+    jti?: string;
+    items: string[];
+    sparks: number;
+    autoEquip?: Partial<UserEquippedCosmetics>;
+    dayKey: string;
+    won?: boolean;
+    tie?: boolean;
+    score?: number;
+    elapsedMs?: number;
+  }): Promise<{
+    ok: boolean;
+    alreadyClaimed: boolean;
+    user: StoredUser | null;
+    sparksAdded: number;
+    itemsGranted: string[];
+  }>;
+  /** Admin/test seed for Partner Drop inventory. */
+  saveDropCode(dropId: string, code: string): Promise<StoredDropCode>;
+  /** Atomic Partner Drop redemption with compensating refund on sold-out. */
+  redeemDrop(userId: string, dropId: string, cost: number, nowMs?: number): Promise<{
+    ok: boolean;
+    reason?: 'ok' | 'already_claimed' | 'insufficient' | 'sold_out' | 'locked' | 'not_found';
+    code?: string;
+    sparksRemaining?: number;
+  }>;
+  /** Server-side aggregation source for profile stats / unlock rules. */
+  getProfileAggregate(userId: string): Promise<ProfileAggregateData>;
   // Privacy lifecycle (audit M5): bulk wipe + account deletion + export lists.
   /** Delete every owner-keyed legacy/Agora/chat row (incl. all login sessions). Keeps the users row; callers bump tokenVersion to revoke bearers. Returns per-collection deleted counts. */
   wipeOwnerData(ownerId: string): Promise<Record<string, number>>;
@@ -508,7 +849,19 @@ class MemoryStore implements Store {
   private sharedKits = new Map<string, StoredSharedKit>();
   private agoraPosts = new Map<string, StoredAgoraPost>();
   private flawComments = new Map<string, StoredFlawComment>();
+  private sparkTxs = new Map<string, SparkTransaction>();
+  private respectLogs = new Map<string, RespectRecord>();
+  private claimJtis = new Map<string, number>();
+  private duelClaims = new Map<string, DuelClaimRecord>();
+  private dropCodes = new Map<string, StoredDropCode>();
+  private dropLocks = new Map<string, number>();
   private listeners = new Map<string, Set<(event: any) => void>>();
+
+  private sweepSparkTxs(nowMs = Date.now()) {
+    for (const [key, tx] of this.sparkTxs) {
+      if (Date.parse(tx.expiresAt) <= nowMs) this.sparkTxs.delete(key);
+    }
+  }
 
   async connect() {
     // C2 pre-dedupe (Memory parity with the Mongo connect path): pre-seeded
@@ -544,6 +897,12 @@ class MemoryStore implements Store {
   async upsertUser(user: StoredUser) { this.users.set(user.id, user); return user; }
   async getUserByProvider(provider: string, subject: string) {
     return [...this.users.values()].find((u) => u.provider === provider && u.providerSubject === subject) || null;
+  }
+  async getUserByHandle(handle: string) {
+    const needle = String(handle || '').replace(/^@/, '').trim().toLowerCase();
+    if (!needle) return null;
+    for (const u of this.users.values()) if (String(u.handle || '').toLowerCase() === needle) return cloneStamp(u);
+    return null;
   }
   async getJob(id: string) { return this.jobs.get(id) || null; }
   async saveJob(job: StoredJob) {
@@ -1038,8 +1397,263 @@ class MemoryStore implements Store {
   async listNotes(o: string) { return [...this.notes.values()].filter((n) => n.ownerId === o); }
   async listReadingStates(o: string) { return [...this.readingStates.values()].filter((s) => s.ownerId === o); }
   async listLearnerProfiles(o: string) { return [...this.learnerProfiles.values()].filter((p) => p.ownerId === o); }
+  async initializeCosmetics(userId: string, init: {
+    equipped: Partial<UserEquippedCosmetics>;
+    streakTotem?: StreakTotemId;
+    unlockedIds: string[];
+    sparksBonus: number;
+  }): Promise<{ user: StoredUser | null; initialized: boolean }> {
+    const user = this.users.get(userId);
+    if (!user) return { user: null, initialized: false };
+    if (user.cosmeticsInitialized) return { user: cloneStamp(user), initialized: false };
+    const bonus = Math.max(0, Math.round(Number(init.sparksBonus) || 0));
+    user.equipped = mergeEquipped(user.equipped, init.equipped);
+    if (init.streakTotem) user.streakTotem = init.streakTotem;
+    user.unlockedIds = addUniqueIds(user.unlockedIds, init.unlockedIds);
+    user.sparks = Number(user.sparks || 0) + bonus;
+    user.cosmeticsInitialized = true;
+    const key = `${userId}:beta_backfill:v1`;
+    if (!this.sparkTxs.has(key)) {
+      const nowMs = Date.now();
+      this.sparkTxs.set(key, {
+        u: userId, src: 'beta_backfill', ref: 'v1', amount: bonus, d: bonus,
+        mode: 'beta_backfill', dayKey: 'backfill',
+        createdAt: new Date(nowMs).toISOString(),
+        expiresAt: new Date(nowMs + SPARK_TX_TTL_MS).toISOString(),
+      });
+    }
+    return { user: cloneStamp(user), initialized: true };
+  }
+  async addUnlockedIds(userId: string, ids: string[]): Promise<StoredUser | null> {
+    const user = this.users.get(userId);
+    if (!user) return null;
+    user.unlockedIds = addUniqueIds(user.unlockedIds, ids);
+    return cloneStamp(user);
+  }
+  async applySparkAward(userId: string, input: SparkAwardInput): Promise<SparkAwardResult> {
+    const nowMs = Date.now();
+    this.sweepSparkTxs(nowMs);
+    const key = `${userId}:${input.src}:${input.ref}`;
+    const user = this.users.get(userId);
+    const existing = this.sparkTxs.get(key);
+    if (existing) {
+      const capTotal = user?.sparkDaily?.day === input.dayKey ? Number(user.sparkDaily.capTotal) || 0 : 0;
+      return { duplicate: true, applied: 0, sparks: Number(user?.sparks || 0), capTotal, tx: null };
+    }
+    if (!user) return { duplicate: false, applied: 0, sparks: 0, capTotal: 0, tx: null };
+    const calc = computeSparkAward(user, input, nowMs);
+    user.sparkDaily = calc.daily;
+    user.sparks = Number(user.sparks || 0) + calc.applied;
+    user.economyRev = Number(user.economyRev || 0) + 1;
+    this.sparkTxs.set(key, cloneStamp(calc.tx));
+    return { duplicate: false, applied: calc.applied, sparks: user.sparks, capTotal: calc.capTotal, tx: cloneStamp(calc.tx) };
+  }
+  async buyCosmetic(userId: string, itemId: string, cost: number): Promise<{ ok: boolean; reason: 'ok' | 'owned' | 'insufficient' | 'not_found'; user: StoredUser | null }> {
+    const price = Math.max(0, Math.round(Number(cost) || 0));
+    const user = this.users.get(userId);
+    if (!user) return { ok: false, reason: 'not_found', user: null };
+    if ((user.unlockedIds || []).includes(itemId)) return { ok: false, reason: 'owned', user: cloneStamp(user) };
+    if (Number(user.sparks || 0) < price) return { ok: false, reason: 'insufficient', user: cloneStamp(user) };
+    user.sparks = Number(user.sparks || 0) - price;
+    user.unlockedIds = addUniqueIds(user.unlockedIds, [itemId]);
+    user.economyRev = Number(user.economyRev || 0) + 1;
+    return { ok: true, reason: 'ok', user: cloneStamp(user) };
+  }
+  async buyStreakFreeze(userId: string, cost: number, max: number): Promise<{ ok: boolean; reason: 'ok' | 'max' | 'insufficient' | 'not_found'; user: StoredUser | null }> {
+    const price = Math.max(0, Math.round(Number(cost) || 0));
+    const user = this.users.get(userId);
+    if (!user) return { ok: false, reason: 'not_found', user: null };
+    if (Number(user.streakFreezesHeld || 0) >= max) return { ok: false, reason: 'max', user: cloneStamp(user) };
+    if (Number(user.sparks || 0) < price) return { ok: false, reason: 'insufficient', user: cloneStamp(user) };
+    user.sparks = Number(user.sparks || 0) - price;
+    user.streakFreezesHeld = Number(user.streakFreezesHeld || 0) + 1;
+    user.economyRev = Number(user.economyRev || 0) + 1;
+    return { ok: true, reason: 'ok', user: cloneStamp(user) };
+  }
+  async patchCosmetics(userId: string, patch: {
+    equipped?: Partial<UserEquippedCosmetics>;
+    streakTotem?: StreakTotemId;
+    dropNotify?: boolean;
+    pinnedMedals?: string[];
+    statGrid?: string[];
+  }): Promise<StoredUser | null> {
+    const user = this.users.get(userId);
+    if (!user) return null;
+    if (patch.equipped) user.equipped = mergeEquipped(user.equipped, patch.equipped);
+    if (patch.streakTotem) user.streakTotem = patch.streakTotem;
+    if (patch.dropNotify !== undefined) user.dropNotify = patch.dropNotify;
+    if (patch.pinnedMedals !== undefined) user.pinnedMedals = [...patch.pinnedMedals];
+    if (patch.statGrid !== undefined) user.statGrid = [...patch.statGrid];
+    return cloneStamp(user);
+  }
+  async updateStreakActivity(userId: string, currentDay: string): Promise<{
+    user: StoredUser | null;
+    changed: boolean;
+    freezeConsumed: boolean;
+    gapDays: number;
+    streakCount: number;
+    peakStreak: number;
+  }> {
+    const user = this.users.get(userId);
+    if (!user) return { user: null, changed: false, freezeConsumed: false, gapDays: 0, streakCount: 0, peakStreak: 0 };
+    const result = streakPatchFor(user, currentDay);
+    if (result.changed) Object.assign(user, result.patch);
+    if (result.freezeConsumed) {
+      const nowMs = Date.now();
+      const key = `${userId}:freeze_consumed:${currentDay}`;
+      if (!this.sparkTxs.has(key)) {
+        this.sparkTxs.set(key, {
+          u: userId, src: 'freeze_consumed', ref: currentDay, amount: 0, d: 0,
+          mode: 'freeze_consumed', dayKey: currentDay,
+          createdAt: new Date(nowMs).toISOString(),
+          expiresAt: new Date(nowMs + SPARK_TX_TTL_MS).toISOString(),
+        });
+      }
+    }
+    return {
+      user: cloneStamp(user), changed: result.changed, freezeConsumed: result.freezeConsumed,
+      gapDays: result.gapDays, streakCount: result.streakCount, peakStreak: result.peakStreak,
+    };
+  }
+  async respectProfile(targetUserId: string, handle: string, visitorKey: string, nowMs = Date.now()): Promise<{ alreadyTapped: boolean; respectCount: number }> {
+    const key = `${targetUserId}:${visitorKey}`;
+    const existing = this.respectLogs.get(key);
+    const user = this.users.get(targetUserId);
+    if (existing && Date.parse(existing.expiresAt) > nowMs) {
+      return { alreadyTapped: true, respectCount: Number(user?.respectCount || 0) };
+    }
+    if (!user) return { alreadyTapped: false, respectCount: 0 };
+    this.respectLogs.set(key, {
+      handle, visitorKey, targetUserId,
+      expiresAt: new Date(nowMs + 86_400_000).toISOString(),
+    });
+    user.respectCount = Number(user.respectCount || 0) + 1;
+    return { alreadyTapped: false, respectCount: user.respectCount };
+  }
+  async consumeClaimJti(jti: string, ttlMs: number): Promise<boolean> {
+    const nowMs = Date.now();
+    const existing = this.claimJtis.get(jti);
+    if (existing && existing > nowMs) return false;
+    this.claimJtis.set(jti, nowMs + Math.max(1, ttlMs));
+    return true;
+  }
+  async getDuelClaim(userId: string, seed: string): Promise<DuelClaimRecord | null> {
+    const row = this.duelClaims.get(seed);
+    return row && row.u === userId ? cloneStamp(row) : null;
+  }
+  async claimDuelReward(userId: string, input: {
+    seed: string;
+    jti?: string;
+    items: string[];
+    sparks: number;
+    autoEquip?: Partial<UserEquippedCosmetics>;
+    dayKey: string;
+    won?: boolean;
+    tie?: boolean;
+    score?: number;
+    elapsedMs?: number;
+  }): Promise<{
+    ok: boolean;
+    alreadyClaimed: boolean;
+    user: StoredUser | null;
+    sparksAdded: number;
+    itemsGranted: string[];
+  }> {
+    const existing = this.duelClaims.get(input.seed);
+    if (existing) {
+      if (existing.u === userId) return { ok: true, alreadyClaimed: true, user: cloneStamp(this.users.get(userId) || null), sparksAdded: 0, itemsGranted: [] };
+      return { ok: false, alreadyClaimed: false, user: null, sparksAdded: 0, itemsGranted: [] };
+    }
+    const user = this.users.get(userId);
+    if (!user) return { ok: false, alreadyClaimed: false, user: null, sparksAdded: 0, itemsGranted: [] };
+    const nowMs = Date.now();
+    const calc = computeSparkAward(user, {
+      src: 'duel_claim', ref: input.seed, dayKey: input.dayKey, mode: 'duel',
+      requested: Math.max(0, Math.round(Number(input.sparks) || 0)), modeCap: 44,
+      maxRunsPerDay: 3,
+    }, nowMs);
+    const before = new Set(user.unlockedIds || []);
+    const itemsGranted = input.items.filter((id) => id && !before.has(id));
+    user.sparks = Number(user.sparks || 0) + calc.applied;
+    user.sparkDaily = calc.daily;
+    user.economyRev = Number(user.economyRev || 0) + 1;
+    user.unlockedIds = addUniqueIds(user.unlockedIds, input.items);
+    if (input.autoEquip) user.equipped = mergeEquipped(user.equipped, input.autoEquip);
+    this.sparkTxs.set(`${userId}:duel_claim:${input.seed}`, cloneStamp(calc.tx));
+    this.duelClaims.set(input.seed, {
+      u: userId, seed: input.seed, ...(input.jti ? { jti: input.jti } : {}),
+      items: [...input.items], sparks: calc.applied,
+      autoEquipped: (input.autoEquip || {}) as Record<string, string | null>,
+      ...(input.won !== undefined ? { won: input.won } : {}),
+      ...(input.tie !== undefined ? { tie: input.tie } : {}),
+      ...(input.score !== undefined ? { score: input.score } : {}),
+      ...(input.elapsedMs !== undefined ? { elapsedMs: input.elapsedMs } : {}),
+      processed: true, createdAt: new Date(nowMs).toISOString(),
+    });
+    return { ok: true, alreadyClaimed: false, user: cloneStamp(user), sparksAdded: calc.applied, itemsGranted };
+  }
+  async saveDropCode(dropId: string, code: string): Promise<StoredDropCode> {
+    const key = `${dropId}:${code}`;
+    const existing = this.dropCodes.get(key);
+    if (existing) return cloneStamp(existing);
+    const row: StoredDropCode = {
+      dropId, code, status: 'avail', claimedBy: null, claimedAt: null,
+      createdAt: new Date().toISOString(),
+    };
+    this.dropCodes.set(key, row);
+    return cloneStamp(row);
+  }
+  async redeemDrop(userId: string, dropId: string, cost: number, nowMs = Date.now()): Promise<{
+    ok: boolean;
+    reason?: 'ok' | 'already_claimed' | 'insufficient' | 'sold_out' | 'locked' | 'not_found';
+    code?: string;
+    sparksRemaining?: number;
+  }> {
+    for (const [key, until] of this.dropLocks) if (until <= nowMs) this.dropLocks.delete(key);
+    const lockKey = `${userId}:${dropId}`;
+    if ((this.dropLocks.get(lockKey) || 0) > nowMs) return { ok: false, reason: 'locked' };
+    const user = this.users.get(userId);
+    if (!user) return { ok: false, reason: 'not_found' };
+    const price = Math.max(0, Math.round(Number(cost) || 0));
+    if ((user.claimedDrops || []).includes(dropId)) return { ok: false, reason: 'already_claimed', sparksRemaining: Number(user.sparks || 0) };
+    if (Number(user.sparks || 0) < price) return { ok: false, reason: 'insufficient', sparksRemaining: Number(user.sparks || 0) };
+    const avail = [...this.dropCodes.values()].find((row) => row.dropId === dropId && row.status === 'avail');
+    if (!avail) return { ok: false, reason: 'sold_out', sparksRemaining: Number(user.sparks || 0) };
+    this.dropLocks.set(lockKey, nowMs + DROP_LOCK_TTL_MS);
+    try {
+      avail.status = 'claimed';
+      avail.claimedBy = userId;
+      avail.claimedAt = new Date(nowMs).toISOString();
+      user.sparks = Number(user.sparks || 0) - price;
+      user.claimedDrops = addUniqueIds(user.claimedDrops, [dropId]);
+      return { ok: true, reason: 'ok', code: avail.code, sparksRemaining: user.sparks };
+    } finally {
+      this.dropLocks.delete(lockKey);
+    }
+  }
+  async getProfileAggregate(userId: string): Promise<ProfileAggregateData> {
+    return {
+      progress: [...this.progress.values()]
+        .filter((p) => p.ownerId === userId)
+        .map((row) => ({
+          topicId: String(row.topicId || ''),
+          completed: Boolean(row.completed),
+          attempts: Array.isArray(row.attempts) ? cloneStamp(row.attempts) : [],
+        })),
+      activities: this.activities.filter((a) => a.ownerId === userId).map((row) => cloneStamp(row)),
+      flawAttempts: [...this.flawAttempts.values()].filter((a) => a.userId === userId).map((row) => cloneStamp(row)),
+      sparkTransactions: [...this.sparkTxs.values()].filter((t) => t.u === userId).map((row) => cloneStamp(row)),
+      duelClaims: [...this.duelClaims.values()].filter((c) => c.u === userId).map((row) => cloneStamp(row)),
+    };
+  }
   async deleteUser(id: string) {
     this.xpDedupeKeys.delete(id);
+    for (const [key, tx] of this.sparkTxs) if (tx.u === id) this.sparkTxs.delete(key);
+    for (const [key, log] of this.respectLogs) if (log.targetUserId === id || log.visitorKey === id) this.respectLogs.delete(key);
+    for (const [seed, claim] of this.duelClaims) if (claim.u === id) this.duelClaims.delete(seed);
+    for (const row of this.dropCodes.values()) {
+      if (row.claimedBy === id) { row.status = 'avail'; row.claimedBy = null; row.claimedAt = null; }
+    }
     return this.users.delete(id);
   }
   async wipeOwnerData(ownerId: string) {
@@ -1105,6 +1719,16 @@ class MemoryStore implements Store {
       }
     }
     counts.agoraPostComments = agoraPostComments;
+    sweep('sparkTxs', this.sparkTxs, (t) => t.u === ownerId);
+    sweep('respectLogs', this.respectLogs, (l) => l.targetUserId === ownerId || l.visitorKey === ownerId);
+    sweep('duelClaims', this.duelClaims, (c) => c.u === ownerId);
+    let dropCodesReset = 0;
+    for (const row of this.dropCodes.values()) {
+      if (row.claimedBy === ownerId) {
+        row.status = 'avail'; row.claimedBy = null; row.claimedAt = null; dropCodesReset += 1;
+      }
+    }
+    counts.dropCodesReleased = dropCodesReset;
     this.xpDedupeKeys.delete(ownerId);
     return counts;
   }
@@ -1208,6 +1832,20 @@ class MongoRedisStore implements Store {
     await this.safeIdx('agora_posts', { createdAt: -1 });
     await this.safeIdx('agora_posts', { goal: 1, createdAt: -1 });
     await this.safeIdx('agora_flaw_comments', { flawId: 1, createdAt: 1 });
+    // Phase 3: Spark ledger (30d TTL + unique award refs), duel claims,
+    // respect rate log, claim jti one-shot guards, drop codes + redeem locks.
+    await this.safeIdx('spark_tx', { u: 1, src: 1, ref: 1 }, { unique: true });
+    await this.safeIdx('spark_tx', { expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await this.safeIdx('spark_tx', { u: 1, createdAt: -1 });
+    await this.safeIdx('duel_claims', { seed: 1 }, { unique: true });
+    await this.safeIdx('duel_claims', { u: 1, createdAt: -1 });
+    await this.safeIdx('respect_logs', { targetUserId: 1, visitorKey: 1 }, { unique: true });
+    await this.safeIdx('respect_logs', { expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await this.safeIdx('claim_jti', { jti: 1 }, { unique: true });
+    await this.safeIdx('claim_jti', { expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await this.safeIdx('drop_codes', { dropId: 1, code: 1 }, { unique: true });
+    await this.safeIdx('drop_codes', { dropId: 1, status: 1 });
+    await this.safeIdx('drop_locks', { expiresAt: 1 }, { expireAfterSeconds: 0 });
     const redisSocket = {
       reconnectStrategy: (retries: number) => Math.min(retries * 200, 5000),
     };
@@ -1271,6 +1909,11 @@ class MongoRedisStore implements Store {
   async upsertUser(u: StoredUser) { await this.database.collection<StoredUser>('users').replaceOne({ id: u.id }, u, { upsert: true }); return u; }
   async getUserByProvider(provider: string, providerSubject: string) {
     return await this.database.collection<StoredUser>('users').findOne({ provider, providerSubject }, { projection: { _id: 0 } });
+  }
+  async getUserByHandle(handle: string) {
+    const needle = String(handle || '').replace(/^@/, '').trim().toLowerCase();
+    if (!needle) return null;
+    return await this.database.collection<StoredUser>('users').findOne({ handle: needle }, { projection: { _id: 0 } });
   }
   async getJob(id: string) { return await this.database.collection<StoredJob>('jobs').findOne({ id }, { projection: { _id: 0 } }); }
   async saveJob(j: StoredJob) { await this.database.collection<StoredJob>('jobs').replaceOne({ id: j.id }, j, { upsert: true }); return j; }
@@ -1756,8 +2399,394 @@ class MongoRedisStore implements Store {
   async listNotes(o: string) { return await this.database.collection<StoredNote>('notes').find({ ownerId: o }, { projection: { _id: 0 } }).toArray(); }
   async listReadingStates(o: string) { return await this.database.collection<StoredReadingState>('reading_state').find({ ownerId: o }, { projection: { _id: 0 } }).toArray(); }
   async listLearnerProfiles(o: string) { return await this.database.collection<StoredLearnerProfile>('learner_profiles').find({ ownerId: o }, { projection: { _id: 0 } }).toArray(); }
+  async initializeCosmetics(userId: string, init: {
+    equipped: Partial<UserEquippedCosmetics>;
+    streakTotem?: StreakTotemId;
+    unlockedIds: string[];
+    sparksBonus: number;
+  }): Promise<{ user: StoredUser | null; initialized: boolean }> {
+    const users = this.database.collection<StoredUser>('users');
+    const bonus = Math.max(0, Math.round(Number(init.sparksBonus) || 0));
+    const equipped = mergeEquipped(undefined, init.equipped);
+    const updated = await users.findOneAndUpdate(
+      { id: userId, cosmeticsInitialized: { $ne: true } },
+      {
+        $set: {
+          equipped,
+          ...(init.streakTotem ? { streakTotem: init.streakTotem } : {}),
+          cosmeticsInitialized: true,
+        },
+        ...(init.unlockedIds.length ? { $addToSet: { unlockedIds: { $each: init.unlockedIds } } } : {}),
+        $inc: { sparks: bonus },
+      },
+      { returnDocument: 'after', projection: { _id: 0 } },
+    );
+    if (!updated) {
+      const existing = await this.getUser(userId);
+      return { user: existing, initialized: false };
+    }
+    const nowMs = Date.now();
+    await this.database.collection('spark_tx').insertOne(toBsonTtlDoc({
+      u: userId, src: 'beta_backfill', ref: 'v1', amount: bonus, d: bonus,
+      mode: 'beta_backfill', dayKey: 'backfill',
+      createdAt: new Date(nowMs).toISOString(),
+      expiresAt: new Date(nowMs + SPARK_TX_TTL_MS).toISOString(),
+    })).catch((error: any) => { if (error?.code !== 11000) throw error; });
+    return { user: updated, initialized: true };
+  }
+  async addUnlockedIds(userId: string, ids: string[]): Promise<StoredUser | null> {
+    if (!ids.length) return this.getUser(userId);
+    return await this.database.collection<StoredUser>('users').findOneAndUpdate(
+      { id: userId },
+      { $addToSet: { unlockedIds: { $each: ids } } },
+      { returnDocument: 'after', projection: { _id: 0 } },
+    ) || null;
+  }
+  async applySparkAward(userId: string, input: SparkAwardInput): Promise<SparkAwardResult> {
+    const nowMs = Date.now();
+    const users = this.database.collection<StoredUser>('users');
+    const txCol = this.database.collection('spark_tx');
+    await txCol.deleteMany({ expiresAt: { $lte: new Date(nowMs) } }).catch(() => undefined);
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const user = await this.getUser(userId);
+      if (!user) return { duplicate: false, applied: 0, sparks: 0, capTotal: 0, tx: null };
+      const calc = computeSparkAward(user, input, nowMs);
+      try {
+        await txCol.insertOne(toBsonTtlDoc(calc.tx));
+      } catch (error: any) {
+        if (error?.code === 11000) {
+          const latest = await this.getUser(userId);
+          const capTotal = latest?.sparkDaily?.day === input.dayKey ? Number(latest.sparkDaily.capTotal) || 0 : 0;
+          return { duplicate: true, applied: 0, sparks: Number(latest?.sparks || 0), capTotal, tx: null };
+        }
+        throw error;
+      }
+      const prevRev = Number(user.economyRev || 0);
+      const filter: Record<string, unknown> = prevRev === 0
+        ? { id: userId, $or: [{ economyRev: 0 }, { economyRev: { $exists: false } }] }
+        : { id: userId, economyRev: prevRev };
+      const updated = await users.findOneAndUpdate(
+        filter,
+        { $set: { sparkDaily: calc.daily }, $inc: { sparks: calc.applied, economyRev: 1 } },
+        { returnDocument: 'after', projection: { _id: 0 } },
+      );
+      if (updated) {
+        return { duplicate: false, applied: calc.applied, sparks: Number(updated.sparks || 0), capTotal: calc.capTotal, tx: calc.tx };
+      }
+      await txCol.deleteOne({ u: userId, src: input.src, ref: input.ref }).catch(() => undefined);
+    }
+    throw new Error('Spark award contention — please retry.');
+  }
+  async buyCosmetic(userId: string, itemId: string, cost: number): Promise<{ ok: boolean; reason: 'ok' | 'owned' | 'insufficient' | 'not_found'; user: StoredUser | null }> {
+    const price = Math.max(0, Math.round(Number(cost) || 0));
+    const users = this.database.collection<StoredUser>('users');
+    const updated = await users.findOneAndUpdate(
+      { id: userId, sparks: { $gte: price }, unlockedIds: { $ne: itemId } },
+      { $inc: { sparks: -price, economyRev: 1 }, $addToSet: { unlockedIds: itemId } },
+      { returnDocument: 'after', projection: { _id: 0 } },
+    );
+    if (updated) return { ok: true, reason: 'ok', user: updated };
+    const user = await this.getUser(userId);
+    if (!user) return { ok: false, reason: 'not_found', user: null };
+    if ((user.unlockedIds || []).includes(itemId)) return { ok: false, reason: 'owned', user };
+    return { ok: false, reason: 'insufficient', user };
+  }
+  async buyStreakFreeze(userId: string, cost: number, max: number): Promise<{ ok: boolean; reason: 'ok' | 'max' | 'insufficient' | 'not_found'; user: StoredUser | null }> {
+    const price = Math.max(0, Math.round(Number(cost) || 0));
+    const users = this.database.collection<StoredUser>('users');
+    const updated = await users.findOneAndUpdate(
+      {
+        id: userId,
+        sparks: { $gte: price },
+        $or: [{ streakFreezesHeld: { $lt: max } }, { streakFreezesHeld: { $exists: false } }],
+      },
+      { $inc: { sparks: -price, streakFreezesHeld: 1, economyRev: 1 } },
+      { returnDocument: 'after', projection: { _id: 0 } },
+    );
+    if (updated) return { ok: true, reason: 'ok', user: updated };
+    const user = await this.getUser(userId);
+    if (!user) return { ok: false, reason: 'not_found', user: null };
+    if (Number(user.streakFreezesHeld || 0) >= max) return { ok: false, reason: 'max', user };
+    return { ok: false, reason: 'insufficient', user };
+  }
+  async patchCosmetics(userId: string, patch: {
+    equipped?: Partial<UserEquippedCosmetics>;
+    streakTotem?: StreakTotemId;
+    dropNotify?: boolean;
+    pinnedMedals?: string[];
+    statGrid?: string[];
+  }): Promise<StoredUser | null> {
+    const set: Record<string, unknown> = {};
+    if (patch.equipped) {
+      for (const [key, value] of Object.entries(patch.equipped)) {
+        if (value !== undefined) set[`equipped.${key}`] = value;
+      }
+    }
+    if (patch.streakTotem) set.streakTotem = patch.streakTotem;
+    if (patch.dropNotify !== undefined) set.dropNotify = patch.dropNotify;
+    if (patch.pinnedMedals !== undefined) set.pinnedMedals = [...patch.pinnedMedals];
+    if (patch.statGrid !== undefined) set.statGrid = [...patch.statGrid];
+    if (!Object.keys(set).length) return this.getUser(userId);
+    return await this.database.collection<StoredUser>('users').findOneAndUpdate(
+      { id: userId }, { $set: set }, { returnDocument: 'after', projection: { _id: 0 } },
+    ) || null;
+  }
+  async updateStreakActivity(userId: string, currentDay: string): Promise<{
+    user: StoredUser | null;
+    changed: boolean;
+    freezeConsumed: boolean;
+    gapDays: number;
+    streakCount: number;
+    peakStreak: number;
+  }> {
+    const users = this.database.collection<StoredUser>('users');
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const user = await this.getUser(userId);
+      if (!user) return { user: null, changed: false, freezeConsumed: false, gapDays: 0, streakCount: 0, peakStreak: 0 };
+      const result = streakPatchFor(user, currentDay);
+      if (!result.changed) {
+        return {
+          user, changed: false, freezeConsumed: false, gapDays: result.gapDays,
+          streakCount: result.streakCount, peakStreak: Number(user.peakStreak || result.peakStreak),
+        };
+      }
+      const prior = user.lastActiveIstDay;
+      const filter: Record<string, unknown> = prior
+        ? { id: userId, lastActiveIstDay: prior }
+        : { id: userId, $or: [{ lastActiveIstDay: { $exists: false } }, { lastActiveIstDay: null }, { lastActiveIstDay: '' }] };
+      const updated = await users.findOneAndUpdate(
+        filter, { $set: result.patch }, { returnDocument: 'after', projection: { _id: 0 } },
+      );
+      if (updated) {
+        if (result.freezeConsumed) {
+          const nowMs = Date.now();
+          await this.database.collection('spark_tx').insertOne(toBsonTtlDoc({
+            u: userId, src: 'freeze_consumed', ref: currentDay, amount: 0, d: 0,
+            mode: 'freeze_consumed', dayKey: currentDay,
+            createdAt: new Date(nowMs).toISOString(),
+            expiresAt: new Date(nowMs + SPARK_TX_TTL_MS).toISOString(),
+          })).catch((error: any) => { if (error?.code !== 11000) throw error; });
+        }
+        return {
+          user: updated, changed: true, freezeConsumed: result.freezeConsumed,
+          gapDays: result.gapDays, streakCount: result.streakCount, peakStreak: result.peakStreak,
+        };
+      }
+    }
+    const latest = await this.getUser(userId);
+    return {
+      user: latest, changed: false, freezeConsumed: false, gapDays: 0,
+      streakCount: Number(latest?.streakCount || 0), peakStreak: Number(latest?.peakStreak || 0),
+    };
+  }
+  async respectProfile(targetUserId: string, handle: string, visitorKey: string, nowMs = Date.now()): Promise<{ alreadyTapped: boolean; respectCount: number }> {
+    const logs = this.database.collection('respect_logs');
+    const nowDate = new Date(nowMs);
+    await logs.deleteOne({ targetUserId, visitorKey, expiresAt: { $lte: nowDate } }).catch(() => undefined);
+    try {
+      await logs.insertOne({ targetUserId, handle, visitorKey, expiresAt: new Date(nowMs + 86_400_000) });
+      const updated = await this.database.collection<StoredUser>('users').findOneAndUpdate(
+        { id: targetUserId }, { $inc: { respectCount: 1 } },
+        { returnDocument: 'after', projection: { _id: 0 } },
+      );
+      return { alreadyTapped: false, respectCount: Number(updated?.respectCount || 0) };
+    } catch (error: any) {
+      if (error?.code === 11000) {
+        const user = await this.getUser(targetUserId);
+        return { alreadyTapped: true, respectCount: Number(user?.respectCount || 0) };
+      }
+      throw error;
+    }
+  }
+  async consumeClaimJti(jti: string, ttlMs: number): Promise<boolean> {
+    const col = this.database.collection('claim_jti');
+    await col.deleteOne({ jti, expiresAt: { $lte: new Date() } }).catch(() => undefined);
+    try {
+      await col.insertOne({ jti, expiresAt: new Date(Date.now() + Math.max(1, ttlMs)) });
+      return true;
+    } catch (error: any) {
+      if (error?.code === 11000) return false;
+      throw error;
+    }
+  }
+  async getDuelClaim(userId: string, seed: string): Promise<DuelClaimRecord | null> {
+    return await this.database.collection<DuelClaimRecord>('duel_claims').findOne({ u: userId, seed }, { projection: { _id: 0 } }) || null;
+  }
+  async claimDuelReward(userId: string, input: {
+    seed: string;
+    jti?: string;
+    items: string[];
+    sparks: number;
+    autoEquip?: Partial<UserEquippedCosmetics>;
+    dayKey: string;
+    won?: boolean;
+    tie?: boolean;
+    score?: number;
+    elapsedMs?: number;
+  }): Promise<{
+    ok: boolean;
+    alreadyClaimed: boolean;
+    user: StoredUser | null;
+    sparksAdded: number;
+    itemsGranted: string[];
+  }> {
+    const claims = this.database.collection<DuelClaimRecord>('duel_claims');
+    const existing = await claims.findOne({ seed: input.seed }, { projection: { _id: 0 } });
+    if (existing) {
+      if (existing.u === userId) return { ok: true, alreadyClaimed: true, user: await this.getUser(userId), sparksAdded: 0, itemsGranted: [] };
+      return { ok: false, alreadyClaimed: false, user: null, sparksAdded: 0, itemsGranted: [] };
+    }
+    const user = await this.getUser(userId);
+    if (!user) return { ok: false, alreadyClaimed: false, user: null, sparksAdded: 0, itemsGranted: [] };
+    const nowMs = Date.now();
+    const claimDoc: DuelClaimRecord = {
+      u: userId, seed: input.seed, ...(input.jti ? { jti: input.jti } : {}),
+      items: [...input.items], sparks: 0,
+      autoEquipped: (input.autoEquip || {}) as Record<string, string | null>,
+      ...(input.won !== undefined ? { won: input.won } : {}),
+      ...(input.tie !== undefined ? { tie: input.tie } : {}),
+      ...(input.score !== undefined ? { score: input.score } : {}),
+      ...(input.elapsedMs !== undefined ? { elapsedMs: input.elapsedMs } : {}),
+      processed: true, createdAt: new Date(nowMs).toISOString(),
+    };
+    try {
+      await claims.insertOne(claimDoc);
+    } catch (error: any) {
+      if (error?.code === 11000) {
+        const other = await claims.findOne({ seed: input.seed }, { projection: { _id: 0 } });
+        if (other?.u === userId) return { ok: true, alreadyClaimed: true, user: await this.getUser(userId), sparksAdded: 0, itemsGranted: [] };
+        return { ok: false, alreadyClaimed: false, user: null, sparksAdded: 0, itemsGranted: [] };
+      }
+      throw error;
+    }
+    try {
+      const calc = computeSparkAward(user, {
+        src: 'duel_claim', ref: input.seed, dayKey: input.dayKey, mode: 'duel',
+        requested: Math.max(0, Math.round(Number(input.sparks) || 0)), modeCap: 44,
+        maxRunsPerDay: 3,
+      }, nowMs);
+      const before = new Set(user.unlockedIds || []);
+      const itemsGranted = input.items.filter((id) => id && !before.has(id));
+      await this.database.collection('spark_tx').insertOne(toBsonTtlDoc(calc.tx))
+        .catch((error: any) => { if (error?.code !== 11000) throw error; });
+      const set: Record<string, unknown> = { sparkDaily: calc.daily };
+      if (input.autoEquip) {
+        for (const [key, value] of Object.entries(input.autoEquip)) {
+          if (value !== undefined) set[`equipped.${key}`] = value;
+        }
+      }
+      const updated = await this.database.collection<StoredUser>('users').findOneAndUpdate(
+        { id: userId },
+        {
+          $set: set,
+          ...(input.items.length ? { $addToSet: { unlockedIds: { $each: input.items } } } : {}),
+          $inc: { sparks: calc.applied, economyRev: 1 },
+        },
+        { returnDocument: 'after', projection: { _id: 0 } },
+      );
+      await claims.updateOne({ seed: input.seed }, { $set: { sparks: calc.applied } });
+      return { ok: true, alreadyClaimed: false, user: updated, sparksAdded: calc.applied, itemsGranted };
+    } catch (error) {
+      await claims.deleteOne({ seed: input.seed, u: userId }).catch(() => undefined);
+      throw error;
+    }
+  }
+  async saveDropCode(dropId: string, code: string): Promise<StoredDropCode> {
+    const col = this.database.collection<StoredDropCode>('drop_codes');
+    await col.updateOne(
+      { dropId, code },
+      { $setOnInsert: { dropId, code, status: 'avail', claimedBy: null, claimedAt: null, createdAt: new Date().toISOString() } },
+      { upsert: true },
+    ).catch((error: any) => { if (error?.code !== 11000) throw error; });
+    const row = await col.findOne({ dropId, code }, { projection: { _id: 0 } });
+    return row as StoredDropCode;
+  }
+  async redeemDrop(userId: string, dropId: string, cost: number, nowMs = Date.now()): Promise<{
+    ok: boolean;
+    reason?: 'ok' | 'already_claimed' | 'insufficient' | 'sold_out' | 'locked' | 'not_found';
+    code?: string;
+    sparksRemaining?: number;
+  }> {
+    const locks = this.database.collection('drop_locks');
+    const lockId = `${userId}:${dropId}`;
+    await locks.deleteOne({ _id: lockId as any, expiresAt: { $lte: new Date(nowMs) } }).catch(() => undefined);
+    try {
+      await locks.insertOne({ _id: lockId as any, expiresAt: new Date(nowMs + DROP_LOCK_TTL_MS) });
+    } catch (error: any) {
+      if (error?.code === 11000) return { ok: false, reason: 'locked' };
+      throw error;
+    }
+    try {
+      const user = await this.getUser(userId);
+      if (!user) return { ok: false, reason: 'not_found' };
+      const price = Math.max(0, Math.round(Number(cost) || 0));
+      if ((user.claimedDrops || []).includes(dropId)) return { ok: false, reason: 'already_claimed', sparksRemaining: Number(user.sparks || 0) };
+      if (Number(user.sparks || 0) < price) return { ok: false, reason: 'insufficient', sparksRemaining: Number(user.sparks || 0) };
+      const users = this.database.collection<any>('users');
+      const debited = await users.findOneAndUpdate(
+        { id: userId, sparks: { $gte: price }, claimedDrops: { $ne: dropId } },
+        { $inc: { sparks: -price, economyRev: 1 }, $addToSet: { claimedDrops: dropId } },
+        { returnDocument: 'after', projection: { _id: 0 } },
+      );
+      if (!debited) {
+        const latest = await this.getUser(userId);
+        if (!latest) return { ok: false, reason: 'not_found' };
+        if ((latest.claimedDrops || []).includes(dropId)) return { ok: false, reason: 'already_claimed', sparksRemaining: Number(latest.sparks || 0) };
+        return { ok: false, reason: 'insufficient', sparksRemaining: Number(latest.sparks || 0) };
+      }
+      const code = await this.database.collection<StoredDropCode>('drop_codes').findOneAndUpdate(
+        { dropId, status: 'avail' },
+        { $set: { status: 'claimed', claimedBy: userId, claimedAt: new Date(nowMs).toISOString() } },
+        { returnDocument: 'after', projection: { _id: 0 } },
+      );
+      if (!code) {
+        const refunded = await users.findOneAndUpdate(
+          { id: userId },
+          { $inc: { sparks: price }, $pull: { claimedDrops: dropId } } as any,
+          { returnDocument: 'after', projection: { _id: 0 } },
+        ) as any;
+        return { ok: false, reason: 'sold_out', sparksRemaining: Number(refunded?.sparks || 0) };
+      }
+      return { ok: true, reason: 'ok', code: (code as StoredDropCode).code, sparksRemaining: Number(debited.sparks || 0) };
+    } finally {
+      await locks.deleteOne({ _id: lockId as any }).catch(() => undefined);
+    }
+  }
+  async getProfileAggregate(userId: string): Promise<ProfileAggregateData> {
+    const [progress, activities, flawAttempts, sparkRaw, duelClaims] = await Promise.all([
+      this.database.collection<any>('progress').find({ ownerId: userId }, { projection: { _id: 0 } }).toArray(),
+      this.database.collection<StoredActivity>('activities').find({ ownerId: userId }, { projection: { _id: 0 } }).limit(5000).toArray(),
+      this.database.collection<StoredFlawAttempt>('agora_flaw_attempts').find({ userId }, { projection: { _id: 0 } }).toArray(),
+      this.database.collection<any>('spark_tx').find({ u: userId }, { projection: { _id: 0 } }).toArray(),
+      this.database.collection<DuelClaimRecord>('duel_claims').find({ u: userId }, { projection: { _id: 0 } }).toArray(),
+    ]);
+    return {
+      progress: progress.map((row) => ({ topicId: row.topicId, completed: Boolean(row.completed), attempts: row.attempts || [] })),
+      activities,
+      flawAttempts,
+      sparkTransactions: sparkRaw.map((tx) => ({
+        ...tx,
+        u: tx.u,
+        src: tx.src,
+        ref: tx.ref,
+        amount: Number(tx.amount ?? tx.d ?? 0),
+        d: Number(tx.d ?? tx.amount ?? 0),
+        createdAt: isoField(tx.createdAt) || String(tx.createdAt || ''),
+        expiresAt: isoField(tx.expiresAt) || String(tx.expiresAt || ''),
+      })),
+      duelClaims,
+    };
+  }
   async deleteUser(id: string) {
     const result = await this.database.collection<StoredUser>('users').deleteOne({ id });
+    await Promise.all([
+      this.database.collection('spark_tx').deleteMany({ u: id }),
+      this.database.collection('respect_logs').deleteMany({ $or: [{ targetUserId: id }, { visitorKey: id }] }),
+      this.database.collection('duel_claims').deleteMany({ u: id }),
+      this.database.collection('drop_codes').updateMany(
+        { claimedBy: id }, { $set: { status: 'avail', claimedBy: null, claimedAt: null } },
+      ),
+    ]).catch(() => undefined);
     return result.deletedCount > 0;
   }
   async wipeOwnerData(ownerId: string) {
@@ -1823,6 +2852,13 @@ class MongoRedisStore implements Store {
       }
       counts.agoraPostComments = removed;
     }
+    await sweepMany('sparkTxs', 'spark_tx', { u: ownerId });
+    await sweepMany('respectLogs', 'respect_logs', { $or: [{ targetUserId: ownerId }, { visitorKey: ownerId }] });
+    await sweepMany('duelClaims', 'duel_claims', { u: ownerId });
+    const released = await db.collection('drop_codes').updateMany(
+      { claimedBy: ownerId }, { $set: { status: 'avail', claimedBy: null, claimedAt: null } },
+    );
+    counts.dropCodesReleased = released.modifiedCount || 0;
     return counts;
   }
 }

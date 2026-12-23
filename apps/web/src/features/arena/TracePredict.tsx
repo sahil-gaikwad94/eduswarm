@@ -11,6 +11,7 @@ import { cx, formatClock } from '../../lib/format';
 import { runCode, type SandboxResult } from '../../lib/sandbox';
 import { playMiss, playPass, playSelect } from '../../lib/arenaSound';
 import { Button, Card, Empty, Skeleton, useToast } from '../../components/primitives';
+import { tzOffsetMinutes } from '../profile/types';
 import type { FocusCodeEditorHandle } from '../craft/build/FocusCodeEditor';
 
 type TraceStep = {
@@ -137,7 +138,7 @@ export function TracePredict({ goal }: { goal: string }) {
     if (!active || verdict || committing || pick === undefined) return;
     setCommitting(true);
     try {
-      const data = await apiPost(`/api/arena/traces/${encodeURIComponent(active.id)}/grade`, { selectedIndex: pick });
+      const data = await apiPost(`/api/arena/traces/${encodeURIComponent(active.id)}/grade`, { selectedIndex: pick, tzOffsetMinutes: tzOffsetMinutes() });
       const nextVerdict: Verdict = {
         selectedIndex: pick,
         correct: Boolean(data.correct),
