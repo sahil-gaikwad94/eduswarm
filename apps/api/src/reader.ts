@@ -289,6 +289,11 @@ function pinnedAttempt(
     const isHttps = url.protocol === 'https:';
     const port = url.port ? Number(url.port) : (isHttps ? 443 : 80);
     let settled = false;
+    let onAbort: (() => void) | undefined;
+    // The abort listener must live as long as the request: aborting mid-body
+    // is exactly how a caller cancels an in-flight transfer. It is dropped
+    // when the request closes (or after it fires, `once: true`).
+    const cleanup = () => { if (onAbort && signal) signal.removeEventListener('abort', onAbort); };
     const fail = (error: Error) => { if (!settled) { settled = true; reject(error); } };
     const succeed = (value: { res: http.IncomingMessage; req: http.ClientRequest }) => { if (!settled) { settled = true; resolve(value); } };
     const remaining = deadlineAt - Date.now();
@@ -308,11 +313,11 @@ function pinnedAttempt(
       requestOptions.servername = url.hostname;
     }
     const req = isHttps ? https.request(requestOptions) : http.request(requestOptions);
-    const onAbort = () => {
+    onAbort = () => {
       const error = new Error('The fetch was aborted.');
       (error as { name?: string }).name = 'AbortError';
-      req.destroy(error);
       fail(error);
+      req.destroy(error);
     };
     if (signal) {
       if (signal.aborted) { onAbort(); return; }
@@ -320,12 +325,16 @@ function pinnedAttempt(
     }
     req.setTimeout(remaining, () => {
       const error = new Error('The publisher took too long to respond.');
-      req.destroy(error);
       fail(error);
+      req.destroy(error);
     });
+    // This listener must outlive the response: an abort mid-body calls
+    // req.destroy(error), and Node emits 'error' on the ClientRequest even
+    // after the response started. Removing it there turned a cancelled feed
+    // fetch into an unhandled 'error' event that killed the whole worker.
     req.on('error', fail);
+    req.on('close', cleanup);
     req.on('response', (res) => {
-      req.off('error', fail);
       res.on('error', fail);
       succeed({ res, req });
     });

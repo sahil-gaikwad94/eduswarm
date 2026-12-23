@@ -271,3 +271,38 @@ test('html nesting guard counts real depth but ignores void tags, comments and r
   assert.equal(htmlNestingDepth('<div/><section><hr></section>'), 1, 'self-closing tags do not nest');
   assert.equal(htmlNestingDepth('<div>'.repeat(300) + '</div>'.repeat(300)), 300);
 });
+
+// ------------------------------------------------------------- abort safety
+
+test('aborting a response mid-body rejects the read instead of crashing the process', async () => {
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.write('<html><body>partial body that never ends');
+    // Never end(): the client aborts mid-body.
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const port = (server.address() as { port: number }).port;
+  const controller = new AbortController();
+  try {
+    const { response } = await guardedFetch(`http://example.com:${port}/slow`, {
+      lookupFn: async () => [{ address: '127.0.0.1', family: 4 }],
+      trustLookupResults: true,
+      allowNonstandardPort: true,
+      timeoutMs: 5_000,
+      signal: controller.signal,
+    });
+    const reading = readBodyCapped(response, 10_000).then(() => 'resolved', () => 'rejected');
+    controller.abort();
+    const outcome = await Promise.race([
+      reading,
+      new Promise<string>((resolve) => setTimeout(() => resolve('timeout'), 3_000)),
+    ]);
+    assert.equal(outcome, 'rejected');
+    // The ClientRequest emits 'error' after the abort; without a permanent
+    // listener that was an unhandled event that killed the Craft feeds worker.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
