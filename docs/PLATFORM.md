@@ -176,24 +176,27 @@ completion/review/mock/helpful-upvote bonuses across 11 levels. Streaks derive f
 union of attempts, completions, and activity dates — no separate tracking table
 to drift.
 
-## 4. Memory: FSRS-5 scheduling
+## 4. Memory: FSRS-6 scheduling
 
 Reviews carry FSRS state `{difficulty, stability, state, lastReviewAt,
-elapsedDays, nextDueAt}` alongside the legacy SM-2 mirrors `{efactor,
-intervalDays, repetitions}` so older rows and clients keep working. Grades map
-Again=1, Hard=3, Good=4, Easy=5 into FSRS grades 1–4; pre-FSRS rows are migrated
-on their first review by seeding stability from the old interval. The scheduler
-uses the FSRS-5 forgetting curve and weights, with a target retention of 0.90
-normally and 0.93 inside 30 days of the learner's exam date. Again resurfaces
-within the hour so repair loops stay tight. The due queue merges overdue reviews
-with fresh cards from saved kits, so new lessons automatically enter the
-rotation, and the dashboard carries a memory forecast rather than a bare count.
+elapsedDays, nextDueAt, lapses, fsrsVersion}` alongside the legacy SM-2 mirrors
+`{efactor, intervalDays, repetitions}` so older rows and clients keep working.
+Grades map Again=1, Hard=3, Good=4, Easy=5 into FSRS grades 1–4; pre-FSRS rows
+are migrated on their first review by seeding stability from the old interval.
+The scheduler is pinned explicitly to FSRS-6 (21 parameters, ts-fsrs's
+`FSRS6Model`), never FSRS-7's defaults, with a target retention of 0.90
+normally and 0.93 inside 30 days of the learner's exam date. Again is a
+10-minute relearning step so repair loops stay tight. The due queue merges
+overdue reviews with fresh cards from saved kits, so new lessons automatically
+enter the rotation, and the dashboard carries a memory forecast rather than a
+bare count.
 
 ## 5. Assessment integrity
 
-- Question bank (143 items) is canonical; the API re-derives correctness.
-- Diagnostics and mocks ship **answer-stripped** questions; grading happens
-  server-side with GATE negative marking.
+- Question bank (200+ items, MCQ + MSQ) is canonical; the API re-derives correctness.
+- Diagnostics and mocks ship **answer-stripped** questions (including MSQ keys
+  and per-distractor notes); grading happens server-side with GATE negative
+  marking (MSQs never score negative).
 - Mock wrong answers auto-create mistake-notebook entries with explanations.
 - Adaptive ranking (repeated misses → unseen → level-matched) powers
   "next best question" and weak-topic drills.

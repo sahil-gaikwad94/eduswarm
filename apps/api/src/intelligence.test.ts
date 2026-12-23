@@ -10,16 +10,19 @@ import {
   gradeToFsrs,
   mockAutopsy,
   repairCardForMistake,
+  FSRS6_DEFAULTS,
 } from './intelligence.js';
 
-// ------------------------------------------------------------- FSRS-5 basics
+// ------------------------------------------------------------- FSRS-6 basics
 
 test('FSRS forgetting curve decays with elapsed time and grows with stability', () => {
   assert.equal(fsrsRetrievability(0, 10), 1);
   assert.ok(fsrsRetrievability(10, 10) < fsrsRetrievability(5, 10));
   assert.ok(fsrsRetrievability(10, 20) > fsrsRetrievability(10, 10));
-  // R = (1 + t/(9S))^-1 → at t = 9S, R = 0.5 exactly.
-  assert.equal(fsrsRetrievability(9, 1), 0.5);
+  // The interval formula is the exact inverse of the forgetting curve, whatever
+  // the pinned parameter set: scheduling at retention r lands back on r.
+  const days = fsrsIntervalDays(7, 0.9);
+  assert.ok(Math.abs(fsrsRetrievability(days, 7) - 0.9) < 1e-9);
 });
 
 test('FSRS grade mapping preserves the web quality grades', () => {
@@ -208,4 +211,40 @@ test('mastery inputs exclude unverified and kit attempts', () => {
   assert.equal(m.attempts, 0);
   assert.equal(m.score, 0);
   assert.equal(m.band, 'nascent');
+});
+
+test('FSRS-6 keeps the Again repair loop inside the hour', () => {
+  const now = new Date('2026-01-01T00:00:00Z');
+  const later = new Date(now.getTime() + 3 * 86_400_000);
+  const first = fsrsSchedule(3, {}, { now });
+  const againNew = fsrsSchedule(1, {}, { now });
+  const againLapsed = fsrsSchedule(1, first, { now: later });
+  for (const [result, at] of [[againNew, now], [againLapsed, later]] as const) {
+    assert.ok(result.intervalDays > 0 && result.intervalDays <= 1 / 24, `Again waits at most an hour, got ${result.intervalDays}d`);
+    assert.ok(result.scheduledDays <= 1 / 24);
+    assert.ok(new Date(result.nextDueAt).getTime() - at.getTime() <= 3_600_000 + 1000);
+  }
+  assert.ok(againLapsed.stability < first.stability, 'a lapse still shrinks stability');
+  assert.equal(againLapsed.lapses, 1);
+});
+
+test('FSRS-6 survives NaN inputs and honours caller weights', () => {
+  const now = new Date('2026-01-01T00:00:00Z');
+  const prev = { stability: 5, difficulty: 5 };
+  const opts = { now, elapsedDays: 3 };
+  const base = fsrsSchedule(3, prev, opts);
+  const nanGrade = fsrsSchedule(NaN, prev, opts);
+  const nanRetention = fsrsSchedule(3, prev, { ...opts, targetRetention: NaN });
+  for (const result of [nanGrade, nanRetention, fsrsSchedule(3, {}, { now, targetRetention: 1.5 })]) {
+    assert.ok(Number.isFinite(result.intervalDays) && result.intervalDays > 0, 'interval stays finite');
+    assert.ok(Number.isFinite(new Date(result.nextDueAt).getTime()), 'due date stays valid');
+    assert.equal(result.intervalDays, result.scheduledDays, 'both interval fields agree');
+  }
+  assert.equal(nanRetention.intervalDays, base.intervalDays, 'NaN retention falls back to 0.9');
+  assert.ok(Number.isFinite(fsrsIntervalDays(NaN, NaN)));
+  // The weights option must actually reach the model, not be silently ignored.
+  const custom = [...FSRS6_DEFAULTS];
+  custom[8] = Number(custom[8]) * 1.2;
+  const weighted = fsrsSchedule(3, prev, { ...opts, weights: custom });
+  assert.notEqual(weighted.intervalDays, base.intervalDays);
 });

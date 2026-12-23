@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, Check, Clock, Eraser, Flag, Flame, Layers, Lock, Sparkles, Swords, Target, Timer, Wrench, X, Zap,
+  ArrowLeft, ArrowRight, Check, Clock, Eraser, EyeOff, Flag, Flame, Layers, Lock, Sparkles, Swords, Target, Timer, Wrench, X, Zap,
 } from 'lucide-react';
 import { preselectPractice, useApp } from '../app/store';
 import { MODEL_TIMEOUT_MS, apiGet, apiPost } from '../lib/api';
@@ -39,7 +39,10 @@ type Autopsy = {
   repairTopics: string[]; recommendations: string[]; paceAvailable: boolean;
   perQuestion: Array<{ id: string; quadrant: string; timeSpentSec: number | null; subject: string; topic: string; marksLost?: number }>;
 };
-type ReviewRow = CatalogQuestion & { selected: number | null; isCorrect: boolean; delta: number };
+type MockSelection = number | number[] | null;
+type ReviewRow = CatalogQuestion & { selected: MockSelection; isCorrect: boolean; delta: number; correctAnswers?: number[] };
+const hasSelection = (value: MockSelection | undefined): boolean =>
+  value !== undefined && value !== null && !(Array.isArray(value) && value.length === 0);
 
 export function Practice() {
   const { page } = useApp();
@@ -412,14 +415,14 @@ function Filter({ label, value, onChange, options, all }: { label: string; value
 /* ----------------------------------------------------------------- mocks */
 
 function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
-  const { goal, guest, openSignIn, requireAccount, refresh, navigate } = useApp();
+  const { goal, guest, openSignIn, requireAccount, refresh, navigate, topics, selected } = useApp();
   const { toast } = useToast();
   const [list, setList] = useState<MockSummary[]>([]);
   const [subjects, setSubjects] = useState<string[]>([]);
   const [subject, setSubject] = useState('all');
   const [count, setCount] = useState(10);
   const [active, setActive] = useState<Mock | null>(null);
-  const [answers, setAnswers] = useState<Record<string, number | null>>({});
+  const [answers, setAnswers] = useState<Record<string, MockSelection>>({});
   const [flagged, setFlagged] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
   const [deadline, setDeadline] = useState(0);
@@ -431,6 +434,16 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
   const [autopsy, setAutopsy] = useState<Autopsy | null>(null);
   const [rebalanceBusy, setRebalanceBusy] = useState(false);
   const [rebalancePlan, setRebalancePlan] = useState<Array<{ title: string; minutes?: number }> | null>(null);
+  // Blind mode hides marks, syllabus tags and palette state while the paper
+  // runs, so the attempt is judged on the question alone. Persisted per device.
+  const [blind, setBlind] = useState<boolean>(() => {
+    try { return localStorage.getItem('eduswarm.arena.blind_papers') === '1'; } catch { return false; }
+  });
+  const toggleBlind = () => setBlind((prev) => {
+    try { localStorage.setItem('eduswarm.arena.blind_papers', prev ? '0' : '1'); } catch { /* private mode */ }
+    return !prev;
+  });
+  const [mintBusy, setMintBusy] = useState(false);
   const autoSubmitted = useRef(false);
   // Per-question pace for the exam autopsy: settled on every clock tick.
   const paceRef = useRef<Record<string, number>>({});
@@ -574,6 +587,38 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
     }
   };
 
+  // Every wrong, attempted question becomes one minted Undertow card (the
+  // FSRS-6 repair queue). Idempotent server-side: re-sending is a no-op.
+  const misses = review.filter((row) => !row.isCorrect && hasSelection(row.selected));
+  const sendMissesToUndertow = async () => {
+    if (mintBusy || !misses.length) return;
+    setMintBusy(true);
+    let added = 0;
+    try {
+      for (const row of misses) {
+        const key = row.correctAnswers?.length ? row.correctAnswers : typeof row.answer === 'number' ? [row.answer] : [];
+        const answerText = key.map((i) => row.options[i]).filter(Boolean).join(' · ');
+        const topicId = topicForQuestion(row, topics, selected?.id);
+        if (!answerText || !topicId) continue;
+        const saved = await apiPost('/api/flashcards/mint', {
+          cardKey: `paper:${row.id}`,
+          topicId,
+          question: row.question,
+          answer: answerText,
+        });
+        if (saved.created) added += 1;
+      }
+      toast({
+        text: added ? `${added} miss${added === 1 ? '' : 'es'} sent to Undertow.` : 'Those misses are already in Undertow.',
+        tone: 'success',
+      });
+    } catch (e) {
+      toast({ text: (e as Error).message || 'Could not mint repair cards.', tone: 'error' });
+    } finally {
+      setMintBusy(false);
+    }
+  };
+
   const questions = active?.questions || [];
   const current = questions[index];
   const total = (active?.config?.minutes || 20) * 60;
@@ -586,20 +631,35 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
 
   /* ---- an exam in progress: one question, one clock, no distractions ---- */
   if (active && current && !result) {
-    const answeredCount = questions.filter((question) => answers[question.id] !== undefined && answers[question.id] !== null).length;
+    const answeredCount = questions.filter((question) => hasSelection(answers[question.id])).length;
     const low = secondsLeft < 60;
     const standing = questions.length - answeredCount;
+    const isMsq = current.kind === 'msq';
+    const msqPicks = Array.isArray(answers[current.id]) ? answers[current.id] as number[] : [];
+    const toggleMsqOption = (optionIndex: number) => {
+      haptic('select');
+      setAnswers((prev) => {
+        const mine = Array.isArray(prev[current.id]) ? prev[current.id] as number[] : [];
+        const next = mine.includes(optionIndex) ? mine.filter((i) => i !== optionIndex) : [...mine, optionIndex].sort((a, b) => a - b);
+        return { ...prev, [current.id]: next.length ? next : null };
+      });
+    };
     return (
       <div className="mock-exam">
         <div className="mock-top">
           <button type="button" className="back-link" onClick={() => { setActive(null); loadList(); }}>
             <ArrowLeft size={16} /> Retreat (answers are not submitted)
           </button>
-          <div className="mock-clock">
-            <Ring value={secondsLeft / Math.max(1, total)} size={56} stroke={6} tone={low ? 'flame' : ''} label="Time remaining" />
-            <div>
-              <b className={cx(low && 'danger')}>{formatClock(secondsLeft)}</b>
-              <small>Question {index + 1} of {questions.length} · {answeredCount} answered</small>
+          <div className="mock-top-tools">
+            <button type="button" className="blind-toggle" aria-pressed={blind} onClick={toggleBlind} title="Hide marks, syllabus tags and palette state until you submit">
+              <EyeOff size={14} aria-hidden /> Blind mode
+            </button>
+            <div className="mock-clock">
+              <Ring value={secondsLeft / Math.max(1, total)} size={56} stroke={6} tone={low ? 'flame' : ''} label="Time remaining" />
+              <div>
+                <b className={cx(low && 'danger')}>{formatClock(secondsLeft)}</b>
+                <small>Question {index + 1} of {questions.length}{blind ? '' : ` · ${answeredCount} answered`}</small>
+              </div>
             </div>
           </div>
         </div>
@@ -622,30 +682,53 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
         <div className="mock-layout">
           <Card className="question-card">
             <div className="question-meta">
-              <span>{current.subject} · {current.topic}</span>
-              <span>{current.marks || 1} mark{(current.marks || 1) > 1 ? 's' : ''}</span>
-              <span className="pill pill-warning"><PlainText text="−⅓ if wrong" /></span>
+              {!blind && <span>{current.subject} · {current.topic}</span>}
+              {!blind && <span>{current.marks || 1} mark{(current.marks || 1) > 1 ? 's' : ''}</span>}
+              <span className={cx('pill', isMsq ? 'pill-accent' : 'pill-warning')}>
+                {isMsq ? <PlainText text="MSQ · select all · no negative" /> : <PlainText text="−⅓ if wrong" />}
+              </span>
             </div>
             <h2 className="question-text">{current.question}</h2>
-            <RadioGroup
-              className="options"
-              ariaLabel="Answer options"
-              options={current.options.map((option, i) => ({ value: String(i), label: option }))}
-              value={answers[current.id] !== undefined && answers[current.id] !== null ? String(answers[current.id]) : ''}
-              onChange={(value) => { haptic('select'); setAnswers((prev) => ({ ...prev, [current.id]: Number(value) })); }}
-              optionClassName={(_option, selected) => cx('option', selected && 'selected')}
-              renderOption={(option) => (
-                <>
-                  <span className="option-key">{String.fromCharCode(65 + Number(option.value))}</span>
-                  <PlainText text={option.label as string} />
-                </>
-              )}
-            />
+            {isMsq ? (
+              <div className="options" role="group" aria-label="Select all correct answers">
+                {current.options.map((option, i) => {
+                  const picked = msqPicks.includes(i);
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={picked}
+                      className={cx('option', picked && 'selected')}
+                      onClick={() => toggleMsqOption(i)}
+                    >
+                      <span className={cx('option-key', 'square')}>{picked ? <Check size={12} aria-hidden /> : String.fromCharCode(65 + i)}</span>
+                      <PlainText text={option} />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <RadioGroup
+                className="options"
+                ariaLabel="Answer options"
+                options={current.options.map((option, i) => ({ value: String(i), label: option }))}
+                value={typeof answers[current.id] === 'number' ? String(answers[current.id]) : ''}
+                onChange={(value) => { haptic('select'); setAnswers((prev) => ({ ...prev, [current.id]: Number(value) })); }}
+                optionClassName={(_option, selected) => cx('option', selected && 'selected')}
+                renderOption={(option) => (
+                  <>
+                    <span className="option-key">{String.fromCharCode(65 + Number(option.value))}</span>
+                    <PlainText text={option.label as string} />
+                  </>
+                )}
+              />
+            )}
             <div className="question-actions">
               <Button
                 variant="ghost"
                 icon={<Eraser size={16} />}
-                disabled={answers[current.id] === undefined || answers[current.id] === null}
+                disabled={!hasSelection(answers[current.id])}
                 onClick={() => setAnswers((prev) => ({ ...prev, [current.id]: null }))}
               >
                 Clear
@@ -673,21 +756,23 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
                   className={cx(
                     'palette-dot',
                     i === index && 'current',
-                    answers[question.id] !== undefined && answers[question.id] !== null && 'answered',
-                    flagged.includes(question.id) && 'flagged',
+                    !blind && hasSelection(answers[question.id]) && 'answered',
+                    !blind && flagged.includes(question.id) && 'flagged',
                   )}
                   onClick={() => setIndex(i)}
-                  aria-label={`Question ${i + 1}${flagged.includes(question.id) ? ', flagged' : ''}`}
+                  aria-label={`Question ${i + 1}${!blind && flagged.includes(question.id) ? ', flagged' : ''}`}
                 >
                   {i + 1}
                 </button>
               ))}
             </div>
-            <ul className="palette-legend">
-              <li><i className="answered" /> Answered</li>
-              <li><i className="flagged" /> Flagged</li>
-              <li><i /> Not visited</li>
-            </ul>
+            {!blind && (
+              <ul className="palette-legend">
+                <li><i className="answered" /> Answered</li>
+                <li><i className="flagged" /> Flagged</li>
+                <li><i /> Not visited</li>
+              </ul>
+            )}
             <HoldButton className="btn-ink" onConfirm={() => void submit()} disabled={busy}>
               {busy ? 'Submitting…' : 'Hold to submit'}
             </HoldButton>
@@ -776,43 +861,71 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
                 <Button variant="soft" onClick={() => navigate('plan')}>Open today’s plan</Button>
               </div>
             ) : (
-              <Button variant="secondary" icon={<Wrench size={16} />} disabled={rebalanceBusy} onClick={() => void rebalance()}>
-                {rebalanceBusy ? 'Rebalancing…' : 'Rebalance my week'}
-              </Button>
+              <div className="row wrap" style={{ gap: 8 }}>
+                <Button variant="secondary" icon={<Wrench size={16} />} disabled={rebalanceBusy} onClick={() => void rebalance()}>
+                  {rebalanceBusy ? 'Rebalancing…' : 'Rebalance my week'}
+                </Button>
+                <Button
+                  variant="soft"
+                  icon={<Layers size={16} />}
+                  disabled={mintBusy || !misses.length}
+                  onClick={() => void sendMissesToUndertow()}
+                >
+                  {mintBusy
+                    ? 'Sending…'
+                    : misses.length
+                      ? `Send ${misses.length} miss${misses.length === 1 ? '' : 'es'} to Undertow`
+                      : 'No misses to send'}
+                </Button>
+              </div>
             )}
           </Card>
         )}
 
         <div className="review-list">
-          {review.map((row, i) => (
-            <Card className="review-row" key={row.id}>
-              <button type="button" className="review-toggle" aria-expanded={open === row.id} onClick={() => setOpen(open === row.id ? null : row.id)}>
-                <span className={cx('result-dot', row.isCorrect ? 'correct' : row.selected === null ? 'skipped' : 'wrong')}>
-                  {row.isCorrect ? <Check size={15} /> : row.selected === null ? '–' : <X size={15} />}
-                </span>
-                <span className="review-copy">
-                  <b>Q{i + 1}. <PlainText text={row.question} /></b>
-                  <small>
-                    {row.isCorrect ? `+${row.marks || 1}` : row.selected === null ? 'Skipped · 0' : `${row.delta} (negative marking)`} · {row.subject} · {row.topic}
-                  </small>
-                </span>
-                <ArrowRight className={cx('review-chevron', open === row.id && 'open')} size={16} />
-              </button>
-              {open === row.id && (
-                <div className="review-detail">
-                  <div className="options">
-                    {row.options.map((option, j) => (
-                      <div key={option} className={cx('option', j === row.answer && 'correct', j === row.selected && j !== row.answer && 'incorrect')}>
-                        <span className="option-key">{String.fromCharCode(65 + j)}</span>
-                        <PlainText text={option} />
-                      </div>
-                    ))}
+          {review.map((row, i) => {
+            const correctSet = new Set(row.correctAnswers?.length ? row.correctAnswers : typeof row.answer === 'number' ? [row.answer] : []);
+            const mineSet = new Set(Array.isArray(row.selected) ? row.selected : row.selected === null ? [] : [row.selected]);
+            const skipped = row.selected === null;
+            return (
+              <Card className="review-row" key={row.id}>
+                <button type="button" className="review-toggle" aria-expanded={open === row.id} onClick={() => setOpen(open === row.id ? null : row.id)}>
+                  <span className={cx('result-dot', row.isCorrect ? 'correct' : skipped ? 'skipped' : 'wrong')}>
+                    {row.isCorrect ? <Check size={15} /> : skipped ? '–' : <X size={15} />}
+                  </span>
+                  <span className="review-copy">
+                    <b>Q{i + 1}. <PlainText text={row.question} /></b>
+                    <small>
+                      {row.isCorrect
+                        ? `+${row.marks || 1}`
+                        : skipped
+                          ? 'Skipped · 0'
+                          : row.correctAnswers?.length
+                            ? '0 (MSQ · no negative marking)'
+                            : `${row.delta} (negative marking)`} · {row.subject} · {row.topic}
+                    </small>
+                  </span>
+                  <ArrowRight className={cx('review-chevron', open === row.id && 'open')} size={16} />
+                </button>
+                {open === row.id && (
+                  <div className="review-detail">
+                    <div className="options">
+                      {row.options.map((option, j) => (
+                        <div
+                          key={j}
+                          className={cx('option', correctSet.has(j) && 'correct', mineSet.has(j) && !correctSet.has(j) && 'incorrect')}
+                        >
+                          <span className="option-key">{String.fromCharCode(65 + j)}</span>
+                          <PlainText text={option} />
+                        </div>
+                      ))}
+                    </div>
+                    <p className="review-why"><b>Why:</b> <PlainText text={row.explanation || ''} /></p>
                   </div>
-                  <p className="review-why"><b>Why:</b> <PlainText text={row.explanation || ''} /></p>
-                </div>
-              )}
-            </Card>
-          ))}
+                )}
+              </Card>
+            );
+          })}
         </div>
       </div>
     );
@@ -835,7 +948,7 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
           <Card className="mock-setup">
             <p className="eyebrow">Chart a crossing</p>
             <h2>Exam temperament, on demand</h2>
-            <p className="muted">GATE negative marking applies: one-third of the marks for a wrong answer. Skipping is free.</p>
+            <p className="muted">GATE negative marking applies: one-third of the marks for a wrong MCQ. MSQ items score +marks or 0 (never negative). Skipping is free.</p>
             <div className="mock-setup-grid">
               <Filter label="Subject" value={subject} onChange={setSubject} options={subjects} all="All subjects (mixed)" />
               <label className="field">
@@ -878,6 +991,9 @@ function Mocks({ onExam }: { onExam: (active: boolean) => void }) {
 }
 
 /* ----------------------------------------------------------- kit practice */
+
+/** Timed Papers runner embedded by Repairs & Papers (Arena Step 4). */
+export { Mocks as PapersRunner };
 
 type KitQuestion = { id?: string; question: string; options: string[]; answer?: number; explanation?: string };
 type KitVerdict = { correct: boolean; correctIndex: number | null; explanation: string };

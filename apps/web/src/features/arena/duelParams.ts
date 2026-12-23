@@ -24,7 +24,7 @@ export function parseDuelParams(search: string): DuelParams | null {
   let query: URLSearchParams;
   try { query = new URLSearchParams(search); } catch { return null; }
   if (!query.has('duel')) return null;
-  const seed = String(query.get('duel') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const seed = String(query.get('duel') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   if (!seed) return null;
   const rawWorld = query.get('w');
   const w = WORLDS.includes(rawWorld as DuelWorld) ? (rawWorld as DuelWorld) : 'gate-cs';

@@ -98,8 +98,8 @@ test('quiz catalog supports full-stack and AI/ML subject and topic filters', asy
   assert.equal(web.body.questions[0].course, 'web-dev');
   const ai = await request('/api/quiz/catalog?course=ai-ml&source=practice&subject=Generative%20AI&topic=RAG%20Systems');
   assert.equal(ai.status, 200);
-  assert.equal(ai.body.questions.length, 2); // retrieval + cross-encoder reranker, both on RAG Systems
-  assert.equal(ai.body.questions.every((q: any) => q.course === 'ai-ml'), true);
+  assert.equal(ai.body.questions.length >= 2, true); // retrieval + reranker (+ MSQ RAG failure modes)
+  assert.equal(ai.body.questions.every((q: any) => q.course === 'ai-ml' && q.topic === 'RAG Systems'), true);
   assert.equal(ai.body.questions[0].answer, undefined, 'catalog ships no answers (audit M2)');
 });
 
@@ -199,10 +199,17 @@ test('mock exams hide answers then grade with negative marking', async () => {
   // Fixture key comes from the server-side bank directly: the HTTP catalog is answer-free now.
   const key = new Map(QUESTION_BANK.map((q: any) => [q.id, q]));
   const qs = created.body.questions;
-  const answers: any = { [qs[0].id]: (key.get(qs[0].id) as any).answer, [qs[1].id]: (((key.get(qs[1].id) as any).answer + 1) % 4) };
+  const k0: any = key.get(qs[0].id);
+  const k1: any = key.get(qs[1].id);
+  const correct0 = k0.kind === 'msq' && Array.isArray(k0.answers) ? k0.answers : k0.answer;
+  const wrong1 = k1.kind === 'msq'
+    ? [(((Array.isArray(k1.answers) ? k1.answers[0] : k1.answer) + 1) % 4)]
+    : ((k1.answer + 1) % 4);
+  const answers: any = { [qs[0].id]: correct0, [qs[1].id]: wrong1 };
   const submitted = await request(`/api/mock-exams/${created.body.id}/submit`, { method: 'POST', headers, body: { answers } });
   assert.equal(submitted.status, 200);
-  const expected = (key.get(qs[0].id) as any).marks - (key.get(qs[1].id) as any).marks / 3;
+  // GATE scheme: MSQ misses never leak marks, MCQ misses cost −marks/3.
+  const expected = k0.marks - (k1.kind === 'msq' ? 0 : k1.marks / 3);
   assert.ok(Math.abs(submitted.body.result.score - expected) < 0.02);
   assert.equal(submitted.body.result.correct, 1);
   assert.equal(submitted.body.result.wrong, 1);
@@ -229,6 +236,10 @@ test('goals support full lifecycle and profile is editable', async () => {
   assert.equal(patched.body.paused, true);
   const me = await request('/api/me', { method: 'PATCH', headers, body: { dailyMinutes: 45 } });
   assert.equal(me.body.dailyMinutes, 45);
+  const notified = await request('/api/me', { method: 'PATCH', headers, body: { contestNotify: true } });
+  assert.equal(notified.body.contestNotify, true, 'contest opt-in persists on the user row');
+  const reread = await request('/api/me', { headers });
+  assert.equal(reread.body.contestNotify, true);
   // Cover: presets and compressed photos persist; anything else is ignored.
   const cover = await request('/api/me', { method: 'PATCH', headers, body: { profileCover: 'art:sand' } });
   assert.equal(cover.body.profileCover, 'art:sand');
@@ -1016,10 +1027,21 @@ test('mock submit records pace, autopsy quadrants, and a one-click rebalance', a
   // Fixture key comes from the server-side bank directly: the HTTP catalog is answer-free now.
   const key = new Map(QUESTION_BANK.map((q: any) => [q.id, q]));
   const qs = created.body.questions;
+  // Papers now mix MCQ and MSQ: a correct pick is the whole key, and a wrong
+  // pick is a single different index (never set-equal to the key).
+  const correctFor = (q: any): number | number[] => {
+    const canonical: any = key.get(q.id);
+    return canonical.kind === 'msq' && Array.isArray(canonical.answers) ? canonical.answers : canonical.answer;
+  };
+  const wrongFor = (q: any): number | number[] => {
+    const canonical: any = key.get(q.id);
+    const first = canonical.kind === 'msq' && Array.isArray(canonical.answers) ? canonical.answers[0] : canonical.answer;
+    return canonical.kind === 'msq' ? [(first + 1) % 4] : (first + 1) % 4;
+  };
   const answers: any = {
-    [qs[0].id]: (key.get(qs[0].id) as any).answer,
-    [qs[1].id]: ((key.get(qs[1].id) as any).answer + 1) % 4,
-    [qs[2].id]: ((key.get(qs[2].id) as any).answer + 1) % 4,
+    [qs[0].id]: correctFor(qs[0]),
+    [qs[1].id]: wrongFor(qs[1]),
+    [qs[2].id]: wrongFor(qs[2]),
   };
   const submitted = await request(`/api/mock-exams/${created.body.id}/submit`, {
     method: 'POST', headers,
@@ -1033,7 +1055,8 @@ test('mock submit records pace, autopsy quadrants, and a one-click rebalance', a
   assert.equal(autopsy.quadrants['fast-wrong'], 1);
   assert.equal(autopsy.quadrants['slow-wrong'], 1);
   assert.equal(autopsy.quadrants.skipped, 1);
-  assert.ok(autopsy.negativeLeakage > 0);
+  const expectedLeak = [qs[1], qs[2]].reduce((n: number, q: any) => n + (q.kind === 'msq' ? 0 : (q.marks || 1) / 3), 0);
+  assert.ok(Math.abs(autopsy.negativeLeakage - Math.round(expectedLeak * 100) / 100) < 0.011, 'MSQ misses leak 0, MCQ misses leak marks/3');
   assert.ok(autopsy.rebalanceBlocks.length >= 1);
 
   const fetched = await request(`/api/mock-exams/${created.body.id}/autopsy`, { headers });
@@ -1999,4 +2022,43 @@ test('privacy: private agora authors are anonymized for other learners', async (
   const own = await request('/api/agora/posts?goal=gate-cs', { headers: { 'x-demo-user': authorId } });
   const ownSeen = (own.body.posts || []).find((p: any) => p.id === 'private-post-1');
   assert.equal(ownSeen.authorName, 'Real Name Person', 'author still sees their own name');
+});
+
+// ------------------------------------------------- Phase 2B: Friendly Duels
+
+test('friendly duel links mint a benchmark, preview OG, and redirect browsers', async () => {
+  const payload = {
+    seed: 'k9m2', w: 'web-dev', f: 'mixed', p: 'blitz', name: 'Sahil',
+    score: 4, ms: 108000, t: [12000, 30000, 58000, 80000, 108000], ok: [1, 1, 0, 1, 1],
+  };
+  const minted = await request('/api/arena/duels/runs', { method: 'POST', body: payload });
+  assert.equal(minted.status, 201);
+  assert.match(minted.body.id, /^[A-Za-z0-9]{8}$/);
+
+  const fetched = await request(`/api/arena/duels/runs/${minted.body.id}`);
+  assert.equal(fetched.status, 200);
+  assert.equal(fetched.body.score, 4);
+  assert.equal(fetched.body.seed, 'K9M2');
+  assert.equal(fetched.body.name, 'Sahil');
+  assert.equal(fetched.body.expiresAt, undefined, 'the projection never leaks storage fields');
+
+  // A real browser is bounced straight into the SPA duel intercept.
+  const redirect = await request(`/d/K9M2?w=web-dev&f=mixed&p=blitz&b=${minted.body.id}`);
+  assert.equal(redirect.status, 302);
+  assert.match(String(redirect.headers.location), /\/\?duel=K9M2&w=web-dev&f=mixed&p=blitz&b=/);
+
+  // WhatsApp's crawler gets static OpenGraph HTML with the sender's benchmark.
+  const preview = await request(`/d/K9M2?w=web-dev&f=mixed&p=blitz&b=${minted.body.id}`, { headers: { 'user-agent': 'WhatsApp/2.23 A' } });
+  assert.equal(preview.status, 200);
+  assert.match(String(preview.headers['content-security-policy']), /default-src 'none'/);
+  assert.equal(/sandbox/.test(String(preview.headers['content-security-policy'])), false, 'sandbox would block the meta refresh');
+  assert.equal(/<script/i.test(preview.raw), false);
+  assert.match(preview.raw, /Sahil challenged you/);
+  assert.match(preview.raw, /og:title/);
+
+  // Unknown seeds and expired/unknown runs fail honestly.
+  assert.equal((await request('/d/x')).status, 400);
+  assert.equal((await request('/api/arena/duels/runs/zzzzzzzz')).status, 404);
+  // A tampered benchmark (score ≠ sum(ok)) is rejected.
+  assert.equal((await request('/api/arena/duels/runs', { method: 'POST', body: { ...payload, score: 5 } })).status, 400);
 });

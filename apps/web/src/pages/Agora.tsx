@@ -20,8 +20,9 @@ import {
 import {
   clearPracticePreselect, readPracticePreselect, useApp, type PracticeTabId,
 } from '../app/store';
-import { KitPractice, PracticeHub } from './Practice';
+import { KitPractice } from './Practice';
 import { cx } from '../lib/format';
+import { apiPatch } from '../lib/api';
 import { Button, useToast } from '../components/primitives';
 import { ArenaHeader, type ArenaMode } from '../components/ArenaHeader';
 import { isArenaMuted, setArenaMuted } from '../lib/arenaSound';
@@ -31,6 +32,8 @@ import { BugAutopsy } from '../features/arena/BugAutopsy';
 import { TracePredict } from '../features/arena/TracePredict';
 import { SurgeRunner } from '../features/arena/SurgeRunner';
 import { KitsSheet } from '../features/arena/KitsSheet';
+import { RepairsPapers } from '../features/arena/RepairsPapers';
+import { FriendlyDuelStudio } from '../features/arena/FriendlyDuelStudio';
 
 type ArenaSub = 'concept' | 'autopsy' | 'trace' | 'repairs';
 
@@ -64,25 +67,34 @@ function initialArenaBoot() {
 /* ------------------------------------------------------ contests ticket */
 
 function ContestsComingSoon() {
-  const { guest } = useApp();
+  const { guest, user, setUser } = useApp();
   const { toast } = useToast();
   const [notify, setNotify] = useState<boolean>(() => {
+    if (typeof user?.contestNotify === 'boolean') return user.contestNotify;
     try { return localStorage.getItem(NOTIFY_KEY) === '1'; } catch { return false; }
   });
 
   const toggleNotify = () => {
     const next = !notify;
     setNotify(next);
-    try {
-      if (next) localStorage.setItem(NOTIFY_KEY, '1');
-      else localStorage.removeItem(NOTIFY_KEY);
-    } catch { /* private mode: this session still remembers the choice */ }
+    // Signed-in learners persist the opt-in on their account; guests keep it
+    // on this device only (never pretend a local flag syncs).
+    if (guest) {
+      try {
+        if (next) localStorage.setItem(NOTIFY_KEY, '1');
+        else localStorage.removeItem(NOTIFY_KEY);
+      } catch { /* private mode: this session still remembers the choice */ }
+    } else {
+      void apiPatch('/api/me', { contestNotify: next })
+        .then((updated) => setUser(updated))
+        .catch(() => {});
+    }
     toast({
       text: next
         ? guest
           ? 'Saved on this device — sign in later to keep it across devices.'
-          : 'Saved — the first Sunday Regatta will be flagged here.'
-        : 'Notifications off for this device.',
+          : 'Saved to your account — the first Sunday Regatta will be flagged here.'
+        : 'Notifications off.',
       tone: 'success',
     });
   };
@@ -119,7 +131,7 @@ function ContestsComingSoon() {
       </div>
       <p className="arena-inline-note">
         <Swords size={15} aria-hidden />
-        <span>Friendly Duels are next on the Arena floor. Until then, everything in Practice stays open without an account.</span>
+        <span>Friendly Duels are live above. Weekly leagues open once the practice floor has enough players — everything in Practice stays open without an account.</span>
       </p>
     </section>
   );
@@ -234,7 +246,10 @@ export function Agora() {
           />
         </>
       ) : mode === 'contests' ? (
-        <ContestsComingSoon />
+        <>
+          <FriendlyDuelStudio goal={goal} />
+          <ContestsComingSoon />
+        </>
       ) : (
         <>
           <section className="arena-readiness" aria-label="Readiness">
@@ -289,7 +304,7 @@ export function Agora() {
             {sub === 'concept' && <ConceptCheck goal={goal} onStartSurge={() => setSurgeOpen(true)} />}
             {sub === 'autopsy' && <BugAutopsy goal={goal} />}
             {sub === 'trace' && <TracePredict goal={goal} />}
-            {sub === 'repairs' && <PracticeHub />}
+            {sub === 'repairs' && <RepairsPapers />}
           </section>
         </>
       )}

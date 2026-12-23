@@ -65,6 +65,7 @@ import { completeChat, configuredModels, configuredProviders, hydrateLlmRouter, 
 import { registerChatRoutes } from './chat.js';
 import { registerAgoraRoutes } from './agora.js';
 import { registerArenaRoutes } from './arenaSeeds.js';
+import { registerDuelRoutes } from './duels.js';
 import { registerDiscoveryRoutes } from './discovery/routes.js';
 import { registerSourcesRoutes } from './sources/routes.js';
 import { registerSpacesRoutes } from './spaces/routes.js';
@@ -981,6 +982,7 @@ app.patch('/api/me', async (req: Request, res: Response) => {
   }
   if (typeof body.bio === 'string') patch.bio = body.bio.trim().slice(0, 160);
   if (typeof body.private === 'boolean') patch.private = body.private;
+  if (typeof body.contestNotify === 'boolean') patch.contestNotify = body.contestNotify;
   if (['beginner', 'intermediate', 'advanced'].includes(body.skillLevel)) patch.skillLevel = body.skillLevel;
   if (Number.isFinite(Number(body.dailyMinutes))) patch.dailyMinutes = Math.max(15, Math.min(240, Number(body.dailyMinutes)));
   if (body.targetDate === null || /^\d{4}-\d{2}-\d{2}$/.test(String(body.targetDate || ''))) patch.targetDate = body.targetDate || null;
@@ -1916,6 +1918,7 @@ app.post('/api/mistakes/:id/repair', async (req: Request, res: Response) => {
 registerChatRoutes(app, { store, requireUser, param, runtime, now, runtimeFetch, actionSecret: sessionSecret, goalFor });
 registerAgoraRoutes(app, { store, requireUser, optionalUser, param, now, goalFor });
 registerArenaRoutes(app);
+registerDuelRoutes(app, { store, webOrigin: publicWebUrl, clientIp: resolveClientIp });
 const discoveryService = registerDiscoveryRoutes(app, { store, requireUser, param, now, runtime });
 const sourcesService = registerSourcesRoutes(app, { store, requireUser, param, now, runtime, discoveryService });
 const sourcesRepoAccess = { repository: () => sourcesService.init() };
@@ -2440,8 +2443,8 @@ app.post('/api/flashcards/review', async (req: Request, res: Response) => {
   // see it — gradeToFsrs/SM-2 previously read different effective grades.
   const q = Math.round(Math.max(0, Math.min(5, Number(quality ?? 4))));
   const existing = (await store.listReviews(user.id)).find((r) => r.cardKey === String(cardKey));
-  // FSRS-5 (Sprint 2): legacy SM-2 rows migrate on first FSRS review (the
-  // scheduler seeds stability from the old interval). Target retention
+  // FSRS-6 (Phase 2B): legacy SM-2/FSRS-5 rows migrate on their first review
+  // (the scheduler seeds stability from the old interval). Target retention
   // tightens to 0.93 inside the final 30 days before the exam.
   const schedule = fsrsSchedule(gradeToFsrs(q), (existing as any) || {}, {
     targetRetention: fsrsTargetRetention(user.targetDate),
@@ -2454,7 +2457,8 @@ app.post('/api/flashcards/review', async (req: Request, res: Response) => {
     efactor: legacy.efactor, intervalDays: schedule.intervalDays, repetitions: schedule.repetitions,
     difficulty: schedule.difficulty, stability: schedule.stability, state: schedule.state,
     lastReviewAt: schedule.lastReviewAt, elapsedDays: schedule.elapsedDays,
-    nextDueAt: schedule.nextDueAt, lastQuality: q, updatedAt: now(),
+    nextDueAt: schedule.nextDueAt, lastQuality: q,
+    lapses: schedule.lapses, fsrsVersion: 6, updatedAt: now(),
   });
   const current = await store.getProgress(user.id, String(topicId));
   await store.saveProgress({
@@ -2512,10 +2516,10 @@ app.post('/api/mock-exams', async (req: Request, res: Response) => {
   const course = goalFor(user, rawCourse);
   const subject = String(req.body?.subject || 'all');
   const topic = String(req.body?.topic || 'all');
-  // Single-answer mock papers: MSQ items join the paper engine once submit()
-  // accepts number[] answers and gradeMock() applies zero negative marking.
-  let pool = filterQuestions({ course, source: 'all', subject, topic }).filter((q) => q.kind !== 'msq');
-  if (pool.length < 3) pool = filterQuestions({ course, source: 'all' }).filter((q) => q.kind !== 'msq');
+  // MSQ items now join the paper engine: submit() accepts number[] answers and
+  // gradeMock() applies zero negative marking on a wrong MSQ set.
+  let pool = filterQuestions({ course, source: 'all', subject, topic });
+  if (pool.length < 3) pool = filterQuestions({ course, source: 'all' });
   const count = Math.max(3, Math.min(30, Number(req.body?.count || 10)));
   const id = randomUUID();
   const questions = seededShuffle(pool, id).slice(0, Math.min(count, pool.length));
@@ -2561,12 +2565,21 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
   const mock = await store.getMock(param(req.params.id));
   if (!mock || mock.ownerId !== user.id) return res.status(404).json({ error: 'Mock exam not found' });
   if (mock.status === 'submitted') return res.json({ result: mock.result, review: reviewOf(mock), autopsy: mock.result?.autopsy || null });
-  // Sanitize: only known question ids, integer option indexes in range, else skipped.
+  // Sanitize: only known question ids, valid option selections per kind
+  // (MCQ: one integer; MSQ: unique sorted integer set), else skipped.
   const rawAnswers = (req.body?.answers && typeof req.body.answers === 'object') ? req.body.answers : {};
-  const answers: Record<string, number | null> = {};
+  const answers: Record<string, number | number[] | null> = {};
   for (const q of mock.questions || []) {
     const value = rawAnswers[q.id];
-    answers[q.id] = Number.isInteger(value) && value >= 0 && value < (q.options?.length || 0) ? value : null;
+    const max = q.options?.length || 0;
+    if (q.kind === 'msq') {
+      const picked = Array.isArray(value)
+        ? [...new Set(value.filter((v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < max))] as number[]
+        : [];
+      answers[q.id] = picked.length ? picked.sort((a, b) => a - b) : null;
+    } else {
+      answers[q.id] = Number.isInteger(value) && value >= 0 && value < max ? value : null;
+    }
   }
   const timeUsedSec = Math.max(0, Number(req.body?.timeUsedSec || 0));
   // Per-question pace (Sprint 2 autopsy): only known question ids, capped at
@@ -2581,14 +2594,14 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
     if (Number.isFinite(seconds) && seconds >= 0) timeSpentSec[qid] = Math.min(totalSec, Math.round(seconds));
   }
   const grade = gradeMock(
-    (mock.questions || []).map((q: any) => ({ id: q.id, answer: q.answer, marks: q.marks || 1 })),
+    (mock.questions || []).map((q: any) => ({ id: q.id, answer: q.answer, answers: q.answers, kind: q.kind, marks: q.marks || 1 })),
     answers,
   );
   const pct = grade.maxMarks ? Math.round((Math.max(0, grade.score) / grade.maxMarks) * 100) : 0;
   const autopsy = mockAutopsy(
     (mock.questions || []).map((q: any, i: number) => {
       const row = grade.perQuestion[i] || ({} as any);
-      return { id: q.id, subject: q.subject, topic: q.topic, marks: q.marks || 1, isCorrect: Boolean(row.isCorrect), skipped: Boolean(row.skipped) };
+      return { id: q.id, subject: q.subject, topic: q.topic, marks: q.marks || 1, kind: q.kind, isCorrect: Boolean(row.isCorrect), skipped: Boolean(row.skipped) };
     }),
     timeSpentSec,
     { minutes: mock.config?.minutes },
@@ -2609,8 +2622,12 @@ app.post('/api/mock-exams/:id/submit', async (req: Request, res: Response) => {
       id: randomUUID(), ownerId: user.id, questionId: canonical.id,
       topicId: topicIdForQuestion(canonical.course, canonical.topic),
       subject: canonical.subject, topic: canonical.topic, question: canonical.question,
-      learnerAnswer: row.selected === null ? '(skipped)' : canonical.options[row.selected] || '(invalid)',
-      correctAnswer: canonical.options[canonical.answer],
+      learnerAnswer: Array.isArray(row.selected)
+        ? row.selected.map((i: number) => canonical.options[i]).filter(Boolean).join(' · ') || '(invalid)'
+        : row.selected === null ? '(skipped)' : canonical.options[row.selected] || '(invalid)',
+      correctAnswer: (canonical.answers && canonical.answers.length
+        ? [...new Set(canonical.answers)].sort((a, b) => a - b)
+        : [canonical.answer]).map((i) => canonical.options[i]).join(' · '),
       explanation: canonical.explanation, misconception: 'Recheck the governing definition under time pressure.',
       createdAt: now(), source: 'mock-exam',
     });
@@ -2632,7 +2649,7 @@ function autopsyForMock(mock: any) {
   return mockAutopsy(
     (mock.questions || []).map((q: any) => {
       const row: any = gradeRows.get(q.id) || {};
-      return { id: q.id, subject: q.subject, topic: q.topic, marks: q.marks || 1, isCorrect: Boolean(row.isCorrect), skipped: Boolean(row.skipped) };
+      return { id: q.id, subject: q.subject, topic: q.topic, marks: q.marks || 1, kind: q.kind, isCorrect: Boolean(row.isCorrect), skipped: Boolean(row.skipped) };
     }),
     mock.result?.timeSpentSec || {},
     { minutes: mock.config?.minutes },
@@ -2648,7 +2665,31 @@ app.get('/api/mock-exams/:id/autopsy', async (req: Request, res: Response) => {
   if (!mock || mock.ownerId !== user.id) return res.status(404).json({ error: 'Mock exam not found' });
   const autopsy = autopsyForMock(mock);
   if (!autopsy) return res.status(409).json({ error: 'Submit the paper first — the autopsy needs a graded attempt.' });
-  res.json({ mockId: mock.id, result: mock.result, autopsy });
+  // Misses are pre-joined with their repair context so "Send misses to
+  // Undertow" is one tap (POST /api/flashcards/mint) instead of a second fetch.
+  const rows = new Map((mock.result?.perQuestion || []).map((row: any) => [row.id, row]));
+  const misses = (mock.questions || []).flatMap((q: any) => {
+    const row: any = rows.get(q.id);
+    if (!row || row.isCorrect || row.skipped) return [];
+    const key: number[] = Array.isArray(row.correctAnswers) && row.correctAnswers.length
+      ? row.correctAnswers
+      : q.kind === 'msq' && Array.isArray(q.answers) && q.answers.length
+        ? [...new Set<number>(q.answers)].sort((a: number, b: number) => a - b)
+        : [q.answer];
+    return [{
+      id: q.id,
+      question: q.question,
+      subject: q.subject,
+      topic: q.topic,
+      topicId: topicIdForQuestion(mock.course, q.topic),
+      selected: row.selected ?? null,
+      correctIndices: key,
+      correctAnswer: key.map((i: number) => q.options?.[i]).filter(Boolean).join(' · '),
+      explanation: q.explanation || '',
+      marksLost: row.delta ?? 0,
+    }];
+  });
+  res.json({ mockId: mock.id, result: mock.result, autopsy, misses });
 });
 
 /**

@@ -531,7 +531,7 @@ const EXTRA_SEED_FLAWS: SeedFlaw[] = [
   },
   {
     id: 'seed-flaw-web-not-in-null', authorId: 'eduswarm-seed', authorName: 'EduSwarm',
-    goal: 'web-dev', kind: 'seed', topicId: 'web-dev-data-and-persistence-sql-querying-in-depth-joins-ctes-and-window-functions', buggyLine: 2,
+    goal: 'web-dev', kind: 'seed', topicId: 'web-dev-data-and-persistence-sql-querying-in-depth-joins-ctes-and-window-functions', buggyLine: 3,
     title: 'The clean list that came back empty',
     lines: [
       'SELECT u.name',

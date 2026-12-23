@@ -1,8 +1,12 @@
 /**
- * Client mirror of the server's FSRS-5 scheduler (apps/api/src/intelligence.ts).
- * Used only to preview "when will this card return" on the grade buttons —
- * the server remains the authority that schedules for real.
+ * Client mirror of the server's FSRS-6 scheduler (apps/api/src/intelligence.ts).
+ * Used only to preview "when will this card return" on the grade buttons and
+ * card stack depth labels — the server remains the authority that schedules.
+ *
+ * Pinned explicitly to ts-fsrs's FSRS-6 model (21 params, w20 = decay) so the
+ * preview can never drift onto FSRS-7's 34-param defaults.
  */
+import { FSRS6Model, FSRS6_DEFAULT_WEIGHTS, computeDecayFactor } from 'ts-fsrs/models/fsrs-6';
 
 export type FsrsPreviewState = {
   difficulty?: number;
@@ -15,10 +19,10 @@ export type FsrsPreviewState = {
   updatedAt?: string;
 };
 
-const W = [
-  0.4072, 0.9427, 0.8773, 1.0014, 1.8722, 0.1666, 1.5866, 0.2565, 1.679, 0.2386,
-  1.7208, 0.3136, 2.3065, 0.5623, 0.4874, 1.5607, 0.7218, 2.3405, 1.2279,
-];
+const model = FSRS6Model.create({
+  config: { weights: [...FSRS6_DEFAULT_WEIGHTS], enableShortTerm: false, numRelearningSteps: 0 },
+});
+const decay = computeDecayFactor(FSRS6_DEFAULT_WEIGHTS);
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -30,12 +34,20 @@ export function qualityToFsrsGrade(quality: number): number {
   return 3;
 }
 
-export function fsrsIntervalDays(stability: number, targetRetention = 0.9): number {
-  return Math.max(0.05, 9 * Math.max(0.01, stability) * (1 / clamp(targetRetention, 0.5, 0.99) - 1));
+/** Current recall probability at `elapsedDays` for a given stability. */
+export function fsrsRetrievability(elapsedDays: number, stability: number): number {
+  const s = Math.max(0.01, Number(stability) || 0.01);
+  const t = Math.max(0, Number(elapsedDays) || 0);
+  return model.forgettingCurve({ stability: s, difficulty: 5 }, t);
 }
 
-function initialDifficulty(grade: number): number {
-  return clamp(W[4] - Math.exp(W[5] * (grade - 3)) + 1, 1, 10);
+/** Interval (days) at a target retention — exact inverse of the FSRS-6 curve
+ *  above the 0.05-day floor (below it the floor wins). */
+export function fsrsIntervalDays(stability: number, targetRetention = 0.9): number {
+  const s = Number.isFinite(Number(stability)) ? Math.max(0.01, Number(stability)) : 0.01;
+  const r = Number.isFinite(Number(targetRetention)) ? clamp(Number(targetRetention), 0.5, 0.99) : 0.9;
+  const days = (s / decay.factor) * (Math.pow(r, 1 / decay.decay) - 1);
+  return Math.max(0.05, days);
 }
 
 /** Preview the next interval (days) if this card is graded `quality` right now. */
@@ -44,27 +56,19 @@ export function fsrsPreviewIntervalDays(card: FsrsPreviewState, quality: number,
   const hasStability = Number(card.stability) > 0;
   const stability = hasStability ? Math.max(0.01, Number(card.stability)) : Math.max(0.5, Number(card.intervalDays) || 1);
   const difficulty = Number(card.difficulty) > 0 ? clamp(Number(card.difficulty), 1, 10) : 5;
-  if (!hasStability && !card.state) {
-    return fsrsIntervalDays(Math.max(0.01, W[grade - 1]), targetRetention);
-  }
-  if (!hasStability && card.state === 'new') {
-    return fsrsIntervalDays(Math.max(0.01, W[grade - 1]), targetRetention);
-  }
+  const repetitions = (Number(card.repetitions) || 0) + 1;
   const last = card.lastReviewAt || card.updatedAt;
   const elapsed = last ? Math.max(0, (Date.now() - new Date(last).getTime()) / 86_400_000) : 0;
-  const retrievability = Math.pow(1 + elapsed / (9 * stability), -1);
-  let nextStability: number;
-  if (elapsed < 1 && (card.state === 'learning' || card.state === 'new')) {
-    nextStability = Math.max(0.01, stability * Math.exp((grade === 1 ? W[18] : W[17]) * (grade - 3)));
-  } else if (grade === 1) {
-    nextStability = Math.max(0.01, W[11] * Math.pow(difficulty, -W[12]) * (Math.pow(stability + 1, W[13]) - 1) * Math.exp(W[14] * (1 - retrievability)));
-  } else {
-    const hardPenalty = grade === 2 ? W[15] : 1;
-    const easyBonus = grade === 4 ? W[16] : 1;
-    nextStability = Math.max(0.01, stability * (Math.exp(W[8]) * (11 - difficulty) * Math.pow(stability, -W[9]) * (Math.exp(W[10] * (1 - retrievability)) - 1) * hardPenalty * easyBonus + 1));
-  }
-  void initialDifficulty;
-  return fsrsIntervalDays(nextStability, targetRetention);
+  const retrievability = fsrsRetrievability(elapsed, stability);
+  const priorState = card.state || (hasStability || repetitions > 1 ? 'review' : 'new');
+  // Legacy SM-2 rows migrate with the seeded stability/difficulty rather than
+  // resetting to new (mirrors the server exactly).
+  const memoryState = !hasStability && priorState === 'new' ? null : { stability, difficulty };
+  const next = model.step({ memoryState, rating: grade as 1 | 2 | 3 | 4, elapsedDays: elapsed, retrievability });
+  // Mirror the server: Again is a 10-minute relearning step, never a
+  // multi-hour wait (PLATFORM.md; the grade bar reads 10m · 2d · 6d · 14d).
+  const scheduled = fsrsIntervalDays(Math.max(0.01, next.stability), targetRetention);
+  return grade === 1 ? Math.min(scheduled, 10 / 1440) : scheduled;
 }
 
 /** Human label for an interval in days ("in 40 minutes", "in 3 days"). */

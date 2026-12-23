@@ -12,6 +12,8 @@ export type StoredUser = {
   goals: Array<Record<string, unknown>>; activeGoal?: string; createdAt: string; updatedAt: string;
   /** Bearer revocation epoch (audit M3): bearer tokens carry `tv`; logout increments this. Absent on legacy rows = 0. */
   tokenVersion?: number;
+  /** Arena contest opt-in (Phase 2B): device-local for guests, persisted here when signed in. */
+  contestNotify?: boolean;
   /** Persistent XP balance (item 1): authoritative once set. Lazily
    *  backfilled from historical XP activities (+ legacy discussion fold)
    *  on first read/adjust so a retention-windowed activity list can never
@@ -52,6 +54,31 @@ export type StoredReview = {
   difficulty?: number; stability?: number;
   state?: 'new' | 'learning' | 'review' | 'relearning';
   lastReviewAt?: string | null; elapsedDays?: number;
+  /** FSRS-6 upgrade (Phase 2B): additive so pre-2B rows stay valid. */
+  lapses?: number;
+  fsrsVersion?: 6;
+};
+/**
+ * A completed Friendly Duel run (Phase 2B). Compact by design: parallel
+ * integer arrays instead of verbose subdocuments, so MongoDB M0 stays small.
+ * `expiresAt` is swept by a 30-day TTL index in MongoRedisStore and lazily
+ * checked in MemoryStore.
+ */
+export type StoredDuelRun = {
+  id: string;
+  seed: string;
+  w: 'gate-cs' | 'web-dev' | 'ai-ml';
+  f: 'mixed' | 'flaw' | 'trace' | 'concept';
+  p: 'chill' | 'blitz';
+  name: string;
+  score: number;
+  ms: number;
+  /** Cumulative ms per round (5 ints). */
+  t: number[];
+  /** 1 or 0 per round (5 ints). */
+  ok: number[];
+  createdAt: string;
+  expiresAt: Date;
 };
 export type StoredMisconception = {
   id: string; topicId: string; concept: string; misconception: string;
@@ -417,6 +444,8 @@ export interface Store {
   saveAnnotation(annotation: StoredAnnotation): Promise<StoredAnnotation>;
   listAnnotations(anchorType: string, anchorId: string, prefix?: boolean): Promise<StoredAnnotation[]>;
   deleteAnnotation(ownerId: string, id: string): Promise<void>;
+  saveDuelRun(run: StoredDuelRun): Promise<StoredDuelRun>;
+  getDuelRun(id: string): Promise<StoredDuelRun | null>;
   saveDuel(duel: StoredDuel): Promise<StoredDuel>;
   getDuel(id: string): Promise<StoredDuel | null>;
   listDuels(limit?: number): Promise<StoredDuel[]>;
@@ -475,6 +504,7 @@ class MemoryStore implements Store {
   private annotations = new Map<string, StoredAnnotation>();
   private duels = new Map<string, StoredDuel>();
   private duelTests = new Map<string, StoredDuelTest>();
+  private duelRuns = new Map<string, StoredDuelRun>();
   private sharedKits = new Map<string, StoredSharedKit>();
   private agoraPosts = new Map<string, StoredAgoraPost>();
   private flawComments = new Map<string, StoredFlawComment>();
@@ -926,6 +956,22 @@ class MemoryStore implements Store {
     const found = this.annotations.get(id);
     if (found?.ownerId === ownerId) this.annotations.delete(id);
   }
+  async saveDuelRun(r: StoredDuelRun) {
+    // Lazy sweep keeps MemoryStore parity with Mongo's TTL monitor without
+    // a background timer in tests.
+    const nowMs = Date.now();
+    for (const [key, entry] of this.duelRuns) {
+      if (new Date(entry.expiresAt).getTime() <= nowMs) this.duelRuns.delete(key);
+    }
+    this.duelRuns.set(r.id, r);
+    return r;
+  }
+  async getDuelRun(id: string) {
+    const row = this.duelRuns.get(id);
+    if (!row) return null;
+    if (new Date(row.expiresAt).getTime() <= Date.now()) { this.duelRuns.delete(id); return null; }
+    return row;
+  }
   async saveDuel(d: StoredDuel) { this.duels.set(d.id, d); return d; }
   async getDuel(id: string) { return this.duels.get(id) || null; }
   async listDuels(limit = 30) {
@@ -1155,6 +1201,9 @@ class MongoRedisStore implements Store {
     await this.safeIdx('annotations', { anchorType: 1, anchorId: 1, createdAt: -1 });
     await this.safeIdx('code_duels', { createdAt: -1 });
     await this.safeIdx('duel_tests', { duelId: 1, userId: 1 });
+    // Friendly Duel benchmarks (Phase 2B): 30-day TTL keeps M0 tiny.
+    await this.safeIdx('duel_runs', { id: 1 }, { unique: true });
+    await this.safeIdx('duel_runs', { expiresAt: 1 }, { expireAfterSeconds: 0 });
     await this.safeIdx('shared_kits', { slug: 1 }, { unique: true });
     await this.safeIdx('agora_posts', { createdAt: -1 });
     await this.safeIdx('agora_posts', { goal: 1, createdAt: -1 });
@@ -1630,6 +1679,8 @@ class MongoRedisStore implements Store {
     return await this.database.collection<StoredAnnotation>('annotations').find(query, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray();
   }
   async deleteAnnotation(ownerId: string, id: string) { await this.database.collection<StoredAnnotation>('annotations').deleteOne({ ownerId, id }); }
+  async saveDuelRun(r: StoredDuelRun) { await this.database.collection<StoredDuelRun>('duel_runs').replaceOne({ id: r.id }, r, { upsert: true }); return r; }
+  async getDuelRun(id: string) { return await this.database.collection<StoredDuelRun>('duel_runs').findOne({ id }, { projection: { _id: 0 } }); }
   async saveDuel(d: StoredDuel) { await this.database.collection<StoredDuel>('code_duels').replaceOne({ id: d.id }, d, { upsert: true }); return d; }
   async getDuel(id: string) { return await this.database.collection<StoredDuel>('code_duels').findOne({ id }, { projection: { _id: 0 } }); }
   async listDuels(limit = 30) {

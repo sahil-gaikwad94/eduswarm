@@ -14,6 +14,7 @@ import {
   registerArticleImages,
   robotsDisallows,
   stripCdata,
+  htmlNestingDepth,
 } from './reader.js';
 import type { ReaderArticle } from './reader.js';
 
@@ -258,4 +259,15 @@ test('pinning: nonstandard ports are rejected on the real resolution path', asyn
   await assert.rejects(() => guardedFetch('https://example.com:8443/x', { lookupFn }), /standard/);
   const ok = await assertPublicUrl('https://example.com:443/x', lookupFn);
   assert.equal(ok.hostname, 'example.com', 'explicit default port stays allowed');
+});
+
+// ------------------------------------------------------------- HTML depth guard
+
+test('html nesting guard counts real depth but ignores void tags, comments and raw text', () => {
+  assert.equal(htmlNestingDepth('<div><p>hi</p></div>'), 2);
+  assert.equal(htmlNestingDepth('<div><br><img src=x></div>'), 1);
+  assert.equal(htmlNestingDepth('<!-- <div><div><div> --><p>x</p>'), 1);
+  assert.equal(htmlNestingDepth('<script>if (a < b) { x("<div><div>"); }</script><p>x</p>'), 1, 'script bodies never count as tags');
+  assert.equal(htmlNestingDepth('<div/><section><hr></section>'), 1, 'self-closing tags do not nest');
+  assert.equal(htmlNestingDepth('<div>'.repeat(300) + '</div>'.repeat(300)), 300);
 });

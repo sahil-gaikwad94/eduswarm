@@ -1020,6 +1020,46 @@ export async function readBodyCapped(response: Response, maxBytes: number): Prom
   return Buffer.concat(chunks, total);
 }
 
+/**
+ * Cheap DOM-free nesting probe for fetched HTML.
+ *
+ * Defuddle parses with linkedom → htmlparser2 → domutils, whose recursive
+ * traversal overflows the stack (and goes quadratic) on pathologically nested
+ * documents. There is no non-breaking domutils upgrade, so guard the entry
+ * point instead: 256 levels is far beyond real article markup, and a page that
+ * exceeds it falls back to the regex tier rather than burning the request.
+ * Raw-text elements (script/style/textarea/title) are skipped so their code
+ * can never masquerade as tags.
+ */
+const MAX_HTML_DEPTH = 256;
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+const RAW_TEXT_TAGS = new Set(['script', 'style', 'textarea', 'title']);
+export function htmlNestingDepth(html: string): number {
+  let depth = 0;
+  let max = 0;
+  const re = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)([^>]*)>/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(html))) {
+    const [, closing, rawName, rest] = match;
+    if (!rawName) continue; // comment or doctype
+    const name = rawName.toLowerCase();
+    if (closing) {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (RAW_TEXT_TAGS.has(name)) {
+      // Jump past the raw-text body to the real closing tag.
+      const end = html.toLowerCase().indexOf(`</${name}`, re.lastIndex);
+      if (end >= 0) re.lastIndex = end;
+      continue;
+    }
+    if (VOID_TAGS.has(name) || /\/\s*$/.test(rest)) continue;
+    depth += 1;
+    if (depth > max) max = depth;
+  }
+  return max;
+}
+
 // ------------------------------------------------------------- image proxy
 
 const MAX_IMAGE_BYTES = 4_000_000;
@@ -1193,7 +1233,9 @@ export async function readArticle(
   // Tier 1 — Defuddle. Tier 2 — the publisher's own RSS/Atom full text.
   // Tier 3 — regex converter. Tier 4 — Trafilatura (runtime), only when
   // everything above stayed thin.
-  let article = await defuddleArticle(html, finalUrl);
+  // Pathological nesting is rejected before the DOM parser (domutils
+  // recursion): such pages fall through to the regex tier instead.
+  let article = htmlNestingDepth(html) > MAX_HTML_DEPTH ? null : await defuddleArticle(html, finalUrl);
   if (!article) {
     for (const feedUrl of feedLinks(html, finalUrl)) {
       try {

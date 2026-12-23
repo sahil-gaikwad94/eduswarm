@@ -164,11 +164,17 @@ export interface StudyPlan { goal: string; date: string; provider: string; total
 export interface QuizQuestion {
   id: string; course: string; source: string; year: number; subject: string; topic: string;
   difficulty: 'easy' | 'medium' | 'hard'; marks: number; question: string; options: string[]; answer: number; explanation: string;
+  /** 'msq' = select-all-that-apply. `answers` is the sorted key and `answer`
+   *  mirrors its first index for legacy readers; `distractorNotes` explains
+   *  wrong picks. All three are stripped before delivery (audit M2). */
+  kind?: 'mcq' | 'msq';
+  answers?: number[];
+  distractorNotes?: Partial<Record<number, string>>;
 }
 export interface MockResult {
   score: number; maxMarks: number; correct: number; wrong: number; skipped: number;
   accuracy: number; pct: number; timeUsedSec: number;
-  perQuestion: Array<{ id: string; selected: number | null; correctAnswer: number; isCorrect: boolean; skipped: boolean; marks: number; delta: number }>;
+  perQuestion: Array<{ id: string; selected: number | number[] | null; correctAnswer: number; correctAnswers?: number[]; isCorrect: boolean; skipped: boolean; marks: number; delta: number }>;
 }
 export interface Achievement { id: string; title: string; desc: string; unlocked: boolean; current: number; target: number; }
 export interface FlashcardDue { cardKey: string; topicId: string; question: string; answer: string; fresh: boolean; }

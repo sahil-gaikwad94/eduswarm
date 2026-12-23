@@ -8,6 +8,7 @@
  * Everything here is deterministic and testable without a database or LLM,
  * so the platform stays intelligent even when the agent runtime is offline.
  */
+import { FSRS6Model, FSRS6_DEFAULT_WEIGHTS, computeDecayFactor } from 'ts-fsrs/models/fsrs-6';
 
 export type AttemptLike = {
   questionId?: string;
@@ -121,14 +122,14 @@ export function levelForXp(xp: number): { level: number; into: number; needed: n
 
 export type Sm2State = { efactor: number; intervalDays: number; repetitions: number };
 
-// ------------------------------------------------------------- FSRS-5 (Sprint 2)
+// ------------------------------------------------------------- FSRS-6 (Phase 2B)
 //
-// FSRS-5 (open-spaced-repetition) models each card with Difficulty
-// D ∈ [1,10] and Stability S (days), with retrievability
-// R(t,S) = (1 + t/(9S))^-1. Grades are Again=1, Hard=2, Good=3, Easy=4.
-// The default 19-parameter set below is the published FSRS-5 default;
-// `fsrsSchedule` is a pure function of (grade, previous state, elapsed days,
-// target retention), so the whole memory model is unit-testable offline.
+// Pinned explicitly to FSRS-6 (21 parameters) through ts-fsrs's FSRS-6 model.
+// FSRS-6 generalizes the forgetting curve to R(t,S) = (1 + factor·t/S)^decay
+// where decay = −w20 and factor = 0.9^(1/decay) − 1. The default weights are
+// FSRS6_DEFAULT_WEIGHTS from ts-fsrs/models/fsrs-6 — never FSRS-7's defaults.
+// `fsrsSchedule` stays a pure synchronous function so the whole memory model
+// remains unit-testable offline.
 
 export type FsrsGrade = 1 | 2 | 3 | 4;
 export type FsrsCardState = 'new' | 'learning' | 'review' | 'relearning';
@@ -140,13 +141,28 @@ export type FsrsState = {
   lastReviewAt?: string | null;
 };
 
+/** @deprecated FSRS-5 weights kept for old callers/tests; the live scheduler
+ *  uses FSRS6_DEFAULT_WEIGHTS. */
 export const FSRS5_DEFAULTS: readonly number[] = [
   0.4072, 0.9427, 0.8773, 1.0014, 1.8722, 0.1666, 1.5866, 0.2565, 1.679, 0.2386,
   1.7208, 0.3136, 2.3065, 0.5623, 0.4874, 1.5607, 0.7218, 2.3405, 1.2279,
 ];
 
+/** FSRS-6 default parameters (21 weights, w20 is the decay). */
+export const FSRS6_DEFAULTS: readonly number[] = FSRS6_DEFAULT_WEIGHTS;
+
+const fsrs6Model = FSRS6Model.create({
+  config: { weights: [...FSRS6_DEFAULT_WEIGHTS], enableShortTerm: false, numRelearningSteps: 0 },
+});
+const fsrsDecayFactor = computeDecayFactor(FSRS6_DEFAULT_WEIGHTS);
+
 const clamp = (value: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, value));
 const round2 = (value: number) => Math.round(value * 100) / 100;
+/** Clamp that never propagates NaN: a non-finite input takes the fallback. */
+const clampFinite = (value: unknown, lo: number, hi: number, fallback: number) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback;
+};
 
 /** Map the web's historical SM-2 quality (Again 1 · Hard 3 · Good 4 · Easy 5) to an FSRS grade. */
 export function gradeToFsrs(quality: number): FsrsGrade {
@@ -157,11 +173,23 @@ export function gradeToFsrs(quality: number): FsrsGrade {
   return 3;
 }
 
-/** FSRS-5 forgetting curve: R(t, S) = (1 + t/(9S))^-1. */
-export function fsrsRetrievability(elapsedDays: number, stability: number): number {
+/** FSRS-6 forgetting curve for an arbitrary decay (one source of truth). */
+function forgettingCurveAt(elapsedDays: number, stability: number, decay: { factor: number; decay: number }): number {
   const s = Math.max(0.01, Number(stability) || 0.01);
   const t = Math.max(0, Number(elapsedDays) || 0);
-  return Math.pow(1 + t / (9 * s), -1);
+  return Math.pow(1 + (decay.factor * t) / s, decay.decay);
+}
+
+/** Interval (days) that lands on `retention` for an arbitrary decay. */
+function intervalDaysAt(stability: number, targetRetention: number, decay: { factor: number; decay: number }): number {
+  const s = Math.max(0.01, Number(stability) || 0.01);
+  const retention = clampFinite(targetRetention, 0.5, 0.99, 0.9);
+  return Math.max(0.05, (s / decay.factor) * (Math.pow(retention, 1 / decay.decay) - 1));
+}
+
+/** FSRS-6 forgetting curve, using the pinned FSRS-6 decay. */
+export function fsrsRetrievability(elapsedDays: number, stability: number): number {
+  return forgettingCurveAt(elapsedDays, stability, fsrsDecayFactor);
 }
 
 /**
@@ -176,39 +204,42 @@ export function fsrsTargetRetention(targetExamDate?: string | null, nowMs: numbe
   return days >= 0 && days <= 30 ? 0.93 : 0.9;
 }
 
-function fsrsInitialDifficulty(grade: FsrsGrade, w: readonly number[]): number {
-  return clamp(w[4] - Math.exp(w[5] * (grade - 3)) + 1, 1, 10);
-}
-
-function fsrsNextDifficulty(difficulty: number, grade: FsrsGrade, w: readonly number[]): number {
-  const next = difficulty - w[6] * (grade - 3);
-  const meanReverted = w[7] * fsrsInitialDifficulty(3, w) + (1 - w[7]) * next;
-  return clamp(meanReverted, 1, 10);
-}
-
 export type FsrsScheduleResult = FsrsState & {
   intervalDays: number;
   scheduledDays: number;
   nextDueAt: string;
   retrievability: number;
   elapsedDays: number;
+  lapses?: number;
 };
 
 /**
- * One FSRS-5 scheduling step.
+ * One FSRS-6 scheduling step (ts-fsrs FSRS-6 model).
  *
  * `prev` may be a legacy SM-2 row (efactor/intervalDays/repetitions): it is
  * migrated once — stability seeds from the old interval, difficulty from 5 —
- * so existing decks keep their_spacing instead of resetting to new.
+ * so existing decks keep their spacing instead of resetting to new.
  */
 export function fsrsSchedule(
   gradeInput: number,
-  prev: Partial<FsrsState> & Partial<Sm2State> & { updatedAt?: string } = {},
+  prev: Partial<FsrsState> & Partial<Sm2State> & { updatedAt?: string; lapses?: number } = {},
   options: { now?: Date; elapsedDays?: number; targetRetention?: number; weights?: readonly number[] } = {},
 ): FsrsScheduleResult {
-  const w = options.weights && options.weights.length >= 19 ? options.weights : FSRS5_DEFAULTS;
-  const grade = clamp(Math.round(gradeInput), 1, 4) as FsrsGrade;
+  // A NaN grade or retention must never poison the interval into
+  // `new Date(NaN).toISOString()` (a RangeError crash): fall back instead.
+  const grade = clampFinite(Math.round(Number(gradeInput)), 1, 4, 1) as FsrsGrade;
   const now = options.now || new Date();
+  // Caller-supplied FSRS-6 weights are honoured when they are a complete,
+  // finite 21-parameter set; otherwise the pinned defaults apply.
+  const customWeights = Array.isArray(options.weights)
+    && options.weights.length >= 21
+    && options.weights.every((weight) => Number.isFinite(Number(weight)))
+    ? options.weights.map(Number)
+    : null;
+  const model = customWeights
+    ? FSRS6Model.create({ config: { weights: customWeights, enableShortTerm: false, numRelearningSteps: 0 } })
+    : fsrs6Model;
+  const decay = customWeights ? computeDecayFactor(customWeights) : fsrsDecayFactor;
   const hasStability = Number.isFinite(Number(prev.stability)) && Number(prev.stability) > 0;
   const stability = hasStability ? Math.max(0.01, Number(prev.stability)) : Math.max(0.5, Number(prev.intervalDays) || 1);
   const difficulty = Number.isFinite(Number(prev.difficulty)) && Number(prev.difficulty) > 0
@@ -222,68 +253,53 @@ export function fsrsSchedule(
     elapsed = last ? Math.max(0, (now.getTime() - new Date(last).getTime()) / 86_400_000) : 0;
   }
   elapsed = Math.max(0, Number(elapsed) || 0);
-  const retrievability = fsrsRetrievability(elapsed, stability);
+  const retrievability = forgettingCurveAt(elapsed, stability, decay);
 
-  let nextDifficulty: number;
-  let nextStability: number;
-  let state: FsrsCardState;
   const priorState: FsrsCardState = prev.state || (hasStability || repetitions > 1 ? 'review' : 'new');
+  // A brand-new card has no memory state; legacy SM-2 rows migrate with the
+  // seeded stability/difficulty above rather than resetting to zero.
+  const memoryState = !hasStability && priorState === 'new' ? null : { stability, difficulty };
+  const next = model.step({ memoryState, rating: grade, elapsedDays: elapsed, retrievability });
+  const nextDifficulty = clamp(next.difficulty, 1, 10);
+  const nextStability = Math.max(0.01, next.stability);
 
-  if (!hasStability && priorState === 'new') {
-    // First review: initial difficulty/stability per grade (w0..w3).
-    nextDifficulty = fsrsInitialDifficulty(grade, w);
-    nextStability = Math.max(0.01, w[grade - 1]);
-    state = grade === 1 ? 'learning' : 'review';
-  } else {
-    nextDifficulty = fsrsNextDifficulty(difficulty, grade, w);
-    if (elapsed < 1 && (priorState === 'new' || priorState === 'learning')) {
-      // Same-day (short-term) review of a learning card: gentle adjustment.
-      // Review-state cards use the long-term formulas even when a short
-      // stability makes their interval land inside a day.
-      const factor = grade === 1
-        ? Math.exp(w[18] * (grade - 3))
-        : Math.exp(w[17] * (grade - 3));
-      nextStability = Math.max(0.01, stability * factor);
-      state = grade === 1 ? 'learning' : priorState === 'new' ? 'review' : priorState;
-    } else if (grade === 1) {
-      // Post-lapse stability from the FSRS-5 forgetting formula.
-      nextStability = Math.max(
-        0.01,
-        w[11] * Math.pow(difficulty, -w[12]) * (Math.pow(stability + 1, w[13]) - 1) * Math.exp(w[14] * (1 - retrievability)),
-      );
-      state = 'relearning';
-    } else {
-      const hardPenalty = grade === 2 ? w[15] : 1;
-      const easyBonus = grade === 4 ? w[16] : 1;
-      nextStability = Math.max(
-        0.01,
-        stability * (Math.exp(w[8]) * (11 - difficulty) * Math.pow(stability, -w[9]) * (Math.exp(w[10] * (1 - retrievability)) - 1) * hardPenalty * easyBonus + 1),
-      );
-      state = 'review';
-    }
-  }
+  let state: FsrsCardState;
+  if (grade === 1) state = memoryState ? 'relearning' : 'learning';
+  else state = 'review';
 
-  const targetRetention = clamp(options.targetRetention ?? 0.9, 0.5, 0.99);
-  // Invert R(t,S) = targetRetention → t = 9S(1/R − 1).
-  const intervalDays = Math.max(0.05, 9 * nextStability * (1 / targetRetention - 1));
-  const nextDueAt = new Date(now.getTime() + intervalDays * 86_400_000).toISOString();
+  const targetRetention = clampFinite(options.targetRetention, 0.5, 0.99, 0.9);
+  // Again is a relearning step, not a multi-hour wait: repair loops must stay
+  // tight (PLATFORM.md: "Again resurfaces within the hour"; the Arena grade
+  // bar shows 10m). The FSRS-6 memory state above is still the model's; only
+  // the due interval is capped.
+  const RELEARN_MINUTES = 10;
+  const scheduledInterval = intervalDaysAt(nextStability, targetRetention, decay);
+  const intervalDays = grade === 1 ? Math.min(scheduledInterval, RELEARN_MINUTES / 1440) : scheduledInterval;
+  // One representation for all three fields: intervalDays, scheduledDays and
+  // nextDueAt must describe the same interval (minute precision).
+  const preciseDays = Math.max(1 / 1440, Math.round(intervalDays * 1440) / 1440);
+  const nextDueAt = new Date(now.getTime() + preciseDays * 86_400_000).toISOString();
+  const lapses = Math.max(0, Number(prev.lapses) || 0) + (grade === 1 && memoryState ? 1 : 0);
   return {
     difficulty: round2(nextDifficulty),
     stability: round2(nextStability),
     state,
     repetitions,
     lastReviewAt: now.toISOString(),
-    intervalDays: round2(intervalDays),
-    scheduledDays: Math.max(0.05, Math.round(intervalDays * 100) / 100),
+    intervalDays: preciseDays,
+    scheduledDays: preciseDays,
     nextDueAt,
     retrievability: round2(retrievability),
     elapsedDays: round2(elapsed),
+    lapses,
   };
 }
 
-/** Interval (days) a card with this stability would be scheduled at a target retention. */
+/** Interval (days) a card with this stability would be scheduled at a target retention.
+ *  Exact inverse of the FSRS-6 forgetting curve above the 0.05-day floor; below it the
+ *  floor wins, so `R(interval(s, r), s) === r` only holds for intervals ≥ 0.05 days. */
 export function fsrsIntervalDays(stability: number, targetRetention = 0.9): number {
-  return Math.max(0.05, 9 * Math.max(0.01, stability) * (1 / clamp(targetRetention, 0.5, 0.99) - 1));
+  return intervalDaysAt(stability, targetRetention, fsrsDecayFactor);
 }
 
 export type FsrsLikeReview = {
@@ -453,7 +469,7 @@ export function streakInfo(dateKeys: string[], today = dateKey()): { current: nu
 
 // ------------------------------------------------------------- mock grading
 
-export type GradeInput = { id: string; answer: number; marks?: number };
+export type GradeInput = { id: string; answer: number; answers?: number[]; marks?: number; kind?: 'mcq' | 'msq' };
 export type MockGrade = {
   score: number;
   maxMarks: number;
@@ -461,11 +477,18 @@ export type MockGrade = {
   wrong: number;
   skipped: number;
   accuracy: number;
-  perQuestion: Array<{ id: string; selected: number | null; correctAnswer: number; isCorrect: boolean; skipped: boolean; marks: number; delta: number }>;
+  perQuestion: Array<{
+    id: string; selected: number | number[] | null; correctAnswer: number;
+    correctAnswers?: number[]; isCorrect: boolean; skipped: boolean; marks: number; delta: number;
+  }>;
 };
 
-/** GATE scheme: +marks on correct, −marks/3 on wrong, 0 on skip. */
-export function gradeMock(questions: GradeInput[], answers: Record<string, number | null>): MockGrade {
+/**
+ * GATE scheme: +marks on correct, −marks/3 on a wrong MCQ, 0 on skip.
+ * MSQ (Phase 2B): exact set match earns full marks, a wrong set earns 0
+ * negative marking (GATE MSQ has no partial or negative credit).
+ */
+export function gradeMock(questions: GradeInput[], answers: Record<string, number | number[] | null>): MockGrade {
   let score = 0;
   let maxMarks = 0;
   let correct = 0;
@@ -474,20 +497,25 @@ export function gradeMock(questions: GradeInput[], answers: Record<string, numbe
   const perQuestion = questions.map((q) => {
     const marks = q.marks || 1;
     maxMarks += marks;
-    const selected = answers[q.id] === undefined ? null : answers[q.id];
-    if (selected === null || selected === undefined) {
+    const isMsq = q.kind === 'msq' && Array.isArray(q.answers) && q.answers.length > 0;
+    const key = isMsq ? [...new Set(q.answers!)].sort((a, b) => a - b) : [q.answer];
+    const raw = answers[q.id];
+    const selected = raw === undefined ? null : raw;
+    if (selected === null || (Array.isArray(selected) && selected.length === 0)) {
       skipped += 1;
-      return { id: q.id, selected: null, correctAnswer: q.answer, isCorrect: false, skipped: true, marks, delta: 0 };
+      return { id: q.id, selected: null, correctAnswer: q.answer, ...(isMsq ? { correctAnswers: key } : {}), isCorrect: false, skipped: true, marks, delta: 0 };
     }
-    if (selected === q.answer) {
+    const mine = Array.isArray(selected) ? [...new Set(selected)].sort((a, b) => a - b) : [selected];
+    const matches = mine.length === key.length && mine.every((v, i) => v === key[i]);
+    if (matches) {
       correct += 1;
       score += marks;
-      return { id: q.id, selected, correctAnswer: q.answer, isCorrect: true, skipped: false, marks, delta: marks };
+      return { id: q.id, selected, correctAnswer: q.answer, ...(isMsq ? { correctAnswers: key } : {}), isCorrect: true, skipped: false, marks, delta: marks };
     }
     wrong += 1;
-    const delta = -(marks / 3);
+    const delta = isMsq ? 0 : -(marks / 3);
     score += delta;
-    return { id: q.id, selected, correctAnswer: q.answer, isCorrect: false, skipped: false, marks, delta: Math.round(delta * 100) / 100 };
+    return { id: q.id, selected, correctAnswer: q.answer, ...(isMsq ? { correctAnswers: key } : {}), isCorrect: false, skipped: false, marks, delta: Math.round(delta * 100) / 100 };
   });
   const attempted = correct + wrong;
   return {
@@ -747,6 +775,8 @@ export type AutopsyQuestionInput = {
   subject?: string;
   topic?: string;
   marks?: number;
+  /** MSQ misses carry no negative marking (GATE), so they never leak marks. */
+  kind?: 'mcq' | 'msq';
   isCorrect: boolean;
   skipped: boolean;
 };
@@ -809,7 +839,7 @@ export function mockAutopsy(
       quadrant = q.isCorrect ? (slow ? 'slow-correct' : 'fast-correct') : slow ? 'slow-wrong' : 'fast-wrong';
     }
     quadrants[quadrant] += 1;
-    const marksLost = !q.isCorrect && !q.skipped ? marks / 3 : 0;
+    const marksLost = !q.isCorrect && !q.skipped && q.kind !== 'msq' ? marks / 3 : 0;
     negativeLeakage += marksLost;
     if (quadrant === 'slow-wrong') {
       const key = q.topic || q.subject || 'General';
