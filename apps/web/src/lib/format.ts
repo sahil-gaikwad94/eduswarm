@@ -93,6 +93,18 @@ export function humanDate(iso?: string | null, opts?: { weekday?: boolean; year?
   });
 }
 
+/** Platform-aware shortcut label: ⌘ on Apple platforms, Ctrl+ elsewhere. */
+export function isApplePlatform(platform?: string): boolean {
+  const value = platform ?? (typeof navigator !== 'undefined' ? navigator.platform || '' : '');
+  return /mac|iphone|ipad|ipod/i.test(value);
+}
+
+export function formatShortcut(key: string, platform?: string): string {
+  const clean = String(key || '').trim();
+  if (!clean) return '';
+  return isApplePlatform(platform) ? `⌘${clean}` : `Ctrl+${clean}`;
+}
+
 /** Clipboard write with a boolean outcome (false = blocked; text stays selectable). */
 export async function copyText(text: string): Promise<boolean> {
   try {

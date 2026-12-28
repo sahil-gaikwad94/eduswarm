@@ -334,7 +334,7 @@ function mountPythonFiles(py) {
     var clean = normalizePath(path);
     if (!clean) return;
     var dir = clean.indexOf('/') >= 0 ? clean.slice(0, clean.lastIndexOf('/')) : '';
-    if (dir) py.FS.mkdirTree(PY_ROOT + '/' + dir);
+    if (dir) { try { py.FS.mkdirTree(PY_ROOT + '/' + dir); } catch (e) { /* exists already on remount */ } }
     py.FS.writeFile(PY_ROOT + '/' + clean, String(vfs[path]));
   });
 }

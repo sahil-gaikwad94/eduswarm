@@ -23,6 +23,14 @@ export const MEMBER_ROLES: Array<Exclude<SpaceRole, 'owner'>> = ['editor', 'view
 export type SpaceLevel = 'beginner' | 'intermediate' | 'advanced';
 export const SPACE_LEVELS: SpaceLevel[] = ['beginner', 'intermediate', 'advanced'];
 
+/** Phase 3 Space Studio: a space is either a widget board or a live simulator. */
+export type SpaceKind = 'widget_board' | 'live_simulator';
+export const SPACE_KINDS: SpaceKind[] = ['widget_board', 'live_simulator'];
+export type SimulatorPreset = 'binary-search' | 'sorting' | 'bfs-graph' | 'loss-curve';
+export const SIMULATOR_PRESETS: SimulatorPreset[] = ['binary-search', 'sorting', 'bfs-graph', 'loss-curve'];
+export const SPACE_WIDGET_KEYS = ['goal', 'due', 'missions', 'sources', 'builds', 'weak'] as const;
+export type SpaceWidgetKey = (typeof SPACE_WIDGET_KEYS)[number];
+
 /** The user-approved space configuration (what draftHash binds). */
 export type SpaceConfig = {
   title: string;
@@ -31,6 +39,12 @@ export type SpaceConfig = {
   level: SpaceLevel;
   weeklyMinutes: number;
   templateId?: string;
+  /** Phase 3 studio kind (absent = widget_board, the historical default). */
+  kind?: SpaceKind;
+  /** Ordered widget-board widget keys (widget_board spaces only). */
+  studioWidgets?: SpaceWidgetKey[];
+  /** Live simulator preset (live_simulator spaces only). */
+  simulatorPreset?: SimulatorPreset;
 };
 
 export type StoredSpace = SpaceConfig & {
@@ -144,6 +158,9 @@ export function cleanStringArray(value: unknown, maxItems: number, maxLength: nu
 export type SpaceConfigInput = {
   title?: unknown;
   goal?: unknown;
+  kind?: unknown;
+  studioWidgets?: unknown;
+  simulatorPreset?: unknown;
   domains?: unknown;
   level?: unknown;
   weeklyMinutes?: unknown;
@@ -180,6 +197,39 @@ export function normalizeSpaceConfig(input: SpaceConfigInput): { config: SpaceCo
     }
   }
   const templateId = typeof input.templateId === 'string' && input.templateId ? sanitizeText(input.templateId, 64) : undefined;
+  let kind: SpaceKind | undefined;
+  if (input.kind !== undefined) {
+    if (typeof input.kind !== 'string' || !(SPACE_KINDS as string[]).includes(input.kind)) {
+      issues.push('kind must be widget_board or live_simulator');
+    } else {
+      kind = input.kind as SpaceKind;
+    }
+  }
+  let studioWidgets: SpaceWidgetKey[] | undefined;
+  if (input.studioWidgets !== undefined) {
+    if (!Array.isArray(input.studioWidgets) || input.studioWidgets.length > SPACE_WIDGET_KEYS.length) {
+      issues.push('studioWidgets must list at most the known widget keys');
+    } else {
+      const cleaned: SpaceWidgetKey[] = [];
+      for (const entry of input.studioWidgets) {
+        if (typeof entry !== 'string' || !(SPACE_WIDGET_KEYS as readonly string[]).includes(entry)) {
+          issues.push(`unknown studio widget: ${String(entry)}`);
+          break;
+        }
+        if (!cleaned.includes(entry as SpaceWidgetKey)) cleaned.push(entry as SpaceWidgetKey);
+      }
+      studioWidgets = cleaned;
+    }
+  }
+  let simulatorPreset: SimulatorPreset | undefined;
+  if (input.simulatorPreset !== undefined) {
+    if (typeof input.simulatorPreset !== 'string' || !(SIMULATOR_PRESETS as string[]).includes(input.simulatorPreset)) {
+      issues.push('simulatorPreset must be binary-search, sorting, bfs-graph or loss-curve');
+    } else {
+      simulatorPreset = input.simulatorPreset as SimulatorPreset;
+    }
+  }
+  if ((kind === 'live_simulator' || (!kind && simulatorPreset)) && !simulatorPreset) simulatorPreset = 'binary-search';
   if (issues.length) return { issues };
   return {
     config: {
@@ -189,6 +239,9 @@ export function normalizeSpaceConfig(input: SpaceConfigInput): { config: SpaceCo
       level,
       weeklyMinutes,
       ...(templateId ? { templateId } : {}),
+      ...(kind ? { kind } : {}),
+      ...(studioWidgets ? { studioWidgets } : {}),
+      ...(simulatorPreset ? { simulatorPreset } : {}),
     },
   };
 }
@@ -201,6 +254,9 @@ export function snapshotOf(space: StoredSpace): SpaceSnapshot {
     level: space.level,
     weeklyMinutes: space.weeklyMinutes,
     ...(space.templateId ? { templateId: space.templateId } : {}),
+    ...(space.kind ? { kind: space.kind } : {}),
+    ...(space.studioWidgets ? { studioWidgets: [...space.studioWidgets] } : {}),
+    ...(space.simulatorPreset ? { simulatorPreset: space.simulatorPreset } : {}),
     sourceIds: [...space.sourceIds],
     status: space.status,
   };

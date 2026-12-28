@@ -20,7 +20,7 @@ import { SubjectShelf, buildSubjects } from '../components/SubjectShelf';
 import { BookPage } from './Book';
 
 export function Home() {
-  const { user, goal, topics, completed, mastery, dashboard, progress, switching, switchUniverse, choose, navigate, guest, openPalette } = useApp();
+  const { user, goal, topics, completed, mastery, dashboard, progress, switching, switchUniverse, choose, navigate, guest, openPalette, companionName } = useApp();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState('');
   const [openBook, setOpenBook] = useState<string | null>(null);
@@ -87,10 +87,10 @@ export function Home() {
     feedRows.push({ agent: 'Scout', text: `Ranked first: ${firstAction.title}`, onRun: () => navigate(firstAction.page, firstAction.topicId) });
   }
   if (forecast && forecast.projectedRetention !== null) {
-    feedRows.push({ agent: 'Dean', text: `Exam-day recall projected at ${forecast.projectedRetention}%`, onRun: () => navigate('progress') });
+    feedRows.push({ agent: companionName, text: `Exam-day recall projected at ${forecast.projectedRetention}%`, onRun: () => navigate('progress') });
   }
   if (streakDays > 0 && dashboard && !dashboard.streak.activeToday) {
-    feedRows.push({ agent: 'Dean', text: "Today's chain is still open — one crossing keeps it alive", onRun: () => navigate('plan') });
+    feedRows.push({ agent: companionName, text: "Today's chain is still open — one crossing keeps it alive", onRun: () => navigate('plan') });
   }
 
   return (

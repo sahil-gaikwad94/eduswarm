@@ -8,8 +8,7 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { Compartment, EditorState, RangeSetBuilder } from '@codemirror/state';
-import {
-  Decoration, EditorView, ViewPlugin, crosshairCursor, drawSelection, dropCursor,
+import { Decoration, EditorView, ViewPlugin, WidgetType, crosshairCursor, drawSelection, dropCursor,
   highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers,
   rectangularSelection, type DecorationSet, type ViewUpdate,
 } from '@codemirror/view';
@@ -29,6 +28,12 @@ export type FocusCodeEditorHandle = {
   focus: () => void;
   getValue: () => string;
   resetTo: (content: string) => void;
+  /** Companion choreography: wash lines + scroll them into view. */
+  highlightLines: (range: { fromLine: number; toLine: number; message?: string }) => void;
+  /** Ghost diff: show proposed replacement under the range with Accept/Reject. */
+  showInlineDiff: (diff: { fromLine: number; toLine: number; newText: string }) => void;
+  applyInlineDiff: () => void;
+  clearAgentMarkups: () => void;
 };
 
 export type FocusCodeEditorProps = {
@@ -43,21 +48,33 @@ export type FocusCodeEditorProps = {
   editableLines?: Array<[number, number]>;
   onRun?: () => void;
   onFocusChange?: (focused: boolean) => void;
+  /** Fired by the ghost-diff widget's Accept / Reject buttons. */
+  onInlineDiffDecision?: (decision: 'accept' | 'reject') => void;
   ariaLabel?: string;
   className?: string;
 };
 
-function languageFor(path: string) {
+/** Pure extension dispatch (unit-tested): TS files get the TS grammar. */
+export function languageExtensionFor(path: string): 'ts' | 'tsx' | 'js' | 'jsx' | 'py' | 'sql' | '' {
   const ext = String(path || '').toLowerCase().split('.').pop() || '';
+  if (ext === 'ts' || ext === 'tsx' || ext === 'js' || ext === 'jsx' || ext === 'py' || ext === 'sql') return ext;
+  return '';
+}
+
+function languageFor(path: string) {
+  const ext = languageExtensionFor(path);
   if (ext === 'py') return python();
   if (ext === 'sql') return sql();
+  if (ext === 'ts') return javascript({ typescript: true });
+  if (ext === 'tsx') return javascript({ typescript: true, jsx: true });
+  if (ext === 'jsx') return javascript({ jsx: true });
   return javascript();
 }
 
 const craftTheme = EditorView.theme({
   '&': { color: 'var(--ink)', backgroundColor: 'transparent', fontSize: '14px', height: '100%' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.55', overflow: 'auto' },
+  '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: 1.55, overflow: 'auto' },
   '.cm-content': { padding: '10px 0', caretColor: 'var(--sky-gold)' },
   '.cm-line': { padding: '0 10px' },
   '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--ink-3)', border: 'none', paddingLeft: '4px' },
@@ -105,8 +122,112 @@ function editableLineAccents(ranges: Array<[number, number]>) {
   }, { decorations: (plugin) => plugin.decorations });
 }
 
+/* ---------------------------------------------- companion choreography */
+
+type InlineDiffPayload = { fromLine: number; toLine: number; newText: string };
+type Choreography =
+  | { kind: 'highlight'; fromLine: number; toLine: number; message?: string }
+  | { kind: 'diff'; payload: InlineDiffPayload; onDecision: (d: 'accept' | 'reject') => void };
+
+class InlineDiffWidget extends WidgetType {
+  constructor(private readonly payload: InlineDiffPayload, private readonly onDecision: (d: 'accept' | 'reject') => void) {
+    super();
+  }
+  eq(other: InlineDiffWidget): boolean {
+    return other.payload.newText === this.payload.newText
+      && other.payload.fromLine === this.payload.fromLine
+      && other.payload.toLine === this.payload.toLine;
+  }
+  toDOM(): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'cm-inline-diff';
+    const head = document.createElement('div');
+    head.className = 'cm-inline-diff-head';
+    const title = document.createElement('span');
+    title.textContent = 'Companion suggestion';
+    const accept = document.createElement('button');
+    accept.type = 'button';
+    accept.className = 'cm-inline-diff-btn cm-inline-diff-accept';
+    accept.textContent = 'Accept (Mod-Enter)';
+    accept.addEventListener('click', () => this.onDecision('accept'));
+    const reject = document.createElement('button');
+    reject.type = 'button';
+    reject.className = 'cm-inline-diff-btn';
+    reject.textContent = 'Reject (Esc)';
+    reject.addEventListener('click', () => this.onDecision('reject'));
+    head.append(title, accept, reject);
+    const pre = document.createElement('pre');
+    pre.className = 'cm-inline-diff-text';
+    pre.textContent = this.payload.newText;
+    wrap.append(head, pre);
+    return wrap;
+  }
+  ignoreEvent(): boolean { return false; }
+}
+
+function highlightDecorations(view: EditorView, fromLine: number, toLine: number, message?: string): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  const doc = view.state.doc;
+  const start = Math.max(1, Math.min(fromLine, doc.lines));
+  const end = Math.max(start, Math.min(toLine, doc.lines));
+  for (let n = start; n <= end; n += 1) {
+    const line = doc.line(n);
+    builder.add(line.from, line.from, Decoration.line({ class: 'cm-agent-highlight' }));
+  }
+  if (message) {
+    const anchor = doc.line(start).to;
+    builder.add(anchor, anchor, Decoration.widget({
+      widget: new InlineDiffWidget(
+        { fromLine: start, toLine: end, newText: message },
+        () => { /* note-only widget: buttons dismiss via clear in workspace */ },
+      ),
+      side: 1,
+    }));
+  }
+  return builder.finish();
+}
+
+function inlineDiffDecorations(view: EditorView, payload: InlineDiffPayload, onDecision: (d: 'accept' | 'reject') => void): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  const doc = view.state.doc;
+  const start = Math.max(1, Math.min(payload.fromLine, doc.lines));
+  const end = Math.max(start, Math.min(payload.toLine, doc.lines));
+  for (let n = start; n <= end; n += 1) {
+    const line = doc.line(n);
+    builder.add(line.from, line.from, Decoration.line({ class: 'cm-inline-diff-old' }));
+  }
+  const anchor = doc.line(end).to;
+  builder.add(anchor, anchor, Decoration.widget({
+    widget: new InlineDiffWidget(payload, onDecision),
+    side: 1,
+  }));
+  return builder.finish();
+}
+
+/**
+ * Companion choreography provider: reads the mutable choreography ref on
+ * each decorations-facet evaluation so highlightLines / showInlineDiff take
+ * effect without remounting the editor.
+ */
+class ChoreographyPluginInstance {
+  view: EditorView;
+  constructor(view: EditorView) { this.view = view; }
+  update(update: ViewUpdate) { void update; }
+}
+
+function makeChoreographyPlugin(getChoreo: () => Choreography | null) {
+  return ViewPlugin.fromClass(ChoreographyPluginInstance as any, {
+    decorations: (inst: { view: EditorView }) => {
+      const choreo = getChoreo();
+      if (!choreo) return Decoration.none;
+      if (choreo.kind === 'highlight') return highlightDecorations(inst.view, choreo.fromLine, choreo.toLine, choreo.message);
+      return inlineDiffDecorations(inst.view, choreo.payload, choreo.onDecision);
+    },
+  });
+}
+
 export const FocusCodeEditor = forwardRef<FocusCodeEditorHandle, FocusCodeEditorProps>(function FocusCodeEditor({
-  value, onChange, fileKey, language, readOnly = false, editableLines = [], onRun, onFocusChange, ariaLabel, className,
+  value, onChange, fileKey, language, readOnly = false, editableLines = [], onRun, onFocusChange, onInlineDiffDecision, ariaLabel, className,
 }, ref) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -114,12 +235,42 @@ export const FocusCodeEditor = forwardRef<FocusCodeEditorHandle, FocusCodeEditor
   const fileKeyRef = useRef(fileKey);
   const lastValueRef = useRef(value);
   const readOnlyCompartment = useRef(new Compartment());
+  const choreoRef = useRef<Choreography | null>(null);
   const onChangeRef = useRef(onChange);
   const onRunRef = useRef(onRun);
   const onFocusRef = useRef(onFocusChange);
+  const onInlineDiffDecisionRef = useRef(onInlineDiffDecision);
   onChangeRef.current = onChange;
   onRunRef.current = onRun;
   onFocusRef.current = onFocusChange;
+  onInlineDiffDecisionRef.current = onInlineDiffDecision;
+
+  function applyPendingDiff(view: EditorView): void {
+    const pending = choreoRef.current;
+    if (!pending || pending.kind !== 'diff') return;
+    choreoRef.current = null;
+    const diff = pending.payload;
+    const doc = view.state.doc;
+    const fromLine = Math.max(1, Math.min(diff.fromLine, doc.lines));
+    const toLine = Math.max(fromLine, Math.min(diff.toLine, doc.lines));
+    const from = doc.line(fromLine).from;
+    const to = doc.line(toLine).to;
+    view.dispatch({
+      changes: { from, to, insert: diff.newText },
+      selection: { anchor: from + diff.newText.length },
+    });
+    view.focus();
+  }
+
+  function setChoreo(choreo: Choreography | null): void {
+    choreoRef.current = choreo;
+    // Force a decorations re-evaluation on the mounted view.
+    const view = viewRef.current;
+    if (view) {
+      const anchor = view.state.selection.main.head;
+      view.dispatch({ selection: { anchor } });
+    }
+  }
 
   const createState = (doc: string, key: string, locked: boolean, accents: Array<[number, number]>): EditorState => EditorState.create({
     doc,
@@ -140,8 +291,29 @@ export const FocusCodeEditor = forwardRef<FocusCodeEditorHandle, FocusCodeEditor
       crosshairCursor(),
       highlightActiveLine(),
       keymap.of([
-        // Before defaultKeymap: Mod-Enter is insertBlankLine there.
-        { key: 'Mod-Enter', run: () => { onRunRef.current?.(); return true; } },
+        // Before defaultKeymap: Mod-Enter accepts a pending ghost diff when
+        // one is showing, otherwise it is insertBlankLine there → Run.
+        {
+          key: 'Mod-Enter',
+          run: (view) => {
+            if (choreoRef.current?.kind === 'diff') {
+              applyPendingDiff(view);
+              onInlineDiffDecisionRef.current?.('accept');
+              return true;
+            }
+            onRunRef.current?.();
+            return true;
+          },
+        },
+        {
+          key: 'Escape',
+          run: (view) => {
+            if (choreoRef.current?.kind !== 'diff') return false;
+            setChoreo(null);
+            onInlineDiffDecisionRef.current?.('reject');
+            return true;
+          },
+        },
         ...closeBracketsKeymap,
         ...defaultKeymap,
         ...historyKeymap,
@@ -158,6 +330,8 @@ export const FocusCodeEditor = forwardRef<FocusCodeEditorHandle, FocusCodeEditor
         'aria-label': ariaLabel || `Code editor for ${key}`,
       }),
       readOnlyCompartment.current.of(EditorState.readOnly.of(locked)),
+      makeChoreographyPlugin(() => choreoRef.current),
+      accents.length ? editableLineAccents(accents) : [],
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           const next = update.state.doc.toString();
@@ -166,7 +340,6 @@ export const FocusCodeEditor = forwardRef<FocusCodeEditorHandle, FocusCodeEditor
         }
         if (update.focusChanged) onFocusRef.current?.(update.view.hasFocus);
       }),
-      accents.length ? editableLineAccents(accents) : [],
     ],
   });
 
@@ -230,13 +403,13 @@ export const FocusCodeEditor = forwardRef<FocusCodeEditorHandle, FocusCodeEditor
     },
     undo: () => {
       const view = viewRef.current;
-      if (!view || view.state.readOnly) return;
+      if (!view) return;
       undo(view);
       view.focus();
     },
     redo: () => {
       const view = viewRef.current;
-      if (!view || view.state.readOnly) return;
+      if (!view) return;
       redo(view);
       view.focus();
     },
@@ -247,6 +420,37 @@ export const FocusCodeEditor = forwardRef<FocusCodeEditorHandle, FocusCodeEditor
       if (!view || view.state.readOnly) return;
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: content } });
       view.focus();
+    },
+    highlightLines: (range) => {
+      const view = viewRef.current;
+      if (!view || view.state.readOnly) return;
+      const fromLine = Math.max(1, Math.min(range.fromLine, view.state.doc.lines));
+      const toLine = Math.max(fromLine, Math.min(range.toLine, view.state.doc.lines));
+      setChoreo({ kind: 'highlight', fromLine, toLine, message: range.message });
+      view.focus();
+    },
+    showInlineDiff: (diff) => {
+      const view = viewRef.current;
+      if (!view || view.state.readOnly) return;
+      const onDecision = (decision: 'accept' | 'reject') => {
+        if (decision === 'accept') {
+          applyPendingDiff(view);
+          onInlineDiffDecisionRef.current?.('accept');
+        } else {
+          choreoRef.current = null;
+          onInlineDiffDecisionRef.current?.('reject');
+        }
+      };
+      setChoreo({ kind: 'diff', payload: diff, onDecision });
+      view.focus();
+    },
+    applyInlineDiff: () => {
+      const view = viewRef.current;
+      if (!view) return;
+      applyPendingDiff(view);
+    },
+    clearAgentMarkups: () => {
+      setChoreo(null);
     },
   }), []);
 

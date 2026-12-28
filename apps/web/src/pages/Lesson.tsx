@@ -11,7 +11,7 @@ import {
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
 import { MODEL_TIMEOUT_MS, apiGet, apiPost, apiPut } from '../lib/api';
-import { BAND_LABEL, clamp, cx, masteryBand, safeExternalHref } from '../lib/format';
+import { BAND_LABEL, clamp, cx, formatShortcut, masteryBand, safeExternalHref } from '../lib/format';
 import { celebrate, originOf } from '../motion/celebrate';
 import { HoldButton, Ring } from '../motion/primitives';
 import { Banner, Button, Card, Empty, Mood, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
@@ -32,7 +32,7 @@ function readChecks(topicId: string): number[] {
 }
 
 export function Lesson() {
-  const { selected, pack, job, jobError, topics, completed, mastery, guest, start, activateEdition, complete, choose, navigate, requireAccount, clearJobError, openChat } = useApp();
+  const { selected, pack, job, jobError, topics, completed, mastery, guest, start, activateEdition, complete, choose, navigate, requireAccount, clearJobError, openChat, companionName } = useApp();
   const { toast } = useToast();
   const articleRef = useRef<HTMLElement>(null);
   const touchXRef = useRef<number | null>(null);
@@ -250,7 +250,7 @@ export function Lesson() {
     });
   };
 
-  /** A recall chip summons the Dean with the term as context. */
+  /** A recall chip summons the companion with the term as context. */
   const askAbout = useCallback((term: string) => {
     openChat({ topicId, passage: `Key term from this chapter: ${term}` });
   }, [openChat, topicId]);
@@ -262,7 +262,7 @@ export function Lesson() {
     articleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
-  /** Highlighted text becomes Dean context (select-to-learn, Sprint 1 slice). */
+  /** Highlighted text becomes companion context (select-to-learn, Sprint 1 slice). */
   const captureSelection = () => {
     const text = String(window.getSelection()?.toString() || '').trim().replace(/\s+/g, ' ');
     setSelText(text.length >= 8 ? text.slice(0, 3000) : '');
@@ -424,7 +424,7 @@ export function Lesson() {
             <XpPop amount={40} show={xpPop} />
           </div>
           <Button variant="ghost" size="sm" icon={<Sparkles size={14} />} onClick={() => openChat({ topicId })}>
-            Ask the Dean · Ctrl+J
+            Ask {companionName} · {formatShortcut('J')}
           </Button>
           <p className="plate-hint">{isComplete ? 'Lit. Re-read anytime — mastery still moves.' : 'Read, then hold the button to bank +40 XP.'}</p>
         </div>
@@ -801,7 +801,7 @@ export function Lesson() {
                 </header>
                 <div className="chip-row">
                   <Button size="sm" variant="soft" icon={<Sparkles size={14} />} onClick={() => openChat({ topicId, passage: selText || undefined })}>
-                    {selText ? 'Ask Dean about selection' : 'Ask the Dean in Swarm Chat'}
+                    {selText ? `Ask ${companionName} about selection` : `Ask ${companionName} in Ask`}
                   </Button>
                   <Button size="sm" variant="soft" icon={<BookOpen size={14} />} onClick={() => openChat({ topicId, tutorialIds: [topicId] })}>
                     Ask with this chapter attached
@@ -809,7 +809,7 @@ export function Lesson() {
                 </div>
                 {guest ? (
                   <div className="guest-box">
-                    <p className="muted">The Dean answers doubts anchored to this exact place for signed-in learners.</p>
+                    <p className="muted">{companionName} answers doubts anchored to this exact place for signed-in learners.</p>
                     <Button size="sm" onClick={() => requireAccount()}>Sign in free</Button>
                   </div>
                 ) : (
@@ -933,7 +933,7 @@ export function Lesson() {
         <div className="selection-bar" role="region" aria-label="Selected passage">
           <span className="selection-preview">{selText.length > 90 ? `${selText.slice(0, 90)}…` : selText}</span>
           <Button size="sm" icon={<Sparkles size={14} />} onClick={() => { openChat({ topicId, passage: selText }); setSelText(''); }}>
-            Ask Dean
+            Ask {companionName}
           </Button>
           <button type="button" className="icon-btn" aria-label="Dismiss selection" onClick={() => setSelText('')}>
             <X size={14} />

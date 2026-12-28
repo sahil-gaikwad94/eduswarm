@@ -9,6 +9,10 @@ export type SpaceLevel = 'beginner' | 'intermediate' | 'advanced';
 export type SpaceRole = 'owner' | 'editor' | 'viewer';
 export type SpaceStatus = 'draft' | 'active' | 'archived' | 'deleting' | 'deleted';
 
+export type SpaceKind = 'widget_board' | 'live_simulator';
+export type SimulatorPreset = 'binary-search' | 'sorting' | 'bfs-graph' | 'loss-curve';
+export type SpaceWidgetKey = 'goal' | 'due' | 'missions' | 'sources' | 'builds' | 'weak';
+
 export type SpaceConfig = {
   title: string;
   goal: string;
@@ -16,6 +20,10 @@ export type SpaceConfig = {
   level: SpaceLevel;
   weeklyMinutes: number;
   templateId?: string;
+  /** Phase 3 studio kind (absent = widget_board). */
+  kind?: SpaceKind;
+  studioWidgets?: SpaceWidgetKey[];
+  simulatorPreset?: SimulatorPreset;
 };
 
 export type StoredSpace = SpaceConfig & {

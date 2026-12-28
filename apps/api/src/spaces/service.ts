@@ -413,8 +413,9 @@ export class SpacesService {
       const merged: Record<string, unknown> = {
         title: space.title, goal: space.goal, domains: space.domains,
         level: space.level, weeklyMinutes: space.weeklyMinutes, templateId: space.templateId,
+        kind: space.kind, studioWidgets: space.studioWidgets, simulatorPreset: space.simulatorPreset,
       };
-      for (const key of ['title', 'goal', 'domains', 'level', 'weeklyMinutes', 'templateId']) {
+      for (const key of ['title', 'goal', 'domains', 'level', 'weeklyMinutes', 'templateId', 'kind', 'studioWidgets', 'simulatorPreset']) {
         if (patchInput[key] !== undefined) merged[key] = patchInput[key];
       }
       const normalized = normalizeSpaceConfig(merged);
@@ -434,6 +435,7 @@ export class SpacesService {
       const result = await repo.updateSpaceAtomic(space.id, expectedVersion, {
         title: cfg.title, goal: cfg.goal, domains: cfg.domains, level: cfg.level,
         weeklyMinutes: cfg.weeklyMinutes, templateId: cfg.templateId, sourceIds,
+        kind: cfg.kind, studioWidgets: cfg.studioWidgets, simulatorPreset: cfg.simulatorPreset,
         updatedAt: this.nowIso(),
       });
       if ('missing' in result) throw new SpacesError('Space not found.', 404, 'NOT_FOUND');

@@ -24,6 +24,8 @@ export type User = {
   profileCover?: string | null;
   /** Arena contest opt-in flag (persisted per account; guests stay device-local). */
   contestNotify?: boolean;
+  /** Learner-named companion + shell (Phase 1), mirrored from the server user row. */
+  preferences?: { companion?: { name: string; shellId: string }; preferredRuntime?: string };
   goals: Goal[];
   activeGoal?: string;
   createdAt: string;

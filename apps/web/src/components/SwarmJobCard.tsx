@@ -17,10 +17,10 @@ import { Card } from './primitives';
 
 export const SWARM_STAGES = [
   {
-    name: 'Dean',
-    short: 'Dean',
+    name: 'Companion',
+    short: 'Companion',
     role: 'Planner',
-    headline: 'Dean is mapping the plan',
+    headline: 'Your companion is mapping the plan',
     icon: GraduationCap,
     thoughts: [
       'Splitting the chapter into 16 readable parts…',
@@ -109,7 +109,7 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * 29;
 
 // Runtime agent names drift from pill labels ('Practice Author' vs
 // 'Practice Team', 'Runtime'/'Provider' fallbacks) — alias them so the
-// relay lights the right step instead of resetting to Dean.
+// relay lights the right step instead of resetting to partner.
 const ALIASES: Record<string, string> = {
   'practice author': 'practice team',
   runtime: 'dean',

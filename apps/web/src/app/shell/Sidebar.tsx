@@ -1,6 +1,6 @@
 /**
  * Desktop rail (5.0 Tide IA): the same four destinations as the mobile
- * dock, the universe (sea) switcher, the Ask-the-Dean action card, and a
+ * dock, the universe (sea) switcher, the Ask action card, and a
  * quiet Collections group (Progress/Spaces/Missions/Source Library) so
  * secondary routes stay discoverable on desktop without becoming peers.
  * Collapsible to icon-only, persisted.
@@ -90,7 +90,7 @@ function UniverseSwitcher() {
 }
 
 export function Sidebar() {
-  const { dashboard, guest, openSignIn, navigate } = useApp();
+  const { dashboard, guest, openSignIn, navigate, immersive } = useApp();
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; }
   });
@@ -115,6 +115,7 @@ export function Sidebar() {
   const practiceBadge = (dashboard?.dueReviews || 0) + (dashboard?.mistakes || 0) || undefined;
   const navProps = { collapsed, collapsedAnimating };
 
+  if (immersive) return null;
   return (
     <aside className={cx('sidebar', collapsed && 'collapsed')} aria-label="Primary navigation">
       <button type="button" className="brand-button" onClick={() => navigate('dashboard')} aria-label="eduSwarm home" title="Home">

@@ -1268,7 +1268,7 @@ export async function redeemPartnerDrop(
 
 export const STAT_GRID_ALLOWED = ['chapters_lit', 'attempts', 'commits_shipped', 'duels_won', 'bugs_caught', 'accuracy', 'total_xp', 'peak_streak', 'night_sessions', 'surge_best'] as const;
 
-export async function buildPublicProfile(store: Store, handleRaw: string, opts: { nowMs?: number } = {}) {
+export async function buildPublicProfile(store: Store, handleRaw: string, opts: { nowMs?: number; shippedBuilds?: unknown[] } = {}) {
   const handle = String(handleRaw || '').replace(/^@/, '').trim().toLowerCase();
   if (!handle) return null;
   let user = await store.getUserByHandle(handle);
@@ -1345,6 +1345,7 @@ export async function buildPublicProfile(store: Store, handleRaw: string, opts: 
     })),
     pinnedMedals: Array.isArray(user.pinnedMedals) ? user.pinnedMedals.slice(0, 3) : [],
     respectCount: Math.max(0, Number(user.respectCount || 0)),
+    shippedBuilds: Array.isArray(opts.shippedBuilds) ? opts.shippedBuilds.slice(0, 12) : [],
   };
 }
 

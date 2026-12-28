@@ -72,7 +72,7 @@ export function ArticleReader({
   /** Stack another article on top instead of leaving the app. */
   onOpenLink?: (href: string) => void;
 }) {
-  const { openChat, guest, topics, dashboard, choose } = useApp();
+  const { openChat, guest, topics, dashboard, choose, companionName } = useApp();
   const [article, setArticle] = useState<Article | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -469,7 +469,7 @@ export function ArticleReader({
             className="btn btn-primary btn-sm"
             onClick={() => { openChat({ passage: selection }); clearSelection(); }}
           >
-            <GraduationCap size={14} /> Ask Dean
+            <GraduationCap size={14} /> Ask {companionName}
           </button>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => void mintCard()}>
             <Layers size={14} /> Mint FSRS card

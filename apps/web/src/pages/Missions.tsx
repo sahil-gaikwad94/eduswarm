@@ -6,7 +6,7 @@
  * ever returns per-question correct flags.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
+import { FlaskConical,
   AlertTriangle, ArrowLeft, ArrowRight, BookOpen, Brain, Bug, Check, CheckCircle2, Code2, Compass, Eye, Lock, MessageSquare,
   Flame, Minus, Pause, Play, Plus, RefreshCw, ShieldAlert, Sparkles, Target, Wrench, X, Zap,
 } from 'lucide-react';
@@ -23,6 +23,7 @@ import { Sheet } from '../motion/primitives';
 import { Bar, Ring } from '../motion/primitives';
 import { Banner, Button, Card, Empty, Input, RadioGroup, Select, Skeleton, Textarea, useToast } from '../components/primitives';
 import type { StoredSource } from '../components/sources/types';
+import { SpaceStudio } from '../features/spaces/SpaceStudio';
 
 const KIND_ICON: Record<StepKind, typeof BookOpen> = {
   learn: BookOpen, retrieve: Brain, explain: MessageSquare, implement: Code2, debug: Bug,
@@ -32,7 +33,7 @@ const KIND_ICON: Record<StepKind, typeof BookOpen> = {
 const ACTIONABLE = new Set(['ready', 'in_progress', 'needs_revision', 'awaiting_submission', 'submitted']);
 const SKIP_REASONS = ['Too easy', 'Too hard', 'Not relevant', 'Out of time'] as const;
 
-type View = { kind: 'list' } | { kind: 'detail'; id: string };
+type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'studio'; id: string };
 
 function statusPill(status: string) {
   const tone = status === 'completed' ? 'pill pill-success'
@@ -84,6 +85,8 @@ export function MissionsPage() {
   const { guest, openSignIn } = useApp();
   const [view, setView] = useState<View>(() => {
     try {
+      const studioPending = sessionStorage.getItem('eduswarm.openSpaceStudioId');
+      if (studioPending) { sessionStorage.removeItem('eduswarm.openSpaceStudioId'); return { kind: 'studio', id: studioPending }; }
       const pending = sessionStorage.getItem('eduswarm.pendingMissionId');
       if (pending) { sessionStorage.removeItem('eduswarm.pendingMissionId'); return { kind: 'detail', id: pending }; }
     } catch { /* private mode */ }
@@ -105,12 +108,15 @@ export function MissionsPage() {
   if (view.kind === 'detail') {
     return <MissionDetail missionId={view.id} onBack={() => setView({ kind: 'list' })} onOpenMission={(id) => setView({ kind: 'detail', id })} />;
   }
-  return <MissionList onOpen={(id) => setView({ kind: 'detail', id })} />;
+  if (view.kind === 'studio') {
+    return <SpaceStudio spaceId={view.id} onBack={() => setView({ kind: 'list' })} />;
+  }
+  return <MissionList onOpen={(id) => setView({ kind: 'detail', id })} onOpenStudio={(id) => setView({ kind: 'studio', id })} />;
 }
 
 /* ------------------------------------------------------------------- list */
 
-function MissionList({ onOpen }: { onOpen: (id: string) => void }) {
+function MissionList({ onOpen, onOpenStudio }: { onOpen: (id: string) => void; onOpenStudio: (spaceId: string) => void }) {
   const { spaces, activeSpaceId, refreshSpaces, navigate, dashboard } = useApp();
   const { toast } = useToast();
   const [items, setItems] = useState<MissionListItem[]>([]);
@@ -265,6 +271,9 @@ function MissionList({ onOpen }: { onOpen: (id: string) => void }) {
         <div className="sm-actions">
           {dashboard?.streak?.current ? <span className="h6-streak"><Flame size={13} aria-hidden /> {dashboard.streak.current}-day streak</span> : null}
           <Button icon={<Plus size={16} aria-hidden />} aria-expanded={showCreate} onClick={() => setShowCreate((v) => !v)}>New Mission</Button>
+          {spaces.length > 0 && (
+            <Button variant="secondary" icon={<FlaskConical size={16} aria-hidden />} onClick={() => onOpenStudio(spaceId || spaces.find((s) => s.id === activeSpaceId)?.id || spaces[0].id)}>Open Studio</Button>
+          )}
         </div>
       </div>
 

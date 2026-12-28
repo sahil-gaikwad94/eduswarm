@@ -358,7 +358,7 @@ export function ArticleReaderSheet({ card, saved, onClose, onSave, onDiscuss, on
                   {saved ? 'Saved' : 'Save'}
                 </button>
                 <button type="button" className="craft-action quiet" onClick={() => onDiscuss(card)}>
-                  <MessageCircle size={13} aria-hidden /> Ask the Dean
+                  <MessageCircle size={13} aria-hidden /> Ask your companion
                 </button>
                 {card.kind !== 'job' && (
                   <button type="button" className="craft-action quiet" onClick={() => onBuild(card)}>

@@ -130,7 +130,7 @@ export function FeedCard({ card, topics, universeTitle, collapsing, onOpen, onSa
               </button>
             )}
             <button type="button" className="craft-action quiet" onClick={(event) => { event.stopPropagation(); onDiscuss(card); }}>
-              <MessageCircle size={12} aria-hidden /> Ask the Dean
+              <MessageCircle size={12} aria-hidden /> Ask your companion
             </button>
           </div>
           <div className="craft-card-tools">

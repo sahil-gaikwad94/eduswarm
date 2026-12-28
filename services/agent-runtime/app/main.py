@@ -2303,6 +2303,10 @@ class ChatRequest(BaseModel):
     tutorial_context: list[dict[str, Any]] = Field(default_factory=list)
     # Craft card / workspace context: bounded and redacted by ChatTurn.clean().
     workspace_context: dict[str, Any] = Field(default_factory=dict)
+    # Phase 1: server-built awareness packet + learner-named companion.
+    # Optional so older Express payloads still validate.
+    awareness: dict[str, Any] = Field(default_factory=dict)
+    companion: dict[str, Any] | None = None
 
 
 
@@ -2357,6 +2361,25 @@ class CraftBuildPlanRequest(BaseModel):
     level: str = Field(default="beginner", max_length=30)
 
 
+class CraftBuildProjectRequest(BaseModel):
+    """Phase 2 build planner: propose (mode=propose) or lazy-expand one milestone."""
+
+    mode: str = Field(default="propose", pattern="^(propose|expand)$")
+    prompt: str = Field(default="", max_length=4000)
+    title: str = Field(default="", max_length=200)
+    goal: str = Field(default="gate-cs", max_length=120)
+    level: str = Field(default="beginner", max_length=30)
+    runtime: str = Field(default="", max_length=30)
+    inspectorMode: str = Field(default="", max_length=30)
+    awareness: dict[str, Any] = Field(default_factory=dict)
+    catalogSeed: dict[str, Any] | None = None
+    sourceRef: dict[str, Any] | None = None
+    milestone: dict[str, Any] | None = None
+    adrs: list[dict[str, Any]] = Field(default_factory=list, max_length=12)
+    vfsManifest: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
+    misconceptions: list[dict[str, Any]] = Field(default_factory=list, max_length=12)
+
+
 class FeynmanRequest(BaseModel):
     topic_id: str = Field(min_length=1, max_length=200)
     topic_title: str = Field(default="this topic", max_length=300)
@@ -2381,6 +2404,7 @@ def chat(request: ChatRequest):
                 hint_level=request.hint_level,
                 attachments=request.attachments, tutorial_context=request.tutorial_context,
                 workspace_context=request.workspace_context,
+                awareness=request.awareness, companion=request.companion or {},
             )
             demo_stream = SandboxDemoStream()
             for event in run_chat(turn, OpenRouterRag()):
@@ -2508,6 +2532,29 @@ def craft_build_plan(request: CraftBuildPlanRequest):
     plan = _normalize_build_plan(generated, request.title)
     plan["provider"] = llm_gateway.provider_name()
     return plan
+
+
+@app.post("/v1/craft/build-project")
+def craft_build_project(request: CraftBuildProjectRequest):
+    """Phase 2 project-native planner: propose a custom build or lazily expand a milestone.
+
+    Strict Pydantic validation with router retry (self-healing); Express
+    re-validates and falls back to its deterministic local planner offline.
+    """
+    from app.build_planner import expand_milestone, planner_error_kind, propose_build
+
+    payload = request.model_dump()
+    try:
+        if request.mode == "expand":
+            result = expand_milestone(OpenRouterRag(), payload)
+        else:
+            result = propose_build(OpenRouterRag(), payload)
+    except ValueError:
+        raise HTTPException(502, "The build planner returned an invalid project plan")
+    except Exception as exc:
+        raise HTTPException(503, f"Build planner provider unavailable: {str(exc)[:300]} [{planner_error_kind(exc)}]")
+    result["provider"] = llm_gateway.provider_name()
+    return result
 
 
 @app.post("/v1/feynman")

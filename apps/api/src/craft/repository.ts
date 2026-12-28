@@ -15,6 +15,8 @@ import {
   feedExpiry,
   jobExpiry,
   type StoredBuildBlueprint,
+  type StoredBuildCommit,
+  type StoredBuildProject,
   type StoredBuildSession,
   type StoredCraftCompany,
   type StoredCraftRun,
@@ -91,6 +93,15 @@ export interface CraftRepository {
   getBuildSession(ownerId: string, id: string): Promise<StoredBuildSession | null>;
   listBuildSessions(ownerId: string, limit?: number): Promise<StoredBuildSession[]>;
 
+  // Phase 2 build projects + commits
+  saveBuildProject(project: StoredBuildProject): Promise<StoredBuildProject>;
+  getBuildProject(ownerId: string, id: string): Promise<StoredBuildProject | null>;
+  getBuildProjectBySlug(slug: string): Promise<StoredBuildProject | null>;
+  listBuildProjects(ownerId: string, opts?: { status?: string; limit?: number }): Promise<StoredBuildProject[]>;
+  saveBuildCommit(commit: StoredBuildCommit): Promise<StoredBuildCommit>;
+  getBuildCommit(projectId: string, sha: string): Promise<StoredBuildCommit | null>;
+  listBuildCommits(projectId: string, limit?: number): Promise<StoredBuildCommit[]>;
+
   // feed profiles
   getFeedProfile(ownerId: string, goal: string): Promise<StoredFeedProfile | null>;
   saveFeedProfile(profile: StoredFeedProfile): Promise<StoredFeedProfile>;
@@ -164,6 +175,9 @@ export class MemoryCraftRepository implements CraftRepository {
   private articlePeriods = new Map<string, string>();
   private blueprints = new Map<string, StoredBuildBlueprint>();
   private blueprintSlugs = new Map<string, string>();
+  private buildProjects = new Map<string, StoredBuildProject>();
+  private buildProjectSlugs = new Map<string, string>();
+  private buildCommits = new Map<string, StoredBuildCommit>();
   private sessions = new Map<string, StoredBuildSession>();
   private profiles = new Map<string, StoredFeedProfile>();
   private idempotency = new Map<string, StoredIdempotencyRecord>();
@@ -393,6 +407,51 @@ export class MemoryCraftRepository implements CraftRepository {
       .map(clone);
   }
 
+  async saveBuildProject(project: StoredBuildProject) {
+    const key = this.articleKey(project.ownerId, project.id);
+    this.buildProjects.set(key, clone(project));
+    this.buildProjectSlugs.set(project.slug, project.id);
+    return clone(project);
+  }
+
+  async getBuildProject(ownerId: string, id: string) {
+    const row = this.buildProjects.get(this.articleKey(ownerId, id));
+    return row ? clone(row) : null;
+  }
+
+  async getBuildProjectBySlug(slug: string) {
+    const id = this.buildProjectSlugs.get(slug);
+    if (!id) return null;
+    const row = [...this.buildProjects.values()].find((entry) => entry.id === id);
+    return row ? clone(row) : null;
+  }
+
+  async listBuildProjects(ownerId: string, opts: { status?: string; limit?: number } = {}) {
+    return [...this.buildProjects.values()]
+      .filter((row) => row.ownerId === ownerId && (!opts.status || row.status === opts.status))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
+      .slice(0, Math.min(Math.max(opts.limit || 30, 1), 100))
+      .map(clone);
+  }
+
+  async saveBuildCommit(commit: StoredBuildCommit) {
+    this.buildCommits.set(`${commit.projectId}:${commit.sha}`, clone(commit));
+    return clone(commit);
+  }
+
+  async getBuildCommit(projectId: string, sha: string) {
+    const row = this.buildCommits.get(`${projectId}:${sha}`);
+    return row ? clone(row) : null;
+  }
+
+  async listBuildCommits(projectId: string, limit = 100) {
+    return [...this.buildCommits.values()]
+      .filter((row) => row.projectId === projectId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .slice(0, Math.min(Math.max(limit, 1), 200))
+      .map(clone);
+  }
+
   private profileKey(ownerId: string, goal: string) { return `${ownerId}:${goal}`; }
 
   async getFeedProfile(ownerId: string, goal: string) {
@@ -581,6 +640,13 @@ export class MongoCraftRepository implements CraftRepository {
 
     await this.idx('user_build_sessions', { ownerId: 1, id: 1 }, { unique: true });
     await this.idx('user_build_sessions', { ownerId: 1, updatedAt: -1 });
+    await this.idx('build_projects', { ownerId: 1, id: 1 }, { unique: true });
+    await this.idx('build_projects', { slug: 1 }, { unique: true });
+    await this.idx('build_projects', { ownerId: 1, updatedAt: -1 });
+    await this.idx('build_projects', { ownerId: 1, publishedToProfile: 1 });
+    await this.idx('build_commits', { projectId: 1, createdAt: 1 });
+    await this.idx('build_commits', { ownerId: 1, createdAt: -1 });
+    await this.idx('build_commits', { projectId: 1, sha: 1 }, { unique: true });
 
     await this.idx('user_feed_profiles', { ownerId: 1, goal: 1 }, { unique: true });
 
@@ -865,6 +931,40 @@ export class MongoCraftRepository implements CraftRepository {
   async listBuildSessions(ownerId: string, limit = 30) {
     return await this.col('user_build_sessions').find({ ownerId }, { projection: { _id: 0 } })
       .sort({ updatedAt: -1, id: -1 }).limit(Math.min(Math.max(limit, 1), 100)).toArray();
+  }
+
+  async saveBuildProject(project: StoredBuildProject) {
+    await this.col('build_projects').replaceOne({ ownerId: project.ownerId, id: project.id }, clone(project), { upsert: true });
+    return clone(project);
+  }
+
+  async getBuildProject(ownerId: string, id: string) {
+    return await this.col('build_projects').findOne({ ownerId, id }, { projection: { _id: 0 } }) || null;
+  }
+
+  async getBuildProjectBySlug(slug: string) {
+    return await this.col('build_projects').findOne({ slug }, { projection: { _id: 0 } }) || null;
+  }
+
+  async listBuildProjects(ownerId: string, opts: { status?: string; limit?: number } = {}) {
+    const filter: Record<string, unknown> = { ownerId };
+    if (opts.status) filter.status = opts.status;
+    return await this.col('build_projects').find(filter, { projection: { _id: 0 } })
+      .sort({ updatedAt: -1, id: -1 }).limit(Math.min(Math.max(opts.limit || 30, 1), 100)).toArray();
+  }
+
+  async saveBuildCommit(commit: StoredBuildCommit) {
+    await this.col('build_commits').replaceOne({ projectId: commit.projectId, sha: commit.sha }, clone(commit), { upsert: true });
+    return clone(commit);
+  }
+
+  async getBuildCommit(projectId: string, sha: string) {
+    return await this.col('build_commits').findOne({ projectId, sha }, { projection: { _id: 0 } }) || null;
+  }
+
+  async listBuildCommits(projectId: string, limit = 100) {
+    return await this.col('build_commits').find({ projectId }, { projection: { _id: 0 } })
+      .sort({ createdAt: 1 }).limit(Math.min(Math.max(limit, 1), 200)).toArray();
   }
 
   async getFeedProfile(ownerId: string, goal: string) {

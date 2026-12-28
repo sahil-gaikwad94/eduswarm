@@ -2,7 +2,7 @@
  * Mobile dock (5.0 Tide IA): four destinations + the centre Ask action.
  * Home · Practice · (Ask orb) · Craft · Profile. The Ask orb is an ACTION,
  * not a fifth destination: raised, filled coral, never selected, no shared
- * pill — it opens the Dean drawer over the current tab (REDESIGN-5.0 §3).
+ * pill — it opens the companion drawer over the current tab (REDESIGN-5.0 §3).
  * Signed-out, Profile reads "Log in" (Airbnb rule); Ask stays visible and
  * prompts sign-in inside the sheet. Hidden on the full-screen chat page,
  * which owns the bottom composer edge.
@@ -22,7 +22,7 @@ const ITEMS: Array<{ page: Page; label: string; icon: React.ReactNode; active: (
 ] as const;
 
 export function Dock() {
-  const { page, navigate, dashboard, guest } = useApp();
+  const { page, navigate, dashboard, guest, immersive } = useApp();
   const [hidden, setHidden] = useState(false);
 
   // Smart dock: reading down hides the bar after 120px; any upward scroll
@@ -55,7 +55,7 @@ export function Dock() {
   }, []);
   useEffect(() => { setHidden(false); }, [page]);
 
-  if (page === 'chat') return null;
+  if (page === 'chat' || immersive) return null;
   const readsActive = page === 'discover' || page === 'library' || page === 'sources';
   const profileActive = page === 'profile' || page === 'progress';
   const dueBadge = Boolean((dashboard?.dueReviews || 0) > 0 || (dashboard?.mistakes || 0) > 0);

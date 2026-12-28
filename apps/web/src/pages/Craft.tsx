@@ -21,6 +21,8 @@ import { FeedCard } from '../features/craft/read/FeedCard';
 import { FeedInstructionsModal } from '../features/craft/read/FeedInstructionsModal';
 import { ArticleReaderSheet } from '../features/craft/read/ArticleReaderSheet';
 import { BuildStudio, type BuildPlanStep, type StarterAskContext } from '../features/craft/build/BuildStudio';
+import { BuildHome } from '../features/craft/build/BuildHome';
+import { BuildWorkspace } from '../features/craft/build/BuildWorkspace';
 import { usePullToRefresh } from '../features/craft/read/usePullToRefresh';
 import {
   articleCard, feedCard, groupByBucket, isRenderableCard, jobCard, matchesFilter, savedCard, sortCards,
@@ -39,7 +41,7 @@ type StreamCache = {
 const CACHE_TTL_MS = 5 * 60_000;
 const BUILD_KEY = 'eduswarm.craft.build';
 
-/** The open project survives hopping to the Dean and back (or a reload). */
+/** The open project survives hopping to Ask and back (or a reload). */
 function readBuildCard(): CraftCard | null {
   try {
     const raw = sessionStorage.getItem(BUILD_KEY);
@@ -79,6 +81,7 @@ function applySavedTo(items: CraftCard[], id: string, saved: boolean): CraftCard
 export function Craft() {
   const {
     guest, guestNote, goal, topics, requireAccount, openChat, openSignIn, user,
+    setImmersive, navigate,
   } = useApp();
   const { toast } = useToast();
   const universe = universeById(goal);
@@ -104,6 +107,8 @@ export function Craft() {
   const [savingInstructions, setSavingInstructions] = useState(false);
   const [instructionsError, setInstructionsError] = useState('');
   const [buildCard, setBuildCard] = useState<CraftCard | null>(() => readBuildCard());
+  const [buildHomeOpen, setBuildHomeOpen] = useState(false);
+  const [buildWorkspaceId, setBuildWorkspaceId] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
 
   const requestSeq = useRef(0);
@@ -120,6 +125,29 @@ export function Craft() {
     loadAbort.current?.abort();
   }, []);
   useEffect(() => { rememberBuildCard(buildCard); }, [buildCard]);
+
+  // Cross-surface "Build This": Source cards (and other surfaces) dispatch
+  // this event; the Craft build mode opens with the matching card.
+  // Phase 2 focus immersion: the Build home/workspace hide the sidebar rail
+  // and dock so the three-pane cockpit owns the screen.
+  useEffect(() => {
+    setImmersive(mode === 'build');
+    return () => { setImmersive(false); };
+  }, [mode, setImmersive]);
+
+  const cardsRef = useRef<CraftCard[] | null>(null);
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent).detail as { sourceId?: string; id?: string } | undefined;
+      const id = detail?.sourceId || detail?.id;
+      if (!id) return;
+      setMode('build');
+      setBuildHomeOpen(true);
+      setBuildCard((prev) => prev ?? ((cardsRef.current || []).find((card) => card.id === id)) ?? null);
+    };
+    window.addEventListener('eduswarm:build-this', handler);
+    return () => { window.removeEventListener('eduswarm:build-this', handler); };
+  }, []);
   useEffect(() => { setInstructions(cachedInstructions(goal, ownerKey)); }, [goal, ownerKey]);
 
   /* ------------------------------------------------------------- loading */
@@ -395,7 +423,7 @@ export function Craft() {
     window.scrollTo({ top: 0, behavior: 'smooth' as ScrollBehavior });
   };
 
-  /** A build step as Dean context: the step, its code and its checkpoint. */
+  /** A build step as companion context: the step, its code and its checkpoint. */
   const askBuildStep = (card: CraftCard, step: BuildPlanStep, index: number) => {
     const passage = [
       `Build step ${index + 1}: ${step.title}`,
@@ -449,6 +477,8 @@ export function Craft() {
     return sortCards(source).filter((card) => !hidden.has(card.id) && isRenderableCard(card));
   }, [feed, fieldNotes, jobs, savedCards, filter, hidden]);
 
+  cardsRef.current = cards;
+
   const groups = useMemo(() => groupByBucket(cards), [cards]);
   const gated = guest && (filter === 'field_notes' || filter === 'saved');
   const showGenerateStrip = !guest && filter === 'field_notes';
@@ -481,7 +511,7 @@ export function Craft() {
           {guest && !guestNote && (
             <div className="craft-guest-strip">
               <Compass size={15} aria-hidden />
-              <p><b>Reading is free.</b> Sign in to save cards, tune the edition and take a card to the Dean.</p>
+              <p><b>Reading is free.</b> Sign in to save cards, tune the edition and take a card to your companion.</p>
               <Button size="sm" variant="secondary" onClick={() => openSignIn(true)}>Sign in</Button>
             </div>
           )}
@@ -574,7 +604,12 @@ export function Craft() {
             </div>
           )}
         </>
-      ) : (
+      ) : buildWorkspaceId ? (
+        <BuildWorkspace
+          projectId={buildWorkspaceId}
+          onBack={() => setBuildWorkspaceId(null)}
+        />
+      ) : buildCard ? (
         <BuildStudio
           cards={[...feed, ...fieldNotes]}
           card={buildCard}
@@ -587,6 +622,12 @@ export function Craft() {
           onAskStarter={askStarterBuild}
           ownerKey={user?.id || 'guest'}
           onSignIn={() => openSignIn(true)}
+        />
+      ) : (
+        <BuildHome
+          goal={goal}
+          onOpenWorkspace={(id) => { setBuildHomeOpen(false); setBuildWorkspaceId(id); }}
+          onOpenProfile={() => navigate('profile')}
         />
       )}
 

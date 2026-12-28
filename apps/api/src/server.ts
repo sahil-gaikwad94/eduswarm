@@ -51,6 +51,7 @@ import {
   buildLearnerProfile,
   compactSnapshot,
   fsrsSummaryFor,
+  memoriesFromFeynman,
   mintFlashcard,
   refreshLearnerProfile,
   upsertMisconception,
@@ -80,6 +81,11 @@ import {
 import { registerDiscoveryRoutes } from './discovery/routes.js';
 import { registerSourcesRoutes } from './sources/routes.js';
 import { registerSpacesRoutes } from './spaces/routes.js';
+import { registerAgentJobRoutes, AgentJobStore } from './agentJobs.js';
+import { registerAgentSpaceRoutes } from './spaceRoutes.js';
+import { registerAgentSkillRoutes, matchSkills } from './skillRoutes.js';
+import { registerHeartbeatRoutes, computeHeartbeatNudges, normalizeHeartbeatSettings } from './heartbeat.js';
+import { registerGithubShipRoutes } from './githubShip.js';
 import { registerMissionsRoutes } from './missions/routes.js';
 import { MemoryCraftRepository, MongoCraftRepository, type CraftRepository } from './craft/repository.js';
 import { craftArticleView, normalizeCraftProfile, registerCraftRoutes } from './craft/routes.js';
@@ -994,6 +1000,40 @@ app.patch('/api/me', async (req: Request, res: Response) => {
   if (typeof body.bio === 'string') patch.bio = body.bio.trim().slice(0, 160);
   if (typeof body.private === 'boolean') patch.private = body.private;
   if (typeof body.contestNotify === 'boolean') patch.contestNotify = body.contestNotify;
+  // Phase 1 companion preference: the learner-named companion + visual shell.
+  if (body.preferences && typeof body.preferences === 'object') {
+    const preferences = { ...(user.preferences || {}) } as NonNullable<StoredUser['preferences']>;
+    const companion = (body.preferences as any).companion;
+    if (companion === null) {
+      delete preferences.companion;
+    } else if (companion && typeof companion === 'object') {
+      const name = String(companion.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      const shellId = String(companion.shellId || '');
+      if (!name) return res.status(400).json({ error: 'Name your companion first.' });
+      if (!['medallion', 'orbit', 'beacon', 'prism'].includes(shellId)) {
+        return res.status(400).json({ error: 'Pick a companion shell.' });
+      }
+      preferences.companion = { name, shellId };
+    }
+    if ((body.preferences as any).heartbeat !== undefined) {
+      const hb = (body.preferences as any).heartbeat;
+      if (hb === null) delete preferences.heartbeat;
+      else if (hb && typeof hb === 'object') {
+        preferences.heartbeat = {
+          muted: hb.muted === true,
+          frequency: hb.frequency === 'weekly' ? 'weekly' : 'daily',
+        };
+      }
+    }
+    if ((body.preferences as any).preferredRuntime !== undefined) {
+      const runtime = String((body.preferences as any).preferredRuntime);
+      if (runtime !== 'typescript' && runtime !== 'python') {
+        return res.status(400).json({ error: 'preferredRuntime must be typescript or python.' });
+      }
+      preferences.preferredRuntime = runtime;
+    }
+    patch.preferences = preferences;
+  }
   if (['beginner', 'intermediate', 'advanced'].includes(body.skillLevel)) patch.skillLevel = body.skillLevel;
   if (Number.isFinite(Number(body.dailyMinutes))) patch.dailyMinutes = Math.max(15, Math.min(240, Number(body.dailyMinutes)));
   if (body.targetDate === null || /^\d{4}-\d{2}-\d{2}$/.test(String(body.targetDate || ''))) patch.targetDate = body.targetDate || null;
@@ -1441,7 +1481,7 @@ app.post('/api/jobs', async (req: Request, res: Response) => {
     manifest: manifest || null,
     sourceEditionId, source_edition_id: sourceEditionId,
     regenerate, idempotencyKey, hadContent: Boolean(existing),
-    status: 'queued', stage: 'Dean',
+    status: 'queued', stage: 'Companion',
     message: regenerate ? 'The team is re-researching this topic…' : 'Queued for the learning team',
     package: null, createdAt: now(), updatedAt: now(),
   };
@@ -2019,12 +2059,71 @@ app.post('/api/mistakes/:id/repair', async (req: Request, res: Response) => {
   });
 });
 
-registerChatRoutes(app, { store, requireUser, param, runtime, now, runtimeFetch, actionSecret: sessionSecret, goalFor });
+const agentJobs = registerAgentJobRoutes(app, { store, requireUser, param, now });
+registerAgentSpaceRoutes(app, { store, requireUser, param, now });
+const agentSkills = registerAgentSkillRoutes(app, { store, requireUser, param, now });
+registerHeartbeatRoutes(app, {
+  store, requireUser, now,
+  getStalledBuilds: async (userId) => {
+    try {
+      const repo = await getCraftRepository();
+      const active = await repo.listBuildProjects(userId, { status: 'active', limit: 20 });
+      const cutoff = Date.now() - 72 * 3_600_000;
+      return active.filter((b) => Date.parse(b.updatedAt) < cutoff).map((b) => ({ id: b.id, title: b.title, updatedAt: b.updatedAt }));
+    } catch { return []; }
+  },
+});
+registerGithubShipRoutes(app, {
+  requireUser, param,
+  getProject: async (userId, projectId) => {
+    const repo = await getCraftRepository();
+    const project = await repo.getBuildProject(userId, projectId);
+    if (!project) return null;
+    const commits = await repo.listBuildCommits(project.id, 200);
+    return { project, commits };
+  },
+});
+registerChatRoutes(app, {
+  store, requireUser, param, runtime, now, runtimeFetch, actionSecret: sessionSecret, goalFor,
+  skillHints: async (userId, message) => {
+    const visible = await agentSkills.listVisible(userId).catch(() => []);
+    return matchSkills(visible, message).map((s) => ({
+      name: s.name, triggerPattern: s.triggerPattern, stepsMarkdown: s.stepsMarkdown.slice(0, 1200),
+      verificationRule: s.verificationRule, requiredTools: s.requiredTools,
+    }));
+  },
+  onTurnComplete: async ({ userId, sessionId, summary, stopped }) => {
+    const job = agentJobs.create({ ownerId: userId, kind: 'chat_turn', sessionId });
+    agentJobs.complete(job.id, stopped ? 'Reply stopped — ask your companion to continue.' : summary, { sessionId });
+  },
+});
 registerAgoraRoutes(app, { store, requireUser, optionalUser, param, now, goalFor });
 registerArenaRoutes(app, { store, optionalUser });
 registerDuelRoutes(app, { store, webOrigin: publicWebUrl, clientIp: resolveClientIp });
 registerDuelClaimRoutes(app, { store, sessionSecret, optionalUser, requireUser, clientIp: resolveClientIp });
-registerProfileRoutes(app, { store, requireUser, optionalUser, clientIp: resolveClientIp, publicWebUrl });
+registerProfileRoutes(app, {
+  store, requireUser, optionalUser, clientIp: resolveClientIp, publicWebUrl,
+  getShippedBuilds: async (userId) => {
+    try {
+      const repo = await getCraftRepository();
+      const completed = await repo.listBuildProjects(userId, { status: 'completed', limit: 12 });
+      const shipped = completed.filter((b) => b.publishedToProfile);
+      return Promise.all(shipped.map(async (b) => {
+        const commits = await repo.listBuildCommits(b.id, 200).catch(() => []);
+        const concepts = [...new Set((b.milestones || []).flatMap((m) => m.concepts || []))].slice(0, 12);
+        return {
+          id: b.id, title: b.title, pitch: b.pitch, runtime: b.runtime,
+          totalCommits: b.totalCommits, checksPassedCount: b.checksPassedCount,
+          concepts, mermaidDiagram: (b.mermaidDiagram || '').slice(0, 8000),
+          githubRepoUrl: b.githubRepoUrl || null,
+          filePaths: Object.keys(b.workingFiles || {}).slice(0, 200),
+          completedAt: b.completedAt || b.updatedAt,
+          commitCount: commits.length,
+        };
+      }));
+    } catch { return []; }
+  },
+});
 const discoveryService = registerDiscoveryRoutes(app, { store, requireUser, param, now, runtime });
 const sourcesService = registerSourcesRoutes(app, { store, requireUser, param, now, runtime, discoveryService });
 const sourcesRepoAccess = { repository: () => sourcesService.init() };
@@ -2392,6 +2491,20 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
       return { topicId: t.id, score: m ? m.score : 0, band: m ? m.band : 'nascent', attempts: m ? m.attempts : 0, accuracy: m ? m.accuracy : 0, completed: m ? m.completed : false };
     }),
     nextActions: nextActions.slice(0, 5),
+    nudges: computeHeartbeatNudges({
+      dueFlashcards: totalDue,
+      mistakeCount: snap.mistakes.length,
+      stalledBuilds: normalizeHeartbeatSettings((user.preferences as any)?.heartbeat).muted ? [] : await (async () => {
+        try {
+          const repo = await getCraftRepository();
+          const activeBuilds = await repo.listBuildProjects(user.id, { status: 'active', limit: 20 });
+          const cutoff = Date.now() - 72 * 3_600_000;
+          return activeBuilds.filter((b) => Date.parse(b.updatedAt) < cutoff).map((b) => ({ id: b.id, title: b.title, updatedAt: b.updatedAt }));
+        } catch { return []; }
+      })(),
+      settings: normalizeHeartbeatSettings((user.preferences as any)?.heartbeat),
+      nowMs: Date.now(),
+    }),
     insights,
     week,
     // Sprint 2 centralized learner state: FSRS-5 memory + exam forecast +
@@ -2979,6 +3092,15 @@ app.post('/api/feynman', async (req: Request, res: Response) => {
       await store.saveLearnerProfile({ ...base, activeMisconceptions: ledger, updatedAt: now() });
     } catch { /* the grade below is still returned */ }
   }
+  // Phase 1: the teach-back itself teaches the companion — analogies that
+  // clicked and gaps that surfaced become inspectable `agent_memories`.
+  try {
+    const drafts = memoriesFromFeynman({
+      ownerId: user.id, topicId, topicTitle: topic.title, text,
+      misconceptions, scoreTotal: score.total, nowIso: now(),
+    });
+    for (const draft of drafts) await store.saveAgentMemory(draft);
+  } catch { /* grading already succeeded; memory distillation is additive */ }
   const xpAwarded = score.total >= 60 ? 60 : Math.round(score.total / 2);
   void awardXp(user.id, xpAwarded, { kind: 'feynman', extra: { topicId, score: score.total } });
   if (score.total >= 60) await recordLessonCompletion({ ownerId: user.id, topicId });
@@ -3433,7 +3555,7 @@ async function resumeRuntimeJob(id: string): Promise<boolean> {
       signal: AbortSignal.timeout(Math.min(runtimeTimeoutMs, 15_000)),
     });
     if (!response.ok) return false;
-    await updateJob(id, { status: 'running', stage: 'Dean', message: 'Resuming from the last checkpoint' });
+    await updateJob(id, { status: 'running', stage: 'Companion', message: 'Resuming from the last checkpoint' });
     void syncRuntimeJob(id);
     return true;
   } catch {
@@ -3531,7 +3653,7 @@ async function dispatchJob(id: string, topicId: string, depth: string = 'standar
         }
         throw new Error(`runtime ${response.status}`);
       }
-      await updateJob(id, { status: 'running', stage: 'Dean', message: 'The learning team is on it' });
+      await updateJob(id, { status: 'running', stage: 'Companion', message: 'The learning team is on it' });
       void syncRuntimeJob(id);
       return;
     } catch (error: any) {

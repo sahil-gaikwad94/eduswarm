@@ -34,7 +34,7 @@ export function StudioDrawer({
   onTabChange: (tab: StudioTab) => void;
   onClose: () => void;
 }) {
-  const { user, guest } = useApp();
+  const { user, guest, companionName } = useApp();
   const { toast } = useToast();
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [draft, setDraft] = useState('');
@@ -75,7 +75,7 @@ export function StudioDrawer({
   };
 
   const tabs: Array<{ id: StudioTab; label: string; icon: React.ReactNode; count?: number }> = [
-    { id: 'chat', label: 'Dean', icon: <GraduationCap size={14} /> },
+    { id: 'chat', label: companionName, icon: <GraduationCap size={14} /> },
     { id: 'notes', label: 'Peer notes', icon: <MessageSquare size={14} />, count: annotations.length },
     { id: 'scratchpad', label: 'Scratchpad', icon: <NotebookPen size={14} /> },
   ];

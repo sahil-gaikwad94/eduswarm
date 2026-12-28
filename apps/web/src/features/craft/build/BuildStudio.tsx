@@ -1,12 +1,12 @@
 /**
- * Craft Build: instant starter projects, the Dean's guided plans, and the
+ * Craft Build: instant starter projects, the companion's guided plans, and the
  * phone-native workbench.
  *
  * Home leads with one curated zero-LLM starter per world (READY · INSTANT RUN ·
  * NO SIGN-IN), then the most buildable readings from the edition, then an
  * archive. A starter opens a real IDE: multi-file VFS, CodeMirror 6 focus
  * editor, typed assertion chips, console/table tray and a symbol bar above the
- * soft keyboard. Dean plans keep their step-by-step flow with editable code.
+ * soft keyboard. Companion plans keep their step-by-step flow with editable code.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
@@ -83,7 +83,7 @@ export type BuildStudioProps = {
 const STARTERS = 4;
 type TrayTab = 'checks' | 'console' | 'table';
 
-/** Honest rough estimate for a Dean plan card, never a promise. */
+/** Honest rough estimate for a companion plan card, never a promise. */
 function buildMinutes(card: CraftCard): number {
   return Math.max(6, Math.min(25, Math.round(6 + buildableScore(card) * 12)));
 }
@@ -174,7 +174,7 @@ export function BuildStudio({
         if (controller.signal.aborted) return;
         setPlan(data?.plan || null);
         setActiveStep(Math.max(0, Number(data?.plan?.currentStep) || 0));
-        if (!data?.plan) setError('The Dean returned an empty build plan.');
+        if (!data?.plan) setError('Your companion returned an empty build plan.');
       })
       .catch((caught: any) => {
         if (controller.signal.aborted) return;
@@ -386,7 +386,7 @@ export function BuildStudio({
         <Empty
           icon={<Hammer size={26} />}
           title="Sign in to open this build"
-          text="The Dean writes the steps for you and keeps your progress. The instant starter on the Build home stays free."
+          text="Your companion writes the steps for you and keeps your progress. The instant starter on the Build home stays free."
           action={<Button size="sm" onClick={onSignIn}>Sign in free</Button>}
         />
       </section>
@@ -400,7 +400,7 @@ export function BuildStudio({
         <div className="craft-build-loading" role="status">
           <Loader2 size={18} className="craft-build-spin" aria-hidden />
           <div>
-            <b>The Dean is shaping your build…</b>
+            <b>Your companion is shaping your build…</b>
             <p>Reading the card, choosing a small project and writing runnable steps. This can take a moment.</p>
           </div>
         </div>
@@ -424,7 +424,7 @@ export function BuildStudio({
         <Empty
           icon={<WifiOff size={26} />}
           title="The build plan didn’t come back"
-          text={error || 'The Dean could not prepare this project right now.'}
+          text={error || 'Your companion could not prepare this project right now.'}
           action={<Button size="sm" onClick={() => setReloadTick((value) => value + 1)}><RotateCcw size={13} /> Retry</Button>}
         />
       </section>
@@ -453,7 +453,7 @@ export function BuildStudio({
           )}
           <div className="craft-build-actions">
             <Button variant="secondary" size="sm" onClick={() => { setFinished(false); moveTo(0); }}>Run it again</Button>
-            <Button size="sm" onClick={() => onAskStep(card, step, total - 1)}><MessageCircle size={13} /> Ask the Dean to review</Button>
+            <Button size="sm" onClick={() => onAskStep(card, step, total - 1)}><MessageCircle size={13} /> Ask your companion to review</Button>
           </div>
         </motion.div>
       </section>
@@ -465,7 +465,7 @@ export function BuildStudio({
       {back}
 
       <header className="craft-build-plan-head">
-        <span className="craft-build-badge">{plan.generatedBy === 'runtime' ? 'Dean-built project' : 'Offline outline'}</span>
+        <span className="craft-build-badge">{plan.generatedBy === 'runtime' ? 'Companion-built project' : 'Offline outline'}</span>
         <h2>{plan.title}</h2>
         {plan.pitch && <p>{plan.pitch}</p>}
         <div className="craft-build-plan-meta">
@@ -479,7 +479,7 @@ export function BuildStudio({
 
       {plan.generatedBy !== 'runtime' && (
         <p className="craft-build-offline-note">
-          The Dean is offline, so this outline is built from the article itself. Steps still run real code.
+          Your companion is offline, so this outline is built from the article itself. Steps still run real code.
         </p>
       )}
 
@@ -532,7 +532,7 @@ export function BuildStudio({
         )}
         <div className="craft-step-ask">
           <button type="button" className="craft-action quiet" onClick={() => onAskStep(card, step, activeStep)}>
-            <MessageCircle size={13} aria-hidden /> Ask the Dean about this step
+            <MessageCircle size={13} aria-hidden /> Ask your companion about this step
           </button>
         </div>
       </motion.article>
@@ -772,7 +772,7 @@ function StarterWorkbench({ starter, guest, ownerKey, onBack, onSignIn, onAsk, o
         <ul>{starter.hints.map((hint, index) => <li key={index}>{hint}</li>)}</ul>
       </details>
       <button type="button" className="craft-action quiet craft-wb-ask" onClick={ask}>
-        <MessageCircle size={13} aria-hidden /> Ask the Dean about this file
+        <MessageCircle size={13} aria-hidden /> Ask your companion about this file
       </button>
     </>
   );

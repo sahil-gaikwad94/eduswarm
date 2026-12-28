@@ -16,6 +16,9 @@ export type SpaceTemplate = {
   level: SpaceConfig['level'];
   weeklyMinutes: number;
   keywords: string[];
+  /** Phase 3 studio kind for spaces created from this template. */
+  kind?: SpaceConfig['kind'];
+  simulatorPreset?: SpaceConfig['simulatorPreset'];
 };
 
 export const SPACE_TEMPLATES: SpaceTemplate[] = [
@@ -46,6 +49,17 @@ export const SPACE_TEMPLATES: SpaceTemplate[] = [
     weeklyMinutes: DEFAULT_WEEKLY_MINUTES,
     keywords: ['ai', 'ml', 'machine learning', 'deep learning', 'data science', 'llm', 'artificial intelligence'],
   },
+  {
+    templateId: 'tpl-algorithms-lab',
+    title: 'Algorithms Lab',
+    goal: 'gate-cs',
+    goalText: 'Master core algorithms by stepping through live simulators: binary search, sorting, BFS and learning curves, invariant by invariant.',
+    level: 'beginner',
+    weeklyMinutes: DEFAULT_WEEKLY_MINUTES,
+    keywords: ['algorithms lab', 'simulator', 'binary search', 'sorting', 'graph', 'bfs'],
+    kind: 'live_simulator',
+    simulatorPreset: 'binary-search',
+  },
 ];
 
 export function getTemplate(templateId: string): SpaceTemplate | null {
@@ -73,6 +87,8 @@ export function templateConfig(template: SpaceTemplate): SpaceConfig {
     level: template.level,
     weeklyMinutes: template.weeklyMinutes,
     templateId: template.templateId,
+    ...(template.kind ? { kind: template.kind } : {}),
+    ...(template.simulatorPreset ? { simulatorPreset: template.simulatorPreset } : {}),
   };
   return config;
 }

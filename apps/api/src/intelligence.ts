@@ -916,3 +916,192 @@ export function mockAutopsy(
     rebalanceBlocks,
   };
 }
+
+// ------------------------------------------------- Phase 1 companion ideas
+//
+// `GET /api/agent/ideas` synthesis: pure + deterministic (zero LLM). Inputs
+// are snapshots the API already loads for a turn/dashboard — FSRS decay,
+// repeated-mistake clusters, weak prerequisites, and bookmarked reads.
+
+export type AgentIdeaInput = {
+  reviews?: Array<{ nextDueAt?: string; stability?: number; topicId?: string }>;
+  mistakes?: Array<Record<string, any>>;
+  weakPrerequisites?: Array<{ topicId: string; title: string; mastery: number }>;
+  savedReads?: Array<{ title?: string; url?: string; topicId?: string }>;
+  buildBlockers?: Array<{ title: string; detail?: string; projectId?: string }>;
+  nowMs?: number;
+  limit?: number;
+};
+
+export type AgentIdea = {
+  id: string;
+  kind: 'review' | 'repair' | 'read' | 'build' | 'memory' | 'topic';
+  title: string;
+  detail: string;
+  prompt?: string;
+  topicId?: string;
+  page?: string;
+  score: number;
+};
+
+export function buildAgentIdeas(input: AgentIdeaInput): AgentIdea[] {
+  const nowMs = input.nowMs ?? Date.now();
+  const limit = Math.max(1, Math.min(12, input.limit || 8));
+  const ideas: AgentIdea[] = [];
+
+  // FSRS decay: a big overdue cliff is the loudest signal on the board.
+  const reviews = input.reviews || [];
+  const overdue = reviews.filter((r) => r.nextDueAt && new Date(r.nextDueAt).getTime() <= nowMs);
+  if (overdue.length > 0) {
+    ideas.push({
+      id: 'idea-fsrs-due',
+      kind: 'review',
+      title: overdue.length >= 20 ? `Recall cliff: ${overdue.length} cards are overdue` : `${overdue.length} review card${overdue.length === 1 ? '' : 's'} due`,
+      detail: overdue.length >= 20
+        ? 'These concepts are decaying fastest right now — a short review burst protects the most exam retention.'
+        : 'Clear these while they are still cheap to remember.',
+      prompt: 'Quiz me on the concepts my reviews say I am about to forget.',
+      page: 'practice',
+      score: 60 + Math.min(30, overdue.length),
+    });
+  }
+
+  // Repeated-mistake clusters: same topic missed 2+ times = a live misconception.
+  const clusters = new Map<string, { count: number; topicId: string; title: string; invariant?: string }>();
+  for (const mistake of input.mistakes || []) {
+    const topicId = String(mistake.topicId || '');
+    const title = String(mistake.topic || mistake.concept || topicId || 'this topic');
+    const key = `${topicId}:${title.toLowerCase()}`;
+    const entry = clusters.get(key) || { count: 0, topicId, title, invariant: String(mistake.misconception || mistake.explanation || '') || undefined };
+    entry.count += 1;
+    if (!entry.invariant && mistake.misconception) entry.invariant = String(mistake.misconception);
+    clusters.set(key, entry);
+  }
+  for (const entry of [...clusters.values()].filter((c) => c.count >= 2).sort((a, b) => b.count - a.count).slice(0, 3)) {
+    ideas.push({
+      id: `idea-repair-${entry.topicId || entry.title}`,
+      kind: 'repair',
+      title: `You keep missing ${entry.title}`,
+      detail: entry.invariant
+        ? `Same broken invariant ${entry.count} times: ${entry.invariant.slice(0, 140)}`
+        : `Missed it ${entry.count} times — time to break the pattern, not just re-read it.`,
+      prompt: `I keep getting ${entry.title} wrong. Show me the smallest counterexample that exposes my wrong assumption, then drill me on it.`,
+      ...(entry.topicId ? { topicId: entry.topicId } : {}),
+      page: 'mistakes',
+      score: 55 + entry.count * 5,
+    });
+  }
+
+  // Weak prerequisites silently blocking stronger topics.
+  for (const weak of (input.weakPrerequisites || []).slice(0, 2)) {
+    ideas.push({
+      id: `idea-weak-${weak.topicId}`,
+      kind: 'topic',
+      title: `${weak.title} is holding other topics back`,
+      detail: `Mastery is ${Math.round(weak.mastery)}% — shoring it up unlocks everything built on it.`,
+      prompt: `Teach me ${weak.title} from the invariant up, beginner-first, with one worked example.`,
+      topicId: weak.topicId,
+      page: 'lesson',
+      score: 45,
+    });
+  }
+
+  // Bookmarked reads waiting to become builds (Phase 1: launch into Ask).
+  for (const saved of (input.savedReads || []).slice(0, 2)) {
+    const title = String(saved.title || 'a saved article').slice(0, 120);
+    ideas.push({
+      id: `idea-read-${String(saved.url || title).slice(0, 60)}`,
+      kind: 'read',
+      title: `Build from “${title}”`,
+      detail: 'You saved this reading — turn its architecture into a first project sketch together.',
+      prompt: `I saved an article${saved.title ? ` called "${title}"` : ''}. Help me turn its core architecture into a concrete build plan, milestone by milestone.`,
+      ...(saved.topicId ? { topicId: saved.topicId } : {}),
+      page: 'discover',
+      score: 35,
+    });
+  }
+
+  // Active build blockers (Phase 2 populates these; empty in Phase 1).
+  for (const blocker of (input.buildBlockers || []).slice(0, 2)) {
+    ideas.push({
+      id: `idea-build-${String(blocker.projectId || blocker.title).slice(0, 60)}`,
+      kind: 'build',
+      title: `Unstuck: ${blocker.title}`,
+      detail: String(blocker.detail || 'A build step has been blocked — trace it with your companion.').slice(0, 200),
+      prompt: `I'm blocked on ${blocker.title}. Trace my last failing checks and tell me the smallest fix.`,
+      page: 'discover',
+      score: 50,
+    });
+  }
+
+  return ideas.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
+// ------------------------------------------------- Phase 1 intent heuristic
+//
+// Deterministic mirror of the runtime's `route_intent` fallback, used by the
+// API's direct-model path (runtime asleep) so pedagogy never depends on a
+// manual mode knob. Conservative by design: it only claims verification when
+// runnable code or an explicit compute request is present.
+
+export type LocalIntentRoute = {
+  intent: 'explain' | 'debug' | 'socratic_hint' | 'drill' | 'verify_math' | 'build_space' | 'workspace_action';
+  needsVerification: boolean;
+  hintDepth: 1 | 2 | 3 | 4;
+  likelyMisconception?: string;
+  verification?: { language: 'python' | 'javascript' | 'sql'; code: string; checks?: number };
+};
+
+export function extractVerificationSpecLocal(text: string): { language: 'python' | 'javascript' | 'sql'; code: string; checks: number } | null {
+  const source = String(text || '');
+  const fence = source.match(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/);
+  if (fence) {
+    const rawLang = (fence[1] || '').toLowerCase();
+    const code = fence[2].trim().slice(0, 8000);
+    if (code) {
+      const language = rawLang === 'sql' ? 'sql' : rawLang === 'js' || rawLang === 'javascript' ? 'javascript' : 'python';
+      const checks = Math.max(1, (code.match(/^\s*(assert\b|test\s*\()/gm) || []).length || (language === 'sql' ? 1 : 1));
+      return { language, code, checks };
+    }
+  }
+  // Bare arithmetic like "what is 17 * 24 + 3?" — sanitized to digits/ops only.
+  const expr = source.match(/(-?\d+(?:\.\d+)?(?:\s*[-+*/%x×]\s*-?\d+(?:\.\d+)?){1,6})/);
+  if (expr && /\b(compute|calculate|evaluate|what is|solve)\b/i.test(source)) {
+    const clean = expr[1].replace(/[x×]/gi, '*').replace(/[^0-9+\-*/%.()\s]/g, '').trim();
+    if (clean && /\d/.test(clean) && (clean.match(/[-+*/%]/g) || []).length >= 1) {
+      return { language: 'python', code: `result = ${clean}\nprint(result)`, checks: 1 };
+    }
+  }
+  return null;
+}
+
+export function routeIntentLocal(text: string, opts?: { hasWeakPrerequisite?: boolean; attachmentKinds?: string[] }): LocalIntentRoute {
+  const source = String(text || '');
+  const lower = source.toLowerCase();
+  if (/\b(quiz me|test me|drill me|ask me a question|give me a pyq|exam trap question)\b/.test(lower)) {
+    return { intent: 'drill', needsVerification: false, hintDepth: 2 };
+  }
+  if (/\b(build me|make me|create a|simulate|visuali[sz]e|interactive (demo|space|simulator))\b/.test(lower) && /\b(app|project|space|demo|simulator|simulation|system)\b/.test(lower)) {
+    return { intent: 'build_space', needsVerification: false, hintDepth: 2 };
+  }
+  if (/\b(debug|fix this|what('s| is) wrong|traceback|exception|error:|bug in|broken)\b/.test(lower) || /```/.test(source)) {
+    const verification = extractVerificationSpecLocal(source);
+    return {
+      intent: 'debug',
+      needsVerification: Boolean(verification),
+      hintDepth: 2,
+      ...(verification ? { verification } : {}),
+    };
+  }
+  if (/\b(compute|calculate|evaluate|verify|solve for)\b/.test(lower)) {
+    const verification = extractVerificationSpecLocal(source);
+    if (verification) return { intent: 'verify_math', needsVerification: true, hintDepth: 3, verification };
+  }
+  if (/\b(just give|full solution|full derivation|give me the answer|show me the (full|complete) (solution|answer))\b/.test(lower)) {
+    return { intent: 'explain', needsVerification: false, hintDepth: 4 };
+  }
+  if (opts?.hasWeakPrerequisite || /^\s*(why|how come|i keep|i always|i never)\b/.test(lower)) {
+    return { intent: 'socratic_hint', needsVerification: false, hintDepth: 2 };
+  }
+  return { intent: 'explain', needsVerification: false, hintDepth: 2 };
+}

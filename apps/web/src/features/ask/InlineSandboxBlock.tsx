@@ -1,5 +1,5 @@
 /**
- * Executable inline sandbox for Ask the Dean and Craft previews.
+ * Executable inline sandbox for Ask and Craft previews.
  *
  * Two shapes share this file:
  *  - `InlineSandboxBlock` takes a language + source snippet and runs it in

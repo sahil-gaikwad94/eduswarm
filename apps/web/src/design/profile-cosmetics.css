@@ -1100,3 +1100,17 @@
     .pf-avatar *, .pf-atelier-tile, .pf-stat-cell, .pf-chip, .pf-cover-pill { transition: none !important; }
   }
 }
+
+/* Phase 3: verified build plaques */
+.pf-builds { display: flex; flex-direction: column; gap: 12px; padding: 0 20px 20px; }
+.pf-builds h2 { margin: 0; font-size: 18px; }
+.pf-build-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.pf-build-plaque { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line-2); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-sm, none); }
+.pf-build-plaque header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pf-build-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--sky-verdict-good, #1e7a46); }
+.pf-build-meta { margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); }
+.pf-build-concepts { margin: 0; font-size: 13px; }
+.pf-build-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.pf-build-files { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); padding: 12px; max-height: 260px; overflow: auto; }
+.pf-build-files header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.pf-build-files ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }

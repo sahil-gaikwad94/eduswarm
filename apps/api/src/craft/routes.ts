@@ -24,6 +24,12 @@ import { generateFieldNote } from './fieldNotes.js';
 import {
   buildSourceFromArticle, buildSourceFromFeed, findBuildPlan, generateBuildPlan, updateBuildSession,
 } from './buildPlans.js';
+import { catalogForWorld } from './buildCatalog.js';
+import {
+  BuildProjectError, commitBuildMilestone, draftSyncProject, expandBuildMilestone, proposeBuildProject,
+  sanitizeVfsFiles,
+} from './buildProjects.js';
+import { refreshLearnerProfile, retrieveMemoriesForPacket } from '../learnerState.js';
 import {
   CRAFT_FEED_SOURCE_KINDS,
   canonicalUrl,
@@ -1604,6 +1610,283 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
       res.json({ ok: true, session: saved, ...(economy ? { economy } : {}) });
     } catch (error) {
       handleRouteError(res, error, 'Your build progress could not be saved.', 'CRAFT_BUILD_SESSION_ERROR');
+    }
+  });
+
+  // ------------------------------------------------ Phase 2: Build Studio projects
+  //
+  // Project-native builds: propose (runtime planner preferred, deterministic
+  // local templates offline), lazy ADR/code-adaptive milestone expansion,
+  // debounced VFS draft sync, and SHA-chained milestone commits.
+
+  async function buildAwareness(user: StoredUser, goal: string, query: string) {
+    const profile = await refreshLearnerProfile(deps.store, user, goal).catch(() => null);
+    const memories = await deps.store.listAgentMemories(user.id, { limit: 100 }).catch(() => []);
+    const relevantMemories = retrieveMemoriesForPacket(memories, { query, limit: 6 });
+    const misconceptions = [
+      ...((profile?.activeMisconceptions || []).filter((m) => m.status !== 'repaired').slice(0, 4)
+        .map((m) => ({ summary: `${m.concept}: ${m.misconception}`.slice(0, 320), invariantBroken: m.misconception.slice(0, 300) }))),
+      ...memories.filter((m) => m.kind === 'misconception').slice(0, 3)
+        .map((m) => ({ summary: m.summary, ...(m.invariantBroken ? { invariantBroken: m.invariantBroken } : {}) })),
+    ];
+    return {
+      awareness: {
+        surface: 'build',
+        learner: {
+          goal: ['gate-cs', 'web-dev', 'ai-ml'].includes(goal) ? goal : 'gate-cs',
+          skillLevel: ['beginner', 'intermediate', 'advanced'].includes(String(user.skillLevel)) ? user.skillLevel : 'beginner',
+          preferredRuntime: user.preferences?.preferredRuntime === 'python' ? 'python' : 'typescript',
+          dueFlashcards: 0,
+          weakPrerequisites: ((profile?.weakPrerequisites || []) as any[]).slice(0, 5).map((w: any) => ({
+            topicId: String(w.topicId || ''), title: String(w.title || w.topicId || ''), mastery: Number(w.mastery) || 0,
+          })),
+          relevantMemories,
+        },
+      },
+      misconceptions,
+    };
+  }
+
+  function cleanAdrList(raw: unknown): Array<{ decision: string; choice: string }> {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(0, 12)
+      .map((a: any) => ({ decision: sanitizeText(a?.decision, 200), choice: sanitizeText(a?.choice, 120) }))
+      .filter((a) => a.decision && a.choice);
+  }
+
+  function cleanSourceRef(raw: unknown) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const r = raw as Record<string, unknown>;
+    const kind = sanitizeText(r.kind, 40) || 'source';
+    if (!['craft-article', 'source', 'feed', 'field-note'].includes(kind)) return null;
+    return {
+      kind,
+      itemId: sanitizeText(r.itemId, 200),
+      title: sanitizeText(r.title, 300),
+      ...(typeof r.url === 'string' && /^https?:\/\//i.test(r.url) ? { url: r.url.slice(0, 2000) } : {}),
+      ...(typeof r.summary === 'string' ? { summary: sanitizeText(r.summary, 1200) } : {}),
+    };
+  }
+
+  const runtimePlannerOpts = () => ({
+    runtimeUrl: deps.runtime,
+    runtimeFetch: deps.runtimeFetch,
+    runtimeSecret: deps.runtimeSecret,
+  });
+
+  app.get('/api/craft/build/catalog', async (req: Request, res: Response) => {
+    try {
+      const goal = typeof req.query.goal === 'string' ? req.query.goal : undefined;
+      res.json({ ok: true, catalog: catalogForWorld(goal) });
+    } catch (error) {
+      handleRouteError(res, error, 'The build catalog could not be loaded.', 'CRAFT_BUILD_CATALOG_ERROR');
+    }
+  });
+
+  app.post('/api/builds/projects/propose', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const repo = await resolveRepo();
+      if (rateLimited('generate', user.id)) return rateFail(res);
+      const goal = resolveCraftGoal(user, typeof body.goal === 'string' ? body.goal : undefined);
+      const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 4000) : '';
+      const catalogId = typeof body.catalogId === 'string' ? body.catalogId : null;
+      const sourceRef = cleanSourceRef(body.sourceRef);
+      const { awareness } = await buildAwareness(user, goal, prompt || sourceRef?.title || '');
+      const project = await proposeBuildProject(repo, deps.store, user.id, goal, {
+        prompt: prompt || undefined,
+        catalogId,
+        sourceRef,
+        awareness,
+        runtimeOpts: runtimePlannerOpts(),
+      }, nowIso());
+      res.status(201).json({ ok: true, project });
+    } catch (error) {
+      if (error instanceof BuildProjectError) return fail(res, error.status, error.message, error.code);
+      handleRouteError(res, error, 'Your build could not be proposed — please retry.', 'CRAFT_BUILD_PROPOSE_ERROR');
+    }
+  });
+
+  app.get('/api/builds/projects', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+      const limit = Math.max(1, Math.min(100, Number(req.query.limit || 30)));
+      const projects = await repo.listBuildProjects(user.id, { status, limit });
+      res.json({
+        ok: true,
+        projects: projects.map((p) => ({
+          ...p, workingFiles: undefined, milestoneDetails: undefined, architectureMd: undefined,
+        })),
+      });
+    } catch (error) {
+      handleRouteError(res, error, 'Your builds could not be loaded.', 'CRAFT_BUILD_LIST_ERROR');
+    }
+  });
+
+  app.get('/api/builds/projects/:id', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const project = await repo.getBuildProject(user.id, param(req.params.id));
+      if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
+      const commits = await repo.listBuildCommits(project.id, 200);
+      res.json({ ok: true, project, commits: commits.map((c) => ({ ...c, filesSnapshot: undefined })) });
+    } catch (error) {
+      handleRouteError(res, error, 'That build could not be loaded.', 'CRAFT_BUILD_GET_ERROR');
+    }
+  });
+
+  app.patch('/api/builds/projects/:id', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const project = await repo.getBuildProject(user.id, param(req.params.id));
+      if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
+      const body = (req.body || {}) as Record<string, unknown>;
+      if (body.workingFiles === undefined && body.adrs === undefined && body.publishedToProfile === undefined && body.chatSessionId === undefined) {
+        return fail(res, 400, 'Send workingFiles and/or adrs to sync.', 'BAD_REQUEST');
+      }
+      let saved = await draftSyncProject(
+        repo, project,
+        body.workingFiles ?? project.workingFiles,
+        cleanAdrList(body.adrs),
+        nowIso(),
+      );
+      if (typeof body.publishedToProfile === 'boolean' && body.publishedToProfile !== saved.publishedToProfile) {
+        saved = await repo.saveBuildProject({ ...saved, publishedToProfile: body.publishedToProfile, updatedAt: nowIso() });
+      }
+      if (typeof body.chatSessionId === 'string' && body.chatSessionId && body.chatSessionId !== saved.chatSessionId) {
+        saved = await repo.saveBuildProject({ ...saved, chatSessionId: body.chatSessionId.slice(0, 120), updatedAt: nowIso() });
+      }
+      res.json({ ok: true, project: { ...saved, workingFiles: undefined, milestoneDetails: undefined } });
+    } catch (error) {
+      if (error instanceof BuildProjectError) return fail(res, error.status, error.message, error.code);
+      handleRouteError(res, error, 'Your draft could not be synced.', 'CRAFT_BUILD_DRAFT_ERROR');
+    }
+  });
+
+  async function expandRoute(req: Request, res: Response, regenerate: boolean) {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const project = await repo.getBuildProject(user.id, param(req.params.id));
+      if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
+      if (rateLimited('generate', user.id)) return rateFail(res);
+      const index = Math.trunc(Number(param(req.params.index)));
+      if (!Number.isFinite(index) || index < 0) return fail(res, 400, 'Milestone index is invalid.', 'BAD_MILESTONE');
+      const body = (req.body || {}) as Record<string, unknown>;
+      const { misconceptions } = await buildAwareness(user, project.world, project.title);
+      const { project: saved, detail } = await expandBuildMilestone(repo, project, index, {
+        adrs: cleanAdrList(body.adrs),
+        misconceptions,
+        regenerate,
+        runtimeOpts: runtimePlannerOpts(),
+      }, nowIso());
+      res.json({ ok: true, project: saved, detail });
+    } catch (error) {
+      if (error instanceof BuildProjectError) return fail(res, error.status, error.message, error.code);
+      handleRouteError(res, error, 'That milestone could not be expanded.', 'CRAFT_BUILD_EXPAND_ERROR');
+    }
+  }
+
+  app.post('/api/builds/projects/:id/milestones/:index/expand', async (req: Request, res: Response) => {
+    await expandRoute(req, res, false);
+  });
+
+  app.post('/api/builds/projects/:id/milestones/:index/regenerate', async (req: Request, res: Response) => {
+    await expandRoute(req, res, true);
+  });
+
+  app.post('/api/builds/projects/:id/commits', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const project = await repo.getBuildProject(user.id, param(req.params.id));
+      if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
+      const body = (req.body || {}) as Record<string, unknown>;
+      const workingFiles = sanitizeVfsFiles(body.workingFiles);
+      const { commit, project: saved } = await commitBuildMilestone(repo, deps.store, project, {
+        message: typeof body.message === 'string' ? body.message : '',
+        milestoneIndex: Math.trunc(Number(body.milestoneIndex)),
+        workingFiles,
+        testSummary: {
+          passed: Number((body.testSummary as any)?.passed) || 0,
+          total: Number((body.testSummary as any)?.total) || 0,
+          durationMs: Number((body.testSummary as any)?.durationMs) || undefined,
+        },
+        invariants: Array.isArray(body.invariants) ? body.invariants.map((v: any) => String(v)) : undefined,
+        adrs: cleanAdrList(body.adrs),
+        prReviewNote: typeof body.prReviewNote === 'string' ? body.prReviewNote : undefined,
+      }, nowIso());
+      // Lazily expand the next milestone so the workspace never waits.
+      let nextDetail: import('./schemas.js').StoredBuildMilestoneDetail | null = null;
+      let current = saved;
+      if (saved.status === 'active') {
+        try {
+          const { misconceptions } = await buildAwareness(user, saved.world, saved.title);
+          const expanded = await expandBuildMilestone(repo, saved, saved.currentMilestone, {
+            misconceptions,
+            runtimeOpts: runtimePlannerOpts(),
+          }, nowIso());
+          current = expanded.project;
+          nextDetail = expanded.detail;
+        } catch { /* next milestone expands on demand */ }
+      }
+      let economy: unknown = null;
+      if (deps.onBuildCommit) {
+        try {
+          economy = await deps.onBuildCommit(user, {
+            sessionId: saved.id,
+            viewportWidth: Number(body.viewportWidth) || undefined,
+            cleanFirstPush: saved.totalCommits <= 1,
+            checksPassed: true,
+            diffNonEmpty: commit.diffStats.added + commit.diffStats.removed > 0,
+            tzOffsetMinutes: Number(body.tzOffsetMinutes) || undefined,
+          });
+        } catch { /* economy is additive */ }
+      }
+      res.status(201).json({ ok: true, commit, project: current, nextDetail, ...(economy ? { economy } : {}) });
+    } catch (error) {
+      if (error instanceof BuildProjectError) return fail(res, error.status, error.message, error.code);
+      handleRouteError(res, error, 'That milestone could not be committed.', 'CRAFT_BUILD_COMMIT_ERROR');
+    }
+  });
+
+  app.get('/api/builds/projects/:id/commits', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const project = await repo.getBuildProject(user.id, param(req.params.id));
+      if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
+      const commits = await repo.listBuildCommits(project.id, 200);
+      res.json({ ok: true, commits: commits.map((c) => ({ ...c, filesSnapshot: undefined })) });
+    } catch (error) {
+      handleRouteError(res, error, 'Those commits could not be loaded.', 'CRAFT_BUILD_COMMITS_ERROR');
+    }
+  });
+
+  app.get('/api/builds/projects/:id/commits/:sha', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const project = await repo.getBuildProject(user.id, param(req.params.id));
+      if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
+      const commit = await repo.getBuildCommit(project.id, param(req.params.sha));
+      if (!commit) return fail(res, 404, 'Commit not found.', 'NOT_FOUND');
+      res.json({ ok: true, commit });
+    } catch (error) {
+      handleRouteError(res, error, 'That commit could not be loaded.', 'CRAFT_BUILD_COMMIT_GET_ERROR');
     }
   });
 }

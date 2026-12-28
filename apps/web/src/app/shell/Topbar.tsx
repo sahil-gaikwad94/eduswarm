@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Flame, Search, Zap } from 'lucide-react';
 import { useApp } from '../store';
-import { cx } from '../../lib/format';
+import { cx, formatShortcut } from '../../lib/format';
 import { NumberTicker } from '../../motion/primitives';
 import { Brand } from '../../components/Brand';
 import { Button } from '../../components/primitives';
@@ -33,10 +33,10 @@ export function Topbar() {
       </button>
 
       {/* The label repeats the visible copy so it still names the button on phones, where the copy is hidden. */}
-      <button type="button" className="search-trigger" onClick={() => openPalette(true)} aria-label="Search places, questions, saved lessons… ⌘K">
+      <button type="button" className="search-trigger" onClick={() => openPalette(true)} aria-label={`Search places, questions, saved lessons… ${formatShortcut('K')}`}>
         <Search size={17} />
         <span>Search places, questions, saved lessons…</span>
-        <kbd className="kbd" aria-hidden>⌘K</kbd>
+        <kbd className="kbd" aria-hidden>{formatShortcut('K')}</kbd>
       </button>
 
       <div className="topbar-spacer" />

@@ -36,6 +36,8 @@ export type ProfileRouteDeps = {
   clientIp: (req: Request) => string;
   publicWebUrl: () => string;
   nowMs?: () => number;
+  /** Phase 3: verified shipped builds for the public profile (optional). */
+  getShippedBuilds?: (userId: string) => Promise<unknown[]>;
 };
 
 const AVATAR_CACHE_CONTROL = 'public, max-age=86400';
@@ -197,6 +199,12 @@ export function registerProfileRoutes(app: Express, deps: ProfileRouteDeps): voi
     if (!/^[a-z0-9_]{3,24}$/.test(handle)) return res.status(404).json({ error: 'Profile not found.' });
     const profile = await buildPublicProfile(store, handle, { nowMs: nowMs() });
     if (!profile) return res.status(404).json({ error: 'Profile not found.' });
+    if (deps.getShippedBuilds) {
+      try {
+        const target = await store.getUserByHandle(handle);
+        if (target) profile.shippedBuilds = await deps.getShippedBuilds(target.id).catch(() => []);
+      } catch { /* shipped builds are additive */ }
+    }
     res.set('Cache-Control', 'no-store');
     res.json(profile);
   });

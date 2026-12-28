@@ -9,12 +9,17 @@
 import { motion, useReducedMotion } from 'framer-motion';
 import { cx } from '../lib/format';
 
-export function AgentBadge({ awake = false, className }: { awake?: boolean; className?: string }) {
+export function AgentBadge({ awake = false, className, shellId, companionState }: {
+  awake?: boolean; className?: string;
+  shellId?: string; companionState?: string;
+}) {
   const reduceMotion = useReducedMotion();
   return (
     <motion.span
       className={cx('agent-badge', awake && 'awake', className)}
       aria-hidden="true"
+      data-shell={shellId}
+      data-state={companionState}
       animate={awake && !reduceMotion ? { scale: [1, 1.055, 1] } : undefined}
       transition={awake && !reduceMotion ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' } : undefined}
     >

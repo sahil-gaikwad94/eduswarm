@@ -12,6 +12,13 @@ import { useApp } from '../app/store';
 import { topicForQuestion } from '../lib/catalog';
 import { cx } from '../lib/format';
 import { CodeBlock, Mermaid, RichText } from './RichText';
+import { flashcardsOf, selectedFlashcards } from '../lib/flashcards';
+import { diffLines, diffStats } from '../features/craft/build/diff';
+import { callWebMcpTool, hasWebMcpTool, requestProposeFileEdit } from '../lib/webMcpRegistry';
+import { haptic } from '../lib/haptics';
+
+export { flashcardsOf, selectedFlashcards } from '../lib/flashcards';
+export type { FlashcardDraft } from '../lib/flashcards';
 
 export type ChatWidget = {
   type: string;
@@ -220,7 +227,7 @@ function SpotTheFlawWidget({ widget }: { widget: ChatWidget }) {
         title: widget.title || 'Spot the flaw',
         lines,
         buggyLine: Number(widget.buggyLine || 1),
-        explanation: String(widget.explanation || 'Community-submitted flaw card, drafted with the Dean.'),
+        explanation: String(widget.explanation || 'Community-submitted flaw card, drafted with your companion.'),
         topicId: widget.topicId || undefined,
         goal: widget.goal || undefined,
       });
@@ -281,24 +288,32 @@ type ConfirmState =
 
 function usePendingAction(widget: ChatWidget) {
   const [state, setState] = useState<ConfirmState>({ status: 'idle' });
+  const [result, setResult] = useState<any>(null);
   const pendingActionId = String(widget.pendingActionId || '');
   const expired = Boolean(widget.expiresAt && new Date(String(widget.expiresAt)).getTime() <= Date.now());
-  const act = async (verb: 'confirm' | 'dismiss') => {
-    if (!pendingActionId || state.status === 'busy' || state.status === 'done') return;
+  const act = async (verb: 'confirm' | 'dismiss', body?: Record<string, unknown>) => {
+    if (!pendingActionId || state.status === 'busy' || state.status === 'done') return null;
     setState({ status: 'busy' });
     try {
-      const result = await apiPost(`/api/chat/actions/${encodeURIComponent(pendingActionId)}/${verb}`, {});
+      const applied = await apiPost(`/api/chat/actions/${encodeURIComponent(pendingActionId)}/${verb}`, body || {});
+      setResult(applied);
       if (verb === 'dismiss') {
         setState({ status: 'done', message: 'Dismissed — nothing was changed.' });
+      } else if (applied?.kind === 'flashcards' || applied?.applied?.cardsAdded !== undefined) {
+        const added = Number(applied?.applied?.cardsAdded || 0);
+        const existing = Number(applied?.applied?.cardsExisting || 0);
+        setState({ status: 'done', message: `Added ${added} card${added === 1 ? '' : 's'}${existing ? ` (${existing} already in your deck)` : ''}.` });
       } else {
-        const blocks = Number(result?.applied?.blocks || 0);
+        const blocks = Number(applied?.applied?.blocks || 0);
         setState({ status: 'done', message: `Today's plan rebalanced (${blocks} leg${blocks === 1 ? '' : 's'}).` });
       }
+      return applied;
     } catch (error: any) {
       setState({ status: 'error', message: String(error?.message || 'That did not go through — it may have expired or already been used.') });
+      return null;
     }
   };
-  return { state, pendingActionId, expired, act };
+  return { state, pendingActionId, expired, act, result };
 }
 
 function PlanUpdateWidget({ widget }: { widget: ChatWidget }) {
@@ -348,6 +363,215 @@ function PlanUpdateWidget({ widget }: { widget: ChatWidget }) {
   );
 }
 
+/* ------------------------------------------------------- verification chip */
+
+export type VerificationProofData = {
+  callId: string;
+  language: string;
+  code: string;
+  passed: boolean;
+  stdout: string;
+  stderr?: string;
+  durationMs: number;
+  checksPassed?: number;
+  checksTotal?: number;
+};
+
+/** Compact emerald proof above a silently-verified answer; tap to unfold. */
+export function VerificationProofChip({ proof }: { proof: VerificationProofData }) {
+  const [open, setOpen] = useState(false);
+  const total = Math.max(1, Number(proof.checksTotal ?? 1));
+  const passedCount = proof.checksPassed !== undefined ? Number(proof.checksPassed) : (proof.passed ? total : 0);
+  const millis = Math.max(0, Math.round(Number(proof.durationMs) || 0));
+  const label = proof.passed
+    ? `✓ Verified in ${millis}ms · ${passedCount}/${total} checks`
+    : `Verification failed · ${passedCount}/${total} checks`;
+  return (
+    <section className={cx('chat-verification', proof.passed ? 'passed' : 'failed')}>
+      <button
+        type="button"
+        className="chat-verification-chip"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+      >
+        <span className="chat-verification-label">{label}</span>
+        <ChevronDown size={13} className={cx('rot', open && 'open')} aria-hidden />
+      </button>
+      {open && (
+        <div className="chat-verification-detail">
+          <CodeBlock title={`${proof.language} · browser sandbox`} language={proof.language} code={proof.code} />
+          {(proof.stdout || proof.stderr) && (
+            <pre className="chat-verification-output" aria-label="Verification output">
+              {proof.stdout || proof.stderr}
+            </pre>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------- flashcards ticket */
+
+/** Signed paper/ink ticket: flip-preview each card, tick, then confirm. */
+export function FlashcardsConfirmWidget({
+  widget, preview = false, onPreviewConfirm,
+}: {
+  widget: ChatWidget;
+  preview?: boolean;
+  onPreviewConfirm?: () => void;
+}) {
+  const { state, pendingActionId, expired, act } = usePendingAction(widget);
+  const cards = flashcardsOf(widget);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(cards.map((c) => c.cardKey)));
+  const [flipped, setFlipped] = useState<Set<string>>(new Set());
+  if (!cards.length) return null;
+
+  const toggleCard = (cardKey: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(cardKey)) next.delete(cardKey); else next.add(cardKey);
+      return next;
+    });
+  };
+  const toggleFlip = (cardKey: string) => {
+    setFlipped((prev) => {
+      const next = new Set(prev);
+      if (next.has(cardKey)) next.delete(cardKey); else next.add(cardKey);
+      return next;
+    });
+  };
+  const chosen = selectedFlashcards(widget, selected);
+  const confirm = async () => {
+    if (preview) { onPreviewConfirm?.(); return; }
+    await act('confirm', { cardKeys: chosen.map((c) => c.cardKey) });
+  };
+
+  return (
+    <section className="chat-widget chat-widget-flashcards chat-widget-ticket" aria-label="Proposed flashcards">
+      <header className="chat-widget-head">
+        <span className="chat-widget-icon" aria-hidden><Layers size={14} /></span>
+        <b>{widget.title || 'Cards worth keeping'}</b>
+        <span className="chat-widget-ticket-stamp">awaiting you</span>
+      </header>
+      <p className="chat-widget-note">Tap a card to preview its answer. Only ticked cards join your deck.</p>
+      <ol className="chat-flashcard-list">
+        {cards.map((card) => {
+          const isFlipped = flipped.has(card.cardKey);
+          const isSelected = selected.has(card.cardKey);
+          return (
+            <li key={card.cardKey} className={cx('chat-flashcard-row', isSelected && 'selected')}>
+              <label className="chat-flashcard-check">
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  onChange={() => toggleCard(card.cardKey)}
+                  aria-label={`Include card: ${card.question.slice(0, 60)}`}
+                />
+                <span className="sr-only">Include this card</span>
+              </label>
+              <button
+                type="button"
+                className="chat-flashcard-preview"
+                onClick={() => toggleFlip(card.cardKey)}
+                aria-expanded={isFlipped}
+              >
+                <span className="chat-flashcard-q">{card.question}</span>
+                {isFlipped && <span className="chat-flashcard-a">{card.answer}</span>}
+                {!isFlipped && <span className="chat-flashcard-hint">tap to preview answer</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {state.status === 'done' ? (
+        <p className="chat-widget-note chat-widget-receipt" role="status"><Check size={13} /> {state.message}</p>
+      ) : (
+        <div className="chat-widget-actions">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={!preview && (!pendingActionId || expired || state.status === 'busy' || !chosen.length)}
+            onClick={() => void confirm()}
+          >
+            {state.status === 'busy' ? 'Adding…' : `Add ${chosen.length} Card${chosen.length === 1 ? '' : 's'}`}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={!preview && (!pendingActionId || state.status === 'busy')}
+            onClick={() => (preview ? undefined : void act('dismiss'))}
+          >
+            Dismiss
+          </button>
+          {expired && !preview && <span className="chat-widget-note">This proposal expired — ask your companion again.</span>}
+          {!pendingActionId && !expired && !preview && (
+            <span className="chat-widget-note">
+              {(widget as any).confirmUnavailable ? 'This proposal could not be prepared — ask again to retry.' : 'Confirmation unavailable for this older message.'}
+            </span>
+          )}
+        </div>
+      )}
+      {state.status === 'error' && <p className="chat-widget-note chat-widget-error" role="alert">{state.message}</p>}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------ file edit */
+
+/** Inline ghost-diff proposal: Accept applies through the WebMCP registry. */
+export function FileEditWidget({ widget }: { widget: ChatWidget }) {
+  const [state, setState] = useState<'idle' | 'done' | 'dismissed'>('idle');
+  const path = String(widget.path || 'file');
+  const before = String(widget.before || '');
+  const after = String(widget.after || '');
+  const lines = diffLines(before, after);
+  const stats = diffStats(lines);
+  const changed = lines.filter((l) => l.kind !== 'same').slice(0, 24);
+
+  const apply = async () => {
+    const payload = { path, before, after, action: 'apply' };
+    try {
+      if (hasWebMcpTool('propose_file_edit')) {
+        await callWebMcpTool('propose_file_edit', payload);
+      } else {
+        requestProposeFileEdit({ path, before, after });
+      }
+      setState('done');
+      haptic('success');
+    } catch {
+      requestProposeFileEdit({ path, before, after });
+      setState('done');
+    }
+  };
+
+  return (
+    <section className="chat-widget chat-widget-fileedit chat-widget-ticket" aria-label={`Proposed edit to ${path}`}>
+      <header className="chat-widget-head">
+        <span className="chat-widget-icon" aria-hidden><Code2 size={14} /></span>
+        <b>{widget.title || 'Suggested fix'}</b>
+        <span className="chat-widget-ticket-stamp">{path}</span>
+      </header>
+      {widget.summary && <p className="chat-widget-note">{String(widget.summary)}</p>}
+      <pre className="chat-fileedit-diff" aria-label="Proposed diff">
+        {changed.length ? changed.map((line, i) => (
+          <span key={i} className={`is-${line.kind}`}>{line.kind === 'add' ? '+' : '-'}{line.text}{'\n'}</span>
+        )) : 'No textual change.'}
+      </pre>
+      {state === 'done' ? (
+        <p className="chat-widget-note chat-widget-receipt" role="status"><Check size={13} /> Applied to {path} (+{stats.added} −{stats.removed}).</p>
+      ) : state === 'dismissed' ? (
+        <p className="chat-widget-note" role="status">Suggestion dismissed — nothing changed.</p>
+      ) : (
+        <div className="chat-widget-actions">
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void apply()}>Accept edit</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setState('dismissed')}>Reject</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /* ------------------------------------------------------------------ export */
 
 export function ChatWidgetCard({ widget, topicId }: { widget: ChatWidget; topicId?: string }) {
@@ -359,6 +583,8 @@ export function ChatWidgetCard({ widget, topicId }: { widget: ChatWidget; topicI
     case 'mermaid': return <MermaidWidget widget={widget} />;
     case 'spot-the-flaw': return <SpotTheFlawWidget widget={widget} />;
     case 'plan-update': return <PlanUpdateWidget widget={widget} />;
+    case 'flashcards': return <FlashcardsConfirmWidget widget={widget} />;
+    case 'file-edit': return <FileEditWidget widget={widget} />;
     default:
       return (
         <Frame title={widget.title || widget.type} icon={<CircleHelp size={14} />}>

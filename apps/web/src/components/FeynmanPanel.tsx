@@ -118,7 +118,7 @@ export function FeynmanPanel({ topicId, topicTitle }: { topicId: string; topicTi
           <Button size="sm" variant="ghost" onClick={() => { setText(''); setResult(null); }}>
             Try again
           </Button>
-          <span className={cx('muted', 'feynman-provider')}>{result.provider === 'agent' ? 'Graded by the Dean' : 'Graded by the local rubric'}</span>
+          <span className={cx('muted', 'feynman-provider')}>{result.provider === 'agent' ? 'Graded by your companion' : 'Graded by the local rubric'}</span>
         </div>
       )}
     </Card>

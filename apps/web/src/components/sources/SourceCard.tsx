@@ -75,6 +75,14 @@ export function SourceCard({ source, onOpen }: { source: StoredSource; onOpen: (
         <button type="button" className="link src-specimen-open" onClick={() => onOpen(source)} aria-label={`Open ${source.title}`}>
           Open source
         </button>
+        <button
+          type="button"
+          className="link src-specimen-build"
+          onClick={() => window.dispatchEvent(new CustomEvent('eduswarm:build-this', { detail: { sourceId: source.id } }))}
+          aria-label={`Build this from ${source.title}`}
+        >
+          Build this
+        </button>
       </div>
     </Card>
   );

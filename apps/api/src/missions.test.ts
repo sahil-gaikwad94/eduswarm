@@ -284,7 +284,7 @@ async function passManualStep(h: any, missionId: string, stepId: string, user = 
 // ------------------------------------------------------------ templates/validators (unit)
 
 test('templates: 3 deterministic templates, starter plans valid and ≤8 steps', () => {
-  assert.deepEqual(SPACE_TEMPLATES.map((t) => t.templateId).sort(), ['tpl-ai-ml', 'tpl-fullstack', 'tpl-gate-cs']);
+  assert.deepEqual(SPACE_TEMPLATES.map((t) => t.templateId).sort(), ['tpl-ai-ml', 'tpl-algorithms-lab', 'tpl-fullstack', 'tpl-gate-cs']);
   for (const template of SPACE_TEMPLATES) {
     const cfg = templateConfig(template);
     const catalogModules = [...new Set(getCatalog(template.goal).map((t) => t.module))];
@@ -1836,4 +1836,43 @@ test('M10: space member cap (50) enforced with member_limit', async () => {
   });
   assert.equal(res.status, 400, res.raw);
   assert.equal(res.body.code, 'member_limit');
+});
+
+// ------------------------------------------------------------ Phase 3 studio (unit + HTTP)
+
+test('phase3 studio: normalizeSpaceConfig validates kind, widgets and preset', () => {
+  const base = { title: 'Algorithms Lab', goal: 'Master algorithms visually', domains: ['Algorithms'], level: 'beginner', weeklyMinutes: 300 };
+  const sim = normalizeSpaceConfig({ ...base, kind: 'live_simulator' });
+  assert.ok('config' in sim);
+  if ('config' in sim) {
+    assert.equal(sim.config.kind, 'live_simulator');
+    assert.equal(sim.config.simulatorPreset, 'binary-search', 'live_simulator defaults the preset');
+  }
+  const board = normalizeSpaceConfig({ ...base, kind: 'widget_board', studioWidgets: ['due', 'goal', 'due'] });
+  assert.ok('config' in board);
+  if ('config' in board) assert.deepEqual(board.config.studioWidgets, ['due', 'goal'], 'widgets deduped in order');
+  const badKind = normalizeSpaceConfig({ ...base, kind: 'hologram' });
+  assert.ok('issues' in badKind);
+  const badWidget = normalizeSpaceConfig({ ...base, studioWidgets: ['nope'] });
+  assert.ok('issues' in badWidget);
+  const badPreset = normalizeSpaceConfig({ ...base, simulatorPreset: 'warp-drive' });
+  assert.ok('issues' in badPreset);
+});
+
+test('phase3 studio: algorithms-lab template creates a live_simulator space and PATCH persists widgets', async () => {
+  const h = await makeHarness();
+  const space = await createTemplateSpace(h, 'user-a', 'tpl-algorithms-lab');
+  assert.equal(space.kind, 'live_simulator');
+  assert.equal(space.simulatorPreset, 'binary-search');
+  const patched = await h.request(`/api/spaces/${space.id}`, {
+    method: 'PATCH', headers: as('user-a'),
+    body: { kind: 'widget_board', studioWidgets: ['due', 'missions', 'weak'], expectedVersion: space.version },
+  });
+  assert.equal(patched.status, 200, patched.raw);
+  assert.equal(patched.body.kind, 'widget_board');
+  assert.deepEqual(patched.body.studioWidgets, ['due', 'missions', 'weak']);
+  const fetched = await h.request(`/api/spaces/${space.id}`, { headers: as('user-a') });
+  assert.equal(fetched.status, 200);
+  assert.equal(fetched.body.kind, 'widget_board');
+  assert.ok(fetched.body.version > space.version, 'version bumps on studio PATCH');
 });

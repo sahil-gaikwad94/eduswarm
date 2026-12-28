@@ -169,7 +169,7 @@ function FlawThread({ flawId }: { flawId: string }) {
 /* ------------------------------------------------------------ component */
 
 export function BugAutopsy({ goal }: { goal: string }) {
-  const { guest, topics, refresh, openChat, openSignIn } = useApp();
+  const { guest, topics, refresh, openChat, openSignIn, companionName } = useApp();
   const { toast } = useToast();
 
   const [flaws, setFlaws] = useState<Flaw[]>([]);
@@ -190,7 +190,8 @@ export function BugAutopsy({ goal }: { goal: string }) {
   const [fixResult, setFixResult] = useState<SandboxResult | null>(null);
   const [fixError, setFixError] = useState('');
   const [editorFocused, setEditorFocused] = useState(false);
-  const editorRef = useRef<{ insert: (text: string) => void; undo: () => void; redo: () => void; focus: () => void; getValue: () => string; resetTo: (content: string) => void } | null>(null);
+  type FocusCodeEditorHandleLike = import('../craft/build/FocusCodeEditor').FocusCodeEditorHandle;
+  const editorRef = useRef<FocusCodeEditorHandleLike | null>(null);
   const [editorApi, setEditorApi] = useState<{ FocusCodeEditor: typeof import('../craft/build/FocusCodeEditor').FocusCodeEditor; MobileSymbolBar: typeof import('../craft/build/MobileSymbolBar').MobileSymbolBar } | null>(null);
 
   // Publish composer (signed-in only).
@@ -362,7 +363,7 @@ export function BugAutopsy({ goal }: { goal: string }) {
     }
   };
 
-  const askDean = () => {
+  const askCompanion = () => {
     if (!active || !activeVerdict) return;
     const picked = activeVerdict.pickedLine;
     const passage = [
@@ -542,7 +543,7 @@ export function BugAutopsy({ goal }: { goal: string }) {
               {spec && !fixOpen && (
                 <Button size="sm" variant="soft" icon={<Wrench size={14} />} onClick={openFix}>Try the fix</Button>
               )}
-              <Button size="sm" variant="ghost" icon={<Sparkles size={14} />} onClick={askDean}>Ask the Dean</Button>
+              <Button size="sm" variant="ghost" icon={<Sparkles size={14} />} onClick={askCompanion}>Ask {companionName}</Button>
             </div>
 
             {fixOpen && fixSpec && (

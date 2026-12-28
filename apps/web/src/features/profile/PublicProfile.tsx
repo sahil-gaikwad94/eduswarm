@@ -17,6 +17,9 @@ import { EvolvingMedal } from './EvolvingMedal';
 import { RespectBubble } from './CornerBadge';
 import { formatStat, metricLabel, statValue, type PublicProfile as PublicProfileData } from './types';
 import { generateDuelSeed } from '../arena/prng';
+import { Mermaid } from '../../components/RichText';
+import { CheckCircle2, FileCode2, GitBranch, X } from 'lucide-react';
+import type { ShippedBuild } from './types';
 
 export function PublicProfile({ handle, onExit }: { handle: string; onExit: () => void }) {
   const { goal, openSignIn, guest } = useApp();
@@ -152,6 +155,17 @@ export function PublicProfile({ handle, onExit }: { handle: string; onExit: () =
           })}
         </section>
 
+        {(profile.shippedBuilds?.length || 0) > 0 && (
+          <section className="pf-builds" aria-label="Shipped builds">
+            <h2>Shipped builds</h2>
+            <div className="pf-build-grid">
+              {(profile.shippedBuilds || []).map((build) => (
+                <ShippedBuildPlaque key={build.id} build={build} />
+              ))}
+            </div>
+          </section>
+        )}
+
         {pinned.length > 0 && (
           <section className="pf-public-medals" aria-label="Pinned medals">
             {pinned.map((medal) => (
@@ -178,5 +192,49 @@ export function PublicProfile({ handle, onExit }: { handle: string; onExit: () =
         </div>
       </footer>
     </div>
+  );
+}
+
+
+/** Verified Build Plaque (Phase 3): architecture diagram, commit proof,
+ *  concepts mastered, read-only file explorer, live GitHub link. */
+function ShippedBuildPlaque({ build }: { build: ShippedBuild }) {
+  const [filesOpen, setFilesOpen] = useState(false);
+  return (
+    <article className="pf-build-plaque">
+      <header>
+        <b>{build.title}</b>
+        <span className="pf-build-badge"><CheckCircle2 size={13} aria-hidden /> E2E verified</span>
+      </header>
+      <p className="muted">{build.pitch}</p>
+      {build.mermaidDiagram && <Mermaid chart={build.mermaidDiagram} chartId={`ship-${build.id}`} title={build.title} />}
+      <p className="pf-build-meta">
+        {build.commitCount} verified commit{build.commitCount === 1 ? '' : 's'} · {build.checksPassedCount} checks passed · {build.runtime}
+      </p>
+      {build.concepts.length > 0 && (
+        <p className="pf-build-concepts">{build.concepts.join(' · ')}</p>
+      )}
+      <div className="pf-build-actions">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilesOpen(true)}>
+          <FileCode2 size={14} aria-hidden /> Files ({build.filePaths.length})
+        </button>
+        {build.githubRepoUrl && (
+          <a className="btn btn-ghost btn-sm" href={build.githubRepoUrl} target="_blank" rel="noreferrer noopener">
+            <GitBranch size={14} aria-hidden /> GitHub
+          </a>
+        )}
+      </div>
+      {filesOpen && (
+        <div className="pf-build-files" role="dialog" aria-label={`Files in ${build.title}`}>
+          <header>
+            <b>{build.title} — files</b>
+            <button type="button" className="icon-btn" aria-label="Close file list" onClick={() => setFilesOpen(false)}><X size={15} /></button>
+          </header>
+          <ul>
+            {build.filePaths.map((path) => <li key={path}><code>{path}</code></li>)}
+          </ul>
+        </div>
+      )}
+    </article>
   );
 }

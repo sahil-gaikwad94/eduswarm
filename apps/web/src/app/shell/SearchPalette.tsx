@@ -15,7 +15,7 @@ import type { Page, Topic } from '../types';
 import { apiGet } from '../../lib/api';
 import { UNIVERSES } from '../../lib/theme';
 import { useTheme } from '../../lib/theme';
-import { cx } from '../../lib/format';
+import { cx, formatShortcut } from '../../lib/format';
 import { SPRING, useLockBody } from '../../motion/primitives';
 
 type Hit = {
@@ -50,7 +50,7 @@ function fuzzyScore(query: string, text: string): number {
 }
 
 export function SearchPalette() {
-  const { palette, openPalette, navigate, goal, selected, switchUniverse, refresh, openChat } = useApp();
+  const { palette, openPalette, navigate, goal, selected, switchUniverse, refresh, openChat, companion, companionName } = useApp();
   const { theme, setMode } = useTheme();
   const reduced = useReducedMotion();
   const [query, setQuery] = useState('');
@@ -125,7 +125,7 @@ export function SearchPalette() {
       nav('discover', 'Craft', 'Your editorial Read | Build workspace', 'discover', <Compass />, 'craft discover feed explore read build'),
       nav('sources', 'Source Library', 'Import a source and learn from it', 'sources', <Library />, 'sources library import upload'),
       nav('missions', 'Missions', 'Outcome journeys with evidence steps', 'missions', <Target />, 'missions outcome plan steps evidence'),
-      nav('chat', 'Ask the Dean', 'Chat with files and tutorials', 'chat', <Sparkles />, 'dean chat ask tutor',),
+      nav('chat', companion ? `Ask ${companionName}` : 'Ask your companion', 'Chat with files and tutorials', 'chat', <Sparkles />, 'companion chat ask tutor',),
       nav('progress', 'Progress', 'Mastery, XP and medals', 'progress', <Trophy />, 'progress journey xp mastery'),
       nav('profile', 'Profile', 'You and your settings', 'profile', <User />, 'profile hero you settings'),
     );
@@ -150,8 +150,8 @@ export function SearchPalette() {
         run: () => { openPalette(false); void refresh(); },
       },
       {
-        key: 'action-dean', group: 'Actions', title: 'Ask the Dean drawer',
-        meta: 'Quick questions from anywhere', icon: <GraduationCap />, hint: '⌘J', keywords: 'dean drawer chat quick',
+        key: 'action-companion', group: 'Actions', title: companion ? `Ask ${companionName} drawer` : 'Ask your companion drawer',
+        meta: 'Quick questions from anywhere', icon: <GraduationCap />, hint: formatShortcut('J'), keywords: 'companion drawer chat quick',
         run: () => { openPalette(false); openChat({ topicId: selected?.id }); },
       },
     );
@@ -279,7 +279,7 @@ export function SearchPalette() {
               <span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd> navigate</span>
               <span><kbd className="kbd">↵</kbd> open</span>
               <span><kbd className="kbd">Esc</kbd> close</span>
-              <span><kbd className="kbd">⌘K</kbd> commands</span>
+              <span><kbd className="kbd">{formatShortcut('K')}</kbd> commands</span>
             </div>
           </motion.div>
         </motion.div>

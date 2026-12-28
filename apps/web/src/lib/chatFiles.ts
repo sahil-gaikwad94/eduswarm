@@ -1,29 +1,22 @@
 /**
- * Client mirror of the chat attachment contract (docs/wiki/agent-chat-design
- * §6.5). The server re-validates everything; these constants only give
- * instant, per-file feedback before the upload round-trip.
+ * Chat attachment transport (Phase 1). The server re-validates everything;
+ * classification/scaling math lives in the pure `attachmentModel` module.
+ * Images are compressed and PDFs text-extracted client-side before upload;
+ * public GitHub repos can be ingested as context text.
  */
 import { apiPost } from './api';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import {
+  IMAGE_TARGET_BYTES, extensionOf, scaledImageDimensions,
+  type AttachmentKind,
+} from './attachmentModel';
 
-export const MAX_ATTACHMENTS_PER_MESSAGE = 3;
-export const MAX_TUTORIALS_PER_MESSAGE = 3;
-export const TEXT_DECODED_CAP = 512 * 1024;
-export const IMAGE_DECODED_CAP = 2 * 1024 * 1024;
-
-export type AttachmentKind = 'text' | 'code' | 'json' | 'image';
-
-const CODE_EXTENSIONS = new Set([
-  '.ts', '.tsx', '.js', '.jsx', '.py', '.java', '.c', '.h', '.cpp', '.cs',
-  '.go', '.rs', '.sql', '.css', '.sh', '.html',
-]);
-const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp', '.gif': 'image/gif',
-};
-
-export const ATTACH_ACCEPT = [
-  '.txt', '.md', ...CODE_EXTENSIONS, '.json', ...Object.keys(IMAGE_MIME_BY_EXTENSION),
-].join(',');
+export {
+  ATTACH_ACCEPT, IMAGE_DECODED_CAP, IMAGE_MAX_DIMENSION, IMAGE_TARGET_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE, MAX_TUTORIALS_PER_MESSAGE, PDF_DECODED_CAP, TEXT_DECODED_CAP,
+  classifyFile, extensionOf, kindForExtension, scaledImageDimensions,
+} from './attachmentModel';
+export type { AttachmentKind, FileVerdict } from './attachmentModel';
 
 export type UploadedAttachment = {
   id: string; name: string; kind: AttachmentKind; mime: string; size: number;
@@ -83,72 +76,6 @@ export function attachmentErrorMessage(error: unknown): string {
   return 'That attachment could not be uploaded — please try again.';
 }
 
-/* --------------------------------------------------------- classification */
-
-export function extensionOf(name: string): string {
-  const clean = String(name || '').split(/[\\/]/).pop() || '';
-  const dot = clean.lastIndexOf('.');
-  return dot > 0 ? clean.slice(dot).toLowerCase() : '';
-}
-
-export function kindForExtension(extension: string): AttachmentKind | null {
-  if (extension === '.txt' || extension === '.md') return 'text';
-  if (extension === '.json') return 'json';
-  if (CODE_EXTENSIONS.has(extension)) return 'code';
-  if (IMAGE_MIME_BY_EXTENSION[extension]) return 'image';
-  return null;
-}
-
-function mimeAllowedForPair(kind: AttachmentKind, extension: string, mime: string): boolean {
-  if (!mime) return true; // advisory: browsers leave .md/.ts types blank — the server re-derives
-  if (kind === 'text') return mime === 'text/plain' || mime === 'text/markdown';
-  if (kind === 'json') return mime === 'application/json' || mime === 'text/plain';
-  if (kind === 'code') {
-    return mime.startsWith('text/x-')
-      || ['text/plain', 'text/html', 'text/javascript', 'application/javascript',
-        'text/typescript', 'application/typescript', 'text/css'].includes(mime);
-  }
-  const canonical = IMAGE_MIME_BY_EXTENSION[extension];
-  return mime === canonical || (canonical === 'image/jpeg' && mime === 'image/jpg');
-}
-
-export type FileVerdict =
-  | { ok: true; kind: AttachmentKind }
-  | { ok: false; error: string };
-
-/** Local mirror of the server pair rule (§6.5): extension AND mime must fit. */
-export function classifyFile(name: string, mime: string, size: number): FileVerdict {
-  const clean = String(name || '').split(/[\\/]/).pop() || '';
-  const parts = clean.split('.');
-  const extension = extensionOf(clean);
-  // Double extensions (x.php.jpg) and extensionless names fail the pair rule.
-  if (!clean || parts.length !== 2 || !extension) {
-    return { ok: false, error: CODE_COPY.ATTACHMENT_TYPE_NOT_ALLOWED };
-  }
-  const kind = kindForExtension(extension);
-  if (!kind) {
-    return {
-      ok: false,
-      error: extension === '.pdf'
-        ? 'PDF text extraction isn’t supported yet — paste the text or attach .md/.txt.'
-        : CODE_COPY.ATTACHMENT_TYPE_NOT_ALLOWED,
-    };
-  }
-  if (!mimeAllowedForPair(kind, extension, String(mime || '').split(';')[0].trim().toLowerCase())) {
-    return { ok: false, error: CODE_COPY.ATTACHMENT_TYPE_NOT_ALLOWED };
-  }
-  const cap = kind === 'image' ? IMAGE_DECODED_CAP : TEXT_DECODED_CAP;
-  if (size > cap) {
-    return {
-      ok: false,
-      error: kind === 'image'
-        ? 'That image is too large — images can be at most 2 MB.'
-        : 'That file is too large — text and code files can be at most 512 KB.',
-    };
-  }
-  return { ok: true, kind };
-}
-
 export function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '';
   if (bytes < 1024) return `${bytes} B`;
@@ -156,10 +83,123 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '')} MB`;
 }
 
+/* ------------------------------------------------- client-side ingestion */
+
+/**
+ * Compress an image to <=1024px WebP (<180KB target) in the browser so the
+ * vision turn stays cheap on phones. Falls back to the original file when
+ * canvas/WebP is unavailable.
+ */
+export async function compressImageFile(file: File): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const { width, height } = scaledImageDimensions(bitmap.width, bitmap.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) return file;
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close?.();
+    for (const quality of [0.82, 0.7, 0.58]) {
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
+      if (blob && (blob.size <= IMAGE_TARGET_BYTES || quality === 0.58)) return blob;
+    }
+    return file;
+  } catch {
+    return file;
+  }
+}
+
+/** Extract text layer from a PDF in-browser (pdf.js worker); capped output. */
+export async function extractPdfText(file: File, maxChars = 12_000): Promise<string> {
+  const pdfjs = await import('pdfjs-dist');
+  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  const data = new Uint8Array(await file.arrayBuffer());
+  const document = await pdfjs.getDocument({ data }).promise;
+  const pages: string[] = [];
+  let total = 0;
+  const pageCount = Math.min(document.numPages, 40);
+  for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+    const page = await document.getPage(pageNumber);
+    const content = await page.getTextContent();
+    const text = content.items
+      .map((item: any) => ('str' in item ? item.str : ''))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (text) { pages.push(text); total += text.length + 2; }
+    if (total >= maxChars) break;
+  }
+  await (document as any).destroy?.().catch(() => undefined);
+  return pages.join('\n\n').slice(0, maxChars);
+}
+
+export interface GitHubRepoText {
+  name: string;
+  text: string;
+  repo: string;
+}
+
+function parseGitHubRepoUrl(url: string): { owner: string; repo: string } {
+  const match = String(url || '').match(/github\.com[/:]([^/\s]+)\/([^/\s#?]+?)(?:\.git)?(?:[/#?]|$)/i);
+  if (!match) throw new Error('Paste a public GitHub repo URL like https://github.com/owner/repo.');
+  return { owner: match[1], repo: match[2] };
+}
+
+/** Fetch a public repo's README + file tree client-side (GitHub REST). */
+export async function fetchGitHubRepoText(url: string): Promise<GitHubRepoText> {
+  const { owner, repo } = parseGitHubRepoUrl(url);
+  const headers = { accept: 'application/vnd.github+json' };
+  const repoResponse = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, { headers });
+  if (!repoResponse.ok) throw new Error('That GitHub repo could not be read — check the URL and that it is public.');
+  const info: any = await repoResponse.json();
+  const branch = String(info.default_branch || 'main');
+  let readme = '';
+  try {
+    const readmeResponse = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/readme`, {
+      headers: { accept: 'application/vnd.github.raw+json' },
+    });
+    if (readmeResponse.ok) readme = await readmeResponse.text();
+  } catch { /* tree-only context is still useful */ }
+  let treeLines: string[] = [];
+  try {
+    const treeResponse = await fetch(
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+      { headers },
+    );
+    if (treeResponse.ok) {
+      const tree: any = await treeResponse.json();
+      treeLines = (tree.tree || [])
+        .filter((entry: any) => entry.type === 'blob')
+        .slice(0, 300)
+        .map((entry: any) => entry.path);
+    }
+  } catch { /* README-only context */ }
+  const text = [
+    `# ${owner}/${repo}`,
+    info.description ? String(info.description) : '',
+    treeLines.length ? `## Files\n${treeLines.join('\n')}` : '',
+    readme ? `## README\n${readme.slice(0, 6000)}` : '',
+  ].filter(Boolean).join('\n\n').slice(0, 12_000);
+  if (!text.trim()) throw new Error('That repo had no readable README or files.');
+  return { name: `${repo}.md`, text, repo: `${owner}/${repo}` };
+}
+
+/** Upload already-extracted text (PDF/GitHub ingestion) as a .txt attachment. */
+export async function uploadTextAttachment(name: string, text: string): Promise<UploadedAttachment> {
+  const bytes = new TextEncoder().encode(text.slice(0, 512 * 1024));
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return apiPost('/api/chat/attachments', { name, mime: 'text/plain', dataBase64: btoa(binary) });
+}
+
 /* -------------------------------------------------------------- transport */
 
 /** Chunked base64 encode (no spread — a 2 MB image would blow the stack). */
-export async function fileToBase64(file: File): Promise<string> {
+export async function fileToBase64(file: File | Blob): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = '';
   const CHUNK = 0x8000;
@@ -169,8 +209,30 @@ export async function fileToBase64(file: File): Promise<string> {
   return btoa(binary);
 }
 
-/** Stage one file server-side; validates + extracts there, returns its id. */
+/**
+ * Stage one file server-side. Images are compressed and PDFs text-extracted
+ * client-side first; everything else uploads as-is for server validation.
+ */
 export async function uploadAttachment(file: File): Promise<UploadedAttachment> {
+  if (file.type.startsWith('image/')) {
+    const compressed = await compressImageFile(file);
+    const isWebp = compressed.type === 'image/webp';
+    return apiPost('/api/chat/attachments', {
+      name: isWebp ? file.name.replace(/\.[^.]+$/, '.webp') : file.name,
+      mime: compressed.type || file.type,
+      dataBase64: await fileToBase64(compressed),
+    });
+  }
+  if (extensionOf(file.name) === '.pdf') {
+    let text: string;
+    try {
+      text = await extractPdfText(file);
+    } catch {
+      throw new Error('That PDF could not be read — it may be scanned images without a text layer. Paste the text instead.');
+    }
+    if (!text.trim()) throw new Error('That PDF has no readable text layer — paste the text instead.');
+    return uploadTextAttachment(file.name.replace(/\.pdf$/i, '.txt'), text);
+  }
   const dataBase64 = await fileToBase64(file);
   return apiPost('/api/chat/attachments', {
     name: file.name,

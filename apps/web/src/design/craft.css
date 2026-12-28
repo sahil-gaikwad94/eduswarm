@@ -1705,3 +1705,135 @@
   .msb-run:disabled { opacity: 0.6; cursor: progress; }
   .msb-spin { animation: csb-spin 1s linear infinite; }
 }
+
+/* ------------------------------------------------ Phase 2: Build Home / Workspace */
+
+.build-home { display: flex; flex-direction: column; gap: 18px; max-width: 860px; margin: 0 auto; }
+.build-home-hero { display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.build-home-hero h1 { margin: 0; font-size: 22px; }
+.build-home-composer { width: 100%; min-height: 64px; resize: vertical; padding: 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-family: var(--font-mono); font-size: 13px; }
+.build-home-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.build-home-shelf { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.build-home-project { width: 100%; display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); cursor: pointer; }
+.build-home-project:hover { border-color: var(--sky-gold); }
+.build-home-project-title { font-weight: 700; }
+.build-home-project-meta { font-size: 12px; color: var(--muted-foreground); }
+
+.build-workspace { display: flex; flex-direction: column; gap: 10px; height: 100%; }
+.build-workspace-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.build-workspace-title { flex: 1; min-width: 140px; }
+.build-workspace-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.build-workspace-body { display: flex; gap: 6px; flex-wrap: wrap; }
+.build-workspace-tab { padding: 8px 12px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--muted-foreground); cursor: pointer; min-height: 44px; }
+.build-workspace-tab.active { border-color: var(--sky-gold); color: var(--ink); background: var(--surface-2); }
+.build-workspace-files { display: flex; gap: 10px; flex: 1; min-height: 0; }
+.build-workspace-filelist { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); min-width: 180px; max-height: 320px; overflow: auto; }
+.build-workspace-file { text-align: left; padding: 6px 8px; border-radius: var(--r-xs); background: transparent; color: var(--muted-foreground); cursor: pointer; font-family: var(--font-mono); font-size: 12px; min-height: 44px; }
+.build-workspace-file.active { background: var(--surface-2); color: var(--ink); }
+.build-workspace-tabpanel { padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); overflow: auto; }
+.build-workspace-awareness { margin: 0; padding: 8px 10px; border: 1px dashed var(--line); border-radius: var(--r-xs); font-size: 12px; color: var(--warning); }
+
+/* FocusCodeEditor companion choreography */
+.cm-agent-highlight { background: color-mix(in srgb, var(--sky-gold) 14%, transparent); }
+.cm-inline-diff { display: block; margin: 4px 0; padding: 8px; border: 1px solid var(--line); border-left: 3px solid var(--sky-gold); border-radius: var(--r-xs); background: var(--surface); }
+.cm-inline-diff-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.cm-inline-diff-head span { font-size: 12px; font-weight: 700; }
+.cm-inline-diff-btn { min-height: 44px; padding: 4px 10px; border-radius: var(--r-xs); border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; font-size: 12px; }
+.cm-inline-diff-accept { border-color: var(--sky-gold); }
+.cm-inline-diff-text { margin: 0; padding: 6px; border-radius: var(--r-xs); background: var(--surface-2); font-family: var(--font-mono); font-size: 12px; white-space: pre-wrap; }
+.cm-inline-diff-old { background: color-mix(in srgb, var(--sky-verdict-bad) 10%, transparent); }
+
+/* Phase 2 completion: milestone rail + ADR choices (narrow = chips row). */
+.build-milestones { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.build-milestones h3 { margin: 0 0 8px; font-size: 14px; }
+.build-milestones ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.build-milestone { display: flex; align-items: flex-start; gap: 10px; padding: 8px; border-radius: var(--r-xs); border: 1px solid transparent; }
+.build-milestone.current { border-color: var(--sky-gold); background: var(--surface-2); }
+.build-milestone-copy { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.build-milestone-summary { font-size: 12px; color: var(--muted-foreground); }
+.build-milestone-detail { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.build-milestone-detail p { margin: 0; }
+.build-adr-choices { margin-top: 10px; border: 1px dashed var(--line); border-radius: var(--r-xs); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.build-adr-choice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.build-adr-choice > span { font-weight: 700; font-size: 13px; }
+.build-adr-choice label { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-xs); cursor: pointer; font-size: 13px; }
+@media (max-width: 760px) {
+  .build-milestones.is-narrow ol { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+  .build-milestones.is-narrow .build-milestone { flex: none; max-width: 260px; }
+  .build-workspace-files { flex-direction: column; }
+  .build-workspace-filelist { flex-direction: row; flex-wrap: wrap; max-height: none; }
+}
+
+/* Phase 2 completion: Build Home zones */
+.build-home-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.build-home-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.build-home-chip { min-height: 44px; padding: 6px 12px; border-radius: 999px; border: 1px dashed var(--line-2); background: transparent; color: var(--muted-foreground); cursor: pointer; font-size: 13px; }
+.build-home-chip:hover { color: var(--ink); border-color: var(--sky-gold); }
+.build-workshop-card { display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; padding: 16px; border: 1px solid var(--line-2); border-radius: var(--r-xl); background: var(--surface); }
+.build-workshop-card.is-shipped { border-style: solid; box-shadow: inset 3px 0 0 var(--sky-verdict-good); }
+.build-workshop-main { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
+.build-workshop-title { font-family: var(--font-display, inherit); font-size: 17px; }
+.build-stage-tag { align-self: flex-start; font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--sky-gold); color: var(--ink); }
+.build-commit-rail { display: flex; gap: 5px; align-items: center; }
+.build-commit-dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line-2); background: transparent; }
+.build-commit-dot.done { background: var(--sky-verdict-good); border-color: var(--sky-verdict-good); }
+.build-commit-dot.current { border-color: var(--sky-gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sky-gold) 25%, transparent); }
+.build-workshop-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.build-tree-preview { margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; color: var(--muted-foreground); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; overflow-x: auto; }
+.build-tree-preview.is-full { color: var(--ink); }
+.build-verified-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--sky-verdict-good); }
+.build-sheet { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; justify-content: flex-end; background: color-mix(in srgb, var(--ink) 28%, transparent); }
+.build-sheet-panel { width: min(480px, 100vw); max-height: 86vh; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 18px; background: var(--surface); border-left: 1px solid var(--line-2); border-radius: var(--r-xl) 0 0 0; }
+.build-sheet-panel header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+@media (max-width: 720px) { .build-sheet-panel { width: 100vw; border-radius: var(--r-xl) var(--r-xl) 0 0; } }
+
+/* Phase 2 completion: 3-pane cockpit */
+.build-cockpit { display: grid; grid-template-columns: 240px minmax(0, 1fr) 360px; gap: 12px; flex: 1; min-height: 0; }
+.build-cockpit.rail-closed { grid-template-columns: minmax(0, 1fr) 360px; }
+.build-left-rail, .build-right-rail { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; overflow: auto; }
+.build-center { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.build-rail-toggle { display: flex; gap: 6px; }
+.build-rail-toggle button { flex: 1; min-height: 44px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--muted-foreground); cursor: pointer; }
+.build-rail-toggle button.active { border-color: var(--sky-gold); color: var(--ink); background: var(--surface-2); }
+.build-filetree { display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.build-tree-dir, .build-tree-file { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 8px; text-align: left; border-radius: var(--r-xs); background: transparent; border: none; color: var(--muted-foreground); cursor: pointer; font-size: 13px; }
+.build-tree-file.active { background: var(--surface-2); color: var(--ink); }
+.build-tree-name { flex: 1; font-family: var(--font-mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.build-badge { font-family: var(--font-mono); font-size: 11px; font-weight: 800; }
+.build-badge.is-add { color: var(--sky-verdict-good); }
+.build-badge.is-mod { color: var(--warning); }
+.build-badge.is-active { color: var(--sky-gold); }
+.build-commits-rail { list-style: none; margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); border-left: 2px solid var(--line-2); }
+.build-commit-row { width: 100%; display: flex; gap: 10px; align-items: baseline; min-height: 44px; padding: 6px 8px; text-align: left; background: none; border: none; color: var(--ink); cursor: pointer; border-radius: var(--r-xs); }
+.build-commit-row:hover { background: var(--surface-2); }
+.build-commit-sha { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--sky-gold); }
+.build-commit-msg { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.build-brief { padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
+.build-brief h3 { margin: 0; font-size: 15px; }
+.build-brief p { margin: 0; font-size: 13px; }
+.build-acceptance { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.build-acceptance label { display: flex; gap: 8px; align-items: flex-start; min-height: 44px; padding: 6px 4px; font-size: 13px; cursor: pointer; }
+.build-milestone-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.build-embedded-chat { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); min-height: 300px; }
+.build-console-link { background: none; border: none; padding: 0; color: var(--sky-gold); font: inherit; cursor: pointer; text-decoration: underline; }
+.build-check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.build-check-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.build-check-list li.fail { color: var(--sky-verdict-bad); }
+.build-check-error { width: 100%; margin: 0; padding: 8px; border-radius: var(--r-xs); background: var(--surface-2); font-size: 12px; overflow-x: auto; }
+.build-inspector h4 { margin: 12px 0 6px; font-size: 13px; }
+.build-inspector h4:first-child { margin-top: 0; }
+.build-table-view pre { max-height: 180px; overflow: auto; }
+.build-loss-chart { width: 100%; max-height: 200px; }
+.build-loss-chart polyline { stroke: var(--sky-gold); stroke-width: 2; }
+.build-commit-overlay { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--ink) 32%, transparent); padding: 16px; }
+.build-commit-overlay-panel { width: min(720px, 100%); max-height: 86vh; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: var(--r-xl); border: 1px solid var(--line-2); background: var(--surface); }
+.build-commit-overlay-panel header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.build-diff-view { margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-x: auto; max-height: 50vh; overflow-y: auto; }
+.build-pr-review { margin: 0; font-size: 13px; }
+.build-fsrs-chip { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 10px; border: 1px dashed var(--line-2); border-radius: var(--r-sm); font-size: 13px; cursor: pointer; }
+.build-mobile-tabs { display: flex; gap: 6px; }
+.build-mobile-tab { flex: 1; min-height: 44px; padding: 8px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--muted-foreground); cursor: pointer; font-size: 13px; }
+.build-mobile-tab.active { border-color: var(--sky-gold); color: var(--ink); background: var(--surface-2); }
+.build-narrow-guide, .build-narrow-code, .build-narrow-checks { display: flex; flex-direction: column; gap: 10px; }
+.build-file-sheet summary { min-height: 44px; display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; font-weight: 700; }
+@media (max-width: 1100px) { .build-cockpit { grid-template-columns: 210px minmax(0, 1fr) 320px; } }

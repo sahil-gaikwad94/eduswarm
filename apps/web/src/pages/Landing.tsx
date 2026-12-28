@@ -58,7 +58,7 @@ const SWARM = [
   },
   {
     icon: Sparkles,
-    name: 'Dean',
+    name: 'Companion',
     role: 'Holds the thread',
     copy: 'Answers doubts with the page, the working and the earlier conversation attached. Nothing gets re-asked.',
     mark: 'REMEMBERS',
@@ -290,8 +290,8 @@ function AskScene() {
       <div className="lh-demo-main">
         <span className="lh-demo-side-label">Swarm Chat · doubt 214</span>
         <div className="lh-msg user">Why does Belady’s anomaly only happen with FIFO?</div>
-        <div className="lh-msg dean">
-          <div className="lh-msg-head"><Sparkles size={13} /> Dean <span>reading OS · §4.3</span></div>
+        <div className="lh-msg companion">
+          <div className="lh-msg-head"><Sparkles size={13} /> Nova <span>reading OS · §4.3</span></div>
           <p>FIFO has no stack property: the set of pages it keeps is not monotone in the number of frames. A larger memory can therefore change the eviction order and fault more.</p>
           <div className="lh-answer-table" aria-hidden>
             <span>Policy</span><span>More frames</span><span>Stack</span>
@@ -759,7 +759,7 @@ export function Landing() {
           <Reveal className="lh-finale-copy">
             <p className="lh-kicker light"><span>06</span> The invitation</p>
             <h2>Your next chapter<br /><em>is already planned.</em></h2>
-            <p>Start with today. The shelf, the drills and the Dean are waiting on the other side.</p>
+            <p>Start with today. The shelf, the drills and your companion are waiting on the other side.</p>
             <div className="lh-actions">
               <Magnetic>
                 <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
@@ -777,7 +777,7 @@ export function Landing() {
               </span>
             ))}
             <span className="lh-finale-note-card">
-              <span className="lh-live-dot" /> Dean is holding page 04
+              <span className="lh-live-dot" /> Nova is holding page 04
             </span>
           </div>
         </div>

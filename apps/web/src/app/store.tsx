@@ -8,6 +8,7 @@ import { API, apiGet, apiPatch, apiPost, clearTokens, getRefreshToken, setRefres
 import type { StoredSpace } from '../lib/missions';
 import { clearSignOutCaches, loadPack, savePack } from '../lib/offline';
 import { streamGet } from '../lib/sse';
+import { companionOf, type CompanionPreference } from '../lib/companion';
 import { applyUniverse, readUniverse, universeById } from '../lib/theme';
 import type {
   AuthStatus, Dashboard, Job, OnboardingPayload, Pack, Page, ProgressRow, StudyPlan, Topic, TopicMastery, UniverseId, User,
@@ -16,7 +17,7 @@ import type {
 export type View = 'landing' | 'onboarding' | 'app';
 type Status = 'booting' | 'ready' | 'error';
 
-const GUEST_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'discover']);
+const GUEST_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'discover', 'chat']);
 const GUEST_USER: User = {
   id: 'guest', name: 'Explorer', skillLevel: 'beginner', dailyMinutes: 60,
   avatar: { base: 'owl', color: 'ember', accessory: 'glasses' }, goals: [],
@@ -31,7 +32,7 @@ const GUEST_KEY = 'eduswarm.guest';
 const CHAT_SESSION_KEY = 'eduswarm.chat.session';
 const SPACE_KEY = 'eduswarm.activeSpaceId';
 
-/** Reading surfaces where the Dean drawer is allowed. */
+/** Reading surfaces where the companion drawer is allowed. */
 const CHAT_PAGES = new Set<Page>(['dashboard', 'lesson', 'practice', 'mistakes', 'discover', 'progress', 'chat']);
 
 /** Practice tab preselect (sessionStorage): deep links land on a specific tab
@@ -61,7 +62,7 @@ export function clearPracticePreselect(): void {
   } catch { /* private mode */ }
 }
 
-/** A Craft card handed to Ask the Dean: bounded, text-only, never markup. */
+/** A Craft card handed to Ask: bounded, text-only, never markup. */
 export type CraftChatContext = {
   source: 'craft';
   itemId?: string;
@@ -71,7 +72,24 @@ export type CraftChatContext = {
   url?: string;
   tags?: string[];
 };
-export type ChatContext = { topicId?: string; passage?: string; tutorialIds?: string[]; craft?: CraftChatContext };
+export type ChatContext = {
+  topicId?: string; passage?: string; tutorialIds?: string[]; craft?: CraftChatContext;
+  /** Phase 2/3: bounded build/space workspace packet forwarded as `workspace_context`. */
+  workspace?: Record<string, unknown>;
+};
+
+/** Bounded workspace packet: only `surface` + `build`/`space` survive; size-capped. */
+function cleanWorkspaceContext(input?: Record<string, unknown>): Record<string, unknown> | undefined {
+  if (!input || typeof input !== 'object') return undefined;
+  const surface = input.surface === 'build' || input.surface === 'space' ? input.surface : undefined;
+  const section = surface === 'build' ? input.build : surface === 'space' ? input.space : undefined;
+  if (!surface || !section || typeof section !== 'object' || Array.isArray(section)) return undefined;
+  try {
+    const encoded = JSON.stringify({ surface, [surface]: section });
+    if (encoded.length > 12_000) return undefined;
+    return JSON.parse(encoded) as Record<string, unknown>;
+  } catch { return undefined; }
+}
 
 const PENDING_CHAT_KEY = 'eduswarm.chat.pending';
 
@@ -90,8 +108,9 @@ function readPendingChat(): ChatContext | null {
       : undefined;
     const topicId = typeof parsed.topicId === 'string' ? parsed.topicId.slice(0, 200) : undefined;
     const craft = cleanCraftContext(parsed.craft);
-    if (!passage && !tutorialIds?.length && !topicId && !craft) return null;
-    return { passage, tutorialIds, topicId, craft };
+    const workspace = cleanWorkspaceContext(parsed.workspace as Record<string, unknown> | undefined);
+    if (!passage && !tutorialIds?.length && !topicId && !craft && !workspace) return null;
+    return { passage, tutorialIds, topicId, craft, workspace };
   } catch { return null; }
 }
 function rememberPendingChat(context: ChatContext | null): void {
@@ -163,10 +182,19 @@ export type AppState = {
   palette: boolean;
   signInOpen: boolean;
   guestNote: boolean;
-  /** Ask (Dean) page state — chat is a full page, not a popup. */
+  /** Ask (companion) page state — chat is a full page, not a popup. */
   chatOpen: boolean;
   chatContext: ChatContext | null;
   chatSessionId: string | null;
+  /** Phase 2 focus immersion (Build workspace): sidebar rail + dock hidden. */
+  immersive: boolean;
+  setImmersive: (value: boolean) => void;
+  /** Phase 1: the learner-named companion (null until named) + orb nudge. */
+  companion: CompanionPreference | null;
+  companionName: string;
+  setCompanion: (name: string, shellId: CompanionPreference['shellId']) => Promise<void>;
+  companionNudge: boolean;
+  setCompanionNudge: (value: boolean) => void;
   completed: Set<string>;
   mastery: Map<string, TopicMastery>;
   /** Learning Spaces (Part III): persisted active space, validated on boot. */
@@ -263,6 +291,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [signInOpen, setSignInOpen] = useState(false);
   const [guestNote, setGuestNote] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
+  const [companionNudge, setCompanionNudge] = useState(false);
+  const [immersive, setImmersive] = useState(false);
   const chatBackRef = useRef<Page>('dashboard');
   const [chatContext, setChatContext] = useState<ChatContext | null>(null);
   const [chatSessionId, setChatSessionIdState] = useState<string | null>(() => stored(CHAT_SESSION_KEY) || null);
@@ -324,7 +354,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const rows: ProgressRow[] = learning.progress || [];
     setProgress(rows);
     setTopics(withStatus(list, rows));
-    if (results[1].status === 'fulfilled') setDashboard(results[1].value);
+    if (results[1].status === 'fulfilled') {
+      setDashboard(results[1].value);
+      if (Array.isArray((results[1].value as any)?.nudges) && (results[1].value as any).nudges.length) setCompanionNudge(true);
+    }
     if (results[2].status === 'fulfilled') setPlan(results[2].value);
 
     const savedTopic = stored(TOPIC_KEY);
@@ -362,7 +395,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setProgress(rows);
       setTopics((prev) => withStatus(prev, rows));
     }
-    if (dash.status === 'fulfilled') setDashboard(dash.value);
+    if (dash.status === 'fulfilled') {
+      setDashboard(dash.value);
+      if (Array.isArray((dash.value as any)?.nudges) && (dash.value as any).nudges.length) setCompanionNudge(true);
+    }
   }, []);
 
   const boot = useCallback(async (activeGoal: string) => {
@@ -460,15 +496,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         event.preventDefault();
         if (!guestRef.current) setPalette((open) => !open);
       }
-      // Ctrl/⌘+J summons the Dean from anywhere, carrying the highlighted
-      // passage (or the open lesson) as context.
+      // Ctrl/⌘+J summons the companion from anywhere, carrying the
+      // highlighted passage (or the open lesson) as context. Guests land on
+      // the interactive preview; their context parks through sign-in.
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') {
         event.preventDefault();
         const selection = String(window.getSelection()?.toString() || '').trim().slice(0, 3000);
         if (guestRef.current) {
-          // Park the context through sign-in rather than dropping it.
           rememberPendingChat({ passage: selection || undefined, topicId: selectedRef.current?.id });
-          setSignInOpen(true);
+          setChatContext({ passage: selection || undefined, topicId: selectedRef.current?.id });
+          if (pageRef.current !== 'chat') chatBackRef.current = pageRef.current;
+          setPage('chat');
           return;
         }
         if (pageRef.current === 'chat') { setPage(chatBackRef.current === 'chat' ? 'dashboard' : chatBackRef.current); return; }
@@ -592,7 +630,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setJobError('');
     // Keep the local chapter on screen while the optional AI expansion runs.
     setJob({
-      id: '', topicId: topic.id, status: 'queued', stage: 'Dean',
+      id: '', topicId: topic.id, status: 'queued', stage: 'Companion',
       generationMode: 'complete_chapter', readingLevel: 'beginner',
       message: regenerate ? 'The party is re-researching this place…' : 'The party is setting out…',
     });
@@ -694,7 +732,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setProgress((prev) => [...prev.filter((row) => row.topicId !== topic.id), { topicId: topic.id, completed: true }]);
       setTopics((prev) => prev.map((item) => (item.id === topic.id ? { ...item, status: 'complete' } : item)));
       const data = await apiGet(`/api/dashboard?goal=${encodeURIComponent(goalRef.current)}`).catch(() => null);
-      if (data) setDashboard(data);
+      if (data) {
+        setDashboard(data);
+        if (Array.isArray((data as any)?.nudges) && (data as any).nudges.length) setCompanionNudge(true);
+      }
     } catch (e) {
       setError((e as Error)?.message || 'Could not light this place.');
     }
@@ -740,10 +781,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await clearSignOutCaches().catch(() => undefined);
     clearTokens();
     // A shared browser must not hand the next account the previous one's
-    // parked Dean context or chat session.
+    // parked companion context or chat session.
     rememberPendingChat(null);
     setChatContext(null);
     setChatSessionIdState(null);
+    setCompanionNudge(false);
     remember(CHAT_SESSION_KEY, null);
     setUser(null);
     setDashboard(null);
@@ -809,9 +851,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hydrate, setPage]);
 
-  /** Summon the Dean (Ctrl+J drawer). Guests are offered sign-in first, but
-   *  the context they brought is parked and resumed after sign-in instead of
-   *  being dropped. */
+  /** Summon the companion (Ctrl+J). Guests open the interactive preview
+   *  with their context parked; it resumes after sign-in instead of being
+   *  dropped. */
   const openChat = useCallback((context?: ChatContext) => {
     const passage = context?.passage ? context.passage.slice(0, 3000) : undefined;
     // Tutorial ids are deduped and capped client-side as UX only; the server
@@ -824,10 +866,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       tutorialIds,
       topicId: context?.topicId || selectedRef.current?.id,
       craft: cleanCraftContext(context?.craft),
+      workspace: cleanWorkspaceContext(context?.workspace),
     };
     if (guestRef.current) {
       rememberPendingChat(next);
-      setSignInOpen(true);
+      setChatContext(next);
+      if (pageRef.current !== 'chat') chatBackRef.current = pageRef.current;
+      setPage('chat');
       return;
     }
     rememberPendingChat(null);
@@ -863,6 +908,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     remember(CHAT_SESSION_KEY, id || null);
   }, []);
 
+  /** Name (or rename) the companion; optimistic locally, persisted on the user row. */
+  const setCompanion = useCallback(async (name: string, shellId: CompanionPreference['shellId']) => {
+    const clean = name.replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!clean || !userRef.current) return;
+    const person = userRef.current;
+    setUser({
+      ...person,
+      preferences: { ...(person.preferences || {}), companion: { name: clean, shellId } },
+    });
+    try {
+      setUser(await apiPatch('/api/me', { preferences: { companion: { name: clean, shellId } } }));
+    } catch {
+      /* the local name still stands for this session; server truth re-syncs on reload */
+    }
+  }, []);
+
+  const companion = companionOf(user);
+  const companionNameValue = companion?.name || 'Companion';
+
   const completed = useMemo(() => new Set(progress.filter((row) => row.completed).map((row) => row.topicId)), [progress]);
   const mastery = useMemo(
     () => new Map<string, TopicMastery>((dashboard?.topicMastery || []).map((item) => [item.topicId, item])),
@@ -871,7 +935,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AppState>(() => ({
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
-    switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
+    switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, immersive, setImmersive, companion, companionName: companionNameValue, setCompanion, companionNudge, setCompanionNudge, completed, mastery,
     spaces, activeSpaceId, setActiveSpace, refreshSpaces,
     retry, navigate, choose, start, activateEdition, complete, switchUniverse, preferUniverse, refresh, requireAccount,
     openPalette: setPalette, openSignIn, openChat, closeChat, backFromChat, clearChatPassage, clearChatContext, clearChatCraft, setChatTutorials, setChatSession,
@@ -880,7 +944,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearJobError: () => setJobError(''),
   }), [
     status, error, view, user, guest, auth, goal, preferred, page, topics, progress, dashboard, plan, selected, pack, job, jobError,
-    switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, completed, mastery,
+    switching, palette, signInOpen, guestNote, chatOpen, chatContext, chatSessionId, immersive, setImmersive, companion, companionNameValue, setCompanion, companionNudge, setCompanionNudge, completed, mastery,
     spaces, activeSpaceId, setActiveSpace, refreshSpaces,
     retry, navigate, choose, start, activateEdition, complete, switchUniverse, preferUniverse, refresh, requireAccount,
     openChat, openSignIn, closeChat, backFromChat, clearChatPassage, clearChatContext, clearChatCraft, setChatTutorials, setChatSession,

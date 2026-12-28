@@ -6,7 +6,7 @@ import { Button, Card } from '../../components/primitives';
 
 const LINES = [
   'Waking the party…',
-  'The Dean is unrolling your map…',
+  'Your companion is unrolling your map…',
   'The fact-checker is warming up…',
 ];
 

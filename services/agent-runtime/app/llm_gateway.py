@@ -99,6 +99,7 @@ class LlmProvider:
     api_key: str = ""
     strong_model: str = ""
     fast_model: str = ""
+    vision_model: str = ""
     fallback_models: tuple[str, ...] = ()
     paid_fallback_model: str = ""
     openrouter: bool = False
@@ -138,6 +139,7 @@ def _provider_from_mapping(entry: Any, fallback_id: str, seen: set[str]) -> LlmP
         or ""
     ).strip()
     fast = str(entry.get("fastModel") or entry.get("fast_model") or entry.get("fast") or "").strip()
+    vision = str(entry.get("visionModel") or entry.get("vision_model") or entry.get("vision") or "").strip()
     if "fallbackModels" in entry or "fallback_models" in entry or "fallbacks" in entry:
         fallback_raw = entry.get("fallbackModels", entry.get("fallback_models", entry.get("fallbacks")))
         fallbacks = _split_list(fallback_raw)
@@ -169,6 +171,7 @@ def _provider_from_mapping(entry: Any, fallback_id: str, seen: set[str]) -> LlmP
         api_key=api_key,
         strong_model=strong,
         fast_model=fast,
+        vision_model=vision,
         fallback_models=tuple(fallbacks),
         paid_fallback_model=paid,
         openrouter=_is_openrouter_url(base_url),
@@ -212,6 +215,7 @@ def _pool_from_env() -> list[LlmProvider]:
                 "api_key": os.getenv(f"{prefix}API_KEY"),
                 "strong_model": os.getenv(f"{prefix}STRONG_MODEL") or os.getenv(f"{prefix}MODEL"),
                 "fast_model": os.getenv(f"{prefix}FAST_MODEL"),
+                "vision_model": os.getenv(f"{prefix}VISION_MODEL"),
                 "fallback_models": os.getenv(f"{prefix}FALLBACK_MODELS"),
                 "paid_fallback_model": os.getenv(f"{prefix}PAID_FALLBACK_MODEL"),
             },
@@ -239,6 +243,7 @@ def _legacy_provider() -> LlmProvider:
         api_key=_first_env("LLM_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY"),
         strong_model=_first_env("LLM_STRONG_MODEL", "OPENROUTER_MODEL"),
         fast_model=_first_env("LLM_FAST_MODEL"),
+        vision_model=_first_env("LLM_VISION_MODEL"),
         fallback_models=tuple(_split_list(_first_env("LLM_FALLBACK_MODELS", "OPENROUTER_FALLBACK_MODELS"))),
         paid_fallback_model=_first_env("LLM_PAID_FALLBACK_MODEL", "OPENROUTER_PAID_FALLBACK_MODEL"),
         openrouter=_is_openrouter_url(base),
@@ -320,6 +325,13 @@ def fast_model() -> str:
     return _first_env("LLM_FAST_MODEL")
 
 
+def vision_model() -> str:
+    pool = _pool_from_env()
+    if pool:
+        return pool[0].vision_model or _first_env("LLM_VISION_MODEL")
+    return _first_env("LLM_VISION_MODEL")
+
+
 def fallback_models() -> list[str]:
     pool = _pool_from_env()
     if pool:
@@ -337,7 +349,9 @@ def paid_fallback_model() -> str:
 def provider_configured_models(provider: LlmProvider, tier: str = "strong") -> list[str]:
     """Configured ids for one provider in tier preference order, deduplicated."""
     ordered = (
-        [provider.fast_model, provider.strong_model]
+        [provider.vision_model, provider.strong_model, provider.fast_model]
+        if tier == "vision"
+        else [provider.fast_model, provider.strong_model]
         if tier == "fast"
         else [provider.strong_model, provider.fast_model]
     )
@@ -365,7 +379,7 @@ def prefer_tier(
 ) -> list[str]:
     """Move the tier's configured model to the front when it is in the chain and healthy."""
     if preferred is None:
-        preferred = fast_model() if tier == "fast" else strong_model()
+        preferred = fast_model() if tier == "fast" else vision_model() if tier == "vision" else strong_model()
     if preferred and preferred in chain and not (callable(is_cooling) and is_cooling(preferred)):
         return [preferred, *[model for model in chain if model != preferred]]
     return chain

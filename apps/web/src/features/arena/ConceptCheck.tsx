@@ -40,7 +40,7 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 export function ConceptCheck({ goal, onStartSurge }: { goal: string; onStartSurge?: () => void }) {
-  const { guest, topics, selected, refresh, openChat } = useApp();
+  const { guest, topics, selected, refresh, openChat, companionName } = useApp();
   const { toast } = useToast();
 
   const [pool, setPool] = useState<CatalogQuestion[]>([]);
@@ -336,7 +336,7 @@ export function ConceptCheck({ goal, onStartSurge }: { goal: string; onStartSurg
   const pickedLabels = picked.map((i) => `${KEYS[i]}. ${question.options[i]}`).join('; ');
   const correctLabels = (result?.correctIndices ?? []).map((i) => `${KEYS[i]}. ${question.options[i]}`).join('; ');
 
-  const askDean = () => {
+  const askCompanion = () => {
     if (!result) return;
     const passage = [
       `Concept Check · ${question.subject} · ${question.topic}`,
@@ -468,8 +468,8 @@ export function ConceptCheck({ goal, onStartSurge }: { goal: string; onStartSurg
             <p>{result.explanation || 'Review the core definition and test it against a small example.'}</p>
           </div>
           <div className="cc-reveal-foot">
-            <Button size="sm" variant="soft" icon={<Sparkles size={14} />} onClick={askDean}>
-              Ask the Dean
+            <Button size="sm" variant="soft" icon={<Sparkles size={14} />} onClick={askCompanion}>
+              Ask {companionName}
             </Button>
             <div className="row wrap" style={{ gap: 8 }}>
               {index > 0 && (

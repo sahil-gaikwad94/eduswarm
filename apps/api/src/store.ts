@@ -40,6 +40,13 @@ export type StoredUser = {
   sparkDaily?: SparkDailyState;
   claimedDrops?: string[];
   economyRev?: number;
+  /** Learner preferences (Phase 1 companion): `{ companion: { name, shellId } }`. */
+  preferences?: {
+    companion?: { name: string; shellId: string };
+    preferredRuntime?: string;
+    /** Phase 3 proactive heartbeat settings. */
+    heartbeat?: { muted: boolean; frequency: 'daily' | 'weekly' };
+  };
 };
 
 export type StreakTotemId = 'bonsai' | 'alchemy' | 'orrery';
@@ -215,12 +222,26 @@ export type StoredLearnerProfile = {
   episodicDigests: Array<{ sessionId: string; at: string; messageCount: number; bullets: string[] }>;
   createdAt: string; updatedAt: string;
 };
-/** A Dean write proposal awaiting the learner's explicit confirmation (Sprint 2). */
+/** A companion write proposal awaiting the learner's explicit confirmation (Sprint 2). */
 export type StoredPendingChatAction = {
   id: string; ownerId: string; sessionId: string;
   kind: 'flashcards' | 'plan_update';
   payload: Record<string, any>;
   createdAt: string; expiresAt: string; consumedAt?: string | null;
+};
+/** One durable companion memory (Phase 1): visible/editable, never hidden. */
+export type StoredAgentMemory = {
+  id: string; ownerId: string;
+  kind: 'preference' | 'project' | 'analogy' | 'misconception' | 'goal';
+  summary: string;
+  invariantBroken?: string;
+  relatedTopics: string[];
+  /** Causal Misconception DAG edges: ids of memories that feed this one. */
+  causedByIds: string[];
+  confidence: number;
+  occurrences: number;
+  pinned: boolean;
+  createdAt: string; updatedAt: string;
 };
 export type StoredReaderCacheEntry = {
   key: string; url: string; article: Record<string, any>;
@@ -351,6 +372,12 @@ export type StoredChatMessage = {
   workspaceContext?: Record<string, unknown>;
   /** Inert, server-sanitised sandbox demos the runtime returned for this answer. */
   sandboxDemos?: StoredSandboxDemo[];
+  /** Silent CodeAct verification proofs (Phase 1): chip + expandable script/stdout. */
+  verifications?: Array<{
+    callId: string; language: string; code: string; passed: boolean;
+    stdout: string; stderr?: string; durationMs: number;
+    checksPassed?: number; checksTotal?: number;
+  }>;
 };
 export type StoredChatSession = {
   id: string; ownerId: string; title: string; mode: string; topicId?: string | null;
@@ -695,6 +722,14 @@ export interface Store {
   pruneChatAttachments(ownerId: string, now?: string | Date | number): Promise<number>;
   getLearnerProfile(ownerId: string, goal: string): Promise<StoredLearnerProfile | null>;
   saveLearnerProfile(profile: StoredLearnerProfile): Promise<StoredLearnerProfile>;
+  // Phase 1 companion memories (`agent_memories`): owner-scoped CRUD.
+  saveAgentMemory(memory: StoredAgentMemory): Promise<StoredAgentMemory>;
+  getAgentMemory(ownerId: string, id: string): Promise<StoredAgentMemory | null>;
+  listAgentMemories(ownerId: string, opts?: { kind?: string; limit?: number }): Promise<StoredAgentMemory[]>;
+  patchAgentMemory(ownerId: string, id: string, patch: Partial<StoredAgentMemory>): Promise<StoredAgentMemory | null>;
+  deleteAgentMemory(ownerId: string, id: string): Promise<boolean>;
+  /** Relay a browser CodeAct result to the runtime on Redis `tool:result:<callId>` (false when Redis is absent). */
+  publishToolResult?(callId: string, payload: unknown): Promise<boolean>;
   savePendingChatAction(action: StoredPendingChatAction): Promise<StoredPendingChatAction>;
   getPendingChatAction(ownerId: string, id: string): Promise<StoredPendingChatAction | null>;
   /** Atomically claim a pending action exactly once; null when missing/owned elsewhere/already consumed. */
@@ -837,6 +872,8 @@ class MemoryStore implements Store {
   private chatAttachments = new Map<string, StoredChatAttachment>();
   private learnerProfiles = new Map<string, StoredLearnerProfile>();
   private pendingActions = new Map<string, StoredPendingChatAction>();
+  private agentMemories = new Map<string, StoredAgentMemory>();
+  private toolResultPublisher: Promise<{ publish: (channel: string, message: string) => Promise<unknown>; set: (key: string, value: string, opts?: { EX?: number }) => Promise<unknown> } | null> | null = null;
   private readerCache = new Map<string, StoredReaderCacheEntry>();
   private readingStates = new Map<string, StoredReadingState>();
   private agoraFlaws = new Map<string, StoredAgoraFlaw>();
@@ -1237,6 +1274,49 @@ class MemoryStore implements Store {
   }
   async getLearnerProfile(ownerId: string, goal: string) { return this.learnerProfiles.get(`${ownerId}:${goal}`) || null; }
   async saveLearnerProfile(p: StoredLearnerProfile) { this.learnerProfiles.set(`${p.ownerId}:${p.goal}`, p); return p; }
+  async saveAgentMemory(m: StoredAgentMemory) { this.agentMemories.set(`${m.ownerId}:${m.id}`, m); return m; }
+  async getAgentMemory(ownerId: string, id: string) { return this.agentMemories.get(`${ownerId}:${id}`) || null; }
+  async listAgentMemories(ownerId: string, opts?: { kind?: string; limit?: number }) {
+    const limit = Math.max(1, Math.min(200, opts?.limit || 100));
+    return [...this.agentMemories.values()]
+      .filter((m) => m.ownerId === ownerId && (!opts?.kind || m.kind === opts.kind))
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || String(b.updatedAt).localeCompare(String(a.updatedAt)))
+      .slice(0, limit);
+  }
+  async patchAgentMemory(ownerId: string, id: string, patch: Partial<StoredAgentMemory>) {
+    const key = `${ownerId}:${id}`;
+    const current = this.agentMemories.get(key);
+    if (!current) return null;
+    const next = { ...current, ...patch, id: current.id, ownerId: current.ownerId };
+    this.agentMemories.set(key, next);
+    return next;
+  }
+  async deleteAgentMemory(ownerId: string, id: string) { return this.agentMemories.delete(`${ownerId}:${id}`); }
+  async publishToolResult(callId: string, payload: unknown): Promise<boolean> {
+    // In-memory deployments still relay to a separately-configured Redis so
+    // the agent runtime (its own process) can resume its CodeAct wait.
+    const redisUrl = String(process.env.REDIS_URL || '').trim();
+    if (!redisUrl) return false;
+    try {
+      if (!this.toolResultPublisher) {
+        this.toolResultPublisher = (async () => {
+          const client = createClient({ url: redisUrl });
+          client.on('error', () => undefined);
+          await client.connect();
+          return client as unknown as { publish: (channel: string, message: string) => Promise<unknown>; set: (key: string, value: string, opts?: { EX?: number }) => Promise<unknown> };
+        })().catch(() => null);
+      }
+      const client = await this.toolResultPublisher;
+      if (!client) return false;
+      const body = JSON.stringify(payload);
+      await client.publish(`tool:result:${callId}`, body);
+      await client.set(`tool:result:${callId}`, body, { EX: 120 }).catch(() => undefined);
+      return true;
+    } catch {
+      this.toolResultPublisher = null;
+      return false;
+    }
+  }
   async savePendingChatAction(a: StoredPendingChatAction) {
     // Bound memory: expired proposals are dead weight (confirm already 410s them).
     const cutoff = Date.now();
@@ -1686,6 +1766,7 @@ class MemoryStore implements Store {
     sweep('chatAttachments', this.chatAttachments, (a) => a.ownerId === ownerId);
     sweep('pendingChatActions', this.pendingActions, (a) => a.ownerId === ownerId);
     sweep('sessions', this.sessions, (s) => s.userId === ownerId);
+    sweep('agentMemories', this.agentMemories, (m) => m.ownerId === ownerId);
     sweep('jobs', this.jobs, (j) => j.ownerId === ownerId);
     // Discussions: authored rows go; authored comments on others' rows are stripped.
     let discussionComments = 0;
@@ -1814,6 +1895,8 @@ class MongoRedisStore implements Store {
     await this.safeIdx('learner_profiles', { ownerId: 1, goal: 1 }, { unique: true });
     await this.safeIdx('pending_chat_actions', { expiresAt: 1 }, { expireAfterSeconds: 0 });
     await this.safeIdx('pending_chat_actions', { ownerId: 1, id: 1 }, { unique: true });
+    await this.safeIdx('agent_memories', { ownerId: 1, kind: 1, updatedAt: -1 });
+    await this.safeIdx('agent_memories', { ownerId: 1, id: 1 }, { unique: true });
     await this.safeIdx('reader_cache', { expiresAt: 1 }, { expireAfterSeconds: 0 });
     await this.safeIdx('reader_cache', { key: 1 }, { unique: true });
     await this.safeIdx('reading_state', { ownerId: 1, url: 1 }, { unique: true });
@@ -2240,6 +2323,47 @@ class MongoRedisStore implements Store {
     const consumedAt = (row.consumedAt === null || row.consumedAt === undefined)
       ? (row.consumedAt ?? null) : (isoField(row.consumedAt as unknown) || row.consumedAt);
     return { ...row, expiresAt, consumedAt };
+  }
+  async saveAgentMemory(m: StoredAgentMemory) {
+    await this.database.collection('agent_memories').replaceOne({ ownerId: m.ownerId, id: m.id }, m, { upsert: true });
+    return m;
+  }
+  async getAgentMemory(ownerId: string, id: string) {
+    return await this.database.collection<StoredAgentMemory>('agent_memories').findOne({ ownerId, id }, { projection: { _id: 0 } });
+  }
+  async listAgentMemories(ownerId: string, opts?: { kind?: string; limit?: number }) {
+    const limit = Math.max(1, Math.min(200, opts?.limit || 100));
+    const filter: Record<string, unknown> = { ownerId };
+    if (opts?.kind) filter.kind = opts.kind;
+    return await this.database.collection<StoredAgentMemory>('agent_memories')
+      .find(filter, { projection: { _id: 0 } })
+      .sort({ pinned: -1, updatedAt: -1 })
+      .limit(limit)
+      .toArray();
+  }
+  async patchAgentMemory(ownerId: string, id: string, patch: Partial<StoredAgentMemory>) {
+    const $set: Record<string, unknown> = { ...patch };
+    delete $set.id; delete $set.ownerId;
+    return await this.database.collection<StoredAgentMemory>('agent_memories').findOneAndUpdate(
+      { ownerId, id }, { $set }, { returnDocument: 'after', projection: { _id: 0 } },
+    );
+  }
+  async deleteAgentMemory(ownerId: string, id: string) {
+    const result = await this.database.collection('agent_memories').deleteOne({ ownerId, id });
+    return result.deletedCount > 0;
+  }
+  async publishToolResult(callId: string, payload: unknown): Promise<boolean> {
+    if (!this.publisher?.isReady) return false;
+    try {
+      await this.publisher.publish(`tool:result:${callId}`, JSON.stringify(payload));
+      // Key copy too: the runtime poller must not miss a result that landed
+      // in the instant before its pub/sub subscription was active.
+      await this.publisher.set(`tool:result:${callId}`, JSON.stringify(payload), { EX: 120 }).catch(() => undefined);
+      return true;
+    } catch (error) {
+      console.error({ kind: 'tool_result_publish_failed', callId, error: String((error as Error)?.message || error).slice(0, 300) });
+      return false;
+    }
   }
   async getReaderCache(key: string) {
     // Expiry contract parity (item 6): expired entries read as null and are
@@ -2810,6 +2934,7 @@ class MongoRedisStore implements Store {
     await sweepMany('chatSessions', 'chat_sessions', { ownerId });
     await sweepMany('chatAttachments', 'chat_attachments', { ownerId });
     await sweepMany('pendingChatActions', 'pending_chat_actions', { ownerId });
+    await sweepMany('agentMemories', 'agent_memories', { ownerId });
     await sweepMany('sessions', 'sessions', { userId: ownerId });
     await sweepMany('jobs', 'jobs', { ownerId });
     await sweepMany('discussions', 'discussions', { authorId: ownerId });

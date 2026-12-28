@@ -46,9 +46,9 @@ import {
   type RouterHealthSnapshot,
 } from './llmRouter.js';
 
-export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string | Array<Record<string, unknown>> };
 export type LlmResult = { text: string; model: string; provider: string };
-export type ModelTier = 'strong' | 'fast';
+export type ModelTier = 'strong' | 'fast' | 'vision';
 
 const CATALOGUE_TTL_MS = 20 * 60 * 1000;
 const CATALOGUE_RETRY_MS = 60 * 1000;
@@ -130,6 +130,7 @@ export type LlmProviderConfig = {
   apiKey: string;
   strongModel: string;
   fastModel: string;
+  visionModel: string;
   fallbackModels: string[];
   paidFallbackModel: string;
   openrouter: boolean;
@@ -364,6 +365,7 @@ function providerFromRaw(raw: unknown, fallbackId: string, seenIds: Set<string>)
   const models = splitList(Array.isArray(modelsRaw) ? modelsRaw : []);
   const strong = String(entry.strongModel ?? entry.strong_model ?? entry.strong ?? entry.model ?? models[0] ?? '').trim();
   const fast = String(entry.fastModel ?? entry.fast_model ?? entry.fast ?? '').trim();
+  const vision = String(entry.visionModel ?? entry.vision_model ?? entry.vision ?? '').trim();
   const fallbackRaw = entry.fallbackModels ?? entry.fallback_models ?? entry.fallbacks;
   const fallbacks = fallbackRaw !== undefined ? splitList(fallbackRaw) : models.slice(1);
   const paid = String(entry.paidFallbackModel ?? entry.paid_fallback_model ?? entry.paidFallback ?? '').trim();
@@ -384,6 +386,7 @@ function providerFromRaw(raw: unknown, fallbackId: string, seenIds: Set<string>)
     apiKey: apiKeyValue,
     strongModel: strong,
     fastModel: fast,
+    visionModel: vision,
     fallbackModels: fallbacks.filter((model) => model && model !== strong && model !== fast),
     paidFallbackModel: paid,
     openrouter: isOpenRouterUrl(baseUrl),
@@ -430,6 +433,7 @@ function poolProviders(): LlmProviderConfig[] {
       apiKey: process.env[`${prefix}API_KEY`],
       strongModel: process.env[`${prefix}STRONG_MODEL`] || process.env[`${prefix}MODEL`],
       fastModel: process.env[`${prefix}FAST_MODEL`],
+      visionModel: process.env[`${prefix}VISION_MODEL`],
       fallbackModels: process.env[`${prefix}FALLBACK_MODELS`],
       paidFallbackModel: process.env[`${prefix}PAID_FALLBACK_MODEL`],
       role: process.env[`${prefix}ROLE`] || process.env[`${prefix}PROVIDER_ROLE`],
@@ -448,6 +452,7 @@ function legacyProvider(): LlmProviderConfig {
     apiKey: firstEnv('LLM_API_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY'),
     strongModel: firstEnv('LLM_STRONG_MODEL', 'OPENROUTER_MODEL'),
     fastModel: firstEnv('LLM_FAST_MODEL'),
+    visionModel: firstEnv('LLM_VISION_MODEL'),
     fallbackModels: splitList(firstEnv('LLM_FALLBACK_MODELS', 'OPENROUTER_FALLBACK_MODELS')),
     paidFallbackModel: firstEnv('LLM_PAID_FALLBACK_MODEL', 'OPENROUTER_PAID_FALLBACK_MODEL'),
     openrouter: isOpenRouterUrl(firstEnv('LLM_BASE_URL', 'OPENROUTER_BASE_URL') || DEFAULT_OPENROUTER_BASE),
@@ -512,6 +517,12 @@ export function fastModel(): string {
   return firstEnv('LLM_FAST_MODEL');
 }
 
+export function visionModel(): string {
+  const pool = poolProviders();
+  if (pool.length) return pool[0].visionModel || firstEnv('LLM_VISION_MODEL');
+  return firstEnv('LLM_VISION_MODEL');
+}
+
 export function fallbackModels(): string[] {
   const pool = poolProviders();
   if (pool.length) return [...pool[0].fallbackModels];
@@ -530,9 +541,11 @@ export function configuredModels(tier: ModelTier = 'strong'): string[] {
   if (pool.length) {
     const out: string[] = [];
     for (const provider of pool) {
-      const ordered = tier === 'fast'
-        ? [provider.fastModel, provider.strongModel]
-        : [provider.strongModel, provider.fastModel];
+      const ordered = tier === 'vision'
+        ? [provider.visionModel, provider.strongModel, provider.fastModel]
+        : tier === 'fast'
+          ? [provider.fastModel, provider.strongModel]
+          : [provider.strongModel, provider.fastModel];
       for (const model of [...ordered, ...provider.fallbackModels]) {
         if (model && !out.includes(model)) out.push(model);
       }
@@ -541,7 +554,8 @@ export function configuredModels(tier: ModelTier = 'strong'): string[] {
   }
   const strong = strongModel();
   const fast = fastModel();
-  const ordered = tier === 'fast' ? [fast, strong] : [strong, fast];
+  const vision = visionModel();
+  const ordered = tier === 'vision' ? [vision, strong, fast] : tier === 'fast' ? [fast, strong] : [strong, fast];
   return [...new Set([...ordered, ...fallbackModels()].filter(Boolean))];
 }
 

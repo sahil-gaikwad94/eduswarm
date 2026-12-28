@@ -162,6 +162,23 @@ export type PublicProfile = {
   medals: MedalState[];
   pinnedMedals: string[];
   respectCount: number;
+  /** Phase 3 verified shipped builds (proof-of-work plaques). */
+  shippedBuilds?: ShippedBuild[];
+};
+
+export interface ShippedBuild {
+  id: string;
+  title: string;
+  pitch: string;
+  runtime: string;
+  totalCommits: number;
+  checksPassedCount: number;
+  concepts: string[];
+  mermaidDiagram: string;
+  githubRepoUrl: string | null;
+  filePaths: string[];
+  completedAt: string;
+  commitCount: number;
 };
 
 export type UnlockEvent = {

@@ -58,7 +58,7 @@ type Daily = {
 };
 
 export function Mission() {
-  const { dashboard, plan, goal, topics, completed, guest, navigate, choose, openSignIn } = useApp();
+  const { dashboard, plan, goal, topics, completed, guest, navigate, choose, openSignIn, companionName } = useApp();
   const { toast } = useToast();
   const blocks = useMemo(() => plan?.blocks || [], [plan]);
   const date = plan?.date || new Date().toISOString().slice(0, 10);
@@ -106,7 +106,7 @@ export function Mission() {
       <ArtStage art="quest" view="right" className="mission-stage">
         <div className="stage-content mission-hero">
           <div className="mission-hero-text">
-            <p className="stage-eyebrow">The Dean’s briefing · {longDate()}</p>
+            <p className="stage-eyebrow">{companionName}’s briefing · {longDate()}</p>
             <h1 className="stage-title">Today’s plan</h1>
             <p className="stage-sub">
               {plan

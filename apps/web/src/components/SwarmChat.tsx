@@ -1,28 +1,37 @@
 /**
- * The Dean conversation surface, shared by the full-screen Swarm Chat page and
- * the Ctrl+J slide-over drawer.
+ * The companion conversation surface, shared by the full-screen Ask page and
+ * the Ctrl+J slide-over. No mode knobs: intent is routed automatically
+ * server-side, the header shows the learner's named companion in its live
+ * state, and an Awareness Strip above the composer shows exactly what
+ * context rides the next turn.
  *
  * Transport: POST /api/chat/sessions/:id/messages → SSE. The session is created
  * lazily on the first message and its id is remembered per surface, so closing
  * the drawer never loses the thread.
  */
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUp, ArrowUpRight, BookOpen, Brain, BrainCircuit, Check, ChevronDown, GraduationCap, Hammer, Mic, Paperclip, RotateCcw, Square, Wrench, X, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowUp, ArrowUpRight, BookOpen, Brain, BrainCircuit, Check, ChevronDown, GitBranch, Mic, Paperclip, RotateCcw, Square, Wrench, X } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
 import { postSse } from '../lib/sse';
 import { useDictation } from '../lib/speech';
 import { cx } from '../lib/format';
+import { haptic } from '../lib/haptics';
 import { useApp, type CraftChatContext } from '../app/store';
 import { RichText } from './RichText';
-import { ChatWidgetCard, type ChatWidget } from './ChatWidgets';
+import { ChatWidgetCard, VerificationProofChip, type ChatWidget, type VerificationProofData } from './ChatWidgets';
 import { ChatDropOverlay, MessageAttachments, StagedFileChips, StagedTutorialChips } from './ChatAttachments';
 import { TutorialPicker } from './TutorialPicker';
 import { AgentBadge } from './AgentBadge';
+import { AgentCompanion, type CompanionState } from './AgentCompanion';
+import { MemoryInspectorSheet } from './MemoryInspectorSheet';
 import { CopyButton } from './primitives';
 import { SandboxDemoCard, type SandboxDemoData } from '../features/ask/InlineSandboxBlock';
+import { verifyAndReport } from '../lib/codeActVerifier';
+import { loadLocalMemories, replaceLocalMemories, retrieveMemories, type AgentMemory } from '../lib/localMemory';
+import type { CompanionShellId } from '../lib/companion';
 import {
   ATTACH_ACCEPT, MAX_ATTACHMENTS_PER_MESSAGE, attachmentErrorMessage, classifyFile,
-  dragCarriesFiles, filesFromDataTransfer, uploadAttachment,
+  dragCarriesFiles, fetchGitHubRepoText, filesFromDataTransfer, uploadAttachment, uploadTextAttachment,
   type DeanAttachmentRef, type DeanTutorialRef, type StagedFile,
 } from '../lib/chatFiles';
 
@@ -39,6 +48,7 @@ export type DeanMessage = {
   role: 'user' | 'assistant';
   content: string;
   widgets?: ChatWidget[];
+  verifications?: VerificationProofData[];
   thoughts?: DeanThought[];
   streaming?: boolean;
   error?: boolean;
@@ -50,43 +60,29 @@ export type DeanMessage = {
   sandboxDemos?: SandboxDemoData[];
 };
 
-const MODES: Array<{ id: ChatMode; label: string; hint: string; icon: React.ReactNode }> = [
-  { id: 'coach', label: 'Coach', hint: 'Socratic hints, one step at a time', icon: <GraduationCap size={14} /> },
-  { id: 'solve', label: 'Solve', hint: 'Direct derivation, proof or debug patch', icon: <Zap size={14} /> },
-  { id: 'quiz', label: 'Quiz Me', hint: 'Active recall from the canonical bank', icon: <Brain size={14} /> },
+export type AgentIdeaCard = {
+  id: string;
+  kind: string;
+  title: string;
+  detail: string;
+  prompt?: string;
+  topicId?: string;
+  page?: string;
+  score: number;
+};
+
+const DEFAULT_PROMPTS = [
+  'Why does this fail on empty input?',
+  'Give me the smallest counterexample',
+  'Quiz me on the usual exam trap',
+  'Explain this like I am meeting it for the first time',
 ];
-
-/** Empty-state copy per mode — the desk greets you for the job at hand. */
-const EMPTY_HEADLINE: Record<ChatMode, string> = {
-  coach: 'Let’s work through it, one step at a time.',
-  solve: 'Bring the problem. Get the full working.',
-  quiz: 'Let’s test what actually stuck.',
-};
-
-const EMPTY_SUB: Record<ChatMode, string> = {
-  coach: 'Socratic hints that nudge without giving the answer away, grounded in your chapters, progress and question bank.',
-  solve: 'A clear derivation, proof or debug patch, built from your authored lessons and the canonical question bank.',
-  quiz: 'Exam-style questions from the canonical bank, with the usual traps called out as you go.',
-};
-
-const HINTS = [
-  { level: 1, label: 'Nudge' },
-  { level: 2, label: 'Hint' },
-  { level: 3, label: 'Sub-example' },
-  { level: 4, label: 'Full derivation' },
-];
-
-const PROMPTS: Record<ChatMode, string[]> = {
-  coach: ['Why does this fail on empty input?', 'I keep mixing these two rules up', 'Give me the smallest counterexample'],
-  solve: ['Derive the time complexity', 'Debug this snippet', 'Show the invariant formally'],
-  quiz: ['Quiz me on this topic', 'Give me a hard PYQ', 'Test the usual exam trap'],
-};
 
 /** Failure heading in the learner's language: configuration faults read as a
  * connection problem, not a mysterious empty reply. */
 function errorHeading(message?: string): string {
   return /not connected|not paired|missing on the|does not match|no AI model|check LLM_API_KEY|LLM_STRONG_MODEL|RUNTIME_SECRET|AGENT_RUNTIME_SECRET|insufficient credit|refused access/i.test(message || '')
-    ? 'The Dean isn’t connected yet'
+    ? 'Your companion isn’t connected yet'
     : 'No answer came back';
 }
 
@@ -97,7 +93,7 @@ const nextId = () => `m-${Date.now()}-${(localId += 1)}`;
 const hasAnswer = (message: DeanMessage) => Boolean(message.content) || Boolean(message.sandboxDemos?.length);
 
 /**
- * The Dean's reasoning trace, AI-app style: an expandable block above the
+ * The companion's reasoning trace, AI-app style: an expandable block above the
  * answer. Open while streaming, auto-collapses when the answer lands (the
  * learner can re-open it any time). Tool steps flip to a check + summary.
  */
@@ -151,7 +147,7 @@ type StreamState = { sawEvent: boolean; firstDelta: boolean; errorEvent: boolean
 export function DeanChat({
   topicId, passage, sessionId, onSession, onClearPassage, className, autoFocus,
   topicTitle: topicTitleProp, initialTutorialIds, onClearContext, onTutorialsChange,
-  craftContext, onClearCraft,
+  craftContext, onClearCraft, workspaceContext, queuedPrompt,
 }: {
   topicId?: string;
   passage?: string;
@@ -166,11 +162,23 @@ export function DeanChat({
   onTutorialsChange?: (ids: string[]) => void;
   craftContext?: CraftChatContext;
   onClearCraft?: () => void;
+  /** Phase 2: bounded build/workspace packet sanitized server-side. */
+  workspaceContext?: Record<string, unknown>;
+  /** Phase 2: workspace-queued prompt (IDE awareness trace offers). */
+  queuedPrompt?: { text: string; tick: number } | null;
 }) {
-  const { topics } = useApp();
+  const { topics, user, guest, companion, companionName, setCompanion, setCompanionNudge, navigate } = useApp();
   const [messages, setMessages] = useState<DeanMessage[]>([]);
-  const [mode, setMode] = useState<ChatMode>('coach');
-  const [hintLevel, setHintLevel] = useState(1);
+  const [companionState, setCompanionState] = useState<CompanionState>('idle');
+  const [ideas, setIdeas] = useState<AgentIdeaCard[]>([]);
+  const [localMemories, setLocalMemories] = useState<AgentMemory[]>([]);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [namingOpen, setNamingOpen] = useState(false);
+  const [namingDraft, setNamingDraft] = useState('');
+  const [namingShell, setNamingShell] = useState<CompanionShellId>('medallion');
+  const [namingDismissed, setNamingDismissed] = useState(false);
+  const [detached, setDetached] = useState<Set<string>>(new Set());
+  const [chipDetail, setChipDetail] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const { supported: micSupported, listening: micListening, toggle: toggleMic } = useDictation((transcript) => {
     setInput((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${transcript}`.slice(0, 4000));
@@ -196,6 +204,7 @@ export function DeanChat({
   const stagedFilesRef = useRef<StagedFile[]>([]);
   const activeAssistantRef = useRef<string | null>(null);
   const dragCounter = useRef(0);
+  const celebrateTimer = useRef<number | null>(null);
   const liveObjectUrls = useRef<Set<string>>(new Set());
 
   const topicTitle = topicTitleProp || topics.find((topic) => topic.id === topicId)?.title;
@@ -229,13 +238,13 @@ export function DeanChat({
       .then((data) => {
         if (!alive) return;
         loadedFor.current = sessionId;
-        setMode((data.mode as ChatMode) || 'coach');
         // Whitelist persisted refs only — extractedText never enters state.
         setMessages((data.messages || []).map((message: any) => ({
           id: message.id,
           role: message.role,
           content: message.content || '',
           widgets: message.widgets || [],
+          verifications: Array.isArray(message.verifications) ? message.verifications : [],
           stopped: message.stopped === true,
           attachments: (message.attachments || []).map((attachment: any) => ({
             id: attachment.id, name: attachment.name, kind: attachment.kind, mime: attachment.mime,
@@ -264,6 +273,42 @@ export function DeanChat({
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
+
+  // Phase 1: live workbench data — deterministic Ideas + memory mirror sync.
+  useEffect(() => {
+    if (guest) return undefined;
+    let alive = true;
+    loadLocalMemories().then((rows) => { if (alive && rows.length) setLocalMemories(rows); }).catch(() => undefined);
+    apiGet('/api/agent/memories?limit=200')
+      .then((data) => {
+        if (!alive) return;
+        const rows: AgentMemory[] = Array.isArray(data?.memories) ? data.memories : [];
+        setLocalMemories(rows);
+        void replaceLocalMemories(rows).catch(() => undefined);
+      })
+      .catch(() => undefined);
+    apiGet('/api/agent/ideas')
+      .then((data) => {
+        if (!alive) return;
+        const rows: AgentIdeaCard[] = Array.isArray(data?.ideas) ? data.ideas : [];
+        setIdeas(rows);
+        setCompanionNudge(rows.length > 0);
+      })
+      .catch(() => undefined);
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guest, user?.id]);
+
+  useEffect(() => () => {
+    if (celebrateTimer.current !== null) window.clearTimeout(celebrateTimer.current);
+  }, []);
+
+  const celebrate = () => {
+    setCompanionState('celebrating');
+    haptic('success');
+    if (celebrateTimer.current !== null) window.clearTimeout(celebrateTimer.current);
+    celebrateTimer.current = window.setTimeout(() => setCompanionState('idle'), 900);
+  };
 
   // Item 16: composer autogrows to ~6 lines, then scrolls internally.
   useEffect(() => {
@@ -296,8 +341,10 @@ export function DeanChat({
     }
   }, [messages]);
 
+  // Phase 3 detached swarm: unmounting (drawer close) only closes the local
+  // reader — the in-flight turn keeps running server-side and its completion
+  // surfaces as an AskOrb bubble via /api/agent/jobs.
   useEffect(() => () => {
-    abort.current?.abort();
     for (const url of liveObjectUrls.current) URL.revokeObjectURL(url);
     liveObjectUrls.current.clear();
   }, []);
@@ -337,7 +384,7 @@ export function DeanChat({
 
   const ensureSession = async (): Promise<string> => {
     if (session.current) return session.current;
-    const created = await apiPost('/api/chat/sessions', { topicId, mode });
+    const created = await apiPost('/api/chat/sessions', { topicId });
     session.current = created.id;
     loadedFor.current = created.id;
     onSession?.(created.id);
@@ -435,6 +482,7 @@ export function DeanChat({
       state.sawEvent = true;
       switch (event) {
         case 'consultant': {
+          setCompanionState('reading');
           const strategy = String(data?.strategy || '').replace(/_/g, ' ');
           const misconception = String(data?.misconception || '').trim();
           const text = [strategy, misconception].filter(Boolean).join(' — ');
@@ -442,16 +490,24 @@ export function DeanChat({
           break;
         }
         case 'thinking': {
+          setCompanionState((prev) => (prev === 'verifying' ? prev : 'reading'));
           const text = String(data?.text || '').trim();
           if (text) patchAssistant((message) => ({ ...message, thoughts: [...(message.thoughts || []), { id: nextId(), kind: 'thought', text }] }));
           break;
         }
+        case 'intent': {
+          const intent = String(data?.intent || '');
+          setCompanionState(intent === 'debug' || intent === 'workspace_action' ? 'coding' : intent === 'verify_math' ? 'verifying' : 'reading');
+          break;
+        }
         case 'tool_start': {
+          setCompanionState('coding');
           const tool = String(data?.tool || 'a tool').replace(/_/g, ' ');
           patchAssistant((message) => ({ ...message, thoughts: [...(message.thoughts || []), { id: nextId(), kind: 'tool', text: `Using ${tool}…` }] }));
           break;
         }
         case 'tool_result': {
+          setCompanionState('reading');
           const summary = String(data?.summary || 'Tool finished');
           patchAssistant((message) => {
             const thoughts = [...(message.thoughts || [])];
@@ -463,8 +519,50 @@ export function DeanChat({
           break;
         }
         case 'ui_widget':
-          if (data?.widget) patchAssistant((message) => ({ ...message, widgets: [...(message.widgets || []), data.widget] }));
+          if (data?.widget) {
+            patchAssistant((message) => ({ ...message, widgets: [...(message.widgets || []), data.widget] }));
+            if (data.widget.requiresConfirm) {
+              setCompanionState('needs_approval');
+              haptic('select');
+            }
+          }
           break;
+        case 'client_tool_request': {
+          setCompanionState('verifying');
+          const callId = String(data?.callId || '');
+          const args = (data?.args && typeof data.args === 'object') ? data.args : {};
+          const language = (args.language === 'javascript' || args.language === 'sql' ? args.language : 'python') as 'python' | 'javascript' | 'sql';
+          const code = String(args.code || '');
+          const targetSession = session.current;
+          if (callId && code && targetSession) {
+            void verifyAndReport(targetSession, { callId, language, code })
+              .then(() => setCompanionState('reading'))
+              .catch(() => setCompanionState('reading'));
+          }
+          break;
+        }
+        case 'verification': {
+          const proof: VerificationProofData = {
+            callId: String(data?.callId || ''),
+            language: String(data?.language || 'python'),
+            code: String(data?.code || ''),
+            passed: data?.passed === true,
+            stdout: String(data?.stdout || ''),
+            stderr: String(data?.stderr || ''),
+            durationMs: Number(data?.durationMs) || 0,
+            checksPassed: data?.checksPassed,
+            checksTotal: data?.checksTotal,
+          };
+          if (proof.callId && proof.code) {
+            patchAssistant((message) => (
+              (message.verifications || []).some((entry) => entry.callId === proof.callId)
+                ? message
+                : { ...message, verifications: [...(message.verifications || []), proof] }
+            ));
+            if (proof.passed) celebrate();
+          }
+          break;
+        }
         case 'sandbox_demo': {
           const demo = data?.demo as SandboxDemoData | undefined;
           if (!demo?.id) break;
@@ -489,14 +587,17 @@ export function DeanChat({
           }
           break;
         case 'error': {
+          setCompanionState('idle');
           state.errorEvent = true;
-          const messageText = String(data?.message || 'The Dean could not answer right now.');
+          const messageText = String(data?.message || `${companionName} could not answer right now.`);
           state.errorText = messageText;
           patchAssistant((message) => ({ ...message, error: !message.content, errorText: messageText }));
           break;
         }
         case 'done':
           patchAssistant((message) => ({ ...message, streaming: false, error: !hasAnswer(message) }));
+          if (state.text || state.firstDelta) celebrate();
+          else setCompanionState('idle');
           break;
         default:
           break;
@@ -520,7 +621,8 @@ export function DeanChat({
     setInput('');
     setError('');
     setBusy(true);
-    setAnnounce('Dean is answering…');
+    setCompanionState('reading');
+    setAnnounce(`${companionName} is answering…`);
     const userMessage: DeanMessage = {
       id: nextId(), role: 'user', content,
       attachments: ready.map((file) => ({
@@ -550,23 +652,29 @@ export function DeanChat({
         if (onClearContext) onClearContext();
         else { onClearPassage?.(); onTutorialsChange?.([]); onClearCraft?.(); }
       }
+      const detachedMemoryIds = [...detached].filter((key) => key.startsWith('mem:')).map((key) => key.slice(4));
       await streamInto(
         assistantId,
         `/api/chat/sessions/${encodeURIComponent(id)}/messages`,
         {
-          content, mode, hintLevel, passage: passage || undefined,
+          content,
+          passage: detached.has('passage') ? undefined : passage || undefined,
+          ...(workspaceContext ? { workspace_context: workspaceContext } : {}),
+          ...(detachedMemoryIds.length ? { detachedMemoryIds } : {}),
           ...(ready.length ? { attachmentIds: ready.map((file) => file.attachmentId) } : {}),
           ...(tuts.length ? { tutorialIds: tuts.map((tutorial) => tutorial.topicId) } : {}),
-          ...(craftContext ? { craftContext } : {}),
+          ...(craftContext && !detached.has('craft') ? { craftContext } : {}),
         },
         streamState, false, controller.signal,
       );
       patchById((message) => ({ ...message, streaming: false, error: !hasAnswer(message) }));
-      setAnnounce(streamState.errorEvent && !streamState.text ? 'Dean’s reply failed — Retry available' : 'Reply complete');
+      setDetached(new Set());
+      setChipDetail(null);
+      setAnnounce(streamState.errorEvent && !streamState.text ? `${companionName}’s reply failed — Retry available` : 'Reply complete');
     } catch (caught: any) {
       if (caught?.name === 'AbortError') {
         patchById((message) => ({ ...message, streaming: false, stopped: true }));
-        setAnnounce('Dean stopped');
+        setAnnounce(`${companionName} stopped`);
         inputRef.current?.focus();
       } else if (!streamState.sawEvent) {
         // Nothing reached the model: restore the composer + staged context
@@ -575,20 +683,32 @@ export function DeanChat({
         setStagedTutorials(snapshotTutorials);
         setInput(text);
         setMessages((prev) => prev.filter((message) => message.id !== userMessage.id && message.id !== assistantId));
-        setError(String(caught?.message || 'The Dean is offline right now. Please retry.'));
-        setAnnounce('Dean’s reply failed — Retry available');
+        setError(String(caught?.message || `${companionName} is offline right now. Please retry.`));
+        setAnnounce(`${companionName}’s reply failed — Retry available`);
       } else {
-        const messageText = String(caught?.message || 'The Dean is offline right now. Please retry.');
+        const messageText = String(caught?.message || `${companionName} is offline right now. Please retry.`);
         patchById((message) => ({ ...message, streaming: false, error: !message.content, errorText: messageText }));
-        setAnnounce('Dean’s reply failed — Retry available');
+        setAnnounce(`${companionName}’s reply failed — Retry available`);
       }
     } finally {
       setBusy(false);
+      setCompanionState((prev) => (prev === 'needs_approval' || prev === 'celebrating' ? prev : 'idle'));
       abort.current = null;
       if (activeAssistantRef.current === assistantId) activeAssistantRef.current = null;
       patchById((message) => ({ ...message, streaming: false }));
     }
   };
+
+  // Phase 2: prompts queued by the Build workspace (e.g. IDE-awareness traces).
+  const sendMessageRef = useRef(sendMessage);
+  sendMessageRef.current = sendMessage;
+  const queuedTickRef = useRef(0);
+  useEffect(() => {
+    if (!queuedPrompt || queuedPrompt.tick === queuedTickRef.current) return;
+    queuedTickRef.current = queuedPrompt.tick;
+    void sendMessageRef.current({ text: queuedPrompt.text, includeStaged: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queuedPrompt?.tick]);
 
   const regenerate = async () => {
     if (busy) return;
@@ -613,7 +733,8 @@ export function DeanChat({
     forceScroll.current = true;
     setError('');
     setBusy(true);
-    setAnnounce('Dean is answering…');
+    setCompanionState('reading');
+    setAnnounce(`${companionName} is answering…`);
     if (ghost) {
       setMessages((prev) => prev.map((message) => (message.id === ghost.id
         ? { ...message, regenerating: true, streaming: true, stopped: false, error: false, errorText: undefined, sandboxDemos: [] }
@@ -632,7 +753,7 @@ export function DeanChat({
       await streamInto(
         assistantId,
         `/api/chat/sessions/${encodeURIComponent(session.current)}/messages`,
-        { regenerate: true, mode, hintLevel, passage: passage || undefined, ...(craftContext ? { craftContext } : {}) },
+        { regenerate: true, passage: passage || undefined, ...(workspaceContext ? { workspace_context: workspaceContext } : {}), ...(craftContext ? { craftContext } : {}) },
         streamState, Boolean(ghost), controller.signal,
       );
       if (ghost && !streamState.firstDelta) {
@@ -645,23 +766,24 @@ export function DeanChat({
           error: !message.content,
           errorText: streamState.errorText || 'Regenerating didn’t come back — try Retry again.',
         }));
-        setAnnounce('Dean’s reply failed — Retry available');
+        setAnnounce(`${companionName}’s reply failed — Retry available`);
       } else {
         patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !hasAnswer(message) }));
-        setAnnounce(streamState.errorEvent && !streamState.text ? 'Dean’s reply failed — Retry available' : 'Reply complete');
+        setAnnounce(streamState.errorEvent && !streamState.text ? `${companionName}’s reply failed — Retry available` : 'Reply complete');
       }
     } catch (caught: any) {
       if (caught?.name === 'AbortError') {
         patchById((message) => ({ ...message, streaming: false, regenerating: false, stopped: true }));
-        setAnnounce('Dean stopped');
+        setAnnounce(`${companionName} stopped`);
         inputRef.current?.focus();
       } else {
-        const messageText = String(caught?.message || 'The Dean is offline right now. Please retry.');
+        const messageText = String(caught?.message || `${companionName} is offline right now. Please retry.`);
         patchById((message) => ({ ...message, streaming: false, regenerating: false, error: !message.content ? true : message.error, errorText: messageText }));
-        setAnnounce('Dean’s reply failed — Retry available');
+        setAnnounce(`${companionName}’s reply failed — Retry available`);
       }
     } finally {
       setBusy(false);
+      setCompanionState((prev) => (prev === 'needs_approval' || prev === 'celebrating' ? prev : 'idle'));
       abort.current = null;
       if (activeAssistantRef.current === assistantId) activeAssistantRef.current = null;
       patchById((message) => ({ ...message, streaming: false }));
@@ -673,7 +795,8 @@ export function DeanChat({
     abort.current?.abort();
     abort.current = null;
     setBusy(false);
-    setAnnounce('Dean stopped');
+    setCompanionState('idle');
+    setAnnounce(`${companionName} stopped`);
     if (id) {
       setMessages((prev) => prev.map((message) => (message.id === id
         ? { ...message, streaming: false, regenerating: false, stopped: true }
@@ -690,6 +813,9 @@ export function DeanChat({
     setMessages([]);
     setError('');
     setAnnounce('');
+    setCompanionState('idle');
+    setDetached(new Set());
+    setChipDetail(null);
     for (const file of stagedFilesRef.current) {
       if (file.objectUrl && liveObjectUrls.current.has(file.objectUrl)) {
         URL.revokeObjectURL(file.objectUrl);
@@ -702,7 +828,6 @@ export function DeanChat({
     else onClearPassage?.();
   };
 
-  const modeInfo = MODES.find((item) => item.id === mode) || MODES[0];
   const anyUploading = stagedFiles.some((file) => file.status === 'uploading');
   const readyFiles = stagedFiles.filter((file) => file.status === 'ready' && file.attachmentId);
   const canSend = !anyUploading && Boolean(input.trim() || readyFiles.length || stagedTutorials.length);
@@ -710,31 +835,90 @@ export function DeanChat({
     ...stagedFiles.map((file) => file.name),
     ...stagedTutorials.map((tutorial) => tutorial.title),
   ];
+  const firstName = String(user?.name || '').trim().split(/\s+/)[0] || '';
   const composerHint = anyUploading
     ? 'Attaching your files…'
     : stagedNames.length
       ? `Attached: ${stagedNames.join(', ')}. Ask about them, or press Send.`
-      : modeInfo.hint;
+      : `${companionName} reads the lesson you're on automatically — no modes to pick.`;
   const topicPrompts = topicTitle
     ? [`Explain ${topicTitle} with a worked example`, `What’s the usual exam trap in ${topicTitle}?`]
     : [];
   const lastAssistantIndex = messages.map((message) => message.role).lastIndexOf('assistant');
+  const effectiveState: CompanionState = !busy && companionState === 'idle' && ideas.length > 0 ? 'nudging' : companionState;
+  const showNamingCard = !guest && Boolean(user && !companion && !namingDismissed) || namingOpen;
 
-  // Item 13: dean modes are a radiogroup (value switch, no tabpanels) —
-  // arrows move + select, same contract as Segmented.
-  const onModeKeyDown = (event: React.KeyboardEvent) => {
-    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-mode]');
-    const current = MODES.findIndex((item) => item.id === (target?.dataset.mode || mode));
-    if (current < 0) return;
-    let next: number | null = null;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (current + 1) % MODES.length;
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (current - 1 + MODES.length) % MODES.length;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = MODES.length - 1;
-    if (next === null) return;
-    event.preventDefault();
-    setMode(MODES[next].id);
-    event.currentTarget.querySelector<HTMLElement>(`[data-mode="${MODES[next].id}"]`)?.focus();
+  const stageGithubRepo = async () => {
+    setAttachOpen(false);
+    const url = window.prompt('Paste a public GitHub repo URL — its README and file tree ride along as context:');
+    if (!url?.trim()) return;
+    const clientId = nextId();
+    updateStagedFiles((prev) => [...prev, {
+      clientId, name: 'GitHub repo…', kind: 'text', mime: 'text/markdown', size: 0, status: 'uploading',
+    }]);
+    try {
+      const repo = await fetchGitHubRepoText(url.trim());
+      const uploaded = await uploadTextAttachment(repo.name, repo.text);
+      updateStagedFiles((prev) => prev.map((chip) => (chip.clientId === clientId
+        ? { ...chip, status: 'ready' as const, attachmentId: uploaded.id, name: uploaded.name, kind: uploaded.kind, mime: uploaded.mime, size: uploaded.size }
+        : chip)));
+    } catch (caught) {
+      updateStagedFiles((prev) => prev.map((chip) => (chip.clientId === clientId
+        ? { ...chip, status: 'error' as const, error: attachmentErrorMessage(caught) }
+        : chip)));
+    }
+  };
+
+  const saveCompanionName = async () => {
+    const name = namingDraft.replace(/\s+/g, ' ').trim();
+    if (!name) return;
+    await setCompanion(name, namingShell);
+    setNamingOpen(false);
+    setNamingDismissed(true);
+    haptic('success');
+  };
+
+  const scrollToPendingTicket = () => {
+    if (effectiveState === 'needs_approval') {
+      document.querySelector('.chat-widget-ticket')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const heads = document.querySelectorAll('.dean-thinking-head');
+    heads[heads.length - 1]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  // Awareness Strip: exactly what rides the next turn, detachable per turn.
+  type AwarenessChip = { key: string; label: string; detail: string };
+  const memoryChips = retrieveMemories(localMemories, { query: input || topicTitle || '', topicId, limit: 2 })
+    .filter((m) => !detached.has(`mem:${m.id}`));
+  const awarenessChips: AwarenessChip[] = [
+    ...(!detached.has('topic') && topicTitle ? [{ key: 'topic', label: topicTitle, detail: `Lesson context: ${topicTitle}` }] : []),
+    ...(passage && !detached.has('passage') ? [{ key: 'passage', label: 'Selected passage', detail: passage }] : []),
+    ...(craftContext && !detached.has('craft') ? [{
+      key: 'craft',
+      label: craftContext.title || 'Craft',
+      detail: [craftContext.title, craftContext.summary].filter(Boolean).join(' — ') || 'Craft context',
+    }] : []),
+    ...stagedTutorials.map((tutorial) => ({
+      key: `tut:${tutorial.topicId}`,
+      label: tutorial.title,
+      detail: `Tutorial attached: ${tutorial.title}`,
+    })),
+    ...memoryChips.map((memory) => ({
+      key: `mem:${memory.id}`,
+      label: memory.summary.length > 42 ? `${memory.summary.slice(0, 42)}…` : memory.summary,
+      detail: memory.summary,
+    })),
+  ];
+  const detachChip = (key: string) => {
+    if (key.startsWith('tut:')) {
+      const tutorialId = key.slice(4);
+      syncTutorials(stagedTutorials.filter((tutorial) => tutorial.topicId !== tutorialId));
+    } else {
+      setDetached((prev) => new Set(prev).add(key));
+    }
+    setChipDetail(null);
+    haptic('select');
   };
 
   const closeAttachMenu = () => {
@@ -768,99 +952,131 @@ export function DeanChat({
     >
       <div className="sr-only" role="status">{announce}</div>
 
-      <header className="dean-head">
-        <div className="dean-modes" role="radiogroup" aria-label="How the Dean should answer" onKeyDown={onModeKeyDown}>
-          {MODES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="radio"
-              aria-checked={mode === item.id}
-              tabIndex={mode === item.id ? 0 : -1}
-              data-mode={item.id}
-              className={cx('dean-mode', mode === item.id && 'active')}
-              onClick={() => setMode(item.id)}
-              title={item.hint}
-            >
-              {item.icon}
-              <span className="dean-mode-label">{item.label}</span>
-            </button>
-          ))}
+      <header className="dean-head companion-head">
+        <AgentCompanion
+          state={effectiveState}
+          name={companionName}
+          shellId={companion?.shellId || 'medallion'}
+          onClick={() => { setNamingDraft(companion?.name || ''); setNamingShell(companion?.shellId || 'medallion'); setNamingOpen((value) => !value); }}
+          onStatusClick={scrollToPendingTicket}
+        />
+        <div className="companion-head-actions">
+          <button
+            type="button"
+            className="icon-btn dean-reset"
+            onClick={() => setMemoryOpen(true)}
+            aria-label={`What ${companionName} remembers`}
+            title={`What ${companionName} remembers`}
+          >
+            <Brain size={15} />
+          </button>
+          <button type="button" className="icon-btn dean-reset" onClick={reset} aria-label="Start a new chat" title="New chat">
+            <RotateCcw size={15} />
+          </button>
         </div>
-        <button type="button" className="icon-btn dean-reset" onClick={reset} aria-label="Start a new chat" title="New chat">
-          <RotateCcw size={15} />
-        </button>
       </header>
 
-      {mode === 'coach' && (
-        <div className="dean-hints-row">
-          <span className="dean-hints-label">Hint level</span>
-          <div className="dean-hints" role="group" aria-label="Hint level">
-            {HINTS.map((hint) => (
-              <button
-                key={hint.level}
-                type="button"
-                className={cx('chip chip-sm', hintLevel === hint.level && 'active')}
-                aria-pressed={hintLevel === hint.level}
-                onClick={() => setHintLevel(hint.level)}
-              >
-                L{hint.level} {hint.label}
-              </button>
-            ))}
+      {showNamingCard && (
+        <div className="companion-naming-card" role="group" aria-label="Name your companion">
+          <div className="companion-naming-copy">
+            <b>{companion ? `Rename ${companionName}` : 'Name your companion'}</b>
+            <small>Fifteen seconds: they will greet you by this name everywhere, and remember how you like to learn.</small>
           </div>
-        </div>
-      )}
-
-      {craftContext && (
-        <div className="dean-passage dean-craft-context">
-          <span className="dean-passage-tag"><Hammer size={12} aria-hidden /> Craft</span>
-          <span className="dean-passage-text">
-            <b>{craftContext.title || 'Craft card'}</b>
-            {craftContext.kind ? ` · ${craftContext.kind.replace(/_/g, ' ')}` : ''}
-          </span>
-          {onClearCraft && (
-            <button type="button" className="icon-btn dean-passage-clear" onClick={onClearCraft} aria-label="Remove Craft context">
-              <X size={13} />
-            </button>
-          )}
-        </div>
-      )}
-
-      {passage && (
-        <div className="dean-passage">
-          <span className="dean-passage-tag"><Paperclip size={12} aria-hidden /> Passage</span>
-          <span className="dean-passage-text">{passage.length > 180 ? `${passage.slice(0, 180)}…` : passage}</span>
-          {onClearPassage && (
-            <button type="button" className="icon-btn dean-passage-clear" onClick={onClearPassage} aria-label="Remove attached passage">
-              <X size={13} />
-            </button>
-          )}
+          <div className="companion-naming-controls">
+            <input
+              className="input companion-naming-input"
+              value={namingDraft}
+              onChange={(event) => setNamingDraft(event.target.value.slice(0, 40))}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void saveCompanionName(); } }}
+              placeholder="e.g. Nova, Ada, Orbit…"
+              aria-label="Companion name"
+              maxLength={40}
+            />
+            <div className="companion-shell-row" role="radiogroup" aria-label="Visual shell">
+              {(['medallion', 'orbit', 'beacon', 'prism'] as CompanionShellId[]).map((shell) => (
+                <button
+                  key={shell}
+                  type="button"
+                  role="radio"
+                  aria-checked={namingShell === shell}
+                  className={cx('companion-shell-option', namingShell === shell && 'active')}
+                  onClick={() => setNamingShell(shell)}
+                  title={shell}
+                >
+                  <AgentBadge shellId={shell} className="companion-shell-badge" />
+                  <span>{shell}</span>
+                </button>
+              ))}
+            </div>
+            <div className="companion-naming-actions">
+              <button type="button" className="btn btn-primary btn-sm" disabled={!namingDraft.trim()} onClick={() => void saveCompanionName()}>
+                {companion ? 'Save name' : 'Meet your companion'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => { setNamingOpen(false); setNamingDismissed(true); }}
+              >
+                Later
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
       <div className="dean-stream" ref={scroller} aria-busy={busy}>
         {messages.length === 0 && (
-          <div className="dean-empty">
+          <div className="dean-empty companion-workbench">
             <div className="dean-empty-hero">
-              <AgentBadge className="dean-empty-badge" />
-              <span className="dean-empty-kicker">Ask the Dean · {modeInfo.label}</span>
-              <p className="dean-empty-title">{EMPTY_HEADLINE[mode]}</p>
-              <p className="dean-empty-sub">{EMPTY_SUB[mode]}</p>
+              {!showNamingCard && (
+                <AgentBadge className="dean-empty-badge" shellId={companion?.shellId || 'medallion'} companionState={effectiveState} />
+              )}
+              <span className="dean-empty-kicker">{companionName} · your engineering companion</span>
+              <p className="dean-empty-title">
+                {firstName ? `What are we building, ${firstName}?` : 'Let’s pick up where you left off.'}
+              </p>
+              <p className="dean-empty-sub">
+                Live from your reviews, mistakes and saved reading — or bring anything at all.
+                {companionName} reads this lesson, your memories and the question bank automatically.
+              </p>
             </div>
-            <div className="dean-prompt-grid">
-              {[...topicPrompts, ...PROMPTS[mode]].slice(0, 4).map((prompt, promptIndex) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  className="dean-prompt"
-                  onClick={() => void sendMessage({ text: prompt, includeStaged: false })}
-                >
-                  <span className="dean-prompt-index" aria-hidden>0{promptIndex + 1}</span>
-                  <span className="dean-prompt-text">{prompt}</span>
-                  <ArrowUpRight size={15} className="dean-prompt-go" aria-hidden />
-                </button>
-              ))}
-            </div>
+            {ideas.length > 0 ? (
+              <div className="dean-prompt-grid companion-ideas">
+                {ideas.slice(0, 4).map((idea, ideaIndex) => (
+                  <button
+                    key={idea.id}
+                    type="button"
+                    className="dean-prompt companion-idea"
+                    onClick={() => {
+                      if (idea.prompt) void sendMessage({ text: idea.prompt, includeStaged: false });
+                      else if (idea.page) navigate(idea.page as never, idea.topicId);
+                    }}
+                  >
+                    <span className="dean-prompt-index" aria-hidden>0{ideaIndex + 1}</span>
+                    <span className="dean-prompt-text">
+                      <b>{idea.title}</b>
+                      <small>{idea.detail}</small>
+                    </span>
+                    <ArrowUpRight size={15} className="dean-prompt-go" aria-hidden />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="dean-prompt-grid">
+                {[...topicPrompts, ...DEFAULT_PROMPTS].slice(0, 4).map((prompt, promptIndex) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    className="dean-prompt"
+                    onClick={() => void sendMessage({ text: prompt, includeStaged: false })}
+                  >
+                    <span className="dean-prompt-index" aria-hidden>0{promptIndex + 1}</span>
+                    <span className="dean-prompt-text">{prompt}</span>
+                    <ArrowUpRight size={15} className="dean-prompt-go" aria-hidden />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -870,12 +1086,12 @@ export function DeanChat({
             className={cx('dean-msg', message.role, (message.error || message.errorText) && 'has-error')}
           >
             {message.role === 'assistant' && (
-              <AgentBadge awake={Boolean(message.streaming)} className="dean-avatar-badge" />
+              <AgentBadge awake={Boolean(message.streaming)} shellId={companion?.shellId || 'medallion'} className="dean-avatar-badge" />
             )}
             <div className="dean-msg-main">
               {message.role === 'assistant' && (
                 <div className="dean-msg-meta">
-                  <b>Dean</b>
+                  <b>{companionName}</b>
                   <span>
                     {message.streaming
                       ? (message.thoughts?.length ? 'Thinking it through…' : 'Writing…')
@@ -890,6 +1106,9 @@ export function DeanChat({
               {message.role === 'assistant' && message.thoughts?.length ? (
                 <ThinkingBlock thoughts={message.thoughts} streaming={message.streaming} />
               ) : null}
+              {(message.verifications || []).map((proof) => (
+                <VerificationProofChip key={`${message.id}-v-${proof.callId}`} proof={proof} />
+              ))}
               <div className={cx('dean-bubble', message.streaming && 'streaming')}>
                 <MessageAttachments attachments={message.attachments} tutorials={message.tutorials} />
                 {message.regenerating && <p className="dean-regen-note">Regenerating…</p>}
@@ -951,6 +1170,50 @@ export function DeanChat({
         </div>
       )}
 
+      {awarenessChips.length > 0 && (
+        <div className="awareness-strip-wrap">
+          <div className="awareness-strip" role="group" aria-label="Context attached to your next message">
+            <span className="awareness-strip-label">{companionName} sees</span>
+            {awarenessChips.map((chip) => {
+              const active = chipDetail === chip.key;
+              return (
+                <span key={chip.key} className={cx('awareness-chip', active && 'active')}>
+                  <button
+                    type="button"
+                    className="awareness-chip-main"
+                    onClick={() => setChipDetail(active ? null : chip.key)}
+                    aria-expanded={active}
+                    title={chip.detail}
+                  >
+                    {chip.label}
+                  </button>
+                  <button
+                    type="button"
+                    className="awareness-chip-x"
+                    onClick={() => detachChip(chip.key)}
+                    aria-label={`Detach ${chip.label} for this message`}
+                  >
+                    <X size={11} aria-hidden />
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+          {chipDetail && (() => {
+            const chip = awarenessChips.find((entry) => entry.key === chipDetail);
+            if (!chip) return null;
+            return (
+              <div className="awareness-detail" role="note">
+                <span>{chip.detail}</span>
+                <button type="button" className="awareness-chip-x" onClick={() => detachChip(chip.key)} aria-label={`Detach ${chip.label} for this message`}>
+                  <X size={12} aria-hidden /> Detach
+                </button>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
       <form
         className="dean-compose"
         onSubmit={(event) => { event.preventDefault(); void sendMessage({ text: input }); }}
@@ -986,8 +1249,8 @@ export function DeanChat({
           }}
           rows={1}
           maxLength={4000}
-          placeholder={`Message the Dean · ${modeInfo.label}`}
-          aria-label="Message the Dean"
+          placeholder={`Message ${companionName}…`}
+          aria-label={`Message ${companionName}`}
         />
         <div className="dean-compose-foot">
           <div className="dean-compose-left">
@@ -1038,6 +1301,13 @@ export function DeanChat({
                   >
                     <BookOpen size={14} /> Attach a tutorial…
                   </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void stageGithubRepo()}
+                  >
+                    <GitBranch size={14} /> Attach a GitHub repo…
+                  </button>
                 </div>
               )}
               <input
@@ -1075,6 +1345,10 @@ export function DeanChat({
       </form>
 
       <ChatDropOverlay visible={dragging} />
+      <MemoryInspectorSheet open={memoryOpen} onClose={() => setMemoryOpen(false)} companionName={companionName} />
     </div>
   );
 }
+
+/** Phase 1 name for the surface; `DeanChat` remains as a compatibility alias. */
+export const CompanionChat = DeanChat;

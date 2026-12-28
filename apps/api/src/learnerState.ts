@@ -23,7 +23,7 @@ import {
   type TopicMastery,
 } from './intelligence.js';
 import type {
-  Store, StoredLearnerProfile, StoredMisconception, StoredUser,
+  Store, StoredAgentMemory, StoredLearnerProfile, StoredMisconception, StoredUser,
 } from './store.js';
 
 export type LearnerInputs = {
@@ -259,9 +259,18 @@ export async function refreshLearnerProfile(
   if (existing) {
     const { updatedAt: _newStamp, ...nextCore } = profile;
     const { updatedAt: _oldStamp, ...prevCore } = existing;
-    if (JSON.stringify(nextCore) === JSON.stringify(prevCore)) return profile;
+    if (JSON.stringify(nextCore) === JSON.stringify(prevCore)) {
+      void syncMemoriesFromProfile(store, profile).catch(() => undefined);
+      return profile;
+    }
   }
-  return store.saveLearnerProfile(profile);
+  const saved = await store.saveLearnerProfile(profile);
+  // Phase 1: the same derivation feeds visible `agent_memories` so every
+  // surface (chat awareness strip, Memory Inspector, local mirror) agrees.
+  void syncMemoriesFromProfile(store, saved).catch((error) => {
+    console.error({ kind: 'agent_memory_sync_failed', ownerId: user.id, error: String((error as Error)?.message || error).slice(0, 300) });
+  });
+  return saved;
 }
 
 export function appendEpisodicDigest(
@@ -338,4 +347,158 @@ export function compactSnapshot(args: {
     rollingSummary: (args.rollingSummary || '').slice(0, 400) || null,
     episodicDigests: args.profile.episodicDigests.slice(-2).map((d) => d.bullets),
   };
+}
+
+// ------------------------------------------------- Phase 1 agent memories
+//
+// Deterministic distillation of the derived profile into `agent_memories`:
+// misconceptions become inspectable rows, weak prerequisites become their
+// causal parents (the Misconception DAG), and episodic digests become
+// project memories. Ids are stable per (owner, kind, key) so re-syncing a
+// profile upserts instead of duplicating, and learner edits/pins survive.
+
+function hash36(value: string): string {
+  let hash = 5381;
+  for (let i = 0; i < value.length; i += 1) hash = ((hash * 33) ^ value.charCodeAt(i)) >>> 0;
+  return hash.toString(36);
+}
+
+export function stableMemoryId(ownerId: string, kind: string, key: string): string {
+  return `mem_${kind.slice(0, 4)}_${hash36(`${ownerId}:${kind}:${normalizeKey(key)}`)}`;
+}
+
+export function memoriesFromProfile(profile: StoredLearnerProfile, nowIso: string): StoredAgentMemory[] {
+  const drafts: StoredAgentMemory[] = [];
+  const weakIds = new Map<string, string>();
+  for (const weak of profile.weakPrerequisites || []) {
+    const topicId = String((weak as any).topicId || '');
+    const title = String((weak as any).title || topicId);
+    if (!topicId) continue;
+    const id = stableMemoryId(profile.ownerId, 'misconception', `weak:${topicId}`);
+    weakIds.set(topicId, id);
+    drafts.push({
+      id, ownerId: profile.ownerId, kind: 'misconception',
+      summary: `Weak prerequisite: ${title} (${Math.round(Number((weak as any).mastery) || 0)}% mastery) — it blocks downstream topics.`,
+      relatedTopics: [topicId], causedByIds: [],
+      confidence: 0.6, occurrences: 1, pinned: false,
+      createdAt: nowIso, updatedAt: nowIso,
+    });
+  }
+  for (const entry of profile.activeMisconceptions || []) {
+    if (entry.status === 'repaired') continue;
+    const causedByIds = weakIds.has(entry.topicId) ? [weakIds.get(entry.topicId) as string] : [];
+    drafts.push({
+      id: stableMemoryId(profile.ownerId, 'misconception', `${entry.topicId}:${entry.concept || entry.misconception}`),
+      ownerId: profile.ownerId, kind: 'misconception',
+      summary: `${entry.concept}: ${entry.misconception}`.slice(0, 320),
+      invariantBroken: entry.misconception.slice(0, 300),
+      relatedTopics: entry.topicId ? [entry.topicId] : [],
+      causedByIds,
+      confidence: Math.min(0.95, 0.45 + entry.occurrences * 0.1),
+      occurrences: entry.occurrences,
+      pinned: false,
+      createdAt: entry.firstSeenAt || nowIso, updatedAt: entry.lastSeenAt || nowIso,
+    });
+  }
+  for (const digest of profile.episodicDigests.slice(-3)) {
+    const summary = (digest.bullets || []).join(' · ').slice(0, 320);
+    if (!summary) continue;
+    drafts.push({
+      id: stableMemoryId(profile.ownerId, 'project', `${digest.sessionId}:${digest.messageCount}`),
+      ownerId: profile.ownerId, kind: 'project',
+      summary,
+      relatedTopics: [], causedByIds: [],
+      confidence: 0.5, occurrences: 1, pinned: false,
+      createdAt: digest.at, updatedAt: digest.at,
+    });
+  }
+  return drafts;
+}
+
+/** Memories distilled from one Feynman teach-back (analogies + gaps). */
+export function memoriesFromFeynman(input: {
+  ownerId: string; topicId: string; topicTitle: string; text: string;
+  misconceptions: string[]; scoreTotal: number; nowIso: string;
+}): StoredAgentMemory[] {
+  const drafts: StoredAgentMemory[] = [];
+  const sentences = String(input.text || '').split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+  const analogy = sentences.find((s) => /\b(like|as if|imagine|think of|picture)\b/i.test(s));
+  if (analogy) {
+    drafts.push({
+      id: stableMemoryId(input.ownerId, 'analogy', `${input.topicId}:${analogy.slice(0, 80)}`),
+      ownerId: input.ownerId, kind: 'analogy',
+      summary: analogy.slice(0, 320),
+      relatedTopics: [input.topicId], causedByIds: [],
+      confidence: input.scoreTotal >= 60 ? 0.75 : 0.5, occurrences: 1, pinned: false,
+      createdAt: input.nowIso, updatedAt: input.nowIso,
+    });
+  }
+  for (const misconception of input.misconceptions.slice(0, 3)) {
+    drafts.push({
+      id: stableMemoryId(input.ownerId, 'misconception', `${input.topicId}:${misconception}`),
+      ownerId: input.ownerId, kind: 'misconception',
+      summary: `${input.topicTitle}: ${misconception}`.slice(0, 320),
+      invariantBroken: misconception.slice(0, 300),
+      relatedTopics: [input.topicId], causedByIds: [],
+      confidence: 0.6, occurrences: 1, pinned: false,
+      createdAt: input.nowIso, updatedAt: input.nowIso,
+    });
+  }
+  return drafts;
+}
+
+export async function syncMemoriesFromProfile(
+  store: Store, profile: StoredLearnerProfile, nowIso: string = new Date().toISOString(),
+): Promise<StoredAgentMemory[]> {
+  const drafts = memoriesFromProfile(profile, nowIso);
+  if (!drafts.length) return [];
+  const existing = await store.listAgentMemories(profile.ownerId, { limit: 200 }).catch(() => [] as StoredAgentMemory[]);
+  const byId = new Map(existing.map((m) => [m.id, m]));
+  const synced: StoredAgentMemory[] = [];
+  for (const draft of drafts) {
+    const prior = byId.get(draft.id);
+    // A learner-pinned or hand-edited row is theirs: never overwrite its text.
+    if (prior?.pinned) { synced.push(prior); continue; }
+    const next: StoredAgentMemory = prior
+      ? { ...prior, summary: draft.summary, invariantBroken: draft.invariantBroken, relatedTopics: draft.relatedTopics, causedByIds: draft.causedByIds, confidence: draft.confidence, occurrences: draft.occurrences, updatedAt: nowIso }
+      : draft;
+    synced.push(await store.saveAgentMemory(next));
+  }
+  return synced;
+}
+
+/** Server-side retrieval for the awareness packet: topic + keyword + 1-hop DAG. */
+export function retrieveMemoriesForPacket(
+  memories: StoredAgentMemory[],
+  opts: { query?: string; topicId?: string; limit?: number },
+): Array<{ id: string; kind: StoredAgentMemory['kind']; summary: string; invariantBroken?: string }> {
+  const limit = Math.max(1, Math.min(12, opts.limit || 6));
+  const query = String(opts.query || '').toLowerCase();
+  const words = query.split(/\s+/).filter((w) => w.length >= 3);
+  const scored = memories.map((memory) => {
+    let score = memory.pinned ? 8 : 0;
+    if (opts.topicId && memory.relatedTopics.includes(opts.topicId)) score += 40;
+    const haystack = `${memory.summary} ${memory.invariantBroken || ''} ${memory.kind}`.toLowerCase();
+    for (const word of words) if (haystack.includes(word)) score += 4;
+    score += Math.round((memory.confidence || 0) * 3);
+    return { memory, score };
+  }).filter((entry) => entry.score > 0 || !opts.query);
+  scored.sort((a, b) => b.score - a.score);
+  const picked = new Map<string, StoredAgentMemory>();
+  for (const entry of scored.slice(0, limit)) picked.set(entry.memory.id, entry.memory);
+  // 1-hop Causal DAG expansion: parents (causedBy) and children of picked rows.
+  const byId = new Map(memories.map((m) => [m.id, m]));
+  for (const memory of [...picked.values()]) {
+    for (const parentId of memory.causedByIds || []) {
+      const parent = byId.get(parentId);
+      if (parent && picked.size < limit + 3) picked.set(parent.id, parent);
+    }
+    for (const candidate of memories) {
+      if ((candidate.causedByIds || []).includes(memory.id) && picked.size < limit + 3) picked.set(candidate.id, candidate);
+    }
+  }
+  return [...picked.values()].slice(0, limit + 3).map((memory) => ({
+    id: memory.id, kind: memory.kind, summary: memory.summary.slice(0, 320),
+    ...(memory.invariantBroken ? { invariantBroken: memory.invariantBroken.slice(0, 300) } : {}),
+  }));
 }

@@ -339,6 +339,82 @@ export type StoredBuildSession = {
   updatedAt: string;
 };
 
+/* ------------------------------------------------------- Phase 2 projects */
+
+export type BuildRuntimeKind = 'typescript' | 'python';
+export type BuildInspectorMode = 'api_db' | 'metrics' | 'protocol' | 'preview' | 'none';
+
+export type StoredBuildMilestoneOutline = {
+  index: number;
+  title: string;
+  stageLabel: string;
+  summary: string;
+  concepts: string[];
+  invariants: string[];
+  moduleId?: string;
+  expanded: boolean;
+};
+
+export type StoredBuildMilestoneDetail = {
+  briefWhy: string;
+  briefPitfall: string;
+  acceptance: string[];
+  files: Array<{ path: string; content: string; editableLines?: Array<[number, number]> }>;
+  entryFile: string;
+  testCode: string;
+  adrOptions?: Array<{ decision: string; options: string[] }>;
+  routes?: Array<{ method: string; path: string; body?: string }>;
+};
+
+export type StoredBuildProject = {
+  id: string;
+  ownerId: string;
+  slug: string;
+  title: string;
+  pitch: string;
+  world: string;
+  runtime: BuildRuntimeKind;
+  inspectorMode: BuildInspectorMode;
+  status: 'active' | 'completed' | 'archived';
+  blueprintId?: string | null;
+  catalogId?: string | null;
+  sourceRef?: { kind: string; itemId?: string; title?: string; url?: string; summary?: string } | null;
+  archetype: string;
+  architectureMd: string;
+  mermaidDiagram: string;
+  adrs: Array<{ decision: string; choice: string }>;
+  currentMilestone: number;
+  milestones: StoredBuildMilestoneOutline[];
+  milestoneDetails: Record<string, StoredBuildMilestoneDetail>;
+  workingFiles: Record<string, string>;
+  chatSessionId: string | null;
+  totalCommits: number;
+  checksPassedCount: number;
+  publishedToProfile: boolean;
+  githubRepoUrl?: string | null;
+  variantSeed: number;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string | null;
+};
+
+export type StoredBuildCommit = {
+  id: string;
+  projectId: string;
+  ownerId: string;
+  sha: string;
+  parentSha: string | null;
+  milestoneIndex: number;
+  message: string;
+  diffStats: { added: number; removed: number; files: number };
+  diffPatch: string;
+  filesSnapshot: Record<string, string>;
+  testSummary: { passed: number; total: number; durationMs?: number };
+  conceptsMastered: string[];
+  prReviewNote?: string;
+  createdAt: string;
+};
+
 export type StoredFeedProfile = {
   ownerId: string;
   goal: string;

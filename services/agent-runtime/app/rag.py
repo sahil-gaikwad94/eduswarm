@@ -58,6 +58,7 @@ from app.llm_gateway import (
     release_provider_probe,
     strong_model,
     supports,
+    vision_model as gateway_vision_model,
 )
 from app.llm_router import (
     CHAT_ATTEMPT_TIMEOUT,
@@ -77,6 +78,30 @@ from app.llm_router import (
 )
 
 EMBEDDING_SIZE = 3072
+
+
+def _normalize_chat_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep string content as-is; preserve multimodal part lists (vision)."""
+    normalized: list[dict[str, Any]] = []
+    for message in messages or []:
+        if not isinstance(message, dict):
+            continue
+        content = message.get("content", message.get("text", ""))
+        if isinstance(content, list):
+            if content:
+                normalized.append({"role": str(message.get("role", "user")), "content": content})
+        elif content:
+            normalized.append({"role": str(message.get("role", "user")), "content": str(content)})
+    return normalized
+
+
+def _latest_message_text(normalized: list[dict[str, Any]]) -> str:
+    if not normalized:
+        return ""
+    content = normalized[-1].get("content")
+    if isinstance(content, list):
+        return "\n".join(str(part.get("text") or "") for part in content if isinstance(part, dict) and part.get("type") == "text")
+    return str(content or "")
 
 
 class ModelAttemptError(Exception):
@@ -540,7 +565,11 @@ class OpenRouterRag:
             paid = paid_fallback_model()
         else:
             paid = provider.paid_fallback_model
-            preferred = provider.fast_model if tier == "fast" else provider.strong_model
+            preferred = (
+                provider.fast_model if tier == "fast"
+                else (provider.vision_model or gateway_vision_model()) if tier == "vision"
+                else provider.strong_model
+            )
             chain = ROUTER.model_chain(
                 provider.base_url,
                 provider.api_key,
@@ -781,15 +810,12 @@ class OpenRouterRag:
 
         Falls back across models and providers only before the first delta:
         once a learner has seen part of an answer, switching models mid-stream
-        would splice two different voices together.
+        would splice two different voices together. Image attachments arrive
+        as multimodal content parts and route on the ``vision`` tier.
         """
         self._require_key()
-        normalized = [
-            {"role": str(message.get("role", "user")), "content": str(message.get("content", message.get("text", "")))}
-            for message in messages
-            if message.get("text") or message.get("content")
-        ]
-        latest = normalized[-1]["content"] if normalized else ""
+        normalized = _normalize_chat_messages(messages)
+        latest = _latest_message_text(normalized)
         reinforced = system + f"\n\nThe latest learner message is exactly: <learner_message>{latest}</learner_message>\nAnswer it directly."
         full_messages = [{"role": "system", "content": reinforced}, *normalized]
         started = time.monotonic()
@@ -972,8 +998,8 @@ class OpenRouterRag:
 
     def chat_with_model(self, messages: list[dict[str, str]], system: str, tier: str = "strong") -> tuple[str, str]:
         """Complete a chat, falling back across models. Returns (text, model)."""
-        normalized = [{"role": str(message.get("role", "user")), "content": str(message.get("content", message.get("text", "")))} for message in messages if message.get("text") or message.get("content")]
-        latest = normalized[-1]["content"] if normalized else ""
+        normalized = _normalize_chat_messages(messages)
+        latest = _latest_message_text(normalized)
         reinforced_system = system + f"\n\nThe latest learner message is exactly: <learner_message>{latest}</learner_message>\nYou must answer that message directly. Do not ask the learner to provide the message again when it is present."
 
         def handle(text: str, _model: str) -> str:

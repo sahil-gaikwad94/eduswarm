@@ -1,30 +1,98 @@
 /**
- * Swarm Chat — full-screen Dean studio.
+ * Ask — full-screen companion studio.
  *
- * A single study co-pilot with three tactile modes (Coach · Solve · Quiz Me),
- * a searchable, pinnable session index that becomes a slide-in sheet on
- * phones, and the same conversation surface the Studio drawer uses.
+ * A searchable, pinnable session index that becomes a slide-in sheet on
+ * phones, and the same conversation surface the Studio drawer uses. Guests
+ * get the live interactive preview (proof chip, flashcard ticket, memory
+ * sample) behind a contextual sign-in bar — never a dead gate.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, MessagesSquare, Pencil, Pin, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Brain, MessagesSquare, Pencil, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiDelete, apiGet, apiPatch } from '../lib/api';
-import { cx } from '../lib/format';
+import { cx, formatShortcut } from '../lib/format';
 import { AgentBadge } from '../components/AgentBadge';
+import { AgentCompanion } from '../components/AgentCompanion';
+import { FlashcardsConfirmWidget, VerificationProofChip } from '../components/ChatWidgets';
+import { RichText } from '../components/RichText';
 import { DeanChat } from '../components/SwarmChat';
-import { Button, Card, Empty } from '../components/primitives';
+import { Button } from '../components/primitives';
 
 type SessionSummary = {
   id: string; title: string; mode: string; topicId?: string | null;
   pinned?: boolean; messageCount: number; preview?: string; updatedAt: string;
 };
 
-const MODE_LABEL: Record<string, string> = { coach: 'Coach', solve: 'Solve', quiz: 'Quiz Me' };
+/** Guest walkthrough: real components, pre-rendered proof, zero LLM spend. */
+function GuestAskPreview({ onSignIn }: { onSignIn: () => void }) {
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  return (
+    <div className="guest-preview">
+      <header className="dean-head companion-head">
+        <AgentCompanion state="idle" name="Nova" statusText="Nova · Preview — sign in to make her yours" showPill />
+      </header>
+      <div className="guest-preview-stream">
+        <p className="guest-preview-note">
+          This is the real companion canvas with a pre-rendered walkthrough — tap the proof chip,
+          flip a flashcard, peek at a memory. Live answers start after a free sign-in.
+        </p>
+        <article className="dean-msg user">
+          <div className="dean-msg-main">
+            <div className="dean-bubble"><RichText text="What is 17 × 24 + 3? Prove it, don't guess." /></div>
+          </div>
+        </article>
+        <article className="dean-msg assistant">
+          <AgentBadge className="dean-avatar-badge" />
+          <div className="dean-msg-main">
+            <div className="dean-msg-meta"><b>Nova</b><span>Study companion</span></div>
+            <VerificationProofChip proof={{
+              callId: 'preview-proof', language: 'python',
+              code: 'result = 17 * 24 + 3\nprint(result)',
+              passed: true, stdout: '411', durationMs: 38, checksPassed: 1, checksTotal: 1,
+            }} />
+            <div className="dean-bubble">
+              <RichText text={'17 × 24 = 408, and 408 + 3 = **411**. I ran that in your browser sandbox before answering — expand the chip above to see the exact script and output.'} />
+            </div>
+            <FlashcardsConfirmWidget
+              preview
+              onPreviewConfirm={onSignIn}
+              widget={{
+                type: 'flashcards',
+                title: 'Cards worth keeping',
+                cards: [{
+                  topicId: 'algo-complexity',
+                  question: 'Why does binary search need sorted input?',
+                  answer: 'Halving only discards half the range safely when order guarantees the target survives in the kept half.',
+                }],
+              }}
+            />
+            <div>
+              <button type="button" className="guest-memory-chip" onClick={() => setMemoryOpen((value) => !value)} aria-expanded={memoryOpen}>
+                <Brain size={14} aria-hidden /> Sample memory: “Halving needs order”
+              </button>
+              {memoryOpen && (
+                <p className="guest-preview-note">
+                  After sign-in, this becomes your Memory Inspector: every preference, analogy and weak invariant
+                  your companion keeps — readable, editable, forgettable in one tap.
+                </p>
+              )}
+            </div>
+          </div>
+        </article>
+      </div>
+      <div className="guest-signin-bar">
+        <p>Sign in free with Google to name your companion, ask anything, and build real projects together.</p>
+        <Button onClick={onSignIn}>Sign in free</Button>
+      </div>
+    </div>
+  );
+}
 
 export function SwarmChatPage() {
   const {
     guest, requireAccount, selected, topics, chatSessionId, setChatSession,
     chatContext, clearChatPassage, clearChatContext, clearChatCraft, setChatTutorials, backFromChat,
+    companion, companionName,
   } = useApp();
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [query, setQuery] = useState('');
@@ -158,14 +226,23 @@ export function SwarmChatPage() {
 
   if (guest) {
     return (
-      <Card>
-        <Empty
-          icon={<MessagesSquare size={26} />}
-          title="The Dean keeps your chats with your account"
-          text="Sign in free to ask, get Socratic hints, and drill PYQs that adapt to your mastery."
-          action={<Button onClick={() => requireAccount()}>Sign in free</Button>}
-        />
-      </Card>
+      <div className="chat-page">
+        <div className="chat-shell">
+          <header className="chat-page-head">
+            <button type="button" className="icon-btn chat-back-btn" onClick={backFromChat} aria-label="Back">
+              <ArrowLeft size={19} />
+            </button>
+            <AgentBadge className="chat-head-badge" />
+            <div className="chat-page-head-copy">
+              <h1>Ask your companion</h1>
+              <small>Interactive preview — no account needed to look around</small>
+            </div>
+          </header>
+          <section className="chat-stage" aria-label="Companion preview">
+            <GuestAskPreview onSignIn={() => { requireAccount(); }} />
+          </section>
+        </div>
+      </div>
     );
   }
 
@@ -212,7 +289,7 @@ export function SwarmChatPage() {
                 {session.title}
               </span>
               <small>
-                <span className="chat-session-mode">{MODE_LABEL[session.mode] || session.mode}</span>
+                <span className="chat-session-mode">{session.updatedAt ? new Date(session.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''}</span>
                 {session.preview || `${session.messageCount} messages`}
               </small>
             </button>
@@ -269,8 +346,8 @@ export function SwarmChatPage() {
         <div className="chat-rail-brand">
           <AgentBadge />
           <div className="chat-rail-brand-copy">
-            <span className="eyebrow">Swarm chat</span>
-            <b>Ask the Dean</b>
+            <span className="eyebrow">Ask</span>
+            <b>{companionName}</b>
           </div>
           <button type="button" className="icon-btn chat-rail-close" onClick={closeRail} aria-label="Close chats">
             <X size={17} />
@@ -300,7 +377,7 @@ export function SwarmChatPage() {
             )}
             {!loading && !loadError && !visible.length && (
               <p className="muted chat-rail-note">
-                {query ? 'No chats match that search.' : 'No chats yet. Ask the Dean your first question.'}
+                {query ? 'No chats match that search.' : `No chats yet. Ask ${companionName} your first question.`}
                 {query && (
                   <> <button type="button" className="link" onClick={() => setQuery('')}>Clear search</button></>
                 )}
@@ -322,7 +399,7 @@ export function SwarmChatPage() {
               <p className="muted chat-rail-note">Showing 50 most recent chats.</p>
             )}
           </div>
-          <p className="muted chat-rail-foot"><kbd className="kbd">Ctrl+J</kbd> opens Ask anywhere.</p>
+          <p className="muted chat-rail-foot"><kbd className="kbd">{formatShortcut('J')}</kbd> opens Ask anywhere.</p>
         </div>
       </aside>
 
@@ -331,10 +408,10 @@ export function SwarmChatPage() {
           <button type="button" className="icon-btn chat-back-btn" onClick={backFromChat} aria-label="Back">
             <ArrowLeft size={19} />
           </button>
-          <AgentBadge className="chat-head-badge" />
+          <AgentBadge className="chat-head-badge" shellId={companion?.shellId} />
           <div className="chat-page-head-copy">
-            <h1>Ask the Dean</h1>
-            <small>{topicTitle ? `Grounded in · ${topicTitle}` : 'Study co-pilot · grounded in your chapters'}</small>
+            <h1>{companion ? companionName : 'Ask your companion'}</h1>
+            <small>{topicTitle ? `Grounded in · ${topicTitle}` : 'Your companion · grounded in your chapters'}</small>
           </div>
           <div className="chat-head-actions">
             <button type="button" className="icon-btn chat-head-new" onClick={startNew} aria-label="New chat" title="New chat">
@@ -354,7 +431,7 @@ export function SwarmChatPage() {
           </div>
         </header>
 
-        <section className="chat-stage" aria-label="Conversation with the Dean">
+        <section className="chat-stage" aria-label={`Conversation with ${companionName}`}>
           <DeanChat
             topicId={effectiveTopicId}
             topicTitle={topicTitle}
@@ -366,6 +443,7 @@ export function SwarmChatPage() {
             onClearContext={clearChatContext}
             onTutorialsChange={setChatTutorials}
             craftContext={chatContext?.craft}
+            workspaceContext={chatContext?.workspace}
             onClearCraft={clearChatCraft}
             className="chat-page-body"
           />
