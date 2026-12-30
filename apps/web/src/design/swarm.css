@@ -953,4 +953,36 @@
   }
   @media (prefers-reduced-motion: reduce) { .mw-flip { animation: none; } }
 
+
+  /* ------------------------------------------------- consistency fixes (user review) */
+  /* Logo: accent tile + black mark in BOTH themes (was black-on-black in dark). */
+  .brand-mark { background: var(--accent) !important; border: none; }
+  .logo-mark { background: #0a0a0a !important; }
+  [data-theme='dark'] .brand-mark { background: var(--accent) !important; }
+  [data-theme='dark'] .logo-mark { background: #0a0a0a !important; }
+  /* Inverted job card must stay ink (blanket .card override lightened it). */
+  .swarm-job-card { background: var(--solid) !important; color: var(--solid-ink) !important; border: none !important; }
+  .swarm-job-card .muted, .swarm-job-card small { color: color-mix(in srgb, var(--solid-ink) 72%, transparent); }
+  /* Reader island pill: dark bar, white pills with DARK text (was invisible). */
+  .reader-mobile-bar .reader-mobile-btn { color: #faf7f0; background: transparent; }
+  .reader-mobile-bar .reader-mobile-btn.active { background: #ffffff; color: #0a0a0a; }
+  .chapter-main .reader-mobile-bar .reader-mobile-btn { background: transparent; color: #faf7f0; }
+  .chapter-main .reader-mobile-bar .reader-mobile-btn.active { background: #ffffff; color: #0a0a0a; }
+  .reader-mobile-bar .reader-mobile-btn.active .reader-mobile-count { color: #76766e; }
+  /* Chat bubbles never overflow the viewport; attachments sit ABOVE the bubble. */
+  .dean-msg-main { min-width: 0; }
+  .dean-bubble { max-width: 100%; overflow-wrap: anywhere; }
+  .dean-msg-attachments { margin: 0 0 10px; position: relative; z-index: 1; }
+  .dean-msg.user .dean-msg-attachments { margin-top: 0; }
+  .agent-companion-pill { min-width: 0; max-width: 52vw; }
+  .companion-head { flex-wrap: wrap; row-gap: 6px; }
+  /* Pix avatar picker grid */
+  .pix-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 10px; }
+  .pix-pick { display: grid; justify-items: center; gap: 4px; background: none; border: 0; padding: 4px 0; border-radius: 16px; }
+  .pix-pick:hover { transform: rotate(-2deg) translateY(-2px); }
+  .pix-pick.active .pix-pick-face { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .pix-pick-face { border-radius: 16px; display: grid; place-items: center; background: var(--surface-2); }
+  .pix-pick span.lbl { font-size: .62rem; font-weight: 700; color: var(--ink-3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pix-pick-rowlabel { font-family: var(--font-mono); font-size: .66rem; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); margin: 16px 0 8px; }
+
 }

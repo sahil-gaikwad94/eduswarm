@@ -7,7 +7,7 @@
  * sample) behind a contextual sign-in bar — never a dead gate.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Brain, MessagesSquare, Pencil, Pin, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Brain, Menu, MessagesSquare, Pencil, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiDelete, apiGet, apiPatch } from '../lib/api';
 import { cx, formatShortcut } from '../lib/format';
@@ -405,6 +405,9 @@ export function SwarmChatPage() {
 
       <div className="chat-shell">
         <header className="chat-page-head">
+          <button type="button" className="icon-btn chat-menu-btn" onClick={() => setRailOpen(true)} aria-label="Open chats dashboard" title="Chats, history and options" aria-expanded={railOpen}>
+            <Menu size={20} />
+          </button>
           <button type="button" className="icon-btn chat-back-btn" onClick={backFromChat} aria-label="Back">
             <ArrowLeft size={19} />
           </button>

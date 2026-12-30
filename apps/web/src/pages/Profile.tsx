@@ -25,6 +25,8 @@ import { FramedAvatar, StreakTotemIcon } from '../features/profile/FramedAvatar'
 import { LivingCover } from '../features/profile/LivingCover';
 import { TitlePlaque, TITLE_META } from '../features/profile/TitlePlaque';
 import { Pixel } from '../components/Pixel';
+import { PIXEL_ART } from '../components/pixelArt';
+import { TRANSHUMANS, TranshumanAvatar } from '../components/Transhuman';
 import { PeelSticker } from '../components/fx';
 import { EvolvingMedal } from '../features/profile/EvolvingMedal';
 import { AtelierSheet, type AtelierTab } from '../features/profile/AtelierSheet';
@@ -73,7 +75,6 @@ export function Profile() {
   const [statOpen, setStatOpen] = useState(false);
   const [statDraft, setStatDraft] = useState<string[]>([]);
   const [sharingCard, setSharingCard] = useState(false);
-  const cosmetics = useCosmetics(Boolean(user && user.id !== 'guest'), user?.id);
   const [form, setForm] = useState({
     name: user?.name || '',
     handle: (user?.handle || '').replace(/^@/, ''),
@@ -148,6 +149,20 @@ export function Profile() {
       toast({ text: id ? `Face set — hello, ${faceById(id)?.label}` : 'Back to the egg' });
     } catch {
       toast({ text: 'That face did not save — try again.', tone: 'error' });
+    }
+    setFaceOpen(false);
+  };
+
+  const savePixBase = async (base: string) => {
+    if (!user) return;
+    haptic('select');
+    const avatar = { ...user.avatar, base, photo: undefined };
+    setUser({ ...user, avatar });
+    try {
+      setUser(await apiPatch('/api/me', { avatar: { ...avatar, photo: null } }));
+      toast({ text: 'Profile picture saved' });
+    } catch {
+      toast({ text: 'That picture did not save — try again.', tone: 'error' });
     }
     setFaceOpen(false);
   };
@@ -253,88 +268,26 @@ export function Profile() {
     }
   };
 
-  const openAtelier = (tab: AtelierTab = 'avatar') => {
-    setAtelierTab(tab);
-    setAtelierOpen(true);
-  };
-
-  const openStatEditor = () => {
-    setStatDraft(cosmetics?.statGrid?.length ? [...cosmetics.statGrid] : ['chapters_lit', 'attempts', 'accuracy', 'total_xp']);
-    setStatOpen(true);
-  };
-
-  const saveStatGrid = async () => {
-    if (statDraft.length !== 4) return;
-    try {
-      await customizeCosmetics({ statGrid: statDraft });
-      setStatOpen(false);
-      toast({ text: 'Stat grid updated.', icon: <Check size={15} /> });
-    } catch (e) {
-      toast({ text: (e as Error)?.message || 'That grid did not save.', tone: 'error' });
-    }
-  };
-
-  const pickStat = (slot: number, id: string) => {
-    setStatDraft((prev) => {
-      const next = [...prev];
-      const existing = next.indexOf(id);
-      if (existing >= 0 && existing !== slot) next[existing] = prev[slot];
-      next[slot] = id;
-      return next;
-    });
-  };
-
-  const saveVibe = async (text: string) => {
-    try {
-      await customizeCosmetics({ equipped: { vibeText: text } });
-    } catch (e) {
-      toast({ text: (e as Error)?.message || 'That vibe did not save.', tone: 'error' });
-    }
-  };
-
-  const equipStamp = async (id: string | null) => {
-    try {
-      await customizeCosmetics({ equipped: { cornerStamp: id } });
-    } catch (e) {
-      toast({ text: (e as Error)?.message || 'That stamp did not save.', tone: 'error' });
-    }
-  };
-
-  useEffect(() => {
-    if (!cornerOpen) return undefined;
-    let alive = true;
-    apiGet('/api/atelier/catalog')
-      .then((data) => { if (alive) setCornerStamps((data.items || []).filter((item: CatalogItem) => item.kind === 'stamp')); })
-      .catch(() => undefined);
-    return () => { alive = false; };
-  }, [cornerOpen]);
-
   const shareCard = async () => {
     if (!user || sharingCard) return;
     setSharingCard(true);
     try {
-      const stats = cosmetics
-        ? cosmetics.statGrid.map((id) => ({ label: metricLabel(id), value: formatStat(id, statValue(cosmetics.stats, id)) }))
-        : [
-          { label: 'Chapters lit', value: String(dashboard?.completedTopics ?? 0) },
-          { label: 'Attempts', value: String(dashboard?.totalAttempts ?? 0) },
-          { label: 'Accuracy', value: `${dashboard?.accuracy ?? 0}%` },
-          { label: 'Total XP', value: String(dashboard?.xp ?? 0) },
-        ];
+      const stats = [
+        { label: 'Chapters lit', value: String(dashboard?.completedTopics ?? 0) },
+        { label: 'Attempts', value: String(dashboard?.totalAttempts ?? 0) },
+        { label: 'Accuracy', value: `${dashboard?.accuracy ?? 0}%` },
+        { label: 'Total XP', value: String(dashboard?.xp ?? 0) },
+      ];
       const outcome = await shareProfileCard({
         name: user.name,
         handle: user.handle || 'learner',
-        titleLabel: cosmetics?.equipped.titlePlaque
-          ? TITLE_META[cosmetics.equipped.titlePlaque]?.label || cosmetics.equipped.titlePlaque
-          : null,
-        titleId: cosmetics?.equipped.titlePlaque || null,
-        titleSilhouette: cosmetics?.equipped.titlePlaque
-          ? TITLE_META[cosmetics.equipped.titlePlaque]?.silhouette || null
-          : null,
-        frameId: cosmetics?.equipped.pfpFrame,
-        coverId: cosmetics?.equipped.cover,
-        streak: dashboard?.streak.current ?? cosmetics?.streak.count ?? 0,
-        sparks: cosmetics?.sparks,
+        titleLabel: null,
+        titleId: null,
+        titleSilhouette: null,
+        frameId: undefined,
+        coverId: undefined,
+        streak: dashboard?.streak.current ?? 0,
+        sparks: undefined,
         stats,
         avatarUrl: user.avatar.photo || null,
         theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
@@ -386,50 +339,24 @@ export function Profile() {
   const levelLabel = LEVELS.find((level) => level.id === user.skillLevel)?.label || 'Learner';
   const characterSub = currentFaceId && faceById(currentFaceId)
     ? `Face · ${faceById(currentFaceId)?.label}`
-    : user.avatar.photo ? 'Photo' : 'Initials';
+    : user.avatar.photo ? 'Photo' : user.avatar.base?.startsWith('trans:') ? 'Transhuman' : 'Pixel avatar';
 
   return (
     <>
       <div className="pf-hero animate-rise">
         <div className="pf-hero-cover">
-          {cosmetics
-            ? <LivingCover id={cosmetics.equipped.cover} frameId={cosmetics.equipped.coverFrame} name={user.name} handle={user.handle} stats={cosmetics.stats} />
-            : <ProfileCoverArt value={parseProfileCover(user.profileCover)} name={user.name} />}
+          <ProfileCoverArt value={parseProfileCover(user.profileCover)} name={user.name} />
           <span className="pf-since">SINCE {joined ? joined.toUpperCase() : '2026'}</span>
           <div className="pf-cover-actions">
             <button type="button" className="pf-cover-pill" onClick={() => void shareCard()} disabled={sharingCard}>
               <Share2 size={12} aria-hidden /> {sharingCard ? 'Rendering…' : 'Share card'}
             </button>
-            <button type="button" className="pf-cover-pill icon" onClick={() => openAtelier('cover')} aria-label="Customize cover">
-              <Palette size={14} aria-hidden />
-            </button>
           </div>
         </div>
         <div className="pf-hero-avatar-row">
-          {cosmetics ? (
-            <FramedAvatar
-              size={92}
-              frameId={cosmetics.equipped.pfpFrame}
-              streakTotem={cosmetics.streakTotem}
-              streakDays={cosmetics.streak.count}
-              peakStreak={cosmetics.streak.peakStreak}
-              streakFrozen={cosmetics.streak.frozen}
-              cornerStampId={cosmetics.equipped.cornerStamp}
-              vibeText={cosmetics.equipped.vibeText}
-              interactiveCorner
-              onCornerClick={() => { haptic('light'); setCornerOpen(true); }}
-              onAvatarClick={() => openAtelier('avatar')}
-              label={user.name}
-              src={user.avatar.photo || null}
-              fallback={currentFaceId
-                ? <FaceArt id={currentFaceId} crop style={{ width: '100%', height: '100%' }} />
-                : <span className="pf-mono">{monogram(user.name)}</span>}
-            />
-          ) : (
-            <button type="button" className="pf-avatar pf-avatar-btn" style={{ width: 92, height: 92 }} onClick={openFace} aria-label="Change character and photo">
-              <UserAvatar avatar={user.avatar} name={user.name} size={92} className="profile-avatar" />
-            </button>
-          )}
+          <button type="button" className="pf-avatar pf-avatar-btn" style={{ width: 92, height: 92 }} onClick={openFace} aria-label="Change profile picture">
+            <UserAvatar avatar={user.avatar} name={user.name} size={92} className="profile-avatar" />
+          </button>
           <span className="pf-sticker pf-sticker-a" aria-hidden><Pixel name="emoji-party" size={36} /></span>
           <span className="pf-sticker pf-sticker-b" aria-hidden><Pixel name="trophy" size={34} /></span>
           <span className="pf-sticker pf-sticker-c" aria-hidden><Pixel name="flame" size={30} /></span>
@@ -437,53 +364,30 @@ export function Profile() {
         <div className="pf-hero-identity">
           <div className="pf-name-row">
             <h1 className="pf-name">{user.name}</h1>
-            {cosmetics && <TitlePlaque titleId={cosmetics.equipped.titlePlaque} onAdd={() => openAtelier('titles')} />}
           </div>
           <p className="pf-handle">@{user.handle || 'learner'} · {levelLabel}</p>
           <p className="pf-bio">{user.bio || `Learning ${universe.title}${joined ? ` · since ${joined}` : ''}`}</p>
           <div className="pf-chips">
-            <button type="button" className="pf-chip pf-chip-spark" onClick={() => openAtelier('drops')}>
-              <Pixel name="bolt" size={15} /> {cosmetics ? cosmetics.sparks : dashboard?.xp ?? 0} {cosmetics ? 'Sparks' : 'XP'}
+            <button type="button" className="pf-chip pf-chip-spark" onClick={() => navigate('progress')} aria-label={`${dashboard?.xp ?? 0} XP. Open progress.`}>
+              <Pixel name="bolt" size={15} /> {dashboard?.xp ?? 0} XP
             </button>
-            <button type="button" className="pf-chip" onClick={() => navigate('progress')} aria-label={`${cosmetics?.streak.count ?? dashboard?.streak.current ?? 0} day streak. Open progress.`}>
-              <StreakTotemIcon totem={cosmetics?.streakTotem} days={cosmetics?.streak.count ?? dashboard?.streak.current ?? 0} frozen={cosmetics?.streak.frozen} size={18} />
-              {cosmetics?.streak.count ?? dashboard?.streak.current ?? 0}-day streak
+            <button type="button" className="pf-chip" onClick={() => navigate('progress')} aria-label={`${dashboard?.streak.current ?? 0} day streak. Open progress.`}>
+              <Pixel name="flame" size={17} />
+              {dashboard?.streak.current ?? 0}-day streak
             </button>
-            {cosmetics && cosmetics.medals.filter((medal) => cosmetics.pinnedMedals.includes(medal.id)).map((medal) => (
-              <button key={medal.id} type="button" className="pf-chip pf-chip-medal" onClick={() => openAtelier('medals')} aria-label={`Pinned medal: ${medal.name}, ${medal.tierName || 'unearned'}`} title={`${medal.name} · ${medal.tierName || 'Unearned'}`}>
-                <EvolvingMedal medal={medal} size={30} />
-              </button>
-            ))}
           </div>
-          <PeelSticker emoji="emoji-joy" label="Proof of work" sub="drag me · tap to peel" tone="#8ec9ff" className="pf-peel" />
+          <PeelSticker emoji="emoji-joy" label="Proof of work" sub="drag · peel" tone="#8ec9ff" className="pf-peel" />
         </div>
       </div>
 
-      {cosmetics ? (
-        <section className="pf-stat-section animate-rise" aria-label="Proof of work">
-          <div className="pf-stat-head">
-            <p className="pf-atelier-label">Proof of work</p>
-            <button type="button" className="pf-stat-customize" onClick={openStatEditor}>Customize <ChevronRight size={12} aria-hidden /></button>
-          </div>
-          <div className="pf-stat-grid">
-            {cosmetics.statGrid.map((id) => (
-              <button key={id} type="button" className="pf-stat-cell" onClick={openStatEditor} aria-label={`${metricLabel(id)}: ${statValue(cosmetics.stats, id)}. Customize stats.`}>
-                <b>{formatStat(id, statValue(cosmetics.stats, id))}</b>
-                <small>{metricLabel(id)}</small>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : (
-        <div className="proof-strip animate-rise" style={{ marginTop: 16 }} role="group" aria-label="Proof of work">
-          {proof.map((cell) => (
-            <button key={cell.label} type="button" className="proof-cell" onClick={cell.action} aria-label={`${cell.label}: ${cell.value}. Open progress.`}>
-              <b>{cell.value}</b>
-              <small>{cell.label}</small>
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="proof-strip animate-rise" style={{ marginTop: 16 }} role="group" aria-label="Proof of work">
+        {proof.map((cell) => (
+          <button key={cell.label} type="button" className="proof-cell" onClick={cell.action} aria-label={`${cell.label}: ${cell.value}. Open progress.`}>
+            <b>{cell.value}</b>
+            <small>{cell.label}</small>
+          </button>
+        ))}
+      </div>
 
       <Card className="profile-level-row animate-rise">
         <Ring value={dashboard?.level.progress ?? 0} size={64} stroke={7} tone="lime" label={`Level ${dashboard?.level.level ?? 1}`}>
@@ -512,17 +416,7 @@ export function Profile() {
         </button>
         <button type="button" className="prof-nav-row" onClick={openFace}>
           <span className="prof-nav-icon" aria-hidden><Sparkles size={17} /></span>
-          <span className="prof-nav-copy"><b>Character &amp; photo</b><small>{characterSub}</small></span>
-          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
-        </button>
-        <button type="button" className="prof-nav-row" onClick={() => openAtelier('avatar')}>
-          <span className="prof-nav-icon" aria-hidden><Palette size={17} /></span>
-          <span className="prof-nav-copy"><b>Atelier</b><small>Frames · titles · covers · medals · drops</small></span>
-          <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
-        </button>
-        <button type="button" className="prof-nav-row" onClick={openCover}>
-          <span className="prof-nav-icon" aria-hidden><ImagePlus size={17} /></span>
-          <span className="prof-nav-copy"><b>Photo cover</b><small>{user.profileCover?.startsWith('photo:') ? 'Your photo' : 'Printed edition (classic)'}</small></span>
+          <span className="prof-nav-copy"><b>Profile picture</b><small>{characterSub}</small></span>
           <ChevronRight size={16} className="prof-nav-chev" aria-hidden />
         </button>
         <button type="button" className="prof-nav-row" onClick={() => setSavedOpen(true)}>
@@ -576,18 +470,8 @@ export function Profile() {
             <p className="eyebrow">Achievements</p>
             <h3>Medals</h3>
           </div>
-          <button type="button" className="link" onClick={() => (cosmetics ? openAtelier('medals') : navigate('progress'))}>See all</button>
+          <button type="button" className="link" onClick={() => navigate('progress')}>See all</button>
         </div>
-        {cosmetics ? (
-          <div className="pf-medal-strip">
-            {cosmetics.medals.map((medal) => (
-              <button key={medal.id} type="button" className="pf-medal-chip" onClick={() => openAtelier('medals')} title={`${medal.name} · ${medal.tierName || 'Unearned'}`}>
-                <EvolvingMedal medal={medal} size={46} />
-                <small>{medal.name}</small>
-              </button>
-            ))}
-          </div>
-        ) : (
           <div className="profile-badges">
             {unlocked.slice(0, 4).map((item) => (
               <div key={item.id} className="badge unlocked">
@@ -598,7 +482,6 @@ export function Profile() {
             ))}
             {unlocked.length === 0 && <p className="muted">Chart a place or land a few attempts — the first medal is close.</p>}
           </div>
-        )}
       </Card>
 
       <Sheet open={editOpen} onClose={() => setEditOpen(false)} title="Edit profile" eyebrow="Profile">
@@ -724,190 +607,43 @@ export function Profile() {
         )}
       </Sheet>
 
-      <Sheet
-        open={faceOpen}
-        onClose={() => setFaceOpen(false)}
-        title="Pick a face."
-        eyebrow="Characters · 12 faces"
-        footer={faceTab === 'photo' ? undefined : (
-          <>
-            <Button onClick={() => void saveFace(faceTab === 'mono' ? 'mono' : faceDraft)}>{faceTab === 'mono' ? 'Use monogram' : `Use ${draftFace.label}`}</Button>
-            <Button variant="ghost" onClick={() => void saveFace(null)}>keep the egg</Button>
-          </>
-        )}
-      >
-        <div style={{ display: 'grid', gap: 14 }}>
-          <div role="tablist" aria-label="Avatar type" style={{ display: 'flex', gap: 18, borderBottom: '1px solid var(--line)' }}>
-            {([['faces', 'Faces'], ['mono', 'Monogram'], ['photo', 'Photo']] as const).map(([t, label]) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={faceTab === t}
-                onClick={() => setFaceTab(t)}
-                style={{ height: 32, background: 'none', border: 0, padding: '0 0 8px', fontSize: 12.5, fontWeight: 600, color: faceTab === t ? 'var(--ink)' : 'var(--ink-3)', boxShadow: faceTab === t ? 'inset 0 -2px 0 var(--ink)' : 'none' }}
-              >
-                {label}{t === 'faces' && <span className="mono" style={{ fontSize: 9, marginLeft: 5, opacity: 0.55 }}>12</span>}
+      <Sheet open={faceOpen} onClose={() => setFaceOpen(false)} title="Pick a profile picture." eyebrow="Pixel pfp">
+        <div style={{ display: 'grid', gap: 4 }}>
+          <p className="pix-pick-rowlabel">Pixel avatars</p>
+          <div className="pix-pick-grid" role="radiogroup" aria-label="Pixel avatars">
+            {Object.keys(PIXEL_ART).filter((k) => k.startsWith('avatar-')).map((name) => (
+              <button key={name} type="button" role="radio" aria-checked={user.avatar.base === `pix:${name}`} aria-label={name} className={cx('pix-pick', user.avatar.base === `pix:${name}` && 'active')} onClick={() => void savePixBase(`pix:${name}`)}>
+                <span className="pix-pick-face"><Pixel name={name} size={46} /></span>
               </button>
             ))}
           </div>
-
-          {faceTab === 'mono' && (
-            <div style={{ textAlign: 'center', padding: '10px 0 4px' }}>
-              <span style={{ display: 'grid', placeItems: 'center', width: 132, height: 132, margin: '0 auto', borderRadius: '50%', background: 'var(--surface-3)', color: 'var(--ink)', fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 44, letterSpacing: '-0.03em' }} aria-hidden="true">{monogram(user.name)}</span>
-              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 20, marginTop: 12 }}>Your initials</div>
-              <p style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', color: 'var(--ink-3)', marginTop: 4 }}>The classic. No face, no egg — just you.</p>
-            </div>
-          )}
-
-          {faceTab === 'photo' && (
-            <PhotoPicker value={user.avatar.photo} name={user.name} onChange={(photo) => void savePhoto(photo)} onError={(message) => toast({ text: message, tone: 'error' })} />
-          )}
-
-          {faceTab === 'faces' && (
-            <>
-              <div style={{ display: 'grid', gridTemplateColumns: '132px 1fr', gap: 14, alignItems: 'center' }}>
-                <div>
-                  <div className="mono" style={{ fontSize: 10, color: 'var(--ink-3)', letterSpacing: '.12em' }}>{String(FACES.findIndex((f) => f.id === faceDraft) + 1).padStart(2, '0')} / 12</div>
-                  <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 32, letterSpacing: '-0.04em', lineHeight: 1, marginTop: 6 }}>{draftFace.label}</div>
-                  <p style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic', color: 'var(--ink-3)', marginTop: 7, fontSize: 13, lineHeight: 1.35 }}><span style={{ display: 'inline-block', width: 6, height: 6, background: 'var(--gold)', marginRight: 5, verticalAlign: 1 }} aria-hidden />{draftFace.blurb}</p>
-                  <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
-                    <button type="button" aria-label="Previous face" style={faceNavBtn} onClick={() => setFaceDraft(FACES[(FACES.findIndex((f) => f.id === faceDraft) - 1 + FACES.length) % FACES.length].id)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg></button>
-                    <button type="button" aria-label="Next face" style={faceNavBtn} onClick={() => setFaceDraft(FACES[(FACES.findIndex((f) => f.id === faceDraft) + 1) % FACES.length].id)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg></button>
-                  </div>
-                </div>
-                <div style={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 20, overflow: 'hidden' }}>
-                  <FaceArt id={faceDraft} crop style={{ width: '100%', height: 196, display: 'block' }} />
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '2px 2px 10px' }} role="radiogroup" aria-label="Faces">
-                {FACES.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={faceDraft === f.id}
-                    aria-label={f.label}
-                    onClick={() => { setFaceDraft(f.id); haptic('select'); }}
-                    style={{ flex: '0 0 auto', width: 62, height: 68, borderRadius: 14, padding: 4, background: 'var(--surface)', border: faceDraft === f.id ? '2px solid var(--ink)' : '1px solid var(--line)', opacity: faceDraft === f.id ? 1 : 0.75 }}
-                  >
-                    <FaceArt id={f.id} crop style={{ width: '100%', height: '100%' }} />
-                  </button>
-                ))}
-              </div>
-              <p className="fine-print" style={{ textAlign: 'center' }}>Twelve faces. One is yours — or keep the egg.</p>
-            </>
-          )}
-        </div>
-      </Sheet>
-
-      <Sheet
-        open={coverOpen}
-        onClose={() => setCoverOpen(false)}
-        title="Set the cover."
-        eyebrow="Profile edition"
-        footer={(
-          <>
-            <Button onClick={() => void saveCover()}>Use this cover</Button>
-            <Button variant="ghost" onClick={() => setCoverDraft({ kind: 'art', id: 'ink' })}>Reset</Button>
-          </>
-        )}
-      >
-        <div className="pcover-sheet">
-          <ProfileCoverPreview value={coverDraft} name={user.name} className="pcover-lead" />
-          <div className="pcover-grid" role="radiogroup" aria-label="Cover designs">
-            {PROFILE_COVERS.map((item) => {
-              const value: ProfileCoverValue = { kind: 'art', id: item.id };
-              const selected = coverDraft.kind === 'art' && coverDraft.id === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  className={cx('pcover-choice', selected && 'selected')}
-                  onClick={() => { setCoverDraft(value); haptic('select'); }}
-                >
-                  <ProfileCoverPreview value={value} name={user.name} />
-                  <span className="pcover-choice-label">{item.label}</span>
-                  {selected && <span className="pcover-choice-tick" aria-hidden><Check size={11} /></span>}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={coverDraft.kind === 'photo'}
-              className={cx('pcover-choice pcover-choice-photo', coverDraft.kind === 'photo' && 'selected')}
-              onClick={() => coverInputRef.current?.click()}
-              disabled={coverBusy}
-            >
-              {coverDraft.kind === 'photo'
-                ? <ProfileCoverPreview value={coverDraft} name={user.name} />
-                : <span className="pcover-upload"><ImagePlus size={20} aria-hidden /><b>{coverBusy ? 'Reading…' : 'Your photo'}</b><small>Wide crop, stored on your account</small></span>}
-              <span className="pcover-choice-label">{coverDraft.kind === 'photo' ? 'Replace photo' : 'Upload photo'}</span>
-              {coverDraft.kind === 'photo' && <span className="pcover-choice-tick" aria-hidden><Check size={11} /></span>}
-            </button>
+          <p className="pix-pick-rowlabel">Cool icons</p>
+          <div className="pix-pick-grid" role="radiogroup" aria-label="Cool icon avatars">
+            {['flame', 'crown', 'trophy', 'star', 'heart', 'bolt', 'shield-check'].map((name) => (
+              <button key={name} type="button" role="radio" aria-checked={user.avatar.base === `pix:${name}`} aria-label={name} className={cx('pix-pick', user.avatar.base === `pix:${name}` && 'active')} onClick={() => void savePixBase(`pix:${name}`)}>
+                <span className="pix-pick-face"><Pixel name={name} size={40} /></span><span className="lbl">{name}</span>
+              </button>
+            ))}
           </div>
-          <input
-            ref={coverInputRef}
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            onChange={(event) => { void uploadCover(event.target.files?.[0]); event.target.value = ''; }}
-          />
-          <p className="fine-print">Eight printed editions, or a photograph of your own. The cover is cropped wide and kept with your profile.</p>
-        </div>
-      </Sheet>
-
-      <AtelierSheet
-        open={atelierOpen}
-        onClose={() => setAtelierOpen(false)}
-        initialTab={atelierTab}
-        payload={cosmetics}
-        onChanged={() => undefined}
-        onOpenCorner={() => { setAtelierOpen(false); setCornerOpen(true); }}
-      />
-
-      {cosmetics && (
-        <Sheet open={cornerOpen} onClose={() => setCornerOpen(false)} title="Corner badge" eyebrow="Profile">
-          <CornerBadgeEditor
-            stampId={cosmetics.equipped.cornerStamp}
-            vibeText={cosmetics.equipped.vibeText}
-            stamps={cornerStamps}
-            onSaveVibe={saveVibe}
-            onEquipStamp={equipStamp}
-          />
-        </Sheet>
-      )}
-
-      <Sheet
-        open={statOpen}
-        onClose={() => setStatOpen(false)}
-        title="Arrange your stats."
-        eyebrow="Proof of work"
-        footer={(
-          <>
-            <Button onClick={() => void saveStatGrid()}>Save grid</Button>
-            <Button variant="ghost" onClick={() => setStatOpen(false)}>Cancel</Button>
-          </>
-        )}
-      >
-        <div className="pf-stat-editor">
-          <p className="muted">Four slots, no duplicates. Pick the proof you want on your profile and share card.</p>
-          {statDraft.map((id, slot) => (
-            <label key={slot} className="pf-stat-slot">
-              <span className="pf-atelier-label">Slot {slot + 1}</span>
-              <select className="input" value={id} onChange={(event) => pickStat(slot, event.target.value)}>
-                {STAT_OPTIONS.map((metric) => (
-                  <option key={metric.id} value={metric.id} disabled={statDraft.includes(metric.id) && metric.id !== id}>
-                    {metric.label}
-                  </option>
-                ))}
-              </select>
-              <small>{formatStat(id, statValue(cosmetics?.stats, id))} now</small>
-            </label>
-          ))}
+          <p className="pix-pick-rowlabel">Faces</p>
+          <div className="pix-pick-grid" role="radiogroup" aria-label="Faces">
+            {FACES.map((f) => (
+              <button key={f.id} type="button" role="radio" aria-checked={user.avatar.base === `face:${f.id}`} aria-label={`${f.label} — ${f.blurb}`} className={cx('pix-pick', user.avatar.base === `face:${f.id}` && 'active')} onClick={() => void saveFace(f.id)}>
+                <span className="pix-pick-face" style={{ overflow: 'hidden' }}><FaceArt id={f.id} crop style={{ width: 52, height: 52 }} /></span>
+                <span className="lbl">{f.label}</span>
+              </button>
+            ))}
+          </div>
+          <p className="pix-pick-rowlabel">Transhumans</p>
+          <div className="pix-pick-grid" role="radiogroup" aria-label="Transhuman characters">
+            {TRANSHUMANS.map((tr) => (
+              <button key={tr.id} type="button" role="radio" aria-checked={user.avatar.base === `trans:${tr.id}`} aria-label={tr.label} className={cx('pix-pick', user.avatar.base === `trans:${tr.id}` && 'active')} onClick={() => void savePixBase(`trans:${tr.id}`)}>
+                <TranshumanAvatar id={tr.id} size={52} /><span className="lbl">{tr.label}</span>
+              </button>
+            ))}
+          </div>
+          <p className="pix-pick-rowlabel">Your photo</p>
+          <PhotoPicker value={user.avatar.photo} name={user.name} onChange={(photo) => void savePhoto(photo)} onError={(message) => toast({ text: message, tone: 'error' })} />
         </div>
       </Sheet>
     </>

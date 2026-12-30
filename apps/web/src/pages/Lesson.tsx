@@ -33,7 +33,7 @@ function readChecks(topicId: string): number[] {
 }
 
 export function Lesson() {
-  const { selected, pack, job, jobError, topics, completed, mastery, guest, start, activateEdition, complete, choose, navigate, requireAccount, clearJobError, openChat, companionName } = useApp();
+  const { selected, pack, job, jobError, topics, completed, mastery, guest, start, activateEdition, complete, choose, navigate, requireAccount, clearJobError, openChat, companionName, setImmersive } = useApp();
   const { toast } = useToast();
   const articleRef = useRef<HTMLElement>(null);
   const touchXRef = useRef<number | null>(null);
@@ -64,6 +64,13 @@ export function Lesson() {
   const [tocOpen, setTocOpen] = useState(false);
 
   const topicId = selected?.id || '';
+
+  // Reader immersion: the dock/sidebar step aside so lesson text is never
+  // covered by chrome (restored on unmount).
+  useEffect(() => {
+    setImmersive(true);
+    return () => setImmersive(false);
+  }, [setImmersive]);
 
   useEffect(() => {
     if (!topicId || guest) { setAnnotCounts({}); return undefined; }

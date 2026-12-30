@@ -12,6 +12,18 @@ import { cx } from '../lib/format';
 import { EggArt, FaceArt, faceById } from './AvatarFaces';
 import { Peep, peepIdFromAvatar } from './Peep';
 import { TranshumanAvatar, transIdFromAvatar } from './Transhuman';
+import { Pixel } from './Pixel';
+import { PIXEL_ART } from './pixelArt';
+
+const PIX_AVATARS = Object.keys(PIXEL_ART).filter((k) => k.startsWith('avatar-'));
+
+/** Deterministic Pix avatar per person — the monogram is retired. */
+export function pixAvatarFor(seed?: string | null): string {
+  const text = seed || 'learner';
+  let h = 0;
+  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PIX_AVATARS.length ? PIX_AVATARS[h % PIX_AVATARS.length] : 'avatar-ember';
+}
 import type { AvatarSpec } from '../app/types';
 
 const MAX_PX = 512;
@@ -93,6 +105,20 @@ export function UserAvatar({
       />
     );
   }
+  if (avatar?.base?.startsWith('pix:')) {
+    const pixName = avatar.base.slice(4);
+    if (PIXEL_ART[pixName]) {
+      return (
+        <span
+          className={cx('user-avatar', className)}
+          style={{ width: size, height: size, background: toneFor(name), display: 'grid', placeItems: 'center' }}
+          aria-hidden="true"
+        >
+          <Pixel name={pixName} size={Math.round(size * 0.82)} />
+        </span>
+      );
+    }
+  }
   const transId = transIdFromAvatar(avatar?.base);
   if (transId) {
     return <TranshumanAvatar id={transId} size={size} crop={avatar?.crop} className={className} />;
@@ -127,10 +153,10 @@ export function UserAvatar({
   return (
     <span
       className={cx('user-avatar', className)}
-      style={{ width: size, height: size, background: toneFor(name), fontSize: Math.round(size * 0.38) }}
+      style={{ width: size, height: size, background: toneFor(name), display: 'grid', placeItems: 'center' }}
       aria-hidden="true"
     >
-      {monogram(name)}
+      <Pixel name={pixAvatarFor(name)} size={Math.round(size * 0.82)} />
     </span>
   );
 }
