@@ -10,7 +10,7 @@
  * the drawer never loses the thread.
  */
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUp, ArrowUpRight, BookOpen, Brain, BrainCircuit, Check, ChevronDown, GitBranch, Mic, Paperclip, RotateCcw, Square, Wrench, X } from 'lucide-react';
+import { AlertTriangle, ArrowUp, ArrowUpRight, BookOpen, Brain, BrainCircuit, Check, ChevronDown, GitBranch, Mic, Paperclip, RotateCcw, Sparkles, Square, Wrench, X } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
 import { postSse } from '../lib/sse';
 import { useDictation } from '../lib/speech';
@@ -175,11 +175,26 @@ export function DeanChat({
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [namingOpen, setNamingOpen] = useState(false);
   const [namingDraft, setNamingDraft] = useState('');
-  const [namingShell, setNamingShell] = useState<CompanionShellId>('medallion');
+  const [namingShell] = useState<CompanionShellId>('medallion');
   const [namingDismissed, setNamingDismissed] = useState(false);
+  // Morphing composer (adapted from useLayouts Morphing Input): the leading
+  // button cycles modes, the placeholder words flip while the field is empty.
+  const MORPH_MODES = [
+    { id: 'ask', label: 'Ask', starter: '', phrases: [`Message ${companionName}…`, 'Ask anything…', 'Paste a doubt…'] },
+    { id: 'explain', label: 'Explain', starter: "Explain like I'm meeting it for the first time: ", phrases: ['Explain this like a friend…', 'Break it down step by step…'] },
+    { id: 'quiz', label: 'Quiz me', starter: 'Quiz me — one question at a time, no hints first: ', phrases: ['Quiz me on my misses…', 'One question at a time…'] },
+    { id: 'debug', label: 'Debug', starter: 'Debug this with me step by step: ', phrases: ['Debug this with me…', 'Why does this fail?…'] },
+  ];
+  const [morphMode, setMorphMode] = useState(0);
+  const [morphIdx, setMorphIdx] = useState(0);
   const [detached, setDetached] = useState<Set<string>>(new Set());
   const [chipDetail, setChipDetail] = useState<string | null>(null);
   const [input, setInput] = useState('');
+  useEffect(() => {
+    if (input) return undefined;
+    const timer = window.setInterval(() => setMorphIdx((i) => i + 1), 2600);
+    return () => window.clearInterval(timer);
+  }, [input]);
   const { supported: micSupported, listening: micListening, toggle: toggleMic } = useDictation((transcript) => {
     setInput((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${transcript}`.slice(0, 4000));
   });
@@ -957,7 +972,7 @@ export function DeanChat({
           state={effectiveState}
           name={companionName}
           shellId={companion?.shellId || 'medallion'}
-          onClick={() => { setNamingDraft(companion?.name || ''); setNamingShell(companion?.shellId || 'medallion'); setNamingOpen((value) => !value); }}
+          onClick={() => { setNamingDraft(companion?.name || ''); setNamingOpen((value) => !value); }}
           onStatusClick={scrollToPendingTicket}
         />
         <div className="companion-head-actions">
@@ -992,21 +1007,9 @@ export function DeanChat({
               aria-label="Companion name"
               maxLength={40}
             />
-            <div className="companion-shell-row" role="radiogroup" aria-label="Visual shell">
-              {(['medallion', 'orbit', 'beacon', 'prism'] as CompanionShellId[]).map((shell) => (
-                <button
-                  key={shell}
-                  type="button"
-                  role="radio"
-                  aria-checked={namingShell === shell}
-                  className={cx('companion-shell-option', namingShell === shell && 'active')}
-                  onClick={() => setNamingShell(shell)}
-                  title={shell}
-                >
-                  <AgentBadge shellId={shell} className="companion-shell-badge" />
-                  <span>{shell}</span>
-                </button>
-              ))}
+            <div className="companion-shell-row" aria-label="Your companion">
+              <AgentBadge shellId="medallion" className="companion-shell-badge" />
+              <span className="muted">One companion, one face — it learns how you learn.</span>
             </div>
             <div className="companion-naming-actions">
               <button type="button" className="btn btn-primary btn-sm" disabled={!namingDraft.trim()} onClick={() => void saveCompanionName()}>
@@ -1032,6 +1035,7 @@ export function DeanChat({
                 <AgentBadge className="dean-empty-badge" shellId={companion?.shellId || 'medallion'} companionState={effectiveState} />
               )}
               <span className="dean-empty-kicker">{companionName} · your engineering companion</span>
+              <span className="halftone-orb" aria-hidden />
               <p className="dean-empty-title">
                 {firstName ? `What are we building, ${firstName}?` : 'Let’s pick up where you left off.'}
               </p>
@@ -1227,6 +1231,7 @@ export function DeanChat({
             />
           </div>
         )}
+        <div className="morph-wrap">
         <textarea
           ref={inputRef}
           className="textarea dean-input"
@@ -1249,11 +1254,38 @@ export function DeanChat({
           }}
           rows={1}
           maxLength={4000}
-          placeholder={`Message ${companionName}…`}
+          placeholder=""
           aria-label={`Message ${companionName}`}
         />
+        {!input && (
+          <span className="morph-ph" aria-hidden="true">
+            {MORPH_MODES[morphMode].phrases[morphIdx % MORPH_MODES[morphMode].phrases.length].split(' ').map((word, i) => (
+              <span key={`${morphIdx}-${morphMode}-${i}`} className="rw-word">
+                <span className="mw-flip" style={{ animationDelay: `${i * 45}ms` }}>{word}</span>{' '}
+              </span>
+            ))}
+          </span>
+        )}
+        </div>
         <div className="dean-compose-foot">
           <div className="dean-compose-left">
+            <button
+              type="button"
+              className={cx('dean-tool dean-mode-btn', morphMode > 0 && 'is-on')}
+              aria-pressed={morphMode > 0}
+              aria-label={`Chat mode: ${MORPH_MODES[morphMode].label}. Tap to switch mode.`}
+              title="Switch mode"
+              onClick={() => {
+                const next = (morphMode + 1) % MORPH_MODES.length;
+                setMorphMode(next);
+                setMorphIdx(0);
+                const starter = MORPH_MODES[next].starter;
+                if (starter && !input) setInput(starter);
+                haptic('select');
+              }}
+            >
+              <Sparkles size={17} /> <span>{MORPH_MODES[morphMode].label}</span>
+            </button>
             {micSupported && (
               <button
                 type="button"

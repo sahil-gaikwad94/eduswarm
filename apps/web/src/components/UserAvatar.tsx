@@ -10,6 +10,8 @@ import { useRef, useState } from 'react';
 import { Camera, Trash2, UserRound } from 'lucide-react';
 import { cx } from '../lib/format';
 import { EggArt, FaceArt, faceById } from './AvatarFaces';
+import { Peep, peepIdFromAvatar } from './Peep';
+import { TranshumanAvatar, transIdFromAvatar } from './Transhuman';
 import type { AvatarSpec } from '../app/types';
 
 const MAX_PX = 512;
@@ -90,6 +92,14 @@ export function UserAvatar({
         alt=""
       />
     );
+  }
+  const transId = transIdFromAvatar(avatar?.base);
+  if (transId) {
+    return <TranshumanAvatar id={transId} size={size} crop={avatar?.crop} className={className} />;
+  }
+  const peepId = peepIdFromAvatar(avatar?.base);
+  if (peepId) {
+    return <Peep id={peepId} size={size} variant="badge" tape={false} className={className} />;
   }
   const faceId = avatar?.base?.startsWith('face:') ? avatar.base.slice(5) : undefined;
   if (faceId && faceById(faceId)) {

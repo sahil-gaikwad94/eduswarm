@@ -18,6 +18,7 @@ import { SubjectIcon } from '../components/SubjectIcon';
 import { Button, Card } from '../components/primitives';
 import { SubjectShelf, buildSubjects } from '../components/SubjectShelf';
 import { BookPage } from './Book';
+import { Pixel } from '../components/Pixel';
 
 export function Home() {
   const { user, goal, topics, completed, mastery, dashboard, progress, switching, switchUniverse, choose, navigate, guest, openPalette, companionName } = useApp();
@@ -99,7 +100,7 @@ export function Home() {
         <div className="h6-top">
           <div>
             <p className="eyebrow">{greeting()}, {firstName(user?.name)} — {longDate()} · {universe.world}</p>
-            <h1 className="h6-title">The tide is turning.</h1>
+            <h1 className="h6-title">The tide is turning <Pixel name="emoji-stars" size={30} animated /></h1>
             <p className="h6-sub">
               {streakDays > 0 && dashboard && !dashboard.streak.activeToday
                 ? 'Keep today\'s streak alive with one short session.'
@@ -139,6 +140,27 @@ export function Home() {
           </div>
         )}
       </div>
+
+      {(resume || nextTopic) && (
+        <section className="animate-rise" aria-label="Recents" style={{ marginTop: 22 }}>
+          <div className="section-head">
+            <div>
+              <p className="eyebrow">Recents</p>
+              <h2>Picked up lately</h2>
+            </div>
+            <button type="button" className="link" onClick={() => navigate('plan')}>Today&rsquo;s plan <ArrowRight size={14} aria-hidden /></button>
+          </div>
+          <div className="recents-row">
+            {[resume, nextTopic].filter((topic, index, list): topic is NonNullable<typeof topic> => Boolean(topic) && list.indexOf(topic) === index).map((topic, i) => (
+              <button key={topic.id} type="button" className="recent-card" onClick={() => choose(topic)} aria-label={`${i === 0 ? 'Continue' : 'Up next'}: ${topic.title}`}>
+                <span className="recent-tag">{i === 0 ? 'Continue · ' : 'Up next · '}{topic.module}</span>
+                <b>{topic.title}</b>
+                <small><Clock size={12} aria-hidden /> {topic.minutes} min · {BAND_LABEL[masteryBand(mastery.get(topic.id)?.score ?? 0)]}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {dashboard?.nextActions && dashboard.nextActions.length > 0 && (
         <section className="animate-rise" aria-label="Returning tide" style={{ marginTop: 22 }}>

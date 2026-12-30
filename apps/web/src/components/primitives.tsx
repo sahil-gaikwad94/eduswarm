@@ -19,15 +19,25 @@ export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   loading?: boolean;
 };
 
-export function Button({ variant = 'primary', size, block, icon, iconRight, loading, className, children, type = 'button', disabled, ...rest }: ButtonProps) {
+export function Button({ variant = 'primary', size, block, icon, iconRight, loading, className, children, type = 'button', disabled, onPointerMove, ...rest }: ButtonProps) {
+  // Main buttons carry the Magic UI ripple-shader treatment (adapted): a
+  // pointer-tracked wave field over the fill. CSS lives in design/swarm.css.
+  const shader = variant === 'primary' || variant === 'ink' || variant === 'accent';
   return (
     <button
       type={type}
       className={cx('btn', `btn-${variant}`, size && `btn-${size}`, block && 'btn-block', className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
+      onPointerMove={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        event.currentTarget.style.setProperty('--rx', `${((event.clientX - rect.left) / Math.max(1, rect.width)) * 100}%`);
+        event.currentTarget.style.setProperty('--ry', `${((event.clientY - rect.top) / Math.max(1, rect.height)) * 100}%`);
+        onPointerMove?.(event);
+      }}
       {...rest}
     >
+      {shader && <span className="ripple-shader" aria-hidden />}
       {loading ? <span className="btn-spinner" aria-hidden /> : icon}
       {children}
       {!loading && iconRight}

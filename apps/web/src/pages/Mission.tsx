@@ -20,6 +20,7 @@ import { haptic } from '../lib/haptics';
 import { celebrate } from '../motion/celebrate';
 import { Bar, Odometer, Ring, Stagger, StaggerItem } from '../motion/primitives';
 import { Button, Card, Skeleton, useToast } from '../components/primitives';
+import { TaskCard } from '../components/TaskCard';
 import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
 import { tzOffsetMinutes } from '../features/profile/types';
@@ -219,54 +220,46 @@ export function Mission() {
                   </div>
                   <span className="pill pill-accent">{String(plan?.intensity || 'steady')} pace</span>
                 </div>
-                <Stagger className="plan-list">
-                  {blocks.map((block, i) => {
+                <TaskCard
+                  title={`FL-01 → FL-${String(blocks.length).padStart(2, '0')} · today's route`}
+                  subtitle={`${totalMinutes} minutes of legs — tick each one as you land it`}
+                  items={blocks.map((block, i) => {
                     const key = blockKey(i);
                     const isDone = Boolean(done[key]);
                     const isActive = focus?.key === key;
-                    return (
-                      <StaggerItem key={key}>
-                        <Card className={cx('plan-block', isDone && 'done', isActive && 'active')}>
-                          <button
-                            type="button"
-                            className={cx('plan-check', isDone && 'checked')}
-                            aria-pressed={isDone}
-                            aria-label={isDone ? `Mark "${block.title}" as not done` : `Mark "${block.title}" as done`}
-                            onClick={() => { haptic('select'); toggleDone(key); if (isActive) stop(); }}
-                          >
-                            {isDone ? <Check size={15} /> : <i />}
-                          </button>
-                          <div className="plan-copy">
-                            <span className="sky-mono-code" aria-hidden="true">FL-{String(i + 1).padStart(2, '0')}</span>
-                            <span className="pill">{KIND_LABEL[block.kind || ''] || 'leg'}</span>
-                            <span className="sky-plan-status" data-state={isDone ? 'done' : isActive ? 'now' : i === nextIndex ? 'next' : 'later'}>{isDone ? 'Done' : isActive ? 'Now' : i === nextIndex ? 'Next' : 'Later'}</span>
-                            <b>{block.title}</b>
-                            {block.detail && <small>{block.detail}</small>}
-                            {isActive && focus && <Bar value={1 - focus.remaining / Math.max(1, focus.total)} label="Block progress" />}
-                          </div>
-                          <span className="plan-minutes">{block.minutes || 15}m</span>
-                          <div className="plan-actions">
-                            {!isDone && !isActive && (
-                              <Button size="sm" variant="soft" icon={<Play size={13} />} onClick={() => { haptic('medium'); start(key, block.minutes || 15); }}>
-                                Focus
-                              </Button>
-                            )}
-                            {isActive && (
-                              <Button size="sm" variant="soft" icon={focus?.running ? <Pause size={13} /> : <Play size={13} />} onClick={toggle}>
-                                {focus?.running ? 'Pause' : 'Resume'}
-                              </Button>
-                            )}
-                            {block.page && (
-                              <button type="button" className="icon-btn" onClick={() => openBlock(block)} aria-label={`Open ${block.title}`}>
-                                <ArrowRight size={16} />
-                              </button>
-                            )}
-                          </div>
-                        </Card>
-                      </StaggerItem>
-                    );
+                    return {
+                      id: key,
+                      label: block.title,
+                      detail: block.detail,
+                      meta: `${KIND_LABEL[block.kind || ''] || 'leg'} · ${block.minutes || 15}m${isActive ? ' · now' : !isDone && i === nextIndex ? ' · next' : ''}`,
+                      done: isDone,
+                      actions: (
+                        <>
+                          {!isDone && !isActive && (
+                            <Button size="sm" variant="soft" icon={<Play size={13} />} onClick={() => { haptic('medium'); start(key, block.minutes || 15); }}>
+                              Focus
+                            </Button>
+                          )}
+                          {isActive && (
+                            <Button size="sm" variant="soft" icon={focus?.running ? <Pause size={13} /> : <Play size={13} />} onClick={toggle}>
+                              {focus?.running ? 'Pause' : 'Resume'}
+                            </Button>
+                          )}
+                          {block.page && (
+                            <button type="button" className="icon-btn" onClick={() => openBlock(block)} aria-label={`Open ${block.title}`}>
+                              <ArrowRight size={16} />
+                            </button>
+                          )}
+                        </>
+                      ),
+                    };
                   })}
-                </Stagger>
+                  onToggle={(id) => {
+                    haptic('select');
+                    toggleDone(id);
+                    if (focus?.key === id) stop();
+                  }}
+                />
               </section>
             )}
 

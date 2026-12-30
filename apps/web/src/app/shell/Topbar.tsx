@@ -1,6 +1,7 @@
 /** Sticky top bar: search, streak, XP, theme and the account menu. */
 import { useEffect, useState } from 'react';
-import { Flame, Search, Zap } from 'lucide-react';
+import { Search } from 'lucide-react';
+import { Pixel } from '../../components/Pixel';
 import { useApp } from '../store';
 import { cx, formatShortcut } from '../../lib/format';
 import { NumberTicker } from '../../motion/primitives';
@@ -46,13 +47,13 @@ export function Topbar() {
           <button type="button" className="metric-chip flame" onClick={() => navigate('profile')}>
             {cosmetics
               ? <StreakTotemIcon totem={cosmetics.streakTotem} days={cosmetics.streak.count} frozen={cosmetics.streak.frozen} size={18} />
-              : <Flame size={16} />}
+              : <Pixel name="flame" size={17} />}
             {cosmetics?.streak.count ?? streak}
             <span className="metric-label">{streak === 1 ? 'day' : 'days'}</span>
             <span className="sr-only"> streak</span>
           </button>
           <button type="button" className="metric-chip lime" onClick={() => navigate('profile')}>
-            <Zap size={16} />
+            <Pixel name="bolt" size={15} />
             <NumberTicker value={xp} />
             <span className="metric-label">XP</span>
             <span className="sr-only"> experience points</span>

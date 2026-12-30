@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, Award, Bell, Check, CircleHelp, Gauge, ShieldCheck, Sparkles, Swords, Users, Wrench, Zap,
+  ArrowLeft, Award, Bell, Check, CircleHelp, Gauge, ShieldCheck, Sparkles, Swords, Users, Wrench,
 } from 'lucide-react';
 import {
   clearPracticePreselect, readPracticePreselect, useApp, type PracticeTabId,
@@ -24,6 +24,8 @@ import { KitPractice } from './Practice';
 import { cx } from '../lib/format';
 import { apiPatch } from '../lib/api';
 import { Button, useToast } from '../components/primitives';
+import { Pixel } from '../components/Pixel';
+import { Peep } from '../components/Peep';
 import { ArenaHeader, type ArenaMode } from '../components/ArenaHeader';
 import { isArenaMuted, setArenaMuted } from '../lib/arenaSound';
 import { universeById } from '../lib/theme';
@@ -105,6 +107,10 @@ function ContestsComingSoon() {
         <article className="arena-ticket">
           <div className="arena-ticket-pad">
             <p className="arena-ticket-eyebrow">Coming soon <i aria-hidden>·</i> Weekly sync</p>
+            <span className="arena-ticket-buddies" aria-hidden>
+              <Peep id="mix-6" size={52} variant="bust" tape={false} />
+              <Pixel name="trophy" size={34} />
+            </span>
             <h2 className="arena-ticket-title">Sunday Regatta &amp; Cohort Leagues</h2>
             <p className="arena-ticket-sub">
               Timed, seeded contests for your cohort. We are building the practice floor first — no fake seats, no countdown.
@@ -268,7 +274,7 @@ export function Agora() {
               </div>
             </div>
             <button ref={surgeBtnRef} type="button" className="arena-surge-cta" onClick={() => setSurgeOpen(true)}>
-              <Zap size={17} aria-hidden /> <b>3-Min Surge</b>
+              <Pixel name="bolt" size={17} /> <b>3-Min Surge</b>
             </button>
           </section>
 

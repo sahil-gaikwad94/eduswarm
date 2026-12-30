@@ -1,12 +1,12 @@
 /* ============================================================================
-   EduSwarm 6.0 design tokens — "Paper & Ink" (2026-12-14, from approved mocks)
+   EduSwarm 7.0 design tokens — "The Study Desk" (2026-12-29, from scratch)
 
-   Warm paper ground #F1F0EA, chalk surfaces #FBFAF6, ink #0A0A09.
-   One flat gold accent #D9A62E (graphic + safe-text #7A5208 variants).
-   GATE (default) is monochrome ink + gold; web-dev / ai-ml keep a muted
-   universe accent for --accent-strong/--cta only, so switching seas still
-   reads. Token NAMES preserved from 3.0–5.0 so every page upgrades in
-   place; --sky-* aliases resolve into the paper palette.
+   A warm paper desk you actually want to sit at: cream ground #FFF6E9 with a
+   dot-grid + film grain, ink #0a0a0a, hard offset paper shadows, and color
+   reserved for the things you collect, peel and tap — stickers, stamps,
+   peeps, tickets. One accent per universe (GATE marigold · web mint ·
+   AI lilac). Token NAMES are preserved from earlier versions so every page
+   upgrades in place; --sky-* aliases resolve into the desk palette.
    ========================================================================== */
 
 @layer reset, base, components, shell, pages, utilities;
@@ -32,12 +32,12 @@
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px;
   --s-6: 24px; --s-7: 32px; --s-8: 40px; --s-9: 56px; --s-10: 72px;
 
-  --r-xs: 8px; --r-sm: 10px; --r-md: 16px; --r-lg: 20px; --r-xl: 22px; --r-2xl: 28px;
-  --r-control: 12px; --r-pill: 999px;
+  --r-xs: 10px; --r-sm: 14px; --r-md: 20px; --r-lg: 26px; --r-xl: 30px; --r-2xl: 36px;
+  --r-control: 16px; --r-pill: 999px;
 
   --dur-1: 140ms; --dur-2: 220ms; --dur-3: 380ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   --sidebar-w: 268px;
   --sidebar-w-collapsed: 84px;
@@ -50,108 +50,110 @@
   --z-sticky: 20; --z-dock: 30; --z-menu: 40; --z-backdrop: 50;
   --z-sheet: 60; --z-toast: 70; --z-loader: 80;
 
-  /* ------------------------------------------------- neutral · paper */
-  --bg: #f4f4f2;
-  --bg-2: #ecece8;
-  --sky-paper: #f4f4f2;
-  --sky-paper-2: #ecece8;
+  /* ------------------------------------------------- neutral · paper desk */
+  --bg: #ffffff;
+  --bg-2: #f4f4f0;
+  --sky-paper: #ffffff;
+  --sky-paper-2: #f4f4f0;
   --surface: #ffffff;
-  --chalk: #fbfaf6;
-  --paper: #f4f4f2;
-  --surface-2: #f0f0ed;
-  --surface-3: #e4e4de;
-  --chrome-bg: rgba(255, 255, 255, 0.72);
-  --ink: #0a0a09;
-  --ink-2: #3f3f3a;
-  --ink-3: #6e6e66;
-  --line: rgba(10, 10, 9, 0.1);
-  --line-2: rgba(10, 10, 9, 0.18);
-  --edge: rgba(10, 10, 9, 0.06);
+  --chalk: #ffffff;
+  --paper: #ffffff;
+  --surface-2: #f4f4f0;
+  --surface-3: #eaeae2;
+  --chrome-bg: rgba(255, 255, 255, 0.78);
+  --ink: #0a0a0a;
+  --ink-2: #3d3d3a;
+  --ink-3: #76766e;
+  --line: rgba(10, 10, 10, 0.1);
+  --line-2: rgba(10, 10, 10, 0.18);
+  --edge: rgba(10, 10, 10, 0.06);
 
-  --card-ink: #0a0a09;
-  --card-ink-2: #3f3f3a;
-  --card-ink-3: #6e6e66;
-  --solid: #0a0a09;
+  --card-ink: #0a0a0a;
+  --card-ink-2: #3d3d3a;
+  --card-ink-3: #76766e;
+  --solid: #0a0a0a;
   --solid-ink: #ffffff;
-  --glass: rgba(255, 255, 255, 0.55);
-  --glass-strong: rgba(255, 255, 255, 0.72);
+  --glass: rgba(255, 255, 255, 0.62);
+  --glass-strong: rgba(255, 255, 255, 0.85);
 
-  /* ------------------------------------------- sea tints (decorative) */
-  --pop-lime: #c9d2b8;
-  --pop-blue: #b9c6cc;
-  --pop-coral: #e8b4a0;
-  --pop-sun: #ead9a0;
-  --pop-violet: #cfc4dc;
-  --pop-mint: #bfd8c8;
-  --marker: #f3d98b;
-  --sky-dot: rgba(10, 10, 9, 0.07);
+  /* ------------------------------------------- sticker pops (decorative) */
+  --pop-lime: #b4e33d;
+  --pop-blue: #57b8ff;
+  --pop-coral: #ff8a5c;
+  --pop-sun: #ffc700;
+  --pop-violet: #b9a6ff;
+  --pop-mint: #3ed598;
+  --pop-rose: #ff7aa8;
+  --marker: #ffc700;
+  --sky-dot: rgba(10, 10, 10, 0.06);
 
-  --outline: rgba(10, 10, 9, 0.72);
-  --shadow-xs: 0 1px 2px rgba(10, 10, 9, 0.08);
-  --shadow-sm: 0 1px 2px rgba(10, 10, 9, 0.07), 0 10px 28px -14px rgba(10, 10, 9, 0.22);
-  --shadow-md: 0 2px 4px rgba(10, 10, 9, 0.07), 0 20px 44px -18px rgba(10, 10, 9, 0.26);
-  --shadow-lg: 0 28px 72px -28px rgba(10, 10, 9, 0.38);
-  --shadow-hero: 0 28px 64px -30px rgba(10, 10, 9, 0.4);
+  --outline: rgba(25, 20, 16, 0.75);
+  /* Hard paper shadows: the card is a physical sheet dropped on the desk. */
+  --shadow-xs: 0 1px 2px rgba(10,10,10,.06);
+  --shadow-sm: 0 2px 6px rgba(10,10,10,.06), 0 14px 30px -14px rgba(10,10,10,.18);
+  --shadow-md: 0 4px 10px rgba(10,10,10,.07), 0 22px 44px -16px rgba(10,10,10,.22);
+  --shadow-lg: 0 8px 18px rgba(10,10,10,.08), 0 34px 64px -20px rgba(10,10,10,.28);
+  --shadow-hero: 0 12px 24px rgba(10,10,10,.1), 0 44px 84px -24px rgba(10,10,10,.32);
   --lift-sm: var(--shadow-sm);
   --lift: var(--shadow-md);
   --lift-lg: var(--shadow-lg);
   --press: scale(0.97);
 
-  --success: #17724b;
-  --success-soft: #e2efe4;
-  --warning: #8a5a08;
-  --warning-soft: #fbeecd;
+  --success: #12784d;
+  --success-soft: #d9f2e2;
+  --warning: #9a4a00;
+  --warning-soft: #ffe9bd;
   --error: #b3261e;
-  --error-soft: #fbe3e0;
-  --info: #33526b;
-  --info-soft: #e6ebec;
+  --error-soft: #ffdcd6;
+  --info: #1d5fa8;
+  --info-soft: #d3e7ff;
 
-  /* --------------------------------------------- gradient tint cards */
-  --grad-sky: linear-gradient(135deg, #ece9e0 0%, #d8d4c6 100%);
-  --grad-sage: linear-gradient(135deg, #dce3d2 0%, #b9c9a8 100%);
-  --grad-peach: linear-gradient(135deg, #f6e3ce 0%, #efc9a3 100%);
-  --grad-rose: linear-gradient(135deg, #f3dce2 0%, #e7b7c4 100%);
-  --grad-lilac: linear-gradient(135deg, #e4def0 0%, #c9bbe0 100%);
-  --grad-butter: linear-gradient(135deg, #f4e8c0 0%, #ead9a0 100%);
-  --grad-mint: linear-gradient(135deg, #d9e8dc 0%, #aecdb6 100%);
-  --grad-sand: linear-gradient(135deg, #ece9e0 0%, #cfc9b8 100%);
+  /* --------------------------------------------- grainy gradient tint cards */
+  --grad-sky: linear-gradient(135deg, #7ec8ff 0%, #2e7cf6 100%);
+  --grad-sage: linear-gradient(135deg, #d8f3a5 0%, #8fd14f 100%);
+  --grad-peach: linear-gradient(135deg, #ffc79a 0%, #ff8a5c 100%);
+  --grad-rose: linear-gradient(135deg, #ffb3c8 0%, #ff6b9d 100%);
+  --grad-lilac: linear-gradient(135deg, #c9beff 0%, #7c5cff 100%);
+  --grad-butter: linear-gradient(135deg, #f6ad6b 0%, #ee8a4b 100%);
+  --grad-mint: linear-gradient(135deg, #7fe3b1 0%, #12b981 100%);
+  --grad-sand: linear-gradient(135deg, #ffe8c2 0%, #ffc46b 100%);
 
-  /* ------------------------------------- GATE · Ink & Gold (default) */
-  --accent: #ead9a0;
-  --accent-strong: #8a6414;
-  --accent-ink: #0a0a09;
-  --accent-soft: #f4eedc;
-  --accent-text: #6e5410;
-  --link: #6e5410;
-  --on-accent: #0a0a09;
+  /* --------------------------------------------- GATE · Marigold (default) */
+  --accent: #ee8a4b;
+  --accent-strong: #c2621f;
+  --accent-ink: #0a0a0a;
+  --accent-soft: #ffe8d6;
+  --accent-text: #c24a06;
+  --link: #c24a06;
+  --on-accent: #ffffff;
   --hero-grad: var(--grad-butter);
-  --cta: #0a0a09;
-  --cta-ink: #fbfaf6;
-  --flame-soft: #f7ebc8;
-  --flame-ink: #7a5208;
-  --scout: #d9a62e;
-  --scout-soft: #f7ebc8;
+  --cta: #0a0a0a;
+  --cta-ink: #ffffff;
+  --flame-soft: #ffe8d6;
+  --flame-ink: #c24a06;
+  --scout: #ee8a4b;
+  --scout-soft: #ffe8d6;
 
-  --gold: #b98a1f;
-  --flame: #d9a62e;
-  --lime: #2e7d4f;
+  --gold: #e04e00;
+  --flame: #ff7a3c;
+  --lime: #12784d;
 
-  --sky-gold: #b98a1f;
-  --sky-gold-ink: #7a5208;
-  --sky-gold-soft: #f7ebc8;
-  --sky-stamp-ink: #3e3c36;
-  --sky-stamp-line: rgba(62, 60, 54, 0.55);
-  --sky-dusk: #0a0a09;
-  --sky-flight: #8a6414;
-  --sky-verdict-good: #17724b;
-  --sky-verdict-good-soft: #e2efe4;
+  --sky-gold: #e04e00;
+  --sky-gold-ink: #c24a06;
+  --sky-gold-soft: #ffe8d6;
+  --sky-stamp-ink: #3d3d3a;
+  --sky-stamp-line: rgba(74, 63, 51, 0.55);
+  --sky-dusk: #0a0a0a;
+  --sky-flight: #c2621f;
+  --sky-verdict-good: #12784d;
+  --sky-verdict-good-soft: #d9f2e2;
   --sky-verdict-bad: #b3261e;
-  --sky-verdict-bad-soft: #fbe3e0;
+  --sky-verdict-bad-soft: #ffdcd6;
 
-  --code-bg: #171614;
-  --code-ink: #f1f0ea;
-  --code-ink-2: #a8a49a;
-  --stage-paper: #f6f5ef;
+  --code-bg: #111111;
+  --code-ink: #f5f5f0;
+  --code-ink-2: #a8a8a0;
+  --stage-paper: #ffffff;
 
   --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-strong);
 }
@@ -163,121 +165,123 @@
 
 /* ------------------------------------------------------------ seas */
 [data-universe='web-dev'] {
-  --accent: #bcd8c8;
-  --accent-strong: #14705a;
-  --accent-ink: #06231b;
-  --accent-soft: #e3efe6;
-  --accent-text: #0b5a47;
-  --link: #0b5a47;
-  --on-accent: #06231b;
-  --hero-grad: var(--grad-mint);
-  --cta: #14705a;
+  --accent: #2e7cf6;
+  --accent-strong: #1d5fd1;
+  --accent-ink: #0a2540;
+  --accent-soft: #deedff;
+  --accent-text: #1d5fd1;
+  --link: #1d5fd1;
+  --on-accent: #ffffff;
+  --hero-grad: var(--grad-sky);
+  --cta: #0a0a0a;
+  --flame: #ff7a3c;
 }
 
 [data-universe='ai-ml'] {
-  --accent: #cfc4dc;
-  --accent-strong: #5b3a8e;
-  --accent-ink: #2e1a52;
-  --accent-soft: #eae3f8;
-  --accent-text: #4a2c78;
-  --link: #4a2c78;
-  --on-accent: #2e1a52;
+  --accent: #7c5cff;
+  --accent-strong: #6d28d9;
+  --accent-ink: #ffffff;
+  --accent-soft: #e9e4ff;
+  --accent-text: #5b21b6;
+  --link: #5b21b6;
+  --on-accent: #1d0b3d;
   --hero-grad: var(--grad-lilac);
-  --cta: #5b3a8e;
+  --cta: #5b21b6;
+  --flame: #ff7a3c;
 }
 
-/* -------------------------------------------------------- ink field */
+/* -------------------------------------------------------- ink field (dark desk) */
 [data-theme='dark'] {
-  --bg: #101010;
-  --bg-2: #0a0a0a;
-  --sky-paper: #101010;
-  --sky-paper-2: #0a0a0a;
-  --surface: #1a1a1a;
-  --surface-2: #222222;
-  --surface-3: #2a2a28;
-  --sky-gold: #e3b95e;
-  --sky-gold-ink: #f0d488;
-  --sky-gold-soft: #33270e;
-  --marker: #8a6414;
-  --sky-dot: rgba(241, 240, 234, 0.08);
-  --sky-stamp-ink: #c9c6bc;
-  --sky-stamp-line: rgba(201, 198, 188, 0.55);
-  --sky-dusk: #1d1c19;
-  --sky-flight: #e3b95e;
+  --bg: #0a0a0a;
+  --bg-2: #050505;
+  --sky-paper: #0a0a0a;
+  --sky-paper-2: #050505;
+  --surface: #171717;
+  --surface-2: #1f1f1f;
+  --surface-3: #2a2a2a;
+  --sky-gold: #ff8a3c;
+  --sky-gold-ink: #ffb25e;
+  --sky-gold-soft: #3a1e08;
+  --marker: #ffc700;
+  --sky-dot: rgba(255, 243, 224, 0.09);
+  --sky-stamp-ink: #d8d5cc;
+  --sky-stamp-line: rgba(232, 217, 196, 0.5);
+  --sky-dusk: #241d17;
+  --sky-flight: #ff8a3c;
   --sky-verdict-good: #6fd598;
   --sky-verdict-good-soft: #173325;
   --sky-verdict-bad: #f0958a;
   --sky-verdict-bad-soft: #3d1e1a;
-  --chrome-bg: rgba(23, 22, 20, 0.86);
+  --chrome-bg: rgba(32, 26, 20, 0.86);
   /* Ink tiles flip light in dark mode, so their chalk foreground flips dark:
      every --chalk use is text/icons sitting on a var(--ink) background. */
-  --chalk: #0a0a09;
-  --paper: #101010;
-  --ink: #f1f0ea;
-  --ink-2: #c9c6bc;
-  --ink-3: #9b978c;
-  --line: rgba(241, 240, 234, 0.12);
-  --line-2: rgba(241, 240, 234, 0.22);
-  --edge: rgba(0, 0, 0, 0.35);
+  --chalk: #0a0a0a;
+  --paper: #0a0a0a;
+  --ink: #faf7f0;
+  --ink-2: #d8d5cc;
+  --ink-3: #a3a099;
+  --line: rgba(255, 243, 224, 0.16);
+  --line-2: rgba(255, 243, 224, 0.3);
+  --edge: rgba(0, 0, 0, 0.4);
 
-  --solid: #f1f0ea;
-  --solid-ink: #0a0a09;
+  --solid: #faf7f0;
+  --solid-ink: #0a0a0a;
 
-  --outline: rgba(241, 240, 234, 0.55);
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px -14px rgba(0, 0, 0, 0.6);
-  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.45), 0 20px 44px -18px rgba(0, 0, 0, 0.7);
-  --shadow-lg: 0 28px 72px -28px rgba(0, 0, 0, 0.8);
-  --shadow-hero: 0 28px 64px -30px rgba(0, 0, 0, 0.85);
+  --outline: rgba(255, 243, 224, 0.6);
+  --shadow-xs: 2px 2px 0 rgba(0, 0, 0, 0.75);
+  --shadow-sm: 3px 3px 0 rgba(0, 0, 0, 0.75), 0 10px 28px -14px rgba(0, 0, 0, 0.8);
+  --shadow-md: 5px 5px 0 rgba(0, 0, 0, 0.8), 0 20px 44px -18px rgba(0, 0, 0, 0.85);
+  --shadow-lg: 8px 8px 0 rgba(0, 0, 0, 0.85), 0 28px 72px -28px rgba(0, 0, 0, 0.9);
+  --shadow-hero: 10px 10px 0 rgba(0, 0, 0, 0.9), 0 36px 80px -28px rgba(0, 0, 0, 0.92);
 
   --success: #6fd598;
   --success-soft: #173325;
-  --warning: #e3b95e;
-  --warning-soft: #33270e;
+  --warning: #ff8a3c;
+  --warning-soft: #3a1e08;
   --error: #f0958a;
   --error-soft: #3d1e1a;
-  --info: #a8c8d8;
-  --info-soft: #1f2422;
-  --code-bg: #0c0b0a;
-  --code-ink: #f1f0ea;
-  --code-ink-2: #a8a49a;
-  --stage-paper: #171614;
+  --info: #8ec9ff;
+  --info-soft: #1f2a33;
+  --code-bg: #120d0a;
+  --code-ink: #f5f5f0;
+  --code-ink-2: #a8a8a0;
+  --stage-paper: #241d17;
 
-  --accent: #ead9a0;
-  --accent-strong: #e3b95e;
-  --accent-ink: #0a0a09;
-  --accent-soft: #2c2617;
-  --accent-text: #f0d488;
-  --link: #f0d488;
-  --on-accent: #0a0a09;
-  --flame-soft: #33270e;
-  --flame-ink: #f0d488;
-  --cta: #f1f0ea;
-  --cta-ink: #0a0a09;
+  --accent: #ee8a4b;
+  --accent-strong: #ffb25e;
+  --accent-ink: #0a0a0a;
+  --accent-soft: #3a1e08;
+  --accent-text: #ffb25e;
+  --link: #ffb25e;
+  --on-accent: #0a0a0a;
+  --flame-soft: #3a1e08;
+  --flame-ink: #ffb25e;
+  --cta: #faf7f0;
+  --cta-ink: #0a0a0a;
 
   --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-strong);
 }
 
 [data-theme='dark'][data-universe='web-dev'] {
-  --accent: #bcd8c8;
-  --accent-strong: #4fbf9f;
-  --accent-ink: #06231b;
-  --accent-soft: #17332a;
-  --accent-text: #8fe3c8;
-  --link: #8fe3c8;
-  --on-accent: #06231b;
-  --cta: #4fbf9f;
-  --cta-ink: #06231b;
+  --accent: #2e7cf6;
+  --accent-strong: #7ec8ff;
+  --accent-ink: #0a2540;
+  --accent-soft: #12283f;
+  --accent-text: #7ec8ff;
+  --link: #7ec8ff;
+  --on-accent: #ffffff;
+  --cta: #5ea9ff;
+  --cta-ink: #ffffff;
 }
 
 [data-theme='dark'][data-universe='ai-ml'] {
-  --accent: #cfc4dc;
-  --accent-strong: #a97ef2;
-  --accent-ink: #1d0b3d;
+  --accent: #7c5cff;
+  --accent-strong: #c4b5fd;
+  --accent-ink: #ffffff;
   --accent-soft: #2b1d4d;
   --accent-text: #d3bcff;
   --link: #d3bcff;
   --on-accent: #1d0b3d;
-  --cta: #a97ef2;
+  --cta: #b9a6ff;
   --cta-ink: #1d0b3d;
 }

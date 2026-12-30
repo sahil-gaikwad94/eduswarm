@@ -3,7 +3,7 @@
  * who you are, which world you are entering, and the daily budget the quest is
  * built around. The 3D stage reacts to every choice.
  */
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Sparkles, Target } from 'lucide-react';
 import { useApp } from '../app/store';
 import { cx } from '../lib/format';
@@ -17,6 +17,9 @@ import { PlainText } from '../components/RichText';
 import { ArtStage } from '../components/ArtStage';
 import type { ArtKey } from '../components/ArtStage';
 import type { AvatarSpec, SkillLevel } from '../app/types';
+import { DEFAULT_CROP, TRANSHUMANS, TranshumanAvatar, transById, transIdFromAvatar, type TransCrop } from '../components/Transhuman';
+
+const GradientAscii = lazy(() => import('../components/GradientAscii'));
 
 const STEPS = [
   { title: 'What should the party call you?', short: 'You' },
@@ -79,6 +82,18 @@ export function Onboarding() {
   }, [step]);
 
   const universe = universeById(form.goal);
+  const selTransId = transIdFromAvatar(form.avatar?.base) || 'pacheco';
+  const crop: TransCrop = form.avatar?.crop || DEFAULT_CROP;
+  const setCrop = (patch: Partial<TransCrop>) => {
+    setForm((prev) => ({
+      ...prev,
+      avatar: {
+        ...prev.avatar,
+        base: prev.avatar?.base?.startsWith('trans:') ? prev.avatar.base : `trans:${selTransId}`,
+        crop: { ...crop, ...patch },
+      },
+    }));
+  };
   const nameOk = form.name.trim().length >= 2;
   const weeklyLessons = Math.max(1, Math.round((form.dailyMinutes * 7) / LESSON_MINUTES));
 
@@ -154,6 +169,19 @@ export function Onboarding() {
     <main className="onboarding">
       <div className="onboarding-stage" data-universe={form.goal}>
         <ArtStage key={`${step}-${form.goal}`} art={art} scrim="top" className="onboarding-stage-art">
+          <div className="onboarding-ascii" aria-hidden>
+            <Suspense fallback={null}>
+              <GradientAscii
+                colors={['#ffe9b8', '#f6ad6b', '#ee8a4b', '#b9a6ff']}
+                shape="pinch"
+                cellSize={16}
+                glyphOpacity={0.8}
+                glow={0.35}
+                speed={0.8}
+                gradientOpacity={0.85}
+              />
+            </Suspense>
+          </div>
           <div className="stage-content onboarding-stage-content">
             <p className="stage-eyebrow">Step {step + 1} of {STEPS.length}</p>
             <h2 className="stage-title">{step === 0 ? `Hello, ${form.name.trim() || 'learner'}.` : step === 1 ? universe.title : 'One plan a day.'}</h2>
@@ -163,6 +191,13 @@ export function Onboarding() {
               {step === 2 && <span className="stage-chip"><Target size={15} /> {form.dailyMinutes} min a day</span>}
               {step === 2 && <span className="stage-chip">≈ {weeklyLessons} places a week</span>}
             </div>
+            {step === 0 && (
+              <span className="stage-peeps" aria-hidden>
+                <TranshumanAvatar id="pondering" size={64} />
+                <TranshumanAvatar id={selTransId} size={80} crop={crop} />
+                <TranshumanAvatar id="runner" size={64} />
+              </span>
+            )}
           </div>
         </ArtStage>
       </div>
@@ -182,6 +217,60 @@ export function Onboarding() {
 
           {step === 0 && (
             <div className="onboarding-body">
+              <div className="field">
+                <span className="field-label">Pick your transhuman</span>
+                <div className="trans-picker" role="radiogroup" aria-label="Pick your character">
+                  {TRANSHUMANS.map((t) => {
+                    const active = selTransId === t.id && form.avatar?.base?.startsWith('trans:');
+                    return (
+                      <span key={t.id}>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          aria-label={`${t.label} — ${t.vibe}`}
+                          className={cx('trans-pick', active && 'active')}
+                          onClick={() => { haptic('select'); setForm({ ...form, avatar: { ...form.avatar, base: `trans:${t.id}` } }); }}
+                        >
+                          <TranshumanAvatar id={t.id} size={62} crop={active ? crop : undefined} />
+                        </button>
+                        <span className="peep-pick-label">{t.label}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+                <div className="trans-crop">
+                  <div className="trans-crop-head">
+                    <TranshumanAvatar id={selTransId} size={72} crop={crop} emoji={transById(selTransId)?.emoji} />
+                    <span>
+                      <b>{transById(selTransId)?.label}</b>{' '}
+                      <small>— {transById(selTransId)?.vibe}. Transhumans art (CC0), crop it your way:</small>
+                    </span>
+                  </div>
+                  <label>
+                    Zoom
+                    <input type="range" className="range" min={1} max={2.4} step={0.05} value={crop.s}
+                      aria-label="Avatar zoom"
+                      onChange={(e) => setCrop({ s: Number(e.target.value) })} />
+                    <output>{crop.s.toFixed(2)}×</output>
+                  </label>
+                  <label>
+                    Pan X
+                    <input type="range" className="range" min={0} max={100} step={1} value={crop.x}
+                      aria-label="Avatar pan left-right"
+                      onChange={(e) => setCrop({ x: Number(e.target.value) })} />
+                    <output>{crop.x}%</output>
+                  </label>
+                  <label>
+                    Pan Y
+                    <input type="range" className="range" min={0} max={100} step={1} value={crop.y}
+                      aria-label="Avatar pan up-down"
+                      onChange={(e) => setCrop({ y: Number(e.target.value) })} />
+                    <output>{crop.y}%</output>
+                  </label>
+                </div>
+                <span className="field-hint">This becomes your profile picture everywhere. Re-crop anytime in Hero.</span>
+              </div>
               <Field label="Your name" hint="The party uses it in chapters, notes and your chats with your companion.">
                 <input
                   className="input"
@@ -208,6 +297,7 @@ export function Onboarding() {
                 optionClassName={(_option, selected) => cx('onboarding-universe', selected && 'active')}
                 renderOption={(option) => {
                   const item = UNIVERSES.find((entry) => entry.id === option.value);
+                  const peepId = item?.id === 'gate-cs' ? 'coffee' : item?.id === 'web-dev' ? 'pondering' : 'pacheco';
                   return (
                     <>
                       <span className="onboarding-universe-glyph" aria-hidden>{item?.glyph}</span>
@@ -215,6 +305,7 @@ export function Onboarding() {
                         <b>{item?.title}</b>
                         <small>{item?.blurb}</small>
                       </span>
+                      <TranshumanAvatar id={peepId} size={54} className="onboarding-universe-peep" />
                     </>
                   );
                 }}

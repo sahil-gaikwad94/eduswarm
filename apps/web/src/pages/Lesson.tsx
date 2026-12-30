@@ -6,7 +6,7 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, BookOpen, Brain, Check, Clock, Compass, ExternalLink, List, MessageSquare, Play, ShieldCheck, Sparkles, X, Zap,
+  ArrowLeft, ArrowRight, BookOpen, Brain, Check, Clock, Compass, ExternalLink, Highlighter, List, MessageSquare, Play, ShieldCheck, Sparkles, X, Zap,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import type { Topic } from '../app/types';
@@ -16,6 +16,7 @@ import { celebrate, originOf } from '../motion/celebrate';
 import { HoldButton, Ring } from '../motion/primitives';
 import { Banner, Button, Card, Empty, Mood, ScrollProgress, Skeleton, XpPop, useToast } from '../components/primitives';
 import { ArticleReader } from '../components/Reader';
+import { applyHighlightRange, loadHighlights, restoreHighlights, saveHighlightText } from '../components/TextHighlighter';
 import { CodeBlock, Mermaid, RichText, PlainText } from '../components/RichText';
 import { StudyText } from '../components/StudyText';
 import { FeynmanPanel } from '../components/FeynmanPanel';
@@ -56,6 +57,7 @@ export function Lesson() {
   const [source, setSource] = useState<{ url: string; title: string; publisher?: string } | null>(null);
   const [xpPop, setXpPop] = useState(false);
   const [selText, setSelText] = useState('');
+  const selRangeRef = useRef<Range | null>(null);
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioTab, setStudioTab] = useState<StudioTab>('notes');
   const [annotCounts, setAnnotCounts] = useState<Record<number, number>>({});
@@ -264,9 +266,27 @@ export function Lesson() {
 
   /** Highlighted text becomes companion context (select-to-learn, Sprint 1 slice). */
   const captureSelection = () => {
-    const text = String(window.getSelection()?.toString() || '').trim().replace(/\s+/g, ' ');
+    const sel = window.getSelection();
+    const text = String(sel?.toString() || '').trim().replace(/\s+/g, ' ');
+    selRangeRef.current = sel && sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null;
     setSelText(text.length >= 8 ? text.slice(0, 3000) : '');
   };
+
+  /** Magic UI-style wash: mark the passage, persist it, replay on revisit. */
+  const highlightSelection = () => {
+    const text = applyHighlightRange(selRangeRef.current);
+    if (text) saveHighlightText(`lesson:${topicId}`, text);
+    window.getSelection()?.removeAllRanges();
+    setSelText('');
+  };
+
+  useEffect(() => {
+    if (!topicId) return undefined;
+    const raf = requestAnimationFrame(() => {
+      restoreHighlights(articleRef.current, loadHighlights(`lesson:${topicId}`));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [topicId, active]);
 
   const ask = async (question: string) => {
     const clean = question.trim();
@@ -932,6 +952,9 @@ export function Lesson() {
       {selText && (
         <div className="selection-bar" role="region" aria-label="Selected passage">
           <span className="selection-preview">{selText.length > 90 ? `${selText.slice(0, 90)}…` : selText}</span>
+          <Button size="sm" variant="soft" icon={<Highlighter size={14} />} onClick={highlightSelection}>
+            Highlight
+          </Button>
           <Button size="sm" icon={<Sparkles size={14} />} onClick={() => { openChat({ topicId, passage: selText }); setSelText(''); }}>
             Ask {companionName}
           </Button>

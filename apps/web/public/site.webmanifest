@@ -4,8 +4,8 @@
   "description": "A game world for serious learners: GATE CSE, full-stack engineering and AI/ML.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F1F0EA",
-  "theme_color": "#F1F0EA",
+  "background_color": "#FFF6E9",
+  "theme_color": "#FFF6E9",
   "icons": [
     {
       "src": "/brand/icon-192.png",

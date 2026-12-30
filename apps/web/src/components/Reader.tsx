@@ -15,6 +15,7 @@ import { useApp } from '../app/store';
 import { Sheet } from '../motion/primitives';
 import { Button, Marker, Skeleton } from './primitives';
 import { RichText } from './RichText';
+import { restoreHighlights, wrapTextOnce } from './TextHighlighter';
 
 type Article = {
   url: string; finalUrl: string; canonicalUrl?: string; sourceTier?: string;
@@ -223,6 +224,15 @@ export function ArticleReader({
     }
   };
 
+  // Replay the Magic UI wash over saved highlights once the article paints.
+  useEffect(() => {
+    if (!article || !content.current) return;
+    const raf = requestAnimationFrame(() => {
+      restoreHighlights(content.current, highlights.map((h) => h.text));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [article, highlights]);
+
   const addHighlight = async () => {
     if (!selection) return;
     const entry: Highlight = {
@@ -234,8 +244,12 @@ export function ArticleReader({
     const next = [...highlights, entry].slice(-100);
     setHighlights(next);
     persistState({ highlights: next });
+    requestAnimationFrame(() => {
+      if (content.current) wrapTextOnce(content.current, selection);
+    });
     setBarMessage('Highlighted — saved to this article.');
     setNoteDraft('');
+    clearSelection();
   };
 
   const addPeerNote = async () => {

@@ -10,7 +10,7 @@
  * that cannot be switched off. The dark theme keeps the printed plates fixed
  * and flips only the chrome.
  */
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   motion, useInView, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform,
 } from 'framer-motion';
@@ -25,6 +25,11 @@ import { UNIVERSES, type UniverseId } from '../lib/theme';
 import { Magnetic, Odometer, Reveal, Ring, SPRING, useMediaQuery } from '../motion/primitives';
 import { Button } from '../components/primitives';
 import { BookCover } from '../components/SubjectShelf';
+import { TranshumanAvatar } from '../components/Transhuman';
+import { PeelSticker } from '../components/fx';
+import { Pixel } from '../components/Pixel';
+
+const LineSpiral = lazy(() => import('../components/LineSpiral'));
 
 /* ------------------------------------------------------------------ data */
 
@@ -153,6 +158,15 @@ function HeroStage() {
           </div>
         </div>
       </motion.div>
+
+      <TranshumanAvatar id="pacheco" size={104} emoji="emoji-cool" className="lh-peep lh-peep-a" label="Pacheco, a transhuman character" />
+      <TranshumanAvatar id="coffee" size={84} emoji="emoji-joy" className="lh-peep lh-peep-b" label="Coffee, a transhuman character" />
+      <span className="peep-bubble bubble-a" aria-hidden>Quiz me on this?</span>
+      <span className="peep-bubble bubble-b" aria-hidden>Page 04, marked</span>
+      <Pixel name="trophy" size={46} className="lh-float-obj obj-a" color="#ffc700" />
+      <Pixel name="flame" size={40} className="lh-float-obj obj-b" color="#ff6b1a" />
+      <Pixel name="emoji-stars" size={42} className="lh-float-obj obj-c" animated />
+      <PeelSticker emoji="emoji-party" label="14-day streak" sub="drag · peel" tone="#ffc700" className="lh-peel" />
 
       <span className="lh-agent lh-agent-a">
         <i className="lh-live-dot" aria-hidden />
@@ -587,8 +601,20 @@ export function Landing() {
 
       {/* ------------------------------------------------------------ act I */}
       <section className={cx('lh-hero', !heroInView && 'past')} ref={heroRef}>
+        <div className="lh-spiral" aria-hidden>
+          <Suspense fallback={null}>
+            <LineSpiral
+              colors={['#fff1cf', '#ffc46b', '#ee8a4b', '#b9a6ff']}
+              lines={7}
+              layers={3}
+              speed={0.75}
+              spin={0.35}
+              opacity={0.85}
+            />
+          </Suspense>
+        </div>
         <div className="lh-hero-copy">
-          <p className="lh-kicker"><span>01</span> A study desk that plans itself</p>
+          <p className="lh-kicker"><span><Pixel name="emoji-party" size={15} /></span> A study desk that plans itself</p>
           <h1 className="lh-title">
             Learn in<br /><em>swarms.</em>
           </h1>
@@ -655,6 +681,7 @@ export function Landing() {
             <article className="lh-agent-card" style={{ '--i': index } as React.CSSProperties}>
               <div className="lh-agent-top">
                 <span className="lh-agent-icon"><agent.icon size={20} /></span>
+                <Pixel name={['emoji-robot', 'emoji-nerd', 'emoji-monocle', 'emoji-heart-eyes'][index] || 'emoji-smile'} size={26} animated />
                 <span className="lh-agent-index">0{index + 1}</span>
               </div>
               <span className="lh-agent-mark">{agent.mark}</span>
@@ -731,6 +758,7 @@ export function Landing() {
                 <span className="lh-world-top">
                   <span className="lh-world-glyph">{universe.glyph}</span>
                   <span className="lh-world-tag">{UNIVERSE_TAG[universe.id]}</span>
+                  <TranshumanAvatar id={['coffee', 'pondering', 'runner'][index] || 'pacheco'} size={52} className="lh-world-peep" />
                 </span>
                 <span className="lh-world-covers" aria-hidden>
                   {UNIVERSE_BOOKS[universe.id].map((module, bookIndex) => (
@@ -778,6 +806,13 @@ export function Landing() {
             ))}
             <span className="lh-finale-note-card">
               <span className="lh-live-dot" /> Nova is holding page 04
+            </span>
+            <TranshumanAvatar id="pondering" size={92} emoji="emoji-monocle" className="lh-finale-peep" label="Pondering, a transhuman character" />
+            <PeelSticker emoji="emoji-stars" label="Boss level" sub="tap to peel" tone="#7fe3b1" className="lh-finale-peel" />
+            <span className="lh-finale-scene" aria-hidden>
+              <TranshumanAvatar id="kiddo" size={64} />
+              <TranshumanAvatar id="plants" size={64} />
+              <TranshumanAvatar id="groceries" size={64} />
             </span>
           </div>
         </div>

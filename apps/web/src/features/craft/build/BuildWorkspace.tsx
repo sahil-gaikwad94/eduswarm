@@ -26,7 +26,34 @@ import { buildFileTree, flattenTree, type BuildTreeNode } from '../../../lib/bui
 import { diffLines, diffStats } from './diff';
 import { haptic } from '../../../lib/haptics';
 import { DeanChat } from '../../../components/SwarmChat';
+import { BranchedMenu, type BranchedKid, type BranchedSection } from '../../../components/BranchedMenu';
+import { TaskCard } from '../../../components/TaskCard';
 import { Mermaid } from '../../../components/RichText';
+
+/** Map the build file tree onto BranchedMenu sections: folders branch,
+ *  files are the leaves traced from the trunk (React Bits Branched Menu). */
+function branchedSections(nodes: BuildTreeNode[]): BranchedSection[] {
+  const filesOf = (node: BuildTreeNode, prefix: string): BranchedKid[] => {
+    const out: BranchedKid[] = [];
+    for (const child of node.children || []) {
+      if (child.kind === 'file') {
+        out.push({
+          value: child.path,
+          label: prefix ? `${prefix}${child.name}` : child.name,
+          badge: child.badge,
+        });
+      } else {
+        out.push(...filesOf(child, `${prefix}${child.name}/`));
+      }
+    }
+    return out;
+  };
+  return nodes.map((node) =>
+    node.kind === 'dir'
+      ? { label: `${node.name}/`, value: node.path, children: filesOf(node, '') }
+      : { label: node.name, value: node.path },
+  );
+}
 
 type TrayTab = 'checks' | 'console' | 'inspector' | 'architecture';
 type MobileTab = 'guide' | 'code' | 'checks-git';
@@ -438,35 +465,20 @@ export function BuildWorkspace({ projectId, onBack }: { projectId: string; onBac
       </div>
       {leftMode === 'files' ? (
         <nav aria-label="Workspace files" className="build-filetree">
-          {flatTree.map((node: BuildTreeNode) => (
-            node.kind === 'dir' ? (
-              <button
-                key={node.path}
-                type="button"
-                className="build-tree-dir"
-                aria-expanded={!collapsed.has(node.path)}
-                style={{ paddingLeft: `${8 + (node.path.split('/').length - 1) * 14}px` }}
-                onClick={() => setCollapsed((prev) => { const next = new Set(prev); if (next.has(node.path)) next.delete(node.path); else next.add(node.path); return next; })}
-              >
-                {collapsed.has(node.path) ? <ChevronRight size={14} /> : <ChevronDown size={14} />} {node.name}/
-              </button>
-            ) : (
-              <button
-                key={node.path}
-                type="button"
-                className={cx('build-tree-file', node.path === activeFile && 'active')}
-                style={{ paddingLeft: `${22 + (node.path.split('/').length - 1) * 14}px` }}
-                onClick={() => setActiveFile(node.path)}
-              >
-                <FileCode2 size={13} aria-hidden />
-                <span className="build-tree-name">{node.name}</span>
-                {node.badge === '+' && <span className="build-badge is-add">+</span>}
-                {node.badge === 'M' && <span className="build-badge is-mod">M</span>}
-                {node.path === activeFile && <span className="build-badge is-active" aria-hidden>●</span>}
-              </button>
-            )
-          ))}
-          {!Object.keys(files).length && <p className="muted">No files yet.</p>}
+          {Object.keys(files).length ? (
+            <BranchedMenu
+              items={branchedSections(tree)}
+              defaultOpen={branchedSections(tree).map((_, i) => i)}
+              activeValue={activeFile}
+              onSelect={(value) => { setActiveFile(value); haptic('select'); }}
+              width="100%"
+              indent={34}
+              rowHeight={34}
+              fontSize={13}
+            />
+          ) : (
+            <p className="muted">No files yet.</p>
+          )}
         </nav>
       ) : (
         <ol className="build-commits-rail" aria-label="Commits">
@@ -493,16 +505,20 @@ export function BuildWorkspace({ projectId, onBack }: { projectId: string; onBac
       {detail?.briefWhy ? <p><b>Why:</b> {detail.briefWhy}</p> : <p className="muted">Expand the current milestone for its brief.</p>}
       {detail?.briefPitfall ? <p className="muted"><b>Pitfall:</b> {detail.briefPitfall}</p> : null}
       {detail?.acceptance?.length ? (
-        <ul className="build-acceptance">
-          {detail.acceptance.map((item, i) => (
-            <li key={i}>
-              <label>
-                <input type="checkbox" checked={checkedAcceptance.has(i)} onChange={(e) => setCheckedAcceptance((prev) => { const next = new Set(prev); if (e.target.checked) next.add(i); else next.delete(i); return next; })} />
-                {item}
-              </label>
-            </li>
-          ))}
-        </ul>
+        <TaskCard
+          title="Acceptance checks"
+          subtitle="Tick each one as the milestone earns it"
+          items={detail.acceptance.map((item, i) => ({
+            id: String(i),
+            label: item,
+            done: checkedAcceptance.has(i),
+          }))}
+          onToggle={(id, done) => setCheckedAcceptance((prev) => {
+            const next = new Set(prev);
+            if (done) next.add(Number(id)); else next.delete(Number(id));
+            return next;
+          })}
+        />
       ) : null}
       {milestones.length > 0 && (
         <div className="build-milestone-actions">

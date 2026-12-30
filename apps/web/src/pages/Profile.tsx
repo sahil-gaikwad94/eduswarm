@@ -24,6 +24,8 @@ import { customizeCosmetics, useCosmetics } from '../features/profile/cosmeticsS
 import { FramedAvatar, StreakTotemIcon } from '../features/profile/FramedAvatar';
 import { LivingCover } from '../features/profile/LivingCover';
 import { TitlePlaque, TITLE_META } from '../features/profile/TitlePlaque';
+import { Pixel } from '../components/Pixel';
+import { PeelSticker } from '../components/fx';
 import { EvolvingMedal } from '../features/profile/EvolvingMedal';
 import { AtelierSheet, type AtelierTab } from '../features/profile/AtelierSheet';
 import { CornerBadgeEditor } from '../features/profile/CornerBadge';
@@ -428,6 +430,9 @@ export function Profile() {
               <UserAvatar avatar={user.avatar} name={user.name} size={92} className="profile-avatar" />
             </button>
           )}
+          <span className="pf-sticker pf-sticker-a" aria-hidden><Pixel name="emoji-party" size={36} /></span>
+          <span className="pf-sticker pf-sticker-b" aria-hidden><Pixel name="trophy" size={34} /></span>
+          <span className="pf-sticker pf-sticker-c" aria-hidden><Pixel name="flame" size={30} /></span>
         </div>
         <div className="pf-hero-identity">
           <div className="pf-name-row">
@@ -438,7 +443,7 @@ export function Profile() {
           <p className="pf-bio">{user.bio || `Learning ${universe.title}${joined ? ` · since ${joined}` : ''}`}</p>
           <div className="pf-chips">
             <button type="button" className="pf-chip pf-chip-spark" onClick={() => openAtelier('drops')}>
-              <Zap size={13} aria-hidden /> {cosmetics ? cosmetics.sparks : dashboard?.xp ?? 0} {cosmetics ? 'Sparks' : 'XP'}
+              <Pixel name="bolt" size={15} /> {cosmetics ? cosmetics.sparks : dashboard?.xp ?? 0} {cosmetics ? 'Sparks' : 'XP'}
             </button>
             <button type="button" className="pf-chip" onClick={() => navigate('progress')} aria-label={`${cosmetics?.streak.count ?? dashboard?.streak.current ?? 0} day streak. Open progress.`}>
               <StreakTotemIcon totem={cosmetics?.streakTotem} days={cosmetics?.streak.count ?? dashboard?.streak.current ?? 0} frozen={cosmetics?.streak.frozen} size={18} />
@@ -450,6 +455,7 @@ export function Profile() {
               </button>
             ))}
           </div>
+          <PeelSticker emoji="emoji-joy" label="Proof of work" sub="drag me · tap to peel" tone="#8ec9ff" className="pf-peel" />
         </div>
       </div>
 
