@@ -970,8 +970,7 @@
   [data-theme='dark'] .brand-mark { background: var(--accent) !important; }
   [data-theme='dark'] .logo-mark { background: #0a0a0a !important; }
   /* Inverted job card must stay ink (blanket .card override lightened it). */
-  .swarm-job-card { background: var(--solid) !important; color: var(--solid-ink) !important; border: none !important; }
-  .swarm-job-card .muted, .swarm-job-card small { color: color-mix(in srgb, var(--solid-ink) 72%, transparent); }
+  .sj-card { background: var(--sj-bg) !important; color: var(--sj-fg) !important; border-color: color-mix(in srgb, var(--sj-fg) 16%, transparent) !important; }
   /* Reader island pill: dark bar, white pills with DARK text (was invisible). */
   .reader-mobile-bar .reader-mobile-btn { color: #faf7f0; background: transparent; }
   .reader-mobile-bar .reader-mobile-btn.active { background: #ffffff; color: #0a0a0a; }

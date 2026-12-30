@@ -896,8 +896,6 @@ export function Lesson() {
             </footer>
             </>)}
 
-          </article>
-
           {sections.length > 0 && (
             <div className="read6-bar" aria-label="Reading position">
               <div className="read6-meta">
@@ -929,6 +927,8 @@ export function Lesson() {
               )}
             </div>
           )}
+
+          </article>
 
           {studioOpen && (
             <StudioDrawer
