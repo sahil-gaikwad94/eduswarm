@@ -1,541 +1,438 @@
 /**
- * Landing — the front door, staged like a film in four acts.
+ * Landing — "Learn by answering."
  *
- * Act I: a shelf suspended on paper, with the swarm's specialists annotating
- * it. Act II: the four agents and their hand-off. Act III: a full-bleed ink
- * stage where the real product cycles Today → Read → Ask → Progress. Act IV:
- * the printed subject parade, the three coasts, and the invitation.
+ * A poster, not a brochure: the visitor answers a real question from the
+ * bank in the hero, picks a track door, then sees the study loop, what is
+ * inside, and the six-stage swarm that writes the chapters. Borrowed
+ * component ideas (adapted, not copied screens): pill nav + split-text
+ * headline (React Bits), topic marquee (Magic UI), magnetic CTA (Glin),
+ * tabbed product panel + empty testimonial wall (useLayouts), magic-bento
+ * edge light (React Bits), animated beam pipeline (Magic UI), and PIX
+ * pixel agents / sticker badges (pixicons.xyz).
  *
- * Motion is scroll- and pointer-driven only: no autoplay video, no parallax
- * that cannot be switched off. The dark theme keeps the printed plates fixed
- * and flips only the chrome.
+ * Truth rules: pre-launch, no invented users/testimonials/logos/pricing.
+ * Counts come live from /api/universes and hide on failure. Questions below
+ * are verbatim from apps/api/src/questionBank.ts. Agent names are the real
+ * six pipeline stages from SwarmJobCard / agent-runtime.
  */
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion, useScroll, useSpring } from 'framer-motion';
 import {
-  motion, useInView, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform,
-} from 'framer-motion';
-import {
-  ArrowRight, ArrowUpRight, BookOpen, Check, ChevronRight, Compass, Flame, Home,
-  Layers, Sparkles, Target, Trophy, Wrench,
+  ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, Clock3, Code2,
+  Flame, Layers, MessageCircleQuestion, NotebookPen, Repeat2, Sparkles,
+  Target, Timer, Wrench, X,
 } from 'lucide-react';
 import { useApp } from '../app/store';
 import { apiGet } from '../lib/api';
 import { cx } from '../lib/format';
 import { UNIVERSES, type UniverseId } from '../lib/theme';
-import { Magnetic, Odometer, Reveal, Ring, SPRING, useMediaQuery } from '../motion/primitives';
-import { Button } from '../components/primitives';
-import { BookCover } from '../components/SubjectShelf';
-import { TranshumanAvatar } from '../components/Transhuman';
-import { PeelSticker } from '../components/fx';
+import { Magnetic, Odometer, Reveal } from '../motion/primitives';
 import { Pixel } from '../components/Pixel';
-
-const LineSpiral = lazy(() => import('../components/LineSpiral'));
+import { LogoMark } from '../components/Brand';
 
 /* ------------------------------------------------------------------ data */
 
-const STEPS = [
-  { n: '01', title: 'Choose a coast', copy: 'GATE CSE, full-stack engineering or AI/ML — a complete syllabus, chapter by chapter.' },
-  { n: '02', title: 'Follow today', copy: 'The next step is ranked from due reviews, repaired misses and the chapter that comes next.' },
-  { n: '03', title: 'Return on schedule', copy: 'Weak spots come back before you forget. Accuracy and mastery move with every attempt.' },
-];
-
-const SWARM = [
-  {
-    icon: Compass,
-    name: 'Planner',
-    role: 'Sets the day',
-    copy: 'Ranks today from what is due, what is weak and what is next. When the week changes, the plan changes with it.',
-    mark: 'RANKS',
-  },
-  {
-    icon: BookOpen,
-    name: 'Tutor',
-    role: 'Writes the chapter',
-    copy: 'A grounded lesson in the depth you picked, with citations you can open and a page you can mark.',
-    mark: 'CITES',
-  },
-  {
-    icon: Target,
-    name: 'Examiner',
-    role: 'Keeps the score',
-    copy: 'Timed mocks, honest marking, and every miss filed into the next drill instead of a folder.',
-    mark: 'MARKS',
-  },
-  {
-    icon: Sparkles,
-    name: 'Companion',
-    role: 'Holds the thread',
-    copy: 'Answers doubts with the page, the working and the earlier conversation attached. Nothing gets re-asked.',
-    mark: 'REMEMBERS',
-  },
-];
-
-const SUBJECTS: Array<{ module: string; universe: string }> = [
-  { module: 'Operating Systems', universe: 'GATE CSE' },
-  { module: 'DBMS', universe: 'GATE CSE' },
-  { module: 'Computer Networks', universe: 'GATE CSE' },
-  { module: 'Theory of Computation', universe: 'GATE CSE' },
-  { module: 'Data Structures & Algorithms', universe: 'GATE CSE' },
-  { module: 'Machine Learning', universe: 'AI / ML' },
-  { module: 'Discrete Mathematics', universe: 'GATE CSE' },
-  { module: 'Compiler Design', universe: 'GATE CSE' },
-  { module: 'Computer Organization', universe: 'GATE CSE' },
-  { module: 'Transformers', universe: 'AI / ML' },
-  { module: 'Digital Logic', universe: 'GATE CSE' },
-  { module: 'Calculus', universe: 'GATE CSE' },
-  { module: 'React & TypeScript', universe: 'Full-stack' },
-  { module: 'System Design', universe: 'Full-stack' },
-];
-
-const UNIVERSE_TAG: Record<UniverseId, string> = { 'gate-cs': 'PYQ-first', 'web-dev': 'Build-ready', 'ai-ml': 'Model-native' };
-const UNIVERSE_BOOKS: Record<UniverseId, string[]> = {
-  'gate-cs': ['Operating Systems', 'Theory of Computation'],
-  'web-dev': ['React & TypeScript', 'System Design'],
-  'ai-ml': ['Transformers', 'Machine Learning'],
-};
-
-const TOUR = [
-  { id: 'today', label: 'Today', url: 'today' },
-  { id: 'read', label: 'Read', url: 'read/os/page-replacement' },
-  { id: 'ask', label: 'Ask', url: 'ask' },
-  { id: 'progress', label: 'Progress', url: 'progress' },
-] as const;
-
-type TourId = (typeof TOUR)[number]['id'];
-
 type UniverseCounts = Partial<Record<UniverseId, { topics: number; modules: number }>>;
 
-/* ------------------------------------------------------------------ hero */
+/** Real questions, verbatim from the question bank (one easy item per track). */
+const TRY_QUESTIONS: Record<UniverseId, {
+  subject: string; topic: string; question: string; options: string[]; answer: number; why: string; trap: string;
+}> = {
+  'gate-cs': {
+    subject: 'Algorithms', topic: 'Complexity',
+    question: 'The worst-case time complexity of binary search on a sorted array is:',
+    options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'], answer: 1,
+    why: 'Each comparison halves the remaining search interval — that halving is exactly what log n counts.',
+    trap: 'O(n) is the linear-search answer. Binary search never scans; it discards half the array every step.',
+  },
+  'web-dev': {
+    subject: 'Frontend', topic: 'CSS Grid',
+    question: "In CSS Grid, the 'fr' unit represents:",
+    options: ['A fixed pixel size', 'A fraction of free space', 'A font-relative length', 'A frame rate'], answer: 1,
+    why: 'fr divides the leftover space proportionally, after fixed tracks are laid out.',
+    trap: 'Font-relative lengths are em and rem. fr only exists inside grid track sizing.',
+  },
+  'ai-ml': {
+    subject: 'Deep Learning', topic: 'Optimization',
+    question: 'A learning rate that is far too large typically causes training loss to:',
+    options: ['Decrease smoothly', 'Diverge or oscillate', 'Stay exactly constant', 'Converge faster always'], answer: 1,
+    why: 'Oversized steps overshoot the minimum, so the loss explodes or bounces instead of descending.',
+    trap: 'Bigger steps feel faster, but past a point each step jumps over the valley it was aiming for.',
+  },
+};
 
-function HeroStage() {
+const TRACK_DOORS: Record<UniverseId, { tone: string; who: string; inside: string[]; first: string }> = {
+  'gate-cs': {
+    tone: 'gate',
+    who: 'For GATE CSE aspirants who want every subject in exam order.',
+    inside: ['Operating Systems', 'Algorithms', 'Databases', 'Computer Networks', 'Theory of Computation', 'Digital Logic'],
+    first: 'Start with Engineering Mathematics, then work subject by subject.',
+  },
+  'web-dev': {
+    tone: 'web',
+    who: 'For builders who want to ship real web apps, front to back.',
+    inside: ['JavaScript and TypeScript', 'React Ecosystem', 'Backend with Node.js', 'Data and Persistence', 'System Design', 'Testing and Delivery'],
+    first: 'Start with Web Foundations, then build your way to production.',
+  },
+  'ai-ml': {
+    tone: 'ai',
+    who: 'For engineers who want to understand and build with modern AI.',
+    inside: ['Classical Machine Learning', 'Deep Learning', 'NLP and Language Models', 'Generative AI Applications', 'MLOps and Production AI', 'ML System Design'],
+    first: 'Start with Python and data, then climb to LLM applications.',
+  },
+};
+
+const MARQUEE_TOPICS = [
+  'Operating Systems', 'Binary search', 'React', 'Transformers', 'Databases',
+  'CSS Grid', 'Dynamic programming', 'Embeddings', 'System design', 'B+ trees',
+  'Neural networks', 'Computer Networks', 'TypeScript', 'Deadlocks', 'RAG',
+  'Compiler Design', 'Docker', 'Gradient descent',
+];
+
+const LOOP = [
+  {
+    id: 'learn', label: 'Learn', icon: BookOpen,
+    title: 'Read a short lesson, not a 40-minute video.',
+    copy: 'Every topic opens as a written chapter: the idea first, a worked example, then the exam-style traps. Highlight, annotate, and ask about the exact paragraph you are stuck on.',
+  },
+  {
+    id: 'practice', label: 'Practice', icon: Target,
+    title: 'Answer questions while it is still fresh.',
+    copy: 'Drills follow every lesson, including Concept Check, Bug Autopsy and Trace & Predict. You find out what you actually know in minutes, not at the mock.',
+  },
+  {
+    id: 'fix', label: 'Fix mistakes', icon: Wrench,
+    title: 'Wrong answers get repaired, not filed away.',
+    copy: 'Every miss lands in your mistakes notebook with the reason it fooled you. EduSwarm brings a repaired version back until you stop falling for the trap.',
+  },
+  {
+    id: 'revise', label: 'Revise', icon: Repeat2,
+    title: 'Flashcards return right before you forget.',
+    copy: 'Spaced repetition (FSRS) schedules each card for the day you are about to lose it, so revision is a few minutes, not a re-read of everything.',
+  },
+  {
+    id: 'test', label: 'Test yourself', icon: Timer,
+    title: 'Timed mocks with honest marking.',
+    copy: 'Sit a mock under the clock with GATE-style negative marking where it applies. The result feeds straight back into tomorrow’s plan.',
+  },
+] as const;
+
+type LoopId = (typeof LOOP)[number]['id'];
+
+const INSIDE = [
+  {
+    icon: BookOpen, tone: 'sun', title: 'Authored lessons',
+    copy: 'A written chapter for every topic — foundations, worked examples, cheat sheet and recap. No video to scrub through.',
+    art: 'lesson',
+  },
+  {
+    icon: Target, tone: 'mint', title: 'Practice arena',
+    copy: 'Concept Check, Bug Autopsy, Trace & Predict, Repairs & Papers and 3-Min Surge — drills that feel like the real thing.',
+    art: 'drill',
+  },
+  {
+    icon: Layers, tone: 'rose', title: 'Flashcards that schedule themselves',
+    copy: 'Cards are minted from what you study and return on a spaced-repetition schedule tuned to your memory.',
+    art: 'card',
+  },
+  {
+    icon: NotebookPen, tone: 'blue', title: 'Mistakes notebook',
+    copy: 'Every wrong answer, kept with its explanation and brought back as a repair drill until the trap stops working.',
+    art: 'mistake',
+  },
+  {
+    icon: Timer, tone: 'violet', title: 'Timed mocks',
+    copy: 'Exam conditions, honest marking, and a result that re-ranks what you study next instead of just giving you a score.',
+    art: 'mock',
+  },
+  {
+    icon: Code2, tone: 'coral', title: 'Build studio',
+    copy: 'A craft space with an in-browser editor and starter builds, so full-stack and AI topics end in something you made.',
+    art: 'build',
+  },
+  {
+    icon: MessageCircleQuestion, tone: 'sun', title: 'Ask your companion',
+    copy: 'Stuck mid-lesson? Ask about the exact paragraph and get an answer with the page attached — not a generic chatbot reply.',
+    art: 'ask',
+  },
+] as const;
+
+const SWARM_STAGES = [
+  { name: 'Companion', role: 'Plans with you', copy: 'Holds your goals and the conversation, and ranks what today should be.', pixel: 'avatar-pip' },
+  { name: 'Researcher', role: 'Scouts sources', copy: 'Finds the material a chapter will be grounded in before a word is written.', pixel: 'avatar-oracle' },
+  { name: 'Notes Author', role: 'Writes the chapter', copy: 'Turns sources into a lesson with worked examples, not a wall of text.', pixel: 'avatar-quill' },
+  { name: 'Practice Team', role: 'Sets the questions', copy: 'Writes the drills and traps that check whether the lesson actually landed.', pixel: 'avatar-volt' },
+  { name: 'Fact-Checker', role: 'Verifies claims', copy: 'Checks the chapter’s claims before it reaches you. Wrong teaching is worse than none.', pixel: 'avatar-aegis' },
+  { name: 'Publisher', role: 'Typesets it', copy: 'Lays the finished chapter out cleanly on your shelf, ready to read.', pixel: 'avatar-prism' },
+];
+
+const FAQS = [
+  {
+    q: 'Who is EduSwarm for?',
+    a: 'Self-learners in three tracks: GATE CSE aspirants, people learning full-stack development, and engineers learning AI/ML. If you study alone and lose track of what to do next, this is built for you.',
+  },
+  {
+    q: 'Do I have to watch long videos?',
+    a: 'No. You learn from short written lessons and practice questions, with explanations when you get stuck. Reading and answering is the whole method.',
+  },
+  {
+    q: 'What happens when I get a question wrong?',
+    a: 'You see why, including the trap the wrong option was setting. The miss goes into your mistakes notebook and a repaired version returns in practice and revision until you get it right.',
+  },
+  {
+    q: 'Is EduSwarm finished?',
+    a: 'Not yet — it is in pre-launch and tracks are still being completed. What you see on this page is what exists today: lessons, practice, flashcards, mistake repair and timed mocks. No fake reviews, no borrowed logos.',
+  },
+  {
+    q: 'What happens when I tap Start free?',
+    a: 'You sign in with Google and pick your track, or continue as a guest to look around first. There is no card and no paywall in the product today.',
+  },
+];
+
+/* --------------------------------------------------------------- pieces */
+
+function SplitHeadline() {
   const reduced = useReducedMotion();
-  const fine = useMediaQuery('(hover: hover) and (pointer: fine)');
-  const mx = useMotionValue(0);
-  const my = useMotionValue(0);
-  const x = useSpring(mx, SPRING.follow);
-  const y = useSpring(my, SPRING.follow);
-  const rotateY = useTransform(mx, [-0.5, 0.5], [7, -7]);
-  const rotateX = useTransform(my, [-0.5, 0.5], [-5, 5]);
-  const enabled = fine && !reduced;
-
+  const lines: Array<Array<{ text: string; accent?: boolean }>> = [
+    [{ text: 'Learn' }, { text: 'by' }, { text: 'answering,', accent: true }],
+    [{ text: 'not' }, { text: 'just' }, { text: 'watching.' }],
+  ];
+  let wordIndex = 0;
   return (
-    <div
-      className="lh-stage"
-      onPointerMove={(event) => {
-        if (!enabled) return;
-        const rect = event.currentTarget.getBoundingClientRect();
-        mx.set((event.clientX - rect.left) / rect.width - 0.5);
-        my.set((event.clientY - rect.top) / rect.height - 0.5);
-      }}
-      onPointerLeave={() => { mx.set(0); my.set(0); }}
-    >
-      <div className="lh-orbit" aria-hidden>
-        <svg viewBox="0 0 560 560" preserveAspectRatio="xMidYMid meet" focusable="false">
-          <ellipse cx="280" cy="286" rx="250" ry="104" transform="rotate(-16 280 286)" />
-          <ellipse cx="280" cy="286" rx="205" ry="70" transform="rotate(24 280 286)" opacity="0.55" />
-          <circle cx="280" cy="286" r="166" opacity="0.35" strokeDasharray="2 8" />
-          <circle className="gold" cx="476" cy="128" r="7" />
-          <circle className="ink" cx="70" cy="322" r="5" />
-          <path d="M280 92v18M271 101h18" />
-          <path d="M126 190v14M119 197h14" opacity="0.6" />
-        </svg>
-      </div>
-
-      <motion.div className="lh-cluster" style={enabled ? { x, y, rotateX, rotateY, transformPerspective: 1200 } : undefined}>
-        <div className="lh-book lh-book-1">
-          <div className="lh-float">
-            <BookCover module="Discrete Mathematics" index={6} glyph="" universe="GATE CSE" total={8} done={3} />
-          </div>
-        </div>
-        <div className="lh-book lh-book-2">
-          <div className="lh-float">
-            <BookCover module="Operating Systems" index={0} glyph="" universe="GATE CSE" total={9} done={5} />
-          </div>
-        </div>
-        <div className="lh-book lh-book-3">
-          <div className="lh-float">
-            <BookCover module="Transformers" index={9} glyph="" universe="AI / ML" total={7} done={2} />
-          </div>
-        </div>
-      </motion.div>
-
-      <TranshumanAvatar id="pacheco" size={104} emoji="emoji-cool" className="lh-peep lh-peep-a" label="Pacheco, a transhuman character" />
-      <TranshumanAvatar id="coffee" size={84} emoji="emoji-joy" className="lh-peep lh-peep-b" label="Coffee, a transhuman character" />
-      <span className="peep-bubble bubble-a" aria-hidden>Quiz me on this?</span>
-      <span className="peep-bubble bubble-b" aria-hidden>Page 04, marked</span>
-      <Pixel name="trophy" size={46} className="lh-float-obj obj-a" color="#ffc700" />
-      <Pixel name="flame" size={40} className="lh-float-obj obj-b" color="#ff6b1a" />
-      <Pixel name="emoji-stars" size={42} className="lh-float-obj obj-c" animated />
-      <PeelSticker emoji="emoji-party" label="14-day streak" sub="drag · peel" tone="#ffc700" className="lh-peel" />
-
-      <span className="lh-agent lh-agent-a">
-        <i className="lh-live-dot" aria-hidden />
-        <span><b>Planner</b> ranked today</span>
-      </span>
-      <span className="lh-agent lh-agent-b">
-        <i className="lh-live-dot gold" aria-hidden />
-        <span><b>Tutor</b> is marking page 04</span>
-      </span>
-
-      <div className="lh-today" aria-hidden>
-        <div className="lh-today-head">
-          <span>Today</span>
-          <span className="lh-num">42 min</span>
-        </div>
-        <ul>
-          <li className="done"><span className="lh-check"><Check size={10} /></span> Review · Deadlock detection <small>8m</small></li>
-          <li className="now"><span className="lh-now-dot" /> Read · Page replacement <small>22m</small></li>
-          <li><span className="lh-todo" /> Drill · 12 PYQs <small>12m</small></li>
-        </ul>
-        <div className="lh-today-foot"><span>1 of 3</span><span className="lh-today-bar"><i /></span></div>
-      </div>
-    </div>
-  );
-}
-
-/* --------------------------------------------------------------- tour */
-
-function TodayScene() {
-  return (
-    <div className="lh-demo lh-demo-today">
-      <div className="lh-demo-main">
-        <p className="lh-demo-eyebrow">Wednesday · 16 December · GATE CSE</p>
-        <h3>Today is 38 minutes.</h3>
-        <p className="lh-demo-sub">Three moves, ranked from what is due.</p>
-
-        <div className="lh-now">
-          <span className="lh-now-label">Now studying · OS ch. 4</span>
-          <span className="lh-now-title">Page replacement</span>
-          <span className="lh-now-meta">6 min left · FIFO, LRU, Optimal</span>
-          <span className="lh-now-bar"><i style={{ width: '62%' }} /></span>
-          <span className="lh-now-pct">62%</span>
-        </div>
-
-        <div className="lh-tide-head"><span>Returning tides</span><span>8 cards due</span></div>
-        <div className="lh-tide-list">
-          {[
-            { icon: Layers, title: 'Practice — weak spots due', meta: '8 items · about 4 min', time: '4m' },
-            { icon: Wrench, title: 'Repair — deadlock detection', meta: 'Keeps slipping · 41% recall', time: '22m' },
-            { icon: BookOpen, title: 'Learn — B+ trees', meta: 'New chapter · DBMS', time: '12m' },
-          ].map((row) => {
-            const Icon = row.icon;
+    <h1 className="lp-title" aria-label="Learn by answering, not just watching.">
+      {lines.map((line, li) => (
+        <span className="lp-title-line" key={li} aria-hidden>
+          {line.map((word) => {
+            const delay = wordIndex++ * 0.07;
             return (
-              <div className="lh-tide-row" key={row.title}>
-                <span className="lh-tide-icon"><Icon size={14} /></span>
-                <span className="lh-tide-copy"><b>{row.title}</b><small>{row.meta}</small></span>
-                <span className="lh-tide-time">{row.time}</span>
-                <ChevronRight size={13} className="lh-tide-go" />
-              </div>
+              <motion.span
+                key={word.text}
+                className={cx('lp-title-word', word.accent && 'accent')}
+                initial={reduced ? { opacity: 0 } : { opacity: 0, y: '0.55em', rotate: 2 }}
+                animate={{ opacity: 1, y: 0, rotate: 0 }}
+                transition={{ duration: 0.55, delay, ease: [0.23, 1, 0.32, 1] }}
+              >
+                {word.text}
+                {word.accent && (
+                  <span className="lp-pixel-under" aria-hidden>
+                    {Array.from({ length: 9 }, (_, i) => <i key={i} />)}
+                  </span>
+                )}
+              </motion.span>
             );
           })}
-        </div>
+        </span>
+      ))}
+    </h1>
+  );
+}
+
+function TryQuestion({ onStart, startLabel }: { onStart: () => void; startLabel: string }) {
+  const [track, setTrack] = useState<UniverseId>('gate-cs');
+  const [picked, setPicked] = useState<number | null>(null);
+  const item = TRY_QUESTIONS[track];
+  const correct = picked !== null && picked === item.answer;
+
+  const chooseTrack = (id: UniverseId) => { setTrack(id); setPicked(null); };
+
+  return (
+    <div className="lp-try" aria-label="Try a real EduSwarm question">
+      <div className="lp-try-tape" aria-hidden />
+      <div className="lp-try-head">
+        <span className="lp-try-kicker"><Pixel name="bolt" size={15} color="#141318" /> Try one now</span>
+        <span className="lp-try-live"><i aria-hidden /> real question, from the bank</span>
       </div>
-      <aside className="lh-demo-side">
-        <span className="lh-demo-side-label">On the shelf</span>
-        <div className="lh-demo-covers">
-          <BookCover module="Operating Systems" index={0} glyph="" universe="GATE CSE" total={9} done={5} size="sm" />
-          <BookCover module="DBMS" index={1} glyph="" universe="GATE CSE" total={7} done={3} size="sm" />
-          <BookCover module="Computer Networks" index={2} glyph="" universe="GATE CSE" total={8} done={4} size="sm" />
-        </div>
-        <p className="lh-demo-side-copy">Operating Systems<small>5 of 9 chapters lit</small></p>
-        <div className="lh-side-week" aria-hidden>
-          <div className="lh-side-week-head"><span>This week</span><b>1,240 XP</b></div>
-          <div className="lh-side-week-bars">
-            {[38, 64, 44, 82, 56, 92, 40].map((height, index) => (
-              <span key={index} className={index === 5 ? 'peak' : undefined}>
-                <i style={{ height: `${height}%` }} />
-                <small>{'MTWTFSS'[index]}</small>
-              </span>
-            ))}
-          </div>
-        </div>
-        <div className="lh-note"><Sparkles size={12} /> Planner ranked this from 8 due cards and 1 miss.</div>
-      </aside>
+      <div className="lp-try-tabs" role="tablist" aria-label="Pick a track for the sample question">
+        {UNIVERSES.map((universe) => (
+          <button
+            key={universe.id}
+            type="button"
+            role="tab"
+            aria-selected={track === universe.id}
+            className={cx('lp-try-tab', track === universe.id && 'active')}
+            onClick={() => chooseTrack(universe.id)}
+          >
+            {universe.short}
+          </button>
+        ))}
+      </div>
+      <p className="lp-try-meta">{item.subject} · {item.topic}</p>
+      <p className="lp-try-q">{item.question}</p>
+      <div className="lp-try-options">
+        {item.options.map((option, index) => {
+          const state = picked === null ? '' : index === item.answer ? 'right' : index === picked ? 'wrong' : 'dim';
+          return (
+            <button
+              key={option}
+              type="button"
+              className={cx('lp-try-option', state)}
+              aria-pressed={picked === index}
+              onClick={() => setPicked(index)}
+            >
+              <span className="lp-try-letter">{'ABCD'[index]}</span>
+              <span>{option}</span>
+              {picked !== null && index === item.answer && <Check size={16} aria-hidden />}
+              {picked === index && index !== item.answer && <X size={16} aria-hidden />}
+            </button>
+          );
+        })}
+      </div>
+      <div className="lp-try-feedback" aria-live="polite">
+        {picked === null ? (
+          <p className="lp-try-hint">Tap an answer. Getting it wrong is where EduSwarm gets useful.</p>
+        ) : (
+          <>
+            <p className={cx('lp-try-verdict', correct ? 'good' : 'bad')}>
+              {correct ? 'Exactly right.' : 'That’s the trap — here’s why.'}
+            </p>
+            <p>{correct ? item.why : item.trap}</p>
+            <p className="lp-try-repair">
+              <Wrench size={14} aria-hidden />
+              {correct
+                ? 'In the app, this topic would now move to flashcards and a timed drill.'
+                : 'In the app, this miss would be repaired and brought back until it sticks.'}
+            </p>
+            <button type="button" className="lp-try-start" onClick={onStart}>
+              {startLabel} <ArrowRight size={15} aria-hidden />
+            </button>
+          </>
+        )}
+      </div>
+      <span className="lp-try-agent" aria-hidden>
+        <Pixel name="avatar-nova" size={58} />
+        <span className="lp-try-agent-star"><Pixel name="star" size={15} color="#141318" /></span>
+      </span>
     </div>
   );
 }
 
-function ReadScene() {
-  return (
-    <div className="lh-demo lh-demo-read">
-      <div className="lh-demo-main">
-        <div className="lh-read-head">
-          <p className="lh-demo-eyebrow">Operating Systems · Chapter 04</p>
-          <span className="lh-read-folio" aria-hidden>04</span>
-        </div>
-        <h3>Page replacement</h3>
-        <p className="lh-demo-serif">When memory is full, the kernel must choose a page to evict. The policy it picks decides how often the disk is touched.</p>
-        <p className="lh-demo-prose lh-dropcap">A reference string walks through the frames. FIFO looks only at arrival time; LRU looks at the last touch. Under FIFO, adding frames can increase faults — Belady’s anomaly. LRU never does: it has the stack property.</p>
-        <blockquote className="lh-demo-quote">Every replacement policy is a bet about the next reference. The exam asks which bet the kernel is making.</blockquote>
-        <div className="lh-figure" aria-hidden>
-          <span className="lh-figure-label">Fig. 1 — reference string · three frames</span>
-          <div className="lh-figure-cells">
-            {['7', '0', '1', '2', '0', '3', '0', '4'].map((page, index) => (
-              <span key={index} className={[2, 3, 4, 7].includes(index) ? 'fault' : undefined}>
-                {page}<i />
-              </span>
-            ))}
-          </div>
-          <span className="lh-figure-note">FIFO · faults marked in gold</span>
-        </div>
-        <div className="lh-read-bar">
-          <span>Page 4 of 9</span>
-          <span className="lh-read-segs">{Array.from({ length: 9 }, (_, i) => <i key={i} className={i <= 3 ? 'done' : undefined} />)}</span>
-          <span>18 min left</span>
-        </div>
-      </div>
-      <aside className="lh-demo-side">
-        <span className="lh-demo-side-label">In this part</span>
-        <ul className="lh-toc">
-          <li className="done">Frames and faults</li>
-          <li className="now">FIFO and Belady</li>
-          <li>LRU and the stack property</li>
-          <li>Clock and second chance</li>
-        </ul>
-        <div className="lh-note"><BookOpen size={12} /> Grounded in §4.3 and the 2019 PYQ.</div>
-      </aside>
-    </div>
-  );
-}
-
-function AskScene() {
-  return (
-    <div className="lh-demo lh-demo-ask">
-      <div className="lh-demo-main">
-        <span className="lh-demo-side-label">Swarm Chat · doubt 214</span>
-        <div className="lh-msg user">Why does Belady’s anomaly only happen with FIFO?</div>
-        <div className="lh-msg companion">
-          <div className="lh-msg-head"><Sparkles size={13} /> Nova <span>reading OS · §4.3</span></div>
-          <p>FIFO has no stack property: the set of pages it keeps is not monotone in the number of frames. A larger memory can therefore change the eviction order and fault more.</p>
-          <div className="lh-answer-table" aria-hidden>
-            <span>Policy</span><span>More frames</span><span>Stack</span>
-            <b>FIFO</b><span>can fault more</span><span>no</span>
-            <b>LRU</b><span>never faults more</span><span>yes</span>
-          </div>
-          <p>LRU keeps the most recent pages regardless of frame count, so a bigger cache is always a superset.</p>
-          <div className="lh-cite"><Check size={11} /> Operating Systems · §4.3 <span>2019 PYQ</span></div>
-        </div>
-        <div className="lh-composer">
-          <span>Ask a follow-up…</span>
-          <span className="lh-send"><ArrowRight size={14} /></span>
-        </div>
-      </div>
-      <aside className="lh-demo-side">
-        <span className="lh-demo-side-label">Agent trail</span>
-        <ol className="lh-trail">
-          <li className="done"><Check size={11} /> Read the chapter</li>
-          <li className="done"><Check size={11} /> Checked 2 sources</li>
-          <li className="now"><span className="lh-pulse" /> Writing the answer</li>
-        </ol>
-        <div className="lh-source">
-          <BookOpen size={13} />
-          <span>Operating Systems · §4.3<small>2019 PYQ · Q14</small></span>
-        </div>
-        <div className="lh-note">Every claim keeps its page. Copy is one tap.</div>
-      </aside>
-    </div>
-  );
-}
-
-function ProgressScene() {
-  const route = [
-    { name: 'OS', lit: 9, total: 9, state: 'done' },
-    { name: 'DBMS', lit: 3, total: 7, state: 'here' },
-    { name: 'CN', lit: 4, total: 8, state: '' },
-    { name: 'TOC', lit: 2, total: 6, state: '' },
-    { name: 'DSA', lit: 1, total: 9, state: '' },
-  ];
-  return (
-    <div className="lh-demo lh-demo-progress">
-      <div className="lh-demo-main">
-        <p className="lh-demo-eyebrow">Progress · this week</p>
-        <h3>Level 7, still climbing.</h3>
-        <div className="lh-proof">
-          <div className="lh-level">
-            <Ring value={0.62} size={84} stroke={8} label="Level 7">
-              <b>7</b>
-            </Ring>
-            <span><b>62%</b><small>to level 8</small></span>
-          </div>
-          <div><b>78%</b><small>accuracy</small></div>
-          <div><b>14</b><small>day streak</small></div>
-          <div><b>126</b><small>chapters lit</small></div>
-        </div>
-        <div className="lh-route" aria-hidden>
-          {route.map((leg, index) => (
-            <span key={leg.name} className={cx('lh-route-leg', leg.state)}>
-              <i>{leg.state === 'done' ? <Check size={10} /> : index + 1}</i>
-              <b>{leg.name}</b>
-              <small>{leg.lit}/{leg.total}</small>
-            </span>
+function LoopPanel({ id }: { id: LoopId }) {
+  if (id === 'learn') {
+    return (
+      <div className="lp-panel lp-panel-learn">
+        <p className="lp-panel-eyebrow">Operating Systems · Page replacement</p>
+        <h3>When memory is full, something has to leave.</h3>
+        <p>The kernel picks a page to evict. FIFO evicts the oldest arrival; LRU evicts the page untouched for longest. That one choice decides how often the disk gets hit — and it is exactly what the exam asks about.</p>
+        <div className="lp-frames" aria-hidden>
+          {['7', '0', '1', '2', '0', '3'].map((page, i) => (
+            <span key={i} className={i === 4 ? undefined : 'fault'}>{page}<small>{i === 4 ? 'hit' : 'fault'}</small></span>
           ))}
         </div>
-        <div className="lh-week-head" aria-hidden>
-          <span>Tidal range · 7 days</span>
-          <b>1,240 XP</b>
-        </div>
-        <div className="lh-week" aria-hidden>
-          {[42, 66, 38, 84, 58, 92, 48].map((h, i) => (
-            <div key={i} className={cx('lh-week-col', i === 5 && 'peak')}>
-              <i style={{ height: `${h}%` }} />
-              <span>{['M', 'T', 'W', 'T', 'F', 'S', 'S'][i]}</span>
-            </div>
-          ))}
-        </div>
-        <div className="lh-medals">
-          <span><Trophy size={12} /> First mock</span>
-          <span><Flame size={12} /> 14-day streak</span>
-          <span><Target size={12} /> 78% accuracy</span>
-        </div>
+        <p className="lp-panel-note"><BookOpen size={14} aria-hidden /> Worked example, then the trap: Belady’s anomaly.</p>
       </div>
-      <aside className="lh-demo-side">
-        <span className="lh-demo-side-label">Next up</span>
-        <div className="lh-next">
-          <span className="lh-next-kicker">Operating Systems</span>
-          <b>Page replacement</b>
-          <small>Part 4 of 9 · 22 min</small>
-          <span className="lh-next-go">Open <ChevronRight size={12} /></span>
-        </div>
-        <div className="lh-note"><Target size={12} /> Examiner queued 12 PYQs from your misses.</div>
-      </aside>
-    </div>
-  );
-}
-
-function TourScene({ id }: { id: TourId }) {
-  switch (id) {
-    case 'read': return <ReadScene />;
-    case 'ask': return <AskScene />;
-    case 'progress': return <ProgressScene />;
-    default: return <TodayScene />;
+    );
   }
+  if (id === 'practice') {
+    return (
+      <div className="lp-panel lp-panel-practice">
+        <p className="lp-panel-eyebrow">Drill · Operating Systems</p>
+        <h3>Belady’s anomaly can occur with which policy?</h3>
+        <ul className="lp-panel-options">
+          <li className="right"><span>A</span> FIFO <Check size={15} aria-hidden /></li>
+          <li><span>B</span> LRU</li>
+          <li><span>C</span> Optimal</li>
+          <li><span>D</span> Clock</li>
+        </ul>
+        <p className="lp-panel-note"><Target size={14} aria-hidden /> Answered in the lesson’s own drill, minutes after reading.</p>
+      </div>
+    );
+  }
+  if (id === 'fix') {
+    return (
+      <div className="lp-panel lp-panel-fix">
+        <p className="lp-panel-eyebrow">Mistakes notebook · repair</p>
+        <div className="lp-fix-row wrong"><X size={15} aria-hidden /><span>You picked <b>LRU</b> — “least recently used sounds like it could thrash.”</span></div>
+        <div className="lp-fix-row why"><Sparkles size={15} aria-hidden /><span>LRU is a stack algorithm: more frames can never hurt it. FIFO has no such property, so more frames can mean more faults.</span></div>
+        <div className="lp-fix-row retry"><Repeat2 size={15} aria-hidden /><span>Repaired version returns tomorrow, then again in revision.</span></div>
+        <p className="lp-panel-note"><Wrench size={14} aria-hidden /> The mistake becomes the lesson.</p>
+      </div>
+    );
+  }
+  if (id === 'revise') {
+    return (
+      <div className="lp-panel lp-panel-revise">
+        <p className="lp-panel-eyebrow">Flashcard · due today</p>
+        <div className="lp-flash">
+          <span className="lp-flash-q">Which page-replacement policies are stack algorithms?</span>
+          <span className="lp-flash-a">LRU and Optimal. FIFO is not — that is why Belady’s anomaly exists.</span>
+        </div>
+        <div className="lp-flash-grades" aria-hidden>
+          <span>Again</span><span>Hard</span><span className="good">Good</span><span>Easy</span>
+        </div>
+        <p className="lp-panel-note"><Layers size={14} aria-hidden /> FSRS schedules the next review from how well you recalled it.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="lp-panel lp-panel-test">
+      <p className="lp-panel-eyebrow">Timed mock · GATE pattern</p>
+      <div className="lp-mock-head">
+        <span className="lp-mock-clock"><Clock3 size={16} aria-hidden /> 41:27</span>
+        <span>Question 18 of 65</span>
+        <span className="lp-mock-mark">+1 / −⅓</span>
+      </div>
+      <div className="lp-mock-bar" aria-hidden><i style={{ width: '28%' }} /></div>
+      <h3>Exam conditions, honest marking.</h3>
+      <p>Negative marking where the real exam has it, a clock that does not pause, and every miss fed back into your repair queue when time runs out.</p>
+      <p className="lp-panel-note"><Timer size={14} aria-hidden /> The score is the start of the next plan, not the end.</p>
+    </div>
+  );
 }
 
-function ProductTour() {
-  const reduced = useReducedMotion();
-  const [scene, setScene] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const stage = useRef<HTMLDivElement>(null);
-  const inView = useInView(stage, { margin: '-18%' });
-  const active = TOUR[scene];
-
-  useEffect(() => {
-    if (reduced || paused || !inView) return undefined;
-    const timer = window.setTimeout(() => setScene((current) => (current + 1) % TOUR.length), 7000);
-    return () => window.clearTimeout(timer);
-  }, [inView, paused, reduced, scene]);
-
-  const choose = (index: number) => {
-    setScene(index);
-    setPaused(true);
-    window.setTimeout(() => setPaused(false), 9000);
-  };
-
-  const onTabKey = (event: React.KeyboardEvent, index: number) => {
-    let next: number | null = null;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % TOUR.length;
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + TOUR.length) % TOUR.length;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = TOUR.length - 1;
-    if (next === null) return;
-    event.preventDefault();
-    setPaused(true);
-    choose(next);
-    stage.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-  };
-
-  return (
-    <section className="lh-tour" id="desk">
-      <div className="lh-tour-inner">
-        <Reveal className="lh-tour-head">
-          <p className="lh-kicker light"><span>03</span> The desk</p>
-          <div className="lh-tour-head-row">
-            <h2>One desk.<br /><em>Every move.</em></h2>
-            <p>Read a chapter, ask about the exact paragraph, sit a mock, then watch the plan rebuild itself. This is the real surface, not a video.</p>
-          </div>
-        </Reveal>
-
-        <div
-          className="lh-tour-stage"
-          ref={stage}
-          onPointerEnter={() => setPaused(true)}
-          onPointerLeave={() => setPaused(false)}
-          onFocusCapture={() => setPaused(true)}
-          onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setPaused(false); }}
-        >
-          <div className="lh-tabs" role="tablist" aria-label="Product tour">
-            {TOUR.map((item, index) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                id={`lh-tab-${item.id}`}
-                aria-selected={scene === index}
-                aria-controls="lh-tour-panel"
-                tabIndex={scene === index ? 0 : -1}
-                className={cx('lh-tab', scene === index && 'active')}
-                onClick={() => choose(index)}
-                onKeyDown={(event) => onTabKey(event, index)}
-              >
-                <span className="lh-tab-num">0{index + 1}</span>
-                {item.label}
-                <span className="lh-tab-line" aria-hidden>
-                  <i
-                    className={scene === index ? 'run' : undefined}
-                    style={{ animationPlayState: paused ? 'paused' : 'running' }}
-                  />
-                </span>
-              </button>
-            ))}
-            <span className="lh-tab-hint">{paused ? 'Held' : 'Plays'}</span>
-          </div>
-
-          <div className="lh-window">
-            <div className="lh-window-bar">
-              <span className="lh-window-dots" aria-hidden><i /><i /><i /></span>
-              <span className="lh-window-url">eduswarm.app / {active.url}</span>
-              <span className="lh-window-meta">GATE CSE · Level 7</span>
-            </div>
-            <div className="lh-window-body">
-              <aside className="lh-window-rail" aria-hidden>
-                <span className="lh-rail-mark">e</span>
-                {[Home, BookOpen, Sparkles, Trophy].map((Icon, index) => (
-                  <span key={index} className={cx('lh-rail-icon', index === scene && 'active')}><Icon size={16} /></span>
-                ))}
-              </aside>
-              <div
-                className="lh-window-main"
-                id="lh-tour-panel"
-                role="tabpanel"
-                aria-labelledby={`lh-tab-${active.id}`}
-              >
-                <div className="lh-tour-stack">
-                  {TOUR.map((item, index) => {
-                    const isActive = index === scene;
-                    return (
-                      <motion.div
-                        key={item.id}
-                        className={cx('lh-scene', !isActive && 'is-inactive')}
-                        aria-hidden={!isActive}
-                        initial={false}
-                        animate={{
-                          opacity: isActive ? 1 : 0,
-                          y: reduced || isActive ? 0 : -8,
-                        }}
-                        transition={reduced ? { duration: 0.12 } : SPRING.soft}
-                      >
-                        <TourScene id={item.id} />
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
-          <p className="lh-tour-caption">Use the tabs to move through the desk. It plays until you choose one.</p>
-        </div>
+function InsideArt({ art }: { art: (typeof INSIDE)[number]['art'] }) {
+  if (art === 'lesson') {
+    return (
+      <div className="lp-art lp-art-lesson" aria-hidden>
+        <span className="lp-art-title">Page replacement</span>
+        <i style={{ width: '92%' }} /><i style={{ width: '78%' }} /><i style={{ width: '85%' }} />
+        <span className="lp-art-chip">worked example</span>
       </div>
-    </section>
+    );
+  }
+  if (art === 'drill') {
+    return (
+      <div className="lp-art lp-art-drill" aria-hidden>
+        <span>A</span><span className="right">B <Check size={12} /></span><span>C</span><span>D</span>
+      </div>
+    );
+  }
+  if (art === 'card') {
+    return (
+      <div className="lp-art lp-art-card" aria-hidden>
+        <span className="lp-art-flash back" />
+        <span className="lp-art-flash front">Due today · 8 cards</span>
+      </div>
+    );
+  }
+  if (art === 'mistake') {
+    return (
+      <div className="lp-art lp-art-mistake" aria-hidden>
+        <span className="strike">LRU</span><ArrowRight size={14} /><span className="fixed">FIFO</span>
+        <small>repaired ×2</small>
+      </div>
+    );
+  }
+  if (art === 'mock') {
+    return (
+      <div className="lp-art lp-art-mock" aria-hidden>
+        <span className="lp-art-clock">41:27</span>
+        <span className="lp-art-segs">{Array.from({ length: 10 }, (_, i) => <i key={i} className={i < 3 ? 'done' : undefined} />)}</span>
+      </div>
+    );
+  }
+  if (art === 'ask') {
+    return (
+      <div className="lp-art lp-art-ask" aria-hidden>
+        <span className="lp-art-bubble user">Why FIFO?</span>
+        <span className="lp-art-bubble bot">No stack property — see §4.3</span>
+      </div>
+    );
+  }
+  return (
+    <div className="lp-art lp-art-build" aria-hidden>
+      <span><i className="kw">const</i> app = build()</span>
+      <span><i className="fn">ship</i>(app) <Check size={12} /></span>
+    </div>
   );
 }
 
@@ -543,18 +440,17 @@ function ProductTour() {
 
 export function Landing() {
   const { user, auth, proceed, signIn, enterGuest, preferUniverse } = useApp();
-  const reduced = useReducedMotion();
   const [counts, setCounts] = useState<UniverseCounts>({});
+  const [loop, setLoop] = useState<LoopId>('learn');
   const demo = auth?.mode === 'demo';
   const { scrollYProgress } = useScroll();
   const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 28, mass: 0.4 });
-  const heroRef = useRef<HTMLElement>(null);
-  const heroInView = useInView(heroRef, { margin: '-12%' });
+  const bentoRef = useRef<HTMLDivElement>(null);
 
   const primary = () => { if (user) proceed(); else signIn(); };
+  const startLabel = user ? 'Open app' : 'Start free';
   const enterUniverse = (id: UniverseId) => {
-    // Tint the page and remember the pick; the app completes the switch after
-    // sign-in, and the guest path starts on the chosen coast.
+    // Remember the pick and tint the app; sign-in/guest flow completes entry.
     preferUniverse(id);
     primary();
   };
@@ -579,250 +475,355 @@ export function Landing() {
   const countEntries = Object.values(counts).filter((item): item is { topics: number; modules: number } => Boolean(item));
   const totalTopics = countEntries.reduce((sum, item) => sum + item.topics, 0);
   const totalModules = countEntries.reduce((sum, item) => sum + item.modules, 0);
+  const activeLoop = LOOP.find((step) => step.id === loop) || LOOP[0];
 
   return (
-    <main className="landing">
-      <motion.span className="lh-progress" style={{ scaleX: progress }} aria-hidden />
+    <main className="landing lp">
+      <motion.span className="lp-progress" style={{ scaleX: progress }} aria-hidden />
 
-      <nav className="lh-nav" aria-label="Landing">
-        <div className="lh-nav-brand">
-          <span className="lh-nav-mark" aria-hidden><span /></span>
-          <span className="lh-nav-word">eduSwarm</span>
-        </div>
-        <div className="lh-nav-links">
-          <a href="#desk">The desk</a>
-          <a href="#shelf">Subjects</a>
-          <a href="#worlds">Goals</a>
-        </div>
-        <Button variant="ink" size="sm" onClick={primary} iconRight={user ? <ArrowRight size={15} /> : undefined}>
-          {user ? 'Open app' : demo ? 'Continue' : 'Start free'}
-        </Button>
-      </nav>
-
-      {/* ------------------------------------------------------------ act I */}
-      <section className={cx('lh-hero', !heroInView && 'past')} ref={heroRef}>
-        <div className="lh-spiral" aria-hidden>
-          <Suspense fallback={null}>
-            <LineSpiral
-              colors={['#fff1cf', '#ffc46b', '#ee8a4b', '#b9a6ff']}
-              lines={7}
-              layers={3}
-              speed={0.75}
-              spin={0.35}
-              opacity={0.85}
-            />
-          </Suspense>
-        </div>
-        <div className="lh-hero-copy">
-          <p className="lh-kicker"><span><Pixel name="emoji-party" size={15} /></span> A study desk that plans itself</p>
-          <h1 className="lh-title">
-            Learn in<br /><em>swarms.</em>
-          </h1>
-          <p className="lh-lead">
-            Lessons, drills and timed mocks for GATE CSE, full-stack engineering and AI/ML.
-            Your plan is rebuilt every day from what is due, what you missed and what comes next.
-          </p>
-          <div className="lh-actions">
-            <Magnetic>
-              <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
-                {user ? 'Open app' : 'Start free'}
-              </Button>
-            </Magnetic>
-            <a className="lh-ghost-btn" href="#desk">See the desk <ArrowRight size={15} /></a>
+      <header className="lp-nav-wrap">
+        <nav className="lp-nav" aria-label="Landing">
+          <a className="lp-brand" href="#top" aria-label="EduSwarm home">
+            <span className="lp-brand-mark" aria-hidden><LogoMark /></span>
+            <span>eduSwarm</span>
+          </a>
+          <div className="lp-nav-links">
+            <a href="#worlds"><span>Tracks</span></a>
+            <a href="#desk"><span>How it works</span></a>
+            <a href="#shelf"><span>What’s inside</span></a>
+            <a href="#swarm"><span>The swarm</span></a>
           </div>
-          {!user && (
-            <button type="button" className="lh-guest" onClick={() => { void enterGuest(); }}>
-              or continue without an account <ArrowRight size={13} />
-            </button>
-          )}
-          <dl className="lh-stats">
-            {totalTopics > 0 && <div><dt>Topics</dt><dd><Odometer value={totalTopics} /></dd></div>}
-            {totalModules > 0 && <div><dt>Subjects</dt><dd><Odometer value={totalModules} /></dd></div>}
-            <div><dt>Goals</dt><dd><Odometer value={UNIVERSES.length} /></dd></div>
-          </dl>
+          <button type="button" className="lp-nav-cta" onClick={primary}>
+            {user ? 'Open app' : demo ? 'Continue' : 'Start free'}
+            <ArrowRight size={15} aria-hidden />
+          </button>
+        </nav>
+      </header>
+
+      {/* -------------------------------------------------------------- hero */}
+      <section className="lp-hero" id="top">
+        <div className="lp-hero-mesh" aria-hidden />
+        <div className="lp-hero-grid">
+          <div className="lp-hero-copy">
+            <p className="lp-eyebrow">
+              <span className="lp-eyebrow-dot" aria-hidden />
+              GATE CSE · Full-stack · AI/ML — one study home
+            </p>
+            <SplitHeadline />
+            <p className="lp-lead">
+              EduSwarm turns a huge syllabus into today’s short lesson, practice
+              questions, flashcards and timed mocks. Get one wrong and it shows
+              you why — then brings it back until it sticks.
+            </p>
+            <div className="lp-actions">
+              <Magnetic>
+                <button type="button" className="lp-cta" onClick={primary}>
+                  {startLabel} <ArrowRight size={18} aria-hidden />
+                </button>
+              </Magnetic>
+              <a className="lp-cta-ghost" href="#desk">See how it works</a>
+            </div>
+            {!user && (
+              <button type="button" className="lp-guest" onClick={() => { void enterGuest(); }}>
+                or continue without an account <ArrowRight size={13} aria-hidden />
+              </button>
+            )}
+            <dl className="lp-stats">
+              {totalTopics > 0 && (
+                <div><dd><Odometer value={totalTopics} /></dd><dt>topics with lessons</dt></div>
+              )}
+              {totalModules > 0 && (
+                <div><dd><Odometer value={totalModules} /></dd><dt>subjects</dt></div>
+              )}
+              <div><dd><Odometer value={UNIVERSES.length} /></dd><dt>tracks</dt></div>
+              <div><dd>6</dd><dt>AI specialists</dt></div>
+            </dl>
+          </div>
+
+          <div className="lp-hero-stage">
+            <TryQuestion onStart={primary} startLabel={startLabel} />
+            <span className="lp-hero-chip chip-a" aria-hidden>
+              <Pixel name="flame" size={18} color="#ff6b1a" /> mistakes get repaired
+            </span>
+            <span className="lp-hero-chip chip-b" aria-hidden>
+              <Pixel name="calendar-check" size={18} color="#141318" /> today, planned for you
+            </span>
+            <span className="lp-hero-cast" aria-hidden>
+              <span className="lp-cast-tile t1"><Pixel name="avatar-pip" size={52} /></span>
+              <span className="lp-cast-tile t2"><Pixel name="avatar-volt" size={58} /></span>
+              <span className="lp-cast-tile t3"><Pixel name="avatar-prism" size={52} /></span>
+            </span>
+          </div>
         </div>
-
-        <HeroStage />
-
-        <span className="lh-scroll-cue" aria-hidden>
-          <span className="lh-scroll-line" />
-          Scroll to open the desk
-        </span>
       </section>
 
-      {/* ---------------------------------------------------------- ticker */}
-      <div className="lh-ticker" aria-label="Subjects on the shelf">
-        <div className="lh-ticker-track">
+      {/* ----------------------------------------------------------- marquee */}
+      <div className="lp-marquee" aria-label="Topics you can study">
+        <div className="lp-marquee-track">
           {[0, 1].map((copy) => (
-            <div className="lh-ticker-row" key={copy} aria-hidden={copy === 1}>
-              {SUBJECTS.slice(0, 12).map((subject) => (
-                <span key={`${copy}-${subject.module}`}>
-                  {subject.module}
-                  <i />
-                </span>
+            <div className="lp-marquee-row" key={copy} aria-hidden={copy === 1}>
+              {MARQUEE_TOPICS.map((topic) => (
+                <span key={`${copy}-${topic}`}>{topic}<Pixel name="star" size={13} color="#141318" /></span>
               ))}
             </div>
           ))}
         </div>
       </div>
 
-      {/* --------------------------------------------------------- act II */}
-      <section className="lh-section lh-swarm" id="swarm">
-        <Reveal className="lh-section-head">
-          <p className="lh-kicker"><span>02</span> The swarm</p>
-          <div className="lh-head-row">
-            <h2>Four specialists.<br /><em>One plan.</em></h2>
-            <p>Each one does a single job, and each one hands the next a clean brief. That is why the plan survives a bad week.</p>
-          </div>
+      {/* ------------------------------------------------------------- tracks */}
+      <section className="lp-section lp-tracks" id="worlds">
+        <Reveal className="lp-section-head">
+          <p className="lp-kicker">Pick your track</p>
+          <h2>What are you<br />studying?</h2>
+          <p className="lp-section-sub">
+            Three complete syllabuses, each planned in order so you never wonder
+            what to study next. You can switch tracks any time.
+          </p>
         </Reveal>
-
-        <div className="lh-swarm-grid">
-          {SWARM.map((agent, index) => (
-            <article className="lh-agent-card" style={{ '--i': index } as React.CSSProperties}>
-              <div className="lh-agent-top">
-                <span className="lh-agent-icon"><agent.icon size={20} /></span>
-                <Pixel name={['emoji-robot', 'emoji-nerd', 'emoji-monocle', 'emoji-heart-eyes'][index] || 'emoji-smile'} size={26} animated />
-                <span className="lh-agent-index">0{index + 1}</span>
-              </div>
-              <span className="lh-agent-mark">{agent.mark}</span>
-              <h3>{agent.name}</h3>
-              <p>{agent.copy}</p>
-              <span className="lh-agent-role">{agent.role}</span>
-            </article>
-          ))}
-        </div>
-
-        <div className="lh-steps">
-          {STEPS.map((step) => (
-            <div className="lh-step" key={step.n}>
-              <span className="lh-step-n">{step.n}</span>
-              <b>{step.title}</b>
-              <p>{step.copy}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* -------------------------------------------------------- act III */}
-      <ProductTour />
-
-      {/* --------------------------------------------------------- act IV */}
-      <section className="lh-section lh-shelf" id="shelf">
-        <Reveal className="lh-section-head">
-          <p className="lh-kicker"><span>04</span> The shelf</p>
-          <div className="lh-head-row">
-            <h2>Every subject is<br /><em>a printed edition.</em></h2>
-            <p>Twelve plate families, two spot inks, twelve paper stocks. The same face on the shelf, the opened book and the chapter spine.</p>
-          </div>
-        </Reveal>
-        <div className="lh-parade">
-          <div className="lh-parade-track">
-            {[0, 1].map((copy) => (
-              <div className="lh-parade-row" key={copy} aria-hidden={copy === 1}>
-                {SUBJECTS.map((subject, index) => (
-                  <span className="lh-parade-book" key={`${copy}-${subject.module}`}>
-                    <BookCover
-                      module={subject.module}
-                      index={index}
-                      glyph=""
-                      universe={subject.universe}
-                      total={9}
-                      done={(index * 3) % 8}
-                      size="md"
-                    />
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="lh-parade-foot">
-          <span className="lh-mono">Plates · {SUBJECTS.length} subjects</span>
-          <span>Each cover is the same object you open in the app.</span>
-        </div>
-      </section>
-
-      {/* --------------------------------------------------------- worlds */}
-      <section className="lh-section lh-worlds" id="worlds">
-        <Reveal className="lh-section-head">
-          <p className="lh-kicker"><span>05</span> Three coasts</p>
-          <div className="lh-head-row">
-            <h2>Choose your coast.<br /><em>Change it any time.</em></h2>
-            <p>Every world has a complete syllabus, its own shelf and its own exam rhythm. Progress carries across.</p>
-          </div>
-        </Reveal>
-        <div className="lh-worlds-grid">
-          {UNIVERSES.map((universe, index) => (
-            <Reveal key={universe.id} delay={index * 0.07}>
-              <button type="button" className="lh-world" onClick={() => { void enterUniverse(universe.id); }}>
-                <span className="lh-world-top">
-                  <span className="lh-world-glyph">{universe.glyph}</span>
-                  <span className="lh-world-tag">{UNIVERSE_TAG[universe.id]}</span>
-                  <TranshumanAvatar id={['coffee', 'pondering', 'runner'][index] || 'pacheco'} size={52} className="lh-world-peep" />
-                </span>
-                <span className="lh-world-covers" aria-hidden>
-                  {UNIVERSE_BOOKS[universe.id].map((module, bookIndex) => (
-                    <span key={module} className={cx('lh-world-book', bookIndex === 1 && 'back')}>
-                      <BookCover module={module} index={index + bookIndex} glyph="" universe={universe.world} size="sm" />
+        <div className="lp-doors">
+          {UNIVERSES.map((universe, index) => {
+            const door = TRACK_DOORS[universe.id];
+            const count = counts[universe.id];
+            return (
+              <Reveal key={universe.id} delay={index * 0.08} className="lp-door-reveal">
+                <button
+                  type="button"
+                  className={cx('lp-door', door.tone)}
+                  onClick={() => { void enterUniverse(universe.id); }}
+                >
+                  <span className="lp-door-top">
+                    <span className="lp-door-glyph" aria-hidden>{universe.glyph}</span>
+                    <span className="lp-door-agent" aria-hidden>
+                      <Pixel name={['avatar-oracle', 'avatar-rivet', 'avatar-nova'][index] || 'avatar-pip'} size={46} />
                     </span>
-                  ))}
-                </span>
-                <b>{universe.title}</b>
-                <span className="lh-world-blurb">{universe.blurb}</span>
-                <span className="lh-world-foot">
-                  <span>
-                    {counts[universe.id] ? `${counts[universe.id]?.topics} topics · ${counts[universe.id]?.modules} subjects` : 'Full syllabus'}
                   </span>
-                  <span className="lh-world-enter">Enter <ArrowUpRight size={14} /></span>
-                </span>
-              </button>
+                  <b>{universe.title}</b>
+                  <span className="lp-door-who">{door.who}</span>
+                  <span className="lp-door-inside">
+                    {door.inside.map((subject) => <span key={subject}>{subject}</span>)}
+                  </span>
+                  <span className="lp-door-first">{door.first}</span>
+                  <span className="lp-door-foot">
+                    <span>{count ? `${count.topics} topics · ${count.modules} subjects` : 'Full syllabus'}</span>
+                    <span className="lp-door-enter">Start this track <ArrowUpRight size={15} aria-hidden /></span>
+                  </span>
+                </button>
+              </Reveal>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* --------------------------------------------------------------- loop */}
+      <section className="lp-section lp-loop" id="desk">
+        <div className="lp-loop-grid">
+          <Reveal className="lp-loop-copy">
+            <p className="lp-kicker light">How it works</p>
+            <h2>Learn it. Practice it.<br /><em>Fix it. Keep it.</em></h2>
+            <p className="lp-section-sub light">
+              One loop, repeated daily. Tap each step to see the actual surface —
+              a lesson, a drill, a repaired mistake, a flashcard, a mock.
+            </p>
+            <div className="lp-loop-tabs" role="tablist" aria-label="The study loop">
+              {LOOP.map((step, index) => (
+                <button
+                  key={step.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={loop === step.id}
+                  className={cx('lp-loop-tab', loop === step.id && 'active')}
+                  onClick={() => setLoop(step.id)}
+                >
+                  <span className="lp-loop-num">0{index + 1}</span>
+                  <step.icon size={17} aria-hidden />
+                  {step.label}
+                </button>
+              ))}
+            </div>
+            <div className="lp-loop-text" aria-live="polite">
+              <h3>{activeLoop.title}</h3>
+              <p>{activeLoop.copy}</p>
+            </div>
+          </Reveal>
+          <Reveal delay={0.1} className="lp-loop-stage">
+            <div className="lp-loop-window">
+              <div className="lp-loop-bar" aria-hidden>
+                <span className="lp-loop-dots"><i /><i /><i /></span>
+                <span className="lp-loop-url">eduswarm · {activeLoop.label.toLowerCase()}</span>
+                <Pixel name="emoji-nerd" size={18} />
+              </div>
+              <motion.div
+                key={loop}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
+              >
+                <LoopPanel id={loop} />
+              </motion.div>
+            </div>
+            <span className="lp-loop-sticker" aria-hidden>
+              <Pixel name="hand-point-up" size={26} /> tap the steps
+            </span>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------- inside */}
+      <section className="lp-section lp-inside" id="shelf">
+        <Reveal className="lp-section-head">
+          <p className="lp-kicker">What’s inside</p>
+          <h2>Everything a study<br />day needs. <em>Nothing it doesn’t.</em></h2>
+        </Reveal>
+        <div
+          className="lp-bento"
+          ref={bentoRef}
+          onPointerMove={(event) => {
+            bentoRef.current?.querySelectorAll<HTMLElement>('.lp-card').forEach((card) => {
+              const rect = card.getBoundingClientRect();
+              card.style.setProperty('--mx', `${event.clientX - rect.left}px`);
+              card.style.setProperty('--my', `${event.clientY - rect.top}px`);
+            });
+          }}
+        >
+          {INSIDE.map((item, index) => (
+            <Reveal key={item.title} delay={(index % 3) * 0.06} className={cx('lp-bento-reveal', (index === 0 || index === 5) && 'wide')}>
+              <article className={cx('lp-card', item.tone)}>
+                <InsideArt art={item.art} />
+                <span className="lp-card-icon"><item.icon size={19} aria-hidden /></span>
+                <h3>{item.title}</h3>
+                <p>{item.copy}</p>
+              </article>
             </Reveal>
           ))}
         </div>
+        <Reveal className="lp-ask-strip">
+          <MessageCircleQuestion size={22} aria-hidden />
+          <p>
+            <b>Bring the topic you keep avoiding.</b> One short lesson, a few
+            questions, and tomorrow’s plan adjusts around what you missed.
+          </p>
+          <button type="button" className="lp-ask-cta" onClick={primary}>
+            {startLabel} <ArrowRight size={15} aria-hidden />
+          </button>
+        </Reveal>
       </section>
 
-      {/* --------------------------------------------------------- finale */}
-      <section className="lh-finale lh-dark">
-        <div className="lh-finale-inner">
-          <Reveal className="lh-finale-copy">
-            <p className="lh-kicker light"><span>06</span> The invitation</p>
-            <h2>Your next chapter<br /><em>is already planned.</em></h2>
-            <p>Start with today. The shelf, the drills and your companion are waiting on the other side.</p>
-            <div className="lh-actions">
-              <Magnetic>
-                <Button size="lg" onClick={primary} iconRight={<ArrowRight size={18} />}>
-                  {user ? 'Open app' : 'Start free'}
-                </Button>
-              </Magnetic>
-              <a className="lh-ghost-btn light" href="#desk">Tour the desk <ArrowRight size={15} /></a>
-            </div>
-            <small className="lh-finale-note">Free to start · no card · GATE CSE, full-stack and AI/ML</small>
-          </Reveal>
-          <div className="lh-finale-shelf" aria-hidden>
-            {['Operating Systems', 'Discrete Mathematics', 'Transformers'].map((module, index) => (
-              <span key={module} className={cx('lh-finale-book', `b${index}`)}>
-                <BookCover module={module} index={index * 3} glyph="" universe={index === 2 ? 'AI / ML' : 'GATE CSE'} total={9} done={index + 2} />
-              </span>
-            ))}
-            <span className="lh-finale-note-card">
-              <span className="lh-live-dot" /> Nova is holding page 04
-            </span>
-            <TranshumanAvatar id="pondering" size={92} emoji="emoji-monocle" className="lh-finale-peep" label="Pondering, a transhuman character" />
-            <PeelSticker emoji="emoji-stars" label="Boss level" sub="tap to peel" tone="#7fe3b1" className="lh-finale-peel" />
-            <span className="lh-finale-scene" aria-hidden>
-              <TranshumanAvatar id="kiddo" size={64} />
-              <TranshumanAvatar id="plants" size={64} />
-              <TranshumanAvatar id="groceries" size={64} />
-            </span>
-          </div>
+      {/* -------------------------------------------------------------- swarm */}
+      <section className="lp-section lp-swarm" id="swarm">
+        <Reveal className="lp-section-head">
+          <p className="lp-kicker light">The swarm</p>
+          <h2>Six specialists write<br />every chapter. <em>You just study.</em></h2>
+          <p className="lp-section-sub light">
+            EduSwarm’s AI is not one chatbot doing everything. It is a pipeline:
+            each specialist does one job and hands the next a clean brief — and a
+            fact-checker stands between the writing and you.
+          </p>
+        </Reveal>
+        <div className="lp-beam" aria-hidden>
+          <svg viewBox="0 0 1200 24" preserveAspectRatio="none" focusable="false">
+            <path className="lp-beam-track" d="M0 12 H1200" />
+            <path className="lp-beam-pulse" d="M0 12 H1200" />
+          </svg>
         </div>
-        <footer className="lh-footer">
-          <span className="lh-footer-brand"><span className="lh-nav-mark" aria-hidden><span /></span> eduSwarm</span>
-          <span>Lessons, drills and mocks — planned around what is due.</span>
-          <span className="lh-footer-links">
+        <ol className="lp-stages">
+          {SWARM_STAGES.map((stage, index) => (
+            <li key={stage.name} className="lp-stage">
+              <span className="lp-stage-pixel"><Pixel name={stage.pixel} size={44} /></span>
+              <span className="lp-stage-num">0{index + 1}</span>
+              <b>{stage.name}</b>
+              <span className="lp-stage-role">{stage.role}</span>
+              <p>{stage.copy}</p>
+            </li>
+          ))}
+        </ol>
+        <Reveal className="lp-swarm-note">
+          <Flame size={18} aria-hidden />
+          <p>
+            And when you are the one answering, the same swarm marks your drills,
+            files your mistakes, and re-plans tomorrow around what is due.
+          </p>
+        </Reveal>
+      </section>
+
+      {/* ---------------------------------------------------- honest + FAQ */}
+      <section className="lp-section lp-honest">
+        <div className="lp-honest-grid">
+          <Reveal className="lp-honest-copy">
+            <p className="lp-kicker">Honest bit</p>
+            <h2>No reviews yet.<br /><em>We haven’t launched.</em></h2>
+            <p>
+              EduSwarm is in pre-launch. There are no testimonials to show you and
+              we are not going to invent any. What exists is the product above —
+              lessons, practice, flashcards, mistake repair and mocks across
+              three tracks, still being completed.
+            </p>
+            <p>
+              Try the question at the top, look around as a guest, and judge it
+              yourself. The first learners will fill this wall.
+            </p>
+            <div className="lp-notes" aria-hidden>
+              <span className="lp-note n1">your review here?</span>
+              <span className="lp-note n2">first mock: ___ / 100</span>
+              <span className="lp-note n3">streak starts today</span>
+            </div>
+          </Reveal>
+          <Reveal delay={0.08} className="lp-faq">
+            {FAQS.map((faq) => (
+              <details key={faq.q} className="lp-faq-item">
+                <summary>
+                  {faq.q}
+                  <ChevronDown size={18} aria-hidden />
+                </summary>
+                <p>{faq.a}</p>
+              </details>
+            ))}
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------- finale */}
+      <section className="lp-finale">
+        <div className="lp-finale-mesh" aria-hidden />
+        <div className="lp-finale-copy">
+          <p className="lp-kicker light">Your move</p>
+          <h2>Your next study session<br />starts with <em>one question.</em></h2>
+          <p>
+            Pick a track, read one short lesson, answer a few questions.
+            That is a study day — EduSwarm plans the next one for you.
+          </p>
+          <div className="lp-actions center">
+            <Magnetic>
+              <button type="button" className="lp-cta" onClick={primary}>
+                {startLabel} <ArrowRight size={18} aria-hidden />
+              </button>
+            </Magnetic>
+            <a className="lp-cta-ghost light" href="#worlds">See the tracks</a>
+          </div>
+          {!user && (
+            <button type="button" className="lp-guest light" onClick={() => { void enterGuest(); }}>
+              or continue without an account <ArrowRight size={13} aria-hidden />
+            </button>
+          )}
+          <small className="lp-finale-note">Pre-launch · no card · 3 tracks, one study home</small>
+        </div>
+        <div className="lp-finale-cast" aria-hidden>
+          {SWARM_STAGES.map((stage) => (
+            <span key={stage.name} className="lp-finale-tile">
+              <Pixel name={stage.pixel} size={62} />
+            </span>
+          ))}
+        </div>
+        <footer className="lp-footer">
+          <span className="lp-brand">
+            <span className="lp-brand-mark" aria-hidden><LogoMark /></span>
+            eduSwarm
+          </span>
+          <span>Learn by answering — lessons, drills and mocks, planned around what is due.</span>
+          <span className="lp-footer-links">
+            <a href="#worlds">Tracks</a>
+            <a href="#desk">How it works</a>
+            <a href="#shelf">What’s inside</a>
             <a href="#swarm">The swarm</a>
-            <a href="#shelf">Subjects</a>
-            <a href="#worlds">Goals</a>
           </span>
         </footer>
       </section>
