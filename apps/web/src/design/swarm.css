@@ -952,6 +952,15 @@
     to { opacity: 1; transform: rotateX(0deg) translateY(0); }
   }
   @media (prefers-reduced-motion: reduce) { .mw-flip { animation: none; } }
+  /* Reader pager: in-flow at the end of the section (was a fixed centered
+     floating card covering the text). Next button only — no swipe paging. */
+  .read6-bar {
+    position: static; transform: none; width: 100%;
+    margin-top: 20px; box-shadow: var(--shadow-xs);
+    order: 3;
+  }
+  @media (min-width: 721px) { .read6-bar { width: 100%; } }
+  .page:has(.read6-bar) { padding-bottom: var(--s-8); }
 
 
   /* ------------------------------------------------- consistency fixes (user review) */

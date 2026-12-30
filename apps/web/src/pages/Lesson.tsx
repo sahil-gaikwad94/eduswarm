@@ -36,7 +36,6 @@ export function Lesson() {
   const { selected, pack, job, jobError, topics, completed, mastery, guest, start, activateEdition, complete, choose, navigate, requireAccount, clearJobError, openChat, companionName, setImmersive } = useApp();
   const { toast } = useToast();
   const articleRef = useRef<HTMLElement>(null);
-  const touchXRef = useRef<number | null>(null);
   const completeRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [editions, setEditions] = useState<any[]>([]);
@@ -605,15 +604,7 @@ export function Lesson() {
             </div>
           </aside>
 
-          <article className={cx('chapter-main', `read-${readSize}`)} data-turn={turn} ref={articleRef} onMouseUp={captureSelection} onKeyUp={captureSelection}
-            onTouchStart={(event) => { touchXRef.current = event.touches[0]?.clientX ?? null; }}
-            onTouchEnd={(event) => {
-              const startX = touchXRef.current; touchXRef.current = null;
-              const endX = event.changedTouches[0]?.clientX;
-              if (startX === null || endX === undefined) return;
-              const delta = endX - startX;
-              if (delta < -56) nextPage(); else if (delta > 56) prevPage();
-            }}>
+          <article className={cx('chapter-main', `read-${readSize}`)} data-turn={turn} ref={articleRef} onMouseUp={captureSelection} onKeyUp={captureSelection}>
             {active < sections.length && (
               <>
               <div className="reader-mobile-bar" aria-label="Reader controls">
