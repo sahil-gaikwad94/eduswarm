@@ -14,7 +14,7 @@ import { cx } from '../lib/format';
 import { CodeBlock, Mermaid, RichText } from './RichText';
 import { flashcardsOf, selectedFlashcards } from '../lib/flashcards';
 import { diffLines, diffStats } from '../features/craft/build/diff';
-import { callWebMcpTool, hasWebMcpTool, requestProposeFileEdit } from '../lib/webMcpRegistry';
+import { callWebMcpTool, hasWebMcpTool } from '../lib/webMcpRegistry';
 import { haptic } from '../lib/haptics';
 
 export { flashcardsOf, selectedFlashcards } from '../lib/flashcards';
@@ -519,9 +519,13 @@ export function FlashcardsConfirmWidget({
 
 /* ------------------------------------------------------------ file edit */
 
-/** Inline ghost-diff proposal: Accept applies through the WebMCP registry. */
+/**
+ * Inline ghost-diff proposal. "Show in editor" registers the proposal with
+ * the workspace, which presents it as a ghost diff; the edit is applied
+ * ONLY when the learner accepts it in the editor. Nothing here writes.
+ */
 export function FileEditWidget({ widget }: { widget: ChatWidget }) {
-  const [state, setState] = useState<'idle' | 'done' | 'dismissed'>('idle');
+  const [state, setState] = useState<'idle' | 'shown' | 'dismissed' | 'unavailable'>('idle');
   const path = String(widget.path || 'file');
   const before = String(widget.before || '');
   const after = String(widget.after || '');
@@ -529,19 +533,23 @@ export function FileEditWidget({ widget }: { widget: ChatWidget }) {
   const stats = diffStats(lines);
   const changed = lines.filter((l) => l.kind !== 'same').slice(0, 24);
 
-  const apply = async () => {
-    const payload = { path, before, after, action: 'apply' };
+  const showInEditor = async () => {
+    const payload = { path, before, after, ...(widget.expectedHash ? { expectedHash: String(widget.expectedHash) } : {}) };
+    if (!hasWebMcpTool('propose_file_edit')) {
+      // No active workspace editor owns this file — say so instead of
+      // dispatching an event nobody hears and claiming success.
+      setState('unavailable');
+      return;
+    }
     try {
-      if (hasWebMcpTool('propose_file_edit')) {
-        await callWebMcpTool('propose_file_edit', payload);
-      } else {
-        requestProposeFileEdit({ path, before, after });
-      }
-      setState('done');
+      const result = await callWebMcpTool('propose_file_edit', payload) as { status?: string } | null;
+      // Only an actual ghost-diff presentation counts as shown — stale,
+      // not-found, not-active and editor-unavailable are all failures here.
+      if (result?.status !== 'proposed') { setState('unavailable'); return; }
+      setState('shown');
       haptic('success');
     } catch {
-      requestProposeFileEdit({ path, before, after });
-      setState('done');
+      setState('unavailable');
     }
   };
 
@@ -558,13 +566,15 @@ export function FileEditWidget({ widget }: { widget: ChatWidget }) {
           <span key={i} className={`is-${line.kind}`}>{line.kind === 'add' ? '+' : '-'}{line.text}{'\n'}</span>
         )) : 'No textual change.'}
       </pre>
-      {state === 'done' ? (
-        <p className="chat-widget-note chat-widget-receipt" role="status"><Check size={13} /> Applied to {path} (+{stats.added} −{stats.removed}).</p>
+      {state === 'shown' ? (
+        <p className="chat-widget-note chat-widget-receipt" role="status"><Check size={13} /> Diff shown in the editor for {path} — it applies only when you accept it there (+{stats.added} −{stats.removed} proposed). Nothing is saved yet.</p>
       ) : state === 'dismissed' ? (
         <p className="chat-widget-note" role="status">Suggestion dismissed — nothing changed.</p>
+      ) : state === 'unavailable' ? (
+        <p className="chat-widget-note chat-widget-error" role="alert">This diff could not be shown — the file may have changed since it was proposed, or no editor is listening here. Nothing was changed.</p>
       ) : (
         <div className="chat-widget-actions">
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => void apply()}>Accept edit</button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void showInEditor()}>Show in editor</button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setState('dismissed')}>Reject</button>
         </div>
       )}

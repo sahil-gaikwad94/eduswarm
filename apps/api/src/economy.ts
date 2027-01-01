@@ -350,7 +350,7 @@ export async function computeProfileStats(store: Store, user: StoredUser): Promi
     } else if (kind === 'build_commit') {
       stats.commits_shipped += 1;
       if (raw.cleanFirstPush === true) stats.clean_first_pushes += 1;
-      if (raw.cleanFirstPush === true && raw.checksPassed !== false) stats.build_commits_clean += 1;
+      if (raw.cleanFirstPush === true && raw.checksPassed === true) stats.build_commits_clean += 1;
       if (Number(raw.viewportWidth) > 0 && Number(raw.viewportWidth) < 768) stats.phone_commits += 1;
     } else if (kind === 'bug_autopsy') {
       stats.bugs_runs += 1;
@@ -852,8 +852,10 @@ export async function recordBuildCommit(
 ): Promise<CompleteResult> {
   const nowMs = input.nowMs ?? Date.now();
   const time = classifyActivityTime(nowMs, input.tzOffsetMinutes);
-  const diffNonEmpty = input.diffNonEmpty !== false;
-  const checksPassed = input.checksPassed !== false;
+  // Strict: omitted evidence is NOT passing evidence. Callers must produce
+  // an actual run record before a commit can qualify for economy credit.
+  const diffNonEmpty = input.diffNonEmpty === true;
+  const checksPassed = input.checksPassed === true;
   const cleanFirstPush = input.cleanFirstPush === true;
   const viewportWidth = Math.max(0, Math.round(Number(input.viewportWidth ?? 0) || 0));
   const qualified = diffNonEmpty && checksPassed;

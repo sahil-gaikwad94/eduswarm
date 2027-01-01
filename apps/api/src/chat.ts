@@ -41,6 +41,10 @@ import type {
   Store, StoredAgentMemory, StoredChatAttachment, StoredChatAttachmentKind, StoredChatMessage,
   StoredChatSession, StoredLearnerProfile, StoredSandboxDemo, StoredUser,
 } from './store.js';
+import {
+  appendTaskEvent, buildTaskRecord, transitionTask,
+  type AgentTaskKind, type TaskRepository,
+} from './tasks.js';
 
 const MODES = new Set(['coach', 'solve', 'quiz']);
 const MAX_MESSAGE_CHARS = 4000;
@@ -137,6 +141,8 @@ type ChatDeps = {
   actionSecret?: string;
   /** Shared goal rule (item 3, wired by server.ts to avoid an import cycle). */
   goalFor?: (user: StoredUser, explicit?: string) => string;
+  /** Durable task records (Phase 3): best-effort turn audit; absent = skip. */
+  getTaskRepo?: () => Promise<TaskRepository | null>;
 };
 
 const PENDING_ACTION_TTL_MS = 15 * 60 * 1000;
@@ -176,7 +182,24 @@ function modeOf(value: unknown, fallback = 'coach'): string {
 export type ClientToolOutcome = {
   callId: string; passed: boolean; stdout: string; stderr: string;
   durationMs: number; checksPassed?: number; checksTotal?: number;
+  /** Generalized bridge fields (workspace tools): name, success, payload. */
+  tool?: string;
+  ok?: boolean;
+  data?: unknown;
+  error?: string;
 };
+
+/** Browser capabilities the API may relay. Anything else is refused. */
+export const BROWSER_CLIENT_TOOLS = new Set([
+  'run_in_browser_sandbox',
+  'list_workspace_files',
+  'read_workspace_file',
+  'highlight_lines',
+  'propose_file_edit',
+  'apply_workspace_edit',
+  'create_workspace_file',
+  'run_workspace_tests',
+]);
 
 type PendingToolCall = {
   ownerId: string; sessionId: string;
@@ -187,7 +210,7 @@ type PendingToolCall = {
 const pendingToolCalls = new Map<string, PendingToolCall>();
 export const CLIENT_TOOL_TIMEOUT_MS = 12_000;
 
-function waitForClientTool(ownerId: string, sessionId: string, callId: string, timeoutMs = CLIENT_TOOL_TIMEOUT_MS): Promise<ClientToolOutcome | null> {
+export function waitForClientTool(ownerId: string, sessionId: string, callId: string, timeoutMs = CLIENT_TOOL_TIMEOUT_MS): Promise<ClientToolOutcome | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       pendingToolCalls.delete(callId);
@@ -207,18 +230,119 @@ export function resolveClientTool(ownerId: string, sessionId: string, callId: st
   return true;
 }
 
-function sanitizeToolOutcome(raw: any): ClientToolOutcome | null {
+/** Secret-shaped values must never relay back to the model or Redis logs. */
+const SECRET_PATTERNS: Array<{ re: RegExp; keepPrefix?: boolean }> = [
+  { re: /sk-[A-Za-z0-9_-]{8,}/g },
+  { re: /gh[pousr]_[A-Za-z0-9]{10,}/g },
+  { re: /AIza[0-9A-Za-z_-]{12,}/g },
+  { re: /Bearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi },
+  { re: /((?:api[_-]?key|access[_-]?token|secret|password)\s*[:=]\s*)([^\s,;]+)/gi, keepPrefix: true },
+];
+
+export function redactSecrets(text: string): string {
+  let out = String(text || '');
+  for (const { re, keepPrefix } of SECRET_PATTERNS) {
+    out = keepPrefix ? out.replace(re, '$1[redacted]') : out.replace(re, '[redacted]');
+  }
+  return out;
+}
+
+function redactOutcomeData(value: unknown, depth = 0): unknown {
+  if (depth > 4) return undefined;
+  if (typeof value === 'string') return redactSecrets(value);
+  if (Array.isArray(value)) return value.slice(0, 30).map((v) => redactOutcomeData(v, depth + 1));
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>).slice(0, 40)) {
+      const cleaned = redactOutcomeData(v, depth + 1);
+      if (cleaned !== undefined) out[k] = cleaned;
+    }
+    return out;
+  }
+  return value;
+}
+
+export function sanitizeToolOutcome(raw: any): ClientToolOutcome | null {
   const callId = String(raw?.callId || '').replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 120);
   if (!callId) return null;
+  // Generalized payloads (workspace tools) ride in `data`, size-bounded by
+  // a JSON round-trip so nothing unserializable or oversized crosses.
+  let data: unknown;
+  if (raw?.data !== undefined) {
+    try {
+      const encoded = JSON.stringify(raw.data);
+      if (encoded && encoded.length <= 16_000) data = redactOutcomeData(JSON.parse(encoded));
+    } catch { data = undefined; }
+  }
+  const tool = typeof raw?.tool === 'string' && BROWSER_CLIENT_TOOLS.has(raw.tool) ? raw.tool : undefined;
   return {
     callId,
     passed: raw?.passed === true,
-    stdout: String(raw?.stdout || '').slice(0, 8000),
-    stderr: String(raw?.stderr || '').slice(0, 4000),
+    stdout: redactSecrets(String(raw?.stdout || '')).slice(0, 8000),
+    stderr: redactSecrets(String(raw?.stderr || '')).slice(0, 4000),
     durationMs: Math.max(0, Math.min(120_000, Number(raw?.durationMs) || 0)),
     ...(Number.isFinite(Number(raw?.checksPassed)) ? { checksPassed: Math.max(0, Math.min(64, Math.round(Number(raw.checksPassed)))) } : {}),
     ...(Number.isFinite(Number(raw?.checksTotal)) ? { checksTotal: Math.max(0, Math.min(64, Math.round(Number(raw.checksTotal)))) } : {}),
+    ...(tool ? { tool } : {}),
+    ...(typeof raw?.ok === 'boolean' ? { ok: raw.ok } : {}),
+    ...(data !== undefined ? { data } : {}),
+    ...(typeof raw?.error === 'string' && raw.error ? { error: redactSecrets(raw.error).slice(0, 500) } : {}),
   };
+}
+
+/** Per-tool request sanitization: only known fields, bounded, typed. */
+function sanitizeClientToolArgs(tool: string, raw: any): Record<string, unknown> {
+  const args = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  if (tool === 'run_in_browser_sandbox') {
+    return {
+      language: ['python', 'javascript', 'sql'].includes(String(args.language || '').toLowerCase())
+        ? String(args.language).toLowerCase() : 'python',
+      code: String(args.code || '').slice(0, 8000),
+    };
+  }
+  const out: Record<string, unknown> = {
+    path: String(args.path || '').slice(0, 300),
+  };
+  if (typeof args.before === 'string') out.before = args.before.slice(0, 16_000);
+  if (typeof args.after === 'string') out.after = args.after.slice(0, 16_000);
+  if (typeof args.oldString === 'string') out.oldString = args.oldString.slice(0, 20_000);
+  if (typeof args.newString === 'string') out.newString = args.newString.slice(0, 20_000);
+  if (typeof args.content === 'string') out.content = args.content.slice(0, 40_000);
+  if (args.replaceAll === true) out.replaceAll = true;
+  if (typeof args.message === 'string') out.message = args.message.slice(0, 500);
+  if (typeof args.expectedHash === 'string') out.expectedHash = args.expectedHash.slice(0, 80);
+  for (const key of ['fromLine', 'toLine'] as const) {
+    const n = Number(args[key]);
+    if (Number.isFinite(n)) out[key] = Math.max(1, Math.min(1_000_000, Math.round(n)));
+  }
+  return out;
+}
+
+export type ClientToolRequestResolution =
+  | { ok: true; callId: string; tool: string; args: Record<string, unknown>; usable: boolean }
+  | { ok: false; callId: string | null; reason: string };
+
+/**
+ * Pure bridge-request validator (Phase 7 hardening): allowlist + per-tool
+ * arg sanitization + usability. Unsupported tools must FAIL FAST (the pump
+ * publishes an error) instead of leaving the runtime paused until timeout —
+ * including tool names a prompt-injected source might try to smuggle in.
+ * Legacy sandbox requests (no tool field, args.code present) still resolve.
+ */
+export function resolveClientToolRequest(data: any): ClientToolRequestResolution {
+  const callId = String(data?.callId || '').replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 120);
+  if (!callId) return { ok: false, callId: null, reason: 'missing_call_id' };
+  const requestedTool = String(data?.tool || '');
+  const tool = BROWSER_CLIENT_TOOLS.has(requestedTool)
+    ? requestedTool
+    : (data?.args?.code ? 'run_in_browser_sandbox' : null);
+  if (!tool) return { ok: false, callId, reason: 'unsupported_tool' };
+  const args = sanitizeClientToolArgs(tool, data?.args);
+  const PATHLESS_TOOLS = new Set(['run_workspace_tests', 'list_workspace_files']);
+  const usable = tool === 'run_in_browser_sandbox'
+    ? Boolean(args.code)
+    : PATHLESS_TOOLS.has(tool) || Boolean(args.path);
+  return { ok: true, callId, tool, args, usable };
 }
 
 type VerificationProofRecord = ClientToolOutcome & { language: string; code: string };
@@ -1556,6 +1680,35 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     let runtimeErrorReason = '';
     let runtimeStatus: number | null = null;
     let runtimeFetchFailed = false;
+    // Durable turn task (Phase 3): created lazily on the first client-tool
+    // call of the turn and closed at turn end. BEST-EFFORT by design — a
+    // task-store failure is logged, never allowed to break the reply.
+    let turnTaskId: string | null = null;
+    const ensureTurnTask = async (tool: string): Promise<TaskRepository | null> => {
+      if (turnTaskId) {
+        try { return (await deps.getTaskRepo?.()) ?? null; } catch { return null; }
+      }
+      try {
+        const repo = (await deps.getTaskRepo?.()) ?? null;
+        if (!repo) return null;
+        const workspaceTool = ['read_workspace_file', 'highlight_lines', 'propose_file_edit', 'run_workspace_tests'].includes(tool);
+        const kind: AgentTaskKind = workspaceTool ? 'build_implement' : 'read_explain';
+        turnTaskId = randomUUID();
+        await repo.create(buildTaskRecord({
+          id: turnTaskId, ownerId: user.id, kind, surface: 'companion', status: 'running',
+          sessionId: session.id, idempotencyKey: `chat-turn:${turnTaskId}`, now: now(),
+        }));
+        return repo;
+      } catch (error) {
+        console.error({ kind: 'turn_task_create_failed', ownerId: user.id, sessionId: session.id, error: String((error as Error)?.message || error).slice(0, 240) });
+        return null;
+      }
+    };
+    const recordTurnTask = async (repo: TaskRepository | null, type: string, payload?: Record<string, unknown>) => {
+      if (!repo || !turnTaskId) return;
+      try { await appendTaskEvent(repo, user.id, turnTaskId, type, payload || {}, now()); }
+      catch { /* audit is additive */ }
+    };
     const callRuntime = deps.runtimeFetch || (async (input: string, init: RequestInit = {}) => {
       const runtimeSecret = (process.env.AGENT_RUNTIME_SECRET || process.env.RUNTIME_SECRET || '').trim();
       const headers = new Headers(init.headers || {});
@@ -1619,22 +1772,81 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
             widgets.push(widget);
           }
           if (event === 'client_tool_request') {
-            // CodeAct pause: forward to the browser, then hold this pump
-            // (12s cap) until POST tool-result resolves — the runtime stays
-            // paused on its Redis subscription meanwhile and self-repairs.
-            const rawArgs = (data?.args && typeof data.args === 'object') ? data.args : {};
-            const callId = String(data?.callId || '').replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 120);
-            const code = String(rawArgs.code || '').slice(0, 8000);
-            const language = ['python', 'javascript', 'sql'].includes(String(rawArgs.language || '').toLowerCase())
-              ? String(rawArgs.language).toLowerCase() : 'python';
-            if (callId && code) {
-              const waiting = waitForClientTool(user.id, session.id, callId);
-              send('client_tool_request', { type: 'client_tool_request', callId, tool: 'run_in_browser_sandbox', args: { language, code } });
-              const outcome = await waiting;
-              if (outcome) {
-                const proof: VerificationProofRecord = { ...outcome, language, code };
-                if (!verifications.some((v) => v.callId === callId)) verifications.push(proof);
-                send('verification', { type: 'verification', ...proof });
+            // Client-tool pause: forward an ALLOWLISTED request to the
+            // browser, then hold this pump (per-tool timeout) until POST
+            // tool-result resolves — the runtime stays paused on its Redis
+            // subscription meanwhile. Sandbox verifications keep their
+            // proof-chip flow; workspace tools return structured data the
+            // runtime observes. Unusable requests fail FAST via a published
+            // error instead of leaving the runtime paused until timeout.
+            const resolved = resolveClientToolRequest(data);
+            if (!resolved.ok) {
+              // Unsupported/malformed tool (e.g. smuggled by injected
+              // content): fail fast so the runtime observes an honest error
+              // instead of pausing until timeout.
+              if (resolved.callId) {
+                try {
+                  await store.publishToolResult?.(resolved.callId, {
+                    callId: resolved.callId, ok: false,
+                    error: `client tool request rejected: ${resolved.reason}`,
+                  });
+                } catch { /* runtime will time out on its own if relay is down */ }
+              }
+              return;
+            }
+            const { callId, tool, args, usable } = resolved;
+            {
+              if (usable) {
+                // Test runs bundle + execute a whole project in the browser;
+                // the 12s sandbox cap is far too tight for them on slow devices.
+                const toolTimeoutMs = tool === 'run_workspace_tests' ? 60_000 : CLIENT_TOOL_TIMEOUT_MS;
+                const taskRepo = await ensureTurnTask(tool);
+                await recordTurnTask(taskRepo, 'tool_requested', {
+                  tool, callId,
+                  ...(typeof args.path === 'string' && args.path ? { path: args.path } : {}),
+                  ...(typeof args.language === 'string' ? { language: args.language } : {}),
+                });
+                const waiting = waitForClientTool(user.id, session.id, callId, toolTimeoutMs);
+                send('client_tool_request', { type: 'client_tool_request', callId, tool, args });
+                const outcome = await waiting;
+                if (outcome && tool === 'run_in_browser_sandbox') {
+                  const proof: VerificationProofRecord = { ...outcome, language: String(args.language), code: String(args.code) };
+                  if (!verifications.some((v) => v.callId === callId)) verifications.push(proof);
+                  send('verification', { type: 'verification', ...proof });
+                } else if (outcome) {
+                  send('client_tool_result', {
+                    type: 'client_tool_result', callId, tool,
+                    ok: outcome.ok ?? outcome.passed,
+                    data: outcome.data ?? null,
+                    ...(outcome.error ? { error: outcome.error } : {}),
+                  });
+                }
+                if (!outcome) {
+                  await recordTurnTask(taskRepo, 'tool_failed', { tool, reason: 'timeout', timeoutMs: toolTimeoutMs });
+                } else {
+                  const ok = outcome.ok ?? outcome.passed;
+                  await recordTurnTask(taskRepo, ok ? 'tool_succeeded' : 'tool_failed', {
+                    tool, ...(outcome.tool ? { reportedTool: outcome.tool } : {}),
+                    ...(outcome.error ? { error: outcome.error } : {}),
+                  });
+                  if (tool === 'run_in_browser_sandbox') {
+                    await recordTurnTask(taskRepo, 'evidence_recorded', {
+                      passed: outcome.passed,
+                      ...(outcome.checksPassed !== undefined ? { checksPassed: outcome.checksPassed } : {}),
+                      ...(outcome.checksTotal !== undefined ? { checksTotal: outcome.checksTotal } : {}),
+                      evidenceLevel: 'client_run',
+                    });
+                  }
+                }
+              } else {
+                const taskRepo = await ensureTurnTask(tool);
+                await recordTurnTask(taskRepo, 'tool_failed', { tool, reason: 'rejected_missing_arguments' });
+                try {
+                  await store.publishToolResult?.(callId, {
+                    callId, tool, ok: false,
+                    error: `client tool request rejected: ${tool ? 'missing required arguments' : 'unsupported tool'}`,
+                  });
+                } catch { /* runtime will time out on its own if relay is down */ }
               }
             }
             return;
@@ -1707,9 +1919,22 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
         if (localRoute.needsVerification && localRoute.verification && !stopped) {
           const spec = extractVerificationSpecLocal(content || targetUser.content || '') || localRoute.verification;
           const callId = randomUUID();
+          const taskRepo = await ensureTurnTask('run_in_browser_sandbox');
+          await recordTurnTask(taskRepo, 'tool_requested', { tool: 'run_in_browser_sandbox', callId, language: spec.language });
           const waiting = waitForClientTool(user.id, session.id, callId);
           send('client_tool_request', { type: 'client_tool_request', callId, tool: 'run_in_browser_sandbox', args: { language: spec.language, code: spec.code } });
           const outcome = await waiting;
+          if (!outcome) {
+            await recordTurnTask(taskRepo, 'tool_failed', { tool: 'run_in_browser_sandbox', reason: 'timeout' });
+          } else {
+            await recordTurnTask(taskRepo, outcome.passed ? 'tool_succeeded' : 'tool_failed', { tool: 'run_in_browser_sandbox' });
+            await recordTurnTask(taskRepo, 'evidence_recorded', {
+              passed: outcome.passed,
+              ...(outcome.checksPassed !== undefined ? { checksPassed: outcome.checksPassed } : {}),
+              ...(outcome.checksTotal !== undefined ? { checksTotal: outcome.checksTotal } : {}),
+              evidenceLevel: 'client_run',
+            });
+          }
           if (outcome) {
             const proof: VerificationProofRecord = { ...outcome, language: spec.language, code: spec.code };
             verifications.push(proof);
@@ -1787,6 +2012,20 @@ export function registerChatRoutes(app: Express, deps: ChatDeps) {
     }
 
     generationDone = true;
+    // Close the durable turn task (best-effort; audit only).
+    if (turnTaskId) {
+      try {
+        const repo = (await deps.getTaskRepo?.()) ?? null;
+        if (repo) {
+          const to = stopped ? 'paused' : (answer.trim() || sandboxDemos.length ? 'completed' : 'failed');
+          await transitionTask(repo, user.id, turnTaskId, to, {
+            now: now(),
+            ...(to === 'failed' && runtimeErrorReason ? { error: runtimeErrorReason } : {}),
+            payload: { stopped },
+          });
+        }
+      } catch { /* audit is additive */ }
+    }
     if (deps.onTurnComplete && answer.trim()) {
       try {
         await deps.onTurnComplete({

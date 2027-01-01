@@ -28,9 +28,12 @@ const TIMEOUT_BY_LANGUAGE: Record<SandboxLanguage, number> = {
   sql: 5_000,
 };
 
-function inferChecks(code: string, passed: boolean, testCount?: number): { checksPassed: number; checksTotal: number } {
-  if (typeof testCount === 'number' && testCount > 0) {
-    return { checksTotal: testCount, checksPassed: passed ? testCount : Math.max(0, testCount - 1) };
+function inferChecks(code: string, passed: boolean, actual?: { passedCount: number; total: number }): { checksPassed: number; checksTotal: number } {
+  // Real per-test results win. The old fallback INVENTED `total - 1` passes
+  // on failure — a number nobody measured. Without actual results we only
+  // claim the full count on a clean pass, else zero.
+  if (actual && actual.total > 0) {
+    return { checksTotal: actual.total, checksPassed: actual.passedCount };
   }
   const asserts = (String(code || '').match(/^\s*(assert\b|test\s*\()/gm) || []).length;
   const total = Math.max(1, asserts);
@@ -43,7 +46,10 @@ export async function runBrowserVerification(request: BrowserVerificationRequest
   try {
     const result = await runCode(request.language, request.code, '', TIMEOUT_BY_LANGUAGE[request.language] ?? 5_000);
     const passed = result.status === 'completed';
-    const checks = inferChecks(request.code, passed, result.tests?.length);
+    const actual = result.tests?.length
+      ? { passedCount: result.tests.filter((t) => t.passed).length, total: result.tests.length }
+      : undefined;
+    const checks = inferChecks(request.code, passed, actual);
     return {
       callId: request.callId,
       passed,

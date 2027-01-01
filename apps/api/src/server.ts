@@ -84,7 +84,12 @@ import { registerSpacesRoutes } from './spaces/routes.js';
 import { registerAgentJobRoutes, AgentJobStore } from './agentJobs.js';
 import { registerAgentSpaceRoutes } from './spaceRoutes.js';
 import { registerAgentSkillRoutes, matchSkills } from './skillRoutes.js';
-import { registerHeartbeatRoutes, computeHeartbeatNudges, normalizeHeartbeatSettings } from './heartbeat.js';
+import { registerHeartbeatRoutes, computeHeartbeatNudges, normalizeHeartbeatSettings, topMistakeCluster } from './heartbeat.js';
+import { MemoryTaskRepository, MongoTaskRepository, publicTask, registerTaskRoutes, TaskError, type TaskRepository } from './tasks.js';
+import {
+  MemorySuggestionRepository, MongoSuggestionRepository, publicSuggestion, registerSuggestionRoutes,
+  suggestionToNudge, syncSuggestionCandidates, type SuggestionRepository,
+} from './suggestions.js';
 import { registerGithubShipRoutes } from './githubShip.js';
 import { registerMissionsRoutes } from './missions/routes.js';
 import { MemoryCraftRepository, MongoCraftRepository, type CraftRepository } from './craft/repository.js';
@@ -570,6 +575,55 @@ async function optionalUser(req: Request): Promise<StoredUser | null> {
   return userFor(req).catch(() => null);
 }
 
+/** Lazy durable-task repository: Mongo when available, else memory (Phase 3). */
+let taskRepositoryPromise: Promise<TaskRepository> | null = null;
+async function getTaskRepository(): Promise<TaskRepository> {
+  if (taskRepositoryPromise) return taskRepositoryPromise;
+  taskRepositoryPromise = (async () => {
+    let db = store.getDatabase?.() as any;
+    if (!db) {
+      await store.connect();
+      db = store.getDatabase?.() as any;
+    }
+    const repo: TaskRepository = db ? new MongoTaskRepository(db) : new MemoryTaskRepository();
+    await repo.init();
+    return repo;
+  })().catch((error) => {
+    taskRepositoryPromise = null;
+    throw error;
+  });
+  return taskRepositoryPromise;
+}
+
+/** Operator kill-switch for durable task recording (Phase 7 §12.7). */
+const agentTasksDisabled = () => process.env.EDUSWARM_AGENT_TASKS_DISABLED === '1';
+async function getTaskRepositoryForRoutes(): Promise<TaskRepository> {
+  if (agentTasksDisabled()) {
+    throw new TaskError(503, 'AGENT_TASKS_DISABLED', 'Agent task recording is disabled by the operator.');
+  }
+  return getTaskRepository();
+}
+
+/** Lazy suggestion repository: Mongo when available, else memory (Phase 6). */
+let suggestionRepositoryPromise: Promise<SuggestionRepository> | null = null;
+async function getSuggestionRepository(): Promise<SuggestionRepository> {
+  if (suggestionRepositoryPromise) return suggestionRepositoryPromise;
+  suggestionRepositoryPromise = (async () => {
+    let db = store.getDatabase?.() as any;
+    if (!db) {
+      await store.connect();
+      db = store.getDatabase?.() as any;
+    }
+    const repo: SuggestionRepository = db ? new MongoSuggestionRepository(db) : new MemorySuggestionRepository();
+    await repo.init();
+    return repo;
+  })().catch((error) => {
+    suggestionRepositoryPromise = null;
+    throw error;
+  });
+  return suggestionRepositoryPromise;
+}
+
 /** Lazy Craft repository: Mongo when the store is Mongo-backed, else memory. */
 let craftRepositoryPromise: Promise<CraftRepository> | null = null;
 async function getCraftRepository(): Promise<CraftRepository> {
@@ -1019,9 +1073,12 @@ app.patch('/api/me', async (req: Request, res: Response) => {
       const hb = (body.preferences as any).heartbeat;
       if (hb === null) delete preferences.heartbeat;
       else if (hb && typeof hb === 'object') {
+        const shownMs = typeof hb.lastShownAt === 'number' ? hb.lastShownAt
+          : (typeof hb.lastShownAt === 'string' ? Date.parse(hb.lastShownAt) : Number.NaN);
         preferences.heartbeat = {
           muted: hb.muted === true,
           frequency: hb.frequency === 'weekly' ? 'weekly' : 'daily',
+          ...(Number.isFinite(shownMs) && shownMs > 0 ? { lastShownAt: shownMs } : {}),
         };
       }
     }
@@ -2064,6 +2121,7 @@ registerAgentSpaceRoutes(app, { store, requireUser, param, now });
 const agentSkills = registerAgentSkillRoutes(app, { store, requireUser, param, now });
 registerHeartbeatRoutes(app, {
   store, requireUser, now,
+  getSuggestionRepo: () => getSuggestionRepository().catch(() => null),
   getStalledBuilds: async (userId) => {
     try {
       const repo = await getCraftRepository();
@@ -2085,6 +2143,7 @@ registerGithubShipRoutes(app, {
 });
 registerChatRoutes(app, {
   store, requireUser, param, runtime, now, runtimeFetch, actionSecret: sessionSecret, goalFor,
+  getTaskRepo: () => (agentTasksDisabled() ? Promise.resolve(null) : getTaskRepository().catch(() => null)),
   skillHints: async (userId, message) => {
     const visible = await agentSkills.listVisible(userId).catch(() => []);
     return matchSkills(visible, message).map((s) => ({
@@ -2097,6 +2156,8 @@ registerChatRoutes(app, {
     agentJobs.complete(job.id, stopped ? 'Reply stopped — ask your companion to continue.' : summary, { sessionId });
   },
 });
+registerTaskRoutes(app, { requireUser, param, now, getRepo: getTaskRepositoryForRoutes });
+registerSuggestionRoutes(app, { requireUser, param, now, getRepo: getSuggestionRepository });
 registerAgoraRoutes(app, { store, requireUser, optionalUser, param, now, goalFor });
 registerArenaRoutes(app, { store, optionalUser });
 registerDuelRoutes(app, { store, webOrigin: publicWebUrl, clientIp: resolveClientIp });
@@ -2132,6 +2193,8 @@ const missionsService = registerMissionsRoutes(app, { store, requireUser, param,
 registerCraftRoutes(app, {
   store,
   getRepo: getCraftRepository,
+  getTaskRepo: () => (agentTasksDisabled() ? Promise.resolve(null) : getTaskRepository().catch(() => null)),
+  getSuggestionRepo: () => getSuggestionRepository().catch(() => null),
   requireUser,
   optionalUser,
   param,
@@ -2214,25 +2277,60 @@ app.get('/api/me/export', async (req: Request, res: Response) => {
   try {
     const craftRepo = await getCraftRepository();
     const stamp = now();
-    const [craftArticles, craftProfilesAll, craftSessions, craftBlueprintsAll] = await Promise.all([
+    const [craftArticles, craftProfilesAll, craftSessions, craftBlueprintsAll, buildProjectsAll] = await Promise.all([
       craftRepo.listUserArticles(user.id, { limit: 100 }),
       craftRepo.listFeedProfiles(),
       craftRepo.listBuildSessions(user.id, 100),
       craftRepo.listBuildBlueprints({ limit: 100 }),
+      craftRepo.listBuildProjects(user.id, { limit: 100 }),
     ]);
     const craftProfiles = craftProfilesAll.filter((profile) => profile.ownerId === user.id);
     const craftBlueprints = craftBlueprintsAll.filter((blueprint) => blueprint.ownerId === user.id);
     if (craftArticles.length >= 100) truncated.push('craft.articles');
     if (craftSessions.length >= 100) truncated.push('craft.buildSessions');
     if (craftBlueprints.length >= 100) truncated.push('craft.buildBlueprints');
+    if (buildProjectsAll.length >= 100) truncated.push('craft.buildProjects');
+    // Build code history: commit snapshots + checkpoint snapshots are the
+    // learner's own work product — export them (bounded, size-guarded below).
+    const buildCommits: unknown[] = [];
+    const buildCheckpoints: unknown[] = [];
+    for (const project of buildProjectsAll) {
+      const commits = await craftRepo.listBuildCommits(project.id, 200).catch(() => []);
+      buildCommits.push(...commits);
+      const cps = await craftRepo.listBuildCheckpoints(project.id, 100).catch(() => []);
+      buildCheckpoints.push(...cps);
+    }
+    if (buildCommits.length > 500) truncated.push('craft.buildCommits');
+    if (buildCheckpoints.length > 200) truncated.push('craft.buildCheckpoints');
     craft = {
       articles: craftArticles.slice(0, 100).map(craftArticleView),
       feedProfiles: craftProfiles.slice(0, 100).map((profile) => normalizeCraftProfile(profile, profile.ownerId, profile.goal, stamp)),
       buildSessions: craftSessions.slice(0, 100),
       buildBlueprints: craftBlueprints.slice(0, 100),
+      buildProjects: buildProjectsAll,
+      buildCommits: buildCommits.slice(0, 500),
+      buildCheckpoints: buildCheckpoints.slice(0, 200),
     };
   } catch {
     craft = { error: 'Craft export unavailable.' };
+  }
+  let agentTasks: unknown;
+  try {
+    const taskRepo = await getTaskRepository();
+    const rows = await taskRepo.list(user.id, { limit: 100 });
+    if (rows.length >= 100) truncated.push('agentTasks');
+    agentTasks = rows.map((t) => publicTask(t, true));
+  } catch {
+    agentTasks = { error: 'Agent task export unavailable.' };
+  }
+  let agentSuggestions: unknown;
+  try {
+    const suggestionRepo = await getSuggestionRepository();
+    const rows = await suggestionRepo.list(user.id, 100);
+    if (rows.length >= 100) truncated.push('agentSuggestions');
+    agentSuggestions = rows.map(publicSuggestion);
+  } catch {
+    agentSuggestions = { error: 'Agent suggestion export unavailable.' };
   }
   const payload: Record<string, unknown> = {
     exportedAt: now(),
@@ -2265,6 +2363,8 @@ app.get('/api/me/export', async (req: Request, res: Response) => {
     spaces,
     missions,
     craft,
+    agentTasks,
+    agentSuggestions,
   };
   // Hard 10 MB bound: shed the bulkiest optional lists first, flagging each cut.
   const MAX_EXPORT_BYTES = 10 * 1024 * 1024;
@@ -2298,6 +2398,8 @@ app.delete('/api/account', async (req: Request, res: Response) => {
     await discoveryService.deleteAccountData(user.id);
     const craftRepo = await getCraftRepository();
     await craftRepo.deleteByOwner(user.id);
+    await (await getTaskRepository()).deleteByOwner(user.id).catch(() => 0);
+    await (await getSuggestionRepository()).deleteByOwner(user.id).catch(() => 0);
   } catch {
     return res.status(500).json({ error: 'Account data could not be deleted — please retry.' });
   }
@@ -2474,6 +2576,32 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
 
   const dashProfile = buildLearnerProfile({ user, goal, progress: snap.progress, mistakes: snap.mistakes, reviews: snap.reviews });
 
+  const hbSettings = normalizeHeartbeatSettings((user.preferences as any)?.heartbeat);
+  const computedNudges = computeHeartbeatNudges({
+    dueFlashcards: totalDue,
+    mistakeCount: snap.mistakes.length,
+    mistakeCluster: topMistakeCluster(snap.mistakes as Array<Record<string, any>>),
+    stalledBuilds: hbSettings.muted ? [] : await (async () => {
+      try {
+        const repo = await getCraftRepository();
+        const activeBuilds = await repo.listBuildProjects(user.id, { status: 'active', limit: 20 });
+        const cutoff = Date.now() - 72 * 3_600_000;
+        return activeBuilds.filter((b) => Date.parse(b.updatedAt) < cutoff).map((b) => ({ id: b.id, title: b.title, updatedAt: b.updatedAt }));
+      } catch { return []; }
+    })(),
+    settings: hbSettings,
+    nowMs: Date.now(),
+  });
+  // Phase 6: dashboard nudges are persisted candidates (dismiss/snooze respected).
+  let dashboardNudges: ReturnType<typeof computeHeartbeatNudges> = computedNudges;
+  try {
+    const suggestionRepo = await getSuggestionRepository().catch(() => null);
+    if (suggestionRepo) {
+      const visible = await syncSuggestionCandidates(suggestionRepo, user.id, computedNudges, now());
+      dashboardNudges = visible.map(suggestionToNudge);
+    }
+  } catch { /* ephemeral computed nudges stand */ }
+
   res.json({
     goal,
     xp,
@@ -2491,20 +2619,7 @@ app.get('/api/dashboard', async (req: Request, res: Response) => {
       return { topicId: t.id, score: m ? m.score : 0, band: m ? m.band : 'nascent', attempts: m ? m.attempts : 0, accuracy: m ? m.accuracy : 0, completed: m ? m.completed : false };
     }),
     nextActions: nextActions.slice(0, 5),
-    nudges: computeHeartbeatNudges({
-      dueFlashcards: totalDue,
-      mistakeCount: snap.mistakes.length,
-      stalledBuilds: normalizeHeartbeatSettings((user.preferences as any)?.heartbeat).muted ? [] : await (async () => {
-        try {
-          const repo = await getCraftRepository();
-          const activeBuilds = await repo.listBuildProjects(user.id, { status: 'active', limit: 20 });
-          const cutoff = Date.now() - 72 * 3_600_000;
-          return activeBuilds.filter((b) => Date.parse(b.updatedAt) < cutoff).map((b) => ({ id: b.id, title: b.title, updatedAt: b.updatedAt }));
-        } catch { return []; }
-      })(),
-      settings: normalizeHeartbeatSettings((user.preferences as any)?.heartbeat),
-      nowMs: Date.now(),
-    }),
+    nudges: dashboardNudges,
     insights,
     week,
     // Sprint 2 centralized learner state: FSRS-5 memory + exam forecast +

@@ -398,6 +398,18 @@ export type StoredBuildProject = {
   completedAt?: string | null;
 };
 
+export type StoredBuildCheckpoint = {
+  id: string;
+  projectId: string;
+  ownerId: string;
+  label: string;
+  /** Server-computed hash of filesSnapshot (see hashVfsFiles). */
+  contentHash: string;
+  filesSnapshot: Record<string, string>;
+  fileCount: number;
+  createdAt: string;
+};
+
 export type StoredBuildCommit = {
   id: string;
   projectId: string;
@@ -409,7 +421,14 @@ export type StoredBuildCommit = {
   diffStats: { added: number; removed: number; files: number };
   diffPatch: string;
   filesSnapshot: Record<string, string>;
-  testSummary: { passed: number; total: number; durationMs?: number };
+  testSummary: {
+    passed: number; total: number; durationMs?: number;
+    /** How the result was produced. This route only ever mints client_run. */
+    evidenceLevel?: 'client_run' | 'runtime_attested' | 'independently_reproduced';
+    /** Server-computed hash of the committed snapshot the summary claims. */
+    contentHash?: string;
+    evidenceSource?: string;
+  };
   conceptsMastered: string[];
   prReviewNote?: string;
   createdAt: string;

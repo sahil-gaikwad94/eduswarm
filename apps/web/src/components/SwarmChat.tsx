@@ -27,6 +27,7 @@ import { MemoryInspectorSheet } from './MemoryInspectorSheet';
 import { CopyButton } from './primitives';
 import { SandboxDemoCard, type SandboxDemoData } from '../features/ask/InlineSandboxBlock';
 import { verifyAndReport } from '../lib/codeActVerifier';
+import { callWebMcpTool, hasWebMcpTool } from '../lib/webMcpRegistry';
 import { loadLocalMemories, replaceLocalMemories, retrieveMemories, type AgentMemory } from '../lib/localMemory';
 import type { CompanionShellId } from '../lib/companion';
 import {
@@ -545,15 +546,37 @@ export function DeanChat({
         case 'client_tool_request': {
           setCompanionState('verifying');
           const callId = String(data?.callId || '');
+          const tool = String(data?.tool || 'run_in_browser_sandbox');
           const args = (data?.args && typeof data.args === 'object') ? data.args : {};
-          const language = (args.language === 'javascript' || args.language === 'sql' ? args.language : 'python') as 'python' | 'javascript' | 'sql';
-          const code = String(args.code || '');
           const targetSession = session.current;
-          if (callId && code && targetSession) {
-            void verifyAndReport(targetSession, { callId, language, code })
-              .then(() => setCompanionState('reading'))
-              .catch(() => setCompanionState('reading'));
+          if (!callId || !targetSession) break;
+          if (tool === 'run_in_browser_sandbox') {
+            const language = (args.language === 'javascript' || args.language === 'sql' ? args.language : 'python') as 'python' | 'javascript' | 'sql';
+            const code = String(args.code || '');
+            if (code) {
+              void verifyAndReport(targetSession, { callId, language, code })
+                .then(() => setCompanionState('reading'))
+                .catch(() => setCompanionState('reading'));
+            }
+            break;
           }
+          // Workspace tools: dispatch ONLY to a tool the active surface
+          // registered in the WebMCP registry — no arbitrary dispatch.
+          // The structured result (or an honest unavailable error) is
+          // relayed so the runtime observes real outcomes, fast.
+          void (async () => {
+            const report = (body: Record<string, unknown>) =>
+              apiPost(`/api/chat/sessions/${encodeURIComponent(targetSession)}/tool-result`, body).catch(() => undefined);
+            try {
+              if (!hasWebMcpTool(tool)) throw new Error(`Tool "${tool}" is not available in this workspace.`);
+              const result = await callWebMcpTool(tool, args);
+              await report({ callId, tool, ok: true, data: result });
+            } catch (caught) {
+              await report({ callId, tool, ok: false, error: String((caught as Error)?.message || caught).slice(0, 500) });
+            } finally {
+              setCompanionState('reading');
+            }
+          })();
           break;
         }
         case 'verification': {

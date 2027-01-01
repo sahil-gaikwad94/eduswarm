@@ -26,10 +26,15 @@ import {
 } from './buildPlans.js';
 import { catalogForWorld } from './buildCatalog.js';
 import {
-  BuildProjectError, commitBuildMilestone, draftSyncProject, expandBuildMilestone, proposeBuildProject,
-  sanitizeVfsFiles,
+  BuildProjectError, commitBuildMilestone, createBuildCheckpoint, draftSyncProject, expandBuildMilestone,
+  proposeBuildProject, restoreBuildCheckpoint, sanitizeVfsFiles,
 } from './buildProjects.js';
 import { refreshLearnerProfile, retrieveMemoriesForPacket } from '../learnerState.js';
+import {
+  appendTaskEvent, buildTaskRecord, transitionTask, type TaskRepository,
+} from '../tasks.js';
+import { fromCraftFeedItem } from '../discovery/canonical.js';
+import { syncSuggestionCandidates, type SuggestionRepository } from '../suggestions.js';
 import {
   CRAFT_FEED_SOURCE_KINDS,
   canonicalUrl,
@@ -97,6 +102,10 @@ export type CraftRouteDeps = {
     diffNonEmpty?: boolean;
     tzOffsetMinutes?: number;
   }) => Promise<unknown>;
+  /** Phase 3 durable tasks: field-note generation audit (best-effort). */
+  getTaskRepo?: () => Promise<TaskRepository | null>;
+  /** Phase 6 suggestions: project-event candidates (best-effort). */
+  getSuggestionRepo?: () => Promise<SuggestionRepository | null>;
   /** Phase 3 economy hook: record a Craft article read (Paper Eater unlock rule). */
   onArticleRead?: (user: StoredUser, input: {
     itemId: string;
@@ -315,6 +324,8 @@ function feedItemView(item: StoredFeedItem, opts: { saved?: boolean; rank?: numb
     fetchedAt: item.fetchedAt,
     score: item.score,
     saved: Boolean(opts.saved),
+    // Shared cross-pipeline identity (Phase 5 slice; additive field).
+    canonicalId: fromCraftFeedItem(item).canonicalId,
   };
   if (item.author) view.author = sanitizeText(item.author, 120);
   if (item.language) view.language = sanitizeText(item.language, 24);
@@ -1063,14 +1074,56 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
         if (depth && !['quick', 'standard', 'deep'].includes(depth)) {
           throw new CraftRouteError(400, 'depth must be quick, standard or deep.', 'BAD_DEPTH');
         }
-        const result = await generateFieldNote(repo, deps.store, user, {
-          goal,
-          depth,
-          now: nowIso(),
-          runtimeUrl: deps.runtime,
-          runtimeFetch: deps.runtimeFetch,
-          runtimeSecret: deps.runtimeSecret,
-        });
+        // Durable task audit (Phase 3): one field_note task per generation
+        // request. Best-effort — recording never alters the outcome.
+        let taskRepo: TaskRepository | null = null;
+        let taskId: string | null = null;
+        try {
+          taskRepo = (await deps.getTaskRepo?.()) ?? null;
+          if (taskRepo) {
+            const record = buildTaskRecord({
+              ownerId: user.id, kind: 'field_note', surface: 'read', status: 'running',
+              now: nowIso(),
+            });
+            taskId = record.id;
+            await taskRepo.create(record);
+            await appendTaskEvent(taskRepo, user.id, taskId, 'generation_started', { goal, depth: depth || 'auto' }, nowIso());
+          }
+        } catch { taskRepo = null; taskId = null; }
+        let result: Awaited<ReturnType<typeof generateFieldNote>>;
+        try {
+          result = await generateFieldNote(repo, deps.store, user, {
+            goal,
+            depth,
+            now: nowIso(),
+            runtimeUrl: deps.runtime,
+            runtimeFetch: deps.runtimeFetch,
+            runtimeSecret: deps.runtimeSecret,
+          });
+        } catch (error) {
+          if (taskRepo && taskId) {
+            try {
+              await transitionTask(taskRepo, user.id, taskId, 'failed', {
+                now: nowIso(), error: String((error as Error)?.message || error).slice(0, 300),
+              });
+            } catch { /* audit only */ }
+          }
+          throw error;
+        }
+        if (taskRepo && taskId) {
+          try {
+            await appendTaskEvent(taskRepo, user.id, taskId, 'article_generated', {
+              articleId: result.article.id,
+              generatedBy: result.generatedBy || 'local',
+              skipped: result.skipped,
+              reason: result.reason || undefined,
+            }, nowIso());
+            await transitionTask(taskRepo, user.id, taskId, result.skipped ? 'paused' : 'completed', {
+              now: nowIso(),
+              payload: { skipped: result.skipped, reason: result.reason || undefined },
+            });
+          } catch { /* audit only */ }
+        }
         return {
           status: 200,
           body: {
@@ -1080,6 +1133,7 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
             skipped: result.skipped,
             reason: result.reason || null,
             generatedBy: result.generatedBy || null,
+            ...(taskId ? { taskId } : {}),
           },
         };
       });
@@ -1599,8 +1653,11 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
             sessionId,
             viewportWidth: body.viewportWidth !== undefined ? Number(body.viewportWidth) : undefined,
             cleanFirstPush: body.cleanFirstPush === true,
-            checksPassed: body.checksPassed !== false,
-            diffNonEmpty: body.diffNonEmpty !== false,
+            // Strict ===true: a guided-plan finish earns economy credit only
+            // with measured run/diff evidence from the client, never by
+            // omitting the flags (the old finishBuild hardcoded both true).
+            checksPassed: body.checksPassed === true,
+            diffNonEmpty: body.diffNonEmpty === true,
             tzOffsetMinutes: body.tzOffsetMinutes !== undefined ? Number(body.tzOffsetMinutes) : undefined,
           });
         } catch (error) {
@@ -1814,13 +1871,15 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
       if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
       const body = (req.body || {}) as Record<string, unknown>;
       const workingFiles = sanitizeVfsFiles(body.workingFiles);
+      const summaryPassed = Number((body.testSummary as any)?.passed) || 0;
+      const summaryTotal = Number((body.testSummary as any)?.total) || 0;
       const { commit, project: saved } = await commitBuildMilestone(repo, deps.store, project, {
         message: typeof body.message === 'string' ? body.message : '',
         milestoneIndex: Math.trunc(Number(body.milestoneIndex)),
         workingFiles,
         testSummary: {
-          passed: Number((body.testSummary as any)?.passed) || 0,
-          total: Number((body.testSummary as any)?.total) || 0,
+          passed: summaryPassed,
+          total: summaryTotal,
           durationMs: Number((body.testSummary as any)?.durationMs) || undefined,
         },
         invariants: Array.isArray(body.invariants) ? body.invariants.map((v: any) => String(v)) : undefined,
@@ -1848,11 +1907,29 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
             sessionId: saved.id,
             viewportWidth: Number(body.viewportWidth) || undefined,
             cleanFirstPush: saved.totalCommits <= 1,
-            checksPassed: true,
+            // Derived from the gate commitBuildMilestone just enforced
+            // (passed === total > 0) — client-run evidence, labeled as such
+            // on the commit record; never a bare literal claim.
+            checksPassed: summaryTotal > 0 && summaryPassed === summaryTotal,
             diffNonEmpty: commit.diffStats.added + commit.diffStats.removed > 0,
             tzOffsetMinutes: Number(body.tzOffsetMinutes) || undefined,
           });
         } catch { /* economy is additive */ }
+      }
+      // Phase 6 project-event trigger: completing the final milestone is a
+      // real, server-derived event — shape it into a suggestion candidate.
+      if (saved.status === 'completed') {
+        try {
+          const suggestionRepo = (await deps.getSuggestionRepo?.()) ?? null;
+          if (suggestionRepo) {
+            await syncSuggestionCandidates(suggestionRepo, user.id, [{
+              id: `build-completed:${saved.id}`,
+              kind: 'build_completed',
+              title: `“${saved.title}” is complete`,
+              body: 'Every milestone passed its checks. Review the result, export the project, or ship it from Build Home.',
+            }], nowIso());
+          }
+        } catch { /* suggestions are additive */ }
       }
       res.status(201).json({ ok: true, commit, project: current, nextDetail, ...(economy ? { economy } : {}) });
     } catch (error) {
@@ -1887,6 +1964,92 @@ export function registerCraftRoutes(app: Express, deps: CraftRouteDeps): void {
       res.json({ ok: true, commit });
     } catch (error) {
       handleRouteError(res, error, 'That commit could not be loaded.', 'CRAFT_BUILD_COMMIT_GET_ERROR');
+    }
+  });
+
+  // ---------------------------------------------------------- checkpoints
+  // Named VFS snapshots, independent of the (checks-gated) commit ritual.
+
+  const checkpointMeta = (c: { filesSnapshot: unknown; [k: string]: unknown }) => {
+    const { filesSnapshot: _snap, ...meta } = c as Record<string, unknown>;
+    return meta;
+  };
+
+  app.post('/api/builds/projects/:id/checkpoints', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const project = await repo.getBuildProject(user.id, param(req.params.id));
+      if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
+      const body = (req.body || {}) as Record<string, unknown>;
+      const { checkpoint, pruned } = await createBuildCheckpoint(repo, project, {
+        label: typeof body.label === 'string' ? body.label : undefined,
+        workingFiles: body.workingFiles,
+      }, nowIso());
+      res.status(201).json({ ok: true, checkpoint: checkpointMeta(checkpoint), pruned });
+    } catch (error) {
+      if (error instanceof BuildProjectError) return fail(res, error.status, error.message, error.code);
+      handleRouteError(res, error, 'That checkpoint could not be created.', 'CRAFT_BUILD_CHECKPOINT_ERROR');
+    }
+  });
+
+  app.get('/api/builds/projects/:id/checkpoints', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const project = await repo.getBuildProject(user.id, param(req.params.id));
+      if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
+      const checkpoints = await repo.listBuildCheckpoints(project.id, 100);
+      res.json({ ok: true, checkpoints: checkpoints.map(checkpointMeta) });
+    } catch (error) {
+      handleRouteError(res, error, 'Those checkpoints could not be loaded.', 'CRAFT_BUILD_CHECKPOINT_LIST_ERROR');
+    }
+  });
+
+  app.get('/api/builds/projects/:id/checkpoints/:cpId', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const project = await repo.getBuildProject(user.id, param(req.params.id));
+      if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
+      const checkpoint = await repo.getBuildCheckpoint(project.id, param(req.params.cpId));
+      if (!checkpoint) return fail(res, 404, 'Checkpoint not found.', 'NOT_FOUND');
+      res.json({ ok: true, checkpoint });
+    } catch (error) {
+      handleRouteError(res, error, 'That checkpoint could not be loaded.', 'CRAFT_BUILD_CHECKPOINT_GET_ERROR');
+    }
+  });
+
+  app.post('/api/builds/projects/:id/checkpoints/:cpId/restore', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const project = await repo.getBuildProject(user.id, param(req.params.id));
+      if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
+      const { project: saved, checkpoint } = await restoreBuildCheckpoint(repo, project, param(req.params.cpId), nowIso());
+      res.json({ ok: true, project: saved, checkpoint: checkpointMeta(checkpoint) });
+    } catch (error) {
+      if (error instanceof BuildProjectError) return fail(res, error.status, error.message, error.code);
+      handleRouteError(res, error, 'That checkpoint could not be restored.', 'CRAFT_BUILD_CHECKPOINT_RESTORE_ERROR');
+    }
+  });
+
+  app.delete('/api/builds/projects/:id/checkpoints/:cpId', async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const repo = await resolveRepo();
+      const project = await repo.getBuildProject(user.id, param(req.params.id));
+      if (!project) return fail(res, 404, 'Build not found.', 'NOT_FOUND');
+      const removed = await repo.deleteBuildCheckpoint(project.id, param(req.params.cpId));
+      if (!removed) return fail(res, 404, 'Checkpoint not found.', 'NOT_FOUND');
+      res.json({ ok: true });
+    } catch (error) {
+      handleRouteError(res, error, 'That checkpoint could not be deleted.', 'CRAFT_BUILD_CHECKPOINT_DELETE_ERROR');
     }
   });
 }

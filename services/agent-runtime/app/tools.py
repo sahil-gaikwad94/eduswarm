@@ -1,7 +1,10 @@
-"""The Dean's ACI tools: six sharp, non-overlapping capabilities.
+"""The Dean's ACI tools: sharp, non-overlapping capabilities.
 
 Open models lose tool-selection accuracy quickly past a handful of tools, so
-the Dean gets exactly six (Sprint 2 completes the set):
+the server-executed set stays small (six). Four browser-workspace tools are
+additionally catalogued (``CLIENT_TOOL_NAMES``) but never executed here:
+``chat_agent`` relays them to the learner's editor via the client-tool
+bridge and feeds the observed result back.
 
 * ``search_study_corpus`` -- FTS5 BM25 over the authored chapters.
 * ``get_learner_context`` -- the compact learner snapshot supplied by Express.
@@ -242,6 +245,32 @@ def emit_interactive_widget(ctx: ToolContext, args: dict[str, Any]) -> dict[str,
     return {"widget": widget}
 
 
+#: Tools that execute in the browser workspace, never in this process.
+#: ``chat_agent`` intercepts these names, emits ``client_tool_request`` and
+#: pauses for the browser result; ``run_tool`` refuses them as a safety net.
+CLIENT_TOOL_NAMES = frozenset({
+    "run_in_browser_sandbox",
+    "list_workspace_files",
+    "read_workspace_file",
+    "highlight_lines",
+    "propose_file_edit",
+    "apply_workspace_edit",
+    "create_workspace_file",
+    "run_workspace_tests",
+})
+
+#: Browser tools whose result depends on current VFS state, so repeated calls
+#: with identical arguments must NOT be suppressed by the duplicate-call guard
+#: (re-running tests after an edit is the core repair loop).
+STATEFUL_CLIENT_TOOLS = frozenset({"run_workspace_tests", "run_in_browser_sandbox"})
+
+
+def _client_tool_stub(name: str):
+    def _fn(_ctx: ToolContext, _args: dict[str, Any]) -> dict[str, Any]:
+        raise ToolError(f"'{name}' runs in the browser workspace via the client-tool bridge, not on the server")
+    return _fn
+
+
 def _clean_cards(raw: Any) -> list[dict[str, Any]]:
     if not isinstance(raw, list):
         raise ToolError("'cards' must be a list of {question, answer} objects")
@@ -419,6 +448,81 @@ TOOL_REGISTRY: dict[str, tuple[Callable[[ToolContext, dict[str, Any]], dict[str,
             },
             "required": ["kind", "title", "content"],
         },
+    ),
+    # --- Browser workspace tools (executed via client_tool_request; the
+    # registry rows exist so the planner knows the contract and arguments.
+    # Results come back as observations; propose != applied.)
+    "list_workspace_files": (
+        _client_tool_stub("list_workspace_files"),
+        "List every file in the active Build workspace with path, byte size and line count. Call this first when you do not know the file layout.",
+        {"type": "object", "properties": {}},
+    ),
+    "read_workspace_file": (
+        _client_tool_stub("read_workspace_file"),
+        "Read a bounded file (path, content excerpt, revision fingerprint) from the learner's active Build workspace. Only available while the workspace is open. Optionally pass fromLine/toLine for large files.",
+        {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "fromLine": {"type": "integer", "minimum": 1},
+                "toLine": {"type": "integer", "minimum": 1},
+            },
+            "required": ["path"],
+        },
+    ),
+    "apply_workspace_edit": (
+        _client_tool_stub("apply_workspace_edit"),
+        "Apply an exact search/replace edit to a workspace file. oldString must match EXACTLY once (include surrounding lines for uniqueness); use replaceAll for repeated text. The edit lands in the learner's VFS immediately and is undoable. Pass expectedHash from read_workspace_file to reject stale edits. After editing, run_workspace_tests to verify — never claim a fix without a passing run.",
+        {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "oldString": {"type": "string", "minLength": 1},
+                "newString": {"type": "string"},
+                "expectedHash": {"type": "string"},
+                "replaceAll": {"type": "boolean"},
+            },
+            "required": ["path", "oldString", "newString"],
+        },
+    ),
+    "create_workspace_file": (
+        _client_tool_stub("create_workspace_file"),
+        "Create a NEW file in the workspace with full text content. Refuses existing paths — use apply_workspace_edit to change an existing file.",
+        {
+            "type": "object",
+            "properties": {"path": {"type": "string"}, "content": {"type": "string"}},
+            "required": ["path", "content"],
+        },
+    ),
+    "highlight_lines": (
+        _client_tool_stub("highlight_lines"),
+        "Highlight/scroll lines in the active editor file. Returns not_active_file when that file is not open.",
+        {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"}, "fromLine": {"type": "integer"},
+                "toLine": {"type": "integer"}, "message": {"type": "string"},
+            },
+            "required": ["path"],
+        },
+    ),
+    "propose_file_edit": (
+        _client_tool_stub("propose_file_edit"),
+        "Propose an edit: shows a ghost diff in the editor. The learner accepts or rejects it there — applied=false until they do. Pass expectedHash from a prior read_workspace_file revision to reject stale patches.",
+        {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"}, "before": {"type": "string"}, "after": {"type": "string"},
+                "fromLine": {"type": "integer"}, "toLine": {"type": "integer"},
+                "expectedHash": {"type": "string"},
+            },
+            "required": ["path", "after"],
+        },
+    ),
+    "run_workspace_tests": (
+        _client_tool_stub("run_workspace_tests"),
+        "Run the workspace test entry in the browser runtime and return structured per-test results (client-run evidence).",
+        {"type": "object", "properties": {}},
     ),
 }
 

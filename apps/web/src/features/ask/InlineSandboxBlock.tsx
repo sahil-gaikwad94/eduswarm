@@ -27,6 +27,10 @@ export interface InlineSandboxProps {
   defaultOpen?: boolean;
   /** Editable CodeMirror canvas (Build steps); chat demos stay read-only. */
   editable?: boolean;
+  /** Fires on every edit so a parent can own the source of truth. */
+  onSourceChange?: (code: string) => void;
+  /** Fires with the exact executed source + verdict after each run. */
+  onRunResult?: (result: { passed: boolean; code: string; language: string }) => void;
 }
 
 type RunState =
@@ -58,6 +62,7 @@ async function executeSnippet(
   language: 'python' | 'javascript' | 'sql',
   code: string,
   setState: (state: RunState) => void,
+  onDone?: (passed: boolean) => void,
 ): Promise<void> {
   const adapter = PyodideWorkerAdapter.getInstance();
   setState({ kind: 'boot', message: language === 'python' ? 'Initializing Python WASM runtime…' : 'Starting Web Worker…' });
@@ -75,8 +80,10 @@ async function executeSnippet(
       durationMs: result.durationMs,
       table: result.table,
     });
+    onDone?.(result.passed);
   } catch (error: any) {
     setState({ kind: 'done', output: `Error: ${error?.message || String(error)}`, passed: false, error: String(error?.message || error) });
+    onDone?.(false);
   }
 }
 
@@ -102,7 +109,7 @@ function InlineSymbolBar({ language, focused, busy, editorRef, onRun }: {
   );
 }
 
-export function InlineSandboxBlock({ language, code, title, defaultOpen = true, editable = false }: InlineSandboxProps) {
+export function InlineSandboxBlock({ language, code, title, defaultOpen = true, editable = false, onSourceChange, onRunResult }: InlineSandboxProps) {
   const [state, setState] = useState<RunState>(IDLE);
   const [source, setSource] = useState(code);
   const [focused, setFocused] = useState(false);
@@ -121,10 +128,14 @@ export function InlineSandboxBlock({ language, code, title, defaultOpen = true, 
     if (busy) return;
     if (!normalized) {
       setState({ kind: 'done', output: `The inline sandbox runs JavaScript, Python and SQL only (not ${language}).`, passed: false });
+      onRunResult?.({ passed: false, code: source, language });
       return;
     }
     setState(IDLE);
-    void executeSnippet(normalized, source, setState);
+    const executed = source;
+    void executeSnippet(normalized, executed, setState, (passed) => {
+      onRunResult?.({ passed, code: executed, language });
+    });
   };
 
   return (
@@ -152,7 +163,7 @@ export function InlineSandboxBlock({ language, code, title, defaultOpen = true, 
             fileKey={`inline-${title || language}`}
             language={normalized || language}
             value={source}
-            onChange={setSource}
+            onChange={(next) => { setSource(next); onSourceChange?.(next); }}
             onRun={handleRun}
             onFocusChange={setFocused}
             ariaLabel={`Editable ${language} snippet`}

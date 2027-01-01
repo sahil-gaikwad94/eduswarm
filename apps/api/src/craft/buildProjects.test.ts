@@ -114,6 +114,11 @@ test('commit ritual: gating, SHA chain, lazy next expansion', async () => {
   const commit = done.body.commit;
   assert.match(commit.sha, /^[0-9a-f]{7}$/);
   assert.equal(commit.parentSha, null);
+  // Evidence is labeled client_run and bound to the committed snapshot —
+  // the server never upgrades a browser claim to "verified".
+  assert.equal(commit.testSummary.evidenceLevel, 'client_run');
+  assert.match(commit.testSummary.contentHash, /^[0-9a-f]{64}$/);
+  assert.equal(commit.testSummary.evidenceSource, 'browser');
   assert.equal(done.body.project.currentMilestone, 1);
   assert.equal(done.body.project.milestones[1].expanded, true, 'next milestone lazily expanded by commit');
   assert.ok(done.body.nextDetail?.files?.length, 'next milestone scaffold returned');
@@ -136,6 +141,109 @@ test('commit ritual: gating, SHA chain, lazy next expansion', async () => {
   assert.equal(list.body.commits.length, 2);
   const foreign = await request(`/api/builds/projects/${project.id}/commits`, { headers: { 'x-demo-user': 'build-thief' } });
   assert.equal(foreign.status, 404, 'projects are owner-scoped');
+});
+
+test('checkpoints: create/list/get/restore/delete are owner-scoped snapshots', async () => {
+  const headers = { 'x-demo-user': 'build-checkpointer' };
+  const project = await propose('Build a dispatch backend with SQLite and HTTP routes', headers);
+  const baseFiles = project.workingFiles as Record<string, string>;
+  const somePath = Object.keys(baseFiles)[0];
+  const edited = { ...baseFiles, [somePath]: `${baseFiles[somePath]}\n// checkpoint-marker` };
+
+  const created = await request(`/api/builds/projects/${project.id}/checkpoints`, {
+    method: 'POST', headers,
+    body: { label: 'before risky refactor', workingFiles: edited },
+  });
+  assert.equal(created.status, 201, created.raw);
+  const cp = created.body.checkpoint;
+  assert.equal(cp.label, 'before risky refactor');
+  assert.equal(cp.filesSnapshot, undefined, 'create response is metadata only');
+  assert.match(cp.contentHash, /^[0-9a-f]{64}$/);
+  assert.equal(cp.fileCount, Object.keys(edited).length);
+
+  const unsafe = await request(`/api/builds/projects/${project.id}/checkpoints`, {
+    method: 'POST', headers, body: { workingFiles: { '../escape.ts': 'x' } },
+  });
+  assert.equal(unsafe.status, 422, 'VFS sanitization applies to checkpoints');
+
+  const list = await request(`/api/builds/projects/${project.id}/checkpoints`, { headers });
+  assert.equal(list.body.checkpoints.length, 1);
+  assert.equal(list.body.checkpoints[0].filesSnapshot, undefined, 'list never embeds snapshots');
+
+  const full = await request(`/api/builds/projects/${project.id}/checkpoints/${cp.id}`, { headers });
+  assert.equal(full.body.checkpoint.filesSnapshot[somePath].includes('checkpoint-marker'), true);
+
+  const foreign = await request(`/api/builds/projects/${project.id}/checkpoints/${cp.id}`, {
+    headers: { 'x-demo-user': 'build-thief' },
+  });
+  assert.equal(foreign.status, 404, 'checkpoints are owner-scoped via the project');
+
+  const restored = await request(`/api/builds/projects/${project.id}/checkpoints/${cp.id}/restore`, {
+    method: 'POST', headers, body: {},
+  });
+  assert.equal(restored.status, 200, restored.raw);
+  assert.equal(restored.body.project.workingFiles[somePath].includes('checkpoint-marker'), true);
+
+  const removed = await request(`/api/builds/projects/${project.id}/checkpoints/${cp.id}`, { method: 'DELETE', headers });
+  assert.equal(removed.status, 200);
+  const gone = await request(`/api/builds/projects/${project.id}/checkpoints/${cp.id}`, { headers });
+  assert.equal(gone.status, 404);
+});
+
+test('completing the final milestone raises a build_completed suggestion (Phase 6 trigger)', async () => {
+  const headers = { 'x-demo-user': 'build-completer' };
+  let project = await propose('Build a dispatch backend with SQLite and HTTP routes', headers);
+  let guard = 0;
+  while (project.status === 'active' && guard < 12) {
+    guard += 1;
+    const done = await request(`/api/builds/projects/${project.id}/commits`, {
+      method: 'POST', headers,
+      body: {
+        message: `feat: milestone ${project.currentMilestone}`,
+        milestoneIndex: project.currentMilestone,
+        workingFiles: project.workingFiles,
+        testSummary: { passed: 1, total: 1 },
+      },
+    });
+    assert.equal(done.status, 201, done.raw);
+    project = done.body.project;
+    if (project.status === 'active') {
+      const mid = await request('/api/agent/suggestions', { headers });
+      assert.ok(
+        !(mid.body.suggestions || []).some((s: any) => s.kind === 'build_completed'),
+        'no completion suggestion before the final milestone',
+      );
+    }
+  }
+  assert.equal(project.status, 'completed', `project completed within guard (loops=${guard})`);
+  const suggestions = await request('/api/agent/suggestions', { headers });
+  const found = (suggestions.body.suggestions || []).find((s: any) => s.kind === 'build_completed');
+  assert.ok(found, 'completion candidate persisted');
+  assert.match(found.title, /complete/);
+});
+
+test('account export includes build projects, commits and checkpoints', async () => {
+  const headers = { 'x-demo-user': 'build-exporter' };
+  const project = await propose('Build a dispatch backend with SQLite and HTTP routes', headers);
+  const cp = await request(`/api/builds/projects/${project.id}/checkpoints`, {
+    method: 'POST', headers, body: { label: 'export-me', workingFiles: project.workingFiles },
+  });
+  assert.equal(cp.status, 201, cp.raw);
+  const done = await request(`/api/builds/projects/${project.id}/commits`, {
+    method: 'POST', headers,
+    body: { message: 'feat: schema', milestoneIndex: 0, workingFiles: project.workingFiles, testSummary: { passed: 1, total: 1 } },
+  });
+  assert.equal(done.status, 201, done.raw);
+
+  const exported = await request('/api/me/export', { headers });
+  assert.equal(exported.status, 200, exported.raw.slice(0, 300));
+  const craft = exported.body.craft;
+  const mine = (craft.buildProjects || []).find((p: any) => p.id === project.id);
+  assert.ok(mine, 'own project exported');
+  assert.ok(Object.keys(mine.workingFiles || {}).length > 0, 'working files exported (the code itself)');
+  assert.ok((craft.buildCommits || []).some((c: any) => c.projectId === project.id && c.sha === done.body.commit.sha), 'commit snapshot exported');
+  assert.ok((craft.buildCheckpoints || []).some((c: any) => c.id === cp.body.checkpoint.id), 'checkpoint exported');
+  assert.ok(!(craft.buildProjects || []).some((p: any) => p.ownerId === 'build-owner'), 'other owners excluded');
 });
 
 test('expand + regenerate produce adaptive variants', async () => {

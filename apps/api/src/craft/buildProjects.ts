@@ -12,7 +12,7 @@ import type { Store } from '../store.js';
 import type { CraftRepository } from './repository.js';
 import { mintFlashcard } from '../learnerState.js';
 import { getCatalog } from '../curriculum.js';
-import { sanitizeText, type StoredBuildCommit, type StoredBuildMilestoneDetail, type StoredBuildProject } from './schemas.js';
+import { sanitizeText, type StoredBuildCheckpoint, type StoredBuildCommit, type StoredBuildMilestoneDetail, type StoredBuildProject } from './schemas.js';
 import { catalogEntry } from './buildCatalog.js';
 import {
   ARCHETYPES, architectureFor, mermaidFor, templateForPrompt,
@@ -452,6 +452,14 @@ export async function expandBuildMilestone(
 
 /* ------------------------------------------------------------------ commit */
 
+/** Deterministic hash over a VFS snapshot (sorted paths + per-file hashes). */
+export function hashVfsFiles(files: Record<string, string>): string {
+  const canonical = Object.keys(files).sort()
+    .map((p) => `${p}:${createHash('sha256').update(files[p] || '').digest('hex')}`)
+    .join('|');
+  return createHash('sha256').update(canonical).digest('hex');
+}
+
 function lineDiff(before: string, after: string): { added: number; removed: number; patchLines: string[] } {
   const a = before ? before.split('\n') : [];
   const b = after ? after.split('\n') : [];
@@ -530,7 +538,15 @@ export async function commitBuildMilestone(
     diffStats: { added, removed, files: allPaths.size },
     diffPatch: patchParts.join('\n').slice(0, 20_000),
     filesSnapshot: cleanFiles,
-    testSummary: { passed, total, durationMs: input.testSummary.durationMs },
+    // The passed/total counts arrive from the browser run. They gate the
+    // commit, but they are NOT server verification: label them client_run
+    // and bind them to the exact snapshot hash the server stored.
+    testSummary: {
+      passed, total, durationMs: input.testSummary.durationMs,
+      evidenceLevel: 'client_run',
+      contentHash: hashVfsFiles(cleanFiles),
+      evidenceSource: 'browser',
+    },
     conceptsMastered: concepts,
     prReviewNote,
     createdAt: nowIso,
@@ -566,6 +582,63 @@ export async function commitBuildMilestone(
   };
   const saved = await repo.saveBuildProject(updated);
   return { commit, project: saved };
+}
+
+/* ------------------------------------------------------------- checkpoints */
+
+export const MAX_CHECKPOINTS_PER_PROJECT = 20;
+
+export interface CreateCheckpointInput {
+  label?: string;
+  workingFiles?: unknown;
+}
+
+export async function createBuildCheckpoint(
+  repo: CraftRepository,
+  project: StoredBuildProject,
+  input: CreateCheckpointInput,
+  nowIso: string,
+): Promise<{ checkpoint: StoredBuildCheckpoint; pruned: number }> {
+  const files = sanitizeVfsFiles(input.workingFiles ?? project.workingFiles);
+  const checkpoint: StoredBuildCheckpoint = {
+    id: randomUUID(),
+    projectId: project.id,
+    ownerId: project.ownerId,
+    label: sanitizeText(input.label, 120) || 'Manual checkpoint',
+    contentHash: hashVfsFiles(files),
+    filesSnapshot: files,
+    fileCount: Object.keys(files).length,
+    createdAt: nowIso,
+  };
+  await repo.saveBuildCheckpoint(checkpoint);
+  // Bounded retention: oldest checkpoints are pruned beyond the cap.
+  let pruned = 0;
+  const all = await repo.listBuildCheckpoints(project.id, 200);
+  if (all.length > MAX_CHECKPOINTS_PER_PROJECT) {
+    const excess = all.slice(MAX_CHECKPOINTS_PER_PROJECT);
+    for (const old of excess) {
+      if (await repo.deleteBuildCheckpoint(project.id, old.id)) pruned += 1;
+    }
+  }
+  return { checkpoint, pruned };
+}
+
+export async function restoreBuildCheckpoint(
+  repo: CraftRepository,
+  project: StoredBuildProject,
+  checkpointId: string,
+  nowIso: string,
+): Promise<{ project: StoredBuildProject; checkpoint: StoredBuildCheckpoint }> {
+  const checkpoint = await repo.getBuildCheckpoint(project.id, checkpointId);
+  if (!checkpoint || checkpoint.ownerId !== project.ownerId) {
+    throw new BuildProjectError(404, 'CHECKPOINT_NOT_FOUND', 'Checkpoint not found.');
+  }
+  const saved = await repo.saveBuildProject({
+    ...project,
+    workingFiles: { ...checkpoint.filesSnapshot },
+    updatedAt: nowIso,
+  });
+  return { project: saved, checkpoint };
 }
 
 export async function draftSyncProject(

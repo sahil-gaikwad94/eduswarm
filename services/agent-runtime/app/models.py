@@ -9,7 +9,7 @@ wire.
 """
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -96,7 +96,11 @@ class IntentRoute(BaseModel):
 
 
 class ClientToolResult(BaseModel):
-    """Browser sandbox outcome relayed back over Redis (`tool:result:<callId>`)."""
+    """Browser outcome relayed back over Redis (`tool:result:<callId>`).
+
+    Sandbox verifications use passed/stdout/checks*; generalized workspace
+    tools use tool/ok/data/error. Both shapes share one channel.
+    """
 
     callId: str = Field(default="", max_length=120)
     passed: bool = False
@@ -105,6 +109,10 @@ class ClientToolResult(BaseModel):
     durationMs: float = Field(default=0, ge=0)
     checksPassed: int | None = Field(default=None, ge=0, le=64)
     checksTotal: int | None = Field(default=None, ge=0, le=64)
+    tool: str = Field(default="", max_length=64)
+    ok: bool | None = None
+    data: dict[str, Any] | None = None
+    error: str = Field(default="", max_length=500)
 
 
 # --------------------------------------------------------------- Build Studio

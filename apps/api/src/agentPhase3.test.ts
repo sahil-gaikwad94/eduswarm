@@ -11,7 +11,7 @@ import { createStore } from './store.js';
 import { registerAgentJobRoutes, AgentJobStore, jobSummaryFromText } from './agentJobs.js';
 import { registerAgentSpaceRoutes } from './spaceRoutes.js';
 import { registerAgentSkillRoutes, matchSkills, distillSkillDeterministic } from './skillRoutes.js';
-import { registerHeartbeatRoutes, computeHeartbeatNudges, normalizeHeartbeatSettings } from './heartbeat.js';
+import { registerHeartbeatRoutes, computeHeartbeatNudges, normalizeHeartbeatSettings, topMistakeCluster } from './heartbeat.js';
 import { registerGithubShipRoutes, buildCommitChain, buildPortfolioReadme, shipProjectToGithub } from './githubShip.js';
 import { buildPublicProfile } from './economy.js';
 
@@ -177,6 +177,35 @@ test('heartbeat: deterministic thresholds and mute gate', () => {
   const stalled = computeHeartbeatNudges({ ...base, stalledBuilds: [{ id: 'b1', title: 'Dispatch', updatedAt: new Date().toISOString() }] });
   assert.equal(stalled[0].kind, 'stalled_build');
   assert.deepEqual(normalizeHeartbeatSettings(undefined), { muted: false, frequency: 'daily' });
+
+  // Honest mistake wording: a bare count never claims a repeating pattern.
+  const volumeOnly = computeHeartbeatNudges({ ...base, mistakeCount: 7 });
+  assert.equal(volumeOnly[0].kind, 'repeated_mistakes');
+  assert.match(volumeOnly[0].title, /7 mistakes saved for review/);
+  assert.doesNotMatch(volumeOnly[0].body, /same invariant/i);
+  const clustered = computeHeartbeatNudges({ ...base, mistakeCount: 7, mistakeCluster: { label: 'toc-closures', count: 3 } });
+  assert.match(clustered[0].title, /clustering in toc-closures/);
+  // Cluster grouping keys on topicId but labels with the human topic title.
+  assert.deepEqual(
+    topMistakeCluster([
+      { topicId: 'toc-closures', topic: 'Closure Properties' },
+      { topicId: 'toc-closures', topic: 'Closure Properties' },
+      { topicId: 'toc-closures' },
+      { topicId: 'graphs', topic: 'Graphs' },
+    ]),
+    { label: 'Closure Properties', count: 3 },
+  );
+  assert.equal(topMistakeCluster([{ topicId: 'a' }, { topicId: 'a' }]), null, 'below threshold: no cluster claim');
+
+  // Frequency + cooldown are enforced, not decorative.
+  const monday = Date.UTC(2027, 0, 4, 9); // 2027-01-04 is a Monday
+  const tuesday = Date.UTC(2027, 0, 5, 9);
+  const weekly = { muted: false, frequency: 'weekly' as const };
+  assert.equal(computeHeartbeatNudges({ ...base, dueFlashcards: 42, settings: weekly, nowMs: tuesday }).length, 0, 'weekly stays silent off-Monday');
+  assert.equal(computeHeartbeatNudges({ ...base, dueFlashcards: 42, settings: weekly, nowMs: monday })[0].kind, 'fsrs_decay');
+  const recentlyShown = { muted: false, frequency: 'daily' as const, lastShownAt: monday };
+  assert.equal(computeHeartbeatNudges({ ...base, dueFlashcards: 42, settings: recentlyShown, nowMs: monday + 3_600_000 }).length, 0, 'daily cooldown suppresses repeats');
+  assert.equal(normalizeHeartbeatSettings({ lastShownAt: monday }).lastShownAt, monday);
 });
 
 test('github ship: chain payloads are parent-linked and README generated', async () => {

@@ -28,6 +28,7 @@ import {
   starterForWorld, starterLanguageLabel, type StarterBuild,
 } from './starterBuilds';
 import { diffLines, diffStats } from './diff';
+import { deriveGuidedBuildEvidence, type GuidedStepRun } from './guidedBuildEvidence';
 import { tzOffsetMinutes } from '../../profile/types';
 
 export type BuildPlanStep = {
@@ -137,6 +138,9 @@ export function BuildStudio({
   const [error, setError] = useState('');
   const [activeStep, setActiveStep] = useState(0);
   const [finished, setFinished] = useState(false);
+  /** Per-step edited source + run verdicts: the only finish evidence there is. */
+  const [stepSources, setStepSources] = useState<Record<number, string>>({});
+  const [stepRuns, setStepRuns] = useState<Record<number, GuidedStepRun>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
@@ -162,6 +166,8 @@ export function BuildStudio({
     setLoading(true);
     setError('');
     setFinished(false);
+    setStepSources({});
+    setStepRuns({});
     setSaveError('');
     setPlan(null);
     wentBackRef.current = false;
@@ -210,9 +216,11 @@ export function BuildStudio({
   };
 
   /**
-   * Finish is the commit: non-empty step work, checks assumed green after the
-   * guided pass, and the phone viewport so "Shipped On Phone" can qualify.
-   * tzOffsetMinutes keeps the server's IST day/night classification honest.
+   * Finish is the commit. checksPassed/diffNonEmpty are DERIVED from actual
+   * per-step runs on the exact code currently shown (see
+   * guidedBuildEvidence) — the old handler hardcoded both true, minting
+   * economy credit for unverified work. tzOffsetMinutes keeps the server's
+   * IST day/night classification honest.
    */
   const finishBuild = () => {
     if (!plan) return;
@@ -221,14 +229,15 @@ export function BuildStudio({
     setFinished(true);
     window.scrollTo({ top: 0, behavior: 'smooth' as ScrollBehavior });
     if (!plan.sessionId) return;
+    const evidence = deriveGuidedBuildEvidence(plan.steps, stepSources, stepRuns);
     setSaving(true);
     apiPatch(`/api/craft/build/sessions/${encodeURIComponent(plan.sessionId)}`, {
       currentStep: last,
       commit: true,
       viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 0,
       cleanFirstPush: !wentBackRef.current,
-      checksPassed: true,
-      diffNonEmpty: true,
+      checksPassed: evidence.checksPassed,
+      diffNonEmpty: evidence.diffNonEmpty,
       tzOffsetMinutes: tzOffsetMinutes(),
     })
       .then(() => setSaveError(''))
@@ -437,14 +446,30 @@ export function BuildStudio({
   const isLast = activeStep >= total - 1;
   const progress = (activeStep + 1) / total;
 
+  const finishEvidence = deriveGuidedBuildEvidence(plan.steps, stepSources, stepRuns);
+
   if (finished) {
     return (
       <section className="craft-build-panel">
         {back}
         <motion.div className="craft-build-done" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={SPRING.soft}>
           <span className="craft-build-done-mark" aria-hidden><CheckCircle2 size={26} /></span>
-          <h2>Blueprint complete</h2>
-          <p>You worked through all {total} steps of “{plan.title}”. Repetition is where it sticks: rebuild it once from memory.</p>
+          {finishEvidence.checksPassed ? (
+            <>
+              <h2>Blueprint complete</h2>
+              <p>You worked through all {total} steps of “{plan.title}” and every runnable step passed on the code you ran. Repetition is where it sticks: rebuild it once from memory.</p>
+            </>
+          ) : (
+            <>
+              <h2>Walked through — not verified yet</h2>
+              <p>
+                You read all {total} steps of “{plan.title}”, but only {finishEvidence.verifiedCount} of {finishEvidence.runnableCount} runnable
+                steps have a passing run on their current code
+                {finishEvidence.pendingSteps.length ? ` (steps ${finishEvidence.pendingSteps.map((index) => index + 1).join(', ')})` : ''}.
+                Nothing was marked verified — run each step’s code to check it.
+              </p>
+            </>
+          )}
           {plan.stretch.length > 0 && (
             <div className="craft-build-stretch">
               <h3>Take it further</h3>
@@ -523,8 +548,13 @@ export function BuildStudio({
           <InlineSandboxBlock
             editable
             language={step.language}
-            code={step.code}
+            code={stepSources[activeStep] ?? step.code}
             title={`Step ${activeStep + 1} · ${step.language}`}
+            onSourceChange={(next) => setStepSources((prev) => ({ ...prev, [activeStep]: next }))}
+            onRunResult={(result) => setStepRuns((prev) => ({
+              ...prev,
+              [activeStep]: { passed: result.passed, source: result.code, language: result.language },
+            }))}
           />
         )}
         {step.checkpoint && (
@@ -536,6 +566,16 @@ export function BuildStudio({
           </button>
         </div>
       </motion.article>
+
+      {isLast && finishEvidence.runnableCount > 0 && (
+        <p className="craft-step-checkpoint" role="status">
+          <CheckCircle2 size={14} aria-hidden />{' '}
+          <span>
+            Verification so far: {finishEvidence.verifiedCount}/{finishEvidence.runnableCount} runnable steps passed on their current code
+            {finishEvidence.pendingSteps.length ? ` — still to run: steps ${finishEvidence.pendingSteps.map((index) => index + 1).join(', ')}` : ''}.
+          </span>
+        </p>
+      )}
 
       <footer className="craft-build-nav">
         <Button variant="secondary" size="sm" onClick={() => moveTo(activeStep - 1)} disabled={activeStep === 0}>

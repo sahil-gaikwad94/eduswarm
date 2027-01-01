@@ -86,10 +86,24 @@ def test_propose_plan_update_rejects_absurd_days():
 
 
 def test_tool_registry_is_the_six_tool_set():
-    assert set(TOOL_REGISTRY) == {
+    # Six server-executed tools, plus four browser-workspace tools that are
+    # catalogued here but only ever executed via the client-tool bridge.
+    from app.tools import CLIENT_TOOL_NAMES
+    server_tools = set(TOOL_REGISTRY) - CLIENT_TOOL_NAMES
+    assert server_tools == {
         "search_study_corpus", "get_learner_context", "fetch_pyq_drill",
         "emit_interactive_widget", "propose_flashcards", "propose_plan_update",
     }
+    # run_in_browser_sandbox is bridge-only via the verification-spec path;
+    # the four workspace tools are catalogued in the registry.
+    assert (CLIENT_TOOL_NAMES - {"run_in_browser_sandbox"}) <= set(TOOL_REGISTRY)
+    # The bridge stubs must never execute server-side.
+    for name in CLIENT_TOOL_NAMES - {"run_in_browser_sandbox"}:
+        try:
+            run_tool(name, ToolContext(), {"path": "x.ts"})
+            raise AssertionError(f"{name} executed server-side")
+        except ToolError:
+            pass
     assert _summarise("propose_flashcards", {"proposed": 3}, None).startswith("3 flashcard")
     assert "awaiting confirmation" in _summarise("propose_plan_update", {"proposed": 2}, None)
 

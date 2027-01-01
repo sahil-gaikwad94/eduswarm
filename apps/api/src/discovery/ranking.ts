@@ -5,6 +5,7 @@
 import type { CardLane, Difficulty, FeedCard, StoredCandidate, StoredFollow } from './schemas.js';
 import { MAX_CARDS, MAX_CANDIDATES_PER_RUN, RECENTLY_SEEN_MS, type FormatPrefs, type PrefLevel, type TimeAppetite } from './schemas.js';
 import { titlesNearDuplicate } from './candidates.js';
+import { canonicalResourceId } from './canonical.js';
 
 export const RANK_WEIGHTS = {
   goal: 0.25,
@@ -56,7 +57,10 @@ const TRUST_SCORE: Record<string, number> = { high: 1, medium: 0.7, low: 0.4, un
 export function sourceQuality(candidate: StoredCandidate): number {
   let base = TRUST_SCORE[candidate.trustTier] ?? 0.5;
   if (candidate.provider === 'curated') base = Math.max(base, 0.85);
-  if (candidate.availability === 'verified') base = Math.min(1, base + 0.1); // metadata-listed only, destination unchecked
+  // NOTE: availability 'verified' means metadata-listed only (destination
+  // unchecked) — it must NOT boost source quality. Link availability and
+  // source credibility are separate axes (§8.4); only the provider-reported
+  // 'unavailable' signal (a real negative) caps the score.
   if (candidate.availability === 'unavailable') base = Math.min(base, 0.2);
   return base;
 }
@@ -263,6 +267,12 @@ export function toCard(candidate: StoredCandidate, breakdown: ScoreBreakdown, op
   return {
     cardId: candidate.id,
     candidateId: candidate.id,
+    canonicalId: canonicalResourceId({
+      provider: candidate.provider,
+      providerItemId: candidate.providerItemId,
+      externalIds: candidate.externalIds,
+      canonicalUrl: candidate.canonicalUrl,
+    }),
     provider: candidate.provider,
     origin: candidate.provider,
     contentType: candidate.contentType,

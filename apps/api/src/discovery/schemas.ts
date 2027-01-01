@@ -104,6 +104,8 @@ export type StoredSource = {
 export type FeedCard = {
   cardId: string;
   candidateId: string;
+  /** Shared cross-pipeline identity (see canonical.ts); additive field. */
+  canonicalId?: string;
   provider: CardOrigin;
   origin: CardOrigin;
   contentType: ContentType;

@@ -15,6 +15,7 @@ import {
   feedExpiry,
   jobExpiry,
   type StoredBuildBlueprint,
+  type StoredBuildCheckpoint,
   type StoredBuildCommit,
   type StoredBuildProject,
   type StoredBuildSession,
@@ -101,6 +102,10 @@ export interface CraftRepository {
   saveBuildCommit(commit: StoredBuildCommit): Promise<StoredBuildCommit>;
   getBuildCommit(projectId: string, sha: string): Promise<StoredBuildCommit | null>;
   listBuildCommits(projectId: string, limit?: number): Promise<StoredBuildCommit[]>;
+  saveBuildCheckpoint(checkpoint: StoredBuildCheckpoint): Promise<StoredBuildCheckpoint>;
+  getBuildCheckpoint(projectId: string, id: string): Promise<StoredBuildCheckpoint | null>;
+  listBuildCheckpoints(projectId: string, limit?: number): Promise<StoredBuildCheckpoint[]>;
+  deleteBuildCheckpoint(projectId: string, id: string): Promise<boolean>;
 
   // feed profiles
   getFeedProfile(ownerId: string, goal: string): Promise<StoredFeedProfile | null>;
@@ -178,6 +183,7 @@ export class MemoryCraftRepository implements CraftRepository {
   private buildProjects = new Map<string, StoredBuildProject>();
   private buildProjectSlugs = new Map<string, string>();
   private buildCommits = new Map<string, StoredBuildCommit>();
+  private buildCheckpoints = new Map<string, StoredBuildCheckpoint>();
   private sessions = new Map<string, StoredBuildSession>();
   private profiles = new Map<string, StoredFeedProfile>();
   private idempotency = new Map<string, StoredIdempotencyRecord>();
@@ -452,6 +458,28 @@ export class MemoryCraftRepository implements CraftRepository {
       .map(clone);
   }
 
+  async saveBuildCheckpoint(checkpoint: StoredBuildCheckpoint) {
+    this.buildCheckpoints.set(`${checkpoint.projectId}:${checkpoint.id}`, clone(checkpoint));
+    return clone(checkpoint);
+  }
+
+  async getBuildCheckpoint(projectId: string, id: string) {
+    const row = this.buildCheckpoints.get(`${projectId}:${id}`);
+    return row ? clone(row) : null;
+  }
+
+  async listBuildCheckpoints(projectId: string, limit = 100) {
+    return [...this.buildCheckpoints.values()]
+      .filter((row) => row.projectId === projectId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+      .slice(0, Math.min(Math.max(limit, 1), 200))
+      .map(clone);
+  }
+
+  async deleteBuildCheckpoint(projectId: string, id: string) {
+    return this.buildCheckpoints.delete(`${projectId}:${id}`);
+  }
+
   private profileKey(ownerId: string, goal: string) { return `${ownerId}:${goal}`; }
 
   async getFeedProfile(ownerId: string, goal: string) {
@@ -559,6 +587,7 @@ export class MemoryCraftRepository implements CraftRepository {
   async deleteByOwner(ownerId: string) {
     const counts: Record<string, number> = {
       userArticles: 0, feedProfiles: 0, buildSessions: 0, blueprints: 0, idempotencyKeys: 0,
+      buildProjects: 0, buildCommits: 0, buildCheckpoints: 0,
     };
     for (const [id, article] of [...this.articles.entries()]) {
       if (article.ownerId === ownerId) {
@@ -583,6 +612,28 @@ export class MemoryCraftRepository implements CraftRepository {
     for (const [key, record] of [...this.idempotency.entries()]) {
       if (record.ownerId === ownerId) { this.idempotency.delete(key); counts.idempotencyKeys += 1; }
     }
+    // Projects, their commit snapshots (code!) and checkpoints must not
+    // survive account deletion — previously only sessions/blueprints were wiped.
+    const ownerProjectIds = new Set<string>();
+    for (const [id, project] of [...this.buildProjects.entries()]) {
+      if (project.ownerId !== ownerId) continue;
+      this.buildProjects.delete(id);
+      ownerProjectIds.add(project.id);
+      if (this.buildProjectSlugs.get(project.slug) === id) this.buildProjectSlugs.delete(project.slug);
+      counts.buildProjects += 1;
+    }
+    for (const [key, commit] of [...this.buildCommits.entries()]) {
+      if (commit.ownerId === ownerId || ownerProjectIds.has(commit.projectId)) {
+        this.buildCommits.delete(key);
+        counts.buildCommits += 1;
+      }
+    }
+    for (const [key, checkpoint] of [...this.buildCheckpoints.entries()]) {
+      if (checkpoint.ownerId === ownerId || ownerProjectIds.has(checkpoint.projectId)) {
+        this.buildCheckpoints.delete(key);
+        counts.buildCheckpoints += 1;
+      }
+    }
     return counts;
   }
 
@@ -597,6 +648,9 @@ export class MemoryCraftRepository implements CraftRepository {
       idempotencyKeys: this.idempotency.size,
       craftSources: this.sources.size,
       craftCompanies: this.companies.size,
+      buildProjects: this.buildProjects.size,
+      buildCommits: this.buildCommits.size,
+      buildCheckpoints: this.buildCheckpoints.size,
     };
   }
 }
@@ -647,6 +701,9 @@ export class MongoCraftRepository implements CraftRepository {
     await this.idx('build_commits', { projectId: 1, createdAt: 1 });
     await this.idx('build_commits', { ownerId: 1, createdAt: -1 });
     await this.idx('build_commits', { projectId: 1, sha: 1 }, { unique: true });
+    await this.idx('build_checkpoints', { projectId: 1, createdAt: -1 });
+    await this.idx('build_checkpoints', { ownerId: 1, createdAt: -1 });
+    await this.idx('build_checkpoints', { projectId: 1, id: 1 }, { unique: true });
 
     await this.idx('user_feed_profiles', { ownerId: 1, goal: 1 }, { unique: true });
 
@@ -967,6 +1024,25 @@ export class MongoCraftRepository implements CraftRepository {
       .sort({ createdAt: 1 }).limit(Math.min(Math.max(limit, 1), 200)).toArray();
   }
 
+  async saveBuildCheckpoint(checkpoint: StoredBuildCheckpoint) {
+    await this.col('build_checkpoints').replaceOne({ projectId: checkpoint.projectId, id: checkpoint.id }, clone(checkpoint), { upsert: true });
+    return clone(checkpoint);
+  }
+
+  async getBuildCheckpoint(projectId: string, id: string) {
+    return await this.col('build_checkpoints').findOne({ projectId, id }, { projection: { _id: 0 } }) || null;
+  }
+
+  async listBuildCheckpoints(projectId: string, limit = 100) {
+    return await this.col('build_checkpoints').find({ projectId }, { projection: { _id: 0 } })
+      .sort({ createdAt: -1, id: -1 }).limit(Math.min(Math.max(limit, 1), 200)).toArray();
+  }
+
+  async deleteBuildCheckpoint(projectId: string, id: string) {
+    const result = await this.col('build_checkpoints').deleteOne({ projectId, id });
+    return result.deletedCount > 0;
+  }
+
   async getFeedProfile(ownerId: string, goal: string) {
     return await this.col('user_feed_profiles').findOne({ ownerId, goal }, { projection: { _id: 0 } }) || null;
   }
@@ -1114,6 +1190,10 @@ export class MongoCraftRepository implements CraftRepository {
     await sweep('buildSessions', 'user_build_sessions', { ownerId });
     await sweep('blueprints', 'build_blueprints', { ownerId });
     await sweep('idempotencyKeys', 'idempotency_keys', { ownerId });
+    // Project code snapshots must not survive account deletion.
+    await sweep('buildProjects', 'build_projects', { ownerId });
+    await sweep('buildCommits', 'build_commits', { ownerId });
+    await sweep('buildCheckpoints', 'build_checkpoints', { ownerId });
     return counts;
   }
 
@@ -1122,6 +1202,7 @@ export class MongoCraftRepository implements CraftRepository {
       'feed_pool', 'job_pool', 'user_articles', 'build_blueprints',
       'user_build_sessions', 'user_feed_profiles', 'idempotency_keys',
       'craft_sources', 'craft_companies',
+      'build_projects', 'build_commits', 'build_checkpoints',
     ];
     const entries = await Promise.all(names.map(async (name) => [name, await this.db.collection(name).estimatedDocumentCount().catch(() => 0)] as const));
     return Object.fromEntries(entries);

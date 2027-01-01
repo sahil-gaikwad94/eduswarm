@@ -38,6 +38,21 @@ export function hasWebMcpTool(name: string): boolean {
   return handlers.has(name);
 }
 
+/**
+ * Synchronous content fingerprint for optimistic-concurrency checks on
+ * workspace files (FNV-1a + length). This is a revision tag for "did the
+ * file change since the agent read it?" — not a security hash.
+ */
+export function workspaceContentHash(content: string): string {
+  let hash = 0x811c9dc5;
+  const text = String(content || '');
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `fnv1a:${hash.toString(16).padStart(8, '0')}:${text.length}`;
+}
+
 /* ------------------------------------------------------- editor event bus */
 
 export interface HighlightLinesRequest {

@@ -164,7 +164,9 @@ test('feed upserts dedupe by dedupeKey and keep the richer stored fields', async
   const shorter = await repo.upsertFeedItem(feedItem({ id: 'feed_3', dedupeKey: 'dedupe-feed_1', content: 'tiny' }));
   assert.equal(shorter.item.content, 'a much longer body', 'a shorter body never downgrades stored content');
 
-  assert.equal((await repo.listFeedItems()).items.length, 1);
+  // Pin `now` inside the fixture window: the default (wall clock) would
+  // expire every fixture once real time passes FUTURE (2026-12-31).
+  assert.equal((await repo.listFeedItems({ now: T0 })).items.length, 1);
 });
 
 test('feed listing paginates by publishedAt + id and applies every filter', async () => {
@@ -400,9 +402,34 @@ test('deleteByOwner removes only that owner rows and counts them', async () => {
   await repo.saveBuildBlueprint(blueprint({ id: 'bp-b', slug: 'shared-b', ownerId: 'owner-b' }));
   await repo.beginIdempotency('owner-a', 'scope', 'k1', T0);
   await repo.beginIdempotency('owner-b', 'scope', 'k1', T0);
+  // Project code (projects/commits/checkpoints) must wipe with the account too.
+  await repo.saveBuildProject({
+    id: 'proj-a', ownerId: 'owner-a', slug: 'proj-a', title: 'A', pitch: '', world: 'web-dev',
+    runtime: 'typescript', inspectorMode: 'none', status: 'active', archetype: 'x',
+    architectureMd: '', mermaidDiagram: '', adrs: [], currentMilestone: 0, milestones: [],
+    milestoneDetails: {}, workingFiles: { 'src/main.ts': 'code-a' }, chatSessionId: null,
+    totalCommits: 0, checksPassedCount: 0, publishedToProfile: false, variantSeed: 0,
+    createdAt: T0, updatedAt: T0, completedAt: null,
+  } as any);
+  await repo.saveBuildCommit({
+    id: 'commit-a', projectId: 'proj-a', ownerId: 'owner-a', sha: 'abc1234', parentSha: null,
+    milestoneIndex: 0, message: 'feat', diffStats: { added: 1, removed: 0, files: 1 }, diffPatch: '',
+    filesSnapshot: { 'src/main.ts': 'code-a' }, testSummary: { passed: 1, total: 1 },
+    conceptsMastered: [], createdAt: T0,
+  } as any);
+  await repo.saveBuildCheckpoint({
+    id: 'cp-a', projectId: 'proj-a', ownerId: 'owner-a', label: 'cp', contentHash: 'h',
+    filesSnapshot: { 'src/main.ts': 'code-a' }, fileCount: 1, createdAt: T0,
+  });
 
   const counts = await repo.deleteByOwner('owner-a');
-  assert.deepEqual(counts, { userArticles: 1, feedProfiles: 1, buildSessions: 1, blueprints: 1, idempotencyKeys: 1 });
+  assert.deepEqual(counts, {
+    userArticles: 1, feedProfiles: 1, buildSessions: 1, blueprints: 1, idempotencyKeys: 1,
+    buildProjects: 1, buildCommits: 1, buildCheckpoints: 1,
+  });
+  assert.equal(await repo.getBuildProject('owner-a', 'proj-a'), null, 'project code wiped');
+  assert.equal(await repo.getBuildCommit('proj-a', 'abc1234'), null, 'commit snapshots wiped');
+  assert.equal(await repo.getBuildCheckpoint('proj-a', 'cp-a'), null, 'checkpoints wiped');
   assert.equal(await repo.getUserArticle('owner-a', 'a1'), null);
   assert.ok(await repo.getUserArticle('owner-b', 'a2'), 'other owners are untouched');
   assert.equal(await repo.getBuildBlueprintBySlug('shared-a'), null);
